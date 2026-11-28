@@ -156,11 +156,32 @@ async function loadYear(month: string): Promise<Year> {
 
 const MONTH = /^\d{4}-(0[1-9]|1[0-2])$/;
 
+/** The months the picker offers, oldest first: the last MONTHS_OFFERED up to the running one,
+ * from GET /health's `first_month` on when it is known (§7.13 follow-up: no month before the
+ * household's first booked private line, which would show nothing); all of them while it is not
+ * (still reading, or no such line yet). */
+function monthsOffered(current: string, first: string | null | undefined): string[] {
+  const months = monthsUpTo(current, MONTHS_OFFERED);
+  if (!first || first > current) return months;
+  return months.filter((m) => m >= first);
+}
+
 /** ?monat=YYYY-MM when it is one of the months offered, else the month running today (phase 10
  * §7.13 (b) 1, D314), marked „bisher“ while it runs. */
-function chosenMonth(raw: string | null, current: string): string {
-  if (raw && MONTH.test(raw) && monthsUpTo(current, MONTHS_OFFERED).includes(raw)) return raw;
+function chosenMonth(raw: string | null, current: string, offered: readonly string[]): string {
+  if (raw && MONTH.test(raw) && offered.includes(raw)) return raw;
   return current;
+}
+
+/** GET /health's first month for the picker; the month's own parts ask GET /health in the same
+ * commit, so the client shares the one request (api/client.ts fetchShared). */
+function loadFirstMonth(): Promise<string | null> {
+  return ok(api.GET("/api/health")).then((health) => health.first_month ?? null);
+}
+
+/** Outside Monat the picker is not shown, so nothing is read for it. */
+function noFirstMonth(): Promise<string | null> {
+  return Promise.resolve(null);
 }
 
 function loadDifferences(month: string): Promise<CategoryDifferences> {
@@ -241,8 +262,10 @@ function Household() {
   const pathname = usePathname();
   useStaleAssumptionsRedirect(pathname);
   const current = todayIso().slice(0, 7);
-  const month = chosenMonth(search.get("monat"), current);
   const tab = householdTab(search.get("tab"));
+  const first = useLoad(tab === "monat" ? loadFirstMonth : noFirstMonth);
+  const offered = monthsOffered(current, first.data);
+  const month = chosenMonth(search.get("monat"), current, offered);
   const setMonth = (next: string) => router.replace(`${pathname}?monat=${next}`, { scroll: false });
   // A month-end captured in „Noch keine Durchschnitte“ reads the reserve and the Kennzahlen below
   // again (phase 10 §7.6 (f)).
@@ -272,7 +295,7 @@ function Household() {
           <label htmlFor={`${ids}-month`} className="inline">
             {t.month}
             <select id={`${ids}-month`} value={month} onChange={(event) => setMonth(event.target.value)}>
-              {monthsUpTo(current, MONTHS_OFFERED)
+              {[...offered]
                 .reverse()
                 .map((m) => (
                   <option key={m} value={m}>

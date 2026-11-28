@@ -10131,6 +10131,8 @@ export interface components {
             differences?: components["schemas"]["MonthDifferences"] | null;
             /** One Offs Left Out Since */
             one_offs_left_out_since?: string | null;
+            /** First Month */
+            first_month?: string | null;
         };
         /**
          * HealthMonthView

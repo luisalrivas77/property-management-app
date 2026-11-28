@@ -130,6 +130,25 @@ class PrivateMonth:
     link_sources: list[UUID]
 
 
+def first_private_month(conn: Connection) -> str | None:
+    """The month (YYYY-MM) of the earliest private line with a confirmed allocation, the
+    lines `private_months` counts (no duplicate), else None: the first month Haushalt ›
+    Monat can show anything for (phase 10 §7.13 follow-up)."""
+    a, t, acc = allocation_table.c, transaction_table.c, account_table.c
+    first = conn.execute(
+        select(func.min(t.booking_date))
+        .select_from(allocation_table)
+        .join(transaction_table, t.id == a.transaction_id)
+        .join(account_table, acc.id == t.account_id)
+        .where(
+            acc.purpose == AccountPurpose.PRIVATE.value,
+            t.excluded_as_duplicate_of.is_(None),
+            a.status == AllocationStatus.CONFIRMED.value,
+        )
+    ).scalar_one_or_none()
+    return None if first is None else _month(first)
+
+
 def private_months(conn: Connection, first: str, last: str) -> dict[str, PrivateMonth]:
     """Every month from `first` to `last`: the confirmed allocations of the private
     accounts' lines booked in it, as MonthLine rows flagged `purchase_cost` by D234, summed

@@ -142,7 +142,13 @@ from .context import CommandContext
 from .documents import LOCAL_TIME_ZONE
 from .errors import NotFoundError, RuleViolationError
 from .events import append_event
-from .household import PrivateMonth, month_bounds, months_between, private_months
+from .household import (
+    PrivateMonth,
+    first_private_month,
+    month_bounds,
+    months_between,
+    private_months,
+)
 from .net_worth import (
     capture_month_end,
     last_month_end,
@@ -859,6 +865,7 @@ def health(conn: Connection, today: date, scenario_id: UUID | None = None) -> He
         last_ended=reads[ended[-1]].household if ended else None,
         differences=month_differences(conn, reads, newest),
         one_offs_left_out_since=_one_offs_left_out_since(conn),
+        first_month=_first_month(conn),
     )
     return out.model_copy(
         update={
@@ -867,6 +874,13 @@ def health(conn: Connection, today: date, scenario_id: UUID | None = None) -> He
             "verdict": verdict(out, levers.bands),
         }
     )
+
+
+def _first_month(conn: Connection) -> str | None:
+    """Health.first_month: the later of FIRST_MONTH and the month of the earliest private line
+    with a confirmed allocation, None while there is none."""
+    first = first_private_month(conn)
+    return None if first is None else max(first, FIRST_MONTH)
 
 
 def month_differences(

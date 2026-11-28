@@ -882,6 +882,11 @@ class Health(Schema):
     # im Schnitt“; None while the newest stored month does not (the months stored before keep
     # their figures, D242).
     one_offs_left_out_since: YearMonth | None = None
+    # Phase 10 §7.13 follow-up (Luis's test of 28 Nov 2026): the first month Haushalt › Monat
+    # offers, the later of Jan 2026 (the household's bank history) and the month of the
+    # earliest private line with a confirmed allocation; None while there is none. Read only,
+    # stored nowhere.
+    first_month: YearMonth | None = None
 
 
 class HealthSnapshotFigures(Schema):
