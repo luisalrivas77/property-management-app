@@ -14,6 +14,11 @@ with the mean of the same groups over the closed months before it (`before`, old
   (MIN_SHARE), both inclusive; a group with a mean of 0 (new this month) needs the 50 € only.
 - **At most three** (MAX_NAMED), the largest |difference| first, a tie in the groups' order.
 
+`category_differences(now, before, final=)` does the same per spending code for any chosen
+month (GET /household/differences, phase 10 §7.13 (b) 2, D314), every code named, and a code's
+mean taken from the first earlier month with any spending of it (a code new during the
+baseline is not averaged over months before it existed); read by no stored figure.
+
 `spending_group(category)` places one private line's code (after D234's recode) in the group
 month_cashflow sums it under, None for income, the Geldanlage group and a transfer, so the
 service can list the payments behind a named group.
@@ -147,6 +152,16 @@ def compared_by_category(
     return out
 
 
+def _code_mean(amounts: Sequence[Decimal]) -> Decimal:
+    """The mean of one code over the earlier months (oldest first) from the first month with
+    any spending of it to the last, to the cent half-up; 0 when it has none."""
+    first = next((i for i, amount in enumerate(amounts) if amount != 0), None)
+    if first is None:
+        return _ZERO
+    run = amounts[first:]
+    return (sum(run, _ZERO) / Decimal(len(run))).quantize(_CENT, ROUND_HALF_UP)
+
+
 def category_differences(
     now: Mapping[AllocationCategory, Decimal],
     before: Sequence[Mapping[AllocationCategory, Decimal]],
@@ -156,22 +171,27 @@ def category_differences(
     """„Was diesen Monat anders ist“ per category for any chosen month (D314): each code of
     `now` (one month's regular spending by compared_by_category) whose month differs from its
     mean over `before` (the closed months before it, oldest first), with the thresholds of
-    `differences` (the mean to the cent, |difference| ≥ 50 € and ≥ 25 % of |mean|, a mean of 0
-    needing the 50 € only). None below three earlier months. Every code that crosses them is
+    `differences` (|difference| ≥ 50 € and ≥ 25 % of |mean|, a mean of 0 needing the 50 €
+    only). A code's mean runs from the first month of `before` in which it has any spending,
+    that month included, to the end of `before`, to the cent half-up: a subscription that
+    started in the third of five months is averaged over those three, not lowered by the two
+    months before it existed (Luis's test of 28 Nov 2026: a bill that had only started read
+    as far above a mean diluted by the months without it). A code that
+    stopped keeps the months since it stopped (each a 0), so its month still reads less; a
+    code with no spending in `before` has a mean of 0. None below three earlier months,
+    counted on the whole of `before`, whatever a code's own run. Every code that crosses them is
     named, the largest |difference| first, a tie in the groups' then the codes' order; the
     screen folds the list. While the month is not `final` (not closed: it runs, or lines still
     wait) a code is named only when it is already above its mean: a month half read is lower
     than usual by being half read, so „weniger als üblich“ would say nothing."""
     if len(before) < MIN_BASELINE:
         return None
-    count = Decimal(len(before))
     named: list[CategoryDifference] = []
     for category in set(now).union(*before):
         group = spending_group(category)
         if group is None:  # compared_by_category's rows hold spending codes only
             continue
-        total = sum((month.get(category, _ZERO) for month in before), _ZERO)
-        mean = (total / count).quantize(_CENT, ROUND_HALF_UP)
+        mean = _code_mean([month.get(category, _ZERO) for month in before])
         amount = now.get(category, _ZERO)
         difference = amount - mean
         size = abs(difference)

@@ -180,6 +180,69 @@ def test_per_code_three_earlier_closed_months_are_needed(count, shown):
     assert (named is not None) is shown
 
 
+@pytest.mark.parametrize(
+    ("case", "before", "now", "expected"),
+    [
+        # (mean, difference) of the one code, or None when it is not named.
+        # Started in the third of six months: the mean is over the four months since,
+        # (12.00 + 14.00 + 13.00 + 12.80) ÷ 4 = 12.95, not over all six.
+        (
+            "started mid-baseline",
+            ["0", "0", "12.00", "14.00", "13.00", "12.80"],
+            "70.00",
+            ("12.95", "57.05"),
+        ),
+        # Three months at about 45 €, then 76.90 €: +31.70 against its own mean of 45.20, so
+        # not named (over all six months the mean would be 22.60 and the month +54.30).
+        (
+            "a rise below 50 € on its own mean",
+            ["0", "0", "0", "44.00", "45.60", "46.00"],
+            "76.90",
+            None,
+        ),
+        ("a new code: mean 0, 50 € is enough", ["0", "0", "0"], "60.00", ("0.00", "60.00")),
+        ("a new code below 50 €", ["0", "0", "0"], "49.99", None),
+        # Stopped: the months since count 0, so the month still reads less.
+        ("stopped", ["300.00", "300.00", "0", "0"], "0", ("150.00", "-150.00")),
+        (
+            "a month of 0 inside its run counts",
+            ["100.00", "0", "100.00", "100.00"],
+            "180.00",
+            ("75.00", "105.00"),
+        ),
+    ],
+)
+def test_a_codes_mean_runs_from_its_first_month_with_spending(case, before, now, expected):
+    del case
+    now_month = {C.HH_CLOUD: D(now)} if D(now) else {}
+    named = category_differences(now_month, code_months(*before, code=C.HH_CLOUD), final=True)
+    assert named is not None
+    if expected is None:
+        assert named == []
+        return
+    (one,) = named
+    assert (one.category, one.mean, one.difference) == (C.HH_CLOUD, D(expected[0]), D(expected[1]))
+    assert one.words is (DifferenceWords.MORE if one.difference > 0 else DifferenceWords.LESS)
+
+
+def test_three_earlier_months_are_counted_on_the_whole_baseline_not_a_codes_run():
+    # Five closed months before, the code only in the last two: the gate is the five months,
+    # so the code is compared against its two-month mean, never refused for its short run.
+    before = code_months("0", "0", "0", "40.00", "40.00", code=C.HH_CLOUD)
+    (one,) = category_differences({C.HH_CLOUD: D("200.00")}, before, final=True)
+    assert (one.mean, one.difference) == (D("40.00"), D("160.00"))
+    short = code_months("0", "40.00", code=C.HH_CLOUD)
+    assert category_differences({C.HH_CLOUD: D("200.00")}, short, final=True) is None
+
+
+def test_the_group_comparison_still_averages_over_every_earlier_month():
+    # differences() (GET /health's, read into stored figures) is unchanged: a group new during
+    # the baseline is averaged over every earlier month, a month without it counting 0.
+    before = months("0", "0", "100.00", "100.00", group=G.SUBSCRIPTIONS)
+    (one,) = differences({G.SUBSCRIPTIONS: D("200.00")}, before)
+    assert (one.mean, one.difference) == (D("50.00"), D("150.00"))
+
+
 def test_every_code_is_named_the_largest_first_then_groups_then_codes():
     before = [{C.HH_SUPERMARKET: D("100.00"), C.HH_BAKERY: D("100.00"), C.HH_FUEL: D("100.00")}]
     now = {
