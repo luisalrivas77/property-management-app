@@ -32,7 +32,7 @@ import { ErrorNotice } from "@/lib/ErrorNotice";
 import { formatShare, todayIso } from "./format";
 import { ReadUpload } from "./documents";
 import { TaxEffectLine } from "./income";
-import { ALLOCATION_CATEGORY, TAX_SOURCE_KIND, WARNING_TEXT, taxNote } from "./labels";
+import { ALLOCATION_CATEGORY, DOCUMENT_SUBTYPE, DOCUMENT_TYPE, TAX_SOURCE_KIND, WARNING_TEXT, taxNote } from "./labels";
 import { ActionDialog, Loading } from "./ui";
 import { guidePointHref, propertyAnchorHref, taxFormHref, taxGuideHref, taxStepHref } from "./taxYear";
 import { type GuideContext, isTodo, WarningActionView, WhatToDo, resolveAction } from "./todos";
@@ -598,11 +598,63 @@ function periodLabel(fact: SourcePayment): string | null {
   return period ? translate(taxDraft).period(f.date(period.start), f.date(period.end)) : null;
 }
 
-/** One cited payment: date, amount, category, masked counterparty and period, with links to
- * its bank line (the allocation panel, as Konten › Umsätze links it) and its Beleg. No name
- * or purpose text: the API sends none (D5). A counted cost whose bill the checklist asks for
- * and that has none linked says „Rechnung fehlt“ with „Rechnung hochladen“ (phase 10 §7.13
- * (c) 4, D315; the server's receipt_missing). */
+/** The name of a proof document: its subtype's label, else its type's (never its title, which
+ * the API does not send: it can name a tenant, D5). */
+function proofDocumentName(fact: SourcePayment): string | null {
+  if (fact.proof_document_subtype) return DOCUMENT_SUBTYPE[fact.proof_document_subtype];
+  if (fact.proof_document_type) return DOCUMENT_TYPE[fact.proof_document_type];
+  return null;
+}
+
+/** What proves one payment (§7.13 follow-up, the server's receipt from rules/receipt_proof.py):
+ * its linked Beleg; „Rechnung fehlt“ with „Rechnung hochladen“ for a bill the checklist asks for
+ * (phase 10 §7.13 (c) 4, D315); for a contract payment the lease, loan contract, Wirtschaftsplan,
+ * Verwaltervertrag, Grundsteuerbescheid or Kaufvertrag the app holds, else „<Vertrag> fehlt“
+ * with its upload; else „Kein Beleg nötig – der Kontoauszug genügt“ (principle 7). Without
+ * `receipt` (an older answer) it falls back to receipt_missing and document_id. */
+function PaymentReceipt({ fact }: { fact: SourcePayment }) {
+  const t = useT(taxDraft);
+  const state = fact.receipt ?? (fact.receipt_missing ? "missing" : fact.document_id ? "linked" : undefined);
+  const kind = t.proofKind(fact.proof ?? "bill");
+  const named = proofDocumentName(fact);
+  if (state === "linked" && fact.document_id) {
+    return (
+      <p className="tax-payment-links">
+        <Link href={`/documents/${fact.document_id}`}>{named ? t.receiptOf(named) : t.openReceipt}</Link>
+      </p>
+    );
+  }
+  if (state === "missing") {
+    return (
+      <div className="tax-payment-missing">
+        <p className="tax-line-sub">{t.receiptMissing}</p>
+        <ReadUpload label={t.uploadReceipt} />
+      </div>
+    );
+  }
+  if (state === "contract") {
+    if (fact.proof_document_id) {
+      return (
+        <p className="tax-payment-links">
+          <Link href={`/documents/${fact.proof_document_id}`}>{t.receiptOf(named ?? kind)}</Link>
+        </p>
+      );
+    }
+    if (fact.proof_unassigned) return <p className="tax-line-sub">{t.proofUnassigned(kind)}</p>;
+    return (
+      <div className="tax-payment-missing">
+        <p className="tax-line-sub">{t.proofMissing(kind)}</p>
+        <ReadUpload label={t.proofUpload(kind)} />
+      </div>
+    );
+  }
+  if (state === "bank") return <p className="tax-line-sub">{t.bankEnough}</p>;
+  return null;
+}
+
+/** One cited payment: date, amount, category, masked counterparty and period, with a link to
+ * its bank line (the allocation panel, as Konten › Umsätze links it) and what proves it
+ * (PaymentReceipt). No name or purpose text: the API sends none (D5). */
 function PaymentSource({ source, fact }: { source: TaxSourceRef; fact: SourcePayment | undefined }) {
   const t = useT(taxDraft);
   const f = useFormat();
@@ -625,14 +677,8 @@ function PaymentSource({ source, fact }: { source: TaxSourceRef; fact: SourcePay
       {details ? <p className="tax-line-sub">{details}</p> : null}
       <p className="tax-payment-links">
         {fact.transaction_id ? <Link href={`/inbox?umsatz=${fact.transaction_id}`}>{t.openBankLine}</Link> : null}
-        {fact.document_id ? <Link href={`/documents/${fact.document_id}`}>{t.openReceipt}</Link> : null}
       </p>
-      {fact.receipt_missing ? (
-        <div className="tax-payment-missing">
-          <p className="tax-line-sub">{t.receiptMissing}</p>
-          <ReadUpload label={t.uploadReceipt} />
-        </div>
-      ) : null}
+      <PaymentReceipt fact={fact} />
     </div>
   );
 }

@@ -38368,6 +38368,32 @@
         "title": "RebookBlocker",
         "description": "An earlier confirmed line of the payee that „Diese auch auf … umbuchen“ would refuse\nto re-book (phase 6 D160): it must be changed by hand first. category: its one row's\ncategory, or None for a split; a line already in the chosen category is not re-booked,\nso it blocks nothing for that answer."
       },
+      "ReceiptProof": {
+        "type": "string",
+        "enum": [
+          "bill",
+          "bank_statement",
+          "lease",
+          "loan_contract",
+          "hausgeld_plan",
+          "management_contract",
+          "grundsteuerbescheid",
+          "purchase_contract"
+        ],
+        "title": "ReceiptProof",
+        "description": "The kind of document that proves a payment (rules/receipt_proof.py PROOF_BY_CATEGORY)."
+      },
+      "ReceiptState": {
+        "type": "string",
+        "enum": [
+          "linked",
+          "missing",
+          "contract",
+          "bank"
+        ],
+        "title": "ReceiptState",
+        "description": "What proves one payment of the sources drawer (§7.13 follow-up, rules/receipt_proof.py):\na linked Beleg, a bill the checklist asks for and none linked, a contract or recurring\ndocument of the property, its loan or its tenancy, or the bank statement alone."
+      },
       "RecurringInterval": {
         "type": "string",
         "enum": [
@@ -41596,6 +41622,51 @@
             "type": "boolean",
             "title": "Receipt Missing",
             "default": false
+          },
+          "receipt": {
+            "$ref": "#/components/schemas/ReceiptState",
+            "default": "bank"
+          },
+          "proof": {
+            "$ref": "#/components/schemas/ReceiptProof",
+            "default": "bank_statement"
+          },
+          "proof_document_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Proof Document Id"
+          },
+          "proof_document_type": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DocumentType"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "proof_document_subtype": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DocumentSubtype"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "proof_unassigned": {
+            "type": "boolean",
+            "title": "Proof Unassigned",
+            "default": false
           }
         },
         "additionalProperties": false,
@@ -41607,7 +41678,7 @@
           "category"
         ],
         "title": "SourcePayment",
-        "description": "One payment of the sources drawer (GET …/anlage-v/sources): the AllocationFact the draft\nreads, plus receipt_missing (phase 10 §7.13 (c) 4, D315): a counted rental payment of a\ncategory whose bill the checklist asks for (cost_receipt, D64) with no Beleg linked, so the\ndrawer says „Rechnung fehlt“ with „Rechnung hochladen“ instead of nothing (principle 7).\nRead by no tax rule."
+        "description": "One payment of the sources drawer (GET …/anlage-v/sources): the AllocationFact the draft\nreads, plus what proves it (principle 7; read by no tax rule):\n- receipt_missing (phase 10 §7.13 (c) 4, D315): a counted rental payment of a category\n  whose bill the checklist asks for (cost_receipt, D64) with no Beleg linked, so the drawer\n  says „Rechnung fehlt“ with „Rechnung hochladen“; equal to receipt = missing.\n- receipt, proof and the proof document (§7.13 follow-up, rules/receipt_proof.py): linked\n  (the Beleg on the payment), missing, contract (the lease, loan contract, Wirtschaftsplan,\n  Verwaltervertrag, Grundsteuerbescheid or Kaufvertrag the checklist holds, or none) or bank\n  (the statement is enough). The document is named by its type and subtype only, never its\n  title, which can name a tenant (D5). proof_unassigned: a contract payment tied to no\n  tenancy or loan where the property has several, so no document can be checked."
       },
       "SpamVerdict": {
         "properties": {

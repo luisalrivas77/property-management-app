@@ -14896,6 +14896,20 @@ export interface components {
             category?: components["schemas"]["AllocationCategory"] | null;
         };
         /**
+         * ReceiptProof
+         * @description The kind of document that proves a payment (rules/receipt_proof.py PROOF_BY_CATEGORY).
+         * @enum {string}
+         */
+        ReceiptProof: "bill" | "bank_statement" | "lease" | "loan_contract" | "hausgeld_plan" | "management_contract" | "grundsteuerbescheid" | "purchase_contract";
+        /**
+         * ReceiptState
+         * @description What proves one payment of the sources drawer (§7.13 follow-up, rules/receipt_proof.py):
+         *     a linked Beleg, a bill the checklist asks for and none linked, a contract or recurring
+         *     document of the property, its loan or its tenancy, or the bank statement alone.
+         * @enum {string}
+         */
+        ReceiptState: "linked" | "missing" | "contract" | "bank";
+        /**
          * RecurringInterval
          * @enum {string}
          */
@@ -16059,10 +16073,16 @@ export interface components {
         /**
          * SourcePayment
          * @description One payment of the sources drawer (GET …/anlage-v/sources): the AllocationFact the draft
-         *     reads, plus receipt_missing (phase 10 §7.13 (c) 4, D315): a counted rental payment of a
-         *     category whose bill the checklist asks for (cost_receipt, D64) with no Beleg linked, so the
-         *     drawer says „Rechnung fehlt“ with „Rechnung hochladen“ instead of nothing (principle 7).
-         *     Read by no tax rule.
+         *     reads, plus what proves it (principle 7; read by no tax rule):
+         *     - receipt_missing (phase 10 §7.13 (c) 4, D315): a counted rental payment of a category
+         *       whose bill the checklist asks for (cost_receipt, D64) with no Beleg linked, so the drawer
+         *       says „Rechnung fehlt“ with „Rechnung hochladen“; equal to receipt = missing.
+         *     - receipt, proof and the proof document (§7.13 follow-up, rules/receipt_proof.py): linked
+         *       (the Beleg on the payment), missing, contract (the lease, loan contract, Wirtschaftsplan,
+         *       Verwaltervertrag, Grundsteuerbescheid or Kaufvertrag the checklist holds, or none) or bank
+         *       (the statement is enough). The document is named by its type and subtype only, never its
+         *       title, which can name a tenant (D5). proof_unassigned: a contract payment tied to no
+         *       tenancy or loan where the property has several, so no document can be checked.
          */
         SourcePayment: {
             /**
@@ -16111,6 +16131,19 @@ export interface components {
              * @default false
              */
             receipt_missing: boolean;
+            /** @default bank */
+            receipt: components["schemas"]["ReceiptState"];
+            /** @default bank_statement */
+            proof: components["schemas"]["ReceiptProof"];
+            /** Proof Document Id */
+            proof_document_id?: string | null;
+            proof_document_type?: components["schemas"]["DocumentType"] | null;
+            proof_document_subtype?: components["schemas"]["DocumentSubtype"] | null;
+            /**
+             * Proof Unassigned
+             * @default false
+             */
+            proof_unassigned: boolean;
         };
         /**
          * SpamVerdict

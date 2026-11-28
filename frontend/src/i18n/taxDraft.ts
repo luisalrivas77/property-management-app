@@ -1,7 +1,31 @@
 // The Anlage V draft on Steuern (components/tax.tsx): its lines, sources drawer, open points,
 // 15 % limit, export card and footer. German first, English beside it (glossary.md); the form's
 // line names come from the server and stay as sent; tax words stay German with a gloss.
+import type { ReceiptProof } from "@/api/schemas";
+
 import { defineMessages } from "./core";
+
+/** The kind of document that proves a payment (the server's ReceiptProof). */
+const PROOF_KIND_DE: Record<ReceiptProof, string> = {
+  bill: "Rechnung",
+  bank_statement: "Kontoauszug",
+  lease: "Mietvertrag",
+  loan_contract: "Darlehensvertrag",
+  hausgeld_plan: "Wirtschaftsplan",
+  management_contract: "Verwaltervertrag",
+  grundsteuerbescheid: "Grundsteuerbescheid",
+  purchase_contract: "Kaufvertrag",
+};
+const PROOF_KIND_EN: Record<ReceiptProof, string> = {
+  bill: "Invoice",
+  bank_statement: "Bank statement",
+  lease: "Lease",
+  loan_contract: "Loan contract",
+  hausgeld_plan: "Budget plan (Wirtschaftsplan)",
+  management_contract: "Management contract",
+  grundsteuerbescheid: "Property tax notice",
+  purchase_contract: "Purchase contract",
+};
 
 export const taxDraft = defineMessages({
   de: {
@@ -70,6 +94,13 @@ export const taxDraft = defineMessages({
     openReceipt: "Beleg öffnen",
     receiptMissing: "Rechnung fehlt",
     uploadReceipt: "Rechnung hochladen",
+    // what proves a payment (§7.13 follow-up, rules/receipt_proof.py)
+    receiptOf: (what: string) => `Beleg: ${what}`,
+    proofMissing: (what: string) => `${what} fehlt`,
+    proofUpload: (what: string) => `${what} hochladen`,
+    proofUnassigned: (what: string) => `Beleg: ${what} – die Zahlung ist keinem Mietverhältnis oder Darlehen zugeordnet`,
+    bankEnough: "Kein Beleg nötig – der Kontoauszug genügt",
+    proofKind: (kind: ReceiptProof) => PROOF_KIND_DE[kind],
     sourcesTitle: (title: string) => `Quellen: ${title}`,
     // open points
     openPoints: "Offene Punkte",
@@ -165,6 +196,12 @@ export const taxDraft = defineMessages({
     openReceipt: "Open receipt",
     receiptMissing: "Invoice missing",
     uploadReceipt: "Upload invoice",
+    receiptOf: (what: string) => `Receipt: ${what}`,
+    proofMissing: (what: string) => `${what} missing`,
+    proofUpload: (what: string) => `Upload ${what.charAt(0).toLowerCase()}${what.slice(1)}`,
+    proofUnassigned: (what: string) => `Receipt: ${what} – the payment is assigned to no tenancy or loan`,
+    bankEnough: "No receipt needed – the bank statement is enough",
+    proofKind: (kind: ReceiptProof) => PROOF_KIND_EN[kind],
     sourcesTitle: (title: string) => `Sources: ${title}`,
     openPoints: "Open points",
     openPointInGuide: "Settle it in its step",

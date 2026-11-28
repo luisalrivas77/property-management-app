@@ -231,8 +231,12 @@ export type LimitStatus = Schemas["LimitStatus"];
 export type AfaLine = Schemas["AfaLine"];
 export type PurchaseSummary = Schemas["PurchaseSummary"];
 /** A payment of GET …/anlage-v/sources: the AllocationFact the draft reads, plus receipt_missing
- * (phase 10 §7.13 (c) 4); the API serves no bare AllocationFact. */
+ * (phase 10 §7.13 (c) 4) and what proves it: receipt (linked, missing, contract, bank), proof
+ * (the kind of document) and the proof document by id, type and subtype (§7.13 follow-up);
+ * the API serves no bare AllocationFact. */
 export type SourcePayment = Schemas["SourcePayment"];
+export type ReceiptState = Schemas["ReceiptState"];
+export type ReceiptProof = Schemas["ReceiptProof"];
 export type AllocationFact = SourcePayment;
 export type TaxExport = Schemas["TaxExport"];
 export type TaxExportKind = Schemas["TaxExportKind"];
