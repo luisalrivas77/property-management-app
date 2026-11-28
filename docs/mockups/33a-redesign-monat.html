@@ -1,0 +1,222 @@
+<title>Redesign 1 · Monat</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap">
+<style>
+:root{--pg:#e7ebe8;--pgt:#121a16;--pgm:#4b5650;--pgc:#ffffff;--pgb:#d6ddd8;--pga:#1f6f54;--pgw:#fdf0dc;--pgwt:#6b4200}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){--pg:#0c110f;--pgt:#eef4f0;--pgm:#a9b7af;--pgc:#151d19;--pgb:#2a3530;--pga:#6fd0a6;--pgw:#3a2a10;--pgwt:#ffd79a;color-scheme:dark}}
+:root[data-theme="dark"]{--pg:#0c110f;--pgt:#eef4f0;--pgm:#a9b7af;--pgc:#151d19;--pgb:#2a3530;--pga:#6fd0a6;--pgw:#3a2a10;--pgwt:#ffd79a;color-scheme:dark}
+*,*::before,*::after{box-sizing:border-box}
+body{background:var(--pg);color:var(--pgt);font-family:Manrope,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;font-size:15px;line-height:1.5}
+.wrap{max-width:1180px;margin:0 auto;padding-block:28px 60px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+.eyebrow{font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--pgm);margin:0 0 6px}
+h1{font-size:30px;margin:0 0 8px;text-wrap:balance}section>h2{font-size:22px;margin:0 0 4px;text-wrap:balance}
+.lead{color:var(--pgm);margin:0 0 12px;max-width:68ch}
+.jump{display:flex;flex-wrap:wrap;gap:8px}
+.jump a{color:var(--pga);text-decoration:none;font-weight:700;border:1px solid var(--pgb);background:var(--pgc);padding:6px 12px;border-radius:20px}
+section{margin-top:44px;padding-top:8px;border-top:1px solid var(--pgb)}
+.note{background:var(--pgw);color:var(--pgwt);border-radius:12px;padding:10px 14px;max-width:72ch;margin:0 0 14px;font-weight:600}
+.frames{display:flex;flex-wrap:wrap;gap:22px;justify-content:center;align-items:flex-start;margin-top:10px}
+.fr{display:flex;flex-direction:column;gap:6px;max-width:100%}
+.cap{font-weight:800;font-size:14px;margin:0;max-width:370px}
+.capd{color:var(--pgm);font-size:13px;margin:0;max-width:370px}
+.ph{width:370px;max-width:100%;border-radius:28px;padding:10px;background:#2a302d;box-shadow:0 10px 30px rgba(0,0,0,.18)}
+.ph.w360{width:380px}.ph.w360 .scr{width:360px;max-width:100%}
+.inv{border-collapse:collapse;width:100%;font-size:14px;background:var(--pgc);border:1px solid var(--pgb);border-radius:12px;overflow:hidden}
+.inv th,.inv td{text-align:left;padding:7px 10px;border-top:1px solid var(--pgb);vertical-align:top}
+.inv th{font-size:12px;text-transform:uppercase;letter-spacing:.05em;color:var(--pgm)}
+.tw{overflow-x:auto;margin-top:12px}
+.inv td.drop{color:#b3261e;font-weight:700}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]) .inv td.drop{color:#ff8f9c}}
+:root[data-theme="dark"] .inv td.drop{color:#ff8f9c}
+
+/* the app's screens: Summer (26b) tokens, forced light or dark per frame */
+.L{--bg:#eef2ef;--surf:#ffffff;--surf2:#f5f8f6;--border:#dbe2dd;--text:#101914;--text2:#34403a;--muted:#55615a;--hero:#0f4a37;--herot:#ffffff;--heros:#cde8db;--heroup:#8ff0c2;--herodown:#ffb4c0;--up:#0d7349;--down:#b3261e;--uptint:#e3f4ea;--downtint:#fbe7e6;--accent:#1f6f54;--bar:#ffffff;--op:#1f6f54;--rule:#101914;--res:#eef6f1;--warn:#8a5200;--warntint:#fdf0dc;--track:#e2e8e4;--kp:#c8432a;--kf:#1c74d0;--kc:#b98500;--kb:#0b8a78}
+.D{--bg:#0a0f0d;--surf:#141c18;--surf2:#18221d;--border:#2b3731;--text:#f4f9f6;--text2:#d6e1db;--muted:#b1bfb7;--hero:#0e3a2c;--herot:#ffffff;--heros:#bfe3d2;--heroup:#74f2b6;--herodown:#ff9aa9;--up:#6fe6ab;--down:#ff8f9c;--uptint:#14301f;--downtint:#3a1b1e;--accent:#6fd0a6;--bar:#111815;--op:#6fd0a6;--rule:#f4f9f6;--res:#16271f;--warn:#ffc46b;--warntint:#3a2a10;--track:#26322c;--kp:#ff8a70;--kf:#6cb8ff;--kc:#ffd060;--kb:#38c9b0}
+.scr{background:var(--bg);color:var(--text);border-radius:20px;overflow:hidden;padding:14px 14px 0;display:flex;flex-direction:column;gap:10px}
+.scr.pnl{background:var(--surf);padding:14px 18px 18px;gap:0}
+.top{display:flex;justify-content:space-between;align-items:baseline}.ttl{font-size:20px;font-weight:800}
+.mode{font-size:12px;font-weight:700;color:var(--muted);border:1px solid var(--border);padding:2px 8px;border-radius:12px}
+.tabs{display:flex;gap:4px;background:var(--surf);border:1px solid var(--border);border-radius:12px;padding:3px;font-size:12.5px;font-weight:700}
+.tabs span{flex:1;text-align:center;padding:5px 2px;border-radius:9px;color:var(--muted);white-space:nowrap}
+.tabs .on{background:var(--hero);color:var(--herot)}
+.hero{background:var(--hero);color:var(--herot);border-radius:14px;padding:13px 15px}
+.hk{font-size:13px;font-weight:700;color:var(--heros);display:flex;justify-content:space-between}
+.hv{font-size:30px;font-weight:800;letter-spacing:-.01em;white-space:nowrap;line-height:1.2}
+.hs{font-size:13px;font-weight:700;color:var(--heros);white-space:nowrap}
+.hs .p{color:var(--heroup)}.hs .n{color:var(--herodown)}
+.card{background:var(--surf);border:1px solid var(--border);border-radius:14px;padding:12px 14px;display:flex;flex-direction:column;gap:6px}
+.card.main{border:2px solid var(--accent)}
+.ch{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:13px;font-weight:800;color:var(--text2)}
+.ch .cv{color:var(--muted);font-weight:800}
+.big{font-size:24px;font-weight:800;white-space:nowrap;line-height:1.2}
+.big.s{font-size:20px}
+.one{font-size:13px;color:var(--muted);font-weight:600;margin:0}
+.g2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.g3{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.tile{background:var(--surf);border:1px solid var(--border);border-radius:12px;padding:10px 12px;min-width:0;position:relative;overflow:hidden}
+.tile.edge::before{content:"";position:absolute;left:0;top:0;bottom:0;width:4px;background:var(--k)}
+.tk{display:flex;align-items:center;gap:6px;font-size:12.5px;font-weight:700;color:var(--text2);white-space:nowrap}
+.tv{font-size:18px;font-weight:800;white-space:nowrap;margin:2px 0 0;font-variant-numeric:tabular-nums}
+.ts{font-size:12px;font-weight:700;color:var(--muted);white-space:nowrap}
+.dot{width:10px;height:10px;border-radius:50%;flex:none;display:inline-block;background:var(--k)}
+.chip{display:inline-block;font-size:12px;font-weight:800;padding:1px 7px;border-radius:10px;white-space:nowrap}
+.chip.up{background:var(--uptint);color:var(--up)}.chip.dn{background:var(--downtint);color:var(--down)}
+.chip.warn{background:var(--warntint);color:var(--warn)}
+.chip.neu{background:var(--surf2);color:var(--text2);border:1px dashed var(--muted)}
+.pill{display:inline-flex;align-self:flex-start;font-size:12.5px;font-weight:800;padding:2px 10px;border-radius:12px;background:var(--uptint);color:var(--up)}
+.pill.amber{background:var(--warntint);color:var(--warn)}
+.pill.new{background:var(--surf2);color:var(--text2);border:1px dashed var(--muted)}
+.kbar{display:flex;gap:3px;height:12px;border-radius:7px;overflow:hidden}
+.kbar i{display:block;background:var(--k)}
+.pb{height:10px;border-radius:6px;background:var(--track);overflow:hidden}.pb i{display:block;height:100%;background:var(--accent);border-radius:6px}
+.hero .pb{background:rgba(255,255,255,.18)}.hero .pb i{background:var(--heroup)}
+.pbf{display:flex;justify-content:space-between;font-size:12.5px;font-weight:700;color:var(--muted)}
+.hero .pbf{color:var(--heros)}
+.rows{display:flex;flex-direction:column}
+.rw{display:grid;grid-template-columns:auto 1fr auto auto;align-items:center;gap:8px;padding:7px 0;border-top:1px solid var(--border);font-size:14px}
+.rw:first-child{border-top:0}
+.rw .n{font-weight:700;min-width:0}.rw b{white-space:nowrap;font-variant-numeric:tabular-nums}.rw .m{font-size:12px;color:var(--muted);font-weight:700;white-space:nowrap}
+.rw .c{color:var(--muted);font-weight:800}
+.lev{display:grid;grid-template-columns:1fr auto;gap:4px 8px;align-items:center;padding:8px 0;border-top:1px solid var(--border)}
+.lev:first-of-type{border-top:0}
+.lev .ln{font-size:14px;font-weight:700}
+.step{display:flex;align-items:center;border:1px solid var(--border);border-radius:10px;overflow:hidden;font-weight:800}
+.step span{padding:3px 10px;color:var(--accent)}.step b{padding:3px 8px;min-width:58px;text-align:center;background:var(--surf2);white-space:nowrap}
+.step.chg b{background:var(--warntint);color:var(--warn)}
+.lev .mk{grid-column:1/-1}
+.btns{display:flex;gap:8px;flex-wrap:wrap}
+.btn{font:inherit;font-size:14px;font-weight:800;border-radius:10px;padding:7px 14px;border:0;background:var(--accent);color:var(--surf)}
+.btn.sec{background:transparent;color:var(--accent);border:1.5px solid var(--accent)}
+.btn.full{width:100%}
+.lnk{color:var(--accent);font-weight:800;font-size:14px}
+.ntc{background:var(--warntint);color:var(--warn);border-radius:10px;padding:6px 10px;font-size:12.5px;font-weight:700}
+.chart{width:100%;height:auto;display:block}
+.nav{display:flex;justify-content:space-between;background:var(--bar);border-top:1px solid var(--border);margin:0 -14px;padding:9px 14px 13px;font-size:11px;font-weight:700;color:var(--muted)}
+.nav .on{color:var(--accent)}
+/* today: a miniature of the long page as it is now */
+.old{font-size:12px;line-height:1.35;color:var(--text2)}
+.old .card{gap:3px;padding:9px 11px}
+.old h4{margin:0;font-size:13.5px}
+.old p{margin:0}
+.old .grey{color:var(--muted)}
+.old .tbl{display:grid;grid-template-columns:repeat(6,1fr);gap:2px;font-size:10px;color:var(--muted)}
+.old .tbl i{height:7px;background:var(--track);border-radius:2px}
+.fade{position:relative}.fade::after{content:"↓ goes on for about 6 more screens";display:block;text-align:center;font-size:12px;font-weight:800;color:var(--muted);padding:8px 0 12px}
+/* side panel and the calculation template (27, 31) */
+.pn-top{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px}
+.pn-back{color:var(--accent);font-weight:700;font-size:14px}
+.pn-eyebrow{margin:0;font-size:12px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--muted)}
+.pn-title{margin:0;font-size:20px;font-weight:800}
+.pn-main{margin:4px 0 0;font-size:28px;font-weight:800;white-space:nowrap}
+.pn-sub{margin:0 0 4px;color:var(--text2);font-weight:600}
+.pn-sec{border-top:1px solid var(--border);margin-top:14px;padding-top:12px}
+.pn-sec h3{margin:0 0 8px;font-size:15px;font-weight:800}
+.sh{margin:10px 0 2px;font-size:12px;font-weight:800;letter-spacing:.04em;text-transform:uppercase;color:var(--muted)}
+.cr{display:grid;grid-template-columns:22px 1fr auto;align-items:baseline;gap:8px;padding:7px 0;border-top:1px solid var(--border);font-size:14.5px}
+.calc .cr:first-child{border-top:0}
+.op{font-weight:800;color:var(--op);text-align:center;font-size:17px;line-height:1}
+.cl{display:flex;align-items:center;gap:6px;min-width:0;font-weight:600}
+.cv{font-weight:800;white-space:nowrap;font-variant-numeric:tabular-nums}
+.cr.res{border-top:2px solid var(--rule);background:var(--res);margin:0 -8px;padding:9px 8px;border-radius:0 0 8px 8px}
+.cr.res .cl{font-weight:800}.cr.res .cv{font-size:16px}
+.fn{font-size:10px;font-weight:800;color:var(--op);margin-left:2px;vertical-align:super;line-height:0}
+.legend{list-style:none;margin:10px 0 0;padding:0;font-size:12.5px;line-height:1.45;color:var(--muted)}
+.legend li{display:flex;gap:6px;margin-top:3px}.legend li .fn{vertical-align:baseline;line-height:inherit;margin:0;min-width:8px;font-size:11px}
+.legend li.plain{padding-left:14px}
+.yr{display:grid;grid-template-columns:44px 1fr 1fr;gap:8px;padding:6px 0;border-top:1px solid var(--border);font-size:13.5px;font-variant-numeric:tabular-nums}
+.yr b{text-align:right;white-space:nowrap}.yr.h{font-size:11.5px;font-weight:800;color:var(--muted);text-transform:uppercase;border-top:0}
+.yr.sale{background:var(--res);margin:0 -8px;padding:6px 8px;border-radius:6px;font-weight:800}
+.cmp{display:grid;grid-template-columns:1fr auto auto;gap:6px 12px;align-items:baseline;font-size:14px;font-variant-numeric:tabular-nums}
+.cmp .h{font-size:11.5px;font-weight:800;color:var(--muted);text-transform:uppercase;text-align:right}.cmp .h:first-child{text-align:left}
+.cmp .o{color:var(--muted);text-align:right;white-space:nowrap}.cmp .nw{font-weight:800;text-align:right;white-space:nowrap}
+.cmp .nw.up{color:var(--up)}.cmp .nw.dn{color:var(--down)}.cmp .nw.warn{color:var(--warn)}
+.cmp>span{padding-top:6px;border-top:1px solid var(--border)}.cmp>.h{border-top:0;padding-top:0}
+.delta{font-size:14px;font-weight:800;margin-left:6px}.delta.up{color:var(--up)}.delta.dn{color:var(--down)}
+
+.bars{display:flex;align-items:flex-end;gap:8px;height:74px;margin-top:4px}
+.bars div{flex:1;display:flex;flex-direction:column;align-items:center;gap:3px;height:100%;justify-content:flex-end}
+.bars i{display:block;width:100%;border-radius:5px 5px 2px 2px;background:var(--track)}
+.bars .on i{background:var(--accent)}
+.bars span{font-size:11px;font-weight:700;color:var(--muted)}.bars .on span{color:var(--text)}
+.picker{display:flex;justify-content:space-between;align-items:center;font-size:14px;font-weight:800}
+.picker span{border:1px solid var(--border);background:var(--surf);border-radius:10px;padding:4px 10px}
+.hero .hk a{color:var(--heros);text-decoration:none}
+.hero .hrow{display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin-top:2px}
+.badge{display:inline-flex;font-size:12.5px;font-weight:800;padding:3px 10px;border-radius:12px;background:var(--warntint);color:var(--warn);align-self:flex-start}
+.todo{display:grid;grid-template-columns:1fr auto;gap:8px;align-items:center;padding:8px 0;border-top:1px solid var(--border);font-size:14px;font-weight:700}
+.todo .btn{padding:5px 10px;font-size:13px}
+.legendrow{font-size:12.5px;color:var(--muted);font-weight:600;margin:6px 0 0}
+.cmp3{display:grid;grid-template-columns:1fr auto auto;gap:6px 14px;font-size:14px;font-variant-numeric:tabular-nums}
+.cmp3>span{padding-top:6px;border-top:1px solid var(--border)}.cmp3>.h{border-top:0;padding-top:0;font-size:11.5px;font-weight:800;color:var(--muted);text-transform:uppercase}
+.cmp3 .r{text-align:right;white-space:nowrap}.cmp3 .m{color:var(--muted)}
+.pay{display:grid;grid-template-columns:auto 1fr auto;gap:10px;padding:7px 0;border-top:1px solid var(--border);font-size:14px}
+.pay:first-child{border-top:0}.pay .d{color:var(--muted);font-weight:700;white-space:nowrap}.pay b{white-space:nowrap}
+/* computer width */
+.desk{width:1000px;max-width:none;border-radius:16px;padding:10px;background:#2a302d}
+.desk .scr{border-radius:10px;padding:0;gap:0}
+.dtop{display:flex;align-items:center;gap:18px;padding:12px 20px;background:var(--surf);border-bottom:1px solid var(--border);font-size:13.5px;font-weight:700;color:var(--muted)}
+.dtop b{color:var(--text);font-size:17px;margin-right:10px}.dtop .on{color:var(--accent);border-bottom:2px solid var(--accent);padding-bottom:2px}
+.dbody{display:grid;grid-template-columns:1fr 360px;min-height:560px}
+.dmain{padding:16px 20px;display:flex;flex-direction:column;gap:10px}
+.dside{background:var(--surf);border-left:1px solid var(--border);padding:16px 18px}
+.dside .pn-top{margin-bottom:8px}
+.dgrid{display:grid;grid-template-columns:1.3fr 1fr 1fr;gap:10px}
+.d2{display:grid;grid-template-columns:1fr 1fr;gap:10px;align-items:start}
+.tile.sel{outline:2px solid var(--accent)}
+.status{display:inline-flex;font-size:12px;font-weight:800;padding:2px 9px;border-radius:12px;border:1px solid var(--border);color:var(--muted)}
+</style>
+<div class="wrap"><header>
+<p class="eyebrow">Hausbuch · mockup 33a · drawn 28 Nov 2026 · sample data, invented household · not approved</p>
+<h1>Redesign, section 1: Haushalt › Monat</h1>
+<p class="lead">One section per page, each approved before the next, so the whole redesign is built in one go. Each screen has one green card, the number that matters most there. On Monat that is the month's income, as you asked. The other cards follow, and every card opens its side panel, all drawn below.</p>
+<p class="lead"><b>The sections, in order.</b> Strike any you don't want redone, or add one I missed:<br><b>1 · Haushalt › Monat</b> (this page)<br>2 · Haushalt › Budget<br>3 · Haushalt › Ziel and „Euer Plan“<br>4 · Haushalt › Reserve<br>5 · Haushalt › Durchspielen<br>6 · Anlagen › Übersicht<br>7 · Anlagen › ETF<br>8 · Anlagen › Krypto<br>9 · Anlagen › Immobilie (C chosen, redrawn with typing)</p>
+<p class="note">The figures are the same invented household on every section page, so Monat, Budget, Reserve and Ziel agree with each other.</p>
+</header>
+<section><h2>Screens</h2><div class="frames"><div class="fr"><p class="cap">1 · The top of Monat</p><p class="capd">The month's income is the green card, the one big number. Under it two small cards, spending and what is left, then the financial health with its three figures. Every card opens its side panel.</p><div class="ph"><div class="scr L"><div class="top"><span class="ttl">Haushalt</span><span class="mode">Light</span></div><div class="picker"><span>Nov. 2026 · läuft ▾</span></div><div class="tabs"><span class="on">Monat</span><span>Budget</span><span>Ziel</span><span>Reserve</span><span>Durchspielen</span></div><div class="hero"><div class="hk"><span>Einkommen im Nov. <span style="font-weight:600">· bisher</span></span><span>›</span></div><div class="hv">5.420 €</div><div class="hrow hs"><span>Ø Jun.–Okt. 5.310 €</span><span class="p">+110 €</span></div></div><div class="g2"><div class="tile"><div class="tk">Ausgaben <span style="margin-left:auto;color:var(--muted)">›</span></div><div class="tv">3.360 €</div><div class="ts">Ø 3.290 €</div></div>
+<div class="tile"><div class="tk">Überschuss <span style="margin-left:auto;color:var(--muted)">›</span></div><div class="tv">2.060 €</div><div class="ts">Sparquote 43 %</div></div></div><div class="card"><div class="ch">Finanzielle Gesundheit <span class="pill">Gut</span></div>
+<div class="rows"><div class="rw" style="--k:var(--up)"><span class="dot"></span><span class="n">Sparquote Ø</span><b>43 %</b><span class="c">›</span></div>
+<div class="rw" style="--k:var(--up)"><span class="dot"></span><span class="n">Reserve</span><b>3,9 Mon.</b><span class="c">›</span></div>
+<div class="rw" style="--k:var(--up)"><span class="dot"></span><span class="n">Kreditraten</span><b>27 %</b><span class="c">›</span></div></div></div><div class="nav"><span>Übersicht</span><span>Zu prüfen</span><span class="on">Haushalt</span><span>Anlagen</span><span>Mehr</span></div></div></div></div><div class="fr"><p class="cap">2 · Further down</p><p class="capd">What is left per month as bars, spending by category (Drogerie now its own row), and what differs this month from the usual. Each row opens its side panel.</p><div class="ph"><div class="scr L"><div class="top"><span class="ttl">Haushalt</span><span class="mode">Light</span></div><p class="one" style="text-align:center">… weiter unten</p><div class="card"><div class="ch">Überschuss je Monat <span class="cv">Ø 2.020 €</span></div>
+<div class="bars"><div><i style="height:80%"></i><span>Jun</span></div><div><i style="height:97%"></i><span>Jul</span></div><div><i style="height:74%"></i><span>Aug</span></div><div><i style="height:100%"></i><span>Sep</span></div><div><i style="height:87%"></i><span>Okt</span></div><div class="on"><i style="height:89%"></i><span>Nov</span></div></div>
+<p class="one">Davon angelegt im Nov.: <b style="color:var(--text)">1.480 €</b> <span class="lnk">›</span></p></div><div class="card"><div class="ch">Ausgaben nach Kategorie <span class="cv">Nov.</span></div><div class="rows">
+<div class="rw"><span></span><span class="n">Wohnen</span><b>1.240 €</b><span class="c">›</span></div>
+<div class="rw"><span></span><span class="n">Lebensmittel</span><b>610 €</b><span class="c">›</span></div>
+<div class="rw"><span></span><span class="n">Essen gehen &amp; bestellen</span><b>390 €</b><span class="c">›</span></div>
+<div class="rw"><span></span><span class="n">Mobilität</span><b>280 €</b><span class="c">›</span></div>
+<div class="rw"><span></span><span class="n">Reisen <span class="chip neu">einmalig</span></span><b>240 €</b><span class="c">›</span></div>
+<div class="rw"><span></span><span class="n">Versicherungen</span><b>210 €</b><span class="c">›</span></div>
+<div class="rw"><span></span><span class="n">Kleidung</span><b>155 €</b><span class="c">›</span></div>
+<div class="rw"><span></span><span class="n">Freizeit</span><b>140 €</b><span class="c">›</span></div>
+<div class="rw"><span></span><span class="n">Drogerie</span><b>95 €</b><span class="c">›</span></div></div></div><div class="card"><div class="ch">Was diesen Monat anders ist <span class="cv">gegen Ø</span></div><div class="rows">
+<div class="rw"><span></span><span class="n">Restaurant</span><b><span class="chip warn">+180 €</span></b><span class="c">›</span></div>
+<div class="rw"><span></span><span class="n">Kleidung</span><b><span class="chip warn">+95 €</span></b><span class="c">›</span></div>
+<div class="rw"><span></span><span class="n">Tanken</span><b><span class="chip up">−60 €</span></b><span class="c">›</span></div></div></div><div class="nav"><span>Übersicht</span><span>Zu prüfen</span><span class="on">Haushalt</span><span>Anlagen</span><span>Mehr</span></div></div></div></div><div class="fr"><p class="cap">9 · Before three closed months</p><p class="capd">The green card still shows the month's income. Where the average would stand it says why there is none yet, and the one to-do that closes the next month.</p><div class="ph"><div class="scr L"><div class="top"><span class="ttl">Haushalt</span><span class="mode">Light</span></div><div class="picker"><span>Mai 2026 · abgeschlossen ▾</span></div><div class="tabs"><span class="on">Monat</span><span>Budget</span><span>Ziel</span><span>Reserve</span><span>Durchspielen</span></div><div class="hero"><div class="hk"><span>Einkommen im Mai</span><span>›</span></div><div class="hv">5.180 €</div><div class="hrow hs"><span>Schnitt ab 3 abgeschlossenen Monaten</span></div></div><div class="g2"><div class="tile"><div class="tk">Ausgaben</div><div class="tv">3.140 €</div><div class="ts">Mai</div></div><div class="tile"><div class="tk">Überschuss</div><div class="tv">2.040 €</div><div class="ts">Sparquote 44 %</div></div></div><div class="card"><div class="ch">Noch kein Schnitt <span class="cv">2 von 3 Monaten</span></div><div class="todo"><span>Kontoauszug Juni hochladen</span><button class="btn">Hochladen</button></div></div><div class="nav"><span>Übersicht</span><span>Zu prüfen</span><span class="on">Haushalt</span><span>Anlagen</span><span>Mehr</span></div></div></div></div><div class="fr"><p class="cap">10 · A closed month that changed</p><p class="capd">October was closed and its figures stored. A booking changed since, so one amber chip says so and opens the next panel.</p><div class="ph"><div class="scr L"><div class="top"><span class="ttl">Haushalt</span><span class="mode">Light</span></div><div class="picker"><span>Okt. 2026 · abgeschlossen ▾</span></div><div class="tabs"><span class="on">Monat</span><span>Budget</span><span>Ziel</span><span>Reserve</span><span>Durchspielen</span></div><span class="badge">Geändert seit dem Abschluss ›</span><div class="hero"><div class="hk"><span>Einkommen im Okt.</span><span>›</span></div><div class="hv">5.360 €</div><div class="hrow hs"><span>Ø Jun.–Okt. 5.310 €</span><span class="p">+110 €</span></div></div><div class="g2"><div class="tile"><div class="tk">Ausgaben</div><div class="tv">3.360 €</div><div class="ts">Ø 3.290 €</div></div><div class="tile"><div class="tk">Überschuss</div><div class="tv">2.000 €</div><div class="ts">Sparquote 42 %</div></div></div><div class="nav"><span>Übersicht</span><span>Zu prüfen</span><span class="on">Haushalt</span><span>Anlagen</span><span>Mehr</span></div></div></div></div></div></section>
+<section><h2>Side panels</h2><div class="frames"><div class="fr"><p class="cap">3 · Income panel</p><p class="capd">Tapping the green card: where the income comes from, then each source against its usual month.</p><div class="ph"><div class="scr pnl L"><div class="pn-top"><span class="pn-back">‹ Haushalt</span><span class="mode">Light</span></div><p class="pn-eyebrow">Haushalt · Nov. 2026</p><h2 class="pn-title">Einkommen</h2><p class="pn-main">5.420 €</p><p class="pn-sub">bisher · Ø 5.310 €</p><div class="pn-sec"><h3>So setzt es sich zusammen</h3><div class="calc"><div class="cr"><span class="op"></span><span class="cl">Gehalt</span><b class="cv">4.550 €</b></div><div class="cr"><span class="op">+</span><span class="cl">Miete Wohnung<sup class="fn">1</sup></span><b class="cv">610 €</b></div><div class="cr"><span class="op">+</span><span class="cl">Kindergeld</span><b class="cv">255 €</b></div><div class="cr"><span class="op">+</span><span class="cl">Zinsen</span><b class="cv">5 €</b></div><div class="cr res"><span class="op">=</span><span class="cl">Einkommen Nov.</span><b class="cv">5.420 €</b></div></div><ul class="legend"><li><sup class="fn">1</sup>Was die Mieter aufs Mietkonto zahlen. Die Kosten der Wohnung stehen bei den Ausgaben unter Wohnen.</li><li><span class="fn"></span>Nur bestätigte Buchungen. Der Monat läuft noch, späte Zahlungen kommen dazu.</li></ul></div><div class="pn-sec"><h3>Gegen den Schnitt</h3><div class="cmp3"><span class="h">Quelle</span><span class="h r">Nov.</span><span class="h r">Ø Jun.–Okt.</span><span>Gehalt</span><span class="r"><b>4.550 €</b></span><span class="r m">4.440 €</span><span>Miete Wohnung</span><span class="r"><b>610 €</b></span><span class="r m">610 €</span><span>Kindergeld</span><span class="r"><b>255 €</b></span><span class="r m">255 €</span><span>Zinsen</span><span class="r"><b>5 €</b></span><span class="r m">5 €</span></div></div></div></div></div><div class="fr"><p class="cap">4 · Spending panel</p><p class="capd">Spending split the way the Budget splits it, then the three biggest categories.</p><div class="ph"><div class="scr pnl L"><div class="pn-top"><span class="pn-back">‹ Haushalt</span><span class="mode">Light</span></div><p class="pn-eyebrow">Haushalt · Nov. 2026</p><h2 class="pn-title">Ausgaben</h2><p class="pn-main">3.360 €</p><p class="pn-sub">bisher · Ø 3.290 €</p><div class="pn-sec"><h3>So setzt es sich zusammen</h3><div class="calc"><div class="cr"><span class="op"></span><span class="cl">Notwendiges</span><b class="cv">2.120 €</b></div><div class="cr"><span class="op">+</span><span class="cl">Wünsche</span><b class="cv">1.000 €</b></div><div class="cr"><span class="op">+</span><span class="cl">Einmaliges<sup class="fn">1</sup></span><b class="cv">240 €</b></div><div class="cr res"><span class="op">=</span><span class="cl">Ausgaben Nov.</span><b class="cv">3.360 €</b></div></div><ul class="legend"><li><sup class="fn">1</sup>Reisen. Einmaliges zählt nicht in den Schnitt, mit dem das Budget und die Reserve rechnen.</li></ul></div><div class="pn-sec"><h3>Größte Kategorien</h3><div class="rows"><div class="rw"><span></span><span class="n">Wohnen</span><b>1.240 €</b><span class="c">›</span></div><div class="rw"><span></span><span class="n">Lebensmittel</span><b>610 €</b><span class="c">›</span></div><div class="rw"><span></span><span class="n">Essen gehen &amp; bestellen</span><b>390 €</b><span class="c">›</span></div></div><p class="lnk" style="margin:8px 0 0">Alle Kategorien ›</p></div></div></div></div><div class="fr"><p class="cap">5 · What is left panel</p><p class="capd">The same panel opens from the small card and from „Davon angelegt“ under the bars: what is left, where it went, and how the savings rate follows.</p><div class="ph"><div class="scr pnl L"><div class="pn-top"><span class="pn-back">‹ Haushalt</span><span class="mode">Light</span></div><p class="pn-eyebrow">Haushalt · Nov. 2026</p><h2 class="pn-title">Überschuss</h2><p class="pn-main">2.060 €</p><p class="pn-sub">Sparquote 43 %</p><div class="pn-sec"><h3>1 · Was übrig bleibt</h3><div class="calc"><div class="cr"><span class="op"></span><span class="cl">Einkommen</span><b class="cv">5.420 €</b></div><div class="cr"><span class="op">−</span><span class="cl">Ausgaben</span><b class="cv">3.360 €</b></div><div class="cr res"><span class="op">=</span><span class="cl">Überschuss</span><b class="cv">2.060 €</b></div></div><p class="sh">2 · Davon angelegt</p><div class="calc"><div class="cr"><span class="op"></span><span class="cl">Depot (Sparplan)</span><b class="cv">1.000 €</b></div><div class="cr"><span class="op">+</span><span class="cl">Tagesgeld</span><b class="cv">480 €</b></div><div class="cr res"><span class="op">=</span><span class="cl">Angelegt</span><b class="cv">1.480 €</b></div></div><p class="sh">3 · Sparquote</p><div class="calc"><div class="cr"><span class="op"></span><span class="cl">Überschuss</span><b class="cv">2.060 €</b></div><div class="cr"><span class="op">+</span><span class="cl">Tilgung der Wohnung<sup class="fn">1</sup></span><b class="cv">250 €</b></div><div class="cr"><span class="op">=</span><span class="cl">Gespart</span><b class="cv">2.310 €</b></div><div class="cr"><span class="op">÷</span><span class="cl">Einkommen</span><b class="cv">5.420 €</b></div><div class="cr res"><span class="op">=</span><span class="cl">Sparquote Nov.</span><b class="cv">43 %</b></div></div><ul class="legend"><li><sup class="fn">1</sup>Was ihr vom Darlehen zurückzahlt, gehört euch danach: es zählt als Sparen.</li><li><span class="fn"></span>Die übrigen 580 € liegen noch auf dem Girokonto.</li></ul></div></div></div></div><div class="fr"><p class="cap">6 · A health figure's panel</p><p class="capd">One of the three figures, here the savings rate: the calculation over the five closed months, then the limits you confirmed. Reserve and loan rates open the same kind of panel.</p><div class="ph"><div class="scr pnl L"><div class="pn-top"><span class="pn-back">‹ Haushalt</span><span class="mode">Light</span></div><p class="pn-eyebrow">Finanzielle Gesundheit</p><h2 class="pn-title">Sparquote Ø</h2><p class="pn-main">43 %</p><p class="pn-sub">Grün · Jun.–Okt. 2026</p><div class="pn-sec"><h3>So wird gerechnet</h3><div class="calc"><div class="cr"><span class="op"></span><span class="cl">Gespart, 5 Monate<sup class="fn">1</sup></span><b class="cv">11.350 €</b></div><div class="cr"><span class="op">÷</span><span class="cl">Einkommen, 5 Monate</span><b class="cv">26.550 €</b></div><div class="cr res"><span class="op">=</span><span class="cl">Sparquote Ø</span><b class="cv">43 %</b></div></div><ul class="legend"><li><sup class="fn">1</sup>Überschuss 10.100 € plus Tilgung 1.250 €, Juni bis Oktober.</li></ul></div><div class="pn-sec"><h3>Eure Grenzen</h3><div class="rows"><div class="rw" style="--k:var(--up)"><span class="dot"></span><span class="n">Grün</span><b>ab 20 %</b><span></span></div><div class="rw" style="--k:var(--warn)"><span class="dot"></span><span class="n">Gelb</span><b>0 bis 20 %</b><span></span></div><div class="rw" style="--k:var(--down)"><span class="dot"></span><span class="n">Rot</span><b>unter 0 %</b><span></span></div></div><button class="btn sec full" style="margin-top:10px">Grenzen ändern</button></div></div></div></div><div class="fr"><p class="cap">7 · A category's panel</p><p class="capd">A row of „Ausgaben nach Kategorie“: its subcategories this month beside their usual month.</p><div class="ph"><div class="scr pnl L"><div class="pn-top"><span class="pn-back">‹ Haushalt</span><span class="mode">Light</span></div><p class="pn-eyebrow">Ausgaben · Nov. 2026</p><h2 class="pn-title">Lebensmittel</h2><p class="pn-main">610 €</p><p class="pn-sub">Ø 560 € · +50 €</p><div class="pn-sec"><h3>Unterkategorien</h3><div class="cmp3"><span class="h">Kategorie</span><span class="h r">Nov.</span><span class="h r">Ø</span><span>Supermarkt</span><span class="r"><b>480 €</b></span><span class="r m">430 €</span><span>Bäckerei</span><span class="r"><b>70 €</b></span><span class="r m">75 €</span><span>Wochenmarkt</span><span class="r"><b>60 €</b></span><span class="r m">55 €</span><span><b>Lebensmittel</b></span><span class="r"><b>610 €</b></span><span class="r m">560 €</span></div><p class="legendrow">Eine Unterkategorie antippen zeigt ihre Zahlungen.</p></div></div></div></div><div class="fr"><p class="cap">8 · A difference's panel</p><p class="capd">A row of „Was diesen Monat anders ist“: the calculation and the month's payments. A one-off dinner can be marked here so it leaves the usual month.</p><div class="ph"><div class="scr pnl L"><div class="pn-top"><span class="pn-back">‹ Haushalt</span><span class="mode">Light</span></div><p class="pn-eyebrow">Was diesen Monat anders ist</p><h2 class="pn-title">Restaurant</h2><p class="pn-main">+180 €</p><p class="pn-sub">290 € statt üblich 110 €</p><div class="pn-sec"><h3>So kommt es zustande</h3><div class="calc"><div class="cr"><span class="op"></span><span class="cl">Restaurant im Nov.</span><b class="cv">290 €</b></div><div class="cr"><span class="op">−</span><span class="cl">Ø Jun.–Okt.</span><b class="cv">110 €</b></div><div class="cr res"><span class="op">=</span><span class="cl">Mehr als üblich</span><b class="cv">180 €</b></div></div></div><div class="pn-sec"><h3>Zahlungen im Nov.</h3><div class="pay"><span class="d">12. Nov.</span><span>Trattoria am Markt</span><b>64 €</b></div><div class="pay"><span class="d">18. Nov.</span><span>Sushi Haus</span><b>88 €</b></div><div class="pay"><span class="d">22. Nov.</span><span>Restaurant Linde</span><b>138 €</b></div><button class="btn sec full" style="margin-top:10px">Als einmalig markieren</button></div></div></div></div><div class="fr"><p class="cap">11 · What changed panel</p><p class="capd">The stored figures beside today's, and the booking that moved them.</p><div class="ph"><div class="scr pnl L"><div class="pn-top"><span class="pn-back">‹ Haushalt</span><span class="mode">Light</span></div><p class="pn-eyebrow">Haushalt · Okt. 2026</p><h2 class="pn-title">Geändert seit dem Abschluss</h2><p class="pn-main">+120 €</p><p class="pn-sub">Ausgaben seit dem 1. Nov.</p><div class="pn-sec"><h3>Gespeichert gegen heute</h3><div class="cmp3"><span class="h">Zahl</span><span class="h r">Gespeichert</span><span class="h r">Heute</span><span>Einkommen</span><span class="r m">5.360 €</span><span class="r"><b>5.360 €</b></span><span>Ausgaben</span><span class="r m">3.240 €</span><span class="r"><b>3.360 €</b></span><span>Sparquote</span><span class="r m">44 %</span><span class="r"><b>42 %</b></span></div><ul class="legend"><li><span class="fn"></span>Eine Zahlung von 120 € wurde am 14. Nov. nachträglich auf Oktober gebucht. Die Kennzahlen zeigen die gespeicherten Werte, der Monat hier die heutigen.</li></ul></div></div></div></div></div></section>
+<section><h2>Dark mode</h2><div class="frames"><div class="fr"><p class="cap">12 · Dark</p><p class="capd">Frame 1 in dark mode.</p><div class="ph"><div class="scr D"><div class="top"><span class="ttl">Haushalt</span><span class="mode">Dark</span></div><div class="picker"><span>Nov. 2026 · läuft ▾</span></div><div class="tabs"><span class="on">Monat</span><span>Budget</span><span>Ziel</span><span>Reserve</span><span>Durchspielen</span></div><div class="hero"><div class="hk"><span>Einkommen im Nov. <span style="font-weight:600">· bisher</span></span><span>›</span></div><div class="hv">5.420 €</div><div class="hrow hs"><span>Ø Jun.–Okt. 5.310 €</span><span class="p">+110 €</span></div></div><div class="g2"><div class="tile"><div class="tk">Ausgaben <span style="margin-left:auto;color:var(--muted)">›</span></div><div class="tv">3.360 €</div><div class="ts">Ø 3.290 €</div></div>
+<div class="tile"><div class="tk">Überschuss <span style="margin-left:auto;color:var(--muted)">›</span></div><div class="tv">2.060 €</div><div class="ts">Sparquote 43 %</div></div></div><div class="card"><div class="ch">Finanzielle Gesundheit <span class="pill">Gut</span></div>
+<div class="rows"><div class="rw" style="--k:var(--up)"><span class="dot"></span><span class="n">Sparquote Ø</span><b>43 %</b><span class="c">›</span></div>
+<div class="rw" style="--k:var(--up)"><span class="dot"></span><span class="n">Reserve</span><b>3,9 Mon.</b><span class="c">›</span></div>
+<div class="rw" style="--k:var(--up)"><span class="dot"></span><span class="n">Kreditraten</span><b>27 %</b><span class="c">›</span></div></div></div><div class="nav"><span>Übersicht</span><span>Zu prüfen</span><span class="on">Haushalt</span><span>Anlagen</span><span>Mehr</span></div></div></div></div><div class="fr"><p class="cap">13 · Income panel, dark</p><p class="capd">Frame 3 in dark mode.</p><div class="ph"><div class="scr pnl D"><div class="pn-top"><span class="pn-back">‹ Haushalt</span><span class="mode">Dark</span></div><p class="pn-eyebrow">Haushalt · Nov. 2026</p><h2 class="pn-title">Einkommen</h2><p class="pn-main">5.420 €</p><p class="pn-sub">bisher · Ø 5.310 €</p><div class="pn-sec"><h3>So setzt es sich zusammen</h3><div class="calc"><div class="cr"><span class="op"></span><span class="cl">Gehalt</span><b class="cv">4.550 €</b></div><div class="cr"><span class="op">+</span><span class="cl">Miete Wohnung<sup class="fn">1</sup></span><b class="cv">610 €</b></div><div class="cr"><span class="op">+</span><span class="cl">Kindergeld</span><b class="cv">255 €</b></div><div class="cr"><span class="op">+</span><span class="cl">Zinsen</span><b class="cv">5 €</b></div><div class="cr res"><span class="op">=</span><span class="cl">Einkommen Nov.</span><b class="cv">5.420 €</b></div></div><ul class="legend"><li><sup class="fn">1</sup>Was die Mieter aufs Mietkonto zahlen. Die Kosten der Wohnung stehen bei den Ausgaben unter Wohnen.</li><li><span class="fn"></span>Nur bestätigte Buchungen. Der Monat läuft noch, späte Zahlungen kommen dazu.</li></ul></div><div class="pn-sec"><h3>Gegen den Schnitt</h3><div class="cmp3"><span class="h">Quelle</span><span class="h r">Nov.</span><span class="h r">Ø Jun.–Okt.</span><span>Gehalt</span><span class="r"><b>4.550 €</b></span><span class="r m">4.440 €</span><span>Miete Wohnung</span><span class="r"><b>610 €</b></span><span class="r m">610 €</span><span>Kindergeld</span><span class="r"><b>255 €</b></span><span class="r m">255 €</span><span>Zinsen</span><span class="r"><b>5 €</b></span><span class="r m">5 €</span></div></div></div></div></div></div></section>
+<section><h2>Computer</h2><div class="frames"><div class="fr" style="max-width:100%"><p class="cap">14 · Computer width</p><p class="capd" style="max-width:none">The same cards in two columns, the side panel open on the right instead of sliding in.</p><div class="tw"><div class="desk"><div class="scr L"><div class="dtop"><b>Hausbuch</b><span>Übersicht</span><span>Zu prüfen</span><span class="on">Haushalt</span><span>Anlagen</span><span>Mehr ▾</span></div>
+<div class="dbody"><div class="dmain"><div class="d2" style="align-items:center"><div class="tabs"><span class="on">Monat</span><span>Budget</span><span>Ziel</span><span>Reserve</span><span>Durchspielen</span></div><div class="picker" style="justify-content:flex-end"><span>Nov. 2026 · läuft ▾</span></div></div>
+<div class="dgrid"><div class="hero" style="outline:3px solid var(--heroup);outline-offset:-3px"><div class="hk"><span>Einkommen im Nov. <span style="font-weight:600">· bisher</span></span><span>›</span></div><div class="hv">5.420 €</div><div class="hrow hs"><span>Ø Jun.–Okt. 5.310 €</span><span class="p">+110 €</span></div></div><div class="tile"><div class="tk">Ausgaben</div><div class="tv">3.360 €</div><div class="ts">Ø 3.290 €</div></div><div class="tile"><div class="tk">Überschuss</div><div class="tv">2.060 €</div><div class="ts">Sparquote 43 %</div></div></div>
+<div class="d2"><div style="display:flex;flex-direction:column;gap:10px"><div class="card"><div class="ch">Finanzielle Gesundheit <span class="pill">Gut</span></div>
+<div class="rows"><div class="rw" style="--k:var(--up)"><span class="dot"></span><span class="n">Sparquote Ø</span><b>43 %</b><span class="c">›</span></div>
+<div class="rw" style="--k:var(--up)"><span class="dot"></span><span class="n">Reserve</span><b>3,9 Mon.</b><span class="c">›</span></div>
+<div class="rw" style="--k:var(--up)"><span class="dot"></span><span class="n">Kreditraten</span><b>27 %</b><span class="c">›</span></div></div></div><div class="card"><div class="ch">Überschuss je Monat <span class="cv">Ø 2.020 €</span></div>
+<div class="bars"><div><i style="height:80%"></i><span>Jun</span></div><div><i style="height:97%"></i><span>Jul</span></div><div><i style="height:74%"></i><span>Aug</span></div><div><i style="height:100%"></i><span>Sep</span></div><div><i style="height:87%"></i><span>Okt</span></div><div class="on"><i style="height:89%"></i><span>Nov</span></div></div>
+<p class="one">Davon angelegt im Nov.: <b style="color:var(--text)">1.480 €</b> <span class="lnk">›</span></p></div></div><div style="display:flex;flex-direction:column;gap:10px"><div class="card"><div class="ch">Ausgaben nach Kategorie <span class="cv">Nov.</span></div><div class="rows">
+<div class="rw"><span></span><span class="n">Wohnen</span><b>1.240 €</b><span class="c">›</span></div>
+<div class="rw"><span></span><span class="n">Lebensmittel</span><b>610 €</b><span class="c">›</span></div>
+<div class="rw"><span></span><span class="n">Essen gehen &amp; bestellen</span><b>390 €</b><span class="c">›</span></div>
+<div class="rw"><span></span><span class="n">Mobilität</span><b>280 €</b><span class="c">›</span></div>
+<div class="rw"><span></span><span class="n">Reisen <span class="chip neu">einmalig</span></span><b>240 €</b><span class="c">›</span></div>
+<div class="rw"><span></span><span class="n">Versicherungen</span><b>210 €</b><span class="c">›</span></div>
+<div class="rw"><span></span><span class="n">Kleidung</span><b>155 €</b><span class="c">›</span></div>
+<div class="rw"><span></span><span class="n">Freizeit</span><b>140 €</b><span class="c">›</span></div>
+<div class="rw"><span></span><span class="n">Drogerie</span><b>95 €</b><span class="c">›</span></div></div></div><div class="card"><div class="ch">Was diesen Monat anders ist <span class="cv">gegen Ø</span></div><div class="rows">
+<div class="rw"><span></span><span class="n">Restaurant</span><b><span class="chip warn">+180 €</span></b><span class="c">›</span></div>
+<div class="rw"><span></span><span class="n">Kleidung</span><b><span class="chip warn">+95 €</span></b><span class="c">›</span></div>
+<div class="rw"><span></span><span class="n">Tanken</span><b><span class="chip up">−60 €</span></b><span class="c">›</span></div></div></div></div></div></div>
+<div class="dside"><div class="pn-top"><span class="pn-eyebrow">Haushalt · Nov. 2026</span><span class="pn-back">✕</span></div><h2 class="pn-title">Einkommen</h2><p class="pn-main">5.420 €</p><p class="pn-sub">bisher · Ø 5.310 €</p><div class="pn-sec"><h3>So setzt es sich zusammen</h3><div class="calc"><div class="cr"><span class="op"></span><span class="cl">Gehalt</span><b class="cv">4.550 €</b></div><div class="cr"><span class="op">+</span><span class="cl">Miete Wohnung<sup class="fn">1</sup></span><b class="cv">610 €</b></div><div class="cr"><span class="op">+</span><span class="cl">Kindergeld</span><b class="cv">255 €</b></div><div class="cr"><span class="op">+</span><span class="cl">Zinsen</span><b class="cv">5 €</b></div><div class="cr res"><span class="op">=</span><span class="cl">Einkommen Nov.</span><b class="cv">5.420 €</b></div></div><ul class="legend"><li><sup class="fn">1</sup>Was die Mieter aufs Mietkonto zahlen. Die Kosten der Wohnung stehen bei den Ausgaben unter Wohnen.</li><li><span class="fn"></span>Nur bestätigte Buchungen. Der Monat läuft noch, späte Zahlungen kommen dazu.</li></ul></div><div class="pn-sec"><h3>Gegen den Schnitt</h3><div class="cmp3"><span class="h">Quelle</span><span class="h r">Nov.</span><span class="h r">Ø Jun.–Okt.</span><span>Gehalt</span><span class="r"><b>4.550 €</b></span><span class="r m">4.440 €</span><span>Miete Wohnung</span><span class="r"><b>610 €</b></span><span class="r m">610 €</span><span>Kindergeld</span><span class="r"><b>255 €</b></span><span class="r m">255 €</span><span>Zinsen</span><span class="r"><b>5 €</b></span><span class="r m">5 €</span></div></div></div></div></div></div></div></div></div></section>
+</div>
