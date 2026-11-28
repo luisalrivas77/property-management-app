@@ -32,6 +32,14 @@ kept answer turns stale then), the task runs the full warm (jobs/kept_answers.ru
 enrolled member's routes in their last language) with the same pacing, `trigger` = `midnight`,
 so the first load of the new day finds its answers kept (§7.13 (e) 4).
 
+When a person's request switches them to another language (§7.13 follow-up, Luis's test of
+28 Nov 2026: the pages in English were slow after switching, since every kept answer was in
+German), the middleware hands the switch over once that answer is sent, and the task warms
+that member's pages in the new language (`warm_member` with that `locale`), with the same
+pacing, so the next page is served kept. One warm at a time per member: a switch arriving while
+one runs is warmed after it, in the member's newest language, and a switch back and forth while
+one waits is warmed once. A failure is logged by its class name only.
+
 No model call, no new table, no new container. With no store, or the store switched off, the
 task does nothing. Every failure is logged (the route's template, never its path, which holds
 ids) and never ends the task.
@@ -48,7 +56,8 @@ from uuid import UUID
 
 from starlette.concurrency import run_in_threadpool
 
-from .kept_answers import KeptAnswers, Key, read_data_version
+from .auth_context import AuthContext
+from .kept_answers import KeptAnswers, Key, read_data_version, warm_member
 
 logger = logging.getLogger("hausbuch.api.kept_refresh")
 
@@ -103,11 +112,16 @@ class KeptRefresher:
         self._task: asyncio.Task | None = None
         self._wake = asyncio.Event()
         self._day: tuple[date, date] | None = None  # (Berlin, UTC) as the loop last saw it
+        # A switch to another language, per member: the language still to warm and the one
+        # task warming it (one at a time per member).
+        self._languages: dict[UUID, tuple[AuthContext, str]] = {}
+        self._language_tasks: dict[UUID, asyncio.Task] = {}
 
     # --- Lifespan ---------------------------------------------------------------------
 
     def start(self) -> None:
         self.kept.on_person_write = self._wake.set  # the middleware runs on the same loop
+        self.kept.on_locale_switch = self.language_switched
         self._task = asyncio.create_task(self._loop(), name="kept_answers_refresh")
         logger.info("kept answers refresh started", extra={"fields": {"event": "refresh_started"}})
 
@@ -116,6 +130,10 @@ class KeptRefresher:
         if task is None:
             return
         self.kept.on_person_write = None
+        self.kept.on_locale_switch = None
+        for language_task in list(self._language_tasks.values()):
+            language_task.cancel()
+        self._languages.clear()
         task.cancel()
         done, _ = await asyncio.wait({task}, timeout=timeout)
         if not done:
@@ -166,6 +184,59 @@ class KeptRefresher:
         for watch in self.watch.values():
             watch.done = None
         return run
+
+    # --- A switch to another language -------------------------------------------------
+
+    def language_switched(self, auth: AuthContext, locale: str) -> None:
+        """Called on the event loop once a person's answer is sent: warm `auth`'s pages in
+        `locale`. Starts the member's warm task unless one runs, which then warms the newest
+        language after its current run; never awaits, so the caller never waits."""
+        self._languages[auth.user_id] = (auth, locale)
+        running = self._language_tasks.get(auth.user_id)
+        if running is not None and not running.done():
+            return
+        self._language_tasks[auth.user_id] = asyncio.get_running_loop().create_task(
+            self._warm_languages(auth.user_id), name="kept_answers_language_warm"
+        )
+
+    async def _warm_languages(self, user_id: UUID) -> None:
+        try:
+            # No await between the last pop and the end, so a switch arriving meanwhile
+            # either is popped here or finds this task done and starts its own.
+            while (wanted := self._languages.pop(user_id, None)) is not None:
+                await self.warm_language(*wanted)
+        finally:
+            if self._language_tasks.get(user_id) is asyncio.current_task():
+                del self._language_tasks[user_id]
+
+    async def warm_language(self, auth: AuthContext, locale: str) -> Any:
+        """One warm of `auth`'s kept routes in `locale` (warm_member), each route waiting for
+        a person's request to end first; its WarmResult, or None when the store is off or
+        the warm failed (logged by its class name only, never raised)."""
+        from hausbuch.services.documents import LOCAL_TIME_ZONE
+
+        kept = self.kept
+        if not kept.enabled or kept.engine is None or kept.app is None:
+            return None
+        today = kept.clock().astimezone(LOCAL_TIME_ZONE).date()
+        try:
+            result = await warm_member(kept, auth, today, before=self._wait_idle, locale=locale)
+        except asyncio.CancelledError:
+            raise
+        except Exception as exc:  # noqa: BLE001 - never ends the task; class name only
+            fields = {"event": "language_warm_failed", "exc_type": type(exc).__name__}
+            logger.warning("the warm in a new language failed", extra={"fields": fields})
+            return None
+        fields = {
+            "event": "kept_answers_warmed",
+            "trigger": "language",
+            "locale": locale,
+            "requests": result.requests,
+            "failed": result.failed,
+            "expected": result.expected,
+        }
+        logger.info("kept answers warmed", extra={"fields": fields})
+        return result
 
     # --- One pass ---------------------------------------------------------------------
 

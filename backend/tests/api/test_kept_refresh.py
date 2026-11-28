@@ -23,6 +23,7 @@ from hausbuch.api.kept_answers import (
     KeptAnswersMiddleware,
     Key,
     Stamp,
+    WarmResult,
     read_data_version,
     warm_member,
 )
@@ -376,3 +377,124 @@ def test_just_after_midnight_the_full_warm_runs(client_a, kept, refresher, clock
     clock.now = datetime(2026, 11, 22, 0, 0, 5, tzinfo=UTC)  # the UTC midnight
     assert asyncio.run(refresher.day_turn()) is not None
     assert date(2026, 11, 22) in own_days("utc_day")
+
+
+# --- A switch to another language (§7.13 follow-up) -------------------------------------
+
+
+@pytest.mark.db
+def test_a_language_switch_hands_over_one_warm_and_the_same_language_none(client_a, kept, auth_a):
+    """A member's first language is no switch; a request in another language hands over
+    exactly one warm in it once its answer is sent; a repeated request in that language, and
+    an internal request, hand over none."""
+    switches: list[tuple[uuid.UUID, str]] = []
+    kept.on_locale_switch = lambda auth, locale: switches.append((auth.user_id, locale))
+    ok(client_a.get("/api/properties", headers={"Accept-Language": "de"}))
+    assert switches == []  # the first language this process sees for the member
+    ok(client_a.get("/api/properties", headers={"Accept-Language": "en"}))
+    assert switches == [(auth_a.user_id, "en")]
+    ok(client_a.get("/api/properties", headers={"Accept-Language": "en"}))
+    ok(client_a.get("/api/owners", headers={"Accept-Language": "en"}))
+    assert switches == [(auth_a.user_id, "en")]  # the same language: nothing new
+    asyncio.run(kept.internal_get(auth_a, "/api/properties", locale="de"))
+    assert switches == [(auth_a.user_id, "en")]  # the warm's own requests switch nothing
+    ok(client_a.get("/api/properties", headers={"Accept-Language": "de"}))
+    assert switches == [(auth_a.user_id, "en"), (auth_a.user_id, "de")]
+
+
+@pytest.mark.db
+def test_a_failing_switch_hook_never_fails_the_request(client_a, kept, auth_a):
+    def broken(_auth, _locale):
+        raise RuntimeError("no loop")
+
+    kept.on_locale_switch = broken
+    ok(client_a.get("/api/properties", headers={"Accept-Language": "de"}))
+    ok(client_a.get("/api/properties", headers={"Accept-Language": "en"}))
+
+
+async def _settle(refresher: KeptRefresher) -> None:
+    while refresher._language_tasks:
+        await asyncio.sleep(0.01)
+
+
+@pytest.mark.db
+def test_the_refresh_warms_a_switched_member_once_and_one_at_a_time(
+    kept, refresher, auth_a, monkeypatch
+):
+    """Two switches before the warm starts are warmed once, in the newest language; a switch
+    while a warm runs is warmed after it, never beside it; a failed warm is logged and the
+    member's next switch warms again."""
+    import hausbuch.api.kept_refresh as refresh_module
+
+    calls: list[str | None] = []
+    active = 0
+    beside = False
+    switch_during: list[str] = []
+
+    async def fake_warm(_kept, auth, _today, *, before=None, locale=None):
+        nonlocal active, beside
+        assert auth.user_id == auth_a.user_id and before is not None
+        active += 1
+        beside = beside or active > 1
+        calls.append(locale)
+        if switch_during:
+            refresher.language_switched(auth, switch_during.pop())
+        await asyncio.sleep(0)
+        active -= 1
+        if locale == "fail":
+            raise RuntimeError("a route failed")
+        return WarmResult(members=1, requests=1)
+
+    monkeypatch.setattr(refresh_module, "warm_member", fake_warm)
+
+    async def scenario() -> None:
+        refresher.language_switched(auth_a, "de")
+        refresher.language_switched(auth_a, "en")  # before the task ran: only the newest
+        await _settle(refresher)
+        assert calls == ["en"]
+        switch_during.append("de")  # arrives while the next warm runs
+        refresher.language_switched(auth_a, "en")
+        await _settle(refresher)
+        assert calls == ["en", "en", "de"]
+        refresher.language_switched(auth_a, "fail")
+        await _settle(refresher)
+        refresher.language_switched(auth_a, "en")  # after a failure the next switch warms
+        await _settle(refresher)
+
+    asyncio.run(scenario())
+    assert calls == ["en", "en", "de", "fail", "en"]
+    assert not beside
+
+
+@pytest.mark.db
+def test_a_switch_warms_the_members_pages_in_the_new_language(client_a, kept, refresher, auth_a):
+    """The real warm: after a switch to English the member's kept answers are there in
+    English, so the next page in English is served kept."""
+    new_property(client_a)
+    ok(client_a.get("/api/properties", headers={"Accept-Language": "de"}))
+
+    async def switch() -> None:
+        refresher.language_switched(auth_a, "en")
+        await _settle(refresher)
+
+    asyncio.run(switch())
+    english = {
+        key.path for key, _ in kept.items() if key.user_id == auth_a.user_id and key.locale == "en"
+    }
+    assert {"/api/properties", "/api/health"} <= english
+    hits = kept.counters.hits
+    ok(client_a.get("/api/properties", headers={"Accept-Language": "en"}))
+    assert kept.counters.hits == hits + 1
+
+
+def test_the_refresh_sets_and_clears_the_switch_hook():
+    store = KeptAnswers()
+    refresher = KeptRefresher(store, quiet_s=30)
+
+    async def lifecycle() -> None:
+        refresher.start()
+        assert store.on_locale_switch == refresher.language_switched
+        await refresher.stop()
+        assert store.on_locale_switch is None
+
+    asyncio.run(lifecycle())

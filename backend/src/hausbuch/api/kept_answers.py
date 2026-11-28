@@ -120,6 +120,8 @@ INTERNAL_SCOPE_KEY = "hausbuch.kept_internal"
 EXPIRES_STATE_KEY = "kept_expires_at"
 SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})  # no other method is a write
 LOCALE_STATE_KEY = "kept_locale_changed"  # §7.13 (e) 3: stored after the answer is sent
+# A member's switch to another language: the warm in it starts after the answer is sent.
+LOCALE_SWITCH_STATE_KEY = "kept_locale_switched"
 
 MAX_BYTES = 32 * 1024 * 1024
 # §7.5 (c): what a member's own requests found kept, asked again after a change.
@@ -450,6 +452,9 @@ class KeptAnswers:
         # and the refresh's wake-up (set by KeptRefresher.start, called on the event loop).
         self._person_writes: dict[UUID, UUID] = {}
         self.on_person_write: Callable[[], None] | None = None
+        # A member's switch to another language (§7.13 follow-up): the refresh warms that
+        # member's pages in it (set by KeptRefresher.start, called on the event loop).
+        self.on_locale_switch: Callable[[AuthContext, str], None] | None = None
         self._locales: dict[UUID, str] = {}  # the language each member last asked in
         # What member_locale is known to hold: set only after a write committed or a load
         # read it, so a failed or skipped write is made by the member's next request.
@@ -684,9 +689,31 @@ class KeptAnswers:
         """Remember the language of a person's kept request; True when it differs from what
         member_locale is known to hold, so the caller stores it after the answer is sent
         (`store_locale`)."""
+        return self.see_locale(user_id, locale)[0]
+
+    def see_locale(self, user_id: UUID, locale: str) -> tuple[bool, bool]:
+        """`remember_locale`, and whether this request switched the member to another
+        language than the one this process held for them (the first language seen for a
+        member is no switch). Decided under the lock, so of two requests arriving in the new
+        language at once only one sees the switch."""
         with self._lock:
+            held = self._locales.get(user_id)
             self._locales[user_id] = locale
-            return self.store_locales and self._stored_locales.get(user_id) != locale
+            store = self.store_locales and self._stored_locales.get(user_id) != locale
+            return store, held is not None and held != locale
+
+    def locale_switched(self, auth: AuthContext, locale: str) -> None:
+        """A person's request switched them to `locale`, and its answer has been sent: the
+        refresh (api/kept_refresh.py) warms the member's pages in that language. Never
+        raises: a failure is logged by its class name only."""
+        hook = self.on_locale_switch
+        if hook is None:
+            return
+        try:
+            hook(auth, locale)
+        except Exception as exc:  # noqa: BLE001 - never fails the request; class name only
+            fields = {"event": "locale_warm_not_started", "exc_type": type(exc).__name__}
+            logger.warning("the warm in a new language did not start", extra={"fields": fields})
 
     def locale_of(self, user_id: UUID) -> str:
         """The language this member's last kept request asked for (German by default)."""
@@ -900,6 +927,9 @@ class KeptAnswersMiddleware:
             changed = state.pop(LOCALE_STATE_KEY, None)
             if changed is not None:  # after the answer was sent: the person never waits for it
                 await run_in_threadpool(self.kept.store_locale, *changed)
+            switched = state.pop(LOCALE_SWITCH_STATE_KEY, None)
+            if switched is not None:  # starts a task; the person's answer is already sent
+                self.kept.locale_switched(*switched)
             auth = state.get("auth")  # set by current_auth once the route resolved the session
             if scope["method"] not in SAFE_METHODS and auth is not None and self.kept.enabled:
                 self.kept.person_wrote(auth)  # §7.13 (e) 4, after the write committed
@@ -936,8 +966,12 @@ class KeptAnswersMiddleware:
         if not bypass:
             # The refresh asks in a recorded path's language (C1); a changed one is stored once
             # the answer is sent (§7.13 (e) 3), never before it.
-            if not internal and kept.remember_locale(auth.user_id, key.locale):
-                state[LOCALE_STATE_KEY] = (auth.workspace_id, auth.user_id)
+            if not internal:
+                store, switched = kept.see_locale(auth.user_id, key.locale)
+                if store:
+                    state[LOCALE_STATE_KEY] = (auth.workspace_id, auth.user_id)
+                if switched:  # a switch to another language: warm the member's pages in it
+                    state[LOCALE_SWITCH_STATE_KEY] = (auth, key.locale)
             entry = kept.get(key)
             if entry is not None:
                 kept.counters.hits += 1
@@ -1125,13 +1159,15 @@ async def warm_member(
     today: date,
     *,
     before: Callable[[], Awaitable[None]] | None = None,
+    locale: str | None = None,
 ) -> WarmResult:
     """Ask the kept routes of Übersicht, Haushalt, Anlagen and Konten once as `auth`, in the
     order the pages are likeliest opened and with the parameters the pages send (§7.13 (e) 1:
     the frontend's own query strings), so their answers are kept. A path asked twice is asked
     once. A failed route is counted and logged by its template only; the others still run.
     `before`, when given, is awaited right before each route, with nothing awaited between it
-    and the request."""
+    and the request. `locale`, when given, is the language asked in (a switch to another
+    language, api/kept_refresh.py); else the member's last one."""
     result = WarmResult(members=1)
     month = last_full_month(today)  # Übersicht's Cashflow tile and Haushalt's „Ø“ window
     running = f"{today.year:04d}-{today.month:02d}"  # Haushalt › Monat, Konten › Umsätze's card
@@ -1150,7 +1186,7 @@ async def warm_member(
         if template is not None:
             result.templates.add(template)
         try:
-            response = await kept.internal_get(auth, path, query)
+            response = await kept.internal_get(auth, path, query, locale=locale)
         except Exception as exc:  # noqa: BLE001 - class name only
             response = None
             exc_type = type(exc).__name__
