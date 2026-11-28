@@ -24,14 +24,20 @@ from hausbuch.schemas.allocation import (
     AllocationMethod,
     AllocationSet,
 )
-from hausbuch.schemas.enums import AcquisitionCostKind, ImportStatus, PriceSplitSource
+from hausbuch.schemas.enums import (
+    AcquisitionCostKind,
+    DocumentSubtype,
+    DocumentType,
+    ImportStatus,
+    PriceSplitSource,
+)
 from hausbuch.schemas.property import (
     AcquisitionCostCreate,
     Address,
     PriceSplitCreate,
     PropertyCreate,
 )
-from hausbuch.schemas.tax import AllocationFact
+from hausbuch.schemas.tax import AllocationFact, ReceiptProof, ReceiptState
 from hausbuch.services import allocations
 from hausbuch.services import tax as tax_service
 from hausbuch.services.errors import NotFoundError
@@ -664,14 +670,78 @@ def test_the_sources_are_the_drafts_allocations(world):
         tax_service.anlage_v_sources, world.property_id, tax_year=2026, today=TODAY
     )
     # The same rows the draft reads, every year (a line can cite another year's payment),
-    # each with its receipt flag (phase 10 §7.13 (c) 4, D315).
-    assert [AllocationFact(**s.model_dump(exclude={"receipt_missing"})) for s in sources] == _facts(
+    # each with its receipt flag (phase 10 §7.13 (c) 4, D315) and what proves it (§7.13
+    # follow-up), which are not facts of the draft.
+    proof_fields = {
+        "receipt_missing",
+        "receipt",
+        "proof",
+        "proof_document_id",
+        "proof_document_type",
+        "proof_document_subtype",
+        "proof_unassigned",
+    }
+    assert [AllocationFact(**s.model_dump(exclude=proof_fields)) for s in sources] == _facts(
         world
     ).allocations
     rows = {a.allocation_id: a for a in sources}
     assert set(rows) == {insured_row.id, earlier_row.id}
     assert rows[insured_row.id].transaction_id == insured
     assert rows[insured_row.id].booking_date == date(2026, 3, 2)
+    assert (rows[insured_row.id].receipt, rows[insured_row.id].proof) == (
+        ReceiptState.BANK,
+        ReceiptProof.BANK_STATEMENT,
+    )
+    assert rows[earlier_row.id].receipt is ReceiptState.MISSING
+    assert rows[earlier_row.id].receipt_missing is True
+
+
+def test_a_loan_payment_names_its_contract_and_a_fee_without_its_contract_says_so(world):
+    """§7.13 follow-up: a contract payment is proven by the document the checklist holds for
+    its loan (named by type and subtype, never by title), a management fee by the property's
+    Verwaltervertrag, here none."""
+    loan = world.loan()
+    contract = world.document(
+        "general",
+        {},
+        type="contract",
+        subtype="loan_contract",
+        title="Darlehensvertrag A",
+        link_property=False,
+        loan_ids=[loan],
+    )
+    interest = world.line(date(2026, 3, 30), "-900.00")
+    (interest_row,) = _book(
+        world,
+        interest,
+        _scope(world, amount=Decimal("-900.00"), category=C.LOAN_INTEREST, loan_id=loan),
+    )
+    fee = world.line(date(2026, 3, 31), "-35.70")
+    (fee_row,) = _book(
+        world, fee, _scope(world, amount=Decimal("-35.70"), category=C.PROPERTY_MANAGEMENT)
+    )
+    sources = world.query(
+        tax_service.anlage_v_sources, world.property_id, tax_year=2026, today=TODAY
+    )
+    rows = {a.allocation_id: a for a in sources}
+    paid = rows[interest_row.id]
+    assert (paid.receipt, paid.proof, paid.proof_document_id) == (
+        ReceiptState.CONTRACT,
+        ReceiptProof.LOAN_CONTRACT,
+        contract,
+    )
+    assert (paid.proof_document_type, paid.proof_document_subtype) == (
+        DocumentType.CONTRACT,
+        DocumentSubtype.LOAN_CONTRACT,
+    )
+    assert paid.receipt_missing is False
+    managed = rows[fee_row.id]
+    assert (managed.receipt, managed.proof, managed.proof_document_id) == (
+        ReceiptState.CONTRACT,
+        ReceiptProof.MANAGEMENT_CONTRACT,
+        None,
+    )
+    assert "Darlehensvertrag A" not in str([r.model_dump() for r in sources])
 
 
 def test_the_sources_refuse_the_years_the_draft_refuses(world):

@@ -765,11 +765,14 @@ test("„Was diesen Monat anders ist“ follows the chosen month, names each cat
     payments: [payment("1", "10", "Pizzeria Beispiel", "120.00", true), payment("2", "11", "Café Muster", "60.00")],
   }));
 
-  // Monat opens on the month running today; nothing differs yet, so no card.
+  // Monat opens on the month running today; nothing differs yet, so the card says so (§7.13
+  // follow-up: it had disappeared).
   await page.goto("/household");
   await expect(page.getByRole("region", { name: "Ausgaben nach Kategorie" })).toBeVisible();
   await expect.poll(() => asked).toContain(monthsBack(0));
-  await expect(page.getByRole("region", { name: "Was diesen Monat anders ist" })).toHaveCount(0);
+  const running = page.getByRole("region", { name: "Was diesen Monat anders ist" });
+  await expect(running).toContainText("Bisher nichts Auffälliges");
+  await expect(running.getByRole("listitem")).toHaveCount(0);
 
   // The chosen month's own differences, largest three first, the rest behind „Alle 4 anzeigen“.
   await page.goto(`/household?monat=${newest}`);

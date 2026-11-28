@@ -172,3 +172,44 @@ def test_a_code_that_is_no_spending_has_no_lines(world):
         Decimal("0.00"),
         [],
     )
+
+
+# --- The first month Haushalt › Monat offers (§7.13 follow-up) ---------------------------
+
+
+def _first_month(world: World):
+    return world.query(health.health, TODAY).first_month
+
+
+def test_the_first_month_is_none_without_a_confirmed_private_line(world):
+    """A rental line and a private line only proposed are no month the page can show."""
+    private = _private(world)
+    _book(world, world, date(2026, 2, 3), "950.00", C.RENT_COLD)
+    tx = private.line(date(2026, 3, 9), "-30.00")
+    world.cmd(
+        allocations.record_set,
+        AllocationSet(
+            transaction_id=tx,
+            allocations=[AllocationDraft(amount=Decimal("-30.00"), category=C.HH_SUPERMARKET)],
+            method=AllocationMethod.USER,
+            confidence=Decimal("1.000"),
+        ),
+        confirm=False,
+        auto=False,
+    )
+    assert _first_month(world) is None
+
+
+def test_the_first_month_is_the_month_of_the_earliest_confirmed_private_line(world):
+    private = _private(world)
+    _book(world, world, date(2026, 1, 3), "950.00", C.RENT_COLD)  # the rental account's
+    _book(world, private, date(2026, 6, 9), "-40.00", C.HH_SUPERMARKET)
+    _book(world, private, date(2026, 4, 30), "-30.00", C.HH_SUPERMARKET)
+    assert _first_month(world) == "2026-04"
+
+
+def test_the_first_month_is_never_before_the_household_history(world):
+    private = _private(world)
+    _book(world, private, date(2025, 11, 20), "-30.00", C.HH_SUPERMARKET)
+    _book(world, private, date(2025, 11, 27), "3100.00", C.HH_SALARY)
+    assert _first_month(world) == "2026-01"

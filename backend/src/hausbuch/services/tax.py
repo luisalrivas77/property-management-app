@@ -53,6 +53,7 @@ from hausbuch.db.tables import tax_input as tax_input_table
 from hausbuch.db.tables import tenancy as tenancy_table
 from hausbuch.db.tables import transaction as transaction_table
 from hausbuch.rules import document_checklist as checklist_rule
+from hausbuch.rules import receipt_proof
 from hausbuch.rules.errors import TAX_YEAR_NOT_AVAILABLE, RuleError
 from hausbuch.rules.extraction_parse import cost_lines as parse_cost_lines
 from hausbuch.rules.hand_fields import HAND_FIELD_MAP, hand_values
@@ -63,7 +64,7 @@ from hausbuch.rules.tax.afa import cost_rows_total
 from hausbuch.rules.tax.draft import draft
 from hausbuch.rules.tax.rounding import cents
 from hausbuch.schemas.allocation import AllocationCategory, ServicePeriod
-from hausbuch.schemas.checklist import ChecklistFacts
+from hausbuch.schemas.checklist import ChecklistFacts, ChecklistItem
 from hausbuch.schemas.document import Document
 from hausbuch.schemas.enums import (
     AccountPurpose,
@@ -142,9 +143,10 @@ def anlage_v_sources(
     the ten-day rule reach across years), as AllocationFact: date, amount, category, period,
     transaction and Beleg ids and the masked counterparty IBAN only, never a name or purpose
     text (D5). Also the private-account lines the draft takes as a bill's proof (phase 6
-    D161), so a proof the draft cites resolves here too. The same checks and errors as
-    anlage_v_draft."""
-    _year_checked(conn, property_id, tax_year, today)
+    D161), so a proof the draft cites resolves here too. Each payment carries what proves it
+    (rules/receipt_proof.py), from the payment's year's checklist built from the facts already
+    loaded, so no query per payment. The same checks and errors as anlage_v_draft."""
+    checklist, _, _ = _year_checked(conn, property_id, tax_year, today)
     units = list_units(conn, property_id)
     tenancies = _tenancies(conn, [u.id for u in units])
     loans = list_loans(conn, property_id)
@@ -155,9 +157,27 @@ def anlage_v_sources(
         due_day={t.id: t.rent_due_day for t in tenancies},
         loans={lo.id: lo for lo in loans},
     ) + _private_proofs(conn, property_id)
-    return [
-        SourcePayment(**fact.model_dump(), receipt_missing=_receipt_missing(fact)) for fact in facts
-    ]
+    items: dict[int, list[ChecklistItem]] = {}
+    kinds = {d.id: d for d in checklist.documents}
+
+    def source(fact: AllocationFact) -> SourcePayment:
+        year = receipt_proof.proof_year(checklist, fact.booking_date, today)
+        if year not in items:
+            items[year] = checklist_rule.build_checklist(checklist, year, today)
+        proof = receipt_proof.receipt(fact, checklist, items[year])
+        document = None if proof.document_id is None else kinds.get(proof.document_id)
+        return SourcePayment(
+            **fact.model_dump(),
+            receipt_missing=_receipt_missing(fact),
+            receipt=proof.state,
+            proof=proof.proof,
+            proof_document_id=proof.document_id,
+            proof_document_type=None if document is None else document.type,
+            proof_document_subtype=None if document is None else document.subtype,
+            proof_unassigned=proof.unassigned,
+        )
+
+    return [source(fact) for fact in facts]
 
 
 def _receipt_missing(fact: AllocationFact) -> bool:

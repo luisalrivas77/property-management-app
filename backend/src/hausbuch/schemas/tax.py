@@ -54,6 +54,8 @@ from .common import (
 from .enums import (
     AccountPurpose,
     AcquisitionCostKind,
+    DocumentSubtype,
+    DocumentType,
     OperatingCostsTerms,
     PriceSplitSource,
     PropertyKind,
@@ -938,14 +940,50 @@ class AllocationFact(PaymentFacts):
     account_purpose: AccountPurpose = AccountPurpose.RENTAL
 
 
+class ReceiptState(StrEnum):
+    """What proves one payment of the sources drawer (§7.13 follow-up, rules/receipt_proof.py):
+    a linked Beleg, a bill the checklist asks for and none linked, a contract or recurring
+    document of the property, its loan or its tenancy, or the bank statement alone."""
+
+    LINKED = "linked"
+    MISSING = "missing"
+    CONTRACT = "contract"
+    BANK = "bank"
+
+
+class ReceiptProof(StrEnum):
+    """The kind of document that proves a payment (rules/receipt_proof.py PROOF_BY_CATEGORY)."""
+
+    BILL = "bill"  # its own invoice (cost_receipt, D64)
+    BANK_STATEMENT = "bank_statement"  # the statement line itself
+    LEASE = "lease"  # Mietvertrag
+    LOAN_CONTRACT = "loan_contract"  # Darlehensvertrag or Zinsbescheinigung
+    HAUSGELD_PLAN = "hausgeld_plan"  # Wirtschaftsplan or Hausgeldabrechnung
+    MANAGEMENT_CONTRACT = "management_contract"  # Verwaltervertrag
+    GRUNDSTEUERBESCHEID = "grundsteuerbescheid"
+    PURCHASE_CONTRACT = "purchase_contract"  # Kaufvertrag
+
+
 class SourcePayment(AllocationFact):
     """One payment of the sources drawer (GET …/anlage-v/sources): the AllocationFact the draft
-    reads, plus receipt_missing (phase 10 §7.13 (c) 4, D315): a counted rental payment of a
-    category whose bill the checklist asks for (cost_receipt, D64) with no Beleg linked, so the
-    drawer says „Rechnung fehlt“ with „Rechnung hochladen“ instead of nothing (principle 7).
-    Read by no tax rule."""
+    reads, plus what proves it (principle 7; read by no tax rule):
+    - receipt_missing (phase 10 §7.13 (c) 4, D315): a counted rental payment of a category
+      whose bill the checklist asks for (cost_receipt, D64) with no Beleg linked, so the drawer
+      says „Rechnung fehlt“ with „Rechnung hochladen“; equal to receipt = missing.
+    - receipt, proof and the proof document (§7.13 follow-up, rules/receipt_proof.py): linked
+      (the Beleg on the payment), missing, contract (the lease, loan contract, Wirtschaftsplan,
+      Verwaltervertrag, Grundsteuerbescheid or Kaufvertrag the checklist holds, or none) or bank
+      (the statement is enough). The document is named by its type and subtype only, never its
+      title, which can name a tenant (D5). proof_unassigned: a contract payment tied to no
+      tenancy or loan where the property has several, so no document can be checked."""
 
     receipt_missing: bool = False
+    receipt: ReceiptState = ReceiptState.BANK
+    proof: ReceiptProof = ReceiptProof.BANK_STATEMENT
+    proof_document_id: UUID | None = None
+    proof_document_type: DocumentType | None = None
+    proof_document_subtype: DocumentSubtype | None = None
+    proof_unassigned: bool = False
 
 
 # --- §5.2 AfA and §5.3 the 15 % tracker ------------------------------------------------

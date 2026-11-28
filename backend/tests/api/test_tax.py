@@ -437,6 +437,10 @@ def test_a_counted_repair_without_its_bill_says_the_bill_is_missing(client_a, bo
     repair, income = rows[booked["repair_id"]], rows[booked["income_id"]]
     assert repair["document_id"] is None and repair["receipt_missing"] is True
     assert income["receipt_missing"] is False
+    # §7.13 follow-up: every payment says what proves it.
+    assert (repair["receipt"], repair["proof"]) == ("missing", "bill")
+    assert (income["receipt"], income["proof"]) == ("bank", "bank_statement")
+    assert income["proof_document_id"] is None and income["proof_unassigned"] is False
 
 
 def test_the_sources_carry_no_name_iban_or_purpose_text(client_a, booked):
