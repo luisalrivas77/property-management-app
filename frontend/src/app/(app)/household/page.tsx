@@ -655,7 +655,9 @@ function Differences({ differences, link }: { differences: CategoryDifferences; 
   const f = useFormat();
   const [all, setAll] = useState(false);
   const categories = differences.categories ?? [];
-  if (categories.length === 0) return null;
+  // Below three closed months there is no mean to compare with; with one, the card shows even
+  // when nothing differs (§7.13 follow-up: the running month had made it disappear).
+  if (!differences.enough) return null;
   const shown = all ? categories : categories.slice(0, DIFFERENCES_SHOWN);
   return (
     <section className="card stack" aria-labelledby="differences-title">
@@ -665,17 +667,21 @@ function Differences({ differences, link }: { differences: CategoryDifferences; 
           {t.differencesBasis(`${f.month(differences.month)}${differences.final ? "" : t.soFar}`, differences.baseline.length)}
         </p>
       </div>
-      <ul className="household-rows">
-        {shown.map((d) => (
-          <li key={d.category}>
-            <a {...link(d.category)} className="household-difference-row">
-              <span className="household-difference-name">{categoryLabel(d.category)}</span>
-              <strong className="money">{signed(f, d.difference)}</strong>
-              <span aria-hidden="true">›</span>
-            </a>
-          </li>
-        ))}
-      </ul>
+      {categories.length === 0 ? (
+        <p>{differences.final ? t.differencesNone : t.differencesNoneSoFar}</p>
+      ) : (
+        <ul className="household-rows">
+          {shown.map((d) => (
+            <li key={d.category}>
+              <a {...link(d.category)} className="household-difference-row">
+                <span className="household-difference-name">{categoryLabel(d.category)}</span>
+                <strong className="money">{signed(f, d.difference)}</strong>
+                <span aria-hidden="true">›</span>
+              </a>
+            </li>
+          ))}
+        </ul>
+      )}
       {categories.length > DIFFERENCES_SHOWN ? (
         <button type="button" className="secondary" aria-expanded={all} onClick={() => setAll((on) => !on)}>
           {all ? t.showLess : t.showAllGroups(categories.length)}

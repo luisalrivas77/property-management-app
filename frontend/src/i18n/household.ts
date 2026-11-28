@@ -54,6 +54,8 @@ const de = {
   differencesTitle: "Was diesen Monat anders ist",
   differencesBasis: (month: string, n: number) =>
     `${month}, verglichen mit dem Schnitt der ${n} abgeschlossenen Monate davor`,
+  differencesNoneSoFar: "Bisher nichts Auffälliges",
+  differencesNone: "Nichts Auffälliges",
   differenceMore: (group: string, amount: string) => `${group}: ${amount} mehr als üblich`,
   differenceLess: (group: string, amount: string) => `${group}: ${amount} weniger als üblich`,
   differenceMean: (n: number) => `Ø ${n} ${n === 1 ? "Monat" : "Monate"} davor`,
@@ -154,6 +156,8 @@ const en: Messages = {
 
   differencesTitle: "What is different this month",
   differencesBasis: (month, n) => `${month}, compared with the average of the ${n} closed months before it`,
+  differencesNoneSoFar: "Nothing unusual so far",
+  differencesNone: "Nothing unusual",
   differenceMore: (group, amount) => `${group}: ${amount} more than usual`,
   differenceLess: (group, amount) => `${group}: ${amount} less than usual`,
   differenceMean: (n) => `Ø ${n} ${n === 1 ? "month" : "months"} before`,
