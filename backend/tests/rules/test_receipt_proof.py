@@ -168,6 +168,21 @@ def test_rent_tied_to_no_tenancy_is_checked_only_when_there_is_one():
     assert (got.state, got.document_id, got.unassigned) == (S.CONTRACT, None, True)
 
 
+def test_rent_of_a_tenancy_with_no_item_this_year_needs_only_its_statement():
+    """A tenancy the year's checklist does not cover (ended before it, here not on the
+    property's list): neither „fehlt“ nor „keinem Mietverhältnis zugeordnet“."""
+    lease = _doc(1, LinkTarget.TENANCY, TENANCY_A, subtype=DocumentSubtype.LEASE)
+    rent = _fact(C.RENT_COLD, "950.00", tenancy_id=TENANCY_B)
+    got = _receipt(rent, _facts(lease))
+    assert (got.state, got.proof, got.unassigned) == (S.BANK, P.BANK_STATEMENT, False)
+
+
+def test_an_undated_zinsbescheinigung_counts_as_held_as_the_checklists_incomplete_item():
+    undated = _doc(1, LinkTarget.LOAN, LOAN, type=DocumentType.ZINSBESCHEINIGUNG)
+    got = _receipt(_fact(C.LOAN_INTEREST, loan_id=LOAN), _facts(undated))
+    assert (got.state, got.document_id) == (S.CONTRACT, undated.id)
+
+
 def test_the_loans_payments_take_its_contract_else_the_years_zinsbescheinigung():
     interest = _fact(C.LOAN_INTEREST, loan_id=LOAN)
     contract = _doc(1, LinkTarget.LOAN, LOAN, subtype=DocumentSubtype.LOAN_CONTRACT)

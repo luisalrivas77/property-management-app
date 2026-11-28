@@ -17,11 +17,12 @@ its payments:
 
 Whether a contract document is held is the checklist's answer, never a second matching rule:
 the payment's year's checklist items (build_checklist) for the requirement and the payment's
-tenancy or loan; an item present or incomplete holds its oldest document. The Verwaltervertrag
-has no checklist entry, so it is found by its subtype on the property or a unit. A year in which
-the checklist asks for none of the requirement's documents (Hausgeld of a house that is no ETW,
-the Grundsteuerbescheid before the first full year of ownership) leaves the statement as the
-proof, so the drawer never disagrees with the Steuer-Checkliste.
+tenancy or loan; an item present, or incomplete (a document of the right kind without its tax
+year), holds its oldest document. The Verwaltervertrag has no checklist entry, so it is found by
+its subtype on the property or a unit. A year in which the checklist asks for none of the
+requirement's documents (Hausgeld of a house that is no ETW, the Grundsteuerbescheid before the
+first full year of ownership, a tenancy or loan with no item that year) leaves the statement as
+the proof. An item still expected (due later) shows as not held, „… fehlt“, with its upload.
 """
 
 from dataclasses import dataclass
@@ -121,10 +122,14 @@ def receipt(fact: AllocationFact, facts: ChecklistFacts, items: list[ChecklistIt
     if proof in (P.LEASE, P.LOAN_CONTRACT):
         entity = fact.tenancy_id if proof is P.LEASE else fact.loan_id
         scopes = {item.scope.id for item in asked}
-        if entity is None and len(scopes) == 1:
+        if entity is None:
+            if len(scopes) != 1:  # several tenancies or loans, and the payment names none
+                return Receipt(ReceiptState.CONTRACT, proof, unassigned=True)
             [entity] = scopes  # the property's one tenancy or loan of the year
-        if entity not in scopes:
-            return Receipt(ReceiptState.CONTRACT, proof, unassigned=True)
+        elif entity not in scopes:
+            # Its tenancy or loan has no item this year (a tenancy ended in December paid in
+            # January, a payment clamped into another year): the checklist asks for nothing.
+            return Receipt(ReceiptState.BANK, P.BANK_STATEMENT)
         asked = [item for item in asked if item.scope.id == entity]
     for code in codes:
         for item in asked:
