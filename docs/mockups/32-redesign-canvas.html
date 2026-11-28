@@ -126,6 +126,12 @@ section{margin-top:44px;padding-top:8px;border-top:1px solid var(--pgb)}
 .yr{display:grid;grid-template-columns:44px 1fr 1fr;gap:8px;padding:6px 0;border-top:1px solid var(--border);font-size:13.5px;font-variant-numeric:tabular-nums}
 .yr b{text-align:right;white-space:nowrap}.yr.h{font-size:11.5px;font-weight:800;color:var(--muted);text-transform:uppercase;border-top:0}
 .yr.sale{background:var(--res);margin:0 -8px;padding:6px 8px;border-radius:6px;font-weight:800}
+.cmp{display:grid;grid-template-columns:1fr auto auto;gap:6px 12px;align-items:baseline;font-size:14px;font-variant-numeric:tabular-nums}
+.cmp .h{font-size:11.5px;font-weight:800;color:var(--muted);text-transform:uppercase;text-align:right}.cmp .h:first-child{text-align:left}
+.cmp .o{color:var(--muted);text-align:right;white-space:nowrap}.cmp .nw{font-weight:800;text-align:right;white-space:nowrap}
+.cmp .nw.up{color:var(--up)}.cmp .nw.dn{color:var(--down)}.cmp .nw.warn{color:var(--warn)}
+.cmp>span{padding-top:6px;border-top:1px solid var(--border)}.cmp>.h{border-top:0;padding-top:0}
+.delta{font-size:14px;font-weight:800;margin-left:6px}.delta.up{color:var(--up)}.delta.dn{color:var(--down)}
 </style>
 <div class="wrap">
 <header>
@@ -139,6 +145,7 @@ section{margin-top:44px;padding-top:8px;border-top:1px solid var(--pgb)}
 <section id="immo"><h2>1 · Anlagen › Immobilie</h2>
 <p class="lead"><b>What this tab is for:</b> one question, „what does the property bring by the time we sell?“. The purchase, the loan and the documents stay on the property's own page (Immobilien) and are not repeated here.</p>
 <p class="note">One correction first. The „Noch nie erreicht“ mark (never reached) never showed beside this tab's value-growth field at 10.5 %. That was not because the value was unsaved, as I said before. The mark was never built next to this field; the text exists, but no screen shows it. I missed it in the build, so the redesign draws it here (frames B and D).</p>
+<p class="note"><b>Luis chose C on 28 Nov 2026</b>, with one wish: in the side panel of „Eure Annahmen“, every change to a value shows at once what it does to the sale. That panel is drawn after „C, dark“ below: three frames.</p>
 <div class="frames">
 
 <div class="fr"><p class="cap">Today</p><p class="capd">Four figures, then a long page: actual figures, levers, a sale text, more figures, bars, a breakdown, a ten-column table and scenarios.</p>
@@ -183,7 +190,7 @@ section{margin-top:44px;padding-top:8px;border-top:1px solid var(--pgb)}
 <div class="nav"><span>Übersicht</span><span>Zu prüfen</span><span>Haushalt</span><span class="on">Anlagen</span><span>Mehr</span></div>
 </div></div></div>
 
-<div class="fr"><p class="cap">C · The sale on top</p><p class="capd">The sale year is the big lever, so it leads: one green card with the profit and the year beside it. Your assumptions sit below it as one row each.</p>
+<div class="fr"><p class="cap">C · The sale on top <span class="pill">Chosen</span></p><p class="capd">The sale year is the big lever, so it leads: one green card with the profit and the year beside it. Your assumptions sit below it as one row each.</p>
 <div class="ph"><div class="scr L"><div class="top"><span class="ttl">Anlagen</span><span class="mode">Light</span></div>
 <div class="tabs"><span>Übersicht</span><span>ETF</span><span>Krypto</span><span class="on">Immobilie</span></div>
 <div class="hero"><div class="hk">Bei Verkauf <span>‹ 2035 ›</span></div><div class="hv">+142.800 €</div><div class="hs"><span class="p">6,1 % im Jahr</span> · steuerfrei ab 03.2034</div></div>
@@ -206,6 +213,34 @@ section{margin-top:44px;padding-top:8px;border-top:1px solid var(--pgb)}
 <div class="card"><div class="ch">Eure Annahmen <span class="cv">›</span></div>
 <div class="rows"><div class="rw"><span></span><span class="n">Wertsteigerung</span><b>9,0 %</b><span class="chip warn">Noch nie erreicht</span></div><div class="rw"><span></span><span class="n">Mieterhöhung</span><b>1,5 %</b><span class="c">›</span></div><div class="rw"><span></span><span class="n">Szenario</span><b>Standard</b><span class="c">›</span></div></div></div>
 <div class="nav"><span>Übersicht</span><span>Zu prüfen</span><span>Haushalt</span><span class="on">Anlagen</span><span>Mehr</span></div>
+</div></div></div>
+
+
+<div class="fr"><p class="cap">C · Assumptions panel, one value changed</p><p class="capd">Tap „Eure Annahmen“ and the panel opens with the three values as − / + buttons. The big number on top is the sale result with the changed value, with the difference beside it; below, the sale's figures before and after, and the calculation from the old result to the new one. Nothing is saved until „Speichern“.</p>
+<div class="ph"><div class="scr pnl L"><div class="pn-top"><span class="pn-back">‹ Immobilie</span><span class="mode">Light</span></div>
+<p class="pn-eyebrow">Lindenweg 12 · Eure Annahmen</p><h2 class="pn-title">Bei Verkauf 2035</h2><p class="pn-main">+170.850 €<span class="delta up">+28.050 €</span></p><p class="pn-sub">vorher +142.800 € · noch nicht gespeichert</p>
+<div class="pn-sec"><h3>Eure Annahmen <span class="chip warn">geändert</span></h3><div class="lev"><span class="ln">Wertsteigerung</span><span class="step chg"><span>−</span><b>3,0 %</b><span>+</span></span></div><div class="lev"><span class="ln">Mieterhöhung</span><span class="step"><span>−</span><b>1,5 %</b><span>+</span></span></div><div class="lev"><span class="ln">Verkauf</span><span class="step"><span>−</span><b>2035</b><span>+</span></span></div></div>
+<div class="pn-sec"><h3>Was sich beim Verkauf ändert</h3><div class="cmp"><span class="h"></span><span class="h">Bisher</span><span class="h">Neu</span><span>Verkaufspreis</span><span class="o">348.600 €</span><span class="nw up">377.600 €</span><span>Gewinn gesamt</span><span class="o">142.800 €</span><span class="nw up">170.850 €</span><span>Rendite im Jahr</span><span class="o">6,1 %</span><span class="nw up">6,9 %</span><span>Steuer beim Verkauf</span><span class="o">0 €</span><span class="nw ">0 €</span></div></div>
+<div class="pn-sec"><h3>So wurde gerechnet</h3><div class="calc"><div class="cr"><span class="op"></span><span class="cl">Gewinn bisher</span><b class="cv">142.800 €</b></div><div class="cr"><span class="op">+</span><span class="cl">Mehr Wertsteigerung<sup class="fn">1</sup></span><b class="cv">29.000 €</b></div><div class="cr"><span class="op">−</span><span class="cl">Höhere Verkaufskosten<sup class="fn">2</sup></span><b class="cv">950 €</b></div><div class="cr res"><span class="op">=</span><span class="cl">Gewinn neu</span><b class="cv">170.850 €</b></div></div><ul class="legend"><li><sup class="fn">1</sup>3,0 % statt 2,0 % im Jahr, 9 Jahre lang.</li><li><sup class="fn">2</sup>Die Verkaufskosten sind ein Anteil am Preis, sie steigen mit ihm.</li><li>Alles andere bleibt gleich: Miete, Darlehen, Verkauf 2035, steuerfrei.</li></ul></div>
+<div class="btns" style="margin-top:14px"><button class="btn">Speichern</button><button class="btn sec">Zurücksetzen</button></div>
+</div></div></div>
+
+<div class="fr"><p class="cap">C · The sale year moved before tax-free</p><p class="capd">The case where the sale changes most: two years earlier, inside the 10-year period. The year turns amber with „vor 03.2034“, the tax on the sale appears in the comparison, and the calculation shows every part that falls away.</p>
+<div class="ph"><div class="scr pnl L"><div class="pn-top"><span class="pn-back">‹ Immobilie</span><span class="mode">Light</span></div>
+<p class="pn-eyebrow">Lindenweg 12 · Eure Annahmen</p><h2 class="pn-title">Bei Verkauf 2033</h2><p class="pn-main">+81.050 €<span class="delta dn">−61.750 €</span></p><p class="pn-sub">vorher +142.800 € · noch nicht gespeichert</p>
+<div class="pn-sec"><h3>Eure Annahmen <span class="chip warn">geändert</span></h3><div class="lev"><span class="ln">Wertsteigerung</span><span class="step"><span>−</span><b>2,0 %</b><span>+</span></span></div><div class="lev"><span class="ln">Mieterhöhung</span><span class="step"><span>−</span><b>1,5 %</b><span>+</span></span></div><div class="lev"><span class="ln">Verkauf</span><span class="step chg"><span>−</span><b>2033</b><span>+</span></span><span class="mk"><span class="chip warn">vor 03.2034</span> <span class="ts">Der Gewinn wird steuerpflichtig</span></span></div></div>
+<div class="pn-sec"><h3>Was sich beim Verkauf ändert</h3><div class="cmp"><span class="h"></span><span class="h">Bisher</span><span class="h">Neu</span><span>Verkaufspreis</span><span class="o">348.600 €</span><span class="nw dn">334.700 €</span><span>Gewinn gesamt</span><span class="o">142.800 €</span><span class="nw dn">81.050 €</span><span>Rendite im Jahr</span><span class="o">6,1 %</span><span class="nw dn">5,0 %</span><span>Steuer beim Verkauf</span><span class="o">0 €</span><span class="nw warn">21.400 €</span></div></div>
+<div class="pn-sec"><h3>So wurde gerechnet</h3><div class="calc"><div class="cr"><span class="op"></span><span class="cl">Gewinn bisher</span><b class="cv">142.800 €</b></div><div class="cr"><span class="op">−</span><span class="cl">Zwei Jahre weniger Wertsteigerung</span><b class="cv">13.900 €</b></div><div class="cr"><span class="op">−</span><span class="cl">Weniger getilgt</span><b class="cv">13.100 €</b></div><div class="cr"><span class="op">−</span><span class="cl">Zwei Jahre weniger Cashflow</span><b class="cv">13.800 €</b></div><div class="cr"><span class="op">+</span><span class="cl">Geringere Verkaufskosten</span><b class="cv">450 €</b></div><div class="cr"><span class="op">−</span><span class="cl">Steuer beim Verkauf<sup class="fn">1</sup></span><b class="cv">21.400 €</b></div><div class="cr res"><span class="op">=</span><span class="cl">Gewinn neu</span><b class="cv">81.050 €</b></div></div><ul class="legend"><li><sup class="fn">1</sup>Verkauf vor 10 Jahren nach dem Kauf (§ 23 EStG): die abgezogene AfA zählt zum Gewinn, mit eurem Steuersatz gerechnet.</li></ul></div>
+<div class="btns" style="margin-top:14px"><button class="btn">Speichern</button><button class="btn sec">Zurücksetzen</button></div>
+</div></div></div>
+
+<div class="fr"><p class="cap">C · Assumptions panel, dark</p><p class="capd">The first panel in dark mode.</p>
+<div class="ph"><div class="scr pnl D"><div class="pn-top"><span class="pn-back">‹ Immobilie</span><span class="mode">Dark</span></div>
+<p class="pn-eyebrow">Lindenweg 12 · Eure Annahmen</p><h2 class="pn-title">Bei Verkauf 2035</h2><p class="pn-main">+170.850 €<span class="delta up">+28.050 €</span></p><p class="pn-sub">vorher +142.800 € · noch nicht gespeichert</p>
+<div class="pn-sec"><h3>Eure Annahmen <span class="chip warn">geändert</span></h3><div class="lev"><span class="ln">Wertsteigerung</span><span class="step chg"><span>−</span><b>3,0 %</b><span>+</span></span></div><div class="lev"><span class="ln">Mieterhöhung</span><span class="step"><span>−</span><b>1,5 %</b><span>+</span></span></div><div class="lev"><span class="ln">Verkauf</span><span class="step"><span>−</span><b>2035</b><span>+</span></span></div></div>
+<div class="pn-sec"><h3>Was sich beim Verkauf ändert</h3><div class="cmp"><span class="h"></span><span class="h">Bisher</span><span class="h">Neu</span><span>Verkaufspreis</span><span class="o">348.600 €</span><span class="nw up">377.600 €</span><span>Gewinn gesamt</span><span class="o">142.800 €</span><span class="nw up">170.850 €</span><span>Rendite im Jahr</span><span class="o">6,1 %</span><span class="nw up">6,9 %</span><span>Steuer beim Verkauf</span><span class="o">0 €</span><span class="nw ">0 €</span></div></div>
+<div class="pn-sec"><h3>So wurde gerechnet</h3><div class="calc"><div class="cr"><span class="op"></span><span class="cl">Gewinn bisher</span><b class="cv">142.800 €</b></div><div class="cr"><span class="op">+</span><span class="cl">Mehr Wertsteigerung<sup class="fn">1</sup></span><b class="cv">29.000 €</b></div><div class="cr"><span class="op">−</span><span class="cl">Höhere Verkaufskosten<sup class="fn">2</sup></span><b class="cv">950 €</b></div><div class="cr res"><span class="op">=</span><span class="cl">Gewinn neu</span><b class="cv">170.850 €</b></div></div><ul class="legend"><li><sup class="fn">1</sup>3,0 % statt 2,0 % im Jahr, 9 Jahre lang.</li><li><sup class="fn">2</sup>Die Verkaufskosten sind ein Anteil am Preis, sie steigen mit ihm.</li><li>Alles andere bleibt gleich: Miete, Darlehen, Verkauf 2035, steuerfrei.</li></ul></div>
+<div class="btns" style="margin-top:14px"><button class="btn">Speichern</button><button class="btn sec">Zurücksetzen</button></div>
 </div></div></div>
 
 <div class="fr"><p class="cap">The sale's panel</p><p class="capd">Today's „Woher der Gewinn kommt“ breakdown, drawn with the calculation template. The year-by-year table becomes short rows below it.</p>
