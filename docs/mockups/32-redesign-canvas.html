@@ -1,0 +1,520 @@
+<title>Redesign Anlagen und Haushalt</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap">
+<style>
+:root{--pg:#e7ebe8;--pgt:#121a16;--pgm:#4b5650;--pgc:#ffffff;--pgb:#d6ddd8;--pga:#1f6f54;--pgw:#fdf0dc;--pgwt:#6b4200}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){--pg:#0c110f;--pgt:#eef4f0;--pgm:#a9b7af;--pgc:#151d19;--pgb:#2a3530;--pga:#6fd0a6;--pgw:#3a2a10;--pgwt:#ffd79a;color-scheme:dark}}
+:root[data-theme="dark"]{--pg:#0c110f;--pgt:#eef4f0;--pgm:#a9b7af;--pgc:#151d19;--pgb:#2a3530;--pga:#6fd0a6;--pgw:#3a2a10;--pgwt:#ffd79a;color-scheme:dark}
+*,*::before,*::after{box-sizing:border-box}
+body{background:var(--pg);color:var(--pgt);font-family:Manrope,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;font-size:15px;line-height:1.5}
+.wrap{max-width:1180px;margin:0 auto;padding-block:28px 60px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+.eyebrow{font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--pgm);margin:0 0 6px}
+h1{font-size:30px;margin:0 0 8px;text-wrap:balance}section>h2{font-size:22px;margin:0 0 4px;text-wrap:balance}
+.lead{color:var(--pgm);margin:0 0 12px;max-width:68ch}
+.jump{display:flex;flex-wrap:wrap;gap:8px}
+.jump a{color:var(--pga);text-decoration:none;font-weight:700;border:1px solid var(--pgb);background:var(--pgc);padding:6px 12px;border-radius:20px}
+section{margin-top:44px;padding-top:8px;border-top:1px solid var(--pgb)}
+.note{background:var(--pgw);color:var(--pgwt);border-radius:12px;padding:10px 14px;max-width:72ch;margin:0 0 14px;font-weight:600}
+.frames{display:flex;flex-wrap:wrap;gap:22px;justify-content:center;align-items:flex-start;margin-top:10px}
+.fr{display:flex;flex-direction:column;gap:6px;max-width:100%}
+.cap{font-weight:800;font-size:14px;margin:0;max-width:370px}
+.capd{color:var(--pgm);font-size:13px;margin:0;max-width:370px}
+.ph{width:370px;max-width:100%;border-radius:28px;padding:10px;background:#2a302d;box-shadow:0 10px 30px rgba(0,0,0,.18)}
+.ph.w360{width:380px}.ph.w360 .scr{width:360px;max-width:100%}
+.inv{border-collapse:collapse;width:100%;font-size:14px;background:var(--pgc);border:1px solid var(--pgb);border-radius:12px;overflow:hidden}
+.inv th,.inv td{text-align:left;padding:7px 10px;border-top:1px solid var(--pgb);vertical-align:top}
+.inv th{font-size:12px;text-transform:uppercase;letter-spacing:.05em;color:var(--pgm)}
+.tw{overflow-x:auto;margin-top:12px}
+.inv td.drop{color:#b3261e;font-weight:700}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]) .inv td.drop{color:#ff8f9c}}
+:root[data-theme="dark"] .inv td.drop{color:#ff8f9c}
+
+/* the app's screens: Summer (26b) tokens, forced light or dark per frame */
+.L{--bg:#eef2ef;--surf:#ffffff;--surf2:#f5f8f6;--border:#dbe2dd;--text:#101914;--text2:#34403a;--muted:#55615a;--hero:#0f4a37;--herot:#ffffff;--heros:#cde8db;--heroup:#8ff0c2;--herodown:#ffb4c0;--up:#0d7349;--down:#b3261e;--uptint:#e3f4ea;--downtint:#fbe7e6;--accent:#1f6f54;--bar:#ffffff;--op:#1f6f54;--rule:#101914;--res:#eef6f1;--warn:#8a5200;--warntint:#fdf0dc;--track:#e2e8e4;--kp:#c8432a;--kf:#1c74d0;--kc:#b98500;--kb:#0b8a78}
+.D{--bg:#0a0f0d;--surf:#141c18;--surf2:#18221d;--border:#2b3731;--text:#f4f9f6;--text2:#d6e1db;--muted:#b1bfb7;--hero:#0e3a2c;--herot:#ffffff;--heros:#bfe3d2;--heroup:#74f2b6;--herodown:#ff9aa9;--up:#6fe6ab;--down:#ff8f9c;--uptint:#14301f;--downtint:#3a1b1e;--accent:#6fd0a6;--bar:#111815;--op:#6fd0a6;--rule:#f4f9f6;--res:#16271f;--warn:#ffc46b;--warntint:#3a2a10;--track:#26322c;--kp:#ff8a70;--kf:#6cb8ff;--kc:#ffd060;--kb:#38c9b0}
+.scr{background:var(--bg);color:var(--text);border-radius:20px;overflow:hidden;padding:14px 14px 0;display:flex;flex-direction:column;gap:10px}
+.scr.pnl{background:var(--surf);padding:14px 18px 18px;gap:0}
+.top{display:flex;justify-content:space-between;align-items:baseline}.ttl{font-size:20px;font-weight:800}
+.mode{font-size:12px;font-weight:700;color:var(--muted);border:1px solid var(--border);padding:2px 8px;border-radius:12px}
+.tabs{display:flex;gap:4px;background:var(--surf);border:1px solid var(--border);border-radius:12px;padding:3px;font-size:12.5px;font-weight:700}
+.tabs span{flex:1;text-align:center;padding:5px 2px;border-radius:9px;color:var(--muted);white-space:nowrap}
+.tabs .on{background:var(--hero);color:var(--herot)}
+.hero{background:var(--hero);color:var(--herot);border-radius:14px;padding:13px 15px}
+.hk{font-size:13px;font-weight:700;color:var(--heros);display:flex;justify-content:space-between}
+.hv{font-size:30px;font-weight:800;letter-spacing:-.01em;white-space:nowrap;line-height:1.2}
+.hs{font-size:13px;font-weight:700;color:var(--heros);white-space:nowrap}
+.hs .p{color:var(--heroup)}.hs .n{color:var(--herodown)}
+.card{background:var(--surf);border:1px solid var(--border);border-radius:14px;padding:12px 14px;display:flex;flex-direction:column;gap:6px}
+.card.main{border:2px solid var(--accent)}
+.ch{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:13px;font-weight:800;color:var(--text2)}
+.ch .cv{color:var(--muted);font-weight:800}
+.big{font-size:24px;font-weight:800;white-space:nowrap;line-height:1.2}
+.big.s{font-size:20px}
+.one{font-size:13px;color:var(--muted);font-weight:600;margin:0}
+.g2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.g3{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.tile{background:var(--surf);border:1px solid var(--border);border-radius:12px;padding:10px 12px;min-width:0;position:relative;overflow:hidden}
+.tile.edge::before{content:"";position:absolute;left:0;top:0;bottom:0;width:4px;background:var(--k)}
+.tk{display:flex;align-items:center;gap:6px;font-size:12.5px;font-weight:700;color:var(--text2);white-space:nowrap}
+.tv{font-size:18px;font-weight:800;white-space:nowrap;margin:2px 0 0;font-variant-numeric:tabular-nums}
+.ts{font-size:12px;font-weight:700;color:var(--muted);white-space:nowrap}
+.dot{width:10px;height:10px;border-radius:50%;flex:none;display:inline-block;background:var(--k)}
+.chip{display:inline-block;font-size:12px;font-weight:800;padding:1px 7px;border-radius:10px;white-space:nowrap}
+.chip.up{background:var(--uptint);color:var(--up)}.chip.dn{background:var(--downtint);color:var(--down)}
+.chip.warn{background:var(--warntint);color:var(--warn)}
+.chip.neu{background:var(--surf2);color:var(--text2);border:1px dashed var(--muted)}
+.pill{display:inline-flex;align-self:flex-start;font-size:12.5px;font-weight:800;padding:2px 10px;border-radius:12px;background:var(--uptint);color:var(--up)}
+.pill.amber{background:var(--warntint);color:var(--warn)}
+.pill.new{background:var(--surf2);color:var(--text2);border:1px dashed var(--muted)}
+.kbar{display:flex;gap:3px;height:12px;border-radius:7px;overflow:hidden}
+.kbar i{display:block;background:var(--k)}
+.pb{height:10px;border-radius:6px;background:var(--track);overflow:hidden}.pb i{display:block;height:100%;background:var(--accent);border-radius:6px}
+.hero .pb{background:rgba(255,255,255,.18)}.hero .pb i{background:var(--heroup)}
+.pbf{display:flex;justify-content:space-between;font-size:12.5px;font-weight:700;color:var(--muted)}
+.hero .pbf{color:var(--heros)}
+.rows{display:flex;flex-direction:column}
+.rw{display:grid;grid-template-columns:auto 1fr auto auto;align-items:center;gap:8px;padding:7px 0;border-top:1px solid var(--border);font-size:14px}
+.rw:first-child{border-top:0}
+.rw .n{font-weight:700;min-width:0}.rw b{white-space:nowrap;font-variant-numeric:tabular-nums}.rw .m{font-size:12px;color:var(--muted);font-weight:700;white-space:nowrap}
+.rw .c{color:var(--muted);font-weight:800}
+.lev{display:grid;grid-template-columns:1fr auto;gap:4px 8px;align-items:center;padding:8px 0;border-top:1px solid var(--border)}
+.lev:first-of-type{border-top:0}
+.lev .ln{font-size:14px;font-weight:700}
+.step{display:flex;align-items:center;border:1px solid var(--border);border-radius:10px;overflow:hidden;font-weight:800}
+.step span{padding:3px 10px;color:var(--accent)}.step b{padding:3px 8px;min-width:58px;text-align:center;background:var(--surf2);white-space:nowrap}
+.step.chg b{background:var(--warntint);color:var(--warn)}
+.lev .mk{grid-column:1/-1}
+.btns{display:flex;gap:8px;flex-wrap:wrap}
+.btn{font:inherit;font-size:14px;font-weight:800;border-radius:10px;padding:7px 14px;border:0;background:var(--accent);color:var(--surf)}
+.btn.sec{background:transparent;color:var(--accent);border:1.5px solid var(--accent)}
+.btn.full{width:100%}
+.lnk{color:var(--accent);font-weight:800;font-size:14px}
+.ntc{background:var(--warntint);color:var(--warn);border-radius:10px;padding:6px 10px;font-size:12.5px;font-weight:700}
+.chart{width:100%;height:auto;display:block}
+.nav{display:flex;justify-content:space-between;background:var(--bar);border-top:1px solid var(--border);margin:0 -14px;padding:9px 14px 13px;font-size:11px;font-weight:700;color:var(--muted)}
+.nav .on{color:var(--accent)}
+/* today: a miniature of the long page as it is now */
+.old{font-size:12px;line-height:1.35;color:var(--text2)}
+.old .card{gap:3px;padding:9px 11px}
+.old h4{margin:0;font-size:13.5px}
+.old p{margin:0}
+.old .grey{color:var(--muted)}
+.old .tbl{display:grid;grid-template-columns:repeat(6,1fr);gap:2px;font-size:10px;color:var(--muted)}
+.old .tbl i{height:7px;background:var(--track);border-radius:2px}
+.fade{position:relative}.fade::after{content:"↓ goes on for about 6 more screens";display:block;text-align:center;font-size:12px;font-weight:800;color:var(--muted);padding:8px 0 12px}
+/* side panel and the calculation template (27, 31) */
+.pn-top{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px}
+.pn-back{color:var(--accent);font-weight:700;font-size:14px}
+.pn-eyebrow{margin:0;font-size:12px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--muted)}
+.pn-title{margin:0;font-size:20px;font-weight:800}
+.pn-main{margin:4px 0 0;font-size:28px;font-weight:800;white-space:nowrap}
+.pn-sub{margin:0 0 4px;color:var(--text2);font-weight:600}
+.pn-sec{border-top:1px solid var(--border);margin-top:14px;padding-top:12px}
+.pn-sec h3{margin:0 0 8px;font-size:15px;font-weight:800}
+.sh{margin:10px 0 2px;font-size:12px;font-weight:800;letter-spacing:.04em;text-transform:uppercase;color:var(--muted)}
+.cr{display:grid;grid-template-columns:22px 1fr auto;align-items:baseline;gap:8px;padding:7px 0;border-top:1px solid var(--border);font-size:14.5px}
+.calc .cr:first-child{border-top:0}
+.op{font-weight:800;color:var(--op);text-align:center;font-size:17px;line-height:1}
+.cl{display:flex;align-items:center;gap:6px;min-width:0;font-weight:600}
+.cv{font-weight:800;white-space:nowrap;font-variant-numeric:tabular-nums}
+.cr.res{border-top:2px solid var(--rule);background:var(--res);margin:0 -8px;padding:9px 8px;border-radius:0 0 8px 8px}
+.cr.res .cl{font-weight:800}.cr.res .cv{font-size:16px}
+.fn{font-size:10px;font-weight:800;color:var(--op);margin-left:2px;vertical-align:super;line-height:0}
+.legend{list-style:none;margin:10px 0 0;padding:0;font-size:12.5px;line-height:1.45;color:var(--muted)}
+.legend li{display:flex;gap:6px;margin-top:3px}.legend li .fn{vertical-align:baseline;line-height:inherit;margin:0;min-width:8px;font-size:11px}
+.legend li.plain{padding-left:14px}
+.yr{display:grid;grid-template-columns:44px 1fr 1fr;gap:8px;padding:6px 0;border-top:1px solid var(--border);font-size:13.5px;font-variant-numeric:tabular-nums}
+.yr b{text-align:right;white-space:nowrap}.yr.h{font-size:11.5px;font-weight:800;color:var(--muted);text-transform:uppercase;border-top:0}
+.yr.sale{background:var(--res);margin:0 -8px;padding:6px 8px;border-radius:6px;font-weight:800}
+</style>
+<div class="wrap">
+<header>
+<p class="eyebrow">Hausbuch · mockup 32 · drawn 28 Nov 2026 · sample data, invented property · not approved</p>
+<h1>Redesign: Anlagen and Haushalt</h1>
+<p class="lead">Your test notes asked for a redesign of the Anlagen tabs, the Reserve tab and the Budget card, plus some changes to Ziel and „Euer Plan“. Each section shows today's screen first, then two new versions, in the Summer colours (26b) with the side-panel and calculation templates (27, 31). A card keeps one title, one number and one short line. Everything else moves into its side panel.</p>
+<nav class="jump"><a href="#immo">1 · Immobilie</a><a href="#ueber">2 · Übersicht</a><a href="#reserve">3 · Reserve</a><a href="#budget">4 · Budget card</a><a href="#ziel">5 · Ziel and Euer Plan</a></nav>
+</header>
+
+<!-- ============================== 1 IMMOBILIE ============================== -->
+<section id="immo"><h2>1 · Anlagen › Immobilie</h2>
+<p class="lead"><b>What this tab is for:</b> one question, „what does the property bring by the time we sell?“. The purchase, the loan and the documents stay on the property's own page (Immobilien) and are not repeated here.</p>
+<p class="note">One correction first. The „Noch nie erreicht“ mark (never reached) never showed beside this tab's value-growth field at 10.5 %. That was not because the value was unsaved, as I said before. The mark was never built next to this field; the text exists, but no screen shows it. I missed it in the build, so the redesign draws it here (frames B and D).</p>
+<div class="frames">
+
+<div class="fr"><p class="cap">Today</p><p class="capd">Four figures, then a long page: actual figures, levers, a sale text, more figures, bars, a breakdown, a ten-column table and scenarios.</p>
+<div class="ph"><div class="scr L old"><div class="top"><span class="ttl">Anlagen</span><span class="mode">Light</span></div>
+<div class="tabs"><span>Übersicht</span><span>ETF</span><span>Krypto</span><span class="on">Immobilie</span></div>
+<div class="g2"><div class="card"><p class="grey">Eigenkapital ›</p><b style="font-size:15px">87.40…</b><b style="font-size:15px">0 €</b></div><div class="card"><p class="grey">Geld zurück</p><b>21.300 €</b><p class="grey">21.300 € von 64.000 € eigenem Geld zurück</p></div><div class="card"><p class="grey">Rendite bis Verkauf</p><b>6,1 %</b></div><div class="card"><p class="grey">Steuerfrei ab</p><b>03.2034</b></div></div>
+<div class="card"><h4>Rechnet sich die Immobilie?</h4><p class="grey">Lindenweg 12 · Musterstadt</p></div>
+<div class="card"><h4>Ist · 2026 bisher</h4><p class="grey">aus bestätigten Buchungen · Umlagen als durchlaufender Posten</p><p>Kaltmiete 9.360 € · Ausgaben 11.040 € · Zinsen, Tilgung, laufende Kosten und Umlagen</p><p>Steuerwirkung (geschätzt) −1.920 € weniger Steuer · Ergebnis −4.810 €</p><p>Netto-Cash 240 € · Tilgung 3.900 € wird Eigenkapital</p><p class="grey">Umlagen: 1.680 € erhalten, 1.610 € bezahlt, Saldo 70 € (im Netto-Cash enthalten) · Pauschalen-Check: …</p></div>
+<div class="card"><h4>Prognose bis zum Verkauf</h4><p class="grey">Annahmen ändern: alles darunter rechnet neu</p><p>Wertsteigerung pro Jahr [− 2,0 % +] · Mieterhöhung pro Jahr [− 1,5 % +] · Verkauf nach [10 Jahren] · Grenzsteuersatz 38 % · 74.000 € zvE</p><p class="grey">Verkauf am 31.12.2035 liegt nach dem 15.03.2034: mehr als zehn Jahre seit dem notariellen Kauf, der Gewinn ist steuerfrei (§ 23 EStG). Den Verkaufsv…</p><p>Verkaufspreis 2035 · Cash nach Steuern · Erlös beim Verkauf · Gewinn gesamt ≈ 6,1 % pro Jahr auf 64.000 € Eigenkapital · interner Zinsfuß 6,1 %</p></div>
+<div class="card fade"><h4>Eigenkapital in der Immobilie, Jahr für Jahr</h4><div class="tbl"><i></i><i></i><i></i><i></i><i></i><i></i></div><h4>Woher der Gewinn kommt</h4><h4>Jahr für Jahr</h4><div class="tbl"><span>Jahr</span><span>Kaltm.</span><span>Zinsen</span><span>Steuerl.</span><span>Wert</span><span>Darl.</span><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div></div>
+</div></div></div>
+
+<div class="fr"><p class="cap">A · Four tiles, three cards</p><p class="capd">The tiles stay. Below them: the year so far, your assumptions with their save button, and the sale. The breakdown, the bars and the year-by-year table move into the panels.</p>
+<div class="ph"><div class="scr L"><div class="top"><span class="ttl">Anlagen</span><span class="mode">Light</span></div>
+<div class="tabs"><span>Übersicht</span><span>ETF</span><span>Krypto</span><span class="on">Immobilie</span></div>
+<div class="g2">
+<div class="tile edge" style="--k:var(--kp)"><div class="tk">Eigenkapital</div><div class="tv">87.400 €</div><div class="ts">Wert − Restschuld</div></div>
+<div class="tile edge" style="--k:var(--kp)"><div class="tk">Geld zurück</div><div class="tv">21.300 €</div><div class="ts">von 64.000 €</div></div>
+<div class="tile edge" style="--k:var(--kp)"><div class="tk">Rendite bis Verkauf</div><div class="tv">6,1 %</div><div class="ts">im Jahr</div></div>
+<div class="tile edge" style="--k:var(--kp)"><div class="tk">Steuerfrei ab</div><div class="tv">03.2034</div><div class="ts">noch 7 Jahre</div></div></div>
+<div class="card"><div class="ch">2026 bisher <span class="cv">›</span></div><div class="big s">+240 €</div><p class="one">Netto-Cash · dazu 3.900 € getilgt</p></div>
+<div class="card"><div class="ch">Eure Annahmen <span class="cv">›</span></div>
+<div class="lev"><span class="ln">Wertsteigerung</span><span class="step"><span>−</span><b>2,0 %</b><span>+</span></span></div>
+<div class="lev"><span class="ln">Mieterhöhung</span><span class="step"><span>−</span><b>1,5 %</b><span>+</span></span></div>
+<div class="lev"><span class="ln">Verkauf</span><span class="step"><span>−</span><b>2035</b><span>+</span></span></div>
+<p class="one">Szenario „Standard“ · gespeichert</p></div>
+<div class="card"><div class="ch">Verkauf 2035 <span class="cv">›</span></div><div class="big s">+142.800 €</div><p class="one">Gewinn gesamt · steuerfrei</p></div>
+<div class="nav"><span>Übersicht</span><span>Zu prüfen</span><span>Haushalt</span><span class="on">Anlagen</span><span>Mehr</span></div>
+</div></div></div>
+
+<div class="fr"><p class="cap">B · A value is changed, not saved</p><p class="capd">Variant A as soon as a value changes. The changed field is amber, „Noch nie erreicht“ sits right below it (it follows the typed value, as the spec asks), and the save buttons appear on the same card.</p>
+<div class="ph"><div class="scr L"><div class="top"><span class="ttl">Anlagen</span><span class="mode">Light</span></div>
+<div class="tabs"><span>Übersicht</span><span>ETF</span><span>Krypto</span><span class="on">Immobilie</span></div>
+<div class="card main"><div class="ch">Eure Annahmen <span class="chip warn">geändert</span></div>
+<div class="lev"><span class="ln">Wertsteigerung</span><span class="step chg"><span>−</span><b>9,0 %</b><span>+</span></span>
+<span class="mk"><span class="chip warn">Noch nie erreicht</span> <span class="ts">0 von 31 Zeiträumen à 5 Jahren</span></span></div>
+<div class="lev"><span class="ln">Mieterhöhung</span><span class="step"><span>−</span><b>1,5 %</b><span>+</span></span></div>
+<div class="lev"><span class="ln">Verkauf</span><span class="step"><span>−</span><b>2035</b><span>+</span></span></div>
+<div class="btns"><button class="btn">Speichern</button><button class="btn sec">Zurücksetzen</button></div></div>
+<div class="card"><div class="ch">Verkauf 2035 <span class="cv">›</span></div><div class="big s">+318.600 €</div><p class="one">Gewinn gesamt · mit 9,0 % gerechnet</p></div>
+<div class="card"><div class="ch">2026 bisher <span class="cv">›</span></div><div class="big s">+240 €</div><p class="one">Netto-Cash · dazu 3.900 € getilgt</p></div>
+<div class="nav"><span>Übersicht</span><span>Zu prüfen</span><span>Haushalt</span><span class="on">Anlagen</span><span>Mehr</span></div>
+</div></div></div>
+
+<div class="fr"><p class="cap">C · The sale on top</p><p class="capd">The sale year is the big lever, so it leads: one green card with the profit and the year beside it. Your assumptions sit below it as one row each.</p>
+<div class="ph"><div class="scr L"><div class="top"><span class="ttl">Anlagen</span><span class="mode">Light</span></div>
+<div class="tabs"><span>Übersicht</span><span>ETF</span><span>Krypto</span><span class="on">Immobilie</span></div>
+<div class="hero"><div class="hk">Bei Verkauf <span>‹ 2035 ›</span></div><div class="hv">+142.800 €</div><div class="hs"><span class="p">6,1 % im Jahr</span> · steuerfrei ab 03.2034</div></div>
+<div class="g2">
+<div class="tile edge" style="--k:var(--kp)"><div class="tk">Eigenkapital</div><div class="tv">87.400 €</div><div class="ts">heute</div></div>
+<div class="tile edge" style="--k:var(--kp)"><div class="tk">Geld zurück</div><div class="tv">21.300 €</div><div class="ts">von 64.000 €</div></div></div>
+<div class="card"><div class="ch">Eure Annahmen <span class="cv">›</span></div>
+<div class="rows"><div class="rw"><span></span><span class="n">Wertsteigerung</span><b>2,0 %</b><span class="c">›</span></div><div class="rw"><span></span><span class="n">Mieterhöhung</span><b>1,5 %</b><span class="c">›</span></div><div class="rw"><span></span><span class="n">Szenario</span><b>Standard</b><span class="c">›</span></div></div></div>
+<div class="card"><div class="ch">2026 bisher <span class="cv">›</span></div><div class="big s">+240 €</div><p class="one">Netto-Cash · dazu 3.900 € getilgt</p></div>
+<div class="nav"><span>Übersicht</span><span>Zu prüfen</span><span>Haushalt</span><span class="on">Anlagen</span><span>Mehr</span></div>
+</div></div></div>
+
+<div class="fr"><p class="cap">C, dark</p><p class="capd">The same screen in dark mode.</p>
+<div class="ph"><div class="scr D"><div class="top"><span class="ttl">Anlagen</span><span class="mode">Dark</span></div>
+<div class="tabs"><span>Übersicht</span><span>ETF</span><span>Krypto</span><span class="on">Immobilie</span></div>
+<div class="hero"><div class="hk">Bei Verkauf <span>‹ 2035 ›</span></div><div class="hv">+142.800 €</div><div class="hs"><span class="p">6,1 % im Jahr</span> · steuerfrei ab 03.2034</div></div>
+<div class="g2">
+<div class="tile edge" style="--k:var(--kp)"><div class="tk">Eigenkapital</div><div class="tv">87.400 €</div><div class="ts">heute</div></div>
+<div class="tile edge" style="--k:var(--kp)"><div class="tk">Geld zurück</div><div class="tv">21.300 €</div><div class="ts">von 64.000 €</div></div></div>
+<div class="card"><div class="ch">Eure Annahmen <span class="cv">›</span></div>
+<div class="rows"><div class="rw"><span></span><span class="n">Wertsteigerung</span><b>9,0 %</b><span class="chip warn">Noch nie erreicht</span></div><div class="rw"><span></span><span class="n">Mieterhöhung</span><b>1,5 %</b><span class="c">›</span></div><div class="rw"><span></span><span class="n">Szenario</span><b>Standard</b><span class="c">›</span></div></div></div>
+<div class="nav"><span>Übersicht</span><span>Zu prüfen</span><span>Haushalt</span><span class="on">Anlagen</span><span>Mehr</span></div>
+</div></div></div>
+
+<div class="fr"><p class="cap">The sale's panel</p><p class="capd">Today's „Woher der Gewinn kommt“ breakdown, drawn with the calculation template. The year-by-year table becomes short rows below it.</p>
+<div class="ph"><div class="scr pnl L"><div class="pn-top"><span class="pn-back">‹ Immobilie</span><span class="mode">Light</span></div>
+<p class="pn-eyebrow">Lindenweg 12 · Verkauf 2035</p><h2 class="pn-title">Gewinn gesamt</h2><p class="pn-main">+142.800 €</p><p class="pn-sub">6,1 % im Jahr auf euer Eigenkapital</p>
+<div class="pn-sec"><h3>Woher der Gewinn kommt</h3><div class="calc">
+<div class="cr"><span class="op"></span><span class="cl">Wertsteigerung<sup class="fn">1</sup></span><b class="cv">58.100 €</b></div>
+<div class="cr"><span class="op">+</span><span class="cl">Getilgtes Darlehen</span><b class="cv">61.300 €</b></div>
+<div class="cr"><span class="op">+</span><span class="cl">Cashflow nach Steuern<sup class="fn">2</sup></span><b class="cv">52.700 €</b></div>
+<div class="cr"><span class="op">−</span><span class="cl">Kaufnebenkosten</span><b class="cv">17.900 €</b></div>
+<div class="cr"><span class="op">−</span><span class="cl">Verkaufskosten</span><b class="cv">11.400 €</b></div>
+<div class="cr"><span class="op">−</span><span class="cl">Steuer beim Verkauf<sup class="fn">3</sup></span><b class="cv">0 €</b></div>
+<div class="cr res"><span class="op">=</span><span class="cl">Gewinn gesamt</span><b class="cv">142.800 €</b></div></div>
+<ul class="legend"><li><sup class="fn">1</sup>Mit 2,0 % im Jahr, eurer Annahme.</li><li><sup class="fn">2</sup>Alle Jahre bis zum Verkauf, nach der Steuerwirkung.</li><li><sup class="fn">3</sup>Nach 10 Jahren steuerfrei (§ 23 EStG).</li></ul></div>
+<div class="pn-sec"><h3>Jahr für Jahr</h3>
+<div class="yr h"><span>Jahr</span><b>Netto-Cash</b><b>Eigenkapital</b></div>
+<div class="yr"><span>2026</span><b>+240 €</b><b>87.400 €</b></div>
+<div class="yr"><span>2027</span><b>+1.180 €</b><b>99.200 €</b></div>
+<div class="yr"><span>…</span><b></b><b></b></div>
+<div class="yr sale"><span>2035</span><b>+6.900 €</b><b>215.100 €</b></div>
+<p class="one" style="margin-top:6px">Alle Spalten: auf dem Computer als Tabelle.</p></div>
+</div></div></div>
+
+<div class="fr"><p class="cap">Eigenkapital at seven digits, 360 px wide</p><p class="capd">The wrap from your note: in the new tiles a number never breaks onto a second line. If it does not fit, the tile's text gets smaller, never the number's line.</p>
+<div class="ph w360"><div class="scr L"><div class="top"><span class="ttl">Anlagen</span><span class="mode">360 px</span></div>
+<div class="g2">
+<div class="tile edge" style="--k:var(--kp)"><div class="tk">Eigenkapital</div><div class="tv" style="font-size:16.5px">1.284.500 €</div><div class="ts">Wert − Restschuld</div></div>
+<div class="tile edge" style="--k:var(--kp)"><div class="tk">Geld zurück</div><div class="tv" style="font-size:16.5px">412.900 €</div><div class="ts">von 1.020.000 €</div></div></div>
+<div class="nav"><span>Übersicht</span><span>Zu prüfen</span><span>Haushalt</span><span class="on">Anlagen</span><span>Mehr</span></div>
+</div></div></div>
+</div>
+
+<h3 style="margin:26px 0 4px">Where every part of today's tab goes</h3>
+<p class="lead">So nothing gets lost quietly: each part of today's page and its new place. Parts marked „dropped“ go away.</p>
+<div class="tw"><table class="inv"><thead><tr><th>Today</th><th>New place</th></tr></thead><tbody>
+<tr><td>Four figures: Eigenkapital, Geld zurück, Rendite bis Verkauf, Steuerfrei ab</td><td>Four tiles (A, B); C moves Rendite and Steuerfrei into the green card</td></tr>
+<tr><td>Ist: Kaltmiete, Ausgaben, Steuerwirkung, Netto-Cash, Tilgung</td><td>Card „2026 bisher“ with Netto-Cash; the rest as a calculation in its panel (Kaltmiete − Ausgaben + Steuerwirkung = Netto-Cash)</td></tr>
+<tr><td>Umlagen line, „Quellen“ button</td><td>Legend and „Quellen“ in the „2026 bisher“ panel</td></tr>
+<tr><td>Levers: Wertsteigerung, Mieterhöhung, Verkauf nach N Jahren</td><td>Card „Eure Annahmen“ (steppers in A and B; rows that open the panel in C)</td></tr>
+<tr><td>Steuersatz chip (Grenzsteuersatz, zvE, link to Eure Angaben)</td><td>A row in the „Eure Annahmen“ panel, with its link</td></tr>
+<tr><td>„Annahmen geändert, nicht gespeichert“, Zurücksetzen, Szenario speichern</td><td>The card's own state: amber field, „Speichern“ and „Zurücksetzen“ (B)</td></tr>
+<tr><td>„Noch nie erreicht“ (never built)</td><td>Below the value-growth field, following the typed value (B, C dark)</td></tr>
+<tr><td>Sale text (§ 23, the ten-year period)</td><td>One short line on the sale card („steuerfrei“ or „steuerpflichtig“); the full text in the sale's panel</td></tr>
+<tr><td>Sale figures: Verkaufspreis, Cash nach Steuern, Erlös, Gewinn gesamt, interner Zinsfuß</td><td>Gewinn gesamt on the sale card; the others as rows in its panel</td></tr>
+<tr><td>Eigenkapital bars, year by year</td><td>The „Eigenkapital“ column in the panel's „Jahr für Jahr“</td></tr>
+<tr><td>„Woher der Gewinn kommt“</td><td>The sale panel's calculation (frame above)</td></tr>
+<tr><td>Year-by-year table, ten columns</td><td>Three columns in the panel on the phone; the full table on the computer</td></tr>
+<tr><td>Assumptions footer (upkeep, selling costs, follow-up rate, rule set)</td><td>Legend of the „Eure Annahmen“ panel</td></tr>
+<tr><td>Scenarios list, „Anzeigen“, „Als Standard“</td><td>„Szenario“ row on the assumptions card; the list in its panel</td></tr>
+<tr><td>Disclaimer „Eine Planungsschätzung …“</td><td>One small line at the foot of the tab</td></tr>
+<tr><td>Heading „Rechnet sich die Immobilie?“ and the address</td><td class="drop">dropped (the tab name says it; the address is in each panel's eyebrow)</td></tr>
+<tr><td>„Annahmen ändern: alles darunter rechnet neu“</td><td class="drop">dropped (the amber field shows it)</td></tr>
+<tr><td>„≈ 6,1 % pro Jahr auf … Eigenkapital · interner Zinsfuß 6,1 %“ (the same rate twice)</td><td class="drop">dropped as a sentence; the rate stays once, on its tile</td></tr>
+</tbody></table></div>
+<p class="lead" style="margin-top:8px">The Pauschalen-Check (the flat-rate check for running costs) is not on this tab; it stays on the property's own page, unchanged.</p>
+</section>
+
+<!-- ============================== 2 ÜBERSICHT ============================== -->
+<section id="ueber"><h2>2 · Anlagen › Übersicht</h2>
+<p class="lead">Your note said the card „Für euer Ziel“ (for your goal) was there but empty. That is what it looks like on the day a plan is adopted: nothing has been paid in yet and there is only one point to draw. The new card says so instead of showing empty figures. The word „Gerade gestartet“ (just started) is my proposal; the app does not say it today.</p>
+<div class="frames">
+
+<div class="fr"><p class="cap">Today, the day the plan is adopted</p><p class="capd">The total, then a grid of mixed cards. „Für euer Ziel“ shows „0 € von 0 € eingezahlt“ and a chart with a single dot.</p>
+<div class="ph"><div class="scr L old"><div class="top"><span class="ttl">Anlagen</span><span class="mode">Light</span></div>
+<div class="tabs"><span class="on">Übersicht</span><span>ETF</span><span>Krypto</span><span>Immobilie</span></div>
+<div class="card"><p class="grey">Anlagen gesamt</p><b style="font-size:18px">412.300 €</b><div class="kbar"><i style="flex:62;--k:var(--kp)"></i><i style="flex:24;--k:var(--kf)"></i><i style="flex:9;--k:var(--kc)"></i><i style="flex:5;--k:var(--kb)"></i></div><p class="grey">am 28.11.2026</p></div>
+<div class="card"><p class="grey">2 Fonds noch ohne Tageskurs …</p></div>
+<div class="g2"><div class="card"><p class="grey">Gewinn seit Start</p><b>+18.400 €</b></div><div class="card"><h4>Für euer Ziel</h4><p class="grey">Euer Plan · seit 28.11.2026</p><p>0 € von 0 € eingezahlt</p><p class="grey">Jahresrendite ab einem Jahr Verlauf</p><p>dahinter</p><p class="grey">•</p></div><div class="card"><p class="grey">Noch nicht angelegt</p><b>4.200 €</b></div><div class="card"><p class="grey">ETF</p><b>98.900 €</b></div><div class="card"><p class="grey">Krypto</p><b>37.100 €</b></div><div class="card"><p class="grey">Immobilie</p><b>255.000 €</b><p class="grey">21.300 € von 64.000 € zurück</p></div></div>
+<p class="grey">Gewinne nach Art: Kursgewinne, Ausschüttungen …</p>
+</div></div></div>
+
+<div class="fr"><p class="cap">A · Green total, tiles per kind</p><p class="capd">The total on the green card with its gain. One tile per kind in its colour. „Für euer Ziel“ has its own card in its day-one state.</p>
+<div class="ph"><div class="scr L"><div class="top"><span class="ttl">Anlagen</span><span class="mode">Light</span></div>
+<div class="tabs"><span class="on">Übersicht</span><span>ETF</span><span>Krypto</span><span>Immobilie</span></div>
+<div class="hero"><div class="hk">Anlagen gesamt <span>28.11.</span></div><div class="hv">412.300 €</div><div class="hs"><span class="p">+18.400 €</span> seit Start</div>
+<div class="kbar" style="margin-top:8px"><i style="flex:62;--k:var(--kp)"></i><i style="flex:24;--k:var(--kf)"></i><i style="flex:9;--k:var(--kc)"></i><i style="flex:5;--k:var(--kb)"></i></div></div>
+<div class="g2">
+<div class="tile edge" style="--k:var(--kp)"><div class="tk"><span class="dot"></span>Immobilie</div><div class="tv">255.000 €</div><div class="ts">Wert heute</div></div>
+<div class="tile edge" style="--k:var(--kf)"><div class="tk"><span class="dot"></span>ETF</div><div class="tv">98.900 €</div><span class="chip up">+9.800 €</span></div>
+<div class="tile edge" style="--k:var(--kc)"><div class="tk"><span class="dot"></span>Krypto</div><div class="tv">37.100 €</div><span class="chip dn">−1.300 €</span></div>
+<div class="tile edge" style="--k:var(--kb)"><div class="tk"><span class="dot"></span>Nicht angelegt</div><div class="tv">4.200 €</div><div class="ts">auf Konten</div></div></div>
+<div class="card"><div class="ch">Für euer Ziel <span class="cv">›</span></div><span class="pill new">Gerade gestartet</span><p class="one">Euer Plan · seit heute · erster Vergleich am 31.12.</p>
+<svg class="chart" viewBox="0 0 320 46" aria-hidden="true"><line x1="6" y1="38" x2="314" y2="38" stroke="var(--border)" stroke-width="1"/><line x1="6" y1="38" x2="314" y2="8" stroke="var(--muted)" stroke-width="1.5" stroke-dasharray="4 4"/><circle cx="6" cy="38" r="4" fill="var(--accent)"/><text x="10" y="31" font-size="10" font-weight="700" fill="var(--muted)">0 %</text></svg></div>
+<div class="nav"><span>Übersicht</span><span>Zu prüfen</span><span>Haushalt</span><span class="on">Anlagen</span><span>Mehr</span></div>
+</div></div></div>
+
+<div class="fr"><p class="cap">A, a month later</p><p class="capd">The same card once there is something to compare: paid in against the plan, and the chart starting at 0 %.</p>
+<div class="ph"><div class="scr L"><div class="tabs"><span class="on">Übersicht</span><span>ETF</span><span>Krypto</span><span>Immobilie</span></div>
+<div class="card"><div class="ch">Für euer Ziel <span class="cv">›</span></div><span class="pill">auf dem Pfad</span><div class="big s">1.300 € <span style="font-size:14px;color:var(--muted)">von 1.250 €</span></div><p class="one">eingezahlt seit 28.11. · Euer Plan</p>
+<svg class="chart" viewBox="0 0 320 56" aria-hidden="true"><line x1="6" y1="46" x2="314" y2="46" stroke="var(--border)"/><line x1="6" y1="46" x2="314" y2="10" stroke="var(--muted)" stroke-width="1.5" stroke-dasharray="4 4"/><polyline points="6,46 40,44 74,41" fill="none" stroke="var(--accent)" stroke-width="2.5"/><circle cx="74" cy="41" r="4" fill="var(--accent)"/><text x="10" y="40" font-size="10" font-weight="700" fill="var(--muted)">0 %</text><text x="246" y="20" font-size="10" font-weight="700" fill="var(--muted)">Plan</text></svg></div>
+<div class="g2">
+<div class="tile edge" style="--k:var(--kf)"><div class="tk"><span class="dot"></span>ETF</div><div class="tv">100.200 €</div><span class="chip up">+10.300 €</span></div>
+<div class="tile edge" style="--k:var(--kc)"><div class="tk"><span class="dot"></span>Krypto</div><div class="tv">37.900 €</div><span class="chip dn">−600 €</span></div></div>
+</div></div></div>
+
+<div class="fr"><p class="cap">B · One list</p><p class="capd">The total and the goal share the green card. The kinds below are rows with a dot, the value and the gain.</p>
+<div class="ph"><div class="scr L"><div class="top"><span class="ttl">Anlagen</span><span class="mode">Light</span></div>
+<div class="tabs"><span class="on">Übersicht</span><span>ETF</span><span>Krypto</span><span>Immobilie</span></div>
+<div class="hero"><div class="hk">Anlagen gesamt <span>28.11.</span></div><div class="hv">412.300 €</div><div class="hs"><span class="p">+18.400 €</span> seit Start</div>
+<div class="kbar" style="margin-top:8px"><i style="flex:62;--k:var(--kp)"></i><i style="flex:24;--k:var(--kf)"></i><i style="flex:9;--k:var(--kc)"></i><i style="flex:5;--k:var(--kb)"></i></div>
+<div class="hs" style="margin-top:8px;border-top:1px solid rgba(255,255,255,.2);padding-top:6px">Für euer Ziel: gerade gestartet ›</div></div>
+<div class="card"><div class="rows">
+<div class="rw" style="--k:var(--kp)"><span class="dot"></span><span class="n">Immobilie</span><b>255.000 €</b><span class="c">›</span></div>
+<div class="rw" style="--k:var(--kf)"><span class="dot"></span><span class="n">ETF <span class="chip up">+9.800 €</span></span><b>98.900 €</b><span class="c">›</span></div>
+<div class="rw" style="--k:var(--kc)"><span class="dot"></span><span class="n">Krypto <span class="chip dn">−1.300 €</span></span><b>37.100 €</b><span class="c">›</span></div>
+<div class="rw" style="--k:var(--kb)"><span class="dot"></span><span class="n">Nicht angelegt</span><b>4.200 €</b><span class="c">›</span></div></div></div>
+<div class="ntc">2 Fonds noch ohne Tageskurs ›</div>
+<div class="nav"><span>Übersicht</span><span>Zu prüfen</span><span>Haushalt</span><span class="on">Anlagen</span><span>Mehr</span></div>
+</div></div></div>
+
+<div class="fr"><p class="cap">A, dark</p><p class="capd">The same screen in dark mode.</p>
+<div class="ph"><div class="scr D"><div class="top"><span class="ttl">Anlagen</span><span class="mode">Dark</span></div>
+<div class="tabs"><span class="on">Übersicht</span><span>ETF</span><span>Krypto</span><span>Immobilie</span></div>
+<div class="hero"><div class="hk">Anlagen gesamt <span>28.11.</span></div><div class="hv">412.300 €</div><div class="hs"><span class="p">+18.400 €</span> seit Start</div>
+<div class="kbar" style="margin-top:8px"><i style="flex:62;--k:var(--kp)"></i><i style="flex:24;--k:var(--kf)"></i><i style="flex:9;--k:var(--kc)"></i><i style="flex:5;--k:var(--kb)"></i></div></div>
+<div class="g2">
+<div class="tile edge" style="--k:var(--kp)"><div class="tk"><span class="dot"></span>Immobilie</div><div class="tv">255.000 €</div><div class="ts">Wert heute</div></div>
+<div class="tile edge" style="--k:var(--kf)"><div class="tk"><span class="dot"></span>ETF</div><div class="tv">98.900 €</div><span class="chip up">+9.800 €</span></div>
+<div class="tile edge" style="--k:var(--kc)"><div class="tk"><span class="dot"></span>Krypto</div><div class="tv">37.100 €</div><span class="chip dn">−1.300 €</span></div>
+<div class="tile edge" style="--k:var(--kb)"><div class="tk"><span class="dot"></span>Nicht angelegt</div><div class="tv">4.200 €</div><div class="ts">auf Konten</div></div></div>
+<div class="card"><div class="ch">Für euer Ziel <span class="cv">›</span></div><span class="pill new">Gerade gestartet</span><p class="one">Euer Plan · seit heute · erster Vergleich am 31.12.</p></div>
+<div class="nav"><span>Übersicht</span><span>Zu prüfen</span><span>Haushalt</span><span class="on">Anlagen</span><span>Mehr</span></div>
+</div></div></div>
+</div>
+<p class="lead" style="margin-top:12px">ETF and Krypto are not redrawn yet. Tell me what bothers you on those two tabs and I will add them to this page.</p>
+</section>
+
+<!-- ============================== 3 RESERVE ============================== -->
+<section id="reserve"><h2>3 · Haushalt › Reserve</h2>
+<p class="lead">Your note said the amount (how much you have of how much you need) is there but hidden, and the panel looks bad. In both new versions the amount is the card's big number, and the panel uses the calculation template.</p>
+<div class="frames">
+
+<div class="fr"><p class="cap">Today</p><p class="capd">Three cards with small figures side by side. „X € von Y €“ is a small figure among three, and the accounts list sits inside the card.</p>
+<div class="ph"><div class="scr L old"><div class="top"><span class="ttl">Haushalt</span><span class="mode">Light</span></div>
+<div class="tabs"><span>Monat</span><span>Budget</span><span>Ziel</span><span class="on">Reserve</span></div>
+<div class="card"><h4>Reserve ›</h4><div class="g3"><div><b>8.400 € von 12.000 €</b><p class="grey">noch 3.600 € bis zum Ziel</p></div><div><b>2,8 Mon.</b><p class="grey">Ziel 4 Mon.</p></div><div><b>1,5 %</b><p class="grey">eure Annahme</p></div></div><p>Girokonto 2.100 € · Tagesgeld 5.300 € · Depot zählt 1.000 €</p><p style="color:var(--accent)">Reserve ändern ›</p></div>
+<div class="card"><h4>Anlegbar ›</h4><div class="g2"><div><b>0 €</b><p class="grey">jetzt</p></div><div><b>+640 €</b><p class="grey">jeden Monat</p></div></div></div>
+<div class="card"><h4>Bedarf im Monat ›  nur Notwendiges</h4><b>3.000 €</b><p>Wohnen 1.450 € · Lebensmittel 620 € · Versicherungen 310 € · 6 weitere</p></div>
+<div class="card"><p class="grey">Reserve ändern · Monate [4] · Konten ☑ ☑ ☑ · Rate [1,5 %] · Speichern</p></div>
+</div></div></div>
+
+<div class="fr"><p class="cap">A · One progress card</p><p class="capd">„8.400 € von 12.000 €“ is the big number, with a bar and the months below it. Two tiles, then one button.</p>
+<div class="ph"><div class="scr L"><div class="top"><span class="ttl">Haushalt</span><span class="mode">Light</span></div>
+<div class="tabs"><span>Monat</span><span>Budget</span><span>Ziel</span><span class="on">Reserve</span></div>
+<div class="hero"><div class="hk">Reserve <span>›</span></div><div class="hv" style="font-size:26px">8.400 € <span style="font-size:16px;color:var(--heros)">von 12.000 €</span></div>
+<div class="pb" style="margin:8px 0 5px"><i style="width:70%"></i></div><div class="pbf"><span>2,8 von 4 Monaten</span><span>noch 3.600 €</span></div></div>
+<div class="g2">
+<div class="tile"><div class="tk">Bedarf im Monat</div><div class="tv">3.000 €</div><div class="ts">nur Notwendiges</div></div>
+<div class="tile"><div class="tk">Anlegbar</div><div class="tv">0 €</div><div class="ts">jetzt · +640 € im Monat</div></div></div>
+<button class="btn sec full">Reserve-Ziel ändern</button>
+<div class="nav"><span>Übersicht</span><span>Zu prüfen</span><span class="on">Haushalt</span><span>Anlagen</span><span>Mehr</span></div>
+</div></div></div>
+
+<div class="fr"><p class="cap">B · Months first</p><p class="capd">The months you are covered for lead, with the target marked on the bar; the euros sit below.</p>
+<div class="ph"><div class="scr L"><div class="top"><span class="ttl">Haushalt</span><span class="mode">Light</span></div>
+<div class="tabs"><span>Monat</span><span>Budget</span><span>Ziel</span><span class="on">Reserve</span></div>
+<div class="card main"><div class="ch">Reserve <span class="cv">›</span></div><div class="big">2,8 Monate <span style="font-size:14px;color:var(--muted)">von 4</span></div>
+<svg class="chart" viewBox="0 0 320 30" aria-hidden="true"><rect x="0" y="9" width="320" height="10" rx="5" fill="var(--track)"/><rect x="0" y="9" width="224" height="10" rx="5" fill="var(--accent)"/><line x1="320" y1="3" x2="320" y2="25" stroke="var(--text)" stroke-width="2"/><text x="288" y="30" font-size="9" font-weight="800" fill="var(--muted)">Ziel</text></svg>
+<p class="one">8.400 € von 12.000 € · noch 3.600 €</p></div>
+<div class="card"><div class="rows">
+<div class="rw"><span></span><span class="n">Bedarf im Monat</span><b>3.000 €</b><span class="c">›</span></div>
+<div class="rw"><span></span><span class="n">Anlegbar jetzt</span><b>0 €</b><span class="c">›</span></div>
+<div class="rw"><span></span><span class="n">Anlegbar im Monat</span><b>+640 €</b><span class="c">›</span></div></div></div>
+<button class="btn sec full">Reserve-Ziel ändern</button>
+<div class="nav"><span>Übersicht</span><span>Zu prüfen</span><span class="on">Haushalt</span><span>Anlagen</span><span>Mehr</span></div>
+</div></div></div>
+
+<div class="fr"><p class="cap">The Reserve panel</p><p class="capd">Two short calculations: which accounts count, then the target. The yearly rate and the changes go to the bottom.</p>
+<div class="ph"><div class="scr pnl L"><div class="pn-top"><span class="pn-back">‹ Reserve</span><span class="mode">Light</span></div>
+<p class="pn-eyebrow">Haushalt</p><h2 class="pn-title">Reserve</h2><p class="pn-main">8.400 € <span style="font-size:17px;color:var(--muted)">von 12.000 €</span></p><p class="pn-sub">noch 3.600 € bis zum Ziel</p>
+<div class="pn-sec"><h3>So wird gerechnet</h3>
+<p class="sh">1 · Was zählt</p><div class="calc">
+<div class="cr"><span class="op"></span><span class="cl">Girokonto</span><b class="cv">2.100 €</b></div>
+<div class="cr"><span class="op">+</span><span class="cl">Tagesgeld</span><b class="cv">5.300 €</b></div>
+<div class="cr"><span class="op">+</span><span class="cl">Depot<sup class="fn">1</sup></span><b class="cv">1.000 €</b></div>
+<div class="cr res"><span class="op">=</span><span class="cl">Reserve</span><b class="cv">8.400 €</b></div></div>
+<p class="sh">2 · Das Ziel</p><div class="calc">
+<div class="cr"><span class="op"></span><span class="cl">Bedarf im Monat<sup class="fn">2</sup></span><b class="cv">3.000 €</b></div>
+<div class="cr"><span class="op">×</span><span class="cl">Ziel in Monaten</span><b class="cv">4</b></div>
+<div class="cr res"><span class="op">=</span><span class="cl">Reserve-Ziel</span><b class="cv">12.000 €</b></div></div>
+<ul class="legend"><li><sup class="fn">1</sup>Ihr habt das Depot zur Reserve gezählt.</li><li><sup class="fn">2</sup>Schnitt eures notwendigen Bedarfs, Juni bis Oktober.</li></ul></div>
+<div class="pn-sec"><h3>Annahme</h3><div class="rows"><div class="rw"><span></span><span class="n">Rate der Reserve</span><b>1,5 % im Jahr</b><span></span></div></div>
+<button class="btn sec full" style="margin-top:10px">Reserve-Ziel ändern</button></div>
+</div></div></div>
+
+<div class="fr"><p class="cap">A, dark</p><p class="capd">The same screen in dark mode.</p>
+<div class="ph"><div class="scr D"><div class="top"><span class="ttl">Haushalt</span><span class="mode">Dark</span></div>
+<div class="tabs"><span>Monat</span><span>Budget</span><span>Ziel</span><span class="on">Reserve</span></div>
+<div class="hero"><div class="hk">Reserve <span>›</span></div><div class="hv" style="font-size:26px">8.400 € <span style="font-size:16px;color:var(--heros)">von 12.000 €</span></div>
+<div class="pb" style="margin:8px 0 5px"><i style="width:70%"></i></div><div class="pbf"><span>2,8 von 4 Monaten</span><span>noch 3.600 €</span></div></div>
+<div class="g2">
+<div class="tile"><div class="tk">Bedarf im Monat</div><div class="tv">3.000 €</div><div class="ts">nur Notwendiges</div></div>
+<div class="tile"><div class="tk">Anlegbar</div><div class="tv">0 €</div><div class="ts">jetzt · +640 € im Monat</div></div></div>
+<button class="btn sec full">Reserve-Ziel ändern</button>
+<div class="nav"><span>Übersicht</span><span>Zu prüfen</span><span class="on">Haushalt</span><span>Anlagen</span><span>Mehr</span></div>
+</div></div></div>
+</div></section>
+
+<!-- ============================== 4 BUDGET ============================== -->
+<section id="budget"><h2>4 · Haushalt › Budget, the main card</h2>
+<p class="lead">Your note said the small text overloads the card. Each row today carries two grey lines (fixed and variable, or category names, and the target with its difference). In the new versions a row shows only its name and amount. A mark appears only where a target is missed, and the detail lives in the row's panel (29, already approved).</p>
+<div class="frames">
+
+<div class="fr"><p class="cap">Today</p><p class="capd">Every row has a name, a grey line below it, the amount with its share, and a target line under that. Then a note and two links.</p>
+<div class="ph"><div class="scr L old"><div class="top"><span class="ttl">Haushalt</span><span class="mode">Light</span></div>
+<div class="tabs"><span>Monat</span><span class="on">Budget</span><span>Ziel</span><span>Reserve</span></div>
+<div class="card"><p class="grey">EUER MONAT</p><b style="font-size:18px">4.800 € Einkommen im Monat</b><p class="grey">Schnitt über Jun–Okt · inkl. Mieteinnahmen 420 €</p><div class="kbar"><i style="flex:52;--k:#1f6f54"></i><i style="flex:31;--k:#b98500"></i><i style="flex:17;--k:#1c74d0"></i></div>
+<p><b>● Notwendiges</b> · 2.500 € · 52 %<br><span class="grey">fest 1.900 € · variabel 600 € · Ziel bis 50 % · 100 € drüber</span></p>
+<p><b>● Wünsche</b> · 1.480 € · 31 %<br><span class="grey">fest 310 € · variabel 1.170 € · Ziel bis 30 % · 40 € drüber</span></p>
+<p><b>● Sparen</b> · 820 € · 17 %<br><span class="grey">davon Sparpläne 500 € · Ziel ab 20 % · 140 € darunter</span></p>
+<p><b>Einmaliges</b> · 0 €<br><span class="grey">Auto, Möbel, Reisen …</span></p>
+<p class="grey">Schnitt der abgeschlossenen Monate Jun–Okt · Was als einmalig zählt › · Ziele ändern ›</p></div>
+</div></div></div>
+
+<div class="fr"><p class="cap">A · Same card, one line per row</p><p class="capd">Name, amount and share on one line. A row that misses its target gets one amber chip, nothing more. A single link at the foot.</p>
+<div class="ph"><div class="scr L"><div class="top"><span class="ttl">Haushalt</span><span class="mode">Light</span></div>
+<div class="tabs"><span>Monat</span><span class="on">Budget</span><span>Ziel</span><span>Reserve</span></div>
+<div class="card"><div class="ch">Euer Monat <span class="cv">Jun–Okt</span></div><div class="big">4.800 € <span style="font-size:14px;color:var(--muted)">Einkommen</span></div>
+<div class="kbar"><i style="flex:52;--k:var(--accent)"></i><i style="flex:31;--k:var(--kc)"></i><i style="flex:17;--k:var(--kf)"></i></div>
+<div class="rows">
+<div class="rw" style="--k:var(--accent)"><span class="dot"></span><span class="n">Notwendiges <span class="chip warn">+100 €</span></span><b>2.500 € · 52 %</b><span class="c">›</span></div>
+<div class="rw" style="--k:var(--kc)"><span class="dot"></span><span class="n">Wünsche <span class="chip warn">+40 €</span></span><b>1.480 € · 31 %</b><span class="c">›</span></div>
+<div class="rw" style="--k:var(--kf)"><span class="dot"></span><span class="n">Sparen <span class="chip warn">−140 €</span></span><b>820 € · 17 %</b><span class="c">›</span></div>
+<div class="rw" style="--k:var(--muted)"><span class="dot"></span><span class="n">Einmaliges</span><b>0 €</b><span class="c">›</span></div></div>
+<span class="lnk">Ziele ändern ›</span></div>
+<div class="nav"><span>Übersicht</span><span>Zu prüfen</span><span class="on">Haushalt</span><span>Anlagen</span><span>Mehr</span></div>
+</div></div></div>
+
+<div class="fr"><p class="cap">B · Three tiles</p><p class="capd">Income on the green card. Needs, wants and saving as three tiles, each with its share and a small bar that marks its target.</p>
+<div class="ph"><div class="scr L"><div class="top"><span class="ttl">Haushalt</span><span class="mode">Light</span></div>
+<div class="tabs"><span>Monat</span><span class="on">Budget</span><span>Ziel</span><span>Reserve</span></div>
+<div class="hero"><div class="hk">Einkommen im Monat <span>Jun–Okt</span></div><div class="hv">4.800 €</div></div>
+<div class="g3">
+<div class="tile edge" style="--k:var(--accent)"><div class="tk" style="white-space:normal">Notwendig</div><div class="tv">52 %</div><div class="ts">2.500 €</div><div class="pb" style="height:6px;margin-top:5px;position:relative"><i style="width:52%;background:var(--warn)"></i></div><div class="ts">Ziel 50 %</div></div>
+<div class="tile edge" style="--k:var(--kc)"><div class="tk">Wünsche</div><div class="tv">31 %</div><div class="ts">1.480 €</div><div class="pb" style="height:6px;margin-top:5px"><i style="width:31%;background:var(--warn)"></i></div><div class="ts">Ziel 30 %</div></div>
+<div class="tile edge" style="--k:var(--kf)"><div class="tk">Sparen</div><div class="tv">17 %</div><div class="ts">820 €</div><div class="pb" style="height:6px;margin-top:5px"><i style="width:17%;background:var(--warn)"></i></div><div class="ts">Ziel 20 %</div></div></div>
+<div class="card"><div class="rows"><div class="rw"><span></span><span class="n">Einmaliges</span><b>0 €</b><span class="c">›</span></div></div></div>
+<span class="lnk">Ziele ändern ›</span>
+<div class="nav"><span>Übersicht</span><span>Zu prüfen</span><span class="on">Haushalt</span><span>Anlagen</span><span>Mehr</span></div>
+</div></div></div>
+
+<div class="fr"><p class="cap">A, dark</p><p class="capd">The same screen in dark mode.</p>
+<div class="ph"><div class="scr D"><div class="top"><span class="ttl">Haushalt</span><span class="mode">Dark</span></div>
+<div class="tabs"><span>Monat</span><span class="on">Budget</span><span>Ziel</span><span>Reserve</span></div>
+<div class="card"><div class="ch">Euer Monat <span class="cv">Jun–Okt</span></div><div class="big">4.800 € <span style="font-size:14px;color:var(--muted)">Einkommen</span></div>
+<div class="kbar"><i style="flex:52;--k:var(--accent)"></i><i style="flex:31;--k:var(--kc)"></i><i style="flex:17;--k:var(--kf)"></i></div>
+<div class="rows">
+<div class="rw" style="--k:var(--accent)"><span class="dot"></span><span class="n">Notwendiges <span class="chip warn">+100 €</span></span><b>2.500 € · 52 %</b><span class="c">›</span></div>
+<div class="rw" style="--k:var(--kc)"><span class="dot"></span><span class="n">Wünsche <span class="chip warn">+40 €</span></span><b>1.480 € · 31 %</b><span class="c">›</span></div>
+<div class="rw" style="--k:var(--kf)"><span class="dot"></span><span class="n">Sparen <span class="chip warn">−140 €</span></span><b>820 € · 17 %</b><span class="c">›</span></div>
+<div class="rw" style="--k:var(--muted)"><span class="dot"></span><span class="n">Einmaliges</span><b>0 €</b><span class="c">›</span></div></div>
+<span class="lnk">Ziele ändern ›</span></div>
+<div class="nav"><span>Übersicht</span><span>Zu prüfen</span><span class="on">Haushalt</span><span>Anlagen</span><span>Mehr</span></div>
+</div></div></div>
+</div>
+<p class="lead" style="margin-top:12px">What moves into each row's panel: fixed and variable, the categories, the target with its difference, the months the average covers, the rental income included, and „Was als einmalig zählt“ (what counts as one-off).</p>
+</section>
+
+<!-- ============================== 5 ZIEL & PLAN ============================== -->
+<section id="ziel"><h2>5 · Haushalt › Ziel and „Euer Plan“</h2>
+<p class="lead">Your notes as one drawing, no variants:</p>
+<ul class="lead"><li>The goal bar gets „X € von Y €“, like on „Euer Plan“.</li><li>„Ziel ändern“ (change goal) becomes its own button, away from the „Euer Plan“ link.</li><li>On „Euer Plan“ the „Heute“ card and the goal card go away, and the plan becomes the main card.</li><li>The plan's return and the „Mehr Rendite“ row of „Andere Wege“ were the same figure, so they merge into one.</li></ul>
+<div class="frames">
+
+<div class="fr"><p class="cap">Haushalt › Ziel</p><p class="capd">The goal card: the target and year, the word, then the bar with „84.000 € von 250.000 €“. „Ziel ändern“ is a button at the foot of the card. „Euer Plan“ is its own card below, and tapping it opens the plan.</p>
+<div class="ph"><div class="scr L"><div class="top"><span class="ttl">Haushalt</span><span class="mode">Light</span></div>
+<div class="tabs"><span>Monat</span><span>Budget</span><span class="on">Ziel</span><span>Reserve</span></div>
+<div class="card"><div class="ch">Euer Ziel <span class="cv">›</span></div><div class="big">250.000 € · 2031</div><span class="pill amber">Machbar · 7,8 % Rendite nötig</span>
+<div class="pb" style="margin-top:6px"><i style="width:34%"></i></div><div class="pbf"><span><b style="color:var(--text)">84.000 €</b> von 250.000 €</span><span>34 %</span></div>
+<button class="btn sec full" style="margin-top:4px">Ziel ändern</button></div>
+<div class="card main"><div class="ch">Euer Plan <span class="cv">›</span></div><div class="big s">1.250 € im Monat</div><p class="one">anlegen · 380 € mehr als heute</p></div>
+<div class="card"><div class="ch">So wie jetzt <span class="cv">›</span></div><div class="big s">214.000 €</div><p class="one">Ende 2031 · es fehlen 36.000 €</p></div>
+<div class="nav"><span>Übersicht</span><span>Zu prüfen</span><span class="on">Haushalt</span><span>Anlagen</span><span>Mehr</span></div>
+</div></div></div>
+
+<div class="fr"><p class="cap">The goal's panel</p><p class="capd">Today it only links to the plan. New: the gap as a calculation, what the word means, and the change button at the end.</p>
+<div class="ph"><div class="scr pnl L"><div class="pn-top"><span class="pn-back">‹ Ziel</span><span class="mode">Light</span></div>
+<p class="pn-eyebrow">Euer Ziel · 2031</p><h2 class="pn-title">250.000 €</h2><p class="pn-main">34 % <span style="font-size:17px;color:var(--muted)">erreicht</span></p><p class="pn-sub">Machbar, wenn eure Anlagen 7,8 % im Jahr bringen</p>
+<div class="pn-sec"><h3>So wird gerechnet</h3><div class="calc">
+<div class="cr"><span class="op"></span><span class="cl">Euer Ziel</span><b class="cv">250.000 €</b></div>
+<div class="cr"><span class="op">−</span><span class="cl">Heute<sup class="fn">1</sup></span><b class="cv">84.000 €</b></div>
+<div class="cr res"><span class="op">=</span><span class="cl">Noch bis zum Ziel</span><b class="cv">166.000 €</b></div></div>
+<ul class="legend"><li><sup class="fn">1</sup>Euer Vermögen am 28.11.2026.</li><li class="plain">Erreicht zählt, wenn es irgendwann im Jahr 2031 so weit ist.</li></ul></div>
+<div class="pn-sec"><h3>Das Wort</h3><div class="rows"><div class="rw"><span></span><span class="n">Machbar</span><span class="m">eine Änderung, die eure Zahlen hergeben</span><span></span></div></div></div>
+<button class="btn sec full" style="margin-top:14px">Ziel ändern</button>
+</div></div></div>
+
+<div class="fr"><p class="cap">„Euer Plan“</p><p class="capd">The plan opens the page as the main card. „Andere Wege“ keeps only the routes that differ, and the return row is gone: the plan card says it is the same route as „Mehr Rendite“.</p>
+<div class="ph"><div class="scr L"><div class="top"><span class="ttl">‹ Euer Plan</span><span class="mode">Light</span></div>
+<div class="hero"><div class="hk">Der Plan <span>›</span></div><div class="hv">1.250 € <span style="font-size:15px;color:var(--heros)">im Monat anlegen</span></div><div class="hs"><span class="p">7,8 % Rendite nötig</span> · wie der Weg „Mehr Rendite“</div>
+<div class="btns" style="margin-top:9px"><button class="btn" style="background:var(--heroup);color:var(--hero)">Diesen Plan übernehmen</button></div></div>
+<div class="card"><div class="ch">Andere Wege <span class="cv">›</span></div><div class="rows">
+<div class="rw"><span></span><span class="n">Nur mehr sparen</span><b>+620 € im Monat</b><span class="c">›</span></div>
+<div class="rw"><span></span><span class="n">Nur weniger ausgeben</span><b>−480 € im Monat</b><span class="c">›</span></div></div></div>
+<div class="card"><div class="ch">Eure Annahmen <span class="cv">›</span></div><div class="big s">Fonds 7 % · Krypto 10 %</div><p class="one">von euch eingetragen</p></div>
+<div class="card"><div class="ch">Wenn es schlechter läuft <span class="cv">›</span></div><div class="big s">+14 Mon.</div><p class="one">schlimmster Fall: Märkte schwach</p></div>
+<div class="nav"><span>Übersicht</span><span>Zu prüfen</span><span class="on">Haushalt</span><span>Anlagen</span><span>Mehr</span></div>
+</div></div></div>
+
+<div class="fr"><p class="cap">„Euer Plan“, dark</p><p class="capd">The same screen in dark mode.</p>
+<div class="ph"><div class="scr D"><div class="top"><span class="ttl">‹ Euer Plan</span><span class="mode">Dark</span></div>
+<div class="hero"><div class="hk">Der Plan <span>›</span></div><div class="hv">1.250 € <span style="font-size:15px;color:var(--heros)">im Monat anlegen</span></div><div class="hs"><span class="p">7,8 % Rendite nötig</span> · wie der Weg „Mehr Rendite“</div>
+<div class="btns" style="margin-top:9px"><button class="btn" style="background:var(--heroup);color:var(--hero)">Diesen Plan übernehmen</button></div></div>
+<div class="card"><div class="ch">Andere Wege <span class="cv">›</span></div><div class="rows">
+<div class="rw"><span></span><span class="n">Nur mehr sparen</span><b>+620 € im Monat</b><span class="c">›</span></div>
+<div class="rw"><span></span><span class="n">Nur weniger ausgeben</span><b>−480 € im Monat</b><span class="c">›</span></div></div></div>
+<div class="card"><div class="ch">Eure Annahmen <span class="cv">›</span></div><div class="big s">Fonds 7 % · Krypto 10 %</div><p class="one">von euch eingetragen</p></div>
+<div class="nav"><span>Übersicht</span><span>Zu prüfen</span><span class="on">Haushalt</span><span>Anlagen</span><span>Mehr</span></div>
+</div></div></div>
+</div></section>
+
+</div>
