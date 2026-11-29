@@ -166,6 +166,12 @@ The five choices are specced as phase 10 (`docs/phases/phase-10.md`, 20 Nov 2026
    short line; lists are rows with a label and a figure. Every explanation, assumption, rule or reason sits in the side panel
    (choice 2) that opens when the card is tapped. Mockups 19f and 19i were redrawn this way on 25 Nov 2026; every later
    mockup and screen follows it.
+7. **A small arrow „›“ on every card that opens a side panel** (Luis, 29 Nov 2026: „Please add a small arrow on the top
+   right corner of every card that has a side panel such that it's clear that there's more to look at.“; „as a whole design
+   decision in the app“). The arrow sits in the card's top right corner, beside its title; a row inside a card that opens
+   its own panel carries the arrow at its right end. A card with no panel has no arrow, so the arrow always means „more to
+   see“. The redesign mockups 33a–33h already draw it; every later mockup and screen follows it, and the build adds it to
+   the existing cards that open a panel.
 
 ### The remaining screens (drawn and chosen 20 Nov 2026)
 
