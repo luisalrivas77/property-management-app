@@ -53,6 +53,7 @@ from hausbuch.schemas.tax import (
     RuleSet,
     RuleSetStamp,
     SourceRef,
+    TaxInputFact,
     TaxInputKind,
     TrackedAmount,
     UnitRow,
@@ -228,6 +229,18 @@ def _private_cost_line(value, rule_set: RuleSet) -> str:
     return "wk.financing_costs" if value.cost_class == "financing" else "wk.other"
 
 
+def _paying_sources(
+    a: AllocationFact, paying: list[AllocationFact], part: Decimal | None
+) -> list[SourceRef]:
+    """A private line that paid a private_cost row's bill, as the row's line sources (D161):
+    with the part counted on that line when it is the bill's only paying line and paid more."""
+    refs = sources_of(a)
+    if part is not None and len(paying) == 1 and part < abs(a.amount):
+        signed = -part if a.amount < 0 else part
+        refs[0] = SourceRef(kind="allocation", id=a.allocation_id, amount=signed)
+    return refs
+
+
 def _private_costs(
     facts: DraftFacts,
     tax_year: int,
@@ -252,7 +265,12 @@ def _private_costs(
     not booked here; the AfA carries it.
 
     Phase 6 D161: a private account's line that paid the row's bill (`private`, by bill) joins
-    the line's sources after the row and its bill; it is never summed."""
+    the line's sources after the row and its bill; it is never summed. When the bill's rows on
+    this line count less than that one line paid (a Grundbuch bill whose Grundschuld part is a
+    financing cost and whose purchase part joins the AfA basis), its source carries the part
+    counted here, signed as the payment, so the sources never show the whole payment as the
+    line's figure; with several paying lines no part is set (which line paid which part is
+    unknown)."""
     warnings = []
     paid_from_account = paid_bills(facts.allocations)
     moved = {
@@ -264,6 +282,7 @@ def _private_costs(
         r for r in in_force(facts.tax_inputs, TaxInputKind.PRIVATE_COST) if r.tax_year == tax_year
     ]
     trips = 0
+    counted: list[tuple[TaxInputFact, str, Decimal]] = []
     for row in rows:
         v = row.value
         paying = paid_from_account.get(row.document_id) if row.document_id else None
@@ -284,9 +303,17 @@ def _private_costs(
         else:
             amount = shared(v.amount, row)
         if amount:
-            paying = private.get(row.document_id, []) if row.document_id else []
-            refs = unique([*input_sources(row), *(r for a in paying for r in sources_of(a))])
-            book.add(_private_cost_line(v, rule_set), amount, refs)
+            counted.append((row, _private_cost_line(v, rule_set), amount))
+    on_line: dict[tuple[str, UUID], Decimal] = {}
+    for row, key, amount in counted:
+        if row.document_id is not None:
+            on_line[(key, row.document_id)] = on_line.get((key, row.document_id), ZERO) + amount
+    for row, key, amount in counted:
+        paying = private.get(row.document_id, []) if row.document_id else []
+        part = on_line.get((key, row.document_id)) if row.document_id else None
+        paid = (r for a in paying for r in _paying_sources(a, paying, part))
+        refs = unique([*input_sources(row), *paid])
+        book.add(key, amount, refs)
     if trips > TRAVEL_FREQUENCY_TRIPS:
         warnings.append(
             warning(

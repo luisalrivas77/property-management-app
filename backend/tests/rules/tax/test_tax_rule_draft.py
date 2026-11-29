@@ -12,7 +12,13 @@ from hausbuch.rules.tax.draft import draft
 from hausbuch.rules.tax.field_sheet import UNIT_ROWS, field_sheet
 from hausbuch.rules.tax.registry import rule_set
 from hausbuch.schemas.checklist import RequirementCode
-from hausbuch.schemas.tax import AnlageVDraft, DraftFacts, PrivateCostValue, TaxInputFact
+from hausbuch.schemas.tax import (
+    AllocationFact,
+    AnlageVDraft,
+    DraftFacts,
+    PrivateCostValue,
+    TaxInputFact,
+)
 
 DRAFT = load("anlage_v_2026")
 assert isinstance(DRAFT, DraftFixture)
@@ -279,3 +285,57 @@ def test_a_receipt_and_its_bank_line_are_one_payment():
     assert sum(_closest(Decimal("1200.00"), short)) == Decimal("1000.00")
     assert _proven(bill, _BillProofs(documents=(None,), lines=(share,)))
     assert not _proven(bill, _BillProofs())
+
+
+@pytest.mark.rule
+def test_a_private_payment_of_a_split_bill_cites_only_the_part_on_the_line():
+    """D161 with D135 on case_a: a land-register bill of 600.00 paid in one private line, its
+    Grundschuld part 400.00 a privately paid financing cost, the rest a purchase cost. The
+    financing line counts 400.00 and cites the payment at -400.00, never the whole -600.00;
+    a bill paid in two private lines cites both without a part."""
+    case = next(c for c in DRAFT.cases if c.id == "case_a")
+    bill = uuid4()
+    row = TaxInputFact.model_validate(
+        {
+            "id": uuid4(),
+            "property_id": case.facts.property.id,
+            "kind": "private_cost",
+            "tax_year": 2026,
+            "document_id": bill,
+            "value": {"cost_class": "financing", "label": "Grundbuch", "amount": "400.00"},
+        }
+    )
+
+    def paid(amount: str) -> AllocationFact:
+        return AllocationFact.model_validate(
+            {
+                "allocation_id": uuid4(),
+                "booking_date": "2026-06-02",
+                "amount": amount,
+                "category": "hh_property_cost",
+                "property_id": case.facts.property.id,
+                "document_id": bill,
+                "account_purpose": "private",
+            }
+        )
+
+    def financing(*payments: AllocationFact):
+        facts = case.facts.model_copy(
+            update={
+                "tax_inputs": [*case.facts.tax_inputs, row],
+                "allocations": [*case.facts.allocations, *payments],
+            }
+        )
+        got = draft(facts, 2026, rule_set(2026))
+        return next(line for line in got.lines if line.key == "wk.financing_costs")
+
+    one = paid("-600.00")
+    line = financing(one)
+    assert line.amount == Decimal("880.00")  # case_a's 480.00 loan_fees + 400.00
+    cited = [s for s in line.sources if s.kind == "allocation" and s.id == one.allocation_id]
+    assert [s.amount for s in cited] == [Decimal("-400.00")]
+
+    first, second = paid("-300.00"), paid("-300.00")
+    line = financing(first, second)
+    cited = [s for s in line.sources if s.id in (first.allocation_id, second.allocation_id)]
+    assert len(cited) == 2 and all(s.amount is None for s in cited)
