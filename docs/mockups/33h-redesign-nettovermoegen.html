@@ -1,0 +1,323 @@
+<title>Net Worth Over Time</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap">
+<style>
+:root{--pg:#e7ebe8;--pgt:#121a16;--pgm:#4b5650;--pgc:#ffffff;--pgb:#d6ddd8;--pga:#1f6f54;--pgw:#fdf0dc;--pgwt:#6b4200}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){--pg:#0c110f;--pgt:#eef4f0;--pgm:#a9b7af;--pgc:#151d19;--pgb:#2a3530;--pga:#6fd0a6;--pgw:#3a2a10;--pgwt:#ffd79a;color-scheme:dark}}
+:root[data-theme="dark"]{--pg:#0c110f;--pgt:#eef4f0;--pgm:#a9b7af;--pgc:#151d19;--pgb:#2a3530;--pga:#6fd0a6;--pgw:#3a2a10;--pgwt:#ffd79a;color-scheme:dark}
+*,*::before,*::after{box-sizing:border-box}
+body{background:var(--pg);color:var(--pgt);font-family:Manrope,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;font-size:15px;line-height:1.5}
+.wrap{max-width:1180px;margin:0 auto;padding-block:28px 60px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+.eyebrow{font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--pgm);margin:0 0 6px}
+h1{font-size:30px;margin:0 0 8px;text-wrap:balance}section>h2{font-size:22px;margin:0 0 4px;text-wrap:balance}
+.lead{color:var(--pgm);margin:0 0 12px;max-width:68ch}
+.jump{display:flex;flex-wrap:wrap;gap:8px}
+.jump a{color:var(--pga);text-decoration:none;font-weight:700;border:1px solid var(--pgb);background:var(--pgc);padding:6px 12px;border-radius:20px}
+section{margin-top:44px;padding-top:8px;border-top:1px solid var(--pgb)}
+.note{background:var(--pgw);color:var(--pgwt);border-radius:12px;padding:10px 14px;max-width:72ch;margin:0 0 14px;font-weight:600}
+.frames{display:flex;flex-wrap:wrap;gap:22px;justify-content:center;align-items:flex-start;margin-top:10px}
+.fr{display:flex;flex-direction:column;gap:6px;max-width:100%}
+.cap{font-weight:800;font-size:14px;margin:0;max-width:370px}
+.capd{color:var(--pgm);font-size:13px;margin:0;max-width:370px}
+.ph{width:370px;max-width:100%;border-radius:28px;padding:10px;background:#2a302d;box-shadow:0 10px 30px rgba(0,0,0,.18)}
+.ph.w360{width:380px}.ph.w360 .scr{width:360px;max-width:100%}
+.inv{border-collapse:collapse;width:100%;font-size:14px;background:var(--pgc);border:1px solid var(--pgb);border-radius:12px;overflow:hidden}
+.inv th,.inv td{text-align:left;padding:7px 10px;border-top:1px solid var(--pgb);vertical-align:top}
+.inv th{font-size:12px;text-transform:uppercase;letter-spacing:.05em;color:var(--pgm)}
+.tw{overflow-x:auto;margin-top:12px}
+.inv td.drop{color:#b3261e;font-weight:700}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]) .inv td.drop{color:#ff8f9c}}
+:root[data-theme="dark"] .inv td.drop{color:#ff8f9c}
+
+/* the app's screens: Summer (26b) tokens, forced light or dark per frame */
+.L{--bg:#eef2ef;--surf:#ffffff;--surf2:#f5f8f6;--border:#dbe2dd;--text:#101914;--text2:#34403a;--muted:#55615a;--hero:#0f4a37;--herot:#ffffff;--heros:#cde8db;--heroup:#8ff0c2;--herodown:#ffb4c0;--up:#0d7349;--down:#b3261e;--uptint:#e3f4ea;--downtint:#fbe7e6;--accent:#1f6f54;--bar:#ffffff;--op:#1f6f54;--rule:#101914;--res:#eef6f1;--warn:#8a5200;--warntint:#fdf0dc;--track:#e2e8e4;--kp:#c8432a;--kf:#1c74d0;--kc:#b98500;--kb:#0b8a78}
+.D{--bg:#0a0f0d;--surf:#141c18;--surf2:#18221d;--border:#2b3731;--text:#f4f9f6;--text2:#d6e1db;--muted:#b1bfb7;--hero:#0e3a2c;--herot:#ffffff;--heros:#bfe3d2;--heroup:#74f2b6;--herodown:#ff9aa9;--up:#6fe6ab;--down:#ff8f9c;--uptint:#14301f;--downtint:#3a1b1e;--accent:#6fd0a6;--bar:#111815;--op:#6fd0a6;--rule:#f4f9f6;--res:#16271f;--warn:#ffc46b;--warntint:#3a2a10;--track:#26322c;--kp:#ff8a70;--kf:#6cb8ff;--kc:#ffd060;--kb:#38c9b0}
+.scr{background:var(--bg);color:var(--text);border-radius:20px;overflow:hidden;padding:14px 14px 0;display:flex;flex-direction:column;gap:10px}
+.scr.pnl{background:var(--surf);padding:14px 18px 18px;gap:0}
+.top{display:flex;justify-content:space-between;align-items:baseline}.ttl{font-size:20px;font-weight:800}
+.mode{font-size:12px;font-weight:700;color:var(--muted);border:1px solid var(--border);padding:2px 8px;border-radius:12px}
+.tabs{display:flex;gap:4px;background:var(--surf);border:1px solid var(--border);border-radius:12px;padding:3px;font-size:12.5px;font-weight:700}
+.tabs span{flex:1;text-align:center;padding:5px 2px;border-radius:9px;color:var(--muted);white-space:nowrap}
+.tabs .on{background:var(--hero);color:var(--herot)}
+.hero{background:var(--hero);color:var(--herot);border-radius:14px;padding:13px 15px}
+.hk{font-size:13px;font-weight:700;color:var(--heros);display:flex;justify-content:space-between}
+.hv{font-size:30px;font-weight:800;letter-spacing:-.01em;white-space:nowrap;line-height:1.2}
+.hs{font-size:13px;font-weight:700;color:var(--heros);white-space:nowrap}
+.hs .p{color:var(--heroup)}.hs .n{color:var(--herodown)}
+.card{background:var(--surf);border:1px solid var(--border);border-radius:14px;padding:12px 14px;display:flex;flex-direction:column;gap:6px}
+.card.main{border:2px solid var(--accent)}
+.ch{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:13px;font-weight:800;color:var(--text2)}
+.ch .cv{color:var(--muted);font-weight:800}
+.big{font-size:24px;font-weight:800;white-space:nowrap;line-height:1.2}
+.big.s{font-size:20px}
+.one{font-size:13px;color:var(--muted);font-weight:600;margin:0}
+.g2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.g3{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.tile{background:var(--surf);border:1px solid var(--border);border-radius:12px;padding:10px 12px;min-width:0;position:relative;overflow:hidden}
+.tile.edge::before{content:"";position:absolute;left:0;top:0;bottom:0;width:4px;background:var(--k)}
+.tk{display:flex;align-items:center;gap:6px;font-size:12.5px;font-weight:700;color:var(--text2);white-space:nowrap}
+.tv{font-size:18px;font-weight:800;white-space:nowrap;margin:2px 0 0;font-variant-numeric:tabular-nums}
+.ts{font-size:12px;font-weight:700;color:var(--muted);white-space:nowrap}
+.dot{width:10px;height:10px;border-radius:50%;flex:none;display:inline-block;background:var(--k)}
+.chip{display:inline-block;font-size:12px;font-weight:800;padding:1px 7px;border-radius:10px;white-space:nowrap}
+.chip.up{background:var(--uptint);color:var(--up)}.chip.dn{background:var(--downtint);color:var(--down)}
+.chip.warn{background:var(--warntint);color:var(--warn)}
+.chip.neu{background:var(--surf2);color:var(--text2);border:1px dashed var(--muted)}
+.pill{display:inline-flex;align-self:flex-start;font-size:12.5px;font-weight:800;padding:2px 10px;border-radius:12px;background:var(--uptint);color:var(--up)}
+.pill.amber{background:var(--warntint);color:var(--warn)}
+.pill.new{background:var(--surf2);color:var(--text2);border:1px dashed var(--muted)}
+.kbar{display:flex;gap:3px;height:12px;border-radius:7px;overflow:hidden}
+.kbar i{display:block;background:var(--k)}
+.pb{height:10px;border-radius:6px;background:var(--track);overflow:hidden}.pb i{display:block;height:100%;background:var(--accent);border-radius:6px}
+.hero .pb{background:rgba(255,255,255,.18)}.hero .pb i{background:var(--heroup)}
+.pbf{display:flex;justify-content:space-between;font-size:12.5px;font-weight:700;color:var(--muted)}
+.hero .pbf{color:var(--heros)}
+.rows{display:flex;flex-direction:column}
+.rw{display:grid;grid-template-columns:auto 1fr auto auto;align-items:center;gap:8px;padding:7px 0;border-top:1px solid var(--border);font-size:14px}
+.rw:first-child{border-top:0}
+.rw .n{font-weight:700;min-width:0}.rw b{white-space:nowrap;font-variant-numeric:tabular-nums}.rw .m{font-size:12px;color:var(--muted);font-weight:700;white-space:nowrap}
+.rw .c{color:var(--muted);font-weight:800}
+.lev{display:grid;grid-template-columns:1fr auto;gap:4px 8px;align-items:center;padding:8px 0;border-top:1px solid var(--border)}
+.lev:first-of-type{border-top:0}
+.lev .ln{font-size:14px;font-weight:700}
+.step{display:flex;align-items:center;border:1px solid var(--border);border-radius:10px;overflow:hidden;font-weight:800}
+.step span{padding:3px 10px;color:var(--accent)}.step b{padding:3px 8px;min-width:58px;text-align:center;background:var(--surf2);white-space:nowrap}
+.step.chg b{background:var(--warntint);color:var(--warn)}
+.lev .mk{grid-column:1/-1}
+.btns{display:flex;gap:8px;flex-wrap:wrap}
+.btn{font:inherit;font-size:14px;font-weight:800;border-radius:10px;padding:7px 14px;border:0;background:var(--accent);color:var(--surf)}
+.btn.sec{background:transparent;color:var(--accent);border:1.5px solid var(--accent)}
+.btn.full{width:100%}
+.lnk{color:var(--accent);font-weight:800;font-size:14px}
+.ntc{background:var(--warntint);color:var(--warn);border-radius:10px;padding:6px 10px;font-size:12.5px;font-weight:700}
+.chart{width:100%;height:auto;display:block}
+.nav{display:flex;justify-content:space-between;background:var(--bar);border-top:1px solid var(--border);margin:0 -14px;padding:9px 14px 13px;font-size:11px;font-weight:700;color:var(--muted)}
+.nav .on{color:var(--accent)}
+/* today: a miniature of the long page as it is now */
+.old{font-size:12px;line-height:1.35;color:var(--text2)}
+.old .card{gap:3px;padding:9px 11px}
+.old h4{margin:0;font-size:13.5px}
+.old p{margin:0}
+.old .grey{color:var(--muted)}
+.old .tbl{display:grid;grid-template-columns:repeat(6,1fr);gap:2px;font-size:10px;color:var(--muted)}
+.old .tbl i{height:7px;background:var(--track);border-radius:2px}
+.fade{position:relative}.fade::after{content:"↓ goes on for about 6 more screens";display:block;text-align:center;font-size:12px;font-weight:800;color:var(--muted);padding:8px 0 12px}
+/* side panel and the calculation template (27, 31) */
+.pn-top{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px}
+.pn-back{color:var(--accent);font-weight:700;font-size:14px}
+.pn-eyebrow{margin:0;font-size:12px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--muted)}
+.pn-title{margin:0;font-size:20px;font-weight:800}
+.pn-main{margin:4px 0 0;font-size:28px;font-weight:800;white-space:nowrap}
+.pn-sub{margin:0 0 4px;color:var(--text2);font-weight:600}
+.pn-sec{border-top:1px solid var(--border);margin-top:14px;padding-top:12px}
+.pn-sec h3{margin:0 0 8px;font-size:15px;font-weight:800}
+.sh{margin:10px 0 2px;font-size:12px;font-weight:800;letter-spacing:.04em;text-transform:uppercase;color:var(--muted)}
+.cr{display:grid;grid-template-columns:22px 1fr auto;align-items:baseline;gap:8px;padding:7px 0;border-top:1px solid var(--border);font-size:14.5px}
+.calc .cr:first-child{border-top:0}
+.op{font-weight:800;color:var(--op);text-align:center;font-size:17px;line-height:1}
+.cl{display:flex;align-items:center;gap:6px;min-width:0;font-weight:600}
+.cv{font-weight:800;white-space:nowrap;font-variant-numeric:tabular-nums}
+.cr.res{border-top:2px solid var(--rule);background:var(--res);margin:0 -8px;padding:9px 8px;border-radius:0 0 8px 8px}
+.cr.res .cl{font-weight:800}.cr.res .cv{font-size:16px}
+.fn{font-size:10px;font-weight:800;color:var(--op);margin-left:2px;vertical-align:super;line-height:0}
+.legend{list-style:none;margin:10px 0 0;padding:0;font-size:12.5px;line-height:1.45;color:var(--muted)}
+.legend li{display:flex;gap:6px;margin-top:3px}.legend li .fn{vertical-align:baseline;line-height:inherit;margin:0;min-width:8px;font-size:11px}
+.legend li.plain{padding-left:14px}
+.yr{display:grid;grid-template-columns:44px 1fr 1fr;gap:8px;padding:6px 0;border-top:1px solid var(--border);font-size:13.5px;font-variant-numeric:tabular-nums}
+.yr b{text-align:right;white-space:nowrap}.yr.h{font-size:11.5px;font-weight:800;color:var(--muted);text-transform:uppercase;border-top:0}
+.yr.sale{background:var(--res);margin:0 -8px;padding:6px 8px;border-radius:6px;font-weight:800}
+.cmp{display:grid;grid-template-columns:1fr auto auto;gap:6px 12px;align-items:baseline;font-size:14px;font-variant-numeric:tabular-nums}
+.cmp .h{font-size:11.5px;font-weight:800;color:var(--muted);text-transform:uppercase;text-align:right}.cmp .h:first-child{text-align:left}
+.cmp .o{color:var(--muted);text-align:right;white-space:nowrap}.cmp .nw{font-weight:800;text-align:right;white-space:nowrap}
+.cmp .nw.up{color:var(--up)}.cmp .nw.dn{color:var(--down)}.cmp .nw.warn{color:var(--warn)}
+.cmp>span{padding-top:6px;border-top:1px solid var(--border)}.cmp>.h{border-top:0;padding-top:0}
+.delta{font-size:14px;font-weight:800;margin-left:6px}.delta.up{color:var(--up)}.delta.dn{color:var(--down)}
+
+.L{--cwo:#2f6fd6;--cle:#2c9a57;--ces:#e06a1f;--cmo:#7653d6;--cre:#0b98ad;--cve:#5a6b85;--ckl:#cf3f86;--cfr:#b88a00;--cdr:#3e9bd6;--surplus:#e6f5ec;--surplusb:#bfe5cf;--difftint:#fff4e2}
+.D{--cwo:#7fb0ff;--cle:#6fdc98;--ces:#ffa66b;--cmo:#b9a3ff;--cre:#5fd8ea;--cve:#a9b8cf;--ckl:#ff8cc2;--cfr:#ffd060;--cdr:#8fd0ff;--surplus:#13291d;--surplusb:#24533a;--difftint:#2d2212}
+.picker{display:flex;justify-content:space-between;align-items:center;font-size:14px;font-weight:800}
+.picker span{border:1px solid var(--border);background:var(--surf);border-radius:10px;padding:4px 10px}
+.hero .hrow{display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin-top:2px}
+.sbar{display:flex;height:10px;border-radius:6px;overflow:hidden;gap:2px;margin:6px 0 2px}
+.sbar i{display:block;height:100%}
+.hero .sbar{background:rgba(255,255,255,.15)}
+.hleg{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:12px;font-weight:700;color:var(--heros)}
+.hleg span{display:inline-flex;align-items:center;gap:5px}.hleg i{width:8px;height:8px;border-radius:50%;display:inline-block}
+.ic{width:26px;height:26px;border-radius:8px;display:inline-flex;align-items:center;justify-content:center;font-size:12px;font-weight:800;color:#fff;background:var(--k);flex:none}
+.D .ic{color:#0a0f0d}
+.crow{display:grid;grid-template-columns:auto 1fr auto auto;align-items:center;gap:10px;padding:7px 0;border-top:1px solid var(--border);font-size:14px}
+.crow:first-child{border-top:0}.crow .n{font-weight:700;min-width:0}.crow b{white-space:nowrap;font-variant-numeric:tabular-nums}.crow .c{color:var(--muted)}
+.crow .m{display:block;font-size:12px;font-weight:600;color:var(--muted)}
+.big2{font-size:26px;font-weight:800;line-height:1.1;white-space:nowrap}
+.card.surplus{background:var(--surplus);border-color:var(--surplusb)}
+.card.diff{background:var(--difftint)}
+
+.sub{border-top:1px solid var(--border)}.sub:first-of-type{border-top:0}
+.subh{display:grid;grid-template-columns:16px 1fr auto auto;gap:10px;align-items:center;padding:10px 0;font-size:14px}
+.subh .n{font-weight:800}.subh .c{color:var(--muted);font-size:13px;white-space:nowrap}.subh .ar{color:var(--accent);font-weight:800}
+.sub.on{background:var(--surf2);border-radius:10px;padding:0 10px;margin:4px -10px}
+.subl{padding:0 0 6px 26px}.subl .pay{grid-template-columns:48px 1fr auto}
+.bp{position:relative;margin-top:8px}
+.bp .bb{display:flex;align-items:flex-end;gap:8px;height:78px}
+.bp .bb i{flex:1;display:block;border-radius:5px 5px 2px 2px;background:var(--surplusb)}
+.bp .bb i.lo{background:var(--warn);opacity:.75}
+.bp .bb i.est{background:repeating-linear-gradient(135deg,var(--surplusb) 0 5px,transparent 5px 9px);border:1.5px dashed var(--up)}
+.bp .pl{position:absolute;left:0;right:0;border-top:2px dashed var(--text2)}
+.bp .pl span{position:absolute;right:0;top:-18px;font-size:11px;font-weight:800;color:var(--text2);background:var(--surplus);padding:0 4px;border-radius:4px}
+.bp .bl{display:flex;gap:8px;margin-top:3px}.bp .bl span{flex:1;text-align:center;font-size:11px;font-weight:700;color:var(--muted)}.bp .bl .on{color:var(--text)}
+.bars{display:flex;align-items:flex-end;gap:8px;height:74px;margin-top:4px}
+.bars div{flex:1;display:flex;flex-direction:column;align-items:center;gap:3px;height:100%;justify-content:flex-end}
+.bars i{display:block;width:100%;border-radius:5px 5px 2px 2px;background:var(--surplusb)}
+.bars .on i{background:var(--up)}
+.bars span{font-size:11px;font-weight:700;color:var(--muted)}.bars .on span{color:var(--text)}
+.split{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:6px}
+.split div{background:var(--surf);border-radius:10px;padding:7px 10px}
+.split .k{font-size:12px;font-weight:700;color:var(--muted)}.split .v{font-size:17px;font-weight:800}
+.badge{display:inline-flex;font-size:12.5px;font-weight:800;padding:3px 10px;border-radius:12px;background:var(--warntint);color:var(--warn);align-self:flex-start}
+.todo{display:grid;grid-template-columns:1fr auto;gap:8px;align-items:center;padding:8px 0;border-top:1px solid var(--border);font-size:14px;font-weight:700}
+.todo .btn{padding:5px 10px;font-size:13px}
+.cmp3{display:grid;grid-template-columns:1fr auto auto;gap:6px 14px;font-size:14px;font-variant-numeric:tabular-nums}
+.cmp3>span{padding-top:8px;border-top:1px solid var(--border)}.cmp3>.h{border-top:0;padding-top:0;font-size:11.5px;font-weight:800;color:var(--muted);text-transform:uppercase}
+.cmp3 .r{text-align:right;white-space:nowrap}.cmp3 .m{color:var(--muted)}
+.pay{display:grid;grid-template-columns:52px 1fr auto;gap:10px;align-items:center;padding:9px 0;border-top:1px solid var(--border);font-size:14px}
+.pay:first-of-type{border-top:0}.pay .d{color:var(--muted);font-weight:700;white-space:nowrap;font-size:13px}.pay b{white-space:nowrap}
+.pay .t{display:block;font-size:12px;font-weight:700;color:var(--k)}
+/* more room in every calculation (Luis: „more spacing to each calculation“) */
+.calc .cr{padding:11px 0;gap:10px}
+.calc .cr.res{padding:12px 8px}
+.calc+.sh,.calc+.calc{margin-top:18px}
+.pnl .sh{margin:18px 0 4px}
+.pnl .legend{margin-top:14px}
+/* computer width */
+.desk{width:1000px;max-width:none;border-radius:16px;padding:10px;background:#2a302d}
+.desk .scr{border-radius:10px;padding:0;gap:0}
+.dtop{display:flex;align-items:center;gap:18px;padding:12px 20px;background:var(--surf);border-bottom:1px solid var(--border);font-size:13.5px;font-weight:700;color:var(--muted)}
+.dtop b{color:var(--text);font-size:17px;margin-right:10px}.dtop .on{color:var(--accent);border-bottom:2px solid var(--accent);padding-bottom:2px}
+.dbody{display:grid;grid-template-columns:1fr 360px;min-height:560px}
+.dmain{padding:16px 20px;display:flex;flex-direction:column;gap:10px}
+.dside{background:var(--surf);border-left:1px solid var(--border);padding:16px 18px}
+.d2{display:grid;grid-template-columns:1fr 1fr;gap:10px;align-items:start}
+.dcol{display:flex;flex-direction:column;gap:10px}
+.op.carry{font-size:15px;color:var(--accent)}
+.L{--cn:#2f6fd6;--cw:#e06a1f;--cs:#2c9a57;--co:#c8432a}
+.D{--cn:#7fb0ff;--cw:#ffa66b;--cs:#6fdc98;--co:#ff8a70}
+.card.cls{background:color-mix(in srgb,var(--k) 8%,var(--surf));border-left:5px solid var(--k)}
+.card.cls .ch{color:var(--text)}
+.card.cls .big2{color:var(--k)}
+.tbar{position:relative;height:10px;border-radius:6px;background:color-mix(in srgb,var(--k) 18%,var(--surf));margin:7px 0 3px}
+.tbar i{display:block;height:100%;border-radius:6px;background:var(--k)}
+.tbar b{position:absolute;top:-5px;bottom:-5px;width:3px;border-radius:2px;background:var(--text)}
+.hbar{display:flex;height:12px;border-radius:7px;overflow:hidden;gap:2px;margin:8px 0 4px;background:rgba(255,255,255,.2)}
+.hbar i{display:block;height:100%}
+.avg{display:inline-block;font-size:12px;font-weight:800;padding:2px 9px;border-radius:10px;background:var(--surf2);color:var(--text2)}
+.hdr{display:flex;justify-content:space-between;align-items:center}
+.tg{display:inline-block;width:38px;height:22px;border-radius:12px;background:var(--surf2);position:relative;border:1px solid var(--border);flex:none}
+.tg::after{content:"";position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:50%;background:var(--muted)}
+.tg.on{background:var(--co);border-color:transparent}.tg.on::after{left:18px;background:#fff}
+.orow{display:grid;grid-template-columns:auto 1fr auto;gap:10px;align-items:center;padding:10px 0;border-top:1px solid var(--border);font-size:14px}
+.orow .m{display:block;font-size:12px;font-weight:700;color:var(--muted)}.orow .n{font-weight:700}
+.step{display:inline-flex;align-items:center;border:1.5px solid var(--border);border-radius:10px;overflow:hidden;font-weight:800;font-size:14px;white-space:nowrap}
+.step span{padding:4px 10px}.step .pm{color:var(--accent);background:var(--surf2)}
+.trow{display:grid;grid-template-columns:auto 1fr auto;gap:10px;align-items:center;padding:11px 0;border-top:1px solid var(--border);font-size:14px;font-weight:700}
+.trow .m{display:block;font-size:12px;font-weight:700;color:var(--muted)}
+.refs{display:flex;flex-wrap:wrap;gap:8px;margin-top:6px}
+.rchip{border:1.5px solid var(--accent);color:var(--accent);border-radius:12px;padding:5px 11px;font-weight:800;font-size:13px;background:var(--surf)}
+.rsrc{display:block;font-size:11px;font-weight:700;color:var(--muted)}
+.seg{display:inline-flex;border:1px solid var(--border);border-radius:9px;overflow:hidden;font-size:12px;font-weight:800}
+.seg span{padding:4px 9px;color:var(--muted)}.seg .on{background:var(--k);color:#fff}.D .seg .on{color:#0a0f0d}
+.task{background:var(--warntint);border-radius:12px;padding:10px 12px;margin-top:12px;font-size:14px;font-weight:700;display:flex;flex-direction:column;gap:8px}
+.task .btn{padding:5px 11px;font-size:13px}
+.three{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-top:10px}
+.three div{background:var(--surf2);border-radius:10px;padding:7px 9px}.three .k{font-size:11.5px;font-weight:800;color:var(--muted)}.three .v{font-size:16px;font-weight:800;white-space:nowrap}
+.lnkrow{display:flex;justify-content:space-between;font-size:14px;font-weight:800;color:var(--accent);padding:4px 2px}
+.ptot{display:grid;grid-template-columns:1fr auto;padding:10px 8px;margin-top:4px;border-radius:9px;background:color-mix(in srgb,var(--k) 10%,var(--surf));font-weight:800;font-size:14px}
+.L{--cha:#0f8a7a;--cab:#c2410c;--cge:#b0306a;--cel:#4d5fb0}.D{--cha:#5fe0cc;--cab:#ff9f6b;--cge:#ff8cc2;--cel:#9fb0ff}.L{--cwo:#2f6fd6}.D{--cwo:#7fb0ff}.op.carry{font-size:15px;color:var(--accent)}.crow .ar,.cmp3 .ar{color:var(--accent);font-weight:800}.hero .hs .p.pill{background:#fff;color:var(--hero);padding:3px 10px;border-radius:999px;font-weight:800}.orow.mv{grid-template-columns:26px minmax(0,1fr) 152px}.orow.mv .n{overflow-wrap:anywhere}.orow.mv .seg{display:flex;width:152px}.orow.mv .seg span{flex:1;text-align:center;padding:5px 0}.opts{display:flex;flex-wrap:wrap;gap:22px;justify-content:center;margin-top:10px}.opt{display:flex;flex-direction:column;gap:6px;width:330px;max-width:100%}.opt .pair{display:grid;grid-template-columns:1fr 1fr;gap:8px}.opt .scr{padding:10px;border-radius:14px;gap:8px}.opt .big2{font-size:22px}.sw{display:flex;gap:6px;align-items:center;font-size:13px;font-weight:700}.sw i{width:14px;height:14px;border-radius:4px;display:inline-block}
+.L{--cwo:#7653d6;--goal:#eef3ff;--goalb:#cbd9f7;--go:#1c6fd0;--gotint:#e4eefc}
+.D{--cwo:#b9a3ff;--goal:#141d2e;--goalb:#2b3d5e;--go:#8fc0ff;--gotint:#182b45}
+.card.goal{background:var(--goal);border-color:var(--goalb)}
+.gh{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+.gpb{margin-top:8px}.gpb i{background:var(--go)}
+.L{--bh:#1f3b66;--bhs:#d5e1f6}.D{--bh:#18304f;--bhs:#c9d8f0}
+.bhero{background:var(--bh)}
+.hchk{margin-top:10px;border-top:1px solid rgba(255,255,255,.18);padding-top:8px}
+.hck{display:flex;justify-content:space-between;font-size:12px;font-weight:800;letter-spacing:.04em;text-transform:uppercase;color:var(--bhs);margin-bottom:2px}
+.hcr{display:flex;align-items:center;gap:9px;padding:5px 0;font-size:14px;font-weight:700}
+.hcr span{flex:1;min-width:0}.hcr b{font-size:15px;white-space:nowrap}
+.hcr i{width:15px;height:15px;border:2px solid var(--bhs);border-radius:4px;flex:none}
+.hcr.done i{background:var(--heroup);border-color:var(--heroup);position:relative}
+.hcr.done i::after{content:"";position:absolute;left:3px;top:0;width:4px;height:8px;border:solid var(--bh);border-width:0 2px 2px 0;transform:rotate(45deg)}.bhero .hk,.bhero .hs,.bhero .hsplit span{color:var(--bhs)}
+.ghero .hrow span{white-space:normal;overflow:visible}.ghero .gh{margin-top:2px}.ghero .hv{font-size:26px}
+.hero .wchip{background:#fff}
+.hero .hbtn{background:#fff;color:var(--hero);margin-top:10px}
+.hopt{display:flex;align-items:center;gap:8px;padding:6px 0;border-top:1px solid rgba(255,255,255,.12)}.hopt:first-of-type{border-top:0}.hopt>span:first-child{flex:1;min-width:0;display:flex;flex-direction:column;font-size:14px}.hopt .m{font-size:12px;font-weight:600;color:var(--bhs)}.hopt .v{font-size:15px;white-space:nowrap}.hopt .cv{color:var(--bhs);font-weight:800}.bhero .btn{color:var(--bh)}
+.wchip{display:inline-flex;font-size:12.5px;font-weight:800;padding:3px 10px;border-radius:12px;white-space:nowrap}
+.wchip.up{background:var(--uptint);color:var(--up)}.wchip.go{background:var(--gotint);color:var(--go)}.wchip.warn{background:var(--warntint);color:var(--warn)}.wchip.dn{background:var(--downtint);color:var(--down)}
+.hsplit{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
+.hsplit div{background:rgba(255,255,255,.12);border-radius:10px;padding:6px 10px;display:flex;flex-direction:column}
+.hsplit span{font-size:12px;font-weight:700;color:var(--heros)}.hsplit b{font-size:17px}
+.hp{background:rgba(255,255,255,.16);border-radius:10px;padding:0 8px;font-weight:800;color:var(--heroup)}.hp.warn{color:#ffd88a}
+.hnote{margin:10px 0 0;font-size:13px;font-weight:700;color:var(--heros)}
+.hbtn{margin-top:10px;background:#fff;color:var(--hero);width:100%}
+.zch{width:100%;height:auto;display:block;margin-top:4px}.zt{font-size:10px;font-weight:700;fill:var(--muted)}
+.zl{color:var(--muted);margin-top:2px}
+.card.oo{background:var(--downtint);border-color:transparent}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:2px}
+.ach{font-size:12.5px;font-weight:800;padding:3px 9px;border-radius:10px;color:var(--k);background:color-mix(in srgb,var(--k) 14%,transparent)}
+.zrow{display:grid;grid-template-columns:1fr auto auto;gap:10px;align-items:center;padding:8px 0;border-top:1px solid var(--border);font-size:14px}
+.zrow:first-child{border-top:0}.zrow .n{font-weight:700;min-width:0;display:flex;align-items:center;gap:7px}.zrow b{white-space:nowrap}
+.dot{width:9px;height:9px;border-radius:50%;background:var(--k);display:inline-block;flex:none}
+.steps{margin:2px 0 0;padding:0;list-style:none;counter-reset:s;display:flex;flex-direction:column;gap:2px}
+.steps li{counter-increment:s;display:grid;grid-template-columns:26px 1fr;column-gap:8px;padding:7px 0;border-top:1px solid var(--border);font-size:14px;font-weight:600}
+.steps li:first-child{border-top:0}
+.steps li::before{content:counter(s);grid-row:span 2;width:22px;height:22px;border-radius:50%;background:var(--uptint);color:var(--up);font-weight:800;font-size:12.5px;display:flex;align-items:center;justify-content:center}
+.steps .m{grid-column:2;font-size:12px;color:var(--muted);font-weight:600}
+.lnkcard{display:flex;justify-content:space-between;align-items:center;background:var(--surf);border:1px solid var(--border);border-radius:14px;padding:12px 14px;font-size:14px;color:var(--accent);font-weight:800}
+.lnkcard .m{display:block;font-size:12px;color:var(--muted);font-weight:600}
+.lnk{color:var(--accent);font-weight:800;font-size:13px}
+.todo .m{display:block;font-size:12px;color:var(--muted);font-weight:600}
+.wlist{display:flex;flex-direction:column;gap:6px}
+.wrow{display:grid;grid-template-columns:120px 1fr;gap:10px;align-items:center;font-size:13.5px;padding:6px 8px;border-radius:10px}
+.wrow.on{background:var(--surf2);outline:1.5px solid var(--up)}
+.form .fl{margin:12px 0 4px;font-size:12.5px;font-weight:800;color:var(--muted)}
+.seg{display:flex;gap:4px;background:var(--surf2);border-radius:10px;padding:3px;font-size:13px;font-weight:700}
+.seg span{flex:1;text-align:center;padding:6px 2px;border-radius:8px;color:var(--muted)}.seg .on{background:var(--surf);color:var(--text);box-shadow:0 0 0 1px var(--border)}
+.inp{border:1.5px solid var(--border);border-radius:10px;padding:8px 11px;font-weight:800;background:var(--surf)}
+.info{margin-top:14px;background:var(--gotint);color:var(--text2);border-radius:10px;padding:9px 11px;font-size:13px;line-height:1.45}
+.shv{margin-top:6px}.shbar{display:flex;justify-content:space-between;font-size:12.5px;font-weight:700;color:var(--muted)}
+.sw{display:flex;justify-content:space-between;align-items:center;padding:11px 0;border-top:1px solid var(--border);font-weight:700;font-size:14px}
+.sw:first-child{border-top:0}.sw .m{display:block;font-size:12px;color:var(--muted);font-weight:600}
+.tg{width:38px;height:22px;border-radius:12px;background:var(--track);position:relative;flex:none}
+.tg::after{content:"";position:absolute;top:3px;left:3px;width:16px;height:16px;border-radius:50%;background:var(--surf)}
+.tg.on{background:var(--accent)}.tg.on::after{left:19px}
+.desk .dside .pn-main{font-size:24px}
+.three{display:flex!important;gap:8px}.three>div{flex:1 1 auto;min-width:0;text-align:center;display:flex;flex-direction:column;justify-content:center;align-items:center}.three>div>div{background:none!important;padding:0!important}.three .v{white-space:nowrap!important;font-size:16px!important;overflow-wrap:normal}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:4px}.two div{background:var(--surf2);border-radius:10px;padding:7px 10px;display:flex;flex-direction:column;min-width:0}
+.card.oo .two div{background:var(--surf)}
+.two span{font-size:12px;font-weight:800;color:var(--muted)}.two b{font-size:16px;white-space:nowrap}
+.hero .hrow{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px}
+.tg{display:block}
+.lrows{display:flex;flex-direction:column}.lrows div{display:grid;grid-template-columns:104px 1fr;gap:10px;padding:8px 0;border-top:1px solid var(--border);font-size:14px}.lrows div:first-child{border-top:0}.lrows span{color:var(--text2)}
+
+.zrow .n .m{display:block;font-size:12px;color:var(--muted);font-weight:600}
+.lnkcard{margin-top:0}.lnkcard>span:last-child{white-space:nowrap;padding-left:10px}.rsx{margin:2px 0 8px;display:flex;gap:6px;flex-wrap:wrap}
+.hbar{height:12px}.hero .hleg{margin-top:4px;flex-wrap:nowrap;gap:10px;white-space:nowrap}.hero .hleg span{white-space:nowrap;gap:4px}
+.card.cls .one{display:flex;align-items:center;gap:6px;white-space:nowrap}
+.card.cls .todo{border-top:1px solid color-mix(in srgb,var(--k) 25%,var(--border))}
+.zrow:has(>span:last-child:empty){grid-template-columns:1fr auto}.zrow>span:last-child:empty{display:none}
+.trk{display:grid;grid-template-columns:1fr auto;align-items:center;row-gap:2px;margin-top:10px;padding-top:9px;border-top:1px solid color-mix(in srgb,var(--k) 25%,var(--border));font-size:13px}
+.trk b{font-weight:800}.trk b.up{color:var(--up)}.trk b.warn{color:var(--warn)}.trk b.mu{color:var(--muted)}.trk .tn{grid-column:1/-1;color:var(--muted);font-weight:600;white-space:nowrap}.trk .ta{color:var(--accent);font-weight:800;grid-row:1/span 2;grid-column:2}
+
+.ph9{border:1.5px dashed var(--line);border-radius:16px;padding:22px 14px;text-align:center;color:var(--muted);font-size:13px;margin-top:10px}
+.sh.st{margin:18px 0 8px;font-size:15px;font-weight:800;letter-spacing:0;text-transform:none;color:var(--text)}.pn-sec h3{color:var(--text)}</style>
+<div class="wrap"><header>
+<p class="eyebrow">Hausbuch · mockup 33h · version 1 · 29 Nov 2026 · sample data, the same invented household as sections 1–6</p>
+<h1>Net worth: where it was, where it is heading</h1>
+<p class="lead">Where „Vermögen im Verlauf“ and „Vermögen in ein paar Jahren“ go in the redesign: into the side panel of the net worth card on Übersicht. Sample: 77.800 € today, eight month-ends since March, and the goal's „So wie jetzt“ line for the years ahead.</p>
+<p class="lead"><b>What changes:</b></p><ul class="lead"><li><b>The two cards leave Anlagen</b>. „Vermögen im Verlauf“ and „Vermögen in ein paar Jahren“ (today both on Anlagen › Übersicht) move into the panel of the net worth card on Übersicht, as you suggested. Anlagen keeps what you hold; the whole household's net worth, past and future, sits with the net worth.</li><li><b>Two charts, one per step</b>: your real month-ends since March, then the years ahead from today as a dashed line, each on its own scale so the past months are not squeezed flat beside five years (frame 2).</li><li><b>The projection is the goal's own calculation</b> („So wie jetzt“ on Haushalt › Ziel), so the net worth in 2031 here and on the goal always agree. Rates are changed in one place, Haushalt › Durchspielen.</li><li><b>Each month-end opens what changed</b>: saved plus what the investments gained (frame 3). Today's table of every month becomes three rows and „Alle 8 Monate ›“.</li><li><b>The card itself stays short</b>: the number, this month's change, and one foot line with the 2031 figure (frame 1).</li></ul>
+<p class="lead"><b>Open questions:</b></p><ol class="lead"><li><b>The foot line on the card</b> („2031: 283.900 €“): keep it, or leave the future to the panel only?</li><li><b>Which years in step 3</b>: 1, 3 and 5 years as drawn, or up to your goal's date instead?</li></ol>
+</header>
+<section><h2>Screen</h2><div class="frames"><div class="fr"><p class="cap">1 · The card on Übersicht</p><p class="capd">The net worth card stays the first card on Übersicht. Its line under the number says this month's change; its foot says where it is heading at your rates. Tapping it opens the panel with both (frame 2). The rest of Übersicht comes in section 9.</p><div class="ph"><div class="scr L"><div class="top"><span class="ttl">Übersicht</span><span class="mode">Light</span></div><div class="hero ghero"><div class="hk"><span>Nettovermögen</span><span>›</span></div><div class="hv">77.800 €</div><div class="rsx"><span class="wchip up">+3.400 € im Okt.</span></div><div class="pbf" style="margin-top:6px"><span>2031: 283.900 €</span><span>Stand 29. Nov.</span></div></div><div class="ph9">Die übrigen Karten von Übersicht: Abschnitt 9</div><div class="nav"><span class="on">Übersicht</span><span>Zu prüfen</span><span>Haushalt</span><span>Anlagen</span><span>Mehr</span></div></div></div></div></div></section>
+<section><h2>Side panels</h2><div class="frames"><div class="fr"><p class="cap">2 · Its panel: past and in a few years</p><p class="capd">Step 1 adds up to the main number. Step 2 is your real month-ends since March as a chart, then the last three with what you saved; step 3 is where you get at your rates, a dashed chart from today and the net worth in 1, 3 and 5 years and the rates it uses, with the way to change them. The projection is the goal's own calculation, so the two never disagree.</p><div class="ph"><div class="scr pnl L"><div class="pn-top"><span class="pn-back">‹ Übersicht</span><span class="mode">Light</span></div><p class="pn-eyebrow">Übersicht</p><h2 class="pn-title">Nettovermögen</h2><p class="pn-main" style="color:var(--up)">77.800 €</p><div class="pn-sec"><h3>1 · Was ihr habt</h3><div class="calc"><div class="cr"><span class="op"></span><span class="cl">Eure Anlagen<sup class="fn">1</sup></span><b class="cv">63.200 €</b></div><div class="cr"><span class="op">+</span><span class="cl">Reserve</span><b class="cv">14.600 €</b></div><div class="cr res"><span class="op">=</span><span class="cl">Nettovermögen</span><b class="cv">77.800 €</b></div></div><p class="sh st">2 · Bisher · Monatsende</p><svg class="zch" viewBox="0 0 300 120" role="img" aria-label="Nettovermögen"><polyline points="10.0,81.7 45.0,75.2 80.0,68.4 115.0,64.0 150.0,55.8 185.0,49.3 220.0,37.4 255.0,25.2 290.0,21.9" style="fill:none;stroke:var(--text);stroke-width:2.4;"/><circle cx="10.0" cy="81.7" r="4" style="fill:var(--text)"/><circle cx="45.0" cy="75.2" r="3" style="fill:var(--text)"/><circle cx="80.0" cy="68.4" r="3" style="fill:var(--text)"/><circle cx="115.0" cy="64.0" r="3" style="fill:var(--text)"/><circle cx="150.0" cy="55.8" r="3" style="fill:var(--text)"/><circle cx="185.0" cy="49.3" r="3" style="fill:var(--text)"/><circle cx="220.0" cy="37.4" r="3" style="fill:var(--text)"/><circle cx="255.0" cy="25.2" r="3" style="fill:var(--text)"/><circle cx="290.0" cy="21.9" r="4" style="fill:var(--text)"/><text x="10.0" y="118" class="zt" text-anchor="start">März</text><text x="150.0" y="118" class="zt" text-anchor="middle">Juli</text><text x="290.0" y="118" class="zt" text-anchor="end">heute</text></svg><div class="rows"><div class="zrow"><span class="n"><span>Okt.<span class="m">gespart 1.900 €</span></span></span><b>76.900 €</b><span class=c><span class="cv">›</span></span></div><div class="zrow"><span class="n"><span>Sep.<span class="m">gespart 1.950 €</span></span></span><b>73.500 €</b><span class=c><span class="cv">›</span></span></div><div class="zrow"><span class="n"><span>Aug.<span class="m">gespart 1.800 €</span></span></span><b>70.200 €</b><span class=c><span class="cv">›</span></span></div></div><div class="lnkcard" style="margin-top:8px"><span>Alle 8 Monate seit März</span><span>›</span></div><p class="sh st">3 · In ein paar Jahren · bei euren Raten</p><svg class="zch" viewBox="0 0 300 120" role="img" aria-label="Nettovermögen"><polyline points="10.0,97.3 14.6,96.2 19.2,95.1 23.8,94.0 28.4,92.9 33.0,91.8 37.5,90.7 42.1,89.6 46.7,88.4 51.3,87.3 55.9,86.1 60.5,85.0 65.1,83.9 69.7,82.7 74.3,81.5 78.9,80.4 83.4,79.2 88.0,78.0 92.6,76.8 97.2,75.6 101.8,74.4 106.4,73.2 111.0,72.0 115.6,70.8 120.2,69.6 124.8,68.4 129.3,67.1 133.9,65.9 138.5,64.7 143.1,63.4 147.7,62.1 152.3,60.9 156.9,59.6 161.5,58.3 166.1,57.1 170.7,55.8 175.2,54.5 179.8,53.2 184.4,51.9 189.0,50.6 193.6,49.3 198.2,47.9 202.8,46.6 207.4,45.3 212.0,43.9 216.6,42.6 221.1,41.2 225.7,39.9 230.3,38.5 234.9,37.1 239.5,35.7 244.1,34.3 248.7,32.9 253.3,31.5 257.9,30.1 262.5,28.7 267.0,27.3 271.6,25.8 276.2,24.4 280.8,23.0 285.4,21.5 290.0,20.0" style="fill:none;stroke:var(--up);stroke-width:2.4;stroke-dasharray:5 3;"/><circle cx="10.0" cy="97.3" r="4" style="fill:var(--up)"/><circle cx="69.7" cy="82.7" r="3" style="fill:var(--up)"/><circle cx="179.8" cy="53.2" r="3" style="fill:var(--up)"/><circle cx="290.0" cy="20.0" r="4" style="fill:var(--up)"/><text x="10.0" y="118" class="zt" text-anchor="start">heute</text><text x="69.7" y="118" class="zt" text-anchor="middle">2027</text><text x="179.8" y="118" class="zt" text-anchor="middle">2029</text><text x="290.0" y="118" class="zt" text-anchor="end">2031</text></svg><div class="rows"><div class="zrow"><span class="n"><span>Ende 2027<span class="m">in 1 Jahr</span></span></span><b>116.800 €</b><span></span></div><div class="zrow"><span class="n"><span>Ende 2029<span class="m">in 3 Jahren</span></span></span><b>195.500 €</b><span></span></div><div class="zrow"><span class="n"><span>Ende 2031<span class="m">in 5 Jahren</span></span></span><b>283.900 €</b><span></span></div></div><div class="rows"><div class="zrow"><span class="n">Fonds</span><b>7 % im Jahr</b><span></span></div><div class="zrow"><span class="n">Krypto</span><b>10 % im Jahr</b><span></span></div></div><div class="lnkcard" style="margin-top:8px"><span>Raten ändern<span class="m">Haushalt › Durchspielen</span></span><span>›</span></div><ul class="legend"><li><sup class="fn">1</sup>ETF, Krypto und die Wohnung abzüglich Darlehen: Anlagen › Übersicht.</li><li>Wie euer Ziel gerechnet: ihr spart weiter wie bisher (Ø 1.960 € im Monat), das Geld über der Reserve wird angelegt, die Wohnung zählt bis zum Verkauf 2034.</li></ul></div></div></div></div><div class="fr"><p class="cap">3 · A month tapped</p><p class="capd">From a month row of frame 2. The month before, plus what you saved, plus what your investments gained, ends on that month-end. Step 2 says which investments moved; the link opens the month in Haushalt.</p><div class="ph"><div class="scr pnl L"><div class="pn-top"><span class="pn-back">‹ Übersicht</span><span class="mode">Light</span></div><p class="pn-eyebrow">Übersicht · Nettovermögen</p><h2 class="pn-title">Ende Oktober</h2><p class="pn-main" style="color:var(--up)">76.900 €</p><div class="pn-sec"><h3>1 · Was sich im Oktober geändert hat</h3><div class="calc"><div class="cr"><span class="op"></span><span class="cl">Ende September</span><b class="cv">73.500 €</b></div><div class="cr"><span class="op">+</span><span class="cl">Gespart</span><b class="cv">1.900 €</b></div><div class="cr"><span class="op">+</span><span class="cl">Wert der Anlagen<sup class="fn">1</sup></span><b class="cv">1.500 €</b></div><div class="cr res"><span class="op">=</span><span class="cl">Ende Oktober</span><b class="cv">76.900 €</b></div></div><p class="sh st">2 · Woher die Wertänderung kam</p><div class="rows"><div class="zrow"><span class="n">ETF</span><b>+1.100 €</b><span></span></div><div class="zrow"><span class="n">Krypto</span><b>+400 €</b><span></span></div><div class="zrow"><span class="n">Wohnung</span><b>0 €</b><span></span></div></div><div class="lnkcard" style="margin-top:10px"><span>Oktober ansehen<span class="m">Haushalt › Monat</span></span><span>›</span></div><ul class="legend"><li><sup class="fn">1</sup>Kurse am Monatsende; die Wohnung zählt mit eurer Schätzung, die sich nur ändert, wenn ihr sie ändert.</li></ul></div></div></div></div><div class="fr"><p class="cap">4 · A rate missing</p><p class="capd">No rate typed for crypto. Its row says „Rate fehlt“, the link says what to type, and the footnote says how it counts meanwhile. The app still proposes no rate.</p><div class="ph"><div class="scr pnl L"><div class="pn-top"><span class="pn-back">‹ Übersicht</span><span class="mode">Light</span></div><p class="pn-eyebrow">Übersicht</p><h2 class="pn-title">Nettovermögen</h2><p class="pn-main" style="color:var(--up)">77.800 €</p><div class="pn-sec"><h3>1 · Was ihr habt</h3><div class="calc"><div class="cr"><span class="op"></span><span class="cl">Eure Anlagen<sup class="fn">1</sup></span><b class="cv">63.200 €</b></div><div class="cr"><span class="op">+</span><span class="cl">Reserve</span><b class="cv">14.600 €</b></div><div class="cr res"><span class="op">=</span><span class="cl">Nettovermögen</span><b class="cv">77.800 €</b></div></div><p class="sh st">2 · Bisher · Monatsende</p><svg class="zch" viewBox="0 0 300 120" role="img" aria-label="Nettovermögen"><polyline points="10.0,81.7 45.0,75.2 80.0,68.4 115.0,64.0 150.0,55.8 185.0,49.3 220.0,37.4 255.0,25.2 290.0,21.9" style="fill:none;stroke:var(--text);stroke-width:2.4;"/><circle cx="10.0" cy="81.7" r="4" style="fill:var(--text)"/><circle cx="45.0" cy="75.2" r="3" style="fill:var(--text)"/><circle cx="80.0" cy="68.4" r="3" style="fill:var(--text)"/><circle cx="115.0" cy="64.0" r="3" style="fill:var(--text)"/><circle cx="150.0" cy="55.8" r="3" style="fill:var(--text)"/><circle cx="185.0" cy="49.3" r="3" style="fill:var(--text)"/><circle cx="220.0" cy="37.4" r="3" style="fill:var(--text)"/><circle cx="255.0" cy="25.2" r="3" style="fill:var(--text)"/><circle cx="290.0" cy="21.9" r="4" style="fill:var(--text)"/><text x="10.0" y="118" class="zt" text-anchor="start">März</text><text x="150.0" y="118" class="zt" text-anchor="middle">Juli</text><text x="290.0" y="118" class="zt" text-anchor="end">heute</text></svg><div class="rows"><div class="zrow"><span class="n"><span>Okt.<span class="m">gespart 1.900 €</span></span></span><b>76.900 €</b><span class=c><span class="cv">›</span></span></div><div class="zrow"><span class="n"><span>Sep.<span class="m">gespart 1.950 €</span></span></span><b>73.500 €</b><span class=c><span class="cv">›</span></span></div><div class="zrow"><span class="n"><span>Aug.<span class="m">gespart 1.800 €</span></span></span><b>70.200 €</b><span class=c><span class="cv">›</span></span></div></div><div class="lnkcard" style="margin-top:8px"><span>Alle 8 Monate seit März</span><span>›</span></div><p class="sh st">3 · In ein paar Jahren · bei euren Raten</p><svg class="zch" viewBox="0 0 300 120" role="img" aria-label="Nettovermögen"><polyline points="10.0,97.3 14.6,96.2 19.2,95.1 23.8,94.0 28.4,92.9 33.0,91.8 37.5,90.7 42.1,89.6 46.7,88.4 51.3,87.3 55.9,86.1 60.5,85.0 65.1,83.9 69.7,82.7 74.3,81.5 78.9,80.4 83.4,79.2 88.0,78.0 92.6,76.8 97.2,75.6 101.8,74.4 106.4,73.2 111.0,72.0 115.6,70.8 120.2,69.6 124.8,68.4 129.3,67.1 133.9,65.9 138.5,64.7 143.1,63.4 147.7,62.1 152.3,60.9 156.9,59.6 161.5,58.3 166.1,57.1 170.7,55.8 175.2,54.5 179.8,53.2 184.4,51.9 189.0,50.6 193.6,49.3 198.2,47.9 202.8,46.6 207.4,45.3 212.0,43.9 216.6,42.6 221.1,41.2 225.7,39.9 230.3,38.5 234.9,37.1 239.5,35.7 244.1,34.3 248.7,32.9 253.3,31.5 257.9,30.1 262.5,28.7 267.0,27.3 271.6,25.8 276.2,24.4 280.8,23.0 285.4,21.5 290.0,20.0" style="fill:none;stroke:var(--up);stroke-width:2.4;stroke-dasharray:5 3;"/><circle cx="10.0" cy="97.3" r="4" style="fill:var(--up)"/><circle cx="69.7" cy="82.7" r="3" style="fill:var(--up)"/><circle cx="179.8" cy="53.2" r="3" style="fill:var(--up)"/><circle cx="290.0" cy="20.0" r="4" style="fill:var(--up)"/><text x="10.0" y="118" class="zt" text-anchor="start">heute</text><text x="69.7" y="118" class="zt" text-anchor="middle">2027</text><text x="179.8" y="118" class="zt" text-anchor="middle">2029</text><text x="290.0" y="118" class="zt" text-anchor="end">2031</text></svg><div class="rows"><div class="zrow"><span class="n"><span>Ende 2027<span class="m">in 1 Jahr</span></span></span><b>115.900 €</b><span></span></div><div class="zrow"><span class="n"><span>Ende 2029<span class="m">in 3 Jahren</span></span></span><b>192.700 €</b><span></span></div><div class="zrow"><span class="n"><span>Ende 2031<span class="m">in 5 Jahren</span></span></span><b>278.400 €</b><span></span></div></div><div class="rows"><div class="zrow"><span class="n">Fonds</span><b>7 % im Jahr</b><span></span></div><div class="zrow"><span class="n">Krypto</span><b></b><span class=c><span class="chip warn">Rate fehlt</span></span></div></div><div class="lnkcard" style="margin-top:8px"><span>Rate für Krypto eintragen<span class="m">Haushalt › Durchspielen</span></span><span>›</span></div><ul class="legend"><li><sup class="fn">1</sup>ETF, Krypto und die Wohnung abzüglich Darlehen: Anlagen › Übersicht.</li><li>Krypto zählt ohne Wertänderung, bis ihr eine Rate eintragt.</li></ul></div></div></div></div><div class="fr"><p class="cap">5 · No month-end yet</p><p class="capd">A new household: step 1 only, and one row saying when the history starts. The chart and step 3 appear with the first month-end.</p><div class="ph"><div class="scr pnl L"><div class="pn-top"><span class="pn-back">‹ Übersicht</span><span class="mode">Light</span></div><p class="pn-eyebrow">Übersicht</p><h2 class="pn-title">Nettovermögen</h2><p class="pn-main" style="color:var(--up)">77.800 €</p><div class="pn-sec"><h3>1 · Was ihr habt</h3><div class="calc"><div class="cr"><span class="op"></span><span class="cl">Eure Anlagen</span><b class="cv">63.200 €</b></div><div class="cr"><span class="op">+</span><span class="cl">Reserve</span><b class="cv">14.600 €</b></div><div class="cr res"><span class="op">=</span><span class="cl">Nettovermögen</span><b class="cv">77.800 €</b></div></div><p class="sh st">2 · Bisher</p><div class="rows"><div class="zrow"><span class="n">Noch kein Monatsende</span><b></b><span></span></div></div><ul class="legend"><li>Der Verlauf beginnt mit eurem ersten Monatsende; es wird am 1. jedes Monats festgehalten.</li></ul></div></div></div></div></div></section>
+<section><h2>Dark mode</h2><div class="frames"><div class="fr"><p class="cap">6 · The panel, dark</p><p class="capd">Frame 2 in dark mode.</p><div class="ph"><div class="scr pnl D"><div class="pn-top"><span class="pn-back">‹ Übersicht</span><span class="mode">Dark</span></div><p class="pn-eyebrow">Übersicht</p><h2 class="pn-title">Nettovermögen</h2><p class="pn-main" style="color:var(--up)">77.800 €</p><div class="pn-sec"><h3>1 · Was ihr habt</h3><div class="calc"><div class="cr"><span class="op"></span><span class="cl">Eure Anlagen<sup class="fn">1</sup></span><b class="cv">63.200 €</b></div><div class="cr"><span class="op">+</span><span class="cl">Reserve</span><b class="cv">14.600 €</b></div><div class="cr res"><span class="op">=</span><span class="cl">Nettovermögen</span><b class="cv">77.800 €</b></div></div><p class="sh st">2 · Bisher · Monatsende</p><svg class="zch" viewBox="0 0 300 120" role="img" aria-label="Nettovermögen"><polyline points="10.0,81.7 45.0,75.2 80.0,68.4 115.0,64.0 150.0,55.8 185.0,49.3 220.0,37.4 255.0,25.2 290.0,21.9" style="fill:none;stroke:var(--text);stroke-width:2.4;"/><circle cx="10.0" cy="81.7" r="4" style="fill:var(--text)"/><circle cx="45.0" cy="75.2" r="3" style="fill:var(--text)"/><circle cx="80.0" cy="68.4" r="3" style="fill:var(--text)"/><circle cx="115.0" cy="64.0" r="3" style="fill:var(--text)"/><circle cx="150.0" cy="55.8" r="3" style="fill:var(--text)"/><circle cx="185.0" cy="49.3" r="3" style="fill:var(--text)"/><circle cx="220.0" cy="37.4" r="3" style="fill:var(--text)"/><circle cx="255.0" cy="25.2" r="3" style="fill:var(--text)"/><circle cx="290.0" cy="21.9" r="4" style="fill:var(--text)"/><text x="10.0" y="118" class="zt" text-anchor="start">März</text><text x="150.0" y="118" class="zt" text-anchor="middle">Juli</text><text x="290.0" y="118" class="zt" text-anchor="end">heute</text></svg><div class="rows"><div class="zrow"><span class="n"><span>Okt.<span class="m">gespart 1.900 €</span></span></span><b>76.900 €</b><span class=c><span class="cv">›</span></span></div><div class="zrow"><span class="n"><span>Sep.<span class="m">gespart 1.950 €</span></span></span><b>73.500 €</b><span class=c><span class="cv">›</span></span></div><div class="zrow"><span class="n"><span>Aug.<span class="m">gespart 1.800 €</span></span></span><b>70.200 €</b><span class=c><span class="cv">›</span></span></div></div><div class="lnkcard" style="margin-top:8px"><span>Alle 8 Monate seit März</span><span>›</span></div><p class="sh st">3 · In ein paar Jahren · bei euren Raten</p><svg class="zch" viewBox="0 0 300 120" role="img" aria-label="Nettovermögen"><polyline points="10.0,97.3 14.6,96.2 19.2,95.1 23.8,94.0 28.4,92.9 33.0,91.8 37.5,90.7 42.1,89.6 46.7,88.4 51.3,87.3 55.9,86.1 60.5,85.0 65.1,83.9 69.7,82.7 74.3,81.5 78.9,80.4 83.4,79.2 88.0,78.0 92.6,76.8 97.2,75.6 101.8,74.4 106.4,73.2 111.0,72.0 115.6,70.8 120.2,69.6 124.8,68.4 129.3,67.1 133.9,65.9 138.5,64.7 143.1,63.4 147.7,62.1 152.3,60.9 156.9,59.6 161.5,58.3 166.1,57.1 170.7,55.8 175.2,54.5 179.8,53.2 184.4,51.9 189.0,50.6 193.6,49.3 198.2,47.9 202.8,46.6 207.4,45.3 212.0,43.9 216.6,42.6 221.1,41.2 225.7,39.9 230.3,38.5 234.9,37.1 239.5,35.7 244.1,34.3 248.7,32.9 253.3,31.5 257.9,30.1 262.5,28.7 267.0,27.3 271.6,25.8 276.2,24.4 280.8,23.0 285.4,21.5 290.0,20.0" style="fill:none;stroke:var(--up);stroke-width:2.4;stroke-dasharray:5 3;"/><circle cx="10.0" cy="97.3" r="4" style="fill:var(--up)"/><circle cx="69.7" cy="82.7" r="3" style="fill:var(--up)"/><circle cx="179.8" cy="53.2" r="3" style="fill:var(--up)"/><circle cx="290.0" cy="20.0" r="4" style="fill:var(--up)"/><text x="10.0" y="118" class="zt" text-anchor="start">heute</text><text x="69.7" y="118" class="zt" text-anchor="middle">2027</text><text x="179.8" y="118" class="zt" text-anchor="middle">2029</text><text x="290.0" y="118" class="zt" text-anchor="end">2031</text></svg><div class="rows"><div class="zrow"><span class="n"><span>Ende 2027<span class="m">in 1 Jahr</span></span></span><b>116.800 €</b><span></span></div><div class="zrow"><span class="n"><span>Ende 2029<span class="m">in 3 Jahren</span></span></span><b>195.500 €</b><span></span></div><div class="zrow"><span class="n"><span>Ende 2031<span class="m">in 5 Jahren</span></span></span><b>283.900 €</b><span></span></div></div><div class="rows"><div class="zrow"><span class="n">Fonds</span><b>7 % im Jahr</b><span></span></div><div class="zrow"><span class="n">Krypto</span><b>10 % im Jahr</b><span></span></div></div><div class="lnkcard" style="margin-top:8px"><span>Raten ändern<span class="m">Haushalt › Durchspielen</span></span><span>›</span></div><ul class="legend"><li><sup class="fn">1</sup>ETF, Krypto und die Wohnung abzüglich Darlehen: Anlagen › Übersicht.</li><li>Wie euer Ziel gerechnet: ihr spart weiter wie bisher (Ø 1.960 € im Monat), das Geld über der Reserve wird angelegt, die Wohnung zählt bis zum Verkauf 2034.</li></ul></div></div></div></div></div></section>
+<section><h2>Computer</h2><div class="frames"><div class="fr" style="max-width:100%"><p class="cap">7 · Computer width</p><p class="capd" style="max-width:none">Übersicht with the net worth card on the left, its panel open on the right.</p><div class="tw"><div class="desk"><div class="scr L"><div class="dtop"><b>Hausbuch</b><span class="on">Übersicht</span><span>Zu prüfen</span><span>Haushalt</span><span>Anlagen</span><span>Mehr ▾</span></div><div class="dbody"><div class="dmain"><div class="d2"><div class="dcol"><div class="hero ghero"><div class="hk"><span>Nettovermögen</span><span>›</span></div><div class="hv">77.800 €</div><div class="rsx"><span class="wchip up">+3.400 € im Okt.</span></div><div class="pbf" style="margin-top:6px"><span>2031: 283.900 €</span><span>Stand 29. Nov.</span></div></div></div><div class="dcol"><div class="ph9">Die übrigen Karten von Übersicht: Abschnitt 9</div></div></div></div><div class="dside pnl"><p class="pn-eyebrow">Übersicht</p><h2 class="pn-title">Nettovermögen</h2><p class="pn-main" style="color:var(--up)">77.800 €</p><div class="pn-sec"><h3>1 · Was ihr habt</h3><div class="calc"><div class="cr"><span class="op"></span><span class="cl">Eure Anlagen<sup class="fn">1</sup></span><b class="cv">63.200 €</b></div><div class="cr"><span class="op">+</span><span class="cl">Reserve</span><b class="cv">14.600 €</b></div><div class="cr res"><span class="op">=</span><span class="cl">Nettovermögen</span><b class="cv">77.800 €</b></div></div><p class="sh st">2 · Bisher · Monatsende</p><svg class="zch" viewBox="0 0 300 120" role="img" aria-label="Nettovermögen"><polyline points="10.0,81.7 45.0,75.2 80.0,68.4 115.0,64.0 150.0,55.8 185.0,49.3 220.0,37.4 255.0,25.2 290.0,21.9" style="fill:none;stroke:var(--text);stroke-width:2.4;"/><circle cx="10.0" cy="81.7" r="4" style="fill:var(--text)"/><circle cx="45.0" cy="75.2" r="3" style="fill:var(--text)"/><circle cx="80.0" cy="68.4" r="3" style="fill:var(--text)"/><circle cx="115.0" cy="64.0" r="3" style="fill:var(--text)"/><circle cx="150.0" cy="55.8" r="3" style="fill:var(--text)"/><circle cx="185.0" cy="49.3" r="3" style="fill:var(--text)"/><circle cx="220.0" cy="37.4" r="3" style="fill:var(--text)"/><circle cx="255.0" cy="25.2" r="3" style="fill:var(--text)"/><circle cx="290.0" cy="21.9" r="4" style="fill:var(--text)"/><text x="10.0" y="118" class="zt" text-anchor="start">März</text><text x="150.0" y="118" class="zt" text-anchor="middle">Juli</text><text x="290.0" y="118" class="zt" text-anchor="end">heute</text></svg><div class="rows"><div class="zrow"><span class="n"><span>Okt.<span class="m">gespart 1.900 €</span></span></span><b>76.900 €</b><span class=c><span class="cv">›</span></span></div><div class="zrow"><span class="n"><span>Sep.<span class="m">gespart 1.950 €</span></span></span><b>73.500 €</b><span class=c><span class="cv">›</span></span></div><div class="zrow"><span class="n"><span>Aug.<span class="m">gespart 1.800 €</span></span></span><b>70.200 €</b><span class=c><span class="cv">›</span></span></div></div><div class="lnkcard" style="margin-top:8px"><span>Alle 8 Monate seit März</span><span>›</span></div><p class="sh st">3 · In ein paar Jahren · bei euren Raten</p><svg class="zch" viewBox="0 0 300 120" role="img" aria-label="Nettovermögen"><polyline points="10.0,97.3 14.6,96.2 19.2,95.1 23.8,94.0 28.4,92.9 33.0,91.8 37.5,90.7 42.1,89.6 46.7,88.4 51.3,87.3 55.9,86.1 60.5,85.0 65.1,83.9 69.7,82.7 74.3,81.5 78.9,80.4 83.4,79.2 88.0,78.0 92.6,76.8 97.2,75.6 101.8,74.4 106.4,73.2 111.0,72.0 115.6,70.8 120.2,69.6 124.8,68.4 129.3,67.1 133.9,65.9 138.5,64.7 143.1,63.4 147.7,62.1 152.3,60.9 156.9,59.6 161.5,58.3 166.1,57.1 170.7,55.8 175.2,54.5 179.8,53.2 184.4,51.9 189.0,50.6 193.6,49.3 198.2,47.9 202.8,46.6 207.4,45.3 212.0,43.9 216.6,42.6 221.1,41.2 225.7,39.9 230.3,38.5 234.9,37.1 239.5,35.7 244.1,34.3 248.7,32.9 253.3,31.5 257.9,30.1 262.5,28.7 267.0,27.3 271.6,25.8 276.2,24.4 280.8,23.0 285.4,21.5 290.0,20.0" style="fill:none;stroke:var(--up);stroke-width:2.4;stroke-dasharray:5 3;"/><circle cx="10.0" cy="97.3" r="4" style="fill:var(--up)"/><circle cx="69.7" cy="82.7" r="3" style="fill:var(--up)"/><circle cx="179.8" cy="53.2" r="3" style="fill:var(--up)"/><circle cx="290.0" cy="20.0" r="4" style="fill:var(--up)"/><text x="10.0" y="118" class="zt" text-anchor="start">heute</text><text x="69.7" y="118" class="zt" text-anchor="middle">2027</text><text x="179.8" y="118" class="zt" text-anchor="middle">2029</text><text x="290.0" y="118" class="zt" text-anchor="end">2031</text></svg><div class="rows"><div class="zrow"><span class="n"><span>Ende 2027<span class="m">in 1 Jahr</span></span></span><b>116.800 €</b><span></span></div><div class="zrow"><span class="n"><span>Ende 2029<span class="m">in 3 Jahren</span></span></span><b>195.500 €</b><span></span></div><div class="zrow"><span class="n"><span>Ende 2031<span class="m">in 5 Jahren</span></span></span><b>283.900 €</b><span></span></div></div><div class="rows"><div class="zrow"><span class="n">Fonds</span><b>7 % im Jahr</b><span></span></div><div class="zrow"><span class="n">Krypto</span><b>10 % im Jahr</b><span></span></div></div><div class="lnkcard" style="margin-top:8px"><span>Raten ändern<span class="m">Haushalt › Durchspielen</span></span><span>›</span></div><ul class="legend"><li><sup class="fn">1</sup>ETF, Krypto und die Wohnung abzüglich Darlehen: Anlagen › Übersicht.</li><li>Wie euer Ziel gerechnet: ihr spart weiter wie bisher (Ø 1.960 € im Monat), das Geld über der Reserve wird angelegt, die Wohnung zählt bis zum Verkauf 2034.</li></ul></div></div></div></div></div></div></div></div></section>
+</div>
