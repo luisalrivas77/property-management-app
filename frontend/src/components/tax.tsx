@@ -667,13 +667,18 @@ function PaymentSource({ source, fact }: { source: TaxSourceRef; fact: SourcePay
     );
   }
   const details = [fact.counterparty_iban_masked, periodLabel(fact)].filter(Boolean).join(" · ");
+  // A payment that paid more than this line counts (a bill split across lines) states the part
+  // the rule counted here beside the whole payment.
+  const part =
+    source.amount != null && Math.abs(Number(source.amount)) !== Math.abs(Number(fact.amount)) ? source.amount : null;
   return (
     <div className="tax-payment">
       <p className="tax-payment-head">
         <span>{f.date(fact.booking_date)}</span>
         <span>{ALLOCATION_CATEGORY[fact.category]}</span>
-        <span className="num">{f.money(source.amount ?? fact.amount)}</span>
+        <span className="num">{f.money(fact.amount)}</span>
       </p>
+      {part != null ? <p className="tax-line-sub">{t.partOnLine(f.money(String(part).replace(/^-/, "")))}</p> : null}
       {details ? <p className="tax-line-sub">{details}</p> : null}
       <p className="tax-payment-links">
         {fact.transaction_id ? <Link href={`/inbox?umsatz=${fact.transaction_id}`}>{t.openBankLine}</Link> : null}
