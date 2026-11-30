@@ -31,7 +31,7 @@ import {
   type ChartLabel,
   useKitFormat,
 } from "@/components/kit";
-import type { Detail } from "@/components/DetailPanel";
+import { type Detail, useChildLink } from "@/components/DetailPanel";
 import type { Health, HouseholdPlan } from "@/components/healthShared";
 import type { HouseholdGoal } from "@/components/householdGoal";
 import { Loading } from "@/components/ui";
@@ -237,6 +237,8 @@ function HaveCalc({ parts, t, kf }: { parts: NetWorthParts; t: T; kf: KitFormat 
 /** Step 2: the stored month-ends as a chart, the last three rows (each opens its month's panel)
  * and „Alle N Monate seit …“ into Anlagen's history; frame 5 without a month-end. */
 function SoFar({ months, detail, t, kf }: { months: (NetWorthPoint & { total: string })[]; detail: Detail; t: T; kf: KitFormat }) {
+  // A month's panel opens on top of the net worth's, so „‹ Nettovermögen“ returns to it.
+  const childLink = useChildLink(detail);
   if (months.length === 0) {
     return (
       <PanelStep title={t.stepSoFarEmpty}>
@@ -260,7 +262,7 @@ function SoFar({ months, detail, t, kf }: { months: (NetWorthPoint & { total: st
         {recent.map((point) => (
           <LinkRow
             key={point.month_end}
-            link={detail.linkProps(netWorthMonthId(point.month_end))}
+            link={childLink(netWorthMonthId(point.month_end))}
             label={monthYear(kf, point.month_end)}
             sub={point.saved != null ? t.saved(kf.signedEuro(point.saved)) : undefined}
             figure={kf.euro(point.total)}

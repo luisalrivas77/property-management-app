@@ -15,7 +15,7 @@ import { useEffect, useRef } from "react";
 
 import { api, ok } from "@/api/client";
 
-import { DetailPanel, type Detail } from "@/components/DetailPanel";
+import { DetailPanel, useChildLink, type Detail } from "@/components/DetailPanel";
 import {
   Buttons,
   Card,
@@ -75,7 +75,9 @@ const CALENDAR = (
 
 /** One to-do as a row: its title, its property or owner under it, its buttons, „›“ to its panel. */
 function NowRow({ entry, detail }: { entry: TodoEntry; detail: Detail }) {
-  return <TodoRow link={detail.linkProps(todoPanelId(entry.key))} title={entry.title} sub={entry.context} action={entry.action} />;
+  // Inside the panel of every to-do, a to-do's panel opens on top of it (back returns to it).
+  const link = useChildLink(detail);
+  return <TodoRow link={link(todoPanelId(entry.key))} title={entry.title} sub={entry.context} action={entry.action} />;
 }
 
 /** The line a list shows instead of its rows: loading, failed, or nothing open. */
@@ -136,7 +138,8 @@ function AllPanel({ todos, detail }: { todos: OverviewTodosState; detail: Detail
 }
 
 /** One to-do (33k frame 9): what it is about, why it is due, its buttons. When the to-do is gone
- * (done, or no longer due), the panel closes; while the list loads it waits. */
+ * (done, or no longer due), the panel goes back (to every to-do when it was opened from there,
+ * else it closes); while the list loads it waits. */
 function TodoPanel({ entryKey, todos, detail }: { entryKey: string; todos: OverviewTodosState; detail: Detail }) {
   const t = useT(catalogue);
   const o = useT(overview);
@@ -145,7 +148,7 @@ function TodoPanel({ entryKey, todos, detail }: { entryKey: string; todos: Overv
   const entry = todos.entries.find((candidate) => candidate.key === entryKey);
   const gone = !todos.loading && !todos.failed && entry === undefined;
   const closed = useRef(false);
-  const close = detail.close;
+  const close = detail.back;
   useEffect(() => {
     if (gone && !closed.current) {
       closed.current = true;

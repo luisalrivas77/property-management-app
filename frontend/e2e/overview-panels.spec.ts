@@ -229,6 +229,79 @@ test("the net worth panel adds up its parts, lists the month-ends and opens each
   await expect(august.getByRole("table")).toHaveCount(0);
 });
 
+/** The panel stack in history.state (lib/detailHash.ts): its hashes from the first panel on. */
+async function stackOf(page: Page): Promise<string[] | null> {
+  return page.evaluate(() => {
+    const state = window.history.state as { hausbuchDetail?: { stack?: string[] } } | null;
+    return state?.hausbuchDetail?.stack ?? null;
+  });
+}
+
+for (const width of [1440, 390]) {
+  test(`a panel opened from a panel stacks on it: „‹ parent“ and back return, ✕ closes them all (${width} px)`, async ({ page, signedIn }) => {
+    void signedIn;
+    await serve(page, "/api/net-worth/overview", () => ({ today: TODAY }));
+    await serve(page, "/api/net-worth/parts", () => PARTS);
+    await serve(page, "/api/health", () => health(VERDICT));
+    await serve(page, "/api/health/net-worth-series", () => []);
+    await scenarios(page);
+    await page.setViewportSize({ width, height: 900 });
+
+    await page.goto("/");
+    const tiles = page.getByRole("region", { name: "Auf einen Blick" });
+    const card = tiles.getByRole("link", { name: /^Nettovermögen/ });
+    await card.click();
+    await expect(page).toHaveURL(/\/#d-kachel-nettovermoegen$/);
+    const netWorth = panelNamed(page, "Nettovermögen");
+
+    // A month-end opened from the net worth's panel: its back button names the parent.
+    await netWorth.getByRole("link", { name: /Oktober 2026/ }).click();
+    await expect(page).toHaveURL(/#d-kachel-monat-2026-10-31$/);
+    const month = panelNamed(page, "Ende Oktober 2026");
+    await expect(month).toBeVisible();
+    expect(await stackOf(page)).toEqual(["#d-kachel-nettovermoegen", "#d-kachel-monat-2026-10-31"]);
+    await month.getByRole("button", { name: "Nettovermögen" }).click();
+    await expect(page).toHaveURL(/#d-kachel-nettovermoegen$/);
+    await expect(netWorth).toBeVisible();
+    await expect(netWorth.getByRole("button", { name: "Übersicht" })).toHaveCount(width < 1100 ? 1 : 0);
+
+    // The browser's back button does the same.
+    await netWorth.getByRole("link", { name: /Oktober 2026/ }).click();
+    await expect(month).toBeVisible();
+    await page.goBack();
+    await expect(page).toHaveURL(/#d-kachel-nettovermoegen$/);
+    await expect(netWorth).toBeVisible();
+
+    // ✕ closes the whole stack: no panel hash is left, and back leaves no panel behind.
+    await netWorth.getByRole("link", { name: /Oktober 2026/ }).click();
+    await expect(month).toBeVisible();
+    await month.getByRole("button", { name: "Schließen" }).click();
+    await expect(month).toHaveCount(0);
+    await expect(netWorth).toHaveCount(0);
+    await expect(page).toHaveURL(/\/$/);
+    await expect(card).toBeFocused();
+
+    // The limits opened from the health panel return to it the same way.
+    await tiles.getByRole("link", { name: /Finanzielle Gesundheit/ }).click();
+    const healthPanel = panelNamed(page, "Finanzielle Gesundheit");
+    await healthPanel.getByRole("link", { name: /Grenzen ändern/ }).click();
+    const limits = panelNamed(page, "Grenzen");
+    await expect(limits).toBeVisible();
+    await limits.getByRole("button", { name: "Finanzielle Gesundheit" }).click();
+    await expect(healthPanel).toBeVisible();
+    await expect(page).toHaveURL(/#d-kachel-gesundheit$/);
+
+    // A shared link to a month-end opens it alone: its back button is the page's again, and ✕
+    // leaves the page without a hash.
+    await page.goto("/#d-kachel-monat-2026-10-31");
+    await expect(month).toBeVisible();
+    await expect(month.getByRole("button", { name: "Nettovermögen" })).toHaveCount(0);
+    await month.getByRole("button", { name: "Schließen" }).click();
+    await expect(month).toHaveCount(0);
+    await expect(page).toHaveURL(/\/$/);
+  });
+}
+
 test("the panel „Grenzen“ stores the household's own limit, refuses a wrong number and goes back to the standard", async ({ page, signedIn }) => {
   void signedIn;
   const posted = await scenarios(page);

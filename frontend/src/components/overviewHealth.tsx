@@ -21,7 +21,7 @@ import { verdictText } from "@/i18n/verdict";
 import { ErrorNotice } from "@/lib/ErrorNotice";
 import { HOUSEHOLD_RESERVE } from "@/lib/planningRoutes";
 
-import type { Detail } from "./DetailPanel";
+import { type Detail, useChildLink } from "./DetailPanel";
 import { currentDefault, formatOneDecimal, type Health, type HealthTodo, loadScenarioHistory, type MarkedFigure } from "./healthShared";
 import { HealthTodoList } from "./healthFigures";
 import {
@@ -243,6 +243,8 @@ export function HealthPanel({ health, onChanged, detail }: { health: Health; onC
   const tv = useT(verdictText);
   const p = usePlanFormat();
   const kf = useKitFormat();
+  // „Grenzen ändern“ opens the limits on top of this panel, so „‹ Finanzielle Gesundheit“ returns.
+  const childLink = useChildLink(detail);
   const verdict = health.verdict;
   if (!verdict) return <p className="muted">–</p>;
   const closed = health.window?.months ?? [];
@@ -280,7 +282,7 @@ export function HealthPanel({ health, onChanged, detail }: { health: Health; onC
   if (savings?.principal_mean != null && Number(savings.principal_mean) !== 0) notes.push({ n: 1, text: t.notePrincipal });
   if (savings?.one_off_mean != null && Number(savings.one_off_mean) !== 0) notes.push({ text: t.noteOneOff(p.euro(savings.one_off_mean)) });
   notes.push({ text: t.noteWords }, { text: t.noteReference });
-  const limits = <LinkCard link={detail.linkProps(LIMITS_ID)} label={t.changeLimits} sub={own ? t.limitsOwn : t.limitsStandard} />;
+  const limits = <LinkCard link={childLink(LIMITS_ID)} label={t.changeLimits} sub={own ? t.limitsOwn : t.limitsStandard} />;
   let n = 0;
   return (
     <>
