@@ -87,6 +87,7 @@ import { common } from "@/i18n/common";
 import { household } from "@/i18n/household";
 import { monthText } from "@/i18n/householdMonth";
 import {
+  HOUSEHOLD_BUFFER,
   HOUSEHOLD_GOAL,
   HOUSEHOLD_RESERVE,
   HOUSEHOLD_TABS,
@@ -266,6 +267,12 @@ function Household() {
         scroll: false,
       });
   }, [oldBudget, router]);
+  // The buffer's form moved to Reserve (§7.14, 33a v12): an old `#d-monatsbudget-puffer` opens it.
+  const monthBudgetId = useDetail(MONTH_BUDGET).id;
+  useEffect(() => {
+    if (monthBudgetId === "puffer" && !oldBudget)
+      router.replace(HOUSEHOLD_BUFFER, { scroll: false });
+  }, [monthBudgetId, oldBudget, router]);
   // „Finanzielle Gesundheit“ left Monat (33a v12, Luis 30 Nov 2026): an old link to one of its
   // figures (`#d-kennzahl-…`) or to its limits (`#ampel-grenzen`) opens Übersicht's panel.
   useEffect(() => {
