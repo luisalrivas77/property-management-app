@@ -27,6 +27,8 @@ const TODAY: NetWorth = {
   property_estimate: "250000.00",
   loan_balances: "230000.00",
   property_net: "20000.00",
+  stale_positions: 0,
+  unvalued_positions: 0,
   lines: [],
 };
 

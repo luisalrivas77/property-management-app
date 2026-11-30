@@ -271,7 +271,7 @@ export function HealthPanel({ health, onChanged, detail }: { health: Health; onC
     );
   }
 
-  const range = closed.length > 0 ? `${kf.shortMonth(closed[0])}–${kf.shortMonth(closed[closed.length - 1])}` : "";
+  const range = closed.length > 0 ? `${kf.shortMonth(closed[0]!)}–${kf.shortMonth(closed[closed.length - 1]!)}` : "";
   const own = (verdict.parts ?? []).some((part) => part.origin === "household");
   const savings = partOf(verdict, "savings_rate");
   const reserve = partOf(verdict, "reserve");

@@ -124,17 +124,17 @@ test("Übersicht shows one word with its dot and three figures, the panel answer
   await expect(panel.getByRole("heading", { level: 3 })).toHaveText(questions);
   const step = (question: string) => panel.locator(".k-step-block").filter({ has: page.getByRole("heading", { name: question }) });
 
-  const rate = step(questions[0]);
+  const rate = step(questions[0]!);
   await expect(rate.getByRole("table", { name: "Sparquote" })).toContainText(/25\s%/);
   await expect(rate.locator(".k-limit")).toContainText("Ja, ein Viertel bleibt übrig.");
   await expect(rate.locator(".k-limit")).toContainText(/gut ab 10/);
 
-  const reserve = step(questions[1]);
+  const reserve = step(questions[1]!);
   await expect(reserve.getByRole("table", { name: "Reserve" })).toContainText(/12\.000\s€/);
   await expect(reserve.getByRole("table", { name: "Reserve" })).toContainText("3,1 Monate");
   await expect(reserve.getByRole("link", { name: /11\.400\s€ bis zum Ziel/ })).toHaveAttribute("href", "/household?tab=reserve");
 
-  const loans = step(questions[2]);
+  const loans = step(questions[2]!);
   await expect(loans.locator(".k-limit")).toHaveText("Ihr habt keinen Kredit.");
   await expect(loans.getByRole("table")).toHaveCount(0);
 

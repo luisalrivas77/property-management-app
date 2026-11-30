@@ -93,7 +93,7 @@ function GoalRow({ goal }: { goal: Loaded<HouseholdGoal> }) {
   const year = dueYear(set);
   const label = set.kind === "reserve_months" ? t.goalReserve(p.short(set.target), year) : t.goalTarget(kf.euro(set.target), year);
   const word = path?.word ?? value.word;
-  const tone = WORD_TONE[word];
+  const tone = word ? WORD_TONE[word] : undefined;
   const text = path?.text ?? goalWordText(g, value);
   return <LinkRow link={{ href: GOAL_PAGE }} label={label} sub={t.goalPlace} figure={tone ? <Chip tone={tone}>{text}</Chip> : text} />;
 }
