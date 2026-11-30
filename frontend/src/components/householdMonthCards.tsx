@@ -101,16 +101,16 @@ export function categoryLabel(category: string): string {
   return ALLOCATION_CATEGORY[category as AllocationCategory] ?? category;
 }
 
-function negative(value: string | null | undefined): boolean {
+export function negative(value: string | null | undefined): boolean {
   return value != null && toCents(value) < 0n;
 }
 
-function nonZero(value: string | null | undefined): boolean {
+export function nonZero(value: string | null | undefined): boolean {
   return value != null && toCents(value) !== 0n;
 }
 
 /** „8.5“ (the server's half months) → „8½“; „0.5“ → „½“; „8.0“ → „8“. */
-function halfMonths(value: string): string {
+export function halfMonths(value: string): string {
   const [whole = "0", part = "0"] = value.split(".");
   const half = part.startsWith("5");
   if (whole === "0" && half) return "½";
@@ -141,7 +141,7 @@ export interface MonthState {
   closedCount: number;
 }
 
-function useMonthWords(state: MonthState) {
+export function useMonthWords(state: MonthState) {
   const kf = useKitFormat();
   const short = kf.shortMonth(state.month);
   const baseline = state.differences?.baseline ?? [];
@@ -279,17 +279,17 @@ export interface BudgetLinks {
 }
 
 /** The first letter of a label, for a row's coloured icon („W Wohnen“). */
-function letter(label: string): string {
+export function letter(label: string): string {
   return label.charAt(0).toUpperCase();
 }
 
 /** A row's tone by its spending group (33a's colours); any other group is grey. */
-function groupTone(group: string): Tone {
+export function groupTone(group: string): Tone {
   return GROUP_TONE[group as HouseholdGroup] ?? "muted";
 }
 
 /** „45 €“ of a negative server figure: its sign dropped for „45 € drüber“ (text, not arithmetic). */
-function unsigned(value: string): string {
+export function unsigned(value: string): string {
   return value.startsWith("-") ? value.slice(1) : value;
 }
 
@@ -562,7 +562,7 @@ export function GroupMonthPanel({
   );
 }
 
-function loadLines(month: string, category: AllocationCategory): Promise<CategoryLines> {
+export function loadLines(month: string, category: AllocationCategory): Promise<CategoryLines> {
   return ok(api.GET("/api/household/lines", { params: { query: { month, category } } }));
 }
 
