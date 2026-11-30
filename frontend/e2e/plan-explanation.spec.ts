@@ -223,7 +223,9 @@ test("a template text shows „Standardtext“ and one sentence on why, a stale 
   await explanationRoute(page, () => shown);
 
   await page.goto("/planning?section=anlegen");
-  await expect(page).toHaveURL("/household?tab=budget#was-mit-dem-rest");
+  // Haushalt › Budget is Monat's budget panel since §7.14 (mockup 33a): the old link opens it at
+  // „Was übrig bleibt“.
+  await expect(page).toHaveURL("/household#d-monatsbudget-rest");
   const panel = await openExplanation(page);
   await expect(panel.getByText("Standardtext", { exact: true })).toBeVisible();
   await expect(panel.getByText("Zahlen haben sich seitdem geändert", { exact: true })).toBeVisible();
@@ -375,9 +377,11 @@ test("switching the Hinweis-Modus shows only that mode's explanation, and the pa
   await expect(paths.locator("[data-path]")).toHaveCount(4);
   await expect(paths.getByText("Sparplan Fondsdepot A pausiert")).toBeVisible();
   await expect(paths.getByText("Weitere Sparpläne ohne eigene Zeile: Fondsdepot C.")).toBeVisible();
-  // Back on Budget, the buffer's „Ändern“ opens the buffer and the savings plans in place.
-  await page.getByRole("navigation", { name: "Bereiche" }).getByRole("link", { name: "Budget" }).click();
-  await page.getByRole("region", { name: "Was übrig bleibt · im Monat" }).locator('a[href="#puffer"]').click();
+  // Back on Monat, the budget card opens its panel, and the buffer's „Ändern“ opens the buffer
+  // and the savings plans in place (Budget is Monat's budget panel since §7.14, mockup 33a).
+  await page.getByRole("navigation", { name: "Bereiche" }).getByRole("link", { name: "Monat" }).click();
+  await page.locator('a[href="#d-monatsbudget-offen"]').first().click();
+  await page.getByRole("region", { name: "Was übrig bleibt · im Monat" }).locator('a[href="#d-monatsbudget-puffer"]').click();
   const more = page.getByRole("form", { name: "Puffer ändern" });
   await expect(more.getByText("Kryptobörse B", { exact: true })).toBeVisible();
 

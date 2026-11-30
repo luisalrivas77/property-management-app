@@ -475,6 +475,19 @@ function HouseholdMonth({
           planFor={(group, code) => plannedFor(planned, group, code)}
           plannedSince={anyPlan && comparison.scenario_created_at ? longDay(f, comparison.scenario_created_at) : null}
           budgetLink={budgetDetail.linkProps("offen")}
+          waiting={
+            anyPlan && !comparison.final ? (
+              <>
+                {t.notFinal}
+                {(comparison.open_lines ?? 0) > 0 ? (
+                  <>
+                    {" "}
+                    <Link href="/inbox">{t.waiting(t.openLines(comparison.open_lines ?? 0), comparison.open_lines ?? 0)}</Link>
+                  </>
+                ) : null}
+              </>
+            ) : null
+          }
         />
       </DetailPanel>
     );

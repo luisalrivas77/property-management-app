@@ -405,6 +405,7 @@ export function GroupMonthPanel({
   planFor,
   plannedSince,
   budgetLink,
+  waiting,
 }: {
   state: MonthState;
   group: GroupMonth;
@@ -412,6 +413,9 @@ export function GroupMonthPanel({
   /** The day the plan's scenario was saved, when one names a code of this group. */
   plannedSince: string | null;
   budgetLink: DetailLinkProps;
+  /** Beside a plan, while the month is not final: that its figures can still move, and the lines
+   * still waiting in Zu prüfen. */
+  waiting?: ReactNode;
 }) {
   const m = useT(monthText);
   const t = useT(household);
@@ -454,6 +458,7 @@ export function GroupMonthPanel({
           </ul>
         </PanelStep>
         {plannedSince ? <PanelNote>{m.plannedSince(plannedSince)}</PanelNote> : null}
+        {waiting ? <PanelNote>{waiting}</PanelNote> : null}
         <LinkCard link={budgetLink} label={m.budgetLink} sub={m.budgetLinkSub} />
       </PanelBody>
     </>

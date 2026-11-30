@@ -348,6 +348,10 @@ export function PlanProvider({
   const budgetClass = useDetail("budget");
   const reserveCard = useDetail(RESERVE_CARD);
   const monthBudgetDetail = useDetail(MONTH_BUDGET);
+  // On Monat (the only page that lays out its own panels) the targets' and a class's panels are
+  // opened from the budget card's panel (§7.14, mockup 33a), so closing them returns there, as
+  // closing them on the Budget tab returned to it.
+  const backToBudget = (close: () => void) => (layout ? close : () => monthBudgetDetail.open("offen"));
 
   const data = state.data;
   const enough = data !== undefined && data.health.window.enough && data.plan.surplus != null;
@@ -559,7 +563,7 @@ export function PlanProvider({
           budget={data.budget}
           saved={fillLevers(plan.levers)}
           current={current}
-          onClose={goals.close}
+          onClose={backToBudget(goals.close)}
           onSaved={(targets, row) => {
             // Other unsaved changes stay a draft; with none the page follows the new row.
             const onlyTargets = changes.length === 0 || (changes.length === 1 && changes[0] === t.changeTargets);
@@ -568,7 +572,7 @@ export function PlanProvider({
               ...(onlyTargets ? { resetOn: row.id } : {}),
             }));
             state.reload();
-            goals.close();
+            backToBudget(goals.close)();
           }}
         />
       );
@@ -580,7 +584,7 @@ export function PlanProvider({
           budget={data.budget}
           draft={draft}
           setDraft={setDraft}
-          onClose={budgetClass.close}
+          onClose={backToBudget(budgetClass.close)}
           onChanged={state.reload}
           footer={dirty ? saveBar : null}
         />

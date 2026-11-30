@@ -302,8 +302,10 @@ test("a typed amount moves the savings rate and „Anlegbar“ through the previ
   await expect(page.getByText("Noch nichts geändert.")).toBeVisible();
   await expect(investable.getByRole("cell").nth(0)).toHaveText("1.260 €");
 
-  // Budget now counts the planned change and says so, with the way back to Durchspielen.
-  await page.getByRole("navigation", { name: "Bereiche" }).getByRole("link", { name: "Budget" }).click();
+  // Budget now counts the planned change and says so, with the way back to Durchspielen. Budget is
+  // Monat's budget panel since §7.14 (mockup 33a), opened from the budget card.
+  await page.getByRole("navigation", { name: "Bereiche" }).getByRole("link", { name: "Monat" }).click();
+  await page.locator('a[href="#d-monatsbudget-offen"]').first().click();
   const rest = page.getByRole("region", { name: "Was übrig bleibt · im Monat" });
   await expect(rest.getByTestId("rest-with-changes")).toContainText("1.260,00 €");
   const planned = page.getByTestId("planned-changes").first();
@@ -367,30 +369,53 @@ test("Haushalt shows „Geplant“ and „Unterschied“ only for the codes the 
   };
   await serve(page, "/api/household-plan/comparison", () => comparison);
 
+  // The month's spending by group comes from GET /household/differences' `figures` (§7.14).
+  await serve(page, "/api/household/differences", (url) => ({
+    month: url.searchParams.get("month") ?? month,
+    final: false,
+    enough: false,
+    baseline: [],
+    categories: [],
+    figures: {
+      income: "0.00",
+      spending: "40.00",
+      one_off: "0.00",
+      one_off_year: "0.00",
+      one_offs: [],
+      groups: [{ group: "dining", amount: "40.00", codes: [{ category: "hh_restaurant", amount: "40.00" }] }],
+    },
+  }));
+
+  // „Frei zum Anlegen“ reads the month's `free` and `invested` (§7.14); the stand-in's household
+  // month frees nothing, so 0 € each.
+  await serve(page, "/api/health/months", (url) => {
+    const from = url.searchParams.get("from") ?? "";
+    const to = url.searchParams.get("to") ?? "";
+    return [...WINDOW, monthsBack(1), monthsBack(0)]
+      .filter((each) => each >= from && each <= to)
+      .map((each) => ({ ...monthView(each, WINDOW.includes(each)), free: "0.00", invested: "0.00", still_free: "0.00" }));
+  });
+
   await page.goto(`/household?monat=${month}`);
-  const table = page.getByRole("region", { name: "Ausgaben nach Kategorie" });
-  await expect(table.getByRole("columnheader", { name: "Geplant" })).toBeVisible();
-  await expect(table.getByRole("columnheader", { name: "Unterschied" })).toBeVisible();
-  await expect(table.getByRole("columnheader", { name: /bisher/ })).toBeVisible();
-  // The planned subcategory's group is open, and its row carries the plan and the difference.
-  const row = table.getByRole("row", { name: /^Restaurant/ });
-  await expect(row).toContainText("100,00 €");
-  await expect(row).toContainText("60,00 € weniger als geplant");
-  await expect(table.getByText("gespeichert am 18. November 2026")).toBeVisible();
-  await expect(table.getByRole("link", { name: "Haushalt › Budget" })).toHaveAttribute("href", "/household?tab=budget");
-  await expect(table.getByRole("link", { name: "2 Umsätze warten in Zu prüfen" })).toHaveAttribute("href", "/inbox");
-  // A tapped group opens the panel (mockup 19): its subcategories, each with its plan.
-  await table.getByRole("link", { name: "Essen gehen & bestellen" }).click();
+  // Since §7.14 (mockup 33a) the table „Ausgaben nach Kategorie“ is the card „Ausgaben … bisher“
+  // with a row per group; the plan sits in the group's panel, beside each subcategory it names.
+  const spending = page.getByRole("region", { name: /^Ausgaben im .* bisher$/ });
+  await spending.getByRole("link", { name: /Essen gehen & bestellen/ }).click();
   await expect(page).toHaveURL(/#d-gruppe-dining$/);
   const panel = page.getByRole("complementary", { name: "Essen gehen & bestellen" });
   const restaurant = panel.getByRole("listitem").filter({ hasText: "Restaurant" });
-  await expect(restaurant).toContainText("Geplant 100,00 € · 60,00 € weniger als geplant");
+  // The panel's figures are whole euros, as every kit card's (§7.14); the difference is the
+  // server's text.
+  await expect(restaurant).toContainText("40 €");
+  await expect(restaurant).toContainText("Geplant 100 € · 60,00 € weniger als geplant");
   await expect(panel.getByText("Geplant laut eurem Szenario vom 18. November 2026.")).toBeVisible();
-  // „Gespart, nicht ausgegeben“ is no card any more (phase 10 §7.6): the surplus card's line
-  // „Davon angelegt“ opens it in the panel.
+  await expect(panel.getByRole("link", { name: "2 Umsätze warten in Zu prüfen" })).toHaveAttribute("href", "/inbox");
+  // The way to the budget (what was „Haushalt › Budget“) is the budget card's panel.
+  await expect(panel.getByRole("link", { name: /^Euer Budget/ })).toHaveAttribute("href", "#d-monatsbudget-offen");
+  // „Gespart, nicht ausgegeben“ is no card (phase 10 §7.6): „Frei zum Anlegen“'s panel opens it.
   await expect(page.getByRole("region", { name: "Gespart, nicht ausgegeben" })).toHaveCount(0);
-  const surplus = page.getByRole("region", { name: "Überschuss je Monat" });
-  await surplus.getByRole("link", { name: /^Davon angelegt: / }).click();
+  await page.locator(`a[href="#d-frei-${month}"]`).first().click();
+  await page.getByRole("complementary").getByRole("link", { name: /^Was angelegt wurde/ }).click();
   await expect(page).toHaveURL(/#d-angelegt-/);
   await expect(page.getByRole("complementary", { name: "Gespart, nicht ausgegeben" })).toBeVisible();
 });
@@ -466,8 +491,10 @@ test("a budget target and the reserve target, each saved in its place, keep Durc
   await page.getByLabel("Geplant pro Monat: Restaurant").fill("150");
   await expect(page.getByText("1 Änderung · noch nicht behalten")).toBeVisible();
 
-  // „Eigene Ziele festlegen“ stores the target alone, on the saved levers.
-  await tabs.getByRole("link", { name: "Budget" }).click();
+  // „Eigene Ziele festlegen“ stores the target alone, on the saved levers. Budget is Monat's
+  // budget panel since §7.14 (mockup 33a), opened from the budget card.
+  await tabs.getByRole("link", { name: "Monat" }).click();
+  await page.locator('a[href="#d-monatsbudget-offen"]').first().click();
   await page.getByRole("link", { name: "Eigene Ziele festlegen" }).click();
   await page.getByLabel("Wünsche höchstens").fill("30");
   await page.getByRole("button", { name: "Ziele speichern" }).click();
@@ -537,7 +564,8 @@ test("a saved class move set back to its default shows the default pressed, and 
   await serve(page, "/api/household-budget", () => budget({}, rows[rows.length - 1]?.levers?.budget_class_overrides ?? {}));
 
   await page.goto("/planning?section=budget");
-  await expect(page).toHaveURL("/household?tab=budget");
+  // What was Haushalt › Budget is Monat's budget panel since §7.14 (mockup 33a).
+  await expect(page).toHaveURL("/household#d-monatsbudget-offen");
   await page.getByRole("link", { name: "Wünsche öffnen" }).click();
   const switcher = page.getByRole("group", { name: "Klasse von Sonstige Lebensmittel" });
   await expect(switcher.getByRole("button", { name: "Wünsche" })).toHaveAttribute("aria-pressed", "true");
@@ -547,7 +575,11 @@ test("a saved class move set back to its default shows the default pressed, and 
   await expect(switcher.getByRole("button", { name: "Notwendiges" })).toHaveAttribute("aria-pressed", "true");
   await expect(switcher.getByRole("button", { name: "Wünsche" })).toHaveAttribute("aria-pressed", "false");
   await expect(page.getByText("verschoben, zählt nach dem Speichern")).toBeVisible();
+  // The budget is itself a panel since §7.14 (mockup 33a), so its notice shows once the class's
+  // panel goes back to it („Euer Budget“), and the class's panel opens again from there.
+  await page.getByRole("complementary", { name: "Wünsche" }).getByRole("button", { name: "Euer Budget" }).click();
   await expect(page.getByText(/^Geändert, noch nicht gespeichert/)).toBeVisible();
+  await page.getByRole("link", { name: "Wünsche öffnen" }).click();
   // The preview names the saved default.
   await expect.poll(() => previewIds.length).toBeGreaterThan(0);
   expect(new Set(previewIds)).toEqual(new Set([SAVED_ID]));
@@ -566,7 +598,8 @@ test("a new class move is saved as an override", async ({ page, signedIn }) => {
   await serve(page, "/api/household-budget", () => budget({}, rows[rows.length - 1]?.levers?.budget_class_overrides ?? {}));
 
   await page.goto("/planning?section=budget");
-  await expect(page).toHaveURL("/household?tab=budget");
+  // What was Haushalt › Budget is Monat's budget panel since §7.14 (mockup 33a).
+  await expect(page).toHaveURL("/household#d-monatsbudget-offen");
   await page.getByRole("link", { name: "Notwendiges öffnen" }).click();
   // A planned amount is typed on Durchspielen (§7.10 (a), D299): the panel has no field for one,
   // and leads there.
