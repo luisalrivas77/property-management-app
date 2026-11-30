@@ -87,3 +87,9 @@ button.household-code-row {
 .household-month-changed a {
   text-decoration: none;
 }
+
+/* A payment row of 33a v12 with an optional control under it (frame 22's per-row mark). */
+.household-pay + .household-pay { border-top: 1px solid var(--kit-border); }
+.household-pay .k-pay { border-top: 0; }
+.household-pay-action { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 0 0 9px 62px; font-size: 12.5px; }
+.household-pay-action .k-btn { padding: 4px 10px; font-size: 12.5px; }

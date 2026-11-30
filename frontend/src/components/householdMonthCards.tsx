@@ -24,6 +24,7 @@ import {
   Calc,
   Card,
   CategoryRow,
+  CompareTable,
   Fold,
   OneLine,
   PlanBars,
@@ -31,16 +32,18 @@ import {
   SetupBox,
   CardHead,
   Chip,
-  FigureRow,
   Fn,
   Footnotes,
-  LinkCard,
+  LinkRow,
   MainCard,
   PanelBody,
   PanelHead,
   PanelNote,
   PanelStep,
-  RowList,
+  PaymentRow,
+  SubCategory,
+  ThreeFigures,
+  type ThreeFigure,
   type CalcLine,
   type CardLink,
   type Tone,
@@ -52,6 +55,8 @@ import { useLoad } from "@/components/useLoad";
 import { useFormat, useT } from "@/i18n";
 import { household } from "@/i18n/household";
 import { monthText } from "@/i18n/householdMonth";
+import { monthBudget } from "@/i18n/monthBudget";
+import { ErrorNotice } from "@/lib/ErrorNotice";
 
 type AllocationCategory = components["schemas"]["AllocationCategory"];
 type HouseholdGroup = components["schemas"]["HouseholdGroup"];
@@ -62,6 +67,7 @@ type MonthFigures = components["schemas"]["MonthFigures"];
 type GroupMonth = components["schemas"]["GroupMonth"];
 type BudgetRunning = components["schemas"]["BudgetRunning"];
 type CategoryLines = components["schemas"]["CategoryLines"];
+type CategoryPayment = components["schemas"]["CategoryPayment"];
 
 /** The panels' kinds in the URL hash (`#d-<kind>-<id>`). */
 export const INCOME_DETAIL = "einkommen";
@@ -184,76 +190,59 @@ export function MonthIncomeCard({ state, link, className }: { state: MonthState;
   );
 }
 
-/** The income's panel: how it adds up (the accounts' income plus the flat's result) and where
- * the accounts' income came from. */
+/** The income's panel (33a v12 frame 10): no head card, it opens on how the month's income adds
+ * up by source, the rental account's net result as one of them, then the month against the usual
+ * one. The rows are sorted by their amount for display only; every figure is the server's. */
 export function IncomePanel({ state, sources }: { state: MonthState; sources: Record<string, string> }) {
   const m = useT(monthText);
-  const { kf, span, longShort } = useMonthWords(state);
+  const { kf, short, span, longShort } = useMonthWords(state);
   const h = state.view?.household;
   const figures = state.differences?.figures;
   if (!h) return null;
-  const rows = Object.entries(sources).filter(([, amount]) => nonZero(amount));
+  const flat = "__flat__";
+  const rows: [string, string][] = Object.entries(sources).filter(([, amount]) => nonZero(amount));
+  if (nonZero(h.rental_result)) rows.push([flat, h.rental_result]);
   rows.sort(([, a], [, b]) => {
     const diff = toCents(b) - toCents(a);
     return diff > 0n ? 1 : diff < 0n ? -1 : 0;
   });
+  const label = (code: string): ReactNode =>
+    code === flat ? (
+      <>
+        {m.flatNet}
+        <Fn n={1} />
+      </>
+    ) : (
+      categoryLabel(code)
+    );
+  const notes: { n?: number; text: ReactNode }[] = [];
+  if (nonZero(h.rental_result)) notes.push({ n: 1, text: m.flatNote });
+  if (state.running) notes.push({ text: m.runningNote });
+  const calc: { op: "" | "+" | "−" | "="; label: ReactNode; value: string }[] = rows.map(([code, amount], i) => ({
+    op: i === 0 ? "" : negative(amount) ? "−" : "+",
+    label: label(code),
+    value: i === 0 ? kf.signedEuro(amount) : kf.euro(unsigned(amount)),
+  }));
+  calc.push({ op: "=", label: m.incomeOf(short), value: kf.euro(h.income) });
   return (
     <>
-      <PanelHead
-        eyebrow={m.eyebrow(longShort)}
-        number={kf.euro(h.income)}
-        tone="muted"
-      />
-      {figures?.income_mean != null ? <p className="k-one">{m.soFarMean(state.running, kf.euro(figures.income_mean))}</p> : null}
+      <PanelHead eyebrow={m.eyebrow(longShort)} />
       <PanelBody>
-        <PanelStep title={`1 · ${m.stepIncome}`}>
-          <Calc
-            label={m.stepIncome}
-            lines={[
-              { op: "", label: m.privateIncome, value: kf.euro(h.private_income) },
-              {
-                op: "+",
-                label: (
-                  <>
-                    {m.flatResult}
-                    <Fn n={1} />
-                  </>
-                ),
-                value: kf.signedEuro(h.rental_result),
-              },
-              { op: "=", label: m.incomeOf(longShort), value: kf.euro(h.income) },
-            ]}
-          />
-          {state.running ? <PanelNote>{m.runningNote}</PanelNote> : null}
+        <PanelStep title={m.stepIncome}>
+          {rows.length > 0 ? <Calc label={m.stepIncome} lines={calc} /> : <PanelNote>{m.noSources}</PanelNote>}
+          {notes.length > 0 ? <Footnotes notes={notes} /> : null}
         </PanelStep>
-        <PanelStep title={`2 · ${m.stepSources}`}>
-          {rows.length > 0 ? (
-            <RowList label={m.stepSources}>
-              {rows.map(([code, amount]) => (
-                <FigureRow key={code} label={categoryLabel(code)} figure={kf.euro(amount)} />
-              ))}
-            </RowList>
-          ) : (
-            <PanelNote>{m.noSources}</PanelNote>
-          )}
-        </PanelStep>
-        {figures?.income_mean != null && figures.income_difference != null ? (
-          <PanelStep title={`3 · ${m.stepMean}`}>
-            <Calc
-              label={m.stepMean}
-              lines={[
-                { op: "", label: m.incomeOf(longShort), value: kf.euro(figures.income) },
-                { op: "−", label: m.meanOver(span), value: kf.euro(figures.income_mean) },
-                {
-                  op: "=",
-                  label: negative(figures.income_difference) ? m.lessThanUsual : m.moreThanUsual,
-                  value: kf.signedEuro(figures.income_difference),
-                },
-              ]}
+        {figures?.income_mean != null ? (
+          <PanelStep title={m.stepMean}>
+            {/* TODO(monat-v12-server): one row per source (Gehalt, Mietkonto, Kindergeld, …) with
+                its own mean, from MonthFigures.income_sources once the server branch is merged;
+                until then the month's income against its mean. */}
+            <CompareTable
+              head={[m.colSource, short, m.meanOver(span)]}
+              rows={[{ label: m.incomeOf(short), value: <b>{kf.euro(figures.income)}</b>, mean: kf.euro(figures.income_mean) }]}
             />
           </PanelStep>
         ) : null}
-        <Footnotes notes={[{ n: 1, text: m.flatNote }]} />
       </PanelBody>
     </>
   );
@@ -493,7 +482,6 @@ export function GroupMonthPanel({
   group,
   planFor,
   plannedSince,
-  budgetLink,
   waiting,
 }: {
   state: MonthState;
@@ -501,7 +489,6 @@ export function GroupMonthPanel({
   planFor: PlanFor;
   /** The day the plan's scenario was saved, when one names a code of this group. */
   plannedSince: string | null;
-  budgetLink: DetailLinkProps;
   /** Beside a plan, while the month is not final: that its figures can still move, and the lines
    * still waiting in Zu prüfen. */
   waiting?: ReactNode;
@@ -510,45 +497,44 @@ export function GroupMonthPanel({
   const t = useT(household);
   const { kf, longShort } = useMonthWords(state);
   const codes = group.codes ?? [];
-  const [openCode, setOpenCode] = useState<string | null>(codes[0]?.category ?? null);
   const groupPlan = planFor(group.group, null);
+  const chips: ReactNode[] = [];
+  if (group.mean != null)
+    chips.push(
+      <Chip key="mean" nb>
+        Ø {kf.euro(group.mean)}
+      </Chip>,
+    );
+  // TODO(monat-v12-server): the chip „+50 €“ (GroupMonth.difference) once the server branch is merged.
   return (
     <>
-      <PanelHead eyebrow={m.spendingEyebrow(longShort)} number={kf.euro(group.amount)} tone="muted" />
-      <p className="k-one">{group.mean != null ? m.soFarMean(state.running, kf.euro(group.mean)) : m.meansFrom}</p>
-      {groupPlan ? <p className="k-one">{t.plannedLine(kf.euro(groupPlan.planned), groupPlan.text)}</p> : null}
+      <PanelHead
+        eyebrow={m.spendingEyebrow(longShort)}
+        number={kf.euro(group.amount)}
+        tone="accent"
+        chips={chips.length > 0 ? chips : undefined}
+        sub={groupPlan ? t.plannedLine(kf.euro(groupPlan.planned), groupPlan.text) : undefined}
+      />
       <PanelBody>
         <PanelStep title={t.subcategories}>
-          <ul className="detail-rows household-panel-rows">
-            {codes.map((code) => {
-              const plan = planFor(group.group, code.category);
-              const expanded = openCode === code.category;
-              return (
-                <li key={code.category}>
-                  <button
-                    type="button"
-                    className="detail-row household-code-row"
-                    aria-expanded={expanded}
-                    aria-label={t.codePayments(categoryLabel(code.category))}
-                    onClick={() => setOpenCode(expanded ? null : code.category)}
-                  >
-                    <span className="detail-row-text">
-                      <span className="detail-row-title">{categoryLabel(code.category)}</span>
-                      {code.mean != null ? <span className="detail-row-sub">Ø {kf.euro(code.mean)}</span> : null}
-                      {plan ? <span className="detail-row-sub">{t.plannedLine(kf.euro(plan.planned), plan.text)}</span> : null}
-                    </span>
-                    <strong className="money">{kf.euro(code.amount)}</strong>
-                    <span aria-hidden="true">{expanded ? "▾" : "▸"}</span>
-                  </button>
-                  {expanded ? <CategoryPayments month={state.month} category={code.category} /> : null}
-                </li>
-              );
-            })}
-          </ul>
+          {codes.map((code, i) => {
+            const plan = planFor(group.group, code.category);
+            return (
+              <SubCategory
+                key={code.category}
+                label={categoryLabel(code.category)}
+                figure={kf.euro(code.amount)}
+                count={code.mean != null ? `Ø ${kf.euro(code.mean)}` : undefined}
+                defaultOpen={i === 0}
+              >
+                {plan ? <p className="k-one">{t.plannedLine(kf.euro(plan.planned), plan.text)}</p> : null}
+                <CategoryPayments month={state.month} category={code.category} tone={groupTone(group.group)} />
+              </SubCategory>
+            );
+          })}
         </PanelStep>
         {plannedSince ? <PanelNote>{m.plannedSince(plannedSince)}</PanelNote> : null}
         {waiting ? <PanelNote>{waiting}</PanelNote> : null}
-        <LinkCard link={budgetLink} label={m.budgetLink} sub={m.budgetLinkSub} />
       </PanelBody>
     </>
   );
@@ -559,49 +545,45 @@ function loadLines(month: string, category: AllocationCategory): Promise<Categor
 }
 
 /** The payments counted under one category in the month (GET /household/lines), oldest first,
- * each with its payee, day and account, a payment marked one-off with its badge; the server's
- * sum under them, and the sum without the one-offs when they differ. */
-export function CategoryPayments({ month, category }: { month: string; category: AllocationCategory }) {
+ * as 33a's payment rows: the day, the payee and the amount, a payment marked one-off with
+ * „Einmalig“ under its payee. `action` adds a control under a payment's row (frame 22's per-row
+ * „Als einmalig markieren“). */
+export function CategoryPayments({
+  month,
+  category,
+  tone,
+  action,
+}: {
+  month: string;
+  category: AllocationCategory;
+  tone?: Tone;
+  action?: (payment: CategoryPayment, reload: () => void) => ReactNode;
+}) {
   const t = useT(household);
   const f = useFormat();
+  const kf = useKitFormat();
   const load = useCallback(() => loadLines(month, category), [month, category]);
   const state = useLoad(load);
   return (
     <Loading state={state}>
       {(lines) => {
         const payments = lines.payments ?? [];
-        if (payments.length === 0) return <p className="muted">{t.differenceNoPayments}</p>;
+        if (payments.length === 0) return <p className="k-one">{t.differenceNoPayments}</p>;
         return (
-          <ul className="household-rows household-lines">
+          <>
             {payments.map((p) => (
-              <li key={p.allocation_id}>
-                <span>
-                  {p.payee || p.purpose || categoryLabel(p.category)}
-                  {p.one_off ? (
-                    <>
-                      {" "}
-                      <span className="badge badge-muted">{t.oneOffBadge}</span>
-                    </>
-                  ) : null}
-                  <br />
-                  <span className="muted">
-                    {f.date(p.booked_on)} · {p.account_label}
-                  </span>
-                </span>
-                <span className="money">{f.money(p.amount)}</span>
-              </li>
+              <div key={p.allocation_id} className="household-pay">
+                <PaymentRow
+                  day={kf.numDay(p.booked_on)}
+                  label={p.payee || p.purpose || categoryLabel(p.category)}
+                  sub={p.one_off ? t.oneOffBadge : undefined}
+                  tone={tone}
+                  figure={f.money(unsigned(p.amount))}
+                />
+                {action ? action(p, state.reload) : null}
+              </div>
             ))}
-            <li className="household-lines-sum">
-              <strong>{t.sum}</strong>
-              <strong className="money">{f.money(lines.total)}</strong>
-            </li>
-            {lines.regular !== lines.total ? (
-              <li>
-                <span className="muted">{t.withoutOneOffs}</span>
-                <span className="money muted">{f.money(lines.regular)}</span>
-              </li>
-            ) : null}
-          </ul>
+          </>
         );
       }}
     </Loading>
@@ -767,70 +749,214 @@ export function MonthFreeCard({
   );
 }
 
-/** The free money's panel: what was left (income less spending, one-offs and the loan's
- * repayment), then for the running month what the budget still allows, for a closed month what
- * is invested; against the plan; for a closed month the savings rate. */
-export function FreePanel({ state, savedLink }: { state: MonthState; savedLink: DetailLinkProps }) {
+/** The free money's panel (33a v12 frames 18–20). The running month (frame 18): what is likely
+ * to be free (income and spending so far, the loan's repayment, what the budget still allows),
+ * then against the plan. A closed month (frame 19): what was left, what of it is invested, against
+ * the plan, the savings rate. A month with a one-off (frame 20): the usual month, the one-off
+ * taken off, where the money came from, the usual month against the plan. The repayment stays a
+ * visible line, so every chain adds up to the server's figure. */
+export function FreePanel({ state }: { state: MonthState }) {
   const m = useT(monthText);
   const f = useFormat();
-  const { kf, longShort } = useMonthWords(state);
+  const { kf, short, longShort } = useMonthWords(state);
   const v = state.view;
   if (!v || v.free == null) return null;
   const h = v.household;
   const b = state.budget;
-  const oneOff = nonZero(h.one_off_spending);
-  const left: CalcLine[] = [
-    { op: "", label: state.running ? m.incomeSoFar : m.income, value: kf.euro(h.income) },
-    { op: "−", label: m.regular, value: kf.euro(h.regular_spending) },
-  ];
-  if (oneOff) left.push({ op: "−", label: m.oneOffs, value: kf.euro(h.one_off_spending) });
-  left.push(
+  const principal = (n: number): CalcLine => ({
+    op: "−",
+    label: (
+      <>
+        {m.principal}
+        <Fn n={n} />
+      </>
+    ),
+    value: kf.euro(h.principal),
+  });
+  const planCalc = (carryLabel: string, carryValue: string, plan: string, difference: string, running: boolean): CalcLine[] => [
+    { op: "carry", label: carryLabel, value: carryValue },
+    { op: "−", label: m.planLine, value: kf.euro(plan) },
     {
-      op: "−",
-      label: (
-        <>
-          {m.principal}
-          <Fn n={1} />
-        </>
-      ),
-      value: kf.euro(h.principal),
+      op: "=",
+      label: running
+        ? negative(difference)
+          ? m.underPlanLineSoon
+          : m.overPlanLineSoon
+        : negative(difference)
+          ? m.underPlanLine
+          : m.overPlanLine,
+      value: `${running ? "≈ " : ""}${kf.signedEuro(difference)}`,
     },
-    { op: "=", label: state.running ? m.freeSoFar : m.free, value: kf.euro(v.free) },
-  );
-  const notes = [{ n: 1, text: m.principalNote }];
-  let step = 1;
-  const next = (title: string) => `${step++} · ${title}`;
-  const estimate = state.running ? b?.estimate : null;
-  return (
-    <>
-      <PanelHead eyebrow={m.eyebrow(longShort)} number={estimate != null ? `≈ ${kf.euro(estimate)}` : kf.euro(v.free)} tone="muted" />
-      <PanelBody>
-        <PanelStep title={next(state.running ? m.stepLeftSoFar : m.stepLeft)}>
-          <Calc label={state.running ? m.stepLeftSoFar : m.stepLeft} lines={left} />
-        </PanelStep>
-        {state.running ? (
-          b?.estimate != null ? (
-            <PanelStep title={next(m.stepEstimate)}>
-              <Calc
-                label={m.stepEstimate}
-                lines={[
-                  { op: "carry", label: m.freeSoFar, value: kf.euro(v.free) },
-                  ...(negative(b.left) || !nonZero(b.left)
-                    ? []
-                    : [{ op: "−" as const, label: m.budgetLeftLine, value: kf.euro(b.left) }]),
-                  { op: "=", label: m.estimateLine, value: `≈ ${kf.euro(b.estimate)}` },
-                ]}
-              />
-              <PanelNote>{m.budgetNote}</PanelNote>
+  ];
+
+  if (state.running) {
+    // Frame 18.
+    const estimate = b?.estimate ?? null;
+    const plan = b?.plan ?? v.plan;
+    const chips: ReactNode[] = [];
+    if (estimate != null)
+      chips.push(
+        <Chip key="estimate" nb>
+          {m.estimate}
+        </Chip>,
+      );
+    if (plan != null)
+      chips.push(
+        <Chip key="plan" nb>
+          {m.planChip(kf.euro(plan))}
+        </Chip>,
+      );
+    const lines: CalcLine[] = [
+      { op: "", label: m.incomeSoFar, value: kf.euro(h.income) },
+      { op: "−", label: m.spendingSoFar, value: kf.euro(h.spending) },
+      principal(1),
+    ];
+    const budgetLine = estimate != null && b != null && nonZero(b.left) && !negative(b.left);
+    if (budgetLine && b)
+      lines.push({
+        op: "−",
+        label: (
+          <>
+            {m.budgetLeftLine}
+            <Fn n={2} />
+          </>
+        ),
+        value: kf.euro(b.left),
+      });
+    lines.push(
+      estimate != null
+        ? { op: "=", label: m.estimateLine, value: `≈ ${kf.euro(estimate)}` }
+        : { op: "=", label: m.freeSoFar, value: kf.euro(v.free) },
+    );
+    const notes: { n?: number; text: ReactNode }[] = [{ n: 1, text: m.principalNote }];
+    if (budgetLine) notes.push({ n: 2, text: m.budgetNote });
+    if (estimate == null) notes.push({ text: m.noBudgetNote });
+    notes.push({ text: m.finalNote });
+    return (
+      <>
+        <PanelHead
+          eyebrow={m.eyebrow(longShort)}
+          number={estimate != null ? `≈ ${kf.euro(estimate)}` : kf.euro(v.free)}
+          tone="up"
+          chips={chips.length > 0 ? chips : undefined}
+        />
+        <PanelBody>
+          <PanelStep title={`1 · ${estimate != null ? m.stepEstimate : m.stepLeftSoFar}`}>
+            <Calc label={m.stepEstimate} lines={lines} />
+          </PanelStep>
+          {estimate != null && b?.plan != null && b.plan_difference != null ? (
+            <PanelStep title={`2 · ${m.stepPlan}`}>
+              <Calc label={m.stepPlan} lines={planCalc(m.estimateLine, `≈ ${kf.euro(estimate)}`, b.plan, b.plan_difference, true)} />
+              <Footnotes notes={notes} />
             </PanelStep>
           ) : (
-            <PanelNote>{m.noBudgetNote}</PanelNote>
-          )
-        ) : null}
-        {/* What the running month already saved stays one tap away (it was „Davon angelegt“). */}
-        {state.running ? <LinkCard link={savedLink} label={m.savedLink} sub={m.savedLinkSub} /> : null}
-        {state.running ? null : v.invested != null && v.still_free != null ? (
+            <Footnotes notes={notes} />
+          )}
+        </PanelBody>
+      </>
+    );
+  }
+
+  const oneOff = nonZero(h.one_off_spending);
+  if (oneOff) {
+    // Frame 20: the one-offs of the month, each its own line.
+    const items = (state.differences?.figures?.one_offs ?? []).filter((o) => o.month.slice(0, 7) === state.month);
+    const only = items.length === 1 ? items[0] : undefined;
+    const withOne: CalcLine[] = [{ op: "carry", label: m.freeBefore, value: kf.euro(h.free_cash) }];
+    if (items.length > 0) {
+      for (const item of items) withOne.push({ op: "−", label: categoryLabel(item.category), value: kf.euro(item.amount), key: item.category });
+    } else {
+      withOne.push({ op: "−", label: m.oneOffs, value: kf.euro(h.one_off_spending) });
+    }
+    withOne.push({ op: "=", label: m.free, value: kf.euro(v.free) });
+    return (
+      <>
+        <PanelHead
+          eyebrow={m.eyebrow(longShort)}
+          number={kf.euro(v.free)}
+          tone="co"
+          chips={[
+            <Chip key="one-off" nb>
+              {only ? m.oneOffInMonth(categoryLabel(only.category), kf.euro(only.amount)) : m.oneOffsChip(kf.euro(h.one_off_spending))}
+            </Chip>,
+            <Chip key="without" nb>
+              {m.withoutChip(kf.euro(h.free_cash))}
+            </Chip>,
+          ]}
+        >
+          <ThreeFigures
+            label={m.free}
+            figures={[
+              { label: m.withoutOneOff, value: kf.euro(h.free_cash) },
+              { label: m.oneOffs, value: kf.euro(h.one_off_spending) },
+              { label: m.planTile, value: v.plan != null ? kf.euro(v.plan) : "–" },
+            ]}
+          />
+        </PanelHead>
+        <PanelBody>
+          <PanelStep title={`1 · ${m.stepUsual}`}>
+            <Calc
+              label={m.stepUsual}
+              lines={[
+                { op: "", label: m.income, value: kf.euro(h.income) },
+                { op: "−", label: m.regular, value: kf.euro(h.regular_spending) },
+                principal(1),
+                { op: "=", label: m.freeBefore, value: kf.euro(h.free_cash) },
+              ]}
+            />
+            <Footnotes notes={[{ n: 1, text: m.principalNote }]} />
+          </PanelStep>
+          <PanelStep title={`2 · ${m.stepWithOneOff}`}>
+            <Calc label={m.stepWithOneOff} lines={withOne} />
+          </PanelStep>
+          {/* TODO(monat-v12-server): step 3 „Woher das Geld kam“, one row per account the money
+              came from („Aus dem Tagesgeld 13.080 €“), from HealthMonthView.withdrawn_from once the
+              server branch is merged; the plan's step is then 4. */}
+          {v.plan != null && v.plan_difference != null ? (
+            <PanelStep title={`3 · ${m.stepPlan}`}>
+              <Calc label={m.stepPlan} lines={planCalc(m.freeBefore, kf.euro(h.free_cash), v.plan, v.plan_difference, false)} />
+              <Footnotes notes={[{ text: m.planNoteGoal }]} />
+            </PanelStep>
+          ) : null}
+        </PanelBody>
+      </>
+    );
+  }
+
+  // Frame 19.
+  let step = 1;
+  const next = (title: string) => `${step++} · ${title}`;
+  const d = v.plan_difference;
+  return (
+    <>
+      <PanelHead
+        eyebrow={m.eyebrow(longShort)}
+        number={kf.euro(v.free)}
+        tone="up"
+        chips={
+          d != null ? (
+            <Chip nb>{!nonZero(d) ? m.onPlan : negative(d) ? m.underPlan(kf.signedEuro(d)) : m.overPlan(kf.signedEuro(d))}</Chip>
+          ) : undefined
+        }
+      />
+      <PanelBody>
+        <PanelStep title={next(m.stepLeft)}>
+          <Calc
+            label={m.stepLeft}
+            lines={[
+              { op: "", label: m.income, value: kf.euro(h.income) },
+              { op: "−", label: m.spending, value: kf.euro(h.spending) },
+              principal(1),
+              { op: "=", label: m.free, value: kf.euro(v.free) },
+            ]}
+          />
+        </PanelStep>
+        {v.invested != null && v.still_free != null ? (
           <PanelStep title={next(m.stepInvested)}>
+            {/* TODO(monat-v12-server): one line per account or Geldanlage code („Depot
+                (Sparplan) 1.000 €“, „Tagesgeld 480 €“) from HealthMonthView.invested_to, and what
+                is still free per kind against the household's investment split, once the server
+                branch is merged; until then the month's invested total. */}
             <Calc
               label={m.stepInvested}
               lines={[
@@ -839,60 +965,28 @@ export function FreePanel({ state, savedLink }: { state: MonthState; savedLink: 
                 { op: "=", label: m.stillFree, value: kf.euro(v.still_free) },
               ]}
             />
-            <LinkCard link={savedLink} label={m.savedLink} sub={m.savedLinkSub} />
           </PanelStep>
         ) : null}
-        {state.running && b?.plan != null && b.plan_difference != null ? (
+        {v.plan != null && d != null ? (
           <PanelStep title={next(m.stepPlan)}>
-            <RowList label={m.stepPlan}>
-              <FigureRow label={m.planLine} figure={kf.euro(b.plan)} />
-              <FigureRow label={negative(b.plan_difference) ? m.underPlanLine : m.overPlanLine} figure={kf.signedEuro(b.plan_difference)} />
-            </RowList>
-            <PanelNote>{m.planNote}</PanelNote>
+            <Calc label={m.stepPlan} lines={planCalc(m.free, kf.euro(v.free), v.plan, d, false)} />
           </PanelStep>
         ) : null}
-        {!state.running && v.plan != null && v.plan_difference != null ? (
-          <PanelStep title={next(m.stepPlan)}>
-            <Calc
-              label={m.stepPlan}
-              lines={[
-                { op: "", label: m.freeUsual, value: kf.euro(h.free_cash) },
-                { op: "−", label: m.planLine, value: kf.euro(v.plan) },
-                {
-                  op: "=",
-                  label: negative(v.plan_difference) ? m.underPlanLine : m.overPlanLine,
-                  value: kf.signedEuro(v.plan_difference),
-                },
-              ]}
-            />
-            {oneOff ? <PanelNote>{m.planNote}</PanelNote> : null}
-          </PanelStep>
-        ) : null}
-        {!state.running && h.savings_rate != null ? (
+        {h.savings_rate != null ? (
           <PanelStep title={next(m.stepRate)}>
             <Calc
               label={m.stepRate}
               lines={[
                 { op: "carry", label: m.free, value: kf.euro(v.free) },
-                {
-                  op: "+",
-                  label: (
-                    <>
-                      {m.principal}
-                      <Fn n={1} />
-                    </>
-                  ),
-                  value: kf.euro(h.principal),
-                },
-                { op: "=", label: m.savedLine, value: kf.euro(h.saved) },
+                { ...principal(1), op: "+" },
+                { op: "=", label: m.savedLine, value: kf.euro(h.saved), result: false },
                 { op: "÷", label: m.income, value: kf.euro(h.income) },
-                { op: "=", label: m.rateLine(longShort), value: f.percent(h.savings_rate) },
+                { op: "=", label: m.rateLine(short), value: f.percent(h.savings_rate) },
               ]}
             />
           </PanelStep>
         ) : null}
-        {state.running ? <PanelNote>{m.finalNote}</PanelNote> : null}
-        <Footnotes notes={notes} />
+        <Footnotes notes={[{ n: 1, text: m.principalNote }]} />
       </PanelBody>
     </>
   );
@@ -955,7 +1049,17 @@ export function MonthDifferencesCard({
 }
 
 /** A named category: the month against its mean, and the payments behind the month. */
-export function DifferenceMonthPanel({ differences, difference }: { differences: CategoryDifferences; difference: CategoryDifference }) {
+export function DifferenceMonthPanel({
+  differences,
+  difference,
+  onChanged,
+}: {
+  differences: CategoryDifferences;
+  difference: CategoryDifference;
+  /** After a payment was marked one-off or counted as usual again: the month's figures read
+   * again. */
+  onChanged: () => void;
+}) {
   const m = useT(monthText);
   const kf = useKitFormat();
   const short = kf.shortMonth(differences.month);
@@ -963,12 +1067,17 @@ export function DifferenceMonthPanel({ differences, difference }: { differences:
   const first = baseline[0];
   const last = baseline[baseline.length - 1];
   const span = first && last ? (first === last ? kf.shortMonth(first) : `${kf.shortMonth(first)}–${kf.shortMonth(last)}`) : "";
+  const more = !negative(difference.difference);
   return (
     <>
-      <PanelHead eyebrow={m.differenceEyebrow} number={kf.signedEuro(difference.difference)} tone="muted" />
-      <p className="k-one">{m.insteadOf(kf.euro(difference.amount), kf.euro(difference.mean))}</p>
+      <PanelHead
+        eyebrow={m.differentTitle}
+        number={kf.signedEuro(difference.difference)}
+        tone={more ? "warn" : "up"}
+        chips={<Chip nb>{m.insteadOf(kf.euro(difference.amount), kf.euro(difference.mean))}</Chip>}
+      />
       <PanelBody>
-        <PanelStep title={`1 · ${m.stepDifference}`}>
+        <PanelStep title={m.stepDifference}>
           <Calc
             label={m.stepDifference}
             lines={[
@@ -976,17 +1085,60 @@ export function DifferenceMonthPanel({ differences, difference }: { differences:
               { op: "−", label: m.meanOver(span), value: kf.euro(difference.mean) },
               {
                 op: "=",
-                label: negative(difference.difference) ? m.lessThanUsual : m.moreThanUsual,
+                label: more ? m.moreThanUsual : m.lessThanUsual,
                 value: kf.signedEuro(difference.difference),
               },
             ]}
           />
         </PanelStep>
-        <PanelStep title={`2 · ${m.paymentsIn(short)}`}>
-          <CategoryPayments month={differences.month} category={difference.category} />
+        <PanelStep title={m.paymentsIn(short)}>
+          <CategoryPayments
+            month={differences.month}
+            category={difference.category}
+            tone="warn"
+            action={(payment, reload) => (
+              <MarkPayment
+                payment={payment}
+                onChanged={() => {
+                  reload();
+                  onChanged();
+                }}
+              />
+            )}
+          />
         </PanelStep>
       </PanelBody>
     </>
+  );
+}
+
+/** Frame 22 (option (a)): a payment row's own „Als einmalig markieren“, and once marked, that it
+ * is and „Doch normal zählen“ (POST /household/one-off-marks, phase 10 D307). The server decides
+ * what a mark changes; the browser only sends the answer. */
+function MarkPayment({ payment, onChanged }: { payment: CategoryPayment; onChanged: () => void }) {
+  const b = useT(monthBudget);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<unknown>(null);
+  async function mark(answer: "one_off" | "regular") {
+    setBusy(true);
+    setError(null);
+    try {
+      await ok(api.POST("/api/household/one-off-marks", { body: { allocation_id: payment.allocation_id, answer } }));
+      onChanged();
+    } catch (caught) {
+      setError(caught);
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <div className="household-pay-action">
+      {error != null ? <ErrorNotice error={error} /> : null}
+      {payment.one_off ? <span className="k-one">{b.markedShort}</span> : null}
+      <button type="button" className="k-btn k-sec" disabled={busy} aria-busy={busy} onClick={() => void mark(payment.one_off ? "regular" : "one_off")}>
+        {payment.one_off ? b.markRegular : b.markOneOff}
+      </button>
+    </div>
   );
 }
 
@@ -1043,16 +1195,20 @@ function OneOffRow({ category, month, amount }: { category: AllocationCategory; 
   );
 }
 
-/** The one-offs' panel: each item and their sum, the months of saving they are, and where to
- * switch what counts as a one-off. */
+/** The one-offs' panel (33a v12 frame 21): the year's sum in the one-offs' colour with the two
+ * largest items and the months of saving it is; each item and their sum; the months of saving;
+ * the switches of what counts as one-off, with the link to the goal. */
 export function OneOffPanel({
   figures,
   month,
+  switches,
   switchesLink,
   goalLink,
 }: {
   figures: MonthFigures;
   month: string;
+  /** The switches as rows (the plan's), or null before the plan is read: then a link to them. */
+  switches: ReactNode | null;
   switchesLink: DetailLinkProps;
   goalLink: string;
 }) {
@@ -1067,9 +1223,22 @@ export function OneOffPanel({
     value: kf.euro(o.amount),
   }));
   sum.push({ op: "=", label: m.oneOffTitle(year), value: kf.euro(figures.one_off_year) });
+  // The head's three small figures: the two largest items (display order only) and the months of
+  // saving, else the mean saving; none when three cannot be filled.
+  const largest = [...items].sort((a, b) => (toCents(b.amount) > toCents(a.amount) ? 1 : toCents(b.amount) < toCents(a.amount) ? -1 : 0));
+  const tiles: ThreeFigure[] = largest.slice(0, 2).map((o) => ({ label: categoryLabel(o.category), value: kf.euro(o.amount) }));
+  if (figures.one_off_months != null) tiles.push({ label: m.monthsTile, value: `≈ ${halfMonths(figures.one_off_months)}` });
+  if (tiles.length < 3 && figures.saved_mean != null) tiles.push({ label: m.savingMean, value: kf.euro(figures.saved_mean) });
   return (
     <>
-      <PanelHead eyebrow={m.notInBudget} number={kf.euro(figures.one_off_year)} tone="muted" />
+      <PanelHead
+        eyebrow={m.eyebrow(year)}
+        number={kf.euro(figures.one_off_year)}
+        tone="co"
+        chips={<Chip nb>{m.notInBudgetChip}</Chip>}
+      >
+        {tiles[0] && tiles[1] && tiles[2] ? <ThreeFigures label={m.oneOffTitle(year)} figures={[tiles[0], tiles[1], tiles[2]]} /> : null}
+      </PanelHead>
       <PanelBody>
         <PanelStep title={`1 · ${m.stepAmount}`}>
           <Calc label={m.stepAmount} lines={sum} />
@@ -1088,9 +1257,15 @@ export function OneOffPanel({
             <PanelNote>{m.monthsNone}</PanelNote>
           )}
         </PanelStep>
-        <PanelNote>{m.oneOffNote}</PanelNote>
-        <LinkCard link={switchesLink} label={m.switchesLink} sub={m.switchesLinkSub} />
-        <LinkCard link={{ href: goalLink }} label={m.goalLink} sub={m.goalLinkSub} />
+        {/* TODO(monat-v12-server): step 3 „Sparquote Jun.–Okt.“ (33a v12 frame 21), the window's
+            Gespart and Sparquote without and with the one-offs side by side, with its footnote on
+            which one-offs fall in the window; GET /household/differences carries neither. The
+            switches' step is then 4. */}
+        <PanelStep title={`3 · ${m.switchesLink}`}>
+          {switches ?? <LinkRow link={switchesLink} label={m.switchesLink} sub={m.switchesLinkSub} />}
+          <LinkRow link={{ href: goalLink }} label={m.goalLink} />
+          <Footnotes notes={[{ text: m.switchOnNote }]} />
+        </PanelStep>
       </PanelBody>
     </>
   );

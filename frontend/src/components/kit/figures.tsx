@@ -206,8 +206,8 @@ export function Fold({
 }
 
 /**
- * A sub-category that opens its payments in place (33a `.sub`): ▸/▾, its name, the count of
- * payments, the sum; `children` are its payment rows, shown while it is open.
+ * A sub-category that opens its payments in place (33a `.sub`): ▸/▾, its name, the sum, then a
+ * grey note (its mean, or a count); `children` are its payment rows, shown while it is open.
  */
 export function SubCategory({
   label,
@@ -227,11 +227,11 @@ export function SubCategory({
     <div className={cx("k-subc", open && "k-on")}>
       <button type="button" className="k-subh" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
         <span className="k-ar" aria-hidden="true">
-          {open ? "▾" : "▸"}
+          {open ? "▾" : "›"}
         </span>
         <span className="k-n">{label}</span>
-        <span className="k-cn">{count}</span>
         <b>{figure}</b>
+        <span className="k-cn">{count}</span>
       </button>
       {open ? <div className="k-subl">{children}</div> : null}
     </div>

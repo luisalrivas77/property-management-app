@@ -9,6 +9,7 @@ export const kitText = defineMessages({
     months: "Jan.|Feb.|März|Apr.|Mai|Juni|Juli|Aug.|Sep.|Okt.|Nov.|Dez.",
     /** „29. Nov.“ */
     day: (day: number, month: string) => `${day}. ${month}`,
+    numDay: (day: string, month: string) => `${day}.${month}.`,
     /** „Stand 29. Nov.“ */
     asOf: (day: string) => `Stand ${day}`,
     inYears: (years: number) => (years <= 0 ? "dieses Jahr" : years === 1 ? "in 1 Jahr" : `in ${years} Jahren`),
@@ -25,6 +26,7 @@ export const kitText = defineMessages({
   en: {
     months: "Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec",
     day: (day: number, month: string) => `${day} ${month}`,
+    numDay: (day: string, month: string) => `${day}/${month}`,
     asOf: (day: string) => `As of ${day}`,
     inYears: (years: number) => (years <= 0 ? "this year" : years === 1 ? "in 1 year" : `in ${years} years`),
     today: "today",

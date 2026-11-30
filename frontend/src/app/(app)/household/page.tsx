@@ -348,6 +348,7 @@ function HouseholdMonth({
   const savedDetail = useDetail("angelegt");
   const differenceDetail = useDetail("anders");
   const budgetClassDetail = useDetail("budget");
+  const planReady = usePlan().ready;
   const { month, transfers, health, overall, comparison } = year;
   const chosen = month?.month ?? "";
   // „Was diesen Monat anders ist“ for the chosen month, its own read (§7.13 (b) 2): a slow or
@@ -397,7 +398,15 @@ function HouseholdMonth({
   if (differences.data && shownDifference) {
     panel = (
       <DetailPanel title={categoryLabel(shownDifference.category)} backLabel={t.title} onClose={differenceDetail.close}>
-        <DifferenceMonthPanel key={`${chosen}-${shownDifference.category}`} differences={differences.data} difference={shownDifference} />
+        <DifferenceMonthPanel
+          key={`${chosen}-${shownDifference.category}`}
+          differences={differences.data}
+          difference={shownDifference}
+          onChanged={() => {
+            onChanged();
+            differences.reload();
+          }}
+        />
       </DetailPanel>
     );
   } else if (incomeDetail.id === month.month && view) {
@@ -413,7 +422,7 @@ function HouseholdMonth({
         backLabel={t.title}
         onClose={freeDetail.close}
       >
-        <FreePanel state={state} savedLink={savedDetail.linkProps(month.month)} />
+        <FreePanel state={state} />
       </DetailPanel>
     );
   } else if (oneOffDetail.id === month.month && monthFigures) {
@@ -422,6 +431,7 @@ function HouseholdMonth({
         <OneOffPanel
           figures={monthFigures}
           month={month.month}
+          switches={planReady?.oneOffSwitches ?? null}
           switchesLink={goalsDetail.linkProps(ONE_OFF_SHEET)}
           goalLink={HOUSEHOLD_GOAL}
         />
@@ -448,7 +458,6 @@ function HouseholdMonth({
           group={shownGroup}
           planFor={(group, code) => plannedFor(planned, group, code)}
           plannedSince={anyPlan && comparison.scenario_created_at ? longDay(f, comparison.scenario_created_at) : null}
-          budgetLink={budgetDetail.linkProps("offen")}
           waiting={
             anyPlan && !comparison.final ? (
               <>

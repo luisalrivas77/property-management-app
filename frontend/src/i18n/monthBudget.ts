@@ -61,6 +61,7 @@ const de = {
   markOneOffPart: (category: string, amount: string) => `Als einmalig markieren: ${category}, ${amount}`,
   markRegularPart: (category: string, amount: string) => `Doch normal zählen: ${category}, ${amount}`,
   markedNote: "Als einmalig markiert: zählt nicht in Budget, Sparquote und Schnitt.",
+  markedShort: "Als einmalig markiert",
   categoryOneOff: (category: string) => `Zählt als einmalig, weil „${category}“ als einmalig zählt.`,
 };
 
@@ -115,6 +116,7 @@ const en: typeof de = {
   markOneOffPart: (category, amount) => `Mark as one-off: ${category}, ${amount}`,
   markRegularPart: (category, amount) => `Count as usual again: ${category}, ${amount}`,
   markedNote: "Marked as one-off: not counted in the budget, the savings rate or the average.",
+  markedShort: "Marked as one-off",
   categoryOneOff: (category) => `Counts as one-off because „${category}“ counts as one-off.`,
 };
 

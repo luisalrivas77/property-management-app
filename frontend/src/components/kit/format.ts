@@ -14,6 +14,8 @@ export interface KitFormat {
   shortMonth(value: string): string;
   /** "2026-11-29" → de „29. Nov.“, en „29 Nov“. */
   shortDay(value: string): string;
+  /** "2026-11-03" → de „03.11.“, en „03/11“: a payment's day in a list (33a `.pay .d`). */
+  numDay(value: string): string;
   /** „Stand 29. Nov.“ */
   asOf(day: string): string;
   /** 1 → „in 1 Jahr“, 3 → „in 3 Jahren“. */
@@ -43,6 +45,10 @@ export function useKitFormat(): KitFormat {
       shortDay(value) {
         const match = /^\d{4}-\d{2}-(\d{2})/.exec(value);
         return match ? t.day(Number(match[1]), shortMonth(value)) : value;
+      },
+      numDay(value) {
+        const match = /^\d{4}-(\d{2})-(\d{2})/.exec(value);
+        return match ? t.numDay(match[2] ?? "", match[1] ?? "") : value;
       },
       asOf: (day) => t.asOf(day),
       inYears: (years) => t.inYears(years),
