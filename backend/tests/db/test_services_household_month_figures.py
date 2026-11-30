@@ -190,6 +190,8 @@ def test_the_running_estimate_against_the_budget(world, monkeypatch):
     assert (running.need, running.want) == (Decimal("1100.00"), Decimal("150.00"))
     assert running.need_left == needs - Decimal("1100.00")
     assert running.need_left + running.want_left == running.left
+    assert running.need_budget == needs
+    assert running.need_budget + running.want_budget == running.budget
 
 
 def test_an_overspent_budget_raises_no_estimate(world):
@@ -251,4 +253,9 @@ def test_the_years_one_offs_by_month_and_code(world):
         Decimal("0"),
     )
     assert got.one_off_year == year == Decimal("16600.00")
-    assert got.saved_mean is not None
+    assert got.saved_mean is not None and got.saved_mean > 0
+    # 16,600 € in months of the usual saving, to the nearest half.
+    exact = got.one_off_year / got.saved_mean
+    assert got.one_off_months is not None
+    assert abs(got.one_off_months - exact) <= Decimal("0.25")
+    assert got.one_off_months * 2 == (got.one_off_months * 2).to_integral_value()

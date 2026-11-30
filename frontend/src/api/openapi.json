@@ -16594,6 +16594,30 @@
               }
             ],
             "title": "Want Left"
+          },
+          "need_budget": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Need Budget"
+          },
+          "want_budget": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Want Budget"
           }
         },
         "additionalProperties": false,
@@ -31274,6 +31298,18 @@
               }
             ],
             "title": "Saved Mean"
+          },
+          "one_off_months": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]+(\\.[0-9]{1,1})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "One Off Months"
           }
         },
         "additionalProperties": false,

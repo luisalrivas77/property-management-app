@@ -284,6 +284,12 @@ class BudgetRunning(Schema):
     # need_left, so the two add up to `left` whatever the rounding.
     need_left: Money | None = None
     want_left: Money | None = None
+    # The budget's two parts in its panel's calculation (mockup 33a frame 10, „Notwendiges ·
+    # 50 % davon 2.655 €“ + „Wünsche · 20 % davon 1.062 €“ = „Budget im Monat“), read only:
+    # `need_budget` the needs part need_left is taken from, `want_budget` = budget −
+    # need_budget, so the two add up to `budget` whatever the rounding.
+    need_budget: Money | None = None
+    want_budget: Money | None = None
 
     @model_validator(mode="after")
     def _left(self) -> Self:
@@ -293,6 +299,14 @@ class BudgetRunning(Schema):
             self.need_left is not None and self.need_left + self.want_left != self.left
         ):
             raise ValueError("need_left + want_left = left")
+        if (self.need_budget is None) != (self.want_budget is None) or (
+            self.need_budget is not None
+            and (
+                self.need_budget + self.want_budget != self.budget
+                or self.need_left != self.need_budget - self.need
+            )
+        ):
+            raise ValueError("need_budget + want_budget = budget, need_left = need_budget − need")
         if (self.free is None) != (self.estimate is None):
             raise ValueError("an estimate comes with its free cash")
         if self.free is not None and self.estimate != self.free - max(self.left, Decimal("0")):

@@ -6393,6 +6393,10 @@ export interface components {
             need_left?: string | null;
             /** Want Left */
             want_left?: string | null;
+            /** Need Budget */
+            need_budget?: string | null;
+            /** Want Budget */
+            want_budget?: string | null;
         };
         /**
          * BudgetTargets
@@ -12003,6 +12007,8 @@ export interface components {
             one_off_year: string;
             /** Saved Mean */
             saved_mean?: string | null;
+            /** One Off Months */
+            one_off_months?: string | null;
         };
         /** MonthRate */
         MonthRate: {

@@ -164,6 +164,8 @@ def _figures(reads: dict[str, MonthRead], month: str, baseline: list[str]) -> Mo
     one_offs = sorted(
         (o for m in year for o in _one_offs(reads[m], m)), key=lambda o: (-o.amount, o.month)
     )
+    one_off_year = sum((o.amount for o in one_offs), _ZERO)
+    saved_mean = _mean([r.household.saved for r in before])
     income_mean = _mean([r.household.income for r in before])
     spending_mean = _mean([r.household.regular_spending for r in before])
     return MonthFigures(
@@ -176,9 +178,19 @@ def _figures(reads: dict[str, MonthRead], month: str, baseline: list[str]) -> Mo
         one_off=h.one_off_spending,
         groups=rows,
         one_offs=one_offs,
-        one_off_year=sum((o.amount for o in one_offs), _ZERO),
-        saved_mean=_mean([r.household.saved for r in before]),
+        one_off_year=one_off_year,
+        saved_mean=saved_mean,
+        one_off_months=_half_months(one_off_year, saved_mean),
     )
+
+
+def _half_months(amount: Decimal, mean: Decimal | None) -> Decimal | None:
+    """`amount` in months of `mean` to the nearest half (half-up); None without a mean above
+    0 or without an amount above 0."""
+    if mean is None or mean <= 0 or amount <= 0:
+        return None
+    halves = (amount * 2 / mean).quantize(Decimal("1"), ROUND_HALF_UP)
+    return (halves / 2).quantize(Decimal("0.1"))
 
 
 def category_lines(

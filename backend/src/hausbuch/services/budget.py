@@ -18,7 +18,8 @@ and day with the months' reads (services.plan_inputs); rules.recurring runs on e
 against the needs and wants targets, rules.budget.budget.running_month over that month's read,
 kept with the other months' reads. Haushalt › Monat (mockup 33a) reads its `free`, `estimate`,
 `plan` and `plan_difference`, set here from the same month's read and the scenario's adopted
-goal path, and the `need_left` and `want_left` under its bar; stored nowhere.
+goal path, the `need_left` and `want_left` under its bar and the `need_budget` and
+`want_budget` of its panel's calculation; stored nowhere.
 """
 
 from datetime import date
@@ -106,6 +107,8 @@ def household_budget(conn: Connection, today: date, scenario_id: UUID | None = N
                 "plan_difference": None if plan is None else estimate + h.one_off_spending - plan,
                 "need_left": need_left,
                 "want_left": running.left - need_left,
+                "need_budget": needs,
+                "want_budget": running.budget - needs,
             }
         )
     return view.model_copy(update={"running": running})

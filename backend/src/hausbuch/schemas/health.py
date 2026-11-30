@@ -875,6 +875,15 @@ class OneOffMonth(Schema):
     amount: Money
 
 
+# „≈ 8½ Monate eures Sparens“ (mockup 33a frame 3): a count of months to the nearest half.
+HalfMonths = Annotated[
+    Decimal,
+    Field(ge=0, max_digits=7, decimal_places=1),
+    _STRING_ONLY,
+    _string_schema(1),
+]
+
+
 class MonthFigures(Schema):
     """The chosen month against its baseline (CategoryDifferences): `income` the household's
     (HouseholdMonth.income), `spending` its regular spending (HouseholdMonth.regular_spending:
@@ -899,6 +908,9 @@ class MonthFigures(Schema):
     one_offs: list[OneOffMonth] = Field(default_factory=list)
     one_off_year: Money = Decimal("0.00")
     saved_mean: Money | None = None
+    # one_off_year ÷ saved_mean to the nearest half month (half-up), None without a mean, with
+    # a mean of 0 or less, or with no one-off this year.
+    one_off_months: HalfMonths | None = None
 
     @model_validator(mode="after")
     def _identities(self) -> Self:
