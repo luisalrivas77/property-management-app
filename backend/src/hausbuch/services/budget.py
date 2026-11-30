@@ -126,7 +126,7 @@ def household_budget(
         one_off_ids=one_off_ids,
         window_ids=frozenset(line.allocation_id for r in window_reads for line in r.private.lines),
     )
-    view = _with_saving_destinations(_with_group_means(view), conn, win.months)
+    view = _with_saving_destinations(_with_group_means(view), inputs, win.months)
     if view.targets.needs_max is None or view.targets.wants_max is None:
         return view
     now = inputs.reads([shown], codes)[shown]
@@ -238,17 +238,20 @@ def _month_groups(
 
 
 def _with_saving_destinations(
-    view: BudgetView, conn: Connection, months: Sequence[str]
+    view: BudgetView, inputs: PlanInputs, months: Sequence[str]
 ) -> BudgetView:
     """Where the window's Sparen went: the saving links' in-legs booked in the window, by the
-    own account they credited."""
+    own account they credited; the links read once per data version (PlanInputs.part)."""
     if not months or not any(line.key is BudgetLineKey.SAVING for line in view.lines):
         return view
     shown = set(months)
     totals: dict[UUID, Decimal] = {}
     about: dict[UUID, tuple[str, AccountKind]] = {}
     start, end = month_bounds(months[0])[0], month_bounds(months[-1])[1]
-    for link in saving_links(conn, start=start, end=end):
+    links = inputs.part(
+        ("saving_links", start, end), lambda c: saving_links(c, start=start, end=end)
+    )
+    for link in links:
         leg = link.in_leg
         if month_of(leg.booked_on) not in shown or leg.amount is None or leg.account_kind is None:
             continue
