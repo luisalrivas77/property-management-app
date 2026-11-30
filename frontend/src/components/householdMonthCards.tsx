@@ -341,6 +341,18 @@ export function MonthBudgetCard({
         <OneLine>{m.budgetFromThree(state.closedCount)}</OneLine>
       </>
     );
+  } else if (read !== "done") {
+    // The targets are unknown while the budget is read or after its read failed: never „Noch
+    // kein Budget“ then.
+    const failed = read === "failed";
+    top = (
+      <>
+        {spendingFigure}
+        <p className="k-oneline" role={failed ? "alert" : undefined} aria-busy={failed ? undefined : true}>
+          {failed ? t.budgetFailed : t.budgetReading}
+        </p>
+      </>
+    );
   } else if (!state.targets) {
     // Frame 5: no targets saved.
     top = (
@@ -394,16 +406,6 @@ export function MonthBudgetCard({
             link={links.want}
           />
         </BudgetBars>
-      </>
-    );
-  } else if (read !== "done") {
-    const failed = read === "failed";
-    top = (
-      <>
-        {spendingFigure}
-        <p className="k-oneline" role={failed ? "alert" : undefined} aria-busy={failed ? undefined : true}>
-          {failed ? t.budgetFailed : t.budgetReading}
-        </p>
       </>
     );
   } else {

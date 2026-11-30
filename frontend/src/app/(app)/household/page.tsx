@@ -530,9 +530,10 @@ function HouseholdMonth({
         ? budgetRunning
         : null
       : (closedRead?.running ?? null),
+    // The targets of the read the card shows (the running month's, or the closed month's own).
     targets:
-      budget.data?.targets?.needs_max != null ||
-      budget.data?.targets?.wants_max != null,
+      (running ? budget.data : closedRead)?.targets?.needs_max != null ||
+      (running ? budget.data : closedRead)?.targets?.wants_max != null,
     enough: enough && !earlyClosed,
     closedCount: earlyClosed ? earlyCount : closed.length,
   };

@@ -327,83 +327,37 @@ async function monthsOf(page: Page, views: (from: string, to: string) => HealthM
   );
 }
 
-test("the three figures carry their dots on the standard limits, and „Grenzen ändern“ stores the household's own", async ({
+test("„Finanzielle Gesundheit“ is Übersicht's: Monat shows none, and an old link to a figure or its limits lands there", async ({
   page,
   signedIn,
 }) => {
   void signedIn;
+  // 33a v12 (Luis, 30 Nov 2026): „the financial health card should be removed from monat“. The
+  // dots, the limits and their form are Übersicht's (33k), tested in overview-panels.spec.ts.
   const window = [monthsBack(4), monthsBack(3), monthsBack(2)];
-  // A band stored for the Beleihungsauslauf before it left the screen: kept by every save.
-  const saved = scenario("00000000-0000-4000-8000-000000000900", {
-    name: "Standard",
-    is_default: true,
-    withdrawn: false,
-    supersedes_id: null,
-    levers: {
-      reserve_target_months: "6",
-      buffer_percent: "10",
-      horizon_months: 60,
-      net_worth_years: 10,
-      value_change: { depot: null, crypto: null },
-      bands: [{ figure: "ltv", green: "0.60", red: "0.80" }],
-    },
-  });
-  const posted = await scenarios(page, [saved]);
-  await serve(page, "/api/health", () => health(window, { coloured: posted.length > 0 }));
+  await scenarios(page);
+  await serve(page, "/api/health", () => health(window));
   await serve(page, "/api/health/net-worth-series", () => []);
-  // The card sits inside Haushalt › Monat, which waits for the month's own reads.
   await monthsOf(page, (from, to) => window.filter((month) => month >= from && month <= to).map((month) => monthView(month, true)));
   await page.goto("/household");
-  // „Finanzielle Gesundheit“ on Haushalt › Monat (mockup 19g): the word, the period and whose
-  // limits, and the three figures as small cards with their green limit.
-  const figures = page.getByRole("region", { name: "Finanzielle Gesundheit" });
-  await expect(figures).toContainText("Gut");
-  await expect(figures).toContainText("Standardgrenzen");
-  const minis = figures.locator("a.health-mini");
-  await expect(minis).toHaveCount(3);
-  const rate = minis.filter({ hasText: "Sparquote Ø 3 Mon." });
-  await expect(rate).toContainText("25,0 %");
-  await expect(rate).toHaveAttribute("data-state", "good");
-  await expect(rate).toContainText("ab 10,0 % grün");
-  const reserve = minis.filter({ hasText: "Reserve" });
-  await expect(reserve).toHaveAttribute("data-state", "ok");
-  await expect(reserve).toContainText("3,1 Mon.");
-  await expect(reserve).toContainText("ab 6 Mon. grün");
-  const loans = minis.filter({ hasText: "Kreditraten" });
-  await expect(loans).toHaveAttribute("data-state", "good");
-  await expect(loans).toContainText("bis 30,0 % grün");
-  for (const gone of ["Beleihungsauslauf", "Verschuldungsgrad", "Schulden zu Jahreseinkommen"]) {
-    await expect(figures.getByText(gone)).toHaveCount(0);
-  }
-  // Nothing waits for the limits: the sheet opens only on „Grenzen ändern“.
-  await expect(page.getByText("Eure Ampel-Grenzen fehlen.")).toHaveCount(0);
-  const bands = page.getByRole("region", { name: "Ampel-Grenzen festlegen" });
-  await expect(bands).toHaveCount(0);
-  await figures.getByRole("button", { name: "Grenzen ändern" }).click();
-  await expect(bands).toBeVisible();
-  await expect(bands.getByRole("group")).toHaveCount(3);
-  const savings = bands.getByRole("group", { name: "Sparquote" });
-  const green = savings.getByLabel("Grün ab (%)");
-  await expect(green).toHaveValue("");
-  await expect(savings).toContainText(/leer: Standard-Grenze 10/);
-  await green.fill("30");
-  await bands.getByRole("button", { name: "Übernehmen" }).click();
-  await expect.poll(() => posted.length).toBe(1);
-  expect(posted[0]?.is_default).toBe(true);
-  const stored = posted[0]?.levers?.bands ?? [];
-  expect(stored.map((band) => [band.figure, band.green == null ? null : Number(band.green), band.red == null ? null : Number(band.red)])).toEqual([
-    ["savings_rate", 0.3, null],
-    ["ltv", 0.6, 0.8],
-  ]);
+  await expect(page.getByRole("link", { name: /^Einkommen im/ })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Finanzielle Gesundheit" })).toHaveCount(0);
+  await expect(page.locator("a.health-mini")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Grenzen ändern" })).toHaveCount(0);
 
-  await expect(bands).toHaveCount(0);
-  await expect(rate).toHaveAttribute("data-state", "ok");
-  await expect(rate).toContainText("ab 30,0 % grün");
-  await expect(figures).toContainText("eure Grenzen");
+  // An old link arrives by a cold load, not a hash change on the open page.
+  await page.goto("about:blank");
+  await page.goto("/household#d-kennzahl-savings_rate");
+  await expect(page).toHaveURL(/\/#d-kachel-gesundheit$/);
+  await page.goto("about:blank");
+  await page.goto("/household#ampel-grenzen");
+  await expect(page).toHaveURL(/\/#d-kachel-grenzen$/);
 });
 
-test("„Übernehmen“ on Haushalt keeps the default's budget targets and class moves", async ({ page, signedIn }) => {
+test("Übersicht's „Grenzen“ keeps the default's budget targets and class moves", async ({ page, signedIn }) => {
   void signedIn;
+  // The limits' form left Monat for Übersicht (33a v12, 33k); a save there writes a new default
+  // that must keep every other lever, the budget's targets and class moves among them.
   const window = [monthsBack(4), monthsBack(3), monthsBack(2)];
   const saved = scenario("00000000-0000-4000-8000-000000000900", {
     name: "Standard",
@@ -424,9 +378,11 @@ test("„Übernehmen“ on Haushalt keeps the default's budget targets and class
   await serve(page, "/api/health", () => health(window, { coloured: posted.length > 0 }));
   await serve(page, "/api/health/net-worth-series", () => []);
 
-  await page.goto("/household");
-  await page.getByRole("region", { name: "Finanzielle Gesundheit" }).getByRole("button", { name: "Grenzen ändern" }).click();
-  await page.getByRole("region", { name: "Ampel-Grenzen festlegen" }).getByRole("button", { name: "Übernehmen" }).click();
+  await page.goto("/#d-kachel-grenzen");
+  const limits = page.getByRole("complementary", { name: "Grenzen" });
+  const form = limits.getByRole("form", { name: "Grenzen der drei Fragen" });
+  await form.getByRole("textbox", { name: "Sparquote · gut ab" }).fill("30");
+  await form.getByRole("button", { name: "Speichern" }).click();
   await expect.poll(() => posted.length).toBe(1);
   expect(posted[0]?.supersedes_id).toBe(saved.id);
   expect(posted[0]?.levers?.budget_targets).toEqual({ needs_max: "0.50", wants_max: "0.30", saving_min: "0.20", housing_max: null });
@@ -519,6 +475,14 @@ test("below three closed months both screens show what holds the next month open
       ),
   );
   await serve(page, "/api/household-plan", () => ({ ...plan(window, null, null), surplus: null, todos: [TOO_FEW, monthEnd] }));
+  // GET /household-budget below three closed months: no income, no lines, the to-do instead.
+  await serve(page, "/api/household-budget", () => ({
+    as_of: "2026-11-30",
+    window: { months: window, enough: false },
+    income: null,
+    lines: [],
+    todos: [TOO_FEW],
+  }));
 
   await serve(page, "/api/household/differences", (url) => ({
     month: url.searchParams.get("month") ?? "",
@@ -550,7 +514,7 @@ test("below three closed months both screens show what holds the next month open
   await expect(page).toHaveURL("/inbox");
 });
 
-test("every figure opens what it is made of, and a month opens Haushalt with its averages, the flat and its closing", async ({
+test("„Was mit dem Rest passiert“ on Reserve opens what it is made of, and a month opens Haushalt with its averages, the flat and its closing", async ({
   page,
   signedIn,
 }) => {
@@ -598,57 +562,13 @@ test("every figure opens what it is made of, and a month opens Haushalt with its
     },
   }));
 
-  // Haushalt › Monat's „Finanzielle Gesundheit“ (mockup 19g): a small card opens its side panel
-  // with what it is made of and its green, amber and red ranges; the savings rate's months each
-  // link to that month on Haushalt.
-  await page.goto("/household");
-  const minis = page.getByRole("region", { name: "Finanzielle Gesundheit" }).locator("a.health-mini");
-  await minis.filter({ hasText: "Sparquote" }).click();
-  await expect(page).toHaveURL(/#d-kennzahl-savings_rate$/);
-  const rate = page.getByRole("complementary", { name: "Sparquote Ø 3 Monate" });
-  await expect(rate.getByRole("heading", { name: "Woraus sie besteht" })).toBeVisible();
-  const madeOf = rate.locator(".household-rows").first().getByRole("listitem");
-  await expect(madeOf.nth(0)).toContainText("Einnahmen");
-  await expect(madeOf.nth(0)).toContainText("15.600");
-  await expect(madeOf.nth(1)).toContainText("Gespart");
-  await expect(madeOf.nth(1)).toContainText("3.900");
-  await expect(madeOf.nth(2)).toContainText("Gespart ÷ Einnahmen");
-  await expect(madeOf.nth(2)).toContainText("25,0 %");
-  const ranges = rate.locator(".health-ranges li");
-  await expect(ranges).toHaveCount(3);
-  await expect(ranges.nth(0)).toContainText("Grün");
-  await expect(ranges.nth(0)).toContainText("ab 10,0 %");
-  await expect(ranges.nth(1)).toContainText("Gelb");
-  await expect(ranges.nth(2)).toContainText("Rot");
-  await expect(rate).toContainText("Standardgrenzen, bis ihr eigene festlegt.");
-  // GET /health names no month since which one-offs stay out, so there is no note.
-  await expect(rate.locator(".health-one-offs")).toHaveCount(0);
-  await rate.getByText("Monate ansehen").click();
-  for (const month of window) {
-    await expect(rate.locator(`a[href="/household?monat=${month}"]`)).toBeVisible();
-  }
-  // The reserve and the loans' figure: each opens its rows and links to where they come from.
-  await minis.filter({ hasText: "Reserve" }).click();
-  const reserve = page.getByRole("complementary", { name: "Liquiditätsreserve" });
-  await reserve.getByText("Woraus die Reserve besteht").click();
-  await expect(reserve.locator(`a[href="/accounts/${SAVINGS}"]`)).toBeVisible();
-  // „Konten der Reserve ändern“ opens the reserve's own form beside its figure on Haushalt ›
-  // Reserve, from another tab (phase 10 §7.10 (a) 7).
-  await reserve.getByRole("link", { name: "Konten der Reserve ändern" }).click();
-  await expect(page).toHaveURL("/household?tab=reserve#reserve-ziel");
-  await expect(page.getByRole("form", { name: "Reserve-Ziel ändern" })).toBeVisible();
-  await page.goto("/household");
-  await minis.filter({ hasText: "Kreditraten" }).click();
-  const debtService = page.getByRole("complementary", { name: "Schuldendienstquote" });
-  await debtService.getByText("Woraus die Zahl besteht").click();
-  // The property's Planung is Anlagen › Immobilie since phase 10 §7.6.
-  await expect(debtService.locator('details a[href="/assets?tab=immobilie"]')).toBeVisible();
-
-  // „Was übrig bleibt · im Monat“ at the foot of the budget (mockup 19h; Planung › Anlegen until
-  // phase 10 §7.9 (a), Haushalt › Budget until §7.14, whose old links land in Monat's budget
-  // panel): each row of „So entsteht die Zahl“ that has months opens them.
+  // The figures' panels left Monat with „Finanzielle Gesundheit“ (33a v12): Übersicht's now.
+  // An old Planung link lands on Monat's budget panel (frame 12); „Was mit dem Rest passiert“ is
+  // on Reserve.
   await page.goto("/planning?section=anlegen");
   await expect(page).toHaveURL("/household#d-monatsbudget-rest");
+  await expect(page.getByRole("complementary", { name: "Euer Budget" })).toBeVisible();
+  await page.goto("/household?tab=reserve");
   const rest = page.getByRole("region", { name: "Was übrig bleibt · im Monat" });
   await rest.getByRole("button", { name: "Wie gerechnet ›" }).click();
   const made = rest.getByRole("region", { name: "So entsteht die Zahl" });
@@ -669,15 +589,14 @@ test("every figure opens what it is made of, and a month opens Haushalt with its
   await expect(page.getByRole("link", { name: /^Einkommen im/ })).toContainText(/Ø \S+–\S+ 5\.200 €/);
   await expect(page.getByRole("link", { name: /^Einkommen im/ })).not.toContainText("Schnitt ab 3 abgeschlossenen Monaten");
   await expect(page.getByRole("region", { name: "Noch keine Durchschnitte" })).toHaveCount(0);
-  // The chip opens both values in the detail panel (mockup 19).
-  // The chip reads „Geändert seit dem Abschluss“ since §7.14 (mockup 33a).
+  // The chip „Geändert seit dem Abschluss“ opens the stored figures beside today's (33a v12:
+  // why, then a table of „Gespeichert“ and „Heute“).
   await page.getByRole("link", { name: /^Geändert seit dem Abschluss/ }).click();
-  const chip = page.getByRole("complementary", { name: "Seit dem Abschluss geändert" });
-  await expect(chip.getByRole("row", { name: /Einnahmen mit der Wohnung/ })).toContainText("5.000");
-  await expect(chip.getByRole("row", { name: /Einnahmen mit der Wohnung/ })).toContainText("5.200");
+  const chip = page.getByRole("complementary", { name: "Geändert seit dem Abschluss" });
+  await expect(chip.getByRole("table")).toContainText(/Einkommen\s*5\.000 €\s*5\.200 €/);
 });
 
-test("on the phone, Haushalt › Monat's tiles and a figure's side panel fit, light and dark", async ({ page, signedIn }) => {
+test("on the phone, Haushalt › Monat's cards and the income's side panel fit, light and dark", async ({ page, signedIn }) => {
   void signedIn;
   const window = [monthsBack(4), monthsBack(3), monthsBack(2)];
   await scenarios(page);
@@ -692,17 +611,16 @@ test("on the phone, Haushalt › Monat's tiles and a figure's side panel fit, li
     await page.goto(`/household?monat=${monthsBack(2)}`);
     // The income card leads Monat since §7.14 (mockup 33a).
     await expect(page.getByRole("link", { name: /^Einkommen im/ })).toBeVisible();
-    await expect(page.getByRole("region", { name: "Finanzielle Gesundheit" }).locator("a.health-mini")).toHaveCount(3);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
     await page.screenshot({ path: test.info().outputPath(`monat-${scheme}.png`), fullPage: true });
 
-    // A small card's panel slides in as a dialog and fits too.
-    await page.getByRole("region", { name: "Finanzielle Gesundheit" }).locator("a.health-mini", { hasText: "Reserve" }).click();
+    // The income card's panel slides in as a dialog and fits too.
+    await page.getByRole("link", { name: /^Einkommen im/ }).click();
     const sheet = page.getByRole("dialog");
-    await expect(sheet.locator(".health-ranges li")).toHaveCount(3);
+    await expect(sheet).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
     backgrounds.push(await page.evaluate(() => getComputedStyle(document.body).backgroundColor));
-    await page.screenshot({ path: test.info().outputPath(`monat-reserve-${scheme}.png`) });
+    await page.screenshot({ path: test.info().outputPath(`monat-income-${scheme}.png`) });
   }
   expect(backgrounds[0]).not.toEqual(backgrounds[1]);
 });
@@ -746,7 +664,7 @@ test("the month-end card, the split and the net worth over time are on Anlagen, 
   await expect(page.getByRole("region", { name: "Liquiditätsreserve" })).toHaveCount(0);
 });
 
-test("„Was diesen Monat anders ist“ follows the chosen month, names each category's difference and opens its payments", async ({ page, signedIn }) => {
+test("„Anders als sonst“ follows the chosen month, names each group's difference and opens its payments", async ({ page, signedIn }) => {
   void signedIn;
   // Phase 10 §7.13 (b) 2, D314: GET /household/differences?month= per chosen month, a row per
   // category („Supermarkt +84,00 €“), each opening GET /household/lines?month=&category=.
@@ -779,6 +697,23 @@ test("„Was diesen Monat anders ist“ follows the chosen month, names each cat
             { category: "hh_streaming", group: "subscriptions", amount: "40.00", mean: "15.00", difference: "25.00", words: "more" },
           ]
         : [],
+    // 33a v12 frame 1: the card's rows are the spending groups that hold a named difference.
+    figures: {
+      income: "5200.00",
+      spending: "624.00",
+      one_off: "0.00",
+      one_off_year: "0.00",
+      one_offs: [],
+      groups:
+        month === newest
+          ? [
+              { group: "dining", amount: "180.00", mean: "25.00", difference: "155.00", named: true },
+              { group: "mobility", amount: "20.00", mean: "100.00", difference: "-80.00", named: true },
+              { group: "groceries", amount: "384.00", mean: "300.00", difference: "84.00", named: true },
+              { group: "subscriptions", amount: "40.00", mean: "15.00", difference: "25.00", named: true },
+            ]
+          : [],
+    },
   });
   await scenarios(page);
   await serve(page, "/api/health", () => health(window));
@@ -804,29 +739,28 @@ test("„Was diesen Monat anders ist“ follows the chosen month, names each cat
   await page.goto("/household");
   await expect(page.getByRole("link", { name: /^Einkommen im/ })).toBeVisible();
   await expect.poll(() => asked).toContain(monthsBack(0));
-  const running = page.getByRole("region", { name: "Was diesen Monat anders ist" });
+  const running = page.getByRole("region", { name: "Anders als sonst" });
   await expect(running).toContainText("Bisher nichts Auffälliges");
-  await expect(running.getByRole("list").getByRole("link")).toHaveCount(0);
+  await expect(running.locator("a.k-crow")).toHaveCount(0);
 
-  // The chosen month's own differences, largest three first, the rest behind „Alle 4 anzeigen“.
+  // The chosen month's own differences (33a v12 frame 1): a row per group, the month's amount
+  // largest first, every one shown (no fold), the difference as a chip.
   await page.goto(`/household?monat=${newest}`);
-  const card = page.getByRole("region", { name: "Was diesen Monat anders ist" });
-  // Since §7.14 (mockup 33a frame 3) the card's head says „gegen Ø“ and its figures are whole
-  // euros; which months the mean covers is in the category's panel.
+  const card = page.getByRole("region", { name: "Anders als sonst" });
   await expect(card).toContainText("gegen Ø");
-  // The rows are the kit's RowList: a list of links (the kit gives them no listitem role).
-  const rows = card.getByRole("list").getByRole("link");
-  await expect(rows).toHaveCount(3);
-  await expect(rows.nth(0)).toContainText("Restaurant");
-  await expect(rows.nth(0)).toContainText("+155 €");
-  await expect(rows.nth(1)).toContainText("-80 €");
-  await card.getByRole("button", { name: "Alle 4 anzeigen" }).click();
+  const rows = card.locator("a.k-crow");
   await expect(rows).toHaveCount(4);
-  await card.getByRole("button", { name: "Weniger anzeigen" }).click();
-  await expect(rows).toHaveCount(3);
+  await expect(rows.nth(0)).toContainText("+84 €");
+  await expect(rows.nth(1)).toContainText("+155 €");
+  await expect(rows.nth(1)).toContainText("180 €");
+  await expect(rows.nth(3)).toContainText("-80 €");
+  await expect(card.getByRole("button", { name: /^Alle \d+ anzeigen$/ })).toHaveCount(0);
+  // „gegen Ø ›“ opens the largest difference, the dining group's.
+  await expect(card.getByRole("link", { name: /gegen Ø/ })).toHaveAttribute("href", "#d-anders-dining");
 
-  // A category opens its month, its mean and its payments with the server's sums.
-  await card.getByRole("link", { name: /Restaurant/ }).click();
+  // A group with one named category opens that category: its month, its mean and its payments
+  // with the server's sums.
+  await rows.nth(1).click();
   const panel = page.getByRole("complementary", { name: "Restaurant" });
   // The panel as a calculation (mockup 33a frame 20): the month, the mean over the 3 months
   // before it, and the difference.
@@ -834,10 +768,11 @@ test("„Was diesen Monat anders ist“ follows the chosen month, names each cat
   await expect(panel).toContainText(/Ø \S+–\S+/);
   await expect(panel).toContainText("Mehr als üblich");
   await expect(panel).toContainText("+155 €");
-  await expect(panel.getByRole("listitem").filter({ hasText: "Pizzeria Beispiel" })).toContainText("120,00 €");
-  await expect(panel.getByRole("listitem").filter({ hasText: "Pizzeria Beispiel" })).toContainText("Einmalig");
-  await expect(panel.getByRole("listitem").filter({ hasText: "Café Muster" })).toContainText("Girokonto A");
-  await expect(panel.getByRole("listitem").filter({ hasText: "Ohne Einmaliges" })).toContainText("60,00 €");
+  // Frame 22: the month's payments as rows of a day, a payee and an amount, each with its mark.
+  await expect(panel).toContainText(/Pizzeria Beispiel\s*Einmalig\s*120,00 €/);
+  await expect(panel).toContainText(/Café Muster\s*60,00 €/);
+  await expect(panel.getByRole("button", { name: "Doch normal zählen" })).toHaveCount(1);
+  await expect(panel.getByRole("button", { name: "Als einmalig markieren" })).toHaveCount(1);
 });
 
 test("the budget card on Haushalt › Monat: what is left of the month's budget, Notwendiges and Wünsche under it, and no budget before a target", async ({
@@ -919,37 +854,40 @@ test("the budget card on Haushalt › Monat: what is left of the month's budget,
   await serve(page, "/api/household-budget", budget);
 
   await page.goto("/household");
-  const card = page.locator('a[href="#d-monatsbudget-offen"]').filter({ hasText: /^Monatsbudget/ });
-  await expect(card).toContainText("440 € übrig");
-  await expect(card).toContainText("von 3.640 €");
-  const bars = card.locator(".k-progress");
+  // 33a v12 frame 1: „Budget im <Monat> · läuft“, what is left as its number, a bar each for
+  // Notwendiges and Wünsche with what is left or over; the card is no link, its parts are.
+  const card = page.getByRole("region", { name: /^Budget im / });
+  await expect(card).toContainText("· läuft");
+  await expect(card).toContainText("noch 440 €");
+  const bars = card.locator("a.k-prow");
   await expect(bars).toHaveCount(2);
   await expect(bars.nth(0)).toContainText("Notwendiges");
   await expect(bars.nth(0)).toContainText("noch 1.100 €");
+  await expect(bars.nth(0)).toHaveAttribute("href", "#d-budget-need");
   await expect(bars.nth(1)).toContainText("Wünsche");
   await expect(bars.nth(1)).toContainText("660 € drüber");
-  await card.click();
+  await expect(bars.nth(1)).toHaveAttribute("href", "#d-budget-want");
+  await card.locator('a[href="#d-monatsbudget-offen"]').first().click();
   await expect(page).toHaveURL(/#d-monatsbudget-offen$/);
-  const panel = page.getByRole("complementary");
+  const panel = page.getByRole("complementary", { name: "Euer Budget" });
   await expect(panel).toBeVisible();
-  // A dot per class, coloured by the server's mark: Notwendiges misses its target, Wünsche and
-  // Sparen meet theirs, and there is no red (D274).
-  await expect(panel.getByRole("img", { name: "Ziel verfehlt" })).toHaveCount(1);
-  await expect(panel.getByRole("img", { name: "Ziel erreicht" })).toHaveCount(2);
-  await expect(panel.locator(".budget-dot-amber")).toHaveCount(1);
-  await expect(panel.locator(".budget-dot-green")).toHaveCount(2);
-  await expect(panel.locator(".budget-dot-red")).toHaveCount(0);
-  // „Ohne Kategorie“ is no tile.
-  await expect(page.getByRole("group", { name: "Ohne Kategorie" })).toHaveCount(0);
+  // A dot per class, coloured by the server's mark (frame 12): Notwendiges misses its target,
+  // Wünsche and Sparen meet theirs, and there is no red (D274).
+  await expect(panel.locator(".k-dot.k-status-ok")).toHaveCount(1);
+  await expect(panel.locator(".k-dot.k-status-good")).toHaveCount(2);
+  await expect(panel.locator(".k-dot.k-status-bad")).toHaveCount(0);
+  // „Ohne Kategorie“ is no row while it holds nothing.
+  await expect(panel.getByRole("link", { name: /^Ohne Kategorie/ })).toHaveCount(0);
 
   // Before a target is saved the card says so and still leads to the budget.
   targets = false;
   await page.goto("about:blank");
   await page.goto("/household");
-  const empty = page.getByRole("link", { name: /^Noch kein Budget/ });
-  await expect(empty).toContainText("Ziele für Notwendiges und Wünsche festlegen");
-  await expect(empty).toHaveAttribute("href", "#d-monatsbudget-offen");
-  await expect(empty.locator(".k-progress")).toHaveCount(0);
+  // Frame 5: the month's spending and the setup box with „Budget festlegen“.
+  const empty = page.getByRole("region", { name: /^Budget im / });
+  await expect(empty).toContainText("Noch kein Budget. Legt eure Ziele fest, dann steht hier, was übrig ist.");
+  await expect(empty.getByRole("link", { name: "Budget festlegen" })).toBeVisible();
+  await expect(empty.locator("a.k-prow")).toHaveCount(0);
 });
 
 test("Monat does not wait for the Budget's read: its tiles and cards are there while the Budget tile reads, and a failed read says so", async ({
@@ -995,21 +933,21 @@ test("Monat does not wait for the Budget's read: its tiles and cards are there w
   await page.goto("/household");
   // The month is shown while the Budget's read is still open.
   await expect(page.getByRole("link", { name: /^Einkommen im/ })).toBeVisible();
-  await expect(page.getByRole("region", { name: "Finanzielle Gesundheit" }).locator("a.health-mini")).toHaveCount(3);
-  const reading = page.getByRole("link", { name: /^Budget: wird gelesen/ });
-  await expect(reading).toContainText("wird gelesen …");
-  await expect(reading).toHaveAttribute("href", "#d-monatsbudget-offen");
-  await expect(page.locator('a[href="#d-monatsbudget-offen"]')).toHaveCount(1);
+  const card = page.getByRole("region", { name: /^Budget im / });
+  await expect(card).toContainText("wird gelesen …");
+  await expect(card.locator('a[href="#d-monatsbudget-offen"]')).toHaveCount(1);
   release();
-  await expect(page.getByRole("link", { name: /^Noch kein Budget/ })).toContainText("Ziele für Notwendiges und Wünsche festlegen");
+  await expect(card).toContainText("Noch kein Budget");
+  await expect(card).not.toContainText("wird gelesen …");
 
   // A failed read is named on the card, never shown as „Noch kein Budget“; the month stays.
   fail = true;
   await page.goto("about:blank");
   await page.goto("/household");
   await expect(page.getByRole("link", { name: /^Einkommen im/ })).toBeVisible();
-  await expect(page.getByRole("link", { name: /^Budget: konnte nicht gelesen werden/ })).toContainText("nicht lesbar");
-  await expect(page.getByRole("link", { name: /^Noch kein Budget/ })).toHaveCount(0);
+  const failed = page.getByRole("region", { name: /^Budget im / });
+  await expect(failed.getByRole("alert")).toContainText("nicht lesbar");
+  await expect(failed).not.toContainText("Noch kein Budget");
 });
 
 // --- Haushalt › Monat as redesigned (phase 10 §7.14, mockup 33a) ---
@@ -1040,7 +978,7 @@ function monatDifferences(month: string): components["schemas"]["CategoryDiffere
       one_off_year: "1200.00",
       one_off_months: "1.0",
       one_offs: [{ month: MONAT_WINDOW[0] ?? "", category: "hh_restaurant", amount: "1200.00" }],
-      groups: [{ group: "dining", amount: "300.00", mean: "250.00", codes: [] }],
+      groups: [{ group: "dining", amount: "300.00", mean: "250.00", difference: "50.00", named: true, codes: [] }],
     },
   };
 }
@@ -1117,7 +1055,7 @@ test("Monat (§7.14, mockup 33a): four tabs, an old Budget link opens the budget
     "#d-monatsbudget-offen",
     `#d-frei-${RUNNING}`,
     "#d-gruppe-dining",
-    "#d-anders-hh_restaurant",
+    "#d-anders-dining",
     `#d-einmalig-${RUNNING}`,
   ]) {
     const link = page.locator(`.household-month-cols a[href="${href}"]`).first();
@@ -1174,9 +1112,8 @@ for (const [width, scheme, locale] of [
         order: [
           ".household-month-income",
           ".household-month-budget",
-          ".household-month-spending",
-          ".household-month-free",
           ".household-month-differences",
+          ".household-month-free",
           ".household-month-oneoff",
         ].map(top),
         chipTops: Array.from(row.children).map((chip) => (chip as HTMLElement).getBoundingClientRect().top),
@@ -1201,13 +1138,13 @@ for (const [width, scheme, locale] of [
   });
 }
 
-test("a failed spending read is said on the spending card, and the month's other cards stay", async ({ page, signedIn }) => {
+test("a failed spending read is said on the budget card, and the month's other cards stay", async ({ page, signedIn }) => {
   void signedIn;
   await mockMonat(page, { failDifferences: true });
   await page.goto("/household");
-  await expect(page.locator(".household-month-spending").getByRole("alert")).toContainText(
-    "Die Ausgaben des Monats konnten nicht gelesen werden.",
-  );
-  await expect(page.locator('a[href="#d-monatsbudget-offen"]')).toContainText("1.440 € übrig");
+  // 33a v12: the month's spending groups are the budget card's rows, so the failure is said there.
+  const budget = page.locator(".household-month-budget");
+  await expect(budget.getByRole("alert")).toContainText("Die Ausgaben des Monats konnten nicht gelesen werden.");
+  await expect(budget).toContainText("noch 1.440 €");
   await expect(page.getByRole("navigation", { name: "Bereiche" })).toBeVisible();
 });
