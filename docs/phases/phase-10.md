@@ -979,7 +979,7 @@ Proof as for every speed step: every answer's digest equal to main's on the live
 
 **Done when** Luis's 16 problems and the wraps of (g) are gone on his phone, the two skipped checks are done, and the first load after a sign-in is served kept for the pages he opens, by the request log.
 
-### 7.14 The redesign build (all nine sections approved 28–29 Nov 2026; built one section at a time from 30 Nov 2026; Übersicht being built, nothing merged)
+### 7.14 The redesign build (all nine sections approved 28–29 Nov 2026; built one section at a time from 30 Nov 2026; Übersicht and the kit merged and deployed 30 Nov 2026, PR #819; the Haushalt and Anlagen tabs not started; this said „Übersicht being built, nothing merged“ until then)
 
 Luis approved the nine redesign mockups 33a–33k (§7.13, „The redesign, section by section“; 33b superseded by Monat v11) and on 30 Nov 2026 gave the go to build them one section at a time, with a stop and a test plan after each: first Übersicht (33k v3 with the net worth card and panel of 33h v2), then the Haushalt tabs (Monat 33a v11, Ziel 33c v14, Reserve 33d v4, Durchspielen 33e v18), then the Anlagen tabs (Übersicht 33f, ETF 33g v19, Krypto 33i v13, Immobilie 33j v7). The first piece also brings the shared card kit (`frontend/src/components/kit/`: cards, the green main card, rows, figures, chips, the panel's head, numbered steps, the calculation rows with „↳“ and the footnotes, the year table, the small chart), which every later piece reuses (Luis: reusable code, so the other sections go faster).
 
@@ -989,7 +989,7 @@ Definitions fixed for Übersicht (30 Nov 2026): the net worth panel's step 1 is 
 
 | Piece | State |
 | --- | --- |
-| 1 · Übersicht + the kit | being built (30 Nov 2026) |
+| 1 · Übersicht + the kit | merged and deployed 30 Nov 2026 (PR #819, images 9fa233248dfd, no migration; not reviewed: no stored row, `rule_version()` or tax figure changes, only read-only fields on `VerdictPart`, `Verdict.first_verdict`, `BudgetView.running` and the new kept route `GET /net-worth/parts`). As built: the net worth card and its panels (33h), the health card with three short calculations and the panel „Grenzen“ through a shared hook `useLimitsEditor`, „Eure Bereiche“ and Zu prüfen's card in place of the six old tiles, „Jetzt dran“ (three to-dos and „Alle N ansehen“, each to-do's „Warum?“ in its own panel), „Nächste Termine“, two columns on the computer. Deviations: a to-do row names its property or owner, not an amount, and keeps the server's order (the to-dos carry no amount or urgency field); no Monatsabschluss reminder (no such kind); the dates panel covers the reminders' 90 days only; „Monatsabschluss festhalten“ and „Jetzt aktualisieren“ only on Anlagen and Haushalt now; a to-do's buttons sit under its title. Kit still lacking for the next pieces: bars and their legend, the stacked bar, the segmented control, tabs, the input row, the three-way comparison, the timeline, the header button, full-width cards. English and phone e2e of the new panels not yet written |
 | 2–5 · Haushalt › Monat, Ziel, Reserve, Durchspielen | not started |
 | 6–9 · Anlagen › Übersicht, ETF, Krypto, Immobilie | not started |
 
