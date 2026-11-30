@@ -1,0 +1,135 @@
+<title>Budget card, simpler</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;700;800&display=swap">
+<style>
+:root{--page:#e9ece7;--pfg:#17201c;--pmuted:#5a635e;--rule:#d5d9d2;
+--bg:#f4f5f2;--surface:#fff;--text:#17201c;--muted:#5a635e;--border:#e1e4de;--divider:#eceee9;--bar-bg:#fff;
+--accent:#1f6f54;--accent-strong:#14523e;--need:#46587a;--want:#7f9cc1;--save:#9a86b5;--strong:#c9cec6;
+--empty:#c9cec6;--green:#2e8b57;--amber:#d4a017;--warn:#7a3f0b;--warn-bg:#fbeedc;--frame:#2b2f2d}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--page:#0e1210;--pfg:#e6ede9;--pmuted:#9aa7a0;--rule:#2c3631;color-scheme:dark}}
+:root[data-theme="dark"]{--page:#0e1210;--pfg:#e6ede9;--pmuted:#9aa7a0;--rule:#2c3631;color-scheme:dark}
+.D{--bg:#121815;--surface:#1a221e;--text:#e6ede9;--muted:#9aa7a0;--border:#2c3631;--divider:#252e2a;--bar-bg:#1a221e;
+--accent:#6fc3a0;--accent-strong:#93d8bb;--need:#8ea2c8;--want:#a9c3e3;--save:#bba9d8;--strong:#64716b;
+--empty:#64716b;--green:#5cc08a;--amber:#e8bd4a;--warn:#f0b77a;--warn-bg:#3a2a18;--frame:#000}
+body{background:var(--page);color:var(--pfg);font-family:Manrope,system-ui,sans-serif}
+.wrap{max-width:1180px;margin:0 auto;padding-block:28px 48px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+.eb{font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--pmuted);margin:0}
+h1{font-size:26px;margin:6px 0 8px;text-wrap:balance}
+.lead{max-width:64ch;color:var(--pmuted);line-height:1.5;margin:0 0 6px}
+ul.lead{padding-left:1.2em}
+.frames{display:flex;flex-wrap:wrap;gap:28px;margin-top:24px;align-items:flex-start}
+.fr{width:340px;max-width:100%;min-width:0}
+.cap{font-weight:700;margin:0 0 4px}.capd{color:var(--pmuted);font-size:13px;line-height:1.45;margin:0 0 10px;min-height:3em}
+.ph{background:var(--frame);border-radius:30px;padding:9px}
+.scr{background:var(--bg);color:var(--text);border-radius:22px;padding:14px 12px 18px;display:flex;flex-direction:column;gap:12px}
+.pn{display:flex;justify-content:space-between;align-items:center;font-size:13px}
+.pn a{color:var(--accent-strong);font-weight:700;text-decoration:none}
+.pt{font-size:20px;font-weight:800;margin:0}
+.card{background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:16px 14px;display:flex;flex-direction:column;gap:10px}
+.ey{margin:0;font-size:12px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.06em}
+.big{margin:0;font-size:1.75rem;font-weight:800;font-variant-numeric:tabular-nums}
+.mu{color:var(--muted);margin:0;font-size:14px}
+.bar{display:flex;height:12px;border-radius:20px;overflow:hidden;background:var(--bar-bg);border:1px solid var(--divider)}
+.lines{list-style:none;margin:0;padding:0}
+.line{display:grid;grid-template-columns:4px 12px minmax(min-content,1fr) minmax(min-content,auto) 10px;align-items:center;gap:9px;padding:10px 2px 10px 0;border-top:1px solid var(--divider);font-size:15px}
+.lines li:first-child .line{border-top:0}
+.edge{align-self:stretch;border-radius:2px}
+.nm,.fg{display:flex;flex-direction:column;min-width:0}
+.nm .mu{font-size:12.5px}
+.fg{align-items:flex-end;text-align:right;font-variant-numeric:tabular-nums}
+.fg strong{white-space:nowrap}.fg .mu{font-size:12px}
+.chev{color:var(--muted)}
+.dot{width:12px;height:12px;border-radius:50%;box-sizing:border-box;border:2px solid var(--empty)}
+.dot.g{background:var(--green);border-color:var(--green)}.dot.a{background:var(--amber);border-color:var(--amber)}
+.sp{width:12px}
+.foot{display:flex;flex-wrap:wrap;justify-content:space-between;gap:6px 14px;padding-top:8px;border-top:1px solid var(--divider);font-size:13.5px}
+.links{display:flex;flex-wrap:wrap;gap:6px 14px}.links a{color:var(--accent-strong);font-weight:700;text-decoration:none}
+.cut{background:var(--warn-bg);color:var(--warn);border-radius:4px;padding:0 3px;text-decoration:line-through}
+.setup{border:1px dashed var(--strong);border-radius:10px;padding:10px 12px;display:flex;justify-content:space-between;align-items:center;gap:10px;font-size:14px}
+.btn{background:var(--accent);color:var(--surface);border-radius:20px;padding:7px 12px;font-weight:700;font-size:13px;white-space:nowrap}
+h2{font-size:18px;margin:36px 0 0;border-top:1px solid var(--rule);padding-top:20px}
+</style>
+
+<div class="wrap">
+<p class="eb">Hausbuch · mockup 33m · 30 Nov 2026 · sample data, invented household · not approved, nothing built</p>
+<h1>The budget card in its side panel, simpler</h1>
+<p class="lead">Luis on 30 Nov 2026: keep today's card style, show the budget instead of the income, and less text in the rows; keep the percentages. Only this one card changes, in the panel that opens from the budget card on Haushalt › Monat.</p>
+<ul class="lead">
+<li><b>The big number is the monthly budget</b> (Notwendiges plus Wünsche at your goals), the server's figure; the income moves to the small line under it.</li>
+<li><b>Each row keeps its amount, its share of income and its goal.</b> Gone: the line under each name (fest … · schwankend …, davon Sparpläne …), the „98 € drüber“ note (the amber dot still marks it) and the footnote „Schwankendes gemittelt über …“.</li>
+<li>Tapping a row still opens that part's own panel, where the detail stays.</li>
+</ul>
+
+<div class="frames">
+
+<div class="fr"><p class="cap">1 · Today</p><p class="capd">As built in PR #827. Struck through in amber: what goes.</p>
+<div class="ph"><div class="scr">
+<div class="pn"><a>‹ Haushalt</a><span class="mu">Light</span></div>
+<p class="pt">Euer Budget</p>
+<div class="card">
+<div><p class="ey">Euer Budget · Ø im Monat</p><p class="big"><span class="cut">5.310 € Einnahmen</span></p><p class="mu">Ø Jun.–Okt. 2026</p></div>
+<div class="bar"><span style="flex:45;background:var(--need)"></span><span style="flex:22;background:var(--want)"></span><span style="flex:33;background:var(--save)"></span></div>
+<ul class="lines">
+<li><div class="line"><span class="edge" style="background:var(--need)"></span><span class="dot g"></span><span class="nm"><strong>Notwendiges</strong><span class="mu"><span class="cut">fest 1.540 € · schwankend 850 €</span></span></span><span class="fg"><strong>2.390 € · 45 %</strong><span class="mu">Ziel bis 50 %</span></span><span class="chev">›</span></div></li>
+<li><div class="line"><span class="edge" style="background:var(--want)"></span><span class="dot a"></span><span class="nm"><strong>Wünsche</strong><span class="mu"><span class="cut">fest 60 € · schwankend 1.100 €</span></span></span><span class="fg"><strong>1.160 € · 22 %</strong><span class="mu">Ziel bis 20 % <span class="cut">· 98 € drüber</span></span></span><span class="chev">›</span></div></li>
+<li><div class="line"><span class="edge" style="background:var(--save)"></span><span class="dot g"></span><span class="nm"><strong>Sparen</strong><span class="mu"><span class="cut">davon Sparpläne 500 €</span></span></span><span class="fg"><strong>1.760 € · 33 %</strong><span class="mu">Ziel ab 20 %</span></span><span class="chev">›</span></div></li>
+</ul>
+<ul class="lines"><li><div class="line"><span class="edge" style="background:var(--strong)"></span><span class="sp"></span><span class="nm"><strong>Einmalig</strong><span class="mu"><span class="cut">Auto, Möbel</span></span></span><span class="fg"><strong>310 €</strong></span><span class="chev">›</span></div></li></ul>
+<div class="foot"><span class="mu"><span class="cut">Schwankendes gemittelt über Jun.–Okt. 2026</span></span><span class="links"><a>Was als einmalig zählt ›</a><a>Ziele ändern ›</a></span></div>
+</div>
+</div></div></div>
+
+<div class="fr"><p class="cap">2 · Proposed</p><p class="capd">The budget as the big number, the income under it; each row a name, its amount and share, and its goal.</p>
+<div class="ph"><div class="scr">
+<div class="pn"><a>‹ Haushalt</a><span class="mu">Light</span></div>
+<p class="pt">Euer Budget</p>
+<div class="card">
+<div><p class="ey">Euer Budget · im Monat</p><p class="big">3.717 €</p><p class="mu">von Ø 5.310 € Einkommen · Jun.–Okt.</p></div>
+<div class="bar"><span style="flex:45;background:var(--need)"></span><span style="flex:22;background:var(--want)"></span><span style="flex:33;background:var(--save)"></span></div>
+<ul class="lines">
+<li><div class="line"><span class="edge" style="background:var(--need)"></span><span class="dot g"></span><span class="nm"><strong>Notwendiges</strong></span><span class="fg"><strong>2.390 € · 45 %</strong><span class="mu">Ziel bis 50 %</span></span><span class="chev">›</span></div></li>
+<li><div class="line"><span class="edge" style="background:var(--want)"></span><span class="dot a"></span><span class="nm"><strong>Wünsche</strong></span><span class="fg"><strong>1.160 € · 22 %</strong><span class="mu">Ziel bis 20 %</span></span><span class="chev">›</span></div></li>
+<li><div class="line"><span class="edge" style="background:var(--save)"></span><span class="dot g"></span><span class="nm"><strong>Sparen</strong></span><span class="fg"><strong>1.760 € · 33 %</strong><span class="mu">Ziel ab 20 %</span></span><span class="chev">›</span></div></li>
+</ul>
+<ul class="lines"><li><div class="line"><span class="edge" style="background:var(--strong)"></span><span class="sp"></span><span class="nm"><strong>Einmalig</strong></span><span class="fg"><strong>310 €</strong></span><span class="chev">›</span></div></li></ul>
+<div class="foot"><span></span><span class="links"><a>Was als einmalig zählt ›</a><a>Ziele ändern ›</a></span></div>
+</div>
+</div></div></div>
+
+<div class="fr"><p class="cap">3 · Before goals are saved</p><p class="capd">Without goals there is no budget, so the card says so and offers to set them; the rows show amount and share only.</p>
+<div class="ph"><div class="scr">
+<div class="pn"><a>‹ Haushalt</a><span class="mu">Light</span></div>
+<p class="pt">Euer Budget</p>
+<div class="card">
+<div><p class="ey">Euer Budget · im Monat</p><p class="big" style="font-size:1.25rem">Noch kein Budget</p><p class="mu">Ø 5.310 € Einkommen · Jun.–Okt.</p></div>
+<div class="setup"><span>Legt eure Ziele fest, dann steht hier euer Budget.</span><span class="btn">Ziele festlegen</span></div>
+<div class="bar"><span style="flex:45;background:var(--need)"></span><span style="flex:22;background:var(--want)"></span><span style="flex:33;background:var(--save)"></span></div>
+<ul class="lines">
+<li><div class="line"><span class="edge" style="background:var(--need)"></span><span class="dot"></span><span class="nm"><strong>Notwendiges</strong></span><span class="fg"><strong>2.390 € · 45 %</strong><span class="mu">kein Ziel</span></span><span class="chev">›</span></div></li>
+<li><div class="line"><span class="edge" style="background:var(--want)"></span><span class="dot"></span><span class="nm"><strong>Wünsche</strong></span><span class="fg"><strong>1.160 € · 22 %</strong><span class="mu">kein Ziel</span></span><span class="chev">›</span></div></li>
+<li><div class="line"><span class="edge" style="background:var(--save)"></span><span class="dot"></span><span class="nm"><strong>Sparen</strong></span><span class="fg"><strong>1.760 € · 33 %</strong><span class="mu">kein Ziel</span></span><span class="chev">›</span></div></li>
+</ul>
+<div class="foot"><span></span><span class="links"><a>Was als einmalig zählt ›</a></span></div>
+</div>
+</div></div></div>
+
+<div class="fr D"><p class="cap">4 · Proposed, dark</p><p class="capd">Frame 2 in dark mode.</p>
+<div class="ph"><div class="scr">
+<div class="pn"><a>‹ Haushalt</a><span class="mu">Dark</span></div>
+<p class="pt">Euer Budget</p>
+<div class="card">
+<div><p class="ey">Euer Budget · im Monat</p><p class="big">3.717 €</p><p class="mu">von Ø 5.310 € Einkommen · Jun.–Okt.</p></div>
+<div class="bar"><span style="flex:45;background:var(--need)"></span><span style="flex:22;background:var(--want)"></span><span style="flex:33;background:var(--save)"></span></div>
+<ul class="lines">
+<li><div class="line"><span class="edge" style="background:var(--need)"></span><span class="dot g"></span><span class="nm"><strong>Notwendiges</strong></span><span class="fg"><strong>2.390 € · 45 %</strong><span class="mu">Ziel bis 50 %</span></span><span class="chev">›</span></div></li>
+<li><div class="line"><span class="edge" style="background:var(--want)"></span><span class="dot a"></span><span class="nm"><strong>Wünsche</strong></span><span class="fg"><strong>1.160 € · 22 %</strong><span class="mu">Ziel bis 20 %</span></span><span class="chev">›</span></div></li>
+<li><div class="line"><span class="edge" style="background:var(--save)"></span><span class="dot g"></span><span class="nm"><strong>Sparen</strong></span><span class="fg"><strong>1.760 € · 33 %</strong><span class="mu">Ziel ab 20 %</span></span><span class="chev">›</span></div></li>
+</ul>
+<ul class="lines"><li><div class="line"><span class="edge" style="background:var(--strong)"></span><span class="sp"></span><span class="nm"><strong>Einmalig</strong></span><span class="fg"><strong>310 €</strong></span><span class="chev">›</span></div></li></ul>
+<div class="foot"><span></span><span class="links"><a>Was als einmalig zählt ›</a><a>Ziele ändern ›</a></span></div>
+</div>
+</div></div></div>
+
+</div>
+</div>
