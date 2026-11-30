@@ -592,17 +592,18 @@ test("step 3 of the net worth panel lists the years toward the goal with a bar e
   expect(await change.evaluate((el) => el.getClientRects().length)).toBe(1);
 });
 
-/** Long chips: a loss of 12.345 € in October and a gain of 123.456 € since March of the year
- * before, so the second chip carries its year. */
+/** The widest chips up to six digits: a loss of 88.888 € in October and a gain of 888.888 €
+ * since March of the year before, so the second chip carries its year (the chips' digits are
+ * proportional, and an 8 is among the widest). */
 function longHealth(): Health {
   return {
     ...health(),
     series: [
-      { month_end: "2025-03-31", total: "880000.00" },
-      { month_end: "2026-09-30", total: "1015801.00" },
-      { month_end: "2026-10-31", total: "1003456.00", change: "-12345.00", saved: "1800.00", other: "-14145.00" },
+      { month_end: "2025-03-31", total: "200000.00" },
+      { month_end: "2026-09-30", total: "1177776.00" },
+      { month_end: "2026-10-31", total: "1088888.00", change: "-88888.00", saved: "1800.00", other: "-90688.00" },
     ],
-    net_worth_since: { from_month_end: "2025-03-31", to_month_end: "2026-10-31", change: "123456.00" },
+    net_worth_since: { from_month_end: "2025-03-31", to_month_end: "2026-10-31", change: "888888.00" },
   };
 }
 
@@ -610,7 +611,7 @@ for (const width of [320, 360]) {
   for (const locale of ["de", "en"] as const) {
     test(`the net worth card's two chips stay on one line inside the card at ${width} px (${locale})`, async ({ page, signedIn }) => {
       void signedIn;
-      await serve(page, "/api/net-worth/overview", () => ({ today: { ...TODAY, total: "1003456.00" } }));
+      await serve(page, "/api/net-worth/overview", () => ({ today: { ...TODAY, total: "1088888.00" } }));
       await serve(page, "/api/net-worth/parts", () => PARTS);
       await serve(page, "/api/health", () => longHealth());
       await serve(page, "/api/health/net-worth-series", () => []);
@@ -622,8 +623,8 @@ for (const width of [320, 360]) {
       const card = page.locator(".k-maincard");
       const chips = card.locator(".k-main-chips .k-chip");
       await expect(chips).toHaveCount(2);
-      await expect(chips.nth(0)).toContainText(locale === "de" ? /-12\.345\s€ im Okt\./ : /-€12,345 in Oct/);
-      await expect(chips.nth(1)).toContainText(locale === "de" ? /\+123\.456\s€ seit März 2025/ : /\+€123,456 since Mar 2025/);
+      await expect(chips.nth(0)).toContainText(locale === "de" ? /-88\.888\s€ im Okt\./ : /-€88,888 in Oct/);
+      await expect(chips.nth(1)).toContainText(locale === "de" ? /\+888\.888\s€ seit März 2025/ : /\+€888,888 since Mar 2025/);
 
       // One row: the chips' tops within 2 px, the row not overflowing itself, and each chip's
       // right edge inside the card's content box (the card cuts what passes its padding).
