@@ -69,6 +69,19 @@
   background: var(--bg);
 }
 
+/* A panel's eyebrow above its title (33a v12); empty for a panel without one. */
+.detail-eyebrow:empty {
+  display: none;
+}
+
+.detail-eyebrow {
+  margin-top: 6px;
+}
+
+.detail-eyebrow + .detail-title {
+  margin-top: 2px;
+}
+
 .detail-title {
   margin: 4px 0 12px;
   font-size: 20px;

@@ -5,10 +5,13 @@
 // a month's panel), 33k (the health panel, Zu prüfen, Jetzt dran) and every later panel (33a–33j).
 // DetailPanel (components/DetailPanel.tsx) stays the one panel system: it renders the title, the
 // back and close buttons; these parts fill its body.
-import type { ReactNode } from "react";
+import { type ReactNode, useContext } from "react";
+import { createPortal } from "react-dom";
 
 import { useT } from "@/i18n";
 import { kitText } from "@/i18n/kit";
+
+import { PanelEyebrowSlot } from "@/components/DetailPanel";
 
 import { CardHead } from "./cards";
 import { cx, type Tone, toneClass } from "./tone";
@@ -47,9 +50,11 @@ export function PanelHead({
   children?: ReactNode;
 }) {
   const card = number != null || label != null;
+  const slot = useContext(PanelEyebrowSlot);
+  const eyebrowLine = eyebrow ? <p className="k-eyebrow">{eyebrow}</p> : null;
   return (
     <>
-      {eyebrow ? <p className="k-eyebrow">{eyebrow}</p> : null}
+      {eyebrowLine && slot ? createPortal(eyebrowLine, slot) : slot === undefined ? eyebrowLine : null}
       {card ? (
         <section className={cx("k-card", "k-top", "k-panel-head", toneClass(tone))}>
           {label != null ? <CardHead icon={icon}>{label}</CardHead> : null}
