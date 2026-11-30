@@ -5,14 +5,15 @@
 // and the writes are checked by what the page posts. Every other read is the real API of a fresh
 // workspace. Invented figures only.
 //
-// - No goal: Übersicht's tile „Ziel festlegen“ leads to the form on Haushalt › Ziel; saving posts
-//   the goal on the default scenario, and the word shows on the tab and on Übersicht.
+// - No goal: Übersicht's row „Ziel“ in „Eure Bereiche“ (§7.14, mockup 33k; the goal tile until
+//   then) says „Ziel festlegen“ and leads to the form on Haushalt › Ziel; saving posts the goal
+//   on the default scenario, and the word shows on the tab and on Übersicht's row.
 // - A goal the projection cannot reach yet (no_projection): a plain sentence, not an error, and its
 //   to-do leads to Anlagen › Immobilie (the server's href `/planning`, D271).
 // - A spending scenario adopted as the budget: the in-page confirmation, then its spending
 //   changes and the choice posted with the goal unchanged.
-// - Phone width, light and dark: no sideways scroll; a screenshot of the tab, the form and the
-//   tile.
+// - Phone width, light and dark: no sideways scroll; a screenshot of the tab, the form and
+//   Übersicht's row.
 // - „Diesem Weg folgen“ (§7.9 (e) 3): the route's return saved with its day, every other lever
 //   kept, and removed again; none without a return to follow or in `generic` mode. Anlagen's
 //   card „Für euer Ziel“ with the server's word (GET /household-goal/tracking mocked) and its
@@ -160,6 +161,11 @@ async function goalApi(page: Page, initial: { goal: HouseholdGoal; history?: Hou
   return { posted, state };
 }
 
+/** Übersicht's row „Ziel“ in „Eure Bereiche“ (phase 10 §7.14, mockup 33k frame 1). */
+function goalRow(page: Page) {
+  return page.getByRole("region", { name: "Eure Bereiche" }).getByRole("link", { name: /^Ziel/ });
+}
+
 /** A detail panel: the column beside the list on the computer, the sheet on the phone. */
 function detail(page: Page, name: string) {
   return page.getByRole("complementary", { name }).or(page.getByRole("dialog", { name }));
@@ -193,8 +199,7 @@ test("no goal: Übersicht leads to the form, saving the goal shows its word ther
   const { posted } = await goalApi(page, { goal: emptyGoal() }, (body) => onTrack(body.levers.goal as Goal));
 
   await page.goto("/");
-  const tiles = page.getByRole("region", { name: "Auf einen Blick" });
-  const empty = tiles.getByRole("link", { name: /Euer Ziel/ });
+  const empty = goalRow(page);
   await expect(empty).toContainText("Ziel festlegen");
   await expect(empty).toHaveAttribute("href", "/household?tab=ziel#d-ziel-festlegen");
   await empty.click();
@@ -237,10 +242,13 @@ test("no goal: Übersicht leads to the form, saving the goal shows its word ther
   await expect(card.getByRole("link", { name: "Ziel ändern" })).toBeVisible();
 
   await page.goto("/");
-  const tile = page.getByRole("region", { name: "Auf einen Blick" }).getByRole("link", { name: /Euer Ziel/ });
-  await expect(tile).toContainText("Auf Kurs");
-  await expect(tile.locator(".goal-word")).toHaveAttribute("data-word", "on_track");
-  await expect(tile).toContainText(/Weiter 1\.800\s€ im Monat sparen und anlegen/);
+  // Übersicht's row „Ziel“ (33k frame 1): the target and its year, the word as a chip. „Weiter …
+  // sparen und anlegen“ (asserted on the tab above) and the word's data attribute were the old
+  // tile's; the row carries the word only.
+  const tile = goalRow(page);
+  await expect(tile).toContainText(/Ziel 500\.000\s€ · \d{4}/);
+  await expect(tile.locator(".k-chip")).toHaveText("Auf Kurs");
+  await expect(tile.locator(".k-chip")).toHaveClass(/k-tone-up/);
   // Straight to Haushalt › Ziel, no side panel (§7.13 (d) 6, D316).
   await expect(tile).toHaveAttribute("href", "/household?tab=ziel");
   await tile.click();
@@ -283,9 +291,9 @@ test("a goal the projection cannot reach yet says why, and its to-do leads to An
   await expect(card.locator(".notice-error")).toHaveCount(0);
 
   await page.goto("/");
-  const tile = page.getByRole("region", { name: "Auf einen Blick" }).getByRole("link", { name: /Euer Ziel/ });
+  const tile = goalRow(page);
   await expect(tile).toContainText("Noch nicht berechnet");
-  await expect(tile.locator(".goal-word")).toHaveCount(0);
+  await expect(tile.locator(".k-chip")).toHaveCount(0);
   await expect(tile).toHaveAttribute("href", "/household?tab=ziel");
 });
 
@@ -357,33 +365,37 @@ test("the goal at phone width, light and dark", async ({ page, signedIn }) => {
   // grid is for the computer only (it had squeezed the page into the phone's left half).
   const main = await page.locator(".detail-main").first().boundingBox();
   expect(main?.width ?? 0).toBeGreaterThan(390 - 2 * 40);
-  await phoneScreens(page, "goal-tile", async () => {
+  await phoneScreens(page, "goal-row", async () => {
     await page.goto("/");
-    await expect(page.getByRole("region", { name: "Auf einen Blick" }).getByRole("link", { name: /Euer Ziel/ })).toContainText("Machbar");
+    await expect(goalRow(page)).toContainText("Machbar");
   });
 });
 
-test("on track, the goal tile at phone width, light and dark", async ({ page, signedIn }) => {
+test("on track, the goal row at phone width, light and dark", async ({ page, signedIn }) => {
   void signedIn;
   const goal: Goal = { kind: "net_worth", target: "500000.00", due_month: monthsAhead(24), set_on: TODAY };
   await goalApi(page, { goal: onTrack(goal) }, () => onTrack(goal));
-  await phoneScreens(page, "goal-tile-on-track", async () => {
+  await phoneScreens(page, "goal-row-on-track", async () => {
     await page.goto("/");
-    const tile = page.getByRole("region", { name: "Auf einen Blick" }).getByRole("link", { name: /Euer Ziel/ });
-    await expect(tile).toContainText(/Weiter 1\.800\s€ im Monat sparen und anlegen/);
+    await expect(goalRow(page).locator(".k-chip")).toHaveText("Auf Kurs");
+  });
+  // What keeps it there („Weiter … sparen und anlegen“, the old tile's line) is on Haushalt › Ziel.
+  await phoneScreens(page, "goal-tab-on-track", async () => {
+    await page.goto("/household?tab=ziel");
+    await expect(page.getByRole("region", { name: "Euer Ziel" })).toContainText(/Weiter 1\.800\s€ im Monat sparen und anlegen/);
   });
 });
 
-test("on the computer the goal sits under Finanzielle Gesundheit, without a sideways scroll", async ({ page, signedIn }) => {
+test("on the computer the goal's row sits under Finanzielle Gesundheit, without a sideways scroll", async ({ page, signedIn }) => {
   void signedIn;
   const goal: Goal = { kind: "net_worth", target: "500000.00", due_month: monthsAhead(24), set_on: TODAY };
   await goalApi(page, { goal: onTrack(goal) }, () => onTrack(goal));
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.goto("/");
   const tiles = page.getByRole("region", { name: "Auf einen Blick" });
-  await expect(tiles.getByRole("link", { name: /Euer Ziel/ })).toContainText("Auf Kurs");
-  // The card (19f panel 1: the link to Haushalt › Ziel and „Euer Plan ›“ beside it).
-  const goalTile = tiles.locator(".tile-goal");
+  await expect(goalRow(page)).toContainText("Auf Kurs");
+  // The card that holds the row: „Eure Bereiche“ (33k frame 14; the goal tile until §7.14).
+  const goalTile = tiles.getByRole("region", { name: "Eure Bereiche" });
   const health = await tiles.getByRole("link", { name: /Finanzielle Gesundheit/ }).boundingBox();
   const own = await goalTile.boundingBox();
   expect(health).not.toBeNull();

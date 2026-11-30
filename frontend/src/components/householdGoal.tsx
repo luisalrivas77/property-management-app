@@ -153,73 +153,15 @@ function scenarioName(t: GT, kind: GoalSpending): string {
   return kind === "wants_only" ? t.wantsOnly : kind === "all_equal" ? t.allEqual : t.own;
 }
 
-/** The bar's width: the server's percent, at most full. A display width, never a figure. */
-function barWidth(percent: string): string {
-  const value = Number(percent);
-  return `${Number.isFinite(value) ? Math.max(0, Math.min(100, value)) : 0}%`;
-}
-
 function categoryName(code: AllocationCategory): string {
   return ALLOCATION_CATEGORY[code] ?? code;
 }
-
-// --- Übersicht's tile ------------------------------------------------------------------------
 
 /** On track with a mean saved above 0: the one line „Weiter X im Monat sparen und anlegen“ (Luis,
  * 26 Nov 2026: „it doesn't say what the plan is“), X the goal's `heute`. */
 function keepsOnTrack(goal: HouseholdGoal): goal is HouseholdGoal & { heute: string } {
   const saved = goal.heute;
   return goal.word === "on_track" && goal.issue == null && saved != null && !saved.startsWith("-") && !isZero(saved);
-}
-
-/** The tile's body under „Euer Ziel“ (mockup 19f panel 1): the target and its month, the word as
- * its pill, the bar, and two figures (today, the month the balanced route reaches it). Every
- * figure is the server's. */
-export function GoalTileBody({ goal }: { goal: HouseholdGoal }) {
-  const t = useT(goalText);
-  const tp = useT(goalPathText);
-  const p = usePlanFormat();
-  // With the goal's path (§7.11 (i), D311) its word and its monthly amount, as on „Euer Plan“.
-  const path = usePathWord(goal);
-  if (!goal.goal) return null;
-  const reached = goal.balanced?.reached ?? null;
-  return (
-    <>
-      <GoalHeadline goal={goal} goalSet={goal.goal} />
-      {path ? (
-        <>
-          <WordPill word={path.word} text={path.text} />
-          {path.figure ? <span className="tile-sub">{path.figure}</span> : null}
-        </>
-      ) : goal.word && goal.word !== "none" ? (
-        <WordPill word={goal.word} text={goalWordText(t, goal)} />
-      ) : (
-        <span className="tile-sub">{goalWordText(t, goal)}</span>
-      )}
-      {keepsOnTrack(goal) ? <span className="tile-sub">{t.keepOnTrack(p.euro(goal.heute))}</span> : null}
-      {goal.percent != null ? (
-        <span className="goal-bar goal-bar-tile" role="img" aria-label={t.percentReached(p.percentValue(goal.percent))}>
-          <span style={{ width: barWidth(goal.percent) }} />
-        </span>
-      ) : null}
-      {goal.word && goal.word !== "none" ? (
-        <Stats count={2}>
-          <Stat value={p.euro(goal.value_today)} label={t.reserveToday} />
-          {path ? (
-            path.view.monthly != null ? (
-              <Stat value={p.euro(path.view.monthly)} label={tp.investLabel} />
-            ) : (
-              <Stat value={p.euro(path.view.path.ceiling.ceiling)} label={tp.ceilingLabel} />
-            )
-          ) : reached ? (
-            <Stat value={p.month(reached)} label={t.atGoalBalanced} />
-          ) : (
-            <Stat value={goal.reached ? p.month(goal.reached) : "–"} label={t.atGoal} />
-          )}
-        </Stats>
-      ) : null}
-    </>
-  );
 }
 
 // --- the summary (Übersicht's panel and the Ziel tab) ------------------------------------------

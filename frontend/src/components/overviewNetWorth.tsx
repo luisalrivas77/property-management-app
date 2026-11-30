@@ -64,7 +64,13 @@ export function isNetWorthMonthId(id: string | null): boolean {
   return id !== null && MONTH_ID.test(id);
 }
 
-const loadParts = (): Promise<NetWorthParts> => ok(api.GET("/api/net-worth/parts"));
+/** Today's net worth as its parts (GET /net-worth/parts); Übersicht's „Eure Anlagen“ reads its
+ * `assets_total`. */
+export const loadParts = (): Promise<NetWorthParts> => ok(api.GET("/api/net-worth/parts"));
+
+/** The household plan's levers for the rates of step 3, read when the panel opens (Übersicht no
+ * longer reads the plan on its load, §7.14). */
+const loadPlan = (): Promise<HouseholdPlan> => ok(api.GET("/api/household-plan"));
 
 /** The stored month-ends of GET /health's series (a gap has no total), oldest first. */
 function monthEnds(health: Health | undefined): (NetWorthPoint & { total: string })[] {
@@ -141,31 +147,30 @@ export function NetWorthPanel({
   netWorth,
   health,
   goal,
-  plan,
   detail,
 }: {
   netWorth: Loaded<NetWorth>;
   health: Loaded<Health>;
   goal: Loaded<HouseholdGoal>;
-  plan: Loaded<HouseholdPlan> | undefined;
   detail: Detail;
 }) {
   const t = useT(catalogue);
   const kf = useKitFormat();
   const parts = useLoad(loadParts);
+  const plan = useLoad(loadPlan);
   const months = monthEnds(health.data);
   const target = netWorthGoal(goal.data);
   const notes: Footnote[] = [];
   const reserveDepots = parts.data?.reserve_depots ?? 0;
   notes.push({ n: 1, text: reserveDepots > 0 ? `${t.noteInvestments} ${t.noteReserveDepots(reserveDepots)}` : t.noteInvestments });
   const ahead = target && (target.path ?? []).length > 1 ? target : null;
-  const rates = plan?.data?.levers.value_change ?? null;
+  const rates = plan.data?.levers.value_change ?? null;
   const depotRate = rates?.depot ?? null;
   const cryptoRate = rates?.crypto ?? null;
   if (ahead) {
     const sale = (ahead.sales ?? [])[0]?.year ?? null;
     notes.push({ n: 2, text: t.noteGoal(ahead.heute != null ? kf.euro(ahead.heute) : null, sale) });
-    if (plan?.data) {
+    if (plan.data) {
       if (depotRate == null && cryptoRate == null) notes.push({ text: t.noteNoRates });
       else if (depotRate == null) notes.push({ text: t.noteNoRate(t.funds) });
       else if (cryptoRate == null) notes.push({ text: t.noteNoRate(t.crypto) });
@@ -191,7 +196,7 @@ export function NetWorthPanel({
             }
           >
             <Ahead points={ahead.path ?? []} t={t} kf={kf} />
-            {plan?.data ? (
+            {plan.data ? (
               <>
                 <RowList>
                   <RateRow label={t.funds} rate={depotRate} t={t} kf={kf} />

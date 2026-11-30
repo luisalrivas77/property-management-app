@@ -1,6 +1,9 @@
-// Übersicht's property tile (docs/phases/phase-10.md §7.6 (d)): „Zurück bisher“ is the money that
+// Übersicht's property panel (docs/phases/phase-10.md §7.6 (d)): „Zurück bisher“ is the money that
 // has arrived, and the tax of the years without their Einkommensteuerbescheid stands beside it as
-// the expected refund (or back-payment), the percent counting both. /api/properties/payback is
+// the expected refund (or back-payment). Since §7.14 (mockup 33k) the property tile is gone from
+// Übersicht: its panel stays at `#d-kachel-immobilie` for an old link, and the tile's own value and
+// line („650,00 €“, „+ 700,00 € erwartete Steuererstattung · 13,5 % mit Erstattung“) have no
+// screen any more; the same figures are asserted as the panel's rows. /api/properties/payback is
 // answered by the browser-side mock below; the figures are invented sample data.
 import type { Page } from "@playwright/test";
 
@@ -69,17 +72,17 @@ async function mockPayback(page: Page, body: PropertiesPayback): Promise<void> {
   );
 }
 
-test("the property tile: the money arrived, and the expected refund with the percent of both", async ({ page, signedIn }) => {
-  void signedIn;
-  await mockPayback(page, payback("700.00"));
-  await page.goto("/");
-  const tile = page.getByRole("region", { name: "Auf einen Blick" }).getByRole("link", { name: /^Immobilie/ });
-  await expect(tile.locator(".tile-value")).toHaveText("650,00 €");
-  await expect(tile.locator(".tile-sub")).toHaveText("+ 700,00 € erwartete Steuererstattung · 13,5 % mit Erstattung");
-
-  await tile.click();
+function propertyPanel(page: Page) {
   const panel = page.getByRole("dialog", { name: "Immobilie" }).or(page.getByRole("complementary", { name: "Immobilie" }));
   const row = (label: string) => panel.locator(".tile-panel-rows > div").filter({ has: page.getByText(label, { exact: true }) }).first();
+  return { panel, row };
+}
+
+test("the property panel: the money arrived, and the expected refund", async ({ page, signedIn }) => {
+  void signedIn;
+  await mockPayback(page, payback("700.00"));
+  await page.goto("/#d-kachel-immobilie");
+  const { panel, row } = propertyPanel(page);
   await expect(row("Zurück bisher").locator("dd")).toHaveText("650,00 €");
   await expect(row("+ erwartete Steuererstattung").locator("dd")).toHaveText("700,00 €");
   await expect(row("= mit erwarteter Erstattung").locator("dd")).toHaveText("1.350,00 €");
@@ -89,20 +92,21 @@ test("the property tile: the money arrived, and the expected refund with the per
   await expect(panel).toContainText("Der Prozentsatz und „Eigenkapital zurück“ rechnen die erwartete Steuer mit.");
 });
 
-test("the property tile: an expected back-payment is named as one", async ({ page, signedIn }) => {
+test("the property panel: an expected back-payment is named as one", async ({ page, signedIn }) => {
   void signedIn;
   await mockPayback(page, payback("-200.00"));
-  await page.goto("/");
-  const tile = page.getByRole("region", { name: "Auf einen Blick" }).getByRole("link", { name: /^Immobilie/ });
-  await expect(tile.locator(".tile-value")).toHaveText("650,00 €");
-  await expect(tile.locator(".tile-sub")).toHaveText("− 200,00 € erwartete Nachzahlung · 4,5 % mit Nachzahlung");
+  await page.goto("/#d-kachel-immobilie");
+  const { row } = propertyPanel(page);
+  await expect(row("Zurück bisher").locator("dd")).toHaveText("650,00 €");
+  await expect(row("− erwartete Nachzahlung").locator("dd")).toHaveText("200,00 €");
+  await expect(row("= mit erwarteter Nachzahlung").locator("dd")).toHaveText("450,00 €");
 });
 
-test("the property tile: nothing expected keeps the line against the own money", async ({ page, signedIn }) => {
+test("the property panel: nothing expected shows the money arrived alone", async ({ page, signedIn }) => {
   void signedIn;
   await mockPayback(page, payback("0.00"));
-  await page.goto("/");
-  const tile = page.getByRole("region", { name: "Auf einen Blick" }).getByRole("link", { name: /^Immobilie/ });
-  await expect(tile.locator(".tile-value")).toHaveText("650,00 €");
-  await expect(tile.locator(".tile-sub")).toHaveText("zurück von 10.000,00 € Eigenkapital · 6,5 %");
+  await page.goto("/#d-kachel-immobilie");
+  const { panel, row } = propertyPanel(page);
+  await expect(row("Zurück bisher").locator("dd")).toHaveText("650,00 €");
+  await expect(panel.getByText("+ erwartete Steuererstattung", { exact: true })).toHaveCount(0);
 });

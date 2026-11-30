@@ -144,37 +144,6 @@ button.goal-path-adopt {
   background: var(--warn);
 }
 
-/* Übersicht's goal tile: the adopted plan in three rows, a link of its own beside the tile's. */
-.tile-goal-path {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  text-decoration: none;
-  color: var(--text);
-  border-top: 1px solid var(--border);
-  padding-top: 8px;
-}
-
-.tile-goal-path-head {
-  font-weight: 700;
-  font-size: 0.875rem;
-  color: var(--accent);
-}
-
-.tile-goal-path-row {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 8px;
-  font-size: 0.875rem;
-  min-width: 0;
-}
-
-.tile-goal-path-row > span:first-child {
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-
 /* „Was ihr tun müsst“: the plan's steps, numbered, each a sentence with its figure and an
  * optional second line (the funds / crypto split). */
 .goal-steps {
