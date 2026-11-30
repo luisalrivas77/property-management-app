@@ -343,7 +343,10 @@ export function NetWorthMonthPanel({ id, health }: { id: string; health: Loaded<
         const index = months.findIndex((p) => p.month_end.slice(0, 10) === day);
         const point = months[index];
         if (!point) return <PanelNote>{t.noMonthEnd}</PanelNote>;
-        const before = index > 0 ? months[index - 1] : undefined;
+        // The server measures `change` only against the month-end directly before (GET /health's
+        // series); across a month-end without a stored run it is None, and so is this calc, so
+        // its three lines always add up to the cent.
+        const before = index > 0 && point.change != null ? months[index - 1] : undefined;
         const name = monthYear(kf, point.month_end);
         const lines: CalcLine[] = [];
         if (before) {
@@ -365,7 +368,7 @@ export function NetWorthMonthPanel({ id, health }: { id: string; health: Loaded<
                   <Calc lines={lines} label={t.stepChanged(kf.monthName(point.month_end))} />
                 </PanelStep>
               ) : (
-                <PanelNote>{t.firstMonthEnd}</PanelNote>
+                <PanelNote>{index > 0 ? t.noMonthBefore : t.firstMonthEnd}</PanelNote>
               )}
               {before ? (
                 <PanelStep title={t.stepWhere}>
