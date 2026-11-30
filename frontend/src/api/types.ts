@@ -2859,7 +2859,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Household Budget Get */
+        /**
+         * Household Budget Get
+         * @description ?month= (phase 10 §7.14, mockup 33a v12): that month's Budget against the closed run
+         *     before it, from January 2026 to the month running today (services.budget).
+         */
         get: operations["household_budget_get_api_household_budget_get"];
         put?: never;
         post?: never;
@@ -6223,6 +6227,23 @@ export interface components {
             since?: string | null;
         };
         /**
+         * BudgetGroup
+         * @description One spending group's codes on a Budget line (phase 10 §7.14, mockup 33a frame 14: a
+         *     category opened from Notwendiges or Wünsche, „Wohnen 1.240 € · 23 % des Einkommens“), set
+         *     by services.budget, read only: `monthly` = Σ the line's codes of the group's `monthly`, so
+         *     the groups add up to the line's mean; `total` = Σ their `total`; `share` = total ÷ ΣE, as
+         *     the line's own share (None exactly when the line's is).
+         */
+        BudgetGroup: {
+            group: components["schemas"]["HouseholdGroup"];
+            /** Monthly */
+            monthly: string;
+            /** Total */
+            total: string;
+            /** Share */
+            share?: string | null;
+        };
+        /**
          * BudgetHousing
          * @description D276: the window's spending in the Wohnen group ÷ E; an override does not move it.
          */
@@ -6273,6 +6294,8 @@ export interface components {
             variable?: string | null;
             /** Fixed Monthly */
             fixed_monthly?: string | null;
+            /** Group Means */
+            group_means?: components["schemas"]["BudgetGroup"][] | null;
         };
         /**
          * BudgetLineKey
@@ -6397,6 +6420,27 @@ export interface components {
             need_budget?: string | null;
             /** Want Budget */
             want_budget?: string | null;
+            /** Month Groups */
+            month_groups?: components["schemas"]["BudgetRunningGroup"][] | null;
+        };
+        /**
+         * BudgetRunningGroup
+         * @description One spending group of Notwendiges or Wünsche in the budget's month (phase 10 §7.14,
+         *     mockup 33a frames 13, 15 „Diesen Monat gegen Ø“), set by services.budget, read only:
+         *     `amount` = the month's spending of the group's codes on that line, placed as the Budget
+         *     places them (rules.budget.budget.placed), so the groups of a line add up to the running
+         *     block's `need` or `want`; `mean` = the window's mean of the same (the line's BudgetGroup
+         *     `monthly`, 0.00 when the window holds none of it); `difference` = amount − mean.
+         */
+        BudgetRunningGroup: {
+            key: components["schemas"]["BudgetLineKey"];
+            group: components["schemas"]["HouseholdGroup"];
+            /** Amount */
+            amount: string;
+            /** Mean */
+            mean: string;
+            /** Difference */
+            difference: string;
         };
         /**
          * BudgetTargets
@@ -6457,6 +6501,10 @@ export interface components {
             /** Todos */
             todos?: components["schemas"]["HealthTodo"][];
             running?: components["schemas"]["BudgetRunning"] | null;
+            /** Saving Destinations */
+            saving_destinations?: components["schemas"]["SavingDestination"][] | null;
+            /** Saving Rest */
+            saving_rest?: string | null;
         };
         /**
          * CarriedField
@@ -9792,6 +9840,12 @@ export interface components {
             mean?: string | null;
             /** Codes */
             codes?: components["schemas"]["CodeMonth"][];
+            /** Difference */
+            difference?: string | null;
+            /** Named */
+            named?: boolean | null;
+            /** Income Share */
+            income_share?: string | null;
         };
         /**
          * GroupPayment
@@ -10250,6 +10304,12 @@ export interface components {
             plan?: string | null;
             /** Plan Difference */
             plan_difference?: string | null;
+            /** Invested To */
+            invested_to?: components["schemas"]["MoneyMove"][] | null;
+            /** Withdrawn From */
+            withdrawn_from?: components["schemas"]["MoneyMove"][] | null;
+            /** Late Bookings */
+            late_bookings?: components["schemas"]["LateBooking"][] | null;
         };
         /**
          * HealthSnapshot
@@ -11129,6 +11189,23 @@ export interface components {
          */
         IncomeInputKind: "expected_gross_pay" | "deductions_override" | "bescheid_zve" | "marginal_rate_override";
         /**
+         * IncomeSource
+         * @description One source of the chosen month's income (MonthFigures.income_sources, mockup 33a v12
+         *     frame 10): a private income code (`category`), or with `category` None the rental
+         *     account's result (HouseholdMonth.rental_result: rent less the flat's costs and interest,
+         *     not the rent the tenants pay). `mean` over `baseline` (a month without it counting 0, to
+         *     the cent half-up; None below three months), `difference` = amount − mean.
+         */
+        IncomeSource: {
+            category?: components["schemas"]["AllocationCategory"] | null;
+            /** Amount */
+            amount: string;
+            /** Mean */
+            mean?: string | null;
+            /** Difference */
+            difference?: string | null;
+        };
+        /**
          * IncomeTaxAssessmentExtraction
          * @description Einkommensteuerbescheid (bescheid / einkommensteuerbescheid; phase-4b.md D129, §8.4):
          *     the assessed zvE of one year, proposed as the household's bescheid_zve. Only these fields:
@@ -11240,6 +11317,40 @@ export interface components {
             cost_lines?: components["schemas"]["ExtractedValue"];
         };
         JsonValue: unknown;
+        /**
+         * LateBooking
+         * @description One allocation the month counts that was confirmed after its newest snapshot was
+         *     stored (HealthMonthView.late_bookings, mockup 33a v12 frame 23 „Nachträglich gebucht“):
+         *     the bank line's booking date and payee, the code and the amount as booked (spending
+         *     negative), and when it was confirmed.
+         */
+        LateBooking: {
+            /**
+             * Allocation Id
+             * Format: uuid
+             */
+            allocation_id: string;
+            /**
+             * Transaction Id
+             * Format: uuid
+             */
+            transaction_id: string;
+            /**
+             * Booked On
+             * Format: date
+             */
+            booked_on: string;
+            /**
+             * Confirmed At
+             * Format: date-time
+             */
+            confirmed_at: string;
+            /** Payee */
+            payee?: string | null;
+            category: components["schemas"]["AllocationCategory"];
+            /** Amount */
+            amount: string;
+        };
         /**
          * LearnedExchangeAddress
          * @description D261: what a person's link taught about the exchange, as its page lists it with
@@ -11948,6 +12059,24 @@ export interface components {
             /** Property Id */
             property_id?: string | null;
         };
+        /**
+         * MoneyMove
+         * @description Where money of the month went or came from (HealthMonthView.invested_to,
+         *     .withdrawn_from; mockup 33a v12 frames 19, 20): one own account (`account_id` with its
+         *     label and kind) or one Geldanlage code booked without an own account on the other side
+         *     (`category`), never both. `amount` is positive in the direction its list names, a payout
+         *     back on a code negative.
+         */
+        MoneyMove: {
+            /** Account Id */
+            account_id?: string | null;
+            /** Account Label */
+            account_label?: string | null;
+            account_kind?: components["schemas"]["AccountKind"] | null;
+            category?: components["schemas"]["AllocationCategory"] | null;
+            /** Amount */
+            amount: string;
+        };
         /** MonthAndYtd */
         MonthAndYtd: {
             /**
@@ -12009,6 +12138,9 @@ export interface components {
             saved_mean?: string | null;
             /** One Off Months */
             one_off_months?: string | null;
+            /** Income Sources */
+            income_sources?: components["schemas"]["IncomeSource"][] | null;
+            window_saving?: components["schemas"]["WindowSaving"] | null;
         };
         /** MonthRate */
         MonthRate: {
@@ -16026,6 +16158,28 @@ export interface components {
             profit: string;
         };
         /**
+         * SavingDestination
+         * @description Where Sparen goes on average (phase 10 §7.14, mockup 33a frame 15b „Wohin es im
+         *     Schnitt geht“), set by services.budget, read only: the transfers from a current account
+         *     into one own savings, depot or exchange account (services.transfers.saving_links, what
+         *     HealthMonthView.invested counts), with the in-leg booked in the window; `total` their sum,
+         *     `monthly` total ÷ the window's months to the cent half-up.
+         */
+        SavingDestination: {
+            /**
+             * Account Id
+             * Format: uuid
+             */
+            account_id: string;
+            /** Account Label */
+            account_label: string;
+            account_kind: components["schemas"]["AccountKind"];
+            /** Monthly */
+            monthly: string;
+            /** Total */
+            total: string;
+        };
+        /**
          * SavingsPlan
          * @description A savings plan detected from the last three closed months (D245): the same destination
          *     in each of the three, monthly = the median of the three sums.
@@ -18961,6 +19115,31 @@ export interface components {
             months?: string[];
             /** Enough */
             enough: boolean;
+        };
+        /**
+         * WindowSaving
+         * @description Saving over `baseline` with and without its one-offs (MonthFigures.window_saving,
+         *     mockup 33a v12 frame 21 „Sparquote Jun.–Okt.“), each a Σ over the months: `income`
+         *     (HouseholdMonth.income), `one_off` (one_off_spending), `saved` = Σ HouseholdMonth.saved
+         *     (one-offs counted), `saved_regular` = saved + one_off (one-offs left out); `rate` = saved
+         *     ÷ income and `rate_regular` = saved_regular ÷ income, to four places half-up, None when
+         *     the income is 0 or below (D235).
+         */
+        WindowSaving: {
+            /** Months */
+            months: string[];
+            /** Income */
+            income: string;
+            /** One Off */
+            one_off: string;
+            /** Saved */
+            saved: string;
+            /** Saved Regular */
+            saved_regular: string;
+            /** Rate */
+            rate?: string | null;
+            /** Rate Regular */
+            rate_regular?: string | null;
         };
         /**
          * WirtschaftsplanExtraction
@@ -24904,6 +25083,7 @@ export interface operations {
         parameters: {
             query?: {
                 scenario_id?: string | null;
+                month?: string | null;
             };
             header?: never;
             path?: never;

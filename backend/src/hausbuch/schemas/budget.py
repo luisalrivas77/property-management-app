@@ -22,6 +22,7 @@ from pydantic import Field, model_validator
 
 from .allocation import AllocationCategory
 from .common import _STRING_ONLY, Money, NonNegativeMoney, Schema, _string_schema
+from .enums import AccountKind
 from .health import HealthTodo, Window, YearMonth
 from .household import BudgetClass, HouseholdGroup
 from .household import SavingsRate as Ratio  # signed, four places
@@ -126,6 +127,19 @@ class BudgetFixedPayment(Schema):
     since: YearMonth | None = None
 
 
+class BudgetGroup(Schema):
+    """One spending group's codes on a Budget line (phase 10 §7.14, mockup 33a frame 14: a
+    category opened from Notwendiges or Wünsche, „Wohnen 1.240 € · 23 % des Einkommens“), set
+    by services.budget, read only: `monthly` = Σ the line's codes of the group's `monthly`, so
+    the groups add up to the line's mean; `total` = Σ their `total`; `share` = total ÷ ΣE, as
+    the line's own share (None exactly when the line's is)."""
+
+    group: HouseholdGroup
+    monthly: Money
+    total: Money
+    share: Ratio | None = None
+
+
 class BudgetLine(Schema):
     key: BudgetLineKey
     monthly: Money  # the window's monthly mean, apportioned so the lines add up to E's mean
@@ -142,6 +156,9 @@ class BudgetLine(Schema):
     # Σ the fixed means, served so the screen's „fest X · schwankend Y“ sums nothing (D269):
     # fixed_monthly + variable = monthly. Present exactly when `fixed` is.
     fixed_monthly: Money | None = None
+    # Mockup 33a frame 14, need, want and the one-offs only, set by services.budget: the line's
+    # codes by spending group, largest mean first (BudgetGroup). None on saving.
+    group_means: list[BudgetGroup] | None = None
 
     @model_validator(mode="after")
     def _codes(self) -> Self:
@@ -157,6 +174,12 @@ class BudgetLine(Schema):
             raise ValueError("a mark is against the line's target")
         if not (self.fixed is None) == (self.variable is None) == (self.fixed_monthly is None):
             raise ValueError("fixed, variable and fixed_monthly come together")
+        if self.group_means is not None and (
+            sum((g.monthly for g in self.group_means), Decimal("0.00")) != self.monthly
+            or sum((g.total for g in self.group_means), Decimal("0.00")) != self.total
+            or any((g.share is None) != (self.share is None) for g in self.group_means)
+        ):
+            raise ValueError(f"{self.key}: the groups add up to the line")
         if self.fixed is not None and self.variable is not None:
             if self.key not in (BudgetLineKey.NEED, BudgetLineKey.WANT):
                 raise ValueError("only need and want split into fixed and variable")
@@ -255,6 +278,29 @@ class BudgetReference(Schema):
         return self
 
 
+class BudgetRunningGroup(Schema):
+    """One spending group of Notwendiges or Wünsche in the budget's month (phase 10 §7.14,
+    mockup 33a frames 13, 15 „Diesen Monat gegen Ø“), set by services.budget, read only:
+    `amount` = the month's spending of the group's codes on that line, placed as the Budget
+    places them (rules.budget.budget.placed), so the groups of a line add up to the running
+    block's `need` or `want`; `mean` = the window's mean of the same (the line's BudgetGroup
+    `monthly`, 0.00 when the window holds none of it); `difference` = amount − mean."""
+
+    key: BudgetLineKey  # need or want
+    group: HouseholdGroup
+    amount: Money
+    mean: Money
+    difference: Money
+
+    @model_validator(mode="after")
+    def _difference(self) -> Self:
+        if self.key not in (BudgetLineKey.NEED, BudgetLineKey.WANT):
+            raise ValueError("a running group is of Notwendiges or Wünsche")
+        if self.difference != self.amount - self.mean:
+            raise ValueError("difference = amount − mean")
+        return self
+
+
 class BudgetRunning(Schema):
     """The month running today against the household's needs and wants targets (phase 10
     §7.14, mockup 33k „Monatsbudget <Monat> … übrig“; the definition mockup 33a's panel gives):
@@ -290,6 +336,9 @@ class BudgetRunning(Schema):
     # need_budget, so the two add up to `budget` whatever the rounding.
     need_budget: Money | None = None
     want_budget: Money | None = None
+    # Mockup 33a frames 13, 15: the month's Notwendiges and Wünsche by spending group
+    # (BudgetRunningGroup), each line's largest first; set by services.budget, read only.
+    month_groups: list[BudgetRunningGroup] | None = None
 
     @model_validator(mode="after")
     def _left(self) -> Self:
@@ -315,7 +364,26 @@ class BudgetRunning(Schema):
             self.plan is not None and self.estimate is None
         ):
             raise ValueError("a plan comes with its difference and an estimate")
+        if self.month_groups is not None:
+            for key, total in ((BudgetLineKey.NEED, self.need), (BudgetLineKey.WANT, self.want)):
+                parts = (g.amount for g in self.month_groups if g.key is key)
+                if sum(parts, Decimal("0.00")) != total:
+                    raise ValueError(f"the {key} groups add up to the month's {key}")
         return self
+
+
+class SavingDestination(Schema):
+    """Where Sparen goes on average (phase 10 §7.14, mockup 33a frame 15b „Wohin es im
+    Schnitt geht“), set by services.budget, read only: the transfers from a current account
+    into one own savings, depot or exchange account (services.transfers.saving_links, what
+    HealthMonthView.invested counts), with the in-leg booked in the window; `total` their sum,
+    `monthly` total ÷ the window's months to the cent half-up."""
+
+    account_id: UUID
+    account_label: str
+    account_kind: AccountKind
+    monthly: Money
+    total: Money
 
 
 class BudgetView(Schema):
@@ -340,6 +408,13 @@ class BudgetView(Schema):
     # Phase 10 §7.14: the running month against the targets; None below three closed months
     # or while the needs or the wants target is not set („kein Budget“)
     running: BudgetRunning | None = None
+    # Mockup 33a frame 15b, set by services.budget, read only, None without a saving line:
+    # `saving_destinations` largest mean first; `saving_rest` = the saving line's `monthly` − Σ
+    # their `monthly`: the rest of Sparen that no transfer to an own savings account carries
+    # (left on the current accounts, the loan's repayment, the rental account's cash; negative
+    # when more was moved than the mean leaves).
+    saving_destinations: list[SavingDestination] | None = None
+    saving_rest: Money | None = None
 
     @model_validator(mode="after")
     def _partition(self) -> Self:
@@ -360,6 +435,13 @@ class BudgetView(Schema):
             raise ValueError("the lines' means must add up to the income's (D273)")
         if sum((line.total for line in self.lines), Decimal("0.00")) != self.income.total:
             raise ValueError("the lines must add up to the income (D273)")
+        if (self.saving_destinations is None) != (self.saving_rest is None):
+            raise ValueError("the saving destinations come with their rest")
+        if self.saving_destinations is not None:
+            saving = next((x for x in self.lines if x.key is BudgetLineKey.SAVING), None)
+            moved = sum((d.monthly for d in self.saving_destinations), Decimal("0.00"))
+            if saving is None or saving.monthly - moved != self.saving_rest:
+                raise ValueError("saving_rest = the saving line's monthly − Σ the destinations")
         return self
 
 
