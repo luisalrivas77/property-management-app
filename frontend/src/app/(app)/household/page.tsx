@@ -575,7 +575,7 @@ function HouseholdMonth({
   } else if (incomeDetail.id === month.month && view) {
     panel = (
       <DetailPanel
-        title={m.incomeTitle(f.month(month.month), running)}
+        title={m.income}
         backLabel={t.title}
         onClose={incomeDetail.close}
       >
@@ -585,7 +585,7 @@ function HouseholdMonth({
   } else if ((freeDetail.id === month.month || freeDetail.id === `${month.month}${FREE_INVEST_SUFFIX}`) && view?.free != null) {
     panel = (
       <DetailPanel
-        title={running ? m.freeTitleRunning : m.freeTitle(f.month(month.month))}
+        title={running ? m.estimateLine : m.free}
         backLabel={t.title}
         onClose={freeDetail.close}
       >
@@ -595,7 +595,7 @@ function HouseholdMonth({
   } else if (oneOffDetail.id === month.month && monthFigures) {
     panel = (
       <DetailPanel
-        title={m.oneOffTitle(month.month.slice(0, 4))}
+        title={m.oneOffs}
         backLabel={t.title}
         onClose={oneOffDetail.close}
       >

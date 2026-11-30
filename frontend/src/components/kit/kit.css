@@ -316,7 +316,8 @@ button.k-link.k-expand:not(:disabled):hover { background: var(--kit-surf); color
   font-weight: 800;
   letter-spacing: -0.02em;
   line-height: 1.15;
-  white-space: nowrap;
+  /* A figure keeps its non-breaking spaces; a phrase („Noch zu wenig Daten“) wraps in the panel. */
+  overflow-wrap: break-word;
   font-variant-numeric: tabular-nums;
   color: var(--kit-text);
 }
