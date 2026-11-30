@@ -19,7 +19,7 @@ import { lineLabel, planning, type PlanningText } from "@/i18n/planning";
 import { describeError, ErrorNotice } from "@/lib/ErrorNotice";
 import { HOUSEHOLD_PLAY } from "@/lib/planningRoutes";
 
-import { DetailPanel, useDetail } from "./DetailPanel";
+import { DetailPanel, useChildLink, useDetail } from "./DetailPanel";
 import { HealthTodoItem } from "./healthFigures";
 import { FixedPayments } from "./householdRecurring";
 import {
@@ -123,8 +123,8 @@ export function BudgetSection({
   const t = useT(planning);
   const m = useT(monthBudget);
   const f = usePlanFormat();
-  const goals = useDetail("goals");
-  const line = useDetail("budget");
+  const goals = useChildLink(useDetail("goals"));
+  const line = useChildLink(useDetail("budget"));
   const lines = budget.lines ?? [];
   const income = budget.income;
   const months = budget.window.months ?? [];
@@ -165,21 +165,21 @@ export function BudgetSection({
           {budget.no_shares ? <p className="muted">{f.locale === "de" ? budget.no_shares : t.noShares}</p> : null}
           <ul className="budget-lines">
             {lines.map((l) => (
-              <BudgetLineRow key={l.key} line={l} plans={plans} link={line.linkProps(l.key)} />
+              <BudgetLineRow key={l.key} line={l} plans={plans} link={line(l.key)} />
             ))}
           </ul>
           {budget.one_off ? (
             // „Einmalig im Zeitraum“ (D308): beside the partition, never in it or in the bar.
             <ul className="budget-lines" aria-label={lineLabel(t, "one_off")}>
-              <BudgetLineRow line={budget.one_off} plans={null} link={line.linkProps(budget.one_off.key)} />
+              <BudgetLineRow line={budget.one_off} plans={null} link={line(budget.one_off.key)} />
             </ul>
           ) : null}
           {anyTarget ? null : <p className="muted">{m.noTargets}</p>}
           <div className="budget-foot">
             <span className="muted">{m.footNote(f.monthRange(months))}</span>
             <span className="budget-foot-links">
-              <a {...goals.linkProps(ONE_OFF_SHEET)}>{m.oneOffLink} ›</a>
-              <a {...goals.linkProps("eigene")}>{anyTarget ? m.changeGoals : m.setGoals} ›</a>
+              <a {...goals(ONE_OFF_SHEET)}>{m.oneOffLink} ›</a>
+              <a {...goals("eigene")}>{anyTarget ? m.changeGoals : m.setGoals} ›</a>
             </span>
           </div>
         </section>

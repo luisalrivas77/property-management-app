@@ -65,7 +65,7 @@ import "@/components/planningSections.css";
 
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { Suspense, useCallback, useId, useState, type ReactNode } from "react";
+import { Suspense, useCallback, useEffect, useId, useState, type ReactNode } from "react";
 
 import { api, ok } from "@/api/client";
 import type { components } from "@/api/types";
@@ -89,7 +89,7 @@ import {
   HouseholdHealthCard,
   useHouseholdHealth,
 } from "@/components/healthFigures";
-import { HouseholdGoalTab, HouseholdPlanTab, PlanProvider, useStaleAssumptionsRedirect } from "@/components/householdPlan";
+import { HouseholdGoalTab, HouseholdPlanTab, PlanProvider, usePlan, useStaleAssumptionsRedirect } from "@/components/householdPlan";
 import { HouseholdPlayTab } from "@/components/householdPlay";
 import { ALLOCATION_CATEGORY, HOUSEHOLD_GROUP, HOUSEHOLD_SPENDING_GROUPS } from "@/components/labels";
 import { usePlanFormat } from "@/components/planFormat";
@@ -99,7 +99,7 @@ import { useFormat, useT, type Formatter } from "@/i18n";
 import { common } from "@/i18n/common";
 import { household } from "@/i18n/household";
 import { lineLabel, planning } from "@/i18n/planning";
-import { HOUSEHOLD_BUDGET, HOUSEHOLD_TABS, type HouseholdTab } from "@/lib/planningRoutes";
+import { HOUSEHOLD_BUDGET, HOUSEHOLD_TABS, type HouseholdTab, oldBudgetTabTarget } from "@/lib/planningRoutes";
 
 type HouseholdGroup = components["schemas"]["HouseholdGroup"];
 type AllocationCategory = components["schemas"]["AllocationCategory"];
@@ -132,12 +132,6 @@ interface Year {
   windowMonths: HouseholdCashflow[];
   /** The chosen month beside the saved plan (D263 (d)); no rows when no scenario names a code. */
   comparison: SpendingComparison;
-}
-
-/** GET /household-budget for the Budget tile; module-level so the read does not refire on a month
- * change (the Budget is the closed months' mean, whichever month is chosen). */
-function loadBudget(): Promise<BudgetView> {
-  return ok(api.GET("/api/household-budget"));
 }
 
 async function loadYear(month: string): Promise<Year> {
@@ -261,6 +255,12 @@ function Household() {
   const router = useRouter();
   const pathname = usePathname();
   useStaleAssumptionsRedirect(pathname);
+  // Budget is no longer a tab (§7.14, mockup 33a): an old ?tab=budget link opens Monat with the
+  // budget card's panel, at the part its hash named.
+  const oldBudget = search.get("tab") === "budget";
+  useEffect(() => {
+    if (oldBudget) router.replace(oldBudgetTabTarget(window.location.hash), { scroll: false });
+  }, [oldBudget, router]);
   const current = todayIso().slice(0, 7);
   const tab = householdTab(search.get("tab"));
   const first = useLoad(tab === "monat" ? loadFirstMonth : noFirstMonth);
@@ -273,7 +273,6 @@ function Household() {
   const healthChanged = useCallback(() => setHealthRefresh((n) => n + 1), []);
   const tabs: { key: HouseholdTab; label: string }[] = [
     { key: "monat", label: t.tabMonth },
-    { key: "budget", label: t.tabBudget },
     { key: "ziel", label: t.tabGoal },
     { key: "reserve", label: t.tabReserve },
     { key: "durchspielen", label: t.tabPlay },
@@ -281,7 +280,6 @@ function Household() {
   // Monat keeps the chosen month; the other tabs run over the closed months, so a link back to
   // Monat lands on the month that was shown.
   const tabHref = (key: HouseholdTab) => (key === "monat" ? `${pathname}?monat=${month}` : `${pathname}?tab=${key}`);
-  const planTab = tab === "monat" ? null : tab;
 
   return (
     <section>
@@ -314,30 +312,31 @@ function Household() {
           </Link>
         ))}
       </nav>
-      {tab === "monat" ? (
-        <>
+      {/* Every tab shares one plan and one draft (one element in one place), so an unsaved change
+          survives a switch between them (§7.9 (a), §7.10 (a)); Ziel reads the goal too. Monat lays
+          out its own panels, the budget card's among them (§7.14), so the provider adds no layout
+          there. */}
+      <PlanProvider
+        page={tab === "monat" ? pathname : `${pathname}?tab=${tab}`}
+        backLabel={t.title}
+        goal={tab === "ziel"}
+        layout={tab !== "monat"}
+      >
+        {tab === "monat" ? (
           <HouseholdYear month={month} healthRefresh={healthRefresh} onHealthChanged={healthChanged} />
-        </>
-      ) : null}
-      {/* Budget, Ziel, Reserve and Durchspielen share one plan and one draft (one element in one
-          place), so an unsaved change survives a switch between them (§7.9 (a), §7.10 (a)); Ziel
-          reads the goal too. */}
-      {planTab ? (
-        <PlanProvider page={`${pathname}?tab=${planTab}`} backLabel={t.title} goal={planTab === "ziel"}>
-          {planTab === "ziel" ? (
-            <HouseholdGoalTab />
-          ) : planTab === "durchspielen" ? (
-            <HouseholdPlayTab />
-          ) : (
-            <HouseholdPlanTab tab={planTab} />
-          )}
-        </PlanProvider>
-      ) : null}
+        ) : tab === "ziel" ? (
+          <HouseholdGoalTab />
+        ) : tab === "durchspielen" ? (
+          <HouseholdPlayTab />
+        ) : (
+          <HouseholdPlanTab />
+        )}
+      </PlanProvider>
     </section>
   );
 }
 
-/** ?tab=budget|ziel|reserve|durchspielen, else Monat (D288, D299). */
+/** ?tab=ziel|reserve|durchspielen, else Monat (D288, D299; ?tab=budget redirects, §7.14). */
 function householdTab(raw: string | null): HouseholdTab {
   return raw !== null && (HOUSEHOLD_TABS as readonly string[]).includes(raw) ? (raw as HouseholdTab) : "monat";
 }
@@ -354,17 +353,34 @@ function HouseholdYear({
   const load = useCallback(() => loadYear(month), [month]);
   const year = useLoad(load);
   const health = useHouseholdHealth(healthRefresh);
-  // The Budget tile's own read: a slow or failed one never holds the month back.
-  const budget = useLoad(loadBudget);
+  // The budget is the plan's read (GET /household-budget in PlanProvider): a slow or failed one
+  // never holds the month back.
+  const { state: plan, panel: planPanel } = usePlan();
+  const budget: Loaded<BudgetView> = {
+    data: plan.data?.budget,
+    error: plan.error,
+    loading: plan.loading,
+    reload: plan.reload,
+  };
   const { reload } = year;
-  const { reload: reloadBudget } = budget;
+  const { reload: reloadPlan } = plan;
   const changed = useCallback(() => {
     reload();
-    reloadBudget();
+    reloadPlan();
     onHealthChanged();
-  }, [reload, reloadBudget, onHealthChanged]);
+  }, [reload, reloadPlan, onHealthChanged]);
+  if (year.data === undefined) {
+    // The budget card's panel opens while the month is still read.
+    return (
+      <DetailLayout panel={planPanel}>
+        <Loading state={year}>{() => null}</Loading>
+      </DetailLayout>
+    );
+  }
   return (
-    <Loading state={year}>{(data) => <HouseholdMonth year={data} health={health} budget={budget} onChanged={changed} />}</Loading>
+    <Loading state={year}>
+      {(data) => <HouseholdMonth year={data} health={health} budget={budget} planPanel={planPanel} onChanged={changed} />}
+    </Loading>
   );
 }
 
@@ -372,11 +388,14 @@ function HouseholdMonth({
   year,
   health: figures,
   budget,
+  planPanel,
   onChanged,
 }: {
   year: Year;
   health: Loaded<HouseholdHealthData>;
   budget: Loaded<BudgetView>;
+  /** The plan's open panel (the budget card's, its targets and lines), laid out here. */
+  planPanel: ReactNode;
   onChanged: () => void;
 }) {
   const t = useT(household);
@@ -461,7 +480,7 @@ function HouseholdMonth({
   }
 
   return (
-    <DetailLayout panel={panel}>
+    <DetailLayout panel={panel ?? planPanel}>
       <div className="stack planning">
         {view?.stored ? (
           <p>

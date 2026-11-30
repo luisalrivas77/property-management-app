@@ -20,7 +20,7 @@ import { goalText } from "@/i18n/goal";
 import { lineLabel, planning } from "@/i18n/planning";
 import { playText } from "@/i18n/play";
 import { ErrorNotice } from "@/lib/ErrorNotice";
-import { HOUSEHOLD_BUDGET, HOUSEHOLD_GOAL, HOUSEHOLD_RESERVE, PROJECTION_ANCHOR, REST_ANCHOR } from "@/lib/planningRoutes";
+import { HOUSEHOLD_BUDGET, HOUSEHOLD_GOAL, HOUSEHOLD_RESERVE, householdBudgetHref, PROJECTION_ANCHOR } from "@/lib/planningRoutes";
 
 import { todayIso } from "./format";
 import { fillLevers, type HouseholdLevers, type HouseholdPlan } from "./healthShared";
@@ -618,7 +618,7 @@ function Effects({
     more: 0,
   });
   const rows: EffectRowData[] = [
-    perPeriod("investable", `${HOUSEHOLD_BUDGET}#${REST_ANCHOR}`, t.effectInvestableLines, t.effectInvestable, (plan, m) =>
+    perPeriod("investable", householdBudgetHref("rest"), t.effectInvestableLines, t.effectInvestable, (plan, m) =>
       f.euro(segmentAt(plan, m)?.investable),
     ),
     perPeriod("rate", HOUSEHOLD_BUDGET, t.effectRateLines, t.effectRate, (plan, m) => f.ratio(segmentAt(plan, m)?.rate)),

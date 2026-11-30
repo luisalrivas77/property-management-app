@@ -30,11 +30,28 @@ export function isAssumptionGroup(value: string | null): value is AssumptionGrou
   return value !== null && (ASSUMPTION_GROUPS as readonly string[]).includes(value);
 }
 
-/** The Haushalt tabs (D288; Durchspielen since §7.10 (a), D299). */
-export const HOUSEHOLD_TABS = ["monat", "budget", "ziel", "reserve", "durchspielen"] as const;
+/** The Haushalt tabs (D288; Durchspielen since §7.10 (a), D299; Budget folded into Monat's
+ * budget card and its panel since §7.14, mockup 33a). */
+export const HOUSEHOLD_TABS = ["monat", "ziel", "reserve", "durchspielen"] as const;
 export type HouseholdTab = (typeof HOUSEHOLD_TABS)[number];
 
-export const HOUSEHOLD_BUDGET = "/household?tab=budget";
+/** The panel of Monat's budget card (§7.14, mockup 33a frame 10): `#d-monatsbudget-<part>`,
+ * `offen` its top, `rest` „Was mit dem Rest passiert“, `puffer` the buffer's form there. */
+export const MONTH_BUDGET = "monatsbudget";
+export const MONTH_BUDGET_PARTS = ["offen", "rest", "puffer"] as const;
+export type MonthBudgetPart = (typeof MONTH_BUDGET_PARTS)[number];
+
+export function isMonthBudgetPart(value: string | null): value is MonthBudgetPart {
+  return value !== null && (MONTH_BUDGET_PARTS as readonly string[]).includes(value);
+}
+
+/** Haushalt › Monat (the month running) with the budget's panel open at `part`. */
+export function householdBudgetHref(part: MonthBudgetPart = "offen"): string {
+  return `/household#d-${MONTH_BUDGET}-${part}`;
+}
+
+/** What was Haushalt › Budget (`/household?tab=budget`): Monat with the budget's panel open. */
+export const HOUSEHOLD_BUDGET = householdBudgetHref();
 export const HOUSEHOLD_RESERVE = "/household?tab=reserve";
 export const HOUSEHOLD_GOAL = "/household?tab=ziel";
 /** „Euer Plan“ under Haushalt › Ziel (phase 10 §7.11 (h), D306). */
@@ -56,7 +73,7 @@ export function assumptionsHref(_path: string, group: AssumptionGroup): string {
       return `${HOUSEHOLD_RESERVE}#${RESERVE_LEVER}`;
     case "puffer":
     case "sparplaene":
-      return `${HOUSEHOLD_BUDGET}#${BUFFER_LEVER}`;
+      return householdBudgetHref("puffer");
     case "rendite":
       return `/assets#${RATE_LEVER}`;
     case "einkommen":
@@ -98,7 +115,7 @@ function groupOfOldHash(hash: string, section: string | null): AssumptionGroup |
   return null;
 }
 
-/** Budget's own panels (the targets, a line's codes) keep their hash on Haushalt › Budget. */
+/** Budget's own panels (the targets, a line's codes) keep their hash on Haushalt › Monat. */
 function isBudgetPanelHash(hash: string): boolean {
   return hash.startsWith("#d-goals-") || hash.startsWith("#d-budget-");
 }
@@ -122,8 +139,8 @@ export function planningTarget(search: URLSearchParams, hash = ""): string {
   const page = section === "reserve" ? HOUSEHOLD_RESERVE : HOUSEHOLD_BUDGET;
   const group = groupOfOldHash(hash, section);
   if (group) return assumptionsHref(page, group);
-  if (isBudgetPanelHash(hash)) return `${HOUSEHOLD_BUDGET}${hash}`;
-  if (section === "anlegen") return `${HOUSEHOLD_BUDGET}#${REST_ANCHOR}`;
+  if (isBudgetPanelHash(hash)) return `/household${hash}`;
+  if (section === "anlegen") return householdBudgetHref("rest");
   return page;
 }
 
@@ -141,4 +158,15 @@ export function planTodoTarget(href: string, code: string, page: string): string
     return assumptionsHref(page, group);
   }
   return planningTarget(query, hash ? `#${hash}` : "");
+}
+
+/** Where an old `/household?tab=budget` URL lands (§7.14, mockup 33a): Monat with the budget's
+ * panel open; Budget's own panels (`#d-budget-…`, `#d-goals-…`) and the budget's panel itself keep
+ * their hash, „Was mit dem Rest passiert“ (`#was-mit-dem-rest`) and the buffer (`#puffer`) open
+ * their part of the panel, any other hash the panel's top. */
+export function oldBudgetTabTarget(hash: string): string {
+  if (isBudgetPanelHash(hash) || hash.startsWith(`#d-${MONTH_BUDGET}-`)) return `/household${hash}`;
+  if (hash === `#${REST_ANCHOR}`) return householdBudgetHref("rest");
+  if (hash === `#${BUFFER_LEVER}`) return householdBudgetHref("puffer");
+  return householdBudgetHref();
 }

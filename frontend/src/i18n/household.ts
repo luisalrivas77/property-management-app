@@ -6,10 +6,9 @@ import { defineMessages } from "./core";
 const de = {
   title: "Haushalt",
   subtitle: "Wohin das Geld geht",
-  // the five tabs (phase 10 §7.9 (a), D288; Durchspielen §7.10 (a), D299)
+  // the four tabs (phase 10 §7.9 (a), D288; Durchspielen §7.10 (a), D299; Budget into Monat §7.14)
   tabs: "Bereiche",
   tabMonth: "Monat",
-  tabBudget: "Budget",
   tabGoal: "Ziel",
   tabReserve: "Reserve",
   tabPlay: "Durchspielen",
@@ -115,7 +114,6 @@ const en: Messages = {
   subtitle: "Where the money goes",
   tabs: "Sections",
   tabMonth: "Month",
-  tabBudget: "Budget",
   tabGoal: "Goal",
   tabReserve: "Reserve",
   tabPlay: "What if",
