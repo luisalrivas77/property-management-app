@@ -20,9 +20,9 @@ export function Dot({ status, tone }: { status?: Status; tone?: Tone }) {
 }
 
 /** The big word with its dot (33k „● Sehr gut“); `children` is the word in the page's language. */
-export function StatusWord({ status, children }: { status: Status; children: ReactNode }) {
+export function StatusWord({ status, small, children }: { status: Status; small?: boolean; children: ReactNode }) {
   return (
-    <span className={cx("k-word", "k-big2", statusClass(status))}>
+    <span className={cx("k-word", "k-big2", small && "k-small", statusClass(status))}>
       <Dot status={status} />
       {children}
     </span>

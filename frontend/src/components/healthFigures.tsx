@@ -32,7 +32,6 @@ import { type FormEvent, type ReactNode, useEffect, useId, useRef, useState } fr
 
 import { api, ok } from "@/api/client";
 import type { components } from "@/api/types";
-import { ApiError, ruleCodes } from "@/api/errors";
 import { type Translation, useT } from "@/i18n";
 import { common } from "@/i18n/common";
 import { healthFigures } from "@/i18n/healthFigures";
@@ -41,8 +40,6 @@ import { verdictText } from "@/i18n/verdict";
 import { ErrorNotice } from "@/lib/ErrorNotice";
 
 import {
-  type BandLimits,
-  type BandProposal,
   bandsConfirmedBy,
   currentDefault,
   FIGURE_LABEL,
@@ -51,17 +48,14 @@ import {
   type HealthTodo,
   HIGHER_IS_BETTER,
   type HouseholdScenario,
-  leversOf,
   loadMemberNames,
   loadScenarioHistory,
   type MarkedFigure,
   monthEndOf,
   type NetWorthPoint,
-  saveDefaultScenario,
-  toSignedRate,
 } from "./healthShared";
 import { Field } from "./form";
-import { percentInput } from "./input";
+import { type LimitDraft, multiply, ownLimits, parseLimit, scenarioRefused, useLimitsEditor, VERDICT_FIGURES } from "./limitsEditor";
 import { snapshotOutcomeText } from "./netWorth";
 import { type PlanFormat, usePlanFormat } from "./planFormat";
 import { Loading } from "./ui";
@@ -165,7 +159,6 @@ export function AssetsHealthSection({ children, after }: { children?: ReactNode;
 
 /** The three figures of Finanzielle Gesundheit (rules/verdict), in the server's order. The sheet
  * edits only these; a band the household stored for any other figure is kept as it is. */
-const VERDICT_FIGURES: MarkedFigure[] = ["savings_rate", "reserve", "debt_service_ratio"];
 
 /** „Finanzielle Gesundheit“ on Haushalt › Monat, and „Ampel-Grenzen festlegen“ under it while it
  * is open. */
@@ -418,52 +411,6 @@ function FigureDetails({ part, data, onChanged }: { part: VerdictPart; data: Hea
 
 // --- Ampel-Grenzen festlegen ---------------------------------------------------------------
 
-interface LimitDraft {
-  green: string;
-  red: string;
-}
-
-/** A limit from the API as typed text: a ratio in percent ("0.3" → "30,0"), the reserve's red as
- * a percent of the target. */
-function limitInput(value: string | null | undefined): string {
-  if (value == null) return "";
-  const percent = percentInput(value);
-  return percent.includes(",") ? percent : `${percent},0`;
-}
-
-function parseLimit(raw: string): { ok: true; value: string | null } | { ok: false; message: string } {
-  if (raw.trim() === "") return { ok: true, value: null };
-  return toSignedRate(raw, 4);
-}
-
-/** The sheet starts from the sides the household stored; an empty side is the standard limit
- * (rules/verdict), so saving the sheet unchanged stores nothing new. */
-function draftsFrom(bands: BandLimits[]): Record<MarkedFigure, LimitDraft> {
-  const out = {} as Record<MarkedFigure, LimitDraft>;
-  for (const figure of VERDICT_FIGURES) {
-    const band = bands.find((b) => b.figure === figure);
-    out[figure] = { green: limitInput(band?.green), red: limitInput(band?.red) };
-  }
-  return out;
-}
-
-/** The standard limit of one side, shown beside an empty field: the verdict's own limit while
- * that side is the standard one, else the proposal of rules/health/bands. */
-function standardLimit(
-  figure: MarkedFigure,
-  side: keyof LimitDraft,
-  part: VerdictPart | undefined,
-  proposals: BandProposal[],
-): string | null {
-  if (part) {
-    const value = side === "green" ? part.good : part.strained;
-    const origin = side === "green" ? part.good_origin : part.strained_origin;
-    if (value != null && origin === "default") return value;
-  }
-  const proposal = proposals.find((p) => p.figure === figure);
-  return (side === "green" ? proposal?.green?.value : proposal?.red?.value) ?? null;
-}
-
 function figureIntro(t: HealthText, figure: MarkedFigure): string {
   switch (figure) {
     case "savings_rate":
@@ -473,12 +420,6 @@ function figureIntro(t: HealthText, figure: MarkedFigure): string {
     default:
       return "";
   }
-}
-
-/** A refusal of the default scenario the limits are saved in (`household_scenario.*`, PR #434
- * review D): the fix is on Planung › Haushalt, where the scenario's other levers are. */
-function scenarioRefused(error: unknown): boolean {
-  return error instanceof ApiError && error.body !== null && ruleCodes(error.body).some((code) => code.startsWith("household_scenario."));
 }
 
 function BandsCard({
@@ -493,13 +434,8 @@ function BandsCard({
   onCancel: () => void;
 }) {
   const ids = useId();
-  const stored = current?.levers?.bands ?? [];
-  const [drafts, setDrafts] = useState(() => draftsFrom(stored));
-  const [messages, setMessages] = useState<Partial<Record<string, string>>>({});
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<unknown>(null);
+  const { drafts, set, messages, busy, error, submit: save, standardOf } = useLimitsEditor(health, current, onSaved);
   const card = useRef<HTMLElement>(null);
-  const proposals = health.proposals ?? [];
   const parts = health.verdict?.parts ?? [];
   const target = health.reserve?.target ?? null;
   const targetMonths = current?.levers?.reserve_target_months ?? health.reserve?.target_months ?? "6";
@@ -513,45 +449,15 @@ function BandsCard({
     card.current?.scrollIntoView({ block: "start" });
   }, []);
 
-  function set(figure: MarkedFigure, side: keyof LimitDraft, value: string) {
-    setDrafts((previous) => ({ ...previous, [figure]: { ...previous[figure], [side]: value } }));
-  }
-
-  async function submit(event: FormEvent<HTMLFormElement>) {
+  function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const found: Partial<Record<string, string>> = {};
-    const bands: BandLimits[] = [];
-    for (const figure of VERDICT_FIGURES) {
-      const draft = drafts[figure];
-      const green = figure === "reserve" ? ({ ok: true, value: null } as const) : parseLimit(draft.green);
-      const red = parseLimit(draft.red);
-      if (!green.ok) found[`${figure}.green`] = green.message;
-      if (!red.ok) found[`${figure}.red`] = red.message;
-      if (green.ok && red.ok && (green.value !== null || red.value !== null)) {
-        bands.push({ figure, green: green.value, red: red.value });
-      }
-    }
-    setMessages(found);
-    if (Object.keys(found).length > 0) return;
-    // A figure the screens no longer show (LTV, Verschuldungsgrad, Schulden zu Jahreseinkommen)
-    // keeps the band the household stored for it, untouched.
-    const kept = stored.filter((band) => !VERDICT_FIGURES.includes(band.figure));
-    setBusy(true);
-    setError(null);
-    try {
-      await saveDefaultScenario({ ...leversOf(current), bands: [...bands, ...kept] }, current);
-      onSaved();
-    } catch (caught) {
-      setError(caught);
-    } finally {
-      setBusy(false);
-    }
+    void save();
   }
 
   function hint(figure: MarkedFigure, side: keyof LimitDraft, unit: string): string | undefined {
     if (drafts[figure][side].trim() !== "") return undefined;
-    const standard = standardLimit(figure, side, parts.find((part) => part.figure === figure), proposals);
-    return t.emptyStandard(standard != null ? `${limitInput(standard)} ${unit}` : null);
+    const standard = standardOf(figure, side);
+    return t.emptyStandard(standard != null ? `${standard} ${unit}` : null);
   }
 
   function field(figure: MarkedFigure, side: keyof LimitDraft, label: string, unit: string, extra?: string) {
@@ -577,7 +483,7 @@ function BandsCard({
     <section className="card stack" id="ampel-grenzen" aria-labelledby={`${ids}-title`} ref={card}>
       <h2 id={`${ids}-title`}>{t.bandsSet}</h2>
       <p>{t.bandsIntro}</p>
-      <form className="stack" onSubmit={(event) => void submit(event)} aria-label={t.bandsForm}>
+      <form className="stack" onSubmit={submit} aria-label={t.bandsForm}>
         {VERDICT_FIGURES.map((figure) => {
           const draft = drafts[figure];
           const own = draft.green.trim() !== "" || draft.red.trim() !== "";
@@ -643,31 +549,7 @@ function BandsCard({
   );
 }
 
-/** a × b for two decimal strings, exact (the reserve's red limit in euros, for display). */
-function multiply(a: string, b: string): string {
-  const parse = (value: string): [bigint, number] => {
-    const negative = value.startsWith("-");
-    const [int = "0", frac = ""] = value.replace(/^-/, "").split(".");
-    const digits = BigInt(int + frac);
-    return [negative ? -digits : digits, frac.length];
-  };
-  const [x, xs] = parse(a);
-  const [y, ys] = parse(b);
-  const product = x * y;
-  const scale = xs + ys;
-  const negative = product < 0n;
-  const text = (negative ? -product : product).toString().padStart(scale + 1, "0");
-  const whole = scale > 0 ? text.slice(0, -scale) : text;
-  const fraction = scale > 0 ? text.slice(-scale) : "";
-  return `${negative ? "-" : ""}${whole}${fraction ? `.${fraction}` : ""}`;
-}
-
 // --- Finanzielle Gesundheit ------------------------------------------------------------------
-
-/** Whether the household set its own limit for any of the three figures. */
-function ownLimits(current: HouseholdScenario | null): boolean {
-  return (current?.levers?.bands ?? []).some((band) => VERDICT_FIGURES.includes(band.figure));
-}
 
 /** A figure's short name on its small card (mockup 19g): „Sparquote Ø 5 Mon.“, „Reserve“,
  * „Kreditraten“. */

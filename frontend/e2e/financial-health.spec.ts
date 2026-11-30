@@ -1,7 +1,8 @@
 // Finanzielle Gesundheit (docs/phases/phase-10.md §7.6, Luis 23 Nov 2026: „something that simply
 // says financial health -> excellent, good, or bad … Then in a side panel the value can be
-// explained“): Übersicht's tile shows one word with its dot and the weakest point; its panel holds
-// the three questions as cards and „Grenzen ändern“, which opens the sheet on Haushalt. GET
+// explained“), redesigned in §7.14 (mockup 33k): Übersicht's card shows one word with its dot,
+// the weakest point and the three figures; its panel answers the three questions as short
+// calculations and „Grenzen ändern“ opens the panel „Grenzen“; Haushalt keeps its own sheet. GET
 // /health is mocked with a verdict as rules/verdict states it; every other read is the real API
 // of a fresh workspace. Synthetic figures only.
 import type { Page, Route } from "@playwright/test";
@@ -85,7 +86,7 @@ async function serve(page: Page, path: string, body: () => unknown): Promise<voi
   );
 }
 
-test("Übersicht shows one word with its dot, the panel explains it with three questions and leads to the limits", async ({
+test("Übersicht shows one word with its dot and three figures, the panel answers the three questions and leads to the limits", async ({
   page,
   signedIn,
 }) => {
@@ -95,55 +96,69 @@ test("Übersicht shows one word with its dot, the panel explains it with three q
 
   await page.goto("/");
   const tiles = page.getByRole("region", { name: "Auf einen Blick" });
-  const tile = tiles.getByRole("link", { name: /Finanzielle Gesundheit/ });
-  await expect(tile.locator(".tile-dot")).toHaveAttribute("data-mark", "amber");
-  await expect(tile).toContainText("Gut");
-  await expect(tile).toContainText(VERDICT.line);
-  // The key figures' own tiles are gone; the one word stands for them.
+  const card = tiles.getByRole("link", { name: /Finanzielle Gesundheit/ });
+  // The card (phase 10 §7.14, mockup 33k frame 2): the word with its amber dot, the server's
+  // line, and the three figures as small tiles, each with its state.
+  await expect(card.locator(".k-word")).toHaveClass(/k-status-ok/);
+  await expect(card).toContainText("Gut");
+  await expect(card).toContainText(VERDICT.line);
+  const figures = card.getByRole("list", { name: "Die drei Fragen" });
+  await expect(figures.getByRole("listitem")).toHaveText([/25\s%\s*Sparquote/, /3,1 Mon\.\s*Reserve/, /–\s*Kredit/]);
+  await expect(figures.getByRole("listitem").nth(1)).toHaveClass(/k-status-ok/);
+  // The key figures' own tiles are gone; the one card stands for them.
   for (const gone of [/^Sparquote/, /^Liquiditätsreserve/, /^Verschuldung/]) {
     await expect(tiles.getByRole("link", { name: gone })).toHaveCount(0);
   }
 
-  await tile.click();
+  await card.click();
   await expect(page).toHaveURL(/#d-kachel-gesundheit$/);
   const panel = page
     .getByRole("dialog", { name: "Finanzielle Gesundheit" })
     .or(page.getByRole("complementary", { name: "Finanzielle Gesundheit" }));
-  const questions: [string, string][] = [
-    ["Sparquote", "Gebt ihr weniger aus, als ihr verdient?"],
-    ["Liquiditätsreserve", "Könnt ihr eine Überraschung auffangen?"],
-    ["Schuldendienstquote", "Tragt ihr euren Kredit bequem?"],
+  // One step per question, in the server's words (33k frame 5).
+  const questions = [
+    "1 · Gebt ihr weniger aus, als ihr verdient?",
+    "2 · Könnt ihr eine Überraschung auffangen?",
+    "3 · Tragt ihr euren Kredit bequem?",
   ];
-  for (const [label, question] of questions) {
-    await expect(panel.getByRole("group", { name: label })).toContainText(question);
-  }
-  const rate = panel.getByRole("group", { name: "Sparquote" });
-  await expect(rate).toHaveAttribute("data-state", "good");
-  await expect(rate).toContainText("25,0 %");
-  await expect(rate).toContainText("Standard-Grenze");
-  // The reserve as „X € von Y €“ with the gap the server serves (phase 10 §7.13 (d) 2).
-  const reserve = panel.getByRole("group", { name: "Liquiditätsreserve" });
-  await expect(reserve.locator(".verdict-value")).toHaveText(/12\.000\s€ von 23\.400\s€/);
-  await expect(reserve).toContainText(/noch 11\.400\s€ bis zum Ziel/);
-  // No loan: no figure and no limits, the question answered by its headline.
-  const loans = panel.getByRole("group", { name: "Schuldendienstquote" });
-  await expect(loans).toContainText("Ihr habt keinen Kredit.");
-  await expect(loans.locator(".verdict-limits")).toHaveCount(0);
+  await expect(panel.getByRole("heading", { level: 3 })).toHaveText(questions);
+  const step = (question: string) => panel.locator(".k-step-block").filter({ has: page.getByRole("heading", { name: question }) });
 
-  const change = panel.getByRole("link", { name: "Grenzen ändern" });
-  await expect(change).toHaveAttribute("href", "/household#ampel-grenzen");
+  const rate = step(questions[0]);
+  await expect(rate.getByRole("table", { name: "Sparquote" })).toContainText(/25\s%/);
+  await expect(rate.locator(".k-limit")).toContainText("Ja, ein Viertel bleibt übrig.");
+  await expect(rate.locator(".k-limit")).toContainText(/gut ab 10/);
+
+  const reserve = step(questions[1]);
+  await expect(reserve.getByRole("table", { name: "Reserve" })).toContainText(/12\.000\s€/);
+  await expect(reserve.getByRole("table", { name: "Reserve" })).toContainText("3,1 Monate");
+  await expect(reserve.getByRole("link", { name: /11\.400\s€ bis zum Ziel/ })).toHaveAttribute("href", "/household?tab=reserve");
+
+  const loans = step(questions[2]);
+  await expect(loans.locator(".k-limit")).toHaveText("Ihr habt keinen Kredit.");
+  await expect(loans.getByRole("table")).toHaveCount(0);
+
+  // „Grenzen ändern“ opens the panel „Grenzen“ on Übersicht (33k frame 8).
+  const change = panel.getByRole("link", { name: /Grenzen ändern/ });
+  await expect(change).toContainText("Standard: Vorschläge von Hausbuch");
   await change.click();
-  await expect(page).toHaveURL(/\/household#ampel-grenzen$/);
-  // Haushalt opens the sheet for the three figures at once.
+  await expect(page).toHaveURL(/#d-kachel-grenzen$/);
+  const limits = page.getByRole("dialog", { name: "Grenzen" }).or(page.getByRole("complementary", { name: "Grenzen" }));
+  await expect(limits.getByRole("form", { name: "Grenzen der drei Fragen" })).toBeVisible();
+  await expect(limits.getByRole("textbox", { name: "Sparquote · gut ab" })).toHaveAttribute("placeholder", "10,0");
+  await expect(limits.getByRole("button", { name: "Auf Standard" })).toBeDisabled();
+
+  // Haushalt's own sheet stays where it was (reached before through the old panel's link).
+  await page.goto("/household#ampel-grenzen");
   const bands = page.getByRole("region", { name: "Ampel-Grenzen festlegen" });
   await expect(bands).toBeVisible();
   await expect(bands.getByRole("group", { name: "Sparquote" })).toBeVisible();
   await expect(bands.getByRole("group", { name: "Beleihungsauslauf" })).toHaveCount(0);
-  // Closing it drops the hash, so a reload does not open it again.
+
   await bands.getByRole("button", { name: "Abbrechen" }).click();
   await expect(bands).toHaveCount(0);
   await expect(page).toHaveURL(/\/household$/);
-  await page.reload();
+  // The figures' cards stay on Haushalt.
   await expect(page.getByRole("region", { name: "Finanzielle Gesundheit" })).toBeVisible();
   await expect(bands).toHaveCount(0);
 });

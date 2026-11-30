@@ -2,6 +2,7 @@
 // panel's parts and a small chart. Screens compose these from API answers; the kit holds no
 // screen's data and computes no figure (D269). Its colours are the `--kit-*` tokens of
 // globals.css, light and dark; its styles are kit.css, every class prefixed `k-`.
+export { Button, Buttons, Column, Columns, FigureTiles, LimitLine, TodoList, TodoRow, type FigureTile } from "./actions";
 export { Card, CardHead, CardStack, MainCard, type CardLink, type CardVariant } from "./cards";
 export { MiniChart, type ChartLabel, type ChartPoint } from "./chart";
 export { useKitFormat, type KitFormat } from "./format";

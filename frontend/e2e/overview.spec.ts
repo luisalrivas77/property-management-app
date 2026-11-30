@@ -19,11 +19,14 @@ test("Übersicht: tiles, Finanzielle Gesundheit before any data, a tile's summar
   const bank = tiles.getByRole("link", { name: /^Bank/ });
   await expect(bank).toContainText("1 Konto");
 
-  // Finanzielle Gesundheit (phase 10 §7.6) before any closed month: one word with an empty dot,
-  // no colour word, and the key figures' old tiles gone.
+  // Finanzielle Gesundheit (phase 10 §7.6, card of §7.14 / mockup 33k frame 2c) before any
+  // closed month: the word smaller with an empty dot, no figures, no colour word, and the key
+  // figures' old tiles gone.
   const health = tiles.getByRole("link", { name: /Finanzielle Gesundheit/ });
-  await expect(health.locator(".tile-dot")).toHaveAttribute("data-mark", "none");
+  await expect(health.locator(".k-word")).toHaveClass(/k-status-none/);
+  await expect(health.locator(".k-word")).toHaveClass(/k-small/);
   await expect(health).toContainText("Noch zu wenig Daten");
+  await expect(health.getByRole("list", { name: "Die drei Fragen" })).toHaveCount(0);
   await expect(tiles.getByRole("link", { name: /^Sparquote/ })).toHaveCount(0);
   await expect(tiles.getByText(/^(Grün|Gelb|Rot)$/)).toHaveCount(0);
 

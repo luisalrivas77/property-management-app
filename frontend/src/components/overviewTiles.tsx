@@ -25,21 +25,20 @@ import { api, ok } from "@/api/client";
 import type { components } from "@/api/types";
 import { CashflowCard, lastFullMonth, loadCashflow, type HouseholdCashflow } from "@/components/cashflow";
 import { DetailPanel, type Detail } from "@/components/DetailPanel";
-import { HealthTodoList } from "@/components/healthFigures";
 import { type GoalTracking, PathTileRows } from "@/components/goalPathCards";
 import { GOAL_FORM_HREF, GOAL_PAGE, GoalTileBody, type HouseholdGoal } from "@/components/householdGoal";
 import type { Health, HouseholdPlan } from "@/components/healthShared";
+import { HealthCard, HealthPanel, LIMITS_ID, LimitsPanel } from "@/components/overviewHealth";
 import { isNetWorthMonthId, NetWorthCard, NetWorthMonthPanel, NetWorthPanel, netWorthMonthTitle } from "@/components/overviewNetWorth";
 import { payInputsHref } from "@/components/taxYear";
 import { useKitFormat } from "@/components/kit";
 import { Loading } from "@/components/ui";
-import { VerdictCards, VerdictWordLine, WORD_MARK, wordText } from "@/components/verdict";
 import type { Loaded } from "@/components/useLoad";
 import { useFormat, useT, type Formatter } from "@/i18n";
 import { goalText } from "@/i18n/goal";
+import { overviewHealth } from "@/i18n/overviewHealth";
 import { overviewNetWorth } from "@/i18n/overviewNetWorth";
 import { overview as catalogue } from "@/i18n/overview";
-import { verdictText } from "@/i18n/verdict";
 import { Icon } from "@/lib/icons";
 import { recentInbox } from "@/lib/inboxCount";
 import { HOUSEHOLD_PLAN_PAGE, HOUSEHOLD_RESERVE, propertyPlanningHref } from "@/lib/planningRoutes";
@@ -235,7 +234,6 @@ export function OverviewTiles({ data, detail }: { data: TileData; detail: Detail
   const { netWorth, health, goal, cashflow, inbox, payback, tracking } = data;
   const lines = netWorth.data?.lines ?? [];
   const cards = cardLines(lines);
-  const tv = useT(verdictText);
   const tg = useT(goalText);
   const noGoal = goal.data !== undefined && (goal.data.word === "none" || !goal.data.goal);
   const items = inbox.data ?? [];
@@ -245,23 +243,7 @@ export function OverviewTiles({ data, detail }: { data: TileData; detail: Detail
     <section className="tiles" aria-label={t.tilesLabel}>
       <div className="tiles-money">
         <NetWorthCard className="tiles-nw" netWorth={netWorth} health={health} goal={goal} detail={detail} />
-        <Tile id="gesundheit" detail={detail} className="tile-wide tile-health" name={tv.title}>
-          <Wait state={health}>
-            {({ verdict }) =>
-              verdict ? (
-                <>
-                  <span className="tile-value tile-value-big tile-verdict">
-                    <span className="tile-dot" data-mark={WORD_MARK[verdict.word]} aria-hidden="true" />
-                    {wordText(tv, verdict.word)}
-                  </span>
-                  <span className="tile-sub">{verdict.line}</span>
-                </>
-              ) : (
-                <span className="tile-sub">–</span>
-              )
-            }
-          </Wait>
-        </Tile>
+        <HealthCard className="tile-health" health={health} detail={detail} />
         {noGoal ? (
           // No goal yet: the tile leads straight to the form on Haushalt › Ziel; nothing proposed.
           <Link href={GOAL_FORM_HREF} className="tile tile-wide tile-goal tile-goal-empty">
@@ -618,9 +600,10 @@ export function isTileId(id: string | null): id is TileId {
   return id !== null && id in TITLES;
 }
 
-/** The ids Übersicht's detail panel opens: a tile, or a month-end of the net worth panel. */
+/** The ids Übersicht's detail panel opens: a tile, the limits of the health panel, or a month-end
+ * of the net worth panel. */
 export function isOverviewPanelId(id: string | null): id is string {
-  return isTileId(id) || isNetWorthMonthId(id);
+  return isTileId(id) || id === LIMITS_ID || isNetWorthMonthId(id);
 }
 
 export function TilePanel({
@@ -637,9 +620,9 @@ export function TilePanel({
   const t = useT(catalogue);
   const f = useFormat();
   const { netWorth, health, cashflow, inbox, paidIn, payback } = data;
-  const tv = useT(verdictText);
   const tg = useT(goalText);
   const tn = useT(overviewNetWorth);
+  const th = useT(overviewHealth);
   const kf = useKitFormat();
   // 33h: a month-end's panel goes back to Übersicht like every tile's.
   if (isNetWorthMonthId(id)) {
@@ -647,6 +630,15 @@ export function TilePanel({
       <DetailPanel title={netWorthMonthTitle(tn, kf, id)} backLabel={t.title} onClose={detail.close}>
         <div className="stack">
           <NetWorthMonthPanel id={id} health={health} />
+        </div>
+      </DetailPanel>
+    );
+  }
+  if (id === LIMITS_ID) {
+    return (
+      <DetailPanel title={th.limitsTitle} backLabel={t.title} onClose={detail.close}>
+        <div className="stack">
+          <Loading state={health}>{(value) => <LimitsPanel health={value} onSaved={health.reload} />}</Loading>
         </div>
       </DetailPanel>
     );
@@ -662,28 +654,7 @@ export function TilePanel({
       body = <NetWorthPanel netWorth={netWorth} health={health} goal={data.goal} plan={data.plan} detail={detail} />;
       break;
     case "gesundheit":
-      body = (
-        <Loading state={health}>
-          {({ verdict }) =>
-            verdict ? (
-              <>
-                <VerdictWordLine verdict={verdict} big />
-                {(verdict.todos ?? []).length > 0 ? (
-                  <>
-                    <p className="tile-panel-kicker">{tv.waiting}</p>
-                    <HealthTodoList todos={verdict.todos ?? []} onChanged={health.reload} />
-                  </>
-                ) : null}
-                <VerdictCards parts={verdict.parts ?? []} />
-                <Go href="/household#ampel-grenzen">{tv.changeLimits}</Go>
-                <Go href="/household#figures-title">{tv.toHousehold}</Go>
-              </>
-            ) : (
-              <p className="muted">–</p>
-            )
-          }
-        </Loading>
-      );
+      body = <Loading state={health}>{(value) => <HealthPanel health={value} onChanged={health.reload} detail={detail} />}</Loading>;
       break;
     case "anlegbar": {
       const excess = aboveTarget(data.plan);
@@ -767,7 +738,7 @@ export function TilePanel({
     <DetailPanel title={title} backLabel={t.title} onClose={detail.close}>
       <div className="stack">
         {/* The redesigned panels (33h) carry their own head; the others keep „Zusammenfassung“. */}
-        {id === "nettovermoegen" ? null : <p className="tile-panel-kicker">{t.summary}</p>}
+        {id === "nettovermoegen" || id === "gesundheit" ? null : <p className="tile-panel-kicker">{t.summary}</p>}
         {body}
       </div>
     </DetailPanel>
