@@ -979,6 +979,20 @@ Proof as for every speed step: every answer's digest equal to main's on the live
 
 **Done when** Luis's 16 problems and the wraps of (g) are gone on his phone, the two skipped checks are done, and the first load after a sign-in is served kept for the pages he opens, by the request log.
 
+### 7.14 The redesign build (all nine sections approved 28–29 Nov 2026; built one section at a time from 30 Nov 2026; Übersicht being built, nothing merged)
+
+Luis approved the nine redesign mockups 33a–33k (§7.13, „The redesign, section by section“; 33b superseded by Monat v11) and on 30 Nov 2026 gave the go to build them one section at a time, with a stop and a test plan after each: first Übersicht (33k v3 with the net worth card and panel of 33h v2), then the Haushalt tabs (Monat 33a v11, Ziel 33c v14, Reserve 33d v4, Durchspielen 33e v18), then the Anlagen tabs (Übersicht 33f, ETF 33g v19, Krypto 33i v13, Immobilie 33j v7). The first piece also brings the shared card kit (`frontend/src/components/kit/`: cards, the green main card, rows, figures, chips, the panel's head, numbered steps, the calculation rows with „↳“ and the footnotes, the year table, the small chart), which every later piece reuses (Luis: reusable code, so the other sections go faster).
+
+Rules for every piece: every euro figure from the server (D269), a new figure a read-only field on an answer that is never stored (the savings rate, the reserve and the debt figures are stored in `health_snapshot`, so their calculation lines go on the verdict's parts, never on those schemas), no rule file and no `rule_version()` change; the corrections decided at approval land with their section (Ziel's 1.500 € → the booked Sparpläne, Monat's „Fehlt nach eurer Aufteilung“ from 33f, Reserve's „Depot und Krypto“ row, 33f's depot colours from 33g).
+
+Definitions fixed for Übersicht (30 Nov 2026): the net worth panel's step 1 is „Eure Anlagen“ (the total Anlagen › Übersicht shows, `GET /assets/performance`'s `total_eur`, less any account ticked into the reserve) + „Reserve“ (the health answer's reserve) + one remainder row „Übrige Konten und Schulden“ when the parts do not add to the net worth, computed by the server so the step always equals the card's number; a month-end's panel is the month before + saved + the value change of the investments (the server's remainder) = the month-end, and the value change per kind (ETF, Krypto, Wohnung) with a remainder row when they do not add up. Haushalt's own „Ampel-Grenzen“ block stays until Haushalt is rebuilt, so the limits are editable in two places meanwhile.
+
+| Piece | State |
+| --- | --- |
+| 1 · Übersicht + the kit | being built (30 Nov 2026) |
+| 2–5 · Haushalt › Monat, Ziel, Reserve, Durchspielen | not started |
+| 6–9 · Anlagen › Übersicht, ETF, Krypto, Immobilie | not started |
+
 ## 8. Edits to other docs (made in the spec PR)
 
 - `docs/ARCHITECTURE.md`: a delivery row for phase 10 and „Ten phases“; a Decisions row „Phase 10 spec“;
