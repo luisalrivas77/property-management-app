@@ -968,3 +968,203 @@ test("Monat does not wait for the Budget's read: its tiles and cards are there w
   await expect(page.getByRole("link", { name: /^Budget: konnte nicht gelesen werden/ })).toContainText("nicht lesbar");
   await expect(page.getByRole("link", { name: /^Noch kein Budget/ })).toHaveCount(0);
 });
+
+// --- Haushalt › Monat as redesigned (phase 10 §7.14, mockup 33a) ---
+//
+// Four tabs, Budget folded into Monat's budget panel; each card opens its side panel and shows
+// „›“; on the phone one column in the mockup's order with the income card's chips on one line,
+// in light and dark, German and English; a closed month; and a failed spending read. Every
+// figure is the server's (mocked here).
+
+const MONAT_WINDOW = [monthsBack(3), monthsBack(2), monthsBack(1)];
+const RUNNING = monthsBack(0);
+
+function monatDifferences(month: string): components["schemas"]["CategoryDifferences"] {
+  return {
+    month,
+    final: month !== RUNNING,
+    enough: true,
+    baseline: MONAT_WINDOW,
+    categories: [{ category: "hh_restaurant", group: "dining", amount: "300.00", mean: "250.00", difference: "50.00", words: "more" }],
+    figures: {
+      income: "5200.00",
+      income_mean: "5000.00",
+      income_difference: "200.00",
+      spending: "3000.00",
+      spending_mean: "3400.00",
+      spending_difference: "-400.00",
+      one_off: "0.00",
+      one_off_year: "1200.00",
+      one_off_months: "1.0",
+      one_offs: [{ month: MONAT_WINDOW[0] ?? "", category: "hh_restaurant", amount: "1200.00" }],
+      groups: [{ group: "dining", amount: "300.00", mean: "250.00", codes: [] }],
+    },
+  };
+}
+
+function monatBudget(): components["schemas"]["BudgetView"] {
+  return {
+    as_of: "2026-11-18",
+    scenario_id: null,
+    window: { months: MONAT_WINDOW, enough: true },
+    months: [],
+    income: { monthly: "5200.00", total: "15600.00", rental_monthly: "0.00", private_monthly: "5200.00" },
+    lines: [],
+    housing: null,
+    targets: { needs_max: "50.0", wants_max: "20.0", saving_min: "20.0" },
+    references: [],
+    todos: [],
+    running: {
+      month: RUNNING,
+      budget: "3640.00",
+      need: "1500.00",
+      want: "700.00",
+      left: "1440.00",
+      need_budget: "2600.00",
+      want_budget: "1040.00",
+      need_left: "1100.00",
+      want_left: "340.00",
+      free: "2200.00",
+      estimate: "760.00",
+      plan: null,
+      plan_difference: null,
+    },
+  };
+}
+
+async function mockMonat(page: Page, options: { failDifferences?: boolean } = {}): Promise<void> {
+  await scenarios(page);
+  await serve(page, "/api/health", () => health(MONAT_WINDOW));
+  await serve(page, "/api/health/net-worth-series", () => []);
+  await monthsOf(page, (from, to) =>
+    [...MONAT_WINDOW, RUNNING]
+      .filter((month) => month >= from && month <= to)
+      .map((month) => ({ ...monthView(month, month !== RUNNING), free: "1300.00", invested: "500.00", still_free: "800.00" })),
+  );
+  await serve(page, "/api/household-plan", () => plan(MONAT_WINDOW, null, null));
+  await serve(page, "/api/household-budget", monatBudget);
+  if (options.failDifferences) {
+    await page.route(
+      (url) => url.pathname === "/api/household/differences",
+      (route: Route) => route.fulfill({ status: 500, json: { detail: "kaputt" } }),
+    );
+  } else {
+    await serve(page, "/api/household/differences", (url) => monatDifferences(url.searchParams.get("month") ?? RUNNING));
+  }
+}
+
+test("Monat (§7.14, mockup 33a): four tabs, an old Budget link opens the budget's panel, and each card opens its panel with „›“", async ({
+  page,
+  signedIn,
+}) => {
+  void signedIn;
+  await mockMonat(page);
+
+  await page.goto("/household");
+  await expect(page.getByRole("navigation", { name: "Bereiche" }).getByRole("link")).toHaveText([
+    "Monat",
+    "Ziel",
+    "Reserve",
+    "Durchspielen",
+  ]);
+
+  // Each card opens its own panel, and each shows „›“.
+  for (const href of [
+    `#d-einkommen-${RUNNING}`,
+    "#d-monatsbudget-offen",
+    `#d-frei-${RUNNING}`,
+    "#d-gruppe-dining",
+    "#d-anders-hh_restaurant",
+    `#d-einmalig-${RUNNING}`,
+  ]) {
+    const link = page.locator(`.household-month-cols a[href="${href}"]`).first();
+    await expect(link).toContainText("›");
+    await link.click();
+    await expect(page).toHaveURL(new RegExp(`${href}$`));
+    await expect(page.getByRole("complementary")).toBeVisible();
+  }
+
+  // An old link to Haushalt › Budget opens Monat with the budget's panel.
+  await page.goto("/household?tab=budget");
+  await expect(page).toHaveURL("/household#d-monatsbudget-offen");
+  await expect(page.getByRole("complementary")).toBeVisible();
+
+  // A closed month: no „bisher“, its own figures, and the budget still one tap away.
+  const closed = MONAT_WINDOW[2] ?? "";
+  await page.goto(`/household?monat=${closed}`);
+  const income = page.getByRole("link", { name: /^Einkommen im/ });
+  await expect(income).toContainText("5.200 €");
+  await expect(income).not.toContainText("bisher");
+  await expect(page.locator(`a[href="#d-frei-${closed}"]`)).toContainText("Frei zum Anlegen ·");
+  await page.locator('.household-month-cols a[href="#d-monatsbudget-offen"]').click();
+  await expect(page).toHaveURL(/#d-monatsbudget-offen$/);
+  await expect(page.getByRole("complementary")).toBeVisible();
+});
+
+for (const [width, scheme, locale] of [
+  [320, "light", "de"],
+  [320, "dark", "en"],
+  [360, "dark", "de"],
+  [360, "light", "en"],
+] as const) {
+  test(`on a ${width} px phone (${scheme}, ${locale}) Monat is one column in the mockup's order, the income chips on one line`, async ({
+    page,
+    signedIn,
+  }) => {
+    void signedIn;
+    await mockMonat(page);
+    await page.setViewportSize({ width, height: 900 });
+    await page.emulateMedia({ colorScheme: scheme });
+    await page.goto("/household");
+    await page.evaluate((value) => window.localStorage.setItem("hausbuch.locale", value), locale);
+    await page.goto("/household");
+
+    const income = page.locator(".household-month-income");
+    await expect(income).toContainText(locale === "de" ? "Einkommen im" : "Income in");
+    await expect(page.locator(".household-month-oneoff")).toBeVisible();
+    await expect(page.locator(".household-month-differences")).toBeVisible();
+    await expect(income.locator(".k-main-chips > *")).toHaveCount(2);
+    const geometry = await page.evaluate(() => {
+      const top = (selector: string) => document.querySelector(selector)?.getBoundingClientRect().top ?? -1;
+      const row = document.querySelector(".household-month-income .k-main-chips") as HTMLElement;
+      return {
+        order: [
+          ".household-month-income",
+          ".household-month-budget",
+          ".household-month-spending",
+          ".household-month-free",
+          ".household-month-differences",
+          ".household-month-oneoff",
+        ].map(top),
+        chipTops: Array.from(row.children).map((chip) => (chip as HTMLElement).getBoundingClientRect().top),
+        rowScroll: row.scrollWidth,
+        rowClient: row.clientWidth,
+        pageScroll: document.documentElement.scrollWidth,
+        viewport: window.innerWidth,
+      };
+    });
+    for (let index = 1; index < geometry.order.length; index += 1) {
+      expect(geometry.order[index] ?? -1).toBeGreaterThan(geometry.order[index - 1] ?? 0);
+    }
+    expect(Math.abs((geometry.chipTops[0] ?? 0) - (geometry.chipTops[1] ?? 99))).toBeLessThanOrEqual(2);
+    expect(geometry.rowScroll).toBeLessThanOrEqual(geometry.rowClient);
+    expect(geometry.pageScroll).toBeLessThanOrEqual(geometry.viewport);
+
+    // The budget's panel fits the phone too (on the phone the panel slides in as a dialog).
+    await page.locator('a[href="#d-monatsbudget-offen"]').first().click();
+    await expect(page.getByRole("dialog")).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+    await page.evaluate(() => window.localStorage.removeItem("hausbuch.locale"));
+  });
+}
+
+test("a failed spending read is said on the spending card, and the month's other cards stay", async ({ page, signedIn }) => {
+  void signedIn;
+  await mockMonat(page, { failDifferences: true });
+  await page.goto("/household");
+  await expect(page.locator(".household-month-spending").getByRole("alert")).toContainText(
+    "Die Ausgaben des Monats konnten nicht gelesen werden.",
+  );
+  await expect(page.locator('a[href="#d-monatsbudget-offen"]')).toContainText("1.440 € übrig");
+  await expect(page.getByRole("navigation", { name: "Bereiche" })).toBeVisible();
+});

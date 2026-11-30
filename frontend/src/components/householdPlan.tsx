@@ -266,7 +266,7 @@ export interface PlanReady {
 interface PlanState {
   state: Loaded<PlanData>;
   ready: PlanReady | null;
-  /** The page this provider sits on (`/household?tab=budget`, `/assets`): a to-do whose lever
+  /** The page this provider sits on (`/household`, `/household?tab=ziel`, `/assets`): a to-do whose lever
    * sits on this page opens it here instead of leaving it. */
   page: string;
   /** Haushalt › Ziel's goal (§7.9 (d)), or null on a page without it. */

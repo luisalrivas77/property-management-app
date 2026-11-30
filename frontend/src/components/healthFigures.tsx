@@ -10,7 +10,7 @@
 //   2026: Sparquote, Liquiditätsreserve, Schuldendienstquote as „Kreditraten“) as three small
 //   cards, each with its dot and its green limit; a tapped card opens the side panel
 //   (`#d-kennzahl-<figure>`) with the figure, what it is made of and its green, amber and red
-//   ranges. The page places the card between the line on the averages and „Überschuss je Monat“
+//   ranges. The page places the card among Monat's cards (§7.14, mockup 33a)
 //   and builds the panel in its own layout, so the panel sits beside the month. The
 //   Beleihungsauslauf, Verschuldungsgrad and Schulden zu
 //   Jahreseinkommen are no longer shown („Any figure that does not help convey financial health is
