@@ -117,15 +117,17 @@ a.k-card:hover { border-color: var(--kit-accent); }
 .k-tint .k-big2 { color: var(--k); }
 .k-one { margin: 0; font-size: 13px; font-weight: 600; color: var(--kit-muted); }
 .k-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 2px 0 8px; }
-/* A main card's chips stay on one line (mockup 34 B2b): never wrapped, never cut. On a narrow
- * phone the chips' text and padding shrink with the screen instead (12.5px from 360px up,
- * 11px at 320px), so two chips of the longest figures still fit beside each other. */
-.k-main-chips { flex-wrap: nowrap; margin: 0 0 2px; }
-.k-main-chips .k-chip {
+/* A main card's chips stay on one line (mockup 34 B2b): never wrapped, never cut. Below a
+ * 390px phone the chips' text and padding shrink with the screen instead (12.5px at 390px,
+ * about 11.7px at 360px, 10.5px at 320px; the padding 7px down to 4px), so two chips of long figures („−12.345 € im Okt.“
+ * and „+123.456 € seit März 2025“, measured in e2e/overview-panels.spec.ts) fit beside each
+ * other on a 320px phone. */
+.k-chips.k-main-chips { flex-wrap: nowrap; gap: 4px; margin: 0 0 2px; }
+.k-chips.k-main-chips .k-chip {
   flex: none;
   white-space: nowrap;
-  padding: 2px clamp(5px, calc(2.5vw - 2px), 7px);
-  font-size: clamp(11px, calc(1.5px + 3vw), 12.5px);
+  padding: 2px clamp(4px, calc(3.75vw - 8px), 7px);
+  font-size: clamp(10.5px, calc(1.36px + 2.86vw), 12.5px);
 }
 .k-card.k-maincard { gap: 4px; padding: 12px 15px 13px; }
 .k-maincard .k-foot { margin-top: 2px; }
