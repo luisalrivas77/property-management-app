@@ -6362,6 +6362,27 @@ export interface components {
          */
         BudgetReferenceKind: "split" | "housing";
         /**
+         * BudgetRunning
+         * @description The month running today against the household's needs and wants targets (phase 10
+         *     §7.14, mockup 33k „Monatsbudget <Monat> … übrig“; the definition mockup 33a's panel gives):
+         *     the budget is the window's mean income × (needs target + wants target), to the cent
+         *     half-up; Notwendiges and Wünsche are the running month's spending on those lines so far,
+         *     placed as the Budget places them (rules.budget.budget.placed); `left` = budget − need −
+         *     want, negative when more was spent. Read only, stored nowhere.
+         */
+        BudgetRunning: {
+            /** Month */
+            month: string;
+            /** Budget */
+            budget: string;
+            /** Need */
+            need: string;
+            /** Want */
+            want: string;
+            /** Left */
+            left: string;
+        };
+        /**
          * BudgetTargets
          * @description The household's own targets, each a percent of the income with one place, None while
          *     not set (no mark then). Needs, wants and the housing share are maxima, saving a minimum.
@@ -6419,6 +6440,7 @@ export interface components {
             references?: components["schemas"]["BudgetReference"][];
             /** Todos */
             todos?: components["schemas"]["HealthTodo"][];
+            running?: components["schemas"]["BudgetRunning"] | null;
         };
         /**
          * CarriedField
@@ -12308,6 +12330,8 @@ export interface components {
             total: string;
             /** Investments */
             investments: string;
+            /** Assets Total */
+            assets_total: string;
             /**
              * Reserve Depots
              * @default 0
@@ -18046,6 +18070,8 @@ export interface components {
             parts?: components["schemas"]["VerdictPart"][];
             /** Todos */
             todos?: components["schemas"]["HealthTodo"][];
+            /** First Verdict */
+            first_verdict?: string | null;
         };
         /**
          * VerdictOrigin
@@ -18097,6 +18123,22 @@ export interface components {
             why: string;
             /** Reference */
             reference: string;
+            /** Income Mean */
+            income_mean?: string | null;
+            /** Spending Mean */
+            spending_mean?: string | null;
+            /** Principal Mean */
+            principal_mean?: string | null;
+            /** Saved Mean */
+            saved_mean?: string | null;
+            /** One Off Mean */
+            one_off_mean?: string | null;
+            /** Need */
+            need?: string | null;
+            /** Service Year */
+            service_year?: string | null;
+            /** Income Year */
+            income_year?: string | null;
         };
         /**
          * VerdictState

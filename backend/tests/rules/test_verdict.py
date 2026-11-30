@@ -330,3 +330,72 @@ def test_the_verdict_reads_in_english():
     assert all("ä" not in p.why and "ü" not in p.why for p in english.parts)
     # German unchanged without the header
     assert todo_texts.english(whole).verdict == found
+
+
+# --- The panel's calculations (phase 10 §7.14, mockup 33k frames 5–7) ----------------------
+
+
+def test_the_savings_calculation_adds_up_in_whole_euros():
+    """Einkommen − Ausgaben + Tilgung = Gespart, each a monthly mean in whole euros over the
+    window; the rate itself stays the server's own."""
+    rate = SavingsRate(
+        saved=Decimal("6811.00"),  # 2,270.33 a month
+        income=Decimal("15931.00"),  # 5,310.33 a month
+        one_off_spending=Decimal("900.00"),
+        principal=Decimal("751.00"),  # 250.33 a month
+        rate=Decimal("0.4275"),
+        rate_without_principal=Decimal("0.3804"),
+        one_offs_left_out=True,
+    )
+    found = V.verdict(health().model_copy(update={"savings_rate": rate}), [])
+    part = parts(found)[SAVING]
+    assert (part.income_mean, part.saved_mean, part.principal_mean) == (
+        Decimal("5310.00"),
+        Decimal("2270.00"),
+        Decimal("250.00"),
+    )
+    assert part.spending_mean == Decimal("3290.00")
+    assert part.income_mean - part.spending_mean + part.principal_mean == part.saved_mean
+    assert part.one_off_mean == Decimal("300.00")
+    assert part.value == Decimal("0.4275")
+
+
+def test_no_savings_calculation_without_a_rate():
+    part = parts(V.verdict(health(None), []))[SAVING]
+    assert part.income_mean is None and part.spending_mean is None and part.one_off_mean is None
+
+
+def test_the_reserve_and_debt_calculations_are_their_figures():
+    found = V.verdict(health("0.1500", "12000.00", _debt("0.1500")), [])
+    assert parts(found)[RESERVE].need == Decimal("2000.00")
+    debt = parts(found)[DEBT]
+    assert (debt.service_year, debt.income_year) == (Decimal("18000.00"), Decimal("120000.00"))
+
+
+def test_no_debt_calculation_without_a_loan():
+    found = V.verdict(health(debt=_debt("0", loan="0.00", service="0.00")), [])
+    debt = parts(found)[DEBT]
+    assert debt.no_loan and debt.service_year is None
+
+
+@pytest.mark.parametrize(
+    ("months", "first_month", "expected"),
+    [
+        (["2027-05"], None, "2027-08"),  # one of three closed: Jun and Jul still to end
+        (["2027-04", "2027-05"], None, "2027-07"),
+        ([], "2027-06", "2027-09"),  # nothing closed, the first booked month the running one
+        ([], None, None),  # nothing to count from
+        (["2027-03"], None, None),  # the month counted to (June) has begun: open items wait
+    ],
+)
+def test_the_first_verdict_month(months, first_month, expected):
+    win = Window(months=months, enough=False)
+    found = V.verdict(
+        health(None, None, window=win).model_copy(update={"first_month": first_month}), []
+    )
+    assert found.word is VerdictWord.TOO_LITTLE_DATA
+    assert found.first_verdict == expected
+
+
+def test_no_first_verdict_month_once_the_window_is_enough():
+    assert V.verdict(health(), []).first_verdict is None

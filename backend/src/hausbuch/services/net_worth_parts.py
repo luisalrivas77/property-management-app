@@ -70,6 +70,7 @@ def net_worth_parts(conn: Connection, today: date) -> NetWorthParts:
         on=today,
         total=now.total,
         investments=split.investments,
+        assets_total=performance.total_eur,
         reserve_depots=sum(1 for p in performance.portfolios if p.account_id in in_reserve),
         reserve=None if reserve is None else reserve.amount,
         other=split.other,

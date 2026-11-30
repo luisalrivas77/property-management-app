@@ -17,6 +17,11 @@ The word: „Sehr gut“ when all three are good, „Angespannt“ when one is s
 „Noch zu wenig Daten“ when a figure cannot be computed (fewer than three closed months, or no
 income in the window). Without a loan the third question is good, „Kein Kredit“. Pure:
 computed on read from a `Health`, nothing stored.
+
+Each part also carries its short calculation for Übersicht's health panel (phase 10 §7.14,
+mockup 33k frames 5–7): the savings rate's monthly means to whole euros, the reserve's need,
+the Schuldendienstquote's yearly service and income; and below three closed months the month
+the first verdict can come (`first_verdict`). Read only, from the same figures.
 """
 
 from collections.abc import Mapping, Sequence
@@ -28,6 +33,7 @@ from typing import NamedTuple
 import yaml
 
 from hausbuch.rules.health.bands import light, proposals
+from hausbuch.rules.health.window import MIN_MONTHS
 from hausbuch.schemas.health import (
     DIRECTION,
     BandLimits,
@@ -182,6 +188,32 @@ def _state(value: Decimal, limits: BandLimits, *, target: Decimal | None = None)
     return _STATE[colour]
 
 
+def _euro_mean(total: Decimal, n: int) -> Decimal:
+    """total ÷ n to a whole euro, half away from zero, as a Money value."""
+    return (total / n).quantize(Decimal("1"), rounding=ROUND_HALF_UP).quantize(Decimal("0.01"))
+
+
+def _savings_calc(health: Health) -> dict[str, Decimal]:
+    """The savings rate's calculation in whole euros (mockup 33k frame 5): the means of the
+    income, the saving and the principal over the window, and the spending such that
+    income − spending + principal = saved exactly."""
+    rate, n = health.savings_rate, len(health.window.months)
+    if rate is None or n == 0:
+        return {}
+    income = _euro_mean(rate.income, n)
+    saved = _euro_mean(rate.saved, n)
+    principal = _euro_mean(rate.principal, n)
+    out = {
+        "income_mean": income,
+        "spending_mean": income - saved + principal,
+        "principal_mean": principal,
+        "saved_mean": saved,
+    }
+    if rate.one_offs_left_out and rate.one_off_spending:
+        out["one_off_mean"] = _euro_mean(rate.one_off_spending, n)
+    return out
+
+
 def _savings(health: Health, household: BandLimits | None) -> VerdictPart:
     figure = MarkedFigure.SAVINGS_RATE
     good, strained = limits_used(figure, household)
@@ -195,6 +227,7 @@ def _savings(health: Health, household: BandLimits | None) -> VerdictPart:
         "strained_origin": strained.origin,
         "origin": _origin(good, strained),
         **_texts(figure),
+        **_savings_calc(health),
     }
     if rate is None:
         state = VerdictState.MISSING
@@ -237,6 +270,7 @@ def _reserve(health: Health, household: BandLimits | None) -> VerdictPart:
         gap=reserve.gap,
         target_months=reserve.target_months,
         strained_amount=_cent(strained.value * reserve.target),
+        need=reserve.need,
         **common,
     )
 
@@ -272,11 +306,38 @@ def _debt(health: Health, household: BandLimits | None) -> VerdictPart:
             no_loan=True,
             **common,
         )
+    if debt is not None and ratio is not None:
+        common["service_year"] = debt.debt_service_year
+        common["income_year"] = debt.income_year
     if ratio is None:
         state = VerdictState.MISSING
         return VerdictPart(state=state, headline=_headline(figure, state), **common)
     state = _state(ratio, BandLimits(figure=figure, green=good.value, red=strained.value))
     return VerdictPart(state=state, headline=_headline(figure, state), **common)
+
+
+def _add_months(month: str, k: int) -> str:
+    year, number = int(month[:4]), int(month[5:])
+    index = year * 12 + number - 1 + k
+    return f"{index // 12:04d}-{index % 12 + 1:02d}"
+
+
+def first_verdict(health: Health) -> str | None:
+    """Below three closed months (D231), the month at whose start the first verdict can come
+    if every month from now on closes once it has ended: the month after the third month of
+    the newest run of closed months, or, with none closed, the third month after the first
+    month with a confirmed private line (`Health.first_month`). None when the window is
+    enough, there is nothing to count from, or that month is not after the running month."""
+    win = health.window
+    if win.enough:
+        return None
+    if win.months:
+        first = _add_months(win.months[-1], MIN_MONTHS - len(win.months) + 1)
+    elif health.first_month is not None:
+        first = _add_months(health.first_month, MIN_MONTHS)
+    else:
+        return None
+    return first if first > f"{health.as_of:%Y-%m}" else None
 
 
 def verdict(health: Health, bands: Sequence[BandLimits] | None) -> Verdict:
@@ -302,6 +363,7 @@ def verdict(health: Health, bands: Sequence[BandLimits] | None) -> Verdict:
             line=line,
             parts=parts,
             todos=todos,
+            first_verdict=first_verdict(health),
         )
     for state, word in (
         (VerdictState.STRAINED, VerdictWord.STRAINED),

@@ -69,6 +69,7 @@ def test_the_parts_add_up_to_the_net_worth_with_a_reserve_depot_taken_out():
         on=OCT,
         total=D("77800.00"),
         investments=split.investments,
+        assets_total=D("66200.00"),
         reserve=D("14600.00"),
         other=split.other,
     )
@@ -82,7 +83,9 @@ def test_without_a_reserve_the_rest_is_everything_but_the_investments():
 
 def test_parts_that_do_not_add_up_are_refused():
     with pytest.raises(ValueError, match="investments"):
-        NetWorthParts(on=OCT, total=D("10.00"), investments=D("5.00"), other=D("4.00"))
+        NetWorthParts(
+            on=OCT, total=D("10.00"), investments=D("5.00"), assets_total=D("5.00"), other=D("4.00")
+        )
 
 
 def test_the_value_change_per_kind_less_the_money_moved_in():

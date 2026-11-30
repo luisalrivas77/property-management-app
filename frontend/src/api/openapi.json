@@ -16496,6 +16496,46 @@
         ],
         "title": "BudgetReferenceKind"
       },
+      "BudgetRunning": {
+        "properties": {
+          "month": {
+            "type": "string",
+            "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])$",
+            "title": "Month"
+          },
+          "budget": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Budget"
+          },
+          "need": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Need"
+          },
+          "want": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Want"
+          },
+          "left": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Left"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "month",
+          "budget",
+          "need",
+          "want",
+          "left"
+        ],
+        "title": "BudgetRunning",
+        "description": "The month running today against the household's needs and wants targets (phase 10\n§7.14, mockup 33k „Monatsbudget <Monat> … übrig“; the definition mockup 33a's panel gives):\nthe budget is the window's mean income × (needs target + wants target), to the cent\nhalf-up; Notwendiges and Wünsche are the running month's spending on those lines so far,\nplaced as the Budget places them (rules.budget.budget.placed); `left` = budget − need −\nwant, negative when more was spent. Read only, stored nowhere."
+      },
       "BudgetTargets": {
         "properties": {
           "needs_max": {
@@ -16684,6 +16724,16 @@
             },
             "type": "array",
             "title": "Todos"
+          },
+          "running": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BudgetRunning"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "additionalProperties": false,
@@ -31847,6 +31897,11 @@
             "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
             "title": "Investments"
           },
+          "assets_total": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Assets Total"
+          },
           "reserve_depots": {
             "type": "integer",
             "minimum": 0.0,
@@ -31884,6 +31939,7 @@
           "on",
           "total",
           "investments",
+          "assets_total",
           "other"
         ],
         "title": "NetWorthParts",
@@ -46393,6 +46449,18 @@
             },
             "type": "array",
             "title": "Todos"
+          },
+          "first_verdict": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "First Verdict"
           }
         },
         "additionalProperties": false,
@@ -46578,6 +46646,102 @@
           "reference": {
             "type": "string",
             "title": "Reference"
+          },
+          "income_mean": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Income Mean"
+          },
+          "spending_mean": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Spending Mean"
+          },
+          "principal_mean": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Principal Mean"
+          },
+          "saved_mean": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Saved Mean"
+          },
+          "one_off_mean": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "One Off Mean"
+          },
+          "need": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Need"
+          },
+          "service_year": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Service Year"
+          },
+          "income_year": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Income Year"
           }
         },
         "additionalProperties": false,

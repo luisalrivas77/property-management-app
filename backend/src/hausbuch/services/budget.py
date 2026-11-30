@@ -13,6 +13,10 @@ D300; rules.budget.fixed.with_fixed): the series GET /household/recurring lists,
 services.recurring.recurring_from over the same inputs. Those inputs (the private lines from
 1 Jan 2026, the series answers, each account's reach) are lever-free and kept per data version
 and day with the months' reads (services.plan_inputs); rules.recurring runs on every call.
+
+`running` (phase 10 §7.14, Übersicht's row „Monatsbudget … übrig“): the month running today
+against the needs and wants targets, rules.budget.budget.running_month over that month's read,
+kept with the other months' reads.
 """
 
 from datetime import date
@@ -20,10 +24,11 @@ from uuid import UUID
 
 from sqlalchemy import Connection
 
-from hausbuch.rules.budget.budget import budget
+from hausbuch.rules.budget.budget import budget, running_month
 from hausbuch.rules.budget.fixed import with_fixed
 from hausbuch.rules.budget.references import references
 from hausbuch.schemas.budget import BudgetView
+from hausbuch.schemas.health import month_of
 from hausbuch.schemas.plan import HouseholdLevers
 
 from .health import _window, levers_one_off_codes
@@ -56,7 +61,7 @@ def household_budget(conn: Connection, today: date, scenario_id: UUID | None = N
     if not view.lines:  # below three closed months: no figure to split
         return view
     found = recurring_from(inputs.part(("recurring",), lambda c: recurring_inputs(c, today)), today)
-    return with_fixed(
+    view = with_fixed(
         view,
         found.series,
         levers.budget_class_overrides,
@@ -64,3 +69,16 @@ def household_budget(conn: Connection, today: date, scenario_id: UUID | None = N
         one_off_ids=one_off_ids,
         window_ids=frozenset(line.allocation_id for r in window_reads for line in r.private.lines),
     )
+    if view.targets.needs_max is None or view.targets.wants_max is None:
+        return view
+    month = month_of(today)
+    now = inputs.reads([month], codes)[month]
+    running = running_month(
+        view,
+        now.household,
+        now.private.lines,
+        levers.budget_class_overrides,
+        one_off_ids=now.one_off_ids,
+        one_off_codes=codes,
+    )
+    return view.model_copy(update={"running": running})

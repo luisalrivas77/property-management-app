@@ -526,3 +526,63 @@ def test_spending_per_code_is_what_household_month_counts_as_spending() -> None:
 
     for code in C:
         assert B.is_spending(code) is (_role(code) == "spending"), code
+
+
+# --- the running month against the targets (phase 10 §7.14, Übersicht's „Monatsbudget“) -----
+
+
+def _running(targets: BudgetTargets, now: list[tuple[C, str]]):
+    months = [
+        phase10.MonthInput(
+            month=month,
+            private=[
+                phase10.Booking(category=C.HH_SALARY, amount=Decimal("3000.00")),
+                phase10.Booking(category=C.HH_RENT, amount=Decimal("-1000.00")),
+            ],
+        )
+        for month in ("2027-03", "2027-04", "2027-05")
+    ]
+    built = [phase10.household(m, "running") for m in months]
+    view = B.budget([b[0] for b in built], [b[1] for b in built], {}, targets, as_of=AS_OF)
+    running = phase10.MonthInput(
+        month="2027-06",
+        private=[phase10.Booking(category=c, amount=Decimal(a)) for c, a in now],
+    )
+    month, lines = phase10.household(running, "running")
+    return B.running_month(view, month, lines, {})
+
+
+def test_the_running_month_is_the_budget_less_needs_and_wants_so_far() -> None:
+    """Budget = the mean income (3,000) × (needs 50 % + wants 30 %) = 2,400; spent so far the
+    rent 1,000 (a need) and a restaurant 200 (a want); 1,200 left. Income booked in the month
+    itself does not enter: the budget is the window's mean."""
+    targets = BudgetTargets(needs_max=Decimal("50.0"), wants_max=Decimal("30.0"))
+    got = _running(
+        targets,
+        [(C.HH_RENT, "-1000.00"), (C.HH_RESTAURANT, "-200.00"), (C.HH_SALARY, "3000.00")],
+    )
+    assert got is not None and got.month == "2027-06"
+    assert (got.budget, got.need, got.want, got.left) == (
+        Decimal("2400.00"),
+        Decimal("1000.00"),
+        Decimal("200.00"),
+        Decimal("1200.00"),
+    )
+
+
+def test_the_running_month_can_be_overspent() -> None:
+    targets = BudgetTargets(needs_max=Decimal("20.0"), wants_max=Decimal("5.0"))
+    got = _running(targets, [(C.HH_RENT, "-1000.00")])
+    assert got is not None and got.left == Decimal("-250.00")
+
+
+@pytest.mark.parametrize(
+    "targets",
+    [
+        BudgetTargets(),
+        BudgetTargets(needs_max=Decimal("50.0")),
+        BudgetTargets(wants_max=Decimal("30.0"), saving_min=Decimal("20.0")),
+    ],
+)
+def test_no_running_month_without_both_targets(targets: BudgetTargets) -> None:
+    assert _running(targets, [(C.HH_RENT, "-1000.00")]) is None

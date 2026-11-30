@@ -214,6 +214,10 @@ class NetWorthParts(Schema):
     on: date
     total: Money
     investments: Money
+    # GET /assets/performance's `total_eur` itself, the depots ticked into the reserve
+    # included: the figure Anlagen › Übersicht shows, for Übersicht's row „Eure Anlagen“
+    # (phase 10 §7.14, mockup 33k frame 1); `investments` + those depots' value
+    assets_total: Money
     reserve_depots: int = Field(default=0, ge=0)
     reserve: Money | None = None
     other: Money
