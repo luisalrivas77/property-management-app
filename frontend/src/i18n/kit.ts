@@ -15,6 +15,12 @@ export const kitText = defineMessages({
     today: "heute",
     more: "Mehr dazu",
     back: "Zurück",
+    // A calculation's operators, read out before the row's label (the drawn sign is hidden).
+    opPlus: "plus",
+    opMinus: "minus",
+    opTimes: "mal",
+    opDivided: "geteilt durch",
+    opEquals: "gleich",
   },
   en: {
     months: "Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec",
@@ -24,5 +30,10 @@ export const kitText = defineMessages({
     today: "today",
     more: "More",
     back: "Back",
+    opPlus: "plus",
+    opMinus: "minus",
+    opTimes: "times",
+    opDivided: "divided by",
+    opEquals: "equals",
   },
 });

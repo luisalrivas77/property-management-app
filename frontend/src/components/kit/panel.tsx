@@ -7,6 +7,9 @@
 // back and close buttons; these parts fill its body.
 import type { ReactNode } from "react";
 
+import { useT } from "@/i18n";
+import { kitText } from "@/i18n/kit";
+
 import { cx } from "./tone";
 
 import "./kit.css";
@@ -53,7 +56,35 @@ export interface CalcLine {
   key?: string;
 }
 
+/** The operators as drawn strokes in `--kit-op`, one weight and size for all five (Luis's test of
+ * 30 Nov 2026: the font's „+“ and „÷“ read smaller than its „−“ and „=“). */
+const OP_PATHS: Record<Exclude<CalcOp, "" | "carry">, ReactNode> = {
+  "+": <path d="M3 8h10M8 3v10" />,
+  "−": <path d="M3 8h10" />,
+  "×": <path d="M4.5 4.5l7 7M11.5 4.5l-7 7" />,
+  "÷": (
+    <>
+      <path d="M3 8h10" />
+      <circle cx="8" cy="3.8" r="1.1" className="k-op-dot" />
+      <circle cx="8" cy="12.2" r="1.1" className="k-op-dot" />
+    </>
+  ),
+  "=": <path d="M3 5.5h10M3 10.5h10" />,
+};
+
+function OpMark({ op }: { op: CalcOp }) {
+  if (op === "carry") return <>↳</>;
+  if (op === "") return null;
+  return (
+    <svg className="k-op-svg" viewBox="0 0 16 16" width="14" height="14" focusable="false">
+      {OP_PATHS[op]}
+    </svg>
+  );
+}
+
 export function Calc({ lines, label }: { lines: CalcLine[]; label?: string }) {
+  const t = useT(kitText);
+  const spoken: Record<CalcOp, string> = { "": "", "+": t.opPlus, "−": t.opMinus, "×": t.opTimes, "÷": t.opDivided, "=": t.opEquals, carry: "" };
   return (
     <div className="k-calc" role="table" aria-label={label}>
       {lines.map((line, index) => {
@@ -61,9 +92,10 @@ export function Calc({ lines, label }: { lines: CalcLine[]; label?: string }) {
         return (
           <div key={line.key ?? index} className={cx("k-calc-row", result && "k-res")} role="row">
             <span className={cx("k-op", line.op === "carry" && "k-carry")} aria-hidden="true">
-              {line.op === "carry" ? "↳" : line.op}
+              <OpMark op={line.op} />
             </span>
             <span className="k-cl" role="rowheader">
+              {spoken[line.op] ? <span className="visually-hidden">{spoken[line.op]} </span> : null}
               {line.label}
             </span>
             <b className="k-cv" role="cell">
