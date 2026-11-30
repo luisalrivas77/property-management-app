@@ -23,7 +23,10 @@ import { AreasCard, REVIEW_ID, ReviewCard, reviewText } from "@/components/overv
 import { HEALTH_ID, HealthCard, HealthPanel, LIMITS_ID, LimitsPanel } from "@/components/overviewHealth";
 import { isNetWorthMonthId, NET_WORTH_ID, NetWorthCard, NetWorthMonthPanel, NetWorthPanel, netWorthMonthTitle } from "@/components/overviewNetWorth";
 import { payInputsHref } from "@/components/taxYear";
-import { CardStack, useKitFormat } from "@/components/kit";
+import { CardStack, Column, Columns, useKitFormat } from "@/components/kit";
+import { DatesCard, NowCard } from "@/components/overviewNow";
+import type { OverviewTodosState } from "@/components/overviewTodos";
+import type { Reminder } from "@/components/reminders";
 import { Loading } from "@/components/ui";
 import { useLoad, type Loaded } from "@/components/useLoad";
 import { useFormat, useT, type Formatter } from "@/i18n";
@@ -134,17 +137,36 @@ function signed(f: Formatter, value: string): string {
   return `${value.startsWith("-") || /^0+(\.0+)?$/.test(value) ? "" : "+"}${f.money(value)}`;
 }
 
-/** The top cards of Übersicht (33k frame 1, the left column of frame 14): the net worth, health
- * „Eure Bereiche“ and Zu prüfen. */
-export function OverviewTiles({ data, detail }: { data: TileData; detail: Detail }) {
+/** Übersicht's cards (33k frames 1 and 14): on the computer two columns, the net worth, health
+ * and „Eure Bereiche“ on the left, Zu prüfen, „Jetzt dran“ and „Nächste Termine“ on the right; on
+ * the phone one column in that order. */
+export function OverviewTiles({
+  data,
+  detail,
+  todos,
+  reminders,
+}: {
+  data: TileData;
+  detail: Detail;
+  todos: OverviewTodosState;
+  reminders: Loaded<Reminder[]>;
+}) {
   const t = useT(catalogue);
   const { netWorth, health, goal } = data;
   return (
     <CardStack label={t.tilesLabel}>
-      <NetWorthCard netWorth={netWorth} health={health} goal={goal} detail={detail} />
-      <HealthCard health={health} detail={detail} />
-      <AreasCard data={data} />
-      <ReviewCard inbox={data.inbox} detail={detail} />
+      <Columns>
+        <Column>
+          <NetWorthCard netWorth={netWorth} health={health} goal={goal} detail={detail} />
+          <HealthCard health={health} detail={detail} />
+          <AreasCard data={data} />
+        </Column>
+        <Column>
+          <ReviewCard inbox={data.inbox} detail={detail} />
+          <NowCard todos={todos} detail={detail} />
+          <DatesCard reminders={reminders} detail={detail} />
+        </Column>
+      </Columns>
     </CardStack>
   );
 }

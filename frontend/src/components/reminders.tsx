@@ -3,24 +3,23 @@
 // Deadline reminders (docs/phases/phase-5.md §6, §11; D122): the German label per label_code,
 // the link to the reminder's scope, and the "Erledigt" button that posts the acknowledgement.
 // What to do about each kind is REMINDER_GUIDE in components/todos.tsx (phase-3.md D136).
-// Used by the Übersicht card "Nächste Termine" and the Zu prüfen cards (components/inbox.tsx).
+// Used by the Übersicht card "Nächste Termine" (components/overviewNow.tsx) and the Zu prüfen
+// cards (components/inbox.tsx).
 //
 // Every date comes from GET /reminders (due_on, and the dates in label_args); nothing here
 // computes a date or a euro. A label never carries an amount or a tenant's name: label_args
 // hold a year, a month, a date, or a property, unit, account label or lender (D5), so the
 // Grundsteuer card links to the schedule row on Steuern, where the amount is.
-import Link from "next/link";
 import { useState } from "react";
 
 import { api, ok } from "@/api/client";
 import type { components } from "@/api/types";
-import { formatter, localized, translate, useFormat, useT } from "@/i18n";
+import { formatter, localized, translate, useT } from "@/i18n";
 import { remindersText } from "@/i18n/reminders";
 import { ErrorNotice } from "@/lib/ErrorNotice";
 import { notifyInboxChanged } from "@/lib/inboxCount";
 
 import { todayIso } from "./format";
-import { reminderTodo } from "./todos";
 import { taxStepHref } from "./taxYear";
 
 export type Reminder = components["schemas"]["Reminder"];
@@ -169,54 +168,14 @@ export function ReminderDone({ reminder, onDone }: { reminder: Reminder; onDone:
   );
 }
 
-/** How many rows the Übersicht card shows (§11). */
-const NEXT_DATES = 10;
-
 /**
- * Nächste Termine (mockup 01, "Coming up"): the first ten open reminders by due day, each
- * with its label, its date and the link to its scope; an `action` reminder also has
- * "Erledigt". The list is GET /reminders as it comes (sorted by the API).
+ * The reminders listed under Nächste Termine (mockup 01, "Coming up"; 33k frames 1, 11): GET
+ * /reminders as it comes (sorted by the API by due day), without a watchdog that is not yet due.
+ * bank.sync_stale is a watchdog, not a date: its day moves on with every good fetch, so it is
+ * listed only once it is due (then it is also a to-do and a Zu prüfen card). So is
+ * bank.statement_due (D122 amended): its day moves on with every import.
  */
-export function NextDates({ reminders, onChanged }: { reminders: Reminder[]; onChanged: () => void }) {
-  const t = useT(remindersText);
-  const f = useFormat();
-  // bank.sync_stale is a watchdog, not a date: its day moves on with every good fetch, so it
-  // is listed only once it is due (then it is also a to-do and a Zu prüfen card). So is
-  // bank.statement_due (D122 amended): its day moves on with every import.
+export function upcomingReminders(reminders: Reminder[]): Reminder[] {
   const today = todayIso();
-  const rows = reminders
-    .filter((reminder) => !WATCHDOGS.has(reminder.kind) || reminder.visible_from <= today)
-    .slice(0, NEXT_DATES);
-  return (
-    <section className="card stack" aria-labelledby="next-dates">
-      <h2 id="next-dates">{t.nextDates}</h2>
-      {rows.length === 0 ? (
-        <p className="muted">{t.noDates}</p>
-      ) : (
-        <ul className="stack next-dates">
-          {rows.map((reminder) => {
-            const link = reminderLink(reminder);
-            const todo = reminderTodo(reminder);
-            return (
-              <li key={reminder.id} className="row">
-                <strong className="next-dates-when">{f.date(reminder.due_on)}</strong>
-                <span>
-                  {reminderLabel(reminder)}
-                  {link ? (
-                    <>
-                      {" · "}
-                      <Link href={link.href}>{link.label}</Link>
-                    </>
-                  ) : null}
-                  {todo ? <span className="todo-text next-dates-todo">{todo}</span> : null}
-                </span>
-                <span className="spacer" />
-                {reminder.severity === "action" ? <ReminderDone reminder={reminder} onDone={onChanged} /> : null}
-              </li>
-            );
-          })}
-        </ul>
-      )}
-    </section>
-  );
+  return reminders.filter((reminder) => !WATCHDOGS.has(reminder.kind) || reminder.visible_from <= today);
 }

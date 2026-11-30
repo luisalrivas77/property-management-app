@@ -2,9 +2,10 @@
 
 // Übersicht as mockup 33k v3 (phase 10 §7.14, approved 29 Nov 2026): the top cards first (the net
 // worth of 33h, „Finanzielle Gesundheit“ with its three figures, „Eure Bereiche“ with one row per
-// section, and Zu prüfen; components/overviewTiles.tsx and overviewAreas.tsx), a tapped card's
-// panel beside or over the page; then "Was noch fehlt" (phase-3.md D136,
-// components/overviewTodos.tsx) and the coming dates (phase-5.md §11, GET /reminders). Before
+// section, Zu prüfen, „Jetzt dran“ with the household's to-dos (phase-3.md D136,
+// components/overviewTodos.tsx) and „Nächste Termine“ (phase-5.md §11, GET /reminders);
+// components/overviewTiles.tsx, overviewAreas.tsx and overviewNow.tsx), in two columns on the
+// computer (frame 14), a tapped card's panel beside or over the page. Before
 // §7.14 the page was mockup 15-B2's tiles (D268); the tiles Anlegbar, Cashflow, Immobilie, Depot,
 // Krypto, Bank and the goal tile left it.
 // The phase 9 block (components/healthFigures.tsx) left the page for the sections it is about
@@ -16,7 +17,7 @@
 // and „Immobilie anlegen“.
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
 
 import { api, ok } from "@/api/client";
 import { useAuth } from "@/auth/AuthGate";
@@ -25,8 +26,8 @@ import { todayIso } from "@/components/format";
 import { loadGoal } from "@/components/householdGoal";
 import { loadParts } from "@/components/overviewNetWorth";
 import { OverviewTiles, TilePanel, isOverviewPanelId, loadBudget, loadHealthOnly, loadInbox, loadNetWorthToday } from "@/components/overviewTiles";
-import { OverviewTodos } from "@/components/overviewTodos";
-import { NextDates } from "@/components/reminders";
+import { NowPanel, isNowPanelId } from "@/components/overviewNow";
+import { useOverviewTodos } from "@/components/overviewTodos";
 import { Loading } from "@/components/ui";
 import { useLoad } from "@/components/useLoad";
 import { useFormat, useT } from "@/i18n";
@@ -96,12 +97,15 @@ export default function OverviewPage() {
   const reminders = useLoad(loadReminders);
   const loadList = useCallback(() => gate.promise.then(loadProperties), [gate]);
   const propertyList = useLoad(loadList);
+  const todos = useOverviewTodos(reminders, gate.promise);
   const detail = useDetail("kachel");
   const today = todayIso();
   const tiles = { netWorth, health, goal, inbox, budget, parts };
   const properties = (propertyList.data ?? []).map((property) => ({ id: property.id, label: property.label }));
 
-  const panel = isOverviewPanelId(detail.id) ? <TilePanel id={detail.id} data={tiles} detail={detail} properties={properties} /> : null;
+  let panel: ReactNode = null;
+  if (isNowPanelId(detail.id)) panel = <NowPanel id={detail.id} todos={todos} reminders={reminders} detail={detail} />;
+  else if (isOverviewPanelId(detail.id)) panel = <TilePanel id={detail.id} data={tiles} detail={detail} properties={properties} />;
 
   return (
     <DetailLayout panel={panel}>
@@ -112,9 +116,7 @@ export default function OverviewPage() {
             {t.household(me.workspace.name)} · {t.asOf(f.date(today))}
           </span>
         </div>
-        <OverviewTiles data={tiles} detail={detail} />
-        <OverviewTodos reminders={reminders.data ?? []} onRemindersChanged={reminders.reload} after={gate.promise} />
-        <Loading state={reminders}>{(list) => <NextDates reminders={list} onChanged={reminders.reload} />}</Loading>
+        <OverviewTiles data={tiles} detail={detail} todos={todos} reminders={reminders} />
         <Loading state={propertyList}>
           {(list) =>
             list.length === 0 ? (

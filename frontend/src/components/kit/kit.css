@@ -251,6 +251,8 @@ a.k-row:hover .k-label { color: var(--kit-accent); }
 .k-legend li .k-fn { min-width: 8px; margin: 0; font-size: 11px; line-height: inherit; vertical-align: baseline; }
 .k-legend li.k-plain { padding-left: 14px; }
 .k-note { margin: 10px 0 0; font-size: 13px; font-weight: 600; color: var(--kit-muted); }
+/* A paragraph of explanation in a panel (33k frame 9 „Warum es fehlt“). */
+.k-text { margin: 0; font-size: 14px; line-height: 1.5; color: var(--kit-text2); overflow-wrap: anywhere; }
 
 /* A year table: year, two figures; a sale year tinted. */
 .k-years { display: flex; flex-direction: column; }

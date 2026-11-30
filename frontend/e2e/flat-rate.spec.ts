@@ -4,7 +4,7 @@
 // backend's new Pauschale, and the letter downloaded as a PDF; once that change is saved (from
 // a later month), the to-do is gone and the card says the change is recorded. Synthetic data
 // only.
-import { overviewTodos } from "./overviewTodos";
+import { openTodo, overviewTodos } from "./overviewTodos";
 import { apiCall, expect, test } from "./support";
 
 const address = { street: "Teststraße", house_number: "11", postal_code: "10115", city: "Berlin", country_code: "DE" };
@@ -72,8 +72,10 @@ test("a Grundsteuer rise shows the card, the to-do, the pre-filled change and th
   await page.goto("/");
   const todos = await overviewTodos(page);
   const todo = todos.getByRole("listitem").filter({ hasText: "Nebenkostenpauschale Zimmer 1 kann steigen" });
-  await expect(todo).toContainText("+22,00 € pro Monat");
-  await todo.getByRole("link", { name: "Mietänderung" }).click();
+  // The to-do's explanation is in its own panel (phase 10 §7.14), its buttons on the row and there.
+  const why = await openTodo(page, todo, "Nebenkostenpauschale Zimmer 1 kann steigen");
+  await expect(why).toContainText("+22,00 € pro Monat");
+  await why.getByRole("link", { name: "Mietänderung" }).click();
   await expect(page).toHaveURL(`/tenancies/${tenancy.id}?mietaenderung=pauschale`);
   const change = page.getByRole("dialog", { name: "Mietänderung erfassen" });
   await expect(change.getByLabel("Nebenkostenpauschale (€ / Monat)")).toHaveValue("122,00");
