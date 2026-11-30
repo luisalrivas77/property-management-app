@@ -32,9 +32,10 @@ function Linked({ link, className, children }: { link?: CardLink; className: str
   );
 }
 
-/** A big figure inside a card (33a `.big3`, „noch 357 €“): amber with `over`, green with `pos`. */
-export function BigFigure({ over, pos, children }: { over?: boolean; pos?: boolean; children: ReactNode }) {
-  return <p className={cx("k-big3", over && "k-over", pos && "k-pos")}>{children}</p>;
+/** A big figure inside a card (33a `.big3`, „noch 357 €“): amber with `over`, green with `pos`,
+ * or in a tone's colour (33a frame 8's car month, „−13.080 €“ in the one-offs' colour). */
+export function BigFigure({ over, pos, tone, children }: { over?: boolean; pos?: boolean; tone?: Tone; children: ReactNode }) {
+  return <p className={cx("k-big3", over && "k-over", pos && "k-pos", tone && "k-toned", toneClass(tone))}>{children}</p>;
 }
 
 /** One line of grey-dark text in a card (33a `.oneline`). */

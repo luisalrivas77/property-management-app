@@ -220,8 +220,9 @@ export function HealthTodoItem({ todo, onChanged }: { todo: HealthTodo; onChange
         <MonthEndButton day={day} label={todo.action} onDone={onChanged} />
       ) : todo.href === "/" ? (
         // The limits' to-do (rules/health/bands, whose href stays "/" for rule_version()): the
-        // card „Ampel-Grenzen festlegen“ is on Haushalt since phase 10 §7.6.
-        <Link href="/household#ampel-grenzen" className="button-link secondary">
+        // limits are Übersicht's panel „Grenzen“ since 33a v12 took Finanzielle Gesundheit off
+        // Haushalt › Monat.
+        <Link href="/#d-kachel-grenzen" className="button-link secondary">
           {todo.action}
         </Link>
       ) : (

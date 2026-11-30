@@ -34,14 +34,7 @@ import {
 } from "@/components/cashflow";
 import { DetailLayout, DetailPanel, useDetail } from "@/components/DetailPanel";
 import { todayIso } from "@/components/format";
-import {
-  FIGURE_DETAIL,
-  HealthFigurePanel,
-  HealthTodoList,
-  type HouseholdHealthData,
-  HouseholdHealthCard,
-  useHouseholdHealth,
-} from "@/components/healthFigures";
+import { FIGURE_DETAIL, HealthTodoList } from "@/components/healthFigures";
 import { HouseholdGoalTab, HouseholdPlanTab, PlanProvider, usePlan, useStaleAssumptionsRedirect } from "@/components/householdPlan";
 import {
   ChangedChip,
@@ -55,7 +48,6 @@ import {
   MonthDifferencesCard,
   MonthFreeCard,
   MonthIncomeCard,
-  MonthSpendingCard,
   type MonthState,
   ONE_OFF_DETAIL,
   OneOffCard,
@@ -73,6 +65,7 @@ import { household } from "@/i18n/household";
 import { monthText } from "@/i18n/householdMonth";
 import {
   HOUSEHOLD_GOAL,
+  HOUSEHOLD_RESERVE,
   HOUSEHOLD_TABS,
   type HouseholdTab,
   MONTH_BUDGET,
@@ -214,16 +207,19 @@ function Household() {
   useEffect(() => {
     if (oldBudget) router.replace(oldBudgetTabTarget(window.location.hash), { scroll: false });
   }, [oldBudget, router]);
+  // „Finanzielle Gesundheit“ left Monat (33a v12, Luis 30 Nov 2026): an old link to one of its
+  // figures (`#d-kennzahl-…`) or to its limits (`#ampel-grenzen`) opens Übersicht's panel.
+  useEffect(() => {
+    const hash = window.location.hash;
+    if (hash.startsWith(`#d-${FIGURE_DETAIL}-`)) router.replace("/#d-kachel-gesundheit", { scroll: false });
+    else if (hash === "#ampel-grenzen") router.replace("/#d-kachel-grenzen", { scroll: false });
+  }, [router]);
   const current = todayIso().slice(0, 7);
   const tab = householdTab(search.get("tab"));
   const first = useLoad(tab === "monat" ? loadFirstMonth : noFirstMonth);
   const offered = monthsOffered(current, first.data);
   const month = chosenMonth(search.get("monat"), current, offered);
   const setMonth = (next: string) => router.replace(`${pathname}?monat=${next}`, { scroll: false });
-  // A month-end captured in „Noch keine Durchschnitte“ reads the reserve and the Kennzahlen below
-  // again (phase 10 §7.6 (f)).
-  const [healthRefresh, setHealthRefresh] = useState(0);
-  const healthChanged = useCallback(() => setHealthRefresh((n) => n + 1), []);
   const tabs: { key: HouseholdTab; label: string }[] = [
     { key: "monat", label: t.tabMonth },
     { key: "ziel", label: t.tabGoal },
@@ -276,7 +272,7 @@ function Household() {
         layout={tab !== "monat"}
       >
         {tab === "monat" ? (
-          <HouseholdYear month={month} healthRefresh={healthRefresh} onHealthChanged={healthChanged} />
+          <HouseholdYear month={month} />
         ) : tab === "ziel" ? (
           <HouseholdGoalTab />
         ) : tab === "durchspielen" ? (
@@ -294,18 +290,9 @@ function householdTab(raw: string | null): HouseholdTab {
   return raw !== null && (HOUSEHOLD_TABS as readonly string[]).includes(raw) ? (raw as HouseholdTab) : "monat";
 }
 
-function HouseholdYear({
-  month,
-  healthRefresh,
-  onHealthChanged,
-}: {
-  month: string;
-  healthRefresh: number;
-  onHealthChanged: () => void;
-}) {
+function HouseholdYear({ month }: { month: string }) {
   const load = useCallback(() => loadYear(month), [month]);
   const year = useLoad(load);
-  const health = useHouseholdHealth(healthRefresh);
   // The budget is the plan's read (GET /household-budget in PlanProvider): a slow or failed one
   // never holds the month back.
   const { state: plan, panel: planPanel } = usePlan();
@@ -320,8 +307,7 @@ function HouseholdYear({
   const changed = useCallback(() => {
     reload();
     reloadPlan();
-    onHealthChanged();
-  }, [reload, reloadPlan, onHealthChanged]);
+  }, [reload, reloadPlan]);
   if (year.data === undefined) {
     // The budget card's panel opens while the month is still read.
     return (
@@ -332,20 +318,18 @@ function HouseholdYear({
   }
   return (
     <Loading state={year}>
-      {(data) => <HouseholdMonth year={data} health={health} budget={budget} planPanel={planPanel} onChanged={changed} />}
+      {(data) => <HouseholdMonth year={data} budget={budget} planPanel={planPanel} onChanged={changed} />}
     </Loading>
   );
 }
 
 function HouseholdMonth({
   year,
-  health: figures,
   budget,
   planPanel,
   onChanged,
 }: {
   year: Year;
-  health: Loaded<HouseholdHealthData>;
   budget: Loaded<BudgetView>;
   /** The plan's open panel (the budget card's, its targets and lines), laid out here. */
   planPanel: ReactNode;
@@ -363,7 +347,7 @@ function HouseholdMonth({
   const closingDetail = useDetail("abschluss");
   const savedDetail = useDetail("angelegt");
   const differenceDetail = useDetail("anders");
-  const figureDetail = useDetail(FIGURE_DETAIL);
+  const budgetClassDetail = useDetail("budget");
   const { month, transfers, health, overall, comparison } = year;
   const chosen = month?.month ?? "";
   // „Was diesen Monat anders ist“ for the chosen month, its own read (§7.13 (b) 2): a slow or
@@ -374,7 +358,6 @@ function HouseholdMonth({
   // The month running today reads „bisher“ (§7.13 (b) 1).
   const running = month.month === todayIso().slice(0, 7);
   const view = health.find((h) => h.month === month.month);
-  const householdNow = view?.household;
   const closed = overall.window.months ?? [];
   const enough = overall.window.enough;
   const last = closed[closed.length - 1];
@@ -403,24 +386,15 @@ function HouseholdMonth({
     months: health,
     differences: chosenDifferences,
     budget: running && budgetRunning && budgetRunning.month === month.month ? budgetRunning : null,
+    targets: budget.data?.targets?.needs_max != null || budget.data?.targets?.wants_max != null,
+    enough,
+    closedCount: closed.length,
   };
   const planned = comparison.rows ?? [];
   const anyPlan = shownGroup ? planned.some((row) => row.group === shownGroup.group) : false;
 
   let panel = null;
-  if (figureDetail.id && figures.data) {
-    panel = (
-      <HealthFigurePanel
-        key={figureDetail.id}
-        data={figures.data}
-        figure={figureDetail.id}
-        monthRate={{ month: month.month, rate: householdNow?.savings_rate ?? null }}
-        backLabel={t.title}
-        onClose={figureDetail.close}
-        onChanged={figures.reload}
-      />
-    );
-  } else if (differences.data && shownDifference) {
+  if (differences.data && shownDifference) {
     panel = (
       <DetailPanel title={categoryLabel(shownDifference.category)} backLabel={t.title} onClose={differenceDetail.close}>
         <DifferenceMonthPanel key={`${chosen}-${shownDifference.category}`} differences={differences.data} difference={shownDifference} />
@@ -501,25 +475,29 @@ function HouseholdMonth({
           <Columns>
             <Column>
               <MonthIncomeCard className="household-month-income" state={state} link={incomeDetail.linkProps(month.month)} />
-              <MonthBudgetCard
-                className="household-month-budget"
-                state={state}
-                link={budgetDetail.linkProps("offen")}
-                read={budget.data !== undefined ? "done" : budget.error != null && !budget.loading ? "failed" : "loading"}
-              />
               <MonthFreeCard
                 className="household-month-free"
                 state={state}
                 link={freeDetail.linkProps(month.month)}
+                savedLink={savedDetail.linkProps(month.month)}
                 investLink={budgetDetail.linkProps("rest")}
+                reserveLink={{ href: HOUSEHOLD_RESERVE }}
               />
             </Column>
             <Column>
-              <MonthSpendingCard
-                className="household-month-spending"
+              <MonthBudgetCard
+                className="household-month-budget"
                 state={state}
-                groupLink={groupDetail.linkProps}
-                read={chosenDifferences ? "done" : differences.error != null && !differences.loading ? "failed" : "loading"}
+                links={{
+                  head: budgetDetail.linkProps("offen"),
+                  need: budgetClassDetail.linkProps("need"),
+                  want: budgetClassDetail.linkProps("want"),
+                  group: groupDetail.linkProps,
+                  oneOff: oneOffDetail.linkProps(month.month),
+                  setup: goalsDetail.linkProps("eigene"),
+                }}
+                read={budget.data !== undefined ? "done" : budget.error != null && !budget.loading ? "failed" : "loading"}
+                spendingRead={chosenDifferences ? "done" : differences.error != null && !differences.loading ? "failed" : "loading"}
               />
               {chosenDifferences ? (
                 <MonthDifferencesCard
@@ -546,7 +524,6 @@ function HouseholdMonth({
             <HealthTodoList todos={[...tooFew, ...holding]} onChanged={onChanged} />
           </section>
         )}
-        <Loading state={figures}>{(data) => <HouseholdHealthCard data={data} onChanged={figures.reload} />}</Loading>
       </div>
     </DetailLayout>
   );

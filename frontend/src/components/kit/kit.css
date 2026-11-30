@@ -115,6 +115,11 @@ a.k-card:hover { border-color: var(--kit-accent); }
 .k-head .k-title { display: inline-flex; align-items: center; gap: 8px; min-width: 0; }
 .k-head .k-more { flex: none; color: var(--kit-muted); font-weight: 800; white-space: nowrap; }
 .k-head .k-aside { font-weight: 700; }
+.k-head .k-suffix { font-weight: 600; color: var(--kit-muted); }
+/* A head that is its card's link (33a v12's budget card): the card's bars and rows link apart. */
+a.k-head-link { text-decoration: none; }
+a.k-head-link:hover .k-title { color: var(--kit-accent); }
+a.k-head-link:hover .k-more { color: var(--kit-accent); }
 
 .k-ic {
   display: inline-flex;
@@ -536,6 +541,7 @@ a.k-todo-text:hover .k-todo-title { color: var(--kit-accent); }
 .k-big3 { font-size: 26px; font-weight: 800; line-height: 1.15; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; color: var(--kit-text); }
 .k-big3.k-over { color: var(--kit-warn); }
 .k-big3.k-pos { color: var(--kit-up); }
+.k-big3.k-toned { color: var(--k, var(--kit-text)); }
 /* One line of grey-dark text in a card (33a `.oneline`); a `.k-w` part amber. */
 .k-oneline { margin: 0; font-size: 13.5px; font-weight: 700; color: var(--kit-text2); }
 .k-oneline .k-w { color: var(--kit-warn); }
@@ -599,6 +605,7 @@ a.k-crow:hover .k-n { color: var(--kit-accent); }
 .k-crow .k-n .k-m { display: block; font-size: 12px; font-weight: 600; color: var(--kit-muted); }
 .k-crow > b { min-width: 62px; text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .k-crow .k-c { color: var(--kit-accent); font-weight: 800; }
+.k-crow .k-fig-up { color: var(--kit-up); }
 .k-crow .k-ic { width: 26px; height: 26px; border-radius: 8px; background: var(--k, var(--kit-muted)); color: #fff; }
 
 /* „Alle N Kategorien ▾“ / „Weniger ▴“ under the rows it opens (33a `details.more`). */

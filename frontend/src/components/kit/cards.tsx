@@ -59,27 +59,67 @@ export function Card({
   );
 }
 
-/** A card's head line: an optional icon badge, the title, and „›“ when the card opens a panel;
- * `aside` is a grey word before it („gegen Ø ›“, 33a's „Anders als sonst“). */
-export function CardHead({ icon, more, aside, children }: { icon?: ReactNode; more?: boolean; aside?: ReactNode; children: ReactNode }) {
-  return (
-    <span className="k-head">
+/** A card's head line: an optional icon badge, the title with a grey `suffix` („· läuft“), and
+ * „›“ when the card opens a panel; `aside` is a grey word before it („gegen Ø ›“, 33a's „Anders
+ * als sonst“). With `link` the head alone is the link to the card's panel (33a v12's budget card,
+ * whose bars and rows open panels of their own, so the card itself cannot be one link). */
+export function CardHead({
+  icon,
+  more,
+  aside,
+  suffix,
+  link,
+  children,
+}: {
+  icon?: ReactNode;
+  more?: boolean;
+  aside?: ReactNode;
+  suffix?: ReactNode;
+  link?: CardLink;
+  children: ReactNode;
+}) {
+  const arrow = more || link !== undefined;
+  const content = (
+    <>
       <span className="k-title">
         {icon ? (
           <span className="k-ic" aria-hidden="true">
             {icon}
           </span>
         ) : null}
-        {children}
+        {suffix ? (
+          <span>
+            {children}
+            <span className="k-suffix"> {suffix}</span>
+          </span>
+        ) : (
+          children
+        )}
       </span>
-      {more || aside ? (
+      {arrow || aside ? (
         <span className="k-more">
           {aside ? <span className="k-aside">{aside} </span> : null}
-          {more ? <span aria-hidden="true">›</span> : null}
+          {arrow ? <span aria-hidden="true">›</span> : null}
         </span>
       ) : null}
-    </span>
+    </>
   );
+  if (link) {
+    const { href, ...rest } = link;
+    if (href.startsWith("#")) {
+      return (
+        <a href={href} {...rest} className="k-head k-head-link">
+          {content}
+        </a>
+      );
+    }
+    return (
+      <Link href={href} {...rest} className="k-head k-head-link">
+        {content}
+      </Link>
+    );
+  }
+  return <span className="k-head">{content}</span>;
 }
 
 /**
@@ -92,6 +132,7 @@ export function CardHead({ icon, more, aside, children }: { icon?: ReactNode; mo
  */
 export function MainCard({
   title,
+  suffix,
   icon,
   number,
   chips,
@@ -105,6 +146,8 @@ export function MainCard({
   className,
 }: {
   title: ReactNode;
+  /** A grey word after the title („· bisher“). */
+  suffix?: ReactNode;
   icon?: ReactNode;
   /** The main number, already formatted (the server's figure). */
   number: ReactNode;
@@ -123,7 +166,7 @@ export function MainCard({
 }) {
   return (
     <Card variant={variant} tone={tone} link={link} className={cx("k-maincard", className)}>
-      <CardHead icon={icon} more={link !== undefined}>
+      <CardHead icon={icon} suffix={suffix} more={link !== undefined}>
         {title}
       </CardHead>
       <span className={size === "xl" ? "k-xl" : size === "big" ? "k-big" : "k-big2"}>{number}</span>

@@ -35,9 +35,9 @@ button.household-code-row {
   border-bottom: none;
 }
 
-/* Haushalt › Monat: two columns from 800 px (income, budget and „Frei zum Anlegen“ left;
- * spending, what differs and the one-offs right); on the phone one column in the mockup's order,
- * so each column's cards join the one flow and take their place by order. */
+/* Haushalt › Monat (33a v12 frame 27): two columns from 800 px (income and „Frei zum Anlegen“
+ * left; the budget, „Anders als sonst“ and the one-offs right); on the phone one column in the
+ * order of frames 1 and 2, so each column's cards join the one flow and take their place by order. */
 @media (max-width: 799px) {
   .household-month-cols .k-col {
     display: contents;
@@ -48,23 +48,15 @@ button.household-code-row {
   .household-month-budget {
     order: 2;
   }
-  .household-month-spending {
+  .household-month-differences {
     order: 3;
   }
   .household-month-free {
     order: 4;
   }
-  .household-month-differences {
+  .household-month-oneoff {
     order: 5;
   }
-  .household-month-oneoff {
-    order: 6;
-  }
-}
-
-/* A group's letter in its colour before its row. */
-.household-month-ic {
-  margin-right: 8px;
 }
 
 /* A figure over its budget or below zero. */
