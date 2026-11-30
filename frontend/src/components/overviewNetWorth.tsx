@@ -1,13 +1,15 @@
 "use client";
 
-// Übersicht's net worth (phase 10 §7.14, mockup 33h v2): the green card „Nettovermögen“ (the
-// number, the last month-end's change, the goal year's figure, the stand date), its panel in
-// three steps (what you have, the month-ends so far, the years ahead at your rates) and a
+// Übersicht's net worth (phase 10 §7.14, mockups 33h v2 and 34): the main card „Nettovermögen“
+// (34 B2b: the number, the last month-end's change and the change since the first month-end as
+// two chips, the goal year's figure, the stand date), its panel in three steps (what you have,
+// the month-ends so far, the years ahead toward the goal as rows with a bar, 34 A3) and a
 // month-end's own panel (the month before + saved + the value change of the investments = the
 // month-end, then where the value change came from per kind). Built from the card kit
 // (components/kit). Every euro figure is the server's (D269): GET /net-worth/overview's total,
 // GET /net-worth/parts' parts and per-kind changes, GET /health's month-end series and GET
-// /household-goal's „So wie jetzt“ path; the browser only picks rows and formats them.
+// /household-goal's „So wie jetzt“ path and target; the browser only picks rows, formats them
+// and divides two of them for a bar's width.
 import { type ReactNode, useCallback, useState } from "react";
 
 import { api, ok } from "@/api/client";
@@ -25,10 +27,12 @@ import {
   LinkRow,
   MainCard,
   MiniChart,
+  NoteLine,
   PanelBody,
   PanelHead,
   PanelNote,
   PanelStep,
+  ProgressRow,
   RowList,
   TodoList,
   TodoRow,
@@ -105,7 +109,35 @@ function netWorthGoal(goal: HouseholdGoal | undefined): HouseholdGoal | null {
   return goal?.goal?.kind === "net_worth" ? goal : null;
 }
 
-/** The green card. While GET /net-worth/overview loads, „…“; on its error „–“. */
+/** Mockup 34's coins, the net worth card's icon. */
+function CoinsIcon() {
+  return (
+    <svg
+      width="16"
+      height="16"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2.2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <ellipse cx="12" cy="6" rx="7" ry="3" />
+      <path d="M5 6v6c0 1.7 3.1 3 7 3s7-1.3 7-3V6" />
+      <path d="M5 12v6c0 1.7 3.1 3 7 3s7-1.3 7-3v-6" />
+    </svg>
+  );
+}
+
+/** „März“, or „Aug. 2025“ when the first month-end lies in an earlier year than the newest one
+ * (the chip „seit …“ would be ambiguous without it). */
+function sinceMonth(kf: KitFormat, from: string, to: string): string {
+  const month = kf.shortMonth(from);
+  return from.slice(0, 4) === to.slice(0, 4) ? month : `${month} ${from.slice(0, 4)}`;
+}
+
+/** The main card (mockup 34 B2b). While GET /net-worth/overview loads, „…“; on its error „–“. */
 export function NetWorthCard({
   netWorth,
   health,
@@ -127,21 +159,31 @@ export function NetWorthCard({
   const target = netWorthGoal(goal.data);
   const projected = target?.projected ?? null;
   const year = target?.goal?.due_month.slice(0, 4) ?? null;
+  const since = health.data?.net_worth_since ?? null;
+  const chips: ReactNode[] = [];
+  if (change != null && last) {
+    chips.push(
+      <Chip key="month" wide tone={negative(change) ? "down" : "up"}>
+        {t.changeIn(kf.signedEuro(change), kf.shortMonth(last.month_end))}
+      </Chip>,
+    );
+  }
+  if (since) {
+    chips.push(
+      <Chip key="since" wide tone={negative(since.change) ? "down" : "up"}>
+        {t.changeSince(kf.signedEuro(since.change), sinceMonth(kf, since.from_month_end, since.to_month_end))}
+      </Chip>,
+    );
+  }
   return (
     <MainCard
       className={className}
-      variant="hero"
-      size="big"
+      tone="up"
+      icon={<CoinsIcon />}
       title={t.title}
       link={detail.linkProps(NET_WORTH_ID)}
       number={today ? kf.euro(today.total) : netWorth.error ? "–" : "…"}
-      chips={
-        change != null && last ? (
-          <Chip wide tone={negative(change) ? "down" : "up"}>
-            {t.changeIn(kf.signedEuro(change), kf.shortMonth(last.month_end))}
-          </Chip>
-        ) : undefined
-      }
+      chips={chips.length > 0 ? chips : undefined}
       foot={projected != null && year ? t.footGoal(year, kf.euro(projected)) : undefined}
       stand={today ? kf.asOf(kf.shortDay(today.on)) : undefined}
     />
@@ -196,20 +238,16 @@ export function NetWorthPanel({
           <PanelStep
             title={
               <>
-                {t.stepAhead}
+                {ahead.target != null ? t.stepAheadGoal(kf.euro(ahead.target)) : t.stepAhead}
                 <Fn n={2} />
               </>
             }
           >
-            <Ahead points={ahead.path ?? []} t={t} kf={kf} />
+            <Ahead points={ahead.path ?? []} target={ahead.target ?? null} t={t} kf={kf} />
             {plan.data ? (
-              <>
-                <RowList>
-                  <RateRow label={t.funds} rate={depotRate} t={t} kf={kf} />
-                  <RateRow label={t.crypto} rate={cryptoRate} t={t} kf={kf} />
-                </RowList>
-                <LinkCard link={{ href: HOUSEHOLD_PLAY }} label={depotRate == null && cryptoRate == null ? t.enterRates : t.changeRates} sub={t.toPlay} />
-              </>
+              <NoteLine link={{ href: HOUSEHOLD_PLAY }} linkLabel={depotRate == null && cryptoRate == null ? t.enterRates : t.changeRates}>
+                <Rates depot={depotRate} crypto={cryptoRate} t={t} kf={kf} />
+              </NoteLine>
             ) : null}
           </PanelStep>
         ) : null}
@@ -293,58 +331,56 @@ function SoFar({ months, detail, t, kf }: { months: (NetWorthPoint & { total: st
 const MONTHS_COLLAPSED = 3;
 const MONTHS_EXPANDED = 12;
 
-/** A month index that grows with time: "2027-12" → 2027 × 12 + 11. */
-function monthIndex(month: string): number {
-  return Number(month.slice(0, 4)) * 12 + Number(month.slice(5, 7)) - 1;
+/** The share of the goal a point reaches, for its bar only: the server's `as_is` over the
+ * server's target; null without a positive target (no bar). */
+function shareOf(value: string, target: string | null): number | null {
+  const goal = target === null ? NaN : Number(target);
+  return Number.isFinite(goal) && goal > 0 ? Number(value) / goal : null;
 }
 
-/** Step 3: the goal's „So wie jetzt“ path (GET /household-goal `path`, the same numbers as
- * Haushalt › Ziel): a dashed chart, a row per year-end and the last row „Ziel“. */
-function Ahead({ points, t, kf }: { points: GoalPoint[]; t: T; kf: KitFormat }) {
+/** Step 3 (mockup 34 A3, no chart): the goal's „So wie jetzt“ path (GET /household-goal `path`,
+ * the same numbers as Haushalt › Ziel), a row per year-end with its bar toward the goal, the
+ * last row „Ziel“. */
+function Ahead({ points, target, t, kf }: { points: GoalPoint[]; target: string | null; t: T; kf: KitFormat }) {
   const first = points[0];
   if (!first) return null;
   const firstYear = Number(first.month.slice(0, 4));
   const rest = points.slice(1);
   const lastPoint = rest.at(-1);
-  // „heute“, then every second year-end counted back from the goal's year (33h: 2027, 2029, 2031).
-  const labels: ChartLabel[] = [{ x: monthIndex(first.month), text: kf.today }];
-  const years: ChartLabel[] = [];
-  for (let i = rest.length - 1; i >= 0 && years.length < 3; i -= 2) {
-    const point = rest[i];
-    if (point && Number(point.month.slice(0, 4)) > firstYear) years.unshift({ x: monthIndex(point.month), text: point.month.slice(0, 4) });
-  }
-  labels.push(...years);
   return (
-    <>
-      <MiniChart points={points.map((p) => ({ x: monthIndex(p.month), value: p.as_is }))} dashed dots="labelled" labels={labels} label={t.chartAhead} />
-      <RowList>
-        {rest.map((point) => {
-          const year = Number(point.month.slice(0, 4));
-          const inYears = kf.inYears(year - firstYear);
-          return point === lastPoint ? (
-            <FigureRow key={point.month} label={t.goalIn(inYears)} figure={kf.euro(point.as_is)} />
-          ) : (
-            <FigureRow key={point.month} label={t.yearEnd(String(year))} sub={inYears} figure={kf.euro(point.as_is)} />
-          );
-        })}
-      </RowList>
-    </>
+    <RowList>
+      {rest.map((point) => {
+        const year = Number(point.month.slice(0, 4));
+        const inYears = kf.inYears(year - firstYear);
+        return (
+          <ProgressRow
+            key={point.month}
+            label={point === lastPoint ? t.goal : t.yearEnd(String(year))}
+            sub={inYears}
+            fraction={shareOf(point.as_is, target)}
+            figure={kf.euro(point.as_is)}
+          />
+        );
+      })}
+    </RowList>
   );
 }
 
-/** A rate the goal's walk used, or „Rate fehlt“ (33h frame 4). */
-function RateRow({ label, rate, t, kf }: { label: string; rate: string | null; t: T; kf: KitFormat }) {
+/** The rates the goal's walk used, on one line: „Bei 6 % Fonds · 10 % Krypto“, a missing one as
+ * „Krypto [Rate fehlt]“ (33h frame 4's rows, mockup 34 A3's line). */
+function Rates({ depot, crypto, t, kf }: { depot: string | null; crypto: string | null; t: T; kf: KitFormat }) {
+  const part = (rate: string | null, named: (rate: string) => string, kind: string) =>
+    rate != null ? (
+      named(kf.rate(rate))
+    ) : (
+      <>
+        {kind} <Chip tone="warn">{t.rateMissing}</Chip>
+      </>
+    );
   return (
-    <FigureRow
-      label={label}
-      figure={
-        rate != null ? (
-          t.perYear(kf.rate(rate))
-        ) : (
-          <Chip tone="warn">{t.rateMissing}</Chip>
-        )
-      }
-    />
+    <>
+      {t.ratesAt} {part(depot, t.fundsAt, t.funds)} · {part(crypto, t.cryptoAt, t.crypto)}
+    </>
   );
 }
 

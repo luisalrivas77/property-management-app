@@ -3,12 +3,14 @@
 // wraps, so a seven-digit euro amount stays on one line at 360 px; the label wraps instead.
 // Used by 33h (the month-ends, the years ahead, the rates, per-kind changes), 33k (Eure Bereiche,
 // Jetzt dran, Nächste Termine) and every later section's lists (33a–33j). LinkCard is the
-// stand-alone link card under a step („Alle 8 Monate seit März ›“, „Raten ändern“).
+// stand-alone link card under a step („Alle 8 Monate seit März ›“). ProgressRow is a year on its
+// way to a goal with a bar (mockup 34 A3); NoteLine a short note with a link on one line under a
+// list („Bei 6 % Fonds · 10 % Krypto … Raten ändern ›“).
 import Link from "next/link";
 import type { ReactNode } from "react";
 
 import type { CardLink } from "./cards";
-import { cx } from "./tone";
+import { cx, type Tone, toneClass } from "./tone";
 
 import "./kit.css";
 
@@ -128,5 +130,61 @@ export function LinkCard({ link, label, sub, className }: { link: CardLink; labe
     <Link href={href} {...rest} className={cx("k-link", className)}>
       {body}
     </Link>
+  );
+}
+
+/** A row on its way to a goal (mockup 34 A3): label (and sub-line) left, a bar filled by
+ * `fraction` (0 to 1, clamped: a negative figure shows an empty bar, one above the goal a full
+ * one; null: no bar), the figure right. `fraction` is two server figures divided for the bar's
+ * width only; the kit computes no figure. */
+export function ProgressRow({
+  label,
+  sub,
+  fraction,
+  figure,
+  tone = "up",
+}: {
+  label: ReactNode;
+  sub?: ReactNode;
+  fraction: number | null;
+  figure: ReactNode;
+  tone?: Tone;
+}) {
+  const width = fraction === null || !Number.isFinite(fraction) ? null : Math.min(1, Math.max(0, fraction));
+  return (
+    <div className={cx("k-progress", toneClass(tone))}>
+      <span className="k-label">
+        {label}
+        {sub ? <span className="k-sub">{sub}</span> : null}
+      </span>
+      {width === null ? (
+        <span aria-hidden="true" />
+      ) : (
+        <span className="k-bar" aria-hidden="true">
+          <i style={{ width: `${(width * 100).toFixed(1)}%` }} />
+        </span>
+      )}
+      <span className="k-fig">{figure}</span>
+    </div>
+  );
+}
+
+/** A short note and a link on one line under a list (mockup 34 A3's rates line): the note may
+ * wrap, the link never does. */
+export function NoteLine({ link, linkLabel, children }: { link: CardLink; linkLabel: ReactNode; children: ReactNode }) {
+  const { href, ...rest } = link;
+  return (
+    <p className="k-noteline">
+      <span>{children}</span>
+      {href.startsWith("#") ? (
+        <a href={href} {...rest}>
+          {linkLabel}
+        </a>
+      ) : (
+        <Link href={href} {...rest}>
+          {linkLabel}
+        </Link>
+      )}
+    </p>
   );
 }

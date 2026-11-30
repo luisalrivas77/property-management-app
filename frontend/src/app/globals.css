@@ -80,11 +80,7 @@
   --kit-text: #101914;
   --kit-text2: #34403a;
   --kit-muted: #55615a;
-  --kit-hero: #0f4a37;
   --kit-herot: #ffffff;
-  --kit-heros: #cde8db;
-  --kit-heroup: #8ff0c2;
-  --kit-herodown: #ffb4c0;
   --kit-up: #0d7349;
   --kit-down: #b3261e;
   --kit-uptint: #e3f4ea;
@@ -116,12 +112,8 @@
   --kit-ckl: #cf3f86;
   --kit-cfr: #b88a00;
   --kit-cdr: #3e9bd6;
-  /* Luis's test of 30 Nov 2026: the hero card's chip, and a line between rows that reads (the
-   * card's own border stays the softer --kit-border, so a card does not look boxed). */
-  --kit-herochip: #ffffff;
-  --kit-herochipup: #0d7349;
-  --kit-herochipdown: #b3261e;
-  --kit-herochipx: 10px;
+  /* Luis's test of 30 Nov 2026: a line between rows that reads (the card's own border stays
+   * the softer --kit-border, so a card does not look boxed). */
   --kit-divider: #c3cdc7;
 }
 
@@ -185,11 +177,7 @@
     --kit-text: #f4f9f6;
     --kit-text2: #d6e1db;
     --kit-muted: #b1bfb7;
-    --kit-hero: #0e3a2c;
     --kit-herot: #ffffff;
-    --kit-heros: #bfe3d2;
-    --kit-heroup: #74f2b6;
-    --kit-herodown: #ff9aa9;
     --kit-up: #6fe6ab;
     --kit-down: #ff8f9c;
     --kit-uptint: #14301f;
@@ -221,10 +209,6 @@
     --kit-ckl: #ff8cc2;
     --kit-cfr: #ffd060;
     --kit-cdr: #8fd0ff;
-    --kit-herochip: transparent;
-    --kit-herochipup: #74f2b6;
-    --kit-herochipdown: #ff9aa9;
-    --kit-herochipx: 0;
     --kit-divider: #3d4a43;
   }
 }
@@ -285,11 +269,7 @@
   --kit-text: #f4f9f6;
   --kit-text2: #d6e1db;
   --kit-muted: #b1bfb7;
-  --kit-hero: #0e3a2c;
   --kit-herot: #ffffff;
-  --kit-heros: #bfe3d2;
-  --kit-heroup: #74f2b6;
-  --kit-herodown: #ff9aa9;
   --kit-up: #6fe6ab;
   --kit-down: #ff8f9c;
   --kit-uptint: #14301f;
@@ -321,10 +301,6 @@
   --kit-ckl: #ff8cc2;
   --kit-cfr: #ffd060;
   --kit-cdr: #8fd0ff;
-  --kit-herochip: transparent;
-  --kit-herochipup: #74f2b6;
-  --kit-herochipdown: #ff9aa9;
-  --kit-herochipx: 0;
   --kit-divider: #3d4a43;
 }
 

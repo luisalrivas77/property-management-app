@@ -21,5 +21,5 @@ export {
   type Footnote,
   type YearRow,
 } from "./panel";
-export { FigureRow, LinkCard, LinkRow, RowList } from "./rows";
+export { FigureRow, LinkCard, LinkRow, NoteLine, ProgressRow, RowList } from "./rows";
 export { cx, type Status, type Tone } from "./tone";
