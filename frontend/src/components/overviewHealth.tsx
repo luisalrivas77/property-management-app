@@ -13,7 +13,7 @@
 //   through the same draft and save as Haushalt's sheet „Ampel-Grenzen festlegen“
 //   (limitsEditor.ts), „Speichern“ and „Auf Standard“.
 // Every figure is the server's; this file only formats and picks (D269).
-import { type FormEvent, type ReactNode, useId } from "react";
+import { type FormEvent, type ReactNode, useCallback, useId } from "react";
 
 import { useT } from "@/i18n";
 import { overviewHealth as catalogue } from "@/i18n/overviewHealth";
@@ -304,12 +304,19 @@ export function HealthPanel({ health, onChanged, detail }: { health: Health; onC
 
 const loadCurrent = async () => currentDefault(await loadScenarioHistory());
 
-/** The panel „Grenzen“ (33k frame 8): its own read of the default scenario, only while open. */
+/** The panel „Grenzen“ (33k frame 8): its own read of the default scenario, only while open. A
+ * save reads it again, so the head says „Eigene“ at once and the form starts from what is stored
+ * (the new scenario's id remounts it). */
 export function LimitsPanel({ health, onSaved }: { health: Health; onSaved: () => void }) {
   const current = useLoad(loadCurrent);
+  const reloadCurrent = current.reload;
+  const saved = useCallback(() => {
+    reloadCurrent();
+    onSaved();
+  }, [reloadCurrent, onSaved]);
   return (
     <Loading state={current}>
-      {(scenario) => <LimitsForm key={scenario?.id ?? "none"} health={health} scenario={scenario} onSaved={onSaved} />}
+      {(scenario) => <LimitsForm key={scenario?.id ?? "none"} health={health} scenario={scenario} onSaved={saved} />}
     </Loading>
   );
 }
