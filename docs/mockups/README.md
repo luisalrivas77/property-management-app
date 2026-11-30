@@ -178,6 +178,14 @@ The five choices are specced as phase 10 (`docs/phases/phase-10.md`, 20 Nov 2026
    (`k-top` in the card kit). A section's main card is that same card with a bigger number and its chips side by side on one
    line; there is no dark-green card anywhere. This replaces the green main cards drawn in 33a–33j (and 33g's split bar on
    green), a correction that lands with each section's build (phase 10 §7.14).
+9. **A side panel is cards too, its number in black** (Luis, 30 Nov 2026, on mockup 33a: „Instead of coloring the
+   number put it inside a colored card and make the number black like in the notwendig an your budget side panels. In
+   general I want this to be a design style for all highlight numbers in the title of the side panel“; „Actually
+   everything should be under a card with the same style as the rest“). A panel's highlighted number sits in a main card
+   of rule 8's style under the panel's title, the number in the text colour and the line under it as chips; the card's
+   colour carries the meaning (a warning, a loss), never the number's. Every section below it (a calculation, a list, a
+   table, switches) is its own card in the same style, and the buttons sit under the cards. Drawn in 33a version 12,
+   frames 10–23 (30 Nov 2026), not built.
 
 ### The remaining screens (drawn and chosen 20 Nov 2026)
 
