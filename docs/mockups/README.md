@@ -172,6 +172,12 @@ The five choices are specced as phase 10 (`docs/phases/phase-10.md`, 20 Nov 2026
    its own panel carries the arrow at its right end. A card with no panel has no arrow, so the arrow always means „more to
    see“. The redesign mockups 33a–33h already draw it; every later mockup and screen follows it, and the build adds it to
    the existing cards that open a panel.
+8. **One card style, the main card included** (Luis, 30 Nov 2026, mockup 34 option B2b: „I would like to follow this
+   style of cards through the whole app. Remember that the chips should be side by side not on top of each other.“). Every
+   card is the white card with a coloured top edge, a soft wash of its colour and an icon in a small square beside its title
+   (`k-top` in the card kit). A section's main card is that same card with a bigger number and its chips side by side on one
+   line; there is no dark-green card anywhere. This replaces the green main cards drawn in 33a–33j (and 33g's split bar on
+   green), a correction that lands with each section's build (phase 10 §7.14).
 
 ### The remaining screens (drawn and chosen 20 Nov 2026)
 

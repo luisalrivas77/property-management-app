@@ -37,8 +37,7 @@ section{margin-top:44px;padding-top:8px;border-top:1px solid var(--pgb)}
 .hk{font-size:13px;font-weight:700;color:var(--heros);display:flex;justify-content:space-between}
 .hv{font-size:30px;font-weight:800;letter-spacing:-.01em;white-space:nowrap;line-height:1.2}
 .hv.xl{font-size:38px;letter-spacing:-.02em}
-.wchip{display:inline-block;align-self:flex-start;font-size:12.5px;font-weight:800;padding:1px 8px;border-radius:10px;white-space:nowrap;background:var(--chipbg);color:var(--chipfg)}
-.D .wchip{padding:1px 0}
+.wchip{display:inline-block;align-self:flex-start;font-size:12.5px;font-weight:800;padding:1px 8px;border-radius:10px;white-space:nowrap;background:transparent;color:var(--heroup);padding:1px 0}
 .chips{display:flex;flex-wrap:wrap;gap:6px 10px}
 .foot{display:flex;justify-content:space-between;font-size:12.5px;font-weight:700;color:var(--heros);margin-top:6px;gap:8px}
 .hero.bold{background:linear-gradient(135deg,var(--hero2) 0%,var(--hero) 70%);padding:18px 18px 16px;border-radius:18px;gap:4px;box-shadow:0 6px 18px rgba(15,74,55,.25)}
@@ -73,10 +72,24 @@ section{margin-top:44px;padding-top:8px;border-top:1px solid var(--pgb)}
 .yr:first-of-type{border-top:0}
 .yr b{text-align:right;white-space:nowrap}
 .pb{height:8px;border-radius:5px;background:var(--track);overflow:hidden}.pb i{display:block;height:100%;background:var(--accent);border-radius:5px}
-.rates{display:flex;justify-content:space-between;align-items:center;margin-top:10px;font-size:13px;font-weight:700;color:var(--muted)}
-.lnk{color:var(--accent);font-weight:800;font-size:13.5px}
+.rates{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:10px;font-size:13px;font-weight:700;color:var(--muted)}
+.rates>span:first-child{min-width:0}
+.lnk{color:var(--accent);font-weight:800;font-size:13.5px;white-space:nowrap;flex:none}
 .pcgrid{display:grid;grid-template-columns:2fr 1fr 1fr;gap:10px}
 @media (max-width:600px){.pcgrid{grid-template-columns:1fr}}
+.hero.bold2{border-radius:14px;padding:14px 15px 13px;gap:4px}
+.tl{display:inline-flex;align-items:center;gap:8px}
+.ic{width:28px;height:28px;border-radius:9px;display:inline-grid;place-items:center;flex:none;background:color-mix(in srgb,var(--k) 22%,var(--surf));color:color-mix(in srgb,var(--k) 80%,var(--text))}
+.hero .ic{background:rgba(255,255,255,.14);color:var(--heroup)}
+.card.pc{border-top:4px solid var(--k);background:linear-gradient(150deg,color-mix(in srgb,var(--k) 16%,var(--surf)) 0%,var(--surf) 60%)}
+.ch{align-items:center}
+.card.mainpc{gap:4px;padding:12px 15px 13px}
+.card.mainpc .hv{color:var(--text)}
+.chip{display:inline-block;font-size:12.5px;font-weight:800;padding:2px 9px;border-radius:10px;white-space:nowrap}
+.chip.up{background:var(--uptint);color:var(--up)}
+.mainpc .chips,.bold2 .chips{flex-wrap:nowrap;gap:6px}
+.mainpc .chip{padding:2px 7px}
+.foot2{display:flex;justify-content:space-between;font-size:12.5px;font-weight:700;color:var(--muted);margin-top:6px;gap:8px}
 </style>
 
 <div class="wrap">
@@ -190,7 +203,7 @@ section{margin-top:44px;padding-top:8px;border-top:1px solid var(--pgb)}
 </div></div>
 
 <div class="opt">
-<h3>A3 · No chart, the years as rows</h3>
+<h3>A3 · No chart, the years as rows <span class="rec">Your pick</span></h3>
 <p>Each year end as a row with a bar showing how far it is toward your goal. Shortest and plainest; no new data needed.</p>
 <div class="frames">
 <div class="fr"><p class="cap">Light</p><div class="ph"><div class="scr pnl L">
@@ -259,20 +272,35 @@ section{margin-top:44px;padding-top:8px;border-top:1px solid var(--pgb)}
 </div></div>
 
 <div class="opt">
-<h3>B2 · Bigger and bolder only</h3>
-<p>The same content with a larger number, a deeper green with a soft gradient and a shadow, more room, and a second chip for the change since March. No chart.</p>
+<h3>B2 · Bigger and bolder, in the style of the other cards <span class="rec">Your pick</span></h3>
+<p>The bigger number and the two chips side by side, drawn the way the cards under it are drawn: the same rounded corners, an icon in a small square beside the title, no shadow. Two ways to colour it — pick one.</p>
+<p style="margin-top:14px"><b>B2a · Green.</b> Stays the one dark-green card on the page, so it still stands out as the main card; the chips are light green text straight on the green.</p>
 <div class="frames">
 <div class="fr"><p class="cap">Light</p><div class="ph"><div class="scr L">
 <div class="top"><span class="ttl">Übersicht</span><span class="mode">Light</span></div>
-<div class="hero bold"><div class="hk"><span>Nettovermögen</span><span>›</span></div><div class="hv xl">77.800 €</div><div class="chips"><span class="wchip">+3.400 € im Okt.</span><span class="wchip">+19.400 € seit März</span></div><div class="foot"><span>2031: 180.000 €</span><span>Stand 29. Nov.</span></div></div>
-<div class="card ghost"><div class="ch"><span>Finanzielle Gesundheit</span><span class="cv">›</span></div><div class="big2">Sehr gut</div><p class="one">Alle drei Fragen gut</p></div>
+<div class="hero bold2"><div class="hk"><span class="tl"><span class="ic"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="6" rx="7" ry="3"/><path d="M5 6v6c0 1.7 3.1 3 7 3s7-1.3 7-3V6"/><path d="M5 12v6c0 1.7 3.1 3 7 3s7-1.3 7-3v-6"/></svg></span>Nettovermögen</span><span>›</span></div><div class="hv xl">77.800 €</div><div class="chips"><span class="wchip">+3.400 € im Okt.</span><span class="wchip">+19.400 € seit März</span></div><div class="foot"><span>2031: 180.000 €</span><span>Stand 29. Nov.</span></div></div>
+<div class="card pc ghost" style="--k:var(--up)"><div class="ch"><span class="tl"><span class="ic"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h4l2.5-6 4 12 2.5-6H21"/></svg></span>Finanzielle Gesundheit</span><span class="cv">›</span></div><div class="big2">Sehr gut</div><p class="one">Alle drei Fragen gut</p></div>
 </div></div></div>
 <div class="fr"><p class="cap">Dark</p><div class="ph"><div class="scr D">
 <div class="top"><span class="ttl">Übersicht</span><span class="mode">Dark</span></div>
-<div class="hero bold"><div class="hk"><span>Nettovermögen</span><span>›</span></div><div class="hv xl">77.800 €</div><div class="chips"><span class="wchip">+3.400 € im Okt.</span><span class="wchip">+19.400 € seit März</span></div><div class="foot"><span>2031: 180.000 €</span><span>Stand 29. Nov.</span></div></div>
-<div class="card ghost"><div class="ch"><span>Finanzielle Gesundheit</span><span class="cv">›</span></div><div class="big2">Sehr gut</div><p class="one">Alle drei Fragen gut</p></div>
+<div class="hero bold2"><div class="hk"><span class="tl"><span class="ic"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="6" rx="7" ry="3"/><path d="M5 6v6c0 1.7 3.1 3 7 3s7-1.3 7-3V6"/><path d="M5 12v6c0 1.7 3.1 3 7 3s7-1.3 7-3v-6"/></svg></span>Nettovermögen</span><span>›</span></div><div class="hv xl">77.800 €</div><div class="chips"><span class="wchip">+3.400 € im Okt.</span><span class="wchip">+19.400 € seit März</span></div><div class="foot"><span>2031: 180.000 €</span><span>Stand 29. Nov.</span></div></div>
+<div class="card pc ghost" style="--k:var(--up)"><div class="ch"><span class="tl"><span class="ic"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h4l2.5-6 4 12 2.5-6H21"/></svg></span>Finanzielle Gesundheit</span><span class="cv">›</span></div><div class="big2">Sehr gut</div><p class="one">Alle drei Fragen gut</p></div>
 </div></div></div>
-</div></div>
+</div>
+<p style="margin-top:20px"><b>B2b · White, like the cards below.</b> <span class="rec">Chosen 30 Nov 2026, for every section's main card</span> A white card with the green top edge and the soft green tint the other cards use in their own colour; the chips become small green pills, as on the other cards. Stands out by its bigger number only.</p>
+<div class="frames">
+<div class="fr"><p class="cap">Light</p><div class="ph"><div class="scr L">
+<div class="top"><span class="ttl">Übersicht</span><span class="mode">Light</span></div>
+<div class="card pc mainpc" style="--k:var(--up)"><div class="ch"><span class="tl"><span class="ic"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="6" rx="7" ry="3"/><path d="M5 6v6c0 1.7 3.1 3 7 3s7-1.3 7-3V6"/><path d="M5 12v6c0 1.7 3.1 3 7 3s7-1.3 7-3v-6"/></svg></span>Nettovermögen</span><span class="cv">›</span></div><div class="hv xl">77.800 €</div><div class="chips"><span class="chip up">+3.400 € im Okt.</span><span class="chip up">+19.400 € seit März</span></div><div class="foot2"><span>2031: 180.000 €</span><span>Stand 29. Nov.</span></div></div>
+<div class="card pc ghost" style="--k:var(--up)"><div class="ch"><span class="tl"><span class="ic"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h4l2.5-6 4 12 2.5-6H21"/></svg></span>Finanzielle Gesundheit</span><span class="cv">›</span></div><div class="big2">Sehr gut</div><p class="one">Alle drei Fragen gut</p></div>
+</div></div></div>
+<div class="fr"><p class="cap">Dark</p><div class="ph"><div class="scr D">
+<div class="top"><span class="ttl">Übersicht</span><span class="mode">Dark</span></div>
+<div class="card pc mainpc" style="--k:var(--up)"><div class="ch"><span class="tl"><span class="ic"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="6" rx="7" ry="3"/><path d="M5 6v6c0 1.7 3.1 3 7 3s7-1.3 7-3V6"/><path d="M5 12v6c0 1.7 3.1 3 7 3s7-1.3 7-3v-6"/></svg></span>Nettovermögen</span><span class="cv">›</span></div><div class="hv xl">77.800 €</div><div class="chips"><span class="chip up">+3.400 € im Okt.</span><span class="chip up">+19.400 € seit März</span></div><div class="foot2"><span>2031: 180.000 €</span><span>Stand 29. Nov.</span></div></div>
+<div class="card pc ghost" style="--k:var(--up)"><div class="ch"><span class="tl"><span class="ic"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h4l2.5-6 4 12 2.5-6H21"/></svg></span>Finanzielle Gesundheit</span><span class="cv">›</span></div><div class="big2">Sehr gut</div><p class="one">Alle drei Fragen gut</p></div>
+</div></div></div>
+</div>
+</div>
 
 <div class="opt">
 <h3>B3 · What it is made of</h3>
