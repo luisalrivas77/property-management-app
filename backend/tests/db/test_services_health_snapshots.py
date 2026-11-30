@@ -793,3 +793,26 @@ def test_a_depot_ticked_as_reserve_is_in_the_reserve_and_its_stored_month(world)
     world.cmd(household_scenarios.withdraw_scenario, row.id)
     result = world.query(health.health_check, "2027-03", "2027-03", TODAY)
     assert result.match, [r for r in result.rows if not r.equal]
+
+
+def test_health_carries_the_net_worth_since_the_first_month_end_from_three_on(world):
+    """Phase 10 §7.14 (mockup 34 B2b): GET /health's `net_worth_since` is the newest stored
+    month-end's total less the first one's, from three month-ends with a total; with two it
+    would repeat the last month-end's change, so None. Read only: a stored snapshot's figures
+    do not carry it."""
+    _closed_history(world)
+    world.cmd(net_worth.capture_month_end, date(2027, 1, 31))
+    world.cmd(net_worth.capture_month_end, date(2027, 2, 28))
+    assert world.query(health.health, TODAY).net_worth_since is None
+
+    world.cmd(net_worth.capture_month_end, date(2027, 3, 31))
+    got = world.query(health.health, TODAY)
+    totals = [p.total for p in got.series if p.total is not None]
+    assert len(totals) == 3
+    since = got.net_worth_since
+    assert since is not None
+    assert (since.from_month_end, since.to_month_end) == (date(2027, 1, 31), date(2027, 3, 31))
+    assert since.change == totals[-1] - totals[0]
+
+    stored = world.cmd(health.store_snapshot, "2027-03")
+    assert "net_worth_since" not in stored.snapshot.figures.model_dump()

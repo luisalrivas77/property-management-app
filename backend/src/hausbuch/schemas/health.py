@@ -529,6 +529,24 @@ class NetWorthPoint(Schema):
         return self
 
 
+class NetWorthSince(Schema):
+    """GET /health's `net_worth_since` (phase 10 §7.14, mockup 34 B2b: the net worth card's
+    second chip „+19.400 € seit März“): the newest stored month-end's total less the first
+    stored month-end's total. Read only, computed from `series` on read, never stored."""
+
+    from_month_end: date
+    to_month_end: date
+    change: Money
+
+    @model_validator(mode="after")
+    def _order(self) -> Self:
+        if not (is_month_end(self.from_month_end) and is_month_end(self.to_month_end)):
+            raise ValueError("both ends are a month's last day")
+        if self.from_month_end >= self.to_month_end:
+            raise ValueError("from_month_end comes before to_month_end")
+        return self
+
+
 # --- Marks (D250, §5.6; data in rules/health/bands.yaml) --------------------------------
 
 
@@ -907,6 +925,11 @@ class Health(Schema):
     # earliest private line with a confirmed allocation; None while there is none. Read only,
     # stored nowhere.
     first_month: YearMonth | None = None
+    # Phase 10 §7.14 (mockup 34 B2b): the change of the net worth from the first stored
+    # month-end to the newest, for the card's chip „seit <Monat>“; None below three stored
+    # month-ends (with two it would repeat the last month-end's `change`). Read only, never
+    # stored (health_snapshot stores HealthSnapshotFigures, not this answer).
+    net_worth_since: NetWorthSince | None = None
 
 
 class HealthSnapshotFigures(Schema):

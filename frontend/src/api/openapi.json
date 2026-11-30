@@ -26393,6 +26393,16 @@
               }
             ],
             "title": "First Month"
+          },
+          "net_worth_since": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/NetWorthSince"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "additionalProperties": false,
@@ -32148,6 +32158,34 @@
         ],
         "title": "NetWorthRun",
         "description": "One stored month-end: the valuation_snapshot rows of one net_worth_run_id."
+      },
+      "NetWorthSince": {
+        "properties": {
+          "from_month_end": {
+            "type": "string",
+            "format": "date",
+            "title": "From Month End"
+          },
+          "to_month_end": {
+            "type": "string",
+            "format": "date",
+            "title": "To Month End"
+          },
+          "change": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Change"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "from_month_end",
+          "to_month_end",
+          "change"
+        ],
+        "title": "NetWorthSince",
+        "description": "GET /health's `net_worth_since` (phase 10 §7.14, mockup 34 B2b: the net worth card's\nsecond chip „+19.400 € seit März“): the newest stored month-end's total less the first\nstored month-end's total. Read only, computed from `series` on read, never stored."
       },
       "NetWorthTodo": {
         "properties": {
