@@ -5,12 +5,12 @@
 <style>
 :root{--page:#e9ece7;--pfg:#17201c;--pmuted:#5a635e;--rule:#d5d9d2;
 --bg:#f4f5f2;--surface:#fff;--text:#17201c;--muted:#5a635e;--border:#e1e4de;--divider:#eceee9;--bar-bg:#fff;
---accent:#1f6f54;--accent-strong:#14523e;--need:#46587a;--want:#7f9cc1;--save:#9a86b5;--strong:#c9cec6;
+--accent:#1f6f54;--accent-strong:#14523e;--need:#2f6fd6;--want:#e06a1f;--save:#2c9a57;--strong:#c9cec6;
 --empty:#c9cec6;--green:#2e8b57;--amber:#d4a017;--warn:#7a3f0b;--warn-bg:#fbeedc;--frame:#2b2f2d}
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--page:#0e1210;--pfg:#e6ede9;--pmuted:#9aa7a0;--rule:#2c3631;color-scheme:dark}}
 :root[data-theme="dark"]{--page:#0e1210;--pfg:#e6ede9;--pmuted:#9aa7a0;--rule:#2c3631;color-scheme:dark}
 .D{--bg:#121815;--surface:#1a221e;--text:#e6ede9;--muted:#9aa7a0;--border:#2c3631;--divider:#252e2a;--bar-bg:#1a221e;
---accent:#6fc3a0;--accent-strong:#93d8bb;--need:#8ea2c8;--want:#a9c3e3;--save:#bba9d8;--strong:#64716b;
+--accent:#6fc3a0;--accent-strong:#93d8bb;--need:#7fb0ff;--want:#ffa66b;--save:#6fdc98;--strong:#64716b;
 --empty:#64716b;--green:#5cc08a;--amber:#e8bd4a;--warn:#f0b77a;--warn-bg:#3a2a18;--frame:#000}
 body{background:var(--page);color:var(--pfg);font-family:Manrope,system-ui,sans-serif}
 .wrap{max-width:1180px;margin:0 auto;padding-block:28px 48px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
@@ -59,6 +59,7 @@ h2{font-size:18px;margin:36px 0 0;border-top:1px solid var(--rule);padding-top:2
 <li><b>The big number is the monthly budget</b> (Notwendiges plus Wünsche at your goals), the server's figure; the income moves to the small line under it.</li>
 <li><b>Each row keeps its amount, its share of income and its goal.</b> Gone: the line under each name (fest … · schwankend …, davon Sparpläne …), the „98 € drüber“ note (the amber dot still marks it) and the footnote „Schwankendes gemittelt über …“.</li>
 <li>Tapping a row still opens that part's own panel, where the detail stays.</li>
+<li>Colours as in the redesign (33a, 33l): Notwendiges blue, Wünsche orange, Sparen green, light and dark (Luis, 30 Nov 2026). Frame 1 shows today's card in these colours too, so only the text differs.</li>
 </ul>
 
 <div class="frames">
