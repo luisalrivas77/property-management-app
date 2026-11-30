@@ -1,0 +1,297 @@
+<title>Net Worth Card Options</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap">
+<style>
+:root{--pg:#e7ebe8;--pgt:#121a16;--pgm:#4b5650;--pgc:#ffffff;--pgb:#d6ddd8;--pga:#1f6f54;--pgw:#fdf0dc;--pgwt:#6b4200}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){--pg:#0c110f;--pgt:#eef4f0;--pgm:#a9b7af;--pgc:#151d19;--pgb:#2a3530;--pga:#6fd0a6;--pgw:#3a2a10;--pgwt:#ffd79a;color-scheme:dark}}
+:root[data-theme="dark"]{--pg:#0c110f;--pgt:#eef4f0;--pgm:#a9b7af;--pgc:#151d19;--pgb:#2a3530;--pga:#6fd0a6;--pgw:#3a2a10;--pgwt:#ffd79a;color-scheme:dark}
+*,*::before,*::after{box-sizing:border-box}
+body{background:var(--pg);color:var(--pgt);font-family:Manrope,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;font-size:15px;line-height:1.5}
+.wrap{max-width:1180px;margin:0 auto;padding-block:28px 60px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+.eyebrow{font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--pgm);margin:0 0 6px}
+h1{font-size:30px;margin:0 0 8px;text-wrap:balance}
+section>h2{font-size:22px;margin:0 0 4px;text-wrap:balance}
+.lead{color:var(--pgm);margin:0 0 12px;max-width:68ch}
+.jump{display:flex;flex-wrap:wrap;gap:8px}
+.jump a{color:var(--pga);text-decoration:none;font-weight:700;border:1px solid var(--pgb);background:var(--pgc);padding:6px 12px;border-radius:20px}
+section{margin-top:44px;padding-top:8px;border-top:1px solid var(--pgb)}
+.opt{margin-top:26px}
+.opt h3{font-size:18px;margin:0 0 2px;display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.rec{font-size:12px;font-weight:800;padding:2px 9px;border-radius:12px;background:var(--pga);color:var(--pgc)}
+.srv{font-size:12px;font-weight:800;padding:2px 9px;border-radius:12px;background:var(--pgw);color:var(--pgwt)}
+.opt p{margin:0 0 6px;color:var(--pgm);max-width:72ch}
+.frames{display:flex;flex-wrap:wrap;gap:22px;justify-content:center;align-items:flex-start;margin-top:10px}
+.fr{display:flex;flex-direction:column;gap:6px;max-width:100%}
+.cap{font-weight:800;font-size:14px;margin:0}
+.ph{width:370px;max-width:100%;border-radius:28px;padding:10px;background:#2a302d;box-shadow:0 10px 30px rgba(0,0,0,.18)}
+.pc-frame{width:760px;max-width:100%;border-radius:14px;padding:10px;background:#2a302d;box-shadow:0 10px 30px rgba(0,0,0,.18)}
+
+/* the app's screens, forced light or dark per frame */
+.L{--bg:#eef2ef;--surf:#ffffff;--surf2:#f5f8f6;--border:#dbe2dd;--text:#101914;--text2:#34403a;--muted:#55615a;--hero:#0f4a37;--hero2:#16624a;--herot:#ffffff;--heros:#cde8db;--heroup:#8ff0c2;--up:#0d7349;--down:#b3261e;--uptint:#e3f4ea;--accent:#1f6f54;--res:#eef6f1;--track:#e2e8e4;--warn:#8a5200;--warntint:#fdf0dc;--kp:#c8432a;--kf:#1c74d0;--kc:#b98500;--kb:#0b8a78;--base:#9aa8a0;--chipbg:#ffffff;--chipfg:#0d7349}
+.D{--bg:#0a0f0d;--surf:#141c18;--surf2:#18221d;--border:#2b3731;--text:#f4f9f6;--text2:#d6e1db;--muted:#b1bfb7;--hero:#0e3a2c;--hero2:#13513c;--herot:#ffffff;--heros:#bfe3d2;--heroup:#74f2b6;--up:#6fe6ab;--down:#ff8f9c;--uptint:#14301f;--accent:#6fd0a6;--res:#16271f;--track:#26322c;--warn:#ffc46b;--warntint:#3a2a10;--kp:#ff8a70;--kf:#6cb8ff;--kc:#ffd060;--kb:#38c9b0;--base:#56645c;--chipbg:transparent;--chipfg:#74f2b6}
+.scr{background:var(--bg);color:var(--text);border-radius:20px;overflow:hidden;padding:14px;display:flex;flex-direction:column;gap:10px}
+.scr.pnl{background:var(--surf);padding:14px 18px 18px;gap:0}
+.top{display:flex;justify-content:space-between;align-items:baseline}.ttl{font-size:20px;font-weight:800}
+.mode{font-size:12px;font-weight:700;color:var(--muted);border:1px solid var(--border);padding:2px 8px;border-radius:12px}
+.hero{background:var(--hero);color:var(--herot);border-radius:14px;padding:13px 15px;display:flex;flex-direction:column;gap:2px}
+.hk{font-size:13px;font-weight:700;color:var(--heros);display:flex;justify-content:space-between}
+.hv{font-size:30px;font-weight:800;letter-spacing:-.01em;white-space:nowrap;line-height:1.2}
+.hv.xl{font-size:38px;letter-spacing:-.02em}
+.wchip{display:inline-block;align-self:flex-start;font-size:12.5px;font-weight:800;padding:1px 8px;border-radius:10px;white-space:nowrap;background:var(--chipbg);color:var(--chipfg)}
+.D .wchip{padding:1px 0}
+.chips{display:flex;flex-wrap:wrap;gap:6px 10px}
+.foot{display:flex;justify-content:space-between;font-size:12.5px;font-weight:700;color:var(--heros);margin-top:6px;gap:8px}
+.hero.bold{background:linear-gradient(135deg,var(--hero2) 0%,var(--hero) 70%);padding:18px 18px 16px;border-radius:18px;gap:4px;box-shadow:0 6px 18px rgba(15,74,55,.25)}
+.spark{width:100%;height:auto;display:block;margin:6px 0 0}
+.kbar{display:flex;gap:2px;height:10px;border-radius:6px;overflow:hidden;margin-top:8px}
+.kbar i{display:block;background:var(--k)}
+.klg{display:grid;grid-template-columns:1fr 1fr;gap:2px 12px;margin-top:6px;font-size:12.5px;font-weight:700;color:var(--heros)}
+.klg span{display:flex;align-items:center;gap:6px;white-space:nowrap}
+.klg b{margin-left:auto;color:var(--herot);font-variant-numeric:tabular-nums}
+.dot{width:9px;height:9px;border-radius:50%;flex:none;display:inline-block;background:var(--k)}
+.card{background:var(--surf);border:1px solid var(--border);border-radius:14px;padding:12px 14px;display:flex;flex-direction:column;gap:4px}
+.ch{display:flex;justify-content:space-between;font-size:13px;font-weight:800;color:var(--text2)}
+.ch .cv{color:var(--muted)}
+.big2{font-size:20px;font-weight:800}
+.one{font-size:13px;color:var(--muted);font-weight:600;margin:0}
+.ghost{opacity:.45}
+/* panel */
+.pn-top{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px}
+.pn-back{color:var(--accent);font-weight:700;font-size:14px}
+.pn-title{margin:0;font-size:20px;font-weight:800}
+.pn-sec{border-top:1px solid var(--border);margin-top:14px;padding-top:12px}
+.sh{margin:0 0 6px;font-size:12px;font-weight:800;letter-spacing:.04em;text-transform:uppercase;color:var(--muted)}
+.chart{width:100%;height:auto;display:block}
+.lg{list-style:none;margin:8px 0 0;padding:0;display:flex;flex-direction:column}
+.lg li{display:grid;grid-template-columns:12px 1fr auto;gap:8px;align-items:center;padding:5px 0;border-top:1px solid var(--border);font-size:13.5px;font-weight:600}
+.lg li:first-child{border-top:0}
+.lg b{font-variant-numeric:tabular-nums;white-space:nowrap}
+.lg li.sum{border-top:2px solid var(--text);font-weight:800}
+.sq{width:12px;height:12px;border-radius:3px;background:var(--k)}
+.say{margin:10px 0 0;font-size:13.5px;font-weight:700;color:var(--text2);background:var(--res);border-radius:10px;padding:8px 10px}
+.yr{display:grid;grid-template-columns:76px 1fr auto;gap:10px;align-items:center;padding:7px 0;border-top:1px solid var(--border);font-size:13.5px;font-variant-numeric:tabular-nums}
+.yr:first-of-type{border-top:0}
+.yr b{text-align:right;white-space:nowrap}
+.pb{height:8px;border-radius:5px;background:var(--track);overflow:hidden}.pb i{display:block;height:100%;background:var(--accent);border-radius:5px}
+.rates{display:flex;justify-content:space-between;align-items:center;margin-top:10px;font-size:13px;font-weight:700;color:var(--muted)}
+.lnk{color:var(--accent);font-weight:800;font-size:13.5px}
+.pcgrid{display:grid;grid-template-columns:2fr 1fr 1fr;gap:10px}
+@media (max-width:600px){.pcgrid{grid-template-columns:1fr}}
+</style>
+
+<div class="wrap">
+<p class="eyebrow">Hausbuch · phase 10 §7.14 · Übersicht follow-up · sample figures</p>
+<h1>The net worth card and its future chart</h1>
+<p class="lead">Two of your test notes, drawn as options before anything is built. Section A replaces the straight line in step 3 of the net worth panel. Section B makes the green main card stronger. Each option is shown in light and dark; all figures are invented.</p>
+<nav class="jump"><a href="#chart">A · The future chart</a><a href="#card">B · The main card</a></nav>
+
+<section id="chart">
+<h2>A · „In ein paar Jahren“: what replaces the straight line</h2>
+<p class="lead">Today the chart draws one rising line from today's 77.800 € to 180.000 € in 2031. It tells you the end point, which the year rows already say, and nothing about how you get there.</p>
+
+<div class="opt">
+<h3>A1 · What makes it grow <span class="rec">Recommended</span><span class="srv">needs a server change</span></h3>
+<p>The same five years, split into four layers: what you have today, what you will still save, what the investments earn on top, and what the flat adds (repayments and its value). You see where the growth comes from, and the line below says when the investments start to earn more than your saving. The goal's calculation already computes all four; the server has to hand them out per year.</p>
+<div class="frames">
+<div class="fr"><p class="cap">Light</p><div class="ph"><div class="scr pnl L">
+<div class="pn-top"><span class="pn-back">‹ Übersicht</span><span class="mode">Light</span></div>
+<h2 class="pn-title">Nettovermögen</h2>
+<div class="pn-sec"><p class="sh">3 · In ein paar Jahren</p>
+<svg class="chart" viewBox="0 0 300 150" role="img" aria-label="Nettovermögen bis 2031 nach Quelle">
+<polygon points="10,130 290,130 290,83.2 10,83.2" style="fill:var(--base);opacity:.55"/>
+<polygon points="10,83.2 66,77.8 122,72.4 178,67 234,61.6 290,56.2 290,83.2 10,83.2" style="fill:var(--accent);opacity:.85"/>
+<polygon points="10,83.2 66,74.8 122,65.8 178,56.2 234,46 290,35.2 290,56.2 234,61.6 178,67 122,72.4 66,77.8 10,83.2" style="fill:var(--kf);opacity:.8"/>
+<polygon points="10,83.2 66,72.4 122,61 178,49 234,35.8 290,22 290,35.2 234,46 178,56.2 122,65.8 66,74.8 10,83.2" style="fill:var(--kp);opacity:.75"/>
+<line x1="10" y1="130" x2="290" y2="130" style="stroke:var(--border)"/>
+<g style="fill:var(--muted);font:700 10px Manrope,sans-serif" text-anchor="middle"><text x="10" y="144" text-anchor="start">heute</text><text x="122" y="144">2028</text><text x="234" y="144">2030</text><text x="290" y="144" text-anchor="end">2031</text></g>
+<text x="290" y="16" text-anchor="end" style="fill:var(--text);font:800 12px Manrope,sans-serif">180.000 €</text>
+</svg>
+<ul class="lg">
+<li><span class="sq" style="--k:var(--base)"></span><span>Heute vorhanden</span><b>77.800 €</b></li>
+<li><span class="sq" style="--k:var(--accent)"></span><span>Was ihr noch spart</span><b>+ 45.000 €</b></li>
+<li><span class="sq" style="--k:var(--kf)"></span><span>Was die Anlagen verdienen</span><b>+ 35.200 €</b></li>
+<li><span class="sq" style="--k:var(--kp)"></span><span>Was die Wohnung beiträgt</span><b>+ 22.000 €</b></li>
+<li class="sum"><span></span><span>Ende 2031</span><b>180.000 €</b></li>
+</ul>
+<p class="say">Bis 2030 bringt euer Sparen am meisten. Ab 2031 verdienen die Anlagen mehr, als ihr spart.</p>
+<div class="rates"><span>Bei 6 % Fonds · 2 % Wohnung</span><span class="lnk">Raten ändern ›</span></div>
+</div></div></div></div>
+<div class="fr"><p class="cap">Dark</p><div class="ph"><div class="scr pnl D">
+<div class="pn-top"><span class="pn-back">‹ Übersicht</span><span class="mode">Dark</span></div>
+<h2 class="pn-title">Nettovermögen</h2>
+<div class="pn-sec"><p class="sh">3 · In ein paar Jahren</p>
+<svg class="chart" viewBox="0 0 300 150" role="img" aria-label="Nettovermögen bis 2031 nach Quelle">
+<polygon points="10,130 290,130 290,83.2 10,83.2" style="fill:var(--base);opacity:.75"/>
+<polygon points="10,83.2 66,77.8 122,72.4 178,67 234,61.6 290,56.2 290,83.2 10,83.2" style="fill:var(--accent);opacity:.85"/>
+<polygon points="10,83.2 66,74.8 122,65.8 178,56.2 234,46 290,35.2 290,56.2 234,61.6 178,67 122,72.4 66,77.8 10,83.2" style="fill:var(--kf);opacity:.85"/>
+<polygon points="10,83.2 66,72.4 122,61 178,49 234,35.8 290,22 290,35.2 234,46 178,56.2 122,65.8 66,74.8 10,83.2" style="fill:var(--kp);opacity:.85"/>
+<line x1="10" y1="130" x2="290" y2="130" style="stroke:var(--border)"/>
+<g style="fill:var(--muted);font:700 10px Manrope,sans-serif" text-anchor="middle"><text x="10" y="144" text-anchor="start">heute</text><text x="122" y="144">2028</text><text x="234" y="144">2030</text><text x="290" y="144" text-anchor="end">2031</text></g>
+<text x="290" y="16" text-anchor="end" style="fill:var(--text);font:800 12px Manrope,sans-serif">180.000 €</text>
+</svg>
+<ul class="lg">
+<li><span class="sq" style="--k:var(--base)"></span><span>Heute vorhanden</span><b>77.800 €</b></li>
+<li><span class="sq" style="--k:var(--accent)"></span><span>Was ihr noch spart</span><b>+ 45.000 €</b></li>
+<li><span class="sq" style="--k:var(--kf)"></span><span>Was die Anlagen verdienen</span><b>+ 35.200 €</b></li>
+<li><span class="sq" style="--k:var(--kp)"></span><span>Was die Wohnung beiträgt</span><b>+ 22.000 €</b></li>
+<li class="sum"><span></span><span>Ende 2031</span><b>180.000 €</b></li>
+</ul>
+<p class="say">Bis 2030 bringt euer Sparen am meisten. Ab 2031 verdienen die Anlagen mehr, als ihr spart.</p>
+<div class="rates"><span>Bei 6 % Fonds · 2 % Wohnung</span><span class="lnk">Raten ändern ›</span></div>
+</div></div></div></div>
+</div></div>
+
+<div class="opt">
+<h3>A2 · The path against your goal</h3>
+<p>Two lines: where you get as you are now (solid), and the path your goal needs (dashed), ending at the goal's dot. The gap at the end is named in euros, with the monthly amount that closes it. Uses figures the server already sends.</p>
+<div class="frames">
+<div class="fr"><p class="cap">Light</p><div class="ph"><div class="scr pnl L">
+<div class="pn-top"><span class="pn-back">‹ Übersicht</span><span class="mode">Light</span></div>
+<h2 class="pn-title">Nettovermögen</h2>
+<div class="pn-sec"><p class="sh">3 · In ein paar Jahren</p>
+<svg class="chart" viewBox="0 0 300 150" role="img" aria-label="So wie jetzt gegen euer Ziel">
+<line x1="10" y1="10" x2="290" y2="10" style="stroke:var(--border);stroke-dasharray:2 4"/>
+<polyline points="10,83.2 66,70 122,56.2 178,41.8 234,26.2 290,10" style="fill:none;stroke:var(--kf);stroke-width:2.2;stroke-dasharray:6 5"/>
+<polyline points="10,83.2 66,72.4 122,61 178,49 234,35.8 290,22" style="fill:none;stroke:var(--text);stroke-width:2.6"/>
+<circle cx="290" cy="10" r="5" style="fill:var(--kf)"/><circle cx="290" cy="22" r="4" style="fill:var(--text)"/>
+<line x1="276" y1="12" x2="276" y2="21" style="stroke:var(--down);stroke-width:2"/>
+<text x="270" y="19" text-anchor="end" style="fill:var(--down);font:800 11px Manrope,sans-serif">− 20.000 €</text>
+<line x1="10" y1="130" x2="290" y2="130" style="stroke:var(--border)"/>
+<g style="fill:var(--muted);font:700 10px Manrope,sans-serif" text-anchor="middle"><text x="10" y="144" text-anchor="start">heute</text><text x="122" y="144">2028</text><text x="234" y="144">2030</text><text x="290" y="144" text-anchor="end">2031</text></g>
+</svg>
+<ul class="lg">
+<li><span class="sq" style="--k:var(--text)"></span><span>So wie jetzt · Ende 2031</span><b>180.000 €</b></li>
+<li><span class="sq" style="--k:var(--kf)"></span><span>Euer Ziel · Ende 2031</span><b>200.000 €</b></li>
+</ul>
+<p class="say">Mit 280 € mehr im Monat erreicht ihr euer Ziel.</p>
+<div class="rates"><span>Bei 6 % Fonds · 2 % Wohnung</span><span class="lnk">Zum Ziel ›</span></div>
+</div></div></div></div>
+<div class="fr"><p class="cap">Dark</p><div class="ph"><div class="scr pnl D">
+<div class="pn-top"><span class="pn-back">‹ Übersicht</span><span class="mode">Dark</span></div>
+<h2 class="pn-title">Nettovermögen</h2>
+<div class="pn-sec"><p class="sh">3 · In ein paar Jahren</p>
+<svg class="chart" viewBox="0 0 300 150" role="img" aria-label="So wie jetzt gegen euer Ziel">
+<line x1="10" y1="10" x2="290" y2="10" style="stroke:var(--border);stroke-dasharray:2 4"/>
+<polyline points="10,83.2 66,70 122,56.2 178,41.8 234,26.2 290,10" style="fill:none;stroke:var(--kf);stroke-width:2.2;stroke-dasharray:6 5"/>
+<polyline points="10,83.2 66,72.4 122,61 178,49 234,35.8 290,22" style="fill:none;stroke:var(--text);stroke-width:2.6"/>
+<circle cx="290" cy="10" r="5" style="fill:var(--kf)"/><circle cx="290" cy="22" r="4" style="fill:var(--text)"/>
+<line x1="276" y1="12" x2="276" y2="21" style="stroke:var(--down);stroke-width:2"/>
+<text x="270" y="19" text-anchor="end" style="fill:var(--down);font:800 11px Manrope,sans-serif">− 20.000 €</text>
+<line x1="10" y1="130" x2="290" y2="130" style="stroke:var(--border)"/>
+<g style="fill:var(--muted);font:700 10px Manrope,sans-serif" text-anchor="middle"><text x="10" y="144" text-anchor="start">heute</text><text x="122" y="144">2028</text><text x="234" y="144">2030</text><text x="290" y="144" text-anchor="end">2031</text></g>
+</svg>
+<ul class="lg">
+<li><span class="sq" style="--k:var(--text)"></span><span>So wie jetzt · Ende 2031</span><b>180.000 €</b></li>
+<li><span class="sq" style="--k:var(--kf)"></span><span>Euer Ziel · Ende 2031</span><b>200.000 €</b></li>
+</ul>
+<p class="say">Mit 280 € mehr im Monat erreicht ihr euer Ziel.</p>
+<div class="rates"><span>Bei 6 % Fonds · 2 % Wohnung</span><span class="lnk">Zum Ziel ›</span></div>
+</div></div></div></div>
+</div></div>
+
+<div class="opt">
+<h3>A3 · No chart, the years as rows</h3>
+<p>Each year end as a row with a bar showing how far it is toward your goal. Shortest and plainest; no new data needed.</p>
+<div class="frames">
+<div class="fr"><p class="cap">Light</p><div class="ph"><div class="scr pnl L">
+<div class="pn-top"><span class="pn-back">‹ Übersicht</span><span class="mode">Light</span></div>
+<h2 class="pn-title">Nettovermögen</h2>
+<div class="pn-sec"><p class="sh">3 · In ein paar Jahren · Ziel 200.000 €</p>
+<div class="yr"><span>Ende 2027</span><span class="pb"><i style="width:48%"></i></span><b>96.000 €</b></div>
+<div class="yr"><span>Ende 2029</span><span class="pb"><i style="width:68%"></i></span><b>135.000 €</b></div>
+<div class="yr"><span>Ende 2031</span><span class="pb"><i style="width:90%"></i></span><b>180.000 €</b></div>
+<div class="rates"><span>Bei 6 % Fonds · 2 % Wohnung</span><span class="lnk">Raten ändern ›</span></div>
+</div></div></div></div>
+<div class="fr"><p class="cap">Dark</p><div class="ph"><div class="scr pnl D">
+<div class="pn-top"><span class="pn-back">‹ Übersicht</span><span class="mode">Dark</span></div>
+<h2 class="pn-title">Nettovermögen</h2>
+<div class="pn-sec"><p class="sh">3 · In ein paar Jahren · Ziel 200.000 €</p>
+<div class="yr"><span>Ende 2027</span><span class="pb"><i style="width:48%"></i></span><b>96.000 €</b></div>
+<div class="yr"><span>Ende 2029</span><span class="pb"><i style="width:68%"></i></span><b>135.000 €</b></div>
+<div class="yr"><span>Ende 2031</span><span class="pb"><i style="width:90%"></i></span><b>180.000 €</b></div>
+<div class="rates"><span>Bei 6 % Fonds · 2 % Wohnung</span><span class="lnk">Raten ändern ›</span></div>
+</div></div></div></div>
+</div></div>
+</section>
+
+<section id="card">
+<h2>B · The main card on Übersicht</h2>
+<p class="lead">Today the green card holds a number, one chip and a foot line, the same weight as the cards under it. Each option below keeps the tap into the panel; the card beneath is shown faded so you can judge the contrast. Whatever you pick becomes the pattern for the main card of every section (Haushalt, Anlagen).</p>
+
+<div class="opt">
+<h3>Today, for comparison</h3>
+<div class="frames">
+<div class="fr"><p class="cap">Light</p><div class="ph"><div class="scr L">
+<div class="top"><span class="ttl">Übersicht</span><span class="mode">Light</span></div>
+<div class="hero"><div class="hk"><span>Nettovermögen</span><span>›</span></div><div class="hv">77.800 €</div><span class="wchip">+3.400 € im Okt.</span><div class="foot"><span>2031: 180.000 €</span><span>Stand 29. Nov.</span></div></div>
+<div class="card ghost"><div class="ch"><span>Finanzielle Gesundheit</span><span class="cv">›</span></div><div class="big2">Sehr gut</div><p class="one">Alle drei Fragen gut</p></div>
+</div></div></div>
+<div class="fr"><p class="cap">Dark</p><div class="ph"><div class="scr D">
+<div class="top"><span class="ttl">Übersicht</span><span class="mode">Dark</span></div>
+<div class="hero"><div class="hk"><span>Nettovermögen</span><span>›</span></div><div class="hv">77.800 €</div><span class="wchip">+3.400 € im Okt.</span><div class="foot"><span>2031: 180.000 €</span><span>Stand 29. Nov.</span></div></div>
+<div class="card ghost"><div class="ch"><span>Finanzielle Gesundheit</span><span class="cv">›</span></div><div class="big2">Sehr gut</div><p class="one">Alle drei Fragen gut</p></div>
+</div></div></div>
+</div></div>
+
+<div class="opt">
+<h3>B1 · A mini chart in the card <span class="rec">Recommended</span></h3>
+<p>A bigger number, and under it a small line of your month-ends since March, so the card shows the trend at a glance. On the computer it spans the full width. No new data: the month-ends are already sent.</p>
+<div class="frames">
+<div class="fr"><p class="cap">Light</p><div class="ph"><div class="scr L">
+<div class="top"><span class="ttl">Übersicht</span><span class="mode">Light</span></div>
+<div class="hero bold"><div class="hk"><span>Nettovermögen</span><span>›</span></div><div class="hv xl">77.800 €</div><div class="chips"><span class="wchip">+3.400 € im Okt.</span></div>
+<svg class="spark" viewBox="0 0 300 62" role="img" aria-label="Monatsenden seit März"><polygon points="6,60 6,50.5 47,46.6 88,41.5 129,37.8 170,31.2 212,25.6 253,13.7 294,5.9 294,60" style="fill:var(--heroup);opacity:.16"/><polyline points="6,50.5 47,46.6 88,41.5 129,37.8 170,31.2 212,25.6 253,13.7 294,5.9" style="fill:none;stroke:var(--heroup);stroke-width:2.4;stroke-linejoin:round"/><circle cx="294" cy="5.9" r="3.5" style="fill:var(--heroup)"/></svg>
+<div class="foot"><span>Seit März +19.400 €</span><span>2031: 180.000 €</span></div></div>
+<div class="card ghost"><div class="ch"><span>Finanzielle Gesundheit</span><span class="cv">›</span></div><div class="big2">Sehr gut</div><p class="one">Alle drei Fragen gut</p></div>
+</div></div></div>
+<div class="fr"><p class="cap">Dark</p><div class="ph"><div class="scr D">
+<div class="top"><span class="ttl">Übersicht</span><span class="mode">Dark</span></div>
+<div class="hero bold"><div class="hk"><span>Nettovermögen</span><span>›</span></div><div class="hv xl">77.800 €</div><div class="chips"><span class="wchip">+3.400 € im Okt.</span></div>
+<svg class="spark" viewBox="0 0 300 62" role="img" aria-label="Monatsenden seit März"><polygon points="6,60 6,50.5 47,46.6 88,41.5 129,37.8 170,31.2 212,25.6 253,13.7 294,5.9 294,60" style="fill:var(--heroup);opacity:.16"/><polyline points="6,50.5 47,46.6 88,41.5 129,37.8 170,31.2 212,25.6 253,13.7 294,5.9" style="fill:none;stroke:var(--heroup);stroke-width:2.4;stroke-linejoin:round"/><circle cx="294" cy="5.9" r="3.5" style="fill:var(--heroup)"/></svg>
+<div class="foot"><span>Seit März +19.400 €</span><span>2031: 180.000 €</span></div></div>
+<div class="card ghost"><div class="ch"><span>Finanzielle Gesundheit</span><span class="cv">›</span></div><div class="big2">Sehr gut</div><p class="one">Alle drei Fragen gut</p></div>
+</div></div></div>
+<div class="fr"><p class="cap">Computer, light: full width over the cards</p><div class="pc-frame"><div class="scr L">
+<div class="top"><span class="ttl">Übersicht</span><span class="mode">Light</span></div>
+<div class="hero bold"><div class="pcgrid"><div><div class="hk"><span>Nettovermögen ›</span></div><div class="hv xl">77.800 €</div><div class="chips"><span class="wchip">+3.400 € im Okt.</span></div><div class="foot" style="justify-content:flex-start;gap:18px"><span>Seit März +19.400 €</span><span>2031: 180.000 €</span></div></div><div style="grid-column:span 2;align-self:end"><svg class="spark" viewBox="0 0 300 62" role="img" aria-label="Monatsenden seit März"><polygon points="6,60 6,50.5 47,46.6 88,41.5 129,37.8 170,31.2 212,25.6 253,13.7 294,5.9 294,60" style="fill:var(--heroup);opacity:.16"/><polyline points="6,50.5 47,46.6 88,41.5 129,37.8 170,31.2 212,25.6 253,13.7 294,5.9" style="fill:none;stroke:var(--heroup);stroke-width:2.4;stroke-linejoin:round"/><circle cx="294" cy="5.9" r="3.5" style="fill:var(--heroup)"/></svg></div></div></div>
+<div class="pcgrid" style="grid-template-columns:1fr 1fr 1fr"><div class="card ghost"><div class="ch"><span>Finanzielle Gesundheit</span><span class="cv">›</span></div><div class="big2">Sehr gut</div></div><div class="card ghost"><div class="ch"><span>Euer Ziel</span><span class="cv">›</span></div><div class="big2">Auf Kurs</div></div><div class="card ghost"><div class="ch"><span>Zu prüfen</span><span class="cv">›</span></div><div class="big2">4</div></div></div>
+</div></div></div>
+</div></div>
+
+<div class="opt">
+<h3>B2 · Bigger and bolder only</h3>
+<p>The same content with a larger number, a deeper green with a soft gradient and a shadow, more room, and a second chip for the change since March. No chart.</p>
+<div class="frames">
+<div class="fr"><p class="cap">Light</p><div class="ph"><div class="scr L">
+<div class="top"><span class="ttl">Übersicht</span><span class="mode">Light</span></div>
+<div class="hero bold"><div class="hk"><span>Nettovermögen</span><span>›</span></div><div class="hv xl">77.800 €</div><div class="chips"><span class="wchip">+3.400 € im Okt.</span><span class="wchip">+19.400 € seit März</span></div><div class="foot"><span>2031: 180.000 €</span><span>Stand 29. Nov.</span></div></div>
+<div class="card ghost"><div class="ch"><span>Finanzielle Gesundheit</span><span class="cv">›</span></div><div class="big2">Sehr gut</div><p class="one">Alle drei Fragen gut</p></div>
+</div></div></div>
+<div class="fr"><p class="cap">Dark</p><div class="ph"><div class="scr D">
+<div class="top"><span class="ttl">Übersicht</span><span class="mode">Dark</span></div>
+<div class="hero bold"><div class="hk"><span>Nettovermögen</span><span>›</span></div><div class="hv xl">77.800 €</div><div class="chips"><span class="wchip">+3.400 € im Okt.</span><span class="wchip">+19.400 € seit März</span></div><div class="foot"><span>2031: 180.000 €</span><span>Stand 29. Nov.</span></div></div>
+<div class="card ghost"><div class="ch"><span>Finanzielle Gesundheit</span><span class="cv">›</span></div><div class="big2">Sehr gut</div><p class="one">Alle drei Fragen gut</p></div>
+</div></div></div>
+</div></div>
+
+<div class="opt">
+<h3>B3 · What it is made of</h3>
+<p>A bigger number with a coloured bar underneath that splits it into its parts (the flat, funds, crypto, cash), each with its amount. The card answers „what do we own“ at a glance; the trend stays in the panel. No new data.</p>
+<div class="frames">
+<div class="fr"><p class="cap">Light</p><div class="ph"><div class="scr L">
+<div class="top"><span class="ttl">Übersicht</span><span class="mode">Light</span></div>
+<div class="hero bold"><div class="hk"><span>Nettovermögen</span><span>›</span></div><div class="hv xl">77.800 €</div><div class="chips"><span class="wchip">+3.400 € im Okt.</span></div>
+<div class="kbar"><i style="--k:var(--kp);width:40%"></i><i style="--k:var(--kf);width:29%"></i><i style="--k:var(--kc);width:12%"></i><i style="--k:var(--kb);width:19%"></i></div>
+<div class="klg"><span><i class="dot" style="--k:var(--kp)"></i>Wohnung<b>31.000 €</b></span><span><i class="dot" style="--k:var(--kf)"></i>Fonds<b>22.400 €</b></span><span><i class="dot" style="--k:var(--kc)"></i>Krypto<b>9.800 €</b></span><span><i class="dot" style="--k:var(--kb)"></i>Bargeld<b>14.600 €</b></span></div></div>
+<div class="card ghost"><div class="ch"><span>Finanzielle Gesundheit</span><span class="cv">›</span></div><div class="big2">Sehr gut</div><p class="one">Alle drei Fragen gut</p></div>
+</div></div></div>
+<div class="fr"><p class="cap">Dark</p><div class="ph"><div class="scr D">
+<div class="top"><span class="ttl">Übersicht</span><span class="mode">Dark</span></div>
+<div class="hero bold"><div class="hk"><span>Nettovermögen</span><span>›</span></div><div class="hv xl">77.800 €</div><div class="chips"><span class="wchip">+3.400 € im Okt.</span></div>
+<div class="kbar"><i style="--k:var(--kp);width:40%"></i><i style="--k:var(--kf);width:29%"></i><i style="--k:var(--kc);width:12%"></i><i style="--k:var(--kb);width:19%"></i></div>
+<div class="klg"><span><i class="dot" style="--k:var(--kp)"></i>Wohnung<b>31.000 €</b></span><span><i class="dot" style="--k:var(--kf)"></i>Fonds<b>22.400 €</b></span><span><i class="dot" style="--k:var(--kc)"></i>Krypto<b>9.800 €</b></span><span><i class="dot" style="--k:var(--kb)"></i>Bargeld<b>14.600 €</b></span></div></div>
+<div class="card ghost"><div class="ch"><span>Finanzielle Gesundheit</span><span class="cv">›</span></div><div class="big2">Sehr gut</div><p class="one">Alle drei Fragen gut</p></div>
+</div></div></div>
+</div></div>
+</section>
+</div>
