@@ -8,7 +8,7 @@
 // days left in the month are display arithmetic only.
 "use client";
 
-import { Fragment, useCallback, useState, type ReactNode } from "react";
+import { Fragment, useCallback, useEffect, useState, type ReactNode } from "react";
 
 import { api, ok } from "@/api/client";
 import type { components } from "@/api/types";
@@ -777,11 +777,22 @@ export function MonthFreeCard({
  * the plan, the savings rate. A month with a one-off (frame 20): the usual month, the one-off
  * taken off, where the money came from, the usual month against the plan. The repayment stays a
  * visible line, so every chain adds up to the server's figure. */
-export function FreePanel({ state }: { state: MonthState }) {
+/** The free money's panel id suffix that opens it at „Davon angelegt“ (`#d-frei-<month>.anlegen`). */
+export const FREE_INVEST_SUFFIX = ".anlegen";
+const FREE_INVESTED_STEP = "frei-angelegt";
+
+export function FreePanel({ state, focus }: { state: MonthState; focus?: "invested" }) {
   const m = useT(monthText);
   const f = useFormat();
   const { kf, short, longShort } = useMonthWords(state);
   const v = state.view;
+  // „X € anlegen ›“ on the card opens this panel at „Davon angelegt“, the step by kind of
+  // investment; the panel puts its body at the top when it opens, so a frame later.
+  useEffect(() => {
+    if (focus !== "invested") return;
+    const frame = window.requestAnimationFrame(() => document.getElementById(FREE_INVESTED_STEP)?.scrollIntoView?.({ block: "start" }));
+    return () => window.cancelAnimationFrame(frame);
+  }, [focus]);
   if (!v || v.free == null) return null;
   const h = v.household;
   const b = state.budget;
@@ -993,7 +1004,7 @@ export function FreePanel({ state }: { state: MonthState }) {
           />
         </PanelStep>
         {v.invested != null && v.still_free != null ? (
-          <PanelStep title={next(m.stepInvested)}>
+          <PanelStep title={next(m.stepInvested)} id={FREE_INVESTED_STEP}>
             {/* One line per account or Geldanlage code the month's money went to
                 (HealthMonthView.invested_to, summing to `invested`); the month's total when the
                 server names none. */}

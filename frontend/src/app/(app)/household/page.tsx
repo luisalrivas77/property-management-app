@@ -53,6 +53,7 @@ import {
   ChangedChip,
   DifferenceMonthPanel,
   FREE_DETAIL,
+  FREE_INVEST_SUFFIX,
   FreePanel,
   GroupMonthPanel,
   INCOME_DETAIL,
@@ -579,14 +580,14 @@ function HouseholdMonth({
         <IncomePanel state={state} sources={month.income_by_category ?? {}} />
       </DetailPanel>
     );
-  } else if (freeDetail.id === month.month && view?.free != null) {
+  } else if ((freeDetail.id === month.month || freeDetail.id === `${month.month}${FREE_INVEST_SUFFIX}`) && view?.free != null) {
     panel = (
       <DetailPanel
         title={running ? m.freeTitleRunning : m.freeTitle(f.month(month.month))}
         backLabel={t.title}
         onClose={freeDetail.close}
       >
-        <FreePanel state={state} />
+        <FreePanel state={state} focus={freeDetail.id === month.month ? undefined : "invested"} />
       </DetailPanel>
     );
   } else if (oneOffDetail.id === month.month && monthFigures) {
@@ -709,7 +710,7 @@ function HouseholdMonth({
                 state={state}
                 link={freeDetail.linkProps(month.month)}
                 savedLink={savedDetail.linkProps(month.month)}
-                investLink={budgetDetail.linkProps("rest")}
+                investLink={freeDetail.linkProps(`${month.month}${FREE_INVEST_SUFFIX}`)}
                 reserveLink={{ href: HOUSEHOLD_RESERVE }}
               />
             </Column>

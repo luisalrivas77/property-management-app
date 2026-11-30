@@ -71,9 +71,9 @@ export function PanelBody({ children }: { children: ReactNode }) {
 
 /** One section of a panel as a card (rule 9): its card title („1 · Was ihr habt“), an optional
  * grey word on the title's right (`aside`, „gegen Ø“) and what belongs to it. */
-export function PanelStep({ title, aside, children }: { title: ReactNode; aside?: ReactNode; children?: ReactNode }) {
+export function PanelStep({ title, aside, id, children }: { title: ReactNode; aside?: ReactNode; id?: string; children?: ReactNode }) {
   return (
-    <section className="k-card k-step-block">
+    <section className="k-card k-step-block" id={id}>
       <div className="k-step-head">
         <h3 className="k-step">{title}</h3>
         {aside ? <span className="k-step-aside">{aside}</span> : null}
