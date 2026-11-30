@@ -258,6 +258,8 @@ export interface CompareRow {
   mean: ReactNode;
   /** The value in its tone (a group over its mean in amber). */
   tone?: Tone;
+  /** The third figure in its tone, bold (frame 21: „Mit Einmaligem“ in the one-offs' colour). */
+  meanTone?: Tone;
 }
 
 /** Three columns: a name, this month, the mean (33a `.cmp3`), with an upper-case header line.
@@ -297,7 +299,7 @@ function CompareCells({ row, muted }: { row: CompareRow; muted: "value" | "mean"
       <span role="cell" className={cx("k-r", muted === "value" && "k-m", row.tone && "k-hi", toneClass(row.tone))}>
         {row.value}
       </span>
-      <span role="cell" className={cx("k-r", muted === "mean" && "k-m")}>
+      <span role="cell" className={cx("k-r", muted === "mean" && !row.meanTone && "k-m", row.meanTone && "k-hi", toneClass(row.meanTone))}>
         {row.mean}
       </span>
     </>

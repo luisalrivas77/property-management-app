@@ -146,9 +146,10 @@ function noFirstMonth(): Promise<string | null> {
 
 /** A closed month's budget (GET /household-budget?month=, against today's targets); the month
  * running today is the plan's read, so nothing is read for it here. */
-function loadMonthBudget(month: string, running: boolean): Promise<BudgetView | null> {
-  if (running || month === "") return Promise.resolve(null);
-  return ok(api.GET("/api/household-budget", { params: { query: { month } } }));
+async function loadMonthBudget(month: string, running: boolean): Promise<{ month: string; view: BudgetView } | null> {
+  if (running || month === "") return null;
+  const view = await ok(api.GET("/api/household-budget", { params: { query: { month } } }));
+  return { month, view };
 }
 
 function loadDifferences(month: string): Promise<CategoryDifferences> {
@@ -391,17 +392,18 @@ function HouseholdMonth({
   const shownGroup = (monthFigures?.groups ?? []).find((g) => g.group === groupDetail.id);
   const budgetRunning = budget.data?.running;
   // A closed month's own budget, once read for it (a month change reads again).
-  const closedRead = !running && closedBudget.data?.running?.month === month.month ? closedBudget.data : undefined;
-  // A closed month with fewer than three closed months before it has no budget (frame 6).
-  const closedBefore = closed.filter((c) => c < month.month).length;
-  const earlyClosed = !running && closedBudget.data != null && closedBudget.data.running == null && closedBefore < 3;
+  const closedRead = !running && !closedBudget.loading && closedBudget.data?.month === month.month ? closedBudget.data.view : undefined;
+  // A closed month whose own window has fewer than three closed months has no lines and no
+  // budget (frame 6); „N von 3“ is that window's count.
+  const earlyClosed = closedRead != null && closedRead.running == null && !closedRead.window.enough;
+  const earlyCount = closedRead?.window.months?.length ?? 0;
   const monthRead: "loading" | "failed" | "done" = running
     ? budget.data !== undefined
       ? "done"
       : budget.error != null && !budget.loading
         ? "failed"
         : "loading"
-    : closedBudget.data !== undefined && !closedBudget.loading
+    : closedRead !== undefined
       ? "done"
       : closedBudget.error != null && !closedBudget.loading
         ? "failed"
@@ -416,7 +418,7 @@ function HouseholdMonth({
     budget: running ? (budgetRunning && budgetRunning.month === month.month ? budgetRunning : null) : (closedRead?.running ?? null),
     targets: budget.data?.targets?.needs_max != null || budget.data?.targets?.wants_max != null,
     enough: enough && !earlyClosed,
-    closedCount: earlyClosed ? closedBefore : closed.length,
+    closedCount: earlyClosed ? earlyCount : closed.length,
   };
   const planned = comparison.rows ?? [];
   const anyPlan = shownGroup ? planned.some((row) => row.group === shownGroup.group) : false;

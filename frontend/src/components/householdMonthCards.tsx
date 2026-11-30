@@ -1058,18 +1058,20 @@ export function MonthDifferencesCard({
   const t = useT(household);
   const kf = useKitFormat();
   if (!differences.enough) return null;
-  const categories = differences.categories ?? [];
   const groups = differences.figures?.groups ?? [];
-  // Display order: the groups in the order of their first named category (the server's, the
-  // largest first); a named group the categories do not list comes last.
-  const order = new Map<string, number>();
-  categories.forEach((d, i) => {
-    if (!order.has(d.group)) order.set(d.group, i);
-  });
+  // Display order (frames 1, 3): the month's amount, the largest first.
   const rows = groups
     .filter((g) => g.named === true && g.difference != null)
-    .sort((a, z) => (order.get(a.group) ?? categories.length) - (order.get(z.group) ?? categories.length));
-  const first = rows[0];
+    .sort((a, z) => {
+      const diff = toCents(z.amount) - toCents(a.amount);
+      return diff > 0n ? 1 : diff < 0n ? -1 : 0;
+    });
+  // „gegen Ø ›“ opens the largest difference, more or less (a display comparison).
+  const size = (g: GroupMonth) => {
+    const cents = toCents(g.difference ?? "0");
+    return cents < 0n ? -cents : cents;
+  };
+  const first = rows.reduce<GroupMonth | undefined>((best, g) => (best === undefined || size(g) > size(best) ? g : best), undefined);
   return (
     <Card variant="top" tone="warn" label={m.differentTitle} className={className}>
       <CardHead icon="±" aside={m.againstMean} link={first ? link(first.group) : undefined}>
@@ -1359,11 +1361,12 @@ export function OneOffPanel({
             <CompareTable
               head={[m.colFigure, m.colWithout, m.colWith]}
               rows={[
-                { label: m.savedRow, value: money(ws.saved_regular), mean: <b style={{ color: "var(--co)" }}>{money(ws.saved)}</b> },
+                { label: m.savedRow, value: money(ws.saved_regular), mean: money(ws.saved), meanTone: "co" },
                 {
                   label: m.rateRow,
                   value: ws.rate_regular != null ? f.percent(ws.rate_regular) : "–",
-                  mean: <b style={{ color: "var(--co)" }}>{ws.rate != null ? f.percent(ws.rate) : "–"}</b>,
+                  mean: ws.rate != null ? f.percent(ws.rate) : "–",
+                  meanTone: "co",
                 },
               ]}
             />
