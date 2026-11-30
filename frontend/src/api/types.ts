@@ -1607,6 +1607,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/net-worth/parts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Net Worth Parts Get */
+        get: operations["net_worth_parts_get_api_net_worth_parts_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/net-worth/snapshots": {
         parameters: {
             query?: never;
@@ -12146,6 +12163,24 @@ export interface components {
          */
         NetWorthClass: "bank" | "depot" | "crypto" | "property" | "liabilities";
         /**
+         * NetWorthKindChange
+         * @description One kind's part of a month's value change: a depot's or crypto's change between the two
+         *     month-ends less the money moved into it that month; the property's the change of its
+         *     estimate only (its repayment is saving).
+         */
+        NetWorthKindChange: {
+            kind: components["schemas"]["NetWorthClass"];
+            /** Change */
+            change: string;
+        };
+        /**
+         * NetWorthKindGap
+         * @description Why a month's value change is shown as its total only (phase 10 §7.14, mockup 33h
+         *     frame 3): the money moved into a kind that month cannot be read.
+         * @enum {string}
+         */
+        NetWorthKindGap: "unpriced" | "started" | "handover";
+        /**
          * NetWorthLine
          * @description One figure of the net worth, asset by asset (D172: the month-end is compared with the
          *     household's spreadsheet line by line). `value_eur` None: not valued, counted nowhere,
@@ -12208,6 +12243,27 @@ export interface components {
          */
         NetWorthLineKind: "account" | "position" | "property" | "loan";
         /**
+         * NetWorthMonthKinds
+         * @description Where a stored month-end's value change („Wert der Anlagen“, GET /health's series
+         *     `other`) came from, per kind (mockup 33h frame 3 step 2). `kinds` None with `gap` when the
+         *     money moved per kind cannot be read; `rest` the value change less the kinds („Übrige“),
+         *     None while the month has no saved figure.
+         */
+        NetWorthMonthKinds: {
+            /**
+             * Month End
+             * Format: date
+             */
+            month_end: string;
+            /** Value Change */
+            value_change?: string | null;
+            /** Kinds */
+            kinds?: components["schemas"]["NetWorthKindChange"][] | null;
+            /** Rest */
+            rest?: string | null;
+            gap?: components["schemas"]["NetWorthKindGap"] | null;
+        };
+        /**
          * NetWorthOverview
          * @description GET /net-worth/overview: the Übersicht's card. `today` on read; `month_end` the latest
          *     stored month-end, None before the first; `month_end_due` the last month-end when no run
@@ -12231,6 +12287,38 @@ export interface components {
             today_tabs?: {
                 [key: string]: components["schemas"]["AccountParts"];
             };
+        };
+        /**
+         * NetWorthParts
+         * @description GET /net-worth/parts (phase 10 §7.14, mockup 33h step 1): today's net worth as the parts
+         *     that add up to it, all computed by the server (D269). `investments` („Eure Anlagen“) is GET
+         *     /assets/performance's `total_eur` less the depots the household ticked into the reserve
+         *     (`reserve_depots`, their value as that answer counts them); `reserve` GET /health's reserve
+         *     amount, None below three closed months; `other` („Übrige Konten und Schulden“) the rest, so
+         *     investments + reserve + other = total to the cent. `months` the value change of each stored
+         *     month-end with a month-end before it, per kind (frame 3).
+         */
+        NetWorthParts: {
+            /**
+             * On
+             * Format: date
+             */
+            on: string;
+            /** Total */
+            total: string;
+            /** Investments */
+            investments: string;
+            /**
+             * Reserve Depots
+             * @default 0
+             */
+            reserve_depots: number;
+            /** Reserve */
+            reserve?: string | null;
+            /** Other */
+            other: string;
+            /** Months */
+            months?: components["schemas"]["NetWorthMonthKinds"][];
         };
         /**
          * NetWorthPoint
@@ -22174,6 +22262,35 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["NetWorthOverview"];
+                };
+            };
+            /** @description Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5) */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    net_worth_parts_get_api_net_worth_parts_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NetWorthParts"];
                 };
             };
             /** @description Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5) */

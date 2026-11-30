@@ -186,3 +186,34 @@ def test_a_past_month_end_is_stored_by_its_day(client_a):
     ]:
         refused = client_a.post("/api/net-worth/snapshots", json={"as_of": day})
         assert (refused.status_code, refused.json()["codes"]) == (422, [code])
+
+
+def test_the_net_worth_parts_add_up_and_stay_in_their_workspace(client_a, client_b):
+    """Phase 10 §7.14, mockup 33h step 1: today's net worth as „Eure Anlagen“, „Reserve“ and
+    „Übrige Konten und Schulden“, adding up to the net worth; no reserve below three closed
+    months, so a savings account counts under the rest. Another workspace sees none of it."""
+    create(
+        client_a,
+        "/api/accounts",
+        {
+            "label": "Tagesgeld",
+            "bank": "Beispielbank",
+            "iban": "DE73100000000000000072",
+            "kind": "bank_savings",
+            "purpose": "private",
+            "opening_balance": "1234.56",
+            "opening_balance_on": "2026-01-31",
+        },
+    )
+    parts = ok(client_a.get("/api/net-worth/parts"))
+    total = ok(client_a.get("/api/net-worth"))["total"]
+    health = ok(client_a.get("/api/health"))
+    assets = ok(client_a.get("/api/assets/performance"))
+    assert parts["total"] == total == "1234.56"
+    assert parts["investments"] == assets["total_eur"] == "0.00"
+    reserve = health["reserve"]
+    assert parts["reserve"] == (None if reserve is None else reserve["amount"])
+    assert parts["reserve"] is None and parts["other"] == "1234.56"
+    assert parts["reserve_depots"] == 0 and parts["months"] == []
+    other = ok(client_b.get("/api/net-worth/parts"))
+    assert (other["total"], other["other"], other["months"]) == ("0.00", "0.00", [])

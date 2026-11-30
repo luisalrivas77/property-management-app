@@ -5,10 +5,10 @@ household.ValuationSnapshot."""
 from datetime import date, datetime
 from decimal import Decimal
 from enum import StrEnum
-from typing import Annotated
+from typing import Annotated, Self
 from uuid import UUID
 
-from pydantic import Field
+from pydantic import Field, model_validator
 
 from .common import _STRING_ONLY, Money, Schema, _string_schema
 from .enums import AccountKind
@@ -169,6 +169,61 @@ class NetWorthOverview(Schema):
     # Phase 10 §7.13 (a), D313: `today`'s parts per account and per Konten tab.
     today_accounts: dict[UUID, AccountParts] = Field(default_factory=dict)
     today_tabs: dict[AccountTab, AccountParts] = Field(default_factory=dict)
+
+
+class NetWorthKindGap(StrEnum):
+    """Why a month's value change is shown as its total only (phase 10 §7.14, mockup 33h
+    frame 3): the money moved into a kind that month cannot be read."""
+
+    UNPRICED = "unpriced"  # a payment in or out of a portfolio has no euros (no price that day)
+    STARTED = "started"  # a portfolio's first known day falls in the month (its START value)
+    HANDOVER = "handover"  # a property's estimate is in one of the two month-ends only
+
+
+class NetWorthKindChange(Schema):
+    """One kind's part of a month's value change: a depot's or crypto's change between the two
+    month-ends less the money moved into it that month; the property's the change of its
+    estimate only (its repayment is saving)."""
+
+    kind: NetWorthClass  # depot, crypto or property
+    change: Money
+
+
+class NetWorthMonthKinds(Schema):
+    """Where a stored month-end's value change („Wert der Anlagen“, GET /health's series
+    `other`) came from, per kind (mockup 33h frame 3 step 2). `kinds` None with `gap` when the
+    money moved per kind cannot be read; `rest` the value change less the kinds („Übrige“),
+    None while the month has no saved figure."""
+
+    month_end: date
+    value_change: Money | None = None
+    kinds: list[NetWorthKindChange] | None = None
+    rest: Money | None = None
+    gap: NetWorthKindGap | None = None
+
+
+class NetWorthParts(Schema):
+    """GET /net-worth/parts (phase 10 §7.14, mockup 33h step 1): today's net worth as the parts
+    that add up to it, all computed by the server (D269). `investments` („Eure Anlagen“) is GET
+    /assets/performance's `total_eur` less the depots the household ticked into the reserve
+    (`reserve_depots`, their value as that answer counts them); `reserve` GET /health's reserve
+    amount, None below three closed months; `other` („Übrige Konten und Schulden“) the rest, so
+    investments + reserve + other = total to the cent. `months` the value change of each stored
+    month-end with a month-end before it, per kind (frame 3)."""
+
+    on: date
+    total: Money
+    investments: Money
+    reserve_depots: int = Field(default=0, ge=0)
+    reserve: Money | None = None
+    other: Money
+    months: list[NetWorthMonthKinds] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def _adds_up(self) -> Self:
+        if self.investments + (self.reserve or 0) + self.other != self.total:
+            raise ValueError("investments + reserve + other = total")
+        return self
 
 
 class SnapshotOutcome(StrEnum):

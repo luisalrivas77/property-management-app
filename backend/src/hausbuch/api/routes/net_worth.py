@@ -5,6 +5,9 @@
   owner, line by line with each figure's source, and the gaps as to-dos.
 - GET /net-worth/overview: the Übersicht's card: today's figure, the latest stored month-end
   and the month-end still to store.
+- GET /net-worth/parts: the Übersicht card's panel (phase 10 §7.14, mockup 33h): today's
+  net worth as „Eure Anlagen“ + „Reserve“ + „Übrige Konten und Schulden“, and each stored
+  month-end's value change per kind (services/net_worth_parts.py).
 - POST /net-worth/snapshots: „Monatsabschluss festhalten“, the last month-end before today
   (Berlin time), or a past month-end named in the body (phase 9 D241); a new run only when
   its figures differ from the stored one.
@@ -26,11 +29,12 @@ from hausbuch.schemas.net_worth import (
     AutoRate,
     NetWorth,
     NetWorthOverview,
+    NetWorthParts,
     NetWorthRun,
     SnapshotRequest,
     SnapshotResult,
 )
-from hausbuch.services import auto_rate, net_worth
+from hausbuch.services import auto_rate, net_worth, net_worth_parts
 from hausbuch.services.documents import LOCAL_TIME_ZONE
 from hausbuch.services.todo_texts import english
 
@@ -61,6 +65,11 @@ def net_worth_get(cmd: Cmd, on: date | None = None) -> NetWorth:
 @router.get("/net-worth/overview")
 def net_worth_overview(cmd: Cmd) -> NetWorthOverview:
     return english(cmd.read(net_worth.overview, _today()))
+
+
+@router.get("/net-worth/parts")
+def net_worth_parts_get(cmd: Cmd) -> NetWorthParts:
+    return cmd.read(net_worth_parts.net_worth_parts, _today())
 
 
 @router.post("/net-worth/snapshots")

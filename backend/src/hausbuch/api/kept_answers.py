@@ -158,6 +158,7 @@ KEPT_ROUTES: tuple[str, ...] = (
     "/api/tax/return-estimate",
     "/api/reminders",
     "/api/net-worth/overview",
+    "/api/net-worth/parts",
     "/api/health",
     "/api/health/months",
     "/api/health/net-worth-series",
@@ -1223,6 +1224,7 @@ async def warm_member(
     # Übersicht (page.tsx): the tiles first, then the to-dos (overviewTodos.tsx).
     await get("/api/net-worth/overview")
     health = await get("/api/health") or {}
+    await get("/api/net-worth/parts")  # the net worth card's panel (§7.14, mockup 33h)
     await get("/api/household-goal")
     await get("/api/household/cashflow", {"month": month})
     await get("/api/health/months", {"from": month, "to": month})

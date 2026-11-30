@@ -4377,6 +4377,34 @@
         }
       }
     },
+    "/api/net-worth/parts": {
+      "get": {
+        "summary": "Net Worth Parts Get",
+        "operationId": "net_worth_parts_get_api_net_worth_parts_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NetWorthParts"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/net-worth/snapshots": {
       "get": {
         "summary": "Net Worth Snapshots",
@@ -31431,6 +31459,36 @@
         "title": "NetWorthClass",
         "description": "Mockup 07's bar (D167 (4))."
       },
+      "NetWorthKindChange": {
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/NetWorthClass"
+          },
+          "change": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Change"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "kind",
+          "change"
+        ],
+        "title": "NetWorthKindChange",
+        "description": "One kind's part of a month's value change: a depot's or crypto's change between the two\nmonth-ends less the money moved into it that month; the property's the change of its\nestimate only (its repayment is saving)."
+      },
+      "NetWorthKindGap": {
+        "type": "string",
+        "enum": [
+          "unpriced",
+          "started",
+          "handover"
+        ],
+        "title": "NetWorthKindGap",
+        "description": "Why a month's value change is shown as its total only (phase 10 §7.14, mockup 33h\nframe 3): the money moved into a kind that month cannot be read."
+      },
       "NetWorthLine": {
         "properties": {
           "kind": {
@@ -31640,6 +31698,70 @@
         ],
         "title": "NetWorthLineKind"
       },
+      "NetWorthMonthKinds": {
+        "properties": {
+          "month_end": {
+            "type": "string",
+            "format": "date",
+            "title": "Month End"
+          },
+          "value_change": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value Change"
+          },
+          "kinds": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/NetWorthKindChange"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Kinds"
+          },
+          "rest": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rest"
+          },
+          "gap": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/NetWorthKindGap"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "month_end"
+        ],
+        "title": "NetWorthMonthKinds",
+        "description": "Where a stored month-end's value change („Wert der Anlagen“, GET /health's series\n`other`) came from, per kind (mockup 33h frame 3 step 2). `kinds` None with `gap` when the\nmoney moved per kind cannot be read; `rest` the value change less the kinds („Übrige“),\nNone while the month has no saved figure."
+      },
       "NetWorthOverview": {
         "properties": {
           "today": {
@@ -31707,6 +31829,65 @@
         ],
         "title": "NetWorthOverview",
         "description": "GET /net-worth/overview: the Übersicht's card. `today` on read; `month_end` the latest\nstored month-end, None before the first; `month_end_due` the last month-end when no run\nholds it yet (the button „Monatsabschluss festhalten“); `month_end_now` the total read\nnow for the stored month-end's day when it differs from the stored total, set only when\nthat day is the last month-end (the one the button stores again). `today_accounts` and\n`today_tabs`: today's parts per account and per tab (§7.13 (a))."
+      },
+      "NetWorthParts": {
+        "properties": {
+          "on": {
+            "type": "string",
+            "format": "date",
+            "title": "On"
+          },
+          "total": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Total"
+          },
+          "investments": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Investments"
+          },
+          "reserve_depots": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Reserve Depots",
+            "default": 0
+          },
+          "reserve": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reserve"
+          },
+          "other": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Other"
+          },
+          "months": {
+            "items": {
+              "$ref": "#/components/schemas/NetWorthMonthKinds"
+            },
+            "type": "array",
+            "title": "Months"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "on",
+          "total",
+          "investments",
+          "other"
+        ],
+        "title": "NetWorthParts",
+        "description": "GET /net-worth/parts (phase 10 §7.14, mockup 33h step 1): today's net worth as the parts\nthat add up to it, all computed by the server (D269). `investments` („Eure Anlagen“) is GET\n/assets/performance's `total_eur` less the depots the household ticked into the reserve\n(`reserve_depots`, their value as that answer counts them); `reserve` GET /health's reserve\namount, None below three closed months; `other` („Übrige Konten und Schulden“) the rest, so\ninvestments + reserve + other = total to the cent. `months` the value change of each stored\nmonth-end with a month-end before it, per kind (frame 3)."
       },
       "NetWorthPoint": {
         "properties": {
