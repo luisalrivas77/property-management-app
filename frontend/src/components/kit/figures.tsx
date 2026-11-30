@@ -260,8 +260,18 @@ export interface CompareRow {
   tone?: Tone;
 }
 
-/** Three columns: a name, this month, the mean (33a `.cmp3`), with an upper-case header line. */
-export function CompareTable({ head, rows }: { head: [ReactNode, ReactNode, ReactNode]; rows: CompareRow[] }) {
+/** Three columns: a name, this month, the mean (33a `.cmp3`), with an upper-case header line.
+ * `muted` says which figure column is grey: the third (the mean, by default) or the second (frame
+ * 23: the stored figure beside today's). */
+export function CompareTable({
+  head,
+  rows,
+  muted = "mean",
+}: {
+  head: [ReactNode, ReactNode, ReactNode];
+  rows: CompareRow[];
+  muted?: "value" | "mean";
+}) {
   return (
     <div className="k-cmp3" role="table">
       <span className="k-h" role="columnheader">
@@ -274,20 +284,20 @@ export function CompareTable({ head, rows }: { head: [ReactNode, ReactNode, Reac
         {head[2]}
       </span>
       {rows.map((r, i) => (
-        <CompareCells key={i} row={r} />
+        <CompareCells key={i} row={r} muted={muted} />
       ))}
     </div>
   );
 }
 
-function CompareCells({ row }: { row: CompareRow }) {
+function CompareCells({ row, muted }: { row: CompareRow; muted: "value" | "mean" }) {
   return (
     <>
       <span role="cell">{row.label}</span>
-      <span role="cell" className={cx("k-r", row.tone && "k-hi", toneClass(row.tone))}>
+      <span role="cell" className={cx("k-r", muted === "value" && "k-m", row.tone && "k-hi", toneClass(row.tone))}>
         {row.value}
       </span>
-      <span role="cell" className="k-r k-m">
+      <span role="cell" className={cx("k-r", muted === "mean" && "k-m")}>
         {row.mean}
       </span>
     </>

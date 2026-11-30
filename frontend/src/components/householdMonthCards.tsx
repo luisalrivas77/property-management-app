@@ -8,7 +8,7 @@
 // days left in the month are display arithmetic only.
 "use client";
 
-import { useCallback, useState, type ReactNode } from "react";
+import { Fragment, useCallback, useState, type ReactNode } from "react";
 
 import { api, ok } from "@/api/client";
 import type { components } from "@/api/types";
@@ -49,7 +49,7 @@ import {
   type Tone,
   useKitFormat,
 } from "@/components/kit";
-import { ALLOCATION_CATEGORY, HOUSEHOLD_GROUP } from "@/components/labels";
+import { ALLOCATION_CATEGORY, HOUSEHOLD_GROUP, HOUSEHOLD_SPENDING_GROUPS } from "@/components/labels";
 import { Loading } from "@/components/ui";
 import { useLoad } from "@/components/useLoad";
 import { useFormat, useT } from "@/i18n";
@@ -61,6 +61,7 @@ import { ErrorNotice } from "@/lib/ErrorNotice";
 type AllocationCategory = components["schemas"]["AllocationCategory"];
 type HouseholdGroup = components["schemas"]["HouseholdGroup"];
 type HealthMonthView = components["schemas"]["HealthMonthView"];
+type MoneyMove = components["schemas"]["MoneyMove"];
 type CategoryDifferences = components["schemas"]["CategoryDifferences"];
 type CategoryDifference = components["schemas"]["CategoryDifference"];
 type MonthFigures = components["schemas"]["MonthFigures"];
@@ -200,8 +201,19 @@ export function IncomePanel({ state, sources }: { state: MonthState; sources: Re
   const figures = state.differences?.figures;
   if (!h) return null;
   const flat = "__flat__";
-  const rows: [string, string][] = Object.entries(sources).filter(([, amount]) => nonZero(amount));
-  if (nonZero(h.rental_result)) rows.push([flat, h.rental_result]);
+  // The server's sources with their means (MonthFigures.income_sources, its null category the
+  // flat's net rental result); before that read, the month's own sources without means.
+  const served = figures?.income_sources ?? null;
+  const means = new Map<string, string | null>();
+  let rows: [string, string][];
+  if (served) {
+    rows = served.filter((s) => nonZero(s.amount)).map((s) => [s.category ?? flat, s.amount]);
+    for (const s of served) means.set(s.category ?? flat, s.mean ?? null);
+  } else {
+    rows = Object.entries(sources).filter(([, amount]) => nonZero(amount));
+    if (nonZero(h.rental_result)) rows.push([flat, h.rental_result]);
+  }
+  const hasFlat = rows.some(([code]) => code === flat);
   rows.sort(([, a], [, b]) => {
     const diff = toCents(b) - toCents(a);
     return diff > 0n ? 1 : diff < 0n ? -1 : 0;
@@ -216,7 +228,7 @@ export function IncomePanel({ state, sources }: { state: MonthState; sources: Re
       categoryLabel(code)
     );
   const notes: { n?: number; text: ReactNode }[] = [];
-  if (nonZero(h.rental_result)) notes.push({ n: 1, text: m.flatNote });
+  if (hasFlat) notes.push({ n: 1, text: m.flatNote });
   if (state.running) notes.push({ text: m.runningNote });
   const calc: { op: "" | "+" | "−" | "="; label: ReactNode; value: string }[] = rows.map(([code, amount], i) => ({
     op: i === 0 ? "" : negative(amount) ? "−" : "+",
@@ -232,14 +244,18 @@ export function IncomePanel({ state, sources }: { state: MonthState; sources: Re
           {rows.length > 0 ? <Calc label={m.stepIncome} lines={calc} /> : <PanelNote>{m.noSources}</PanelNote>}
           {notes.length > 0 ? <Footnotes notes={notes} /> : null}
         </PanelStep>
-        {figures?.income_mean != null ? (
+        {served && rows.some(([code]) => means.get(code) != null) ? (
           <PanelStep title={m.stepMean}>
-            {/* TODO(monat-v12-server): one row per source (Gehalt, Mietkonto, Kindergeld, …) with
-                its own mean, from MonthFigures.income_sources once the server branch is merged;
-                until then the month's income against its mean. */}
             <CompareTable
               head={[m.colSource, short, m.meanOver(span)]}
-              rows={[{ label: m.incomeOf(short), value: <b>{kf.euro(figures.income)}</b>, mean: kf.euro(figures.income_mean) }]}
+              rows={rows.map(([code, amount]) => {
+                const mean = means.get(code);
+                return {
+                  label: code === flat ? m.flatNet : categoryLabel(code),
+                  value: <b>{negative(amount) ? kf.signedEuro(amount) : kf.euro(amount)}</b>,
+                  mean: mean != null ? (negative(mean) ? kf.signedEuro(mean) : kf.euro(mean)) : "–",
+                };
+              })}
             />
           </PanelStep>
         ) : null}
@@ -334,8 +350,9 @@ export function MonthBudgetCard({
         <SetupBox action={<Button link={links.setup}>{m.setupButton}</Button>}>{m.setupText}</SetupBox>
       </>
     );
-  } else if (state.running && b && (b.need_budget != null || b.want_budget != null)) {
-    // Frames 1, 24: the running month against its budget.
+  } else if (b && (b.need_budget != null || b.want_budget != null)) {
+    // Frames 1, 24: the running month against its budget; frames 3, 9: a closed month's (GET
+    // /household-budget?month=, read against today's targets).
     const over = negative(b.left);
     const fill = (spent: string, whole: string | null | undefined, left: string | null | undefined) => {
       if (negative(left)) return 1;
@@ -356,7 +373,9 @@ export function MonthBudgetCard({
       );
     top = (
       <>
-        <BigFigure over={over}>{over ? m.overBy(kf.euro(unsigned(b.left))) : m.stillLeft(kf.euro(b.left))}</BigFigure>
+        <BigFigure over={over}>
+          {over ? m.overBy(kf.euro(unsigned(b.left))) : state.running ? m.stillLeft(kf.euro(b.left)) : m.leftOver(kf.euro(b.left))}
+        </BigFigure>
         <BudgetBars label={title}>
           <BudgetBar
             label={m.needs}
@@ -377,7 +396,7 @@ export function MonthBudgetCard({
         </BudgetBars>
       </>
     );
-  } else if (state.running && read !== "done") {
+  } else if (read !== "done") {
     const failed = read === "failed";
     top = (
       <>
@@ -388,9 +407,7 @@ export function MonthBudgetCard({
       </>
     );
   } else {
-    // TODO(monat-v12-server): a closed month's budget (frames 3, 4, 9: „83 € drüber“ / „357 €
-    // übrig“ and its two bars) comes from GET /household-budget?month=YYYY-MM on the server
-    // branch; until it is merged a closed month shows its spending and its mean only.
+    // Read, and no budget for the month (no target for either class).
     top = (
       <>
         {spendingFigure}
@@ -505,7 +522,12 @@ export function GroupMonthPanel({
         Ø {kf.euro(group.mean)}
       </Chip>,
     );
-  // TODO(monat-v12-server): the chip „+50 €“ (GroupMonth.difference) once the server branch is merged.
+  if (group.difference != null)
+    chips.push(
+      <Chip key="difference" nb>
+        {kf.signedEuro(group.difference)}
+      </Chip>,
+    );
   return (
     <>
       <PanelHead
@@ -869,6 +891,7 @@ export function FreePanel({ state }: { state: MonthState }) {
       withOne.push({ op: "−", label: m.oneOffs, value: kf.euro(h.one_off_spending) });
     }
     withOne.push({ op: "=", label: m.free, value: kf.euro(v.free) });
+    const withdrawn = (v.withdrawn_from ?? []).filter((w) => nonZero(w.amount));
     return (
       <>
         <PanelHead
@@ -909,11 +932,28 @@ export function FreePanel({ state }: { state: MonthState }) {
           <PanelStep title={`2 · ${m.stepWithOneOff}`}>
             <Calc label={m.stepWithOneOff} lines={withOne} />
           </PanelStep>
-          {/* TODO(monat-v12-server): step 3 „Woher das Geld kam“, one row per account the money
-              came from („Aus dem Tagesgeld 13.080 €“), from HealthMonthView.withdrawn_from once the
-              server branch is merged; the plan's step is then 4. */}
+          {withdrawn.length > 0 ? (
+            // Money moved back to a current account in the month (HealthMonthView.withdrawn_from):
+            // a move, never what paid for the one-off.
+            <PanelStep title={`3 · ${m.stepFrom}`}>
+              <div>
+                {withdrawn.map((w, i) => {
+                  const label = moveLabel(w);
+                  return (
+                    <CategoryRow
+                      key={`${w.account_id ?? w.category ?? "other"}-${i}`}
+                      icon={letter(label)}
+                      tone="cs"
+                      label={m.fromAccount(label)}
+                      figure={kf.euro(unsigned(w.amount))}
+                    />
+                  );
+                })}
+              </div>
+            </PanelStep>
+          ) : null}
           {v.plan != null && v.plan_difference != null ? (
-            <PanelStep title={`3 · ${m.stepPlan}`}>
+            <PanelStep title={`${withdrawn.length > 0 ? 4 : 3} · ${m.stepPlan}`}>
               <Calc label={m.stepPlan} lines={planCalc(m.freeBefore, kf.euro(h.free_cash), v.plan, v.plan_difference, false)} />
               <Footnotes notes={[{ text: m.planNoteGoal }]} />
             </PanelStep>
@@ -924,6 +964,7 @@ export function FreePanel({ state }: { state: MonthState }) {
   }
 
   // Frame 19.
+  const investedTo = (v.invested_to ?? []).filter((to) => nonZero(to.amount));
   let step = 1;
   const next = (title: string) => `${step++} · ${title}`;
   const d = v.plan_difference;
@@ -953,15 +994,18 @@ export function FreePanel({ state }: { state: MonthState }) {
         </PanelStep>
         {v.invested != null && v.still_free != null ? (
           <PanelStep title={next(m.stepInvested)}>
-            {/* TODO(monat-v12-server): one line per account or Geldanlage code („Depot
-                (Sparplan) 1.000 €“, „Tagesgeld 480 €“) from HealthMonthView.invested_to, and what
-                is still free per kind against the household's investment split, once the server
-                branch is merged; until then the month's invested total. */}
+            {/* One line per account or Geldanlage code the month's money went to
+                (HealthMonthView.invested_to, summing to `invested`); the month's total when the
+                server names none. */}
             <Calc
               label={m.stepInvested}
               lines={[
                 { op: "carry", label: m.free, value: kf.euro(v.free) },
-                { op: "−", label: m.invested, value: kf.euro(v.invested) },
+                ...(investedTo.length > 0
+                  ? investedTo.map(
+                      (to, i): CalcLine => ({ op: "−", label: moveLabel(to), value: kf.euro(to.amount), key: `${to.account_id ?? to.category ?? "other"}-${i}` }),
+                    )
+                  : [{ op: "−", label: m.invested, value: kf.euro(v.invested) } satisfies CalcLine]),
                 { op: "=", label: m.stillFree, value: kf.euro(v.still_free) },
               ]}
             />
@@ -995,10 +1039,11 @@ export function FreePanel({ state }: { state: MonthState }) {
 // --- Anders als sonst (frames 1, 22) ---
 
 /**
- * „Anders als sonst“ (33a v12 frame 1): „±“ in amber, „gegen Ø ›“ beside the title, then a row per
- * difference with its letter in its group's colour, the difference as a chip (amber more, green
- * less) and the month's amount; each opens its panel (frame 22). Below three closed months there
- * is no mean, so no card.
+ * „Anders als sonst“ (33a v12 frame 1): „±“ in amber, „gegen Ø ›“ beside the title (the largest
+ * difference's panel), then a row per spending group that holds a named difference
+ * (`GroupMonth.named`), its letter in its colour, the group's difference as a chip (amber more,
+ * green less) and the month's amount; each opens its panel (frame 22). Below three closed months
+ * there is no mean, so no card.
  */
 export function MonthDifferencesCard({
   differences,
@@ -1006,56 +1051,82 @@ export function MonthDifferencesCard({
   className,
 }: {
   differences: CategoryDifferences;
-  link: (category: string) => DetailLinkProps;
+  link: (id: string) => DetailLinkProps;
   className?: string;
 }) {
   const m = useT(monthText);
   const t = useT(household);
   const kf = useKitFormat();
   if (!differences.enough) return null;
-  // TODO(monat-v12-server): frame 1 draws a row per spending GROUP („Lebensmittel +80 € 640 €“);
-  // the server branch adds `GroupMonth.difference` / `named`. Until it is merged the rows are the
-  // server's categories, each in its group's colour.
   const categories = differences.categories ?? [];
-  const first = categories[0];
+  const groups = differences.figures?.groups ?? [];
+  // Display order: the groups in the order of their first named category (the server's, the
+  // largest first); a named group the categories do not list comes last.
+  const order = new Map<string, number>();
+  categories.forEach((d, i) => {
+    if (!order.has(d.group)) order.set(d.group, i);
+  });
+  const rows = groups
+    .filter((g) => g.named === true && g.difference != null)
+    .sort((a, z) => (order.get(a.group) ?? categories.length) - (order.get(z.group) ?? categories.length));
+  const first = rows[0];
   return (
     <Card variant="top" tone="warn" label={m.differentTitle} className={className}>
-      <CardHead icon="±" aside={m.againstMean} link={first ? link(first.category) : undefined}>
+      <CardHead icon="±" aside={m.againstMean} link={first ? link(first.group) : undefined}>
         {m.differentTitle}
       </CardHead>
-      {categories.length === 0 ? (
+      {rows.length === 0 ? (
         <OneLine>{differences.final ? t.differencesNone : t.differencesNoneSoFar}</OneLine>
       ) : (
         // Frame 1 draws every difference, no fold.
-        <div>{categories.map((d) => differenceRow(d))}</div>
+        <div>
+          {rows.map((g) => (
+            <CategoryRow
+              key={g.group}
+              icon={letter(groupLabel(g.group))}
+              tone={groupTone(g.group)}
+              label={groupLabel(g.group)}
+              chip={<Chip tone={negative(g.difference) ? "up" : "warn"}>{kf.signedEuro(g.difference ?? "0")}</Chip>}
+              figure={kf.euro(g.amount)}
+              link={link(g.group)}
+            />
+          ))}
+        </div>
       )}
     </Card>
   );
-
-  function differenceRow(d: CategoryDifference) {
-    const label = categoryLabel(d.category);
-    return (
-      <CategoryRow
-        key={d.category}
-        icon={letter(groupLabel(d.group))}
-        tone={groupTone(d.group)}
-        label={label}
-        chip={<Chip tone={negative(d.difference) ? "up" : "warn"}>{kf.signedEuro(d.difference)}</Chip>}
-        figure={kf.euro(d.amount)}
-        link={link(d.category)}
-      />
-    );
-  }
 }
 
-/** A named category: the month against its mean, and the payments behind the month. */
+/** What a row of „Anders als sonst“ opens: a group with its named categories, or (an old
+ * `#d-anders-<category>` link) one category. */
+export function shownDifferences(
+  differences: CategoryDifferences,
+  id: string | null,
+): { group: GroupMonth | null; items: CategoryDifference[] } | null {
+  if (id === null) return null;
+  const categories = differences.categories ?? [];
+  const group = (differences.figures?.groups ?? []).find((g) => g.group === id) ?? null;
+  if (group) {
+    const items = categories.filter((d) => d.group === group.group);
+    return items.length > 0 ? { group, items } : null;
+  }
+  const one = categories.find((d) => d.category === id);
+  return one ? { group: null, items: [one] } : null;
+}
+
+/** A difference's panel (33a v12 frame 22). A group whose difference is one category's (as in
+ * the mockup, Essen gehen & bestellen all Restaurant) opens on that category; a group with several
+ * named categories names the group in its head, with one block per category. Each block: how the
+ * difference comes about, then the month's payments, each with its own one-off mark. */
 export function DifferenceMonthPanel({
   differences,
-  difference,
+  group,
+  items,
   onChanged,
 }: {
   differences: CategoryDifferences;
-  difference: CategoryDifference;
+  group: GroupMonth | null;
+  items: CategoryDifference[];
   /** After a payment was marked one-off or counted as usual again: the month's figures read
    * again. */
   onChanged: () => void;
@@ -1067,34 +1138,26 @@ export function DifferenceMonthPanel({
   const first = baseline[0];
   const last = baseline[baseline.length - 1];
   const span = first && last ? (first === last ? kf.shortMonth(first) : `${kf.shortMonth(first)}–${kf.shortMonth(last)}`) : "";
-  const more = !negative(difference.difference);
-  return (
-    <>
-      <PanelHead
-        eyebrow={m.differentTitle}
-        number={kf.signedEuro(difference.difference)}
-        tone={more ? "warn" : "up"}
-        chips={<Chip nb>{m.insteadOf(kf.euro(difference.amount), kf.euro(difference.mean))}</Chip>}
-      />
-      <PanelBody>
-        <PanelStep title={m.stepDifference}>
+  const single = items.length === 1 ? items[0] : undefined;
+  const block = (d: CategoryDifference, numbered: boolean) => {
+    const more = !negative(d.difference);
+    const label = categoryLabel(d.category);
+    return (
+      <Fragment key={d.category}>
+        <PanelStep title={numbered ? label : m.stepDifference}>
           <Calc
             label={m.stepDifference}
             lines={[
-              { op: "", label: m.categoryIn(categoryLabel(difference.category), short), value: kf.euro(difference.amount) },
-              { op: "−", label: m.meanOver(span), value: kf.euro(difference.mean) },
-              {
-                op: "=",
-                label: more ? m.moreThanUsual : m.lessThanUsual,
-                value: kf.signedEuro(difference.difference),
-              },
+              { op: "", label: m.categoryIn(label, short), value: kf.euro(d.amount) },
+              { op: "−", label: m.meanOver(span), value: kf.euro(d.mean) },
+              { op: "=", label: more ? m.moreThanUsual : m.lessThanUsual, value: kf.euro(unsigned(d.difference)) },
             ]}
           />
         </PanelStep>
-        <PanelStep title={m.paymentsIn(short)}>
+        <PanelStep title={m.paymentsIn(numbered ? `${label} · ${short}` : short)}>
           <CategoryPayments
             month={differences.month}
-            category={difference.category}
+            category={d.category}
             tone="warn"
             action={(payment, reload) => (
               <MarkPayment
@@ -1107,7 +1170,22 @@ export function DifferenceMonthPanel({
             )}
           />
         </PanelStep>
-      </PanelBody>
+      </Fragment>
+    );
+  };
+  const headDifference = single ? single.difference : (group?.difference ?? null);
+  const headAmount = single ? single.amount : group?.amount;
+  const headMean = single ? single.mean : (group?.mean ?? null);
+  const more = headDifference != null && !negative(headDifference);
+  return (
+    <>
+      <PanelHead
+        eyebrow={m.differentTitle}
+        number={headDifference != null ? kf.signedEuro(headDifference) : "–"}
+        tone={more ? "warn" : "up"}
+        chips={headAmount != null && headMean != null ? <Chip nb>{m.insteadOf(kf.euro(headAmount), kf.euro(headMean))}</Chip> : undefined}
+      />
+      <PanelBody>{single ? block(single, false) : items.map((d) => block(d, true))}</PanelBody>
     </>
   );
 }
@@ -1223,6 +1301,17 @@ export function OneOffPanel({
     value: kf.euro(o.amount),
   }));
   sum.push({ op: "=", label: m.oneOffTitle(year), value: kf.euro(figures.one_off_year) });
+  const f = useFormat();
+  const money = (value: string) => (negative(value) ? kf.signedEuro(value) : kf.euro(value));
+  const ws = figures.window_saving ?? null;
+  const wsFirst = ws?.months[0];
+  const wsLast = ws?.months[ws.months.length - 1];
+  const wsSpan = wsFirst && wsLast ? (wsFirst === wsLast ? kf.shortMonth(wsFirst) : `${kf.shortMonth(wsFirst)}–${kf.shortMonth(wsLast)}`) : "";
+  // Which of the year's one-offs fall in the window (a display comparison of their months).
+  const inWindow = ws ? items.filter((o) => ws.months.includes(o.month.slice(0, 7))) : [];
+  const outside = ws ? items.filter((o) => !ws.months.includes(o.month.slice(0, 7))) : [];
+  const named = (list: typeof items) => list.map((o) => `${categoryLabel(o.category)} (${kf.shortMonth(o.month)})`).join(", ");
+  const windowNote = ws && items.length > 0 ? m.windowNote(named(inWindow), named(outside)) : null;
   // The head's three small figures: the two largest items (display order only) and the months of
   // saving, else the mean saving; none when three cannot be filled.
   const largest = [...items].sort((a, b) => (toCents(b.amount) > toCents(a.amount) ? 1 : toCents(b.amount) < toCents(a.amount) ? -1 : 0));
@@ -1257,14 +1346,33 @@ export function OneOffPanel({
             <PanelNote>{m.monthsNone}</PanelNote>
           )}
         </PanelStep>
-        {/* TODO(monat-v12-server): step 3 „Sparquote Jun.–Okt.“ (33a v12 frame 21), the window's
-            Gespart and Sparquote without and with the one-offs side by side, with its footnote on
-            which one-offs fall in the window; GET /household/differences carries neither. The
-            switches' step is then 4. */}
-        <PanelStep title={`3 · ${m.switchesLink}`}>
+        {ws && wsSpan ? (
+          // The window's saving without and with the one-offs (MonthFigures.window_saving).
+          <PanelStep
+            title={
+              <>
+                {`3 · ${m.rateOver(wsSpan)}`}
+                {windowNote ? <Fn n={1} /> : null}
+              </>
+            }
+          >
+            <CompareTable
+              head={[m.colFigure, m.colWithout, m.colWith]}
+              rows={[
+                { label: m.savedRow, value: money(ws.saved_regular), mean: <b style={{ color: "var(--co)" }}>{money(ws.saved)}</b> },
+                {
+                  label: m.rateRow,
+                  value: ws.rate_regular != null ? f.percent(ws.rate_regular) : "–",
+                  mean: <b style={{ color: "var(--co)" }}>{ws.rate != null ? f.percent(ws.rate) : "–"}</b>,
+                },
+              ]}
+            />
+          </PanelStep>
+        ) : null}
+        <PanelStep title={`${ws && wsSpan ? 4 : 3} · ${m.switchesLink}`}>
           {switches ?? <LinkRow link={switchesLink} label={m.switchesLink} sub={m.switchesLinkSub} />}
           <LinkRow link={{ href: goalLink }} label={m.goalLink} />
-          <Footnotes notes={[{ text: m.switchOnNote }]} />
+          <Footnotes notes={[...(windowNote ? [{ n: 1, text: windowNote }] : []), { text: m.switchOnNote }]} />
         </PanelStep>
       </PanelBody>
     </>
@@ -1284,4 +1392,87 @@ export function ChangedChip({ link }: { link: DetailLinkProps }) {
       </a>
     </p>
   );
+}
+
+/** A money move's line (HealthMonthView.invested_to / withdrawn_from): the account's label, else
+ * the Geldanlage code's. */
+function moveLabel(move: MoneyMove): string {
+  if (move.account_label) return move.account_label;
+  if (move.category) return categoryLabel(move.category);
+  return "–";
+}
+
+/**
+ * „Geändert seit dem Abschluss“ (33a v12 frame 23, D242): what was booked onto the closed month
+ * after it was stored (HealthMonthView.late_bookings), then the stored figures beside today's.
+ * One late booking is the head's figure; several are counted, never summed here; none means a
+ * setting changed the month.
+ */
+export function ChangedPanel({ view }: { view: HealthMonthView }) {
+  const m = useT(monthText);
+  const f = useFormat();
+  const kf = useKitFormat();
+  const stored = view.stored;
+  if (!stored) return null;
+  const now = view.household;
+  const short = kf.shortMonth(view.month);
+  const late = view.late_bookings ?? [];
+  const only = late.length === 1 ? late[0] : undefined;
+  // The rows whose figure moved (a display comparison), else all of them; the savings rate last.
+  const all: { key: "income" | "spending" | "saved"; label: string }[] = [
+    { key: "income", label: m.income },
+    { key: "spending", label: m.spending },
+    { key: "saved", label: m.savedRow },
+  ];
+  const moved = all.filter((row) => toCents(stored[row.key]) !== toCents(now[row.key]));
+  const rows = (moved.length > 0 ? moved : all).map((row) => ({
+    label: row.label,
+    value: money(stored[row.key]),
+    mean: <b>{money(now[row.key])}</b>,
+  }));
+  rows.push({
+    label: m.rateRow,
+    value: stored.savings_rate != null ? f.percent(stored.savings_rate) : "–",
+    mean: <b>{now.savings_rate != null ? f.percent(now.savings_rate) : "–"}</b>,
+  });
+  return (
+    <>
+      <PanelHead
+        eyebrow={m.eyebrow(`${short} ${view.month.slice(0, 4)}`)}
+        number={only ? kf.signedEuro(unsigned(only.amount)) : late.length > 1 ? m.lateCount(late.length) : m.settingChanged}
+        tone="warn"
+        chips={only ? <Chip nb>{negative(only.amount) ? m.spending : m.income}</Chip> : undefined}
+      />
+      <PanelBody>
+        {late.length > 0 ? (
+          <PanelStep title={m.lateBooked}>
+            {late.map((b) => (
+              <PaymentRow
+                key={b.allocation_id}
+                day={kf.numDay(b.confirmed_at.slice(0, 10))}
+                label={b.payee ?? categoryLabel(b.category)}
+                sub={m.bookedOnto(categoryLabel(b.category), short)}
+                tone={groupTone(groupOfCode(b.category))}
+                figure={kf.euro(unsigned(b.amount))}
+              />
+            ))}
+          </PanelStep>
+        ) : (
+          <PanelNote>{m.settingChangedText(short)}</PanelNote>
+        )}
+        <PanelStep title={m.storedVsToday}>
+          <CompareTable head={[m.colFigure, m.colStored, m.colToday]} rows={rows} muted="value" />
+        </PanelStep>
+      </PanelBody>
+    </>
+  );
+
+  function money(value: string) {
+    return negative(value) ? kf.signedEuro(value) : kf.euro(value);
+  }
+}
+
+/** The spending group a household code sits in (HOUSEHOLD_SPENDING_GROUPS), for its colour. */
+function groupOfCode(code: string): string {
+  return HOUSEHOLD_SPENDING_GROUPS.find((entry) => (entry.categories as string[]).includes(code))?.group ?? "";
 }

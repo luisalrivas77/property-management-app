@@ -19,6 +19,7 @@ const de = {
   needs: "Notwendiges",
   wants: "Wünsche",
   stillLeft: (value: string) => `noch ${value}`,
+  leftOver: (value: string) => `${value} übrig`,
   overBy: (value: string) => `${value} drüber`,
   budgetLink: "Euer Budget",
   budgetLinkSub: "Ziele, Notwendiges und Wünsche, was mit dem Rest passiert",
@@ -55,8 +56,28 @@ const de = {
   notInBudgetChip: "zählt nicht ins Budget",
   monthsTile: "Monate Sparen",
   switchOnNote: "Eingeschaltet: zählt nicht ins Budget und nicht in den Schnitt.",
+  rateOver: (span: string) => `Sparquote ${span}`,
+  colFigure: "Zahl",
+  colWithout: "Ohne",
+  colWith: "Mit Einmaligem",
+  savedRow: "Gespart",
+  rateRow: "Sparquote",
+  windowNote: (inside: string, outside: string) =>
+    inside === ""
+      ? `Im Zeitraum liegt nichts Einmaliges; außerhalb: ${outside}.`
+      : outside === ""
+        ? `Im Zeitraum liegt: ${inside}.`
+        : `Im Zeitraum liegt nur: ${inside}; außerhalb: ${outside}.`,
   itemLabel: (category: string, month: string) => `${category} · ${month}`,
   changed: "Geändert seit dem Abschluss",
+  lateBooked: "Nachträglich gebucht",
+  lateCount: (n: number) => (n === 1 ? "1 Buchung" : `${n} Buchungen`),
+  bookedOnto: (category: string, month: string) => `${category} · auf ${month} gebucht`,
+  settingChanged: "Eine Einstellung",
+  settingChangedText: (month: string) => `Eine Einstellung hat sich geändert; ${month} wurde nicht nachträglich bebucht.`,
+  storedVsToday: "Gespeichert gegen heute",
+  colStored: "Gespeichert",
+  colToday: "Heute",
 
   // The panels (frames 8, 9, 16–21)
   eyebrow: (month: string) => `Haushalt · ${month}`,
@@ -89,6 +110,7 @@ const de = {
   noBudgetNote: "Ohne Budget kann die App nicht schätzen, was bis zum Monatsende noch ausgegeben wird.",
   finalNote: "Erst nach dem Monatsende steht fest, was ihr anlegen könnt.",
   stepInvested: "Was davon schon angelegt ist",
+  fromAccount: (label: string) => `Aus dem ${label}`,
   savedLink: "Was angelegt wurde",
   savedLinkSub: "Überweisungen auf eure Spar-, Depot- und Börsenkonten",
   stepPlan: "Gegen euren Plan",
@@ -172,6 +194,7 @@ const en: Translation<typeof de> = {
   needs: "Needs",
   wants: "Wants",
   stillLeft: (value) => `${value} left`,
+  leftOver: (value) => `${value} left over`,
   overBy: (value) => `${value} over`,
   budgetLink: "Your budget",
   budgetLinkSub: "Targets, needs and wants, what happens to the rest",
@@ -208,8 +231,28 @@ const en: Translation<typeof de> = {
   notInBudgetChip: "doesn’t count in the budget",
   monthsTile: "Months of saving",
   switchOnNote: "Switched on: counts neither in the budget nor in the average.",
+  rateOver: (span) => `Savings rate ${span}`,
+  colFigure: "Figure",
+  colWithout: "Without",
+  colWith: "With one-offs",
+  savedRow: "Saved",
+  rateRow: "Savings rate",
+  windowNote: (inside, outside) =>
+    inside === ""
+      ? `No one-off falls in the period; outside it: ${outside}.`
+      : outside === ""
+        ? `In the period: ${inside}.`
+        : `Only ${inside} falls in the period; outside it: ${outside}.`,
   itemLabel: (category, month) => `${category} · ${month}`,
   changed: "Changed since closing",
+  lateBooked: "Booked afterwards",
+  lateCount: (n) => (n === 1 ? "1 booking" : `${n} bookings`),
+  bookedOnto: (category, month) => `${category} · booked onto ${month}`,
+  settingChanged: "A setting",
+  settingChangedText: (month) => `A setting changed; nothing was booked onto ${month} afterwards.`,
+  storedVsToday: "Stored against today",
+  colStored: "Stored",
+  colToday: "Today",
 
   eyebrow: (month) => `Household · ${month}`,
   spendingEyebrow: (month) => `Spending · ${month}`,
@@ -241,6 +284,7 @@ const en: Translation<typeof de> = {
   noBudgetNote: "Without a budget the app cannot estimate what will still be spent before the month ends.",
   finalNote: "Only after the month ends is it certain what you can invest.",
   stepInvested: "What of it is already invested",
+  fromAccount: (label) => `From ${label}`,
   savedLink: "What was invested",
   savedLinkSub: "Transfers to your savings, depot and exchange accounts",
   stepPlan: "Against your plan",

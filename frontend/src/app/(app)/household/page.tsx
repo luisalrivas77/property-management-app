@@ -45,7 +45,9 @@ import {
   INCOME_DETAIL,
   IncomePanel,
   MonthBudgetCard,
+  ChangedPanel,
   MonthDifferencesCard,
+  shownDifferences,
   MonthFreeCard,
   MonthIncomeCard,
   type MonthState,
@@ -78,7 +80,6 @@ type TransferLinkView = components["schemas"]["TransferLinkView"];
 type HealthMonthView = components["schemas"]["HealthMonthView"];
 type Health = components["schemas"]["Health"];
 type HealthTodo = components["schemas"]["HealthTodo"];
-type HouseholdMonthFigures = components["schemas"]["HouseholdMonth"];
 type SpendingComparison = components["schemas"]["SpendingComparison"];
 type SpendingComparisonRow = components["schemas"]["SpendingComparisonRow"];
 type CategoryDifferences = components["schemas"]["CategoryDifferences"];
@@ -141,6 +142,13 @@ function loadFirstMonth(): Promise<string | null> {
 /** Outside Monat the picker is not shown, so nothing is read for it. */
 function noFirstMonth(): Promise<string | null> {
   return Promise.resolve(null);
+}
+
+/** A closed month's budget (GET /household-budget?month=, against today's targets); the month
+ * running today is the plan's read, so nothing is read for it here. */
+function loadMonthBudget(month: string, running: boolean): Promise<BudgetView | null> {
+  if (running || month === "") return Promise.resolve(null);
+  return ok(api.GET("/api/household-budget", { params: { query: { month } } }));
 }
 
 function loadDifferences(month: string): Promise<CategoryDifferences> {
@@ -355,6 +363,9 @@ function HouseholdMonth({
   // failed one never holds the month back.
   const loadChosen = useCallback(() => loadDifferences(chosen), [chosen]);
   const differences = useLoad(loadChosen);
+  const chosenRunning = chosen === todayIso().slice(0, 7);
+  const loadClosedBudget = useCallback(() => loadMonthBudget(chosen, chosenRunning), [chosen, chosenRunning]);
+  const closedBudget = useLoad(loadClosedBudget);
   if (!month) return null;
   // The month running today reads „bisher“ (§7.13 (b) 1).
   const running = month.month === todayIso().slice(0, 7);
@@ -373,12 +384,28 @@ function HouseholdMonth({
     ...(overall.todos ?? []).filter((todo) => todo.code !== "too_few_months" && todo.code !== "bands_unconfirmed"),
   ]);
 
-  const shownDifference = (differences.data?.categories ?? []).find((d) => d.category === differenceDetail.id);
+  const shownDifference = differences.data ? shownDifferences(differences.data, differenceDetail.id) : null;
   // The differences' read for this month (a month change reads again; the old answer never shows).
   const chosenDifferences = differences.data?.month === month.month ? differences.data : undefined;
   const monthFigures = chosenDifferences?.figures ?? undefined;
   const shownGroup = (monthFigures?.groups ?? []).find((g) => g.group === groupDetail.id);
   const budgetRunning = budget.data?.running;
+  // A closed month's own budget, once read for it (a month change reads again).
+  const closedRead = !running && closedBudget.data?.running?.month === month.month ? closedBudget.data : undefined;
+  // A closed month with fewer than three closed months before it has no budget (frame 6).
+  const closedBefore = closed.filter((c) => c < month.month).length;
+  const earlyClosed = !running && closedBudget.data != null && closedBudget.data.running == null && closedBefore < 3;
+  const monthRead: "loading" | "failed" | "done" = running
+    ? budget.data !== undefined
+      ? "done"
+      : budget.error != null && !budget.loading
+        ? "failed"
+        : "loading"
+    : closedBudget.data !== undefined && !closedBudget.loading
+      ? "done"
+      : closedBudget.error != null && !closedBudget.loading
+        ? "failed"
+        : "loading";
   const state: MonthState = {
     month: month.month,
     running,
@@ -386,22 +413,28 @@ function HouseholdMonth({
     view,
     months: health,
     differences: chosenDifferences,
-    budget: running && budgetRunning && budgetRunning.month === month.month ? budgetRunning : null,
+    budget: running ? (budgetRunning && budgetRunning.month === month.month ? budgetRunning : null) : (closedRead?.running ?? null),
     targets: budget.data?.targets?.needs_max != null || budget.data?.targets?.wants_max != null,
-    enough,
-    closedCount: closed.length,
+    enough: enough && !earlyClosed,
+    closedCount: earlyClosed ? closedBefore : closed.length,
   };
   const planned = comparison.rows ?? [];
   const anyPlan = shownGroup ? planned.some((row) => row.group === shownGroup.group) : false;
 
   let panel = null;
   if (differences.data && shownDifference) {
+    const only = shownDifference.items.length === 1 ? shownDifference.items[0] : undefined;
     panel = (
-      <DetailPanel title={categoryLabel(shownDifference.category)} backLabel={t.title} onClose={differenceDetail.close}>
+      <DetailPanel
+        title={only ? categoryLabel(only.category) : groupLabel(shownDifference.group?.group ?? "")}
+        backLabel={t.title}
+        onClose={differenceDetail.close}
+      >
         <DifferenceMonthPanel
-          key={`${chosen}-${shownDifference.category}`}
+          key={`${chosen}-${differenceDetail.id}`}
           differences={differences.data}
-          difference={shownDifference}
+          group={shownDifference.group}
+          items={shownDifference.items}
           onChanged={() => {
             onChanged();
             differences.reload();
@@ -439,8 +472,8 @@ function HouseholdMonth({
     );
   } else if (view?.stored && closingDetail.id === month.month) {
     panel = (
-      <DetailPanel title={t.changedTitle} backLabel={t.title} onClose={closingDetail.close}>
-        <ChangedSinceClosing month={month.month} now={view.household} stored={view.stored} />
+      <DetailPanel title={m.changed} backLabel={t.title} onClose={closingDetail.close}>
+        <ChangedPanel view={view} />
       </DetailPanel>
     );
   } else if (savedDetail.id === month.month) {
@@ -505,7 +538,7 @@ function HouseholdMonth({
                   oneOff: oneOffDetail.linkProps(month.month),
                   setup: goalsDetail.linkProps("eigene"),
                 }}
-                read={budget.data !== undefined ? "done" : budget.error != null && !budget.loading ? "failed" : "loading"}
+                read={monthRead}
                 spendingRead={chosenDifferences ? "done" : differences.error != null && !differences.loading ? "failed" : "loading"}
               />
               {chosenDifferences ? (
@@ -554,52 +587,6 @@ function onGroupRow(row: SpendingComparisonRow): boolean {
 function fallbackOf(group: string): string | null {
   const categories = HOUSEHOLD_SPENDING_GROUPS.find((entry) => entry.group === group)?.categories;
   return categories ? (categories[categories.length - 1] ?? null) : null;
-}
-
-/** „seit dem Abschluss geändert“ (D242): the month's stored closing beside the month on read. */
-function ChangedSinceClosing({ month, now, stored }: { month: string; now: HouseholdMonthFigures; stored: HouseholdMonthFigures }) {
-  const t = useT(household);
-  const f = useFormat();
-  const rows: [keyof HouseholdMonthFigures, string][] = [
-    ["income", t.incomeWithFlat],
-    ["spending", t.spending],
-    ["saved", t.saved],
-  ];
-  return (
-    <div className="stack">
-      <p className="muted">{f.month(month)}</p>
-      <p>{t.changedText(f.month(month))}</p>
-      <div className="table-wrap">
-        <table>
-          <thead>
-            <tr>
-              <th scope="col">{t.figure}</th>
-              <th scope="col" className="num">
-                {t.atClosing}
-              </th>
-              <th scope="col" className="num">
-                {t.today}
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map(([key, label]) => (
-              <tr key={key}>
-                <th scope="row">{label}</th>
-                <td className="num">{f.money(stored[key] as string)}</td>
-                <td className="num">{f.money(now[key] as string)}</td>
-              </tr>
-            ))}
-            <tr>
-              <th scope="row">{t.savingsRate}</th>
-              <td className="num">{stored.savings_rate != null ? f.percent(stored.savings_rate) : "–"}</td>
-              <td className="num">{now.savings_rate != null ? f.percent(now.savings_rate) : "–"}</td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
-    </div>
-  );
 }
 
 /** „Gespart, nicht ausgegeben“ (D162): what went to own savings, depot or exchange accounts,
