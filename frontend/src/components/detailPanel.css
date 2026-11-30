@@ -88,13 +88,11 @@
   overflow-wrap: anywhere;
 }
 
-.detail-title:focus {
-  outline: none;
-}
-
+/* The title takes focus only by script (tabIndex -1) when a panel opens, so screen readers start
+   there; it is not a control, so it draws no focus ring (the mockups draw none). */
+.detail-title:focus,
 .detail-title:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
+  outline: none;
 }
 
 /* A row marked as the open one. */
