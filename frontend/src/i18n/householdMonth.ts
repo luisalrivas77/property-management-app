@@ -176,7 +176,7 @@ const de = {
   oneOffInMonth: (category: string, amount: string) => `${category} ${amount} einmalig`,
   investButton: (amount: string) => `${amount} anlegen ›`,
   keepAsReserve: "Als Reserve behalten",
-  oneOffMonthsChip: (months: string) => `≈ ${months} Monate Sparen`,
+  oneOffMonthsChip: (months: string) => `≈ ${months} ${months === "1" ? "Monat" : "Monate"} Sparen`,
   freeChartLabel: "Frei zum Anlegen je Monat gegen euren Plan",
 };
 
@@ -349,7 +349,7 @@ const en: Translation<typeof de> = {
   oneOffInMonth: (category, amount) => `${category} ${amount} one-off`,
   investButton: (amount) => `Invest ${amount} ›`,
   keepAsReserve: "Keep as reserve",
-  oneOffMonthsChip: (months) => `≈ ${months} months of saving`,
+  oneOffMonthsChip: (months) => `≈ ${months} ${months === "1" ? "month" : "months"} of saving`,
   freeChartLabel: "Free to invest per month against your plan",
 };
 
