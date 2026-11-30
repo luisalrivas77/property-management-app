@@ -1001,7 +1001,12 @@ def health_months(conn: Connection, first: str, last: str, today: date) -> list[
     path = household_levers(conn).goal_path  # „Sparrate laut Plan“ (mockup 33a)
     plan = None if path is None else path.monthly
     into, out_of = _moves_by_month(conn, months)
-    late = _late_bookings(conn, reads, stored, months)
+    changed = {
+        month: snapshot
+        for month, snapshot in stored.items()
+        if month in reads and not _same_shown(snapshot.figures.month, reads[month].household)
+    }
+    late = _late_bookings(conn, reads, changed)
     out = []
     for month in months:
         read = reads[month]
@@ -1091,48 +1096,48 @@ def _sorted_moves(moves: Iterable[MoneyMove]) -> list[MoneyMove]:
 def _late_bookings(
     conn: Connection,
     reads: Mapping[str, MonthRead],
-    stored: Mapping[str, HealthSnapshot],
-    months: Sequence[str],
+    changed: Mapping[str, HealthSnapshot],
 ) -> dict[str, list[LateBooking]]:
-    """Per month with a snapshot, the allocations its household month counts (any field's
-    sources) confirmed after that snapshot was stored."""
-    out: dict[str, list[LateBooking]] = {}
+    """Per month whose stored copy differs from the month on read, the allocations its
+    household month counts (any field's sources) confirmed after that snapshot was stored; one
+    query for every such month, none when no month changed."""
+    out: dict[str, list[LateBooking]] = {month: [] for month in changed}
+    owner: dict[UUID, list[str]] = defaultdict(list)
+    for month in changed:
+        for i in {i for ids in reads[month].household.sources.values() for i in ids}:
+            owner[i].append(month)
+    if not owner:
+        return out
     a, t = allocation_table.c, transaction_table.c
-    for month in months:
-        snapshot = stored.get(month)
-        if snapshot is None:
-            continue
-        ids = sorted({i for ids in reads[month].household.sources.values() for i in ids})
-        out[month] = []
-        if not ids:
-            continue
-        confirmed = func.coalesce(a.confirmed_at, a.recorded_at)
-        rows = conn.execute(
-            select(
-                a.id,
-                a.transaction_id,
-                a.category,
-                a.amount,
-                confirmed.label("confirmed_at"),
-                t.booking_date,
-                t.counterparty_name,
-            )
-            .join(transaction_table, t.id == a.transaction_id)
-            .where(a.id.in_(ids), confirmed > snapshot.created_at)
-            .order_by(t.booking_date, a.transaction_id, a.id)
+    confirmed = func.coalesce(a.confirmed_at, a.recorded_at)
+    rows = conn.execute(
+        select(
+            a.id,
+            a.transaction_id,
+            a.category,
+            a.amount,
+            confirmed.label("confirmed_at"),
+            t.booking_date,
+            t.counterparty_name,
         )
-        out[month] = [
-            LateBooking(
-                allocation_id=r.id,
-                transaction_id=r.transaction_id,
-                booked_on=r.booking_date,
-                confirmed_at=r.confirmed_at,
-                payee=r.counterparty_name,
-                category=AllocationCategory(r.category),
-                amount=r.amount,
-            )
-            for r in rows
-        ]
+        .join(transaction_table, t.id == a.transaction_id)
+        .where(a.id.in_(sorted(owner)), confirmed > min(s.created_at for s in changed.values()))
+        .order_by(t.booking_date, a.transaction_id, a.id)
+    )
+    for r in rows:
+        for month in owner[r.id]:
+            if r.confirmed_at > changed[month].created_at:
+                out[month].append(
+                    LateBooking(
+                        allocation_id=r.id,
+                        transaction_id=r.transaction_id,
+                        booked_on=r.booking_date,
+                        confirmed_at=r.confirmed_at,
+                        payee=r.counterparty_name,
+                        category=AllocationCategory(r.category),
+                        amount=r.amount,
+                    )
+                )
     return out
 
 
