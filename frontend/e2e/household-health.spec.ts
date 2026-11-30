@@ -520,10 +520,18 @@ test("below three closed months both screens show what holds the next month open
   );
   await serve(page, "/api/household-plan", () => ({ ...plan(window, null, null), surplus: null, todos: [TOO_FEW, monthEnd] }));
 
-  // Haushalt › Budget (12c; Planung › Haushalt until phase 10 §7.9 (a), whose old link lands
-  // there): no figure, the to-dos instead.
+  await serve(page, "/api/household/differences", (url) => ({
+    month: url.searchParams.get("month") ?? "",
+    final: true,
+    enough: false,
+    baseline: [],
+    categories: [],
+    figures: { income: "0.00", spending: "0.00", one_off: "0.00", one_off_year: "0.00", one_offs: [], groups: [] },
+  }));
+  // The budget (12c; Planung › Haushalt until phase 10 §7.9 (a), Haushalt › Budget until §7.14,
+  // whose old links land in Monat's budget panel): no figure, the to-dos instead.
   await page.goto("/planning?tab=haushalt");
-  await expect(page).toHaveURL("/household?tab=budget");
+  await expect(page).toHaveURL("/household#d-monatsbudget-offen");
   const card = page.getByRole("region", { name: "Noch zu wenige abgeschlossene Monate" });
   await expect(card).toContainText("1 von 3 Monaten");
   await expect(page.getByText("Anlegbar pro Monat")).toHaveCount(0);
@@ -535,7 +543,9 @@ test("below three closed months both screens show what holds the next month open
   await expect(page.getByRole("combobox", { name: "Monat" })).toHaveValue(shown);
   const averages = page.getByRole("region", { name: "Noch keine Durchschnitte" });
   await expect(averages.getByRole("button", { name: "Monatsabschluss festhalten" })).toBeVisible();
-  await expect(page.getByRole("group", { name: "Einnahmen" })).toContainText("Ø 1 Monat –");
+  // The income card (§7.14, mockup 33a) says from when there is a mean; the server's
+  // GET /household/differences has none below three closed months (served below).
+  await expect(page.getByRole("link", { name: /^Einkommen im/ })).toContainText("Schnitt ab 3 abgeschlossenen Monaten");
   await averages.getByRole("link", { name: "Zu prüfen öffnen" }).click();
   await expect(page).toHaveURL("/inbox");
 });
@@ -566,6 +576,27 @@ test("every figure opens what it is made of, and a month opens Haushalt with its
       }),
   );
   await serve(page, "/api/household-plan", () => plan(window, null, null));
+  // The month's figures against the mean over the 3 closed months come from
+  // GET /household/differences since §7.14 (D269), no longer from the browser.
+  await serve(page, "/api/household/differences", (url) => ({
+    month: url.searchParams.get("month") ?? first,
+    final: true,
+    enough: true,
+    baseline: window,
+    categories: [],
+    figures: {
+      income: "5200.00",
+      income_mean: "5200.00",
+      income_difference: "0.00",
+      spending: "0.00",
+      spending_mean: "0.00",
+      spending_difference: "0.00",
+      one_off: "0.00",
+      one_off_year: "0.00",
+      one_offs: [],
+      groups: [],
+    },
+  }));
 
   // Haushalt › Monat's „Finanzielle Gesundheit“ (mockup 19g): a small card opens its side panel
   // with what it is made of and its green, amber and red ranges; the savings rate's months each
@@ -613,11 +644,11 @@ test("every figure opens what it is made of, and a month opens Haushalt with its
   // The property's Planung is Anlagen › Immobilie since phase 10 §7.6.
   await expect(debtService.locator('details a[href="/assets?tab=immobilie"]')).toBeVisible();
 
-  // „Was übrig bleibt · im Monat“ at the foot of Haushalt › Budget (mockup 19h; Planung › Anlegen
-  // until phase 10 §7.9 (a), whose old link lands there): each row of „So entsteht die Zahl“ that
-  // has months opens them.
+  // „Was übrig bleibt · im Monat“ at the foot of the budget (mockup 19h; Planung › Anlegen until
+  // phase 10 §7.9 (a), Haushalt › Budget until §7.14, whose old links land in Monat's budget
+  // panel): each row of „So entsteht die Zahl“ that has months opens them.
   await page.goto("/planning?section=anlegen");
-  await expect(page).toHaveURL("/household?tab=budget#was-mit-dem-rest");
+  await expect(page).toHaveURL("/household#d-monatsbudget-rest");
   const rest = page.getByRole("region", { name: "Was übrig bleibt · im Monat" });
   await rest.getByRole("button", { name: "Wie gerechnet ›" }).click();
   const made = rest.getByRole("region", { name: "So entsteht die Zahl" });
@@ -629,16 +660,18 @@ test("every figure opens what it is made of, and a month opens Haushalt with its
       await expect(row.locator(`a[href="/household?monat=${month}"]`)).toBeVisible();
     }
   }
-  // A month opens Haushalt on that month: the means over the 3 closed months with their basis, and
-  // the chip of a month changed since its closing (the income card went with mockup 19g).
+  // A month opens Haushalt on that month: the mean over the 3 closed months on the income card
+  // (its months are the card's span since §7.14, mockup 33a), and the chip of a month changed
+  // since its closing.
   await rows.first().locator(`a[href="/household?monat=${first}"]`).click();
   await expect(page).toHaveURL(`/household?monat=${first}`);
   await expect(page.getByRole("combobox", { name: "Monat" })).toHaveValue(first);
-  await expect(page.getByRole("group", { name: "Einnahmen" })).toContainText("Ø 3 Monate");
-  await expect(page.getByText("Basis der Durchschnitte: 3 abgeschlossene Monate")).toBeVisible();
+  await expect(page.getByRole("link", { name: /^Einkommen im/ })).toContainText(/Ø \S+–\S+ 5\.200 €/);
+  await expect(page.getByRole("link", { name: /^Einkommen im/ })).not.toContainText("Schnitt ab 3 abgeschlossenen Monaten");
   await expect(page.getByRole("region", { name: "Noch keine Durchschnitte" })).toHaveCount(0);
   // The chip opens both values in the detail panel (mockup 19).
-  await page.getByRole("link", { name: /seit dem Abschluss geändert/ }).click();
+  // The chip reads „Geändert seit dem Abschluss“ since §7.14 (mockup 33a).
+  await page.getByRole("link", { name: /^Geändert seit dem Abschluss/ }).click();
   const chip = page.getByRole("complementary", { name: "Seit dem Abschluss geändert" });
   await expect(chip.getByRole("row", { name: /Einnahmen mit der Wohnung/ })).toContainText("5.000");
   await expect(chip.getByRole("row", { name: /Einnahmen mit der Wohnung/ })).toContainText("5.200");
@@ -657,7 +690,8 @@ test("on the phone, Haushalt › Monat's tiles and a figure's side panel fit, li
     await page.emulateMedia({ colorScheme: scheme });
     await page.goto("about:blank");
     await page.goto(`/household?monat=${monthsBack(2)}`);
-    await expect(page.getByRole("group", { name: "Einnahmen" })).toBeVisible();
+    // The income card leads Monat since §7.14 (mockup 33a).
+    await expect(page.getByRole("link", { name: /^Einkommen im/ })).toBeVisible();
     await expect(page.getByRole("region", { name: "Finanzielle Gesundheit" }).locator("a.health-mini")).toHaveCount(3);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
     await page.screenshot({ path: test.info().outputPath(`monat-${scheme}.png`), fullPage: true });
@@ -768,48 +802,54 @@ test("„Was diesen Monat anders ist“ follows the chosen month, names each cat
   // Monat opens on the month running today; nothing differs yet, so the card says so (§7.13
   // follow-up: it had disappeared).
   await page.goto("/household");
-  await expect(page.getByRole("region", { name: "Ausgaben nach Kategorie" })).toBeVisible();
+  await expect(page.getByRole("link", { name: /^Einkommen im/ })).toBeVisible();
   await expect.poll(() => asked).toContain(monthsBack(0));
   const running = page.getByRole("region", { name: "Was diesen Monat anders ist" });
   await expect(running).toContainText("Bisher nichts Auffälliges");
-  await expect(running.getByRole("listitem")).toHaveCount(0);
+  await expect(running.getByRole("list").getByRole("link")).toHaveCount(0);
 
   // The chosen month's own differences, largest three first, the rest behind „Alle 4 anzeigen“.
   await page.goto(`/household?monat=${newest}`);
   const card = page.getByRole("region", { name: "Was diesen Monat anders ist" });
-  await expect(card).toContainText("verglichen mit dem Schnitt der 3 abgeschlossenen Monate davor");
-  await expect(card.getByRole("listitem")).toHaveCount(3);
-  await expect(card.getByRole("listitem").nth(0)).toContainText("Restaurant");
-  await expect(card.getByRole("listitem").nth(0)).toContainText("+155,00 €");
-  await expect(card.getByRole("listitem").nth(1)).toContainText("-80,00 €");
+  // Since §7.14 (mockup 33a frame 3) the card's head says „gegen Ø“ and its figures are whole
+  // euros; which months the mean covers is in the category's panel.
+  await expect(card).toContainText("gegen Ø");
+  // The rows are the kit's RowList: a list of links (the kit gives them no listitem role).
+  const rows = card.getByRole("list").getByRole("link");
+  await expect(rows).toHaveCount(3);
+  await expect(rows.nth(0)).toContainText("Restaurant");
+  await expect(rows.nth(0)).toContainText("+155 €");
+  await expect(rows.nth(1)).toContainText("-80 €");
   await card.getByRole("button", { name: "Alle 4 anzeigen" }).click();
-  await expect(card.getByRole("listitem")).toHaveCount(4);
+  await expect(rows).toHaveCount(4);
   await card.getByRole("button", { name: "Weniger anzeigen" }).click();
-  await expect(card.getByRole("listitem")).toHaveCount(3);
+  await expect(rows).toHaveCount(3);
 
   // A category opens its month, its mean and its payments with the server's sums.
   await card.getByRole("link", { name: /Restaurant/ }).click();
   const panel = page.getByRole("complementary", { name: "Restaurant" });
-  await expect(panel).toContainText("Restaurant: 155,00 € mehr als üblich");
-  await expect(panel).toContainText("Ø 3 Monate davor");
+  // The panel as a calculation (mockup 33a frame 20): the month, the mean over the 3 months
+  // before it, and the difference.
+  await expect(panel).toContainText("180 € statt üblich 25 €");
+  await expect(panel).toContainText(/Ø \S+–\S+/);
+  await expect(panel).toContainText("Mehr als üblich");
+  await expect(panel).toContainText("+155 €");
   await expect(panel.getByRole("listitem").filter({ hasText: "Pizzeria Beispiel" })).toContainText("120,00 €");
   await expect(panel.getByRole("listitem").filter({ hasText: "Pizzeria Beispiel" })).toContainText("Einmalig");
   await expect(panel.getByRole("listitem").filter({ hasText: "Café Muster" })).toContainText("Girokonto A");
   await expect(panel.getByRole("listitem").filter({ hasText: "Ohne Einmaliges" })).toContainText("60,00 €");
 });
 
-test("the Budget tile on Haushalt › Monat: „N von 3“ with a dot per class, coloured as on Haushalt › Budget", async ({ page, signedIn }) => {
+test("the budget card on Haushalt › Monat: what is left of the month's budget, Notwendiges and Wünsche under it, and no budget before a target", async ({
+  page,
+  signedIn,
+}) => {
   void signedIn;
+  // Since §7.14 (mockup 33a frame 1) the Budget tile („N von 3“ with a dot per class) is the
+  // budget card of the running month, from GET /household-budget's `running`; the class marks
+  // are in the budget's panel (spending-play.spec.ts).
   const window = [monthsBack(4), monthsBack(3), monthsBack(2)];
   type BudgetView = components["schemas"]["BudgetView"];
-  const mark = (colour: "green" | "amber", target: string, gapPoints: string, gapMonthly: string, atTarget: string) => ({
-    colour,
-    target,
-    gap_points: gapPoints,
-    gap_monthly: gapMonthly,
-    at_target: atTarget,
-    text: "",
-  });
   let targets = true;
   const budget = (): BudgetView => ({
     as_of: "2026-11-18",
@@ -817,38 +857,24 @@ test("the Budget tile on Haushalt › Monat: „N von 3“ with a dot per class,
     window: { months: window, enough: true },
     months: [],
     income: { monthly: "5200.00", total: "15600.00", rental_monthly: "0.00", private_monthly: "5200.00" },
-    lines: [
-      {
-        key: "need",
-        monthly: "2600.00",
-        total: "7800.00",
-        share: "0.5000",
-        codes: [],
-        target: targets ? "45.0" : null,
-        mark: targets ? mark("amber", "45.0", "5.0", "260.00", "2340.00") : null,
-      },
-      {
-        key: "want",
-        monthly: "1300.00",
-        total: "3900.00",
-        share: "0.2500",
-        codes: [],
-        target: targets ? "30.0" : null,
-        mark: targets ? mark("green", "30.0", "-5.0", "-260.00", "1560.00") : null,
-      },
-      {
-        key: "saving",
-        monthly: "1300.00",
-        total: "3900.00",
-        share: "0.2500",
-        target: targets ? "20.0" : null,
-        mark: targets ? mark("green", "20.0", "5.0", "260.00", "1040.00") : null,
-      },
-    ],
+    lines: [],
     housing: null,
-    targets: targets ? { needs_max: "45.0", wants_max: "30.0", saving_min: "20.0" } : {},
+    targets: targets ? { needs_max: "50.0", wants_max: "20.0", saving_min: "20.0" } : {},
     references: [],
     todos: [],
+    running: targets
+      ? {
+          month: monthsBack(0),
+          budget: "3640.00",
+          need: "1500.00",
+          want: "1700.00",
+          left: "440.00",
+          need_budget: "2600.00",
+          want_budget: "1040.00",
+          need_left: "1100.00",
+          want_left: "-660.00",
+        }
+      : null,
   });
   await scenarios(page);
   await serve(page, "/api/health", () => health(window));
@@ -858,28 +884,29 @@ test("the Budget tile on Haushalt › Monat: „N von 3“ with a dot per class,
   await serve(page, "/api/household-budget", budget);
 
   await page.goto("/household");
-  // Two of the three classes meet their target; Notwendiges misses it by the server's 260 €.
-  const tile = page.getByRole("link", { name: /^Budget: 2 von 3 Zielen erreicht/ });
-  await expect(tile).toHaveAttribute("href", "/household?tab=budget");
-  await expect(tile).toContainText("2 von 3");
-  const classes = tile.getByRole("listitem");
-  await expect(classes).toHaveCount(3);
-  await expect(classes.nth(0)).toContainText(/Notwendiges \+260\s€/);
-  await expect(classes.nth(1)).toHaveText(/^\s*Wünsche$/);
-  await expect(classes.nth(2)).toHaveText(/^\s*Sparen$/);
-  await expect(tile.locator(".budget-dot-amber")).toHaveCount(1);
-  await expect(tile.locator(".budget-dot-green")).toHaveCount(2);
-  await expect(tile.locator(".budget-dot-red")).toHaveCount(0);
-  // „Ohne Kategorie“ is no longer a tile; the Budget took its place.
+  const card = page.locator('a[href="#d-monatsbudget-offen"]').filter({ hasText: /^Monatsbudget/ });
+  await expect(card).toContainText("440 € übrig");
+  await expect(card).toContainText("von 3.640 €");
+  const bars = card.locator(".k-progress");
+  await expect(bars).toHaveCount(2);
+  await expect(bars.nth(0)).toContainText("Notwendiges");
+  await expect(bars.nth(0)).toContainText("noch 1.100 €");
+  await expect(bars.nth(1)).toContainText("Wünsche");
+  await expect(bars.nth(1)).toContainText("660 € drüber");
+  await card.click();
+  await expect(page).toHaveURL(/#d-monatsbudget-offen$/);
+  await expect(page.getByRole("complementary")).toBeVisible();
+  // „Ohne Kategorie“ is no tile.
   await expect(page.getByRole("group", { name: "Ohne Kategorie" })).toHaveCount(0);
 
-  // Before a target is saved the tile says so and still leads to the Budget.
+  // Before a target is saved the card says so and still leads to the budget.
   targets = false;
+  await page.goto("about:blank");
   await page.goto("/household");
-  await expect(page.getByRole("region", { name: "Ausgaben nach Kategorie" })).toBeVisible();
-  const empty = page.getByRole("link", { name: /^Budget: noch keine Ziele/ });
-  await expect(empty).toContainText("noch keine Ziele");
-  await expect(empty.locator(".budget-dot")).toHaveCount(0);
+  const empty = page.getByRole("link", { name: /^Noch kein Budget/ });
+  await expect(empty).toContainText("Ziele für Notwendiges und Wünsche festlegen");
+  await expect(empty).toHaveAttribute("href", "#d-monatsbudget-offen");
+  await expect(empty.locator(".k-progress")).toHaveCount(0);
 });
 
 test("Monat does not wait for the Budget's read: its tiles and cards are there while the Budget tile reads, and a failed read says so", async ({
@@ -921,22 +948,23 @@ test("Monat does not wait for the Budget's read: its tiles and cards are there w
     },
   );
 
-  await page.goto(`/household?monat=${monthsBack(2)}`);
+  // The budget card is the running month's (§7.14, mockup 33a), so the running month is shown.
+  await page.goto("/household");
   // The month is shown while the Budget's read is still open.
-  await expect(page.getByRole("group", { name: "Einnahmen" })).toBeVisible();
+  await expect(page.getByRole("link", { name: /^Einkommen im/ })).toBeVisible();
   await expect(page.getByRole("region", { name: "Finanzielle Gesundheit" }).locator("a.health-mini")).toHaveCount(3);
   const reading = page.getByRole("link", { name: /^Budget: wird gelesen/ });
   await expect(reading).toContainText("wird gelesen …");
-  await expect(reading).toHaveAttribute("href", "/household?tab=budget");
-  await expect(page.getByTestId("budget-tile")).toHaveCount(1);
+  await expect(reading).toHaveAttribute("href", "#d-monatsbudget-offen");
+  await expect(page.locator('a[href="#d-monatsbudget-offen"]')).toHaveCount(1);
   release();
-  await expect(page.getByRole("link", { name: /^Budget: noch keine Ziele/ })).toContainText("noch keine Ziele");
+  await expect(page.getByRole("link", { name: /^Noch kein Budget/ })).toContainText("Ziele für Notwendiges und Wünsche festlegen");
 
-  // A failed read is named on the tile, never shown as „noch keine Ziele“; the month stays.
+  // A failed read is named on the card, never shown as „Noch kein Budget“; the month stays.
   fail = true;
   await page.goto("about:blank");
-  await page.goto(`/household?monat=${monthsBack(2)}`);
-  await expect(page.getByRole("group", { name: "Einnahmen" })).toBeVisible();
+  await page.goto("/household");
+  await expect(page.getByRole("link", { name: /^Einkommen im/ })).toBeVisible();
   await expect(page.getByRole("link", { name: /^Budget: konnte nicht gelesen werden/ })).toContainText("nicht lesbar");
-  await expect(page.getByRole("link", { name: /^Budget: noch keine Ziele/ })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: /^Noch kein Budget/ })).toHaveCount(0);
 });
