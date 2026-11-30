@@ -6389,6 +6389,10 @@ export interface components {
             plan?: string | null;
             /** Plan Difference */
             plan_difference?: string | null;
+            /** Need Left */
+            need_left?: string | null;
+            /** Want Left */
+            want_left?: string | null;
         };
         /**
          * BudgetTargets

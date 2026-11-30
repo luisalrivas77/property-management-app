@@ -16570,6 +16570,30 @@
               }
             ],
             "title": "Plan Difference"
+          },
+          "need_left": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Need Left"
+          },
+          "want_left": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Want Left"
           }
         },
         "additionalProperties": false,

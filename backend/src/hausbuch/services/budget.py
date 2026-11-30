@@ -18,16 +18,17 @@ and day with the months' reads (services.plan_inputs); rules.recurring runs on e
 against the needs and wants targets, rules.budget.budget.running_month over that month's read,
 kept with the other months' reads. Haushalt › Monat (mockup 33a) reads its `free`, `estimate`,
 `plan` and `plan_difference`, set here from the same month's read and the scenario's adopted
-goal path; stored nowhere.
+goal path, and the `need_left` and `want_left` under its bar; stored nowhere.
 """
 
 from datetime import date
 from decimal import Decimal
+from fractions import Fraction
 from uuid import UUID
 
 from sqlalchemy import Connection
 
-from hausbuch.rules.budget.budget import budget, running_month
+from hausbuch.rules.budget.budget import _euros, _half_up_cents, budget, running_month
 from hausbuch.rules.budget.fixed import with_fixed
 from hausbuch.rules.budget.references import references
 from hausbuch.schemas.budget import BudgetRunning, BudgetView
@@ -91,6 +92,11 @@ def household_budget(conn: Connection, today: date, scenario_id: UUID | None = N
         estimate = free - max(running.left, Decimal("0"))
         path = levers.goal_path
         plan = None if path is None else path.monthly
+        assert view.income is not None and view.targets.needs_max is not None  # running is set
+        needs = _euros(
+            _half_up_cents(Fraction(view.income.monthly) * Fraction(view.targets.needs_max))
+        )
+        need_left = needs - running.need
         running = BudgetRunning.model_validate(
             {
                 **running.model_dump(),
@@ -98,6 +104,8 @@ def household_budget(conn: Connection, today: date, scenario_id: UUID | None = N
                 "estimate": estimate,
                 "plan": plan,
                 "plan_difference": None if plan is None else estimate + h.one_off_spending - plan,
+                "need_left": need_left,
+                "want_left": running.left - need_left,
             }
         )
     return view.model_copy(update={"running": running})

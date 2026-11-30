@@ -278,11 +278,21 @@ class BudgetRunning(Schema):
     estimate: Money | None = None
     plan: Money | None = None
     plan_difference: Money | None = None
+    # „Notwendiges noch …“ and „Wünsche noch …“ under the budget's bar (mockup 33a frame 1),
+    # set by services.budget, read only: `need_left` = the needs part of the budget (the
+    # window's mean income × the needs target, to the cent half-up) − need; `want_left` = left −
+    # need_left, so the two add up to `left` whatever the rounding.
+    need_left: Money | None = None
+    want_left: Money | None = None
 
     @model_validator(mode="after")
     def _left(self) -> Self:
         if self.budget - self.need - self.want != self.left:
             raise ValueError("left = budget − need − want")
+        if (self.need_left is None) != (self.want_left is None) or (
+            self.need_left is not None and self.need_left + self.want_left != self.left
+        ):
+            raise ValueError("need_left + want_left = left")
         if (self.free is None) != (self.estimate is None):
             raise ValueError("an estimate comes with its free cash")
         if self.free is not None and self.estimate != self.free - max(self.left, Decimal("0")):

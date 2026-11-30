@@ -183,6 +183,13 @@ def test_the_running_estimate_against_the_budget(world, monkeypatch):
     assert running.estimate == running.free - running.left
     assert running.plan == Decimal("1500.00")
     assert running.plan_difference == running.estimate - Decimal("1500.00")
+    # The needs part is half of the budget's 80 %: rent 1,100 € is the need, groceries a want.
+    budget = world.query(household_budget, TODAY)
+    assert budget.income is not None
+    needs = (budget.income.monthly * Decimal("0.5")).quantize(Decimal("0.01"))
+    assert (running.need, running.want) == (Decimal("1100.00"), Decimal("150.00"))
+    assert running.need_left == needs - Decimal("1100.00")
+    assert running.need_left + running.want_left == running.left
 
 
 def test_an_overspent_budget_raises_no_estimate(world):
