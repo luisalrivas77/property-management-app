@@ -111,7 +111,6 @@ export const overview = defineMessages({
     toAssets: "Zu Anlagen",
     toProperty: "Zur Immobilie",
     toProperties: "Zu Immobilien",
-    toReview: "Zu prüfen öffnen",
     // property cards
     noProperty: "Noch keine Immobilie erfasst.",
     noPropertyHint: "Am besten zuerst die Eigentümer anlegen, dann die Immobilie mit Kaufvertrag und Übergang.",
@@ -229,7 +228,6 @@ export const overview = defineMessages({
     toAssets: "To Investments",
     toProperty: "To the property",
     toProperties: "To Properties",
-    toReview: "Open To review",
     noProperty: "No property yet.",
     noPropertyHint: "Best add the owners first, then the property with its purchase contract and handover.",
     owners: "Owners",

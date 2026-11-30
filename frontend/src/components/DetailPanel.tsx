@@ -25,12 +25,19 @@
 // the click handler that opens the panel without a scroll jump and marks the open row
 // (aria-current). Render the panel only when its record has loaded; the layout keeps the list
 // full width until then.
+//
+// A panel opened from inside an open panel stacks on it (phase 10 §7.14, 30 Nov 2026): its links
+// come from `useChildLink(detail)` called inside the parent panel's body, so its „‹ …“ names the
+// parent panel's title and returns to it, as the browser's back button does; ✕, Escape, a tap
+// beside the sheet and a swipe close the whole stack (lib/detailHash.ts).
 import {
+  createContext,
   type MouseEvent,
   type ReactNode,
   type TouchEvent,
   useEffect,
   useId,
+  useContext,
   useLayoutEffect,
   useRef,
   useSyncExternalStore,
@@ -38,7 +45,16 @@ import {
 
 import { useT } from "@/i18n";
 import { shell } from "@/i18n/shell";
-import { closeDetail, detailHref, detailIdOf, openDetail, useDetailHash } from "@/lib/detailHash";
+import {
+  backDetail,
+  closeDetail,
+  detailHref,
+  detailIdOf,
+  openChildDetail,
+  openDetail,
+  useDetailDepth,
+  useDetailHash,
+} from "@/lib/detailHash";
 import { Icon } from "@/lib/icons";
 
 import "./detailPanel.css";
@@ -60,17 +76,38 @@ function useWide(): boolean {
   );
 }
 
+export interface DetailLinkProps {
+  href: string;
+  onClick: (event: MouseEvent<HTMLAnchorElement>) => void;
+  "aria-current": "true" | undefined;
+}
+
 export interface Detail {
   /** The id of the open record of this kind, or null. */
   id: string | null;
   open(id: string): void;
+  /** Close the whole stack of panels. */
   close(): void;
+  /** Back to the parent panel when this one was opened from a panel; otherwise close. */
+  back(): void;
   href(id: string): string;
   /** Props for the row's <a>: the hash link, the click that opens the panel, aria-current. */
-  linkProps(id: string): {
-    href: string;
-    onClick: (event: MouseEvent<HTMLAnchorElement>) => void;
-    "aria-current": "true" | undefined;
+  linkProps(id: string): DetailLinkProps;
+  /** The same for a row inside an open panel: the panel opens on top of that one. Call it
+   * through useChildLink, which knows the open panel's title. */
+  childLinkProps(id: string, parentTitle: string | null): DetailLinkProps;
+}
+
+function linkPropsOf(kind: string, next: string, current: string | null, open: () => void): DetailLinkProps {
+  return {
+    href: detailHref(kind, next),
+    onClick: (event) => {
+      // A new tab or window (Ctrl, ⌘, Shift, middle click) keeps the browser's own handling.
+      if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      event.preventDefault();
+      open();
+    },
+    "aria-current": current === next ? "true" : undefined,
   };
 }
 
@@ -81,18 +118,45 @@ export function useDetail(kind: string): Detail {
     id,
     open: (next) => openDetail(kind, next),
     close: closeDetail,
+    back: backDetail,
     href: (next) => detailHref(kind, next),
-    linkProps: (next) => ({
-      href: detailHref(kind, next),
-      onClick: (event) => {
-        // A new tab or window (Ctrl, ⌘, Shift, middle click) keeps the browser's own handling.
-        if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-        event.preventDefault();
-        openDetail(kind, next);
-      },
-      "aria-current": id === next ? "true" : undefined,
-    }),
+    linkProps: (next) => linkPropsOf(kind, next, id, () => openDetail(kind, next)),
+    childLinkProps: (next, parentTitle) => linkPropsOf(kind, next, id, () => openChildDetail(kind, next, parentTitle)),
   };
+}
+
+/** The open panel's title, for the panels opened from inside it (null when its title is not
+ * plain text; undefined outside a panel). */
+const PanelTitle = createContext<string | null | undefined>(undefined);
+
+/** Inside a panel's body: links that open a panel on top of this one, so its „‹ …“ names this
+ * panel. Outside a panel (the same component on the page) they are plain `linkProps`. */
+export function useChildLink(detail: Detail): (id: string) => DetailLinkProps {
+  const title = useContext(PanelTitle);
+  if (title === undefined) return detail.linkProps;
+  return (id) => detail.childLinkProps(id, title);
+}
+
+/** The element that opened the first panel of a stack, which gets the focus back when the
+ * whole stack closes; a panel opened from a panel does not replace it. */
+let pageReturnTarget: HTMLElement | null = null;
+
+function insidePanel(element: Element): boolean {
+  return element.closest(".detail-panel, .detail-sheet") !== null;
+}
+
+/** Whether a touch starts inside something that scrolls sideways (a wide table, a chart): its
+ * swipe is the content's, never the sheet's close. */
+function scrollsSideways(target: EventTarget | null, stop: Element): boolean {
+  let node = target instanceof Element ? target : null;
+  while (node && node !== stop) {
+    if (node.scrollWidth > node.clientWidth + 1) {
+      const overflow = window.getComputedStyle(node).overflowX;
+      if (overflow === "auto" || overflow === "scroll") return true;
+    }
+    node = node.parentElement;
+  }
+  return false;
 }
 
 /** The list and, when `panel` is given, the panel beside it (on the computer). */
@@ -119,37 +183,45 @@ export function DetailPanel({
 }) {
   const t = useT(shell);
   const wide = useWide();
+  const hash = useDetailHash();
+  const { depth, parentTitle } = useDetailDepth();
+  const child = depth > 1;
+  const innerRef = useRef<HTMLDivElement>(null);
   const titleId = useId();
   const titleRef = useRef<HTMLHeadingElement>(null);
   const dialogRef = useRef<HTMLDialogElement>(null);
   const onCloseRef = useRef(onClose);
-  const returnTo = useRef<HTMLElement | null>(null);
   const swipe = useRef<{ x: number; y: number } | null>(null);
 
   useLayoutEffect(() => {
     onCloseRef.current = onClose;
   });
 
-  // The row that opened the panel gets the focus back when it closes.
+  // The row on the page that opened the panel gets the focus back when the whole stack closes
+  // (a panel opened from a panel keeps the page's row as the one to return to).
   useLayoutEffect(() => {
     const active = document.activeElement;
-    if (active instanceof HTMLElement && active !== document.body) returnTo.current = active;
+    if (active instanceof HTMLElement && active !== document.body && !insidePanel(active)) pageReturnTarget = active;
     return () => {
-      const target = returnTo.current;
       // After the commit: while the modal sheet is still in the document the page under it is
-      // inert and would refuse the focus.
+      // inert and would refuse the focus. While another panel of the stack is open, nothing.
       queueMicrotask(() => {
+        if (window.location.hash.startsWith("#d-")) return;
+        const target = pageReturnTarget;
+        pageReturnTarget = null;
         if (target?.isConnected) target.focus({ preventScroll: true });
       });
     };
   }, []);
 
-  // Open: the dialog on the phone, then the focus on the title.
+  // Open: the dialog on the phone, then the focus on the title; a panel replacing another in
+  // the same sheet (a row of a panel opened, or back to the parent) starts at its top.
   useEffect(() => {
     const dialog = dialogRef.current;
     if (!wide && dialog && !dialog.open) dialog.showModal();
+    if (innerRef.current) innerRef.current.scrollTop = 0;
     titleRef.current?.focus({ preventScroll: wide });
-  }, [wide]);
+  }, [wide, hash]);
 
   // The phone: the page under the sheet does not scroll.
   useEffect(() => {
@@ -178,7 +250,8 @@ export function DetailPanel({
 
   function onTouchStart(event: TouchEvent) {
     const touch = event.touches[0];
-    swipe.current = event.touches.length === 1 && touch ? { x: touch.clientX, y: touch.clientY } : null;
+    const sideways = scrollsSideways(event.target, event.currentTarget);
+    swipe.current = event.touches.length === 1 && touch && !sideways ? { x: touch.clientX, y: touch.clientY } : null;
   }
 
   function onTouchEnd(event: TouchEvent) {
@@ -194,7 +267,12 @@ export function DetailPanel({
   const body = (
     <>
       <div className="detail-head">
-        {!wide ? (
+        {child ? (
+          <button type="button" className="detail-back" onClick={backDetail}>
+            <Icon name="chevronLeft" size={18} />
+            {parentTitle || t.panelBack}
+          </button>
+        ) : !wide ? (
           <button type="button" className="detail-back" onClick={onClose}>
             <Icon name="chevronLeft" size={18} />
             {backLabel ?? t.panelBack}
@@ -207,7 +285,9 @@ export function DetailPanel({
       <h2 id={titleId} ref={titleRef} tabIndex={-1} className="detail-title">
         {title}
       </h2>
-      <div className="detail-body">{children}</div>
+      <div className="detail-body">
+        <PanelTitle.Provider value={typeof title === "string" ? title : null}>{children}</PanelTitle.Provider>
+      </div>
     </>
   );
 
@@ -235,7 +315,9 @@ export function DetailPanel({
       onTouchStart={onTouchStart}
       onTouchEnd={onTouchEnd}
     >
-      <div className="detail-sheet-inner">{body}</div>
+      <div ref={innerRef} className="detail-sheet-inner">
+        {body}
+      </div>
     </dialog>
   );
 }

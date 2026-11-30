@@ -145,7 +145,12 @@ a.k-card:hover { border-color: var(--kit-accent); }
   border-radius: 12px;
   font-size: 12.5px;
 }
-.k-hero .k-chip { background: var(--kit-herot); }
+/* On the dark green card: a white chip in light mode; in dark mode no box, the green or red
+ * text reading on the card itself (Luis's test of 30 Nov 2026: a white box glared there). */
+.k-hero .k-chip { background: var(--kit-herochip); }
+.k-hero .k-chip.k-wide { padding-inline: var(--kit-herochipx); }
+.k-hero .k-chip.k-tone-up { color: var(--kit-herochipup); }
+.k-hero .k-chip.k-tone-down { color: var(--kit-herochipdown); }
 .k-chip.k-neutral { background: var(--kit-surf2); color: var(--kit-text2); border: 1px dashed var(--kit-muted); }
 .k-dot { display: inline-block; flex: none; width: 9px; height: 9px; border-radius: 50%; background: var(--k, var(--kit-muted)); }
 .k-word { display: flex; align-items: center; gap: 10px; }
@@ -164,14 +169,15 @@ a.k-card:hover { border-color: var(--kit-accent); }
 
 /* --- rows --- */
 .k-rows { display: flex; flex-direction: column; }
+/* A link row is its label, its figure and „›“ on one line (3231f7b4 gave .k-row the to-do's two
+ * columns by mistake, so „›“ fell onto a line of its own under every row with a figure). */
 .k-row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  grid-template-areas: "text more" "action action";
+  grid-template-columns: minmax(0, 1fr) auto auto;
   align-items: center;
-  gap: 6px 10px;
+  gap: 10px;
   padding: 8px 0;
-  border-top: 1px solid var(--kit-border);
+  border-top: 1px solid var(--kit-divider);
   color: var(--kit-text);
   font-size: 14px;
   text-decoration: none;
@@ -201,6 +207,9 @@ a.k-row:hover .k-label { color: var(--kit-accent); }
   text-decoration: none;
 }
 .k-link:hover { border-color: var(--kit-accent); }
+/* The same look as a button that opens more rows in place („Letzte 12 Monate zeigen“). */
+button.k-link.k-expand { width: 100%; min-height: 0; font: inherit; font-size: 14px; font-weight: 800; line-height: 1.3; cursor: pointer; }
+button.k-link.k-expand:not(:disabled):hover { background: var(--kit-surf); color: var(--kit-accent); border-color: var(--kit-accent); }
 .k-link > span:last-child { padding-left: 10px; white-space: nowrap; }
 
 /* --- the side panel --- */
@@ -228,11 +237,22 @@ a.k-row:hover .k-label { color: var(--kit-accent); }
   align-items: baseline;
   gap: 8px;
   padding: 7px 0;
-  border-top: 1px solid var(--kit-border);
+  border-top: 1px solid var(--kit-divider);
   font-size: 14.5px;
 }
 .k-calc-row:first-child { border-top: 0; }
-.k-calc-row .k-op { text-align: center; font-size: 17px; font-weight: 800; line-height: 1; color: var(--kit-op); }
+.k-calc-row .k-op {
+  display: flex;
+  align-self: center;
+  justify-content: center;
+  font-size: 17px;
+  font-weight: 800;
+  line-height: 1;
+  color: var(--kit-op);
+}
+/* The operators are drawn (panel.tsx OpMark), so + − × ÷ = share one size and weight. */
+.k-op-svg { display: block; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; }
+.k-op-svg .k-op-dot { fill: currentColor; stroke: none; }
 .k-calc-row .k-op.k-carry { font-size: 15px; color: var(--kit-accent); }
 .k-calc-row .k-cl { display: flex; align-items: center; gap: 6px; min-width: 0; font-weight: 600; }
 .k-calc-row .k-cv { font-weight: 800; white-space: nowrap; font-variant-numeric: tabular-nums; }
@@ -301,26 +321,62 @@ a.k-row:hover .k-label { color: var(--kit-accent); }
 
 .k-todos { margin: 0; padding: 0; list-style: none; }
 .k-todo {
+  position: relative;
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   grid-template-areas: "text more" "action action";
   align-items: center;
   gap: 6px 10px;
   padding: 10px 0;
-  border-top: 1px solid color-mix(in srgb, var(--k, var(--kit-border)) 25%, var(--kit-border));
+  border-top: 1px solid var(--kit-divider);
   font-size: 14px;
   font-weight: 700;
 }
 .k-todo:first-child { border-top: 0; }
 .k-todo-text { grid-area: text; display: block; min-width: 0; color: inherit; text-decoration: none; overflow-wrap: anywhere; }
+/* The row's one link covers the whole row (Luis's test of 30 Nov 2026: only the title was
+ * tappable); its buttons sit above that cover and keep their own clicks. */
+a.k-todo-text::after { content: ""; position: absolute; inset: 0; }
 a.k-todo-text:hover .k-todo-title { color: var(--kit-accent); }
+.k-todo:has(> a.k-todo-text:hover) .k-more { color: var(--kit-accent); }
 .k-todo-title { display: block; }
 .k-todo .k-sub { font-weight: 500; }
-.k-todo-action { grid-area: action; display: flex; flex-wrap: wrap; gap: 6px; }
+.k-todo-action { position: relative; z-index: 1; grid-area: action; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .k-todo-action:empty { display: none; }
-.k-todo-action .k-btn,
-.k-todo-action button,
-.k-todo-action .button-link { padding: 6px 12px; font-size: 13px; }
+/* Every button and link of a to-do the same height, on one line, wrapping as a whole: an
+ * upload toggle, a plain link and a button had three heights and two looks (the employment-
+ * income to-do on the phone). The specificity beats globals.css's button, button.link and
+ * a.button-link.secondary. */
+.k-todo .k-todo-action :is(a, button, .k-btn) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  max-width: 100%;
+  min-height: 36px;
+  margin: 0;
+  padding: 6px 12px;
+  border: 1.5px solid var(--kit-accent);
+  border-radius: 10px;
+  background: transparent;
+  color: var(--kit-accent);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 800;
+  line-height: 1.2;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.k-todo .k-todo-action :is(.k-btn:not(.k-sec), button:not(.link, .secondary, .k-sec)) {
+  background: var(--kit-accent);
+  color: var(--kit-surf);
+}
+.k-todo .k-todo-action :is(a, button, .k-btn):not(:disabled):hover { border-color: var(--kit-text); }
+/* An upload toggle comes wrapped (documents.tsx ReadUpload): its wrapper adds no space, and it
+ * takes the whole line once its form is open. */
+.k-todo-action > .stack { display: flex; flex-direction: column; gap: 6px; }
+.k-todo-action > .stack > * + * { margin-top: 0; }
+.k-todo-action > .stack:has(> :nth-child(2)) { flex-basis: 100%; }
 .k-todo .k-more { grid-area: more; color: var(--kit-muted); font-weight: 800; }
 
 .k-tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin-top: 4px; }
@@ -349,16 +405,19 @@ a.k-todo-text:hover .k-todo-title { color: var(--kit-accent); }
   .k-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; align-items: start; }
 }
 
-/* A number typed into a panel's row (33k frame 8 „Grenzen“). */
+/* A number typed into a panel's row (33k frame 8 „Grenzen“). Two classes, so the global
+ * `input[type="text"] { width: 100% }` no longer stretches it past a phone's width. */
 .k-limit-row .k-label { font-weight: 600; }
-.k-limit-input {
+.k-limit-row .k-limit-input {
   width: 4.5em;
+  min-height: 36px;
   padding: 4px 6px;
   border: 1.5px solid var(--kit-border);
   border-radius: 8px;
   background: var(--kit-surf);
   color: var(--kit-text);
   font: inherit;
+  font-size: 14px;
   font-weight: 800;
   text-align: right;
 }

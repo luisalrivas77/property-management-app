@@ -506,6 +506,8 @@ test("an owner without any pay this year is a to-do, and an expected gross pay c
   const year = new Date().getFullYear(); // Übersicht's to-dos are for today's year
   const owner = await apiCall<{ id: string }>(page, "POST", "/api/owners", { full_name: "A. Lohnlos", church_tax: false });
 
+  // On a phone (Luis's test of 30 Nov 2026: this to-do's three buttons sat at three heights).
+  await page.setViewportSize({ width: 390, height: 900 });
   await page.goto("/");
   const overview = await overviewTodos(page);
   const entry = overview.getByRole("listitem").filter({ hasText: `Arbeitslohn ${year} fehlt` });
@@ -515,6 +517,18 @@ test("an owner without any pay this year is a to-do, and an expected gross pay c
     "href",
     `/tax/${year}?tab=angaben&eigentuemer=${owner.id}#arbeitslohn`,
   );
+  // Its buttons share one height, each on one line, and none sticks out of the row.
+  const controls = entry.locator(".k-todo-action").locator("a, button");
+  await expect(controls).toHaveCount(3);
+  const boxes = await controls.evaluateAll((els) =>
+    els.map((el) => {
+      const box = el.getBoundingClientRect();
+      return { height: Math.round(box.height), right: box.right };
+    }),
+  );
+  const rowRight = await entry.evaluate((el) => el.getBoundingClientRect().right);
+  expect(new Set(boxes.map((box) => box.height)).size, JSON.stringify(boxes)).toBe(1);
+  for (const box of boxes) expect(box.right, JSON.stringify(boxes)).toBeLessThanOrEqual(rowRight + 0.5);
   // Its explanation (behind „Warum?“ until phase 10 §7.14) is in the to-do's own panel.
   const why = await openTodo(page, entry, `Arbeitslohn ${year} fehlt`);
   await expect(why).toContainText("letzte Gehaltsabrechnung hochladen");

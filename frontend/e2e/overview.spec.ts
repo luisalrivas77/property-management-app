@@ -40,14 +40,16 @@ test("Übersicht: the top cards, Finanzielle Gesundheit before any data, a secti
   await expect(page).toHaveURL(/\/accounts\?art=bank/);
   await expect(page.getByText("Girokonto A").first()).toBeVisible();
 
-  // Zu prüfen's card (33k frame 1b) opens its panel; the panel closes back to the page.
+  // Zu prüfen's card (33k frame 1b) opens the page Zu prüfen itself, with no panel of its own
+  // (Luis's test of 30 Nov 2026); an old link to its panel opens nothing.
   await page.goto("/");
   const reviewCard = tiles.getByRole("link", { name: /^Zu prüfen/ });
   await expect(reviewCard).toContainText("0 offen");
-  await expect(reviewCard).toHaveAttribute("href", "#d-kachel-pruefen");
+  await expect(reviewCard).toHaveAttribute("href", "/inbox");
   await page.goto("/#d-kachel-pruefen");
-  const review = page.getByRole("dialog", { name: "Zu prüfen" }).or(page.getByRole("complementary", { name: "Zu prüfen" }));
-  await expect(review.getByRole("link", { name: "Zu prüfen öffnen" })).toHaveAttribute("href", "/inbox");
-  await review.getByRole("button", { name: /Übersicht|Schließen/ }).first().click();
-  await expect(review).toHaveCount(0);
+  await expect(tiles).toBeVisible();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page.getByRole("complementary", { name: "Zu prüfen" })).toHaveCount(0);
+  await reviewCard.click();
+  await expect(page).toHaveURL(/\/inbox$/);
 });

@@ -19,7 +19,7 @@ import type { components } from "@/api/types";
 import { DetailPanel, type Detail } from "@/components/DetailPanel";
 import type { HouseholdGoal } from "@/components/householdGoal";
 import type { Health } from "@/components/healthShared";
-import { AreasCard, REVIEW_ID, ReviewCard, reviewText } from "@/components/overviewAreas";
+import { AreasCard, ReviewCard } from "@/components/overviewAreas";
 import { HEALTH_ID, HealthCard, HealthPanel, LIMITS_ID, LimitsPanel } from "@/components/overviewHealth";
 import { isNetWorthMonthId, NET_WORTH_ID, NetWorthCard, NetWorthMonthPanel, NetWorthPanel, netWorthMonthTitle } from "@/components/overviewNetWorth";
 import { payInputsHref } from "@/components/taxYear";
@@ -51,7 +51,9 @@ type T = (typeof catalogue)["de"];
 
 /** The panels Übersicht opens by id (its detail kind „kachel“): the net worth, health, the
  * property's money back (kept for an old link) and Zu prüfen. */
-export type TileId = "nettovermoegen" | "gesundheit" | "immobilie" | "pruefen";
+// Zu prüfen's card opens the page /inbox and has no panel (Luis's test of 30 Nov 2026), so an old
+// link to „#d-kachel-pruefen“ opens nothing.
+export type TileId = "nettovermoegen" | "gesundheit" | "immobilie";
 
 export const loadNetWorthToday = async (): Promise<NetWorth> => (await ok(api.GET("/api/net-worth/overview"))).today;
 export const loadHealthOnly = (): Promise<Health> => ok(api.GET("/api/health"));
@@ -162,7 +164,7 @@ export function OverviewTiles({
           <AreasCard data={data} />
         </Column>
         <Column>
-          <ReviewCard inbox={data.inbox} detail={detail} />
+          <ReviewCard inbox={data.inbox} />
           <NowCard todos={todos} detail={detail} />
           <DatesCard reminders={reminders} detail={detail} />
         </Column>
@@ -386,7 +388,6 @@ const TITLES: Record<TileId, (t: T) => string> = {
   [NET_WORTH_ID]: (t) => t.netWorth,
   [HEALTH_ID]: (t) => t.health,
   immobilie: (t) => t.property,
-  [REVIEW_ID]: (t) => t.review,
 };
 
 export function isTileId(id: string | null): id is TileId {
@@ -440,7 +441,7 @@ export function TilePanel({
   properties: { id: string; label: string }[];
 }) {
   const t = useT(catalogue);
-  const { netWorth, health, inbox } = data;
+  const { netWorth, health } = data;
   const tn = useT(overviewNetWorth);
   const th = useT(overviewHealth);
   const kf = useKitFormat();
@@ -475,18 +476,6 @@ export function TilePanel({
       break;
     case "immobilie":
       body = <PropertyPanel netWorth={netWorth} properties={properties} />;
-      break;
-    case "pruefen":
-      body = (
-        <Loading state={inbox}>
-          {(items) => (
-            <>
-              <p>{items.length === 0 ? t.reviewNothing : reviewText(items, t)}</p>
-              <Go href="/inbox">{t.toReview}</Go>
-            </>
-          )}
-        </Loading>
-      );
       break;
   }
 

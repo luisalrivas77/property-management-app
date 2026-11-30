@@ -9,7 +9,6 @@
 // part, GET /net-worth/parts' `assets_total` and GET /net-worth/overview's bank class; the
 // browser only counts accounts and inbox items and formats.
 import type { components } from "@/api/types";
-import type { Detail } from "@/components/DetailPanel";
 import { todayIso } from "@/components/format";
 import { hasGap, usePathWord } from "@/components/goalPathWord";
 import type { Health } from "@/components/healthShared";
@@ -33,9 +32,6 @@ type OT = (typeof overview)["de"];
 
 /** Haushalt › Monat, where the running month's spending is (HOUSEHOLD_TABS' first tab). */
 const HOUSEHOLD_MONTH = "/household?tab=monat";
-
-/** The id of Zu prüfen's panel (Übersicht's detail kind „kachel“). */
-export const REVIEW_ID = "pruefen";
 
 const GRID = (
   <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -157,13 +153,14 @@ export function reviewText(items: InboxItem[], t: OT): string {
     .join(" · ");
 }
 
-/** „Zu prüfen“ (33k frame 1b): the count and what it holds; tapped, its panel. */
-export function ReviewCard({ inbox, detail, className }: { inbox: Loaded<InboxItem[]>; detail: Detail; className?: string }) {
+/** „Zu prüfen“ (33k frame 1b): the count and what it holds; tapped, the page Zu prüfen itself
+ * (Luis's test of 30 Nov 2026: its panel only repeated the card and linked on). */
+export function ReviewCard({ inbox, className }: { inbox: Loaded<InboxItem[]>; className?: string }) {
   const t = useT(catalogue);
   const o = useT(overview);
   const items = inbox.data;
   return (
-    <Card variant="top" tone="kb" link={detail.linkProps(REVIEW_ID)} className={className}>
+    <Card variant="top" tone="kb" link={{ href: "/inbox" }} className={className}>
       <CardHead icon={INBOX} more>
         {o.review}
       </CardHead>

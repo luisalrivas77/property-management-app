@@ -8,9 +8,12 @@
 // (components/kit). Every euro figure is the server's (D269): GET /net-worth/overview's total,
 // GET /net-worth/parts' parts and per-kind changes, GET /health's month-end series and GET
 // /household-goal's „So wie jetzt“ path; the browser only picks rows and formats them.
+import { type ReactNode, useCallback, useState } from "react";
+
 import { api, ok } from "@/api/client";
 import type { components } from "@/api/types";
 import {
+  Button,
   Calc,
   type CalcLine,
   Chip,
@@ -27,11 +30,13 @@ import {
   PanelNote,
   PanelStep,
   RowList,
+  TodoList,
+  TodoRow,
   type KitFormat,
   type ChartLabel,
   useKitFormat,
 } from "@/components/kit";
-import type { Detail } from "@/components/DetailPanel";
+import { type Detail, useChildLink } from "@/components/DetailPanel";
 import type { Health, HouseholdPlan } from "@/components/healthShared";
 import type { HouseholdGoal } from "@/components/householdGoal";
 import { Loading } from "@/components/ui";
@@ -41,6 +46,7 @@ import { overviewNetWorth as catalogue } from "@/i18n/overviewNetWorth";
 import { HOUSEHOLD_PLAY } from "@/lib/planningRoutes";
 
 type NetWorth = components["schemas"]["NetWorth"];
+type ClosedMonth = components["schemas"]["ClosedMonth"];
 type NetWorthParts = components["schemas"]["NetWorthParts"];
 type NetWorthPoint = components["schemas"]["NetWorthPoint"];
 type NetWorthMonthKinds = components["schemas"]["NetWorthMonthKinds"];
@@ -234,9 +240,13 @@ function HaveCalc({ parts, t, kf }: { parts: NetWorthParts; t: T; kf: KitFormat 
   return <Calc lines={lines} label={t.stepHave} />;
 }
 
-/** Step 2: the stored month-ends as a chart, the last three rows (each opens its month's panel)
- * and „Alle N Monate seit …“ into Anlagen's history; frame 5 without a month-end. */
+/** Step 2: the stored month-ends as a chart and the last three rows (each opens its month's
+ * panel), with a button that shows the last twelve in place (Luis's test of 30 Nov 2026: the link
+ * into Anlagen's history left the panel); frame 5 without a month-end. */
 function SoFar({ months, detail, t, kf }: { months: (NetWorthPoint & { total: string })[]; detail: Detail; t: T; kf: KitFormat }) {
+  // A month's panel opens on top of the net worth's, so „‹ Nettovermögen“ returns to it.
+  const childLink = useChildLink(detail);
+  const [expanded, setExpanded] = useState(false);
   if (months.length === 0) {
     return (
       <PanelStep title={t.stepSoFarEmpty}>
@@ -252,7 +262,8 @@ function SoFar({ months, detail, t, kf }: { months: (NetWorthPoint & { total: st
   if (lastIndex >= 2 && middle) labels.push({ x: Math.floor(lastIndex / 2), text: kf.shortMonth(middle.month_end) });
   const lastPoint = months[lastIndex];
   if (lastIndex >= 1 && lastPoint) labels.push({ x: lastIndex, text: kf.shortMonth(lastPoint.month_end) });
-  const recent = months.slice(-3).reverse();
+  const recent = months.slice(expanded ? -MONTHS_EXPANDED : -MONTHS_COLLAPSED).reverse();
+  const expandable = months.length > MONTHS_COLLAPSED;
   return (
     <PanelStep title={t.stepSoFar}>
       {months.length > 1 ? <MiniChart points={months.map((p, i) => ({ x: i, value: p.total }))} labels={labels} label={t.chartPast} /> : null}
@@ -260,7 +271,7 @@ function SoFar({ months, detail, t, kf }: { months: (NetWorthPoint & { total: st
         {recent.map((point) => (
           <LinkRow
             key={point.month_end}
-            link={detail.linkProps(netWorthMonthId(point.month_end))}
+            link={childLink(netWorthMonthId(point.month_end))}
             label={monthYear(kf, point.month_end)}
             sub={point.saved != null ? t.saved(kf.signedEuro(point.saved)) : undefined}
             figure={kf.euro(point.total)}
@@ -268,10 +279,19 @@ function SoFar({ months, detail, t, kf }: { months: (NetWorthPoint & { total: st
           />
         ))}
       </RowList>
-      {first ? <LinkCard link={{ href: "/assets#series-title" }} label={t.allMonths(months.length, monthYear(kf, first.month_end))} /> : null}
+      {expandable ? (
+        <button type="button" className="k-link k-expand" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
+          <span>{expanded ? t.showLess : months.length >= MONTHS_EXPANDED ? t.showLast(MONTHS_EXPANDED) : t.showAllMonths(months.length)}</span>
+          <span aria-hidden="true">{expanded ? "▴" : "▾"}</span>
+        </button>
+      ) : null}
     </PanelStep>
   );
 }
+
+/** The month-ends „Bisher“ lists: three, or at most twelve once expanded. */
+const MONTHS_COLLAPSED = 3;
+const MONTHS_EXPANDED = 12;
 
 /** A month index that grows with time: "2027-12" → 2027 × 12 + 11. */
 function monthIndex(month: string): number {
@@ -334,6 +354,36 @@ export function netWorthMonthTitle(t: T, kf: KitFormat, id: string): string {
   return t.monthTitle(monthYear(kf, day));
 }
 
+/** Whether a month is closed, with the server's reasons and to-dos (GET /health/months, D231). */
+const loadClosed = async (month: string): Promise<ClosedMonth | null> =>
+  (await ok(api.GET("/api/health/months", { params: { query: { from: month, to: month } } })))[0]?.closed ?? null;
+
+/** Why a month has no split into saved and value change: the month is not closed yet, and each
+ * of the server's to-dos says what is missing with its button (Luis's test of 30 Nov 2026: the
+ * panel showed only „–“). Nothing while the month is closed or the read has not answered. */
+function NotClosed({ closed, t }: { closed: Loaded<ClosedMonth | null>; t: T }) {
+  const todos = closed.data && !closed.data.closed ? (closed.data.todos ?? []) : [];
+  if (todos.length === 0) return null;
+  return (
+    <>
+      <PanelNote>{t.notClosedKinds}</PanelNote>
+      <TodoList label={t.notClosedTodos}>
+        {todos.map((todo, index) => (
+          <TodoRow
+            key={`${todo.code}-${index}`}
+            title={todo.text}
+            action={
+              <Button secondary link={{ href: todo.href }}>
+                {todo.action}
+              </Button>
+            }
+          />
+        ))}
+      </TodoList>
+    </>
+  );
+}
+
 /** A month-end's panel (33h frame 3): month before + saved + value change = month-end, then the
  * value change per kind from GET /net-worth/parts' `months`. */
 export function NetWorthMonthPanel({ id, health }: { id: string; health: Loaded<Health> }) {
@@ -341,6 +391,7 @@ export function NetWorthMonthPanel({ id, health }: { id: string; health: Loaded<
   const kf = useKitFormat();
   const parts = useLoad(loadParts);
   const day = MONTH_ID.exec(id)?.[1] ?? "";
+  const closed = useLoad(useCallback(() => loadClosed(day.slice(0, 7)), [day]));
   return (
     <Loading state={health}>
       {(data) => {
@@ -371,6 +422,7 @@ export function NetWorthMonthPanel({ id, health }: { id: string; health: Loaded<
               {before ? (
                 <PanelStep title={t.stepChanged(kf.monthName(point.month_end))}>
                   <Calc lines={lines} label={t.stepChanged(kf.monthName(point.month_end))} />
+                  {point.saved == null && closed.data && !closed.data.closed ? <PanelNote>{t.notClosed}</PanelNote> : null}
                 </PanelStep>
               ) : (
                 <PanelNote>{index > 0 ? t.noMonthBefore : t.firstMonthEnd}</PanelNote>
@@ -378,7 +430,14 @@ export function NetWorthMonthPanel({ id, health }: { id: string; health: Loaded<
               {before ? (
                 <PanelStep title={t.stepWhere}>
                   <Loading state={parts}>
-                    {(p) => <Kinds month={(p.months ?? []).find((m) => m.month_end.slice(0, 10) === day)} t={t} kf={kf} />}
+                    {(p) => (
+                      <Kinds
+                        month={(p.months ?? []).find((m) => m.month_end.slice(0, 10) === day)}
+                        reason={closed.data && !closed.data.closed && (closed.data.todos ?? []).length > 0 ? <NotClosed closed={closed} t={t} /> : undefined}
+                        t={t}
+                        kf={kf}
+                      />
+                    )}
                   </Loading>
                 </PanelStep>
               ) : null}
@@ -405,9 +464,10 @@ const GAP_NOTE: Record<string, (t: T) => string> = {
 };
 
 /** Step 2 of a month's panel: each kind's change, „Übrige“ when the kinds do not add up, the
- * total; or the total only with the reason (`gap`). */
-function Kinds({ month, t, kf }: { month: NetWorthMonthKinds | undefined; t: T; kf: KitFormat }) {
-  if (!month || month.value_change == null) return <PanelNote>–</PanelNote>;
+ * total; or the total only with the reason (`gap`). Without a value change: why (`reason`, the
+ * month is not closed yet, its to-dos in step 1), else „–“. */
+function Kinds({ month, reason, t, kf }: { month: NetWorthMonthKinds | undefined; reason?: ReactNode; t: T; kf: KitFormat }) {
+  if (!month || month.value_change == null) return reason ?? <PanelNote>–</PanelNote>;
   const kinds = month.kinds ?? null;
   return (
     <>
