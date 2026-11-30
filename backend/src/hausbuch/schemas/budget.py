@@ -255,6 +255,27 @@ class BudgetReference(Schema):
         return self
 
 
+class BudgetRunning(Schema):
+    """The month running today against the household's needs and wants targets (phase 10
+    §7.14, mockup 33k „Monatsbudget <Monat> … übrig“; the definition mockup 33a's panel gives):
+    the budget is the window's mean income × (needs target + wants target), to the cent
+    half-up; Notwendiges and Wünsche are the running month's spending on those lines so far,
+    placed as the Budget places them (rules.budget.budget.placed); `left` = budget − need −
+    want, negative when more was spent. Read only, stored nowhere."""
+
+    month: YearMonth
+    budget: Money
+    need: Money
+    want: Money
+    left: Money
+
+    @model_validator(mode="after")
+    def _left(self) -> Self:
+        if self.budget - self.need - self.want != self.left:
+            raise ValueError("left = budget − need − want")
+        return self
+
+
 class BudgetView(Schema):
     """GET /household-budget?scenario_id= (§6). Below three closed months, `income`, `months`
     and `lines` are empty and a to-do says why (D231); with ΣE ≤ 0 the lines stand without
@@ -274,6 +295,9 @@ class BudgetView(Schema):
     no_shares: str | None = None
     references: list[BudgetReference] = Field(default_factory=list)
     todos: list[HealthTodo] = Field(default_factory=list)
+    # Phase 10 §7.14: the running month against the targets; None below three closed months
+    # or while the needs or the wants target is not set („kein Budget“)
+    running: BudgetRunning | None = None
 
     @model_validator(mode="after")
     def _partition(self) -> Self:

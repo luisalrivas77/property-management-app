@@ -717,6 +717,21 @@ class VerdictPart(Schema):
     headline: str
     why: str
     reference: str
+    # Phase 10 §7.14 (mockup 33k frames 5, 6): the short calculation each question shows in
+    # Übersicht's health panel, read only, from the same figures (never stored). The savings
+    # rate: the window's monthly means of the income, the saving and the loan's principal, each
+    # to whole euros, and the spending as income − saved + principal, so the panel's lines add
+    # up (Einkommen − Ausgaben + Tilgung = Gespart); `one_off_mean` the one-offs left out of it
+    # (D308). The reserve: `need`, its monthly need. The Schuldendienstquote: the yearly
+    # interest and principal and the yearly income it is divided by.
+    income_mean: Money | None = None
+    spending_mean: Money | None = None
+    principal_mean: Money | None = None
+    saved_mean: Money | None = None
+    one_off_mean: Money | None = None
+    need: Money | None = None
+    service_year: Money | None = None
+    income_year: Money | None = None
 
 
 class Verdict(Schema):
@@ -727,6 +742,11 @@ class Verdict(Schema):
     line: str
     parts: list[VerdictPart] = Field(default_factory=list)
     todos: list[HealthTodo] = Field(default_factory=list)  # what is missing (too little data)
+    # Phase 10 §7.14 (mockup 33k frames 2c, 7): below three closed months, the month at whose
+    # start the first verdict can come, if every month from now on closes once it has ended;
+    # None when the window is enough, nothing is known to count from, or that month has begun
+    # (then only what keeps a month open stands in its way, `todos`). Read only.
+    first_verdict: YearMonth | None = None
 
 
 # --- Phase 10 §7.6 Haushalt (3): „Was diesen Monat anders ist“ --------------------------------

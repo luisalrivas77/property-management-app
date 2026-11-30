@@ -1,7 +1,8 @@
 "use client";
 
-// Was noch fehlt on Übersicht (phase-3.md D136): every open to-do of the household in one list
-// with a count, each with what to do and its button or link. It reads only existing endpoints:
+// Übersicht's to-dos (phase-3.md D136; shown as „Jetzt dran“ since phase 10 §7.14, mockup 33k,
+// components/overviewNow.tsx; „Was noch fehlt“ until then): every open to-do of the household,
+// each with what to do and its button or link. It reads only existing endpoints:
 // per property the checklist and the Anlage V draft of the checklist's default year (the
 // current year within the years the property has), per owner the Anlage N draft, the
 // whole-return estimate (its warnings and its open Jahresfragen, one entry for all of them)
@@ -17,7 +18,7 @@ import { api, ok } from "@/api/client";
 import { ApiError, ruleCodes } from "@/api/errors";
 import type { AnlageVDraft, DocumentChecklistItem, DraftWarning, FlatRateCheck, Owner, Property } from "@/api/schemas";
 import type { components } from "@/api/types";
-import { translate, useT } from "@/i18n";
+import { translate } from "@/i18n";
 import { todosText } from "@/i18n/todos";
 
 import { ReadUpload } from "./documents";
@@ -28,7 +29,6 @@ import { ReminderDone, reminderLabel, reminderLink, type Reminder } from "./remi
 import { payInputsHref, questionnaireHref, taxFormHref } from "./taxYear";
 import {
   REMINDER_GUIDE,
-  TodoList,
   checklistEntry,
   reminderTodo,
   coveredByWarning,
@@ -37,7 +37,7 @@ import {
   type GuideContext,
   type TodoEntry,
 } from "./todos";
-import { useLoad } from "./useLoad";
+import { useLoad, type Loaded } from "./useLoad";
 
 type AnlageNDraft = components["schemas"]["AnlageNDraft"];
 type ReturnEstimate = components["schemas"]["ReturnEstimate"];
@@ -107,6 +107,18 @@ async function loadTodos(): Promise<OverviewTodosData> {
 // The open Jahresfragen are one entry of their own; these say the same.
 const QUESTION_CODES = new Set(["return.questionnaire_open", "tax_export.questions_open"]);
 
+/** A warning's key: its scope, its code and how many of that code came before it there, so a
+ * to-do's panel (Übersicht, phase 10 §7.14) keeps its to-do when another one before it is done,
+ * where a key by position would pass to its neighbour. */
+function warningKeys(scope: string): (warning: DraftWarning) => string {
+  const seen = new Map<string, number>();
+  return (warning) => {
+    const n = seen.get(warning.code) ?? 0;
+    seen.set(warning.code, n + 1);
+    return `${scope}-${warning.code}-${n}`;
+  };
+}
+
 /** A to-do warning with its action; where the action needs what only the Steuern screen loads
  * (the payments a warning cites), a link to that screen instead. */
 function entryWithFallback(
@@ -141,9 +153,10 @@ function buildEntries(data: OverviewTodosData, reminders: Reminder[], onChanged:
     const ctx: GuideContext = { year, propertyId: property.id, draft: draft ?? undefined };
     const tax = taxFormHref("v", { year, propertyId: property.id, ownerId: null });
     const warnings = draft?.warnings ?? [];
-    warnings.forEach((warning, index) => {
+    const propertyKey = warningKeys(`${property.id}-w`);
+    warnings.forEach((warning) => {
       if (QUESTION_CODES.has(warning.code) || !once(warning, property.id)) return;
-      const entry = entryWithFallback(warning, ctx, `${property.id}-w-${index}`, tax, onChanged, property.label);
+      const entry = entryWithFallback(warning, ctx, propertyKey(warning), tax, onChanged, property.label);
       if (entry) entries.push(entry);
     });
     for (const item of items) {
@@ -176,10 +189,11 @@ function buildEntries(data: OverviewTodosData, reminders: Reminder[], onChanged:
     }
     const ctx: GuideContext = { year: data.year, ownerId: owner.id };
     const tax = taxFormHref("n", { year: data.year, propertyId: null, ownerId: owner.id });
-    (draft?.warnings ?? []).forEach((warning, index) => {
+    const ownerKey = warningKeys(`${owner.id}-n`);
+    (draft?.warnings ?? []).forEach((warning) => {
       if (QUESTION_CODES.has(warning.code) || !once(warning, owner.id)) return;
       if (warning.code === "anlage_n.certificate_missing") certificateMissing = true;
-      const entry = entryWithFallback(warning, ctx, `${owner.id}-n-${index}`, tax, onChanged, owner.full_name);
+      const entry = entryWithFallback(warning, ctx, ownerKey(warning), tax, onChanged, owner.full_name);
       if (entry) entries.push(entry);
     });
   }
@@ -188,9 +202,10 @@ function buildEntries(data: OverviewTodosData, reminders: Reminder[], onChanged:
   if (estimate) {
     const ctx: GuideContext = { year: data.year };
     const tax = taxFormHref("v", { year: data.year, propertyId: null, ownerId: null });
-    (estimate.warnings ?? []).forEach((warning, index) => {
+    const householdKey = warningKeys("household");
+    (estimate.warnings ?? []).forEach((warning) => {
       if (QUESTION_CODES.has(warning.code) || !once(warning, "household")) return;
-      const entry = entryWithFallback(warning, ctx, `household-${index}`, tax, onChanged, t.household);
+      const entry = entryWithFallback(warning, ctx, householdKey(warning), tax, onChanged, t.household);
       if (entry) entries.push(entry);
     });
     const open = estimate.questionnaire.open?.length ?? 0;
@@ -230,44 +245,36 @@ function buildEntries(data: OverviewTodosData, reminders: Reminder[], onChanged:
   return entries;
 }
 
-/** Übersicht shows the first five to-dos and „Alle N anzeigen“ (phase 10 §7.6). */
-const OVERVIEW_LIMIT = 5;
+/** The to-dos Übersicht shows: `entries` in the order built above (the list's own first, then
+ * the reminders'); `loading` until the list and the reminders have both been read once, so a
+ * to-do's panel never reads as gone while its source is still on its way; `failed` when the
+ * list could not be read. */
+export interface OverviewTodosState {
+  entries: TodoEntry[];
+  loading: boolean;
+  failed: boolean;
+}
 
-/** `reminders` and `onRemindersChanged` are the page's (the Nächste Termine card shares them). */
 const NOW: Promise<unknown> = Promise.resolve();
 
-/** `after`: the list's reads start once it settles; Übersicht lets its tiles' reads go first on
- * the small container (21 Nov 2026). Without it they start at once. */
-export function OverviewTodos({
-  reminders,
-  onRemindersChanged,
-  after = NOW,
-}: {
-  reminders: Reminder[];
-  onRemindersChanged: () => void;
-  after?: Promise<unknown>;
-}) {
-  const t = useT(todosText);
+/** `reminders` is the page's (the Nächste Termine card shares it). `after`: the list's reads
+ * start once it settles; Übersicht lets its top cards' reads go first on the small container
+ * (21 Nov 2026). Without it they start at once. */
+export function useOverviewTodos(reminders: Loaded<Reminder[]>, after: Promise<unknown> = NOW): OverviewTodosState {
   const [refresh, setRefresh] = useState(0);
   // eslint-disable-next-line react-hooks/exhaustive-deps -- refresh forces a reload
   const load = useCallback(() => after.then(loadTodos), [refresh, after]);
   const data = useLoad(load);
+  const reloadReminders = reminders.reload;
   const changed = useCallback(() => {
     setRefresh((n) => n + 1);
-    onRemindersChanged();
-  }, [onRemindersChanged]);
-  const entries = data.data ? buildEntries(data.data, reminders, changed) : [];
-  return (
-    <TodoList
-      titleId="overview-todos"
-      entries={entries}
-      limit={OVERVIEW_LIMIT}
-      loading={data.data === undefined && data.error == null}
-      empty={
-        data.data === undefined && data.error != null
-          ? t.loadFailed
-          : t.nothingOpen
-      }
-    />
-  );
+    reloadReminders();
+  }, [reloadReminders]);
+  const entries = data.data ? buildEntries(data.data, reminders.data ?? [], changed) : [];
+  const remindersPending = reminders.data === undefined && reminders.error == null;
+  return {
+    entries,
+    loading: (data.data === undefined && data.error == null) || remindersPending,
+    failed: data.data === undefined && data.error != null,
+  };
 }

@@ -1,11 +1,13 @@
 "use client";
 
-// Übersicht as mockup 15-B2 (phase 10 D268), cut to what is relevant (§7.6, 22 Nov 2026): the
-// tiles first (the net worth with the month's cash flow under it, a tile per kind of asset, the
-// three key figures with their mark as a dot, Zu prüfen; components/overviewTiles.tsx), each a
-// name, one number and at most one line, a tapped tile's summary in the detail panel with a
-// button into its section; then "Was noch fehlt" (phase-3.md D136, components/overviewTodos.tsx,
-// the first five and „Alle N anzeigen“) and the coming dates (phase-5.md §11, GET /reminders).
+// Übersicht as mockup 33k v3 (phase 10 §7.14, approved 29 Nov 2026): the top cards first (the net
+// worth of 33h, „Finanzielle Gesundheit“ with its three figures, „Eure Bereiche“ with one row per
+// section, Zu prüfen, „Jetzt dran“ with the household's to-dos (phase-3.md D136,
+// components/overviewTodos.tsx) and „Nächste Termine“ (phase-5.md §11, GET /reminders);
+// components/overviewTiles.tsx, overviewAreas.tsx and overviewNow.tsx), in two columns on the
+// computer (frame 14), a tapped card's panel beside or over the page. Before
+// §7.14 the page was mockup 15-B2's tiles (D268); the tiles Anlegbar, Cashflow, Immobilie, Depot,
+// Krypto, Bank and the goal tile left it.
 // The phase 9 block (components/healthFigures.tsx) left the page for the sections it is about
 // (§7.6, Luis 23 Nov 2026): the reserve, the limits and the Kennzahlen to Haushalt, the month-end
 // card, the split of the assets and „Vermögen im Verlauf“ to Anlagen › Übersicht; an old link
@@ -15,29 +17,17 @@
 // and „Immobilie anlegen“.
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
 
 import { api, ok } from "@/api/client";
 import { useAuth } from "@/auth/AuthGate";
 import { DetailLayout, useDetail } from "@/components/DetailPanel";
 import { todayIso } from "@/components/format";
-import { loadPathTracking } from "@/components/goalPathCards";
-import { isFollowed } from "@/components/goalPathWord";
 import { loadGoal } from "@/components/householdGoal";
-import {
-  OverviewTiles,
-  TilePanel,
-  isTileId,
-  loadHealthOnly,
-  loadInbox,
-  loadPaidIn,
-  loadPayback,
-  loadPlanToday,
-  loadMonthCashflow,
-  loadNetWorthToday,
-} from "@/components/overviewTiles";
-import { OverviewTodos } from "@/components/overviewTodos";
-import { NextDates } from "@/components/reminders";
+import { loadParts } from "@/components/overviewNetWorth";
+import { OverviewTiles, TilePanel, isOverviewPanelId, loadBudget, loadHealthOnly, loadInbox, loadNetWorthToday } from "@/components/overviewTiles";
+import { NowPanel, isNowPanelId } from "@/components/overviewNow";
+import { useOverviewTodos } from "@/components/overviewTodos";
 import { Loading } from "@/components/ui";
 import { useLoad } from "@/components/useLoad";
 import { useFormat, useT } from "@/i18n";
@@ -85,10 +75,9 @@ export default function OverviewPage() {
   const netWorth = useLoad(loadNetWorthToday);
   const health = useLoad(loadHealthOnly);
   const goal = useLoad(loadGoal);
-  const cashflow = useLoad(loadMonthCashflow);
   const inbox = useLoad(loadInbox);
-  const paidIn = useLoad(loadPaidIn);
-  const payback = useLoad(loadPayback);
+  const budget = useLoad(loadBudget);
+  const parts = useLoad(loadParts);
   // Tiles first (21 Nov 2026): one load sent about 27 reads at once to a container with a quarter
   // of a CPU, so the tiles waited behind the to-do list's drafts. The to-do list, the coming
   // dates and the property list start once every tile's read
@@ -96,7 +85,7 @@ export default function OverviewPage() {
   // waits forever. The property list and the to-do list then read /properties together, so it
   // is sent once (fetchShared).
   const [gate] = useState(createGate);
-  const tilesSettled = [netWorth, health, goal, cashflow, inbox, paidIn, payback].every((state) => !state.loading);
+  const tilesSettled = [netWorth, health, goal, inbox, budget, parts].every((state) => !state.loading);
   useEffect(() => {
     if (tilesSettled) gate.open();
   }, [tilesSettled, gate]);
@@ -108,21 +97,15 @@ export default function OverviewPage() {
   const reminders = useLoad(loadReminders);
   const loadList = useCallback(() => gate.promise.then(loadProperties), [gate]);
   const propertyList = useLoad(loadList);
-  // „Anlegbar jetzt“ (mockup 19f panel 1) reads the household plan after the tiles; its tile
-  // appears once the plan says money sits above the reserve target.
-  const loadPlan = useCallback(() => gate.promise.then(loadPlanToday), [gate]);
-  const plan = useLoad(loadPlan);
-  // The adopted path's newest month (§7.11 (i), 19j frame 7) under the goal tile, read after the
-  // tiles and only while the household follows the path it adopted.
-  const followed = isFollowed(goal.data);
-  const loadTracking = useCallback(() => (followed ? gate.promise.then(loadPathTracking) : Promise.resolve(null)), [gate, followed]);
-  const tracking = useLoad(loadTracking);
+  const todos = useOverviewTodos(reminders, gate.promise);
   const detail = useDetail("kachel");
   const today = todayIso();
-  const tiles = { netWorth, health, goal, cashflow, inbox, paidIn, payback, plan, tracking };
+  const tiles = { netWorth, health, goal, inbox, budget, parts };
   const properties = (propertyList.data ?? []).map((property) => ({ id: property.id, label: property.label }));
 
-  const panel = isTileId(detail.id) ? <TilePanel id={detail.id} data={tiles} detail={detail} properties={properties} /> : null;
+  let panel: ReactNode = null;
+  if (isNowPanelId(detail.id)) panel = <NowPanel id={detail.id} todos={todos} reminders={reminders} detail={detail} />;
+  else if (isOverviewPanelId(detail.id)) panel = <TilePanel id={detail.id} data={tiles} detail={detail} properties={properties} />;
 
   return (
     <DetailLayout panel={panel}>
@@ -133,9 +116,7 @@ export default function OverviewPage() {
             {t.household(me.workspace.name)} · {t.asOf(f.date(today))}
           </span>
         </div>
-        <OverviewTiles data={tiles} detail={detail} />
-        <OverviewTodos reminders={reminders.data ?? []} onRemindersChanged={reminders.reload} after={gate.promise} />
-        <Loading state={reminders}>{(list) => <NextDates reminders={list} onChanged={reminders.reload} />}</Loading>
+        <OverviewTiles data={tiles} detail={detail} todos={todos} reminders={reminders} />
         <Loading state={propertyList}>
           {(list) =>
             list.length === 0 ? (

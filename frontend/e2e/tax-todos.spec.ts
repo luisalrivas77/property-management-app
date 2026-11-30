@@ -10,7 +10,7 @@ import path from "node:path";
 
 import type { Page } from "@playwright/test";
 
-import { overviewTodos, showAllTodos } from "./overviewTodos";
+import { openTodo, overviewTodos } from "./overviewTodos";
 import { apiCall, expect, test } from "./support";
 
 const YEAR = 2026;
@@ -510,12 +510,14 @@ test("an owner without any pay this year is a to-do, and an expected gross pay c
   const overview = await overviewTodos(page);
   const entry = overview.getByRole("listitem").filter({ hasText: `Arbeitslohn ${year} fehlt` });
   await expect(entry).toContainText("A. Lohnlos");
-  await expect(entry).toContainText("letzte Gehaltsabrechnung hochladen");
   await expect(entry.getByRole("button", { name: "Gehaltsabrechnung hochladen" })).toBeVisible();
   await expect(entry.getByRole("link", { name: "Bruttogehalt eintragen" })).toHaveAttribute(
     "href",
     `/tax/${year}?tab=angaben&eigentuemer=${owner.id}#arbeitslohn`,
   );
+  // Its explanation (behind „Warum?“ until phase 10 §7.14) is in the to-do's own panel.
+  const why = await openTodo(page, entry, `Arbeitslohn ${year} fehlt`);
+  await expect(why).toContainText("letzte Gehaltsabrechnung hochladen");
 
   // Typing the expected pay by hand waives the payslip.
   await apiCall(page, "POST", "/api/income-inputs", {
@@ -526,7 +528,7 @@ test("an owner without any pay this year is a to-do, and an expected gross pay c
     supersedes_id: null,
     withdrawn: false,
   });
-  await page.reload();
-  await showAllTodos(overview); // loaded and opened in full, so the next check is not vacuous
-  await expect(overview.getByRole("listitem").filter({ hasText: `Arbeitslohn ${year} fehlt` })).toHaveCount(0);
+  await page.goto("/");
+  const after = await overviewTodos(page); // loaded and opened in full, so the next check is not vacuous
+  await expect(after.getByRole("listitem").filter({ hasText: `Arbeitslohn ${year} fehlt` })).toHaveCount(0);
 });

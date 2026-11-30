@@ -592,11 +592,6 @@ button.link.tax-sources-button {
   max-width: 8rem;
 }
 
-.next-dates-todo {
-  display: block;
-  color: var(--muted);
-}
-
 /* Steuern › Eure Angaben (phase 10 D281, mockup 22) */
 
 .tax-year-chips {

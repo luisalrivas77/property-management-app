@@ -69,6 +69,7 @@ from hausbuch.schemas.budget import (
     BudgetMarkColour,
     BudgetMonth,
     BudgetReference,
+    BudgetRunning,
     BudgetTargets,
     BudgetView,
 )
@@ -560,3 +561,37 @@ __all__ = [
     "movable",
     "refused_overrides",
 ]
+
+
+# --- The running month (phase 10 §7.14) ----------------------------------------------------
+
+
+def running_month(
+    view: BudgetView,
+    month: HouseholdMonth,
+    rows: Sequence[MonthLine],
+    overrides: Mapping[C, BudgetClass],
+    *,
+    one_off_ids: Collection[UUID] = frozenset(),
+    one_off_codes: Collection[C] = ONE_OFF,
+) -> BudgetRunning | None:
+    """The month running today (`month`, its private lines `rows`) against the needs and
+    wants targets of `view` (BudgetRunning's doc): None below three closed months or while
+    either target is not set."""
+    targets = view.targets
+    if view.income is None or targets.needs_max is None or targets.wants_max is None:
+        return None
+    share = Fraction(targets.needs_max) + Fraction(targets.wants_max)
+    budget_euros = _euros(_half_up_cents(Fraction(view.income.monthly) * share))
+    sums = dict.fromkeys(L, ZERO)
+    codes = month_codes(month, rows)
+    for (key, _), amount in placed(codes, rows, overrides, one_off_ids, one_off_codes).items():
+        sums[key] += amount
+    need, want = sums[L.NEED], sums[L.WANT]
+    return BudgetRunning(
+        month=month.month,
+        budget=budget_euros,
+        need=need,
+        want=want,
+        left=budget_euros - need - want,
+    )

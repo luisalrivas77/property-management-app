@@ -140,3 +140,31 @@ def test_an_unknown_or_foreign_scenario_is_not_found(world, app_engine, fresh_wo
     other = World(app_engine, fresh_workspaces[1], now=NOW)
     with pytest.raises(NotFoundError):
         other.query(household_budget, TODAY, row.id)
+
+
+def test_the_running_month_against_the_targets(world):
+    """Phase 10 §7.14 (Übersicht's „Monatsbudget … übrig“): April, running on 10 Apr, against
+    needs 50 % + wants 30 % of the window's mean income; its rent a need, its groceries a want
+    by the scenario's override, as the Budget places them. No wants target, no running month."""
+    private = _private(world)
+    for month in (1, 2, 3):
+        _booked(world, date(2027, month, 3), "950.00", C.RENT_COLD)
+        _booked(world, date(2027, month, 27), "3100.00", C.HH_SALARY, on=private)
+        _booked(world, date(2027, month, 1), "-1100.00", C.HH_RENT, on=private)
+    _booked(world, date(2027, 4, 1), "-1100.00", C.HH_RENT, on=private)
+    _booked(world, date(2027, 4, 6), "-150.00", C.HH_GROCERIES, on=private)
+    assert world.query(household_budget, TODAY).running is None  # no targets at all
+    levers = HouseholdLevers(
+        budget_targets=BudgetTargets(needs_max=Decimal("50.0"), wants_max=Decimal("30.0")),
+        budget_class_overrides={C.HH_GROCERIES: BudgetClass.WANT},
+    )
+    world.cmd(
+        household_scenarios.create_scenario,
+        HouseholdScenarioCreate(name="Basis", is_default=True, levers=levers),
+    )
+    view = world.query(household_budget, TODAY)
+    assert view.income is not None and view.running is not None
+    budget = (view.income.monthly * Decimal("0.8")).quantize(Decimal("0.01"))
+    assert view.running.month == "2027-04" and view.running.budget == budget
+    assert (view.running.need, view.running.want) == (Decimal("1100.00"), Decimal("150.00"))
+    assert view.running.left == budget - Decimal("1250.00")

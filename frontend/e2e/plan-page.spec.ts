@@ -10,7 +10,8 @@
 //   default switches; a switch in „Was geteilt wird“ asks again and is kept on this device.
 // - „Übernehmen“ on this month's wants step posts the balanced route's spending changes after the
 //   in-page confirmation.
-// - The links „Euer Plan ›“ from Haushalt › Ziel and from Übersicht's goal tile.
+// - The link „Euer Plan ›“ from Haushalt › Ziel (Übersicht's goal tile, which had one too, left
+//   the page with phase 10 §7.14; its row in „Eure Bereiche“ leads to Haushalt › Ziel).
 // - Phone and computer width, light and dark: no sideways scroll; screenshots.
 import type { Page, Route } from "@playwright/test";
 
@@ -402,15 +403,12 @@ test("Übernehmen posts the balanced route's spending changes after the in-page 
   await expect.poll(() => asked.length).toBeGreaterThan(before);
 });
 
-test("„Euer Plan ›“ from Haushalt › Ziel and from Übersicht's goal tile", async ({ page, signedIn }) => {
+test("„Euer Plan ›“ from Haushalt › Ziel", async ({ page, signedIn }) => {
   void signedIn;
   await goalApi(page, []);
   await page.goto("/household?tab=ziel");
   const card = page.getByRole("region", { name: "Euer Ziel" });
   await expect(card.getByRole("link", { name: "Euer Plan" })).toHaveAttribute("href", "/household/plan");
-  await page.goto("/");
-  const tiles = page.getByRole("region", { name: "Auf einen Blick" });
-  await expect(tiles.getByRole("link", { name: "Euer Plan" })).toHaveAttribute("href", "/household/plan");
 });
 
 test("on track, the plan card says what keeps you there: saving, investing now, your rates", async ({ page, signedIn }) => {
@@ -899,15 +897,16 @@ test("a refused adopt (the path moved) shows the server's reason, and nothing is
   await expect(plan.getByRole("button", { name: "Diesen Plan übernehmen" })).toBeEnabled();
 });
 
-test("the adopted path on Übersicht's tile and on Haushalt › Ziel", async ({ page, signedIn }) => {
+test("the adopted path on Haushalt › Ziel", async ({ page, signedIn }) => {
   void signedIn;
   const state = { goal: withPath({ ...stepOne(), adopted: ADOPTED }, FOLLOWED), tracking: tracking([ROW]) };
   await pathApi(page, state, () => ({ status: 201, json: {} }));
+  // Übersicht's three path rows under the goal tile (19j frame 7) left with the tile (§7.14, mockup
+  // 33k): the same month's „1.350 € anlegen“ and „Wünsche bis 1.220 €“ are asserted on
+  // /household/plan's card „Diesen Monat“ (path-month) in the test that adopts the path.
   await page.goto("/");
-  const rows = page.getByTestId("goal-tile-path");
-  await expect(rows).toHaveAttribute("href", "/household/plan");
-  await expect(rows).toContainText(/1\.350\s€ im Monat anlegen/);
-  await expect(rows).toContainText(/Wünsche bis 1\.220\s€/);
+  await expect(page.getByRole("region", { name: "Eure Bereiche" })).toBeVisible();
+  await expect(page.getByTestId("goal-tile-path")).toHaveCount(0);
 
   await page.goto("/household?tab=ziel");
   const summary = page.getByTestId("goal-path-summary");

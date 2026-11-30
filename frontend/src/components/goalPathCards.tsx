@@ -22,7 +22,7 @@ import { useT } from "@/i18n";
 import { goalPathText } from "@/i18n/goalPath";
 import { planPageText } from "@/i18n/planPage";
 import { ErrorNotice } from "@/lib/ErrorNotice";
-import { HOUSEHOLD_BUDGET, HOUSEHOLD_PLAN_PAGE } from "@/lib/planningRoutes";
+import { HOUSEHOLD_BUDGET } from "@/lib/planningRoutes";
 
 import { hasGap, type PathView, usePathWord } from "./goalPathWord";
 import { CardHead, dueYear, GOAL_FORM_HREF, Stat, Stats } from "./householdGoal";
@@ -60,12 +60,6 @@ function signedPercent(p: PlanFormat, value: string | null | undefined): string 
 /** A row subtracted from the ceiling: „− 2.600 €“; a negative one (refunds above spending) adds. */
 function minus(p: PlanFormat, value: string): string {
   return value.startsWith("-") ? `+ ${p.euro(value.slice(1))}` : `− ${p.euro(value)}`;
-}
-
-/** The newest row the tracking has (the latest closed month-end since the day adopted). */
-export function latestRow(tracking: GoalTracking | null | undefined): GoalPathRow | null {
-  const rows = tracking?.rows ?? [];
-  return rows.length > 0 ? rows[rows.length - 1]! : null;
 }
 
 function OnPath({ t, behind, text }: { t: T; behind: boolean; text?: string }) {
@@ -634,35 +628,6 @@ function TrackingPanel({ view }: { view: PathView }) {
       <p className="goal-note">{t.waitingText}</p>
       <p className="goal-note">{t.investNowText}</p>
     </>
-  );
-}
-
-// --- Übersicht's goal tile -------------------------------------------------------------------
-
-/** The adopted plan in three rows under the goal tile (19j frame 7), from the newest closed
- * month the tracking compares; nothing while the plan is not adopted and followed. */
-export function PathTileRows({ goal, tracking }: { goal: HouseholdGoal; tracking: GoalTracking | null }) {
-  const t = useT(goalPathText);
-  const p = usePlanFormat();
-  const word = usePathWord(goal);
-  const row = latestRow(tracking);
-  if (!word || !word.view.adopted || !word.view.followed || !row) return null;
-  return (
-    <Link href={HOUSEHOLD_PLAN_PAGE} className="tile-goal-path" data-testid="goal-tile-path">
-      <span className="tile-goal-path-head">{t.tilePlan(p.month(row.month_end))} ›</span>
-      <span className="tile-goal-path-row">
-        <span>{row.invest_now != null ? t.tileInvestNow(p.euro(row.planned), p.euro(row.invest_now)) : t.tileInvest(p.euro(row.planned))}</span>
-        <OnPath t={t} behind={hasGap(row.invested_gap)} text={hasGap(row.invested_gap) ? t.short(p.euro(row.invested_gap)) : undefined} />
-      </span>
-      <span className="tile-goal-path-row">
-        <span>{t.tileWants(p.euro(row.wants_budget))}</span>
-        <OnPath t={t} behind={hasGap(row.wants_gap)} text={hasGap(row.wants_gap) ? t.over(p.euro(row.wants_gap)) : undefined} />
-      </span>
-      <span className="tile-goal-path-row">
-        <span>{t.tileGrowth}</span>
-        <OnPath t={t} behind={row.value_behind} />
-      </span>
-    </Link>
   );
 }
 

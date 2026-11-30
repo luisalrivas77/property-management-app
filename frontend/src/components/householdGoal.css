@@ -37,11 +37,6 @@
   background: var(--accent);
 }
 
-.goal-bar-tile {
-  height: 6px;
-  margin: 6px 0 4px;
-}
-
 .goal-figures {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));

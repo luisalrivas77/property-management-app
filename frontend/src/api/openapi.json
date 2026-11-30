@@ -4377,6 +4377,34 @@
         }
       }
     },
+    "/api/net-worth/parts": {
+      "get": {
+        "summary": "Net Worth Parts Get",
+        "operationId": "net_worth_parts_get_api_net_worth_parts_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NetWorthParts"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/net-worth/snapshots": {
       "get": {
         "summary": "Net Worth Snapshots",
@@ -16468,6 +16496,46 @@
         ],
         "title": "BudgetReferenceKind"
       },
+      "BudgetRunning": {
+        "properties": {
+          "month": {
+            "type": "string",
+            "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])$",
+            "title": "Month"
+          },
+          "budget": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Budget"
+          },
+          "need": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Need"
+          },
+          "want": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Want"
+          },
+          "left": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Left"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "month",
+          "budget",
+          "need",
+          "want",
+          "left"
+        ],
+        "title": "BudgetRunning",
+        "description": "The month running today against the household's needs and wants targets (phase 10\n§7.14, mockup 33k „Monatsbudget <Monat> … übrig“; the definition mockup 33a's panel gives):\nthe budget is the window's mean income × (needs target + wants target), to the cent\nhalf-up; Notwendiges and Wünsche are the running month's spending on those lines so far,\nplaced as the Budget places them (rules.budget.budget.placed); `left` = budget − need −\nwant, negative when more was spent. Read only, stored nowhere."
+      },
       "BudgetTargets": {
         "properties": {
           "needs_max": {
@@ -16656,6 +16724,16 @@
             },
             "type": "array",
             "title": "Todos"
+          },
+          "running": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BudgetRunning"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "additionalProperties": false,
@@ -31431,6 +31509,36 @@
         "title": "NetWorthClass",
         "description": "Mockup 07's bar (D167 (4))."
       },
+      "NetWorthKindChange": {
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/NetWorthClass"
+          },
+          "change": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Change"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "kind",
+          "change"
+        ],
+        "title": "NetWorthKindChange",
+        "description": "One kind's part of a month's value change: a depot's or crypto's change between the two\nmonth-ends less the money moved into it that month; the property's the change of its\nestimate only (its repayment is saving)."
+      },
+      "NetWorthKindGap": {
+        "type": "string",
+        "enum": [
+          "unpriced",
+          "started",
+          "handover"
+        ],
+        "title": "NetWorthKindGap",
+        "description": "Why a month's value change is shown as its total only (phase 10 §7.14, mockup 33h\nframe 3): the money moved into a kind that month cannot be read."
+      },
       "NetWorthLine": {
         "properties": {
           "kind": {
@@ -31640,6 +31748,70 @@
         ],
         "title": "NetWorthLineKind"
       },
+      "NetWorthMonthKinds": {
+        "properties": {
+          "month_end": {
+            "type": "string",
+            "format": "date",
+            "title": "Month End"
+          },
+          "value_change": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value Change"
+          },
+          "kinds": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/NetWorthKindChange"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Kinds"
+          },
+          "rest": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rest"
+          },
+          "gap": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/NetWorthKindGap"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "month_end"
+        ],
+        "title": "NetWorthMonthKinds",
+        "description": "Where a stored month-end's value change („Wert der Anlagen“, GET /health's series\n`other`) came from, per kind (mockup 33h frame 3 step 2). `kinds` None with `gap` when the\nmoney moved per kind cannot be read; `rest` the value change less the kinds („Übrige“),\nNone while the month has no saved figure."
+      },
       "NetWorthOverview": {
         "properties": {
           "today": {
@@ -31707,6 +31879,71 @@
         ],
         "title": "NetWorthOverview",
         "description": "GET /net-worth/overview: the Übersicht's card. `today` on read; `month_end` the latest\nstored month-end, None before the first; `month_end_due` the last month-end when no run\nholds it yet (the button „Monatsabschluss festhalten“); `month_end_now` the total read\nnow for the stored month-end's day when it differs from the stored total, set only when\nthat day is the last month-end (the one the button stores again). `today_accounts` and\n`today_tabs`: today's parts per account and per tab (§7.13 (a))."
+      },
+      "NetWorthParts": {
+        "properties": {
+          "on": {
+            "type": "string",
+            "format": "date",
+            "title": "On"
+          },
+          "total": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Total"
+          },
+          "investments": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Investments"
+          },
+          "assets_total": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Assets Total"
+          },
+          "reserve_depots": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Reserve Depots",
+            "default": 0
+          },
+          "reserve": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reserve"
+          },
+          "other": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Other"
+          },
+          "months": {
+            "items": {
+              "$ref": "#/components/schemas/NetWorthMonthKinds"
+            },
+            "type": "array",
+            "title": "Months"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "on",
+          "total",
+          "investments",
+          "assets_total",
+          "other"
+        ],
+        "title": "NetWorthParts",
+        "description": "GET /net-worth/parts (phase 10 §7.14, mockup 33h step 1): today's net worth as the parts\nthat add up to it, all computed by the server (D269). `investments` („Eure Anlagen“) is GET\n/assets/performance's `total_eur` less the depots the household ticked into the reserve\n(`reserve_depots`, their value as that answer counts them); `reserve` GET /health's reserve\namount, None below three closed months; `other` („Übrige Konten und Schulden“) the rest, so\ninvestments + reserve + other = total to the cent. `months` the value change of each stored\nmonth-end with a month-end before it, per kind (frame 3)."
       },
       "NetWorthPoint": {
         "properties": {
@@ -46212,6 +46449,18 @@
             },
             "type": "array",
             "title": "Todos"
+          },
+          "first_verdict": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "First Verdict"
           }
         },
         "additionalProperties": false,
@@ -46397,6 +46646,102 @@
           "reference": {
             "type": "string",
             "title": "Reference"
+          },
+          "income_mean": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Income Mean"
+          },
+          "spending_mean": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Spending Mean"
+          },
+          "principal_mean": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Principal Mean"
+          },
+          "saved_mean": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Saved Mean"
+          },
+          "one_off_mean": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "One Off Mean"
+          },
+          "need": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Need"
+          },
+          "service_year": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Service Year"
+          },
+          "income_year": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Income Year"
           }
         },
         "additionalProperties": false,
