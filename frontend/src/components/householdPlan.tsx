@@ -35,6 +35,7 @@ import {
 import { api, ok } from "@/api/client";
 import type { components } from "@/api/types";
 import { useT } from "@/i18n";
+import { monthText } from "@/i18n/householdMonth";
 import { monthBudget } from "@/i18n/monthBudget";
 import { goalText } from "@/i18n/goal";
 import { lineLabel, planning, type PlanningText } from "@/i18n/planning";
@@ -46,6 +47,9 @@ import {
   HOUSEHOLD_BUDGET,
   HOUSEHOLD_PLAY,
   HOUSEHOLD_RESERVE,
+  isMonthBudgetPart,
+  MONTH_BUDGET,
+  type MonthBudgetPart,
   planTodoTarget,
   PROJECTION_ANCHOR,
   propertyPlanningHref,
@@ -55,7 +59,7 @@ import {
   staleAssumptionsTarget,
 } from "@/lib/planningRoutes";
 
-import { DetailLayout, DetailPanel, useDetail } from "./DetailPanel";
+import { DetailLayout, type DetailLinkProps, DetailPanel, useDetail } from "./DetailPanel";
 import { Field } from "./form";
 import { todayIso } from "./format";
 import { HealthTodoItem } from "./healthFigures";
@@ -262,11 +266,14 @@ export interface PlanReady {
 interface PlanState {
   state: Loaded<PlanData>;
   ready: PlanReady | null;
-  /** The page this provider sits on (`/household?tab=budget`, `/assets`): a to-do whose lever
+  /** The page this provider sits on (`/household`, `/household?tab=ziel`, `/assets`): a to-do whose lever
    * sits on this page opens it here instead of leaving it. */
   page: string;
   /** Haushalt › Ziel's goal (§7.9 (d)), or null on a page without it. */
   goal: GoalView | null;
+  /** The provider's open panel, for a page that lays it out itself (`layout={false}`: Haushalt ›
+   * Monat, whose own panels sit in the same DetailLayout); null otherwise. */
+  panel: ReactNode;
 }
 
 const PlanContext = createContext<PlanState | null>(null);
@@ -313,12 +320,16 @@ export function PlanProvider({
   page,
   backLabel,
   goal = false,
+  layout = true,
   children,
 }: {
   page: string;
   backLabel: string;
   /** Read the household goal for Haushalt › Ziel (§7.9 (d)). */
   goal?: boolean;
+  /** false: the page renders the DetailLayout itself and takes this provider's panel from
+   * `usePlan().panel` (Haushalt › Monat, §7.14), so no layout sits inside another. */
+  layout?: boolean;
   children: ReactNode;
 }) {
   const t = useT(planning);
@@ -336,6 +347,11 @@ export function PlanProvider({
   const goals = useDetail("goals");
   const budgetClass = useDetail("budget");
   const reserveCard = useDetail(RESERVE_CARD);
+  const monthBudgetDetail = useDetail(MONTH_BUDGET);
+  // On Monat (the only page that lays out its own panels) the targets' and a class's panels are
+  // opened from the budget card's panel (§7.14, mockup 33a), so closing them returns there, as
+  // closing them on the Budget tab returned to it.
+  const backToBudget = (close: () => void) => (layout ? close : () => monthBudgetDetail.open("offen"));
 
   const data = state.data;
   const enough = data !== undefined && data.health.window.enough && data.plan.surplus != null;
@@ -547,7 +563,7 @@ export function PlanProvider({
           budget={data.budget}
           saved={fillLevers(plan.levers)}
           current={current}
-          onClose={goals.close}
+          onClose={backToBudget(goals.close)}
           onSaved={(targets, row) => {
             // Other unsaved changes stay a draft; with none the page follows the new row.
             const onlyTargets = changes.length === 0 || (changes.length === 1 && changes[0] === t.changeTargets);
@@ -556,7 +572,7 @@ export function PlanProvider({
               ...(onlyTargets ? { resetOn: row.id } : {}),
             }));
             state.reload();
-            goals.close();
+            backToBudget(goals.close)();
           }}
         />
       );
@@ -568,7 +584,7 @@ export function PlanProvider({
           budget={data.budget}
           draft={draft}
           setDraft={setDraft}
-          onClose={budgetClass.close}
+          onClose={backToBudget(budgetClass.close)}
           onChanged={state.reload}
           footer={dirty ? saveBar : null}
         />
@@ -578,10 +594,29 @@ export function PlanProvider({
     }
   }
   if (panel === null && goalView.panel) panel = goalView.panel;
+  if (panel === null && isMonthBudgetPart(monthBudgetDetail.id)) {
+    // Monat's budget card (§7.14, mockup 33a frame 10): what Haushalt › Budget was, in a panel.
+    const part = monthBudgetDetail.id;
+    panel = (
+      <MonthBudgetPanel backLabel={backLabel} onClose={monthBudgetDetail.close}>
+        <Loading state={state}>
+          {(loaded) =>
+            ready ? (
+              <div className="stack planning" key={ready.epoch}>
+                <BudgetTab ready={ready} part={part} />
+              </div>
+            ) : (
+              <TooFewMonths data={loaded} onChanged={state.reload} />
+            )
+          }
+        </Loading>
+      </MonthBudgetPanel>
+    );
+  }
 
   return (
-    <PlanContext.Provider value={{ state, ready, page, goal: goal ? goalView : null }}>
-      <DetailLayout panel={panel}>{children}</DetailLayout>
+    <PlanContext.Provider value={{ state, ready, page, goal: goal ? goalView : null, panel: layout ? null : panel }}>
+      {layout ? <DetailLayout panel={panel}>{children}</DetailLayout> : children}
     </PlanContext.Provider>
   );
 }
@@ -679,19 +714,27 @@ function InlineLever({
   title,
   keys,
   ready,
+  control,
   children,
 }: {
   anchor: string;
   title: string;
   keys: readonly (keyof HouseholdLevers)[];
   ready: PlanReady;
+  /** Open and closed by its owner instead of the URL's own hash (the buffer in the budget's
+   * panel, `#d-monatsbudget-puffer`, §7.14). */
+  control?: { open: boolean; close: () => void };
   children: LeverFields;
 }) {
   const p = useT(playText);
   const hash = useLocationHash();
-  const open = hash === `#${anchor}`;
+  const open = control ? control.open : hash === `#${anchor}`;
   const [saved, setSaved] = useState(false);
   const close = () => {
+    if (control) {
+      control.close();
+      return;
+    }
     if (window.location.hash !== `#${anchor}`) return;
     window.history.replaceState(window.history.state, "", window.location.pathname + window.location.search);
     window.dispatchEvent(new HashChangeEvent("hashchange"));
@@ -784,15 +827,16 @@ function LeverForm({
 
 // --- the Haushalt tabs Budget and Reserve ----------------------------------------------------
 
-/** Haushalt › Budget or Haushalt › Reserve (D288), inside a `PlanProvider`. */
-export function HouseholdPlanTab({ tab }: { tab: "budget" | "reserve" }) {
+/** Haushalt › Reserve (D288), inside a `PlanProvider`; what was Haushalt › Budget is the budget
+ * card's panel on Monat since §7.14 (`MonthBudgetPanel`). */
+export function HouseholdPlanTab() {
   const { state, ready } = usePlan();
   return (
     <Loading state={state}>
       {(loaded) =>
         ready ? (
           <div className="stack planning" key={ready.epoch}>
-            {tab === "budget" ? <BudgetTab ready={ready} /> : <ReserveTab ready={ready} />}
+            <ReserveTab ready={ready} />
           </div>
         ) : (
           <TooFewMonths data={loaded} onChanged={state.reload} />
@@ -817,14 +861,40 @@ export function HouseholdGoalTab() {
   );
 }
 
-function BudgetTab({ ready }: { ready: PlanReady }) {
+/** The budget card's panel on Monat (§7.14, mockup 33a frame 10). */
+function MonthBudgetPanel({ backLabel, onClose, children }: { backLabel: string; onClose: () => void; children: ReactNode }) {
+  const m = useT(monthText);
+  return (
+    <DetailPanel title={m.budgetPanelTitle} backLabel={backLabel} onClose={onClose}>
+      {children}
+    </DetailPanel>
+  );
+}
+
+/** What Haushalt › Budget showed, in the budget's panel on Monat (§7.14): `part` „rest“ scrolls
+ * to „Was mit dem Rest passiert“, „puffer“ opens the buffer's form there; closing it shows
+ * „rest“. */
+function BudgetTab({ ready, part }: { ready: PlanReady; part: MonthBudgetPart }) {
   const t = useT(planning);
+  const detail = useDetail(MONTH_BUDGET);
+  // The panel puts its body at the top when it opens, so the part is scrolled to a frame later.
+  useEffect(() => {
+    if (part === "offen") return;
+    const frame = window.requestAnimationFrame(() =>
+      document.getElementById(part === "puffer" ? BUFFER_LEVER : REST_ANCHOR)?.scrollIntoView?.({ block: "start" }),
+    );
+    return () => window.cancelAnimationFrame(frame);
+  }, [part]);
   return (
     <>
       <PlannedChanges levers={ready.data.plan.levers} />
       <DirtyNotice text={t.dirtyNoticeBudget} />
       <BudgetSection budget={ready.data.budget} savingPlans={ready.data.plan.already_invested ?? null} onChanged={ready.onChanged} />
-      <RestCard ready={ready} />
+      <RestCard
+        ready={ready}
+        bufferLink={detail.linkProps("puffer")}
+        lever={{ open: part === "puffer", close: () => detail.open("rest") }}
+      />
     </>
   );
 }
@@ -858,7 +928,16 @@ function ReserveTab({ ready }: { ready: PlanReady }) {
 /** What was Planung › Anlegen, at the foot of Haushalt › Budget (§7.9 (a) 3): from the money left
  * each month down to what is still free, each figure the server's; the explanation and the
  * figures' sources behind their buttons. */
-function RestCard({ ready }: { ready: PlanReady }) {
+function RestCard({
+  ready,
+  bufferLink,
+  lever,
+}: {
+  ready: PlanReady;
+  /** „Ändern“ beside the buffer: opens its form (`#d-monatsbudget-puffer`). */
+  bufferLink: DetailLinkProps;
+  lever: { open: boolean; close: () => void };
+}) {
   const t = useT(planning);
   const m = useT(monthBudget);
   const f = usePlanFormat();
@@ -908,7 +987,7 @@ function RestCard({ ready }: { ready: PlanReady }) {
         <li>
           <span>
             {t.madeBuffer(f.percentValue(plan.levers.buffer_percent))}{" "}
-            <LeverLink anchor={BUFFER_LEVER}>{t.change}</LeverLink>
+            <a {...bufferLink}>{t.change}</a>
           </span>
           <span>{f.signedEuro(negated(unsigned(buffer?.amount ?? "0")))}</span>
         </li>
@@ -918,7 +997,7 @@ function RestCard({ ready }: { ready: PlanReady }) {
           <span>{f.euro(plan.investable_left ?? investable?.amount)}</span>
         </li>
       </ul>
-      <InlineLever anchor={BUFFER_LEVER} title={p.changeBuffer} keys={BUFFER_KEYS} ready={ready}>
+      <InlineLever anchor={BUFFER_LEVER} title={p.changeBuffer} keys={BUFFER_KEYS} ready={ready} control={lever}>
         {(levers, setLevers) => (
           <>
             <BufferLever draft={levers} setDraft={setLevers} />

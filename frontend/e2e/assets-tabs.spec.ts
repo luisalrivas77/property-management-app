@@ -276,10 +276,11 @@ test("Planung's old links land where their part is now, Immobilie with its lever
   await expect(page).toHaveURL("/assets#annahme");
   await page.goto("/planning?section=reserve");
   await expect(page).toHaveURL("/household?tab=reserve");
+  // Haushalt › Budget is Monat's budget panel since §7.14 (mockup 33a): its parts are the panel's.
   await page.goto("/planning?section=anlegen");
-  await expect(page).toHaveURL("/household?tab=budget#was-mit-dem-rest");
+  await expect(page).toHaveURL("/household#d-monatsbudget-rest");
   await page.goto("/planning?section=budget");
-  await expect(page).toHaveURL("/household?tab=budget");
+  await expect(page).toHaveURL("/household#d-monatsbudget-offen");
   // Since §7.10 (a) (D299) the spending play is Haushalt › Durchspielen, and the rates sit on
   // Anlagen's projection card (`#rendite`).
   await page.goto("/planning?tab=haushalt#ausgaben-durchspielen");

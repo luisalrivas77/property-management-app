@@ -465,8 +465,10 @@ test("a typed income and category move „Was das bewirkt“, and only „Als Pl
   expect(planPreviews.at(-1)?.income_changes).toEqual([{ monthly_net: "300.00", from_month: FIRST, to_month: null, note_code: "other" }]);
   expect(posted).toHaveLength(0);
 
-  // Another tab does not move: Budget's „Anlegbar“ is still the saved plan's.
-  await tabs.getByRole("link", { name: "Budget" }).click();
+  // Another tab does not move: Budget's „Anlegbar“ is still the saved plan's. Budget is Monat's
+  // budget panel since §7.14 (mockup 33a), opened from the budget card.
+  await tabs.getByRole("link", { name: "Monat" }).click();
+  await page.locator('a[href="#d-monatsbudget-offen"]').first().click();
   await expect(page.getByRole("region", { name: "Was übrig bleibt · im Monat" }).getByTestId("rest-left")).toContainText("1.170 €");
   // The draft is still there on return: it lives in the provider the Haushalt tabs share.
   await tabs.getByRole("link", { name: "Durchspielen" }).click();
@@ -646,6 +648,9 @@ test("„Aufteilung ändern“ waits while the levers' draft holds unsaved chang
   await page.goto("/household?tab=budget");
   await page.getByRole("link", { name: "Wünsche öffnen" }).click();
   await page.getByRole("group", { name: "Klasse von Restaurant" }).getByRole("button", { name: "Notwendiges" }).click();
+  // The draft's notice is the budget panel's (Haushalt › Budget is Monat's budget panel since
+  // §7.14, mockup 33a); the class panel goes back to it.
+  await page.getByRole("complementary", { name: "Wünsche" }).getByRole("button", { name: "Euer Budget" }).click();
   await expect(page.getByText(/^Geändert, noch nicht gespeichert/)).toBeVisible();
   // Within the page (a reload would drop the draft): the Ziel tab, then its card.
   await page.getByRole("navigation", { name: "Bereiche" }).getByRole("link", { name: "Ziel" }).click();

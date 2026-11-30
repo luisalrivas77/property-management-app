@@ -268,11 +268,53 @@ class BudgetRunning(Schema):
     need: Money
     want: Money
     left: Money
+    # Haushalt › Monat's „Voraussichtlich frei zum Anlegen“ (phase 10 §7.14, mockup 33a frames
+    # 2, 16), set by services.budget, read only: `free` = the month's free cash so far less its
+    # one-offs (HealthMonthView.free); `estimate` = free − what the budget still allows (left,
+    # never below 0: an overspent budget raises nothing); `plan` = the adopted goal path's
+    # monthly amount, None without one; `plan_difference` = the usual month's estimate (the
+    # estimate with the month's one-offs added back) − plan.
+    free: Money | None = None
+    estimate: Money | None = None
+    plan: Money | None = None
+    plan_difference: Money | None = None
+    # „Notwendiges noch …“ and „Wünsche noch …“ under the budget's bar (mockup 33a frame 1),
+    # set by services.budget, read only: `need_left` = the needs part of the budget (the
+    # window's mean income × the needs target, to the cent half-up) − need; `want_left` = left −
+    # need_left, so the two add up to `left` whatever the rounding.
+    need_left: Money | None = None
+    want_left: Money | None = None
+    # The budget's two parts in its panel's calculation (mockup 33a frame 10, „Notwendiges ·
+    # 50 % davon 2.655 €“ + „Wünsche · 20 % davon 1.062 €“ = „Budget im Monat“), read only:
+    # `need_budget` the needs part need_left is taken from, `want_budget` = budget −
+    # need_budget, so the two add up to `budget` whatever the rounding.
+    need_budget: Money | None = None
+    want_budget: Money | None = None
 
     @model_validator(mode="after")
     def _left(self) -> Self:
         if self.budget - self.need - self.want != self.left:
             raise ValueError("left = budget − need − want")
+        if (self.need_left is None) != (self.want_left is None) or (
+            self.need_left is not None and self.need_left + self.want_left != self.left
+        ):
+            raise ValueError("need_left + want_left = left")
+        if (self.need_budget is None) != (self.want_budget is None) or (
+            self.need_budget is not None
+            and (
+                self.need_budget + self.want_budget != self.budget
+                or self.need_left != self.need_budget - self.need
+            )
+        ):
+            raise ValueError("need_budget + want_budget = budget, need_left = need_budget − need")
+        if (self.free is None) != (self.estimate is None):
+            raise ValueError("an estimate comes with its free cash")
+        if self.free is not None and self.estimate != self.free - max(self.left, Decimal("0")):
+            raise ValueError("estimate = free − max(left, 0)")
+        if (self.plan is None) != (self.plan_difference is None) or (
+            self.plan is not None and self.estimate is None
+        ):
+            raise ValueError("a plan comes with its difference and an estimate")
         return self
 
 

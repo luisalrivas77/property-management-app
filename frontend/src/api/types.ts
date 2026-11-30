@@ -6381,6 +6381,22 @@ export interface components {
             want: string;
             /** Left */
             left: string;
+            /** Free */
+            free?: string | null;
+            /** Estimate */
+            estimate?: string | null;
+            /** Plan */
+            plan?: string | null;
+            /** Plan Difference */
+            plan_difference?: string | null;
+            /** Need Left */
+            need_left?: string | null;
+            /** Want Left */
+            want_left?: string | null;
+            /** Need Budget */
+            need_budget?: string | null;
+            /** Want Budget */
+            want_budget?: string | null;
         };
         /**
          * BudgetTargets
@@ -6503,6 +6519,7 @@ export interface components {
             baseline: string[];
             /** Categories */
             categories?: components["schemas"]["CategoryDifference"][];
+            figures?: components["schemas"]["MonthFigures"] | null;
         };
         /**
          * CategoryLines
@@ -6861,6 +6878,19 @@ export interface components {
          * @enum {string}
          */
         ClosedReasonCode: "account_not_covered" | "lines_waiting" | "transfer_open";
+        /**
+         * CodeMonth
+         * @description One spending code of the chosen month's regular spending (MonthFigures.groups): its
+         *     amount and its mean over `baseline`, the mean „Was diesen Monat anders ist“ uses (from the
+         *     first earlier month with any spending of it); None below three earlier months.
+         */
+        CodeMonth: {
+            category: components["schemas"]["AllocationCategory"];
+            /** Amount */
+            amount: string;
+            /** Mean */
+            mean?: string | null;
+        };
         /**
          * CommuteComponent
          * @description §5.2: the routes' Pauschale (the non-car part capped), the tickets when higher, minus
@@ -9749,6 +9779,21 @@ export interface components {
          */
         GroupKind: "transfer" | "exchange_transfer" | "swap" | "wrap" | "bridge" | "stake" | "reward" | "airdrop" | "lp" | "contract_call" | "failed" | "spam" | "unknown";
         /**
+         * GroupMonth
+         * @description One spending group of the chosen month's regular spending: the sum of its codes, its
+         *     mean over `baseline` (a month without it counting 0, to the cent half-up; None below
+         *     three), and its codes, the largest first.
+         */
+        GroupMonth: {
+            group: components["schemas"]["HouseholdGroup"];
+            /** Amount */
+            amount: string;
+            /** Mean */
+            mean?: string | null;
+            /** Codes */
+            codes?: components["schemas"]["CodeMonth"][];
+        };
+        /**
          * GroupPayment
          * @description One confirmed allocation of a private line behind a group's month, `amount` signed as
          *     the group's spending (money out positive, a refund negative), so a group's payments add
@@ -10195,6 +10240,16 @@ export interface components {
             snapshot_id?: string | null;
             stored?: components["schemas"]["HouseholdMonth"] | null;
             todo?: components["schemas"]["HealthTodo"] | null;
+            /** Free */
+            free?: string | null;
+            /** Invested */
+            invested?: string | null;
+            /** Still Free */
+            still_free?: string | null;
+            /** Plan */
+            plan?: string | null;
+            /** Plan Difference */
+            plan_difference?: string | null;
         };
         /**
          * HealthSnapshot
@@ -11917,6 +11972,44 @@ export interface components {
             /** Groups */
             groups?: components["schemas"]["GroupDifference"][];
         };
+        /**
+         * MonthFigures
+         * @description The chosen month against its baseline (CategoryDifferences): `income` the household's
+         *     (HouseholdMonth.income), `spending` its regular spending (HouseholdMonth.regular_spending:
+         *     one-off codes and payments marked one-off left out, refunds lowering it), `one_off` the
+         *     month's one-offs. Each mean over `baseline` to the cent half-up and each difference = the
+         *     month − its mean, None below three earlier months. `groups`: the regular spending by
+         *     group, the largest first; their amounts add up to `spending`.
+         */
+        MonthFigures: {
+            /** Income */
+            income: string;
+            /** Income Mean */
+            income_mean?: string | null;
+            /** Income Difference */
+            income_difference?: string | null;
+            /** Spending */
+            spending: string;
+            /** Spending Mean */
+            spending_mean?: string | null;
+            /** Spending Difference */
+            spending_difference?: string | null;
+            /** One Off */
+            one_off: string;
+            /** Groups */
+            groups?: components["schemas"]["GroupMonth"][];
+            /** One Offs */
+            one_offs?: components["schemas"]["OneOffMonth"][];
+            /**
+             * One Off Year
+             * @default 0.00
+             */
+            one_off_year: string;
+            /** Saved Mean */
+            saved_mean?: string | null;
+            /** One Off Months */
+            one_off_months?: string | null;
+        };
         /** MonthRate */
         MonthRate: {
             /** Month */
@@ -12599,6 +12692,19 @@ export interface components {
              */
             allocation_id: string;
             answer: components["schemas"]["SpendingMarkAnswer"];
+        };
+        /**
+         * OneOffMonth
+         * @description One one-off code in one month of the chosen month's calendar year (MonthFigures
+         *     .one_offs): what the household month counts as one-off spending in it (a one-off code's
+         *     spending, a payment marked one-off under its own code).
+         */
+        OneOffMonth: {
+            /** Month */
+            month: string;
+            category: components["schemas"]["AllocationCategory"];
+            /** Amount */
+            amount: string;
         };
         /**
          * OneOffSource

@@ -16522,6 +16522,102 @@
             "type": "string",
             "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
             "title": "Left"
+          },
+          "free": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Free"
+          },
+          "estimate": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Estimate"
+          },
+          "plan": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Plan"
+          },
+          "plan_difference": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Plan Difference"
+          },
+          "need_left": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Need Left"
+          },
+          "want_left": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Want Left"
+          },
+          "need_budget": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Need Budget"
+          },
+          "want_budget": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Want Budget"
           }
         },
         "additionalProperties": false,
@@ -16868,6 +16964,16 @@
             },
             "type": "array",
             "title": "Categories"
+          },
+          "figures": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MonthFigures"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "additionalProperties": false,
@@ -17705,6 +17811,38 @@
           "transfer_open"
         ],
         "title": "ClosedReasonCode"
+      },
+      "CodeMonth": {
+        "properties": {
+          "category": {
+            "$ref": "#/components/schemas/AllocationCategory"
+          },
+          "amount": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Amount"
+          },
+          "mean": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mean"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "category",
+          "amount"
+        ],
+        "title": "CodeMonth",
+        "description": "One spending code of the chosen month's regular spending (MonthFigures.groups): its\namount and its mean over `baseline`, the mean „Was diesen Monat anders ist“ uses (from the\nfirst earlier month with any spending of it); None below three earlier months."
       },
       "CommuteComponent": {
         "properties": {
@@ -25230,6 +25368,45 @@
         "title": "GroupKind",
         "description": "movement_group.kind (D183 (2)): the thirteen shapes a transaction is classified as."
       },
+      "GroupMonth": {
+        "properties": {
+          "group": {
+            "$ref": "#/components/schemas/HouseholdGroup"
+          },
+          "amount": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Amount"
+          },
+          "mean": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mean"
+          },
+          "codes": {
+            "items": {
+              "$ref": "#/components/schemas/CodeMonth"
+            },
+            "type": "array",
+            "title": "Codes"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "group",
+          "amount"
+        ],
+        "title": "GroupMonth",
+        "description": "One spending group of the chosen month's regular spending: the sum of its codes, its\nmean over `baseline` (a month without it counting 0, to the cent half-up; None below\nthree), and its codes, the largest first."
+      },
       "GroupPayment": {
         "properties": {
           "allocation_id": {
@@ -26458,6 +26635,66 @@
                 "type": "null"
               }
             ]
+          },
+          "free": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Free"
+          },
+          "invested": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Invested"
+          },
+          "still_free": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Still Free"
+          },
+          "plan": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Plan"
+          },
+          "plan_difference": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Plan Difference"
           }
         },
         "additionalProperties": false,
@@ -30965,6 +31202,126 @@
         "title": "MonthDifferences",
         "description": "The newest closed month (`month`) against the mean of the closed months before it\n(`baseline`, three to twelve, oldest first): at most three groups, the largest difference\nfirst; empty when none crosses both thresholds. Figures only: no colour, no advice."
       },
+      "MonthFigures": {
+        "properties": {
+          "income": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Income"
+          },
+          "income_mean": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Income Mean"
+          },
+          "income_difference": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Income Difference"
+          },
+          "spending": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Spending"
+          },
+          "spending_mean": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Spending Mean"
+          },
+          "spending_difference": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Spending Difference"
+          },
+          "one_off": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "One Off"
+          },
+          "groups": {
+            "items": {
+              "$ref": "#/components/schemas/GroupMonth"
+            },
+            "type": "array",
+            "title": "Groups"
+          },
+          "one_offs": {
+            "items": {
+              "$ref": "#/components/schemas/OneOffMonth"
+            },
+            "type": "array",
+            "title": "One Offs"
+          },
+          "one_off_year": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "One Off Year",
+            "default": "0.00"
+          },
+          "saved_mean": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Saved Mean"
+          },
+          "one_off_months": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]+(\\.[0-9]{1,1})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "One Off Months"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "income",
+          "spending",
+          "one_off"
+        ],
+        "title": "MonthFigures",
+        "description": "The chosen month against its baseline (CategoryDifferences): `income` the household's\n(HouseholdMonth.income), `spending` its regular spending (HouseholdMonth.regular_spending:\none-off codes and payments marked one-off left out, refunds lowering it), `one_off` the\nmonth's one-offs. Each mean over `baseline` to the cent half-up and each difference = the\nmonth − its mean, None below three earlier months. `groups`: the regular spending by\ngroup, the largest first; their amounts add up to `spending`."
+      },
       "MonthRate": {
         "properties": {
           "month": {
@@ -32523,6 +32880,32 @@
         ],
         "title": "OneOffMarkRequest",
         "description": "POST /household/one-off-marks: a person's answer on one confirmed private payment."
+      },
+      "OneOffMonth": {
+        "properties": {
+          "month": {
+            "type": "string",
+            "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])$",
+            "title": "Month"
+          },
+          "category": {
+            "$ref": "#/components/schemas/AllocationCategory"
+          },
+          "amount": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Amount"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "month",
+          "category",
+          "amount"
+        ],
+        "title": "OneOffMonth",
+        "description": "One one-off code in one month of the chosen month's calendar year (MonthFigures\n.one_offs): what the household month counts as one-off spending in it (a one-off code's\nspending, a payment marked one-off under its own code)."
       },
       "OneOffSource": {
         "type": "string",

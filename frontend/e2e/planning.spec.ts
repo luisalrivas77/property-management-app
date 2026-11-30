@@ -41,10 +41,10 @@ test("the projection renders, a lever recalculates and a scenario is saved", asy
   const before = await apiCall<Projection>(page, "GET", projectionPath);
   const saleYear = before.scenario.sale_year;
 
-  // Planung left the menu in phase 10 wave 3 (a) (D288): an old link lands on Haushalt › Budget,
-  // and the property's Planung is Anlagen › Immobilie (§7.6).
+  // Planung left the menu in phase 10 wave 3 (a) (D288): an old link lands on the budget (Monat's
+  // budget panel since §7.14, mockup 33a), and the property's Planung is Anlagen › Immobilie (§7.6).
   await page.goto("/planning");
-  await expect(page).toHaveURL("/household?tab=budget");
+  await expect(page).toHaveURL("/household#d-monatsbudget-offen");
   await navigateTo(page, "Anlagen");
   await page.getByRole("link", { name: "Immobilie", exact: true }).click();
   await expect(page).toHaveURL("/assets?tab=immobilie");
