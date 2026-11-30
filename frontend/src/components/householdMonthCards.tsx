@@ -52,6 +52,7 @@ import {
 import { ALLOCATION_CATEGORY, HOUSEHOLD_GROUP, HOUSEHOLD_SPENDING_GROUPS } from "@/components/labels";
 import { Loading } from "@/components/ui";
 import { useLoad } from "@/components/useLoad";
+import { usePlanFormat } from "@/components/planFormat";
 import { useFormat, useT } from "@/i18n";
 import { household } from "@/i18n/household";
 import { monthText } from "@/i18n/householdMonth";
@@ -785,7 +786,7 @@ const FREE_INVESTED_STEP = "frei-angelegt";
 
 export function FreePanel({ state, focus }: { state: MonthState; focus?: "invested" }) {
   const m = useT(monthText);
-  const f = useFormat();
+  const p = usePlanFormat();
   const { kf, short, longShort } = useMonthWords(state);
   const v = state.view;
   // „X € anlegen ›“ on the card opens this panel at „Davon angelegt“, the step by kind of
@@ -1038,7 +1039,7 @@ export function FreePanel({ state, focus }: { state: MonthState; focus?: "invest
                 { ...principal(1), op: "+" },
                 { op: "=", label: m.savedLine, value: kf.euro(h.saved), result: false },
                 { op: "÷", label: m.income, value: kf.euro(h.income) },
-                { op: "=", label: m.rateLine(short), value: f.percent(h.savings_rate) },
+                { op: "=", label: m.rateLine(short), value: p.wholePercent(h.savings_rate) },
               ]}
             />
           </PanelStep>
@@ -1316,7 +1317,7 @@ export function OneOffPanel({
     value: kf.euro(o.amount),
   }));
   sum.push({ op: "=", label: m.oneOffTitle(year), value: kf.euro(figures.one_off_year) });
-  const f = useFormat();
+  const p = usePlanFormat();
   const money = (value: string) => (negative(value) ? kf.signedEuro(value) : kf.euro(value));
   const ws = figures.window_saving ?? null;
   const wsFirst = ws?.months[0];
@@ -1377,8 +1378,8 @@ export function OneOffPanel({
                 { label: m.savedRow, value: money(ws.saved_regular), mean: money(ws.saved), meanTone: "co" },
                 {
                   label: m.rateRow,
-                  value: ws.rate_regular != null ? f.percent(ws.rate_regular) : "–",
-                  mean: ws.rate != null ? f.percent(ws.rate) : "–",
+                  value: ws.rate_regular != null ? p.wholePercent(ws.rate_regular) : "–",
+                  mean: ws.rate != null ? p.wholePercent(ws.rate) : "–",
                   meanTone: "co",
                 },
               ]}
@@ -1426,7 +1427,7 @@ function moveLabel(move: MoneyMove): string {
  */
 export function ChangedPanel({ view }: { view: HealthMonthView }) {
   const m = useT(monthText);
-  const f = useFormat();
+  const p = usePlanFormat();
   const kf = useKitFormat();
   const stored = view.stored;
   if (!stored) return null;
@@ -1448,8 +1449,8 @@ export function ChangedPanel({ view }: { view: HealthMonthView }) {
   }));
   rows.push({
     label: m.rateRow,
-    value: stored.savings_rate != null ? f.percent(stored.savings_rate) : "–",
-    mean: <b>{now.savings_rate != null ? f.percent(now.savings_rate) : "–"}</b>,
+    value: stored.savings_rate != null ? p.wholePercent(stored.savings_rate) : "–",
+    mean: <b>{now.savings_rate != null ? p.wholePercent(now.savings_rate) : "–"}</b>,
   });
   return (
     <>

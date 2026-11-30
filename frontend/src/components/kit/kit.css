@@ -538,7 +538,7 @@ a.k-todo-text:hover .k-todo-title { color: var(--kit-accent); }
 /* --- 33a v12: the budget card's and its panels' parts (figures.tsx, controls.tsx) --- */
 
 /* A big figure inside a card (33a `.big3`): 26px, amber when it says „drüber“. */
-.k-big3 { font-size: 26px; font-weight: 800; line-height: 1.15; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; color: var(--kit-text); }
+.k-big3 { margin: 0; font-size: 26px; font-weight: 800; line-height: 1.15; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; color: var(--kit-text); }
 .k-big3.k-over { color: var(--kit-warn); }
 .k-big3.k-pos { color: var(--kit-up); }
 .k-big3.k-toned { color: var(--k, var(--kit-text)); }

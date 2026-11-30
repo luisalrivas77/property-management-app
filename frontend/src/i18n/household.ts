@@ -5,7 +5,6 @@ import { defineMessages } from "./core";
 
 const de = {
   title: "Haushalt",
-  subtitle: "Wohin das Geld geht",
   // the four tabs (phase 10 §7.9 (a), D288; Durchspielen §7.10 (a), D299; Budget into Monat §7.14)
   tabs: "Bereiche",
   tabMonth: "Monat",
@@ -13,7 +12,8 @@ const de = {
   tabReserve: "Reserve",
   tabPlay: "Durchspielen",
   month: "Monat",
-  running: " (läuft noch)",
+  running: " · läuft",
+  closedMonth: " · abgeschlossen",
   changed: "seit dem Abschluss geändert",
   changedTitle: "Seit dem Abschluss geändert",
   changedText: (month: string) =>
@@ -79,14 +79,14 @@ type Messages = typeof de;
 
 const en: Messages = {
   title: "Household",
-  subtitle: "Where the money goes",
   tabs: "Sections",
   tabMonth: "Month",
   tabGoal: "Goal",
   tabReserve: "Reserve",
   tabPlay: "What if",
   month: "Month",
-  running: " (still running)",
+  running: " · running",
+  closedMonth: " · closed",
   changed: "changed since closing",
   changedTitle: "Changed since closing",
   changedText: (month) =>

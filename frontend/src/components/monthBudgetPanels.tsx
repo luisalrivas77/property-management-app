@@ -293,10 +293,17 @@ function BudgetPanel({
   const running = view.running ?? null;
   const targets = view.targets ?? {};
   const figures = state.differences?.figures;
+  const oneOffYear =
+    figures && toCents(figures.one_off_year ?? "0") !== 0n
+      ? figures.one_off_year
+      : null;
+  // Frame 12 draws the one-offs once, as „Einmaliges <Jahr>“: the window's one-off mean is no
+  // row of its own beside it (it shows only when the year has none, a one-off of last year).
   const rows = (view.lines ?? [])
     .filter(
       (line) => line.key !== "uncategorized" || toCents(line.monthly) !== 0n,
     )
+    .filter((line) => line.key !== "one_off" || oneOffYear == null)
     .map((line) => {
       const status = markStatus(line);
       const share = line.share != null ? p.wholePercent(line.share) : null;
@@ -323,10 +330,6 @@ function BudgetPanel({
         />
       );
     });
-  const oneOffYear =
-    figures && toCents(figures.one_off_year ?? "0") !== 0n
-      ? figures.one_off_year
-      : null;
   const calc: CalcLine[] = [
     { op: "", label: b.meanIncome(span), value: kf.euro(income.monthly) },
   ];

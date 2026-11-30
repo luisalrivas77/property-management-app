@@ -255,7 +255,7 @@ function Fallback() {
 
 function Household() {
   const t = useT(household);
-  const f = useFormat();
+  const kf = useKitFormat();
   const ids = useId();
   const search = useSearchParams();
   const router = useRouter();
@@ -305,42 +305,41 @@ function Household() {
 
   return (
     <section>
+      {/* 33a v12's head: the title, the month as a chip („Nov. 2026 · läuft ▾“) and the four
+          tabs as one segmented bar that fits a 320 px phone; from 800 px the tabs and the chip
+          share one row, the tabs left. */}
       <div className="page-head planning-head">
-        <div>
-          <h1>{t.title}</h1>
-          <p className="household-sub">{t.subtitle}</p>
-        </div>
-        <span className="spacer" />
+        <h1>{t.title}</h1>
+      </div>
+      <div className="household-bar">
         {tab === "monat" ? (
-          <label htmlFor={`${ids}-month`} className="inline">
-            {t.month}
-            <select
-              id={`${ids}-month`}
-              value={month}
-              onChange={(event) => setMonth(event.target.value)}
-            >
+          <div className="household-picker">
+            <label htmlFor={`${ids}-month`} className="visually-hidden">
+              {t.month}
+            </label>
+            <select id={`${ids}-month`} value={month} onChange={(event) => setMonth(event.target.value)}>
               {[...offered].reverse().map((m) => (
                 <option key={m} value={m}>
-                  {f.month(m)}
-                  {m === current ? t.running : ""}
+                  {`${kf.shortMonth(m)} ${m.slice(0, 4)}`}
+                  {m === current ? t.running : t.closedMonth}
                 </option>
               ))}
             </select>
-          </label>
+          </div>
         ) : null}
+        <nav className="planning-chips household-tabs" aria-label={t.tabs}>
+          {tabs.map((item) => (
+            <Link
+              key={item.key}
+              href={tabHref(item.key)}
+              aria-current={item.key === tab ? "page" : undefined}
+              scroll={false}
+            >
+              {item.label}
+            </Link>
+          ))}
+        </nav>
       </div>
-      <nav className="planning-chips" aria-label={t.tabs}>
-        {tabs.map((item) => (
-          <Link
-            key={item.key}
-            href={tabHref(item.key)}
-            aria-current={item.key === tab ? "page" : undefined}
-            scroll={false}
-          >
-            {item.label}
-          </Link>
-        ))}
-      </nav>
       {/* Every tab shares one plan and one draft (one element in one place), so an unsaved change
           survives a switch between them (§7.9 (a), §7.10 (a)); Ziel reads the goal too. Monat lays
           out its own panels, the budget card's among them (§7.14), so the provider adds no layout
