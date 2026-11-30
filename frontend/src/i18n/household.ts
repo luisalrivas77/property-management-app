@@ -71,8 +71,8 @@ const de = {
   savedTitle: "Gespart, nicht ausgegeben",
   savedText: "Überweisungen an eigene Konten zählen nicht als Ausgaben.",
   savedAmount: (amount: string) => ` Auf Spar-, Depot- und Börsenkonten und in Geldanlagen gingen ${amount}.`,
-  stayed: (surplus: string, stayed: string) => `Vom Überschuss (${surplus}) sind ${stayed} auf den Girokonten geblieben.`,
-  overInvested: (amount: string) => `Es wurde ${amount} mehr angelegt, als in diesem Monat übrig blieb.`,
+  savedEyebrow: (month: string) => `Angelegt · ${month}`,
+  savedTransfers: "Auf eigene Konten",
 };
 
 type Messages = typeof de;
@@ -142,8 +142,8 @@ const en: Messages = {
   savedTitle: "Saved, not spent",
   savedText: "Transfers to your own accounts do not count as spending.",
   savedAmount: (amount) => ` ${amount} went to savings, depot and exchange accounts and into investments.`,
-  stayed: (surplus, stayed) => `Of the surplus (${surplus}), ${stayed} stayed on the current accounts.`,
-  overInvested: (amount) => `${amount} more was invested than was left over this month.`,
+  savedEyebrow: (month) => `Invested · ${month}`,
+  savedTransfers: "To your own accounts",
 };
 
 export const household = defineMessages({ de, en });

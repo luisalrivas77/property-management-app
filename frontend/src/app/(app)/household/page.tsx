@@ -25,18 +25,15 @@ import {
   useCallback,
   useEffect,
   useId,
-  useState,
   type ReactNode,
 } from "react";
 
 import { api, ok } from "@/api/client";
 import type { components } from "@/api/types";
 import {
-  fromCents,
   type HouseholdCashflow,
   loadCashflow,
   monthsUpTo,
-  sumMoney,
   toCents,
 } from "@/components/cashflow";
 import { DetailLayout, DetailPanel, useDetail } from "@/components/DetailPanel";
@@ -74,7 +71,17 @@ import {
   budgetPanelKind,
   MonthBudgetPanels,
 } from "@/components/monthBudgetPanels";
-import { Column, Columns } from "@/components/kit";
+import {
+  CategoryRow,
+  Column,
+  Columns,
+  PanelBody,
+  PanelHead,
+  PanelNote,
+  PanelStep,
+  RowList,
+  useKitFormat,
+} from "@/components/kit";
 import { ONE_OFF_SHEET } from "@/components/planningBudget";
 import {
   ALLOCATION_CATEGORY,
@@ -223,11 +230,6 @@ function groupLabel(group: string): string {
 
 function categoryLabel(category: string): string {
   return ALLOCATION_CATEGORY[category as AllocationCategory] ?? category;
-}
-
-/** A signed amount: „+1.350,00 €“, „-200,00 €“. */
-function signed(f: Formatter, value: string): string {
-  return `${toCents(value) > 0n ? "+" : ""}${f.money(value)}`;
 }
 
 /** „18. November 2026“ / „18 November 2026“: the day a scenario was saved. */
@@ -801,8 +803,10 @@ function fallbackOf(group: string): string | null {
  * account of (D159 amended 13 Nov 2026, in `saved` from the API), and what of the surplus
  * stayed on the current accounts. Since D159 amended (6) (migration 0036) the Geldanlage part
  * is its own row that opens to its subcategories (Immobilien, Wertpapiere & ETF, Krypto,
- * Sparen & Tagesgeld, „Sonstige Geldanlage“ last), as a spending group opens in the table;
- * only codes with an amount this month are listed. Since phase 10 §7.6 (Haushalt (1)) no longer a
+ * Sparen & Tagesgeld, „Sonstige Geldanlage“ last); only codes with an amount this month are
+ * listed. Since 33a v12 in the kit's panel style: `saved` at the top, one row per code and per
+ * transfer, no group total and no „stayed on the current accounts“ line, since the server sends
+ * neither figure (D269). Since phase 10 §7.6 (Haushalt (1)) no longer a
  * card on the page: the surplus card's line „Davon angelegt“ opens it in the detail panel, whose
  * title is the card's former heading. */
 function SavedPanel({
@@ -814,8 +818,8 @@ function SavedPanel({
 }) {
   const t = useT(household);
   const f = useFormat();
-  const [open, setOpen] = useState(false);
-  const stayed = fromCents(toCents(month.surplus) - toCents(month.saved));
+  const kf = useKitFormat();
+  // The order of the rows only (D269): each figure is the server's, none summed here.
   const invested = Object.entries(month.invested_by_category ?? {}).filter(
     ([, amount]) => toCents(amount) !== 0n,
   );
@@ -829,75 +833,51 @@ function SavedPanel({
         ? -1
         : categoryLabel(a).localeCompare(categoryLabel(b));
   });
-  const investedTotal = sumMoney(invested.map(([, amount]) => amount));
-  // As groupCodes: the row opens when its codes say more than the row does.
-  const opens =
-    invested.length > 1 ||
-    (invested.length === 1 && invested[0]?.[0] !== INVESTMENT_FALLBACK);
-  const rowId = "saved-investment";
   return (
-    <div className="stack">
-      <p className="muted">{f.month(month.month)}</p>
-      <p>
-        {t.savedText}
-        {toCents(month.saved) > 0n ? t.savedAmount(f.money(month.saved)) : ""}
-      </p>
-      {invested.length > 0 || transfers.length > 0 ? (
-        <ul className="household-rows">
-          {invested.length > 0 ? (
-            <li>
-              {opens ? (
-                <button
-                  type="button"
-                  className="household-toggle"
-                  aria-expanded={open}
-                  aria-controls={invested
-                    .map(([code]) => `${rowId}-${code}`)
-                    .join(" ")}
-                  onClick={() => setOpen((current) => !current)}
-                >
-                  <span aria-hidden="true">{open ? "▾" : "▸"}</span>{" "}
-                  {HOUSEHOLD_GROUP.investment}
-                </button>
-              ) : (
-                <span>{HOUSEHOLD_GROUP.investment}</span>
-              )}
-              <span>{f.money(investedTotal)}</span>
-            </li>
-          ) : null}
-          {opens && open
-            ? invested.map(([code, amount]) => (
-                <li
+    <>
+      <PanelHead
+        eyebrow={t.savedEyebrow(f.month(month.month))}
+        number={kf.euro(month.saved)}
+        tone="up"
+      />
+      <PanelBody>
+        {invested.length > 0 ? (
+          <PanelStep title={HOUSEHOLD_GROUP.investment}>
+            <RowList label={HOUSEHOLD_GROUP.investment}>
+              {invested.map(([code, amount]) => (
+                <CategoryRow
                   key={code}
-                  id={`${rowId}-${code}`}
-                  className="household-subitem"
-                >
-                  <span>{categoryLabel(code)}</span>
-                  <span>{f.money(amount)}</span>
-                </li>
-              ))
-            : null}
-          {transfers.map((link) => (
-            <li key={link.id}>
-              <span>
-                {link.out_leg.account_label} → {link.in_leg.account_label}
-              </span>
-              <span>
-                {link.in_leg.amount != null
-                  ? f.money(link.in_leg.amount)
-                  : null}
-              </span>
-            </li>
-          ))}
-        </ul>
-      ) : null}
-      {toCents(month.saved) > 0n ? (
-        <p>
-          {toCents(stayed) >= 0n
-            ? t.stayed(signed(f, month.surplus), f.money(stayed))
-            : t.overInvested(f.money(stayed.replace(/^-/, "")))}
-        </p>
-      ) : null}
-    </div>
+                  icon="A"
+                  tone="up"
+                  label={categoryLabel(code)}
+                  figure={kf.euro(amount)}
+                />
+              ))}
+            </RowList>
+          </PanelStep>
+        ) : null}
+        {transfers.length > 0 ? (
+          <PanelStep title={t.savedTransfers}>
+            <RowList label={t.savedTransfers}>
+              {transfers.map((link) => (
+                <CategoryRow
+                  key={link.id}
+                  icon="→"
+                  tone="up"
+                  label={link.in_leg.account_label}
+                  sub={link.out_leg.account_label}
+                  figure={
+                    link.in_leg.amount != null
+                      ? kf.euro(link.in_leg.amount)
+                      : null
+                  }
+                />
+              ))}
+            </RowList>
+          </PanelStep>
+        ) : null}
+        <PanelNote>{t.savedText}</PanelNote>
+      </PanelBody>
+    </>
   );
 }
