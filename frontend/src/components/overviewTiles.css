@@ -284,7 +284,7 @@
     grid-area: excess;
   }
 
-  .tiles-money > .tile-hero {
+  .tiles-money > .tiles-nw {
     grid-area: nw;
   }
 

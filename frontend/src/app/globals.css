@@ -73,6 +73,49 @@
   --bottombar-height: 64px;
   --panel-width: 380px;
   color-scheme: light;
+  /* The card kit (components/kit/, phase 10 §7.14), from mockups 33h and 33k. */
+  --kit-surf: #ffffff;
+  --kit-surf2: #f5f8f6;
+  --kit-border: #dbe2dd;
+  --kit-text: #101914;
+  --kit-text2: #34403a;
+  --kit-muted: #55615a;
+  --kit-hero: #0f4a37;
+  --kit-herot: #ffffff;
+  --kit-heros: #cde8db;
+  --kit-heroup: #8ff0c2;
+  --kit-herodown: #ffb4c0;
+  --kit-up: #0d7349;
+  --kit-down: #b3261e;
+  --kit-uptint: #e3f4ea;
+  --kit-downtint: #fbe7e6;
+  --kit-accent: #1f6f54;
+  --kit-op: #1f6f54;
+  --kit-rule: #101914;
+  --kit-res: #eef6f1;
+  --kit-warn: #8a5200;
+  --kit-warntint: #fdf0dc;
+  --kit-track: #e2e8e4;
+  --kit-kp: #c8432a;
+  --kit-kf: #1c74d0;
+  --kit-kc: #b98500;
+  --kit-kb: #0b8a78;
+  --kit-go: #1c6fd0;
+  --kit-gotint: #e4eefc;
+  --kit-goal: #eef3ff;
+  --kit-goalb: #cbd9f7;
+  --kit-surplus: #e6f5ec;
+  --kit-surplusb: #bfe5cf;
+  --kit-difftint: #fff4e2;
+  --kit-cwo: #2f6fd6;
+  --kit-cle: #2c9a57;
+  --kit-ces: #e06a1f;
+  --kit-cmo: #7653d6;
+  --kit-cre: #0b98ad;
+  --kit-cve: #5a6b85;
+  --kit-ckl: #cf3f86;
+  --kit-cfr: #b88a00;
+  --kit-cdr: #3e9bd6;
 }
 
 /* Dark (D283): the device's choice unless „Hell“ is chosen on this device, and always when
@@ -128,6 +171,49 @@
     --bar-bg: #1a221e;
     --bar-shadow: 0 -1px 0 #2c3631, 0 -6px 18px rgba(0, 0, 0, 0.35);
     color-scheme: dark;
+    /* The card kit (components/kit/, phase 10 §7.14), from mockups 33h and 33k. */
+    --kit-surf: #141c18;
+    --kit-surf2: #18221d;
+    --kit-border: #2b3731;
+    --kit-text: #f4f9f6;
+    --kit-text2: #d6e1db;
+    --kit-muted: #b1bfb7;
+    --kit-hero: #0e3a2c;
+    --kit-herot: #ffffff;
+    --kit-heros: #bfe3d2;
+    --kit-heroup: #74f2b6;
+    --kit-herodown: #ff9aa9;
+    --kit-up: #6fe6ab;
+    --kit-down: #ff8f9c;
+    --kit-uptint: #14301f;
+    --kit-downtint: #3a1b1e;
+    --kit-accent: #6fd0a6;
+    --kit-op: #6fd0a6;
+    --kit-rule: #f4f9f6;
+    --kit-res: #16271f;
+    --kit-warn: #ffc46b;
+    --kit-warntint: #3a2a10;
+    --kit-track: #26322c;
+    --kit-kp: #ff8a70;
+    --kit-kf: #6cb8ff;
+    --kit-kc: #ffd060;
+    --kit-kb: #38c9b0;
+    --kit-go: #8fc0ff;
+    --kit-gotint: #182b45;
+    --kit-goal: #141d2e;
+    --kit-goalb: #2b3d5e;
+    --kit-surplus: #13291d;
+    --kit-surplusb: #24533a;
+    --kit-difftint: #2d2212;
+    --kit-cwo: #7fb0ff;
+    --kit-cle: #6fdc98;
+    --kit-ces: #ffa66b;
+    --kit-cmo: #b9a3ff;
+    --kit-cre: #5fd8ea;
+    --kit-cve: #a9b8cf;
+    --kit-ckl: #ff8cc2;
+    --kit-cfr: #ffd060;
+    --kit-cdr: #8fd0ff;
   }
 }
 
@@ -180,6 +266,49 @@
   --bar-bg: #1a221e;
   --bar-shadow: 0 -1px 0 #2c3631, 0 -6px 18px rgba(0, 0, 0, 0.35);
   color-scheme: dark;
+  /* The card kit (components/kit/, phase 10 §7.14), from mockups 33h and 33k. */
+  --kit-surf: #141c18;
+  --kit-surf2: #18221d;
+  --kit-border: #2b3731;
+  --kit-text: #f4f9f6;
+  --kit-text2: #d6e1db;
+  --kit-muted: #b1bfb7;
+  --kit-hero: #0e3a2c;
+  --kit-herot: #ffffff;
+  --kit-heros: #bfe3d2;
+  --kit-heroup: #74f2b6;
+  --kit-herodown: #ff9aa9;
+  --kit-up: #6fe6ab;
+  --kit-down: #ff8f9c;
+  --kit-uptint: #14301f;
+  --kit-downtint: #3a1b1e;
+  --kit-accent: #6fd0a6;
+  --kit-op: #6fd0a6;
+  --kit-rule: #f4f9f6;
+  --kit-res: #16271f;
+  --kit-warn: #ffc46b;
+  --kit-warntint: #3a2a10;
+  --kit-track: #26322c;
+  --kit-kp: #ff8a70;
+  --kit-kf: #6cb8ff;
+  --kit-kc: #ffd060;
+  --kit-kb: #38c9b0;
+  --kit-go: #8fc0ff;
+  --kit-gotint: #182b45;
+  --kit-goal: #141d2e;
+  --kit-goalb: #2b3d5e;
+  --kit-surplus: #13291d;
+  --kit-surplusb: #24533a;
+  --kit-difftint: #2d2212;
+  --kit-cwo: #7fb0ff;
+  --kit-cle: #6fdc98;
+  --kit-ces: #ffa66b;
+  --kit-cmo: #b9a3ff;
+  --kit-cre: #5fd8ea;
+  --kit-cve: #a9b8cf;
+  --kit-ckl: #ff8cc2;
+  --kit-cfr: #ffd060;
+  --kit-cdr: #8fd0ff;
 }
 
 *,

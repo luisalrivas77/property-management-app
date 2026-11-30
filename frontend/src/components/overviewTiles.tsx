@@ -14,7 +14,10 @@
 // detail panel with one button into its section. Every euro figure and every share is the
 // server's (/net-worth/overview, /health, /household/cashflow, /household-goal, /inbox,
 // /properties/equity, /properties/payback; /health/months only when /health's last ended month is not the tile's);
-// the browser only counts rows and formats.
+// the browser only counts rows and formats. Since the redesign (phase 10 §7.14, mockup 33h) the
+// net worth is the kit's green card with its three-step panel and a month-end's panel
+// (components/overviewNetWorth.tsx); the month-end capture and the crypto refresh stay on
+// Anlagen and Haushalt.
 import Link from "next/link";
 import type { ReactNode } from "react";
 
@@ -26,13 +29,15 @@ import { HealthTodoList } from "@/components/healthFigures";
 import { type GoalTracking, PathTileRows } from "@/components/goalPathCards";
 import { GOAL_FORM_HREF, GOAL_PAGE, GoalTileBody, type HouseholdGoal } from "@/components/householdGoal";
 import type { Health, HouseholdPlan } from "@/components/healthShared";
-import { NetWorthSection } from "@/components/netWorth";
+import { isNetWorthMonthId, NetWorthCard, NetWorthMonthPanel, NetWorthPanel, netWorthMonthTitle } from "@/components/overviewNetWorth";
 import { payInputsHref } from "@/components/taxYear";
+import { useKitFormat } from "@/components/kit";
 import { Loading } from "@/components/ui";
 import { VerdictCards, VerdictWordLine, WORD_MARK, wordText } from "@/components/verdict";
 import type { Loaded } from "@/components/useLoad";
 import { useFormat, useT, type Formatter } from "@/i18n";
 import { goalText } from "@/i18n/goal";
+import { overviewNetWorth } from "@/i18n/overviewNetWorth";
 import { overview as catalogue } from "@/i18n/overview";
 import { verdictText } from "@/i18n/verdict";
 import { Icon } from "@/lib/icons";
@@ -239,16 +244,7 @@ export function OverviewTiles({ data, detail }: { data: TileData; detail: Detail
   return (
     <section className="tiles" aria-label={t.tilesLabel}>
       <div className="tiles-money">
-        <Tile id="nettovermoegen" detail={detail} className="tile-wide tile-hero" name={t.netWorth}>
-          <Wait state={netWorth}>
-            {(today) => (
-              <>
-                <span className="tile-value tile-value-big">{f.money(today.total)}</span>
-                <span className="tile-sub">{t.today}</span>
-              </>
-            )}
-          </Wait>
-        </Tile>
+        <NetWorthCard className="tiles-nw" netWorth={netWorth} health={health} goal={goal} detail={detail} />
         <Tile id="gesundheit" detail={detail} className="tile-wide tile-health" name={tv.title}>
           <Wait state={health}>
             {({ verdict }) =>
@@ -622,13 +618,18 @@ export function isTileId(id: string | null): id is TileId {
   return id !== null && id in TITLES;
 }
 
+/** The ids Übersicht's detail panel opens: a tile, or a month-end of the net worth panel. */
+export function isOverviewPanelId(id: string | null): id is string {
+  return isTileId(id) || isNetWorthMonthId(id);
+}
+
 export function TilePanel({
   id,
   data,
   detail,
   properties,
 }: {
-  id: TileId;
+  id: string;
   data: TileData;
   detail: Detail;
   properties: { id: string; label: string }[];
@@ -638,6 +639,19 @@ export function TilePanel({
   const { netWorth, health, cashflow, inbox, paidIn, payback } = data;
   const tv = useT(verdictText);
   const tg = useT(goalText);
+  const tn = useT(overviewNetWorth);
+  const kf = useKitFormat();
+  // 33h: a month-end's panel goes back to Übersicht like every tile's.
+  if (isNetWorthMonthId(id)) {
+    return (
+      <DetailPanel title={netWorthMonthTitle(tn, kf, id)} backLabel={t.title} onClose={detail.close}>
+        <div className="stack">
+          <NetWorthMonthPanel id={id} health={health} />
+        </div>
+      </DetailPanel>
+    );
+  }
+  if (!isTileId(id)) return null;
   const title =
     id === "cashflow" ? t.cashflow(f.month(cashflow.data?.month ?? lastFullMonth())) : id === "anlegbar" ? tg.aboveTarget : TITLES[id](t);
   const single = properties.length === 1 ? properties[0] : undefined;
@@ -645,12 +659,7 @@ export function TilePanel({
   let body: ReactNode;
   switch (id) {
     case "nettovermoegen":
-      body = (
-        <>
-          <NetWorthSection onCryptoRefreshed={netWorth.reload} />
-          <Go href="/assets">{t.toAssets}</Go>
-        </>
-      );
+      body = <NetWorthPanel netWorth={netWorth} health={health} goal={data.goal} plan={data.plan} detail={detail} />;
       break;
     case "gesundheit":
       body = (
@@ -757,7 +766,8 @@ export function TilePanel({
   return (
     <DetailPanel title={title} backLabel={t.title} onClose={detail.close}>
       <div className="stack">
-        <p className="tile-panel-kicker">{t.summary}</p>
+        {/* The redesigned panels (33h) carry their own head; the others keep „Zusammenfassung“. */}
+        {id === "nettovermoegen" ? null : <p className="tile-panel-kicker">{t.summary}</p>}
         {body}
       </div>
     </DetailPanel>

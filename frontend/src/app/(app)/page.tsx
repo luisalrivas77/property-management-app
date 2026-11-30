@@ -27,7 +27,7 @@ import { loadGoal } from "@/components/householdGoal";
 import {
   OverviewTiles,
   TilePanel,
-  isTileId,
+  isOverviewPanelId,
   loadHealthOnly,
   loadInbox,
   loadPaidIn,
@@ -122,7 +122,7 @@ export default function OverviewPage() {
   const tiles = { netWorth, health, goal, cashflow, inbox, paidIn, payback, plan, tracking };
   const properties = (propertyList.data ?? []).map((property) => ({ id: property.id, label: property.label }));
 
-  const panel = isTileId(detail.id) ? <TilePanel id={detail.id} data={tiles} detail={detail} properties={properties} /> : null;
+  const panel = isOverviewPanelId(detail.id) ? <TilePanel id={detail.id} data={tiles} detail={detail} properties={properties} /> : null;
 
   return (
     <DetailLayout panel={panel}>

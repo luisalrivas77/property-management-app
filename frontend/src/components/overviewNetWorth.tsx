@@ -1,0 +1,416 @@
+"use client";
+
+// Übersicht's net worth (phase 10 §7.14, mockup 33h v2): the green card „Nettovermögen“ (the
+// number, the last month-end's change, the goal year's figure, the stand date), its panel in
+// three steps (what you have, the month-ends so far, the years ahead at your rates) and a
+// month-end's own panel (the month before + saved + the value change of the investments = the
+// month-end, then where the value change came from per kind). Built from the card kit
+// (components/kit). Every euro figure is the server's (D269): GET /net-worth/overview's total,
+// GET /net-worth/parts' parts and per-kind changes, GET /health's month-end series and GET
+// /household-goal's „So wie jetzt“ path; the browser only picks rows and formats them.
+import { api, ok } from "@/api/client";
+import type { components } from "@/api/types";
+import {
+  Calc,
+  type CalcLine,
+  Chip,
+  FigureRow,
+  Fn,
+  type Footnote,
+  Footnotes,
+  LinkCard,
+  LinkRow,
+  MainCard,
+  MiniChart,
+  PanelBody,
+  PanelHead,
+  PanelNote,
+  PanelStep,
+  RowList,
+  type KitFormat,
+  type ChartLabel,
+  useKitFormat,
+} from "@/components/kit";
+import type { Detail } from "@/components/DetailPanel";
+import type { Health, HouseholdPlan } from "@/components/healthShared";
+import type { HouseholdGoal } from "@/components/householdGoal";
+import { Loading } from "@/components/ui";
+import { useLoad, type Loaded } from "@/components/useLoad";
+import { useT } from "@/i18n";
+import { overviewNetWorth as catalogue } from "@/i18n/overviewNetWorth";
+import { HOUSEHOLD_PLAY } from "@/lib/planningRoutes";
+
+type NetWorth = components["schemas"]["NetWorth"];
+type NetWorthParts = components["schemas"]["NetWorthParts"];
+type NetWorthPoint = components["schemas"]["NetWorthPoint"];
+type NetWorthMonthKinds = components["schemas"]["NetWorthMonthKinds"];
+type GoalPoint = components["schemas"]["GoalPoint"];
+type T = (typeof catalogue)["de"];
+
+/** The tile id of the net worth card and its panel (Übersicht's detail kind „kachel“). */
+export const NET_WORTH_ID = "nettovermoegen";
+
+const MONTH_PREFIX = "monat-";
+const MONTH_ID = /^monat-(\d{4}-\d{2}-\d{2})$/;
+
+/** A month-end's panel id: „monat-2026-10-31“. */
+export function netWorthMonthId(monthEnd: string): string {
+  return `${MONTH_PREFIX}${monthEnd.slice(0, 10)}`;
+}
+
+/** A plain boolean, not a type guard: a month id is a string like any tile id, so a guard's
+ * false branch would narrow a string to never. */
+export function isNetWorthMonthId(id: string | null): boolean {
+  return id !== null && MONTH_ID.test(id);
+}
+
+const loadParts = (): Promise<NetWorthParts> => ok(api.GET("/api/net-worth/parts"));
+
+/** The stored month-ends of GET /health's series (a gap has no total), oldest first. */
+function monthEnds(health: Health | undefined): (NetWorthPoint & { total: string })[] {
+  return (health?.series ?? [])
+    .filter((p): p is NetWorthPoint & { total: string } => p.total != null)
+    .slice()
+    .sort((a, b) => (a.month_end < b.month_end ? -1 : a.month_end > b.month_end ? 1 : 0));
+}
+
+const negative = (value: string) => value.trim().startsWith("-");
+const absolute = (value: string) => value.trim().replace(/^-/, "");
+const isZero = (value: string) => /^-?0+(\.0+)?$/.test(value.trim());
+
+/** A calculation row adding a signed server figure: „+ 1.250 €“ or „− 300 €“. */
+function added(label: CalcLine["label"], value: string, kf: KitFormat, key: string): CalcLine {
+  return { op: negative(value) ? "−" : "+", label, value: kf.euro(absolute(value)), key };
+}
+
+/** „Oktober 2026“ */
+function monthYear(kf: KitFormat, monthEnd: string): string {
+  return `${kf.monthName(monthEnd)} ${monthEnd.slice(0, 4)}`;
+}
+
+/** The net worth's goal while it is a net worth goal, else null (no foot line, no step 3). */
+function netWorthGoal(goal: HouseholdGoal | undefined): HouseholdGoal | null {
+  return goal?.goal?.kind === "net_worth" ? goal : null;
+}
+
+/** The green card. While GET /net-worth/overview loads, „…“; on its error „–“. */
+export function NetWorthCard({
+  netWorth,
+  health,
+  goal,
+  detail,
+  className,
+}: {
+  netWorth: Loaded<NetWorth>;
+  health: Loaded<Health>;
+  goal: Loaded<HouseholdGoal>;
+  detail: Detail;
+  className?: string;
+}) {
+  const t = useT(catalogue);
+  const kf = useKitFormat();
+  const today = netWorth.data;
+  const last = monthEnds(health.data).at(-1);
+  const change = last?.change ?? null;
+  const target = netWorthGoal(goal.data);
+  const projected = target?.projected ?? null;
+  const year = target?.goal?.due_month.slice(0, 4) ?? null;
+  return (
+    <MainCard
+      className={className}
+      variant="hero"
+      size="big"
+      title={t.title}
+      link={detail.linkProps(NET_WORTH_ID)}
+      number={today ? kf.euro(today.total) : netWorth.error ? "–" : "…"}
+      chips={
+        change != null && last ? (
+          <Chip wide tone={negative(change) ? "down" : "up"}>
+            {t.changeIn(kf.signedEuro(change), kf.shortMonth(last.month_end))}
+          </Chip>
+        ) : undefined
+      }
+      foot={projected != null && year ? t.footGoal(year, kf.euro(projected)) : undefined}
+      stand={today ? kf.asOf(kf.shortDay(today.on)) : undefined}
+    />
+  );
+}
+
+/** The panel „Nettovermögen“ (33h frames 2, 4, 5). */
+export function NetWorthPanel({
+  netWorth,
+  health,
+  goal,
+  plan,
+  detail,
+}: {
+  netWorth: Loaded<NetWorth>;
+  health: Loaded<Health>;
+  goal: Loaded<HouseholdGoal>;
+  plan: Loaded<HouseholdPlan> | undefined;
+  detail: Detail;
+}) {
+  const t = useT(catalogue);
+  const kf = useKitFormat();
+  const parts = useLoad(loadParts);
+  const months = monthEnds(health.data);
+  const target = netWorthGoal(goal.data);
+  const notes: Footnote[] = [];
+  const reserveDepots = parts.data?.reserve_depots ?? 0;
+  notes.push({ n: 1, text: reserveDepots > 0 ? `${t.noteInvestments} ${t.noteReserveDepots(reserveDepots)}` : t.noteInvestments });
+  const ahead = target && (target.path ?? []).length > 1 ? target : null;
+  const rates = plan?.data?.levers.value_change ?? null;
+  const depotRate = rates?.depot ?? null;
+  const cryptoRate = rates?.crypto ?? null;
+  if (ahead) {
+    const sale = (ahead.sales ?? [])[0]?.year ?? null;
+    notes.push({ n: 2, text: t.noteGoal(ahead.heute != null ? kf.euro(ahead.heute) : null, sale) });
+    if (plan?.data) {
+      if (depotRate == null && cryptoRate == null) notes.push({ text: t.noteNoRates });
+      else if (depotRate == null) notes.push({ text: t.noteNoRate(t.funds) });
+      else if (cryptoRate == null) notes.push({ text: t.noteNoRate(t.crypto) });
+    }
+  }
+  if (health.data && months.length === 0) notes.push({ text: t.noteFirstMonthEnd });
+
+  return (
+    <>
+      <PanelHead eyebrow={t.eyebrow} number={netWorth.data ? kf.euro(netWorth.data.total) : undefined} />
+      <PanelBody>
+        <PanelStep title={t.stepHave}>
+          <Loading state={parts}>{(p) => <HaveCalc parts={p} t={t} kf={kf} />}</Loading>
+        </PanelStep>
+        <Loading state={health}>{() => <SoFar months={months} detail={detail} t={t} kf={kf} />}</Loading>
+        {ahead ? (
+          <PanelStep
+            title={
+              <>
+                {t.stepAhead}
+                <Fn n={2} />
+              </>
+            }
+          >
+            <Ahead points={ahead.path ?? []} t={t} kf={kf} />
+            {plan?.data ? (
+              <>
+                <RowList>
+                  <RateRow label={t.funds} rate={depotRate} t={t} kf={kf} />
+                  <RateRow label={t.crypto} rate={cryptoRate} t={t} kf={kf} />
+                </RowList>
+                <LinkCard link={{ href: HOUSEHOLD_PLAY }} label={depotRate == null && cryptoRate == null ? t.enterRates : t.changeRates} sub={t.toPlay} />
+              </>
+            ) : null}
+          </PanelStep>
+        ) : null}
+        <Footnotes notes={notes} />
+      </PanelBody>
+    </>
+  );
+}
+
+/** Step 1: the parts that add up to the number, all the server's (GET /net-worth/parts). */
+function HaveCalc({ parts, t, kf }: { parts: NetWorthParts; t: T; kf: KitFormat }) {
+  const lines: CalcLine[] = [
+    {
+      op: "",
+      label: (
+        <>
+          {t.investments}
+          <Fn n={1} />
+        </>
+      ),
+      value: kf.euro(parts.investments),
+      key: "investments",
+    },
+  ];
+  if (parts.reserve != null) lines.push(added(t.reserve, parts.reserve, kf, "reserve"));
+  if (!isZero(parts.other)) lines.push(added(t.other, parts.other, kf, "other"));
+  lines.push({ op: "=", label: t.total, value: kf.euro(parts.total), key: "total" });
+  return <Calc lines={lines} label={t.stepHave} />;
+}
+
+/** Step 2: the stored month-ends as a chart, the last three rows (each opens its month's panel)
+ * and „Alle N Monate seit …“ into Anlagen's history; frame 5 without a month-end. */
+function SoFar({ months, detail, t, kf }: { months: (NetWorthPoint & { total: string })[]; detail: Detail; t: T; kf: KitFormat }) {
+  if (months.length === 0) {
+    return (
+      <PanelStep title={t.stepSoFarEmpty}>
+        <PanelNote>{t.noMonthEnd}</PanelNote>
+      </PanelStep>
+    );
+  }
+  const first = months[0];
+  const lastIndex = months.length - 1;
+  const labels: ChartLabel[] = [];
+  if (first) labels.push({ x: 0, text: kf.shortMonth(first.month_end) });
+  const middle = months[Math.floor(lastIndex / 2)];
+  if (lastIndex >= 2 && middle) labels.push({ x: Math.floor(lastIndex / 2), text: kf.shortMonth(middle.month_end) });
+  const lastPoint = months[lastIndex];
+  if (lastIndex >= 1 && lastPoint) labels.push({ x: lastIndex, text: kf.shortMonth(lastPoint.month_end) });
+  const recent = months.slice(-3).reverse();
+  return (
+    <PanelStep title={t.stepSoFar}>
+      {months.length > 1 ? <MiniChart points={months.map((p, i) => ({ x: i, value: p.total }))} labels={labels} label={t.chartPast} /> : null}
+      <RowList>
+        {recent.map((point) => (
+          <LinkRow
+            key={point.month_end}
+            link={detail.linkProps(netWorthMonthId(point.month_end))}
+            label={monthYear(kf, point.month_end)}
+            sub={point.saved != null ? t.saved(kf.signedEuro(point.saved)) : undefined}
+            figure={kf.euro(point.total)}
+            figureSub={point.change != null ? kf.signedEuro(point.change) : undefined}
+          />
+        ))}
+      </RowList>
+      {first ? <LinkCard link={{ href: "/assets#series-title" }} label={t.allMonths(months.length, monthYear(kf, first.month_end))} /> : null}
+    </PanelStep>
+  );
+}
+
+/** A month index that grows with time: "2027-12" → 2027 × 12 + 11. */
+function monthIndex(month: string): number {
+  return Number(month.slice(0, 4)) * 12 + Number(month.slice(5, 7)) - 1;
+}
+
+/** Step 3: the goal's „So wie jetzt“ path (GET /household-goal `path`, the same numbers as
+ * Haushalt › Ziel): a dashed chart, a row per year-end and the last row „Ziel“. */
+function Ahead({ points, t, kf }: { points: GoalPoint[]; t: T; kf: KitFormat }) {
+  const first = points[0];
+  if (!first) return null;
+  const firstYear = Number(first.month.slice(0, 4));
+  const rest = points.slice(1);
+  const lastPoint = rest.at(-1);
+  // „heute“, then every second year-end counted back from the goal's year (33h: 2027, 2029, 2031).
+  const labels: ChartLabel[] = [{ x: monthIndex(first.month), text: kf.today }];
+  const years: ChartLabel[] = [];
+  for (let i = rest.length - 1; i >= 0 && years.length < 3; i -= 2) {
+    const point = rest[i];
+    if (point && Number(point.month.slice(0, 4)) > firstYear) years.unshift({ x: monthIndex(point.month), text: point.month.slice(0, 4) });
+  }
+  labels.push(...years);
+  return (
+    <>
+      <MiniChart points={points.map((p) => ({ x: monthIndex(p.month), value: p.as_is }))} dashed dots="labelled" labels={labels} label={t.chartAhead} />
+      <RowList>
+        {rest.map((point) => {
+          const year = Number(point.month.slice(0, 4));
+          const inYears = kf.inYears(year - firstYear);
+          return point === lastPoint ? (
+            <FigureRow key={point.month} label={t.goalIn(inYears)} figure={kf.euro(point.as_is)} />
+          ) : (
+            <FigureRow key={point.month} label={t.yearEnd(String(year))} sub={inYears} figure={kf.euro(point.as_is)} />
+          );
+        })}
+      </RowList>
+    </>
+  );
+}
+
+/** A rate the goal's walk used, or „Rate fehlt“ (33h frame 4). */
+function RateRow({ label, rate, t, kf }: { label: string; rate: string | null; t: T; kf: KitFormat }) {
+  return (
+    <FigureRow
+      label={label}
+      figure={
+        rate != null ? (
+          t.perYear(kf.rate(rate))
+        ) : (
+          <Chip tone="warn">{t.rateMissing}</Chip>
+        )
+      }
+    />
+  );
+}
+
+/** A month-end's panel title: „Ende Oktober 2026“ (DetailPanel's title). */
+export function netWorthMonthTitle(t: T, kf: KitFormat, id: string): string {
+  const day = MONTH_ID.exec(id)?.[1] ?? id;
+  return t.monthTitle(monthYear(kf, day));
+}
+
+/** A month-end's panel (33h frame 3): month before + saved + value change = month-end, then the
+ * value change per kind from GET /net-worth/parts' `months`. */
+export function NetWorthMonthPanel({ id, health }: { id: string; health: Loaded<Health> }) {
+  const t = useT(catalogue);
+  const kf = useKitFormat();
+  const parts = useLoad(loadParts);
+  const day = MONTH_ID.exec(id)?.[1] ?? "";
+  return (
+    <Loading state={health}>
+      {(data) => {
+        const months = monthEnds(data);
+        const index = months.findIndex((p) => p.month_end.slice(0, 10) === day);
+        const point = months[index];
+        if (!point) return <PanelNote>{t.noMonthEnd}</PanelNote>;
+        const before = index > 0 ? months[index - 1] : undefined;
+        const name = monthYear(kf, point.month_end);
+        const lines: CalcLine[] = [];
+        if (before) {
+          lines.push({ op: "", label: t.monthTitle(monthYear(kf, before.month_end)), value: kf.euro(before.total), key: "before" });
+          if (point.saved != null && point.other != null) {
+            lines.push(added(t.savedLine, point.saved, kf, "saved"));
+            lines.push(added(t.valueLine, point.other, kf, "value"));
+          } else if (point.change != null) {
+            lines.push(added(t.changeLine, point.change, kf, "change"));
+          }
+          lines.push({ op: "=", label: t.monthTitle(name), value: kf.euro(point.total), key: "total" });
+        }
+        return (
+          <>
+            <PanelHead eyebrow={t.monthEyebrow} number={kf.euro(point.total)} />
+            <PanelBody>
+              {before ? (
+                <PanelStep title={t.stepChanged(kf.monthName(point.month_end))}>
+                  <Calc lines={lines} label={t.stepChanged(kf.monthName(point.month_end))} />
+                </PanelStep>
+              ) : (
+                <PanelNote>{t.firstMonthEnd}</PanelNote>
+              )}
+              {before ? (
+                <PanelStep title={t.stepWhere}>
+                  <Loading state={parts}>
+                    {(p) => <Kinds month={(p.months ?? []).find((m) => m.month_end.slice(0, 10) === day)} t={t} kf={kf} />}
+                  </Loading>
+                </PanelStep>
+              ) : null}
+              <LinkCard link={{ href: `/household?monat=${day.slice(0, 7)}` }} label={t.seeMonth(name)} sub={t.toMonth} />
+              <Footnotes notes={[{ text: t.noteMonth }]} />
+            </PanelBody>
+          </>
+        );
+      }}
+    </Loading>
+  );
+}
+
+const KIND_LABEL: Record<string, (t: T) => string> = {
+  depot: (t) => t.kindDepot,
+  crypto: (t) => t.kindCrypto,
+  property: (t) => t.kindProperty,
+};
+
+const GAP_NOTE: Record<string, (t: T) => string> = {
+  unpriced: (t) => t.gapUnpriced,
+  started: (t) => t.gapStarted,
+  handover: (t) => t.gapHandover,
+};
+
+/** Step 2 of a month's panel: each kind's change, „Übrige“ when the kinds do not add up, the
+ * total; or the total only with the reason (`gap`). */
+function Kinds({ month, t, kf }: { month: NetWorthMonthKinds | undefined; t: T; kf: KitFormat }) {
+  if (!month || month.value_change == null) return <PanelNote>–</PanelNote>;
+  const kinds = month.kinds ?? null;
+  return (
+    <>
+      <RowList>
+        {(kinds ?? []).map((kind) => (
+          <FigureRow key={kind.kind} label={(KIND_LABEL[kind.kind] ?? (() => kind.kind))(t)} figure={kf.signedEuro(kind.change)} />
+        ))}
+        {kinds && month.rest != null && !isZero(month.rest) ? <FigureRow label={t.kindRest} figure={kf.signedEuro(month.rest)} /> : null}
+        <FigureRow label={<b>{t.valueTotal}</b>} figure={<b>{kf.signedEuro(month.value_change)}</b>} />
+      </RowList>
+      {month.gap ? <PanelNote>{(GAP_NOTE[month.gap] ?? (() => ""))(t)}</PanelNote> : null}
+    </>
+  );
+}
