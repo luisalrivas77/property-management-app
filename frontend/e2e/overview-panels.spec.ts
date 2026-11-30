@@ -193,7 +193,9 @@ test("the net worth panel adds up its parts, lists the month-ends and opens each
   await expect(october).toContainText(/104\.500(,00)?\s€/);
   await expect(october).toContainText(/gespart \+1\.800(,00)?\s€/);
   await expect(panel.getByRole("link", { name: /September 2026/ })).toBeVisible();
-  await expect(panel.getByRole("link", { name: "Alle 3 Monate seit August 2026" })).toHaveAttribute("href", "/assets#series-title");
+  // Three month-ends fit, so there is nothing to expand (and no link out of the panel any more).
+  await expect(panel.getByRole("button", { name: /Monate zeigen/ })).toHaveCount(0);
+  await expect(panel.getByRole("link", { name: /Alle 3 Monate/ })).toHaveCount(0);
 
   await october.click();
   await expect(page).toHaveURL(/#d-kachel-monat-2026-10-31$/);
@@ -302,6 +304,142 @@ for (const width of [1440, 390]) {
   });
 }
 
+/** `count` stored month-ends up to October 2026, each 1.000 € above the one before. */
+function longSeries(count: number): Health {
+  const series: Health["series"] = [];
+  for (let i = 0; i < count; i += 1) {
+    const index = 2026 * 12 + 9 - (count - 1 - i); // October 2026 is the newest
+    const year = Math.floor(index / 12);
+    const month = (index % 12) + 1;
+    const day = new Date(Date.UTC(year, month, 0)).getUTCDate();
+    const total = `${100000 + i * 1000}.00`;
+    series.push(
+      i === 0
+        ? { month_end: `${year}-${String(month).padStart(2, "0")}-${day}`, total }
+        : { month_end: `${year}-${String(month).padStart(2, "0")}-${day}`, total, change: "1000.00", saved: "600.00", other: "400.00" },
+    );
+  }
+  return { ...health(VERDICT), series };
+}
+
+for (const [count, collapsed, expanded, button] of [
+  [14, 3, 12, "Letzte 12 Monate zeigen"],
+  [5, 3, 5, "Alle 5 Monate zeigen"],
+] as const) {
+  test(`„Bisher“ shows the last three of ${count} month-ends and expands in place to ${expanded}, newest first`, async ({ page, signedIn }) => {
+    void signedIn;
+    await serve(page, "/api/net-worth/overview", () => ({ today: TODAY }));
+    await serve(page, "/api/net-worth/parts", () => ({ ...PARTS, months: [] }));
+    await serve(page, "/api/health", () => longSeries(count));
+    await serve(page, "/api/health/net-worth-series", () => []);
+    await scenarios(page);
+    await page.setViewportSize({ width: 390, height: 900 });
+
+    // A fresh load first: the sign-in leaves the page on „/“, so going to „/#…“ alone only moves
+    // the hash and keeps the answers read before these mocks.
+    await page.goto("/");
+    await page.goto("/#d-kachel-nettovermoegen");
+    const panel = panelNamed(page, "Nettovermögen");
+    const rows = panel.locator("a.k-row").filter({ hasText: /(Januar|Februar|März|April|Mai|Juni|Juli|August|September|Oktober|November|Dezember) \d{4}/ });
+    await expect(rows.first()).toContainText("Oktober 2026");
+    await expect(rows).toHaveCount(collapsed);
+    const more = panel.getByRole("button", { name: button });
+    await expect(more).toHaveAttribute("aria-expanded", "false");
+    await more.click();
+    await expect(rows).toHaveCount(expanded);
+    await expect(rows.first()).toContainText("Oktober 2026");
+    await expect(page).toHaveURL(/#d-kachel-nettovermoegen$/);
+    const less = panel.getByRole("button", { name: "Weniger zeigen" });
+    await expect(less).toHaveAttribute("aria-expanded", "true");
+    await less.click();
+    await expect(rows).toHaveCount(collapsed);
+  });
+}
+
+test("a month-end whose month is not closed says why and what to do instead of „–“", async ({ page, signedIn }) => {
+  void signedIn;
+  const open = health(VERDICT);
+  open.series = (open.series ?? []).map((point) =>
+    point.month_end === "2026-10-31" ? { month_end: point.month_end, total: point.total, change: point.change } : point,
+  );
+  await serve(page, "/api/net-worth/overview", () => ({ today: TODAY }));
+  await serve(page, "/api/net-worth/parts", () => ({
+    ...PARTS,
+    months: PARTS.months?.map((month) => (month.month_end === "2026-10-31" ? { ...month, value_change: null, kinds: null, rest: null } : month)),
+  }));
+  await serve(page, "/api/health", () => open);
+  await serve(page, "/api/health/net-worth-series", () => []);
+  await serve(page, "/api/health/months", () => [
+    {
+      month: "2026-10",
+      closed: {
+        month: "2026-10",
+        closed: false,
+        reasons: [{ code: "account_not_covered", account_id: "00000000-0000-4000-8000-0000000000a1" }],
+        todos: [
+          {
+            code: "account_not_covered",
+            text: "Für „Girokonto A“ fehlen Umsätze bis zum Ende von Oktober 2026; der Monat zählt erst mit, wenn sie da sind.",
+            action: "Kontoauszug hochladen",
+            href: "/accounts/00000000-0000-4000-8000-0000000000a1?tab=kontoauszuege",
+          },
+        ],
+      },
+    },
+  ]);
+  await scenarios(page);
+
+  await page.goto("/");
+  await page.goto("/#d-kachel-monat-2026-10-31");
+  const month = panelNamed(page, "Ende Oktober 2026");
+  const changed = month.getByRole("table", { name: "1 · Was sich im Oktober geändert hat" });
+  await expect(changed).toContainText("Veränderung");
+  await expect(month).toContainText("Der Monat ist noch nicht abgeschlossen");
+  await expect(month).toContainText("Für „Girokonto A“ fehlen Umsätze bis zum Ende von Oktober 2026");
+  await expect(month.getByRole("link", { name: "Kontoauszug hochladen" })).toHaveAttribute(
+    "href",
+    "/accounts/00000000-0000-4000-8000-0000000000a1?tab=kontoauszuege",
+  );
+  await expect(month.locator(".k-note").filter({ hasText: /^–$/ })).toHaveCount(0);
+});
+
+/** What sticks out of the open panel to the right, for the width check's message. */
+async function sticksOut(page: Page): Promise<{ scroll: number; client: number; parts: string[] }> {
+  return page.evaluate(() => {
+    const inner = document.querySelector<HTMLElement>("dialog[open] .detail-sheet-inner");
+    if (!inner) return { scroll: -1, client: -1, parts: ["no open panel"] };
+    const edge = inner.getBoundingClientRect().right;
+    const parts = [...inner.querySelectorAll<HTMLElement>("*")]
+      .filter((element) => element.getBoundingClientRect().right > edge + 0.5)
+      .map((element) => `${element.tagName.toLowerCase()}.${element.className} ${Math.round(element.getBoundingClientRect().right - edge)}px`);
+    return { scroll: inner.scrollWidth, client: inner.clientWidth, parts };
+  });
+}
+
+for (const width of [360, 390]) {
+  test(`the panel „Grenzen“ fits a phone of ${width} px in German and English, its reserve row a link to Haushalt › Reserve`, async ({ page, signedIn }) => {
+    void signedIn;
+    await scenarios(page);
+    await serve(page, "/api/health", () => health(VERDICT));
+    await serve(page, "/api/health/net-worth-series", () => []);
+    await page.setViewportSize({ width, height: 800 });
+    for (const locale of ["de", "en"] as const) {
+      await page.goto("/");
+      await page.evaluate((value) => window.localStorage.setItem("hausbuch.locale", value), locale);
+      await page.goto("/#d-kachel-grenzen");
+      await page.reload(); // the hash alone does not load the page again in the new language
+      const limits = page.getByRole("dialog", { name: locale === "de" ? "Grenzen" : "Limits" });
+      await expect(limits.locator(".k-limit-input").first()).toBeVisible();
+      const fit = await sticksOut(page);
+      expect(fit.scroll, fit.parts.join("\n")).toBeLessThanOrEqual(fit.client);
+      const reserve = limits.getByRole("link", { name: locale === "de" ? /Reserve · gut ab/ : /Reserve · good from/ });
+      await expect(reserve).toHaveAttribute("href", "/household?tab=reserve");
+      await expect(reserve).toContainText(locale === "de" ? "Ändern unter Haushalt › Reserve" : "Change it under Household › Reserve");
+    }
+    await page.evaluate(() => window.localStorage.removeItem("hausbuch.locale"));
+  });
+}
+
 test("the panel „Grenzen“ stores the household's own limit, refuses a wrong number and goes back to the standard", async ({ page, signedIn }) => {
   void signedIn;
   const posted = await scenarios(page);
@@ -353,3 +491,29 @@ test("the panel „Grenzen“ stores the household's own limit, refuses a wrong 
   await expect(good).toHaveValue("");
   await expect(limits.getByRole("button", { name: "Auf Standard" })).toBeDisabled();
 });
+
+for (const [scheme, background, up] of [
+  ["light", "rgb(255, 255, 255)", "rgb(13, 115, 73)"],
+  ["dark", "rgba(0, 0, 0, 0)", "rgb(116, 242, 182)"],
+] as const) {
+  test(`the green card's change chip reads on the card in ${scheme} mode, the calculation's signs drawn and read out`, async ({ page, signedIn }) => {
+    void signedIn;
+    await page.emulateMedia({ colorScheme: scheme });
+    await serve(page, "/api/net-worth/overview", () => ({ today: TODAY }));
+    await serve(page, "/api/net-worth/parts", () => PARTS);
+    await serve(page, "/api/health", () => health());
+    await serve(page, "/api/health/net-worth-series", () => []);
+
+    await page.goto("/");
+    const chip = page.locator(".k-hero .k-chip").first();
+    await expect(chip).toContainText(/\+2\.500/);
+    await expect(chip).toHaveCSS("background-color", background);
+    await expect(chip).toHaveCSS("color", up);
+
+    await page.goto("/#d-kachel-monat-2026-10-31");
+    const changed = panelNamed(page, "Ende Oktober 2026").getByRole("table", { name: "1 · Was sich im Oktober geändert hat" });
+    await expect(changed.locator(".k-op svg")).toHaveCount(3);
+    await expect(changed.getByRole("rowheader", { name: "plus Gespart" })).toBeVisible();
+    await expect(changed.getByRole("rowheader", { name: "gleich Ende Oktober 2026" })).toBeVisible();
+  });
+}

@@ -39,6 +39,7 @@ import {
   Footnotes,
   LimitLine,
   LinkCard,
+  LinkRow,
   PanelBody,
   PanelHead,
   PanelNote,
@@ -352,7 +353,8 @@ function LimitsForm({
             <div className="k-rows">
               <LimitInput id={`${ids}-sg`} editor={editor} figure="savings_rate" side="green" label={t.savingsGood} unit={t.unitPercent} />
               <LimitInput id={`${ids}-sr`} editor={editor} figure="savings_rate" side="red" label={t.savingsStrained} unit={t.unitPercent} />
-              <FigureRow label={t.reserveGood} figure={t.reserveGoodValue} />
+              {/* The reserve's good limit is its target, set on Haushalt › Reserve (Luis's test of 30 Nov 2026). */}
+              <LinkRow link={{ href: HOUSEHOLD_RESERVE }} label={t.reserveGood} sub={t.reserveGoodWhere} figure={t.reserveGoodValue} />
               <LimitInput id={`${ids}-rr`} editor={editor} figure="reserve" side="red" label={t.reserveStrained} unit={t.unitOfTarget} />
               <LimitInput id={`${ids}-dg`} editor={editor} figure="debt_service_ratio" side="green" label={t.debtGood} unit={t.unitPercent} />
               <LimitInput id={`${ids}-dr`} editor={editor} figure="debt_service_ratio" side="red" label={t.debtStrained} unit={t.unitPercent} />
