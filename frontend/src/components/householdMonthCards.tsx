@@ -268,20 +268,37 @@ export function IncomePanel({ state, sources }: { state: MonthState; sources: Re
 export function MonthBudgetCard({
   state,
   link,
-  loading,
+  read,
   className,
 }: {
   state: MonthState;
   link: DetailLinkProps;
-  /** The budget is still read: no card yet. */
-  loading: boolean;
+  /** GET /household-budget's read: the running month's card says while it reads or when it
+   * failed, and the other cards never wait for it. */
+  read: "loading" | "failed" | "done";
   className?: string;
 }) {
   const m = useT(monthText);
+  const t = useT(household);
   const { kf, short } = useMonthWords(state);
   const b = state.budget;
+  if (!b && state.running && read !== "done") {
+    const failed = read === "failed";
+    return (
+      <div className={className}>
+        <LinkCard
+          link={{
+            ...link,
+            "aria-label": failed ? t.budgetFailedAria : t.budgetReadingAria,
+            "aria-busy": failed ? undefined : true,
+          }}
+          label={m.budgetTitle(short)}
+          sub={failed ? t.budgetFailed : t.budgetReading}
+        />
+      </div>
+    );
+  }
   if (!b) {
-    if (loading) return null;
     return (
       <div className={className}>
         <LinkCard
@@ -330,16 +347,30 @@ export function MonthBudgetCard({
 export function MonthSpendingCard({
   state,
   groupLink,
+  read,
   className,
 }: {
   state: MonthState;
   groupLink: (group: string) => DetailLinkProps;
+  /** GET /household/differences' read for the month: the card says while it reads or when it
+   * failed, so the column is never silently empty. */
+  read: "loading" | "failed" | "done";
   className?: string;
 }) {
   const m = useT(monthText);
   const { kf, short, span } = useMonthWords(state);
   const figures = state.differences?.figures;
-  if (!figures) return null;
+  if (!figures) {
+    if (read === "done") return null;
+    return (
+      <Card label={m.spendingTitle(short, state.running)} className={className}>
+        <CardHead>{m.spendingTitle(short, state.running)}</CardHead>
+        <p className="k-one" role={read === "failed" ? "alert" : undefined} aria-busy={read === "loading" ? true : undefined}>
+          {read === "failed" ? m.spendingFailed : m.spendingReading}
+        </p>
+      </Card>
+    );
+  }
   const groups = (figures.groups ?? []).filter((g) => nonZero(g.amount));
   return (
     <Card label={m.spendingTitle(short, state.running)} className={className}>
@@ -639,7 +670,10 @@ export function FreePanel({ state, savedLink }: { state: MonthState; savedLink: 
           ) : (
             <PanelNote>{m.noBudgetNote}</PanelNote>
           )
-        ) : v.invested != null && v.still_free != null ? (
+        ) : null}
+        {/* What the running month already saved stays one tap away (it was „Davon angelegt“). */}
+        {state.running ? <LinkCard link={savedLink} label={m.savedLink} sub={m.savedLinkSub} /> : null}
+        {state.running ? null : v.invested != null && v.still_free != null ? (
           <PanelStep title={next(m.stepInvested)}>
             <Calc
               label={m.stepInvested}

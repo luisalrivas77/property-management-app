@@ -1,65 +1,20 @@
 "use client";
 
-// Haushalt (phase 6 §13; phase 10 mockup 19): where the household's money went in one month,
-// from the confirmed allocations of the private accounts only. Einnahmen, Ausgaben and
-// Sparquote with their average, the lines still without a category (a link to Zu prüfen), the
-// surplus per month over twelve months, the spending by taxonomy group, the income rows, and
-// „Gespart, nicht ausgegeben“: transfers to own savings, depot or exchange accounts are saved,
-// not spent (D162), listed from GET /transfers.
+// Haushalt (phase 6 §13; phase 10 §7.14, mockup 33a): where the household's money went in one
+// month. Four tabs: Monat (the default), ?tab=ziel|reserve|durchspielen; an old ?tab=budget link
+// opens Monat with the budget card's panel (lib/planningRoutes oldBudgetTabTarget).
 //
-// Phase 9 (§14, D231, D232, D242): the month is ?monat=YYYY-MM, so Übersicht and Planung link to
-// it; the „Ø“ figures are the means over the window's closed months (GET /health), headed with
-// their real count, and stand back for a to-do below three; the flat's result R is an income row,
-// so the month's rate is visibly the household's; a month whose stored closing differs from the
-// month on read carries the chip „seit dem Abschluss geändert“, which opens both values in the
-// detail panel (`#d-abschluss-<month>`).
-//
-// Phase 9 D263 (§7.7): for each code the default scenario in force on the month's last day names,
-// „Geplant“ and „Unterschied“ beside the month's spending, from GET /household-plan/comparison;
-// „bisher“ while the month is not closed, with the lines that still wait in Zu prüfen. No colour,
-// no mark: the words are the server's.
-//
-// Phase 10 (D267, mockup 19): a group's name opens the detail panel (`#d-gruppe-<group>`) with its
-// month, share and mean and its subcategories, each with its plan; the table still opens a group
-// in place on the computer.
-//
-// Phase 10 §7.6 (Haushalt (1), (2)): „Gespart, nicht ausgegeben“ is no longer a card; the surplus
-// card's line „Davon angelegt: <saved> ›“ opens it in the panel (`#d-angelegt-<month>`). On the
-// phone the groups are rows (name and amount, a thin bar under it), the six largest first and
-// „Alle <N> anzeigen“, with no table; the mean and the plan are in a tapped group's panel.
-//
-// Phase 10 §7.12 (a) (D309, mockup 19g): Monat opens with four tiles: Einnahmen and Ausgaben with
-// their means (Ausgaben with the month's one-offs, „davon einmalig“), the chosen month's own
-// Sparquote without a colour („der Schnitt mit Farbe steht unten“), and the Budget's „N von 3“
-// with a dot per class (it replaced „Ohne Kategorie“ and the Budget line, §7.6 Haushalt (4)).
-// Under the line on the averages, the card „Finanzielle Gesundheit“ (`/household#figures-title`,
-// components/healthFigures.tsx): the verdict's word and the window's three figures (Sparquote,
-// Reserve, Kreditraten) as small cards, each opening its side panel (`#d-kennzahl-<figure>`), and
-// „Ampel-Grenzen festlegen“ (`/household#ampel-grenzen` opens it). They are the window's figures,
-// not the chosen month's, read once beside the month's own read. Then „Überschuss je Monat“,
-// „Ausgaben nach Kategorie“ and last „Was diesen Monat anders ist“; the income card went.
-//
-// Phase 10 §7.6 Haushalt (3), build decision (a): „Was diesen Monat anders ist“ (at the foot since
-// §7.12 (a)), from
-// GET /health's `differences`: the newest closed month (named, whichever month is chosen) against
-// the mean of the closed months before it, at most three groups, each opening its payments in
-// the panel (`#d-anders-<group>`). The server picks the groups and every figure; nothing is
-// coloured and nothing is shown when it names none or has fewer than three months to compare.
-//
-// The Budget tile reads GET /household-budget: each of Notwendiges, Wünsche and Sparen with a
-// target saved, with the dot of Haushalt › Budget (green met, amber missed, never red) and, when
-// missed, the server's gap in euros; „noch keine Ziele“ before a target is saved. It is its own
-// read, so Monat never waits for it (the Budget's read is the slowest of Haushalt's): the tile says
-// „wird gelesen …“ until it answers and „nicht lesbar“ when it failed, and the rest of the month
-// is already shown. It is read once, not per chosen month: the Budget is the closed months' mean.
-//
-// Phase 10 wave 3 (a) (§7.9 (a), D288; mockups 19b, 19c): Planung folded in. Haushalt has four
-// tabs, ?tab=budget|ziel|reserve, and Monat (everything above) by default. Budget and Reserve are
-// what Planung's sections were, with „Was übrig bleibt“ (Planung › Anlegen) at Budget's
-// foot; since §7.10 (a) (D299) the reserve target is changed on Reserve and the buffer on Budget,
-// each in place (components/householdPlan.tsx), and a fifth tab, Durchspielen, plays spending,
-// income and one-offs through (components/householdPlay.tsx). Ziel (§7.9 (d), D289) is
-// the household's goal with its spending scenarios (components/householdGoal.tsx).
+// Monat is six cards from components/householdMonthCards.tsx, every euro figure from the server
+// (D269): „Einkommen“ and „Ausgaben“ with their means from GET /household/differences' `figures`,
+// the month's budget from GET /household-budget's `running` (the month running only; a slow or
+// failed read says so on its card and never holds the others back), „Frei zum Anlegen“ and the
+// chart of the last twelve months from GET /health/months, „Was diesen Monat anders ist“ from
+// GET /household/differences' `categories` for the chosen month, and the year's one-offs. Each
+// card opens its explanation in the side panel; on the phone the two columns become one in the
+// mockup's order (household.css). Below fewer than three closed months the page says what holds
+// the next month open (GET /health's to-dos), and the financial-health card stays at its foot.
+// Ziel, Reserve and Durchspielen are components/householdGoal.tsx, householdPlan.tsx and
+// householdPlay.tsx.
 import "./household.css";
 import "@/components/planningSections.css";
 
@@ -537,7 +492,7 @@ function HouseholdMonth({
                 className="household-month-budget"
                 state={state}
                 link={budgetDetail.linkProps("offen")}
-                loading={budget.loading && budget.data === undefined}
+                read={budget.data !== undefined ? "done" : budget.error != null && !budget.loading ? "failed" : "loading"}
               />
               <MonthFreeCard
                 className="household-month-free"
@@ -547,7 +502,12 @@ function HouseholdMonth({
               />
             </Column>
             <Column>
-              <MonthSpendingCard className="household-month-spending" state={state} groupLink={groupDetail.linkProps} />
+              <MonthSpendingCard
+                className="household-month-spending"
+                state={state}
+                groupLink={groupDetail.linkProps}
+                read={chosenDifferences ? "done" : differences.error != null && !differences.loading ? "failed" : "loading"}
+              />
               {chosenDifferences ? (
                 <MonthDifferencesCard
                   className="household-month-differences"
