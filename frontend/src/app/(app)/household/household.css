@@ -1,110 +1,9 @@
-/* Haushalt (phase 10 step 4b, mockup 19; §7.6 Haushalt): the category table keeps its columns on
-   the computer; on the phone each group is one row (its name and the month's amount, a thin share
-   bar under it) and a tapped group opens the detail panel with its mean, its subcategories and the
-   plan. Tokens from globals.css only. */
+/* Haushalt (phase 10 §7.14, mockup 33a): Monat's cards come from the kit (components/kit); this
+   file holds the page's own layout and the panels' rows. Tokens from globals.css and kit.css only. */
 
 .household-sub {
   margin: 2px 0 0;
   color: var(--text-2);
-}
-
-.household-head-actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-}
-
-a.household-changed {
-  text-decoration: none;
-}
-
-.household-table th a.household-group {
-  color: inherit;
-  text-decoration: none;
-}
-
-.household-table th a.household-group:hover {
-  color: var(--accent-strong);
-  text-decoration: underline;
-}
-
-.household-table tr[aria-current="true"] th,
-.household-table tr[aria-current="true"] td {
-  background: var(--accent-tint);
-}
-
-/* „Davon angelegt: … ›“ under the surplus bars (§7.6 Haushalt (1)). */
-.household-invested {
-  margin: 12px 0 0;
-}
-
-.household-invested a {
-  font-weight: 600;
-  text-decoration: none;
-}
-
-/* The phone's group rows (§7.6 Haushalt (2)); hidden from 720 px, where the table is shown. */
-.household-groups {
-  display: none;
-}
-
-.household-groups-month {
-  margin: 0 0 4px;
-}
-
-.household-groups-list {
-  list-style: none;
-  margin: 0 0 8px;
-  padding: 0;
-}
-
-.household-groups-list li {
-  border-bottom: 1px solid var(--divider);
-}
-
-a.household-group-row {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding: 10px 0;
-  color: var(--text);
-  text-decoration: none;
-}
-
-a.household-group-row[aria-current="true"] {
-  background: var(--accent-tint);
-}
-
-.household-group-line {
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
-}
-
-.household-group-name {
-  flex: 1;
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-
-.household-group-line strong {
-  flex: none;
-  font-variant-numeric: tabular-nums;
-}
-
-a.household-group-row .household-share {
-  height: 4px;
-  min-width: 0;
-}
-
-@media (max-width: 719px) {
-  .household-groups {
-    display: block;
-  }
-  .household-spending .household-table-wrap {
-    display: none;
-  }
 }
 
 .household-panel-rows .detail-row {
@@ -113,85 +12,6 @@ a.household-group-row .household-share {
 
 .household-panel-rows .detail-row strong {
   font-variant-numeric: tabular-nums;
-}
-
-/* Haushalt › Monat's four tiles (phase 10 §7.12 (a), mockup 19g): two by two on the phone, so the
- * month fits without a long scroll; four in a row where they fit. */
-.household-month-tiles {
-  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
-  gap: 10px;
-}
-
-@media (max-width: 520px) {
-  .household-month-tiles {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .household-month-tiles .planning-kpi {
-    padding: 12px;
-    min-width: 0;
-  }
-}
-
-/* A label breaks between words, a figure never inside itself (§7.13 (g)): the tile's figure
- * shrinks with the tile instead, down to 15 px, so „-12.345,00 €“ stays on one line. */
-.household-month-tiles .planning-kpi {
-  container-type: inline-size;
-}
-
-.household-month-tiles .planning-kpi p {
-  overflow-wrap: break-word;
-  hyphens: auto;
-}
-
-.household-month-tiles .planning-kpi p.planning-kpi-value {
-  white-space: nowrap;
-  font-size: clamp(15px, 14cqi, 24px);
-}
-
-/* The Budget tile: a link like a tile, its classes with their dots under the count. */
-.household-budget-tile {
-  display: block;
-  color: inherit;
-  text-decoration: none;
-}
-
-.household-budget-tile:hover {
-  border-color: var(--accent-strong);
-}
-
-/* An amount inside a line of text („+260 €“, „Ø 3 Monate 1.234,00 €“) is one figure: it never
- * breaks before its „€“, the line breaking before it instead (§7.13 (g)). */
-.household-figure {
-  white-space: nowrap;
-}
-
-.household-budget-dots {
-  display: grid;
-  gap: 2px;
-  margin: 6px 0 0;
-  padding: 0;
-  list-style: none;
-  font-size: 13px;
-  color: var(--muted);
-  font-variant-numeric: tabular-nums;
-}
-
-/* „Was diesen Monat anders ist“ (§7.13 (b) 2): a category's name and its difference on one row,
- * the name breaking between words, the amount never. */
-.household-difference-row {
-  display: flex;
-  flex: 1;
-  align-items: baseline;
-  gap: 8px;
-  color: inherit;
-  text-decoration: none;
-}
-
-.household-difference-name {
-  flex: 1;
-  min-width: 0;
-  overflow-wrap: break-word;
 }
 
 /* A subcategory in the group's panel opens its payments under it (§7.13 (b) 3). */
@@ -213,4 +33,65 @@ button.household-code-row {
 
 .household-lines li.household-lines-sum {
   border-bottom: none;
+}
+
+/* Haushalt › Monat: two columns from 800 px (income, budget and „Frei zum Anlegen“ left;
+ * spending, what differs and the one-offs right); on the phone one column in the mockup's order,
+ * so each column's cards join the one flow and take their place by order. */
+@media (max-width: 799px) {
+  .household-month-cols .k-col {
+    display: contents;
+  }
+  .household-month-income {
+    order: 1;
+  }
+  .household-month-budget {
+    order: 2;
+  }
+  .household-month-spending {
+    order: 3;
+  }
+  .household-month-free {
+    order: 4;
+  }
+  .household-month-differences {
+    order: 5;
+  }
+  .household-month-oneoff {
+    order: 6;
+  }
+}
+
+/* A group's letter in its colour before its row. */
+.household-month-ic {
+  margin-right: 8px;
+}
+
+/* A figure over its budget or below zero. */
+.household-month-over {
+  color: var(--kit-down);
+}
+
+/* The budget card's two bars, Notwendiges and Wünsche. */
+.household-month-bars {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+/* „gegen den Schnitt“ after the title of „Was diesen Monat anders ist“. */
+.household-month-against {
+  color: var(--kit-muted);
+  font-weight: 600;
+  font-size: 13px;
+}
+
+/* „Seit dem Abschluss geändert ›“ above the cards. */
+.household-month-changed {
+  margin: 0;
+}
+
+.household-month-changed a {
+  text-decoration: none;
 }
