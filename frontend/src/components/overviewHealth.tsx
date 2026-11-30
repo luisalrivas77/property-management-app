@@ -254,8 +254,7 @@ export function HealthPanel({ health, onChanged, detail }: { health: Health; onC
     const todos: HealthTodo[] = verdict.todos ?? [];
     return (
       <>
-        <PanelHead eyebrow={t.eyebrow} number={wordText(tv, verdict.word)} />
-        <p className="k-panel-sub">{verdict.line}</p>
+        <PanelHead eyebrow={t.eyebrow} tone={WORD_TONE[verdict.word]} icon={ICON} label={tv.title} number={wordText(tv, verdict.word)} sub={verdict.line} />
         <PanelBody>
           <PanelStep title={t.stepWhy}>
             <RowList>
@@ -287,8 +286,7 @@ export function HealthPanel({ health, onChanged, detail }: { health: Health; onC
   let n = 0;
   return (
     <>
-      <PanelHead eyebrow={t.eyebrow} number={wordText(tv, verdict.word)} />
-      <p className="k-panel-sub">{verdict.line}</p>
+      <PanelHead eyebrow={t.eyebrow} tone={WORD_TONE[verdict.word]} icon={ICON} label={tv.title} number={wordText(tv, verdict.word)} sub={verdict.line} />
       <PanelBody>
         {savings ? <SavingsStep part={savings} n={++n} range={range} t={t} p={p} /> : null}
         {reserve ? <ReserveStep part={reserve} n={++n} t={t} p={p} /> : null}
@@ -345,8 +343,12 @@ function LimitsForm({
 
   return (
     <>
-      <PanelHead eyebrow={t.limitsEyebrow} number={own ? t.limitsMainOwn : t.limitsMainStandard} />
-      <p className="k-panel-sub">{own ? t.limitsSubOwn : t.limitsSubStandard}</p>
+      <PanelHead
+        eyebrow={t.limitsEyebrow}
+        tone="muted"
+        number={own ? t.limitsMainOwn : t.limitsMainStandard}
+        sub={own ? t.limitsSubOwn : t.limitsSubStandard}
+      />
       <PanelBody>
         <form onSubmit={submit} aria-label={t.limitsForm}>
           <PanelStep title={t.stepLimits}>

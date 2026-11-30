@@ -118,7 +118,7 @@ function AllPanel({ todos, detail }: { todos: OverviewTodosState; detail: Detail
   const { entries } = todos;
   return (
     <>
-      <PanelHead eyebrow={o.title} number={todos.loading ? undefined : t.open(entries.length)} tone="muted" />
+      <PanelHead eyebrow={o.title} tone="warn" icon={CHECK} label={t.now} number={todos.loading ? undefined : t.open(entries.length)} />
       <PanelBody>
         <PanelStep title={t.stepAll}>
           {todos.loading || entries.length === 0 ? (
@@ -307,8 +307,7 @@ function DatesPanel({ reminders }: { reminders: Loaded<Reminder[]> }) {
   }
   return (
     <>
-      <PanelHead eyebrow={o.title} number={kf.shortDay(first.due_on)} tone="muted" />
-      <p className="k-one">{reminderLabel(first)}</p>
+      <PanelHead eyebrow={o.title} tone="kc" icon={CALENDAR} label={r.nextDates} number={kf.shortDay(first.due_on)} sub={reminderLabel(first)} />
       <PanelBody>
         <PanelStep title={t.stepSoon}>
           <TodoList label={t.stepSoon}>
