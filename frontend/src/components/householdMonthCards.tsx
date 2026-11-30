@@ -204,7 +204,7 @@ export function IncomePanel({ state, sources }: { state: MonthState; sources: Re
       <PanelHead
         eyebrow={m.eyebrow(longShort)}
         number={kf.euro(h.income)}
-        plain
+        tone="muted"
       />
       {figures?.income_mean != null ? <p className="k-one">{m.soFarMean(state.running, kf.euro(figures.income_mean))}</p> : null}
       <PanelBody>
@@ -425,7 +425,7 @@ export function GroupMonthPanel({
   const groupPlan = planFor(group.group, null);
   return (
     <>
-      <PanelHead eyebrow={m.spendingEyebrow(longShort)} number={kf.euro(group.amount)} plain />
+      <PanelHead eyebrow={m.spendingEyebrow(longShort)} number={kf.euro(group.amount)} tone="muted" />
       <p className="k-one">{group.mean != null ? m.soFarMean(state.running, kf.euro(group.mean)) : m.meansFrom}</p>
       {groupPlan ? <p className="k-one">{t.plannedLine(kf.euro(groupPlan.planned), groupPlan.text)}</p> : null}
       <PanelBody>
@@ -652,7 +652,7 @@ export function FreePanel({ state, savedLink }: { state: MonthState; savedLink: 
   const estimate = state.running ? b?.estimate : null;
   return (
     <>
-      <PanelHead eyebrow={m.eyebrow(longShort)} number={estimate != null ? `≈ ${kf.euro(estimate)}` : kf.euro(v.free)} plain />
+      <PanelHead eyebrow={m.eyebrow(longShort)} number={estimate != null ? `≈ ${kf.euro(estimate)}` : kf.euro(v.free)} tone="muted" />
       <PanelBody>
         <PanelStep title={next(state.running ? m.stepLeftSoFar : m.stepLeft)}>
           <Calc label={state.running ? m.stepLeftSoFar : m.stepLeft} lines={left} />
@@ -807,7 +807,7 @@ export function DifferenceMonthPanel({ differences, difference }: { differences:
   const span = first && last ? (first === last ? kf.shortMonth(first) : `${kf.shortMonth(first)}–${kf.shortMonth(last)}`) : "";
   return (
     <>
-      <PanelHead eyebrow={m.differenceEyebrow} number={kf.signedEuro(difference.difference)} plain />
+      <PanelHead eyebrow={m.differenceEyebrow} number={kf.signedEuro(difference.difference)} tone="muted" />
       <p className="k-one">{m.insteadOf(kf.euro(difference.amount), kf.euro(difference.mean))}</p>
       <PanelBody>
         <PanelStep title={`1 · ${m.stepDifference}`}>
@@ -882,7 +882,7 @@ export function OneOffPanel({
   sum.push({ op: "=", label: m.oneOffTitle(year), value: kf.euro(figures.one_off_year) });
   return (
     <>
-      <PanelHead eyebrow={m.notInBudget} number={kf.euro(figures.one_off_year)} plain />
+      <PanelHead eyebrow={m.notInBudget} number={kf.euro(figures.one_off_year)} tone="muted" />
       <PanelBody>
         <PanelStep title={`1 · ${m.stepAmount}`}>
           <Calc label={m.stepAmount} lines={sum} />

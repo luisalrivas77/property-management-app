@@ -59,8 +59,9 @@ export function Card({
   );
 }
 
-/** A card's head line: an optional icon badge, the title, and „›“ when the card opens a panel. */
-export function CardHead({ icon, more, children }: { icon?: ReactNode; more?: boolean; children: ReactNode }) {
+/** A card's head line: an optional icon badge, the title, and „›“ when the card opens a panel;
+ * `aside` is a grey word before it („gegen Ø ›“, 33a's „Anders als sonst“). */
+export function CardHead({ icon, more, aside, children }: { icon?: ReactNode; more?: boolean; aside?: ReactNode; children: ReactNode }) {
   return (
     <span className="k-head">
       <span className="k-title">
@@ -71,9 +72,10 @@ export function CardHead({ icon, more, children }: { icon?: ReactNode; more?: bo
         ) : null}
         {children}
       </span>
-      {more ? (
-        <span className="k-more" aria-hidden="true">
-          ›
+      {more || aside ? (
+        <span className="k-more">
+          {aside ? <span className="k-aside">{aside} </span> : null}
+          {more ? <span aria-hidden="true">›</span> : null}
         </span>
       ) : null}
     </span>
