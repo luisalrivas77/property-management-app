@@ -846,10 +846,18 @@ test("the budget card on Haushalt › Monat: what is left of the month's budget,
 }) => {
   void signedIn;
   // Since §7.14 (mockup 33a frame 1) the Budget tile („N von 3“ with a dot per class) is the
-  // budget card of the running month, from GET /household-budget's `running`; the class marks
-  // are in the budget's panel (spending-play.spec.ts).
+  // budget card of the running month, from GET /household-budget's `running`; the dot per class,
+  // coloured by the server's mark, is in the budget's panel and checked there below.
   const window = [monthsBack(4), monthsBack(3), monthsBack(2)];
   type BudgetView = components["schemas"]["BudgetView"];
+  const mark = (colour: "green" | "amber", target: string, gapPoints: string, gapMonthly: string, atTarget: string) => ({
+    colour,
+    target,
+    gap_points: gapPoints,
+    gap_monthly: gapMonthly,
+    at_target: atTarget,
+    text: "",
+  });
   let targets = true;
   const budget = (): BudgetView => ({
     as_of: "2026-11-18",
@@ -857,7 +865,34 @@ test("the budget card on Haushalt › Monat: what is left of the month's budget,
     window: { months: window, enough: true },
     months: [],
     income: { monthly: "5200.00", total: "15600.00", rental_monthly: "0.00", private_monthly: "5200.00" },
-    lines: [],
+    lines: [
+      {
+        key: "need",
+        monthly: "2860.00",
+        total: "8580.00",
+        share: "0.5500",
+        codes: [],
+        target: targets ? "50.0" : null,
+        mark: targets ? mark("amber", "50.0", "5.0", "260.00", "2600.00") : null,
+      },
+      {
+        key: "want",
+        monthly: "780.00",
+        total: "2340.00",
+        share: "0.1500",
+        codes: [],
+        target: targets ? "20.0" : null,
+        mark: targets ? mark("green", "20.0", "-5.0", "-260.00", "1040.00") : null,
+      },
+      {
+        key: "saving",
+        monthly: "1560.00",
+        total: "4680.00",
+        share: "0.3000",
+        target: targets ? "20.0" : null,
+        mark: targets ? mark("green", "20.0", "10.0", "520.00", "1040.00") : null,
+      },
+    ],
     housing: null,
     targets: targets ? { needs_max: "50.0", wants_max: "20.0", saving_min: "20.0" } : {},
     references: [],
@@ -895,7 +930,15 @@ test("the budget card on Haushalt › Monat: what is left of the month's budget,
   await expect(bars.nth(1)).toContainText("660 € drüber");
   await card.click();
   await expect(page).toHaveURL(/#d-monatsbudget-offen$/);
-  await expect(page.getByRole("complementary")).toBeVisible();
+  const panel = page.getByRole("complementary");
+  await expect(panel).toBeVisible();
+  // A dot per class, coloured by the server's mark: Notwendiges misses its target, Wünsche and
+  // Sparen meet theirs, and there is no red (D274).
+  await expect(panel.getByRole("img", { name: "Ziel verfehlt" })).toHaveCount(1);
+  await expect(panel.getByRole("img", { name: "Ziel erreicht" })).toHaveCount(2);
+  await expect(panel.locator(".budget-dot-amber")).toHaveCount(1);
+  await expect(panel.locator(".budget-dot-green")).toHaveCount(2);
+  await expect(panel.locator(".budget-dot-red")).toHaveCount(0);
   // „Ohne Kategorie“ is no tile.
   await expect(page.getByRole("group", { name: "Ohne Kategorie" })).toHaveCount(0);
 
