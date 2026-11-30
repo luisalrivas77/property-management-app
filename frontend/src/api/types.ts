@@ -10172,6 +10172,7 @@ export interface components {
             one_offs_left_out_since?: string | null;
             /** First Month */
             first_month?: string | null;
+            net_worth_since?: components["schemas"]["NetWorthSince"] | null;
         };
         /**
          * HealthMonthView
@@ -12414,6 +12415,26 @@ export interface components {
             captured_at: string;
             /** Rows */
             rows: number;
+        };
+        /**
+         * NetWorthSince
+         * @description GET /health's `net_worth_since` (phase 10 §7.14, mockup 34 B2b: the net worth card's
+         *     second chip „+19.400 € seit März“): the newest stored month-end's total less the first
+         *     stored month-end's total. Read only, computed from `series` on read, never stored.
+         */
+        NetWorthSince: {
+            /**
+             * From Month End
+             * Format: date
+             */
+            from_month_end: string;
+            /**
+             * To Month End
+             * Format: date
+             */
+            to_month_end: string;
+            /** Change */
+            change: string;
         };
         /**
          * NetWorthTodo

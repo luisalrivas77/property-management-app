@@ -67,13 +67,6 @@ a.k-card:hover { border-color: var(--kit-accent); }
 .k-card.k-goal { background: var(--kit-goal); border-color: var(--kit-goalb); }
 .k-card.k-surplus { background: var(--kit-surplus); border-color: var(--kit-surplusb); }
 .k-card.k-diff { background: var(--kit-difftint); }
-.k-card.k-hero {
-  border: none;
-  background: var(--kit-hero);
-  color: var(--kit-herot);
-  padding: 13px 15px;
-  gap: 2px;
-}
 
 .k-head {
   display: flex;
@@ -86,8 +79,6 @@ a.k-card:hover { border-color: var(--kit-accent); }
 }
 .k-head .k-title { display: inline-flex; align-items: center; gap: 8px; min-width: 0; }
 .k-head .k-more { color: var(--kit-muted); font-weight: 800; }
-.k-hero .k-head { font-weight: 700; color: var(--kit-heros); }
-.k-hero .k-head .k-more { color: var(--kit-heros); }
 
 .k-ic {
   display: inline-flex;
@@ -112,11 +103,34 @@ a.k-card:hover { border-color: var(--kit-accent); }
 
 .k-big { font-size: 24px; font-weight: 800; line-height: 1.2; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .k-big2 { font-size: 26px; font-weight: 800; line-height: 1.1; white-space: nowrap; font-variant-numeric: tabular-nums; }
-.k-hero .k-big2 { letter-spacing: -0.01em; line-height: 1.2; }
+/* The main card's number (mockup 34 B2b, the kit default of MainCard): the bigger figure that
+ * makes a section's main card stand out among the white cards under it. Never clipped: it
+ * scales down with the screen and stays on one line. */
+.k-xl {
+  font-size: min(38px, 10.5vw);
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
 .k-tint .k-big2 { color: var(--k); }
 .k-one { margin: 0; font-size: 13px; font-weight: 600; color: var(--kit-muted); }
-.k-hero .k-one { color: var(--kit-heros); }
 .k-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 2px 0 8px; }
+/* A main card's chips stay on one line (mockup 34 B2b): never wrapped, never cut. Below a
+ * 390px phone the chips' text and padding shrink with the screen instead (12.5px at 390px,
+ * about 11.7px at 360px, 10.5px at 320px; the padding 7px down to 4px), so two chips of long figures („−12.345 € im Okt.“
+ * and „+123.456 € seit März 2025“, measured in e2e/overview-panels.spec.ts) fit beside each
+ * other on a 320px phone. */
+.k-chips.k-main-chips { flex-wrap: nowrap; gap: 4px; margin: 0 0 2px; }
+.k-chips.k-main-chips .k-chip {
+  flex: none;
+  white-space: nowrap;
+  padding: 2px clamp(4px, calc(3.75vw - 8px), 7px);
+  font-size: clamp(10.5px, calc(1.36px + 2.86vw), 12.5px);
+}
+.k-card.k-maincard { gap: 4px; padding: 12px 15px 13px; }
+.k-maincard .k-foot { margin-top: 2px; }
 .k-foot {
   display: flex;
   justify-content: space-between;
@@ -126,7 +140,6 @@ a.k-card:hover { border-color: var(--kit-accent); }
   font-weight: 700;
   color: var(--kit-muted);
 }
-.k-hero .k-foot { color: var(--kit-heros); }
 
 /* --- chips, dots, words --- */
 .k-chip {
@@ -141,16 +154,10 @@ a.k-card:hover { border-color: var(--kit-accent); }
 }
 .k-chip.k-wide {
   display: inline-flex;
-  padding: 3px 10px;
-  border-radius: 12px;
+  padding: 2px 9px;
+  border-radius: 10px;
   font-size: 12.5px;
 }
-/* On the dark green card: a white chip in light mode; in dark mode no box, the green or red
- * text reading on the card itself (Luis's test of 30 Nov 2026: a white box glared there). */
-.k-hero .k-chip { background: var(--kit-herochip); }
-.k-hero .k-chip.k-wide { padding-inline: var(--kit-herochipx); }
-.k-hero .k-chip.k-tone-up { color: var(--kit-herochipup); }
-.k-hero .k-chip.k-tone-down { color: var(--kit-herochipdown); }
 .k-chip.k-neutral { background: var(--kit-surf2); color: var(--kit-text2); border: 1px dashed var(--kit-muted); }
 .k-dot { display: inline-block; flex: none; width: 9px; height: 9px; border-radius: 50%; background: var(--k, var(--kit-muted)); }
 .k-word { display: flex; align-items: center; gap: 10px; }
@@ -211,6 +218,42 @@ a.k-row:hover .k-label { color: var(--kit-accent); }
 button.k-link.k-expand { width: 100%; min-height: 0; font: inherit; font-size: 14px; font-weight: 800; line-height: 1.3; cursor: pointer; }
 button.k-link.k-expand:not(:disabled):hover { background: var(--kit-surf); color: var(--kit-accent); border-color: var(--kit-accent); }
 .k-link > span:last-child { padding-left: 10px; white-space: nowrap; }
+
+/* A year with its progress toward a goal (mockup 34 A3): the label (and its sub-line), a bar
+ * filled by the share of the goal reached, the figure. The figure never wraps; the label may. */
+.k-progress {
+  display: grid;
+  grid-template-columns: 6.4em minmax(36px, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 0;
+  border-top: 1px solid var(--kit-divider);
+  color: var(--kit-text);
+  font-size: 13.5px;
+  font-variant-numeric: tabular-nums;
+}
+.k-progress:first-child { border-top: 0; }
+.k-progress .k-label { min-width: 0; font-weight: 700; overflow-wrap: anywhere; }
+.k-progress .k-fig { font-weight: 800; white-space: nowrap; text-align: right; }
+.k-bar { display: block; height: 8px; border-radius: 5px; background: var(--kit-track); overflow: hidden; }
+.k-bar > i { display: block; height: 100%; border-radius: 5px; background: var(--k, var(--kit-accent)); }
+
+/* A line under a list: a short note on the left, a link on the right that never wraps
+ * (mockup 34 A3's „Bei 6 % Fonds · 10 % Krypto   Raten ändern ›“). */
+.k-noteline {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  margin: 10px 0 0;
+  color: var(--kit-muted);
+  font-size: 13px;
+  font-weight: 700;
+}
+.k-noteline > span:first-child { min-width: 0; }
+.k-noteline .k-chip { vertical-align: 1px; }
+.k-noteline > a { flex: none; white-space: nowrap; color: var(--kit-accent); font-size: 13.5px; font-weight: 800; text-decoration: none; }
+.k-noteline > a:hover { text-decoration: underline; }
 
 /* --- the side panel --- */
 .k-eyebrow {

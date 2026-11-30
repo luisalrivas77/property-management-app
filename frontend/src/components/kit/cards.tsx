@@ -1,6 +1,6 @@
 // The cards (phase 10 §7.14, „Cards, not text“): Card is the frame, MainCard the frame with a
-// title, one main number, a chip line, a sub-line and a foot. Used by 33h (the green net worth
-// card), 33k (Finanzielle Gesundheit, Eure Bereiche, Zu prüfen, Jetzt dran, Nächste Termine)
+// title, one main number, a chip line, a sub-line and a foot. Used by 33h and 34 B2b (the net
+// worth card, the pattern of every section's main card), 33k (Finanzielle Gesundheit, Eure Bereiche, Zu prüfen, Jetzt dran, Nächste Termine)
 // and the later sections 33a–33j. A card with a panel is a link (`link`: an <a>'s props, e.g.
 // Detail.linkProps(id)), its title ending in „›“.
 import Link from "next/link";
@@ -11,10 +11,11 @@ import { cx, type Tone, toneClass } from "./tone";
 import "./kit.css";
 
 /** plain: the white card; main: a green border; top: a coloured top edge and a light wash
- * (33k's section cards); tint: a wash and a coloured left edge (33b's class cards); edge: a thin
- * left stripe (a tile); hero: the dark green main card (33h); goal, surplus, diff: the tinted
- * cards of 33c and 33d. */
-export type CardVariant = "plain" | "main" | "top" | "tint" | "edge" | "hero" | "goal" | "surplus" | "diff";
+ * (33k's section cards, and every section's main card since mockup 34 B2b); tint: a wash and a
+ * coloured left edge (33b's class cards); edge: a thin left stripe (a tile); goal, surplus,
+ * diff: the tinted cards of 33c and 33d. (33h's dark green „hero“ card was replaced by B2b on
+ * 30 Nov 2026.) */
+export type CardVariant = "plain" | "main" | "top" | "tint" | "edge" | "goal" | "surplus" | "diff";
 
 export type CardLink = AnchorHTMLAttributes<HTMLAnchorElement> & { href: string };
 
@@ -82,6 +83,10 @@ export function CardHead({ icon, more, children }: { icon?: ReactNode; more?: bo
 /**
  * The main card: title (with „›“ when it has a panel), the big number, chips under it, a sub-line
  * and a foot line (left: a figure such as „2031: 283.900 €“, right: a stand date).
+ *
+ * Its default is mockup 34 B2b, chosen 30 Nov 2026 for every section's main card: the white card
+ * with its tone's top edge and wash (`top`), an icon in a small square beside the title, the
+ * number in `xl` and the chips on one line that is never wrapped or cut (`.k-main-chips`).
  */
 export function MainCard({
   title,
@@ -91,10 +96,10 @@ export function MainCard({
   sub,
   foot,
   stand,
-  variant = "main",
+  variant = "top",
   tone,
   link,
-  size = "big2",
+  size = "xl",
   className,
 }: {
   title: ReactNode;
@@ -109,17 +114,18 @@ export function MainCard({
   variant?: CardVariant;
   tone?: Tone;
   link?: CardLink;
-  size?: "big" | "big2";
+  /** xl: 38px (B2b, the default, shrinking on a narrow phone); big: 24px; big2: 26px. */
+  size?: "xl" | "big" | "big2";
   /** A page's own class for its grid placement; the kit adds no layout of a page. */
   className?: string;
 }) {
   return (
-    <Card variant={variant} tone={tone} link={link} className={className}>
+    <Card variant={variant} tone={tone} link={link} className={cx("k-maincard", className)}>
       <CardHead icon={icon} more={link !== undefined}>
         {title}
       </CardHead>
-      <span className={size === "big" ? "k-big" : "k-big2"}>{number}</span>
-      {chips ? <span className="k-chips">{chips}</span> : null}
+      <span className={size === "xl" ? "k-xl" : size === "big" ? "k-big" : "k-big2"}>{number}</span>
+      {chips ? <span className="k-chips k-main-chips">{chips}</span> : null}
       {sub ? <span className="k-one">{sub}</span> : null}
       {foot || stand ? (
         <span className="k-foot">

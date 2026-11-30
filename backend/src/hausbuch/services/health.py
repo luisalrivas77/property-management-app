@@ -116,6 +116,7 @@ from hausbuch.schemas.health import (
     MonthFacts,
     MonthLine,
     NetWorthPoint,
+    NetWorthSince,
     RentalMonth,
     Reserve,
     ReserveBalance,
@@ -850,6 +851,7 @@ def health(conn: Connection, today: date, scenario_id: UUID | None = None) -> He
     if after:
         todos += reads[after[0]].closed.todos
     todos += bands_todos(levers.bands)
+    points = series(_totals(stored), [r.household for r in reads.values() if r.closed.closed])
     out = Health(
         as_of=today,
         window=win,
@@ -859,7 +861,8 @@ def health(conn: Connection, today: date, scenario_id: UUID | None = None) -> He
         debt=figures.debt,
         split=split(now),
         free_cash=figures.free_cash,
-        series=series(_totals(stored), [r.household for r in reads.values() if r.closed.closed]),
+        series=points,
+        net_worth_since=net_worth_since(points),
         proposals=[] if levers.bands else list(proposals()[1].values()),
         todos=todos,
         last_ended=reads[ended[-1]].household if ended else None,
@@ -1138,6 +1141,27 @@ def _waits_for_previous(reads: dict[str, MonthRead], month: str, start: str | No
         return False
     read = reads.get(before)
     return read is None or not read.closed.closed
+
+
+# Below three stored month-ends the change since the first is the last month-end's own change.
+NET_WORTH_SINCE_MIN_POINTS = 3
+
+
+def net_worth_since(points: Sequence[NetWorthPoint]) -> NetWorthSince | None:
+    """Phase 10 §7.14 (mockup 34 B2b): the newest stored month-end's total less the first
+    stored month-end's total, for the net worth card's chip „seit <Monat>“; None below three
+    month-ends with a total. Read only: outside rules/ (no `rule_version()` change), never
+    stored."""
+    stored = [p for p in points if p.total is not None]
+    if len(stored) < NET_WORTH_SINCE_MIN_POINTS:
+        return None
+    first, last = stored[0], stored[-1]
+    assert first.total is not None and last.total is not None
+    return NetWorthSince(
+        from_month_end=first.month_end,
+        to_month_end=last.month_end,
+        change=last.total - first.total,
+    )
 
 
 def net_worth_series(conn: Connection, today: date) -> list[NetWorthPoint]:

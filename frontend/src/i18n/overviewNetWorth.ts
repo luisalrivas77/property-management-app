@@ -1,4 +1,4 @@
-// Übersicht's net worth card and its two panels (phase 10 §7.14, mockup 33h): the card, the
+// Übersicht's net worth card and its two panels (phase 10 §7.14, mockups 33h and 34): the card, the
 // panel „Nettovermögen“ (what you have, the month-ends so far, the years ahead at your rates)
 // and a month-end's panel. German first, English beside it (glossary.md).
 import { defineMessages } from "./core";
@@ -10,6 +10,8 @@ export const overviewNetWorth = defineMessages({
     monthEyebrow: "Übersicht · Nettovermögen",
     /** „+3.400 € im Okt.“ */
     changeIn: (amount: string, month: string) => `${amount} im ${month}`,
+    /** „+19.400 € seit März“ (the first stored month-end's month) */
+    changeSince: (amount: string, month: string) => `${amount} seit ${month}`,
     /** „2031: 283.900 €“ */
     footGoal: (year: string, amount: string) => `${year}: ${amount}`,
     // Step 1
@@ -29,17 +31,19 @@ export const overviewNetWorth = defineMessages({
     chartPast: "Nettovermögen an jedem Monatsende",
     // Step 3
     stepAhead: "3 · In ein paar Jahren · bei euren Raten",
-    chartAhead: "Nettovermögen in den nächsten Jahren bei euren Raten",
+    /** „3 · In ein paar Jahren · Ziel 200.000 €“ (mockup 34 A3) */
+    stepAheadGoal: (target: string) => `3 · In ein paar Jahren · Ziel ${target}`,
     yearEnd: (year: string) => `Ende ${year}`,
-    goalIn: (inYears: string) => `Ziel · ${inYears}`,
+    goal: "Ziel",
     funds: "Fonds",
     crypto: "Krypto",
-    perYear: (rate: string) => `${rate} im Jahr`,
+    /** „Bei 6 % Fonds · 10 % Krypto“ */
+    ratesAt: "Bei",
+    fundsAt: (rate: string) => `${rate} Fonds`,
+    cryptoAt: (rate: string) => `${rate} Krypto`,
     rateMissing: "Rate fehlt",
-    changeRates: "Raten ändern",
-    enterRate: (kind: string) => `Rate für ${kind} eintragen`,
-    enterRates: "Raten eintragen",
-    toPlay: "Haushalt › Durchspielen",
+    changeRates: "Raten ändern ›",
+    enterRates: "Raten eintragen ›",
     // Legend
     noteInvestments: "ETF, Krypto und die Wohnung abzüglich Darlehen: Anlagen › Übersicht.",
     noteReserveDepots: (count: number) =>
@@ -80,6 +84,7 @@ export const overviewNetWorth = defineMessages({
     eyebrow: "Overview",
     monthEyebrow: "Overview · Net worth",
     changeIn: (amount: string, month: string) => `${amount} in ${month}`,
+    changeSince: (amount: string, month: string) => `${amount} since ${month}`,
     footGoal: (year: string, amount: string) => `${year}: ${amount}`,
     stepHave: "1 · What you have",
     investments: "Your investments",
@@ -95,17 +100,17 @@ export const overviewNetWorth = defineMessages({
     showLess: "Show less",
     chartPast: "Net worth at each month-end",
     stepAhead: "3 · In a few years · at your rates",
-    chartAhead: "Net worth over the next years at your rates",
+    stepAheadGoal: (target: string) => `3 · In a few years · goal ${target}`,
     yearEnd: (year: string) => `End of ${year}`,
-    goalIn: (inYears: string) => `Goal · ${inYears}`,
+    goal: "Goal",
     funds: "Funds",
     crypto: "Crypto",
-    perYear: (rate: string) => `${rate} a year`,
+    ratesAt: "At",
+    fundsAt: (rate: string) => `${rate} funds`,
+    cryptoAt: (rate: string) => `${rate} crypto`,
     rateMissing: "Rate missing",
-    changeRates: "Change rates",
-    enterRate: (kind: string) => `Enter a rate for ${kind.toLowerCase()}`,
-    enterRates: "Enter rates",
-    toPlay: "Household › What if",
+    changeRates: "Change rates ›",
+    enterRates: "Enter rates ›",
     noteInvestments: "ETFs, crypto and the flat less its loan: Investments › Overview.",
     noteReserveDepots: (count: number) =>
       count === 1 ? "One depot you count as reserve is shown under Reserve." : `${count} depots you count as reserve are shown under Reserve.`,

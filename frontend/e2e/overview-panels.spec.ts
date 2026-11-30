@@ -1,9 +1,12 @@
-// Übersicht's panels (phase 10 §7.14): the panel „Nettovermögen“ (mockup 33h frame 2) with its
-// parts, the month-ends so far and each month-end's own panel (33h frame 3: the month before,
-// what was saved and the value change, then where the value change came from); and the panel
+// Übersicht's panels (phase 10 §7.14): the net worth card (mockup 34 B2b: two chips on one line,
+// even on a 320 px phone), the panel „Nettovermögen“ (mockup 33h frame 2) with its parts, the
+// month-ends so far, the years ahead toward the goal as rows with a bar (mockup 34 A3) and each
+// month-end's own panel (33h frame 3: the month before, what was saved and the value change,
+// then where the value change came from); and the panel
 // „Grenzen“ (33k frame 8) saving the household's own limits and going back to the standard.
 // The health panel's three calculations are in financial-health.spec.ts. GET /net-worth/overview,
-// /net-worth/parts, /health and the scenario history are mocked; every other read is the real API
+// /net-worth/parts, /health, /household-goal, /household-plan and the scenario history are
+// mocked where a test needs them; every other read is the real API
 // of a fresh workspace. Synthetic figures only.
 import type { Page, Route } from "@playwright/test";
 
@@ -14,6 +17,7 @@ type Health = components["schemas"]["Health"];
 type NetWorth = components["schemas"]["NetWorth"];
 type NetWorthParts = components["schemas"]["NetWorthParts"];
 type HouseholdScenario = components["schemas"]["HouseholdScenario"];
+type HouseholdGoal = components["schemas"]["HouseholdGoal"];
 type HouseholdScenarioCreate = components["schemas"]["HouseholdScenarioCreate"];
 type Verdict = components["schemas"]["Verdict"];
 
@@ -68,6 +72,7 @@ function health(verdict: Verdict | null = null): Health {
       { month_end: "2026-09-30", total: "102000.00", change: "2000.00", saved: "1500.00", other: "500.00" },
       { month_end: "2026-10-31", total: "104500.00", change: "2500.00", saved: "1800.00", other: "700.00" },
     ],
+    net_worth_since: { from_month_end: "2026-08-31", to_month_end: "2026-10-31", change: "4500.00" },
   };
 }
 
@@ -169,10 +174,12 @@ test("the net worth panel adds up its parts, lists the month-ends and opens each
 
   await page.goto("/");
   const tiles = page.getByRole("region", { name: "Auf einen Blick" });
-  // The green card (33k frame 1): today's total and the last month-end's change.
+  // The net worth card (mockup 34 B2b): today's total and the last month-end's change.
   const card = tiles.getByRole("link", { name: /^Nettovermögen/ });
   await expect(card).toContainText(/105\.000(,00)?\s€/);
-  await expect(card).toContainText(/\+2\.500(,00)?\s€/);
+  await expect(card).toContainText(/\+2\.500(,00)?\s€ im Okt\./);
+  // The change since the first month-end (GET /health's net_worth_since), the same year: no year.
+  await expect(card).toContainText(/\+4\.500(,00)?\s€ seit Aug\./);
   await card.click();
   await expect(page).toHaveURL(/#d-kachel-nettovermoegen$/);
 
@@ -492,11 +499,11 @@ test("the panel „Grenzen“ stores the household's own limit, refuses a wrong 
   await expect(limits.getByRole("button", { name: "Auf Standard" })).toBeDisabled();
 });
 
-for (const [scheme, background, up] of [
-  ["light", "rgb(255, 255, 255)", "rgb(13, 115, 73)"],
-  ["dark", "rgba(0, 0, 0, 0)", "rgb(116, 242, 182)"],
+for (const [scheme, tint, up] of [
+  ["light", "rgb(227, 244, 234)", "rgb(13, 115, 73)"],
+  ["dark", "rgb(20, 48, 31)", "rgb(111, 230, 171)"],
 ] as const) {
-  test(`the green card's change chip reads on the card in ${scheme} mode, the calculation's signs drawn and read out`, async ({ page, signedIn }) => {
+  test(`the net worth card's chips are green pills on the white card in ${scheme} mode, the calculation's signs drawn and read out`, async ({ page, signedIn }) => {
     void signedIn;
     await page.emulateMedia({ colorScheme: scheme });
     await serve(page, "/api/net-worth/overview", () => ({ today: TODAY }));
@@ -505,10 +512,18 @@ for (const [scheme, background, up] of [
     await serve(page, "/api/health/net-worth-series", () => []);
 
     await page.goto("/");
-    const chip = page.locator(".k-hero .k-chip").first();
-    await expect(chip).toContainText(/\+2\.500/);
-    await expect(chip).toHaveCSS("background-color", background);
-    await expect(chip).toHaveCSS("color", up);
+    // Mockup 34 B2b: the card's green top edge, and both chips as green pills.
+    const card = page.locator(".k-maincard");
+    await expect(card).toHaveCSS("border-top-width", "4px");
+    await expect(card).toHaveCSS("border-top-color", up);
+    const chips = card.locator(".k-main-chips .k-chip");
+    await expect(chips).toHaveCount(2);
+    await expect(chips.nth(0)).toContainText(/\+2\.500/);
+    await expect(chips.nth(1)).toContainText(/\+4\.500/);
+    for (const chip of [chips.nth(0), chips.nth(1)]) {
+      await expect(chip).toHaveCSS("background-color", tint);
+      await expect(chip).toHaveCSS("color", up);
+    }
 
     await page.goto("/#d-kachel-monat-2026-10-31");
     const changed = panelNamed(page, "Ende Oktober 2026").getByRole("table", { name: "1 · Was sich im Oktober geändert hat" });
@@ -516,4 +531,129 @@ for (const [scheme, background, up] of [
     await expect(changed.getByRole("rowheader", { name: "plus Gespart" })).toBeVisible();
     await expect(changed.getByRole("rowheader", { name: "gleich Ende Oktober 2026" })).toBeVisible();
   });
+}
+
+/** A goal of 200.000 € on its „So wie jetzt“ path: today, two year-ends and the goal's month,
+ * which lies above the target. */
+const GOAL: HouseholdGoal = {
+  word: "on_track",
+  goal: { kind: "net_worth", target: "200000.00", due_month: "2029-06", set_on: "2026-11-20" },
+  target: "200000.00",
+  value_today: "105000.00",
+  heute: "1500.00",
+  projected: "250000.00",
+  path: [
+    { month: "2026-11", as_is: "105000.00" },
+    { month: "2027-12", as_is: "120000.00" },
+    { month: "2028-12", as_is: "160000.00" },
+    { month: "2029-06", as_is: "250000.00" },
+  ],
+};
+
+test("step 3 of the net worth panel lists the years toward the goal with a bar each and the rates on one line (mockup 34 A3)", async ({ page, signedIn }) => {
+  void signedIn;
+  await serve(page, "/api/net-worth/overview", () => ({ today: TODAY }));
+  await serve(page, "/api/net-worth/parts", () => PARTS);
+  await serve(page, "/api/health", () => health());
+  await serve(page, "/api/health/net-worth-series", () => []);
+  await serve(page, "/api/household-goal", () => GOAL);
+  // The panel reads only the plan's typed rates; crypto has none.
+  await serve(page, "/api/household-plan", () => ({ levers: { value_change: { depot: "0.06", crypto: null } } }));
+  await page.setViewportSize({ width: 390, height: 900 });
+
+  await page.goto("/");
+  await page.getByRole("region", { name: "Auf einen Blick" }).getByRole("link", { name: /^Nettovermögen/ }).click();
+  const panel = panelNamed(page, "Nettovermögen");
+  await expect(panel.getByRole("heading", { name: /^3 · In ein paar Jahren · Ziel 200\.000(,00)?\s€/ })).toBeVisible();
+  // No chart in step 3 any more: the one chart is step 2's month-ends.
+  await expect(panel.locator(".k-chart")).toHaveCount(1);
+  const rows = panel.locator(".k-progress");
+  await expect(rows).toHaveCount(3);
+  await expect(rows.nth(0)).toContainText("Ende 2027");
+  await expect(rows.nth(0)).toContainText("in 1 Jahr");
+  await expect(rows.nth(0)).toContainText(/120\.000(,00)?\s€/);
+  await expect(rows.nth(1)).toContainText("Ende 2028");
+  await expect(rows.nth(2)).toContainText("Ziel");
+  await expect(rows.nth(2)).toContainText("in 3 Jahren");
+  await expect(rows.nth(2)).toContainText(/250\.000(,00)?\s€/);
+  // Each bar is the point's share of the goal, one above the goal drawn full.
+  await expect(rows.nth(0).locator(".k-bar > i")).toHaveAttribute("style", /width: 60(\.0)?%/);
+  await expect(rows.nth(1).locator(".k-bar > i")).toHaveAttribute("style", /width: 80(\.0)?%/);
+  await expect(rows.nth(2).locator(".k-bar > i")).toHaveAttribute("style", /width: 100(\.0)?%/);
+
+  // The rates on one line: the typed one, the missing one as a warning, the link never wrapped.
+  const rates = panel.locator(".k-noteline");
+  await expect(rates).toContainText(/Bei 6\s%\sFonds · Krypto\s*Rate fehlt/);
+  const change = rates.getByRole("link", { name: "Raten ändern ›" });
+  await expect(change).toHaveAttribute("href", /\/household/);
+  const box = await change.boundingBox();
+  const line = await rates.boundingBox();
+  expect(box && line && box.x + box.width <= line.x + line.width + 0.5).toBe(true);
+  expect(await change.evaluate((el) => el.getClientRects().length)).toBe(1);
+});
+
+/** The widest chips up to six digits: a loss of 88.888 € in October and a gain of 888.888 €
+ * since March of the year before, so the second chip carries its year (the chips' digits are
+ * proportional, and an 8 is among the widest). */
+function longHealth(): Health {
+  return {
+    ...health(),
+    series: [
+      { month_end: "2025-03-31", total: "200000.00" },
+      { month_end: "2026-09-30", total: "1177776.00" },
+      { month_end: "2026-10-31", total: "1088888.00", change: "-88888.00", saved: "1800.00", other: "-90688.00" },
+    ],
+    net_worth_since: { from_month_end: "2025-03-31", to_month_end: "2026-10-31", change: "888888.00" },
+  };
+}
+
+for (const width of [320, 360]) {
+  for (const locale of ["de", "en"] as const) {
+    test(`the net worth card's two chips stay on one line inside the card at ${width} px (${locale})`, async ({ page, signedIn }) => {
+      void signedIn;
+      await serve(page, "/api/net-worth/overview", () => ({ today: { ...TODAY, total: "1088888.00" } }));
+      await serve(page, "/api/net-worth/parts", () => PARTS);
+      await serve(page, "/api/health", () => longHealth());
+      await serve(page, "/api/health/net-worth-series", () => []);
+      await page.setViewportSize({ width, height: 800 });
+      await page.goto("/");
+      await page.evaluate((value) => window.localStorage.setItem("hausbuch.locale", value), locale);
+      await page.goto("/");
+
+      const card = page.locator(".k-maincard");
+      const chips = card.locator(".k-main-chips .k-chip");
+      await expect(chips).toHaveCount(2);
+      await expect(chips.nth(0)).toContainText(locale === "de" ? /-88\.888\s€ im Okt\./ : /-€88,888 in Oct/);
+      await expect(chips.nth(1)).toContainText(locale === "de" ? /\+888\.888\s€ seit März 2025/ : /\+€888,888 since Mar 2025/);
+
+      // One row: the chips' tops within 2 px, the row not overflowing itself, and each chip's
+      // right edge inside the card's content box (the card cuts what passes its padding).
+      const geometry = await card.evaluate((el) => {
+        const style = getComputedStyle(el);
+        const rect = el.getBoundingClientRect();
+        const contentRight = rect.right - parseFloat(style.borderRightWidth) - parseFloat(style.paddingRight);
+        const row = el.querySelector(".k-main-chips") as HTMLElement;
+        const chipRects = Array.from(row.querySelectorAll(".k-chip")).map((chip) => chip.getBoundingClientRect());
+        const number = el.querySelector(".k-xl") as HTMLElement;
+        return {
+          fontSize: parseFloat(getComputedStyle(row.querySelector(".k-chip") as HTMLElement).fontSize),
+          tops: chipRects.map((r) => r.top),
+          rights: chipRects.map((r) => r.right),
+          contentRight,
+          rowScroll: row.scrollWidth,
+          rowClient: row.clientWidth,
+          numberRight: number.getBoundingClientRect().right,
+          pageScroll: document.documentElement.scrollWidth,
+          pageClient: document.documentElement.clientWidth,
+        };
+      });
+      expect(Math.abs((geometry.tops[0] ?? 0) - (geometry.tops[1] ?? 99))).toBeLessThanOrEqual(2);
+      expect(geometry.rowScroll).toBeLessThanOrEqual(geometry.rowClient);
+      for (const right of geometry.rights) expect(right).toBeLessThanOrEqual(geometry.contentRight + 0.5);
+      expect(geometry.numberRight).toBeLessThanOrEqual(geometry.contentRight + 0.5);
+      expect(geometry.pageScroll).toBeLessThanOrEqual(geometry.pageClient);
+      // The chips shrink with a narrow screen (12.5px from 390px up); this is what makes them fit.
+      expect(geometry.fontSize).toBeLessThan(12.5);
+    });
+  }
 }
