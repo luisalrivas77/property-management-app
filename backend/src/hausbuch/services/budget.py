@@ -16,10 +16,13 @@ and day with the months' reads (services.plan_inputs); rules.recurring runs on e
 
 `running` (phase 10 §7.14, Übersicht's row „Monatsbudget … übrig“): the month running today
 against the needs and wants targets, rules.budget.budget.running_month over that month's read,
-kept with the other months' reads.
+kept with the other months' reads. Haushalt › Monat (mockup 33a) reads its `free`, `estimate`,
+`plan` and `plan_difference`, set here from the same month's read and the scenario's adopted
+goal path; stored nowhere.
 """
 
 from datetime import date
+from decimal import Decimal
 from uuid import UUID
 
 from sqlalchemy import Connection
@@ -27,7 +30,7 @@ from sqlalchemy import Connection
 from hausbuch.rules.budget.budget import budget, running_month
 from hausbuch.rules.budget.fixed import with_fixed
 from hausbuch.rules.budget.references import references
-from hausbuch.schemas.budget import BudgetView
+from hausbuch.schemas.budget import BudgetRunning, BudgetView
 from hausbuch.schemas.health import month_of
 from hausbuch.schemas.plan import HouseholdLevers
 
@@ -81,4 +84,20 @@ def household_budget(conn: Connection, today: date, scenario_id: UUID | None = N
         one_off_ids=now.one_off_ids,
         one_off_codes=codes,
     )
+    if running is not None:
+        # Haushalt › Monat's „Voraussichtlich frei“ (phase 10 §7.14, mockup 33a frame 16).
+        h = now.household
+        free = h.free_cash - h.one_off_spending
+        estimate = free - max(running.left, Decimal("0"))
+        path = levers.goal_path
+        plan = None if path is None else path.monthly
+        running = BudgetRunning.model_validate(
+            {
+                **running.model_dump(),
+                "free": free,
+                "estimate": estimate,
+                "plan": plan,
+                "plan_difference": None if plan is None else estimate + h.one_off_spending - plan,
+            }
+        )
     return view.model_copy(update={"running": running})

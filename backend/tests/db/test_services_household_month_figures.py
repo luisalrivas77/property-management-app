@@ -1,0 +1,222 @@
+"""Haushalt › Monat's read-only figures (docs/phases/phase-10.md §7.14, mockup 33a) under
+hausbuch_app and RLS: GET /household/differences' `figures` (income and regular spending
+against their means, spending by group and code), GET /health/months' „Frei zum Anlegen“
+(`free`, `invested`, `still_free`, `plan`, `plan_difference`) and GET /household-budget's
+running estimate. Nothing is stored. Invented amounts only."""
+
+from datetime import date
+from decimal import Decimal
+
+import pytest
+from db.test_services_budget import TODAY, _private
+from db.test_services_household_differences import _book, _months
+from db.test_services_household_differences import world as world  # noqa: F401, the fixture
+
+from hausbuch.schemas.allocation import AllocationCategory
+from hausbuch.schemas.budget import BudgetTargets
+from hausbuch.schemas.household import BudgetClass
+from hausbuch.schemas.household import HouseholdGroup as G
+from hausbuch.schemas.plan import (
+    Goal,
+    GoalKind,
+    GoalPathLever,
+    GoalPathState,
+    HouseholdLevers,
+    HouseholdScenarioCreate,
+    ValueChange,
+)
+from hausbuch.schemas.recurring import OneOffMarkRequest, SpendingMarkAnswer
+from hausbuch.services import health, household_scenarios, spending_marks
+from hausbuch.services.budget import household_budget
+from hausbuch.services.household_differences import month_category_differences
+
+pytestmark = pytest.mark.db
+
+C = AllocationCategory
+
+
+def _view(world, month: str):
+    [one] = world.query(health.health_months, month, month, TODAY)
+    return one
+
+
+def _path(monthly: str) -> GoalPathLever:
+    return GoalPathLever(
+        adopted_on=date(2027, 4, 1),
+        state=GoalPathState.DOABLE_RATES,
+        monthly=Decimal(monthly),
+        extra=Decimal("0.00"),
+        rate=Decimal("0.060"),
+        wants_budget_total=Decimal("0.00"),
+        goal=Goal(
+            kind=GoalKind.NET_WORTH,
+            target=Decimal("100000.00"),
+            due_month="2030-12",
+            set_on=date(2027, 4, 1),
+        ),
+        value_change=ValueChange(depot=Decimal("0.06")),
+        anlegbar=Decimal(monthly),
+        room=Decimal("0.00"),
+    )
+
+
+def _scenario(world, levers: HouseholdLevers, monkeypatch=None) -> None:
+    """The default scenario; a goal path is written as POST /household-goal/path/adopt would
+    (its own tests are tests/db/test_goal_path.py), so the create command's guard is lifted."""
+    if monkeypatch is not None:
+        monkeypatch.setattr(household_scenarios, "_check_path", lambda *_: None)
+    world.cmd(
+        household_scenarios.create_scenario,
+        HouseholdScenarioCreate(name="Basis", is_default=True, levers=levers),
+    )
+
+
+def test_a_closed_month_against_its_means_by_group_and_code(world):
+    """December 2026: rent 1,100 € and a supermarket 384 € against the means of January to
+    November (1,100 € and 300 €). The groups add up to the regular spending, which is the
+    household month's, and the income is the household month's against its mean."""
+    private = _private(world)
+    _months(world, private, {(2026, 12): "-384.00"})
+    got = world.query(month_category_differences, "2026-12", TODAY).figures
+    month = _view(world, "2026-12").household
+    assert got is not None
+    assert (got.income, got.spending, got.one_off) == (
+        month.income,
+        month.regular_spending,
+        month.one_off_spending,
+    )
+    assert got.spending == Decimal("1484.00")
+    assert (got.spending_mean, got.spending_difference) == (Decimal("1400.00"), Decimal("84.00"))
+    assert (got.income_mean, got.income_difference) == (month.income, Decimal("0.00"))
+    assert sum((g.amount for g in got.groups), Decimal("0")) == got.spending
+    by_group = {g.group: g for g in got.groups}
+    groceries = by_group[G.GROCERIES]
+    assert (groceries.amount, groceries.mean) == (Decimal("384.00"), Decimal("300.00"))
+    [code] = groceries.codes
+    assert (code.category, code.amount, code.mean) == (
+        C.HH_SUPERMARKET,
+        Decimal("384.00"),
+        Decimal("300.00"),
+    )
+    assert got.groups[0].amount >= got.groups[-1].amount  # the largest first
+
+
+def test_the_running_month_so_far(world):
+    """April 2027 runs on TODAY with one supermarket payment of 400 €: its spending so far
+    against the full means, the code's mean the one „Was diesen Monat anders ist“ shows."""
+    private = _private(world)
+    _months(world, private, {})
+    _book(world, private, date(2027, 4, 5), "-400.00", C.HH_SUPERMARKET)
+    answer = world.query(month_category_differences, "2027-04", TODAY)
+    got = answer.figures
+    assert got is not None and not answer.final
+    assert (got.spending, got.spending_mean, got.spending_difference) == (
+        Decimal("400.00"),
+        Decimal("1400.00"),
+        Decimal("-1000.00"),
+    )
+    [named] = answer.categories
+    [group] = got.groups
+    assert group.codes[0].mean == named.mean == Decimal("300.00")
+
+
+def test_a_month_with_a_one_off(world, monkeypatch):
+    """March 2027 buys a car for 14,500 € (a one-off code): it leaves the regular spending and
+    the groups; „Frei zum Anlegen“ is the usual month's free cash less it, and the plan is
+    compared with the usual month."""
+    private = _private(world)
+    _months(world, private, {})
+    _book(world, private, date(2027, 3, 15), "-14500.00", C.HH_CAR_PURCHASE)
+    _scenario(world, HouseholdLevers(goal_path=_path("1500.00")), monkeypatch)
+    got = world.query(month_category_differences, "2027-03", TODAY).figures
+    assert got is not None
+    assert (got.one_off, got.spending) == (Decimal("14500.00"), Decimal("1400.00"))
+    assert C.HH_CAR_PURCHASE not in {c.category for g in got.groups for c in g.codes}
+    view = _view(world, "2027-03")
+    h = view.household
+    assert view.free == h.free_cash - Decimal("14500.00")
+    assert view.invested == Decimal("0.00") and view.still_free == view.free
+    assert (view.plan, view.plan_difference) == (
+        Decimal("1500.00"),
+        h.free_cash - Decimal("1500.00"),
+    )
+
+
+def test_fewer_than_three_closed_months_have_no_means(world):
+    private = _private(world)
+    _months(world, private, {})
+    got = world.query(month_category_differences, "2026-03", TODAY).figures
+    assert got is not None and got.spending == Decimal("1400.00")
+    assert (got.income_mean, got.income_difference) == (None, None)
+    assert (got.spending_mean, got.spending_difference) == (None, None)
+    assert all(g.mean is None and all(c.mean is None for c in g.codes) for g in got.groups)
+
+
+def test_a_month_without_a_plan_has_no_plan_line(world):
+    private = _private(world)
+    _months(world, private, {})
+    view = _view(world, "2027-02")
+    assert (view.plan, view.plan_difference) == (None, None)
+    assert view.free == view.household.free_cash  # no one-off in February
+
+
+def test_the_running_estimate_against_the_budget(world, monkeypatch):
+    """April 2027 with needs 50 % + wants 30 % targets and an adopted path of 1,500 €: the
+    estimate is the month's free cash so far less what the budget still allows."""
+    private = _private(world)
+    _months(world, private, {})
+    _book(world, private, date(2027, 4, 1), "-1100.00", C.HH_RENT)
+    _book(world, private, date(2027, 4, 6), "-150.00", C.HH_GROCERIES)
+    _scenario(
+        world,
+        HouseholdLevers(
+            budget_targets=BudgetTargets(needs_max=Decimal("50.0"), wants_max=Decimal("30.0")),
+            budget_class_overrides={C.HH_GROCERIES: BudgetClass.WANT},
+            goal_path=_path("1500.00"),
+        ),
+        monkeypatch,
+    )
+    running = world.query(household_budget, TODAY).running
+    view = _view(world, "2027-04")
+    assert running is not None and running.left > 0
+    assert running.free == view.free
+    assert running.estimate == running.free - running.left
+    assert running.plan == Decimal("1500.00")
+    assert running.plan_difference == running.estimate - Decimal("1500.00")
+
+
+def test_an_overspent_budget_raises_no_estimate(world):
+    """The budget is overspent (left < 0): the estimate is the free cash so far, not more."""
+    private = _private(world)
+    _months(world, private, {})
+    _book(world, private, date(2027, 4, 1), "-1100.00", C.HH_RENT)
+    _book(world, private, date(2027, 4, 6), "-3000.00", C.HH_GROCERIES)
+    _scenario(
+        world,
+        HouseholdLevers(
+            budget_targets=BudgetTargets(needs_max=Decimal("50.0"), wants_max=Decimal("30.0")),
+        ),
+    )
+    running = world.query(household_budget, TODAY).running
+    assert running is not None and running.left < 0
+    assert running.estimate == running.free
+    assert (running.plan, running.plan_difference) == (None, None)
+
+
+def test_the_groups_add_up_to_the_regular_spending_with_a_refund_and_a_marked_payment(world):
+    """March 2027: a refund of 40 € lowers the spending, a supermarket payment marked one-off
+    leaves it; the groups still add up to the household month's regular spending."""
+    private = _private(world)
+    _months(world, private, {})
+    _book(world, private, date(2027, 3, 12), "40.00", C.HH_REFUND)
+    big = _book(world, private, date(2027, 3, 20), "-250.00", C.HH_SUPERMARKET)
+    world.cmd(
+        spending_marks.record_one_off,
+        OneOffMarkRequest(allocation_id=big, answer=SpendingMarkAnswer.ONE_OFF),
+        TODAY,
+    )
+    got = world.query(month_category_differences, "2027-03", TODAY).figures
+    month = _view(world, "2027-03").household
+    assert got is not None and got.spending == month.regular_spending
+    assert sum((g.amount for g in got.groups), Decimal("0")) == got.spending
+    assert got.one_off == month.one_off_spending == Decimal("250.00")

@@ -996,6 +996,8 @@ def health_months(conn: Connection, first: str, last: str, today: date) -> list[
     reads = read_months(conn, ([before] if before >= FIRST_MONTH else []) + months, today)
     stored = _newest_snapshots(conn, months)
     start = _first_history_month(conn)
+    path = household_levers(conn).goal_path  # „Sparrate laut Plan“ (mockup 33a)
+    plan = None if path is None else path.monthly
     out = []
     for month in months:
         read = reads[month]
@@ -1013,6 +1015,8 @@ def health_months(conn: Connection, first: str, last: str, today: date) -> list[
                 todo = _incomplete_todo(end, figure)
             elif latest_run(conn, end) is None and not _waits_for_previous(reads, month, start):
                 todo = _month_end_todo(end)
+        # Haushalt › Monat's „Frei zum Anlegen“ (phase 10 §7.14, mockup 33a): read only.
+        free = read.household.free_cash - read.household.one_off_spending
         out.append(
             HealthMonthView(
                 month=month,
@@ -1021,6 +1025,11 @@ def health_months(conn: Connection, first: str, last: str, today: date) -> list[
                 snapshot_id=None if snapshot is None else snapshot.id,
                 stored=held,
                 todo=todo,
+                free=free,
+                invested=read.private.cashflow.saved,
+                still_free=free - read.private.cashflow.saved,
+                plan=plan,
+                plan_difference=None if plan is None else read.household.free_cash - plan,
             )
         )
     return out

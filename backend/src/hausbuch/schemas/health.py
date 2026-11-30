@@ -838,6 +838,63 @@ class CategoryDifference(Schema):
         return self
 
 
+class CodeMonth(Schema):
+    """One spending code of the chosen month's regular spending (MonthFigures.groups): its
+    amount and its mean over `baseline`, the mean „Was diesen Monat anders ist“ uses (from the
+    first earlier month with any spending of it); None below three earlier months."""
+
+    category: AllocationCategory
+    amount: Money
+    mean: Money | None = None
+
+
+class GroupMonth(Schema):
+    """One spending group of the chosen month's regular spending: the sum of its codes, its
+    mean over `baseline` (a month without it counting 0, to the cent half-up; None below
+    three), and its codes, the largest first."""
+
+    group: HouseholdGroup
+    amount: Money
+    mean: Money | None = None
+    codes: list[CodeMonth] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def _sum(self) -> Self:
+        if sum((c.amount for c in self.codes), Decimal("0.00")) != self.amount:
+            raise ValueError("a group's amount is the sum of its codes")
+        return self
+
+
+class MonthFigures(Schema):
+    """The chosen month against its baseline (CategoryDifferences): `income` the household's
+    (HouseholdMonth.income), `spending` its regular spending (HouseholdMonth.regular_spending:
+    one-off codes and payments marked one-off left out, refunds lowering it), `one_off` the
+    month's one-offs. Each mean over `baseline` to the cent half-up and each difference = the
+    month − its mean, None below three earlier months. `groups`: the regular spending by
+    group, the largest first; their amounts add up to `spending`."""
+
+    income: Money
+    income_mean: Money | None = None
+    income_difference: Money | None = None
+    spending: Money
+    spending_mean: Money | None = None
+    spending_difference: Money | None = None
+    one_off: Money
+    groups: list[GroupMonth] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def _identities(self) -> Self:
+        for value, mean, difference in (
+            (self.income, self.income_mean, self.income_difference),
+            (self.spending, self.spending_mean, self.spending_difference),
+        ):
+            if (mean is None) != (difference is None):
+                raise ValueError("a mean comes with its difference")
+            if mean is not None and difference != value - mean:
+                raise ValueError("difference = month − mean")
+        return self
+
+
 class CategoryDifferences(Schema):
     """GET /household/differences?month= (phase 10 §7.13 (b) 2, D314): the chosen month's
     spending codes against their mean over the closed months before it (`baseline`, the
@@ -851,6 +908,9 @@ class CategoryDifferences(Schema):
     enough: bool
     baseline: list[YearMonth]
     categories: list[CategoryDifference] = Field(default_factory=list)
+    # Haushalt › Monat's cards „Einkommen“ and „Ausgaben“ (phase 10 §7.14, mockup 33a frames
+    # 1, 6, 7, 9): read only, stored nowhere. None for a month before this answer had them.
+    figures: MonthFigures | None = None
 
 
 class CategoryPayment(GroupPayment):
@@ -1038,6 +1098,20 @@ class HealthMonthView(Schema):
     snapshot_id: UUID | None = None
     stored: HouseholdMonth | None = None
     todo: HealthTodo | None = None
+    # Haushalt › Monat's „Frei zum Anlegen“ (phase 10 §7.14, mockup 33a frames 2, 4, 5, 17,
+    # 18): read only, stored nowhere. `free` = the usual month's free cash less the month's
+    # one-offs (free_cash − one_off_spending, the cash left after spending and the loan's
+    # repayment); `invested` = what the private accounts moved to own savings, depot or
+    # exchange accounts in the month (the private cashflow's `saved`); `still_free` = free −
+    # invested; `plan` = the monthly amount of the goal path the household adopted
+    # („Sparrate laut Plan“, the figure GET /household-goal/tracking follows), None without
+    # one; `plan_difference` = free_cash − plan: the plan is compared with the usual month, so
+    # one car does not mark a month as failed.
+    free: Money | None = None
+    invested: Money | None = None
+    still_free: Money | None = None
+    plan: Money | None = None
+    plan_difference: Money | None = None
 
     @model_validator(mode="after")
     def _same_month(self) -> Self:
@@ -1045,6 +1119,19 @@ class HealthMonthView(Schema):
             raise ValueError("the view's parts are of its month")
         if self.stored is not None and self.snapshot_id is None:
             raise ValueError("a stored month names its snapshot")
+        h = self.household
+        if self.free is not None and self.free != h.free_cash - h.one_off_spending:
+            raise ValueError("free = free_cash − one_off_spending")
+        if self.still_free is not None and (
+            self.free is None
+            or self.invested is None
+            or self.still_free != self.free - self.invested
+        ):
+            raise ValueError("still_free = free − invested")
+        if (self.plan is None) != (self.plan_difference is None):
+            raise ValueError("a plan comes with its difference")
+        if self.plan is not None and self.plan_difference != h.free_cash - self.plan:
+            raise ValueError("plan_difference = free_cash − plan")
         return self
 
 
