@@ -31225,6 +31225,31 @@
             },
             "type": "array",
             "title": "Groups"
+          },
+          "one_offs": {
+            "items": {
+              "$ref": "#/components/schemas/OneOffMonth"
+            },
+            "type": "array",
+            "title": "One Offs"
+          },
+          "one_off_year": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "One Off Year",
+            "default": "0.00"
+          },
+          "saved_mean": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Saved Mean"
           }
         },
         "additionalProperties": false,
@@ -32795,6 +32820,32 @@
         ],
         "title": "OneOffMarkRequest",
         "description": "POST /household/one-off-marks: a person's answer on one confirmed private payment."
+      },
+      "OneOffMonth": {
+        "properties": {
+          "month": {
+            "type": "string",
+            "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])$",
+            "title": "Month"
+          },
+          "category": {
+            "$ref": "#/components/schemas/AllocationCategory"
+          },
+          "amount": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Amount"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "month",
+          "category",
+          "amount"
+        ],
+        "title": "OneOffMonth",
+        "description": "One one-off code in one month of the chosen month's calendar year (MonthFigures\n.one_offs): what the household month counts as one-off spending in it (a one-off code's\nspending, a payment marked one-off under its own code)."
       },
       "OneOffSource": {
         "type": "string",

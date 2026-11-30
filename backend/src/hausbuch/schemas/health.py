@@ -865,6 +865,16 @@ class GroupMonth(Schema):
         return self
 
 
+class OneOffMonth(Schema):
+    """One one-off code in one month of the chosen month's calendar year (MonthFigures
+    .one_offs): what the household month counts as one-off spending in it (a one-off code's
+    spending, a payment marked one-off under its own code)."""
+
+    month: YearMonth
+    category: AllocationCategory
+    amount: Money
+
+
 class MonthFigures(Schema):
     """The chosen month against its baseline (CategoryDifferences): `income` the household's
     (HouseholdMonth.income), `spending` its regular spending (HouseholdMonth.regular_spending:
@@ -881,9 +891,19 @@ class MonthFigures(Schema):
     spending_difference: Money | None = None
     one_off: Money
     groups: list[GroupMonth] = Field(default_factory=list)
+    # „Einmaliges <Jahr>“ (mockup 33a frames 3, 19): every one-off of the chosen month's
+    # calendar year up to it, by month and code, the largest first; `one_off_year` their sum
+    # (Σ HouseholdMonth.one_off_spending of those months). `saved_mean`: the household's mean
+    # saved (HouseholdMonth.saved) over `baseline`, None below three months, so the card says
+    # how many months of the usual saving the year's one-offs are.
+    one_offs: list[OneOffMonth] = Field(default_factory=list)
+    one_off_year: Money = Decimal("0.00")
+    saved_mean: Money | None = None
 
     @model_validator(mode="after")
     def _identities(self) -> Self:
+        if sum((o.amount for o in self.one_offs), Decimal("0.00")) != self.one_off_year:
+            raise ValueError("one_off_year is the sum of one_offs")
         for value, mean, difference in (
             (self.income, self.income_mean, self.income_difference),
             (self.spending, self.spending_mean, self.spending_difference),

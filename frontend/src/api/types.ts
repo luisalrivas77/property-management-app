@@ -11990,6 +11990,15 @@ export interface components {
             one_off: string;
             /** Groups */
             groups?: components["schemas"]["GroupMonth"][];
+            /** One Offs */
+            one_offs?: components["schemas"]["OneOffMonth"][];
+            /**
+             * One Off Year
+             * @default 0.00
+             */
+            one_off_year: string;
+            /** Saved Mean */
+            saved_mean?: string | null;
         };
         /** MonthRate */
         MonthRate: {
@@ -12673,6 +12682,19 @@ export interface components {
              */
             allocation_id: string;
             answer: components["schemas"]["SpendingMarkAnswer"];
+        };
+        /**
+         * OneOffMonth
+         * @description One one-off code in one month of the chosen month's calendar year (MonthFigures
+         *     .one_offs): what the household month counts as one-off spending in it (a one-off code's
+         *     spending, a payment marked one-off under its own code).
+         */
+        OneOffMonth: {
+            /** Month */
+            month: string;
+            category: components["schemas"]["AllocationCategory"];
+            /** Amount */
+            amount: string;
         };
         /**
          * OneOffSource

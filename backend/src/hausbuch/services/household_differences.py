@@ -33,7 +33,7 @@ from hausbuch.rules.budget.differences import (
 )
 from hausbuch.rules.budget.differences import _code_mean as code_mean
 from hausbuch.rules.errors import HEALTH_RANGE_INVALID
-from hausbuch.rules.health.month import cashflow_rows
+from hausbuch.rules.health.month import _counted_as, _marked, _role, cashflow_rows
 from hausbuch.rules.health.window import window
 from hausbuch.schemas.allocation import AllocationCategory
 from hausbuch.schemas.health import (
@@ -43,6 +43,7 @@ from hausbuch.schemas.health import (
     CodeMonth,
     GroupMonth,
     MonthFigures,
+    OneOffMonth,
     month_of,
 )
 from hausbuch.schemas.household import HouseholdGroup
@@ -114,6 +115,20 @@ def _regular_by_code(read: MonthRead) -> dict[AllocationCategory, Decimal]:
     return out
 
 
+def _one_offs(read: MonthRead, month: str) -> list[OneOffMonth]:
+    """One month's one-off spending per code, as rules.health.month.household_month counts
+    it (a one-off code's spending lines, a payment marked one-off): adds up to
+    HouseholdMonth.one_off_spending."""
+    out: dict[AllocationCategory, Decimal] = {}
+    for line in read.private.lines:
+        category = _counted_as(line)
+        if _role(category) != "spending":
+            continue
+        if category in read.one_off_codes or _marked(line, read.one_off_ids, read.one_off_codes):
+            out[category] = out.get(category, _ZERO) - line.amount
+    return [OneOffMonth(month=month, category=c, amount=a) for c, a in out.items() if a != 0]
+
+
 def _figures(reads: dict[str, MonthRead], month: str, baseline: list[str]) -> MonthFigures:
     """Haushalt › Monat's „Einkommen“ and „Ausgaben“ (phase 10 §7.14, mockup 33a): the month's
     income and regular spending against their means over `baseline`, the spending by group and
@@ -145,6 +160,10 @@ def _figures(reads: dict[str, MonthRead], month: str, baseline: list[str]) -> Mo
             )
         )
     rows.sort(key=lambda g: -g.amount)
+    year = [m for m in reads if m[:4] == month[:4] and m <= month]
+    one_offs = sorted(
+        (o for m in year for o in _one_offs(reads[m], m)), key=lambda o: (-o.amount, o.month)
+    )
     income_mean = _mean([r.household.income for r in before])
     spending_mean = _mean([r.household.regular_spending for r in before])
     return MonthFigures(
@@ -156,6 +175,9 @@ def _figures(reads: dict[str, MonthRead], month: str, baseline: list[str]) -> Mo
         spending_difference=None if spending_mean is None else h.regular_spending - spending_mean,
         one_off=h.one_off_spending,
         groups=rows,
+        one_offs=one_offs,
+        one_off_year=sum((o.amount for o in one_offs), _ZERO),
+        saved_mean=_mean([r.household.saved for r in before]),
     )
 
 

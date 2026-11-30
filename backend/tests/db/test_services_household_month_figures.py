@@ -220,3 +220,28 @@ def test_the_groups_add_up_to_the_regular_spending_with_a_refund_and_a_marked_pa
     assert got is not None and got.spending == month.regular_spending
     assert sum((g.amount for g in got.groups), Decimal("0")) == got.spending
     assert got.one_off == month.one_off_spending == Decimal("250.00")
+    [marked] = [o for o in got.one_offs if o.month == "2027-03"]
+    assert (marked.category, marked.amount) == (C.HH_SUPERMARKET, Decimal("250.00"))
+
+
+def test_the_years_one_offs_by_month_and_code(world):
+    """May 2027: a car in March (14,500 €) and electronics in May (2,100 €) are the year's
+    one-offs, the largest first, summing to the household months' one-off spending; a
+    one-off of 2026 is not in 2027's. The usual saving's mean runs over the baseline."""
+    private = _private(world)
+    _months(world, private, {})
+    _book(world, private, date(2026, 12, 10), "-900.00", C.HH_ELECTRONICS)
+    _book(world, private, date(2027, 3, 15), "-14500.00", C.HH_CAR_PURCHASE)
+    _book(world, private, date(2027, 5, 3), "-2100.00", C.HH_ELECTRONICS)
+    got = world.query(month_category_differences, "2027-05", TODAY.replace(month=5, day=20)).figures
+    assert got is not None
+    assert [(o.month, o.category, o.amount) for o in got.one_offs] == [
+        ("2027-03", C.HH_CAR_PURCHASE, Decimal("14500.00")),
+        ("2027-05", C.HH_ELECTRONICS, Decimal("2100.00")),
+    ]
+    year = sum(
+        (_view(world, f"2027-{m:02d}").household.one_off_spending for m in range(1, 6)),
+        Decimal("0"),
+    )
+    assert got.one_off_year == year == Decimal("16600.00")
+    assert got.saved_mean is not None
