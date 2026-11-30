@@ -816,3 +816,25 @@ def test_health_carries_the_net_worth_since_the_first_month_end_from_three_on(wo
 
     stored = world.cmd(health.store_snapshot, "2027-03")
     assert "net_worth_since" not in stored.snapshot.figures.model_dump()
+
+
+def test_a_late_booking_names_what_changed_a_stored_month(world):
+    """Mockup 33a v12 frame 23 („Nachträglich gebucht“): once a line confirmed after March's
+    snapshot changes the month, the view names that allocation; before it, and for a month
+    without a snapshot, there is nothing to name."""
+    _closed_history(world)
+    world.cmd(net_worth.capture_month_end, date(2027, 3, 31))
+    world.cmd(health.store_snapshot, "2027-03")
+    views = world.query(health.health_months, "2027-02", "2027-03", date(2027, 4, 10))
+    assert [(v.stored, v.late_bookings) for v in views] == [(None, None), (None, None)]
+    world.now = world.now + timedelta(days=1)
+    _booked(world, date(2027, 3, 25), "-100.00", C.INSURANCE)
+    [march] = world.query(health.health_months, "2027-03", "2027-03", date(2027, 4, 10))
+    assert march.stored is not None and march.late_bookings is not None
+    [late] = march.late_bookings
+    assert (late.booked_on, late.category, late.amount) == (
+        date(2027, 3, 25),
+        C.INSURANCE,
+        Decimal("-100.00"),
+    )
+    assert late.confirmed_at == world.now

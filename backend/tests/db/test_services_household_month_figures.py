@@ -14,6 +14,7 @@ from db.test_services_household_differences import world as world  # noqa: F401,
 
 from hausbuch.schemas.allocation import AllocationCategory
 from hausbuch.schemas.budget import BudgetTargets
+from hausbuch.schemas.enums import AccountKind
 from hausbuch.schemas.household import BudgetClass
 from hausbuch.schemas.household import HouseholdGroup as G
 from hausbuch.schemas.plan import (
@@ -259,3 +260,72 @@ def test_the_years_one_offs_by_month_and_code(world):
     assert got.one_off_months is not None
     assert abs(got.one_off_months - exact) <= Decimal("0.25")
     assert got.one_off_months * 2 == (got.one_off_months * 2).to_integral_value()
+
+
+def test_the_groups_income_sources_and_the_windows_saving(world):
+    """Mockup 33a v12: December 2026's groups with their difference, whether „Anders als
+    sonst“ names them and their share of the income (frames 1, 9, 14); the income by source
+    with the rental result as its own row (frame 10); and January to November's saving with
+    and without June's car (frame 21)."""
+    private = _private(world)
+    _months(world, private, {(2026, 12): "-384.00"})
+    _book(world, private, date(2026, 6, 15), "-14500.00", C.HH_CAR_PURCHASE)
+    answer = world.query(month_category_differences, "2026-12", TODAY)
+    got = answer.figures
+    assert got is not None and got.income_sources is not None
+    by_group = {g.group: g for g in got.groups}
+    groceries = by_group[G.GROCERIES]
+    assert (groceries.difference, groceries.named) == (Decimal("84.00"), True)
+    assert groceries.income_share == (Decimal("384.00") / got.income).quantize(Decimal("0.0001"))
+    assert all(g.named is False for g in got.groups if g.group is not G.GROCERIES)
+
+    month = _view(world, "2026-12").household
+    assert sum(s.amount for s in got.income_sources) == got.income == month.income
+    sources = {s.category: s for s in got.income_sources}
+    assert set(sources) == {C.HH_SALARY, None}
+    assert (sources[C.HH_SALARY].amount, sources[C.HH_SALARY].mean) == (
+        Decimal("3100.00"),
+        Decimal("3100.00"),
+    )
+    assert sources[None].amount == month.rental_result
+
+    saving = got.window_saving
+    assert saving is not None and saving.months == answer.baseline
+    reads = [_view(world, m).household for m in saving.months]
+    assert saving.income == sum(r.income for r in reads)
+    assert saving.one_off == Decimal("14500.00")
+    assert saving.saved == sum(r.saved for r in reads)
+    assert saving.saved_regular == saving.saved + Decimal("14500.00")
+    assert saving.rate is not None and saving.rate_regular is not None
+    assert saving.rate < saving.rate_regular
+
+
+def test_where_the_month_went_and_where_money_came_from(world):
+    """Mockup 33a v12 frames 19, 20: March 2027's `invested` by the Tagesgeld it went to and
+    by the Geldanlage code booked without an own account, adding up to it, and the money
+    moved back from the Tagesgeld to the current account in the month."""
+    from db.test_services_private_matching import PRIVATE_IBAN
+    from db.test_services_transfers import SAVINGS_IBAN, _match, _savings
+
+    private = _private(world)
+    savings = _savings(world)
+    _months(world, private, {})
+    pairs = [(date(2027, 3, 5), "450.00", True), (date(2027, 3, 20), "200.00", False)]
+    for day, amount, to_savings in pairs:
+        sign_private, sign_savings = ("-", "") if to_savings else ("", "-")
+        out = private.line(day, f"{sign_private}{amount}", iban=SAVINGS_IBAN, purpose="Sparen")
+        into = savings.line(day, f"{sign_savings}{amount}", iban=PRIVATE_IBAN, purpose="Sparen")
+        for tx in (out, into):
+            _match(world, tx)
+    _book(world, private, date(2027, 3, 10), "-120.00", C.HH_INVESTMENT_CRYPTO)
+    view = _view(world, "2027-03")
+    assert view.invested == Decimal("570.00")
+    assert view.invested_to is not None and view.withdrawn_from is not None
+    assert [(m.account_id, m.category, m.amount) for m in view.invested_to] == [
+        (savings.account_id, None, Decimal("450.00")),
+        (None, C.HH_INVESTMENT_CRYPTO, Decimal("120.00")),
+    ]
+    assert [(m.account_id, m.account_kind, m.amount) for m in view.withdrawn_from] == [
+        (savings.account_id, AccountKind.BANK_SAVINGS, Decimal("200.00"))
+    ]
+    assert view.late_bookings is None  # no snapshot
