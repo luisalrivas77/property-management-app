@@ -1082,6 +1082,60 @@ test("Monat (§7.14, mockup 33a): four tabs, an old Budget link opens the budget
   await expect(page.getByRole("complementary")).toBeVisible();
 });
 
+test("the running month's forecast (§7.14, D319): „Prognose“ on income and free, each source and group „bisher“ or „üblich“ in the panel", async ({
+  page,
+  signedIn,
+}) => {
+  void signedIn;
+  await mockMonat(page);
+  const base = monatBudget();
+  // The salary not yet in (its mean), Kindergeld in; housing above its mean, dining below.
+  await serve(page, "/api/household-budget", () => ({
+    ...base,
+    running: base.running && {
+      ...base.running,
+      forecast: {
+        sources: [
+          { category: "hh_child_benefit", actual: "250.00", mean: "250.00", arrived: true, basis: "actual", amount: "250.00" },
+          { category: "hh_salary", actual: "0.00", mean: "4950.00", arrived: false, basis: "usual", amount: "4950.00" },
+        ],
+        income: "5200.00",
+        principal: "0.00",
+        groups: [
+          { key: "need", group: "housing", actual: "1500.00", mean: "1400.00", basis: "actual", amount: "1500.00" },
+          { key: "want", group: "dining", actual: "300.00", mean: "400.00", basis: "usual", amount: "400.00" },
+        ],
+        regular: "1900.00",
+        one_off: "0.00",
+        spending: "1900.00",
+        free: "3300.00",
+        plan_difference: null,
+      },
+    },
+  }));
+
+  await page.goto("/household");
+  const income = page.getByRole("link", { name: /^Einkommen im/ });
+  await expect(income).toContainText("≈ 5.200 €");
+  await expect(income).toContainText("Prognose");
+  await expect(income).toContainText("bisher 5.200 €"); // the month so far beside it
+  const free = page.locator(`a[href="#d-frei-${RUNNING}"]`).first();
+  await expect(page.locator(".household-month-free")).toContainText("≈ 3.300 €");
+  await expect(page.locator(".household-month-free")).toContainText("Prognose");
+
+  await free.click();
+  const panel = page.getByRole("complementary");
+  await expect(panel).toContainText("üblich 4.950 €"); // the salary
+  await expect(panel).toContainText("bisher 250 €"); // Kindergeld
+  await expect(panel).toContainText("bisher 1.500 €"); // housing, above its mean
+  await expect(panel).toContainText("üblich 400 €"); // dining, below its mean
+  await expect(panel).toContainText("≈ 3.300 €");
+
+  await page.locator(`.household-month-cols a[href="#d-einkommen-${RUNNING}"]`).first().click();
+  await expect(panel).toContainText("üblich 4.950 €");
+  await expect(panel).toContainText("Prognose");
+});
+
 for (const [width, scheme, locale] of [
   [320, "light", "de"],
   [320, "dark", "en"],

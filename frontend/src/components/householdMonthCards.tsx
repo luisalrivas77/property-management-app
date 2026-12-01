@@ -58,6 +58,7 @@ import { useFormat, useT } from "@/i18n";
 import { household } from "@/i18n/household";
 import { monthText } from "@/i18n/householdMonth";
 import { monthBudget } from "@/i18n/monthBudget";
+import { forecastText } from "@/i18n/monthForecast";
 import { ErrorNotice } from "@/lib/ErrorNotice";
 
 type AllocationCategory = components["schemas"]["AllocationCategory"];
@@ -180,11 +181,23 @@ export function useMonthWords(state: MonthState) {
  * figure, its difference from the mean and the mean as chips, or why there is none. */
 export function MonthIncomeCard({ state, link, className }: { state: MonthState; link: DetailLinkProps; className?: string }) {
   const m = useT(monthText);
+  const f = useT(forecastText);
   const { kf, short, span } = useMonthWords(state);
   const figures = state.differences?.figures;
   const income = figures?.income ?? state.view?.household.income;
+  // The running month with a forecast (D319): the forecast income, „Prognose“ and what is in so far.
+  const forecast = state.running ? (state.budget?.forecast ?? null) : null;
   const chips: ReactNode[] = [];
-  if (figures?.income_mean != null && figures.income_difference != null) {
+  if (forecast) {
+    chips.push(
+      <Chip key="forecast" neutral>
+        {f.chip}
+      </Chip>,
+      <Chip key="so-far" nb tone="up">
+        {f.soFarChip(income != null ? kf.euro(income) : "–")}
+      </Chip>,
+    );
+  } else if (figures?.income_mean != null && figures.income_difference != null) {
     chips.push(
       <Chip key="difference" tone={negative(figures.income_difference) ? "down" : "up"}>
         {m.againstMeanChip(kf.signedEuro(figures.income_difference))}
@@ -206,9 +219,9 @@ export function MonthIncomeCard({ state, link, className }: { state: MonthState;
       tone="up"
       icon="€"
       title={m.incomeCard(short)}
-      suffix={state.running ? m.soFarSuffix : undefined}
+      suffix={state.running && !forecast ? m.soFarSuffix : undefined}
       link={link}
-      number={income != null ? kf.euro(income) : "–"}
+      number={forecast ? `≈ ${kf.euro(forecast.income)}` : income != null ? kf.euro(income) : "–"}
       chips={chips.length > 0 ? chips : undefined}
     />
   );
@@ -719,6 +732,7 @@ export function MonthFreeCard({
   className?: string;
 }) {
   const m = useT(monthText);
+  const f = useT(forecastText);
   const { kf, short } = useMonthWords(state);
   const v = state.view;
   if (!v || v.free == null) return null;
@@ -753,7 +767,25 @@ export function MonthFreeCard({
   let title: string;
   let number: string;
   const plan = state.running ? (b?.plan ?? v.plan) : v.plan;
-  if (state.running && b?.estimate != null) {
+  // The running month's forecast (D319) stands in for the estimate when the server sent one.
+  const forecast = state.running ? (b?.forecast ?? null) : null;
+  const likely = forecast ? forecast.free : state.running ? (b?.estimate ?? null) : null;
+  if (forecast) {
+    title = m.freeTitleRunning;
+    number = `≈ ${kf.euro(forecast.free)}`;
+    chips.push(
+      <Chip key="forecast" neutral>
+        {f.chip}
+      </Chip>,
+    );
+    const d = forecast.plan_difference;
+    if (d != null)
+      chips.push(
+        <Chip key="difference" tone={negative(d) ? "warn" : "up"}>
+          {!nonZero(d) ? m.onPlan : negative(d) ? m.underPlan(kf.signedEuro(d)) : m.overPlan(kf.signedEuro(d))}
+        </Chip>,
+      );
+  } else if (state.running && b?.estimate != null) {
     title = m.freeTitleRunning;
     number = `≈ ${kf.euro(b.estimate)}`;
     chips.push(
@@ -783,13 +815,13 @@ export function MonthFreeCard({
       </Chip>,
     );
   }
-  const shownValue = state.running && b?.estimate != null ? b.estimate : v.free;
+  const shownValue = likely ?? v.free;
 
   // The usual month (without one-offs) of the last six months, the chosen one last; the running
-  // month's bar is its estimate, dashed.
+  // month's bar is its forecast (or its estimate), dashed.
   const shown = state.months.filter((mv) => mv.month <= state.month).slice(-CHART_MONTHS);
   const value = (mv: HealthMonthView) =>
-    state.running && mv.month === state.month && b?.estimate != null ? b.estimate : mv.household.free_cash;
+    state.running && mv.month === state.month && likely != null ? likely : mv.household.free_cash;
   const top = Math.max(0, ...shown.map((mv) => Number(value(mv))), plan != null ? Number(plan) : 0);
   const bars = shown.map((mv) => {
     const val = value(mv);
@@ -798,7 +830,7 @@ export function MonthFreeCard({
       height: ratio(val, top),
       // Below the plan: a display comparison of two server figures.
       low: plan != null && toCents(val) < toCents(plan),
-      estimate: state.running && mv.month === state.month && b?.estimate != null,
+      estimate: state.running && mv.month === state.month && likely != null,
       current: mv.month === state.month,
     };
   });
