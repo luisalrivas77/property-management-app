@@ -267,6 +267,8 @@ test("reached: the green card, its accounts, the buffer, no ways; the reserve's 
   await expect(mainCard(page)).toContainText(/von 14\.400\s€/);
   await expect(page.getByTestId("reserve-amount")).toHaveText(/14\.400\s€/);
   await expect(page.locator(".reserve-counts")).toContainText("3 Konten");
+  // A debt with the minus sign U+2212, as 33d v5 writes it.
+  await expect(page.locator(".reserve-counts")).toContainText(/\u2212480\s€/);
   await expect(page.locator(".reserve-buffer")).toContainText(/130\s€/);
   await expect(page.locator(".reserve-ways")).toHaveCount(0);
   await expect(page.locator(".reserve-above")).toHaveCount(0);

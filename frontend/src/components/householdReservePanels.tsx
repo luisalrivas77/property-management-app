@@ -28,7 +28,7 @@ import {
   surplusRow,
   unsigned,
 } from "./householdPlan";
-import { accountLabel, countedAccounts, oneDecimal, useMonthYear, wayName, wayWhen } from "./householdReserve";
+import { accountLabel, balanceText, countedAccounts, oneDecimal, useMonthYear, wayName, wayWhen } from "./householdReserve";
 import {
   Button,
   Buttons,
@@ -388,7 +388,7 @@ function AccountsPanel({ ready }: { ready: PlanReady }) {
                     sub={sub}
                     control={
                       <span className="reserve-switch">
-                        <b>{choice.balance != null ? (isNegative(choice.balance) ? f.signedEuro(choice.balance) : f.euro(choice.balance)) : ""}</b>
+                        <b>{choice.balance != null ? balanceText(f, choice.balance) : ""}</b>
                         <Toggle on={on} disabled={busy} label={r.countAccount(name)} tone="cs" onChange={(next) => void toggle(choice, next)} />
                       </span>
                     }

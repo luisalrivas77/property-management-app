@@ -214,9 +214,10 @@ export function countedAccounts(reserve: Reserve): NonNullable<Reserve["accounts
     .sort((a, b) => Number(b.balance) - Number(a.balance));
 }
 
-/** A balance as the mockup writes it: a debt with its sign („−480 €“), anything else without. */
-function balanceText(f: { euro: (v: string) => string; signedEuro: (v: string) => string }, value: string): string {
-  return isNegative(value) ? f.signedEuro(value) : f.euro(value);
+/** A balance as 33d v5 writes it: a debt with the minus sign U+2212 („−480 €“, frames 1, 7),
+ * anything else without a sign. Reserve's own: the shared formatter keeps its hyphen. */
+export function balanceText(f: { euro: (v: string) => string }, value: string): string {
+  return isNegative(value) ? f.euro(value).replace("-", "\u2212") : f.euro(value);
 }
 
 /** K, „Was zählt“ (frames 1, 3, 4): the counted accounts with their balances, the reserve's
