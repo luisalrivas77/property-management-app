@@ -11,8 +11,10 @@ import {
   orderPaths,
   pausedKey,
   reserveLevel,
+  roundingDiffers,
   staleAccountId,
   staleTodos,
+  sumsTo,
   weeksOld,
   windowSpan,
 } from "./reserveView.ts";
@@ -103,5 +105,28 @@ describe("small readers", () => {
     assert.equal(isNegative("0.00"), false);
     assert.equal(isPositive("0.01"), true);
     assert.equal(isPositive(null), false);
+  });
+});
+
+describe("sumsTo", () => {
+  it("holds when the parts add up to the cent", () => {
+    assert.equal(sumsTo(["9200.00", "3800.00", "2080.00", "-480.00"], "14600.00"), true);
+  });
+  it("fails on a cent off, a missing part or a missing total", () => {
+    assert.equal(sumsTo(["9200.00", "5400.01"], "14600.00"), false);
+    assert.equal(sumsTo(["9200.00", null], "14600.00"), false);
+    assert.equal(sumsTo(["9200.00"], null), false);
+  });
+});
+
+describe("roundingDiffers", () => {
+  it("is false when months × the shown need equals the shown target", () => {
+    assert.equal(roundingDiffers("2400.00", "6.0", "14400.00"), false);
+  });
+  it("is true when the whole euros shown do not multiply to the target (33d v5 frame 6)", () => {
+    assert.equal(roundingDiffers("2433.33", "6.0", "14600.00"), true);
+  });
+  it("takes half months", () => {
+    assert.equal(roundingDiffers("2000.00", "6.5", "13000.00"), false);
   });
 });
