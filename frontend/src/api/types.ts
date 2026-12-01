@@ -10845,6 +10845,13 @@ export interface components {
             not_invested?: components["schemas"]["NotInvested"] | null;
             /** Above Target */
             above_target?: string | null;
+            /** Window From */
+            window_from?: string | null;
+            /** Reserve Interest */
+            reserve_interest?: string | null;
+            /** Reserve Candidates */
+            reserve_candidates?: components["schemas"]["ReserveCandidate"][];
+            reserve_need_parts?: components["schemas"]["ReserveNeedParts"] | null;
             /** Todos */
             todos?: components["schemas"]["HealthTodo"][];
         };
@@ -15813,11 +15820,52 @@ export interface components {
             removed?: string[];
         };
         /**
+         * ReserveCandidate
+         * @description An account the lever `reserve_accounts.added` could add but the reserve does not list
+         *     (a depot, a rental account; phase 10 D304), with its balance on the reserve's day; for
+         *     Haushalt › Reserve's switches (mockup 33d frame 7). Read only.
+         */
+        ReserveCandidate: {
+            /**
+             * Account Id
+             * Format: uuid
+             */
+            account_id: string;
+            kind: components["schemas"]["AccountKind"];
+            /**
+             * Rental
+             * @default false
+             */
+            rental: boolean;
+            /** Balance */
+            balance: string;
+            /**
+             * As Of
+             * Format: date
+             */
+            as_of: string;
+        };
+        /**
          * ReserveNeedBasis
          * @description What the reserve's monthly need is taken from (phase 10 D305).
          * @enum {string}
          */
         ReserveNeedBasis: "regular" | "needs";
+        /**
+         * ReserveNeedParts
+         * @description Haushalt › Reserve's need in three parts (phase 10 §7.14, mockup 33d frame 6, step 2),
+         *     read on GET only, never stored: the fixed payments among Notwendiges (their means over the
+         *     window, rules.budget.fixed), the variable rest of Notwendiges, and the flat's shortfall;
+         *     fixed + variable + flat_gap = Reserve.need to the cent.
+         */
+        ReserveNeedParts: {
+            /** Fixed */
+            fixed: string;
+            /** Variable */
+            variable: string;
+            /** Flat Gap */
+            flat_gap: string;
+        };
         /**
          * ReserveOrigin
          * @enum {string}

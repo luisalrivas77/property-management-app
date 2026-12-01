@@ -28486,6 +28486,47 @@
             ],
             "title": "Above Target"
           },
+          "window_from": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Window From"
+          },
+          "reserve_interest": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reserve Interest"
+          },
+          "reserve_candidates": {
+            "items": {
+              "$ref": "#/components/schemas/ReserveCandidate"
+            },
+            "type": "array",
+            "title": "Reserve Candidates"
+          },
+          "reserve_need_parts": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReserveNeedParts"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "todos": {
             "items": {
               "$ref": "#/components/schemas/HealthTodo"
@@ -40803,6 +40844,43 @@
         "title": "ReserveAccounts",
         "description": "Accounts added to or removed from the reserve's default set (D237). Their kind\n(bank_current, bank_savings, credit_card) is checked by the service, which sees them."
       },
+      "ReserveCandidate": {
+        "properties": {
+          "account_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Account Id"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/AccountKind"
+          },
+          "rental": {
+            "type": "boolean",
+            "title": "Rental",
+            "default": false
+          },
+          "balance": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Balance"
+          },
+          "as_of": {
+            "type": "string",
+            "format": "date",
+            "title": "As Of"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "account_id",
+          "kind",
+          "balance",
+          "as_of"
+        ],
+        "title": "ReserveCandidate",
+        "description": "An account the lever `reserve_accounts.added` could add but the reserve does not list\n(a depot, a rental account; phase 10 D304), with its balance on the reserve's day; for\nHaushalt › Reserve's switches (mockup 33d frame 7). Read only."
+      },
       "ReserveNeedBasis": {
         "type": "string",
         "enum": [
@@ -40811,6 +40889,34 @@
         ],
         "title": "ReserveNeedBasis",
         "description": "What the reserve's monthly need is taken from (phase 10 D305)."
+      },
+      "ReserveNeedParts": {
+        "properties": {
+          "fixed": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Fixed"
+          },
+          "variable": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Variable"
+          },
+          "flat_gap": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Flat Gap"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "fixed",
+          "variable",
+          "flat_gap"
+        ],
+        "title": "ReserveNeedParts",
+        "description": "Haushalt › Reserve's need in three parts (phase 10 §7.14, mockup 33d frame 6, step 2),\nread on GET only, never stored: the fixed payments among Notwendiges (their means over the\nwindow, rules.budget.fixed), the variable rest of Notwendiges, and the flat's shortfall;\nfixed + variable + flat_gap = Reserve.need to the cent."
       },
       "ReserveOrigin": {
         "type": "string",
