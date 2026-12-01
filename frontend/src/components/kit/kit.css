@@ -724,6 +724,22 @@ a.k-crow:hover .k-n { color: var(--kit-accent); }
 .k-pay.k-pay-link .k-ar { color: var(--kit-accent); font-weight: 800; }
 a.k-pay-link:hover > span:nth-child(2) { color: var(--kit-accent); }
 
+/* „Alle N anzeigen ▾“ / „Weniger ▴“ under a long payment list (Luis's phone test of 1 Dec 2026),
+   the look of the fold's toggle. */
+button.k-showall,
+button.k-showall:not(:disabled):hover {
+  display: block;
+  min-height: 0;
+  margin: 6px 0 0 auto;
+  padding: 4px 0;
+  border: 0;
+  background: none;
+  color: var(--kit-accent);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 800;
+}
+
 /* A tapped button keeps its own colours (Luis's phone test of 1 Dec 2026): a phone keeps
    :hover after a tap, and the app-wide `button:hover` (globals.css) painted an open
    sub-category's head and the outlined buttons under a payment in its green, the text white. */

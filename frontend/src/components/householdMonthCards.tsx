@@ -50,7 +50,7 @@ import {
   useKitFormat,
 } from "@/components/kit";
 import { ALLOCATION_CATEGORY, HOUSEHOLD_GROUP, HOUSEHOLD_SPENDING_GROUPS } from "@/components/labels";
-import { offersOneOffMark } from "@/components/paymentLists";
+import { collapsedItems, COLLAPSED_SHOWN, offersOneOffMark } from "@/components/paymentLists";
 import { Loading } from "@/components/ui";
 import { useLoad } from "@/components/useLoad";
 import { usePlanFormat } from "@/components/planFormat";
@@ -67,6 +67,7 @@ type MoneyMove = components["schemas"]["MoneyMove"];
 type CategoryDifferences = components["schemas"]["CategoryDifferences"];
 type CategoryDifference = components["schemas"]["CategoryDifference"];
 type MonthFigures = components["schemas"]["MonthFigures"];
+type OneOffMonth = components["schemas"]["OneOffMonth"];
 type GroupMonth = components["schemas"]["GroupMonth"];
 type BudgetRunning = components["schemas"]["BudgetRunning"];
 type CategoryLines = components["schemas"]["CategoryLines"];
@@ -590,20 +591,54 @@ export function loadLines(month: string, category: AllocationCategory): Promise<
   return ok(api.GET("/api/household/lines", { params: { query: { month, category } } }));
 }
 
+/** A list that shows its `COLLAPSED_SHOWN` largest items first (in the list's own order) and the
+ * rest after „Alle N anzeigen ▾“, closed again by „Weniger ▴“ (Luis's phone test of 1 Dec 2026:
+ * a month's groceries made the list long). A list no longer than that shows whole, no button. */
+export function CollapsedList<T>({
+  items,
+  amountOf,
+  children,
+}: {
+  items: readonly T[];
+  amountOf: (item: T) => string;
+  children: (item: T) => ReactNode;
+}) {
+  const m = useT(monthText);
+  const [open, setOpen] = useState(false);
+  const many = items.length > COLLAPSED_SHOWN;
+  const shown = many && !open ? collapsedItems(items, amountOf) : items;
+  return (
+    <>
+      {shown.map(children)}
+      {many ? (
+        <button type="button" className="k-showall" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
+          {open ? m.fewer : m.showAll(items.length)}
+        </button>
+      ) : null}
+    </>
+  );
+}
+
 /** The payments counted under one category in the month (GET /household/lines), oldest first,
  * as 33a's payment rows: the day, the payee and the amount, a payment marked one-off with
- * „Einmalig“ under its payee. `action` adds a control under a payment's row (frame 22's per-row
- * „Als einmalig markieren“). */
+ * „Einmalig“ under its payee, each opening its bank line. `action` adds a control under a
+ * payment's row (frame 22's per-row „Als einmalig markieren“); `collapse` shows the three largest
+ * first; `oneOff` keeps the payments marked one-off when there are any (a one-off of the
+ * one-offs' panel is a marked payment, or a one-off category whose payments all count). */
 export function CategoryPayments({
   month,
   category,
   tone,
   action,
+  collapse,
+  oneOff,
 }: {
   month: string;
   category: AllocationCategory;
   tone?: Tone;
   action?: (payment: CategoryPayment, reload: () => void) => ReactNode;
+  collapse?: boolean;
+  oneOff?: boolean;
 }) {
   const t = useT(household);
   const f = useFormat();
@@ -613,24 +648,29 @@ export function CategoryPayments({
   return (
     <Loading state={state}>
       {(lines) => {
-        const payments = lines.payments ?? [];
+        const all = lines.payments ?? [];
+        const marked = oneOff ? all.filter((p) => p.one_off) : [];
+        const payments = marked.length > 0 ? marked : all;
         if (payments.length === 0) return <p className="k-one">{t.differenceNoPayments}</p>;
-        return (
-          <>
-            {payments.map((p) => (
-              <div key={p.allocation_id} className="household-pay">
-                <PaymentRow
-                  day={kf.numDay(p.booked_on)}
-                  label={p.payee || p.purpose || categoryLabel(p.category)}
-                  sub={p.one_off ? t.oneOffBadge : undefined}
-                  tone={tone}
-                  figure={f.money(unsigned(p.amount))}
-                  link={paymentLink(p)}
-                />
-                {action ? action(p, state.reload) : null}
-              </div>
-            ))}
-          </>
+        const row = (p: CategoryPayment) => (
+          <div key={p.allocation_id} className="household-pay">
+            <PaymentRow
+              day={kf.numDay(p.booked_on)}
+              label={p.payee || p.purpose || categoryLabel(p.category)}
+              sub={p.one_off ? t.oneOffBadge : undefined}
+              tone={tone}
+              figure={f.money(unsigned(p.amount))}
+              link={paymentLink(p)}
+            />
+            {action ? action(p, state.reload) : null}
+          </div>
+        );
+        return collapse ? (
+          <CollapsedList items={payments} amountOf={(p) => p.amount}>
+            {row}
+          </CollapsedList>
+        ) : (
+          <>{payments.map(row)}</>
         );
       }}
     </Loading>
@@ -1210,6 +1250,7 @@ export function DifferenceMonthPanel({
             month={differences.month}
             category={d.category}
             tone="warn"
+            collapse
             action={(payment, reload) =>
               offersOneOffMark(payment.category, payment.one_off) ? (
                 <MarkPayment
@@ -1329,6 +1370,35 @@ function OneOffRow({ category, month, amount }: { category: AllocationCategory; 
 /** The one-offs' panel (33a v12 frame 21): the year's sum in the one-offs' colour with the two
  * largest items and the months of saving it is; each item and their sum; the months of saving;
  * the switches of what counts as one-off, with the link to the goal. */
+/** Step 1 of the one-offs' panel: the year's one-offs and their sum (the server's total). A long
+ * list shows its three largest and a line „N weitere“ until „Alle N anzeigen ▾“ (Luis's phone
+ * test of 1 Dec 2026); the total is always the server's, never a sum of the lines shown. */
+function OneOffSum({ items, total, year }: { items: OneOffMonth[]; total: string; year: string }) {
+  const m = useT(monthText);
+  const kf = useKitFormat();
+  const [open, setOpen] = useState(false);
+  const many = items.length > COLLAPSED_SHOWN;
+  const shown = many && !open ? collapsedItems(items, (o) => o.amount) : items;
+  const sum: CalcLine[] = shown.map((o, index) => ({
+    key: `${o.month}-${o.category}`,
+    op: index === 0 ? "" : "+",
+    label: m.itemLabel(categoryLabel(o.category), kf.shortMonth(o.month)),
+    value: kf.euro(o.amount),
+  }));
+  if (shown.length < items.length) sum.push({ key: "more", op: "+", label: m.moreItems(items.length - shown.length), value: "…" });
+  sum.push({ op: "=", label: m.oneOffTitle(year), value: total });
+  return (
+    <>
+      <Calc label={m.stepAmount} lines={sum} />
+      {many ? (
+        <button type="button" className="k-showall" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
+          {open ? m.fewer : m.showAll(items.length)}
+        </button>
+      ) : null}
+    </>
+  );
+}
+
 export function OneOffPanel({
   figures,
   month,
@@ -1347,13 +1417,6 @@ export function OneOffPanel({
   const kf = useKitFormat();
   const year = month.slice(0, 4);
   const items = figures.one_offs ?? [];
-  const sum: CalcLine[] = items.map((o, index) => ({
-    key: `${o.month}-${o.category}`,
-    op: index === 0 ? "" : "+",
-    label: m.itemLabel(categoryLabel(o.category), kf.shortMonth(o.month)),
-    value: kf.euro(o.amount),
-  }));
-  sum.push({ op: "=", label: m.oneOffTitle(year), value: kf.euro(figures.one_off_year) });
   const p = usePlanFormat();
   const money = (value: string) => (negative(value) ? kf.signedEuro(value) : kf.euro(value));
   const ws = figures.window_saving ?? null;
@@ -1383,9 +1446,26 @@ export function OneOffPanel({
       </PanelHead>
       <PanelBody>
         <PanelStep title={`1 · ${m.stepAmount}`}>
-          <Calc label={m.stepAmount} lines={sum} />
+          <OneOffSum items={items} total={kf.euro(figures.one_off_year)} year={year} />
         </PanelStep>
-        <PanelStep title={`2 · ${m.stepMonths}`}>
+        {items.length > 0 ? (
+          // Each one-off opens its payments, each payment its bank line (Luis's phone test of
+          // 1 Dec 2026: „I should be able to go to the bank line for the one off purchase“).
+          <PanelStep title={`2 · ${m.stepPayments}`}>
+            <CollapsedList items={items} amountOf={(o) => o.amount}>
+              {(o) => (
+                <SubCategory
+                  key={`${o.month}-${o.category}`}
+                  label={m.itemLabel(categoryLabel(o.category), kf.shortMonth(o.month))}
+                  figure={kf.euro(o.amount)}
+                >
+                  <CategoryPayments month={o.month.slice(0, 7)} category={o.category} tone="co" oneOff collapse />
+                </SubCategory>
+              )}
+            </CollapsedList>
+          </PanelStep>
+        ) : null}
+        <PanelStep title={`${items.length > 0 ? 3 : 2} · ${m.stepMonths}`}>
           {figures.saved_mean != null && figures.one_off_months != null ? (
             <Calc
               label={m.stepMonths}
@@ -1404,7 +1484,7 @@ export function OneOffPanel({
           <PanelStep
             title={
               <>
-                {`3 · ${m.rateOver(wsSpan)}`}
+                {`${items.length > 0 ? 4 : 3} · ${m.rateOver(wsSpan)}`}
                 {windowNote ? <Fn n={1} /> : null}
               </>
             }
@@ -1423,7 +1503,7 @@ export function OneOffPanel({
             />
           </PanelStep>
         ) : null}
-        <PanelStep title={`${ws && wsSpan ? 4 : 3} · ${m.switchesLink}`}>
+        <PanelStep title={`${(items.length > 0 ? 3 : 2) + (ws && wsSpan ? 2 : 1)} · ${m.switchesLink}`}>
           {switches ?? <LinkRow link={switchesLink} label={m.switchesLink} sub={m.switchesLinkSub} />}
           <LinkRow link={{ href: goalLink }} label={m.goalLink} />
           <Footnotes notes={[...(windowNote ? [{ n: 1, text: windowNote }] : []), { text: m.switchOnNote }]} />
