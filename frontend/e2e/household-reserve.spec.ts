@@ -298,6 +298,9 @@ test("„Reserve-Ziel ändern“ previews the new target and saves only the targ
   await expect(form).toContainText("Bitte einen Zins zwischen −50 und 50 % eintragen.");
   await expect(form.getByRole("button", { name: "Speichern" })).toBeDisabled();
   await form.getByLabel("Zins der Reserve im Jahr").fill("3");
+  // Frame 9: the rate as one box with its unit, no hint under it.
+  await expect(form.locator(".reserve-rate-box")).toHaveText(/^3\s*%$/);
+  await expect(form).not.toContainText("leer lassen");
   await form.getByRole("button", { name: "Speichern" }).click();
   await expect.poll(() => posted.length).toBe(1);
   const levers = posted[0]?.levers;

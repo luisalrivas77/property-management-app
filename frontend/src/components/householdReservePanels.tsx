@@ -14,7 +14,6 @@ import { reserveText } from "@/i18n/reserve";
 import { HOUSEHOLD_PLAY } from "@/lib/planningRoutes";
 
 import { DetailPanel, type Detail, useChildLink } from "./DetailPanel";
-import { Field } from "./form";
 import { fillLevers, type HouseholdLevers, toSignedRate } from "./healthShared";
 import {
   BUFFER_KEYS,
@@ -584,7 +583,6 @@ function useLeverSave(ready: PlanReady, detail: Detail, keys: readonly (keyof Ho
 function TargetForm({ ready, detail }: { ready: PlanReady; detail: Detail }) {
   const r = useT(reserveText);
   const f = usePlanFormat();
-  const kf = useKitFormat();
   const ids = useId();
   const childLink = useChildLink(detail);
   const [initial] = useState(() => fillLevers(ready.data.plan.levers));
@@ -644,19 +642,28 @@ function TargetForm({ ready, detail }: { ready: PlanReady; detail: Detail }) {
             onMore={target < 48 ? () => setTarget(target + 1) : undefined}
           />
           <PanelNote>{r.monthsHint}</PanelNote>
-          <Field id={`${ids}-rate`} label={r.rateField} errors={rateError ? [rateError] : []}>
-            <input
-              type="text"
-              inputMode="decimal"
-              className="health-limit-input"
-              value={rateText}
-              onChange={(event) => applyRate(event.target.value)}
-            />
-          </Field>
-          <PanelNote>
-            {r.rateHint}
-            {levers.value_change?.reserve != null ? ` · ${kf.rate(levers.value_change.reserve)}` : ""}
-          </PanelNote>
+          {/* Frame 9: one box „2 %“, the unit beside the typed value; no hint, an error when invalid. */}
+          <div className={rateError ? "field field-invalid reserve-rate" : "field reserve-rate"}>
+            <label htmlFor={`${ids}-rate`}>{r.rateField}</label>
+            <span className="reserve-rate-box">
+              <input
+                id={`${ids}-rate`}
+                type="text"
+                inputMode="decimal"
+                size={Math.max(1, rateText.length)}
+                value={rateText}
+                aria-invalid={rateError ? true : undefined}
+                aria-describedby={rateError ? `${ids}-rate-error` : undefined}
+                onChange={(event) => applyRate(event.target.value)}
+              />
+              <span aria-hidden="true">%</span>
+            </span>
+            {rateError ? (
+              <ul className="field-errors" id={`${ids}-rate-error`}>
+                <li>{rateError}</li>
+              </ul>
+            ) : null}
+          </div>
           <h3 className="k-step">{r.accountsField}</h3>
           <LinkCard link={childLink("konten")} label={r.accountsValue(counted.length, depotCounted)} />
           {reserve ? (
