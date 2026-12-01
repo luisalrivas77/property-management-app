@@ -6227,6 +6227,97 @@ export interface components {
             since?: string | null;
         };
         /**
+         * BudgetForecast
+         * @description The running month as it will likely end (phase 10 §7.14, D319, Luis 1 Dec 2026:
+         *     „Forecast“), only for the month running today and with a window of three closed months;
+         *     a closed month shows its real figures. Read only, stored nowhere, computed by
+         *     rules.budget.forecast: `income` = Σ the sources' amounts; `principal` = the flat's
+         *     repayment counted (0.00 without a flat); `regular` = Σ the groups' amounts; `one_off` = the
+         *     month's one-offs as booked (never forecast, HouseholdMonth.one_off_spending); `spending` =
+         *     regular + one_off; `free` = income − spending − principal, Haushalt › Monat's
+         *     „Voraussichtlich frei zum Anlegen“ while the month runs; `plan_difference` = free + one_off
+         *     − the adopted path's monthly amount, set by services.budget beside BudgetRunning.plan
+         *     (None without one).
+         */
+        BudgetForecast: {
+            /** Sources */
+            sources: components["schemas"]["BudgetForecastSource"][];
+            /** Income */
+            income: string;
+            /** Principal */
+            principal: string;
+            /** Groups */
+            groups: components["schemas"]["BudgetForecastGroup"][];
+            /** Regular */
+            regular: string;
+            /** One Off */
+            one_off: string;
+            /** Spending */
+            spending: string;
+            /** Free */
+            free: string;
+            /** Plan Difference */
+            plan_difference?: string | null;
+        };
+        /**
+         * BudgetForecastBasis
+         * @description Which figure a part of the running month's forecast counts (phase 10 §7.14, D319).
+         * @enum {string}
+         */
+        BudgetForecastBasis: "actual" | "usual";
+        /**
+         * BudgetForecastGroup
+         * @description One spending group of the running month's regular spending in its forecast (phase 10
+         *     §7.14, D319), on Notwendiges, Wünsche or „Ohne Einordnung“: `actual` = the month's spending
+         *     of the group's codes on that line so far, placed as the Budget places them
+         *     (rules.budget.budget.placed, one-offs left out); `mean` = the window's mean of the same (the
+         *     line's codes' `monthly` summed by group, BudgetGroup.monthly; None when the window holds
+         *     none of it); `amount` = the higher of the two (`basis` usual when the mean is higher), the
+         *     actual alone without a mean.
+         */
+        BudgetForecastGroup: {
+            key: components["schemas"]["BudgetLineKey"];
+            group: components["schemas"]["HouseholdGroup"];
+            /** Actual */
+            actual: string;
+            /** Mean */
+            mean?: string | null;
+            basis: components["schemas"]["BudgetForecastBasis"];
+            /** Amount */
+            amount: string;
+        };
+        /**
+         * BudgetForecastSource
+         * @description One income source of the running month's forecast (phase 10 §7.14, D319): a private
+         *     income code (`category`), or with `category` None the rental accounts' result
+         *     (HouseholdMonth.rental_result, as MonthFigures.income_sources names it). `actual` = its
+         *     sum booked in the month so far; `mean` = its mean over the Budget's window (Σ ÷ the window's
+         *     months, a month without it counting 0, to the cent half-up; None when the window holds
+         *     none of it); `arrived` = a credit of it is booked in the month (for the flat: any rent
+         *     credit on a rental account, RentalMonth.rent > 0). `amount` = `mean` while it has not
+         *     arrived and has a mean (`basis` usual), else `actual`. The flat alone carries its loan's
+         *     repayment the same way: `principal_actual`, `principal_mean` (its window mean, 0.00 when
+         *     none) and `principal` = the one its `basis` names.
+         */
+        BudgetForecastSource: {
+            category?: components["schemas"]["AllocationCategory"] | null;
+            /** Actual */
+            actual: string;
+            /** Mean */
+            mean?: string | null;
+            /** Arrived */
+            arrived: boolean;
+            basis: components["schemas"]["BudgetForecastBasis"];
+            /** Amount */
+            amount: string;
+            /** Principal Actual */
+            principal_actual?: string | null;
+            /** Principal Mean */
+            principal_mean?: string | null;
+            /** Principal */
+            principal?: string | null;
+        };
+        /**
          * BudgetGroup
          * @description One spending group's codes on a Budget line (phase 10 §7.14, mockup 33a frame 14: a
          *     category opened from Notwendiges or Wünsche, „Wohnen 1.240 € · 23 % des Einkommens“), set
@@ -6422,6 +6513,7 @@ export interface components {
             want_budget?: string | null;
             /** Month Groups */
             month_groups?: components["schemas"]["BudgetRunningGroup"][] | null;
+            forecast?: components["schemas"]["BudgetForecast"] | null;
         };
         /**
          * BudgetRunningGroup

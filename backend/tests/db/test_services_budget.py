@@ -170,6 +170,92 @@ def test_the_running_month_against_the_targets(world):
     assert view.running.left == budget - Decimal("1250.00")
 
 
+def test_the_running_month_forecast(world):
+    """Phase 10 §7.14, D319: on 10 Apr the salary (paid on the 27th) and the flat's rent (on
+    the 3rd, not yet in) count their means over January to March; the own rent, booked, its
+    real figure; groceries, below their mean so far, their mean. A closed month gets none."""
+    private = _private(world)
+    for month in (1, 2, 3):
+        _booked(world, date(2027, month, 3), "950.00", C.RENT_COLD)
+        _booked(world, date(2027, month, 27), "3100.00", C.HH_SALARY, on=private)
+        _booked(world, date(2027, month, 1), "-1100.00", C.HH_RENT, on=private)
+        _booked(world, date(2027, month, 9), "-400.00", C.HH_GROCERIES, on=private)
+    _booked(world, date(2027, 4, 1), "-1100.00", C.HH_RENT, on=private)
+    _booked(world, date(2027, 4, 6), "-150.00", C.HH_GROCERIES, on=private)
+    levers = HouseholdLevers(
+        budget_targets=BudgetTargets(needs_max=Decimal("50.0"), wants_max=Decimal("30.0"))
+    )
+    world.cmd(
+        household_scenarios.create_scenario,
+        HouseholdScenarioCreate(name="Basis", is_default=True, levers=levers),
+    )
+    view = world.query(household_budget, TODAY)
+    assert view.running is not None and view.running.free is not None
+    fc = view.running.forecast
+    assert fc is not None
+    sources = {s.category: s for s in fc.sources}
+    salary, flat = sources[C.HH_SALARY], sources[None]
+    assert (salary.actual, salary.basis.value, salary.amount) == (
+        Decimal("0.00"),
+        "usual",
+        Decimal("3100.00"),
+    )
+    assert (flat.arrived, flat.amount, flat.principal) == (
+        False,
+        Decimal("950.00"),
+        Decimal("0.00"),
+    )
+    groups = {g.group.value: g for g in fc.groups}
+    assert (groups["housing"].basis.value, groups["housing"].amount) == (
+        "actual",
+        Decimal("1100.00"),
+    )
+    assert (groups["groceries"].actual, groups["groceries"].amount) == (
+        Decimal("150.00"),
+        Decimal("400.00"),
+    )
+    assert fc.income == Decimal("4050.00") and fc.spending == Decimal("1500.00")
+    assert fc.free == Decimal("2550.00")
+    assert view.running.free < 0  # the month so far, which the forecast stands in for
+    march = world.query(household_budget, TODAY, None, "2027-03")
+    assert march.running is None or march.running.forecast is None
+
+
+def test_a_forecast_that_cannot_be_read_leaves_the_budget_standing(world, monkeypatch, caplog):
+    """D319: when the forecast's own checks refuse a month (its income codes or one-offs not
+    adding up to the household month's), GET /household-budget still answers, the running
+    month as so far without a forecast, and the refusal is logged without an amount."""
+    import hausbuch.services.budget as service
+
+    private = _private(world)
+    for month in (1, 2, 3):  # the books of test_the_running_month_forecast
+        _booked(world, date(2027, month, 3), "950.00", C.RENT_COLD)
+        _booked(world, date(2027, month, 27), "3100.00", C.HH_SALARY, on=private)
+        _booked(world, date(2027, month, 1), "-1100.00", C.HH_RENT, on=private)
+        _booked(world, date(2027, month, 9), "-400.00", C.HH_GROCERIES, on=private)
+    _booked(world, date(2027, 4, 1), "-1100.00", C.HH_RENT, on=private)
+    world.cmd(
+        household_scenarios.create_scenario,
+        HouseholdScenarioCreate(
+            name="Basis",
+            is_default=True,
+            levers=HouseholdLevers(
+                budget_targets=BudgetTargets(needs_max=Decimal("50.0"), wants_max=Decimal("30.0"))
+            ),
+        ),
+    )
+
+    def refused(*_args, **_kwargs):
+        raise ValueError("2027-04: the income codes do not add up to its private income")
+
+    monkeypatch.setattr(service, "forecast", refused)
+    with caplog.at_level("WARNING", logger="hausbuch.services.budget"):
+        view = world.query(household_budget, TODAY)
+    assert view.running is not None and view.running.estimate is not None
+    assert view.running.forecast is None
+    assert any("forecast" in r.getMessage() for r in caplog.records)
+
+
 def test_a_past_month_and_the_panels_figures(world):
     """Phase 10 §7.14, mockup 33a v12: GET /household-budget?month= serves a closed month
     against the closed run before it (frames 3, 4), each line's codes by spending group

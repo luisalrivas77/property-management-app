@@ -16100,6 +16100,224 @@
         "title": "BudgetFixedPayment",
         "description": "One fixed payment inside Notwendiges or Wünsche (§7.10 (c), D300): a recurring series\nof D296 that GET /household/recurring lists (active or maybe ended, not hidden as „kein\nAbo“) whose newest payment's code the Budget places in the class. `key` is the id of the\nseries' oldest payment, the opaque id the recurring panel uses (never the payee's words);\n`monthly` the expected monthly amount (the yearly total ÷ 12, to the cent half-up); `mean`\nthe series' payments the Budget counts in the class inside the window, ÷ the window's\nmonths, to the cent half-up."
       },
+      "BudgetForecast": {
+        "properties": {
+          "sources": {
+            "items": {
+              "$ref": "#/components/schemas/BudgetForecastSource"
+            },
+            "type": "array",
+            "title": "Sources"
+          },
+          "income": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Income"
+          },
+          "principal": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Principal"
+          },
+          "groups": {
+            "items": {
+              "$ref": "#/components/schemas/BudgetForecastGroup"
+            },
+            "type": "array",
+            "title": "Groups"
+          },
+          "regular": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Regular"
+          },
+          "one_off": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "One Off"
+          },
+          "spending": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Spending"
+          },
+          "free": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Free"
+          },
+          "plan_difference": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Plan Difference"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "sources",
+          "income",
+          "principal",
+          "groups",
+          "regular",
+          "one_off",
+          "spending",
+          "free"
+        ],
+        "title": "BudgetForecast",
+        "description": "The running month as it will likely end (phase 10 §7.14, D319, Luis 1 Dec 2026:\n„Forecast“), only for the month running today and with a window of three closed months;\na closed month shows its real figures. Read only, stored nowhere, computed by\nrules.budget.forecast: `income` = Σ the sources' amounts; `principal` = the flat's\nrepayment counted (0.00 without a flat); `regular` = Σ the groups' amounts; `one_off` = the\nmonth's one-offs as booked (never forecast, HouseholdMonth.one_off_spending); `spending` =\nregular + one_off; `free` = income − spending − principal, Haushalt › Monat's\n„Voraussichtlich frei zum Anlegen“ while the month runs; `plan_difference` = free + one_off\n− the adopted path's monthly amount, set by services.budget beside BudgetRunning.plan\n(None without one)."
+      },
+      "BudgetForecastBasis": {
+        "type": "string",
+        "enum": [
+          "actual",
+          "usual"
+        ],
+        "title": "BudgetForecastBasis",
+        "description": "Which figure a part of the running month's forecast counts (phase 10 §7.14, D319)."
+      },
+      "BudgetForecastGroup": {
+        "properties": {
+          "key": {
+            "$ref": "#/components/schemas/BudgetLineKey"
+          },
+          "group": {
+            "$ref": "#/components/schemas/HouseholdGroup"
+          },
+          "actual": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Actual"
+          },
+          "mean": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mean"
+          },
+          "basis": {
+            "$ref": "#/components/schemas/BudgetForecastBasis"
+          },
+          "amount": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Amount"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "key",
+          "group",
+          "actual",
+          "basis",
+          "amount"
+        ],
+        "title": "BudgetForecastGroup",
+        "description": "One spending group of the running month's regular spending in its forecast (phase 10\n§7.14, D319), on Notwendiges, Wünsche or „Ohne Einordnung“: `actual` = the month's spending\nof the group's codes on that line so far, placed as the Budget places them\n(rules.budget.budget.placed, one-offs left out); `mean` = the window's mean of the same (the\nline's codes' `monthly` summed by group, BudgetGroup.monthly; None when the window holds\nnone of it); `amount` = the higher of the two (`basis` usual when the mean is higher), the\nactual alone without a mean."
+      },
+      "BudgetForecastSource": {
+        "properties": {
+          "category": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AllocationCategory"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "actual": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Actual"
+          },
+          "mean": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mean"
+          },
+          "arrived": {
+            "type": "boolean",
+            "title": "Arrived"
+          },
+          "basis": {
+            "$ref": "#/components/schemas/BudgetForecastBasis"
+          },
+          "amount": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Amount"
+          },
+          "principal_actual": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Principal Actual"
+          },
+          "principal_mean": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Principal Mean"
+          },
+          "principal": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Principal"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "actual",
+          "arrived",
+          "basis",
+          "amount"
+        ],
+        "title": "BudgetForecastSource",
+        "description": "One income source of the running month's forecast (phase 10 §7.14, D319): a private\nincome code (`category`), or with `category` None the rental accounts' result\n(HouseholdMonth.rental_result, as MonthFigures.income_sources names it). `actual` = its\nsum booked in the month so far; `mean` = its mean over the Budget's window (Σ ÷ the window's\nmonths, a month without it counting 0, to the cent half-up; None when the window holds\nnone of it); `arrived` = a credit of it is booked in the month (for the flat: any rent\ncredit on a rental account, RentalMonth.rent > 0). `amount` = `mean` while it has not\narrived and has a mean (`basis` usual), else `actual`. The flat alone carries its loan's\nrepayment the same way: `principal_actual`, `principal_mean` (its window mean, 0.00 when\nnone) and `principal` = the one its `basis` names."
+      },
       "BudgetGroup": {
         "properties": {
           "group": {
@@ -16702,6 +16920,16 @@
               }
             ],
             "title": "Month Groups"
+          },
+          "forecast": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BudgetForecast"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "additionalProperties": false,

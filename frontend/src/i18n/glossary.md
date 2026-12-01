@@ -103,6 +103,9 @@ Letters to tenants, the ELSTER field sheet and the yearly archive stay German in
 | Übergabe | Handover |
 | Beurkundet | Notarised |
 | Wohnfläche | Living area |
+| Prognose (the running month as it will likely end, D319) | Forecast |
+| bisher (booked this month so far) | so far |
+| üblich (the usual month, the mean of the closed months) | usual |
 
 ## Formats
 
