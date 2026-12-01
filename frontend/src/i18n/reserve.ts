@@ -34,6 +34,8 @@ const de = {
   uploadStatement: "Auszug hochladen",
   uploadCardStatement: "Abrechnung hochladen",
   accountsList: "Konten der Reserve",
+  allAccounts: (n: number) => `Alle ${n} Konten ▾`,
+  fewer: "Weniger ▴",
 
   // P, „Puffer“ (frames 1, 3)
   bufferTitle: "Puffer",
@@ -58,6 +60,7 @@ const de = {
   wayNotIn: (years: number) => `nicht in ${years} ${years === 1 ? "Jahr" : "Jahren"}`,
   wayUsedUp: (month: string) => `aufgebraucht ${month}`,
   wayNothing: "fließt nichts in die Reserve",
+  allWays: (n: number) => `Alle ${n} Wege ▾`,
 
   // F6, the reserve's panel
   step1: "1 · Eure Konten heute",
@@ -122,6 +125,7 @@ const de = {
   divideRestAnd: (name: string) => `Rest und Sparplan ${name}`,
   divideRestAndOne: "Rest und ein Sparplan",
   divideAll: "Alles Gesparte",
+  bothPlans: "Beide Sparpläne",
   fullIn: "Voll im",
   intoReserve: "In die Reserve im Monat",
   monthByMonth: "Monat für Monat gerechnet, mit den Änderungen, die ihr geplant habt.",
@@ -192,6 +196,8 @@ const en: Translation<typeof de> = {
   uploadStatement: "Upload statement",
   uploadCardStatement: "Upload card statement",
   accountsList: "Reserve accounts",
+  allAccounts: (n) => `All ${n} accounts ▾`,
+  fewer: "Fewer ▴",
 
   bufferTitle: "Buffer",
   bufferChange: "change",
@@ -213,6 +219,7 @@ const en: Translation<typeof de> = {
   wayNotIn: (years) => `not within ${years} ${years === 1 ? "year" : "years"}`,
   wayUsedUp: (month) => `used up ${month}`,
   wayNothing: "nothing flows into the reserve",
+  allWays: (n) => `All ${n} ways ▾`,
 
   step1: "1 · Your accounts today",
   cardOpen: (name) => `${name}, still open`,
@@ -273,6 +280,7 @@ const en: Translation<typeof de> = {
   divideRestAnd: (name) => `Rest and savings plan ${name}`,
   divideRestAndOne: "Rest and one savings plan",
   divideAll: "Everything saved",
+  bothPlans: "Both savings plans",
   fullIn: "Full in",
   intoReserve: "Into the reserve a month",
   monthByMonth: "Computed month by month, with the changes you have planned.",
