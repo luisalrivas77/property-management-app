@@ -13,9 +13,9 @@
 // one-offs are played through on Haushalt › Durchspielen (components/householdPlay.tsx), whose
 // draft lives in `PlanProvider` beside the Budget class panel's own draft, so no other place moves
 // before „Als Plan behalten“. Every other lever sits beside the figure it acts on and saves on its
-// own as a new version of the default (D248, append-only): the reserve target and its accounts on
-// Reserve (`#reserve-ziel`), the buffer and the savings plans on Budget (`#puffer`), the rates on
-// Anlagen (`#rendite`). Every figure is the server's (GET /household-plan, /household-budget);
+// own as a new version of the default (D248, append-only): the reserve target, its accounts, the
+// buffer and the savings plans in Reserve's panels (householdReservePanels.tsx, 33d v5), the rates
+// on Anlagen (`#rendite`). Every figure is the server's (GET /household-plan, /household-budget);
 // while the Budget class panel's draft differs, each place shows its figures from POST
 // /household-plan/preview, marked as not saved.
 import Link from "next/link";
@@ -43,8 +43,6 @@ import { playText } from "@/i18n/play";
 import { ErrorNotice } from "@/lib/ErrorNotice";
 import {
   ASSUMPTIONS,
-  BUFFER_LEVER,
-  HOUSEHOLD_BUDGET,
   HOUSEHOLD_BUFFER,
   HOUSEHOLD_PLAY,
   HOUSEHOLD_RESERVE,
@@ -55,7 +53,6 @@ import {
   PROJECTION_ANCHOR,
   propertyPlanningHref,
   RATE_LEVER,
-  RESERVE_LEVER,
   REST_ANCHOR,
   staleAssumptionsTarget,
 } from "@/lib/planningRoutes";
@@ -81,7 +78,7 @@ import {
 } from "./healthShared";
 import { percentInput, toSignedMoneyString } from "./input";
 import { ALLOCATION_CATEGORY } from "./labels";
-import { CardHead, type GoalView, Stat, Stats, useGoalView } from "./householdGoal";
+import { type GoalView, useGoalView } from "./householdGoal";
 import { PlanExplanationPanel } from "./planExplanation";
 import { applyPlay, NO_PLAY, plannedCount, type PlayChanges } from "./playDraft";
 import { type PlanFormat, usePlanFormat } from "./planFormat";
@@ -350,7 +347,6 @@ export function PlanProvider({
   const [playRound, setPlayRound] = useState(0);
   const goals = useDetail("goals");
   const budgetClass = useDetail("budget");
-  const reserveCard = useDetail(RESERVE_CARD);
   const monthBudgetDetail = useDetail(MONTH_BUDGET);
   // On Monat (the only page that lays out its own panels) the targets' and a class's panels are
   // opened from the budget card's panel (§7.14, mockup 33a), so closing them returns there, as
@@ -589,8 +585,6 @@ export function PlanProvider({
           footer={dirty ? saveBar : null}
         />
       );
-    } else if (isReserveCard(reserveCard.id)) {
-      panel = <ReserveCardPanel id={reserveCard.id} data={ready.shown} backLabel={backLabel} onClose={reserveCard.close} />;
     }
   }
   if (panel === null && goalView.panel) panel = goalView.panel;
@@ -705,7 +699,7 @@ function LeverLink({ anchor, children }: { anchor: string; children: ReactNode }
 type LeverFields = (levers: HouseholdLevers, setLevers: SetDraft, setInvalid: (invalid: boolean) => void) => ReactNode;
 
 /** A lever beside the figure it acts on (§7.10 (a) 7, D299): open while the URL's hash names it
- * (`#reserve-ziel`, `#puffer`, `#rendite`), so a link from any page or tab opens it; its form
+ * (`#rendite`), so a link from any page or tab opens it; its form
  * holds a copy of the saved levers, and „Speichern“ stores only `keys` as a new version of the
  * default scenario (D248), over the default as stored now (`saveLevers`). Durchspielen's draft and
  * the Budget class panel's draft stay as they are. */
@@ -819,25 +813,6 @@ function LeverForm({
 
 // --- the Haushalt tabs Budget and Reserve ----------------------------------------------------
 
-/** Haushalt › Reserve (D288), inside a `PlanProvider`; what was Haushalt › Budget is the budget
- * card's panel on Monat since §7.14 (`MonthBudgetPanel`). */
-export function HouseholdPlanTab() {
-  const { state, ready } = usePlan();
-  return (
-    <Loading state={state}>
-      {(loaded) =>
-        ready ? (
-          <div className="stack planning" key={ready.epoch}>
-            <ReserveTab ready={ready} />
-          </div>
-        ) : (
-          <TooFewMonths data={loaded} onChanged={state.reload} />
-        )
-      }
-    </Loading>
-  );
-}
-
 /** Haushalt › Ziel (§7.9 (d)): the goal reads its own answer, so it shows before three closed
  * months too (it then says what the projection still needs); an unsaved draft of the Budget
  * class panel gets the save bar, since the goal counts the saved levers only. */
@@ -880,36 +855,7 @@ function BudgetTab({ ready, part }: { ready: PlanReady; part: MonthBudgetPart })
       <PlannedChanges levers={ready.data.plan.levers} />
       <DirtyNotice text={t.dirtyNoticeBudget} />
       <BudgetSection budget={ready.data.budget} savingPlans={ready.data.plan.already_invested ?? null} onChanged={ready.onChanged} />
-      <RestCard ready={ready} where="panel" />
-    </>
-  );
-}
-
-function ReserveTab({ ready }: { ready: PlanReady }) {
-  const t = useT(planning);
-  const p = useT(playText);
-  const { shown, onChanged } = ready;
-  const todos = (shown.plan.todos ?? []).filter((todo) => todo.code !== "rate_missing");
-  // Only the three cards of 19f panel 6 (cards, not text, 25 Nov 2026): the base months sit in
-  // „Bedarf im Monat“'s panel, the paths to the reserve target in the Reserve card's panel.
-  return (
-    <>
-      <PlannedChanges levers={ready.data.plan.levers} />
-      <PlanTodos todos={todos} onChanged={onChanged} />
-      <DirtyNotice text={t.dirtyNotice} />
-      <ReserveCards data={shown} />
-      <InlineLever anchor={RESERVE_LEVER} title={p.changeReserve} keys={RESERVE_KEYS} ready={ready}>
-        {(levers, setLevers, setInvalid) => (
-          <>
-            <ReserveLever data={ready.data} draft={levers} setDraft={setLevers} />
-            <ReserveAccountsBlock data={ready.data} draft={levers} setDraft={setLevers} />
-            <ReserveRateField draft={levers} setDraft={setLevers} onValidity={setInvalid} />
-          </>
-        )}
-      </InlineLever>
-      {/* „Was mit dem Rest passiert“ with the buffer's form and the plan's explanation: 33a v12
-          draws no place for it on Monat, so it sits here (`#puffer` opens the form). */}
-      <RestCard ready={ready} where="reserve" />
+      <RestCard ready={ready} />
     </>
   );
 }
@@ -917,21 +863,10 @@ function ReserveTab({ ready }: { ready: PlanReady }) {
 /** What was Planung › Anlegen, at the foot of Haushalt › Budget (§7.9 (a) 3): from the money left
  * each month down to what is still free, each figure the server's; the explanation and the
  * figures' sources behind their buttons. */
-function RestCard({
-  ready,
-  where,
-}: {
-  ready: PlanReady;
-  /** „reserve“: on Haushalt › Reserve, with the buffer's form in place (`#puffer`); the tab's own
-   * to-dos and its link are not repeated. „panel“: in the old budget panel, „Ändern“ leading to
-   * that form on Reserve. */
-  where: "reserve" | "panel";
-}) {
-  const onReserve = where === "reserve";
+function RestCard({ ready }: { ready: PlanReady }) {
   const t = useT(planning);
   const m = useT(monthBudget);
   const f = usePlanFormat();
-  const p = useT(playText);
   const [explain, setExplain] = useState(false);
   const [made, setMade] = useState(false);
   const { shown, onChanged } = ready;
@@ -977,7 +912,7 @@ function RestCard({
         <li>
           <span>
             {t.madeBuffer(f.percentValue(plan.levers.buffer_percent))}{" "}
-            {onReserve ? <a href={`#${BUFFER_LEVER}`}>{t.change}</a> : <Link href={HOUSEHOLD_BUFFER}>{t.change}</Link>}
+            <Link href={HOUSEHOLD_BUFFER}>{t.change}</Link>
           </span>
           <span>{f.signedEuro(negated(unsigned(buffer?.amount ?? "0")))}</span>
         </li>
@@ -987,16 +922,6 @@ function RestCard({
           <span>{f.euro(plan.investable_left ?? investable?.amount)}</span>
         </li>
       </ul>
-      {onReserve ? (
-        <InlineLever anchor={BUFFER_LEVER} title={p.changeBuffer} keys={BUFFER_KEYS} ready={ready}>
-          {(levers, setLevers) => (
-            <>
-              <BufferLever draft={levers} setDraft={setLevers} />
-              <SavingsPlans data={ready.data} draft={levers} setDraft={setLevers} />
-            </>
-          )}
-        </InlineLever>
-      ) : null}
       {segments.length > 0 ? (
         <div className="stack" data-testid="rest-with-changes">
           <h3>{t.restWithChanges}</h3>
@@ -1013,15 +938,11 @@ function RestCard({
       {reserve ? (
         <p>
           {reached ? t.restReserveReached : t.restReserveGap(f.euro(gap))}{" "}
-          {onReserve ? null : (
-            <>
-              <Link href={HOUSEHOLD_RESERVE}>{t.toReserve} ›</Link>{" "}
-            </>
-          )}
+          <Link href={HOUSEHOLD_RESERVE}>{t.toReserve} ›</Link>{" "}
           <Link href="/assets">{t.toAssets} ›</Link>
         </p>
       ) : null}
-      {onReserve ? null : <PlanTodos todos={todos} onChanged={onChanged} />}
+      <PlanTodos todos={todos} onChanged={onChanged} />
       <div className="row">
         <button type="button" className="secondary" aria-expanded={explain} onClick={() => setExplain((value) => !value)}>
           {t.explain}
@@ -1087,359 +1008,11 @@ export function unsigned(value: string): string {
   return value.startsWith("-") ? value.slice(1) : value;
 }
 
-// --- Haushalt › Reserve as mockup 19f panel 6 --------------------------------------------------
-
-/** The detail kind of the Reserve tab's cards; each card's head opens its explanation. */
-const RESERVE_CARD = "reservekarte";
-const RESERVE_CARDS = ["reserve", "anlegbar", "bedarf"] as const;
-type ReserveCardId = (typeof RESERVE_CARDS)[number];
-
-function isReserveCard(id: string | null): id is ReserveCardId {
-  return id !== null && (RESERVE_CARDS as readonly string[]).includes(id);
-}
-
-/** The reserve's need codes, largest first: an order for display, never a figure. */
-function needRows(codes: Record<string, string> | undefined): [string, string][] {
-  return Object.entries(codes ?? {}).sort((a, b) => Number(b[1]) - Number(a[1]));
-}
-
-/** The flat's shortfall in the need (the rental cash's mean while it is below 0), or null. */
-function flatShortfall(plan: HouseholdPlan): string | null {
-  const rental = surplusRow(plan, "mean_rental_cash");
-  return rental && rental.amount.startsWith("-") ? unsigned(rental.amount) : null;
-}
-
-/** Three cards (19f panel 6): the reserve with its accounts, what can be invested now and each
- * month, and the monthly need it is measured in. Every figure is the server's (D269); each card's
- * head opens its explanation in the side panel (cards, not text, 25 Nov 2026). */
-/** The server's gap is 0: the reserve has reached its target. */
-function reserveReached(gap: string): boolean {
-  return gap.startsWith("-") || /^0*(\.0*)?$/.test(gap);
-}
-
-function ReserveCards({ data }: { data: PlanData }) {
-  const t = useT(goalText);
-  const p = useT(playText);
-  const f = usePlanFormat();
-  const { plan } = data;
-  const reserve = plan.reserve;
-  const rate = plan.levers.value_change?.reserve ?? null;
-  const counted = (reserve?.accounts ?? []).filter((account) => account.origin !== "removed");
-  const label = (id: string) => data.accounts.find((account) => account.id === id)?.label ?? id;
-  const investable = surplusRow(plan, "investable")?.amount ?? null;
-  const needs = needRows(reserve?.need_codes);
-  const shown = needs.slice(0, 3);
-  const more = needs.length - shown.length;
-  const needsOnly = reserve?.need_basis === "needs";
-  return (
-    <div className="goal-cards">
-      <div className="goal-c">
-        <CardHead kind={RESERVE_CARD} id="reserve" title={t.reserveTitle} />
-        <Stats count={3}>
-          {/* „X € von Y €“ with „erreicht“ or „noch Z € bis zum Ziel“, the gap the server's
-              (§7.13 (d) 2, D316) */}
-          <Stat
-            value={reserve ? t.reserveOf(f.euro(reserve.amount), f.euro(reserve.target)) : "–"}
-            label={reserve ? (reserveReached(reserve.gap) ? t.reserveReached : t.reserveStill(f.euro(reserve.gap))) : t.reserveToday}
-          />
-          <Stat
-            value={reserve?.months != null ? t.reserveMonths(f.short(reserve.months)) : "–"}
-            label={t.reserveTarget(f.short(reserve?.target_months ?? plan.levers.reserve_target_months))}
-            warn={reserve?.state === "below"}
-          />
-          <Stat value={rate != null ? f.ratio(rate) : t.reserveNoRate} label={t.reserveRateLabel} />
-        </Stats>
-        {counted.length > 0 ? (
-          <div className="goal-rows">
-            {counted.map((account) => (
-              <div key={account.account_id} className="goal-rw">
-                <span>
-                  {label(account.account_id)}
-                  {account.kind === "depot" ? <span className="goal-tag goal-tag-yes">{t.reserveCounts}</span> : null}
-                </span>
-                <b>{f.signedEuro(account.balance)}</b>
-              </div>
-            ))}
-          </div>
-        ) : null}
-        <a className="goal-lnk" href={`#${RESERVE_LEVER}`}>
-          {p.changeReserve} ›
-        </a>
-      </div>
-      <div className="goal-c goal-c-excess">
-        <CardHead kind={RESERVE_CARD} id="anlegbar" title={t.investableTitle} />
-        <Stats count={2}>
-          <Stat value={plan.above_target != null ? f.euro(plan.above_target) : "–"} label={t.investableNow} />
-          <Stat value={investable != null ? f.signedEuro(investable) : "–"} label={t.investableMonthly} />
-        </Stats>
-      </div>
-      <div className="goal-c">
-        <CardHead
-          kind={RESERVE_CARD}
-          id="bedarf"
-          title={t.needTitle}
-          tag={needsOnly ? <span className="goal-tag goal-tag-no">{t.needOnly}</span> : undefined}
-        />
-        <span className="goal-n">{f.euro(reserve?.need)}</span>
-        {shown.length > 0 ? (
-          <div className="goal-rows">
-            {shown.map(([code, amount]) => (
-              <div key={code} className="goal-rw">
-                <span>{categoryName(code)}</span>
-                <b>{f.euro(amount)}</b>
-              </div>
-            ))}
-            {more > 0 ? (
-              <div className="goal-rw">
-                <span className="muted">{t.needMore(more)}</span>
-              </div>
-            ) : null}
-          </div>
-        ) : null}
-      </div>
-    </div>
-  );
-}
-
-/** A Reserve card's side panel: what the figures are, every row behind them and where to change
- * them. */
-function ReserveCardPanel({ id, data, backLabel, onClose }: { id: ReserveCardId; data: PlanData; backLabel: string; onClose: () => void }) {
-  const t = useT(goalText);
-  const pl = useT(planning);
-  const p = useT(playText);
-  const f = usePlanFormat();
-  const { plan } = data;
-  const reserve = plan.reserve;
-  const label = (accountId: string) => data.accounts.find((account) => account.id === accountId)?.label ?? accountId;
-  let title: string;
-  let body: ReactNode;
-  if (id === "reserve") {
-    const accounts = reserve?.accounts ?? [];
-    const depot = accounts.find((account) => account.kind === "depot" && account.origin !== "removed");
-    title = t.reserveTitle;
-    body = (
-      <>
-        <div className="goal-rows">
-          <div className="goal-rw">
-            <span>{t.reserveToday}</span>
-            <b>{f.euro(reserve?.amount)}</b>
-          </div>
-          <div className="goal-rw">
-            <span>{reserve ? t.reserveTargetOf(f.short(reserve.target_months)) : t.reserveTargetAmount}</span>
-            <b>{f.euro(reserve?.target)}</b>
-          </div>
-          <div className="goal-rw">
-            <span>{t.reserveGap}</span>
-            <b>{f.euro(reserve?.gap)}</b>
-          </div>
-        </div>
-        <p>{t.reserveWhatText}</p>
-        {accounts.length > 0 ? (
-          <>
-            <p className="goal-kicker">{t.reserveAccountsHead}</p>
-            <div className="goal-rows">
-              {accounts.map((account) => (
-                <div key={account.account_id} className="goal-rw">
-                  <span>
-                    {label(account.account_id)}
-                    {account.origin === "removed" ? (
-                      <span className="goal-tag goal-tag-no">{t.reserveNotCounted}</span>
-                    ) : account.kind === "depot" ? (
-                      <span className="goal-tag goal-tag-yes">{t.reserveCounts}</span>
-                    ) : null}
-                  </span>
-                  <b>{f.signedEuro(account.balance)}</b>
-                </div>
-              ))}
-            </div>
-            {depot ? <p>{t.reserveDepotText(f.date(depot.as_of))}</p> : null}
-          </>
-        ) : null}
-        <p>{t.reserveRateText}</p>
-        <p>
-          <a href={`#${RESERVE_LEVER}`} className="button-link secondary">
-            {p.changeReserve} ›
-          </a>
-        </p>
-        <Paths data={data} />
-      </>
-    );
-  } else if (id === "anlegbar") {
-    const investable = surplusRow(plan, "investable")?.amount ?? null;
-    title = t.investableTitle;
-    body = (
-      <>
-        <div className="goal-rows">
-          <div className="goal-rw">
-            <span>{t.investableNow}</span>
-            <b>{plan.above_target != null ? f.euro(plan.above_target) : "–"}</b>
-          </div>
-          <div className="goal-rw">
-            <span>{t.investableMonthly}</span>
-            <b>{investable != null ? f.signedEuro(investable) : "–"}</b>
-          </div>
-        </div>
-        <p>{t.investableNowText}</p>
-        <p>{t.investableMonthlyText}</p>
-        <p>
-          <Link href={HOUSEHOLD_BUDGET} className="button-link secondary">
-            {t.toBudget} ›
-          </Link>
-        </p>
-      </>
-    );
-  } else {
-    const shortfall = flatShortfall(plan);
-    const closedMonths = data.health.window.months ?? [];
-    const newest = plan.newest_closed ?? closedMonths[closedMonths.length - 1] ?? "";
-    title = t.needTitle;
-    body = (
-      <>
-        <p className="goal-n">{f.euro(reserve?.need)}</p>
-        <p>{reserve?.need_basis === "needs" ? t.needText : t.needTextRegular}</p>
-        {reserve?.need_basis === "needs" && reserve.need_basis_from ? <p>{t.needSince(f.month(reserve.need_basis_from))}</p> : null}
-        <div className="goal-rows">
-          {needRows(reserve?.need_codes).map(([code, amount]) => (
-            <div key={code} className="goal-rw">
-              <span>{categoryName(code)}</span>
-              <b>{f.euro(amount)}</b>
-            </div>
-          ))}
-          {shortfall ? (
-            <div className="goal-rw">
-              <span>{t.needFlat}</span>
-              <b>{f.euro(shortfall)}</b>
-            </div>
-          ) : null}
-        </div>
-        <p className="muted">{pl.kpiNeedSub}</p>
-        <p>
-          {pl.baseLine(closedMonths.length, f.monthRange(closedMonths))}{" "}
-          <Link href={`/household?monat=${newest}`}>{pl.baseMonths}</Link>
-        </p>
-        <p>{t.needMoveText}</p>
-        <p>
-          <Link href={HOUSEHOLD_BUDGET} className="button-link secondary">
-            {t.toBudget} ›
-          </Link>
-        </p>
-      </>
-    );
-  }
-  return (
-    <DetailPanel title={title} backLabel={backLabel} onClose={onClose}>
-      <div className="stack goal-panel">{body}</div>
-    </DetailPanel>
-  );
-}
-
 // --- Stellschrauben -------------------------------------------------------------------------
 
 /** "6" → 12 half-months and back, for the ± of the reserve target (0 to 24 in 0.5 steps). */
 export function halves(value: string): number {
   return Math.round(Number(value) * 2);
-}
-
-function ReserveLever({ data, draft, setDraft }: { data: PlanData; draft: HouseholdLevers; setDraft: SetDraft }) {
-  const reserve = data.plan.reserve;
-  const regular = surplusRow(data.plan, "mean_regular_spending");
-  const rental = surplusRow(data.plan, "mean_rental_cash");
-  const target = halves(draft.reserve_target_months);
-  const setTarget = (next: number) =>
-    setDraft((previous) => ({ ...previous, reserve_target_months: String(Math.max(0, Math.min(48, next)) / 2) }));
-  const flatShortfall = rental && rental.amount.startsWith("-") ? rental.amount.slice(1) : null;
-  const t = useT(planning);
-  const f = usePlanFormat();
-  return (
-    <div className="planning-lever">
-      <div className="planning-lever-control">
-        <button type="button" className="secondary" aria-label={t.leverReserveDown} disabled={target <= 0} onClick={() => setTarget(target - 1)}>
-          −
-        </button>
-        <span className="planning-lever-value" aria-live="polite">
-          {t.leverMonths(f.short(String(target / 2)))}
-        </span>
-        <button type="button" className="secondary" aria-label={t.leverReserveUp} disabled={target >= 48} onClick={() => setTarget(target + 1)}>
-          +
-        </button>
-      </div>
-      <p className="planning-lever-sub">
-        {t.leverReserveSub(f.euro(reserve?.need), f.euro(regular?.amount))}
-        {flatShortfall ? t.leverFlat(f.euro(flatShortfall)) : ""}
-      </p>
-    </div>
-  );
-}
-
-/** The reserve's yearly rate (D304): the household's own assumption, the app proposing none;
- * empty means none (the reserve does not grow in the goal's walk), a typed 0 is a rate. */
-function ReserveRateField({ draft, setDraft, onValidity }: { draft: HouseholdLevers; setDraft: SetDraft; onValidity: (invalid: boolean) => void }) {
-  const t = useT(planning);
-  const tg = useT(goalText);
-  const id = useId();
-  const [text, setText] = useState(() => percentText(draft.value_change?.reserve));
-  const [error, setError] = useState<string | undefined>(undefined);
-  // An invalid entry left when the form closes must not keep blocking a save elsewhere.
-  useEffect(() => () => onValidity(false), [onValidity]);
-
-  function fail(message: string | undefined) {
-    setError(message);
-    onValidity(message !== undefined);
-  }
-
-  function apply(raw: string) {
-    setText(raw);
-    if (raw.trim() === "") {
-      fail(undefined);
-      setDraft((previous) => ({ ...previous, value_change: { ...previous.value_change, reserve: null } }));
-      return;
-    }
-    const parsed = toSignedRate(raw, 3);
-    if (!parsed.ok) {
-      fail(parsed.message);
-      return;
-    }
-    const value = parsed.value;
-    if (Math.abs(Number(value)) > 0.5) {
-      fail(t.rateRange);
-      return;
-    }
-    fail(undefined);
-    setDraft((previous) => ({ ...previous, value_change: { ...previous.value_change, reserve: value } }));
-  }
-
-  return (
-    <div className="stack">
-      <Field id={id} label={tg.reserveRateField} errors={error ? [error] : []}>
-        <input type="text" inputMode="decimal" className="health-limit-input" value={text} onChange={(event) => apply(event.target.value)} />
-      </Field>
-      <p className="planning-lever-sub">{tg.reserveRateHint}</p>
-    </div>
-  );
-}
-
-function BufferLever({ draft, setDraft }: { draft: HouseholdLevers; setDraft: SetDraft }) {
-  const buffer = Number(draft.buffer_percent);
-  const setBuffer = (next: number) =>
-    setDraft((previous) => ({ ...previous, buffer_percent: String(Math.max(0, Math.min(50, next))) }));
-  const t = useT(planning);
-  const f = usePlanFormat();
-  return (
-    <div className="planning-lever">
-      <div className="planning-lever-control">
-        <button type="button" className="secondary" aria-label={t.leverBufferDown} disabled={buffer <= 0} onClick={() => setBuffer(buffer - 5)}>
-          −
-        </button>
-        <span className="planning-lever-value" aria-live="polite">
-          {f.percentValue(draft.buffer_percent)}
-        </span>
-        <button type="button" className="secondary" aria-label={t.leverBufferUp} disabled={buffer >= 50} onClick={() => setBuffer(buffer + 5)}>
-          +
-        </button>
-      </div>
-      <p className="planning-lever-sub">{t.leverBufferSub}</p>
-    </div>
-  );
 }
 
 // An accepted refund names its tax year in its source, "return_estimate:2026" (PR #434 review D);
@@ -1593,64 +1166,6 @@ export function OneOffs({ data, draft, setDraft }: { data: PlanData; draft: Hous
   );
 }
 
-const RESERVE_KINDS = new Set<Account["kind"]>(["bank_current", "bank_savings", "credit_card"]);
-
-function ReserveAccountsBlock({ data, draft, setDraft }: { data: PlanData; draft: HouseholdLevers; setDraft: SetDraft }) {
-  const t = useT(planning);
-  const f = usePlanFormat();
-  const ids = useId();
-  const rows = data.plan.reserve?.accounts ?? [];
-  // The default set: the accounts the server lists as default or removed (D237).
-  const byDefault = new Set(rows.filter((row) => row.origin !== "added").map((row) => row.account_id));
-  const added = new Set(draft.reserve_accounts?.added ?? []);
-  const removed = new Set(draft.reserve_accounts?.removed ?? []);
-  const accounts = data.accounts.filter((account) => RESERVE_KINDS.has(account.kind));
-
-  function toggle(accountId: string, on: boolean) {
-    setDraft((previous) => {
-      const nextAdded = new Set(previous.reserve_accounts?.added ?? []);
-      const nextRemoved = new Set(previous.reserve_accounts?.removed ?? []);
-      if (byDefault.has(accountId)) {
-        if (on) nextRemoved.delete(accountId);
-        else nextRemoved.add(accountId);
-      } else if (on) nextAdded.add(accountId);
-      else nextAdded.delete(accountId);
-      return { ...previous, reserve_accounts: { added: [...nextAdded], removed: [...nextRemoved] } };
-    });
-  }
-
-  return (
-    <div className="stack">
-      <h3>{t.reserveAccountsTitle}</h3>
-      <ul className="household-rows">
-        {accounts.map((account) => {
-          const counted = byDefault.has(account.id) ? !removed.has(account.id) : added.has(account.id);
-          const row = rows.find((r) => r.account_id === account.id);
-          const id = `${ids}-${account.id}`;
-          return (
-            <li key={account.id}>
-              <span>
-                <input id={id} type="checkbox" checked={counted} onChange={(event) => toggle(account.id, event.target.checked)} />{" "}
-                <label htmlFor={id}>{account.label}</label>{" "}
-                <span className="muted">
-                  {account.purpose === "rental" && !counted
-                    ? t.reserveRentalNot
-                    : account.kind === "credit_card"
-                      ? t.reserveCardDebt
-                      : counted
-                        ? t.reserveCounts
-                        : t.reserveNotCounted}
-                </span>
-              </span>
-              <span>{row ? f.euro(row.balance) : ""}</span>
-            </li>
-          );
-        })}
-      </ul>
-      <p className="muted">{t.reserveSaved(f.euro(data.plan.reserve?.amount))}</p>
-    </div>
-  );
-}
 
 export function SavingsPlans({ data, draft, setDraft }: { data: PlanData; draft: HouseholdLevers; setDraft: SetDraft }) {
   const t = useT(planning);
@@ -1787,91 +1302,6 @@ function joinMonths(months: readonly string[], f: PlanFormat, and: string): stri
 }
 
 // --- Wege zum Reserveziel --------------------------------------------------------------------
-
-function Paths({ data }: { data: PlanData }) {
-  const t = useT(planning);
-  const f = usePlanFormat();
-  const { plan } = data;
-  const paths = plan.paths ?? [];
-  const plans = plan.plans ?? [];
-  const later = plan.flat_change;
-  const target = plan.reserve?.target;
-  const others = plan.paths_others ?? [];
-  const name = (key: string) => planName(plans.find((p) => p.key === key), data.accounts, t);
-  if (paths.length === 0) return null;
-
-  function label(key: string, paused: string[]): { title: string; sub: string } {
-    const running = plans.filter((p) => !paused.includes(p.key));
-    const runningText =
-      running.length === 0
-        ? ""
-        : t.pathRunning(running.map((p) => `${planName(p, data.accounts, t)} ${f.euro(p.monthly)}`).join(", "), running.length);
-    if (key === "reserve_first") {
-      return { title: t.pathReserveFirst, sub: t.pathAllPaused(plans.length) };
-    }
-    if (key === "as_is") return { title: t.pathAsIs, sub: t.pathAsIsSub };
-    if (data.mode === "generic") return { title: t.pathOnePaused, sub: "" };
-    return { title: t.pathPaused(name(key.slice("pause:".length))), sub: runningText };
-  }
-
-  const newest = plan.newest_closed;
-  return (
-    <section className="stack" aria-labelledby="paths-title">
-      <h3 id="paths-title" className="goal-kicker">
-        {t.pathsTitle}
-      </h3>
-      <p>
-        {t.pathsIntro(f.euro(target), f.euro(plan.reserve?.amount), f.longDate(newest ? monthEnd(newest) : null))}
-      </p>
-      <div className="goal-rows">
-        {paths.map((path) => {
-          const { title, sub } = label(path.key, path.paused ?? []);
-          const after = later?.paths.find((p) => p.key === path.key);
-          return (
-            <div key={path.key} className="goal-path" data-path={path.key}>
-              <div className="goal-rw">
-                <span>
-                  {title}
-                  {sub ? <span className="goal-note">{sub}</span> : null}
-                </span>
-                <b>
-                  {path.reached
-                    ? f.month(path.reached)
-                    : path.used_up
-                      ? t.pathUsedUp(f.month(path.used_up))
-                      : t.pathNotIn(Math.round(plan.levers.horizon_months / 12), f.euro(path.reserve_at_horizon))}
-                </b>
-              </div>
-              <div className="goal-rw goal-rw-sub">
-                <span>{t.toReserveCol}</span>
-                <b>{t.perMonth(f.euro(path.to_reserve_first_month))}</b>
-              </div>
-              {after && later ? (
-                <div className="goal-rw goal-rw-sub">
-                  <span>{t.from(f.month(later.month))}</span>
-                  <b>{t.perMonth(f.euro(after.to_reserve))}</b>
-                </div>
-              ) : null}
-              {path.reached && path.months_needed != null ? (
-                <div className="goal-rw goal-rw-sub">
-                  <span>{t.reachedCol}</span>
-                  <b>{t.inMonths(path.months_needed)}</b>
-                </div>
-              ) : null}
-            </div>
-          );
-        })}
-      </div>
-      {others.length > 0 && data.mode !== "generic" ? <p className="goal-note">{t.pathsOthers(others.map(name).join(", "))}</p> : null}
-      {plan.paths_on_rental_account ? <p className="goal-note">{t.pathsRental(f.euro(plan.paths_on_rental_account))}</p> : null}
-      <p className="goal-note">
-        {later
-          ? `${t.pathsLater(f.month(later.month), f.signedEuro(later.flat), f.signedEuro(later.before), later.before_is_mean)} ${t.pathsAssume}`
-          : t.pathsAssume}
-      </p>
-    </section>
-  );
-}
 
 // --- So entsteht die Zahl -----------------------------------------------------------------
 

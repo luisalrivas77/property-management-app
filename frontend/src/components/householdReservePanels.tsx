@@ -24,6 +24,7 @@ import {
   percentText,
   planName,
   RESERVE_KEYS,
+  SavingsPlans,
   surplusRow,
   unsigned,
 } from "./householdPlan";
@@ -689,7 +690,7 @@ function BufferForm({ ready, detail }: { ready: PlanReady; detail: Detail }) {
   const [initial] = useState(() => fillLevers(ready.data.plan.levers));
   const [levers, setLevers] = useState(initial);
   const { busy, error, save } = useLeverSave(ready, detail, BUFFER_KEYS);
-  const changed = levers.buffer_percent !== initial.buffer_percent;
+  const changed = BUFFER_KEYS.some((key) => JSON.stringify(levers[key]) !== JSON.stringify(initial[key]));
   const preview = usePlanPreview(ready.data.plan, levers, changed);
   const shown = changed ? preview.withChanges : ready.data.plan;
   const amount = surplusRow(shown, "buffer")?.amount ?? null;
@@ -709,7 +710,7 @@ function BufferForm({ ready, detail }: { ready: PlanReady; detail: Detail }) {
         <PanelStep title={r.bufferField}>
           <Stepper
             value={value}
-            changed={changed}
+            changed={levers.buffer_percent !== initial.buffer_percent}
             lessLabel={r.bufferDown}
             moreLabel={r.bufferUp}
             onLess={percent > 0 ? () => setPercent(percent - 5) : undefined}
@@ -719,6 +720,11 @@ function BufferForm({ ready, detail }: { ready: PlanReady; detail: Detail }) {
           <PanelNote>{r.bufferPercent(f.percentValue(levers.buffer_percent))}</PanelNote>
         </PanelStep>
         <PanelNote>{r.bufferNote}</PanelNote>
+        {/* Not drawn in 33d v5 frame 9b: the savings plans' own amounts and pauses, the only place
+            to change them (`plan_overrides`, saved with the buffer as before). */}
+        <section className="k-card k-step-block reserve-plans">
+          <SavingsPlans data={ready.data} draft={levers} setDraft={setLevers} />
+        </section>
         <Footnotes notes={[{ text: r.bufferStepNote }]} />
         {error != null ? <PlanError error={error} /> : null}
         {preview.error != null && changed ? <PlanError error={preview.error} /> : null}
