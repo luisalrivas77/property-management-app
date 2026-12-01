@@ -329,14 +329,15 @@ test("below: the ways card, and the ways' panel divides what is missing by each 
   await expect(panel.getByRole("link", { name: "In Durchspielen ansehen" })).toBeVisible();
 });
 
-test("above: a slim card to Ziel without an amount", async ({ page, signedIn }) => {
+test("above: a slim card to Ziel naming the amount above the target", async ({ page, signedIn }) => {
   void signedIn;
   await mockReserve(page, "above");
   await page.goto("/household?tab=reserve");
   await expect(mainCard(page)).toContainText("über dem Ziel");
   const above = page.locator(".reserve-above");
-  await expect(above).toContainText("Über dem Ziel");
-  await expect(above).not.toContainText("€");
+  await expect(above).toContainText(/Über dem Ziel: 5\.600\s€/);
+  await expect(above).toContainText("Ziel ›");
+  await expect(above).toContainText("anlegen oder liegen lassen entscheidet ihr im Ziel-Plan");
   await expect(above).toHaveAttribute("href", /tab=ziel/);
 });
 

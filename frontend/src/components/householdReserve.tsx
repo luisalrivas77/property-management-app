@@ -135,7 +135,7 @@ function ReserveScreen({ ready, detail }: { ready: PlanReady; detail: Detail }) 
           <Column>
             <ReserveMainCard reserve={reserve} level={level} detail={detail} />
             {level === "below" ? <WaysCard data={shown} detail={detail} /> : null}
-            {level === "above" ? <AboveCard /> : null}
+            {level === "above" ? <AboveCard above={plan.above_target} /> : null}
             {level !== "none" ? <BufferCard data={shown} detail={detail} /> : null}
           </Column>
           {level !== "none" && reserve ? (
@@ -319,13 +319,15 @@ function BufferCard({ data, detail }: { data: PlanData; detail: Detail }) {
 }
 
 /** ↗, above the target (frame 3): one slim card to Ziel, where the money above the target has
- * its one home; Reserve names no amount to invest (the task's rule over the drawn „: 5.400 €“). */
-function AboveCard() {
+ * its one home; its title states the amount above the target as a fact (the server's
+ * `above_target`), never as an amount to invest. */
+function AboveCard({ above }: { above: string | null | undefined }) {
   const r = useT(reserveText);
+  const f = usePlanFormat();
   return (
     <Card variant="top" tone="up" link={{ href: HOUSEHOLD_GOAL }} className="reserve-above">
       <CardHead icon="↗" aside={r.aboveGoal} more>
-        {r.aboveCardTitle}
+        {above != null ? r.aboveTitle(f.euro(above)) : r.aboveCardTitle}
       </CardHead>
       <OneLine>{r.aboveLine}</OneLine>
     </Card>

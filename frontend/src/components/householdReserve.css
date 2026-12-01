@@ -73,3 +73,13 @@
   font-weight: 800;
   color: var(--kit-text2);
 }
+
+/* Frame 3: „Ziel ›“ on the slim card is drawn in the accent colour, its line muted. */
+.reserve-above .k-head .k-more {
+  color: var(--kit-accent);
+}
+.reserve-above .k-oneline {
+  color: var(--kit-muted);
+  font-weight: 600;
+  font-size: 13px;
+}
