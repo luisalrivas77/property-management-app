@@ -1,0 +1,11 @@
+/* Haushalt › Reserve (phase 10 §7.14, mockup 33d v5): the page's own layout; the cards are the
+   kit's (components/kit). Tokens from globals.css and kit.css only. */
+
+.reserve-bar {
+  display: block;
+  margin-top: 10px;
+}
+
+.reserve-setup {
+  margin-top: 10px;
+}

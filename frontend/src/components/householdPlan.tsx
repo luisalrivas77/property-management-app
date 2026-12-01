@@ -297,8 +297,8 @@ const EMPTY_LEVERS = fillLevers(undefined);
 /** What each lever beside its figure saves (§7.10 (a) 7). */
 // The reserve target, its accounts and the reserve's yearly rate (D304, typed in the same form;
 // the form changes only `value_change.reserve`, the depot and crypto rates are kept as read).
-const RESERVE_KEYS = ["reserve_target_months", "reserve_accounts", "value_change"] as const;
-const BUFFER_KEYS = ["buffer_percent", "plan_overrides"] as const;
+export const RESERVE_KEYS = ["reserve_target_months", "reserve_accounts", "value_change"] as const;
+export const BUFFER_KEYS = ["buffer_percent", "plan_overrides"] as const;
 const RATE_KEYS = ["value_change", "net_worth_years"] as const;
 
 /** Reads the plan once for a page and holds Durchspielen's draft, the Budget class panel's draft
@@ -625,7 +625,7 @@ export function PlanProvider({
 
 /** While a draft differs: what the figures of this place count, whether the preview is still
  * calculating or was refused (the figures then stay at its last good answer), and the save. */
-function DirtyNotice({ text }: { text: string }) {
+export function DirtyNotice({ text }: { text: string }) {
   const t = useT(planning);
   const { ready } = usePlan();
   if (!ready?.dirty) return null;
@@ -644,7 +644,7 @@ function DirtyNotice({ text }: { text: string }) {
 /** A to-do of the plan: one whose server href (rules/plan/, D271) leads to a lever on this page
  * opens it here (a plain anchor, so the browser's hashchange opens the lever); every other one is
  * HealthTodoItem's link, which maps an old Planung href. */
-function PlanTodos({ todos, onChanged }: { todos: HealthTodo[]; onChanged: () => void }) {
+export function PlanTodos({ todos, onChanged }: { todos: HealthTodo[]; onChanged: () => void }) {
   const { page } = usePlan();
   if (todos.length === 0) return null;
   const prefix = `${page}#`;
@@ -1077,13 +1077,13 @@ export function surplusRow(plan: HouseholdPlan, key: SurplusKey) {
   return plan.surplus?.rows.find((row) => row.key === key) ?? null;
 }
 
-function planName(plan: SavingsPlan | undefined, accounts: Account[], t: PlanningText): string {
+export function planName(plan: SavingsPlan | undefined, accounts: Account[], t: PlanningText): string {
   if (!plan) return t.planFallback;
   const account = plan.destination_account_id ? accounts.find((a) => a.id === plan.destination_account_id) : undefined;
   return account?.label ?? plan.destination_payee ?? (plan.asset_class === "crypto" ? t.classCrypto : t.classDepot);
 }
 
-function unsigned(value: string): string {
+export function unsigned(value: string): string {
   return value.startsWith("-") ? value.slice(1) : value;
 }
 
@@ -1336,7 +1336,7 @@ function ReserveCardPanel({ id, data, backLabel, onClose }: { id: ReserveCardId;
 // --- Stellschrauben -------------------------------------------------------------------------
 
 /** "6" → 12 half-months and back, for the ± of the reserve target (0 to 24 in 0.5 steps). */
-function halves(value: string): number {
+export function halves(value: string): number {
   return Math.round(Number(value) * 2);
 }
 
@@ -1652,7 +1652,7 @@ function ReserveAccountsBlock({ data, draft, setDraft }: { data: PlanData; draft
   );
 }
 
-function SavingsPlans({ data, draft, setDraft }: { data: PlanData; draft: HouseholdLevers; setDraft: SetDraft }) {
+export function SavingsPlans({ data, draft, setDraft }: { data: PlanData; draft: HouseholdLevers; setDraft: SetDraft }) {
   const t = useT(planning);
   const f = usePlanFormat();
   const ids = useId();
@@ -2145,7 +2145,7 @@ function ProjectionCard({ ready }: { ready: PlanReady }) {
   );
 }
 
-function percentText(value: string | null | undefined): string {
+export function percentText(value: string | null | undefined): string {
   if (value == null) return "";
   const negative = value.startsWith("-");
   return `${negative ? "-" : ""}${percentInput(negative ? value.slice(1) : value)}`;
