@@ -276,3 +276,77 @@ def test_the_forecast_rides_on_the_running_month() -> None:
     assert BudgetRunning.model_validate({**with_plan, "forecast": fine.model_dump()})
     with pytest.raises(ValueError):  # a plan without the forecast's difference
         BudgetRunning.model_validate({**with_plan, "forecast": got.model_dump()})
+
+
+BUDGET_FILES = ("budget_partition", "budget_overrides", "budget_marks", "one_off_switches")
+FIXTURE_RUNS = [
+    (n, c, i)
+    for n in BUDGET_FILES
+    for c in phase10.load(n).cases
+    if len(c.months) >= 3
+    for i in range(len(c.months))
+]
+
+
+def _next_month(month: str) -> str:
+    year, m = (int(p) for p in month.split("-"))
+    return f"{year + m // 12}-{m % 12 + 1:02d}"
+
+
+@pytest.mark.parametrize(
+    ("name", "case", "index"),
+    FIXTURE_RUNS,
+    ids=[f"{n}:{c.id}:{i}" for n, c, i in FIXTURE_RUNS],
+)
+def test_the_forecast_holds_on_every_budget_fixture_month(name: str, case, index: int) -> None:
+    """Every month of the phase 10 budget fixtures (refunds, returns, marked one-offs,
+    overrides, switches, groups netting to zero) replayed as the month running after the
+    case's own window: forecast() raises nothing, its identities hold and BudgetRunning takes
+    it (its groups so far are the month's need and want). The fixtures are read, never
+    changed."""
+    codes = case.codes()
+    built = [phase10.household(m, case.id, codes) for m in case.months]
+    marked = frozenset(
+        b[1][i].allocation_id for m, b in zip(case.months, built, strict=True) for i in m.marked
+    )
+    source = case.months[index]
+    month = _next_month(case.months[-1].month)
+    now, now_lines = phase10.household(
+        source.model_copy(update={"month": month}), f"{case.id}:run", codes
+    )
+    now_marked = frozenset(now_lines[i].allocation_id for i in source.marked)
+    targets = case.targets
+    if targets.needs_max is None or targets.wants_max is None:
+        targets = BudgetTargets(needs_max=D("50.0"), wants_max=D("30.0"))
+    year, m = (int(p) for p in month.split("-"))
+    view = B.budget(
+        [b[0] for b in built],
+        [b[1] for b in built],
+        case.overrides,
+        targets,
+        as_of=date(year, m, 15),
+        one_off_ids=marked,
+        one_off_codes=codes,
+    )
+    got = forecast(
+        view,
+        [b[0] for b in built],
+        [b[1] for b in built],
+        now,
+        now_lines,
+        _rental(month, source.rental),
+        case.overrides,
+        one_off_ids=now_marked,
+        one_off_codes=codes,
+    )
+    running = B.running_month(
+        view, now, now_lines, case.overrides, one_off_ids=now_marked, one_off_codes=codes
+    )
+    if view.income is None:  # a window whose income is not positive: no Budget, no forecast
+        assert got is None and running is None
+        return
+    assert got is not None and running is not None
+    assert got.free == got.income - got.spending - got.principal
+    assert got.spending == got.regular + got.one_off
+    assert got.one_off == now.one_off_spending
+    assert BudgetRunning.model_validate({**running.model_dump(), "forecast": got}).forecast == got

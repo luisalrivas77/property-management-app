@@ -221,6 +221,41 @@ def test_the_running_month_forecast(world):
     assert march.running is None or march.running.forecast is None
 
 
+def test_a_forecast_that_cannot_be_read_leaves_the_budget_standing(world, monkeypatch, caplog):
+    """D319: when the forecast's own checks refuse a month (its income codes or one-offs not
+    adding up to the household month's), GET /household-budget still answers, the running
+    month as so far without a forecast, and the refusal is logged without an amount."""
+    import hausbuch.services.budget as service
+
+    private = _private(world)
+    for month in (1, 2, 3):  # the books of test_the_running_month_forecast
+        _booked(world, date(2027, month, 3), "950.00", C.RENT_COLD)
+        _booked(world, date(2027, month, 27), "3100.00", C.HH_SALARY, on=private)
+        _booked(world, date(2027, month, 1), "-1100.00", C.HH_RENT, on=private)
+        _booked(world, date(2027, month, 9), "-400.00", C.HH_GROCERIES, on=private)
+    _booked(world, date(2027, 4, 1), "-1100.00", C.HH_RENT, on=private)
+    world.cmd(
+        household_scenarios.create_scenario,
+        HouseholdScenarioCreate(
+            name="Basis",
+            is_default=True,
+            levers=HouseholdLevers(
+                budget_targets=BudgetTargets(needs_max=Decimal("50.0"), wants_max=Decimal("30.0"))
+            ),
+        ),
+    )
+
+    def refused(*_args, **_kwargs):
+        raise ValueError("2027-04: the income codes do not add up to its private income")
+
+    monkeypatch.setattr(service, "forecast", refused)
+    with caplog.at_level("WARNING", logger="hausbuch.services.budget"):
+        view = world.query(household_budget, TODAY)
+    assert view.running is not None and view.running.estimate is not None
+    assert view.running.forecast is None
+    assert any("forecast" in r.getMessage() for r in caplog.records)
+
+
 def test_a_past_month_and_the_panels_figures(world):
     """Phase 10 §7.14, mockup 33a v12: GET /household-budget?month= serves a closed month
     against the closed run before it (frames 3, 4), each line's codes by spending group

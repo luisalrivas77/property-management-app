@@ -35,6 +35,7 @@ against those means (`running.month_groups`, frames 13, 15), and where Sparen go
 window, by the own account the money went to).
 """
 
+import logging
 from collections.abc import Collection, Mapping, Sequence
 from datetime import date, timedelta
 from decimal import ROUND_HALF_UP, Decimal
@@ -82,6 +83,7 @@ from .transfers import saving_links
 
 _ZERO = Decimal("0.00")
 _CENT = Decimal("0.01")
+logger = logging.getLogger("hausbuch.services.budget")
 
 
 def household_budget(
@@ -173,17 +175,24 @@ def household_budget(
                 "plan_difference": None if plan is None else estimate + h.one_off_spending - plan,
             }
             # The month as it will likely end (phase 10 §7.14, D319): read only, never stored.
-            likely = forecast(
-                view,
-                [r.household for r in window_reads],
-                [r.private.lines for r in window_reads],
-                h,
-                now.private.lines,
-                now.rental,
-                levers.budget_class_overrides,
-                one_off_ids=now.one_off_ids,
-                one_off_codes=codes,
-            )
+            # Its own checks (income codes, one-offs against the household month) refusing a
+            # month drop the forecast only, logged without an amount: Monat then shows the
+            # month so far, as before D319, instead of failing the whole Budget read.
+            try:
+                likely = forecast(
+                    view,
+                    [r.household for r in window_reads],
+                    [r.private.lines for r in window_reads],
+                    h,
+                    now.private.lines,
+                    now.rental,
+                    levers.budget_class_overrides,
+                    one_off_ids=now.one_off_ids,
+                    one_off_codes=codes,
+                )
+            except ValueError as exc:
+                logger.warning("budget.forecast_refused month=%s reason=%s", shown, exc)
+                likely = None
             if likely is not None and plan is not None:
                 likely = likely.model_copy(
                     update={"plan_difference": likely.free + likely.one_off - plan}
