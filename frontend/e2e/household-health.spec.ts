@@ -514,7 +514,7 @@ test("below three closed months both screens show what holds the next month open
   await expect(page).toHaveURL("/inbox");
 });
 
-test("„Was mit dem Rest passiert“ on Reserve opens what it is made of, and a month opens Haushalt with its averages, the flat and its closing", async ({
+test("„Was übrig bleibt“ (in the plan's budget panel, a fallback since 33d v5) opens what it is made of, and a month opens Haushalt with its averages, the flat and its closing", async ({
   page,
   signedIn,
 }) => {
@@ -562,13 +562,24 @@ test("„Was mit dem Rest passiert“ on Reserve opens what it is made of, and a
     },
   }));
 
+  // FALLBACK, not a normal month: since Reserve was rebuilt as 33d v5 (1 Dec 2026), „Was übrig
+  // bleibt“ renders only in the plan's own budget panel, which the page shows when the month's
+  // budget has no income figures (a month with them opens 33a v12's „Euer Budget“, without it).
+  // The month's budget is served without its income to keep the card's sources under test.
+  await page.route(
+    (url) => url.pathname === "/api/household-budget",
+    async (route) => {
+      if (route.request().method() !== "GET") return route.fallback();
+      const response = await route.fetch();
+      return route.fulfill({ response, json: { ...((await response.json()) as object), income: null } });
+    },
+  );
+
   // The figures' panels left Monat with „Finanzielle Gesundheit“ (33a v12): Übersicht's now.
-  // An old Planung link lands on Monat's budget panel (frame 12); „Was mit dem Rest passiert“ is
-  // on Reserve.
+  // An old Planung link lands on Monat's budget panel (frame 12).
   await page.goto("/planning?section=anlegen");
   await expect(page).toHaveURL("/household#d-monatsbudget-rest");
   await expect(page.getByRole("complementary", { name: "Euer Budget" })).toBeVisible();
-  await page.goto("/household?tab=reserve");
   const rest = page.getByRole("region", { name: "Was übrig bleibt · im Monat" });
   await rest.getByRole("button", { name: "Wie gerechnet ›" }).click();
   const made = rest.getByRole("region", { name: "So entsteht die Zahl" });

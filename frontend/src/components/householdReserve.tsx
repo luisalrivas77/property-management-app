@@ -248,7 +248,13 @@ function CountsCard({ data, reserve, detail }: { data: PlanData; reserve: Reserv
         {r.countsTitle}
       </CardHead>
       <span className="k-big2">{r.accountsCount(counted.length)}</span>
-      <OneLine>{rate != null && interest != null ? r.interestLine(kf.rate(rate), f.euro(interest)) : r.noInterestLine}</OneLine>
+      <OneLine>
+        {rate == null
+          ? r.noInterestLine
+          : interest != null
+            ? r.interestLine(kf.rate(rate), f.euro(interest))
+            : r.rateOnlyLine(kf.rate(rate))}
+      </OneLine>
       <Fold
         openLabel={r.allAccounts(counted.length)}
         closeLabel={r.fewer}

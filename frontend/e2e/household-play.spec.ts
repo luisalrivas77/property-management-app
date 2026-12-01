@@ -465,10 +465,12 @@ test("a typed income and category move „Was das bewirkt“, and only „Als Pl
   expect(planPreviews.at(-1)?.income_changes).toEqual([{ monthly_net: "300.00", from_month: FIRST, to_month: null, note_code: "other" }]);
   expect(posted).toHaveLength(0);
 
-  // Another tab does not move: „Anlegbar“ in „Was mit dem Rest passiert“ is still the saved
-  // plan's. The card is on Reserve since 33a v12.
+  // Another tab: Reserve (33d v5) opens with its main card. „Was mit dem Rest passiert“, whose
+  // „Anlegbar“ this step read, left Reserve with the rebuild (1 Dec 2026); in a normal month it
+  // has no place any more, so only the tab switch itself is checked here.
   await tabs.getByRole("link", { name: "Reserve" }).click();
-  await expect(page.getByRole("region", { name: "Was übrig bleibt · im Monat" }).getByTestId("rest-left")).toContainText("1.170 €");
+  await expect(tabs.getByRole("link", { name: "Reserve" })).toHaveAttribute("aria-current", "page");
+  await expect(page.locator(".reserve-main")).toBeVisible();
   // The draft is still there on return: it lives in the provider the Haushalt tabs share.
   await tabs.getByRole("link", { name: "Durchspielen" }).click();
   await expect(page.getByText("2 Änderungen · noch nicht behalten")).toBeVisible();
