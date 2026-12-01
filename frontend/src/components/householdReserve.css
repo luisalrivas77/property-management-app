@@ -129,10 +129,10 @@
   font-weight: 800;
 }
 .reserve-rate-box > input[type="text"] {
-  /* As wide as the typed value, so the unit sits right after it („2 %“); `size` is the fallback. */
-  field-sizing: content;
-  width: auto;
+  /* As wide as the typed value (the inline width in `ch`, which every browser honours), so the
+   * unit sits right after it („2 %“). */
   min-width: 1ch;
+  box-sizing: content-box;
   min-height: 0;
   margin: 0;
   padding: 0;

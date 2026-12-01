@@ -651,6 +651,7 @@ function TargetForm({ ready, detail }: { ready: PlanReady; detail: Detail }) {
                 type="text"
                 inputMode="decimal"
                 size={Math.max(1, rateText.length)}
+                style={{ width: `${Math.max(1, rateText.length)}ch` }}
                 value={rateText}
                 aria-invalid={rateError ? true : undefined}
                 aria-describedby={rateError ? `${ids}-rate-error` : undefined}
