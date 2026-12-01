@@ -825,6 +825,29 @@ export function FreePanel({ state, focus }: { state: MonthState; focus?: "invest
     },
   ];
 
+  // „Was davon schon angelegt ist“ (frames 19 and 20): the month's free money, less what went to
+  // each account or Geldanlage code (HealthMonthView.invested_to, summing to `invested`; the
+  // month's total when the server names none), is what is still free. Both are the server's
+  // figures for the closed month, with a one-off or without.
+  const investedTo = (v.invested_to ?? []).filter((to) => nonZero(to.amount));
+  const investedStep = (next: (title: string) => string): ReactNode =>
+    v.invested != null && v.still_free != null ? (
+      <PanelStep title={next(m.stepInvested)} id={FREE_INVESTED_STEP}>
+        <Calc
+          label={m.stepInvested}
+          lines={[
+            { op: "carry", label: m.free, value: kf.euro(v.free) },
+            ...(investedTo.length > 0
+              ? investedTo.map(
+                  (to, i): CalcLine => ({ op: "−", label: moveLabel(to), value: kf.euro(to.amount), key: `${to.account_id ?? to.category ?? "other"}-${i}` }),
+                )
+              : [{ op: "−", label: m.invested, value: kf.euro(v.invested) } satisfies CalcLine]),
+            { op: "=", label: m.stillFree, value: kf.euro(v.still_free) },
+          ]}
+        />
+      </PanelStep>
+    ) : null;
+
   if (state.running) {
     // Frame 18.
     const estimate = b?.estimate ?? null;
@@ -906,6 +929,8 @@ export function FreePanel({ state, focus }: { state: MonthState; focus?: "invest
     }
     withOne.push({ op: "=", label: m.free, value: kf.euro(v.free) });
     const withdrawn = (v.withdrawn_from ?? []).filter((w) => nonZero(w.amount));
+    let step = 1;
+    const next = (title: string) => `${step++} · ${title}`;
     return (
       <>
         <PanelHead
@@ -931,7 +956,7 @@ export function FreePanel({ state, focus }: { state: MonthState; focus?: "invest
           />
         </PanelHead>
         <PanelBody>
-          <PanelStep title={`1 · ${m.stepUsual}`}>
+          <PanelStep title={next(m.stepUsual)}>
             <Calc
               label={m.stepUsual}
               lines={[
@@ -943,13 +968,14 @@ export function FreePanel({ state, focus }: { state: MonthState; focus?: "invest
             />
             <Footnotes notes={[{ n: 1, text: m.principalNote }]} />
           </PanelStep>
-          <PanelStep title={`2 · ${m.stepWithOneOff}`}>
+          <PanelStep title={next(m.stepWithOneOff)}>
             <Calc label={m.stepWithOneOff} lines={withOne} />
           </PanelStep>
+          {investedStep(next)}
           {withdrawn.length > 0 ? (
             // Money moved back to a current account in the month (HealthMonthView.withdrawn_from):
             // a move, never what paid for the one-off.
-            <PanelStep title={`3 · ${m.stepFrom}`}>
+            <PanelStep title={next(m.stepFrom)}>
               <div>
                 {withdrawn.map((w, i) => {
                   const label = moveLabel(w);
@@ -967,7 +993,7 @@ export function FreePanel({ state, focus }: { state: MonthState; focus?: "invest
             </PanelStep>
           ) : null}
           {v.plan != null && v.plan_difference != null ? (
-            <PanelStep title={`${withdrawn.length > 0 ? 4 : 3} · ${m.stepPlan}`}>
+            <PanelStep title={next(m.stepPlan)}>
               <Calc label={m.stepPlan} lines={planCalc(m.freeBefore, kf.euro(h.free_cash), v.plan, v.plan_difference, false)} />
               <Footnotes notes={[{ text: m.planNoteGoal }]} />
             </PanelStep>
@@ -978,7 +1004,6 @@ export function FreePanel({ state, focus }: { state: MonthState; focus?: "invest
   }
 
   // Frame 19.
-  const investedTo = (v.invested_to ?? []).filter((to) => nonZero(to.amount));
   let step = 1;
   const next = (title: string) => `${step++} · ${title}`;
   const d = v.plan_difference;
@@ -1006,25 +1031,7 @@ export function FreePanel({ state, focus }: { state: MonthState; focus?: "invest
             ]}
           />
         </PanelStep>
-        {v.invested != null && v.still_free != null ? (
-          <PanelStep title={next(m.stepInvested)} id={FREE_INVESTED_STEP}>
-            {/* One line per account or Geldanlage code the month's money went to
-                (HealthMonthView.invested_to, summing to `invested`); the month's total when the
-                server names none. */}
-            <Calc
-              label={m.stepInvested}
-              lines={[
-                { op: "carry", label: m.free, value: kf.euro(v.free) },
-                ...(investedTo.length > 0
-                  ? investedTo.map(
-                      (to, i): CalcLine => ({ op: "−", label: moveLabel(to), value: kf.euro(to.amount), key: `${to.account_id ?? to.category ?? "other"}-${i}` }),
-                    )
-                  : [{ op: "−", label: m.invested, value: kf.euro(v.invested) } satisfies CalcLine]),
-                { op: "=", label: m.stillFree, value: kf.euro(v.still_free) },
-              ]}
-            />
-          </PanelStep>
-        ) : null}
+        {investedStep(next)}
         {v.plan != null && d != null ? (
           <PanelStep title={next(m.stepPlan)}>
             <Calc label={m.stepPlan} lines={planCalc(m.free, kf.euro(v.free), v.plan, d, false)} />
