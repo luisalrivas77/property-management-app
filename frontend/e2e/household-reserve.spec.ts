@@ -280,6 +280,12 @@ function sidePanel(page: Page, name: string) {
 
 const mainCard = (page: Page) => page.locator(".reserve-main");
 
+// The settings route passes through to the API; a save refetches it, and the test may end while
+// that request is in flight. Drop the routes first so it cannot fail a passed test.
+test.afterEach(async ({ page }) => {
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+});
+
 test("reached: the green card, its accounts, the buffer, no ways; the reserve's panel shows its four steps", async ({ page, signedIn }) => {
   void signedIn;
   await mockReserve(page, "reached");
