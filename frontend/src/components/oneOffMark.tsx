@@ -5,7 +5,9 @@
 // averages, „Doch normal zählen“ puts it back. The server names the parts that may be marked (GET
 // /household/one-off-marks?transaction_id=); a payment with none gets no button. A part whose
 // category already counts as one-off (the household's switches under „Was als einmalig zählt“)
-// shows why instead of a button, since its own answer would change nothing.
+// shows why instead of a button, since its own answer would change nothing. An everyday purchase
+// (groceries, fuel, public transport; paymentLists.EVERYDAY_CODES) gets no button unless it is
+// already marked, so its undo stays.
 import { useCallback, useState } from "react";
 
 import { api, ok } from "@/api/client";
@@ -15,6 +17,7 @@ import { monthBudget } from "@/i18n/monthBudget";
 import { ErrorNotice } from "@/lib/ErrorNotice";
 
 import { ALLOCATION_CATEGORY } from "./labels";
+import { offersOneOffMark } from "./paymentLists";
 import { usePlanFormat } from "./planFormat";
 import { useLoad } from "./useLoad";
 
@@ -35,10 +38,13 @@ export function OneOffMark({ transactionId, onChanged }: { transactionId: string
   const state = useLoad(load);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<unknown>(null);
-  const parts: PaymentOneOff[] = state.data ?? [];
-  // Nothing to mark (a rental line, a transfer, income) or not read yet: no button and no space.
+  const all: PaymentOneOff[] = state.data ?? [];
+  // A payment's several parts are named even when only some of them are shown.
+  const several = all.length > 1;
+  const parts = all.filter((part) => part.category_one_off || offersOneOffMark(part.category, part.marked));
+  // Nothing to mark (a rental line, a transfer, income, an everyday purchase) or not read yet: no
+  // button and no space.
   if (parts.length === 0) return error != null ? <ErrorNotice error={error} /> : null;
-  const several = parts.length > 1;
 
   async function mark(part: PaymentOneOff, answer: "one_off" | "regular") {
     setBusy(part.allocation_id);

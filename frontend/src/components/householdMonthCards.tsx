@@ -50,6 +50,7 @@ import {
   useKitFormat,
 } from "@/components/kit";
 import { ALLOCATION_CATEGORY, HOUSEHOLD_GROUP, HOUSEHOLD_SPENDING_GROUPS } from "@/components/labels";
+import { offersOneOffMark } from "@/components/paymentLists";
 import { Loading } from "@/components/ui";
 import { useLoad } from "@/components/useLoad";
 import { usePlanFormat } from "@/components/planFormat";
@@ -1209,15 +1210,17 @@ export function DifferenceMonthPanel({
             month={differences.month}
             category={d.category}
             tone="warn"
-            action={(payment, reload) => (
-              <MarkPayment
-                payment={payment}
-                onChanged={() => {
-                  reload();
-                  onChanged();
-                }}
-              />
-            )}
+            action={(payment, reload) =>
+              offersOneOffMark(payment.category, payment.one_off) ? (
+                <MarkPayment
+                  payment={payment}
+                  onChanged={() => {
+                    reload();
+                    onChanged();
+                  }}
+                />
+              ) : null
+            }
           />
         </PanelStep>
       </Fragment>
