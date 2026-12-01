@@ -89,6 +89,34 @@
   border-top: 1px solid var(--kit-divider);
 }
 
+/* Frame 9: the months as two square outlined buttons with the number between them (`.stp`). */
+.reserve-form .k-stepper {
+  gap: 14px;
+  overflow: visible;
+  border: 0;
+  border-radius: 0;
+}
+.reserve-form .k-stepper > button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 1.5px solid var(--kit-accent);
+  border-radius: 10px;
+  background: transparent;
+  color: var(--kit-accent);
+  font-size: 16px;
+}
+.reserve-form .k-stepper > b {
+  min-width: 28px;
+  padding: 2px 6px;
+  border-radius: 8px;
+  font-size: 22px;
+  text-align: center;
+}
+
 /* Frame 9: the rate as one box „2 %“, the unit right after the typed value (`.inp`). */
 .reserve-rate-box {
   display: flex;

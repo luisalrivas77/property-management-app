@@ -291,7 +291,11 @@ test("„Reserve-Ziel ändern“ previews the new target and saves only the targ
   await page.goto("/household?tab=reserve#d-reserve-ziel");
   const form = sidePanel(page, "Reserve-Ziel ändern");
   await expect(form.getByRole("button", { name: "Speichern" })).toBeDisabled();
-  await form.getByRole("button", { name: "Reserveziel erhöhen" }).click();
+  // Frame 9: two square buttons with the months between them.
+  const more = form.getByRole("button", { name: "Reserveziel erhöhen" });
+  const box = await more.boundingBox();
+  expect(box && Math.abs(box.width - box.height)).toBeLessThan(1);
+  await more.click();
   await expect(form.getByTestId("reserve-new-target")).toHaveText(/15\.600\s€/);
   expect(previews.at(-1)?.reserve_target_months).toBe("6.5");
   await form.getByLabel("Zins der Reserve im Jahr").fill("90");
