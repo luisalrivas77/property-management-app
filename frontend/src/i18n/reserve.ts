@@ -44,6 +44,7 @@ const de = {
 
   // ↗, above the target (frame 3)
   aboveTitle: (value: string) => `Über dem Ziel: ${value}`,
+  aboveCardTitle: "Über dem Ziel",
   aboveGoal: "Ziel",
   aboveLine: "anlegen oder liegen lassen entscheidet ihr im Ziel-Plan",
 
@@ -204,6 +205,7 @@ const en: Translation<typeof de> = {
   bufferLine: "a month, before anything is free to invest",
 
   aboveTitle: (value) => `Above the target: ${value}`,
+  aboveCardTitle: "Above the target",
   aboveGoal: "Goal",
   aboveLine: "invest it or leave it: you decide in the goal plan",
 

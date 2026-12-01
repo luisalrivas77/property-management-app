@@ -9,3 +9,29 @@
 .reserve-setup {
   margin-top: 10px;
 }
+
+.reserve-depot {
+  margin-top: 8px;
+}
+
+/* 33d v5: on the phone one column, the reserve first, then the ways or the link to Ziel, the
+   accounts, the buffer (frames 1–4); from 800 px the reserve, the ways and the buffer on the
+   left and the accounts on the right (frame 13). */
+@media (max-width: 799px) {
+  .reserve-cols .k-col {
+    display: contents;
+  }
+  .reserve-cols .reserve-main {
+    order: 1;
+  }
+  .reserve-cols .reserve-ways,
+  .reserve-cols .reserve-above {
+    order: 2;
+  }
+  .reserve-cols .reserve-counts {
+    order: 3;
+  }
+  .reserve-cols .reserve-buffer {
+    order: 4;
+  }
+}

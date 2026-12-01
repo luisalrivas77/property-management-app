@@ -12,19 +12,50 @@ import type { components } from "@/api/types";
 import { useT } from "@/i18n";
 import { planning } from "@/i18n/planning";
 import { reserveText } from "@/i18n/reserve";
-import { RESERVE_DETAIL, reserveOldHashTarget } from "@/lib/planningRoutes";
+import { HOUSEHOLD_GOAL, RESERVE_DETAIL, reserveOldHashTarget } from "@/lib/planningRoutes";
 
 import { DetailLayout, useDetail, type Detail } from "./DetailPanel";
-import { DirtyNotice, PlannedChanges, PlanTodos, type PlanReady, TooFewMonths, usePlan } from "./householdPlan";
+import { todayIso } from "./format";
+import {
+  DirtyNotice,
+  type PlanData,
+  PlannedChanges,
+  planName,
+  PlanTodos,
+  type PlanReady,
+  surplusRow,
+  TooFewMonths,
+  unsigned,
+  usePlan,
+} from "./householdPlan";
 import { ReservePanels } from "./householdReservePanels";
-import { Bar, Button, Card, CardHead, Chip, OneLine, type Tone } from "./kit";
+import {
+  Bar,
+  Button,
+  Card,
+  CardHead,
+  Chip,
+  Column,
+  Columns,
+  Dot,
+  FigureRow,
+  Fold,
+  LinkRow,
+  OneLine,
+  RowList,
+  TodoList,
+  TodoRow,
+  type Tone,
+  useKitFormat,
+} from "./kit";
 import { usePlanFormat } from "./planFormat";
-import { barFill, reserveLevel, type ReserveLevel, staleTodos } from "./reserveView";
+import { barFill, foldRows, isNegative, isPositive, orderPaths, pausedKey, reserveLevel, type ReserveLevel, staleTodos, weeksOld } from "./reserveView";
 import { Loading } from "./ui";
 
 import "./householdReserve.css";
 
 type Reserve = components["schemas"]["Reserve"];
+type Path = components["schemas"]["Path"];
 
 /** The main card's edge: green while the target is met or passed, amber when money is missing
  * or a counted balance is old, the app's green before any account is chosen (33d v5 frames 1–5). */
@@ -96,8 +127,23 @@ function ReserveScreen({ ready, detail }: { ready: PlanReady; detail: Detail }) 
       <PlannedChanges levers={ready.data.plan.levers} />
       <PlanTodos todos={todos} onChanged={onChanged} />
       <DirtyNotice text={t.dirtyNotice} />
+      {/* 33d v5 frame 13: the reserve, the ways or the link to Ziel, and the buffer on the left,
+          the accounts on the right; on the phone one column in the order of frames 1–4. Before
+          any account (frame 5) the main card alone. */}
       <div className="reserve-cols">
-        <ReserveMainCard reserve={reserve} level={level} detail={detail} />
+        <Columns>
+          <Column>
+            <ReserveMainCard reserve={reserve} level={level} detail={detail} />
+            {level === "below" ? <WaysCard data={shown} detail={detail} /> : null}
+            {level === "above" ? <AboveCard /> : null}
+            {level !== "none" ? <BufferCard data={shown} detail={detail} /> : null}
+          </Column>
+          {level !== "none" && reserve ? (
+            <Column>
+              <CountsCard data={shown} reserve={reserve} detail={detail} />
+            </Column>
+          ) : null}
+        </Columns>
       </div>
     </>
   );
@@ -147,6 +193,189 @@ function ReserveMainCard({ reserve, level, detail }: { reserve: Reserve | null; 
         <span>{r.monthsOfNeeds(oneDecimal(reserve.months, f.locale))}</span>
         <span>{r.targetMonths(f.short(reserve.target_months))}</span>
       </span>
+    </Card>
+  );
+}
+
+/** A reserve account's name, from the accounts read with the plan. */
+export function accountLabel(data: PlanData, id: string): string {
+  return data.accounts.find((account) => account.id === id)?.label ?? id;
+}
+
+/** A balance as the mockup writes it: a debt with its sign („−480 €“), anything else without. */
+function balanceText(f: { euro: (v: string) => string; signedEuro: (v: string) => string }, value: string): string {
+  return isNegative(value) ? f.signedEuro(value) : f.euro(value);
+}
+
+/** K, „Was zählt“ (frames 1, 3, 4): the counted accounts with their balances, the reserve's
+ * interest at the typed rate, an old balance flagged with the statement that updates it (a
+ * flagged row never folds), and whether a depot counts. The head opens the accounts' panel. */
+function CountsCard({ data, reserve, detail }: { data: PlanData; reserve: Reserve; detail: Detail }) {
+  const r = useT(reserveText);
+  const f = usePlanFormat();
+  const kf = useKitFormat();
+  const plan = data.plan;
+  const counted = (reserve.accounts ?? []).filter((account) => account.origin !== "removed");
+  const stale = staleTodos(reserve);
+  const staleIds = new Set(stale.map((todo) => todo.accountId));
+  const { shown, folded } = foldRows(counted, (account) => staleIds.has(account.account_id));
+  const rate = plan.levers.value_change?.reserve ?? null;
+  const interest = plan.reserve_interest ?? null;
+  const depotCounted = counted.some((account) => account.kind === "depot");
+  const depotExists = depotCounted || (plan.reserve_candidates ?? []).some((account) => account.kind === "depot");
+  const today = todayIso();
+  const row = (account: (typeof counted)[number]) => (
+    <FigureRow
+      key={account.account_id}
+      lead={<Dot tone={account.kind === "credit_card" ? "co" : "cs"} />}
+      label={
+        <>
+          {accountLabel(data, account.account_id)}
+          {staleIds.has(account.account_id) ? (
+            <>
+              {" "}
+              <Chip tone="warn">{r.standChip(kf.shortDay(account.as_of))}</Chip>
+            </>
+          ) : null}
+        </>
+      }
+      figure={balanceText(f, account.balance)}
+    />
+  );
+  return (
+    <Card variant="edge" tone="cs" className="reserve-counts" label={r.countsTitle}>
+      <CardHead icon="K" link={detail.linkProps("konten")}>
+        {r.countsTitle}
+      </CardHead>
+      <span className="k-big2">{r.accountsCount(counted.length)}</span>
+      <OneLine>{rate != null && interest != null ? r.interestLine(kf.rate(rate), f.euro(interest)) : r.noInterestLine}</OneLine>
+      <Fold
+        openLabel={r.allAccounts(counted.length)}
+        closeLabel={r.fewer}
+        more={folded.length > 0 ? <RowList label={r.accountsList}>{folded.map(row)}</RowList> : undefined}
+      >
+        <RowList label={r.accountsList}>{shown.map(row)}</RowList>
+      </Fold>
+      {stale.length > 0 ? (
+        <TodoList>
+          {stale.map((todo) => {
+            const account = counted.find((a) => a.account_id === todo.accountId);
+            const name = todo.accountId ? accountLabel(data, todo.accountId) : "";
+            return (
+              <TodoRow
+                key={todo.href}
+                title={r.staleTitle(name, account ? weeksOld(account.as_of, today) : 0)}
+                sub={r.staleSub}
+                action={
+                  <Button secondary link={{ href: todo.href }}>
+                    {account?.kind === "credit_card" ? r.uploadCardStatement : r.uploadStatement}
+                  </Button>
+                }
+              />
+            );
+          })}
+        </TodoList>
+      ) : null}
+      {depotExists ? <p className="k-one reserve-depot">{depotCounted ? r.depotCounts : r.depotNot}</p> : null}
+    </Card>
+  );
+}
+
+/** P, „Puffer“ (frames 1, 3, 4): what is kept back each month before Monat counts anything as
+ * free to invest, the server's figure; the card opens „Puffer ändern“. */
+function BufferCard({ data, detail }: { data: PlanData; detail: Detail }) {
+  const r = useT(reserveText);
+  const f = usePlanFormat();
+  const buffer = surplusRow(data.plan, "buffer")?.amount ?? null;
+  return (
+    <Card variant="edge" tone="accent" link={detail.linkProps("puffer")} className="reserve-buffer">
+      <CardHead icon="P" aside={r.bufferChange} more>
+        {r.bufferTitle}
+      </CardHead>
+      <span className="k-big2" data-testid="reserve-buffer">
+        {buffer != null ? f.euro(unsigned(buffer)) : "–"}
+      </span>
+      <OneLine>{r.bufferLine}</OneLine>
+    </Card>
+  );
+}
+
+/** ↗, above the target (frame 3): one slim card to Ziel, where the money above the target has
+ * its one home; Reserve names no amount to invest (the task's rule over the drawn „: 5.400 €“). */
+function AboveCard() {
+  const r = useT(reserveText);
+  return (
+    <Card variant="edge" tone="up" link={{ href: HOUSEHOLD_GOAL }} className="reserve-above">
+      <CardHead icon="↗" aside={r.aboveGoal} more>
+        {r.aboveCardTitle}
+      </CardHead>
+      <OneLine>{r.aboveLine}</OneLine>
+    </Card>
+  );
+}
+
+/** A way's name (frame 2): carry on, one plan paused (named in `own_use` only, §10), or all. */
+export function wayName(path: Path, data: PlanData, r: ReturnType<typeof useReserveText>, t: ReturnType<typeof usePlanningText>): string {
+  if (path.key === "as_is") return r.wayAsIs;
+  if (path.key === "reserve_first") return r.wayAll;
+  const key = pausedKey(path.key);
+  if (data.mode === "generic" || !key) return r.wayOnePaused;
+  const plan = (data.plan.plans ?? []).find((p) => p.key === key);
+  return r.wayPaused(planName(plan, data.accounts, t));
+}
+
+function useReserveText() {
+  return useT(reserveText);
+}
+
+function usePlanningText() {
+  return useT(planning);
+}
+
+/** "2027-09" → „Sep. 2027“, the way's month as the mockup writes it. */
+export function useMonthYear(): (month: string) => string {
+  const kf = useKitFormat();
+  return (month) => `${kf.shortMonth(month)} ${month.slice(0, 4)}`;
+}
+
+/** When a way fills the reserve, or why it does not: the server's month, else used up or not
+ * within the plan's horizon. */
+export function wayWhen(path: Path, horizonMonths: number, r: ReturnType<typeof useReserveText>, monthYear: (m: string) => string): string {
+  if (path.reached) return monthYear(path.reached);
+  if (path.used_up) return r.wayUsedUp(monthYear(path.used_up));
+  return r.wayNotIn(Math.max(1, Math.round(horizonMonths / 12)));
+}
+
+/** W, „Wege zum Reserve-Ziel“ (frame 2), only while money is missing: each way with the month
+ * it is full and what it moves into the reserve each month; none marked better. */
+function WaysCard({ data, detail }: { data: PlanData; detail: Detail }) {
+  const r = useReserveText();
+  const t = usePlanningText();
+  const f = usePlanFormat();
+  const monthYear = useMonthYear();
+  const plan = data.plan;
+  const paths = orderPaths(plan.paths ?? []);
+  const horizon = plan.levers.horizon_months ?? 60;
+  const { shown, folded } = foldRows(paths);
+  const row = (path: Path) => (
+    <LinkRow
+      key={path.key}
+      link={{ ...detail.linkProps("wege"), ...({ "data-path": path.key } as Record<string, string>) }}
+      label={wayName(path, data, r, t)}
+      sub={isPositive(path.to_reserve_first_month) ? r.wayPerMonth(f.euro(path.to_reserve_first_month)) : r.wayNothing}
+      figure={wayWhen(path, horizon, r, monthYear)}
+    />
+  );
+  return (
+    <Card variant="edge" tone="warn" className="reserve-ways" label={r.waysTitle}>
+      <CardHead icon="W" link={detail.linkProps("wege")}>
+        {r.waysTitle}
+      </CardHead>
+      <span className="k-big2">{r.waysCount(paths.length)}</span>
+      <OneLine>{r.waysLine(f.euro(plan.reserve?.gap))}</OneLine>
+      <Fold openLabel={r.allWays(paths.length)} closeLabel={r.fewer} more={folded.length > 0 ? <RowList>{folded.map(row)}</RowList> : undefined}>
+        <RowList>{shown.map(row)}</RowList>
+      </Fold>
     </Card>
   );
 }
