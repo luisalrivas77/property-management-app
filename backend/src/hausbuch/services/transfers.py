@@ -2244,6 +2244,25 @@ def saving_links(conn: Connection, *, start: date, end: date) -> list[TransferLi
     return out
 
 
+def saving_moves(
+    conn: Connection, *, start: date, end: date
+) -> tuple[list[TransferLinkView], list[TransferLinkView]]:
+    """One read of the links for Haushalt › Monat (mockup 33a v12 frames 19, 20): those
+    `saving_links` returns, and the reverse ones (from a savings, depot or exchange account
+    to a current account), each with the in-leg booked between the dates."""
+    into, out_of = [], []
+    for view in list_links(conn, start=start, end=end):
+        if not start <= view.in_leg.booked_on <= end:
+            continue
+        saving_in = view.in_leg.account_kind in _SAVING
+        saving_out = view.out_leg.account_kind in _SAVING
+        if saving_in and not saving_out:
+            into.append(view)
+        elif saving_out and not saving_in:
+            out_of.append(view)
+    return into, out_of
+
+
 def saved_in(conn: Connection, *, start: date, end: date) -> Decimal:
     """D162 for the Haushalt screen: what the current links moved into a savings, depot or
     exchange account from a current account, with the in-leg booked between the dates."""
@@ -2266,6 +2285,7 @@ __all__ = [
     "relink_all",
     "saved_in",
     "saving_links",
+    "saving_moves",
     "transfer_inbox_items",
     "unlink",
 ]

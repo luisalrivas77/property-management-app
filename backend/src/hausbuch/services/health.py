@@ -31,7 +31,7 @@ hands the rules plain facts.
 """
 
 from collections import defaultdict
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 from decimal import ROUND_HALF_UP, Decimal
@@ -112,6 +112,8 @@ from hausbuch.schemas.health import (
     HealthTodo,
     HealthTodoCode,
     HouseholdMonth,
+    LateBooking,
+    MoneyMove,
     MonthDifferences,
     MonthFacts,
     MonthLine,
@@ -126,7 +128,7 @@ from hausbuch.schemas.health import (
     Window,
     month_of,
 )
-from hausbuch.schemas.household import HouseholdGroup
+from hausbuch.schemas.household import HouseholdCashflow, HouseholdGroup
 from hausbuch.schemas.net_worth import (
     NetWorth,
     NetWorthLine,
@@ -166,7 +168,7 @@ from .reminders import idle_cards
 from .scenarios import estimate_on_day
 from .spending_marks import one_off_marked
 from .transfers import _first_days as history_starts
-from .transfers import open_transfers
+from .transfers import open_transfers, saving_moves
 
 ZERO = Decimal("0.00")
 C = AllocationCategory
@@ -998,6 +1000,13 @@ def health_months(conn: Connection, first: str, last: str, today: date) -> list[
     start = _first_history_month(conn)
     path = household_levers(conn).goal_path  # „Sparrate laut Plan“ (mockup 33a)
     plan = None if path is None else path.monthly
+    into, out_of = _moves_by_month(conn, months)
+    changed = {
+        month: snapshot
+        for month, snapshot in stored.items()
+        if month in reads and not _same_shown(snapshot.figures.month, reads[month].household)
+    }
+    late = _late_bookings(conn, reads, changed)
     out = []
     for month in months:
         read = reads[month]
@@ -1030,8 +1039,105 @@ def health_months(conn: Connection, first: str, last: str, today: date) -> list[
                 still_free=free - read.private.cashflow.saved,
                 plan=plan,
                 plan_difference=None if plan is None else read.household.free_cash - plan,
+                invested_to=_invested_to(into.get(month, {}), read.private.cashflow),
+                withdrawn_from=_sorted_moves(out_of.get(month, {}).values()),
+                late_bookings=late.get(month) if held is not None else None,
             )
         )
+    return out
+
+
+def _moves_by_month(
+    conn: Connection, months: Sequence[str]
+) -> tuple[dict[str, dict[UUID, MoneyMove]], dict[str, dict[UUID, MoneyMove]]]:
+    """Per month and own account, what the links moved into a savings, depot or exchange
+    account from a current account (the in-leg's account) and back out of one (the out-leg's
+    account), by the in-leg's booking month, as private_months counts `saved`."""
+    start, end = month_bounds(months[0])[0], month_bounds(months[-1])[1]
+    into_links, out_links = saving_moves(conn, start=start, end=end)
+    into: dict[str, dict[UUID, MoneyMove]] = {}
+    out_of: dict[str, dict[UUID, MoneyMove]] = {}
+    for links, by_month, saving_leg in ((into_links, into, "in"), (out_links, out_of, "out")):
+        for view in links:
+            amount = view.in_leg.amount
+            if amount is None:
+                continue
+            leg = view.in_leg if saving_leg == "in" else view.out_leg
+            moves = by_month.setdefault(month_of(view.in_leg.booked_on), {})
+            held = moves.get(leg.account_id)
+            moves[leg.account_id] = MoneyMove(
+                account_id=leg.account_id,
+                account_label=leg.account_label,
+                account_kind=leg.account_kind,
+                amount=amount + (ZERO if held is None else held.amount),
+            )
+    return into, out_of
+
+
+def _invested_to(
+    accounts: Mapping[UUID, MoneyMove], cashflow: HouseholdCashflow
+) -> list[MoneyMove]:
+    """HealthMonthView.invested_to: the month's saving links by own account and its
+    Geldanlage codes, adding up to the private cashflow's `saved`."""
+    codes = [
+        MoneyMove(category=category, amount=amount)
+        for category, amount in cashflow.invested_by_category.items()
+    ]
+    return _sorted_moves([*accounts.values(), *codes])
+
+
+def _sorted_moves(moves: Iterable[MoneyMove]) -> list[MoneyMove]:
+    return sorted(
+        moves,
+        key=lambda m: (-m.amount, m.account_label or "", str(m.account_id or m.category or "")),
+    )
+
+
+def _late_bookings(
+    conn: Connection,
+    reads: Mapping[str, MonthRead],
+    changed: Mapping[str, HealthSnapshot],
+) -> dict[str, list[LateBooking]]:
+    """Per month whose stored copy differs from the month on read, the allocations its
+    household month counts (any field's sources) confirmed after that snapshot was stored; one
+    query for every such month, none when no month changed."""
+    out: dict[str, list[LateBooking]] = {month: [] for month in changed}
+    owner: dict[UUID, list[str]] = defaultdict(list)
+    for month in changed:
+        for i in {i for ids in reads[month].household.sources.values() for i in ids}:
+            owner[i].append(month)
+    if not owner:
+        return out
+    a, t = allocation_table.c, transaction_table.c
+    confirmed = func.coalesce(a.confirmed_at, a.recorded_at)
+    rows = conn.execute(
+        select(
+            a.id,
+            a.transaction_id,
+            a.category,
+            a.amount,
+            confirmed.label("confirmed_at"),
+            t.booking_date,
+            t.counterparty_name,
+        )
+        .join(transaction_table, t.id == a.transaction_id)
+        .where(a.id.in_(sorted(owner)), confirmed > min(s.created_at for s in changed.values()))
+        .order_by(t.booking_date, a.transaction_id, a.id)
+    )
+    for r in rows:
+        for month in owner[r.id]:
+            if r.confirmed_at > changed[month].created_at:
+                out[month].append(
+                    LateBooking(
+                        allocation_id=r.id,
+                        transaction_id=r.transaction_id,
+                        booked_on=r.booking_date,
+                        confirmed_at=r.confirmed_at,
+                        payee=r.counterparty_name,
+                        category=AllocationCategory(r.category),
+                        amount=r.amount,
+                    )
+                )
     return out
 
 

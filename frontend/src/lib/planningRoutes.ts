@@ -4,7 +4,7 @@
 // and Immobilie on Anlagen › Immobilie. Since §7.10 (a) (D299) the panel „Annahmen“ is gone: the
 // spending, income and one-off levers are Haushalt › Durchspielen, and the others sit beside the
 // figure they act on, each saving on its own (the reserve target on Reserve `#reserve-ziel`, the
-// buffer and the savings plans on Budget `#puffer`, the rates on Anlagen `#rendite`). An old
+// buffer and the savings plans on Reserve `#puffer` since 33a v12, the rates on Anlagen `#rendite`). An old
 // `#d-annahmen-<group>` link leads to the group's new place (`assumptionsHref`).
 //
 // Every old link still works: /planning is a redirect page that sends each URL through
@@ -36,7 +36,8 @@ export const HOUSEHOLD_TABS = ["monat", "ziel", "reserve", "durchspielen"] as co
 export type HouseholdTab = (typeof HOUSEHOLD_TABS)[number];
 
 /** The panel of Monat's budget card (§7.14, mockup 33a frame 10): `#d-monatsbudget-<part>`,
- * `offen` its top, `rest` „Was mit dem Rest passiert“, `puffer` the buffer's form there. */
+ * `offen` its top, `rest` „Was mit dem Rest passiert“; `puffer`, from before 33a v12, leads to
+ * the buffer's form on Reserve (`HOUSEHOLD_BUFFER`). */
 export const MONTH_BUDGET = "monatsbudget";
 export const MONTH_BUDGET_PARTS = ["offen", "rest", "puffer"] as const;
 export type MonthBudgetPart = (typeof MONTH_BUDGET_PARTS)[number];
@@ -58,6 +59,9 @@ export const HOUSEHOLD_GOAL = "/household?tab=ziel";
 export const HOUSEHOLD_PLAN_PAGE = "/household/plan";
 /** Haushalt › Durchspielen, the what-if (§7.10 (a), D299). */
 export const HOUSEHOLD_PLAY = "/household?tab=durchspielen";
+/** The buffer and the savings plans' form on Haushalt › Reserve (33a v12: no longer in Monat's
+ * budget panel; an old `#d-monatsbudget-puffer` leads here). */
+export const HOUSEHOLD_BUFFER = `${HOUSEHOLD_RESERVE}#${BUFFER_LEVER}`;
 /** The foot of Haushalt › Budget, what was Planung › Anlegen. */
 export const REST_ANCHOR = "was-mit-dem-rest";
 /** The net worth on typed rates on Anlagen › Übersicht, what was Planung › Vermögen. */
@@ -73,7 +77,7 @@ export function assumptionsHref(_path: string, group: AssumptionGroup): string {
       return `${HOUSEHOLD_RESERVE}#${RESERVE_LEVER}`;
     case "puffer":
     case "sparplaene":
-      return householdBudgetHref("puffer");
+      return HOUSEHOLD_BUFFER;
     case "rendite":
       return `/assets#${RATE_LEVER}`;
     case "einkommen":
@@ -162,11 +166,12 @@ export function planTodoTarget(href: string, code: string, page: string): string
 
 /** Where an old `/household?tab=budget` URL lands (§7.14, mockup 33a): Monat with the budget's
  * panel open; Budget's own panels (`#d-budget-…`, `#d-goals-…`) and the budget's panel itself keep
- * their hash, „Was mit dem Rest passiert“ (`#was-mit-dem-rest`) and the buffer (`#puffer`) open
- * their part of the panel, any other hash the panel's top. */
+ * their hash, „Was mit dem Rest passiert“ (`#was-mit-dem-rest`) opens its part of the panel, the
+ * buffer (`#puffer`, `#d-monatsbudget-puffer`) its form on Reserve (33a v12), any other hash the
+ * panel's top. */
 export function oldBudgetTabTarget(hash: string): string {
+  if (hash === `#${BUFFER_LEVER}` || hash === `#d-${MONTH_BUDGET}-puffer`) return HOUSEHOLD_BUFFER;
   if (isBudgetPanelHash(hash) || hash.startsWith(`#d-${MONTH_BUDGET}-`)) return `/household${hash}`;
   if (hash === `#${REST_ANCHOR}`) return householdBudgetHref("rest");
-  if (hash === `#${BUFFER_LEVER}`) return householdBudgetHref("puffer");
   return householdBudgetHref();
 }

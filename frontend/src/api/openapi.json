@@ -7602,6 +7602,7 @@
     "/api/household-budget": {
       "get": {
         "summary": "Household Budget Get",
+        "description": "?month= (phase 10 §7.14, mockup 33a v12): that month's Budget against the closed run\nbefore it, from January 2026 to the month running today (services.budget).",
         "operationId": "household_budget_get_api_household_budget_get",
         "parameters": [
           {
@@ -7619,6 +7620,23 @@
                 }
               ],
               "title": "Scenario Id"
+            }
+          },
+          {
+            "name": "month",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])$"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Month"
             }
           }
         ],
@@ -16082,6 +16100,44 @@
         "title": "BudgetFixedPayment",
         "description": "One fixed payment inside Notwendiges or Wünsche (§7.10 (c), D300): a recurring series\nof D296 that GET /household/recurring lists (active or maybe ended, not hidden as „kein\nAbo“) whose newest payment's code the Budget places in the class. `key` is the id of the\nseries' oldest payment, the opaque id the recurring panel uses (never the payee's words);\n`monthly` the expected monthly amount (the yearly total ÷ 12, to the cent half-up); `mean`\nthe series' payments the Budget counts in the class inside the window, ÷ the window's\nmonths, to the cent half-up."
       },
+      "BudgetGroup": {
+        "properties": {
+          "group": {
+            "$ref": "#/components/schemas/HouseholdGroup"
+          },
+          "monthly": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Monthly"
+          },
+          "total": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Total"
+          },
+          "share": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+(\\.[0-9]{1,4})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Share"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "group",
+          "monthly",
+          "total"
+        ],
+        "title": "BudgetGroup",
+        "description": "One spending group's codes on a Budget line (phase 10 §7.14, mockup 33a frame 14: a\ncategory opened from Notwendiges or Wünsche, „Wohnen 1.240 € · 23 % des Einkommens“), set\nby services.budget, read only: `monthly` = Σ the line's codes of the group's `monthly`, so\nthe groups add up to the line's mean; `total` = Σ their `total`; `share` = total ÷ ΣE, as\nthe line's own share (None exactly when the line's is)."
+      },
       "BudgetHousing": {
         "properties": {
           "monthly": {
@@ -16272,6 +16328,20 @@
               }
             ],
             "title": "Fixed Monthly"
+          },
+          "group_means": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/BudgetGroup"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Group Means"
           }
         },
         "additionalProperties": false,
@@ -16618,6 +16688,20 @@
               }
             ],
             "title": "Want Budget"
+          },
+          "month_groups": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/BudgetRunningGroup"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Month Groups"
           }
         },
         "additionalProperties": false,
@@ -16631,6 +16715,42 @@
         ],
         "title": "BudgetRunning",
         "description": "The month running today against the household's needs and wants targets (phase 10\n§7.14, mockup 33k „Monatsbudget <Monat> … übrig“; the definition mockup 33a's panel gives):\nthe budget is the window's mean income × (needs target + wants target), to the cent\nhalf-up; Notwendiges and Wünsche are the running month's spending on those lines so far,\nplaced as the Budget places them (rules.budget.budget.placed); `left` = budget − need −\nwant, negative when more was spent. Read only, stored nowhere."
+      },
+      "BudgetRunningGroup": {
+        "properties": {
+          "key": {
+            "$ref": "#/components/schemas/BudgetLineKey"
+          },
+          "group": {
+            "$ref": "#/components/schemas/HouseholdGroup"
+          },
+          "amount": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Amount"
+          },
+          "mean": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Mean"
+          },
+          "difference": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Difference"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "key",
+          "group",
+          "amount",
+          "mean",
+          "difference"
+        ],
+        "title": "BudgetRunningGroup",
+        "description": "One spending group of Notwendiges or Wünsche in the budget's month (phase 10 §7.14,\nmockup 33a frames 13, 15 „Diesen Monat gegen Ø“), set by services.budget, read only:\n`amount` = the month's spending of the group's codes on that line, placed as the Budget\nplaces them (rules.budget.budget.placed), so the groups of a line add up to the running\nblock's `need` or `want`; `mean` = the window's mean of the same (the line's BudgetGroup\n`monthly`, 0.00 when the window holds none of it); `difference` = amount − mean."
       },
       "BudgetTargets": {
         "properties": {
@@ -16830,6 +16950,32 @@
                 "type": "null"
               }
             ]
+          },
+          "saving_destinations": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/SavingDestination"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Saving Destinations"
+          },
+          "saving_rest": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Saving Rest"
           }
         },
         "additionalProperties": false,
@@ -25396,6 +25542,41 @@
             },
             "type": "array",
             "title": "Codes"
+          },
+          "difference": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Difference"
+          },
+          "named": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Named"
+          },
+          "income_share": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+(\\.[0-9]{1,4})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Income Share"
           }
         },
         "additionalProperties": false,
@@ -26695,6 +26876,48 @@
               }
             ],
             "title": "Plan Difference"
+          },
+          "invested_to": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/MoneyMove"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Invested To"
+          },
+          "withdrawn_from": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/MoneyMove"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Withdrawn From"
+          },
+          "late_bookings": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/LateBooking"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Late Bookings"
           }
         },
         "additionalProperties": false,
@@ -29218,6 +29441,56 @@
         "title": "IncomeInputKind",
         "description": "income_input.kind (migration 0016, phase 4 D83)."
       },
+      "IncomeSource": {
+        "properties": {
+          "category": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AllocationCategory"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "amount": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Amount"
+          },
+          "mean": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mean"
+          },
+          "difference": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Difference"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "amount"
+        ],
+        "title": "IncomeSource",
+        "description": "One source of the chosen month's income (MonthFigures.income_sources, mockup 33a v12\nframe 10): a private income code (`category`), or with `category` None the rental\naccount's result (HouseholdMonth.rental_result: rent less the flat's costs and interest,\nnot the rent the tenants pay). `mean` over `baseline` (a month without it counting 0, to\nthe cent half-up; None below three months), `difference` = amount − mean."
+      },
       "IncomeTaxAssessmentExtraction": {
         "properties": {
           "title": {
@@ -29457,6 +29730,61 @@
         "description": "Invoices: Nebenkosten (notary, Grundbuchamt, broker) now, repairs and others later."
       },
       "JsonValue": {},
+      "LateBooking": {
+        "properties": {
+          "allocation_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Allocation Id"
+          },
+          "transaction_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Transaction Id"
+          },
+          "booked_on": {
+            "type": "string",
+            "format": "date",
+            "title": "Booked On"
+          },
+          "confirmed_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Confirmed At"
+          },
+          "payee": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Payee"
+          },
+          "category": {
+            "$ref": "#/components/schemas/AllocationCategory"
+          },
+          "amount": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Amount"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "allocation_id",
+          "transaction_id",
+          "booked_on",
+          "confirmed_at",
+          "category",
+          "amount"
+        ],
+        "title": "LateBooking",
+        "description": "One allocation the month counts that was confirmed after its newest snapshot was\nstored (HealthMonthView.late_bookings, mockup 33a v12 frame 23 „Nachträglich gebucht“):\nthe bank line's booking date and payee, the code and the amount as booked (spending\nnegative), and when it was confirmed."
+      },
       "LearnedExchangeAddress": {
         "properties": {
           "id": {
@@ -31145,6 +31473,65 @@
         "title": "MissingItem",
         "description": "Something the estimate still waits for: an open question slot, a document, or a\nbenefit letter answered \"yes, pending\"."
       },
+      "MoneyMove": {
+        "properties": {
+          "account_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Account Id"
+          },
+          "account_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Account Label"
+          },
+          "account_kind": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AccountKind"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "category": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AllocationCategory"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "amount": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Amount"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "amount"
+        ],
+        "title": "MoneyMove",
+        "description": "Where money of the month went or came from (HealthMonthView.invested_to,\n.withdrawn_from; mockup 33a v12 frames 19, 20): one own account (`account_id` with its\nlabel and kind) or one Geldanlage code booked without an own account on the other side\n(`category`), never both. `amount` is positive in the direction its list names, a payout\nback on a code negative."
+      },
       "MonthAndYtd": {
         "properties": {
           "month": {
@@ -31310,6 +31697,30 @@
               }
             ],
             "title": "One Off Months"
+          },
+          "income_sources": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/IncomeSource"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Income Sources"
+          },
+          "window_saving": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WindowSaving"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "additionalProperties": false,
@@ -41508,6 +41919,43 @@
         "title": "SaleToday",
         "description": "„Gewinn bei Verkauf heute (Schätzung)“: rules.performance.sale.sale() for a sale in\ntoday's year at today's value and loan balance (rules.performance.projection.sale_today;\nsale() dates the sale 31 Dec of that year, so `taxable` is decided for that day).\nnet_proceeds = value − selling_costs − sale_tax − loan_balance; profit = net_proceeds +\nthe cash back so far − the own money put in. tax_not_computed: the sale is taxable with a\ngain but no income input exists, so phase 4 cannot compute the §23 tax (its assumption\nsale.tax_without_income) and sale_tax reads 0.00: net_proceeds and profit are then too\nhigh by that tax, and the screen says so instead of showing 0,00 €."
       },
+      "SavingDestination": {
+        "properties": {
+          "account_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Account Id"
+          },
+          "account_label": {
+            "type": "string",
+            "title": "Account Label"
+          },
+          "account_kind": {
+            "$ref": "#/components/schemas/AccountKind"
+          },
+          "monthly": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Monthly"
+          },
+          "total": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Total"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "account_id",
+          "account_label",
+          "account_kind",
+          "monthly",
+          "total"
+        ],
+        "title": "SavingDestination",
+        "description": "Where Sparen goes on average (phase 10 §7.14, mockup 33a frame 15b „Wohin es im\nSchnitt geht“), set by services.budget, read only: the transfers from a current account\ninto one own savings, depot or exchange account (services.transfers.saving_links, what\nHealthMonthView.invested counts), with the in-leg booked in the window; `total` their sum,\n`monthly` total ÷ the window's months to the cent half-up."
+      },
       "SavingsPlan": {
         "properties": {
           "key": {
@@ -48757,6 +49205,73 @@
         ],
         "title": "Window",
         "description": "The unbroken run of closed months ending at the newest, cut to 12 (D231)."
+      },
+      "WindowSaving": {
+        "properties": {
+          "months": {
+            "items": {
+              "type": "string",
+              "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])$"
+            },
+            "type": "array",
+            "title": "Months"
+          },
+          "income": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Income"
+          },
+          "one_off": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "One Off"
+          },
+          "saved": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Saved"
+          },
+          "saved_regular": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Saved Regular"
+          },
+          "rate": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+(\\.[0-9]{1,4})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rate"
+          },
+          "rate_regular": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+(\\.[0-9]{1,4})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rate Regular"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "months",
+          "income",
+          "one_off",
+          "saved",
+          "saved_regular"
+        ],
+        "title": "WindowSaving",
+        "description": "Saving over `baseline` with and without its one-offs (MonthFigures.window_saving,\nmockup 33a v12 frame 21 „Sparquote Jun.–Okt.“), each a Σ over the months: `income`\n(HouseholdMonth.income), `one_off` (one_off_spending), `saved` = Σ HouseholdMonth.saved\n(one-offs counted), `saved_regular` = saved + one_off (one-offs left out); `rate` = saved\n÷ income and `rate_regular` = saved_regular ÷ income, to four places half-up, None when\nthe income is 0 or below (D235)."
       },
       "WirtschaftsplanExtraction": {
         "properties": {

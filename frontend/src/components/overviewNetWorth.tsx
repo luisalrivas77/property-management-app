@@ -137,6 +137,30 @@ function sinceMonth(kf: KitFormat, from: string, to: string): string {
   return from.slice(0, 4) === to.slice(0, 4) ? month : `${month} ${from.slice(0, 4)}`;
 }
 
+/** The change chips of the main card and of the panel's head (rule 9): the last month's change
+ * and the change since the first month-end, both served by GET /health. */
+function changeChips(health: Loaded<Health>, t: T, kf: KitFormat): ReactNode[] {
+  const last = monthEnds(health.data).at(-1);
+  const change = last?.change ?? null;
+  const since = health.data?.net_worth_since ?? null;
+  const chips: ReactNode[] = [];
+  if (change != null && last) {
+    chips.push(
+      <Chip key="month" wide tone={negative(change) ? "down" : "up"}>
+        {t.changeIn(kf.signedEuro(change), kf.shortMonth(last.month_end))}
+      </Chip>,
+    );
+  }
+  if (since) {
+    chips.push(
+      <Chip key="since" wide tone={negative(since.change) ? "down" : "up"}>
+        {t.changeSince(kf.signedEuro(since.change), sinceMonth(kf, since.from_month_end, since.to_month_end))}
+      </Chip>,
+    );
+  }
+  return chips;
+}
+
 /** The main card (mockup 34 B2b). While GET /net-worth/overview loads, „…“; on its error „–“. */
 export function NetWorthCard({
   netWorth,
@@ -154,27 +178,10 @@ export function NetWorthCard({
   const t = useT(catalogue);
   const kf = useKitFormat();
   const today = netWorth.data;
-  const last = monthEnds(health.data).at(-1);
-  const change = last?.change ?? null;
   const target = netWorthGoal(goal.data);
   const projected = target?.projected ?? null;
   const year = target?.goal?.due_month.slice(0, 4) ?? null;
-  const since = health.data?.net_worth_since ?? null;
-  const chips: ReactNode[] = [];
-  if (change != null && last) {
-    chips.push(
-      <Chip key="month" wide tone={negative(change) ? "down" : "up"}>
-        {t.changeIn(kf.signedEuro(change), kf.shortMonth(last.month_end))}
-      </Chip>,
-    );
-  }
-  if (since) {
-    chips.push(
-      <Chip key="since" wide tone={negative(since.change) ? "down" : "up"}>
-        {t.changeSince(kf.signedEuro(since.change), sinceMonth(kf, since.from_month_end, since.to_month_end))}
-      </Chip>,
-    );
-  }
+  const chips = changeChips(health, t, kf);
   return (
     <MainCard
       className={className}
@@ -225,10 +232,18 @@ export function NetWorthPanel({
     }
   }
   if (health.data && months.length === 0) notes.push({ text: t.noteFirstMonthEnd });
+  const headChips = changeChips(health, t, kf);
 
   return (
     <>
-      <PanelHead eyebrow={t.eyebrow} number={netWorth.data ? kf.euro(netWorth.data.total) : undefined} />
+      <PanelHead
+        eyebrow={t.eyebrow}
+        tone="up"
+        icon={<CoinsIcon />}
+        label={t.title}
+        number={netWorth.data ? kf.euro(netWorth.data.total) : undefined}
+        chips={headChips.length > 0 ? headChips : undefined}
+      />
       <PanelBody>
         <PanelStep title={t.stepHave}>
           <Loading state={parts}>{(p) => <HaveCalc parts={p} t={t} kf={kf} />}</Loading>
@@ -453,7 +468,20 @@ export function NetWorthMonthPanel({ id, health }: { id: string; health: Loaded<
         }
         return (
           <>
-            <PanelHead eyebrow={t.monthEyebrow} number={kf.euro(point.total)} />
+            <PanelHead
+              eyebrow={t.monthEyebrow}
+              tone={point.change != null && negative(point.change) ? "down" : "up"}
+              icon={<CoinsIcon />}
+              label={t.title}
+              number={kf.euro(point.total)}
+              chips={
+                point.change != null ? (
+                  <Chip wide tone={negative(point.change) ? "down" : "up"}>
+                    {t.changeIn(kf.signedEuro(point.change), kf.shortMonth(point.month_end))}
+                  </Chip>
+                ) : undefined
+              }
+            />
             <PanelBody>
               {before ? (
                 <PanelStep title={t.stepChanged(kf.monthName(point.month_end))}>

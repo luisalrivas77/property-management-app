@@ -42,7 +42,7 @@ function unsigned(value: string): string {
 }
 
 /** A series' id: the id of its oldest payment, as the Budget's fixed row carries it. */
-function seriesId(series: RecurringSeries): string {
+export function seriesId(series: RecurringSeries): string {
   return series.sources?.[0] ?? series.lines?.[0]?.allocation_id ?? `${series.interval}-${series.label}`;
 }
 
@@ -57,11 +57,11 @@ function changeShort(t: Messages, f: Formatter, change: string | null | undefine
   return isNegative(change) ? t.changeDown(amount, f.month(since)) : t.changeUp(amount, f.month(since));
 }
 
-async function loadRecurring(): Promise<RecurringPayments> {
+export async function loadRecurring(): Promise<RecurringPayments> {
   return ok(api.GET("/api/household/recurring"));
 }
 
-async function postSeriesMark(series: RecurringSeries, answer: "hidden" | "shown"): Promise<void> {
+export async function postSeriesMark(series: RecurringSeries, answer: "hidden" | "shown"): Promise<void> {
   await ok(api.POST("/api/household/recurring-marks", { body: { key: series.key, interval: series.interval, answer } }));
 }
 

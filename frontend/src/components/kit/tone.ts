@@ -4,7 +4,8 @@
 
 /** up / down: gains and losses; warn: something to do; go: a link onwards; accent: the app's
  * green; muted: no state; kp, kf, kc, kb: the kinds of 33k (property, funds, crypto, bank);
- * c…: the spending groups of 33b–33d. */
+ * c…: the spending groups of 33b–33d; cn, cw, cs, co: the budget classes of 33a (Notwendiges,
+ * Wünsche, Sparen, Einmaliges); cha, cab: two more categories of 33a frame 17. */
 export type Tone =
   | "up"
   | "down"
@@ -24,7 +25,13 @@ export type Tone =
   | "cve"
   | "ckl"
   | "cfr"
-  | "cdr";
+  | "cdr"
+  | "cn"
+  | "cw"
+  | "cs"
+  | "co"
+  | "cha"
+  | "cab";
 
 /** The verdict a word or dot shows (33k): good „Sehr gut“, ok „Gut“, strained „Angespannt“,
  * none: no mark yet. */

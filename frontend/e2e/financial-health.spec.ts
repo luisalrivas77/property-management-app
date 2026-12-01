@@ -148,17 +148,13 @@ test("Übersicht shows one word with its dot and three figures, the panel answer
   await expect(limits.getByRole("textbox", { name: "Sparquote · gut ab" })).toHaveAttribute("placeholder", "10,0");
   await expect(limits.getByRole("button", { name: "Auf Standard" })).toBeDisabled();
 
-  // Haushalt's own sheet stays where it was (reached before through the old panel's link).
+  // „Finanzielle Gesundheit“ left Haushalt › Monat (33a v12, Luis 30 Nov 2026): the old link to
+  // Haushalt's sheet opens Übersicht's „Grenzen“, and Monat shows no health card.
+  await page.goto("about:blank");
   await page.goto("/household#ampel-grenzen");
-  const bands = page.getByRole("region", { name: "Ampel-Grenzen festlegen" });
-  await expect(bands).toBeVisible();
-  await expect(bands.getByRole("group", { name: "Sparquote" })).toBeVisible();
-  await expect(bands.getByRole("group", { name: "Beleihungsauslauf" })).toHaveCount(0);
-
-  await bands.getByRole("button", { name: "Abbrechen" }).click();
-  await expect(bands).toHaveCount(0);
-  await expect(page).toHaveURL(/\/household$/);
-  // The figures' cards stay on Haushalt.
-  await expect(page.getByRole("region", { name: "Finanzielle Gesundheit" })).toBeVisible();
-  await expect(bands).toHaveCount(0);
+  await expect(page).toHaveURL(/\/#d-kachel-grenzen$/);
+  await expect(limits.getByRole("form", { name: "Grenzen der drei Fragen" })).toBeVisible();
+  await page.goto("/household");
+  await expect(page.getByRole("region", { name: "Ampel-Grenzen festlegen" })).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "Finanzielle Gesundheit" })).toHaveCount(0);
 });

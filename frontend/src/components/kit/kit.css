@@ -3,7 +3,42 @@
    app's older classes (.card, .chip, .tile). Every colour is a `--kit-*` token from globals.css,
    in light and dark; a card or chip given a `tone` reads it as `--k`. */
 
+/* The budget classes and two more categories of 33a v12 (`--cn`, `--cw`, `--cs`, `--co`, `--cha`,
+   `--cab`), light and dark as globals.css switches its own tokens. */
+:root {
+  --kit-cn: #2f6fd6;
+  --kit-cw: #e06a1f;
+  --kit-cs: #2c9a57;
+  --kit-co: #c8432a;
+  --kit-cha: #0f8a7a;
+  --kit-cab: #c2410c;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --kit-cn: #7fb0ff;
+    --kit-cw: #ffa66b;
+    --kit-cs: #6fdc98;
+    --kit-co: #ff8a70;
+    --kit-cha: #5fe0cc;
+    --kit-cab: #ff9f6b;
+  }
+}
+:root[data-theme="dark"] {
+  --kit-cn: #7fb0ff;
+  --kit-cw: #ffa66b;
+  --kit-cs: #6fdc98;
+  --kit-co: #ff8a70;
+  --kit-cha: #5fe0cc;
+  --kit-cab: #ff9f6b;
+}
+
 /* --- the colour a component is given (tone) --- */
+.k-tone-cn { --k: var(--kit-cn); }
+.k-tone-cw { --k: var(--kit-cw); }
+.k-tone-cs { --k: var(--kit-cs); }
+.k-tone-co { --k: var(--kit-co); }
+.k-tone-cha { --k: var(--kit-cha); }
+.k-tone-cab { --k: var(--kit-cab); }
 .k-tone-up { --k: var(--kit-up); --k-tint: var(--kit-uptint); }
 .k-tone-down { --k: var(--kit-down); --k-tint: var(--kit-downtint); }
 .k-tone-warn { --k: var(--kit-warn); --k-tint: var(--kit-warntint); }
@@ -78,7 +113,13 @@ a.k-card:hover { border-color: var(--kit-accent); }
   color: var(--kit-text2);
 }
 .k-head .k-title { display: inline-flex; align-items: center; gap: 8px; min-width: 0; }
-.k-head .k-more { color: var(--kit-muted); font-weight: 800; }
+.k-head .k-more { flex: none; color: var(--kit-muted); font-weight: 800; white-space: nowrap; }
+.k-head .k-aside { font-weight: 700; }
+.k-head .k-suffix { font-weight: 600; color: var(--kit-muted); }
+/* A head that is its card's link (33a v12's budget card): the card's bars and rows link apart. */
+a.k-head-link { text-decoration: none; }
+a.k-head-link:hover .k-title { color: var(--kit-accent); }
+a.k-head-link:hover .k-more { color: var(--kit-accent); }
 
 .k-ic {
   display: inline-flex;
@@ -93,7 +134,9 @@ a.k-card:hover { border-color: var(--kit-accent); }
   font-size: 12px;
   font-weight: 800;
 }
-.k-top .k-ic {
+/* The head's icon of a card with a top edge is tinted (33a `.tic`); a row's icon inside it stays
+   solid (`.ic`). */
+.k-top > .k-head .k-ic {
   width: 28px;
   height: 28px;
   border-radius: 9px;
@@ -264,13 +307,38 @@ button.k-link.k-expand:not(:disabled):hover { background: var(--kit-surf); color
   text-transform: uppercase;
   color: var(--kit-muted);
 }
-.k-panel-main { margin: 4px 0 0; font-size: 28px; font-weight: 800; white-space: nowrap; font-variant-numeric: tabular-nums; color: var(--kit-up); }
-.k-panel-main.k-plain { color: var(--kit-text); }
-.k-panel-body { border-top: 1px solid var(--kit-border); margin-top: 14px; padding-top: 12px; color: var(--kit-text); }
-.k-step { margin: 18px 0 8px; font-size: 15px; font-weight: 800; color: var(--kit-text); }
-.k-panel-body > .k-step-block:first-child > .k-step { margin-top: 0; }
+/* Rule 9 (33a v12): the head is a main card (`.card.pc.mainpc`), its number in the text colour,
+   its chips neutral and tinted by the card's colour, allowed to wrap in a panel (`.chips.wrapc`). */
+.k-card.k-panel-head { gap: 5px; margin-top: 10px; padding: 11px 14px 13px; }
+.k-panel-main {
+  margin: 0;
+  font-size: min(34px, 9.4vw);
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  line-height: 1.15;
+  /* A figure keeps its non-breaking spaces; a phrase („Noch zu wenig Daten“) wraps in the panel. */
+  overflow-wrap: break-word;
+  font-variant-numeric: tabular-nums;
+  color: var(--kit-text);
+}
+.k-chips.k-panel-chips { margin: 0; }
+.k-panel-head .k-chip:not([class*="k-tone-"]):not(.k-neutral) { background: color-mix(in srgb, var(--k, var(--kit-muted)) 14%, var(--kit-surf)); color: var(--kit-text2); }
+.k-panel-sub { margin: 0; font-size: 13.5px; font-weight: 700; color: var(--kit-text2); }
+.k-panel-body { display: flex; flex-direction: column; gap: 12px; margin-top: 12px; color: var(--kit-text); }
+/* A section of the panel is a card with its title (33a `.card` + `.ch`). */
+.k-step-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.k-step { margin: 0; font-size: 13px; font-weight: 800; color: var(--kit-text2); }
+.k-step-aside { flex: none; font-size: 13px; font-weight: 700; color: var(--kit-muted); white-space: nowrap; }
 .k-step-block > .k-link { margin-top: 8px; }
-.k-panel-sub { margin: 0 0 4px; font-weight: 600; color: var(--kit-text2); }
+/* A calculation, a year table or the small print standing alone in the body is a card too. */
+.k-panel-body > :is(.k-calc, .k-years, .k-legend) {
+  margin: 0;
+  padding: 12px 14px;
+  border: 1px solid var(--kit-border);
+  border-radius: 14px;
+  background: var(--kit-surf);
+}
+.k-panel-body > .k-btns { margin-top: 2px; }
 
 /* A calculation: an operator column, the label, the figure; the result row ruled. */
 .k-calc { display: flex; flex-direction: column; }
@@ -278,8 +346,8 @@ button.k-link.k-expand:not(:disabled):hover { background: var(--kit-surf); color
   display: grid;
   grid-template-columns: 22px minmax(0, 1fr) auto;
   align-items: baseline;
-  gap: 8px;
-  padding: 7px 0;
+  gap: 10px;
+  padding: 11px 0;
   border-top: 1px solid var(--kit-divider);
   font-size: 14.5px;
 }
@@ -301,7 +369,7 @@ button.k-link.k-expand:not(:disabled):hover { background: var(--kit-surf); color
 .k-calc-row .k-cv { font-weight: 800; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .k-calc-row.k-res {
   margin: 0 -8px;
-  padding: 9px 8px;
+  padding: 12px 8px;
   border-top: 2px solid var(--kit-rule);
   border-radius: 0 0 8px 8px;
   background: var(--kit-res);
@@ -467,3 +535,253 @@ a.k-todo-text:hover .k-todo-title { color: var(--kit-accent); }
 .k-limit-input:focus { outline: none; border-color: var(--kit-accent); }
 .k-limit-input[aria-invalid="true"] { border-color: var(--kit-down); }
 .k-sub.k-error { color: var(--kit-down); }
+
+/* --- 33a v12: the budget card's and its panels' parts (figures.tsx, controls.tsx) --- */
+
+/* A big figure inside a card (33a `.big3`): 26px, amber when it says „drüber“. */
+.k-big3 { margin: 0; font-size: 26px; font-weight: 800; line-height: 1.15; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; color: var(--kit-text); }
+.k-big3.k-over { color: var(--kit-warn); }
+.k-big3.k-pos { color: var(--kit-up); }
+.k-big3.k-toned { color: var(--k, var(--kit-text)); }
+/* One line of grey-dark text in a card (33a `.oneline`); a `.k-w` part amber. */
+.k-oneline { margin: 0; font-size: 13.5px; font-weight: 700; color: var(--kit-text2); }
+.k-oneline .k-w { color: var(--kit-warn); }
+/* A rule between parts of one card and a small label under it (33a `.sep`, `.slab`). */
+.k-sep { margin: 6px 0 0; border-top: 1px solid var(--kit-border); }
+.k-slab { margin: 8px 0 0; font-size: 11.5px; font-weight: 800; letter-spacing: 0.05em; text-transform: uppercase; color: var(--kit-muted); }
+
+/* Three figures side by side (33a `.three`): each its label above, its figure at the bottom, so
+   three figures of different label lengths line up; fits a 320px phone. */
+.k-three { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin-top: 4px; }
+.k-three > div {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 4px;
+  min-width: 0;
+  padding: 6px 7px;
+  border-radius: 10px;
+  background: var(--kit-surf2);
+}
+.k-three .k-tk { font-size: 11.5px; font-weight: 800; color: var(--kit-muted); overflow-wrap: anywhere; }
+.k-three .k-tv { font-size: clamp(12.5px, 4.1vw, 14.5px); font-weight: 800; white-space: nowrap; font-variant-numeric: tabular-nums; color: var(--kit-text); }
+
+/* A budget bar (33a `.prow`): the class, its bar, „noch X €“ or amber „X € drüber“, „›“. */
+.k-prows { display: flex; flex-direction: column; gap: 7px; margin: 6px 0 2px; }
+.k-prow {
+  display: grid;
+  grid-template-columns: 96px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  color: var(--kit-text);
+  font-size: 13.5px;
+  font-weight: 700;
+  text-decoration: none;
+}
+.k-prow > span:first-child { min-width: 0; overflow-wrap: anywhere; }
+a.k-prow:hover > span:first-child { color: var(--kit-accent); }
+.k-pbar { display: block; height: 9px; border-radius: 5px; background: color-mix(in srgb, var(--k, var(--kit-muted)) 20%, var(--kit-surf)); overflow: hidden; }
+.k-pbar > i { display: block; height: 100%; border-radius: 5px; background: var(--k, var(--kit-muted)); }
+.k-prow .k-pv { font-size: 12.5px; font-weight: 700; white-space: nowrap; font-variant-numeric: tabular-nums; color: var(--kit-muted); }
+.k-prow .k-pv b { color: var(--kit-text); }
+.k-prow.k-over .k-pbar > i { background: var(--kit-warn); }
+.k-prow.k-over .k-pv { color: var(--kit-warn); }
+.k-prow .k-ar, .k-crow .k-ar { margin-left: 6px; color: var(--kit-accent); font-weight: 800; }
+
+/* A category row (33a `.crow2`): its icon, name (and a grey line), a chip, the figure, „›“. */
+.k-crow {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto auto;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 0;
+  border-top: 1px solid var(--kit-border);
+  color: var(--kit-text);
+  font-size: 14px;
+  text-decoration: none;
+}
+.k-crow:first-child { border-top: 0; }
+a.k-crow:hover .k-n { color: var(--kit-accent); }
+.k-crow .k-n { min-width: 0; font-weight: 700; overflow-wrap: anywhere; }
+.k-crow .k-n .k-m { display: block; font-size: 12px; font-weight: 600; color: var(--kit-muted); }
+.k-crow > b { min-width: 62px; text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.k-crow .k-c { color: var(--kit-accent); font-weight: 800; }
+.k-crow .k-fig-up { color: var(--kit-up); }
+.k-crow .k-ic { width: 26px; height: 26px; border-radius: 8px; background: var(--k, var(--kit-muted)); color: #fff; }
+
+/* „Alle N Kategorien ▾“ / „Weniger ▴“ under the rows it opens (33a `details.more`). */
+.k-fold { display: flex; flex-direction: column; }
+.k-fold > .k-crow:first-of-type { border-top: 1px solid var(--kit-border); }
+.k-fold-toggle {
+  order: 2;
+  align-self: flex-end;
+  margin: 6px 0 0;
+  color: var(--kit-accent);
+  font-size: 13px;
+  font-weight: 800;
+  list-style: none;
+  cursor: pointer;
+}
+.k-fold-toggle::-webkit-details-marker { display: none; }
+.k-fold .k-fold-c, .k-fold[open] .k-fold-o { display: none; }
+.k-fold[open] .k-fold-c { display: inline; }
+
+/* A sub-category that opens its payments in place (33a `.sub`). */
+.k-subs { display: flex; flex-direction: column; }
+.k-subc { border-top: 1px solid var(--kit-border); }
+.k-subc:first-child { border-top: 0; }
+.k-subh {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 0;
+  margin: 0;
+  padding: 10px 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  color: var(--kit-text);
+  font: inherit;
+  font-size: 14px;
+  text-align: left;
+  cursor: pointer;
+}
+.k-subh .k-ar { color: var(--kit-accent); font-weight: 800; }
+.k-subh .k-n { min-width: 0; font-weight: 800; overflow-wrap: anywhere; }
+.k-subh .k-cn { font-size: 13px; font-weight: 600; color: var(--kit-muted); white-space: nowrap; }
+.k-subh b { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.k-subc.k-on { margin: 4px -10px; padding: 0 10px; border-top: 0; border-radius: 10px; background: var(--kit-surf2); }
+.k-subc.k-on + .k-subc { border-top: 0; }
+.k-subl { padding: 0 0 6px 26px; }
+
+/* A payment (33a `.pay`): its date, payee and a coloured line, the amount. */
+.k-pay {
+  display: grid;
+  grid-template-columns: 52px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 0;
+  border-top: 1px solid var(--kit-border);
+  font-size: 14px;
+}
+.k-pay:first-child { border-top: 0; }
+.k-subl .k-pay { grid-template-columns: 48px minmax(0, 1fr) auto; }
+.k-pay .k-d { font-size: 13px; font-weight: 700; color: var(--kit-muted); white-space: nowrap; }
+.k-pay > span:nth-child(2) { min-width: 0; overflow-wrap: anywhere; }
+.k-pay .k-t { display: block; font-size: 12px; font-weight: 700; color: var(--k, var(--kit-muted)); }
+.k-pay b { white-space: nowrap; font-variant-numeric: tabular-nums; }
+
+/* Three columns: a name, this month, the mean (33a `.cmp3`). */
+.k-cmp3 { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 6px 14px; font-size: 14px; font-variant-numeric: tabular-nums; }
+.k-cmp3 > span { min-width: 0; padding-top: 8px; border-top: 1px solid var(--kit-border); }
+.k-cmp3 > .k-h { padding-top: 0; border-top: 0; font-size: 11.5px; font-weight: 800; text-transform: uppercase; color: var(--kit-muted); }
+.k-cmp3 .k-r { text-align: right; white-space: nowrap; }
+.k-cmp3 .k-m { color: var(--kit-muted); }
+.k-cmp3 .k-hi { color: var(--k); font-weight: 800; }
+
+/* The months' bars with the plan's line (33a `.bp`): a low month amber, the running one dashed. */
+.k-bp { position: relative; margin-top: 8px; }
+.k-bp .k-bb { display: flex; align-items: flex-end; gap: 8px; height: 78px; }
+.k-bp .k-bb > i { display: block; flex: 1; border-radius: 5px 5px 2px 2px; background: var(--kit-surplusb); }
+.k-bp .k-bb > i.k-lo { background: var(--kit-warn); opacity: 0.75; }
+.k-bp .k-bb > i.k-est { border: 1.5px dashed var(--kit-up); background: repeating-linear-gradient(135deg, var(--kit-surplusb) 0 5px, transparent 5px 9px); }
+.k-bp .k-pl { position: absolute; right: 0; left: 0; border-top: 2px dashed var(--kit-text2); }
+.k-bp .k-pl > span { position: absolute; top: -18px; right: 0; padding: 0 4px; border-radius: 4px; background: var(--kit-surf); color: var(--kit-text2); font-size: 11px; font-weight: 800; }
+.k-bp .k-bl { display: flex; gap: 8px; margin-top: 3px; }
+.k-bp .k-bl > span { flex: 1; font-size: 11px; font-weight: 700; text-align: center; color: var(--kit-muted); }
+.k-bp .k-bl > .k-on { color: var(--kit-text); }
+
+/* A dashed box asking for a first setting (33a `.setup`), a small amber badge (`.badge`). */
+.k-setup {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  margin-top: 4px;
+  padding: 9px 11px;
+  border: 1.5px dashed var(--kit-muted);
+  border-radius: 12px;
+  font-size: 13.5px;
+  font-weight: 700;
+}
+.k-setup .k-btn { flex: none; padding: 5px 11px; font-size: 13px; }
+.k-badge { display: inline-flex; align-self: flex-start; padding: 3px 10px; border-radius: 12px; background: var(--kit-warntint); color: var(--kit-warn); font-size: 12.5px; font-weight: 800; }
+
+/* A row with a control on its right (33a `.orow`, `.trow`): an icon, a name and a grey line. */
+.k-orow {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 0;
+  border-top: 1px solid var(--kit-border);
+  font-size: 14px;
+}
+.k-orow:first-child { border-top: 0; }
+.k-orow .k-n { min-width: 0; font-weight: 700; overflow-wrap: anywhere; }
+.k-orow .k-n .k-m { display: block; font-size: 12px; font-weight: 700; color: var(--kit-muted); }
+.k-orow .k-ic { width: 26px; height: 26px; border-radius: 8px; background: var(--k, var(--kit-muted)); color: #fff; }
+.k-orow.k-mv { gap: 8px; }
+.k-orow.k-mv .k-n { font-size: 13px; }
+
+/* Notwendig / Wunsch (33a `.seg`): two words, never broken inside a word. */
+.k-seg { display: inline-flex; flex: none; overflow: hidden; border: 1px solid var(--kit-border); border-radius: 9px; font-size: 11.5px; font-weight: 800; }
+.k-seg > button {
+  min-height: 0;
+  margin: 0;
+  padding: 5px 7px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--kit-muted);
+  font: inherit;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.k-seg > button[aria-checked="true"] { background: var(--k, var(--kit-accent)); color: #fff; }
+.k-seg > button:disabled { cursor: default; }
+
+/* − 50 % + (33a `.step`). */
+.k-stepper { display: inline-flex; flex: none; align-items: center; overflow: hidden; border: 1.5px solid var(--kit-border); border-radius: 10px; font-size: 14px; font-weight: 800; white-space: nowrap; }
+.k-stepper > button {
+  min-height: 0;
+  margin: 0;
+  padding: 4px 10px;
+  border: 0;
+  border-radius: 0;
+  background: var(--kit-surf2);
+  color: var(--kit-accent);
+  font: inherit;
+  cursor: pointer;
+}
+.k-stepper > button:disabled { opacity: 0.45; cursor: default; }
+.k-stepper > b { padding: 4px 10px; font-variant-numeric: tabular-nums; }
+.k-stepper.k-chg > b { background: var(--kit-warntint); color: var(--kit-warn); }
+
+/* An on/off switch (33a `.tg`), on in the card's colour. */
+.k-toggle {
+  position: relative;
+  flex: none;
+  width: 38px;
+  height: 22px;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--kit-border);
+  border-radius: 12px;
+  background: var(--kit-surf2);
+  cursor: pointer;
+}
+.k-toggle::after { content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: var(--kit-muted); }
+.k-toggle[aria-checked="true"] { border-color: transparent; background: var(--k, var(--kit-co)); }
+.k-toggle[aria-checked="true"]::after { left: 18px; background: #fff; }
+.k-toggle:disabled { opacity: 0.6; cursor: default; }
+
+/* A link line inside a card (33a `.lnkrow`) and a card's foot of two links (`.foot2`). */
+.k-lnkrow { display: flex; justify-content: space-between; padding: 4px 2px; color: var(--kit-accent); font-size: 14px; font-weight: 800; text-decoration: none; }
+.k-foot2 { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 2px; font-size: 12.5px; font-weight: 700; color: var(--kit-muted); }
+.k-foot2 a { color: var(--kit-accent); font-size: 14px; font-weight: 800; text-decoration: none; }
+.k-btn.k-full { width: 100%; justify-content: center; }
+.k-chip.k-nb { background: color-mix(in srgb, var(--k, var(--kit-muted)) 14%, var(--kit-surf)); color: var(--kit-text2); }

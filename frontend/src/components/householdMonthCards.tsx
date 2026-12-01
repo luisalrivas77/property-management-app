@@ -8,61 +8,76 @@
 // days left in the month are display arithmetic only.
 "use client";
 
-import { useCallback, useState, type ReactNode } from "react";
+import { Fragment, useCallback, useEffect, useState, type ReactNode } from "react";
 
 import { api, ok } from "@/api/client";
 import type { components } from "@/api/types";
 import { toCents } from "@/components/cashflow";
 import { type DetailLinkProps } from "@/components/DetailPanel";
 import {
+  Badge,
+  BigFigure,
+  BudgetBar,
+  BudgetBars,
+  Button,
+  Buttons,
   Calc,
   Card,
+  CategoryRow,
+  CompareTable,
+  Fold,
+  OneLine,
+  PlanBars,
+  SectionLabel,
+  SetupBox,
   CardHead,
   Chip,
-  FigureRow,
-  FigureTiles,
   Fn,
   Footnotes,
-  LinkCard,
   LinkRow,
   MainCard,
-  MiniChart,
-  NoteLine,
   PanelBody,
   PanelHead,
   PanelNote,
   PanelStep,
-  ProgressRow,
-  RowList,
+  PaymentRow,
+  SubCategory,
+  ThreeFigures,
+  type ThreeFigure,
   type CalcLine,
-  type FigureTile,
+  type CardLink,
   type Tone,
   useKitFormat,
 } from "@/components/kit";
-import { ALLOCATION_CATEGORY, HOUSEHOLD_GROUP } from "@/components/labels";
+import { ALLOCATION_CATEGORY, HOUSEHOLD_GROUP, HOUSEHOLD_SPENDING_GROUPS } from "@/components/labels";
 import { Loading } from "@/components/ui";
 import { useLoad } from "@/components/useLoad";
+import { usePlanFormat } from "@/components/planFormat";
 import { useFormat, useT } from "@/i18n";
 import { household } from "@/i18n/household";
 import { monthText } from "@/i18n/householdMonth";
+import { monthBudget } from "@/i18n/monthBudget";
+import { ErrorNotice } from "@/lib/ErrorNotice";
 
 type AllocationCategory = components["schemas"]["AllocationCategory"];
 type HouseholdGroup = components["schemas"]["HouseholdGroup"];
 type HealthMonthView = components["schemas"]["HealthMonthView"];
+type MoneyMove = components["schemas"]["MoneyMove"];
 type CategoryDifferences = components["schemas"]["CategoryDifferences"];
 type CategoryDifference = components["schemas"]["CategoryDifference"];
 type MonthFigures = components["schemas"]["MonthFigures"];
 type GroupMonth = components["schemas"]["GroupMonth"];
 type BudgetRunning = components["schemas"]["BudgetRunning"];
 type CategoryLines = components["schemas"]["CategoryLines"];
+type CategoryPayment = components["schemas"]["CategoryPayment"];
 
 /** The panels' kinds in the URL hash (`#d-<kind>-<id>`). */
 export const INCOME_DETAIL = "einkommen";
 export const FREE_DETAIL = "frei";
 export const ONE_OFF_DETAIL = "einmalig";
 
-/** How many of „Was diesen Monat anders ist“ show before „Alle <N> anzeigen“. */
-const DIFFERENCES_SHOWN = 3;
+/** How many of „Größte Ausgaben“ show before „Alle <N> Kategorien ▾“ (33a v12 frame 1). */
+const BIGGEST_SHOWN = 3;
 /** The months „Frei zum Anlegen“'s chart draws, the chosen one last. */
 const CHART_MONTHS = 6;
 
@@ -87,38 +102,20 @@ export function categoryLabel(category: string): string {
   return ALLOCATION_CATEGORY[category as AllocationCategory] ?? category;
 }
 
-function negative(value: string | null | undefined): boolean {
+export function negative(value: string | null | undefined): boolean {
   return value != null && toCents(value) < 0n;
 }
 
-function nonZero(value: string | null | undefined): boolean {
+export function nonZero(value: string | null | undefined): boolean {
   return value != null && toCents(value) !== 0n;
 }
 
-/** The group's letter in its colour (33a „W Wohnen“). */
-function GroupIcon({ group }: { group: string }) {
-  const tone = GROUP_TONE[group as HouseholdGroup] ?? "muted";
-  return (
-    <span className={`k-ic k-tone-${tone} household-month-ic`} aria-hidden="true">
-      {groupLabel(group).charAt(0).toUpperCase()}
-    </span>
-  );
-}
-
 /** „8.5“ (the server's half months) → „8½“; „0.5“ → „½“; „8.0“ → „8“. */
-function halfMonths(value: string): string {
+export function halfMonths(value: string): string {
   const [whole = "0", part = "0"] = value.split(".");
   const half = part.startsWith("5");
   if (whole === "0" && half) return "½";
   return `${whole}${half ? "½" : ""}`;
-}
-
-/** The days still to come in the running month after today (display only). */
-function daysLeft(today: string): number {
-  const year = Number(today.slice(0, 4));
-  const month = Number(today.slice(5, 7));
-  const day = Number(today.slice(8, 10));
-  return new Date(year, month, 0).getDate() - day;
 }
 
 /** What every card of the month reads. */
@@ -137,9 +134,15 @@ export interface MonthState {
   differences: CategoryDifferences | undefined;
   /** GET /household-budget's running month when it is the chosen month. */
   budget: BudgetRunning | null;
+  /** Whether the household saved a target for Notwendiges or Wünsche (frame 5 when not). */
+  targets: boolean;
+  /** At least three closed months for the means (D231; frame 6 when not). */
+  enough: boolean;
+  /** How many closed months the means have („2 von 3“). */
+  closedCount: number;
 }
 
-function useMonthWords(state: MonthState) {
+export function useMonthWords(state: MonthState) {
   const kf = useKitFormat();
   const short = kf.shortMonth(state.month);
   const baseline = state.differences?.baseline ?? [];
@@ -151,7 +154,8 @@ function useMonthWords(state: MonthState) {
 
 // --- Einkommen (frames 1, 6, 8) ---
 
-/** The month's income, the main card: its mean and difference as chips, or why there is none. */
+/** The month's income, the main card (33a v12 frame 1): „€“, „Einkommen im Nov. · bisher“, the
+ * figure, its difference from the mean and the mean as chips, or why there is none. */
 export function MonthIncomeCard({ state, link, className }: { state: MonthState; link: DetailLinkProps; className?: string }) {
   const m = useT(monthText);
   const { kf, short, span } = useMonthWords(state);
@@ -160,11 +164,11 @@ export function MonthIncomeCard({ state, link, className }: { state: MonthState;
   const chips: ReactNode[] = [];
   if (figures?.income_mean != null && figures.income_difference != null) {
     chips.push(
-      <Chip key="mean" neutral>
-        {m.meanChip(span, kf.euro(figures.income_mean))}
-      </Chip>,
       <Chip key="difference" tone={negative(figures.income_difference) ? "down" : "up"}>
-        {kf.signedEuro(figures.income_difference)}
+        {m.againstMeanChip(kf.signedEuro(figures.income_difference))}
+      </Chip>,
+      <Chip key="mean" nb tone="up">
+        {m.meanChip(span, kf.euro(figures.income_mean))}
       </Chip>,
     );
   } else if (state.differences) {
@@ -177,8 +181,10 @@ export function MonthIncomeCard({ state, link, className }: { state: MonthState;
   return (
     <MainCard
       className={className}
-      tone="accent"
-      title={m.incomeTitle(short, state.running)}
+      tone="up"
+      icon="€"
+      title={m.incomeCard(short)}
+      suffix={state.running ? m.soFarSuffix : undefined}
       link={link}
       number={income != null ? kf.euro(income) : "–"}
       chips={chips.length > 0 ? chips : undefined}
@@ -186,210 +192,302 @@ export function MonthIncomeCard({ state, link, className }: { state: MonthState;
   );
 }
 
-/** The income's panel: how it adds up (the accounts' income plus the flat's result) and where
- * the accounts' income came from. */
+/** The income's panel (33a v12 frame 10): no head card, it opens on how the month's income adds
+ * up by source, the rental account's net result as one of them, then the month against the usual
+ * one. The rows are sorted by their amount for display only; every figure is the server's. */
 export function IncomePanel({ state, sources }: { state: MonthState; sources: Record<string, string> }) {
   const m = useT(monthText);
-  const { kf, span, longShort } = useMonthWords(state);
+  const { kf, short, span, longShort } = useMonthWords(state);
   const h = state.view?.household;
   const figures = state.differences?.figures;
   if (!h) return null;
-  const rows = Object.entries(sources).filter(([, amount]) => nonZero(amount));
+  const flat = "__flat__";
+  // The server's sources with their means (MonthFigures.income_sources, its null category the
+  // flat's net rental result); before that read, the month's own sources without means.
+  const served = figures?.income_sources ?? null;
+  const means = new Map<string, string | null>();
+  let rows: [string, string][];
+  if (served) {
+    rows = served.filter((s) => nonZero(s.amount)).map((s) => [s.category ?? flat, s.amount]);
+    for (const s of served) means.set(s.category ?? flat, s.mean ?? null);
+  } else {
+    rows = Object.entries(sources).filter(([, amount]) => nonZero(amount));
+    if (nonZero(h.rental_result)) rows.push([flat, h.rental_result]);
+  }
+  const hasFlat = rows.some(([code]) => code === flat);
   rows.sort(([, a], [, b]) => {
     const diff = toCents(b) - toCents(a);
     return diff > 0n ? 1 : diff < 0n ? -1 : 0;
   });
+  const label = (code: string): ReactNode =>
+    code === flat ? (
+      <>
+        {m.flatNet}
+        <Fn n={1} />
+      </>
+    ) : (
+      categoryLabel(code)
+    );
+  const notes: { n?: number; text: ReactNode }[] = [];
+  if (hasFlat) notes.push({ n: 1, text: m.flatNote });
+  if (state.running) notes.push({ text: m.runningNote });
+  const calc: { op: "" | "+" | "−" | "="; label: ReactNode; value: string }[] = rows.map(([code, amount], i) => ({
+    op: i === 0 ? "" : negative(amount) ? "−" : "+",
+    label: label(code),
+    value: i === 0 ? kf.signedEuro(amount) : kf.euro(unsigned(amount)),
+  }));
+  calc.push({ op: "=", label: m.incomeOf(short), value: kf.euro(h.income) });
   return (
     <>
-      <PanelHead
-        eyebrow={m.eyebrow(longShort)}
-        number={kf.euro(h.income)}
-        plain
-      />
-      {figures?.income_mean != null ? <p className="k-one">{m.soFarMean(state.running, kf.euro(figures.income_mean))}</p> : null}
+      <PanelHead eyebrow={m.eyebrow(longShort)} />
       <PanelBody>
-        <PanelStep title={`1 · ${m.stepIncome}`}>
-          <Calc
-            label={m.stepIncome}
-            lines={[
-              { op: "", label: m.privateIncome, value: kf.euro(h.private_income) },
-              {
-                op: "+",
-                label: (
-                  <>
-                    {m.flatResult}
-                    <Fn n={1} />
-                  </>
-                ),
-                value: kf.signedEuro(h.rental_result),
-              },
-              { op: "=", label: m.incomeOf(longShort), value: kf.euro(h.income) },
-            ]}
-          />
-          {state.running ? <PanelNote>{m.runningNote}</PanelNote> : null}
+        <PanelStep title={m.stepIncome}>
+          {rows.length > 0 ? <Calc label={m.stepIncome} lines={calc} /> : <PanelNote>{m.noSources}</PanelNote>}
+          {notes.length > 0 ? <Footnotes notes={notes} /> : null}
         </PanelStep>
-        <PanelStep title={`2 · ${m.stepSources}`}>
-          {rows.length > 0 ? (
-            <RowList label={m.stepSources}>
-              {rows.map(([code, amount]) => (
-                <FigureRow key={code} label={categoryLabel(code)} figure={kf.euro(amount)} />
-              ))}
-            </RowList>
-          ) : (
-            <PanelNote>{m.noSources}</PanelNote>
-          )}
-        </PanelStep>
-        {figures?.income_mean != null && figures.income_difference != null ? (
-          <PanelStep title={`3 · ${m.stepMean}`}>
-            <Calc
-              label={m.stepMean}
-              lines={[
-                { op: "", label: m.incomeOf(longShort), value: kf.euro(figures.income) },
-                { op: "−", label: m.meanOver(span), value: kf.euro(figures.income_mean) },
-                {
-                  op: "=",
-                  label: negative(figures.income_difference) ? m.lessThanUsual : m.moreThanUsual,
-                  value: kf.signedEuro(figures.income_difference),
-                },
-              ]}
+        {served && rows.some(([code]) => means.get(code) != null) ? (
+          <PanelStep title={m.stepMean}>
+            <CompareTable
+              head={[m.colSource, short, m.meanOver(span)]}
+              rows={rows.map(([code, amount]) => {
+                const mean = means.get(code);
+                return {
+                  label: code === flat ? m.flatNet : categoryLabel(code),
+                  value: <b>{negative(amount) ? kf.signedEuro(amount) : kf.euro(amount)}</b>,
+                  mean: mean != null ? (negative(mean) ? kf.signedEuro(mean) : kf.euro(mean)) : "–",
+                };
+              })}
             />
           </PanelStep>
         ) : null}
-        <Footnotes notes={[{ n: 1, text: m.flatNote }]} />
       </PanelBody>
     </>
   );
 }
 
-// --- Monatsbudget (frame 1) ---
+// --- Budget (frames 1, 3–6, 9, 24, 25) ---
 
-/** This month's budget: what is left, and Notwendiges and Wünsche each against their part. Only
- * for the running month with targets; otherwise a link to the budget's panel. */
+/** Where the budget card's parts lead (33a v12): its head to the budget's panel, the bars to
+ * Notwendiges and Wünsche, a group row to the group's panel, a one-off row to the one-offs' panel,
+ * „Budget festlegen“ to the targets. The card itself is no link, since its parts are. */
+export interface BudgetLinks {
+  head: DetailLinkProps;
+  need: DetailLinkProps;
+  want: DetailLinkProps;
+  group: (group: string) => DetailLinkProps;
+  oneOff: DetailLinkProps;
+  setup: DetailLinkProps;
+}
+
+/** The first letter of a label, for a row's coloured icon („W Wohnen“). */
+export function letter(label: string): string {
+  return label.charAt(0).toUpperCase();
+}
+
+/** A row's tone by its spending group (33a's colours); any other group is grey. */
+export function groupTone(group: string): Tone {
+  return GROUP_TONE[group as HouseholdGroup] ?? "muted";
+}
+
+/** „45 €“ of a negative server figure: its sign dropped for „45 € drüber“ (text, not arithmetic). */
+export function unsigned(value: string): string {
+  return value.startsWith("-") ? value.slice(1) : value;
+}
+
+/**
+ * The month's budget (33a v12 frames 1, 3–6): „B“, „Budget im Nov. · läuft“ (or „· abgeschlossen“).
+ * With targets the money left (amber „83 € drüber“ when over) and a bar each for Notwendiges and
+ * Wünsche; without targets the month's spending, its mean and the setup box (frame 5); below three
+ * closed months the spending and why there is no budget yet (frame 6). Then the month's one-offs
+ * (frame 4) and the largest groups, three shown and the rest under „Alle N Kategorien ▾“.
+ */
 export function MonthBudgetCard({
   state,
-  link,
+  links,
   read,
+  spendingRead,
   className,
 }: {
   state: MonthState;
-  link: DetailLinkProps;
+  links: BudgetLinks;
   /** GET /household-budget's read: the running month's card says while it reads or when it
    * failed, and the other cards never wait for it. */
   read: "loading" | "failed" | "done";
+  /** GET /household/differences' read for the month (the groups and the spending). */
+  spendingRead: "loading" | "failed" | "done";
   className?: string;
 }) {
   const m = useT(monthText);
   const t = useT(household);
   const { kf, short } = useMonthWords(state);
-  const b = state.budget;
-  if (!b && state.running && read !== "done") {
-    const failed = read === "failed";
-    return (
-      <div className={className}>
-        <LinkCard
-          link={{
-            ...link,
-            "aria-label": failed ? t.budgetFailedAria : t.budgetReadingAria,
-            "aria-busy": failed ? undefined : true,
-          }}
-          label={m.budgetTitle(short)}
-          sub={failed ? t.budgetFailed : t.budgetReading}
-        />
-      </div>
-    );
-  }
-  if (!b) {
-    return (
-      <div className={className}>
-        <LinkCard
-          link={link}
-          label={state.running ? m.noBudget : m.budgetLink}
-          sub={state.running ? m.noBudgetSub : m.budgetLinkSub}
-        />
-      </div>
-    );
-  }
-  const over = negative(b.left);
-  const part = (spent: string, whole: string | null | undefined) => {
-    if (whole == null || toCents(whole) <= 0n) return null;
-    return Number(spent) / Number(whole);
-  };
-  const leftWords = (value: string | null | undefined) =>
-    value == null ? "–" : negative(value) ? m.overBy(kf.euro(value.replace("-", ""))) : m.stillLeft(kf.euro(value));
-  return (
-    <Card link={link} className={className}>
-      <CardHead more>{m.budgetTitle(short)}</CardHead>
-      <span className={`k-big2${over ? " household-month-over" : ""}`}>
-        {over ? m.budgetOver(kf.euro(b.left.replace("-", ""))) : m.budgetLeft(kf.euro(b.left))}
-      </span>
-      <span className="k-one">{m.budgetOf(kf.euro(b.budget), daysLeft(state.today))}</span>
-      <span className="household-month-bars">
-        <ProgressRow
-          label={m.needs}
-          fraction={part(b.need, b.need_budget)}
-          figure={leftWords(b.need_left)}
-          tone={negative(b.need_left) ? "down" : "accent"}
-        />
-        <ProgressRow
-          label={m.wants}
-          fraction={part(b.want, b.want_budget)}
-          figure={leftWords(b.want_left)}
-          tone={negative(b.want_left) ? "down" : "go"}
-        />
-      </span>
-    </Card>
-  );
-}
-
-// --- Ausgaben (frames 1, 6, 9) ---
-
-/** The month's regular spending by group, each group opening its panel. */
-export function MonthSpendingCard({
-  state,
-  groupLink,
-  read,
-  className,
-}: {
-  state: MonthState;
-  groupLink: (group: string) => DetailLinkProps;
-  /** GET /household/differences' read for the month: the card says while it reads or when it
-   * failed, so the column is never silently empty. */
-  read: "loading" | "failed" | "done";
-  className?: string;
-}) {
-  const m = useT(monthText);
-  const { kf, short, span } = useMonthWords(state);
   const figures = state.differences?.figures;
-  if (!figures) {
-    if (read === "done") return null;
-    return (
-      <Card label={m.spendingTitle(short, state.running)} className={className}>
-        <CardHead>{m.spendingTitle(short, state.running)}</CardHead>
-        <p className="k-one" role={read === "failed" ? "alert" : undefined} aria-busy={read === "loading" ? true : undefined}>
-          {read === "failed" ? m.spendingFailed : m.spendingReading}
+  const b = state.budget;
+  const title = m.budgetCard(short);
+  const spending = figures?.spending ?? state.view?.household.regular_spending;
+  const spendingFigure = <BigFigure>{spending != null ? kf.euro(spending) : "–"}</BigFigure>;
+  const usual =
+    figures?.spending_mean != null && figures.spending_difference != null ? (
+      <OneLine>
+        {m.usualLine(kf.euro(figures.spending_mean))}
+        <span className={negative(figures.spending_difference) ? undefined : "k-w"}>{kf.signedEuro(figures.spending_difference)}</span>
+      </OneLine>
+    ) : null;
+
+  let top: ReactNode;
+  if (!state.enough) {
+    // Frame 6: below three closed months there is no mean and no budget yet.
+    top = (
+      <>
+        {spendingFigure}
+        <OneLine>{m.budgetFromThree(state.closedCount)}</OneLine>
+      </>
+    );
+  } else if (read !== "done") {
+    // The targets are unknown while the budget is read or after its read failed: never „Noch
+    // kein Budget“ then.
+    const failed = read === "failed";
+    top = (
+      <>
+        {spendingFigure}
+        <p className="k-oneline" role={failed ? "alert" : undefined} aria-busy={failed ? undefined : true}>
+          {failed ? t.budgetFailed : t.budgetReading}
         </p>
-      </Card>
+      </>
+    );
+  } else if (!state.targets) {
+    // Frame 5: no targets saved.
+    top = (
+      <>
+        {spendingFigure}
+        {usual}
+        <SetupBox action={<Button link={links.setup}>{m.setupButton}</Button>}>{m.setupText}</SetupBox>
+      </>
+    );
+  } else if (b && (b.need_budget != null || b.want_budget != null)) {
+    // Frames 1, 24: the running month against its budget; frames 3, 9: a closed month's (GET
+    // /household-budget?month=, read against today's targets).
+    const over = negative(b.left);
+    const fill = (spent: string, whole: string | null | undefined, left: string | null | undefined) => {
+      if (negative(left)) return 1;
+      if (whole == null || toCents(whole) <= 0n) return 0;
+      return Number(spent) / Number(whole);
+    };
+    const barFigure = (left: string | null | undefined) =>
+      left == null ? (
+        "–"
+      ) : negative(left) ? (
+        m.overBy(kf.euro(unsigned(left)))
+      ) : (
+        <>
+          {m.barLeftBefore}
+          <b>{kf.euro(left)}</b>
+          {m.barLeftAfter}
+        </>
+      );
+    top = (
+      <>
+        <BigFigure over={over}>
+          {over ? m.overBy(kf.euro(unsigned(b.left))) : state.running ? m.stillLeft(kf.euro(b.left)) : m.leftOver(kf.euro(b.left))}
+        </BigFigure>
+        <BudgetBars label={title}>
+          <BudgetBar
+            label={m.needs}
+            tone="cn"
+            fill={fill(b.need, b.need_budget, b.need_left)}
+            over={negative(b.need_left)}
+            figure={barFigure(b.need_left)}
+            link={links.need}
+          />
+          <BudgetBar
+            label={m.wants}
+            tone="cw"
+            fill={fill(b.want, b.want_budget, b.want_left)}
+            over={negative(b.want_left)}
+            figure={barFigure(b.want_left)}
+            link={links.want}
+          />
+        </BudgetBars>
+      </>
+    );
+  } else {
+    // Read, and no budget for the month (no target for either class).
+    top = (
+      <>
+        {spendingFigure}
+        {usual}
+      </>
     );
   }
-  const groups = (figures.groups ?? []).filter((g) => nonZero(g.amount));
+
+  const monthOneOffs = (figures?.one_offs ?? []).filter((o) => o.month.slice(0, 7) === state.month);
+  const groups = [...(figures?.groups ?? [])].filter((g) => nonZero(g.amount));
+  // Display order only: the largest group first.
+  groups.sort((a, z) => {
+    const diff = toCents(z.amount) - toCents(a.amount);
+    return diff > 0n ? 1 : diff < 0n ? -1 : 0;
+  });
+  const row = (g: GroupMonth) => (
+    <CategoryRow
+      key={g.group}
+      icon={letter(groupLabel(g.group))}
+      tone={groupTone(g.group)}
+      label={groupLabel(g.group)}
+      figure={kf.euro(g.amount)}
+      link={links.group(g.group)}
+    />
+  );
+  let biggest: ReactNode;
+  if (!figures) {
+    biggest =
+      spendingRead === "done" ? null : (
+        <p className="k-oneline" role={spendingRead === "failed" ? "alert" : undefined} aria-busy={spendingRead === "loading" ? true : undefined}>
+          {spendingRead === "failed" ? m.spendingFailed : m.spendingReading}
+        </p>
+      );
+  } else if (groups.length === 0) {
+    biggest = <OneLine>{m.noSpending}</OneLine>;
+  } else {
+    const more = groups.slice(BIGGEST_SHOWN);
+    biggest = (
+      <Fold
+        openLabel={m.allCategories(groups.length)}
+        closeLabel={m.fewer}
+        more={more.length > 0 ? more.map(row) : undefined}
+      >
+        {groups.slice(0, BIGGEST_SHOWN).map(row)}
+      </Fold>
+    );
+  }
+
   return (
-    <Card label={m.spendingTitle(short, state.running)} className={className}>
-      <CardHead>{m.spendingTitle(short, state.running)}</CardHead>
-      <span className="k-big2">{kf.euro(figures.spending)}</span>
-      <span className="k-one">
-        {figures.spending_mean != null && figures.spending_difference != null
-          ? m.meanLine(span, kf.euro(figures.spending_mean), kf.signedEuro(figures.spending_difference))
-          : m.meansFrom}
-      </span>
-      {groups.length > 0 ? (
-        <RowList label={m.spendingTitle(short, state.running)}>
-          {groups.map((g) => (
-            <LinkRow key={g.group} link={groupLink(g.group)} lead={<GroupIcon group={g.group} />} label={groupLabel(g.group)} figure={kf.euro(g.amount)} />
-          ))}
-        </RowList>
-      ) : (
-        <p className="k-one">{m.noSpending}</p>
-      )}
+    <Card variant="top" tone="cn" label={title} className={className}>
+      <CardHead icon="B" suffix={state.running ? m.runningSuffix : m.closedSuffix} link={links.head}>
+        {title}
+      </CardHead>
+      {top}
+      {monthOneOffs.length > 0 ? (
+        <>
+          <SectionLabel>{m.oneOffSlab}</SectionLabel>
+          <div>
+            {monthOneOffs.map((o) => (
+              <CategoryRow
+                key={`${o.month}-${o.category}`}
+                icon={letter(categoryLabel(o.category))}
+                tone="co"
+                label={categoryLabel(o.category)}
+                figure={kf.euro(o.amount)}
+                link={links.oneOff}
+              />
+            ))}
+          </div>
+        </>
+      ) : null}
+      {biggest ? (
+        <>
+          <SectionLabel>{m.biggest}</SectionLabel>
+          {biggest}
+        </>
+      ) : null}
     </Card>
   );
 }
@@ -404,7 +502,6 @@ export function GroupMonthPanel({
   group,
   planFor,
   plannedSince,
-  budgetLink,
   waiting,
 }: {
   state: MonthState;
@@ -412,7 +509,6 @@ export function GroupMonthPanel({
   planFor: PlanFor;
   /** The day the plan's scenario was saved, when one names a code of this group. */
   plannedSince: string | null;
-  budgetLink: DetailLinkProps;
   /** Beside a plan, while the month is not final: that its figures can still move, and the lines
    * still waiting in Zu prüfen. */
   waiting?: ReactNode;
@@ -421,119 +517,137 @@ export function GroupMonthPanel({
   const t = useT(household);
   const { kf, longShort } = useMonthWords(state);
   const codes = group.codes ?? [];
-  const [openCode, setOpenCode] = useState<string | null>(codes[0]?.category ?? null);
   const groupPlan = planFor(group.group, null);
+  const chips: ReactNode[] = [];
+  if (group.mean != null)
+    chips.push(
+      <Chip key="mean" nb>
+        Ø {kf.euro(group.mean)}
+      </Chip>,
+    );
+  if (group.difference != null)
+    chips.push(
+      <Chip key="difference" nb>
+        {kf.signedEuro(group.difference)}
+      </Chip>,
+    );
   return (
     <>
-      <PanelHead eyebrow={m.spendingEyebrow(longShort)} number={kf.euro(group.amount)} plain />
-      <p className="k-one">{group.mean != null ? m.soFarMean(state.running, kf.euro(group.mean)) : m.meansFrom}</p>
-      {groupPlan ? <p className="k-one">{t.plannedLine(kf.euro(groupPlan.planned), groupPlan.text)}</p> : null}
+      <PanelHead
+        eyebrow={m.spendingEyebrow(longShort)}
+        number={kf.euro(group.amount)}
+        tone="accent"
+        chips={chips.length > 0 ? chips : undefined}
+        sub={groupPlan ? t.plannedLine(kf.euro(groupPlan.planned), groupPlan.text) : undefined}
+      />
       <PanelBody>
         <PanelStep title={t.subcategories}>
-          <ul className="detail-rows household-panel-rows">
-            {codes.map((code) => {
-              const plan = planFor(group.group, code.category);
-              const expanded = openCode === code.category;
-              return (
-                <li key={code.category}>
-                  <button
-                    type="button"
-                    className="detail-row household-code-row"
-                    aria-expanded={expanded}
-                    aria-label={t.codePayments(categoryLabel(code.category))}
-                    onClick={() => setOpenCode(expanded ? null : code.category)}
-                  >
-                    <span className="detail-row-text">
-                      <span className="detail-row-title">{categoryLabel(code.category)}</span>
-                      {code.mean != null ? <span className="detail-row-sub">Ø {kf.euro(code.mean)}</span> : null}
-                      {plan ? <span className="detail-row-sub">{t.plannedLine(kf.euro(plan.planned), plan.text)}</span> : null}
-                    </span>
-                    <strong className="money">{kf.euro(code.amount)}</strong>
-                    <span aria-hidden="true">{expanded ? "▾" : "▸"}</span>
-                  </button>
-                  {expanded ? <CategoryPayments month={state.month} category={code.category} /> : null}
-                </li>
-              );
-            })}
-          </ul>
+          {codes.map((code, i) => {
+            const plan = planFor(group.group, code.category);
+            return (
+              <SubCategory
+                key={code.category}
+                label={categoryLabel(code.category)}
+                figure={kf.euro(code.amount)}
+                count={code.mean != null ? `Ø ${kf.euro(code.mean)}` : undefined}
+                defaultOpen={i === 0}
+              >
+                {plan ? <p className="k-one">{t.plannedLine(kf.euro(plan.planned), plan.text)}</p> : null}
+                <CategoryPayments month={state.month} category={code.category} tone={groupTone(group.group)} />
+              </SubCategory>
+            );
+          })}
         </PanelStep>
         {plannedSince ? <PanelNote>{m.plannedSince(plannedSince)}</PanelNote> : null}
         {waiting ? <PanelNote>{waiting}</PanelNote> : null}
-        <LinkCard link={budgetLink} label={m.budgetLink} sub={m.budgetLinkSub} />
       </PanelBody>
     </>
   );
 }
 
-function loadLines(month: string, category: AllocationCategory): Promise<CategoryLines> {
+export function loadLines(month: string, category: AllocationCategory): Promise<CategoryLines> {
   return ok(api.GET("/api/household/lines", { params: { query: { month, category } } }));
 }
 
 /** The payments counted under one category in the month (GET /household/lines), oldest first,
- * each with its payee, day and account, a payment marked one-off with its badge; the server's
- * sum under them, and the sum without the one-offs when they differ. */
-export function CategoryPayments({ month, category }: { month: string; category: AllocationCategory }) {
+ * as 33a's payment rows: the day, the payee and the amount, a payment marked one-off with
+ * „Einmalig“ under its payee. `action` adds a control under a payment's row (frame 22's per-row
+ * „Als einmalig markieren“). */
+export function CategoryPayments({
+  month,
+  category,
+  tone,
+  action,
+}: {
+  month: string;
+  category: AllocationCategory;
+  tone?: Tone;
+  action?: (payment: CategoryPayment, reload: () => void) => ReactNode;
+}) {
   const t = useT(household);
   const f = useFormat();
+  const kf = useKitFormat();
   const load = useCallback(() => loadLines(month, category), [month, category]);
   const state = useLoad(load);
   return (
     <Loading state={state}>
       {(lines) => {
         const payments = lines.payments ?? [];
-        if (payments.length === 0) return <p className="muted">{t.differenceNoPayments}</p>;
+        if (payments.length === 0) return <p className="k-one">{t.differenceNoPayments}</p>;
         return (
-          <ul className="household-rows household-lines">
+          <>
             {payments.map((p) => (
-              <li key={p.allocation_id}>
-                <span>
-                  {p.payee || p.purpose || categoryLabel(p.category)}
-                  {p.one_off ? (
-                    <>
-                      {" "}
-                      <span className="badge badge-muted">{t.oneOffBadge}</span>
-                    </>
-                  ) : null}
-                  <br />
-                  <span className="muted">
-                    {f.date(p.booked_on)} · {p.account_label}
-                  </span>
-                </span>
-                <span className="money">{f.money(p.amount)}</span>
-              </li>
+              <div key={p.allocation_id} className="household-pay">
+                <PaymentRow
+                  day={kf.numDay(p.booked_on)}
+                  label={p.payee || p.purpose || categoryLabel(p.category)}
+                  sub={p.one_off ? t.oneOffBadge : undefined}
+                  tone={tone}
+                  figure={f.money(unsigned(p.amount))}
+                />
+                {action ? action(p, state.reload) : null}
+              </div>
             ))}
-            <li className="household-lines-sum">
-              <strong>{t.sum}</strong>
-              <strong className="money">{f.money(lines.total)}</strong>
-            </li>
-            {lines.regular !== lines.total ? (
-              <li>
-                <span className="muted">{t.withoutOneOffs}</span>
-                <span className="money muted">{f.money(lines.regular)}</span>
-              </li>
-            ) : null}
-          </ul>
+          </>
         );
       }}
     </Loading>
   );
 }
 
-// --- Frei zum Anlegen (frames 2, 4, 5, 16–18) ---
+// --- Frei zum Anlegen (frames 2, 7, 8, 26) ---
 
-/** What is free to invest: for the running month the estimate with what the budget still allows,
- * for a closed month the final figure against the plan, what is invested and what is still free;
- * a month with a one-off says so, with the usual month beside it. */
+/** A bar's height of the chart: a display ratio of the server's figure to the chart's largest
+ * (never money arithmetic; D269). */
+function ratio(value: string | null | undefined, top: number): number {
+  if (value == null || top <= 0) return 0;
+  return Math.max(0, Number(value)) / top;
+}
+
+/**
+ * What is free to invest (33a v12): „↗“ and the figure in green. The running month (frame 2) is
+ * the estimate with „Schätzung“ and the plan as chips; a closed month (frame 7) its figure against
+ * the plan, what is invested and what is still free with „X € anlegen ›“ and „Als Reserve
+ * behalten“; a month with a one-off (frame 8) in the one-offs' colour, the one-off as an amber
+ * chip and the usual month without it beside the plan. Under the first two, the last six months'
+ * usual free money (without one-offs) against the plan's line, the running month dashed.
+ */
 export function MonthFreeCard({
   state,
   link,
+  savedLink,
   investLink,
+  reserveLink,
   className,
 }: {
   state: MonthState;
   link: DetailLinkProps;
-  /** „Anlegen ›“ under a closed month with money still free: where the rest goes. */
+  /** „Angelegt ›“: the month's saved and invested money. */
+  savedLink: DetailLinkProps;
+  /** „X € anlegen ›“ under a closed month with money still free. */
   investLink: DetailLinkProps;
+  /** „Als Reserve behalten“: the reserve. */
+  reserveLink: CardLink;
   className?: string;
 }) {
   const m = useT(monthText);
@@ -541,263 +655,498 @@ export function MonthFreeCard({
   const v = state.view;
   if (!v || v.free == null) return null;
   const h = v.household;
-  const oneOff = nonZero(h.one_off_spending);
+  const oneOff = !state.running && nonZero(h.one_off_spending);
   const b = state.budget;
+
+  if (oneOff) {
+    // Frame 8: the car month.
+    const items = (state.differences?.figures?.one_offs ?? []).filter((o) => o.month.slice(0, 7) === state.month);
+    const only = items.length === 1 ? items[0] : undefined;
+    return (
+      <Card variant="top" tone="co" link={link} label={m.freeTitle(short)} className={className}>
+        <CardHead icon="↗" more>
+          {m.freeTitle(short)}
+        </CardHead>
+        <BigFigure tone="co">{kf.euro(v.free)}</BigFigure>
+        <span className="k-chips k-main-chips">
+          <Chip tone="warn">
+            {only ? m.oneOffInMonth(categoryLabel(only.category), kf.euro(only.amount)) : m.oneOffsChip(kf.euro(h.one_off_spending))}
+          </Chip>
+        </span>
+        <div>
+          <CategoryRow icon="Ø" tone="up" label={m.withoutOneOff} figure={kf.euro(h.free_cash)} />
+          {v.plan != null ? <CategoryRow icon="P" tone="up" label={m.planTile} figure={kf.euro(v.plan)} /> : null}
+        </div>
+      </Card>
+    );
+  }
+
   const chips: ReactNode[] = [];
-  const tiles: FigureTile[] = [];
   let title: string;
   let number: string;
-  if (state.running) {
-    if (b?.estimate != null) {
-      title = m.freeTitleRunning;
-      number = `≈ ${kf.euro(b.estimate)}`;
-      chips.push(
-        <Chip key="estimate" neutral>
-          {m.estimate}
-        </Chip>,
-      );
-    } else {
-      title = m.freeTitleSoFar;
-      number = kf.euro(v.free);
-    }
-    const plan = b?.plan ?? v.plan;
+  const plan = state.running ? (b?.plan ?? v.plan) : v.plan;
+  if (state.running && b?.estimate != null) {
+    title = m.freeTitleRunning;
+    number = `≈ ${kf.euro(b.estimate)}`;
     chips.push(
-      <Chip key="plan">{plan != null ? m.planRunning(kf.euro(plan), short) : m.running(short)}</Chip>,
+      <Chip key="estimate" neutral>
+        {m.estimate}
+      </Chip>,
     );
+  } else if (state.running) {
+    title = m.freeTitleSoFar;
+    number = kf.euro(v.free);
   } else {
     title = m.freeTitle(short);
     number = kf.euro(v.free);
-    if (oneOff) {
+    if (v.plan_difference != null) {
+      const d = v.plan_difference;
       chips.push(
-        <Chip key="oneoff" tone="down">
-          {m.oneOffsChip(kf.euro(h.one_off_spending))}
+        <Chip key="difference" tone={negative(d) ? "warn" : "up"}>
+          {!nonZero(d) ? m.onPlan : negative(d) ? m.underPlan(kf.signedEuro(d)) : m.overPlan(kf.signedEuro(d))}
         </Chip>,
       );
-      tiles.push({ key: "usual", value: kf.euro(h.free_cash), label: m.withoutOneOff });
-      tiles.push({ key: "oneoff", value: kf.euro(h.one_off_spending), label: m.oneOffTile });
-      if (v.plan != null) tiles.push({ key: "plan", value: kf.euro(v.plan), label: m.planTile });
-    } else {
-      if (v.plan != null && v.plan_difference != null) {
-        const d = v.plan_difference;
-        chips.push(
-          <Chip key="difference" tone={negative(d) ? "warn" : "up"}>
-            {!nonZero(d) ? m.onPlan : negative(d) ? m.underPlan(kf.signedEuro(d)) : m.overPlan(kf.signedEuro(d))}
-          </Chip>,
-          <Chip key="plan" neutral>
-            {m.planChip(kf.euro(v.plan))}
-          </Chip>,
-        );
-      }
-      if (v.invested != null) tiles.push({ key: "invested", value: kf.euro(v.invested), label: m.invested });
-      if (v.still_free != null) tiles.push({ key: "free", value: kf.euro(v.still_free), label: m.stillFree });
     }
   }
-  // The usual month (without one-offs) of the last months, the chosen one last.
-  const shown = state.months.filter((h) => h.month <= state.month).slice(-CHART_MONTHS);
-  const points = shown.map((h, x) => ({ x, value: h.household.free_cash }));
-  const labels = shown.map((h, x) => ({ x, text: kf.shortMonth(h.month) }));
+  if (plan != null) {
+    chips.push(
+      <Chip key="plan" nb tone="up">
+        {m.planChip(kf.euro(plan))}
+      </Chip>,
+    );
+  }
+  const shownValue = state.running && b?.estimate != null ? b.estimate : v.free;
+
+  // The usual month (without one-offs) of the last six months, the chosen one last; the running
+  // month's bar is its estimate, dashed.
+  const shown = state.months.filter((mv) => mv.month <= state.month).slice(-CHART_MONTHS);
+  const value = (mv: HealthMonthView) =>
+    state.running && mv.month === state.month && b?.estimate != null ? b.estimate : mv.household.free_cash;
+  const top = Math.max(0, ...shown.map((mv) => Number(value(mv))), plan != null ? Number(plan) : 0);
+  const bars = shown.map((mv) => {
+    const val = value(mv);
+    return {
+      label: kf.shortMonth(mv.month),
+      height: ratio(val, top),
+      // Below the plan: a display comparison of two server figures.
+      low: plan != null && toCents(val) < toCents(plan),
+      estimate: state.running && mv.month === state.month && b?.estimate != null,
+      current: mv.month === state.month,
+    };
+  });
+  const stillFree = !state.running && v.still_free != null && toCents(v.still_free) > 0n ? v.still_free : null;
+
   return (
-    <div className={`k-stack ${className ?? ""}`}>
-      <Card link={link}>
-        <CardHead more>{title}</CardHead>
-        <span className={`k-big2${negative(state.running && b?.estimate != null ? b.estimate : v.free) ? " household-month-over" : ""}`}>
-          {number}
-        </span>
-        {chips.length > 0 ? <span className="k-chips k-main-chips">{chips}</span> : null}
-        {points.length > 1 ? <MiniChart points={points} labels={labels} label={m.chartLabel} /> : null}
-        {tiles.length > 0 ? <FigureTiles tiles={tiles} /> : null}
-      </Card>
-      {!state.running && !oneOff && v.still_free != null && toCents(v.still_free) > 0n ? (
-        <NoteLine link={investLink} linkLabel={m.investLink}>
-          {m.stillFreeNote(kf.euro(v.still_free))}
-        </NoteLine>
+    // The card is no link, since its rows and buttons are: its head opens the panel.
+    <Card variant="top" tone="up" label={title} className={className}>
+      <CardHead icon="↗" link={link}>
+        {title}
+      </CardHead>
+      <BigFigure pos={!negative(shownValue)} over={negative(shownValue)}>
+        {number}
+      </BigFigure>
+      {chips.length > 0 ? <span className="k-chips k-main-chips">{chips}</span> : null}
+      {bars.length > 1 ? (
+        <PlanBars
+          bars={bars}
+          planAt={plan != null ? ratio(plan, top) : undefined}
+          planLabel={plan != null ? m.planChip(kf.euro(plan)) : undefined}
+          label={m.freeChartLabel}
+        />
       ) : null}
-    </div>
+      {!state.running && (v.invested != null || v.still_free != null) ? (
+        <div>
+          {v.invested != null ? <CategoryRow icon="A" tone="up" label={m.invested} figure={kf.euro(v.invested)} link={savedLink} /> : null}
+          {v.still_free != null ? (
+            <CategoryRow icon="F" tone="up" label={m.stillFree} figure={<span className="k-fig-up">{kf.euro(v.still_free)}</span>} />
+          ) : null}
+        </div>
+      ) : null}
+      {stillFree ? (
+        <Buttons>
+          <Button link={investLink}>{m.investButton(kf.euro(stillFree))}</Button>
+          <Button secondary link={reserveLink}>
+            {m.keepAsReserve}
+          </Button>
+        </Buttons>
+      ) : null}
+    </Card>
   );
 }
 
-/** The free money's panel: what was left (income less spending, one-offs and the loan's
- * repayment), then for the running month what the budget still allows, for a closed month what
- * is invested; against the plan; for a closed month the savings rate. */
-export function FreePanel({ state, savedLink }: { state: MonthState; savedLink: DetailLinkProps }) {
+/** The free money's panel (33a v12 frames 18–20). The running month (frame 18): what is likely
+ * to be free (income and spending so far, the loan's repayment, what the budget still allows),
+ * then against the plan. A closed month (frame 19): what was left, what of it is invested, against
+ * the plan, the savings rate. A month with a one-off (frame 20): the usual month, the one-off
+ * taken off, where the money came from, the usual month against the plan. The repayment stays a
+ * visible line, so every chain adds up to the server's figure. */
+/** The free money's panel id suffix that opens it at „Davon angelegt“ (`#d-frei-<month>.anlegen`). */
+export const FREE_INVEST_SUFFIX = ".anlegen";
+const FREE_INVESTED_STEP = "frei-angelegt";
+
+export function FreePanel({ state, focus }: { state: MonthState; focus?: "invested" }) {
   const m = useT(monthText);
-  const f = useFormat();
-  const { kf, longShort } = useMonthWords(state);
+  const p = usePlanFormat();
+  const { kf, short, longShort } = useMonthWords(state);
   const v = state.view;
+  // „X € anlegen ›“ on the card opens this panel at „Davon angelegt“, the step by kind of
+  // investment; the panel puts its body at the top when it opens, so a frame later.
+  useEffect(() => {
+    if (focus !== "invested") return;
+    const frame = window.requestAnimationFrame(() => document.getElementById(FREE_INVESTED_STEP)?.scrollIntoView?.({ block: "start" }));
+    return () => window.cancelAnimationFrame(frame);
+  }, [focus]);
   if (!v || v.free == null) return null;
   const h = v.household;
   const b = state.budget;
-  const oneOff = nonZero(h.one_off_spending);
-  const left: CalcLine[] = [
-    { op: "", label: state.running ? m.incomeSoFar : m.income, value: kf.euro(h.income) },
-    { op: "−", label: m.regular, value: kf.euro(h.regular_spending) },
-  ];
-  if (oneOff) left.push({ op: "−", label: m.oneOffs, value: kf.euro(h.one_off_spending) });
-  left.push(
+  const principal = (n: number): CalcLine => ({
+    op: "−",
+    label: (
+      <>
+        {m.principal}
+        <Fn n={n} />
+      </>
+    ),
+    value: kf.euro(h.principal),
+  });
+  const planCalc = (carryLabel: string, carryValue: string, plan: string, difference: string, running: boolean): CalcLine[] => [
+    { op: "carry", label: carryLabel, value: carryValue },
+    { op: "−", label: m.planLine, value: kf.euro(plan) },
     {
-      op: "−",
-      label: (
-        <>
-          {m.principal}
-          <Fn n={1} />
-        </>
-      ),
-      value: kf.euro(h.principal),
+      op: "=",
+      label: running
+        ? negative(difference)
+          ? m.underPlanLineSoon
+          : m.overPlanLineSoon
+        : negative(difference)
+          ? m.underPlanLine
+          : m.overPlanLine,
+      value: `${running ? "≈ " : ""}${kf.signedEuro(difference)}`,
     },
-    { op: "=", label: state.running ? m.freeSoFar : m.free, value: kf.euro(v.free) },
-  );
-  const notes = [{ n: 1, text: m.principalNote }];
-  let step = 1;
-  const next = (title: string) => `${step++} · ${title}`;
-  const estimate = state.running ? b?.estimate : null;
-  return (
-    <>
-      <PanelHead eyebrow={m.eyebrow(longShort)} number={estimate != null ? `≈ ${kf.euro(estimate)}` : kf.euro(v.free)} plain />
-      <PanelBody>
-        <PanelStep title={next(state.running ? m.stepLeftSoFar : m.stepLeft)}>
-          <Calc label={state.running ? m.stepLeftSoFar : m.stepLeft} lines={left} />
-        </PanelStep>
-        {state.running ? (
-          b?.estimate != null ? (
-            <PanelStep title={next(m.stepEstimate)}>
-              <Calc
-                label={m.stepEstimate}
-                lines={[
-                  { op: "carry", label: m.freeSoFar, value: kf.euro(v.free) },
-                  ...(negative(b.left) || !nonZero(b.left)
-                    ? []
-                    : [{ op: "−" as const, label: m.budgetLeftLine, value: kf.euro(b.left) }]),
-                  { op: "=", label: m.estimateLine, value: `≈ ${kf.euro(b.estimate)}` },
-                ]}
-              />
-              <PanelNote>{m.budgetNote}</PanelNote>
+  ];
+
+  if (state.running) {
+    // Frame 18.
+    const estimate = b?.estimate ?? null;
+    const plan = b?.plan ?? v.plan;
+    const chips: ReactNode[] = [];
+    if (estimate != null)
+      chips.push(
+        <Chip key="estimate" nb>
+          {m.estimate}
+        </Chip>,
+      );
+    if (plan != null)
+      chips.push(
+        <Chip key="plan" nb>
+          {m.planChip(kf.euro(plan))}
+        </Chip>,
+      );
+    const lines: CalcLine[] = [
+      { op: "", label: m.incomeSoFar, value: kf.euro(h.income) },
+      { op: "−", label: m.spendingSoFar, value: kf.euro(h.spending) },
+      principal(1),
+    ];
+    const budgetLine = estimate != null && b != null && nonZero(b.left) && !negative(b.left);
+    if (budgetLine && b)
+      lines.push({
+        op: "−",
+        label: (
+          <>
+            {m.budgetLeftLine}
+            <Fn n={2} />
+          </>
+        ),
+        value: kf.euro(b.left),
+      });
+    lines.push(
+      estimate != null
+        ? { op: "=", label: m.estimateLine, value: `≈ ${kf.euro(estimate)}` }
+        : { op: "=", label: m.freeSoFar, value: kf.euro(v.free) },
+    );
+    const notes: { n?: number; text: ReactNode }[] = [{ n: 1, text: m.principalNote }];
+    if (budgetLine) notes.push({ n: 2, text: m.budgetNote });
+    if (estimate == null) notes.push({ text: m.noBudgetNote });
+    notes.push({ text: m.finalNote });
+    return (
+      <>
+        <PanelHead
+          eyebrow={m.eyebrow(longShort)}
+          number={estimate != null ? `≈ ${kf.euro(estimate)}` : kf.euro(v.free)}
+          tone="up"
+          chips={chips.length > 0 ? chips : undefined}
+        />
+        <PanelBody>
+          <PanelStep title={`1 · ${estimate != null ? m.stepEstimate : m.stepLeftSoFar}`}>
+            <Calc label={m.stepEstimate} lines={lines} />
+          </PanelStep>
+          {estimate != null && b?.plan != null && b.plan_difference != null ? (
+            <PanelStep title={`2 · ${m.stepPlan}`}>
+              <Calc label={m.stepPlan} lines={planCalc(m.estimateLine, `≈ ${kf.euro(estimate)}`, b.plan, b.plan_difference, true)} />
+              <Footnotes notes={notes} />
             </PanelStep>
           ) : (
-            <PanelNote>{m.noBudgetNote}</PanelNote>
-          )
-        ) : null}
-        {/* What the running month already saved stays one tap away (it was „Davon angelegt“). */}
-        {state.running ? <LinkCard link={savedLink} label={m.savedLink} sub={m.savedLinkSub} /> : null}
-        {state.running ? null : v.invested != null && v.still_free != null ? (
-          <PanelStep title={next(m.stepInvested)}>
+            <Footnotes notes={notes} />
+          )}
+        </PanelBody>
+      </>
+    );
+  }
+
+  const oneOff = nonZero(h.one_off_spending);
+  if (oneOff) {
+    // Frame 20: the one-offs of the month, each its own line.
+    const items = (state.differences?.figures?.one_offs ?? []).filter((o) => o.month.slice(0, 7) === state.month);
+    const only = items.length === 1 ? items[0] : undefined;
+    const withOne: CalcLine[] = [{ op: "carry", label: m.freeBefore, value: kf.euro(h.free_cash) }];
+    if (items.length > 0) {
+      for (const item of items) withOne.push({ op: "−", label: categoryLabel(item.category), value: kf.euro(item.amount), key: item.category });
+    } else {
+      withOne.push({ op: "−", label: m.oneOffs, value: kf.euro(h.one_off_spending) });
+    }
+    withOne.push({ op: "=", label: m.free, value: kf.euro(v.free) });
+    const withdrawn = (v.withdrawn_from ?? []).filter((w) => nonZero(w.amount));
+    return (
+      <>
+        <PanelHead
+          eyebrow={m.eyebrow(longShort)}
+          number={kf.euro(v.free)}
+          tone="co"
+          chips={[
+            <Chip key="one-off" nb>
+              {only ? m.oneOffInMonth(categoryLabel(only.category), kf.euro(only.amount)) : m.oneOffsChip(kf.euro(h.one_off_spending))}
+            </Chip>,
+            <Chip key="without" nb>
+              {m.withoutChip(kf.euro(h.free_cash))}
+            </Chip>,
+          ]}
+        >
+          <ThreeFigures
+            label={m.free}
+            figures={[
+              { label: m.withoutOneOff, value: kf.euro(h.free_cash) },
+              { label: m.oneOffs, value: kf.euro(h.one_off_spending) },
+              { label: m.planTile, value: v.plan != null ? kf.euro(v.plan) : "–" },
+            ]}
+          />
+        </PanelHead>
+        <PanelBody>
+          <PanelStep title={`1 · ${m.stepUsual}`}>
+            <Calc
+              label={m.stepUsual}
+              lines={[
+                { op: "", label: m.income, value: kf.euro(h.income) },
+                { op: "−", label: m.regular, value: kf.euro(h.regular_spending) },
+                principal(1),
+                { op: "=", label: m.freeBefore, value: kf.euro(h.free_cash) },
+              ]}
+            />
+            <Footnotes notes={[{ n: 1, text: m.principalNote }]} />
+          </PanelStep>
+          <PanelStep title={`2 · ${m.stepWithOneOff}`}>
+            <Calc label={m.stepWithOneOff} lines={withOne} />
+          </PanelStep>
+          {withdrawn.length > 0 ? (
+            // Money moved back to a current account in the month (HealthMonthView.withdrawn_from):
+            // a move, never what paid for the one-off.
+            <PanelStep title={`3 · ${m.stepFrom}`}>
+              <div>
+                {withdrawn.map((w, i) => {
+                  const label = moveLabel(w);
+                  return (
+                    <CategoryRow
+                      key={`${w.account_id ?? w.category ?? "other"}-${i}`}
+                      icon={letter(label)}
+                      tone="cs"
+                      label={m.fromAccount(label)}
+                      figure={kf.euro(unsigned(w.amount))}
+                    />
+                  );
+                })}
+              </div>
+            </PanelStep>
+          ) : null}
+          {v.plan != null && v.plan_difference != null ? (
+            <PanelStep title={`${withdrawn.length > 0 ? 4 : 3} · ${m.stepPlan}`}>
+              <Calc label={m.stepPlan} lines={planCalc(m.freeBefore, kf.euro(h.free_cash), v.plan, v.plan_difference, false)} />
+              <Footnotes notes={[{ text: m.planNoteGoal }]} />
+            </PanelStep>
+          ) : null}
+        </PanelBody>
+      </>
+    );
+  }
+
+  // Frame 19.
+  const investedTo = (v.invested_to ?? []).filter((to) => nonZero(to.amount));
+  let step = 1;
+  const next = (title: string) => `${step++} · ${title}`;
+  const d = v.plan_difference;
+  return (
+    <>
+      <PanelHead
+        eyebrow={m.eyebrow(longShort)}
+        number={kf.euro(v.free)}
+        tone="up"
+        chips={
+          d != null ? (
+            <Chip nb>{!nonZero(d) ? m.onPlan : negative(d) ? m.underPlan(kf.signedEuro(d)) : m.overPlan(kf.signedEuro(d))}</Chip>
+          ) : undefined
+        }
+      />
+      <PanelBody>
+        <PanelStep title={next(m.stepLeft)}>
+          <Calc
+            label={m.stepLeft}
+            lines={[
+              { op: "", label: m.income, value: kf.euro(h.income) },
+              { op: "−", label: m.spending, value: kf.euro(h.spending) },
+              principal(1),
+              { op: "=", label: m.free, value: kf.euro(v.free) },
+            ]}
+          />
+        </PanelStep>
+        {v.invested != null && v.still_free != null ? (
+          <PanelStep title={next(m.stepInvested)} id={FREE_INVESTED_STEP}>
+            {/* One line per account or Geldanlage code the month's money went to
+                (HealthMonthView.invested_to, summing to `invested`); the month's total when the
+                server names none. */}
             <Calc
               label={m.stepInvested}
               lines={[
                 { op: "carry", label: m.free, value: kf.euro(v.free) },
-                { op: "−", label: m.invested, value: kf.euro(v.invested) },
+                ...(investedTo.length > 0
+                  ? investedTo.map(
+                      (to, i): CalcLine => ({ op: "−", label: moveLabel(to), value: kf.euro(to.amount), key: `${to.account_id ?? to.category ?? "other"}-${i}` }),
+                    )
+                  : [{ op: "−", label: m.invested, value: kf.euro(v.invested) } satisfies CalcLine]),
                 { op: "=", label: m.stillFree, value: kf.euro(v.still_free) },
               ]}
             />
-            <LinkCard link={savedLink} label={m.savedLink} sub={m.savedLinkSub} />
           </PanelStep>
         ) : null}
-        {state.running && b?.plan != null && b.plan_difference != null ? (
+        {v.plan != null && d != null ? (
           <PanelStep title={next(m.stepPlan)}>
-            <RowList label={m.stepPlan}>
-              <FigureRow label={m.planLine} figure={kf.euro(b.plan)} />
-              <FigureRow label={negative(b.plan_difference) ? m.underPlanLine : m.overPlanLine} figure={kf.signedEuro(b.plan_difference)} />
-            </RowList>
-            <PanelNote>{m.planNote}</PanelNote>
+            <Calc label={m.stepPlan} lines={planCalc(m.free, kf.euro(v.free), v.plan, d, false)} />
           </PanelStep>
         ) : null}
-        {!state.running && v.plan != null && v.plan_difference != null ? (
-          <PanelStep title={next(m.stepPlan)}>
-            <Calc
-              label={m.stepPlan}
-              lines={[
-                { op: "", label: m.freeUsual, value: kf.euro(h.free_cash) },
-                { op: "−", label: m.planLine, value: kf.euro(v.plan) },
-                {
-                  op: "=",
-                  label: negative(v.plan_difference) ? m.underPlanLine : m.overPlanLine,
-                  value: kf.signedEuro(v.plan_difference),
-                },
-              ]}
-            />
-            {oneOff ? <PanelNote>{m.planNote}</PanelNote> : null}
-          </PanelStep>
-        ) : null}
-        {!state.running && h.savings_rate != null ? (
+        {h.savings_rate != null ? (
           <PanelStep title={next(m.stepRate)}>
             <Calc
               label={m.stepRate}
               lines={[
                 { op: "carry", label: m.free, value: kf.euro(v.free) },
-                {
-                  op: "+",
-                  label: (
-                    <>
-                      {m.principal}
-                      <Fn n={1} />
-                    </>
-                  ),
-                  value: kf.euro(h.principal),
-                },
-                { op: "=", label: m.savedLine, value: kf.euro(h.saved) },
+                { ...principal(1), op: "+" },
+                { op: "=", label: m.savedLine, value: kf.euro(h.saved), result: false },
                 { op: "÷", label: m.income, value: kf.euro(h.income) },
-                { op: "=", label: m.rateLine(longShort), value: f.percent(h.savings_rate) },
+                { op: "=", label: m.rateLine(short), value: p.wholePercent(h.savings_rate) },
               ]}
             />
           </PanelStep>
         ) : null}
-        {state.running ? <PanelNote>{m.finalNote}</PanelNote> : null}
-        <Footnotes notes={notes} />
+        <Footnotes notes={[{ n: 1, text: m.principalNote }]} />
       </PanelBody>
     </>
   );
 }
 
-// --- Was diesen Monat anders ist (frames 3, 20) ---
+// --- Anders als sonst (frames 1, 22) ---
 
-/** The month's categories that differ from their mean, the largest three first. */
+/**
+ * „Anders als sonst“ (33a v12 frame 1): „±“ in amber, „gegen Ø ›“ beside the title (the largest
+ * difference's panel), then a row per spending group that holds a named difference
+ * (`GroupMonth.named`), its letter in its colour, the group's difference as a chip (amber more,
+ * green less) and the month's amount; each opens its panel (frame 22). Below three closed months
+ * there is no mean, so no card.
+ */
 export function MonthDifferencesCard({
   differences,
   link,
   className,
 }: {
   differences: CategoryDifferences;
-  link: (category: string) => DetailLinkProps;
+  link: (id: string) => DetailLinkProps;
   className?: string;
 }) {
   const m = useT(monthText);
   const t = useT(household);
   const kf = useKitFormat();
-  const [all, setAll] = useState(false);
-  // Below three closed months there is no mean to compare with.
   if (!differences.enough) return null;
-  const categories = differences.categories ?? [];
-  const shown = all ? categories : categories.slice(0, DIFFERENCES_SHOWN);
+  const groups = differences.figures?.groups ?? [];
+  // Display order (frames 1, 3): the month's amount, the largest first.
+  const rows = groups
+    .filter((g) => g.named === true && g.difference != null)
+    .sort((a, z) => {
+      const diff = toCents(z.amount) - toCents(a.amount);
+      return diff > 0n ? 1 : diff < 0n ? -1 : 0;
+    });
+  // „gegen Ø ›“ opens the largest difference, more or less (a display comparison).
+  const size = (g: GroupMonth) => {
+    const cents = toCents(g.difference ?? "0");
+    return cents < 0n ? -cents : cents;
+  };
+  const first = rows.reduce<GroupMonth | undefined>((best, g) => (best === undefined || size(g) > size(best) ? g : best), undefined);
   return (
-    <Card label={m.differencesTitle} className={className}>
-      <CardHead>
-        {m.differencesTitle} <span className="household-month-against">{m.againstMean}</span>
+    <Card variant="top" tone="warn" label={m.differentTitle} className={className}>
+      <CardHead icon="±" aside={m.againstMean} link={first ? link(first.group) : undefined}>
+        {m.differentTitle}
       </CardHead>
-      {categories.length === 0 ? (
-        <p className="k-one">{differences.final ? t.differencesNone : t.differencesNoneSoFar}</p>
+      {rows.length === 0 ? (
+        <OneLine>{differences.final ? t.differencesNone : t.differencesNoneSoFar}</OneLine>
       ) : (
-        <RowList label={m.differencesTitle}>
-          {shown.map((d) => (
-            <LinkRow
-              key={d.category}
-              link={link(d.category)}
-              lead={<GroupIcon group={d.group} />}
-              label={categoryLabel(d.category)}
-              figure={kf.signedEuro(d.difference)}
+        // Frame 1 draws every difference, no fold.
+        <div>
+          {rows.map((g) => (
+            <CategoryRow
+              key={g.group}
+              icon={letter(groupLabel(g.group))}
+              tone={groupTone(g.group)}
+              label={groupLabel(g.group)}
+              chip={<Chip tone={negative(g.difference) ? "up" : "warn"}>{kf.signedEuro(g.difference ?? "0")}</Chip>}
+              figure={kf.euro(g.amount)}
+              link={link(g.group)}
             />
           ))}
-        </RowList>
+        </div>
       )}
-      {categories.length > DIFFERENCES_SHOWN ? (
-        <button type="button" className="k-link k-expand" aria-expanded={all} onClick={() => setAll((on) => !on)}>
-          <span>{all ? t.showLess : t.showAllGroups(categories.length)}</span>
-        </button>
-      ) : null}
     </Card>
   );
 }
 
-/** A named category: the month against its mean, and the payments behind the month. */
-export function DifferenceMonthPanel({ differences, difference }: { differences: CategoryDifferences; difference: CategoryDifference }) {
+/** What a row of „Anders als sonst“ opens: a group with its named categories, or (an old
+ * `#d-anders-<category>` link) one category. */
+export function shownDifferences(
+  differences: CategoryDifferences,
+  id: string | null,
+): { group: GroupMonth | null; items: CategoryDifference[] } | null {
+  if (id === null) return null;
+  const categories = differences.categories ?? [];
+  const group = (differences.figures?.groups ?? []).find((g) => g.group === id) ?? null;
+  if (group) {
+    const items = categories.filter((d) => d.group === group.group);
+    return items.length > 0 ? { group, items } : null;
+  }
+  const one = categories.find((d) => d.category === id);
+  return one ? { group: null, items: [one] } : null;
+}
+
+/** A difference's panel (33a v12 frame 22). A group whose difference is one category's (as in
+ * the mockup, Essen gehen & bestellen all Restaurant) opens on that category; a group with several
+ * named categories names the group in its head, with one block per category. Each block: how the
+ * difference comes about, then the month's payments, each with its own one-off mark. */
+export function DifferenceMonthPanel({
+  differences,
+  group,
+  items,
+  onChanged,
+}: {
+  differences: CategoryDifferences;
+  group: GroupMonth | null;
+  items: CategoryDifference[];
+  /** After a payment was marked one-off or counted as usual again: the month's figures read
+   * again. */
+  onChanged: () => void;
+}) {
   const m = useT(monthText);
   const kf = useKitFormat();
   const short = kf.shortMonth(differences.month);
@@ -805,67 +1154,155 @@ export function DifferenceMonthPanel({ differences, difference }: { differences:
   const first = baseline[0];
   const last = baseline[baseline.length - 1];
   const span = first && last ? (first === last ? kf.shortMonth(first) : `${kf.shortMonth(first)}–${kf.shortMonth(last)}`) : "";
-  return (
-    <>
-      <PanelHead eyebrow={m.differenceEyebrow} number={kf.signedEuro(difference.difference)} plain />
-      <p className="k-one">{m.insteadOf(kf.euro(difference.amount), kf.euro(difference.mean))}</p>
-      <PanelBody>
-        <PanelStep title={`1 · ${m.stepDifference}`}>
+  const single = items.length === 1 ? items[0] : undefined;
+  const block = (d: CategoryDifference, numbered: boolean) => {
+    const more = !negative(d.difference);
+    const label = categoryLabel(d.category);
+    return (
+      <Fragment key={d.category}>
+        <PanelStep title={numbered ? label : m.stepDifference}>
           <Calc
             label={m.stepDifference}
             lines={[
-              { op: "", label: m.categoryIn(categoryLabel(difference.category), short), value: kf.euro(difference.amount) },
-              { op: "−", label: m.meanOver(span), value: kf.euro(difference.mean) },
-              {
-                op: "=",
-                label: negative(difference.difference) ? m.lessThanUsual : m.moreThanUsual,
-                value: kf.signedEuro(difference.difference),
-              },
+              { op: "", label: m.categoryIn(label, short), value: kf.euro(d.amount) },
+              { op: "−", label: m.meanOver(span), value: kf.euro(d.mean) },
+              { op: "=", label: more ? m.moreThanUsual : m.lessThanUsual, value: kf.euro(unsigned(d.difference)) },
             ]}
           />
         </PanelStep>
-        <PanelStep title={`2 · ${m.paymentsIn(short)}`}>
-          <CategoryPayments month={differences.month} category={difference.category} />
+        <PanelStep title={m.paymentsIn(numbered ? `${label} · ${short}` : short)}>
+          <CategoryPayments
+            month={differences.month}
+            category={d.category}
+            tone="warn"
+            action={(payment, reload) => (
+              <MarkPayment
+                payment={payment}
+                onChanged={() => {
+                  reload();
+                  onChanged();
+                }}
+              />
+            )}
+          />
         </PanelStep>
-      </PanelBody>
+      </Fragment>
+    );
+  };
+  const headDifference = single ? single.difference : (group?.difference ?? null);
+  const headAmount = single ? single.amount : group?.amount;
+  const headMean = single ? single.mean : (group?.mean ?? null);
+  const more = headDifference != null && !negative(headDifference);
+  return (
+    <>
+      <PanelHead
+        eyebrow={m.differentTitle}
+        number={headDifference != null ? kf.signedEuro(headDifference) : "–"}
+        tone={more ? "warn" : "up"}
+        chips={headAmount != null && headMean != null ? <Chip nb>{m.insteadOf(kf.euro(headAmount), kf.euro(headMean))}</Chip> : undefined}
+      />
+      <PanelBody>{single ? block(single, false) : items.map((d) => block(d, true))}</PanelBody>
     </>
   );
 }
 
-// --- Einmaliges (frames 3, 19) ---
+/** Frame 22 (option (a)): a payment row's own „Als einmalig markieren“, and once marked, that it
+ * is and „Doch normal zählen“ (POST /household/one-off-marks, phase 10 D307). The server decides
+ * what a mark changes; the browser only sends the answer. */
+function MarkPayment({ payment, onChanged }: { payment: CategoryPayment; onChanged: () => void }) {
+  const b = useT(monthBudget);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<unknown>(null);
+  async function mark(answer: "one_off" | "regular") {
+    setBusy(true);
+    setError(null);
+    try {
+      await ok(api.POST("/api/household/one-off-marks", { body: { allocation_id: payment.allocation_id, answer } }));
+      onChanged();
+    } catch (caught) {
+      setError(caught);
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <div className="household-pay-action">
+      {error != null ? <ErrorNotice error={error} /> : null}
+      {payment.one_off ? <span className="k-one">{b.markedShort}</span> : null}
+      <button type="button" className="k-btn k-sec" disabled={busy} aria-busy={busy} onClick={() => void mark(payment.one_off ? "regular" : "one_off")}>
+        {payment.one_off ? b.markRegular : b.markOneOff}
+      </button>
+    </div>
+  );
+}
 
-/** The year's one-offs: how much, how many months of the usual saving, the largest items. */
+// --- Einmaliges (frames 2, 21) ---
+
+/** The year's one-offs (33a v12 frame 2): „1×“ in the one-offs' colour, „Einmaliges 2026 ›“, their
+ * sum, „≈ 8½ Monate Sparen“ and „nicht im Budget“, then a row per one-off with its month. The card
+ * opens the one-offs' panel; its rows are no links of their own (the card is). */
 export function OneOffCard({ figures, month, link, className }: { figures: MonthFigures; month: string; link: DetailLinkProps; className?: string }) {
   const m = useT(monthText);
   const kf = useKitFormat();
   if (!nonZero(figures.one_off_year)) return null;
-  const items = (figures.one_offs ?? []).slice(0, 3);
+  const title = m.oneOffTitle(month.slice(0, 4));
   return (
-    <Card variant="tint" tone="down" link={link} className={className}>
-      <CardHead more>{m.oneOffTitle(month.slice(0, 4))}</CardHead>
-      <span className="k-big2">{kf.euro(figures.one_off_year)}</span>
-      <span className="k-one">{figures.one_off_months != null ? m.oneOffSub(halfMonths(figures.one_off_months)) : m.notInBudget}</span>
-      <FigureTiles
-        tiles={items.map((o) => ({
-          key: `${o.month}-${o.category}`,
-          value: kf.euro(o.amount),
-          label: m.itemLabel(categoryLabel(o.category), kf.shortMonth(o.month)),
-        }))}
-      />
+    <Card variant="top" tone="co" link={link} label={title} className={className}>
+      <CardHead icon="1×" more>
+        {title}
+      </CardHead>
+      <BigFigure>{kf.euro(figures.one_off_year)}</BigFigure>
+      <span className="k-chips k-main-chips">
+        {figures.one_off_months != null ? (
+          <Chip nb>{m.oneOffMonthsChip(halfMonths(figures.one_off_months))}</Chip>
+        ) : null}
+        <Chip nb>{m.notInBudget}</Chip>
+      </span>
+      <div>
+        {(figures.one_offs ?? []).map((o) => (
+          <OneOffRow key={`${o.month}-${o.category}`} category={o.category} month={kf.shortMonth(o.month)} amount={kf.euro(o.amount)} />
+        ))}
+      </div>
     </Card>
   );
 }
 
-/** The one-offs' panel: each item and their sum, the months of saving they are, and where to
- * switch what counts as a one-off. */
+/** One one-off in the card: its letter in the one-offs' colour, its name, its month and amount,
+ * and the arrow of the card it opens (frame 2 draws it on each row). */
+function OneOffRow({ category, month, amount }: { category: AllocationCategory; month: string; amount: string }) {
+  const label = categoryLabel(category);
+  return (
+    <span className="k-crow k-tone-co">
+      <span className="k-ic" aria-hidden="true">
+        {letter(label)}
+      </span>
+      <span className="k-n">
+        {label}
+        <span className="k-m">{month}</span>
+      </span>
+      <span />
+      <b>{amount}</b>
+      <span className="k-c" aria-hidden="true">
+        ›
+      </span>
+    </span>
+  );
+}
+
+/** The one-offs' panel (33a v12 frame 21): the year's sum in the one-offs' colour with the two
+ * largest items and the months of saving it is; each item and their sum; the months of saving;
+ * the switches of what counts as one-off, with the link to the goal. */
 export function OneOffPanel({
   figures,
   month,
+  switches,
   switchesLink,
   goalLink,
 }: {
   figures: MonthFigures;
   month: string;
+  /** The switches as rows (the plan's), or null before the plan is read: then a link to them. */
+  switches: ReactNode | null;
   switchesLink: DetailLinkProps;
   goalLink: string;
 }) {
@@ -880,9 +1317,33 @@ export function OneOffPanel({
     value: kf.euro(o.amount),
   }));
   sum.push({ op: "=", label: m.oneOffTitle(year), value: kf.euro(figures.one_off_year) });
+  const p = usePlanFormat();
+  const money = (value: string) => (negative(value) ? kf.signedEuro(value) : kf.euro(value));
+  const ws = figures.window_saving ?? null;
+  const wsFirst = ws?.months[0];
+  const wsLast = ws?.months[ws.months.length - 1];
+  const wsSpan = wsFirst && wsLast ? (wsFirst === wsLast ? kf.shortMonth(wsFirst) : `${kf.shortMonth(wsFirst)}–${kf.shortMonth(wsLast)}`) : "";
+  // Which of the year's one-offs fall in the window (a display comparison of their months).
+  const inWindow = ws ? items.filter((o) => ws.months.includes(o.month.slice(0, 7))) : [];
+  const outside = ws ? items.filter((o) => !ws.months.includes(o.month.slice(0, 7))) : [];
+  const named = (list: typeof items) => list.map((o) => `${categoryLabel(o.category)} (${kf.shortMonth(o.month)})`).join(", ");
+  const windowNote = ws && items.length > 0 ? m.windowNote(named(inWindow), named(outside)) : null;
+  // The head's three small figures: the two largest items (display order only) and the months of
+  // saving, else the mean saving; none when three cannot be filled.
+  const largest = [...items].sort((a, b) => (toCents(b.amount) > toCents(a.amount) ? 1 : toCents(b.amount) < toCents(a.amount) ? -1 : 0));
+  const tiles: ThreeFigure[] = largest.slice(0, 2).map((o) => ({ label: categoryLabel(o.category), value: kf.euro(o.amount) }));
+  if (figures.one_off_months != null) tiles.push({ label: m.monthsTile, value: `≈ ${halfMonths(figures.one_off_months)}` });
+  if (tiles.length < 3 && figures.saved_mean != null) tiles.push({ label: m.savingMean, value: kf.euro(figures.saved_mean) });
   return (
     <>
-      <PanelHead eyebrow={m.notInBudget} number={kf.euro(figures.one_off_year)} plain />
+      <PanelHead
+        eyebrow={m.eyebrow(year)}
+        number={kf.euro(figures.one_off_year)}
+        tone="co"
+        chips={<Chip nb>{m.notInBudgetChip}</Chip>}
+      >
+        {tiles[0] && tiles[1] && tiles[2] ? <ThreeFigures label={m.oneOffTitle(year)} figures={[tiles[0], tiles[1], tiles[2]]} /> : null}
+      </PanelHead>
       <PanelBody>
         <PanelStep title={`1 · ${m.stepAmount}`}>
           <Calc label={m.stepAmount} lines={sum} />
@@ -901,26 +1362,134 @@ export function OneOffPanel({
             <PanelNote>{m.monthsNone}</PanelNote>
           )}
         </PanelStep>
-        <PanelNote>{m.oneOffNote}</PanelNote>
-        <LinkCard link={switchesLink} label={m.switchesLink} sub={m.switchesLinkSub} />
-        <LinkCard link={{ href: goalLink }} label={m.goalLink} sub={m.goalLinkSub} />
+        {ws && wsSpan ? (
+          // The window's saving without and with the one-offs (MonthFigures.window_saving).
+          <PanelStep
+            title={
+              <>
+                {`3 · ${m.rateOver(wsSpan)}`}
+                {windowNote ? <Fn n={1} /> : null}
+              </>
+            }
+          >
+            <CompareTable
+              head={[m.colFigure, m.colWithout, m.colWith]}
+              rows={[
+                { label: m.savedRow, value: money(ws.saved_regular), mean: money(ws.saved), meanTone: "co" },
+                {
+                  label: m.rateRow,
+                  value: ws.rate_regular != null ? p.wholePercent(ws.rate_regular) : "–",
+                  mean: ws.rate != null ? p.wholePercent(ws.rate) : "–",
+                  meanTone: "co",
+                },
+              ]}
+            />
+          </PanelStep>
+        ) : null}
+        <PanelStep title={`${ws && wsSpan ? 4 : 3} · ${m.switchesLink}`}>
+          {switches ?? <LinkRow link={switchesLink} label={m.switchesLink} sub={m.switchesLinkSub} />}
+          <LinkRow link={{ href: goalLink }} label={m.goalLink} />
+          <Footnotes notes={[...(windowNote ? [{ n: 1, text: windowNote }] : []), { text: m.switchOnNote }]} />
+        </PanelStep>
       </PanelBody>
     </>
   );
 }
 
-// --- Geändert seit dem Abschluss (frame 7) ---
+// --- Geändert seit dem Abschluss (frame 9) ---
 
-/** The amber chip of a closed month whose figures changed since its closing. */
+/** The amber badge above a closed month whose figures changed since its closing; it opens what
+ * changed (frame 23). */
 export function ChangedChip({ link }: { link: DetailLinkProps }) {
   const m = useT(monthText);
   return (
     <p className="household-month-changed">
-      <a {...link}>
-        <Chip tone="warn" wide>
-          {m.changed} ›
-        </Chip>
+      <a {...link} className="household-month-changed-link">
+        <Badge>{m.changed} ›</Badge>
       </a>
     </p>
   );
+}
+
+/** A money move's line (HealthMonthView.invested_to / withdrawn_from): the account's label, else
+ * the Geldanlage code's. */
+function moveLabel(move: MoneyMove): string {
+  if (move.account_label) return move.account_label;
+  if (move.category) return categoryLabel(move.category);
+  return "–";
+}
+
+/**
+ * „Geändert seit dem Abschluss“ (33a v12 frame 23, D242): what was booked onto the closed month
+ * after it was stored (HealthMonthView.late_bookings), then the stored figures beside today's.
+ * One late booking is the head's figure; several are counted, never summed here; none means a
+ * setting changed the month.
+ */
+export function ChangedPanel({ view }: { view: HealthMonthView }) {
+  const m = useT(monthText);
+  const p = usePlanFormat();
+  const kf = useKitFormat();
+  const stored = view.stored;
+  if (!stored) return null;
+  const now = view.household;
+  const short = kf.shortMonth(view.month);
+  const late = view.late_bookings ?? [];
+  const only = late.length === 1 ? late[0] : undefined;
+  // The rows whose figure moved (a display comparison), else all of them; the savings rate last.
+  const all: { key: "income" | "spending" | "saved"; label: string }[] = [
+    { key: "income", label: m.income },
+    { key: "spending", label: m.spending },
+    { key: "saved", label: m.savedRow },
+  ];
+  const moved = all.filter((row) => toCents(stored[row.key]) !== toCents(now[row.key]));
+  const rows = (moved.length > 0 ? moved : all).map((row) => ({
+    label: row.label,
+    value: money(stored[row.key]),
+    mean: <b>{money(now[row.key])}</b>,
+  }));
+  rows.push({
+    label: m.rateRow,
+    value: stored.savings_rate != null ? p.wholePercent(stored.savings_rate) : "–",
+    mean: <b>{now.savings_rate != null ? p.wholePercent(now.savings_rate) : "–"}</b>,
+  });
+  return (
+    <>
+      <PanelHead
+        eyebrow={m.eyebrow(`${short} ${view.month.slice(0, 4)}`)}
+        number={only ? kf.signedEuro(unsigned(only.amount)) : late.length > 1 ? m.lateCount(late.length) : m.settingChanged}
+        tone="warn"
+        chips={only ? <Chip nb>{negative(only.amount) ? m.spending : m.income}</Chip> : undefined}
+      />
+      <PanelBody>
+        {late.length > 0 ? (
+          <PanelStep title={m.lateBooked}>
+            {late.map((b) => (
+              <PaymentRow
+                key={b.allocation_id}
+                day={kf.numDay(b.confirmed_at.slice(0, 10))}
+                label={b.payee ?? categoryLabel(b.category)}
+                sub={m.bookedOnto(categoryLabel(b.category), short)}
+                tone={groupTone(groupOfCode(b.category))}
+                figure={kf.euro(unsigned(b.amount))}
+              />
+            ))}
+          </PanelStep>
+        ) : (
+          <PanelNote>{m.settingChangedText(short)}</PanelNote>
+        )}
+        <PanelStep title={m.storedVsToday}>
+          <CompareTable head={[m.colFigure, m.colStored, m.colToday]} rows={rows} muted="value" />
+        </PanelStep>
+      </PanelBody>
+    </>
+  );
+
+  function money(value: string) {
+    return negative(value) ? kf.signedEuro(value) : kf.euro(value);
+  }
+}
+
+/** The spending group a household code sits in (HOUSEHOLD_SPENDING_GROUPS), for its colour. */
+function groupOfCode(code: string): string {
+  return HOUSEHOLD_SPENDING_GROUPS.find((entry) => (entry.categories as string[]).includes(code))?.group ?? "";
 }

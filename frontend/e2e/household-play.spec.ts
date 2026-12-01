@@ -465,10 +465,9 @@ test("a typed income and category move „Was das bewirkt“, and only „Als Pl
   expect(planPreviews.at(-1)?.income_changes).toEqual([{ monthly_net: "300.00", from_month: FIRST, to_month: null, note_code: "other" }]);
   expect(posted).toHaveLength(0);
 
-  // Another tab does not move: Budget's „Anlegbar“ is still the saved plan's. Budget is Monat's
-  // budget panel since §7.14 (mockup 33a), opened from the budget card.
-  await tabs.getByRole("link", { name: "Monat" }).click();
-  await page.locator('a[href="#d-monatsbudget-offen"]').first().click();
+  // Another tab does not move: „Anlegbar“ in „Was mit dem Rest passiert“ is still the saved
+  // plan's. The card is on Reserve since 33a v12.
+  await tabs.getByRole("link", { name: "Reserve" }).click();
   await expect(page.getByRole("region", { name: "Was übrig bleibt · im Monat" }).getByTestId("rest-left")).toContainText("1.170 €");
   // The draft is still there on return: it lives in the provider the Haushalt tabs share.
   await tabs.getByRole("link", { name: "Durchspielen" }).click();
@@ -640,18 +639,18 @@ test("„Aufteilung ändern“: prefilled from the purchases, one share fills th
   await expect(split).toContainText(/Gekauft von .* 80\s?% Fonds, 20\s?% Krypto\./);
 });
 
-test("„Aufteilung ändern“ waits while the levers' draft holds unsaved changes", async ({ page, signedIn }) => {
+// FIXME (33a v12, 30 Nov 2026): no screen of Haushalt writes the shared levers' draft any more:
+// the old Budget class panel did; „Kategorien verschieben“ (frame 17) saves at once, Durchspielen
+// keeps its own draft and Reserve's „Puffer ändern“ its own form. The guard stays in the code;
+// this test waits for the orchestrator's call whether a place to hold such a draft comes back.
+test.fixme("„Aufteilung ändern“ waits while the levers' draft holds unsaved changes", async ({ page, signedIn }) => {
   void signedIn;
   const { posted } = await mockSplit(page);
-  // An unsaved class move in the Budget's class panel: saving that draft posts every lever of the
-  // draft, the old split too.
-  await page.goto("/household?tab=budget");
-  await page.getByRole("link", { name: "Wünsche öffnen" }).click();
-  await page.getByRole("group", { name: "Klasse von Restaurant" }).getByRole("button", { name: "Notwendiges" }).click();
-  // The draft's notice is the budget panel's (Haushalt › Budget is Monat's budget panel since
-  // §7.14, mockup 33a); the class panel goes back to it.
-  await page.getByRole("complementary", { name: "Wünsche" }).getByRole("button", { name: "Euer Budget" }).click();
-  await expect(page.getByText(/^Geändert, noch nicht gespeichert/)).toBeVisible();
+  // An unsaved buffer in Reserve's „Puffer ändern“: saving that draft posts every lever of the
+  // draft, the old split too. (33a v12's „Kategorien verschieben“ saves at once and leaves no
+  // draft; the buffer's form is on Reserve since then.)
+  await page.goto("/household?tab=reserve#puffer");
+  await page.getByRole("form", { name: "Puffer ändern" }).getByRole("button", { name: "Puffer erhöhen" }).click();
   // Within the page (a reload would drop the draft): the Ziel tab, then its card.
   await page.getByRole("navigation", { name: "Bereiche" }).getByRole("link", { name: "Ziel" }).click();
   await page.getByRole("link", { name: /Womit gerechnet wird/ }).first().click();

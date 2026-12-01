@@ -40,6 +40,7 @@ import {
   useContext,
   useLayoutEffect,
   useRef,
+  useState,
   useSyncExternalStore,
 } from "react";
 
@@ -129,6 +130,10 @@ export function useDetail(kind: string): Detail {
  * plain text; undefined outside a panel). */
 const PanelTitle = createContext<string | null | undefined>(undefined);
 
+/** The place above the panel's title where its eyebrow („Haushalt · Nov. 2026“) is shown, as
+ * 33a v12 draws it; null until it is mounted, undefined outside a panel. */
+export const PanelEyebrowSlot = createContext<HTMLElement | null | undefined>(undefined);
+
 /** Inside a panel's body: links that open a panel on top of this one, so its „‹ …“ names this
  * panel. Outside a panel (the same component on the page) they are plain `linkProps`. */
 export function useChildLink(detail: Detail): (id: string) => DetailLinkProps {
@@ -189,6 +194,7 @@ export function DetailPanel({
   const innerRef = useRef<HTMLDivElement>(null);
   const titleId = useId();
   const titleRef = useRef<HTMLHeadingElement>(null);
+  const [eyebrowSlot, setEyebrowSlot] = useState<HTMLElement | null>(null);
   const dialogRef = useRef<HTMLDialogElement>(null);
   const onCloseRef = useRef(onClose);
   const swipe = useRef<{ x: number; y: number } | null>(null);
@@ -282,11 +288,14 @@ export function DetailPanel({
           <Icon name="close" size={18} />
         </button>
       </div>
+      <div ref={setEyebrowSlot} className="detail-eyebrow" />
       <h2 id={titleId} ref={titleRef} tabIndex={-1} className="detail-title">
         {title}
       </h2>
       <div className="detail-body">
-        <PanelTitle.Provider value={typeof title === "string" ? title : null}>{children}</PanelTitle.Provider>
+        <PanelEyebrowSlot.Provider value={eyebrowSlot}>
+          <PanelTitle.Provider value={typeof title === "string" ? title : null}>{children}</PanelTitle.Provider>
+        </PanelEyebrowSlot.Provider>
       </div>
     </>
   );

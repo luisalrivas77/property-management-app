@@ -45,6 +45,7 @@ import {
   ASSUMPTIONS,
   BUFFER_LEVER,
   HOUSEHOLD_BUDGET,
+  HOUSEHOLD_BUFFER,
   HOUSEHOLD_PLAY,
   HOUSEHOLD_RESERVE,
   isMonthBudgetPart,
@@ -59,7 +60,7 @@ import {
   staleAssumptionsTarget,
 } from "@/lib/planningRoutes";
 
-import { DetailLayout, type DetailLinkProps, DetailPanel, useDetail } from "./DetailPanel";
+import { DetailLayout, DetailPanel, useDetail } from "./DetailPanel";
 import { Field } from "./form";
 import { todayIso } from "./format";
 import { HealthTodoItem } from "./healthFigures";
@@ -84,7 +85,7 @@ import { CardHead, type GoalView, Stat, Stats, useGoalView } from "./householdGo
 import { PlanExplanationPanel } from "./planExplanation";
 import { applyPlay, NO_PLAY, plannedCount, type PlayChanges } from "./playDraft";
 import { type PlanFormat, usePlanFormat } from "./planFormat";
-import { OneOffSheet } from "./oneOffSheet";
+import { OneOffSheet, OneOffSwitchRows } from "./oneOffSheet";
 import { BudgetClassPanel, BudgetSection, type BudgetView, GoalsPanel, ONE_OFF_SHEET, PlanError } from "./planningBudget";
 import { type PlanPreview, stretch, usePlanPreview } from "./spendingPlay";
 import { Loading } from "./ui";
@@ -261,6 +262,9 @@ export interface PlanReady {
   onChanged: () => void;
   play: PlayState;
   saveLevers: SaveLevers;
+  /** „Was als einmalig zählt“'s switches as rows of a card, wired to the same saves as the sheet
+   * (33a v12 frame 21, step 4, on Monat's one-offs panel). */
+  oneOffSwitches: ReactNode;
 }
 
 interface PlanState {
@@ -511,6 +515,16 @@ export function PlanProvider({
       }
     };
 
+    // „Was als einmalig zählt“ (§7.12 (a), 19h frame 3): each switch stores a row; an unsaved
+    // draft takes the new switches, so its own save never puts the old ones back.
+    const oneOffSaved = (row: HouseholdScenario) => {
+      setDraftState((previous) => ({
+        levers: { ...resolveDraft(previous, data.plan), one_off_overrides: row.levers?.one_off_overrides ?? {} },
+        ...(dirty ? {} : { resetOn: row.id }),
+      }));
+      state.reload();
+    };
+
     ready = {
       data,
       shown: dirty ? { ...data, plan: preview.withChanges } : data,
@@ -538,25 +552,11 @@ export function PlanProvider({
         error: playError,
       },
       saveLevers,
+      oneOffSwitches: <OneOffSwitchRows saved={fillLevers(plan.levers)} current={current} onSaved={oneOffSaved} />,
     };
 
     if (goals.id === ONE_OFF_SHEET) {
-      // „Was als einmalig zählt“ (§7.12 (a), 19h frame 3): each switch stores a row; an unsaved
-      // draft takes the new switches, so its own save never puts the old ones back.
-      panel = (
-        <OneOffSheet
-          saved={fillLevers(plan.levers)}
-          current={current}
-          onClose={goals.close}
-          onSaved={(row) => {
-            setDraftState((previous) => ({
-              levers: { ...resolveDraft(previous, data.plan), one_off_overrides: row.levers?.one_off_overrides ?? {} },
-              ...(dirty ? {} : { resetOn: row.id }),
-            }));
-            state.reload();
-          }}
-        />
-      );
+      panel = <OneOffSheet saved={fillLevers(plan.levers)} current={current} onClose={goals.close} onSaved={oneOffSaved} />;
     } else if (goals.id !== null) {
       panel = (
         <GoalsPanel
@@ -714,27 +714,19 @@ function InlineLever({
   title,
   keys,
   ready,
-  control,
   children,
 }: {
   anchor: string;
   title: string;
   keys: readonly (keyof HouseholdLevers)[];
   ready: PlanReady;
-  /** Open and closed by its owner instead of the URL's own hash (the buffer in the budget's
-   * panel, `#d-monatsbudget-puffer`, §7.14). */
-  control?: { open: boolean; close: () => void };
   children: LeverFields;
 }) {
   const p = useT(playText);
   const hash = useLocationHash();
-  const open = control ? control.open : hash === `#${anchor}`;
+  const open = hash === `#${anchor}`;
   const [saved, setSaved] = useState(false);
   const close = () => {
-    if (control) {
-      control.close();
-      return;
-    }
     if (window.location.hash !== `#${anchor}`) return;
     window.history.replaceState(window.history.state, "", window.location.pathname + window.location.search);
     window.dispatchEvent(new HashChangeEvent("hashchange"));
@@ -871,18 +863,16 @@ function MonthBudgetPanel({ backLabel, onClose, children }: { backLabel: string;
   );
 }
 
-/** What Haushalt › Budget showed, in the budget's panel on Monat (§7.14): `part` „rest“ scrolls
- * to „Was mit dem Rest passiert“, „puffer“ opens the buffer's form there; closing it shows
- * „rest“. */
+/** What Haushalt › Budget showed, in the budget's panel off Monat's v12 panels (§7.14): `part`
+ * „rest“ scrolls to „Was mit dem Rest passiert“. On Monat the page shows 33a v12's own budget
+ * panels instead (monthBudgetPanels.tsx); this one is left for a month without its household
+ * figures. The buffer's form is on Reserve (`HOUSEHOLD_BUFFER`), where the page sends „puffer“. */
 function BudgetTab({ ready, part }: { ready: PlanReady; part: MonthBudgetPart }) {
   const t = useT(planning);
-  const detail = useDetail(MONTH_BUDGET);
   // The panel puts its body at the top when it opens, so the part is scrolled to a frame later.
   useEffect(() => {
     if (part === "offen") return;
-    const frame = window.requestAnimationFrame(() =>
-      document.getElementById(part === "puffer" ? BUFFER_LEVER : REST_ANCHOR)?.scrollIntoView?.({ block: "start" }),
-    );
+    const frame = window.requestAnimationFrame(() => document.getElementById(REST_ANCHOR)?.scrollIntoView?.({ block: "start" }));
     return () => window.cancelAnimationFrame(frame);
   }, [part]);
   return (
@@ -890,11 +880,7 @@ function BudgetTab({ ready, part }: { ready: PlanReady; part: MonthBudgetPart })
       <PlannedChanges levers={ready.data.plan.levers} />
       <DirtyNotice text={t.dirtyNoticeBudget} />
       <BudgetSection budget={ready.data.budget} savingPlans={ready.data.plan.already_invested ?? null} onChanged={ready.onChanged} />
-      <RestCard
-        ready={ready}
-        bufferLink={detail.linkProps("puffer")}
-        lever={{ open: part === "puffer", close: () => detail.open("rest") }}
-      />
+      <RestCard ready={ready} where="panel" />
     </>
   );
 }
@@ -921,6 +907,9 @@ function ReserveTab({ ready }: { ready: PlanReady }) {
           </>
         )}
       </InlineLever>
+      {/* „Was mit dem Rest passiert“ with the buffer's form and the plan's explanation: 33a v12
+          draws no place for it on Monat, so it sits here (`#puffer` opens the form). */}
+      <RestCard ready={ready} where="reserve" />
     </>
   );
 }
@@ -930,14 +919,15 @@ function ReserveTab({ ready }: { ready: PlanReady }) {
  * figures' sources behind their buttons. */
 function RestCard({
   ready,
-  bufferLink,
-  lever,
+  where,
 }: {
   ready: PlanReady;
-  /** „Ändern“ beside the buffer: opens its form (`#d-monatsbudget-puffer`). */
-  bufferLink: DetailLinkProps;
-  lever: { open: boolean; close: () => void };
+  /** „reserve“: on Haushalt › Reserve, with the buffer's form in place (`#puffer`); the tab's own
+   * to-dos and its link are not repeated. „panel“: in the old budget panel, „Ändern“ leading to
+   * that form on Reserve. */
+  where: "reserve" | "panel";
 }) {
+  const onReserve = where === "reserve";
   const t = useT(planning);
   const m = useT(monthBudget);
   const f = usePlanFormat();
@@ -987,7 +977,7 @@ function RestCard({
         <li>
           <span>
             {t.madeBuffer(f.percentValue(plan.levers.buffer_percent))}{" "}
-            <a {...bufferLink}>{t.change}</a>
+            {onReserve ? <a href={`#${BUFFER_LEVER}`}>{t.change}</a> : <Link href={HOUSEHOLD_BUFFER}>{t.change}</Link>}
           </span>
           <span>{f.signedEuro(negated(unsigned(buffer?.amount ?? "0")))}</span>
         </li>
@@ -997,14 +987,16 @@ function RestCard({
           <span>{f.euro(plan.investable_left ?? investable?.amount)}</span>
         </li>
       </ul>
-      <InlineLever anchor={BUFFER_LEVER} title={p.changeBuffer} keys={BUFFER_KEYS} ready={ready} control={lever}>
-        {(levers, setLevers) => (
-          <>
-            <BufferLever draft={levers} setDraft={setLevers} />
-            <SavingsPlans data={ready.data} draft={levers} setDraft={setLevers} />
-          </>
-        )}
-      </InlineLever>
+      {onReserve ? (
+        <InlineLever anchor={BUFFER_LEVER} title={p.changeBuffer} keys={BUFFER_KEYS} ready={ready}>
+          {(levers, setLevers) => (
+            <>
+              <BufferLever draft={levers} setDraft={setLevers} />
+              <SavingsPlans data={ready.data} draft={levers} setDraft={setLevers} />
+            </>
+          )}
+        </InlineLever>
+      ) : null}
       {segments.length > 0 ? (
         <div className="stack" data-testid="rest-with-changes">
           <h3>{t.restWithChanges}</h3>
@@ -1021,10 +1013,15 @@ function RestCard({
       {reserve ? (
         <p>
           {reached ? t.restReserveReached : t.restReserveGap(f.euro(gap))}{" "}
-          <Link href={HOUSEHOLD_RESERVE}>{t.toReserve} ›</Link> <Link href="/assets">{t.toAssets} ›</Link>
+          {onReserve ? null : (
+            <>
+              <Link href={HOUSEHOLD_RESERVE}>{t.toReserve} ›</Link>{" "}
+            </>
+          )}
+          <Link href="/assets">{t.toAssets} ›</Link>
         </p>
       ) : null}
-      <PlanTodos todos={todos} onChanged={onChanged} />
+      {onReserve ? null : <PlanTodos todos={todos} onChanged={onChanged} />}
       <div className="row">
         <button type="button" className="secondary" aria-expanded={explain} onClick={() => setExplain((value) => !value)}>
           {t.explain}

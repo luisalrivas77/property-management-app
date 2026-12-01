@@ -1,42 +1,88 @@
-// The side panel's parts (phase 10 §7.14): PanelHead (eyebrow and the main number under the
-// DetailPanel's own title and back), PanelBody, PanelStep („1 · …“, one heading size for every
-// step), Calc (an operator column − + ÷ =, a ruled result row, a carried row „↳“), the footnote
+// The side panel's parts (phase 10 §7.14, rule 9 since 33a v12): PanelHead (the eyebrow and the
+// main card under the DetailPanel's own title and back), PanelBody, PanelStep (a card with its
+// title, „1 · …“), Calc (an operator column − + ÷ =, a ruled result row, a carried row „↳“), the footnote
 // mark Fn and the legend Footnotes, PanelNote, and YearTable. Used by 33h (the net worth panel and
 // a month's panel), 33k (the health panel, Zu prüfen, Jetzt dran) and every later panel (33a–33j).
 // DetailPanel (components/DetailPanel.tsx) stays the one panel system: it renders the title, the
 // back and close buttons; these parts fill its body.
-import type { ReactNode } from "react";
+import { type ReactNode, useContext } from "react";
+import { createPortal } from "react-dom";
 
 import { useT } from "@/i18n";
 import { kitText } from "@/i18n/kit";
 
-import { cx } from "./tone";
+import { PanelEyebrowSlot } from "@/components/DetailPanel";
+
+import { CardHead } from "./cards";
+import { cx, type Tone, toneClass } from "./tone";
 
 import "./kit.css";
 
-/** The eyebrow above the title and the main number under it (33h: „Übersicht“, then
- * „Nettovermögen“ from DetailPanel, then „77.800 €“ in green). `plain` shows the number in the
- * text colour. DetailPanel renders the title above the body, so the eyebrow comes right under
- * the title here (a deviation from 33h, which draws it above). */
-export function PanelHead({ eyebrow, number, plain }: { eyebrow?: ReactNode; number?: ReactNode; plain?: boolean }) {
+/**
+ * The panel's head (rule 9 of mockups/README „Chosen so far“, 33a v12): the eyebrow under the
+ * DetailPanel's title, then the highlighted figure in a main card of rule 8's style: white, a
+ * top edge and a light wash in the card's `tone` (the colour carries the meaning), an optional
+ * icon and label, the number in the text colour, its line as chips (neutral, tinted by the
+ * card's colour; they may wrap in a panel), an optional grey line `sub`, and `children` under
+ * them (a bar, three figures, rows). Without `number` and `label` only the eyebrow is drawn (a
+ * panel that opens straight on its calculation, 33a frame 10). DetailPanel renders the title
+ * above the body, so the eyebrow comes right under the title here (a deviation from 33a/33h,
+ * which draw it above). The classes `k-panel-main` (the number) and `k-panel-sub` (the line) are
+ * what e2e reads.
+ */
+export function PanelHead({
+  eyebrow,
+  number,
+  tone = "up",
+  icon,
+  label,
+  chips,
+  sub,
+  children,
+}: {
+  eyebrow?: ReactNode;
+  number?: ReactNode;
+  tone?: Tone;
+  icon?: ReactNode;
+  label?: ReactNode;
+  chips?: ReactNode;
+  sub?: ReactNode;
+  children?: ReactNode;
+}) {
+  const card = number != null || label != null;
+  const slot = useContext(PanelEyebrowSlot);
+  const eyebrowLine = eyebrow ? <p className="k-eyebrow">{eyebrow}</p> : null;
   return (
     <>
-      {eyebrow ? <p className="k-eyebrow">{eyebrow}</p> : null}
-      {number != null ? <p className={cx("k-panel-main", plain && "k-plain")}>{number}</p> : null}
+      {eyebrowLine && slot ? createPortal(eyebrowLine, slot) : slot === undefined ? eyebrowLine : null}
+      {card ? (
+        <section className={cx("k-card", "k-top", "k-panel-head", toneClass(tone))}>
+          {label != null ? <CardHead icon={icon}>{label}</CardHead> : null}
+          {number != null ? <p className="k-panel-main">{number}</p> : null}
+          {chips ? <span className="k-chips k-panel-chips">{chips}</span> : null}
+          {sub ? <p className="k-panel-sub">{sub}</p> : null}
+          {children}
+        </section>
+      ) : null}
     </>
   );
 }
 
-/** The panel's content under the head: a rule, then the steps. */
+/** The panel's content under the head: its cards, one under the other, and the buttons under
+ * them (rule 9). */
 export function PanelBody({ children }: { children: ReactNode }) {
   return <div className="k-panel-body">{children}</div>;
 }
 
-/** One step: its heading („1 · Was ihr habt“) and what belongs to it. */
-export function PanelStep({ title, children }: { title: ReactNode; children?: ReactNode }) {
+/** One section of a panel as a card (rule 9): its card title („1 · Was ihr habt“), an optional
+ * grey word on the title's right (`aside`, „gegen Ø“) and what belongs to it. */
+export function PanelStep({ title, aside, id, children }: { title: ReactNode; aside?: ReactNode; id?: string; children?: ReactNode }) {
   return (
-    <section className="k-step-block">
-      <h3 className="k-step">{title}</h3>
+    <section className="k-card k-step-block" id={id}>
+      <div className="k-step-head">
+        <h3 className="k-step">{title}</h3>
+        {aside ? <span className="k-step-aside">{aside}</span> : null}
+      </div>
       {children}
     </section>
   );

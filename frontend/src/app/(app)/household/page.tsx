@@ -20,51 +20,74 @@ import "@/components/planningSections.css";
 
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { Suspense, useCallback, useEffect, useId, useState, type ReactNode } from "react";
+import {
+  Suspense,
+  useCallback,
+  useEffect,
+  useId,
+  type ReactNode,
+} from "react";
 
 import { api, ok } from "@/api/client";
 import type { components } from "@/api/types";
 import {
-  fromCents,
   type HouseholdCashflow,
   loadCashflow,
   monthsUpTo,
-  sumMoney,
   toCents,
 } from "@/components/cashflow";
 import { DetailLayout, DetailPanel, useDetail } from "@/components/DetailPanel";
 import { todayIso } from "@/components/format";
+import { FIGURE_DETAIL, HealthTodoList } from "@/components/healthFigures";
 import {
-  FIGURE_DETAIL,
-  HealthFigurePanel,
-  HealthTodoList,
-  type HouseholdHealthData,
-  HouseholdHealthCard,
-  useHouseholdHealth,
-} from "@/components/healthFigures";
-import { HouseholdGoalTab, HouseholdPlanTab, PlanProvider, usePlan, useStaleAssumptionsRedirect } from "@/components/householdPlan";
+  HouseholdGoalTab,
+  HouseholdPlanTab,
+  PlanProvider,
+  usePlan,
+  useStaleAssumptionsRedirect,
+} from "@/components/householdPlan";
 import {
   ChangedChip,
   DifferenceMonthPanel,
   FREE_DETAIL,
+  FREE_INVEST_SUFFIX,
   FreePanel,
   GroupMonthPanel,
   INCOME_DETAIL,
   IncomePanel,
   MonthBudgetCard,
+  ChangedPanel,
   MonthDifferencesCard,
+  shownDifferences,
   MonthFreeCard,
   MonthIncomeCard,
-  MonthSpendingCard,
   type MonthState,
   ONE_OFF_DETAIL,
   OneOffCard,
   OneOffPanel,
 } from "@/components/householdMonthCards";
 import { HouseholdPlayTab } from "@/components/householdPlay";
-import { Column, Columns } from "@/components/kit";
+import {
+  budgetPanelKind,
+  MonthBudgetPanels,
+} from "@/components/monthBudgetPanels";
+import {
+  CategoryRow,
+  Column,
+  Columns,
+  PanelBody,
+  PanelHead,
+  PanelNote,
+  PanelStep,
+  RowList,
+  useKitFormat,
+} from "@/components/kit";
 import { ONE_OFF_SHEET } from "@/components/planningBudget";
-import { ALLOCATION_CATEGORY, HOUSEHOLD_GROUP, HOUSEHOLD_SPENDING_GROUPS } from "@/components/labels";
+import {
+  ALLOCATION_CATEGORY,
+  HOUSEHOLD_GROUP,
+  HOUSEHOLD_SPENDING_GROUPS,
+} from "@/components/labels";
 import { Loading } from "@/components/ui";
 import { type Loaded, useLoad } from "@/components/useLoad";
 import { useFormat, useT, type Formatter } from "@/i18n";
@@ -72,7 +95,9 @@ import { common } from "@/i18n/common";
 import { household } from "@/i18n/household";
 import { monthText } from "@/i18n/householdMonth";
 import {
+  HOUSEHOLD_BUFFER,
   HOUSEHOLD_GOAL,
+  HOUSEHOLD_RESERVE,
   HOUSEHOLD_TABS,
   type HouseholdTab,
   MONTH_BUDGET,
@@ -85,7 +110,6 @@ type TransferLinkView = components["schemas"]["TransferLinkView"];
 type HealthMonthView = components["schemas"]["HealthMonthView"];
 type Health = components["schemas"]["Health"];
 type HealthTodo = components["schemas"]["HealthTodo"];
-type HouseholdMonthFigures = components["schemas"]["HouseholdMonth"];
 type SpendingComparison = components["schemas"]["SpendingComparison"];
 type SpendingComparisonRow = components["schemas"]["SpendingComparisonRow"];
 type CategoryDifferences = components["schemas"]["CategoryDifferences"];
@@ -113,9 +137,17 @@ async function loadYear(month: string): Promise<Year> {
   const [cashflow, transfers, health, overall, comparison] = await Promise.all([
     loadCashflow(month),
     ok(api.GET("/api/transfers", { params: { query: { month } } })),
-    ok(api.GET("/api/health/months", { params: { query: { from: shown[0] ?? month, to: month } } })),
+    ok(
+      api.GET("/api/health/months", {
+        params: { query: { from: shown[0] ?? month, to: month } },
+      }),
+    ),
     ok(api.GET("/api/health")),
-    ok(api.GET("/api/household-plan/comparison", { params: { query: { month } } })),
+    ok(
+      api.GET("/api/household-plan/comparison", {
+        params: { query: { month } },
+      }),
+    ),
   ]);
   return { month: cashflow, transfers, health, overall, comparison };
 }
@@ -126,7 +158,10 @@ const MONTH = /^\d{4}-(0[1-9]|1[0-2])$/;
  * from GET /health's `first_month` on when it is known (§7.13 follow-up: no month before the
  * household's first booked private line, which would show nothing); all of them while it is not
  * (still reading, or no such line yet). */
-function monthsOffered(current: string, first: string | null | undefined): string[] {
+function monthsOffered(
+  current: string,
+  first: string | null | undefined,
+): string[] {
   const months = monthsUpTo(current, MONTHS_OFFERED);
   if (!first || first > current) return months;
   return months.filter((m) => m >= first);
@@ -134,7 +169,11 @@ function monthsOffered(current: string, first: string | null | undefined): strin
 
 /** ?monat=YYYY-MM when it is one of the months offered, else the month running today (phase 10
  * §7.13 (b) 1, D314), marked „bisher“ while it runs. */
-function chosenMonth(raw: string | null, current: string, offered: readonly string[]): string {
+function chosenMonth(
+  raw: string | null,
+  current: string,
+  offered: readonly string[],
+): string {
   if (raw && MONTH.test(raw) && offered.includes(raw)) return raw;
   return current;
 }
@@ -142,7 +181,9 @@ function chosenMonth(raw: string | null, current: string, offered: readonly stri
 /** GET /health's first month for the picker; the month's own parts ask GET /health in the same
  * commit, so the client shares the one request (api/client.ts fetchShared). */
 function loadFirstMonth(): Promise<string | null> {
-  return ok(api.GET("/api/health")).then((health) => health.first_month ?? null);
+  return ok(api.GET("/api/health")).then(
+    (health) => health.first_month ?? null,
+  );
 }
 
 /** Outside Monat the picker is not shown, so nothing is read for it. */
@@ -150,8 +191,23 @@ function noFirstMonth(): Promise<string | null> {
   return Promise.resolve(null);
 }
 
+/** A closed month's budget (GET /household-budget?month=, against today's targets); the month
+ * running today is the plan's read, so nothing is read for it here. */
+async function loadMonthBudget(
+  month: string,
+  running: boolean,
+): Promise<{ month: string; view: BudgetView } | null> {
+  if (running || month === "") return null;
+  const view = await ok(
+    api.GET("/api/household-budget", { params: { query: { month } } }),
+  );
+  return { month, view };
+}
+
 function loadDifferences(month: string): Promise<CategoryDifferences> {
-  return ok(api.GET("/api/household/differences", { params: { query: { month } } }));
+  return ok(
+    api.GET("/api/household/differences", { params: { query: { month } } }),
+  );
 }
 
 /** Each to-do once, by its code, link and text, in the order first given. */
@@ -176,15 +232,12 @@ function categoryLabel(category: string): string {
   return ALLOCATION_CATEGORY[category as AllocationCategory] ?? category;
 }
 
-/** A signed amount: „+1.350,00 €“, „-200,00 €“. */
-function signed(f: Formatter, value: string): string {
-  return `${toCents(value) > 0n ? "+" : ""}${f.money(value)}`;
-}
-
 /** „18. November 2026“ / „18 November 2026“: the day a scenario was saved. */
 function longDay(f: Formatter, iso: string): string {
   const day = Number(iso.slice(8, 10));
-  return f.locale === "de" ? `${day}. ${f.month(iso)}` : `${day} ${f.month(iso)}`;
+  return f.locale === "de"
+    ? `${day}. ${f.month(iso)}`
+    : `${day} ${f.month(iso)}`;
 }
 
 export default function HouseholdPage() {
@@ -202,7 +255,7 @@ function Fallback() {
 
 function Household() {
   const t = useT(household);
-  const f = useFormat();
+  const kf = useKitFormat();
   const ids = useId();
   const search = useSearchParams();
   const router = useRouter();
@@ -212,18 +265,33 @@ function Household() {
   // budget card's panel, at the part its hash named.
   const oldBudget = search.get("tab") === "budget";
   useEffect(() => {
-    if (oldBudget) router.replace(oldBudgetTabTarget(window.location.hash), { scroll: false });
+    if (oldBudget)
+      router.replace(oldBudgetTabTarget(window.location.hash), {
+        scroll: false,
+      });
   }, [oldBudget, router]);
+  // The buffer's form moved to Reserve (§7.14, 33a v12): an old `#d-monatsbudget-puffer` opens it.
+  const monthBudgetId = useDetail(MONTH_BUDGET).id;
+  useEffect(() => {
+    if (monthBudgetId === "puffer" && !oldBudget)
+      router.replace(HOUSEHOLD_BUFFER, { scroll: false });
+  }, [monthBudgetId, oldBudget, router]);
+  // „Finanzielle Gesundheit“ left Monat (33a v12, Luis 30 Nov 2026): an old link to one of its
+  // figures (`#d-kennzahl-…`) or to its limits (`#ampel-grenzen`) opens Übersicht's panel.
+  useEffect(() => {
+    const hash = window.location.hash;
+    if (hash.startsWith(`#d-${FIGURE_DETAIL}-`))
+      router.replace("/#d-kachel-gesundheit", { scroll: false });
+    else if (hash === "#ampel-grenzen")
+      router.replace("/#d-kachel-grenzen", { scroll: false });
+  }, [router]);
   const current = todayIso().slice(0, 7);
   const tab = householdTab(search.get("tab"));
   const first = useLoad(tab === "monat" ? loadFirstMonth : noFirstMonth);
   const offered = monthsOffered(current, first.data);
   const month = chosenMonth(search.get("monat"), current, offered);
-  const setMonth = (next: string) => router.replace(`${pathname}?monat=${next}`, { scroll: false });
-  // A month-end captured in „Noch keine Durchschnitte“ reads the reserve and the Kennzahlen below
-  // again (phase 10 §7.6 (f)).
-  const [healthRefresh, setHealthRefresh] = useState(0);
-  const healthChanged = useCallback(() => setHealthRefresh((n) => n + 1), []);
+  const setMonth = (next: string) =>
+    router.replace(`${pathname}?monat=${next}`, { scroll: false });
   const tabs: { key: HouseholdTab; label: string }[] = [
     { key: "monat", label: t.tabMonth },
     { key: "ziel", label: t.tabGoal },
@@ -232,39 +300,46 @@ function Household() {
   ];
   // Monat keeps the chosen month; the other tabs run over the closed months, so a link back to
   // Monat lands on the month that was shown.
-  const tabHref = (key: HouseholdTab) => (key === "monat" ? `${pathname}?monat=${month}` : `${pathname}?tab=${key}`);
+  const tabHref = (key: HouseholdTab) =>
+    key === "monat" ? `${pathname}?monat=${month}` : `${pathname}?tab=${key}`;
 
   return (
     <section>
+      {/* 33a v12's head: the title, the month as a chip („Nov. 2026 · läuft ▾“) and the four
+          tabs as one segmented bar that fits a 320 px phone; from 800 px the tabs and the chip
+          share one row, the tabs left. */}
       <div className="page-head planning-head">
-        <div>
-          <h1>{t.title}</h1>
-          <p className="household-sub">{t.subtitle}</p>
-        </div>
-        <span className="spacer" />
-        {tab === "monat" ? (
-          <label htmlFor={`${ids}-month`} className="inline">
-            {t.month}
-            <select id={`${ids}-month`} value={month} onChange={(event) => setMonth(event.target.value)}>
-              {[...offered]
-                .reverse()
-                .map((m) => (
-                  <option key={m} value={m}>
-                    {f.month(m)}
-                    {m === current ? t.running : ""}
-                  </option>
-                ))}
-            </select>
-          </label>
-        ) : null}
+        <h1>{t.title}</h1>
       </div>
-      <nav className="planning-chips" aria-label={t.tabs}>
-        {tabs.map((item) => (
-          <Link key={item.key} href={tabHref(item.key)} aria-current={item.key === tab ? "page" : undefined} scroll={false}>
-            {item.label}
-          </Link>
-        ))}
-      </nav>
+      <div className="household-bar">
+        {tab === "monat" ? (
+          <div className="household-picker">
+            <label htmlFor={`${ids}-month`} className="visually-hidden">
+              {t.month}
+            </label>
+            <select id={`${ids}-month`} value={month} onChange={(event) => setMonth(event.target.value)}>
+              {[...offered].reverse().map((m) => (
+                <option key={m} value={m}>
+                  {`${kf.shortMonth(m)} ${m.slice(0, 4)}`}
+                  {m === current ? t.running : t.closedMonth}
+                </option>
+              ))}
+            </select>
+          </div>
+        ) : null}
+        <nav className="planning-chips household-tabs" aria-label={t.tabs}>
+          {tabs.map((item) => (
+            <Link
+              key={item.key}
+              href={tabHref(item.key)}
+              aria-current={item.key === tab ? "page" : undefined}
+              scroll={false}
+            >
+              {item.label}
+            </Link>
+          ))}
+        </nav>
+      </div>
       {/* Every tab shares one plan and one draft (one element in one place), so an unsaved change
           survives a switch between them (§7.9 (a), §7.10 (a)); Ziel reads the goal too. Monat lays
           out its own panels, the budget card's among them (§7.14), so the provider adds no layout
@@ -276,7 +351,7 @@ function Household() {
         layout={tab !== "monat"}
       >
         {tab === "monat" ? (
-          <HouseholdYear month={month} healthRefresh={healthRefresh} onHealthChanged={healthChanged} />
+          <HouseholdYear month={month} />
         ) : tab === "ziel" ? (
           <HouseholdGoalTab />
         ) : tab === "durchspielen" ? (
@@ -291,24 +366,24 @@ function Household() {
 
 /** ?tab=ziel|reserve|durchspielen, else Monat (D288, D299; ?tab=budget redirects, §7.14). */
 function householdTab(raw: string | null): HouseholdTab {
-  return raw !== null && (HOUSEHOLD_TABS as readonly string[]).includes(raw) ? (raw as HouseholdTab) : "monat";
+  return raw !== null && (HOUSEHOLD_TABS as readonly string[]).includes(raw)
+    ? (raw as HouseholdTab)
+    : "monat";
 }
 
-function HouseholdYear({
-  month,
-  healthRefresh,
-  onHealthChanged,
-}: {
-  month: string;
-  healthRefresh: number;
-  onHealthChanged: () => void;
-}) {
+function HouseholdYear({ month }: { month: string }) {
   const load = useCallback(() => loadYear(month), [month]);
   const year = useLoad(load);
-  const health = useHouseholdHealth(healthRefresh);
   // The budget is the plan's read (GET /household-budget in PlanProvider): a slow or failed one
   // never holds the month back.
   const { state: plan, panel: planPanel } = usePlan();
+  // The new budget panels need the month; the plan's old panel for their ids never shows meanwhile.
+  const budgetIds = {
+    budget: useDetail(MONTH_BUDGET).id,
+    budgetClass: useDetail("budget").id,
+    goals: useDetail("goals").id,
+  };
+  const budgetKind = budgetPanelKind(budgetIds);
   const budget: Loaded<BudgetView> = {
     data: plan.data?.budget,
     error: plan.error,
@@ -320,32 +395,36 @@ function HouseholdYear({
   const changed = useCallback(() => {
     reload();
     reloadPlan();
-    onHealthChanged();
-  }, [reload, reloadPlan, onHealthChanged]);
+  }, [reload, reloadPlan]);
   if (year.data === undefined) {
     // The budget card's panel opens while the month is still read.
     return (
-      <DetailLayout panel={planPanel}>
+      <DetailLayout panel={budgetKind ? null : planPanel}>
         <Loading state={year}>{() => null}</Loading>
       </DetailLayout>
     );
   }
   return (
     <Loading state={year}>
-      {(data) => <HouseholdMonth year={data} health={health} budget={budget} planPanel={planPanel} onChanged={changed} />}
+      {(data) => (
+        <HouseholdMonth
+          year={data}
+          budget={budget}
+          planPanel={planPanel}
+          onChanged={changed}
+        />
+      )}
     </Loading>
   );
 }
 
 function HouseholdMonth({
   year,
-  health: figures,
   budget,
   planPanel,
   onChanged,
 }: {
   year: Year;
-  health: Loaded<HouseholdHealthData>;
   budget: Loaded<BudgetView>;
   /** The plan's open panel (the budget card's, its targets and lines), laid out here. */
   planPanel: ReactNode;
@@ -363,38 +442,81 @@ function HouseholdMonth({
   const closingDetail = useDetail("abschluss");
   const savedDetail = useDetail("angelegt");
   const differenceDetail = useDetail("anders");
-  const figureDetail = useDetail(FIGURE_DETAIL);
+  const budgetClassDetail = useDetail("budget");
+  const planReady = usePlan().ready;
   const { month, transfers, health, overall, comparison } = year;
   const chosen = month?.month ?? "";
   // „Was diesen Monat anders ist“ for the chosen month, its own read (§7.13 (b) 2): a slow or
   // failed one never holds the month back.
   const loadChosen = useCallback(() => loadDifferences(chosen), [chosen]);
   const differences = useLoad(loadChosen);
+  const chosenRunning = chosen === todayIso().slice(0, 7);
+  const loadClosedBudget = useCallback(
+    () => loadMonthBudget(chosen, chosenRunning),
+    [chosen, chosenRunning],
+  );
+  const closedBudget = useLoad(loadClosedBudget);
   if (!month) return null;
   // The month running today reads „bisher“ (§7.13 (b) 1).
   const running = month.month === todayIso().slice(0, 7);
   const view = health.find((h) => h.month === month.month);
-  const householdNow = view?.household;
   const closed = overall.window.months ?? [];
   const enough = overall.window.enough;
   const last = closed[closed.length - 1];
   // What holds the month after the window open (its own closing to-dos), when it is loaded.
-  const after = health.find((h) => (last === undefined || h.month > last) && !h.closed.closed);
-  const tooFew = (overall.todos ?? []).filter((todo) => todo.code === "too_few_months");
+  const after = health.find(
+    (h) => (last === undefined || h.month > last) && !h.closed.closed,
+  );
+  const tooFew = (overall.todos ?? []).filter(
+    (todo) => todo.code === "too_few_months",
+  );
   // What holds the next month open: the months shown and GET /health's own (the same month's,
   // unless the chosen month is before it or no month is closed yet), each once; the Kennzahlen
   // below no longer repeat them (phase 10 §7.6 (f)).
   const holding = uniqueTodos([
     ...(after?.closed.todos ?? []),
-    ...(overall.todos ?? []).filter((todo) => todo.code !== "too_few_months" && todo.code !== "bands_unconfirmed"),
+    ...(overall.todos ?? []).filter(
+      (todo) =>
+        todo.code !== "too_few_months" && todo.code !== "bands_unconfirmed",
+    ),
   ]);
 
-  const shownDifference = (differences.data?.categories ?? []).find((d) => d.category === differenceDetail.id);
+  const shownDifference = differences.data
+    ? shownDifferences(differences.data, differenceDetail.id)
+    : null;
   // The differences' read for this month (a month change reads again; the old answer never shows).
-  const chosenDifferences = differences.data?.month === month.month ? differences.data : undefined;
+  const chosenDifferences =
+    differences.data?.month === month.month ? differences.data : undefined;
   const monthFigures = chosenDifferences?.figures ?? undefined;
-  const shownGroup = (monthFigures?.groups ?? []).find((g) => g.group === groupDetail.id);
+  const shownGroup = (monthFigures?.groups ?? []).find(
+    (g) => g.group === groupDetail.id,
+  );
   const budgetRunning = budget.data?.running;
+  // A closed month's own budget, once read for it (a month change reads again).
+  const closedRead =
+    !running &&
+    !closedBudget.loading &&
+    closedBudget.data?.month === month.month
+      ? closedBudget.data.view
+      : undefined;
+  // A closed month whose own window has fewer than three closed months has no lines and no
+  // budget (frame 6); „N von 3“ is that window's count.
+  const earlyClosed =
+    closedRead != null &&
+    closedRead.running == null &&
+    !closedRead.window.enough;
+  const earlyCount = closedRead?.window.months?.length ?? 0;
+  const monthRead: "loading" | "failed" | "done" = running
+    ? budget.data !== undefined
+      ? "done"
+      : budget.error != null && !budget.loading
+        ? "failed"
+        : "loading"
+    : closedRead !== undefined
+      ? "done"
+      : closedBudget.error != null && !closedBudget.loading
+        ? "failed"
+        : "loading";
   const state: MonthState = {
     month: month.month,
     running,
@@ -402,52 +524,85 @@ function HouseholdMonth({
     view,
     months: health,
     differences: chosenDifferences,
-    budget: running && budgetRunning && budgetRunning.month === month.month ? budgetRunning : null,
+    budget: running
+      ? budgetRunning && budgetRunning.month === month.month
+        ? budgetRunning
+        : null
+      : (closedRead?.running ?? null),
+    // The targets of the read the card shows (the running month's, or the closed month's own).
+    targets:
+      (running ? budget.data : closedRead)?.targets?.needs_max != null ||
+      (running ? budget.data : closedRead)?.targets?.wants_max != null,
+    enough: enough && !earlyClosed,
+    closedCount: earlyClosed ? earlyCount : closed.length,
   };
+  const budgetKind = budgetPanelKind({
+    budget: budgetDetail.id,
+    budgetClass: budgetClassDetail.id,
+    goals: goalsDetail.id,
+  });
   const planned = comparison.rows ?? [];
-  const anyPlan = shownGroup ? planned.some((row) => row.group === shownGroup.group) : false;
+  const anyPlan = shownGroup
+    ? planned.some((row) => row.group === shownGroup.group)
+    : false;
 
   let panel = null;
-  if (figureDetail.id && figures.data) {
+  if (differences.data && shownDifference) {
+    const only =
+      shownDifference.items.length === 1 ? shownDifference.items[0] : undefined;
     panel = (
-      <HealthFigurePanel
-        key={figureDetail.id}
-        data={figures.data}
-        figure={figureDetail.id}
-        monthRate={{ month: month.month, rate: householdNow?.savings_rate ?? null }}
+      <DetailPanel
+        title={
+          only
+            ? categoryLabel(only.category)
+            : groupLabel(shownDifference.group?.group ?? "")
+        }
         backLabel={t.title}
-        onClose={figureDetail.close}
-        onChanged={figures.reload}
-      />
-    );
-  } else if (differences.data && shownDifference) {
-    panel = (
-      <DetailPanel title={categoryLabel(shownDifference.category)} backLabel={t.title} onClose={differenceDetail.close}>
-        <DifferenceMonthPanel key={`${chosen}-${shownDifference.category}`} differences={differences.data} difference={shownDifference} />
+        onClose={differenceDetail.close}
+      >
+        <DifferenceMonthPanel
+          key={`${chosen}-${differenceDetail.id}`}
+          differences={differences.data}
+          group={shownDifference.group}
+          items={shownDifference.items}
+          onChanged={() => {
+            onChanged();
+            differences.reload();
+          }}
+        />
       </DetailPanel>
     );
   } else if (incomeDetail.id === month.month && view) {
     panel = (
-      <DetailPanel title={m.incomeTitle(f.month(month.month), running)} backLabel={t.title} onClose={incomeDetail.close}>
+      <DetailPanel
+        title={m.income}
+        backLabel={t.title}
+        onClose={incomeDetail.close}
+      >
         <IncomePanel state={state} sources={month.income_by_category ?? {}} />
       </DetailPanel>
     );
-  } else if (freeDetail.id === month.month && view?.free != null) {
+  } else if ((freeDetail.id === month.month || freeDetail.id === `${month.month}${FREE_INVEST_SUFFIX}`) && view?.free != null) {
     panel = (
       <DetailPanel
-        title={running ? m.freeTitleRunning : m.freeTitle(f.month(month.month))}
+        title={running ? m.estimateLine : m.free}
         backLabel={t.title}
         onClose={freeDetail.close}
       >
-        <FreePanel state={state} savedLink={savedDetail.linkProps(month.month)} />
+        <FreePanel state={state} focus={freeDetail.id === month.month ? undefined : "invested"} />
       </DetailPanel>
     );
   } else if (oneOffDetail.id === month.month && monthFigures) {
     panel = (
-      <DetailPanel title={m.oneOffTitle(month.month.slice(0, 4))} backLabel={t.title} onClose={oneOffDetail.close}>
+      <DetailPanel
+        title={m.oneOffs}
+        backLabel={t.title}
+        onClose={oneOffDetail.close}
+      >
         <OneOffPanel
           figures={monthFigures}
           month={month.month}
+          switches={planReady?.oneOffSwitches ?? null}
           switchesLink={goalsDetail.linkProps(ONE_OFF_SHEET)}
           goalLink={HOUSEHOLD_GOAL}
         />
@@ -455,26 +610,41 @@ function HouseholdMonth({
     );
   } else if (view?.stored && closingDetail.id === month.month) {
     panel = (
-      <DetailPanel title={t.changedTitle} backLabel={t.title} onClose={closingDetail.close}>
-        <ChangedSinceClosing month={month.month} now={view.household} stored={view.stored} />
+      <DetailPanel
+        title={m.changed}
+        backLabel={t.title}
+        onClose={closingDetail.close}
+      >
+        <ChangedPanel view={view} />
       </DetailPanel>
     );
   } else if (savedDetail.id === month.month) {
     panel = (
-      <DetailPanel title={t.savedTitle} backLabel={t.title} onClose={savedDetail.close}>
+      <DetailPanel
+        title={t.savedTitle}
+        backLabel={t.title}
+        onClose={savedDetail.close}
+      >
         <SavedPanel month={month} transfers={transfers} />
       </DetailPanel>
     );
   } else if (groupDetail.id && shownGroup) {
     panel = (
-      <DetailPanel title={groupLabel(groupDetail.id)} backLabel={t.title} onClose={groupDetail.close}>
+      <DetailPanel
+        title={groupLabel(groupDetail.id)}
+        backLabel={t.title}
+        onClose={groupDetail.close}
+      >
         <GroupMonthPanel
           key={`${chosen}-${groupDetail.id}`}
           state={state}
           group={shownGroup}
           planFor={(group, code) => plannedFor(planned, group, code)}
-          plannedSince={anyPlan && comparison.scenario_created_at ? longDay(f, comparison.scenario_created_at) : null}
-          budgetLink={budgetDetail.linkProps("offen")}
+          plannedSince={
+            anyPlan && comparison.scenario_created_at
+              ? longDay(f, comparison.scenario_created_at)
+              : null
+          }
           waiting={
             anyPlan && !comparison.final ? (
               <>
@@ -482,7 +652,12 @@ function HouseholdMonth({
                 {(comparison.open_lines ?? 0) > 0 ? (
                   <>
                     {" "}
-                    <Link href="/inbox">{t.waiting(t.openLines(comparison.open_lines ?? 0), comparison.open_lines ?? 0)}</Link>
+                    <Link href="/inbox">
+                      {t.waiting(
+                        t.openLines(comparison.open_lines ?? 0),
+                        comparison.open_lines ?? 0,
+                      )}
+                    </Link>
                   </>
                 ) : null}
               </>
@@ -491,35 +666,76 @@ function HouseholdMonth({
         />
       </DetailPanel>
     );
+  } else if (budgetKind) {
+    const budgetView = running ? budget.data : closedRead;
+    // A window too short for a budget leaves the plan's own panel to say why.
+    if (budgetView === undefined || budgetView.income != null) {
+      panel = (
+        <MonthBudgetPanels
+          key={`${chosen}-${budgetKind.frame}`}
+          kind={budgetKind}
+          view={budgetView}
+          state={state}
+          ready={planReady}
+          details={{
+            budget: budgetDetail,
+            budgetClass: budgetClassDetail,
+            goals: goalsDetail,
+            oneOff: oneOffDetail,
+            free: freeDetail,
+          }}
+          onChanged={() => {
+            onChanged();
+            if (!running) closedBudget.reload();
+          }}
+        />
+      );
+    }
   }
 
   return (
     <DetailLayout panel={panel ?? planPanel}>
       <div className="stack planning">
-        {view?.stored ? <ChangedChip link={closingDetail.linkProps(month.month)} /> : null}
+        {view?.stored ? (
+          <ChangedChip link={closingDetail.linkProps(month.month)} />
+        ) : null}
         <div className="household-month-cols">
           <Columns>
             <Column>
-              <MonthIncomeCard className="household-month-income" state={state} link={incomeDetail.linkProps(month.month)} />
-              <MonthBudgetCard
-                className="household-month-budget"
+              <MonthIncomeCard
+                className="household-month-income"
                 state={state}
-                link={budgetDetail.linkProps("offen")}
-                read={budget.data !== undefined ? "done" : budget.error != null && !budget.loading ? "failed" : "loading"}
+                link={incomeDetail.linkProps(month.month)}
               />
               <MonthFreeCard
                 className="household-month-free"
                 state={state}
                 link={freeDetail.linkProps(month.month)}
-                investLink={budgetDetail.linkProps("rest")}
+                savedLink={savedDetail.linkProps(month.month)}
+                investLink={freeDetail.linkProps(`${month.month}${FREE_INVEST_SUFFIX}`)}
+                reserveLink={{ href: HOUSEHOLD_RESERVE }}
               />
             </Column>
             <Column>
-              <MonthSpendingCard
-                className="household-month-spending"
+              <MonthBudgetCard
+                className="household-month-budget"
                 state={state}
-                groupLink={groupDetail.linkProps}
-                read={chosenDifferences ? "done" : differences.error != null && !differences.loading ? "failed" : "loading"}
+                links={{
+                  head: budgetDetail.linkProps("offen"),
+                  need: budgetClassDetail.linkProps("need"),
+                  want: budgetClassDetail.linkProps("want"),
+                  group: groupDetail.linkProps,
+                  oneOff: oneOffDetail.linkProps(month.month),
+                  setup: goalsDetail.linkProps("eigene"),
+                }}
+                read={monthRead}
+                spendingRead={
+                  chosenDifferences
+                    ? "done"
+                    : differences.error != null && !differences.loading
+                      ? "failed"
+                      : "loading"
+                }
               />
               {chosenDifferences ? (
                 <MonthDifferencesCard
@@ -543,17 +759,27 @@ function HouseholdMonth({
           <section className="card stack" aria-labelledby="window-title">
             <h2 id="window-title">{t.noMeansTitle}</h2>
             <p className="muted">{t.noMeansText(closed.length)}</p>
-            <HealthTodoList todos={[...tooFew, ...holding]} onChanged={onChanged} />
+            <HealthTodoList
+              todos={[...tooFew, ...holding]}
+              onChanged={onChanged}
+            />
           </section>
         )}
-        <Loading state={figures}>{(data) => <HouseholdHealthCard data={data} onChanged={figures.reload} />}</Loading>
       </div>
     </DetailLayout>
   );
 }
 
-function plannedFor(planned: SpendingComparisonRow[], group: string, code: string | null): SpendingComparisonRow | undefined {
-  return planned.find((row) => row.group === group && (code === null ? onGroupRow(row) : row.code === code && !onGroupRow(row)));
+function plannedFor(
+  planned: SpendingComparisonRow[],
+  group: string,
+  code: string | null,
+): SpendingComparisonRow | undefined {
+  return planned.find(
+    (row) =>
+      row.group === group &&
+      (code === null ? onGroupRow(row) : row.code === code && !onGroupRow(row)),
+  );
 }
 
 /** A planned code shown on its group's row: the group's fallback, which stands for the whole
@@ -566,54 +792,10 @@ function onGroupRow(row: SpendingComparisonRow): boolean {
 /** The group's fallback code (the last of its codes in HOUSEHOLD_SPENDING_GROUPS), or null for
  * a group without subcategories. */
 function fallbackOf(group: string): string | null {
-  const categories = HOUSEHOLD_SPENDING_GROUPS.find((entry) => entry.group === group)?.categories;
+  const categories = HOUSEHOLD_SPENDING_GROUPS.find(
+    (entry) => entry.group === group,
+  )?.categories;
   return categories ? (categories[categories.length - 1] ?? null) : null;
-}
-
-/** „seit dem Abschluss geändert“ (D242): the month's stored closing beside the month on read. */
-function ChangedSinceClosing({ month, now, stored }: { month: string; now: HouseholdMonthFigures; stored: HouseholdMonthFigures }) {
-  const t = useT(household);
-  const f = useFormat();
-  const rows: [keyof HouseholdMonthFigures, string][] = [
-    ["income", t.incomeWithFlat],
-    ["spending", t.spending],
-    ["saved", t.saved],
-  ];
-  return (
-    <div className="stack">
-      <p className="muted">{f.month(month)}</p>
-      <p>{t.changedText(f.month(month))}</p>
-      <div className="table-wrap">
-        <table>
-          <thead>
-            <tr>
-              <th scope="col">{t.figure}</th>
-              <th scope="col" className="num">
-                {t.atClosing}
-              </th>
-              <th scope="col" className="num">
-                {t.today}
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map(([key, label]) => (
-              <tr key={key}>
-                <th scope="row">{label}</th>
-                <td className="num">{f.money(stored[key] as string)}</td>
-                <td className="num">{f.money(now[key] as string)}</td>
-              </tr>
-            ))}
-            <tr>
-              <th scope="row">{t.savingsRate}</th>
-              <td className="num">{stored.savings_rate != null ? f.percent(stored.savings_rate) : "–"}</td>
-              <td className="num">{now.savings_rate != null ? f.percent(now.savings_rate) : "–"}</td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
-    </div>
-  );
 }
 
 /** „Gespart, nicht ausgegeben“ (D162): what went to own savings, depot or exchange accounts,
@@ -621,77 +803,81 @@ function ChangedSinceClosing({ month, now, stored }: { month: string; now: House
  * account of (D159 amended 13 Nov 2026, in `saved` from the API), and what of the surplus
  * stayed on the current accounts. Since D159 amended (6) (migration 0036) the Geldanlage part
  * is its own row that opens to its subcategories (Immobilien, Wertpapiere & ETF, Krypto,
- * Sparen & Tagesgeld, „Sonstige Geldanlage“ last), as a spending group opens in the table;
- * only codes with an amount this month are listed. Since phase 10 §7.6 (Haushalt (1)) no longer a
+ * Sparen & Tagesgeld, „Sonstige Geldanlage“ last); only codes with an amount this month are
+ * listed. Since 33a v12 in the kit's panel style: `saved` at the top, one row per code and per
+ * transfer, no group total and no „stayed on the current accounts“ line, since the server sends
+ * neither figure (D269). Since phase 10 §7.6 (Haushalt (1)) no longer a
  * card on the page: the surplus card's line „Davon angelegt“ opens it in the detail panel, whose
  * title is the card's former heading. */
-function SavedPanel({ month, transfers }: { month: HouseholdCashflow; transfers: TransferLinkView[] }) {
+function SavedPanel({
+  month,
+  transfers,
+}: {
+  month: HouseholdCashflow;
+  transfers: TransferLinkView[];
+}) {
   const t = useT(household);
   const f = useFormat();
-  const [open, setOpen] = useState(false);
-  const stayed = fromCents(toCents(month.surplus) - toCents(month.saved));
-  const invested = Object.entries(month.invested_by_category ?? {}).filter(([, amount]) => toCents(amount) !== 0n);
+  const kf = useKitFormat();
+  // The order of the rows only (D269): each figure is the server's, none summed here.
+  const invested = Object.entries(month.invested_by_category ?? {}).filter(
+    ([, amount]) => toCents(amount) !== 0n,
+  );
   invested.sort(([a, x], [b, y]) => {
-    if (a === INVESTMENT_FALLBACK || b === INVESTMENT_FALLBACK) return a === INVESTMENT_FALLBACK ? 1 : -1;
+    if (a === INVESTMENT_FALLBACK || b === INVESTMENT_FALLBACK)
+      return a === INVESTMENT_FALLBACK ? 1 : -1;
     const diff = toCents(y) - toCents(x);
-    return diff > 0n ? 1 : diff < 0n ? -1 : categoryLabel(a).localeCompare(categoryLabel(b));
+    return diff > 0n
+      ? 1
+      : diff < 0n
+        ? -1
+        : categoryLabel(a).localeCompare(categoryLabel(b));
   });
-  const investedTotal = sumMoney(invested.map(([, amount]) => amount));
-  // As groupCodes: the row opens when its codes say more than the row does.
-  const opens = invested.length > 1 || (invested.length === 1 && invested[0]?.[0] !== INVESTMENT_FALLBACK);
-  const rowId = "saved-investment";
   return (
-    <div className="stack">
-      <p className="muted">{f.month(month.month)}</p>
-      <p>
-        {t.savedText}
-        {toCents(month.saved) > 0n ? t.savedAmount(f.money(month.saved)) : ""}
-      </p>
-      {invested.length > 0 || transfers.length > 0 ? (
-        <ul className="household-rows">
-          {invested.length > 0 ? (
-            <li>
-              {opens ? (
-                <button
-                  type="button"
-                  className="household-toggle"
-                  aria-expanded={open}
-                  aria-controls={invested.map(([code]) => `${rowId}-${code}`).join(" ")}
-                  onClick={() => setOpen((current) => !current)}
-                >
-                  <span aria-hidden="true">{open ? "▾" : "▸"}</span> {HOUSEHOLD_GROUP.investment}
-                </button>
-              ) : (
-                <span>{HOUSEHOLD_GROUP.investment}</span>
-              )}
-              <span>{f.money(investedTotal)}</span>
-            </li>
-          ) : null}
-          {opens && open
-            ? invested.map(([code, amount]) => (
-                <li key={code} id={`${rowId}-${code}`} className="household-subitem">
-                  <span>{categoryLabel(code)}</span>
-                  <span>{f.money(amount)}</span>
-                </li>
-              ))
-            : null}
-          {transfers.map((link) => (
-            <li key={link.id}>
-              <span>
-                {link.out_leg.account_label} → {link.in_leg.account_label}
-              </span>
-              <span>{link.in_leg.amount != null ? f.money(link.in_leg.amount) : null}</span>
-            </li>
-          ))}
-        </ul>
-      ) : null}
-      {toCents(month.saved) > 0n ? (
-        <p>
-          {toCents(stayed) >= 0n
-            ? t.stayed(signed(f, month.surplus), f.money(stayed))
-            : t.overInvested(f.money(stayed.replace(/^-/, "")))}
-        </p>
-      ) : null}
-    </div>
+    <>
+      <PanelHead
+        eyebrow={t.savedEyebrow(f.month(month.month))}
+        number={kf.euro(month.saved)}
+        tone="up"
+      />
+      <PanelBody>
+        {invested.length > 0 ? (
+          <PanelStep title={HOUSEHOLD_GROUP.investment}>
+            <RowList label={HOUSEHOLD_GROUP.investment}>
+              {invested.map(([code, amount]) => (
+                <CategoryRow
+                  key={code}
+                  icon="A"
+                  tone="up"
+                  label={categoryLabel(code)}
+                  figure={kf.euro(amount)}
+                />
+              ))}
+            </RowList>
+          </PanelStep>
+        ) : null}
+        {transfers.length > 0 ? (
+          <PanelStep title={t.savedTransfers}>
+            <RowList label={t.savedTransfers}>
+              {transfers.map((link) => (
+                <CategoryRow
+                  key={link.id}
+                  icon="→"
+                  tone="up"
+                  label={link.in_leg.account_label}
+                  sub={link.out_leg.account_label}
+                  figure={
+                    link.in_leg.amount != null
+                      ? kf.euro(link.in_leg.amount)
+                      : null
+                  }
+                />
+              ))}
+            </RowList>
+          </PanelStep>
+        ) : null}
+        <PanelNote>{t.savedText}</PanelNote>
+      </PanelBody>
+    </>
   );
 }

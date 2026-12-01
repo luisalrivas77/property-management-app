@@ -125,7 +125,7 @@ async function serve(page: Page, path: string, body: (url: URL) => unknown): Pro
   );
 }
 
-test("below three closed months the month-end to-do shows once, and its button refreshes the Kennzahlen in place", async ({
+test("below three closed months the month-end to-do shows once, and its button refreshes the month in place", async ({
   page,
   signedIn,
 }) => {
@@ -161,22 +161,18 @@ test("below three closed months the month-end to-do shows once, and its button r
   await page.goto(`/household?monat=${open}`);
   const averages = page.getByRole("region", { name: "Noch keine Durchschnitte" });
   await expect(averages.getByRole("button", { name: "Monatsabschluss festhalten" })).toBeVisible();
-  // Once on the page: the Kennzahlen below do not list GET /health's copy of the same to-dos.
+  // Once on the page: GET /health's copy of the same to-dos is not listed again.
   await expect(page.getByRole("button", { name: "Monatsabschluss festhalten" })).toHaveCount(1);
   await expect(page.getByText(WAITING.text)).toHaveCount(1);
-  // The savings rate's small card is there, still without a figure.
-  const rate = page.getByRole("region", { name: "Finanzielle Gesundheit" }).locator("a.health-mini", { hasText: "Sparquote" });
-  await expect(rate).toHaveAttribute("data-state", "missing");
-  await expect(rate).not.toContainText("%");
+  // „Finanzielle Gesundheit“ is Übersicht's since 33a v12 (Luis, 30 Nov 2026), not Monat's.
+  await expect(page.getByRole("region", { name: "Finanzielle Gesundheit" })).toHaveCount(0);
   await page.evaluate(() => {
     (window as unknown as { e2eKept?: boolean }).e2eKept = true;
   });
 
   await averages.getByRole("button", { name: "Monatsabschluss festhalten" }).click();
   await expect.poll(() => snapshots).toEqual([{ as_of: "2026-10-31" }]);
-  // The Kennzahlen read GET /health again and show the three closed months, in the same page.
-  await expect(rate).toContainText("25,0 %");
-  await expect(rate).toHaveAttribute("data-state", "good");
+  // The month is read again and has its three closed months, in the same page.
   await expect(page.getByRole("region", { name: "Noch keine Durchschnitte" })).toHaveCount(0);
   expect(await page.evaluate(() => (window as unknown as { e2eKept?: boolean }).e2eKept)).toBe(true);
 });

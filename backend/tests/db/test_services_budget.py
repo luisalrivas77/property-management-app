@@ -168,3 +168,88 @@ def test_the_running_month_against_the_targets(world):
     assert view.running.month == "2027-04" and view.running.budget == budget
     assert (view.running.need, view.running.want) == (Decimal("1100.00"), Decimal("150.00"))
     assert view.running.left == budget - Decimal("1250.00")
+
+
+def test_a_past_month_and_the_panels_figures(world):
+    """Phase 10 §7.14, mockup 33a v12: GET /household-budget?month= serves a closed month
+    against the closed run before it (frames 3, 4), each line's codes by spending group
+    (frame 14), the month's Notwendiges and Wünsche by group against those means (frames 13,
+    15) and where Sparen went on average (frame 15b), every figure by the server (D269)."""
+    from db.test_services_private_matching import PRIVATE_IBAN
+    from db.test_services_transfers import SAVINGS_IBAN, _match, _savings
+
+    private = _private(world)
+    savings = _savings(world)
+    with workspace_transaction(world.engine, world.ws) as conn:
+        conn.execute(
+            update(import_table)
+            .where(import_table.c.id.in_([savings.import_id, private.import_id, world.import_id]))
+            .values(
+                first_booking_on=date(2026, 1, 1),
+                last_booking_on=date(2027, 4, 30),
+                created_at=datetime(2027, 5, 2, 8, 0, tzinfo=UTC),  # imported after April
+            )
+        )
+    for month in (1, 2, 3, 4):
+        _booked(world, date(2027, month, 3), "950.00", C.RENT_COLD)
+        _booked(world, date(2027, month, 27), "3100.00", C.HH_SALARY, on=private)
+        _booked(world, date(2027, month, 1), "-1100.00", C.HH_RENT, on=private)
+        _booked(world, date(2027, month, 9), "-400.00", C.HH_GROCERIES, on=private)
+        _booked(world, date(2027, month, 12), "-60.00", C.HH_RESTAURANT, on=private)
+    for month, amount in ((1, "300.00"), (3, "450.00")):
+        out = private.line(date(2027, month, 5), f"-{amount}", iban=SAVINGS_IBAN, purpose="Sparen")
+        into = savings.line(date(2027, month, 5), amount, iban=PRIVATE_IBAN, purpose="Sparen")
+        for tx in (out, into):
+            _match(world, tx)
+    levers = HouseholdLevers(
+        budget_targets=BudgetTargets(needs_max=Decimal("50.0"), wants_max=Decimal("30.0"))
+    )
+    world.cmd(
+        household_scenarios.create_scenario,
+        HouseholdScenarioCreate(name="Basis", is_default=True, levers=levers),
+    )
+    today = date(2027, 5, 10)  # January to April closed, May running
+    now = world.query(household_budget, today)
+    assert now == world.query(household_budget, today, None, "2027-05")
+    assert now.window.months == ["2027-01", "2027-02", "2027-03", "2027-04"]
+    assert now.running is not None and now.running.free is not None
+
+    april = world.query(household_budget, today, None, "2027-04")
+    assert april.window.months == ["2027-01", "2027-02", "2027-03"]  # the run before April
+    assert april.running is not None and april.running.month == "2027-04"
+    assert april.running.free is None and april.running.estimate is None  # not running today
+    assert (april.running.need, april.running.want) == (Decimal("1500.00"), Decimal("60.00"))
+    assert april.running.need_budget is not None and april.running.need_left is not None
+
+    # frame 14: the line's codes by group, summing to the line
+    need = next(li for li in april.lines if li.key is L.NEED)
+    assert need.group_means is not None
+    assert sum(g.monthly for g in need.group_means) == need.monthly
+    assert all(g.share is not None for g in need.group_means)
+    saving = next(li for li in april.lines if li.key is L.SAVING)
+    assert saving.group_means is None
+
+    # frames 13, 15: April by group against the window's group means
+    groups = april.running.month_groups
+    assert groups is not None
+    assert sum(g.amount for g in groups if g.key is L.NEED) == april.running.need
+    assert sum(g.amount for g in groups if g.key is L.WANT) == april.running.want
+    means = {(li.key, g.group): g.monthly for li in april.lines for g in li.group_means or []}
+    for row in groups:
+        assert row.mean == means.get((row.key, row.group), Decimal("0.00"))
+        assert row.difference == row.amount - row.mean
+
+    # frame 15b: the transfers to the Tagesgeld over January to March, ÷ 3
+    assert april.saving_destinations is not None and len(april.saving_destinations) == 1
+    tagesgeld = april.saving_destinations[0]
+    assert tagesgeld.account_id == savings.account_id
+    assert tagesgeld.total == Decimal("750.00") and tagesgeld.monthly == Decimal("250.00")
+    assert april.saving_rest == saving.monthly - Decimal("250.00")
+
+
+def test_a_month_outside_the_range_is_refused(world):
+    from hausbuch.services.errors import RuleViolationError
+
+    for month in ("2025-12", "2027-05"):
+        with pytest.raises(RuleViolationError):
+            world.query(household_budget, TODAY, None, month)

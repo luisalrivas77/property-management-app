@@ -21,6 +21,7 @@ import { ErrorNotice } from "@/lib/ErrorNotice";
 
 import { DetailPanel } from "./DetailPanel";
 import { fillLevers, type HouseholdLevers, type HouseholdScenario, saveDefaultScenario } from "./healthShared";
+import { ControlRow, Toggle, useKitFormat } from "./kit";
 import { ALLOCATION_CATEGORY } from "./labels";
 import { usePlanFormat } from "./planFormat";
 import { Loading } from "./ui";
@@ -43,22 +44,17 @@ function zero(value: string): boolean {
   return /^[-+]?0(\.0+)?$/.test(value.trim());
 }
 
-export function OneOffSheet({
-  saved,
-  current,
-  onClose,
-  onSaved,
-}: {
+interface SwitchesProps {
   /** The saved levers (the default scenario's, else the defaults). */
   saved: HouseholdLevers;
   current: HouseholdScenario | null;
-  onClose: () => void;
   /** After each stored row: the page reads the plan, the Budget and the key figures again. */
   onSaved: (row: HouseholdScenario) => void;
-}) {
-  const t = useT(planning);
-  const m = useT(monthBudget);
-  const f = usePlanFormat();
+}
+
+/** The switches' read, what each shows now and the queued saves, shared by the sheet and by the
+ * one-offs' panel on Monat (33a v12 frame 21, step 4). */
+function useOneOffSwitches({ saved, current, onSaved }: SwitchesProps) {
   const state = useLoad(loadCodes);
   // The row the next save supersedes, and the switches as the household wants them now.
   const row = useRef<HouseholdScenario | null>(current);
@@ -101,6 +97,22 @@ export function OneOffSheet({
     });
     void queue.current.then(() => state.reload());
   }
+
+  return { state, shown, toggle, pending, error };
+}
+
+export function OneOffSheet({
+  saved,
+  current,
+  onClose,
+  onSaved,
+}: SwitchesProps & {
+  onClose: () => void;
+}) {
+  const t = useT(planning);
+  const m = useT(monthBudget);
+  const f = usePlanFormat();
+  const { state, shown, toggle, pending, error } = useOneOffSwitches({ saved, current, onSaved });
 
   return (
     <DetailPanel title={m.oneOffTitle} backLabel={t.back} onClose={onClose}>
@@ -146,5 +158,45 @@ export function OneOffSheet({
         <p className="muted">{m.oneOffFoot}</p>
       </div>
     </DetailPanel>
+  );
+}
+
+/** The same switches as rows of a card (33a v12 frame 21, step 4 „Was als einmalig zählt“): the
+ * category's letter in the one-offs' colour, its name, this year's sum, the switch. */
+export function OneOffSwitchRows(props: SwitchesProps) {
+  const m = useT(monthBudget);
+  const kf = useKitFormat();
+  const { state, shown, toggle, pending, error } = useOneOffSwitches(props);
+  return (
+    <>
+      {error != null ? <ErrorNotice error={error} /> : null}
+      <Loading state={state}>
+        {(data) =>
+          (data.codes ?? []).length === 0 ? (
+            <p className="k-one">{m.oneOffEmpty}</p>
+          ) : (
+            <div>
+              {(data.codes ?? []).map((code) => {
+                const on = shown[code.category] ?? code.one_off;
+                const label = categoryName(code.category);
+                // TODO(monat-v12-server): a category switched off reads „im Schnitt 300 € im
+                // Monat“ in 33a v12 frame 21, a mean GET /household/one-off-codes does not carry.
+                return (
+                  <ControlRow
+                    key={code.category}
+                    icon={label.slice(0, 1).toUpperCase()}
+                    tone="co"
+                    label={label}
+                    sub={zero(code.year_total) ? m.yearNothing(data.year) : m.yearSum(data.year, kf.euro(code.year_total))}
+                    control={<Toggle on={on} onChange={(next) => toggle(code, next)} label={m.switchAria(label)} tone="co" />}
+                  />
+                );
+              })}
+            </div>
+          )
+        }
+      </Loading>
+      {pending > 0 ? <p className="k-one">{m.saving}</p> : null}
+    </>
   );
 }

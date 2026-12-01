@@ -155,8 +155,14 @@ def household_plan_explain(body: PlanExplanationRequest, cmd: Cmd) -> PlanExplan
 
 
 @router.get("/household-budget")
-def household_budget_get(cmd: Cmd, scenario_id: UUID | None = None) -> BudgetView:
-    return english(cmd.read(budget_service.household_budget, _today(), scenario_id))
+def household_budget_get(
+    cmd: Cmd,
+    scenario_id: UUID | None = None,
+    month: Annotated[str | None, Query(pattern=r"^[0-9]{4}-(0[1-9]|1[0-2])$")] = None,
+) -> BudgetView:
+    """?month= (phase 10 §7.14, mockup 33a v12): that month's Budget against the closed run
+    before it, from January 2026 to the month running today (services.budget)."""
+    return english(cmd.read(budget_service.household_budget, _today(), scenario_id, month))
 
 
 @router.get("/household-goal")

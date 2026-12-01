@@ -22,4 +22,26 @@ export {
   type YearRow,
 } from "./panel";
 export { FigureRow, LinkCard, LinkRow, NoteLine, ProgressRow, RowList } from "./rows";
+export {
+  Badge,
+  Bar,
+  BigFigure,
+  BudgetBar,
+  BudgetBars,
+  CardFoot,
+  CategoryRow,
+  CompareTable,
+  Fold,
+  OneLine,
+  PaymentRow,
+  PlanBars,
+  SectionLabel,
+  SetupBox,
+  SubCategory,
+  ThreeFigures,
+  type CompareRow,
+  type PlanBar,
+  type ThreeFigure,
+} from "./figures";
+export { ControlRow, SegSwitch, Stepper, Toggle, type SegOption } from "./controls";
 export { cx, type Status, type Tone } from "./tone";

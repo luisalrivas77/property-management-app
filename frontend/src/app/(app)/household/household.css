@@ -35,9 +35,9 @@ button.household-code-row {
   border-bottom: none;
 }
 
-/* Haushalt › Monat: two columns from 800 px (income, budget and „Frei zum Anlegen“ left;
- * spending, what differs and the one-offs right); on the phone one column in the mockup's order,
- * so each column's cards join the one flow and take their place by order. */
+/* Haushalt › Monat (33a v12 frame 27): two columns from 800 px (income and „Frei zum Anlegen“
+ * left; the budget, „Anders als sonst“ and the one-offs right); on the phone one column in the
+ * order of frames 1 and 2, so each column's cards join the one flow and take their place by order. */
 @media (max-width: 799px) {
   .household-month-cols .k-col {
     display: contents;
@@ -48,23 +48,15 @@ button.household-code-row {
   .household-month-budget {
     order: 2;
   }
-  .household-month-spending {
+  .household-month-differences {
     order: 3;
   }
   .household-month-free {
     order: 4;
   }
-  .household-month-differences {
+  .household-month-oneoff {
     order: 5;
   }
-  .household-month-oneoff {
-    order: 6;
-  }
-}
-
-/* A group's letter in its colour before its row. */
-.household-month-ic {
-  margin-right: 8px;
 }
 
 /* A figure over its budget or below zero. */
@@ -94,4 +86,83 @@ button.household-code-row {
 
 .household-month-changed a {
   text-decoration: none;
+}
+
+/* A payment row of 33a v12 with an optional control under it (frame 22's per-row mark). */
+.household-pay + .household-pay { border-top: 1px solid var(--kit-border); }
+.household-pay .k-pay { border-top: 0; }
+.household-pay-action { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 0 0 9px 62px; font-size: 12.5px; }
+.household-pay-action .k-btn { padding: 4px 10px; font-size: 12.5px; }
+
+/* 33a v12's head: the month as a chip on its own row, the native select kept (a keyboard and a
+ * screen reader use it as before), and the four tabs as one segmented bar of equal parts. */
+.household-picker {
+  margin: -6px 0 10px;
+}
+
+.household-picker select {
+  width: auto;
+  min-height: 32px;
+  max-width: 100%;
+  padding: 4px 28px 4px 10px;
+  border: 1px solid var(--kit-border);
+  border-radius: 10px;
+  background-color: var(--kit-surf);
+  color: var(--kit-text);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 800;
+}
+
+.planning-chips.household-tabs {
+  gap: 4px;
+  padding: 3px;
+  border: 1px solid var(--kit-border);
+  border-radius: 12px;
+  background: var(--kit-surf);
+  overflow: visible;
+}
+
+.planning-chips.household-tabs a {
+  flex: 1 1 auto;
+  padding: 5px 4px;
+  border: none;
+  border-radius: 9px;
+  background: none;
+  color: var(--kit-muted);
+  font-size: 12.5px;
+  font-weight: 700;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.planning-chips.household-tabs a:hover {
+  color: var(--kit-text);
+}
+
+.planning-chips.household-tabs a[aria-current="page"] {
+  background: var(--kit-hero);
+  color: var(--kit-herot);
+}
+
+/* From 800 px (frame 27): the tabs on the left half, the month chip at the right end. */
+@media (min-width: 800px) {
+  .household-bar {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 16px;
+  }
+  .household-bar .household-tabs {
+    grid-row: 1;
+    grid-column: 1;
+    margin-bottom: 0;
+  }
+  .household-bar .household-picker {
+    grid-row: 1;
+    grid-column: 2;
+    justify-self: end;
+    margin: 0;
+  }
 }

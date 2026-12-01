@@ -377,28 +377,55 @@ async function budgetApi(page: Page, withOneOff: boolean, fixed: ReturnType<type
   await serve(page, "/api/household-budget", () => budget(withOneOff, fixed));
 }
 
-test("the one-offs stand beside the Budget's split as „Einmalig im Zeitraum“ and open their panel", async ({ page, signedIn }) => {
+/** GET /household/differences with the year's one-offs the budget's panel names (33a v12 frame 12). */
+async function differencesApi(page: Page, oneOffYear: string) {
+  await serve(page, "/api/household/differences", (url) => ({
+    month: url.searchParams.get("month") ?? monthsBack(0),
+    final: false,
+    enough: true,
+    baseline: WINDOW,
+    categories: [],
+    figures: {
+      income: "5200.00",
+      income_mean: "5200.00",
+      income_difference: "0.00",
+      spending: "3740.00",
+      spending_mean: "3740.00",
+      spending_difference: "0.00",
+      one_off: "0.00",
+      one_off_year: oneOffYear,
+      one_off_months: "0.3",
+      one_offs: [],
+      groups: [],
+    },
+  }));
+}
+
+test("the budget's panel names the year's one-offs as „Einmaliges“, outside the budget, and opens their panel", async ({
+  page,
+  signedIn,
+}) => {
   void signedIn;
   await budgetApi(page, true);
-  await page.goto("/household?tab=budget");
-
-  const beside = page.getByRole("list", { name: "Einmalig im Zeitraum" });
-  const oneOff = beside.locator('a.budget-line[data-key="one_off"]');
-  await expect(oneOff).toContainText("160");
-  await expect(oneOff).toContainText("neben der Aufteilung, nicht im Schnitt");
-  // Once, beside the split, not among its lines.
-  await expect(page.locator('a.budget-line[data-key="one_off"]')).toHaveCount(1);
+  await differencesApi(page, "480.00");
+  await page.goto("/household#d-monatsbudget-offen");
+  const panel = detail(page, "Euer Budget");
+  const oneOff = panel.getByRole("link", { name: /^Einmaliges/ });
+  await expect(oneOff).toContainText("480 €");
+  await expect(oneOff).toContainText("zählt nicht ins Budget");
+  await expect(oneOff).toHaveCount(1);
   await oneOff.click();
-  const panel = detail(page, "Einmalig im Zeitraum");
-  await expect(panel).toContainText("stehen neben der Aufteilung");
+  await expect(page).toHaveURL(/#d-einmalig-/);
 });
 
-test("no one-off line while the window holds none", async ({ page, signedIn }) => {
+test("no one-off row while the year holds none", async ({ page, signedIn }) => {
   void signedIn;
   await budgetApi(page, false);
-  await page.goto("/household?tab=budget");
-  await expect(page.locator('a.budget-line[data-key="need"]')).toBeVisible();
-  await expect(page.locator('a.budget-line[data-key="one_off"]')).toHaveCount(0);
+  await differencesApi(page, "0.00");
+  await page.goto("/household#d-monatsbudget-offen");
+  const panel = detail(page, "Euer Budget");
+  await expect(panel.getByRole("link", { name: /^Notwendiges/ })).toBeVisible();
+  await expect(panel.getByRole("link", { name: /^Einmaliges/ })).toHaveCount(0);
 });
 
 test("the one-off panel at phone width, light and dark", async ({ page, signedIn }) => {
@@ -487,84 +514,63 @@ test("„Was als einmalig zählt“ at phone width, light and dark", async ({ pa
 
 // --- the fixed payments inside Notwendiges and Wünsche (§7.10 (c), D300) ---------------------------
 
-test("Wünsche lists its fixed payments; one that may have ended is hidden and brought back", async ({ page, signedIn }) => {
+test("Wünsche asks about a fixed payment that may have ended: „Läuft weiter“ only closes the question, „Ja, beendet“ hides it", async ({
+  page,
+  signedIn,
+}) => {
   void signedIn;
+  // 33a v12 frame 13: the class panel lists the month's categories and asks about a fixed
+  // payment the recurring read thinks may have ended; the list of every fixed payment is gone.
   const all = recurringSeries();
   const { posted } = await recurringApi(page, all);
   await budgetApi(page, false, fixedOf(all));
-  await page.goto("/household?tab=budget");
-  await page.locator('a.budget-line[data-key="want"]').click();
+  await page.goto("/household#d-budget-want");
   const panel = detail(page, "Wünsche");
-
-  const fixed = panel.getByRole("region", { name: "Feste Zahlungen (erwartet)" });
-  const rows = fixed.locator("li.recurring-fixed");
-  await expect(rows).toHaveCount(3);
-  const streaming = rows.filter({ hasText: "Streamingdienst Beispiel" });
-  await expect(streaming).toContainText("monatlich");
-  await expect(streaming).toContainText("+2,00 € seit März 2026");
-  await expect(streaming).toContainText("15,99 €");
-  // The server's sums, formatted only.
-  await expect(panel.getByRole("region", { name: "Schwankend" })).toContainText("1.234,12 €");
-  await expect(panel.getByTestId("fixed-sum")).toHaveText("65,88 € fest + 1.234,12 € schwankend = 1.300,00 €");
-
-  // The magazine may have ended: it asks, „Läuft weiter“ only closes the question.
-  const magazine = rows.filter({ hasText: "Zeitschrift Muster" });
-  await expect(magazine).toContainText("zuletzt am 03.08.2026 abgebucht");
-  await expect(magazine).toContainText("Vielleicht beendet?");
-  await magazine.getByRole("button", { name: "Läuft weiter" }).click();
-  await expect(magazine).not.toContainText("Vielleicht beendet?");
+  await expect(panel.getByText("Zeitschrift Muster beendet?")).toBeVisible();
+  // One question: the streaming service and the gym run on.
+  await expect(panel.getByText(/beendet\?$/)).toHaveCount(1);
+  await panel.getByRole("button", { name: "Läuft weiter" }).click();
+  await expect(panel.getByText("Zeitschrift Muster beendet?")).toHaveCount(0);
   expect(posted).toHaveLength(0);
 
-  // On a fresh load it asks again; „Ja, beendet“ hides it at once and posts `hidden`.
+  // On a fresh load it asks again; „Ja, beendet“ posts `hidden`.
   await page.reload();
-  await expect(magazine).toContainText("Vielleicht beendet?");
-  await magazine.getByRole("button", { name: "Ja, beendet" }).click();
-  await expect(rows).toHaveCount(2);
-  await expect(fixed).toContainText("Ausgeblendet: sie zählt ab jetzt zum schwankenden Teil.");
+  await expect(panel.getByText("Zeitschrift Muster beendet?")).toBeVisible();
+  await panel.getByRole("button", { name: "Ja, beendet" }).click();
   await expect.poll(() => posted.length).toBe(1);
   expect(posted[0]).toEqual({ key: "zeitschrift-muster", interval: "monthly", answer: "hidden" });
 
-  // „1 ausgeblendete anzeigen“ lists it with „Wieder anzeigen“, which posts `shown`.
-  await panel.getByRole("button", { name: "1 ausgeblendete anzeigen" }).click();
-  await panel.getByRole("button", { name: "Wieder anzeigen: Zeitschrift Muster" }).click();
-  await expect.poll(() => posted.length).toBe(2);
-  expect(posted[1]).toEqual({ key: "zeitschrift-muster", interval: "monthly", answer: "shown" });
-
-  // Notwendiges holds its own fixed payment only.
-  await page.goto("/household?tab=budget");
-  await page.locator('a.budget-line[data-key="need"]').click();
-  const need = detail(page, "Notwendiges").getByRole("region", { name: "Feste Zahlungen (erwartet)" });
-  await expect(need.locator("li.recurring-fixed")).toHaveCount(1);
-  await expect(need).toContainText("Versicherung Muster");
-  await expect(need).toContainText("vierteljährlich");
+  // Notwendiges asks nothing: its insurance runs on.
+  await page.goto("/household#d-budget-need");
+  const need = detail(page, "Notwendiges");
+  await expect(need).toBeVisible();
+  await expect(need.getByText(/beendet\?$/)).toHaveCount(0);
 });
 
-test("no fixed payments without the server's split, and no recurring card on Haushalt › Monat", async ({ page, signedIn }) => {
+test("no question without the server's split, and no recurring card on Haushalt › Monat", async ({ page, signedIn }) => {
   void signedIn;
   await recurringApi(page);
   await budgetApi(page, false);
-  await page.goto("/household?tab=budget");
-  await page.locator('a.budget-line[data-key="want"]').click();
+  await page.goto("/household#d-budget-want");
   const panel = detail(page, "Wünsche");
   await expect(panel).toBeVisible();
-  await expect(panel.getByRole("region", { name: "Feste Zahlungen (erwartet)" })).toHaveCount(0);
-  await expect(panel.getByTestId("fixed-sum")).toHaveCount(0);
+  await expect(panel.getByText(/beendet\?$/)).toHaveCount(0);
 
   await page.goto("/household");
-  await expect(page.getByRole("region", { name: "Finanzielle Gesundheit" })).toBeVisible();
+  await expect(page.getByRole("link", { name: /^Einkommen im/ })).toBeVisible();
   await expect(page.getByRole("region", { name: "Regelmäßige Zahlungen" })).toHaveCount(0);
 });
 
-test("the fixed payments at phone width, light and dark", async ({ page, signedIn }) => {
+test("the question about an ended payment at phone width, light and dark", async ({ page, signedIn }) => {
   void signedIn;
   const all = recurringSeries();
   await recurringApi(page, all);
   await budgetApi(page, false, fixedOf(all));
   await phoneScreens(page, "fixed-payments", async () => {
-    await page.goto("/household?tab=budget#d-budget-want");
+    await page.goto("/household#d-budget-want");
     const sheet = page.getByRole("dialog", { name: "Wünsche" });
-    const fixed = sheet.getByRole("region", { name: "Feste Zahlungen (erwartet)" });
-    await expect(fixed.locator("li.recurring-fixed")).toHaveCount(3);
-    await fixed.scrollIntoViewIfNeeded();
+    const ask = sheet.getByText("Zeitschrift Muster beendet?");
+    await expect(ask).toBeVisible();
+    await ask.scrollIntoViewIfNeeded();
   });
 });

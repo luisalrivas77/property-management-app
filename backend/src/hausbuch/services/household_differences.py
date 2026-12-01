@@ -42,9 +42,12 @@ from hausbuch.schemas.health import (
     CategoryPayment,
     CodeMonth,
     GroupMonth,
+    IncomeSource,
     MonthFigures,
     OneOffMonth,
+    WindowSaving,
     month_of,
+    ratio,
 )
 from hausbuch.schemas.household import HouseholdGroup
 
@@ -92,7 +95,7 @@ def month_category_differences(conn: Connection, month: str, today: date) -> Cat
         enough=named is not None,
         baseline=baseline,
         categories=named or [],
-        figures=_figures(reads, month, baseline),
+        figures=_figures(reads, month, baseline, {c.group for c in named or []}),
     )
 
 
@@ -129,7 +132,12 @@ def _one_offs(read: MonthRead, month: str) -> list[OneOffMonth]:
     return [OneOffMonth(month=month, category=c, amount=a) for c, a in out.items() if a != 0]
 
 
-def _figures(reads: dict[str, MonthRead], month: str, baseline: list[str]) -> MonthFigures:
+def _figures(
+    reads: dict[str, MonthRead],
+    month: str,
+    baseline: list[str],
+    named: set[HouseholdGroup] | None = None,
+) -> MonthFigures:
     """Haushalt › Monat's „Einkommen“ and „Ausgaben“ (phase 10 §7.14, mockup 33a): the month's
     income and regular spending against their means over `baseline`, the spending by group and
     code. A code's mean is the one „Was diesen Monat anders ist“ shows (from the first earlier
@@ -151,12 +159,17 @@ def _figures(reads: dict[str, MonthRead], month: str, baseline: list[str]) -> Mo
         totals = [
             sum((v for c, v in m.items() if spending_group(c) is group), _ZERO) for m in earlier
         ]
+        amount = sum((c.amount for c in codes), _ZERO)
+        mean = _mean(totals)
         rows.append(
             GroupMonth(
                 group=group,
-                amount=sum((c.amount for c in codes), _ZERO),
-                mean=_mean(totals),
+                amount=amount,
+                mean=mean,
                 codes=codes,
+                difference=None if mean is None else amount - mean,
+                named=None if named is None else group in named,
+                income_share=ratio(amount, h.income),
             )
         )
     rows.sort(key=lambda g: -g.amount)
@@ -181,6 +194,62 @@ def _figures(reads: dict[str, MonthRead], month: str, baseline: list[str]) -> Mo
         one_off_year=one_off_year,
         saved_mean=saved_mean,
         one_off_months=_half_months(one_off_year, saved_mean),
+        income_sources=_income_sources(reads[month], before),
+        window_saving=_window_saving(baseline, before),
+    )
+
+
+def _income_sources(now: MonthRead, before: list[MonthRead]) -> list[IncomeSource]:
+    """MonthFigures.income_sources: the month's private income by code and the rental
+    account's result, each with its mean over the baseline (a month without it counting 0); a
+    source that is 0 in the month and in every baseline month left out. Adds up to
+    HouseholdMonth.income."""
+
+    def by_code(read: MonthRead) -> dict[AllocationCategory | None, Decimal]:
+        out: dict[AllocationCategory | None, Decimal] = dict(
+            read.private.cashflow.income_by_category
+        )
+        out[None] = read.household.rental_result
+        return out
+
+    current = by_code(now)
+    earlier = [by_code(r) for r in before]
+    keys = set(current) | {k for m in earlier for k in m}
+    rows = []
+    for key in keys:
+        amount = current.get(key, _ZERO)
+        values = [m.get(key, _ZERO) for m in earlier]
+        if amount == 0 and not any(values):
+            continue
+        mean = _mean(values)
+        rows.append(
+            IncomeSource(
+                category=key,
+                amount=amount,
+                mean=mean,
+                difference=None if mean is None else amount - mean,
+            )
+        )
+    rows.sort(key=lambda r: (-r.amount, r.category or ""))
+    return rows
+
+
+def _window_saving(baseline: list[str], before: list[MonthRead]) -> WindowSaving | None:
+    """MonthFigures.window_saving: the baseline's Σ income, one-offs and saved, with the
+    savings rate with and without its one-offs; None below three months."""
+    if len(before) < MIN_BASELINE:
+        return None
+    income = sum((r.household.income for r in before), _ZERO)
+    one_off = sum((r.household.one_off_spending for r in before), _ZERO)
+    saved = sum((r.household.saved for r in before), _ZERO)
+    return WindowSaving(
+        months=baseline,
+        income=income,
+        one_off=one_off,
+        saved=saved,
+        saved_regular=saved + one_off,
+        rate=ratio(saved, income),
+        rate_regular=ratio(saved + one_off, income),
     )
 
 

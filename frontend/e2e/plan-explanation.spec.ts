@@ -202,8 +202,9 @@ async function explanationRoute(
 
 const panelOf = (page: Page) => page.getByRole("complementary", { name: "Erklärung zu euren Zahlen" });
 
-/** The explanation sits behind „Erklärung“ in „Was übrig bleibt“ at the foot of
- * Haushalt › Budget since phase 10 §7.9 (a) (Planung › Anlegen until then); opened after each load. */
+/** The explanation sits behind „Erklärung“ in „Was übrig bleibt“, on Haushalt › Reserve since
+ * 33a v12 (Haushalt › Budget from phase 10 §7.9 (a), Planung › Anlegen before); opened after each
+ * load. */
 async function openExplanation(page: Page) {
   await page.getByRole("region", { name: "Was übrig bleibt · im Monat" }).getByRole("button", { name: "Erklärung", exact: true }).click();
   return panelOf(page);
@@ -223,9 +224,9 @@ test("a template text shows „Standardtext“ and one sentence on why, a stale 
   await explanationRoute(page, () => shown);
 
   await page.goto("/planning?section=anlegen");
-  // Haushalt › Budget is Monat's budget panel since §7.14 (mockup 33a): the old link opens it at
-  // „Was übrig bleibt“.
+  // The old link opens Monat's budget panel (33a v12 frame 12); „Was übrig bleibt“ is on Reserve.
   await expect(page).toHaveURL("/household#d-monatsbudget-rest");
+  await page.goto("/household?tab=reserve");
   const panel = await openExplanation(page);
   await expect(panel.getByText("Standardtext", { exact: true })).toBeVisible();
   await expect(panel.getByText("Zahlen haben sich seitdem geändert", { exact: true })).toBeVisible();
@@ -268,7 +269,7 @@ test("with the AI off, „Neu erklären“ sends nothing and the panel links to 
     explanation({ id: null, status: "template", reason: "consent_off", created_at: null }),
   );
 
-  await page.goto("/household?tab=budget");
+  await page.goto("/household?tab=reserve");
   const panel = await openExplanation(page);
   const button = panel.getByRole("button", { name: "Neu erklären" });
   await expect(button).toBeDisabled();
@@ -294,7 +295,7 @@ test("a POST that queues nothing says the AI is off, never a spinner", async ({ 
   // The switch was turned off elsewhere after this page read it: the server queues nothing.
   const { posts } = await explanationRoute(page, () => explanation({ id: null, status: "template", reason: null, created_at: null }), false);
 
-  await page.goto("/household?tab=budget");
+  await page.goto("/household?tab=reserve");
   const panel = await openExplanation(page);
   await expect(panel.getByTestId("plan-ai-reason")).toHaveText("Die KI hat zu diesen Zahlen noch nichts geschrieben; „Neu erklären“ fragt sie.");
   await patchSettings(page, { ai_private_accounts: false });
@@ -310,7 +311,7 @@ test("a text written while the AI was off says „Neu erklären“ asks it, once
   await planReads(page);
   await explanationRoute(page, () => explanation({ status: "template", reason: "consent_off" }));
 
-  await page.goto("/household?tab=budget");
+  await page.goto("/household?tab=reserve");
   const panel = await openExplanation(page);
   await expect(panel.getByTestId("plan-ai-off")).toBeVisible();
   await expect(panel.getByTestId("plan-ai-reason")).toHaveCount(0);
@@ -334,7 +335,7 @@ test("„Neu erklären“ waits for the new text and shows it", async ({ page, s
       : explanation({ status: "template", reason: "error", paragraphs: [{ topic: "reserve", text: "Alter Text der App." }] }),
   );
 
-  await page.goto("/household?tab=budget");
+  await page.goto("/household?tab=reserve");
   const panel = await openExplanation(page);
   await expect(panel.getByText("Alter Text der App.")).toBeVisible();
   await panel.getByRole("button", { name: "Neu erklären" }).click();
@@ -363,7 +364,7 @@ test("switching the Hinweis-Modus shows only that mode's explanation, and the pa
   // Phase 10 §7.9 (a): the explanation and the savings plans in „Was übrig bleibt“ on
   // Haushalt › Budget, the paths on Haushalt › Reserve (since §7.11 (h) in the Reserve card's side
   // panel); the plans' levers open beside the buffer on Budget (`#puffer`, §7.10 (a) 7, D299).
-  await page.goto("/household?tab=budget");
+  await page.goto("/household?tab=reserve");
   const panel = await openExplanation(page);
   const paths = page.getByRole("region", { name: "Wege zum Reserveziel" });
   await expect(panel.getByText("In Fondsdepot A fließen 300 € im Monat.")).toBeVisible();
@@ -377,11 +378,9 @@ test("switching the Hinweis-Modus shows only that mode's explanation, and the pa
   await expect(paths.locator("[data-path]")).toHaveCount(4);
   await expect(paths.getByText("Sparplan Fondsdepot A pausiert")).toBeVisible();
   await expect(paths.getByText("Weitere Sparpläne ohne eigene Zeile: Fondsdepot C.")).toBeVisible();
-  // Back on Monat, the budget card opens its panel, and the buffer's „Ändern“ opens the buffer
-  // and the savings plans in place (Budget is Monat's budget panel since §7.14, mockup 33a).
-  await page.getByRole("navigation", { name: "Bereiche" }).getByRole("link", { name: "Monat" }).click();
-  await page.locator('a[href="#d-monatsbudget-offen"]').first().click();
-  await page.getByRole("region", { name: "Was übrig bleibt · im Monat" }).locator('a[href="#d-monatsbudget-puffer"]').click();
+  // On Reserve, „Was übrig bleibt“'s buffer „Ändern“ opens the buffer and the savings plans in
+  // place (33a v12 draws no place for them on Monat).
+  await page.getByRole("region", { name: "Was übrig bleibt · im Monat" }).locator('a[href="#puffer"]').click();
   const more = page.getByRole("form", { name: "Puffer ändern" });
   await expect(more.getByText("Kryptobörse B", { exact: true })).toBeVisible();
 
@@ -391,7 +390,7 @@ test("switching the Hinweis-Modus shows only that mode's explanation, and the pa
   expect((await saved).status()).toBe(200);
   await expect(page.getByTestId("advice-mode-saved")).toHaveText("Gespeichert: Allgemein");
 
-  await page.goto("/household?tab=budget");
+  await page.goto("/household?tab=reserve");
   await openExplanation(page);
   await expect(panel.getByText("In Fonds und Wertpapiere fließen 300 € im Monat.")).toBeVisible();
   await expect(panel.getByText("In Fondsdepot A fließen 300 € im Monat.")).toHaveCount(0);

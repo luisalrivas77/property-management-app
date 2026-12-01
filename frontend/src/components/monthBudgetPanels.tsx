@@ -1,0 +1,1320 @@
+// The budget's side panels on Haushalt › Monat (phase 10 §7.14, mockup 33a v12 frames 12–17):
+// „Euer Budget“ (12), Notwendiges and Wünsche this month (13, 15), a category's subcategories
+// over the window (14), Sparen (15b), „Ziele ändern“ (16) and „Kategorien verschieben“ (17).
+// Every euro figure is the server's (D269): GET /household-budget (BudgetView: the window's lines,
+// their groups and codes, `running` with the month's groups, `saving_destinations`), GET
+// /household/lines for a code's payments and GET /household/recurring for a fixed payment's
+// question. Nothing here sums or subtracts money; a bar's width, an order and a target's step of
+// one point are display arithmetic only. The targets and the classes are saved through the plan's
+// `saveLevers` (D274), as the old goals and class panels saved them.
+"use client";
+
+import { useCallback, useMemo, useState, type ReactNode } from "react";
+
+import type { components } from "@/api/types";
+import { toCents } from "@/components/cashflow";
+import {
+  DetailPanel,
+  useChildLink,
+  type Detail,
+} from "@/components/DetailPanel";
+import {
+  categoryLabel,
+  groupLabel,
+  groupTone,
+  letter,
+  loadLines,
+  negative,
+  unsigned,
+  useMonthWords,
+  type MonthState,
+} from "@/components/householdMonthCards";
+import { type PlanReady } from "@/components/householdPlan";
+import {
+  loadRecurring,
+  postSeriesMark,
+  seriesId,
+} from "@/components/householdRecurring";
+import {
+  Bar,
+  BigFigure,
+  Button,
+  Buttons,
+  Calc,
+  Card,
+  CardFoot,
+  CardHead,
+  CategoryRow,
+  Chip,
+  ControlRow,
+  Dot,
+  Footnotes,
+  OneLine,
+  PanelBody,
+  PanelHead,
+  PanelNote,
+  PaymentRow,
+  RowList,
+  SegSwitch,
+  Stepper,
+  SubCategory,
+  type CalcLine,
+  type Status,
+  type Tone,
+  useKitFormat,
+} from "@/components/kit";
+import { usePlanFormat } from "@/components/planFormat";
+import { ONE_OFF_SHEET } from "@/components/planningBudget";
+import { LoadingLine } from "@/components/ui";
+import { useLoad } from "@/components/useLoad";
+import { useT } from "@/i18n";
+import { budgetPanels } from "@/i18n/budgetPanels";
+import { ErrorNotice } from "@/lib/ErrorNotice";
+import { HOUSEHOLD_PLAY } from "@/lib/planningRoutes";
+
+type BudgetView = components["schemas"]["BudgetView"];
+type BudgetLine = components["schemas"]["BudgetLine"];
+type BudgetCode = components["schemas"]["BudgetCode"];
+type BudgetClass = components["schemas"]["BudgetClass"];
+type BudgetTargets = components["schemas"]["BudgetTargets"];
+type BudgetReference = components["schemas"]["BudgetReference"];
+type BudgetFixedPayment = components["schemas"]["BudgetFixedPayment"];
+type AllocationCategory = components["schemas"]["AllocationCategory"];
+type CategoryPayment = components["schemas"]["CategoryPayment"];
+type Messages = (typeof budgetPanels)["de"];
+
+/** The budget's panel ids of `#d-monatsbudget-<id>` that open „Euer Budget“ (frame 12); `puffer`
+ * leads to Reserve. */
+const BUDGET_IDS = ["offen", "rest"];
+/** „Kategorien verschieben“ under `#d-budget-<id>`, from Notwendiges, Wünsche or the budget. */
+const MOVE_PREFIX = "verschieben";
+
+type LineKey = "need" | "want";
+
+/** Which of the panels a hash opens, or null for none of them. */
+export type BudgetPanelKind =
+  | { frame: "budget" }
+  | { frame: "line"; key: LineKey }
+  | { frame: "saving" }
+  | { frame: "group"; key: LineKey; group: string }
+  | { frame: "move"; key: LineKey }
+  | { frame: "goals" };
+
+/** The panel for the open ids: the budget's (`monatsbudget`), a class's (`budget`) and the
+ * goals' (`goals`, its one-off sheet left to the plan's own panel). */
+export function budgetPanelKind(ids: {
+  budget: string | null;
+  budgetClass: string | null;
+  goals: string | null;
+}): BudgetPanelKind | null {
+  if (ids.goals !== null && ids.goals !== ONE_OFF_SHEET)
+    return { frame: "goals" };
+  const id = ids.budgetClass;
+  if (id === "need" || id === "want") return { frame: "line", key: id };
+  if (id === "saving") return { frame: "saving" };
+  if (id === MOVE_PREFIX || id === `${MOVE_PREFIX}-need`)
+    return { frame: "move", key: "need" };
+  if (id === `${MOVE_PREFIX}-want`) return { frame: "move", key: "want" };
+  if (id !== null) {
+    const [key, group] = id.split(".");
+    if ((key === "need" || key === "want") && group)
+      return { frame: "group", key, group };
+  }
+  if (ids.budget !== null && BUDGET_IDS.includes(ids.budget))
+    return { frame: "budget" };
+  return null;
+}
+
+/** The detail kinds the panels link to and close. */
+export interface BudgetPanelDetails {
+  budget: Detail;
+  budgetClass: Detail;
+  goals: Detail;
+  oneOff: Detail;
+  free: Detail;
+}
+
+const LINE_TONE: Record<string, Tone> = {
+  need: "cn",
+  want: "cw",
+  saving: "cs",
+  uncategorized: "muted",
+  one_off: "co",
+};
+
+function lineName(b: Messages, key: string): string {
+  return key === "need"
+    ? b.need
+    : key === "want"
+      ? b.want
+      : key === "saving"
+        ? b.saving
+        : key === "one_off"
+          ? b.oneOffRow("")
+          : b.uncategorized;
+}
+
+function markStatus(line: { mark?: { colour: string } | null }): Status | null {
+  const colour = line.mark?.colour;
+  return colour === "green" ? "good" : colour === "amber" ? "ok" : null;
+}
+
+/** „Jun.–Okt.“: the window's first and last closed month. */
+function useSpan(view: BudgetView): string {
+  const kf = useKitFormat();
+  const months = view.window.months ?? [];
+  const first = months[0];
+  const last = months[months.length - 1];
+  if (!first || !last) return "";
+  return first === last
+    ? kf.shortMonth(first)
+    : `${kf.shortMonth(first)}–${kf.shortMonth(last)}`;
+}
+
+function lineOf(view: BudgetView, key: string): BudgetLine | undefined {
+  return (view.lines ?? []).find((line) => line.key === key);
+}
+
+/** A money figure with its sign only when it is negative. */
+function money(
+  kf: { euro: (v: string) => string; signedEuro: (v: string) => string },
+  value: string,
+): string {
+  return negative(value) ? kf.signedEuro(value) : kf.euro(value);
+}
+
+/**
+ * The open budget panel (frames 12–17) in its DetailPanel, or null when `kind` opens none or the
+ * budget has no window yet (the plan's own panel then says why).
+ */
+export function MonthBudgetPanels({
+  kind,
+  view,
+  state,
+  ready,
+  details,
+  onChanged,
+}: {
+  kind: BudgetPanelKind;
+  view: BudgetView | undefined;
+  state: MonthState;
+  ready: PlanReady | null;
+  details: BudgetPanelDetails;
+  onChanged: () => void;
+}): ReactNode {
+  const b = useT(budgetPanels);
+  const close =
+    kind.frame === "goals"
+      ? details.goals.close
+      : kind.frame === "budget"
+        ? details.budget.close
+        : details.budgetClass.close;
+  const title =
+    kind.frame === "budget"
+      ? b.title
+      : kind.frame === "line"
+        ? lineName(b, kind.key)
+        : kind.frame === "saving"
+          ? b.saving
+          : kind.frame === "group"
+            ? groupLabel(kind.group)
+            : kind.frame === "move"
+              ? b.moveTitle
+              : b.goalsTitle;
+  if (view === undefined) {
+    return (
+      <DetailPanel title={title} backLabel={b.household} onClose={close}>
+        <LoadingLine />
+      </DetailPanel>
+    );
+  }
+  if (view.income == null) return null;
+  return (
+    <DetailPanel title={title} backLabel={b.household} onClose={close}>
+      {kind.frame === "budget" ? (
+        <BudgetPanel view={view} state={state} details={details} />
+      ) : null}
+      {kind.frame === "line" ? (
+        <LinePanel
+          lineKey={kind.key}
+          view={view}
+          state={state}
+          details={details}
+          onChanged={onChanged}
+        />
+      ) : null}
+      {kind.frame === "saving" ? (
+        <SavingPanel view={view} state={state} details={details} />
+      ) : null}
+      {kind.frame === "group" ? (
+        <GroupPanel lineKey={kind.key} group={kind.group} view={view} />
+      ) : null}
+      {kind.frame === "move" ? (
+        <MovePanel
+          lineKey={kind.key}
+          view={view}
+          ready={ready}
+          onDone={details.budgetClass.back}
+          onChanged={onChanged}
+        />
+      ) : null}
+      {kind.frame === "goals" ? (
+        <GoalsPanel
+          view={view}
+          ready={ready}
+          onDone={details.goals.back}
+          onChanged={onChanged}
+        />
+      ) : null}
+    </DetailPanel>
+  );
+}
+
+// --- Frame 12: Euer Budget ---
+
+function BudgetPanel({
+  view,
+  state,
+  details,
+}: {
+  view: BudgetView;
+  state: MonthState;
+  details: BudgetPanelDetails;
+}) {
+  const b = useT(budgetPanels);
+  const p = usePlanFormat();
+  const { kf } = useMonthWords(state);
+  const span = useSpan(view);
+  const classLink = useChildLink(details.budgetClass);
+  const goalsLink = useChildLink(details.goals);
+  const oneOffLink = useChildLink(details.oneOff);
+  const income = view.income;
+  if (!income) return null;
+  const running = view.running ?? null;
+  const targets = view.targets ?? {};
+  const figures = state.differences?.figures;
+  const oneOffYear =
+    figures && toCents(figures.one_off_year ?? "0") !== 0n
+      ? figures.one_off_year
+      : null;
+  // Frame 12 draws the one-offs once, as „Einmaliges <Jahr>“: the window's one-off mean is no
+  // row of its own beside it (it shows only when the year has none, a one-off of last year).
+  const rows = (view.lines ?? [])
+    .filter(
+      (line) => line.key !== "uncategorized" || toCents(line.monthly) !== 0n,
+    )
+    .filter((line) => line.key !== "one_off" || oneOffYear == null)
+    .map((line) => {
+      const status = markStatus(line);
+      const share = line.share != null ? p.wholePercent(line.share) : null;
+      const sub =
+        share != null && line.target != null
+          ? b.shareTarget(
+              share,
+              line.key !== "saving",
+              p.percentValue(line.target),
+            )
+          : share != null
+            ? b.shareOnly(share)
+            : undefined;
+      return (
+        <CategoryRow
+          key={line.key}
+          icon={letter(lineName(b, line.key))}
+          tone={LINE_TONE[line.key]}
+          label={lineName(b, line.key)}
+          sub={sub}
+          chip={status ? <Dot status={status} /> : undefined}
+          figure={money(kf, line.monthly)}
+          link={line.key === "uncategorized" ? undefined : classLink(line.key)}
+        />
+      );
+    });
+  const calc: CalcLine[] = [
+    { op: "", label: b.meanIncome(span), value: kf.euro(income.monthly) },
+  ];
+  if (running?.need_budget != null && running.want_budget != null) {
+    calc.push(
+      {
+        op: "",
+        label: b.partOf(
+          b.need,
+          p.percentValue(targets.needs_max),
+          kf.euro(income.monthly),
+        ),
+        value: kf.euro(running.need_budget),
+      },
+      {
+        op: "+",
+        label: b.partOf(
+          b.want,
+          p.percentValue(targets.wants_max),
+          kf.euro(income.monthly),
+        ),
+        value: kf.euro(running.want_budget),
+      },
+      { op: "=", label: b.budgetPerMonth, value: kf.euro(running.budget) },
+    );
+  }
+  return (
+    <>
+      <PanelHead
+        eyebrow={b.eyebrowMean(b.household, span)}
+        tone="cn"
+        number={running ? kf.euro(running.budget) : kf.euro(income.monthly)}
+        sub={running ? b.perMonthOf(kf.euro(income.monthly)) : b.noBudget}
+      >
+        <RowList>
+          {rows}
+          {oneOffYear ? (
+            <CategoryRow
+              icon="E"
+              tone="co"
+              label={b.oneOffRow(state.month.slice(0, 4))}
+              sub={b.notInBudget}
+              figure={kf.euro(unsigned(oneOffYear))}
+              link={oneOffLink(state.month)}
+            />
+          ) : null}
+        </RowList>
+        <CardFoot
+          action={<a {...goalsLink(ONE_OFF_SHEET)}>{b.whatCountsOneOff} ›</a>}
+        />
+      </PanelHead>
+      <PanelBody>
+        <Card label={b.howCalculated}>
+          <CardHead>{b.howCalculated}</CardHead>
+          <Calc label={b.howCalculated} lines={calc} />
+        </Card>
+        <Buttons>
+          <Button secondary link={goalsLink("eigene")}>
+            {b.changeGoals} ›
+          </Button>
+          <Button secondary link={classLink(MOVE_PREFIX)}>
+            {b.moveCategories}
+          </Button>
+        </Buttons>
+      </PanelBody>
+    </>
+  );
+}
+
+// --- Frames 13, 15: Notwendiges, Wünsche ---
+
+function LinePanel({
+  lineKey,
+  view,
+  state,
+  details,
+  onChanged,
+}: {
+  lineKey: LineKey;
+  view: BudgetView;
+  state: MonthState;
+  details: BudgetPanelDetails;
+  onChanged: () => void;
+}) {
+  const b = useT(budgetPanels);
+  const p = usePlanFormat();
+  const { kf } = useMonthWords(state);
+  const span = useSpan(view);
+  const classLink = useChildLink(details.budgetClass);
+  const line = lineOf(view, lineKey);
+  const running = view.running ?? null;
+  const tone = LINE_TONE[lineKey];
+  const name = lineName(b, lineKey);
+  const month = running?.month ?? state.month;
+  const short = kf.shortMonth(month);
+  const spent = running
+    ? lineKey === "need"
+      ? running.need
+      : running.want
+    : null;
+  const part = running
+    ? lineKey === "need"
+      ? running.need_budget
+      : running.want_budget
+    : null;
+  const left = running
+    ? lineKey === "need"
+      ? running.need_left
+      : running.want_left
+    : null;
+  // The groups the month's differences name, with their difference (a chip only for those).
+  const named = new Map<string, string>();
+  for (const g of state.differences?.figures?.groups ?? []) {
+    if (g.named === true && g.difference != null)
+      named.set(g.group, g.difference);
+  }
+  const groups = (running?.month_groups ?? []).filter(
+    (g) => g.key === lineKey && toCents(g.amount) !== 0n,
+  );
+  const asked = (line?.fixed ?? []).filter(
+    (row) => row.state === "maybe_ended",
+  );
+  const status = line ? markStatus(line) : null;
+  const meanTone: Tone = status === "ok" ? "warn" : "up";
+  const fill =
+    spent != null && part != null && toCents(part) > 0n
+      ? Number(spent) / Number(part)
+      : 0;
+  return (
+    <>
+      <PanelHead
+        eyebrow={b.eyebrowMonth(b.budget, `${short} ${month.slice(0, 4)}`)}
+        tone={tone}
+        icon={letter(name)}
+        label={b.spentIn(short)}
+        number={spent != null ? kf.euro(spent) : undefined}
+        chips={
+          part != null && left != null ? (
+            <>
+              <Chip nb>{b.ofBudget(kf.euro(part))}</Chip>
+              {negative(left) ? (
+                <Chip nb tone="warn">
+                  {b.over(kf.euro(unsigned(left)))}
+                </Chip>
+              ) : (
+                <Chip nb>{b.left(kf.euro(left))}</Chip>
+              )}
+            </>
+          ) : undefined
+        }
+      >
+        {part != null ? (
+          <Bar tone={tone} fill={fill} over={left != null && negative(left)} />
+        ) : null}
+      </PanelHead>
+      <PanelBody>
+        {running ? (
+          <Card label={b.thisMonth}>
+            <CardHead aside={<b>{b.againstMean}</b>}>{b.thisMonth}</CardHead>
+            {groups.length > 0 ? (
+              <RowList>
+                {groups.map((g) => {
+                  const difference = named.get(g.group);
+                  const label = groupLabel(g.group);
+                  return (
+                    <CategoryRow
+                      key={g.group}
+                      icon={letter(label)}
+                      tone={groupTone(g.group)}
+                      label={label}
+                      chip={
+                        difference != null ? (
+                          <Chip tone={negative(difference) ? "up" : "warn"}>
+                            {kf.signedEuro(difference)}
+                          </Chip>
+                        ) : undefined
+                      }
+                      figure={money(kf, g.amount)}
+                      link={classLink(`${lineKey}.${g.group}`)}
+                    />
+                  );
+                })}
+              </RowList>
+            ) : (
+              <OneLine>{b.noSpending}</OneLine>
+            )}
+          </Card>
+        ) : null}
+        {asked.map((row) => (
+          <EndedQuestion
+            key={row.key}
+            row={row}
+            month={running ? short : null}
+            onChanged={onChanged}
+          />
+        ))}
+        {line ? (
+          <Card variant="top" tone={meanTone} label={b.meanOver(span)}>
+            <CardHead icon="Ø">{b.meanOver(span)}</CardHead>
+            <BigFigure>{money(kf, line.monthly)}</BigFigure>
+            <span className="k-chips">
+              {line.mark ? (
+                line.mark.colour === "green" ? (
+                  <Chip tone="up">{b.inTarget}</Chip>
+                ) : (
+                  <Chip tone="warn">
+                    {b.overTarget(kf.euro(unsigned(line.mark.gap_monthly)))}
+                  </Chip>
+                )
+              ) : null}
+              <Chip nb tone={line.mark ? meanTone : undefined}>
+                {line.target != null && line.share != null
+                  ? b.shareMax(
+                      p.wholePercent(line.share),
+                      p.percentValue(line.target),
+                    )
+                  : line.share != null
+                    ? p.wholePercent(line.share)
+                    : b.noTarget}
+              </Chip>
+            </span>
+          </Card>
+        ) : null}
+        <Buttons>
+          <Button secondary link={classLink(`${MOVE_PREFIX}-${lineKey}`)}>
+            {b.moveCategories}
+          </Button>
+          <Button secondary link={{ href: HOUSEHOLD_PLAY }}>
+            {b.play} ›
+          </Button>
+        </Buttons>
+      </PanelBody>
+    </>
+  );
+}
+
+/** „Handyvertrag beendet?“ (frame 13): a fixed payment the recurring read thinks may have ended,
+ * answered as on the recurring card (D296): „Ja, beendet“ hides the series, „Läuft weiter“ keeps
+ * it and only drops the question here. */
+function EndedQuestion({
+  row,
+  month,
+  onChanged,
+}: {
+  row: BudgetFixedPayment;
+  month: string | null;
+  onChanged: () => void;
+}) {
+  const b = useT(budgetPanels);
+  const kf = useKitFormat();
+  const recurring = useLoad(loadRecurring);
+  const [kept, setKept] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<unknown>(null);
+  if (kept) return null;
+  const series = recurring.data?.series?.find((s) => seriesId(s) === row.key);
+  const amount = kf.euro(row.monthly);
+  async function ended() {
+    if (!series) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await postSeriesMark(series, "hidden");
+      onChanged();
+    } catch (caught) {
+      setError(caught);
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <Card variant="top" tone="warn" label={b.endedAsk(row.label)}>
+      <CardHead icon="?">{b.endedAsk(row.label)}</CardHead>
+      <OneLine>
+        {month ? b.noDebitIn(month, amount) : b.noDebit(amount)}
+      </OneLine>
+      {error != null ? <ErrorNotice error={error} /> : null}
+      <Buttons>
+        <Button
+          secondary
+          disabled={busy || !series}
+          onClick={() => void ended()}
+        >
+          {b.yesEnded}
+        </Button>
+        <Button secondary disabled={busy} onClick={() => setKept(true)}>
+          {b.stillRunning}
+        </Button>
+      </Buttons>
+    </Card>
+  );
+}
+
+// --- Frame 14: a category of Notwendiges or Wünsche, its subcategories over the window ---
+
+function GroupPanel({
+  lineKey,
+  group,
+  view,
+}: {
+  lineKey: LineKey;
+  group: string;
+  view: BudgetView;
+}) {
+  const b = useT(budgetPanels);
+  const p = usePlanFormat();
+  const kf = useKitFormat();
+  const span = useSpan(view);
+  const line = lineOf(view, lineKey);
+  const mean = (line?.group_means ?? []).find((g) => g.group === group);
+  const codes = (line?.codes ?? []).filter(
+    (code) => code.group === group && toCents(code.total) !== 0n,
+  );
+  const tone = groupTone(group);
+  const months = view.window.months ?? [];
+  return (
+    <>
+      <PanelHead
+        eyebrow={b.eyebrowMean(lineName(b, lineKey), span)}
+        tone={tone}
+        number={mean ? money(kf, mean.monthly) : undefined}
+        chips={
+          mean?.share != null ? (
+            <Chip nb>{b.ofIncome(p.wholePercent(mean.share))}</Chip>
+          ) : undefined
+        }
+      />
+      <PanelBody>
+        <Card label={b.subcategories(span)}>
+          <CardHead>{b.subcategories(span)}</CardHead>
+          {codes.length > 0 ? (
+            codes.map((code, index) => (
+              <SubCategory
+                key={code.category}
+                label={categoryLabel(code.category)}
+                figure={money(kf, code.monthly)}
+                count={b.meanPerMonth}
+                defaultOpen={index === 0}
+              >
+                <WindowPayments
+                  months={months}
+                  category={code.category}
+                  tone={tone}
+                />
+              </SubCategory>
+            ))
+          ) : (
+            <OneLine>{b.noPayments}</OneLine>
+          )}
+        </Card>
+      </PanelBody>
+    </>
+  );
+}
+
+/** The payments of one code in each of the window's months, oldest first (GET /household/lines
+ * per month, read when the subcategory opens). */
+function WindowPayments({
+  months,
+  category,
+  tone,
+}: {
+  months: string[];
+  category: AllocationCategory;
+  tone: Tone;
+}) {
+  const b = useT(budgetPanels);
+  const kf = useKitFormat();
+  const key = months.join(",");
+  const load = useCallback(async () => {
+    const read = await Promise.all(
+      key
+        .split(",")
+        .filter(Boolean)
+        .map((month) => loadLines(month, category)),
+    );
+    return read.flatMap((lines) => lines.payments ?? []);
+  }, [key, category]);
+  const state = useLoad(load);
+  if (state.data === undefined)
+    return state.error != null ? (
+      <ErrorNotice error={state.error} />
+    ) : (
+      <LoadingLine />
+    );
+  const payments: CategoryPayment[] = [...state.data].sort((a, z) =>
+    a.booked_on < z.booked_on ? -1 : a.booked_on > z.booked_on ? 1 : 0,
+  );
+  if (payments.length === 0) return <p className="k-one">{b.noPayments}</p>;
+  return (
+    <>
+      {payments.map((payment) => (
+        <PaymentRow
+          key={payment.allocation_id}
+          day={kf.numDay(payment.booked_on)}
+          label={
+            payment.payee || payment.purpose || categoryLabel(payment.category)
+          }
+          sub={payment.one_off ? b.oneOffBadge : undefined}
+          tone={tone}
+          figure={kf.euro(unsigned(payment.amount))}
+        />
+      ))}
+    </>
+  );
+}
+
+// --- Frame 15b: Sparen ---
+
+function SavingPanel({
+  view,
+  state,
+  details,
+}: {
+  view: BudgetView;
+  state: MonthState;
+  details: BudgetPanelDetails;
+}) {
+  const b = useT(budgetPanels);
+  const p = usePlanFormat();
+  const { kf } = useMonthWords(state);
+  const span = useSpan(view);
+  const freeLink = useChildLink(details.free);
+  const saving = lineOf(view, "saving");
+  const income = view.income;
+  if (!saving || !income) return null;
+  const others = (view.lines ?? []).filter((line) => line.key !== "saving");
+  const calc: CalcLine[] = [
+    { op: "", label: b.meanIncomeShort, value: kf.euro(income.monthly) },
+    ...others.map((line): CalcLine => ({
+      op: "−",
+      label: b.lineMean(lineName(b, line.key)),
+      value: kf.euro(unsigned(line.monthly)),
+      key: line.key,
+    })),
+    { op: "=", label: b.lineMean(b.saving), value: money(kf, saving.monthly) },
+  ];
+  if (saving.share != null) {
+    calc.push(
+      {
+        op: "÷",
+        label: b.meanIncomeShort,
+        value: kf.euro(income.monthly),
+        result: false,
+        key: "income-again",
+      },
+      {
+        op: "=",
+        label: b.savingRate,
+        value: p.wholePercent(saving.share),
+        key: "rate",
+      },
+    );
+  }
+  const destinations = view.saving_destinations ?? [];
+  const rest = view.saving_rest ?? null;
+  return (
+    <>
+      <PanelHead
+        eyebrow={b.eyebrowMean(b.budget, span)}
+        tone="cs"
+        icon="S"
+        label={b.savingHead}
+        number={money(kf, saving.monthly)}
+        chips={
+          <>
+            {saving.share != null ? (
+              <Chip nb>{b.ofIncomeSaving(p.wholePercent(saving.share))}</Chip>
+            ) : null}
+            {saving.mark ? (
+              saving.mark.colour === "green" ? (
+                <Chip tone="up">
+                  {b.savingTarget(p.percentValue(saving.mark.target))}
+                </Chip>
+              ) : (
+                <Chip tone="warn">
+                  {b.underTarget(kf.euro(unsigned(saving.mark.gap_monthly)))}
+                </Chip>
+              )
+            ) : null}
+          </>
+        }
+      />
+      <PanelBody>
+        <Card label={b.soCalculated}>
+          <CardHead>{b.soCalculated}</CardHead>
+          <Calc label={b.soCalculated} lines={calc} />
+        </Card>
+        {destinations.length > 0 || rest != null ? (
+          <Card label={b.whereItGoes}>
+            <CardHead>{b.whereItGoes}</CardHead>
+            <RowList>
+              {destinations.map((d) => (
+                <CategoryRow
+                  key={d.account_id}
+                  icon={letter(d.account_label)}
+                  tone="cs"
+                  label={d.account_label}
+                  figure={money(kf, d.monthly)}
+                />
+              ))}
+              {rest != null && toCents(rest) !== 0n ? (
+                negative(rest) ? (
+                  <CategoryRow
+                    icon="!"
+                    tone="warn"
+                    label={b.moreMovedThan}
+                    figure={kf.signedEuro(rest)}
+                  />
+                ) : (
+                  <CategoryRow
+                    icon="G"
+                    tone="cs"
+                    label={b.staysOnCurrent}
+                    figure={kf.euro(rest)}
+                  />
+                )
+              ) : null}
+            </RowList>
+          </Card>
+        ) : null}
+        {state.view?.free != null ? (
+          <Buttons>
+            <Button secondary link={freeLink(state.month)}>
+              {b.freeToInvest} ›
+            </Button>
+          </Buttons>
+        ) : null}
+      </PanelBody>
+    </>
+  );
+}
+
+// --- Frame 16: Ziele ändern ---
+
+type GoalKey = "needs_max" | "wants_max" | "saving_min" | "housing_max";
+const GOAL_KEYS: GoalKey[] = [
+  "needs_max",
+  "wants_max",
+  "saving_min",
+  "housing_max",
+];
+const SPLIT_KEY: Record<
+  Exclude<GoalKey, "housing_max">,
+  "needs" | "wants" | "saving"
+> = {
+  needs_max: "needs",
+  wants_max: "wants",
+  saving_min: "saving",
+};
+
+/** A target as whole points for the stepper; „33.3“ reads 33. Display only. */
+function points(value: string | null | undefined): number | null {
+  if (value == null || value === "") return null;
+  const n = Math.round(Number(value));
+  return Number.isFinite(n) ? n : null;
+}
+
+/** „60–70 %“: a range of whole points, or one value. */
+function range(values: number[]): string {
+  const sorted = [...new Set(values)].sort((a, z) => a - z);
+  if (sorted.length === 0) return "";
+  const first = sorted[0];
+  const last = sorted[sorted.length - 1];
+  return first === last ? `${first} %` : `${first}–${last} %`;
+}
+
+/** The references' values for one target, one entry per source in the rule file's order. */
+function compareValues(
+  b: Messages,
+  references: BudgetReference[],
+  key: GoalKey,
+): string {
+  if (key === "housing_max") {
+    const upTo: string[] = [];
+    const above: string[] = [];
+    for (const ref of references.filter((r) => r.kind === "housing")) {
+      const first = (ref.thresholds ?? [])[0];
+      if (!first) continue;
+      if (first.above == null && first.up_to != null)
+        upTo.push(`${points(first.up_to)} %`);
+      else if (first.above != null && first.up_to == null)
+        above.push(b.overTooMuch(`${points(first.above)} %`));
+    }
+    return [...upTo, ...above].join(" · ");
+  }
+  const field = SPLIT_KEY[key];
+  const bySource = new Map<string, number[]>();
+  for (const ref of references.filter((r) => r.kind === "split")) {
+    const value = points(ref[field]);
+    if (value == null) continue;
+    bySource.set(ref.source, [...(bySource.get(ref.source) ?? []), value]);
+  }
+  return [...bySource.values()].map(range).join(" · ");
+}
+
+function splitLegend(
+  b: Messages,
+  references: BudgetReference[],
+): string | null {
+  const bySource = new Map<string, string[]>();
+  for (const ref of references.filter((r) => r.kind === "split")) {
+    bySource.set(ref.source, [
+      ...(bySource.get(ref.source) ?? []),
+      ref.label.replaceAll("/", " / "),
+    ]);
+  }
+  if (bySource.size === 0) return null;
+  return b.splitLegend(
+    [...bySource.entries()]
+      .map(([source, labels]) => b.splitBy(labels.join(b.and), source))
+      .join("; "),
+  );
+}
+
+function housingLegend(
+  b: Messages,
+  references: BudgetReference[],
+): string | null {
+  const parts: string[] = [];
+  for (const ref of references.filter((r) => r.kind === "housing")) {
+    const first = (ref.thresholds ?? [])[0];
+    if (!first) continue;
+    if (first.up_to != null)
+      parts.push(b.upTo(`${points(first.up_to)} %`, first.label, ref.source));
+    else if (first.above != null)
+      parts.push(b.above(`${points(first.above)} %`, first.label, ref.source));
+  }
+  return parts.length > 0 ? b.housingLegend(parts.join(", ")) : null;
+}
+
+function GoalsPanel({
+  view,
+  ready,
+  onDone,
+  onChanged,
+}: {
+  view: BudgetView;
+  ready: PlanReady | null;
+  onDone: () => void;
+  onChanged: () => void;
+}) {
+  const b = useT(budgetPanels);
+  const p = usePlanFormat();
+  const saved: BudgetTargets = view.targets ?? {};
+  const [texts, setTexts] = useState<Record<GoalKey, string | null>>(() => ({
+    needs_max: saved.needs_max ?? null,
+    wants_max: saved.wants_max ?? null,
+    saving_min: saved.saving_min ?? null,
+    housing_max: saved.housing_max ?? null,
+  }));
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<unknown>(null);
+  const references = view.references ?? [];
+  const first = references.find((r) => r.kind === "split");
+  const firstHousing =
+    references.find((r) => r.kind === "housing")?.thresholds?.[0]?.up_to ??
+    null;
+  const today: Record<GoalKey, string | null | undefined> = {
+    needs_max: lineOf(view, "need")?.share,
+    wants_max: lineOf(view, "want")?.share,
+    saving_min: lineOf(view, "saving")?.share,
+    housing_max: view.housing?.share,
+  };
+  const label: Record<GoalKey, string> = {
+    needs_max: b.need,
+    wants_max: b.want,
+    saving_min: b.saving,
+    housing_max: b.housing,
+  };
+  const icon: Record<GoalKey, string> = {
+    needs_max: "N",
+    wants_max: "W",
+    saving_min: "S",
+    housing_max: "W",
+  };
+  const tone: Record<GoalKey, Tone> = {
+    needs_max: "cn",
+    wants_max: "cw",
+    saving_min: "cs",
+    housing_max: "cwo",
+  };
+  const changed = GOAL_KEYS.some(
+    (key) => (texts[key] ?? null) !== (saved[key] ?? null),
+  );
+  // A target not set yet starts from the first published split's number (D275: a reference only
+  // fills the form), the housing share from the first housing reference's limit.
+  const start = (key: GoalKey): number => {
+    if (key === "housing_max") return points(firstHousing) ?? 30;
+    return points(first?.[SPLIT_KEY[key]]) ?? 0;
+  };
+  const step = (key: GoalKey, by: number) => {
+    setTexts((previous) => {
+      const now = points(previous[key]);
+      const next =
+        now == null ? start(key) : Math.max(0, Math.min(100, now + by));
+      return { ...previous, [key]: `${next}.0` };
+    });
+  };
+  const shown = (key: GoalKey) => points(texts[key]);
+  const head = ["needs_max", "wants_max", "saving_min"]
+    .map((key) => shown(key as GoalKey) ?? "–")
+    .join(" / ");
+  async function save() {
+    if (!ready) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const next: BudgetTargets = {
+        needs_max: texts.needs_max,
+        wants_max: texts.wants_max,
+        saving_min: texts.saving_min,
+        housing_max: texts.housing_max,
+      };
+      await ready.saveLevers(["budget_targets"], {
+        ...ready.draft,
+        budget_targets: next,
+      });
+      onChanged();
+      onDone();
+    } catch (caught) {
+      setError(caught);
+    } finally {
+      setBusy(false);
+    }
+  }
+  const notes = [
+    splitLegend(b, references),
+    housingLegend(b, references),
+  ].filter((text): text is string => text !== null);
+  return (
+    <>
+      <PanelHead
+        eyebrow={b.budget}
+        tone="up"
+        number={head}
+        chips={<Chip nb>{b.goalsSplit}</Chip>}
+      />
+      <PanelBody>
+        <Card label={b.yourGoals}>
+          <CardHead>{b.yourGoals}</CardHead>
+          {GOAL_KEYS.map((key) => {
+            const value = shown(key);
+            const todayText =
+              today[key] != null ? p.wholePercent(today[key]) : "–";
+            const compare = compareValues(b, references, key);
+            return (
+              <ControlRow
+                key={key}
+                icon={icon[key]}
+                tone={tone[key]}
+                label={label[key]}
+                sub={
+                  <>
+                    {key === "saving_min"
+                      ? b.atLeast(todayText)
+                      : b.atMost(todayText)}
+                    {compare ? (
+                      <>
+                        <br />
+                        <span style={{ opacity: 0.85 }}>
+                          {b.compare(compare)}
+                        </span>
+                      </>
+                    ) : null}
+                  </>
+                }
+                control={
+                  <Stepper
+                    value={value != null ? `${value} %` : "–"}
+                    lessLabel={b.less(label[key])}
+                    moreLabel={b.more(label[key])}
+                    onLess={() => step(key, -1)}
+                    onMore={() => step(key, 1)}
+                    changed={(texts[key] ?? null) !== (saved[key] ?? null)}
+                    disabled={busy || !ready}
+                  />
+                }
+              />
+            );
+          })}
+          {notes.length > 0 ? (
+            <Footnotes notes={notes.map((text) => ({ text }))} />
+          ) : null}
+        </Card>
+        {error != null ? <ErrorNotice error={error} /> : null}
+        {!ready ? <PanelNote>{b.noBudget}</PanelNote> : null}
+        <Buttons>
+          <Button
+            disabled={busy || !changed || !ready}
+            onClick={() => void save()}
+          >
+            {busy ? b.saving_ : b.save}
+          </Button>
+          <Button secondary disabled={busy} onClick={onDone}>
+            {b.cancel}
+          </Button>
+        </Buttons>
+      </PanelBody>
+    </>
+  );
+}
+
+// --- Frame 17: Kategorien verschieben ---
+
+/** One row of the sheet: a spending group whose codes share one class, or one code of a group
+ * whose codes the household split between the classes. */
+interface MoveRow {
+  id: string;
+  group: string;
+  label: string;
+  codes: BudgetCode[];
+  mean: string;
+}
+
+/** How many rows show before „und N weitere“. */
+const MOVE_SHOWN = 8;
+
+function moveRows(view: BudgetView): MoveRow[] {
+  const rows: MoveRow[] = [];
+  const byGroup = new Map<string, BudgetCode[]>();
+  for (const key of ["need", "want"]) {
+    for (const code of lineOf(view, key)?.codes ?? []) {
+      byGroup.set(code.group, [...(byGroup.get(code.group) ?? []), code]);
+    }
+  }
+  // The groups in the order the lines serve them (largest mean first), Notwendiges first.
+  const order: string[] = [];
+  for (const key of ["need", "want"]) {
+    for (const g of lineOf(view, key)?.group_means ?? [])
+      if (!order.includes(g.group)) order.push(g.group);
+  }
+  for (const group of byGroup.keys())
+    if (!order.includes(group)) order.push(group);
+  for (const group of order) {
+    const codes = byGroup.get(group) ?? [];
+    if (codes.length === 0) continue;
+    const classes = new Set(codes.map((c) => c.budget_class));
+    if (classes.size === 1) {
+      const key = codes[0]?.budget_class === "want" ? "want" : "need";
+      const mean =
+        lineOf(view, key)?.group_means?.find((g) => g.group === group)
+          ?.monthly ?? "0.00";
+      rows.push({ id: group, group, label: groupLabel(group), codes, mean });
+    } else {
+      for (const code of codes)
+        rows.push({
+          id: code.category,
+          group,
+          label: categoryLabel(code.category),
+          codes: [code],
+          mean: code.monthly,
+        });
+    }
+  }
+  return rows;
+}
+
+function MovePanel({
+  lineKey,
+  view,
+  ready,
+  onDone,
+  onChanged,
+}: {
+  lineKey: LineKey;
+  view: BudgetView;
+  ready: PlanReady | null;
+  onDone: () => void;
+  onChanged: () => void;
+}) {
+  const b = useT(budgetPanels);
+  const kf = useKitFormat();
+  const rows = useMemo(() => moveRows(view), [view]);
+  const [chosen, setChosen] = useState<Record<string, BudgetClass>>({});
+  const [all, setAll] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<unknown>(null);
+  const line = lineOf(view, lineKey);
+  const classOfRow = (row: MoveRow): BudgetClass =>
+    chosen[row.id] ?? (row.codes[0]?.budget_class === "want" ? "want" : "need");
+  const changed = rows.some(
+    (row) =>
+      chosen[row.id] !== undefined &&
+      chosen[row.id] !== (row.codes[0]?.budget_class ?? "need"),
+  );
+  async function save() {
+    if (!ready) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const next: Record<string, BudgetClass> = {
+        ...(ready.draft.budget_class_overrides ?? {}),
+      };
+      for (const row of rows) {
+        const picked = chosen[row.id];
+        if (picked === undefined) continue;
+        for (const code of row.codes) {
+          if (code.default_class === picked) delete next[code.category];
+          else next[code.category] = picked;
+        }
+      }
+      await ready.saveLevers(["budget_class_overrides"], {
+        ...ready.draft,
+        budget_class_overrides: next,
+      });
+      onChanged();
+      onDone();
+    } catch (caught) {
+      setError(caught);
+    } finally {
+      setBusy(false);
+    }
+  }
+  const shown = all ? rows : rows.slice(0, MOVE_SHOWN);
+  const hidden = rows.length - shown.length;
+  return (
+    <>
+      <PanelHead
+        eyebrow={b.eyebrowMonth(b.budget, lineName(b, lineKey))}
+        tone={LINE_TONE[lineKey]}
+        number={line ? money(kf, line.monthly) : undefined}
+        chips={<Chip nb>{lineKey === "need" ? b.needToday : b.wantToday}</Chip>}
+      />
+      <PanelBody>
+        <Card label={b.whatBelongs}>
+          <CardHead>{b.whatBelongs}</CardHead>
+          {rows.length === 0 ? <OneLine>{b.noGroups}</OneLine> : null}
+          {shown.map((row) => {
+            const value = classOfRow(row);
+            return (
+              <ControlRow
+                key={row.id}
+                mv
+                icon={letter(row.label)}
+                tone={groupTone(row.group)}
+                label={row.label}
+                sub={b.meanShort(money(kf, row.mean))}
+                control={
+                  <SegSwitch<BudgetClass>
+                    label={b.classOf(row.label)}
+                    options={[
+                      { value: "need", label: b.needOne },
+                      { value: "want", label: b.wantOne },
+                    ]}
+                    value={value}
+                    tone={value === "want" ? "cw" : "cn"}
+                    disabled={busy || !ready}
+                    onChange={(next) =>
+                      setChosen((previous) => ({ ...previous, [row.id]: next }))
+                    }
+                  />
+                }
+              />
+            );
+          })}
+          {hidden > 0 || all ? (
+            <button
+              type="button"
+              className="k-lnkrow"
+              style={{
+                justifyContent: "center",
+                border: 0,
+                background: "none",
+                width: "100%",
+              }}
+              onClick={() => setAll((a) => !a)}
+            >
+              {all ? b.fewerGroups : b.moreGroups(hidden)}
+            </button>
+          ) : null}
+        </Card>
+        {error != null ? <ErrorNotice error={error} /> : null}
+        <Buttons>
+          <Button
+            disabled={busy || !changed || !ready}
+            onClick={() => void save()}
+          >
+            {busy ? b.saving_ : b.save}
+          </Button>
+          <Button secondary disabled={busy} onClick={onDone}>
+            {b.cancel}
+          </Button>
+        </Buttons>
+      </PanelBody>
+    </>
+  );
+}

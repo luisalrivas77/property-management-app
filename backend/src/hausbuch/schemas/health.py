@@ -857,11 +857,71 @@ class GroupMonth(Schema):
     amount: Money
     mean: Money | None = None
     codes: list[CodeMonth] = Field(default_factory=list)
+    # Mockup 33a v12 frames 1, 9, 13, 14, 15, 24, 27, read only: `difference` = amount − mean
+    # (None without a mean); `named` = one of the group's codes is in the answer's
+    # `categories`, so the group stands under „Anders als sonst“; `income_share` = amount ÷
+    # the month's income (MonthFigures.income) to four places half-up, None when the income
+    # is 0 or below. None in an answer built without them.
+    difference: Money | None = None
+    named: bool | None = None
+    income_share: Ratio | None = None
 
     @model_validator(mode="after")
     def _sum(self) -> Self:
         if sum((c.amount for c in self.codes), Decimal("0.00")) != self.amount:
             raise ValueError("a group's amount is the sum of its codes")
+        if self.difference is not None and (
+            self.mean is None or self.difference != self.amount - self.mean
+        ):
+            raise ValueError("difference = amount − mean")
+        return self
+
+
+class IncomeSource(Schema):
+    """One source of the chosen month's income (MonthFigures.income_sources, mockup 33a v12
+    frame 10): a private income code (`category`), or with `category` None the rental
+    account's result (HouseholdMonth.rental_result: rent less the flat's costs and interest,
+    not the rent the tenants pay). `mean` over `baseline` (a month without it counting 0, to
+    the cent half-up; None below three months), `difference` = amount − mean."""
+
+    category: AllocationCategory | None = None
+    amount: Money
+    mean: Money | None = None
+    difference: Money | None = None
+
+    @model_validator(mode="after")
+    def _difference(self) -> Self:
+        if (self.mean is None) != (self.difference is None) or (
+            self.mean is not None and self.difference != self.amount - self.mean
+        ):
+            raise ValueError("difference = amount − mean")
+        return self
+
+
+class WindowSaving(Schema):
+    """Saving over `baseline` with and without its one-offs (MonthFigures.window_saving,
+    mockup 33a v12 frame 21 „Sparquote Jun.–Okt.“), each a Σ over the months: `income`
+    (HouseholdMonth.income), `one_off` (one_off_spending), `saved` = Σ HouseholdMonth.saved
+    (one-offs counted), `saved_regular` = saved + one_off (one-offs left out); `rate` = saved
+    ÷ income and `rate_regular` = saved_regular ÷ income, to four places half-up, None when
+    the income is 0 or below (D235)."""
+
+    months: list[YearMonth]
+    income: Money
+    one_off: Money
+    saved: Money
+    saved_regular: Money
+    rate: Ratio | None = None
+    rate_regular: Ratio | None = None
+
+    @model_validator(mode="after")
+    def _identities(self) -> Self:
+        if self.saved_regular != self.saved + self.one_off:
+            raise ValueError("saved_regular = saved + one_off")
+        if self.rate != ratio(self.saved, self.income) or self.rate_regular != ratio(
+            self.saved_regular, self.income
+        ):
+            raise ValueError("each rate is its saved ÷ income")
         return self
 
 
@@ -911,11 +971,24 @@ class MonthFigures(Schema):
     # one_off_year ÷ saved_mean to the nearest half month (half-up), None without a mean, with
     # a mean of 0 or less, or with no one-off this year.
     one_off_months: HalfMonths | None = None
+    # Mockup 33a v12, read only: the month's income by source (IncomeSource, the largest
+    # first, adding up to `income`), and saving over `baseline` with and without its one-offs
+    # (WindowSaving, None below three months). None in an answer built without them.
+    income_sources: list[IncomeSource] | None = None
+    window_saving: WindowSaving | None = None
 
     @model_validator(mode="after")
     def _identities(self) -> Self:
         if sum((o.amount for o in self.one_offs), Decimal("0.00")) != self.one_off_year:
             raise ValueError("one_off_year is the sum of one_offs")
+        if (
+            self.income_sources is not None
+            and sum((s.amount for s in self.income_sources), Decimal("0.00")) != self.income
+        ):
+            raise ValueError("the income sources add up to the income")
+        for g in self.groups:
+            if g.income_share is not None and g.income_share != ratio(g.amount, self.income):
+                raise ValueError("a group's income share is its amount ÷ the income")
         for value, mean, difference in (
             (self.income, self.income_mean, self.income_difference),
             (self.spending, self.spending_mean, self.spending_difference),
@@ -1113,6 +1186,43 @@ class HealthCheckResult(Schema):
 # --- Step 1's endpoints (§13): appended by the service side, the shapes above unchanged ----
 
 
+class MoneyMove(Schema):
+    """Where money of the month went or came from (HealthMonthView.invested_to,
+    .withdrawn_from; mockup 33a v12 frames 19, 20): one own account (`account_id` with its
+    label and kind) or one Geldanlage code booked without an own account on the other side
+    (`category`), never both. `amount` is positive in the direction its list names, a payout
+    back on a code negative."""
+
+    account_id: UUID | None = None
+    account_label: str | None = None
+    account_kind: AccountKind | None = None
+    category: AllocationCategory | None = None
+    amount: Money
+
+    @model_validator(mode="after")
+    def _one(self) -> Self:
+        if (self.account_id is None) == (self.category is None):
+            raise ValueError("a move names an account or a code, not both")
+        if (self.account_id is None) != (self.account_label is None):
+            raise ValueError("an account comes with its label")
+        return self
+
+
+class LateBooking(Schema):
+    """One allocation the month counts that was confirmed after its newest snapshot was
+    stored (HealthMonthView.late_bookings, mockup 33a v12 frame 23 „Nachträglich gebucht“):
+    the bank line's booking date and payee, the code and the amount as booked (spending
+    negative), and when it was confirmed."""
+
+    allocation_id: UUID
+    transaction_id: UUID
+    booked_on: date
+    confirmed_at: datetime
+    payee: str | None = None
+    category: AllocationCategory
+    amount: Money
+
+
 class HealthMonthView(Schema):
     """GET /health/months: one calendar month on read (D232, D242). `household` with its
     sources; `closed` with its reasons and to-dos. `snapshot_id` names the newest stored row
@@ -1144,9 +1254,27 @@ class HealthMonthView(Schema):
     still_free: Money | None = None
     plan: Money | None = None
     plan_difference: Money | None = None
+    # Mockup 33a v12, read only, None in an answer built without them. `invested_to`: where
+    # `invested` went, by own account (the saving links' in-legs booked in the month) and by
+    # Geldanlage code (booked without an own account), the largest first; they add up to
+    # `invested`. `withdrawn_from`: what links moved from a savings, depot or exchange account
+    # to a current account in the month, by that account („Woher das Geld kam“: a fact of the
+    # month, not an attribution of a gap). `late_bookings`: while `stored` differs, the
+    # allocations the month counts that were confirmed after its snapshot was stored, oldest
+    # booking first (a booking taken out of the month since is not named); else None.
+    invested_to: list[MoneyMove] | None = None
+    withdrawn_from: list[MoneyMove] | None = None
+    late_bookings: list[LateBooking] | None = None
 
     @model_validator(mode="after")
     def _same_month(self) -> Self:
+        if self.invested_to is not None and (
+            self.invested is None
+            or sum((m.amount for m in self.invested_to), Decimal("0.00")) != self.invested
+        ):
+            raise ValueError("invested_to adds up to invested")
+        if self.late_bookings is not None and self.stored is None:
+            raise ValueError("late bookings only for a month whose stored figures differ")
         if self.household.month != self.month or self.closed.month != self.month:
             raise ValueError("the view's parts are of its month")
         if self.stored is not None and self.snapshot_id is None:
