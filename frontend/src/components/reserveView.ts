@@ -121,3 +121,26 @@ export function isNegative(value: string | null | undefined): boolean {
 export function isPositive(value: string | null | undefined): boolean {
   return !!value && toCents(value) > 0n;
 }
+
+/** Whether the server's parts add up to its total, to the cent: a panel's "=" row is drawn only
+ * then, so the page never shows a sum that does not hold (D269: nothing is summed here). */
+export function sumsTo(parts: readonly (string | null | undefined)[], total: string | null | undefined): boolean {
+  if (total == null || total === "" || parts.some((part) => part == null || part === "")) return false;
+  const sum = parts.reduce((acc, part) => acc + toCents(part as string), 0n);
+  return sum === toCents(total);
+}
+
+/** Half-up whole euros of an amount in cents. */
+function wholeEuros(cents: bigint): bigint {
+  const negative = cents < 0n;
+  const abs = negative ? -cents : cents;
+  const euros = (abs + 50n) / 100n;
+  return negative ? -euros : euros;
+}
+
+/** Whether „Monate × Bedarf“ in the whole euros shown differs from the target shown, so the
+ * panel says why (33d v5 frame 6: „darum 14.600 € und nicht 6 × 2.433 €“). Compares only. */
+export function roundingDiffers(need: string, months: string, target: string): boolean {
+  const halves = BigInt(Math.round(Number(months) * 2));
+  return wholeEuros(toCents(need)) * halves !== wholeEuros(toCents(target)) * 2n;
+}

@@ -5,6 +5,7 @@ import { defineMessages, type Translation } from "./core";
 
 const de = {
   eyebrow: "Haushalt · Reserve",
+  back: "Reserve",
 
   // R, the main card (frames 1–5)
   reserveTitle: "Eure Reserve",
@@ -172,6 +173,7 @@ const de = {
 
 const en: Translation<typeof de> = {
   eyebrow: "Household · Reserve",
+  back: "Reserve",
 
   reserveTitle: "Your reserve",
   reached: "reached",

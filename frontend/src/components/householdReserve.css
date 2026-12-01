@@ -35,3 +35,17 @@
     order: 4;
   }
 }
+
+/* frame 7: a balance beside each switch */
+.reserve-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+.reserve-switch b {
+  font-variant-numeric: tabular-nums;
+  color: var(--kit-ink, inherit);
+}
+.reserve-way-step {
+  display: contents;
+}
