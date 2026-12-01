@@ -81,17 +81,37 @@ const BIGGEST_SHOWN = 3;
 /** The months „Frei zum Anlegen“'s chart draws, the chosen one last. */
 const CHART_MONTHS = 6;
 
-/** The spending groups' colours of 33a (the letter icons); any other group is grey. */
-const GROUP_TONE: Partial<Record<HouseholdGroup, Tone>> = {
+/** The groups that hold no spending (income, the tax lines, transfers, the depot, investing). */
+type NonSpendingGroup = "income" | "tax" | "movements" | "depot" | "investment";
+
+/** Every spending group's colour (the letter icons, the bars, the payment rows): 33a's nine, its
+ * two of frame 17 (Telefon & Internet, Abos), and one each for the groups 33a draws none for, so
+ * no category is grey (Luis's phone test of 1 Dec 2026). A Record over every spending group, so a
+ * new group fails the type check until it has one. Grey only for no group at all. */
+const GROUP_TONE: Record<Exclude<HouseholdGroup, NonSpendingGroup>, Tone> = {
   housing: "cwo",
   groceries: "cle",
-  dining: "ces",
+  family_child: "cfa",
   mobility: "cmo",
-  travel: "cre",
   insurance: "cve",
-  clothing: "ckl",
+  subscriptions: "cab",
   leisure_travel: "cfr",
+  health: "che",
+  other: "cot",
   personal_care: "cdr",
+  clothing: "ckl",
+  dining: "ces",
+  home: "cho",
+  electronics: "cel",
+  online_shopping: "con",
+  fees: "cfe",
+  gifts: "cge",
+  family_transfers: "cft",
+  telecom: "cha",
+  work_education: "cwe",
+  sport: "csp",
+  travel: "cre",
+  refund: "up",
 };
 
 export function groupLabel(group: string): string {
@@ -286,7 +306,7 @@ export function letter(label: string): string {
 
 /** A row's tone by its spending group (33a's colours); any other group is grey. */
 export function groupTone(group: string): Tone {
-  return GROUP_TONE[group as HouseholdGroup] ?? "muted";
+  return Object.hasOwn(GROUP_TONE, group) ? GROUP_TONE[group as keyof typeof GROUP_TONE] : "muted";
 }
 
 /** „45 €“ of a negative server figure: its sign dropped for „45 € drüber“ (text, not arithmetic). */
@@ -1498,5 +1518,9 @@ export function ChangedPanel({ view }: { view: HealthMonthView }) {
 
 /** The spending group a household code sits in (HOUSEHOLD_SPENDING_GROUPS), for its colour. */
 function groupOfCode(code: string): string {
-  return HOUSEHOLD_SPENDING_GROUPS.find((entry) => (entry.categories as string[]).includes(code))?.group ?? "";
+  const withSubcategories = HOUSEHOLD_SPENDING_GROUPS.find((entry) => (entry.categories as string[]).includes(code))?.group;
+  if (withSubcategories) return withSubcategories;
+  // A group of one code is named by it (hh_clothing → clothing, rules/household/taxonomy.py).
+  const own = code.startsWith("hh_") ? code.slice(3) : "";
+  return Object.hasOwn(HOUSEHOLD_GROUP, own) ? own : "";
 }

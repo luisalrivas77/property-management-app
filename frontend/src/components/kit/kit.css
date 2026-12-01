@@ -4,7 +4,9 @@
    in light and dark; a card or chip given a `tone` reads it as `--k`. */
 
 /* The budget classes and two more categories of 33a v12 (`--cn`, `--cw`, `--cs`, `--co`, `--cha`,
-   `--cab`), light and dark as globals.css switches its own tokens. */
+   `--cab`), and the spending groups 33a draws no colour for (cfa … csp, Luis's phone test of
+   1 Dec 2026: every category coloured by its group), light and dark as globals.css switches its
+   own tokens. */
 :root {
   --kit-cn: #2f6fd6;
   --kit-cw: #e06a1f;
@@ -12,6 +14,17 @@
   --kit-co: #c8432a;
   --kit-cha: #0f8a7a;
   --kit-cab: #c2410c;
+  --kit-cfa: #6b8e23;
+  --kit-che: #c62f4b;
+  --kit-cot: #7b6f9e;
+  --kit-cho: #8d5b3a;
+  --kit-cel: #4d5fb0;
+  --kit-con: #9b4dca;
+  --kit-cfe: #3d5a80;
+  --kit-cge: #b0306a;
+  --kit-cft: #d97706;
+  --kit-cwe: #2d6a4f;
+  --kit-csp: #c2255c;
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
@@ -21,6 +34,17 @@
     --kit-co: #ff8a70;
     --kit-cha: #5fe0cc;
     --kit-cab: #ff9f6b;
+    --kit-cfa: #b5d96a;
+    --kit-che: #ff8fa3;
+    --kit-cot: #c3b8e8;
+    --kit-cho: #d9a77f;
+    --kit-cel: #9fb0ff;
+    --kit-con: #d6a6f5;
+    --kit-cfe: #9db4d6;
+    --kit-cge: #ff7aa8;
+    --kit-cft: #fbbf5c;
+    --kit-cwe: #8fd3b0;
+    --kit-csp: #ff8fb1;
   }
 }
 :root[data-theme="dark"] {
@@ -30,6 +54,17 @@
   --kit-co: #ff8a70;
   --kit-cha: #5fe0cc;
   --kit-cab: #ff9f6b;
+  --kit-cfa: #b5d96a;
+  --kit-che: #ff8fa3;
+  --kit-cot: #c3b8e8;
+  --kit-cho: #d9a77f;
+  --kit-cel: #9fb0ff;
+  --kit-con: #d6a6f5;
+  --kit-cfe: #9db4d6;
+  --kit-cge: #ff7aa8;
+  --kit-cft: #fbbf5c;
+  --kit-cwe: #8fd3b0;
+  --kit-csp: #ff8fb1;
 }
 
 /* --- the colour a component is given (tone) --- */
@@ -39,6 +74,17 @@
 .k-tone-co { --k: var(--kit-co); }
 .k-tone-cha { --k: var(--kit-cha); }
 .k-tone-cab { --k: var(--kit-cab); }
+.k-tone-cfa { --k: var(--kit-cfa); }
+.k-tone-che { --k: var(--kit-che); }
+.k-tone-cot { --k: var(--kit-cot); }
+.k-tone-cho { --k: var(--kit-cho); }
+.k-tone-cel { --k: var(--kit-cel); }
+.k-tone-con { --k: var(--kit-con); }
+.k-tone-cfe { --k: var(--kit-cfe); }
+.k-tone-cge { --k: var(--kit-cge); }
+.k-tone-cft { --k: var(--kit-cft); }
+.k-tone-cwe { --k: var(--kit-cwe); }
+.k-tone-csp { --k: var(--kit-csp); }
 .k-tone-up { --k: var(--kit-up); --k-tint: var(--kit-uptint); }
 .k-tone-down { --k: var(--kit-down); --k-tint: var(--kit-downtint); }
 .k-tone-warn { --k: var(--kit-warn); --k-tint: var(--kit-warntint); }
