@@ -797,6 +797,15 @@ for (const scheme of ["light", "dark"] as const) {
       await page.goto(url);
       const form = page.getByRole("form", { name });
       await expect(form).toBeVisible();
+      // Since Reserve's rebuild (33d v5) „Reserve-Ziel ändern“ and „Puffer ändern“ open in the
+      // detail panel, which slides in from the right for 0.22 s: measure once it has settled,
+      // not mid-slide (a slow runner caught it at x + width = 516). The limit stays the screen.
+      await expect
+        .poll(async () => {
+          const settled = await form.boundingBox();
+          return settled == null ? 999 : settled.x + settled.width;
+        })
+        .toBeLessThanOrEqual(390);
       const box = await form.boundingBox();
       expect(box).not.toBeNull();
       expect(box?.x ?? -1).toBeGreaterThanOrEqual(0);
