@@ -185,7 +185,7 @@ The five choices are specced as phase 10 (`docs/phases/phase-10.md`, 20 Nov 2026
    of rule 8's style under the panel's title, the number in the text colour and the line under it as chips; the card's
    colour carries the meaning (a warning, a loss), never the number's. Every section below it (a calculation, a list, a
    table, switches) is its own card in the same style, and the buttons sit under the cards. Drawn in 33a version 12,
-   frames 10–23 (30 Nov 2026), approved with it the same day and being built, together with the side panels already
+   frames 10–23 (30 Nov 2026), approved with it the same day, built and deployed 1 Dec 2026 (PR #856; this said „being built“ until then), together with the side panels already
    built in the redesign (Übersicht's), which take the same style (Luis: „Also update the previous side panels with this
    new design style“); this said „not built“ until then.
 
