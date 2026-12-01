@@ -5,6 +5,7 @@ import { AI_ERROR_TEXT_EN, ERROR_TEXT_EN, KIND_TEXT_EN, RULE_CODE_TEXT_EN } from
 import { getLocale } from "@/i18n/locale";
 
 import type { ErrorKind, ErrorResponse, FieldError } from "./schemas";
+import { withHttpStatus } from "./serverError";
 
 /** English is chosen on this device (phase 10 D284); the German below stays the source. */
 const english = () => getLocale() === "en";
@@ -470,9 +471,7 @@ export function describeApiError(error: ApiError): ErrorDescription {
     const en = english();
     const text =
       error.status >= 500
-        ? en
-          ? ERROR_TEXT_EN.noBody500
-          : "Der Server ist nicht erreichbar oder hat einen Fehler gemeldet."
+        ? withHttpStatus(en ? ERROR_TEXT_EN.noBody500 : "Der Server ist nicht erreichbar oder hat einen Fehler gemeldet.", error.status)
         : en
           ? ERROR_TEXT_EN.unexpected(error.status)
           : `Unerwartete Antwort des Servers (HTTP ${error.status}).`;

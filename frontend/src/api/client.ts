@@ -6,6 +6,9 @@
 //   that returns has succeeded; use `ok()` to get its data without the error branch.
 // - A 401 also calls the handler registered by the AuthGate, which routes to /login (§6.4).
 // - A 503 `shutting_down` (a deploy in progress, §3.7) is retried once after Retry-After.
+// - A GET answered 500 or more without the API's error body (the proxy's own 502/504, a
+//   container restarting) is asked once more after a second (serverError.ts; Luis's phone
+//   test of 1 Dec 2026). Never a POST, PUT, PATCH or DELETE.
 // - Two identical GETs in flight at once share one request (fetchShared).
 // - Every request carries Accept-Language, the language chosen on this device (de or en,
 //   phase 10 D284), so the server can answer in it once its English templates exist (step 4c).
@@ -14,6 +17,7 @@ import createClient, { type Middleware } from "openapi-fetch";
 import { getLocale } from "@/i18n/locale";
 
 import { ApiError, readErrorBody } from "./errors";
+import { retriesServerError, SERVER_ERROR_RETRY_MS } from "./serverError";
 import type { paths } from "./types"; // generated from openapi.json: `npm run gen:types`
 
 const MAX_RETRY_AFTER_MS = 10_000;
@@ -49,6 +53,19 @@ async function fetchWithDeployRetry(request: Request): Promise<Response> {
   return fetch(spare);
 }
 
+/** A GET with the deploy retry, then once more after SERVER_ERROR_RETRY_MS when it was answered
+ * 500 or more without the API's error body (retriesServerError). The request is cloned before
+ * it is sent, as above; the second answer is final, whatever it is. */
+async function fetchReadWithRetry(request: Request): Promise<Response> {
+  const spare = request.clone();
+  const response = await fetchWithDeployRetry(request);
+  if (response.ok || !retriesServerError(request.method, response.status, (await readErrorBody(response.clone())) !== null)) {
+    return response;
+  }
+  await new Promise((resolve) => setTimeout(resolve, SERVER_ERROR_RETRY_MS));
+  return fetchWithDeployRetry(spare);
+}
+
 const requestId: Middleware = {
   onRequest({ request }) {
     request.headers.set("X-Request-Id", crypto.randomUUID());
@@ -82,7 +99,7 @@ function fetchShared(request: Request): Promise<Response> {
   const key = `${request.headers.get("Accept-Language") ?? ""} ${request.url}`;
   let shared = inFlight.get(key);
   if (!shared) {
-    shared = fetchWithDeployRetry(request);
+    shared = fetchReadWithRetry(request);
     inFlight.set(key, shared);
     const forget = () => {
       if (inFlight.get(key) === shared) inFlight.delete(key);
