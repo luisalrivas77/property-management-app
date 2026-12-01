@@ -203,8 +203,6 @@ function ReservePanel({ data, detail }: { data: PlanData; detail: Detail }) {
         eyebrow={r.eyebrow}
         number={f.euro(reserve.amount)}
         tone={headTone(plan, reserve)}
-        icon="R"
-        label={r.reserveTitle}
         chips={<ReserveChips plan={plan} reserve={reserve} />}
       />
       <PanelBody>
@@ -357,8 +355,6 @@ function AccountsPanel({ ready }: { ready: PlanReady }) {
         eyebrow={r.eyebrow}
         number={r.accountsCount(counted.length)}
         tone="cs"
-        icon="K"
-        label={r.countsTitle}
         chips={
           <>
             {reserve ? <Chip nb>{f.euro(reserve.amount)}</Chip> : null}
@@ -470,8 +466,6 @@ function WaysPanel({ data }: { data: PlanData }) {
         eyebrow={r.eyebrow}
         number={f.euro(reserve.gap)}
         tone="warn"
-        icon="W"
-        label={r.waysTitle}
         chips={
           <>
             <Chip tone="warn">{r.missingChip}</Chip>
@@ -629,12 +623,11 @@ function TargetForm({ ready, detail }: { ready: PlanReady; detail: Detail }) {
   const counted = (ready.data.plan.reserve?.accounts ?? []).filter((account) => account.origin !== "removed");
   const depotCounted = counted.some((account) => account.kind === "depot");
   return (
-    <form onSubmit={(event) => void save(event, levers)} aria-labelledby={`${ids}-title`}>
+    <form onSubmit={(event) => void save(event, levers)} aria-label={r.changeTarget}>
       <PanelHead
         eyebrow={r.eyebrow}
         number={<span data-testid="reserve-new-target">{f.euro(reserve?.target)}</span>}
         tone="accent"
-        label={<span id={`${ids}-title`}>{r.changeTarget}</span>}
         chips={<Chip nb>{r.monthsOfNeeds(months)}</Chip>}
       />
       <PanelBody>
@@ -687,7 +680,6 @@ function TargetForm({ ready, detail }: { ready: PlanReady; detail: Detail }) {
 function BufferForm({ ready, detail }: { ready: PlanReady; detail: Detail }) {
   const r = useT(reserveText);
   const f = usePlanFormat();
-  const ids = useId();
   const [initial] = useState(() => fillLevers(ready.data.plan.levers));
   const [levers, setLevers] = useState(initial);
   const { busy, error, save } = useLeverSave(ready, detail, BUFFER_KEYS);
@@ -699,12 +691,11 @@ function BufferForm({ ready, detail }: { ready: PlanReady; detail: Detail }) {
   const setPercent = (next: number) => setLevers((previous) => ({ ...previous, buffer_percent: String(Math.max(0, Math.min(50, next))) }));
   const value = amount != null ? f.euro(unsigned(amount)) : "–";
   return (
-    <form onSubmit={(event) => void save(event, levers)} aria-labelledby={`${ids}-title`}>
+    <form onSubmit={(event) => void save(event, levers)} aria-label={r.bufferFormTitle}>
       <PanelHead
         eyebrow={r.eyebrow}
         number={<span data-testid="reserve-buffer-amount">{value}</span>}
         tone="accent"
-        label={<span id={`${ids}-title`}>{r.bufferFormTitle}</span>}
         chips={<Chip nb>{r.perMonthChip}</Chip>}
       />
       <PanelBody>
