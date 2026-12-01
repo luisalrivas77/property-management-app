@@ -80,7 +80,7 @@ function linePath(accountId: string, line: Transaction): string {
 test("„Als einmalig markieren“ marks the payment's part, and „Doch normal zählen“ puts it back", async ({ page, signedIn }) => {
   void signedIn;
   const { accountId, line } = await privateLine(page);
-  const state = await marks(page, line, [part(PART_A, "hh_supermarket", "84.20")]);
+  const state = await marks(page, line, [part(PART_A, "hh_restaurant", "84.20")]);
 
   await page.goto(linePath(accountId, line));
   const panel = page.getByRole("complementary");
@@ -111,16 +111,23 @@ test("a part whose category counts as one-off says so; several parts are named; 
   await expect(panel.getByRole("button", { name: /einmalig markieren|normal zählen/ })).toHaveCount(0);
 
   // Two parts: each button names its part, and only that part is written.
-  state.parts = [part(PART_A, "hh_supermarket", "40.00"), part(PART_B, "hh_clothing", "60.00", { marked: true })];
+  state.parts = [part(PART_A, "hh_restaurant", "40.00"), part(PART_B, "hh_clothing", "60.00", { marked: true })];
   await page.reload();
-  const first = panel.getByRole("button", { name: /^Als einmalig markieren: Supermarkt, 40\s€$/ });
+  const first = panel.getByRole("button", { name: /^Als einmalig markieren: Restaurant, 40\s€$/ });
   const second = panel.getByRole("button", { name: /^Doch normal zählen: Kleidung & Schuhe, 60\s€$/ });
   await expect(first).toBeVisible();
   await expect(second).toBeVisible();
   await expect(panel).toContainText("Kleidung & Schuhe, 60");
   await first.click();
-  await expect(panel.getByRole("button", { name: /^Doch normal zählen: Supermarkt, 40\s€$/ })).toBeVisible();
+  await expect(panel.getByRole("button", { name: /^Doch normal zählen: Restaurant, 40\s€$/ })).toBeVisible();
   expect(state.posted).toEqual([{ allocation_id: PART_A, answer: "one_off" }]);
+
+  // An everyday purchase (Luis's phone test of 1 Dec 2026, paymentLists.EVERYDAY_CODES) offers
+  // no mark; one already marked keeps its undo.
+  state.parts = [part(PART_A, "hh_supermarket", "40.00"), part(PART_B, "hh_fuel", "60.00", { marked: true })];
+  await page.reload();
+  await expect(panel.getByRole("button", { name: /^Doch normal zählen: Tanken \(Auto\), 60\s€$/ })).toBeVisible();
+  await expect(panel.getByRole("button", { name: /einmalig markieren/ })).toHaveCount(0);
 
   // Nothing to mark: no button and no note.
   state.parts = [];
@@ -129,7 +136,7 @@ test("a part whose category counts as one-off says so; several parts are named; 
   await expect(panel.getByRole("button", { name: /einmalig markieren|normal zählen/ })).toHaveCount(0);
 
   // Phone width, light and dark: the panel fits without a sideways scroll.
-  state.parts = [part(PART_A, "hh_supermarket", "40.00"), part(PART_B, "hh_clothing", "60.00", { marked: true })];
+  state.parts = [part(PART_A, "hh_restaurant", "40.00"), part(PART_B, "hh_clothing", "60.00", { marked: true })];
   await page.setViewportSize({ width: 390, height: 844 });
   const backgrounds: string[] = [];
   for (const scheme of ["light", "dark"] as const) {

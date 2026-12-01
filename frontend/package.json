@@ -12,6 +12,7 @@
     "start": "next start",
     "lint": "eslint --max-warnings=0 .",
     "typecheck": "next typegen && tsc --noEmit",
+    "test:unit": "node --test --experimental-strip-types \"src/**/*.test.ts\"",
     "gen:types": "openapi-typescript src/api/openapi.json -o src/api/types.ts"
   },
   "dependencies": {
