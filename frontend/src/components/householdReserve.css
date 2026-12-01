@@ -83,3 +83,8 @@
   font-weight: 600;
   font-size: 13px;
 }
+
+/* Frame 4: a rule above the old balance's to-do, under the accounts' rows. */
+.reserve-counts .k-todos > .k-todo:first-child {
+  border-top: 1px solid var(--kit-divider);
+}
