@@ -29,6 +29,10 @@ const GIRO = "00000000-0000-4000-8000-000000000c11";
 const TAGESGELD = "00000000-0000-4000-8000-000000000c12";
 const CARD = "00000000-0000-4000-8000-000000000c13";
 const DEPOT = "00000000-0000-4000-8000-000000000c14";
+// The state "many" (a long list that folds): three more current accounts, the smallest stale.
+const GIRO_B = "00000000-0000-4000-8000-000000000c15";
+const GIRO_C = "00000000-0000-4000-8000-000000000c16";
+const GIRO_D = "00000000-0000-4000-8000-000000000c17";
 
 function monthsBack(back: number): string {
   const now = new Date();
@@ -57,7 +61,13 @@ const ACCOUNTS = [
   { id: DEPOT, label: "Depot", kind: "depot", purpose: "private" },
 ] as unknown as Account[];
 
-type State = "reached" | "below" | "above" | "stale" | "none";
+const MORE_ACCOUNTS = [
+  { id: GIRO_B, label: "Girokonto B", kind: "bank_current", purpose: "private" },
+  { id: GIRO_C, label: "Girokonto C", kind: "bank_current", purpose: "private" },
+  { id: GIRO_D, label: "Girokonto D", kind: "bank_current", purpose: "private" },
+] as unknown as Account[];
+
+type State = "reached" | "below" | "above" | "stale" | "none" | "many";
 
 function reserveFor(state: State, levers: HouseholdLevers): Reserve {
   const months = levers.reserve_target_months ?? "6";
@@ -78,6 +88,16 @@ function reserveFor(state: State, levers: HouseholdLevers): Reserve {
           },
           { account_id: CARD, kind: "credit_card", balance: "-480.00", as_of: TODAY, origin: "default" },
         ];
+  if (state === "many") {
+    // Six counted accounts: largest first, Girokonto D (the smallest positive one, 5th) is stale.
+    const tagesgeld = accounts.find((a) => a.account_id === TAGESGELD);
+    if (tagesgeld) tagesgeld.balance = (Number(tagesgeld.balance) - 1800).toFixed(2);
+    accounts.push(
+      { account_id: GIRO_B, kind: "bank_current", balance: "900.00", as_of: TODAY, origin: "default" },
+      { account_id: GIRO_C, kind: "bank_current", balance: "600.00", as_of: TODAY, origin: "default" },
+      { account_id: GIRO_D, kind: "bank_current", balance: "300.00", as_of: "2026-01-05", origin: "default" },
+    );
+  }
   return {
     accounts,
     amount,
@@ -91,7 +111,9 @@ function reserveFor(state: State, levers: HouseholdLevers): Reserve {
     todos:
       state === "stale"
         ? [{ code: "balance_stale", text: "Tagesgeld ist alt", action: "Auszug hochladen", href: `/accounts/${TAGESGELD}?tab=kontoauszuege` }]
-        : [],
+        : state === "many"
+          ? [{ code: "balance_stale", text: "Girokonto D ist alt", action: "Auszug hochladen", href: `/accounts/${GIRO_D}?tab=kontoauszuege` }]
+          : [],
   } as Reserve;
 }
 
@@ -235,7 +257,7 @@ async function mockReserve(page: Page, state: State, mode: "own_use" | "generic"
       return route.fulfill({ json: plan(state, body.levers, null) });
     },
   );
-  await serve(page, "/api/accounts", () => ACCOUNTS);
+  await serve(page, "/api/accounts", () => (state === "many" ? [...ACCOUNTS, ...MORE_ACCOUNTS] : ACCOUNTS));
   await serve(page, "/api/household-budget", () => budget());
   await serve(page, "/api/health", () => health());
   await serve(page, "/api/health/months", () => []);
@@ -303,7 +325,8 @@ test("„Reserve-Ziel ändern“ previews the new target and saves only the targ
   await expect(form.getByRole("button", { name: "Speichern" })).toBeDisabled();
   await form.getByLabel("Zins der Reserve im Jahr").fill("3");
   // Frame 9: the rate as one box with its unit, no hint under it.
-  await expect(form.locator(".reserve-rate-box")).toHaveText(/^3\s*%$/);
+  await expect(form.locator(".reserve-rate-box input")).toHaveValue("3");
+  await expect(form.locator(".reserve-rate-box")).toHaveText("%");
   await expect(form).not.toContainText("leer lassen");
   await form.getByRole("button", { name: "Speichern" }).click();
   await expect.poll(() => posted.length).toBe(1);
@@ -352,6 +375,28 @@ test("above: a slim card to Ziel naming the amount above the target", async ({ p
   await expect(above).toContainText("Ziel ›");
   await expect(above).toContainText("anlegen oder liegen lassen entscheidet ihr im Ziel-Plan");
   await expect(above).toHaveAttribute("href", /tab=ziel/);
+});
+
+test("a long list folds: six accounts show four, a stale one never folds", async ({ page, signedIn }) => {
+  void signedIn;
+  await mockReserve(page, "many");
+  await page.goto("/household?tab=reserve");
+  const counts = page.locator(".reserve-counts");
+  const row = (name: string) => counts.locator(".k-row", { hasText: name });
+  await expect(counts).toContainText("6 Konten");
+  // Shown: the four largest and the stale Girokonto D (5th); the card's debt (6th) folds.
+  for (const name of ["Tagesgeld", "Girokonto A", "Girokonto B", "Girokonto C", "Girokonto D"]) {
+    await expect(row(name)).toBeVisible();
+  }
+  await expect(row("Girokonto D")).toContainText("Stand");
+  await expect(row("Kreditkarte")).toBeHidden();
+  const toggle = counts.locator("summary.k-fold-toggle");
+  await expect(toggle).toContainText("Alle 6 Konten");
+  await toggle.click();
+  await expect(row("Kreditkarte")).toBeVisible();
+  await toggle.click();
+  await expect(row("Kreditkarte")).toBeHidden();
+  await expect(row("Girokonto D")).toBeVisible();
 });
 
 test("an old balance: „Stand prüfen“ and the upload to-do on its account", async ({ page, signedIn }) => {
