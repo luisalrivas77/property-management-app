@@ -67,6 +67,7 @@ import {
   OneOffPanel,
 } from "@/components/householdMonthCards";
 import { HouseholdPlayTab } from "@/components/householdPlay";
+import { ForecastFreePanel, ForecastIncomePanel, monthForecast } from "@/components/monthForecast";
 import {
   budgetPanelKind,
   MonthBudgetPanels,
@@ -536,6 +537,8 @@ function HouseholdMonth({
     enough: enough && !earlyClosed,
     closedCount: earlyClosed ? earlyCount : closed.length,
   };
+  // The running month's forecast (phase 10 §7.14, D319): its panels replace the month so far's.
+  const forecast = monthForecast(state);
   const budgetKind = budgetPanelKind({
     budget: budgetDetail.id,
     budgetClass: budgetClassDetail.id,
@@ -579,7 +582,11 @@ function HouseholdMonth({
         backLabel={t.title}
         onClose={incomeDetail.close}
       >
-        <IncomePanel state={state} sources={month.income_by_category ?? {}} />
+        {forecast ? (
+          <ForecastIncomePanel state={state} forecast={forecast} />
+        ) : (
+          <IncomePanel state={state} sources={month.income_by_category ?? {}} />
+        )}
       </DetailPanel>
     );
   } else if ((freeDetail.id === month.month || freeDetail.id === `${month.month}${FREE_INVEST_SUFFIX}`) && view?.free != null) {
@@ -589,7 +596,11 @@ function HouseholdMonth({
         backLabel={t.title}
         onClose={freeDetail.close}
       >
-        <FreePanel state={state} focus={freeDetail.id === month.month ? undefined : "invested"} />
+        {forecast ? (
+          <ForecastFreePanel state={state} forecast={forecast} />
+        ) : (
+          <FreePanel state={state} focus={freeDetail.id === month.month ? undefined : "invested"} />
+        )}
       </DetailPanel>
     );
   } else if (oneOffDetail.id === month.month && monthFigures) {
