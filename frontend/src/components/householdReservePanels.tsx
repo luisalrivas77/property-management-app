@@ -506,7 +506,8 @@ function WaysPanel({ data }: { data: PlanData }) {
             ? [
                 { key: "gap", op: "carry", label: r.missingRow, value: f.euro(reserve.gap) },
                 { key: "per", op: "÷", label: divide, value: f.euro(perMonth) },
-                { key: "months", op: "=", label: r.months, value: String(path.months_needed) },
+                // 33d v5 frame 8 tints only „Voll im“; „= Monate“ is a plain row.
+                { key: "months", op: "=", label: r.months, value: String(path.months_needed), result: false },
                 { key: "full", op: "carry", label: r.fullIn, value: monthYear(path.reached as string), result: true },
               ]
             : [
@@ -522,13 +523,13 @@ function WaysPanel({ data }: { data: PlanData }) {
                 <Calc label={wayName(path, data, r, t)} lines={lines} />
                 {!holds && isPositive(perMonth) ? <PanelNote>{r.monthByMonth}</PanelNote> : null}
                 {key ? <PanelNote>{r.pausedNote}</PanelNote> : null}
+                {index === paths.length - 1 ? <PanelNote>{r.noneBetter}</PanelNote> : null}
               </PanelStep>
             </section>
           );
         })}
         <Footnotes
           notes={[
-            { text: r.noneBetter },
             ...(others.length > 0 ? [{ text: r.othersNote(others.join(", ")) }] : []),
             ...(isPositive(plan.paths_on_rental_account) ? [{ text: r.rentalNote(f.euro(plan.paths_on_rental_account)) }] : []),
             ...(plan.flat_change ? [{ text: r.flatLater(monthYear(plan.flat_change.month)) }] : []),

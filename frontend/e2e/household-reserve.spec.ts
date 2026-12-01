@@ -327,7 +327,11 @@ test("below: the ways card, and the ways' panel divides what is missing by each 
   await expect(panel).toContainText("Gespart im Monat");
   await expect(panel).toContainText("Rest und Sparplan Depot");
   await expect(panel).toContainText("Alles Gesparte");
-  await expect(panel).toContainText("Keiner der Wege ist besser; ihr wählt.");
+  // Frame 8: the note closes the last way's card, and only „Voll im“ is the tinted result row.
+  const lastWay = panel.locator(".reserve-way-step").last();
+  await expect(lastWay).toContainText("Keiner der Wege ist besser; ihr wählt.");
+  await expect(lastWay.locator(".k-calc-row.k-res")).toHaveCount(1);
+  await expect(lastWay.locator(".k-calc-row.k-res")).toContainText("Voll im");
   await expect(panel.getByRole("link", { name: "In Durchspielen ansehen" })).toBeVisible();
 });
 
