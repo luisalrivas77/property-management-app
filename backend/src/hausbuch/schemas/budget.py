@@ -301,6 +301,120 @@ class BudgetRunningGroup(Schema):
         return self
 
 
+class BudgetForecastBasis(StrEnum):
+    """Which figure a part of the running month's forecast counts (phase 10 §7.14, D319)."""
+
+    ACTUAL = "actual"  # what was booked so far („bisher“)
+    USUAL = "usual"  # the window's mean („üblich“)
+
+
+class BudgetForecastSource(Schema):
+    """One income source of the running month's forecast (phase 10 §7.14, D319): a private
+    income code (`category`), or with `category` None the rental accounts' result
+    (HouseholdMonth.rental_result, as MonthFigures.income_sources names it). `actual` = its
+    sum booked in the month so far; `mean` = its mean over the Budget's window (Σ ÷ the window's
+    months, a month without it counting 0, to the cent half-up; None when the window holds
+    none of it); `arrived` = a credit of it is booked in the month (for the flat: any rent
+    credit on a rental account, RentalMonth.rent > 0). `amount` = `mean` while it has not
+    arrived and has a mean (`basis` usual), else `actual`. The flat alone carries its loan's
+    repayment the same way: `principal_actual`, `principal_mean` (its window mean, 0.00 when
+    none) and `principal` = the one its `basis` names."""
+
+    category: AllocationCategory | None = None
+    actual: Money
+    mean: Money | None = None
+    arrived: bool
+    basis: BudgetForecastBasis
+    amount: Money
+    principal_actual: Money | None = None
+    principal_mean: Money | None = None
+    principal: Money | None = None
+
+    @model_validator(mode="after")
+    def _basis(self) -> Self:
+        usual = not self.arrived and self.mean is not None
+        if self.basis is not (BudgetForecastBasis.USUAL if usual else BudgetForecastBasis.ACTUAL):
+            raise ValueError("usual exactly while the source has not arrived and has a mean")
+        if self.amount != (self.mean if usual else self.actual):
+            raise ValueError("amount = the mean while usual, else the actual")
+        flat = (self.principal_actual, self.principal_mean, self.principal)
+        if self.category is None:
+            if any(p is None for p in flat):
+                raise ValueError("the flat carries its repayment")
+            if self.principal != (self.principal_mean if usual else self.principal_actual):
+                raise ValueError("the repayment follows the flat's basis")
+        elif any(p is not None for p in flat):
+            raise ValueError("only the flat carries a repayment")
+        return self
+
+
+class BudgetForecastGroup(Schema):
+    """One spending group of the running month's regular spending in its forecast (phase 10
+    §7.14, D319), on Notwendiges, Wünsche or „Ohne Einordnung“: `actual` = the month's spending
+    of the group's codes on that line so far, placed as the Budget places them
+    (rules.budget.budget.placed, one-offs left out); `mean` = the window's mean of the same (the
+    line's codes' `monthly` summed by group, BudgetGroup.monthly; None when the window holds
+    none of it); `amount` = the higher of the two (`basis` usual when the mean is higher), the
+    actual alone without a mean."""
+
+    key: BudgetLineKey  # need, want or uncategorized
+    group: HouseholdGroup
+    actual: Money
+    mean: Money | None = None
+    basis: BudgetForecastBasis
+    amount: Money
+
+    @model_validator(mode="after")
+    def _higher(self) -> Self:
+        if self.key not in (BudgetLineKey.NEED, BudgetLineKey.WANT, BudgetLineKey.UNCATEGORIZED):
+            raise ValueError("a forecast group is regular spending")
+        usual = self.mean is not None and self.mean > self.actual
+        if self.basis is not (BudgetForecastBasis.USUAL if usual else BudgetForecastBasis.ACTUAL):
+            raise ValueError("usual exactly when the mean is higher than the actual")
+        if self.amount != (self.mean if usual else self.actual):
+            raise ValueError("amount = the higher of actual and mean")
+        return self
+
+
+class BudgetForecast(Schema):
+    """The running month as it will likely end (phase 10 §7.14, D319, Luis 1 Dec 2026:
+    „Forecast“), only for the month running today and with a window of three closed months;
+    a closed month shows its real figures. Read only, stored nowhere, computed by
+    rules.budget.forecast: `income` = Σ the sources' amounts; `principal` = the flat's
+    repayment counted (0.00 without a flat); `regular` = Σ the groups' amounts; `one_off` = the
+    month's one-offs as booked (never forecast, HouseholdMonth.one_off_spending); `spending` =
+    regular + one_off; `free` = income − spending − principal, Haushalt › Monat's
+    „Voraussichtlich frei zum Anlegen“ while the month runs; `plan_difference` = free + one_off
+    − the adopted path's monthly amount, set by services.budget beside BudgetRunning.plan
+    (None without one)."""
+
+    sources: list[BudgetForecastSource]
+    income: Money
+    principal: Money
+    groups: list[BudgetForecastGroup]
+    regular: Money
+    one_off: Money
+    spending: Money
+    free: Money
+    plan_difference: Money | None = None
+
+    @model_validator(mode="after")
+    def _identities(self) -> Self:
+        zero = Decimal("0.00")
+        if sum((s.amount for s in self.sources), zero) != self.income:
+            raise ValueError("income = Σ the sources' amounts")
+        flats = [s for s in self.sources if s.category is None]
+        if len(flats) > 1 or self.principal != (flats[0].principal if flats else zero):
+            raise ValueError("principal = the flat's repayment counted")
+        if sum((g.amount for g in self.groups), zero) != self.regular:
+            raise ValueError("regular = Σ the groups' amounts")
+        if self.spending != self.regular + self.one_off:
+            raise ValueError("spending = regular + one_off")
+        if self.free != self.income - self.spending - self.principal:
+            raise ValueError("free = income − spending − principal")
+        return self
+
+
 class BudgetRunning(Schema):
     """The month running today against the household's needs and wants targets (phase 10
     §7.14, mockup 33k „Monatsbudget <Monat> … übrig“; the definition mockup 33a's panel gives):
@@ -339,6 +453,10 @@ class BudgetRunning(Schema):
     # Mockup 33a frames 13, 15: the month's Notwendiges and Wünsche by spending group
     # (BudgetRunningGroup), each line's largest first; set by services.budget, read only.
     month_groups: list[BudgetRunningGroup] | None = None
+    # Phase 10 §7.14, D319: the month running today as it will likely end (BudgetForecast),
+    # set by services.budget, read only; None for a closed month and in an answer built without
+    # it. The screen shows its figures marked „Prognose“ instead of the ones so far.
+    forecast: BudgetForecast | None = None
 
     @model_validator(mode="after")
     def _left(self) -> Self:
@@ -369,6 +487,16 @@ class BudgetRunning(Schema):
                 parts = (g.amount for g in self.month_groups if g.key is key)
                 if sum(parts, Decimal("0.00")) != total:
                     raise ValueError(f"the {key} groups add up to the month's {key}")
+        if self.forecast is not None:
+            fc = self.forecast
+            for key, total in ((BudgetLineKey.NEED, self.need), (BudgetLineKey.WANT, self.want)):
+                actual = (g.actual for g in fc.groups if g.key is key)
+                if sum(actual, Decimal("0.00")) != total:
+                    raise ValueError(f"the forecast's {key} so far is the month's {key}")
+            if (fc.plan_difference is None) != (self.plan is None) or (
+                self.plan is not None and fc.plan_difference != fc.free + fc.one_off - self.plan
+            ):
+                raise ValueError("the forecast's plan_difference = free + one_off − plan")
         return self
 
 

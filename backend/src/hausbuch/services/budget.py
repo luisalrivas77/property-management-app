@@ -53,6 +53,7 @@ from hausbuch.rules.budget.budget import (
     running_month,
 )
 from hausbuch.rules.budget.fixed import with_fixed
+from hausbuch.rules.budget.forecast import forecast
 from hausbuch.rules.budget.references import references
 from hausbuch.rules.errors import HEALTH_RANGE_INVALID
 from hausbuch.rules.health.month import MonthLine
@@ -171,6 +172,23 @@ def household_budget(
                 "plan": plan,
                 "plan_difference": None if plan is None else estimate + h.one_off_spending - plan,
             }
+            # The month as it will likely end (phase 10 §7.14, D319): read only, never stored.
+            likely = forecast(
+                view,
+                [r.household for r in window_reads],
+                [r.private.lines for r in window_reads],
+                h,
+                now.private.lines,
+                now.rental,
+                levers.budget_class_overrides,
+                one_off_ids=now.one_off_ids,
+                one_off_codes=codes,
+            )
+            if likely is not None and plan is not None:
+                likely = likely.model_copy(
+                    update={"plan_difference": likely.free + likely.one_off - plan}
+                )
+            figures["forecast"] = likely
         running = BudgetRunning.model_validate({**running.model_dump(), **figures})
     return view.model_copy(update={"running": running})
 
