@@ -709,16 +709,22 @@ function BufferForm({ ready, detail }: { ready: PlanReady; detail: Detail }) {
       />
       <PanelBody>
         <PanelStep title={r.bufferField}>
-          <Stepper
-            value={value}
-            changed={levers.buffer_percent !== initial.buffer_percent}
-            lessLabel={r.bufferDown}
-            moreLabel={r.bufferUp}
-            onLess={percent > 0 ? () => setPercent(percent - 5) : undefined}
-            onMore={percent < 50 ? () => setPercent(percent + 5) : undefined}
-          />
+          {/* The setting stays a percent (`buffer_percent`); beside it, what it means in euros, the
+              plan's own buffer row of the preview, following each tap. */}
+          <div className="reserve-buffer-step">
+            <Stepper
+              value={f.percentValue(levers.buffer_percent)}
+              changed={levers.buffer_percent !== initial.buffer_percent}
+              lessLabel={r.bufferDown}
+              moreLabel={r.bufferUp}
+              onLess={percent > 0 ? () => setPercent(percent - 5) : undefined}
+              onMore={percent < 50 ? () => setPercent(percent + 5) : undefined}
+            />
+            <span className="reserve-buffer-euro" data-testid="reserve-buffer-euro">
+              {r.bufferAbout(value)}
+            </span>
+          </div>
           <PanelNote>{r.bufferHint}</PanelNote>
-          <PanelNote>{r.bufferPercent(f.percentValue(levers.buffer_percent))}</PanelNote>
           <PanelNote>{r.bufferNote}</PanelNote>
         </PanelStep>
         {/* Not drawn in 33d v5 frame 9b: the savings plans' own amounts and pauses, the only place

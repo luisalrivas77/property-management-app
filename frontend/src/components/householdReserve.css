@@ -89,14 +89,17 @@
   border-top: 1px solid var(--kit-divider);
 }
 
-/* Frame 9: the months as two square outlined buttons with the number between them (`.stp`). */
-.reserve-form .k-stepper {
+/* Frame 9: the months as two square outlined buttons with the number between them (`.stp`);
+ * the buffer's percent in frame 9b the same way. */
+.reserve-form .k-stepper,
+.reserve-buffer-step .k-stepper {
   gap: 14px;
   overflow: visible;
   border: 0;
   border-radius: 0;
 }
-.reserve-form .k-stepper > button {
+.reserve-form .k-stepper > button,
+.reserve-buffer-step .k-stepper > button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -109,7 +112,8 @@
   color: var(--kit-accent);
   font-size: 16px;
 }
-.reserve-form .k-stepper > b {
+.reserve-form .k-stepper > b,
+.reserve-buffer-step .k-stepper > b {
   min-width: 28px;
   padding: 2px 6px;
   border-radius: 8px;
@@ -149,4 +153,21 @@
 }
 .field-invalid > .reserve-rate-box {
   border-color: var(--kit-warn);
+}
+
+/* Frame 9b: the percent stepper with what it means in euros beside it („· etwa 200 € im Monat“). */
+.reserve-buffer-step {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+}
+.reserve-buffer-step .k-stepper {
+  gap: 8px;
+}
+.reserve-buffer-euro {
+  color: var(--kit-muted);
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
 }

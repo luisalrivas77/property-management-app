@@ -440,8 +440,13 @@ test("„Puffer ändern“: the amount follows the preview, saved with the buffe
   await page.locator(".reserve-buffer").click();
   const form = sidePanel(page, "Puffer ändern");
   await expect(form.getByTestId("reserve-buffer-amount")).toHaveText(/130\s€/);
+  // The setting stays a percent; beside the stepper, what it means in euros (frame 9b, Luis 1 Dec 2026).
+  await expect(form.locator(".k-stepper b")).toHaveText(/^10\s%$/);
+  await expect(form.getByTestId("reserve-buffer-euro")).toHaveText(/etwa 130\s€ im Monat/);
   await form.getByRole("button", { name: "Puffer erhöhen" }).click();
   await expect(form.getByTestId("reserve-buffer-amount")).toHaveText(/195\s€/);
+  await expect(form.locator(".k-stepper b")).toHaveText(/^15\s%$/);
+  await expect(form.getByTestId("reserve-buffer-euro")).toHaveText(/etwa 195\s€ im Monat/);
   await form.getByRole("button", { name: "Speichern" }).click();
   await expect.poll(() => posted.length).toBe(1);
   expect(posted[0]?.levers?.buffer_percent).toBe("15");
