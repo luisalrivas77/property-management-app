@@ -718,6 +718,17 @@ a.k-crow:hover .k-n { color: var(--kit-accent); }
 .k-pay > span:nth-child(2) { min-width: 0; overflow-wrap: anywhere; }
 .k-pay .k-t { display: block; font-size: 12px; font-weight: 700; color: var(--k, var(--kit-muted)); }
 .k-pay b { white-space: nowrap; font-variant-numeric: tabular-nums; }
+/* A payment that opens its line (Zu prüfen): the whole row a link, „›“ in a fourth column. */
+.k-pay.k-pay-link { grid-template-columns: 52px minmax(0, 1fr) auto 10px; color: var(--kit-text); text-decoration: none; }
+.k-subl .k-pay.k-pay-link { grid-template-columns: 48px minmax(0, 1fr) auto 10px; }
+.k-pay.k-pay-link .k-ar { color: var(--kit-accent); font-weight: 800; }
+a.k-pay-link:hover > span:nth-child(2) { color: var(--kit-accent); }
+
+/* A tapped button keeps its own colours (Luis's phone test of 1 Dec 2026): a phone keeps
+   :hover after a tap, and the app-wide `button:hover` (globals.css) painted an open
+   sub-category's head and the outlined buttons under a payment in its green, the text white. */
+button.k-subh:not(:disabled):hover { background: none; border-color: transparent; color: var(--kit-text); }
+button.k-btn.k-sec:not(:disabled):hover { background: transparent; border-color: var(--kit-accent); color: var(--kit-accent); }
 
 /* Three columns: a name, this month, the mean (33a `.cmp3`). */
 .k-cmp3 { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 6px 14px; font-size: 14px; font-variant-numeric: tabular-nums; }

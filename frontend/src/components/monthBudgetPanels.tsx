@@ -25,6 +25,7 @@ import {
   letter,
   loadLines,
   negative,
+  paymentLink,
   unsigned,
   useMonthWords,
   type MonthState,
@@ -731,6 +732,7 @@ function WindowPayments({
           sub={payment.one_off ? b.oneOffBadge : undefined}
           tone={tone}
           figure={kf.euro(unsigned(payment.amount))}
+          link={paymentLink(payment)}
         />
       ))}
     </>

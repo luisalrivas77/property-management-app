@@ -238,17 +238,38 @@ export function SubCategory({
   );
 }
 
-/** A payment (33a `.pay`): the day, the payee with a coloured line under it, the amount. */
-export function PaymentRow({ day, label, sub, tone, figure }: { day: ReactNode; label: ReactNode; sub?: ReactNode; tone?: Tone; figure: ReactNode }) {
+/** A payment (33a `.pay`): the day, the payee with a coloured line under it, the amount. With a
+ * `link` the whole row opens it, with „›“ at its end (Luis's phone test of 1 Dec 2026: a payment
+ * opens its line in Zu prüfen). */
+export function PaymentRow({
+  day,
+  label,
+  sub,
+  tone,
+  figure,
+  link,
+}: {
+  day: ReactNode;
+  label: ReactNode;
+  sub?: ReactNode;
+  tone?: Tone;
+  figure: ReactNode;
+  link?: CardLink;
+}) {
   return (
-    <div className={cx("k-pay", toneClass(tone))}>
+    <Linked link={link} className={cx("k-pay", link && "k-pay-link", toneClass(tone))}>
       <span className="k-d">{day}</span>
       <span>
         {label}
         {sub ? <span className="k-t">{sub}</span> : null}
       </span>
       <b>{figure}</b>
-    </div>
+      {link ? (
+        <span className="k-ar" aria-hidden="true">
+          ›
+        </span>
+      ) : null}
+    </Linked>
   );
 }
 

@@ -624,6 +624,7 @@ export function CategoryPayments({
                   sub={p.one_off ? t.oneOffBadge : undefined}
                   tone={tone}
                   figure={f.money(unsigned(p.amount))}
+                  link={paymentLink(p)}
                 />
                 {action ? action(p, state.reload) : null}
               </div>
@@ -633,6 +634,12 @@ export function CategoryPayments({
       }}
     </Loading>
   );
+}
+
+/** A payment's row opens its bank line in Zu prüfen (Luis's phone test of 1 Dec 2026), where it
+ * can be seen and re-booked; the mark under the row stays a button of its own. */
+export function paymentLink(payment: CategoryPayment): { href: string } {
+  return { href: `/inbox?umsatz=${encodeURIComponent(payment.transaction_id)}` };
 }
 
 // --- Frei zum Anlegen (frames 2, 7, 8, 26) ---
