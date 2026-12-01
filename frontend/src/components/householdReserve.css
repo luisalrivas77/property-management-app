@@ -9,6 +9,11 @@
 .reserve-setup {
   margin-top: 10px;
 }
+/* Frame 5 draws „Konten wählen“ across the card. */
+.reserve-setup > * {
+  width: 100%;
+  justify-content: center;
+}
 
 .reserve-depot {
   margin-top: 8px;
@@ -48,4 +53,23 @@
 }
 .reserve-way-step {
   display: contents;
+}
+
+/* Frame 7: a rule between the account switches, as between the kit's rows. */
+.reserve-switches > [role="listitem"] + [role="listitem"] {
+  border-top: 1px solid var(--kit-border);
+}
+
+/* Frame 9: one card, each field under a heading like a step's title. */
+.reserve-form {
+  gap: 8px;
+}
+.reserve-form > .k-step:not(:first-child),
+.reserve-form > .field {
+  margin-top: 6px;
+}
+.reserve-form > .field > label {
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--kit-text2);
 }

@@ -28,7 +28,7 @@ import {
   surplusRow,
   unsigned,
 } from "./householdPlan";
-import { accountLabel, oneDecimal, useMonthYear, wayName, wayWhen } from "./householdReserve";
+import { accountLabel, countedAccounts, oneDecimal, useMonthYear, wayName, wayWhen } from "./householdReserve";
 import {
   Button,
   Buttons,
@@ -150,7 +150,7 @@ function ReservePanel({ data, detail }: { data: PlanData; detail: Detail }) {
   const reserve = plan.reserve;
   const span = useSpan(plan);
   if (!reserve) return null;
-  const counted = (reserve.accounts ?? []).filter((account) => account.origin !== "removed");
+  const counted = countedAccounts(reserve);
   const accountLines: CalcLine[] = counted.map((account, index) => {
     const name = accountLabel(data, account.account_id);
     const negative = isNegative(account.balance);
@@ -318,8 +318,12 @@ function AccountsPanel({ ready }: { ready: PlanReady }) {
   const saved = fillLevers(ready.data.plan.levers);
   const added = new Set(saved.reserve_accounts?.added ?? []);
   const removed = new Set(saved.reserve_accounts?.removed ?? []);
-  const choices = accountChoices(ready.data);
-  const counted = (reserve?.accounts ?? []).filter((account) => account.origin !== "removed");
+  // Frame 7's order: the accounts a reserve counts by default first, each part largest balance
+  // first, so a debt ends the part and the depot comes last; a switch never moves its row.
+  const choices = [...accountChoices(ready.data)].sort(
+    (a, b) => Number(b.byDefault) - Number(a.byDefault) || Number(b.balance ?? 0) - Number(a.balance ?? 0),
+  );
+  const counted = reserve ? countedAccounts(reserve) : [];
   const depotCounted = counted.some((account) => account.kind === "depot");
   const isOn = (choice: AccountChoice) => (choice.byDefault ? !removed.has(choice.id) : added.has(choice.id));
 
@@ -634,7 +638,9 @@ function TargetForm({ ready, detail }: { ready: PlanReady; detail: Detail }) {
         chips={<Chip nb>{r.monthsOfNeeds(months)}</Chip>}
       />
       <PanelBody>
-        <PanelStep title={r.monthsField}>
+        {/* Frame 9 draws the form as one card: months, the rate, the accounts and the new target. */}
+        <section className="k-card k-step-block reserve-form">
+          <h3 className="k-step">{r.monthsField}</h3>
           <Stepper
             value={months}
             changed={levers.reserve_target_months !== initial.reserve_target_months}
@@ -644,8 +650,6 @@ function TargetForm({ ready, detail }: { ready: PlanReady; detail: Detail }) {
             onMore={target < 48 ? () => setTarget(target + 1) : undefined}
           />
           <PanelNote>{r.monthsHint}</PanelNote>
-        </PanelStep>
-        <PanelStep title={r.rateField}>
           <Field id={`${ids}-rate`} label={r.rateField} errors={rateError ? [rateError] : []}>
             <input
               type="text"
@@ -659,12 +663,9 @@ function TargetForm({ ready, detail }: { ready: PlanReady; detail: Detail }) {
             {r.rateHint}
             {levers.value_change?.reserve != null ? ` · ${kf.rate(levers.value_change.reserve)}` : ""}
           </PanelNote>
-        </PanelStep>
-        <PanelStep title={r.accountsField}>
+          <h3 className="k-step">{r.accountsField}</h3>
           <LinkCard link={childLink("konten")} label={r.accountsValue(counted.length, depotCounted)} />
-        </PanelStep>
-        {reserve ? (
-          <PanelStep title={r.newTarget}>
+          {reserve ? (
             <Calc
               label={r.newTarget}
               lines={[
@@ -673,8 +674,8 @@ function TargetForm({ ready, detail }: { ready: PlanReady; detail: Detail }) {
                 { key: "target", op: "=", label: r.newTarget, value: f.euro(reserve.target) },
               ]}
             />
-          </PanelStep>
-        ) : null}
+          ) : null}
+        </section>
         {error != null ? <PlanError error={error} /> : null}
         {preview.error != null && changed ? <PlanError error={preview.error} /> : null}
         <FormButtons busy={busy} disabled={!changed || rateError !== undefined || preview.pending} onCancel={detail.back} />
@@ -718,8 +719,8 @@ function BufferForm({ ready, detail }: { ready: PlanReady; detail: Detail }) {
           />
           <PanelNote>{r.bufferHint}</PanelNote>
           <PanelNote>{r.bufferPercent(f.percentValue(levers.buffer_percent))}</PanelNote>
+          <PanelNote>{r.bufferNote}</PanelNote>
         </PanelStep>
-        <PanelNote>{r.bufferNote}</PanelNote>
         {/* Not drawn in 33d v5 frame 9b: the savings plans' own amounts and pauses, the only place
             to change them (`plan_overrides`, saved with the buffer as before). */}
         <section className="k-card k-step-block reserve-plans">

@@ -162,7 +162,11 @@ function ReserveMainCard({ reserve, level, detail }: { reserve: Reserve | null; 
       <Card variant="top" tone={tone} className="k-maincard reserve-main" label={r.reserveTitle}>
         <CardHead icon="R">{r.reserveTitle}</CardHead>
         <span className="k-big2">{r.noAccounts}</span>
-        <OneLine>{r.noAccountsLine(f.short(reserve?.target_months ?? "6"), f.euro(reserve?.target))}</OneLine>
+        <OneLine>
+          {r.noAccountsLine}
+          <br />
+          {r.noAccountsTarget(f.short(reserve?.target_months ?? "6"), f.euro(reserve?.target))}
+        </OneLine>
         <div className="reserve-setup">
           <Button link={detail.linkProps("konten")}>{r.chooseAccounts}</Button>
         </div>
@@ -202,6 +206,14 @@ export function accountLabel(data: PlanData, id: string): string {
   return data.accounts.find((account) => account.id === id)?.label ?? id;
 }
 
+/** The accounts the reserve counts, largest balance first and a card's debt last, as 33d v5
+ * lists them on the card and in the panel (the order only; every figure is the server's). */
+export function countedAccounts(reserve: Reserve): NonNullable<Reserve["accounts"]> {
+  return (reserve.accounts ?? [])
+    .filter((account) => account.origin !== "removed")
+    .sort((a, b) => Number(b.balance) - Number(a.balance));
+}
+
 /** A balance as the mockup writes it: a debt with its sign („−480 €“), anything else without. */
 function balanceText(f: { euro: (v: string) => string; signedEuro: (v: string) => string }, value: string): string {
   return isNegative(value) ? f.signedEuro(value) : f.euro(value);
@@ -215,7 +227,7 @@ function CountsCard({ data, reserve, detail }: { data: PlanData; reserve: Reserv
   const f = usePlanFormat();
   const kf = useKitFormat();
   const plan = data.plan;
-  const counted = (reserve.accounts ?? []).filter((account) => account.origin !== "removed");
+  const counted = countedAccounts(reserve);
   const stale = staleTodos(reserve);
   const staleIds = new Set(stale.map((todo) => todo.accountId));
   const { shown, folded } = foldRows(counted, (account) => staleIds.has(account.account_id));
@@ -243,7 +255,7 @@ function CountsCard({ data, reserve, detail }: { data: PlanData; reserve: Reserv
     />
   );
   return (
-    <Card variant="edge" tone="cs" className="reserve-counts" label={r.countsTitle}>
+    <Card variant="top" tone="cs" className="reserve-counts" label={r.countsTitle}>
       <CardHead icon="K" link={detail.linkProps("konten")}>
         {r.countsTitle}
       </CardHead>
@@ -294,7 +306,7 @@ function BufferCard({ data, detail }: { data: PlanData; detail: Detail }) {
   const f = usePlanFormat();
   const buffer = surplusRow(data.plan, "buffer")?.amount ?? null;
   return (
-    <Card variant="edge" tone="accent" link={detail.linkProps("puffer")} className="reserve-buffer">
+    <Card variant="top" tone="accent" link={detail.linkProps("puffer")} className="reserve-buffer">
       <CardHead icon="P" aside={r.bufferChange} more>
         {r.bufferTitle}
       </CardHead>
@@ -311,7 +323,7 @@ function BufferCard({ data, detail }: { data: PlanData; detail: Detail }) {
 function AboveCard() {
   const r = useT(reserveText);
   return (
-    <Card variant="edge" tone="up" link={{ href: HOUSEHOLD_GOAL }} className="reserve-above">
+    <Card variant="top" tone="up" link={{ href: HOUSEHOLD_GOAL }} className="reserve-above">
       <CardHead icon="↗" aside={r.aboveGoal} more>
         {r.aboveCardTitle}
       </CardHead>
@@ -373,7 +385,7 @@ function WaysCard({ data, detail }: { data: PlanData; detail: Detail }) {
     />
   );
   return (
-    <Card variant="edge" tone="warn" className="reserve-ways" label={r.waysTitle}>
+    <Card variant="top" tone="warn" className="reserve-ways" label={r.waysTitle}>
       <CardHead icon="W" link={detail.linkProps("wege")}>
         {r.waysTitle}
       </CardHead>

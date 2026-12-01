@@ -17,8 +17,8 @@ const de = {
   monthsOfNeeds: (months: string) => `${months} Monate Notwendiges`,
   targetMonths: (months: string) => `Ziel ${months} Monate`,
   noAccounts: "Noch keine Konten",
-  noAccountsLine: (months: string, target: string) =>
-    `Wählt, welche Konten eure Reserve sind. Ziel: ${months} Monate Notwendiges, ${target}`,
+  noAccountsLine: "Wählt, welche Konten eure Reserve sind.",
+  noAccountsTarget: (months: string, target: string) => `Ziel: ${months} Monate Notwendiges, ${target}`,
   chooseAccounts: "Konten wählen",
 
   // K, „Was zählt“ (frames 1, 3, 4)
@@ -185,7 +185,8 @@ const en: Translation<typeof de> = {
   monthsOfNeeds: (months) => `${months} months of needs`,
   targetMonths: (months) => `Target ${months} months`,
   noAccounts: "No accounts yet",
-  noAccountsLine: (months, target) => `Choose which accounts are your reserve. Target: ${months} months of needs, ${target}`,
+  noAccountsLine: "Choose which accounts are your reserve.",
+  noAccountsTarget: (months, target) => `Target: ${months} months of needs, ${target}`,
   chooseAccounts: "Choose accounts",
 
   countsTitle: "What counts",
