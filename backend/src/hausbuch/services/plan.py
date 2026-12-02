@@ -50,7 +50,7 @@ rules/plan/. Nothing here writes, and no figure is computed outside those rules.
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import date, timedelta
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 from uuid import UUID
 
 from sqlalchemy import Connection, select
@@ -61,6 +61,7 @@ from hausbuch.db.tables import property_ as property_table
 from hausbuch.db.tables import transaction as transaction_table
 from hausbuch.db.tables import workspace as workspace_table
 from hausbuch.rules import investment_split as X
+from hausbuch.rules.budget.fixed import fixed_split
 from hausbuch.rules.categories import CATEGORY_LABEL
 from hausbuch.rules.errors import RuleError
 from hausbuch.rules.health.figures import reserve_set
@@ -75,6 +76,7 @@ from hausbuch.rules.plan.paths import flat_change, holds_from, paths
 from hausbuch.rules.plan.surplus import surplus
 from hausbuch.schemas.advice import AdviceMode
 from hausbuch.schemas.allocation import AllocationCategory, TransferLegSource
+from hausbuch.schemas.budget import BudgetLineKey
 from hausbuch.schemas.enums import (
     AccountKind,
     AccountPurpose,
@@ -83,7 +85,13 @@ from hausbuch.schemas.enums import (
     IncomeInputKind,
     ReturnInputKind,
 )
-from hausbuch.schemas.health import HealthTodo, HealthTodoCode, HouseholdMonth, Reserve
+from hausbuch.schemas.health import (
+    HealthTodo,
+    HealthTodoCode,
+    HouseholdMonth,
+    Reserve,
+    ReserveBalance,
+)
 from hausbuch.schemas.household import NetWorthClass
 from hausbuch.schemas.net_worth import NetWorth, NetWorthLineKind
 from hausbuch.schemas.performance import YearKind
@@ -98,6 +106,8 @@ from hausbuch.schemas.plan import (
     PlanClass,
     ProjectionAssumption,
     ProposedOneOff,
+    ReserveCandidate,
+    ReserveNeedParts,
     SavingsPlan,
     SpendingComparison,
     SplitPrefill,
@@ -127,6 +137,7 @@ from .loans import list_loans
 from .net_worth import net_worth
 from .performance import performance_projection
 from .plan_inputs import PlanInputs
+from .recurring import recurring_from, recurring_inputs
 from .scenarios import default_scenario as property_default_scenario
 from .scenarios import estimate_on_day
 from .transfers import saving_links
@@ -638,7 +649,8 @@ def household_plan(conn: Connection, today: date, scenario_id: UUID | None = Non
     scenario. See the module doc."""
     inputs = PlanInputs(conn, today)
     row = _scenario(conn, scenario_id, inputs)
-    return _plan(conn, today, row, HouseholdLevers() if row is None else row.levers, None, inputs)
+    levers = HouseholdLevers() if row is None else row.levers
+    return plan_parts(conn, today, row, levers, None, inputs, need_parts=True)[0]
 
 
 def preview_plan(
@@ -704,6 +716,71 @@ def window_spending(
     ]
 
 
+# --- Haushalt › Reserve's read-only figures (phase 10 §7.14, mockup 33d) -------------------
+
+_CENT = Decimal("0.01")
+
+
+def reserve_interest(amount: Decimal, levers: HouseholdLevers) -> Decimal | None:
+    """The reserve's interest a month at its typed yearly rate (D304): amount × rate ÷ 12 to
+    the cent half-up, as the goal's walk earns it in a month (rules.plan.projection, step 3);
+    0 while the reserve is not positive; None without a typed rate. Read only."""
+    rate = levers.value_change.reserve
+    if rate is None:
+        return None
+    if amount <= 0:
+        return Decimal("0.00")
+    return (amount * rate / 12).quantize(_CENT, rounding=ROUND_HALF_UP)
+
+
+def reserve_candidates(rows: Sequence[ReserveBalance], reserve: Reserve) -> list[ReserveCandidate]:
+    """The accounts `reserve_accounts.added` could add (rules.health.figures.ADDABLE_KINDS)
+    that the reserve does not list, with their balance on the reserve's day; by kind, then
+    label, then id."""
+    listed = {a.account_id for a in reserve.accounts}
+    found = [r for r in rows if r.kind in ADDABLE_KINDS and r.account_id not in listed]
+    found.sort(key=lambda r: (r.kind.value, r.label, str(r.account_id)))
+    return [
+        ReserveCandidate(
+            account_id=r.account_id,
+            kind=r.kind,
+            rental=r.rental,
+            balance=r.balance,
+            as_of=r.as_of,
+        )
+        for r in found
+    ]
+
+
+def _need_parts(
+    inputs: PlanInputs,
+    today: date,
+    reads: dict[str, MonthRead],
+    window: Sequence[str],
+    levers: HouseholdLevers,
+    reserve: Reserve,
+) -> ReserveNeedParts:
+    """The reserve's need in three parts (mockup 33d frame 6, step 2): the fixed payments
+    among Notwendiges as the Budget finds them (rules.budget.fixed over the recurring series,
+    the same inputs as services.budget), the variable rest of the need-class mean, and the
+    flat's shortfall (the need less its codes, D305). Sums to the need by construction."""
+    codes = levers_one_off_codes(levers)
+    needs = sum(reserve.need_codes.values(), Decimal("0.00"))
+    found = recurring_from(inputs.part(("recurring",), lambda c: recurring_inputs(c, today)), today)
+    split = fixed_split(
+        needs,
+        BudgetLineKey.NEED,
+        found.series,
+        window,
+        levers.budget_class_overrides,
+        one_off_codes=codes,
+        one_off_ids=reads[window[-1]].one_off_ids,
+        window_ids=frozenset(line.allocation_id for m in window for line in reads[m].private.lines),
+    )
+    fixed = needs - split.variable
+    return ReserveNeedParts(fixed=fixed, variable=split.variable, flat_gap=reserve.need - needs)
+
+
 @dataclass(frozen=True)
 class PlanParts:
     """What the household goal reads beside the plan (phase 10 §7.9 (d), services.goal): the
@@ -735,11 +812,15 @@ def plan_parts(
     levers: HouseholdLevers,
     reads: dict[str, MonthRead] | None = None,
     inputs: PlanInputs | None = None,
+    *,
+    need_parts: bool = False,
 ) -> tuple[HouseholdPlan, PlanParts | None]:
     """The plan and, from three closed months on, the parts the goal reads (PlanParts).
     `inputs`: the call's reads, kept for a data version (services.plan_inputs); a new
     PlanInputs on `today` when the caller has none. `reads`: today's months, read through
-    `inputs` with the levers' one-off switches (phase 10 D307) when not given."""
+    `inputs` with the levers' one-off switches (phase 10 D307) when not given. `need_parts`:
+    also the reserve's need in parts (GET /household-plan only: it reads the recurring
+    payments, which a preview and the goal do not show)."""
     if inputs is None:
         inputs = PlanInputs(conn, today)
     codes = levers_one_off_codes(levers)  # phase 10 D307
@@ -893,6 +974,14 @@ def plan_parts(
             "investment_split_prefill": prefill,
             "not_invested": not_invested,
             "above_target": N.above_target(reserve.amount, reserve.target),
+            "window_from": win.months[0],
+            "reserve_interest": reserve_interest(reserve.amount, levers),
+            "reserve_candidates": reserve_candidates(balance_rows, reserve),
+            "reserve_need_parts": (
+                _need_parts(inputs, today, reads, win.months, levers, reserve)
+                if need_parts
+                else None
+            ),
             "projection": projection,
             "todos": todos,
         }

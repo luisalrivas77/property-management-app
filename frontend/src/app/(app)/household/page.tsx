@@ -41,7 +41,6 @@ import { todayIso } from "@/components/format";
 import { FIGURE_DETAIL, HealthTodoList } from "@/components/healthFigures";
 import {
   HouseholdGoalTab,
-  HouseholdPlanTab,
   PlanProvider,
   usePlan,
   useStaleAssumptionsRedirect,
@@ -66,6 +65,7 @@ import {
   OneOffCard,
   OneOffPanel,
 } from "@/components/householdMonthCards";
+import { HouseholdReserveTab } from "@/components/householdReserve";
 import { HouseholdPlayTab } from "@/components/householdPlay";
 import { ForecastFreePanel, ForecastIncomePanel, monthForecast } from "@/components/monthForecast";
 import {
@@ -349,7 +349,7 @@ function Household() {
         page={tab === "monat" ? pathname : `${pathname}?tab=${tab}`}
         backLabel={t.title}
         goal={tab === "ziel"}
-        layout={tab !== "monat"}
+        layout={tab !== "monat" && tab !== "reserve"}
       >
         {tab === "monat" ? (
           <HouseholdYear month={month} />
@@ -358,7 +358,7 @@ function Household() {
         ) : tab === "durchspielen" ? (
           <HouseholdPlayTab />
         ) : (
-          <HouseholdPlanTab />
+          <HouseholdReserveTab />
         )}
       </PlanProvider>
     </section>

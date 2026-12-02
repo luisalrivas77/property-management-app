@@ -178,6 +178,19 @@ function plan(levers: HouseholdLevers, scenarioId: string | null): HouseholdPlan
     },
     months: HORIZON.map((month) => ({ month, flat: "0.00", free: "1300.00", investable, spending_delta: "0.00" })),
     paths: [{ key: "as_is", to_reserve_first_month: investable, reached: LAST, reserve_at_horizon: "20000.00" }],
+    // One account at its target, so Reserve's main card opens the reserve's panel (33d v5 frame 1).
+    reserve: {
+      accounts: [{ account_id: "00000000-0000-4000-8000-0000000000e1", kind: "bank_savings", balance: "14400.00", as_of: "2026-11-18", origin: "default" }],
+      amount: "14400.00",
+      need: "2400.00",
+      need_basis: "needs",
+      months: "6.0",
+      target_months: levers.reserve_target_months ?? "6",
+      target: (2400 * Number(levers.reserve_target_months ?? "6")).toFixed(2),
+      gap: "0.00",
+      state: "reached",
+      todos: [],
+    },
     projection: { points: [], todos: [] },
     spending_play: p,
     todos: [],
@@ -303,8 +316,11 @@ test("a typed amount moves the savings rate and „Anlegbar“ through the previ
   await expect(investable.getByRole("cell").nth(0)).toHaveText("1.260 €");
 
   // „Was übrig bleibt“ now counts the planned change and says so, with the way back to
-  // Durchspielen. It is on Reserve since 33a v12, which draws no place for it on Monat.
-  await page.getByRole("navigation", { name: "Bereiche" }).getByRole("link", { name: "Reserve" }).click();
+  // Durchspielen. FALLBACK, not a normal month: since Reserve was rebuilt as 33d v5 (1 Dec 2026)
+  // the card renders only in the plan's own budget panel, shown when the month's budget has no
+  // income figures, so the budget is served without them here (the later route wins).
+  await serve(page, "/api/household-budget", () => ({ ...budget({}), income: null }));
+  await page.goto("/household#d-monatsbudget-rest");
   const rest = page.getByRole("region", { name: "Was übrig bleibt · im Monat" });
   await expect(rest.getByTestId("rest-with-changes")).toContainText("1.260,00 €");
   const planned = page.getByTestId("planned-changes").first();
@@ -514,7 +530,9 @@ test("a budget target and the reserve target, each saved in its place, keep Durc
   // only itself over the stored default: the target stays and the spending draft stays a draft.
   await tabs.getByRole("link", { name: "Reserve", exact: true }).click();
   await expect(page).toHaveURL("/household?tab=reserve");
-  await page.locator('.goal-c a[href="#reserve-ziel"]').click();
+  // 33d v5: the main card opens the reserve's panel, whose button opens „Reserve-Ziel ändern“.
+  await page.locator(".reserve-main").click();
+  await page.getByRole("complementary", { name: "Eure Reserve" }).getByRole("link", { name: "Reserve-Ziel ändern" }).click();
   const lever = page.getByRole("form", { name: "Reserve-Ziel ändern" });
   await lever.getByRole("button", { name: "Reserveziel erhöhen" }).click();
   await lever.getByRole("button", { name: "Speichern" }).click();
@@ -523,8 +541,9 @@ test("a budget target and the reserve target, each saved in its place, keep Durc
   expect(posted[1]?.levers?.reserve_target_months).toBe("6.5");
   expect(posted[1]?.levers?.spending_changes ?? []).toEqual([]);
   expect(posted[1]?.supersedes_id).toBe("00000000-0000-4000-8000-000000000a11");
+  // Saved, the form gives way to the reserve's panel with the new target.
   await expect(lever).toHaveCount(0);
-  await expect(page.getByText(/Gespeichert als neue Fassung eures Plans/)).toBeVisible();
+  await expect(page.getByRole("complementary", { name: "Eure Reserve" })).toContainText(/15\.600\s€/);
 
   // Back in Durchspielen the draft is still there, and keeping it keeps both saved levers.
   await tabs.getByRole("link", { name: "Durchspielen" }).click();
@@ -626,7 +645,7 @@ test("a rate left invalid on Anlagen does not block a save from Haushalt › Res
   // A bookmark of the panel „Annahmen“ (`#d-annahmen-<group>`, before §7.10 (a)) opens the
   // group's new place: the reserve target's form on Reserve.
   await page.goto("/household#d-annahmen-reserve");
-  await expect(page).toHaveURL("/household?tab=reserve#reserve-ziel");
+  await expect(page).toHaveURL(/\/household\?tab=reserve#d-reserve-ziel$/);
   await expect(page.getByRole("form", { name: "Reserve-Ziel ändern" })).toBeVisible();
   // On Anlagen too, from a tab that does not read the plan.
   await page.goto("/assets?tab=etf#d-annahmen-rendite");
@@ -643,7 +662,9 @@ test("a rate left invalid on Anlagen does not block a save from Haushalt › Res
   // Each lever saves its own keys: the invalid rate left on Anlagen does not reach Reserve's.
   await navigateTo(page, "Haushalt");
   await page.getByRole("navigation", { name: "Bereiche" }).getByRole("link", { name: "Reserve", exact: true }).click();
-  await page.locator('.goal-c a[href="#reserve-ziel"]').click();
+  // 33d v5: the main card opens the reserve's panel, whose button opens „Reserve-Ziel ändern“.
+  await page.locator(".reserve-main").click();
+  await page.getByRole("complementary", { name: "Eure Reserve" }).getByRole("link", { name: "Reserve-Ziel ändern" }).click();
   const lever = page.getByRole("form", { name: "Reserve-Ziel ändern" });
   await lever.getByRole("button", { name: "Reserveziel erhöhen" }).click();
   const save = lever.getByRole("button", { name: "Speichern" });
@@ -662,17 +683,17 @@ test("the reserve's own rate is typed in „Reserve-Ziel ändern“: out of rang
   const { posted } = await planWithScenarios(page);
   await serve(page, "/api/household-budget", () => budget({}));
 
-  await page.goto("/household?tab=reserve#reserve-ziel");
+  await page.goto("/household?tab=reserve#d-reserve-ziel");
   let lever = page.getByRole("form", { name: "Reserve-Ziel ändern" });
-  let rate = lever.getByLabel("Rendite der Reserve (% pro Jahr)");
+  let rate = lever.getByLabel("Zins der Reserve im Jahr");
   await expect(rate).toHaveValue("");
   await rate.fill("80");
-  await expect(lever.getByText("Zwischen −50 % und 50 % pro Jahr.")).toBeVisible();
+  await expect(lever.getByText("Bitte einen Zins zwischen −50 und 50 % eintragen.")).toBeVisible();
   await expect(lever.getByRole("button", { name: "Speichern" })).toBeDisabled();
   expect(posted).toHaveLength(0);
 
   await rate.fill("2");
-  await expect(lever.getByText("Zwischen −50 % und 50 % pro Jahr.")).toHaveCount(0);
+  await expect(lever.getByText("Bitte einen Zins zwischen −50 und 50 % eintragen.")).toHaveCount(0);
   await lever.getByRole("button", { name: "Speichern" }).click();
   await expect.poll(() => posted.length).toBe(1);
   expect(typeof posted[0]?.levers?.value_change?.reserve).toBe("string");
@@ -680,13 +701,13 @@ test("the reserve's own rate is typed in „Reserve-Ziel ändern“: out of rang
   // The form changes the reserve's rate only.
   expect(posted[0]?.levers?.value_change?.depot).toBe("0.05");
   expect(posted[0]?.levers?.value_change?.crypto ?? null).toBeNull();
-  // The card shows the saved rate as the household's assumption.
-  await expect(page.locator(".goal-c").filter({ hasText: "eure Annahme" })).toContainText("2");
+  // „Was zählt“ shows the saved rate (33d v5 frame 1).
+  await expect(page.locator(".reserve-counts")).toContainText(/Zins 2\s?%/);
 
   // Emptied, the reserve has no rate again (it does not grow in the goal's walk).
-  await page.goto("/household?tab=reserve#reserve-ziel");
+  await page.goto("/household?tab=reserve#d-reserve-ziel");
   lever = page.getByRole("form", { name: "Reserve-Ziel ändern" });
-  rate = lever.getByLabel("Rendite der Reserve (% pro Jahr)");
+  rate = lever.getByLabel("Zins der Reserve im Jahr");
   await expect(rate).toHaveValue("2");
   await rate.fill("");
   await lever.getByRole("button", { name: "Speichern" }).click();
@@ -711,8 +732,11 @@ for (const scheme of ["light", "dark"] as const) {
     const pageWidth = () => page.evaluate(() => document.documentElement.scrollWidth);
 
     await page.emulateMedia({ colorScheme: scheme });
-    // „Was übrig bleibt“ is on Reserve since 33a v12 (an old Budget link with no hash opens Monat).
-    await page.goto("/household?tab=reserve");
+    // „Was übrig bleibt“: FALLBACK, not a normal month. Since Reserve was rebuilt as 33d v5
+    // (1 Dec 2026) it renders only in the plan's own budget panel, shown when the month's budget
+    // has no income figures, so the budget is served without them for this step only.
+    await serve(page, "/api/household-budget", () => ({ ...budget({}), income: null }));
+    await page.goto("/household#d-monatsbudget-rest");
     const rest = page.getByRole("region", { name: "Was übrig bleibt · im Monat" });
     // The saved plan's change shows its stretch of the coming months in the rest card.
     await expect(rest.getByTestId("rest-with-changes")).toContainText("1.260,00 €");
@@ -720,6 +744,7 @@ for (const scheme of ["light", "dark"] as const) {
     await rest.getByRole("button", { name: "Wie gerechnet ›" }).click();
     await expect(rest.getByRole("region", { name: "So entsteht die Zahl" })).toBeVisible();
     expect(await pageWidth()).toBeLessThanOrEqual(390);
+    await serve(page, "/api/household-budget", () => budget({}));
 
     // Durchspielen with the saved change's class open: each category is a stacked row on the
     // phone, and the planned Restaurant's field, its unit and its month are inside the screen
@@ -744,14 +769,12 @@ for (const scheme of ["light", "dark"] as const) {
     await page.screenshot({ path: test.info().outputPath(`durchspielen-planned-${scheme}.png`) });
 
     await page.goto("/household?tab=reserve");
-    // 19f panel 6: the tab holds the three cards only; the paths open in the Reserve card's panel.
-    await expect(page.getByRole("region", { name: "Wege zum Reserveziel" })).toHaveCount(0);
-    await expect(page.getByText("Basis: ", { exact: false })).toHaveCount(0);
-    await page.locator('a[href="#d-reservekarte-reserve"]').click();
-    await expect(page.getByRole("region", { name: "Wege zum Reserveziel" })).toBeVisible();
+    // 33d v5: the reserve's panel from its main card; an old card panel's link opens it too.
+    await page.locator(".reserve-main").click();
+    await expect(page.getByRole("dialog", { name: "Eure Reserve" })).toContainText("Bedarf im Monat");
     expect(await pageWidth()).toBeLessThanOrEqual(390);
     await page.goto("/household?tab=reserve#d-reservekarte-bedarf");
-    await expect(page.getByRole("link", { name: "Monate ansehen" })).toBeVisible();
+    await expect(page.getByRole("dialog", { name: "Eure Reserve" })).toBeVisible();
     // The saved plan's change is named on Reserve, Ziel and Anlagen too (§7.10 (a) 6).
     await expect(page.getByTestId("planned-changes").first()).toContainText("mit 1 geplanten Änderung");
     expect(await pageWidth()).toBeLessThanOrEqual(390);
@@ -774,6 +797,15 @@ for (const scheme of ["light", "dark"] as const) {
       await page.goto(url);
       const form = page.getByRole("form", { name });
       await expect(form).toBeVisible();
+      // Since Reserve's rebuild (33d v5) „Reserve-Ziel ändern“ and „Puffer ändern“ open in the
+      // detail panel, which slides in from the right for 0.22 s: measure once it has settled,
+      // not mid-slide (a slow runner caught it at x + width = 516). The limit stays the screen.
+      await expect
+        .poll(async () => {
+          const settled = await form.boundingBox();
+          return settled == null ? 999 : settled.x + settled.width;
+        })
+        .toBeLessThanOrEqual(390);
       const box = await form.boundingBox();
       expect(box).not.toBeNull();
       expect(box?.x ?? -1).toBeGreaterThanOrEqual(0);

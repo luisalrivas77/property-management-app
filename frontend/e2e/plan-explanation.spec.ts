@@ -124,6 +124,19 @@ function plan(mode: AdviceMode): HouseholdPlan {
     already_invested: "450.00",
     investable_left: "720.00",
     paths_others: ["p3"],
+    // Below its target, so Reserve shows its ways (33d v5 frame 2).
+    reserve: {
+      accounts: [{ account_id: "00000000-0000-4000-8000-0000000000e1", kind: "bank_savings", balance: "6000.00", as_of: "2026-11-18", origin: "default" }],
+      amount: "6000.00",
+      need: "2000.00",
+      need_basis: "needs",
+      months: "3.0",
+      target_months: "6",
+      target: "12000.00",
+      gap: "6000.00",
+      state: "below",
+      todos: [],
+    },
     months: [],
     paths: mode === "generic" ? all.filter((p) => p.key === "reserve_first" || p.key === "as_is") : all,
     projection: { points: [], todos: [] },
@@ -166,6 +179,19 @@ async function planReads(page: Page): Promise<void> {
       .map((month) => monthView(month, WINDOW.includes(month)));
   });
   await serve(page, "/api/household-plan", async () => plan(await adviceMode(page)));
+  // FALLBACK, not a normal month: since Reserve was rebuilt as 33d v5 (1 Dec 2026), „Was übrig
+  // bleibt“ with its „Erklärung“ renders only in the plan's own budget panel, which the page shows
+  // when the month's budget has no income figures; a month with them opens 33a v12's „Euer
+  // Budget“ instead, which has no explanation. So the running month's budget is served without
+  // its income here, to keep the explanation's behaviour under test until it has a place again.
+  await page.route(
+    (url) => url.pathname === "/api/household-budget",
+    async (route: Route) => {
+      if (route.request().method() !== "GET") return route.fallback();
+      const response = await route.fetch();
+      return route.fulfill({ response, json: { ...((await response.json()) as object), income: null } });
+    },
+  );
 }
 
 async function adviceMode(page: Page): Promise<AdviceMode> {
@@ -202,9 +228,9 @@ async function explanationRoute(
 
 const panelOf = (page: Page) => page.getByRole("complementary", { name: "Erklärung zu euren Zahlen" });
 
-/** The explanation sits behind „Erklärung“ in „Was übrig bleibt“, on Haushalt › Reserve since
- * 33a v12 (Haushalt › Budget from phase 10 §7.9 (a), Planung › Anlegen before); opened after each
- * load. */
+/** The explanation sits behind „Erklärung“ in „Was übrig bleibt“, in Monat's budget panel
+ * (`#d-monatsbudget-rest`) since Reserve was rebuilt as 33d v5 (on Haushalt › Reserve from 33a v12,
+ * Haushalt › Budget from phase 10 §7.9 (a), Planung › Anlegen before); opened after each load. */
 async function openExplanation(page: Page) {
   await page.getByRole("region", { name: "Was übrig bleibt · im Monat" }).getByRole("button", { name: "Erklärung", exact: true }).click();
   return panelOf(page);
@@ -224,9 +250,8 @@ test("a template text shows „Standardtext“ and one sentence on why, a stale 
   await explanationRoute(page, () => shown);
 
   await page.goto("/planning?section=anlegen");
-  // The old link opens Monat's budget panel (33a v12 frame 12); „Was übrig bleibt“ is on Reserve.
+  // The old link opens Monat's budget panel (33a v12 frame 12), where „Was übrig bleibt“ is.
   await expect(page).toHaveURL("/household#d-monatsbudget-rest");
-  await page.goto("/household?tab=reserve");
   const panel = await openExplanation(page);
   await expect(panel.getByText("Standardtext", { exact: true })).toBeVisible();
   await expect(panel.getByText("Zahlen haben sich seitdem geändert", { exact: true })).toBeVisible();
@@ -269,7 +294,7 @@ test("with the AI off, „Neu erklären“ sends nothing and the panel links to 
     explanation({ id: null, status: "template", reason: "consent_off", created_at: null }),
   );
 
-  await page.goto("/household?tab=reserve");
+  await page.goto("/household#d-monatsbudget-rest");
   const panel = await openExplanation(page);
   const button = panel.getByRole("button", { name: "Neu erklären" });
   await expect(button).toBeDisabled();
@@ -295,7 +320,7 @@ test("a POST that queues nothing says the AI is off, never a spinner", async ({ 
   // The switch was turned off elsewhere after this page read it: the server queues nothing.
   const { posts } = await explanationRoute(page, () => explanation({ id: null, status: "template", reason: null, created_at: null }), false);
 
-  await page.goto("/household?tab=reserve");
+  await page.goto("/household#d-monatsbudget-rest");
   const panel = await openExplanation(page);
   await expect(panel.getByTestId("plan-ai-reason")).toHaveText("Die KI hat zu diesen Zahlen noch nichts geschrieben; „Neu erklären“ fragt sie.");
   await patchSettings(page, { ai_private_accounts: false });
@@ -311,7 +336,7 @@ test("a text written while the AI was off says „Neu erklären“ asks it, once
   await planReads(page);
   await explanationRoute(page, () => explanation({ status: "template", reason: "consent_off" }));
 
-  await page.goto("/household?tab=reserve");
+  await page.goto("/household#d-monatsbudget-rest");
   const panel = await openExplanation(page);
   await expect(panel.getByTestId("plan-ai-off")).toBeVisible();
   await expect(panel.getByTestId("plan-ai-reason")).toHaveCount(0);
@@ -335,7 +360,7 @@ test("„Neu erklären“ waits for the new text and shows it", async ({ page, s
       : explanation({ status: "template", reason: "error", paragraphs: [{ topic: "reserve", text: "Alter Text der App." }] }),
   );
 
-  await page.goto("/household?tab=reserve");
+  await page.goto("/household#d-monatsbudget-rest");
   const panel = await openExplanation(page);
   await expect(panel.getByText("Alter Text der App.")).toBeVisible();
   await panel.getByRole("button", { name: "Neu erklären" }).click();
@@ -361,28 +386,28 @@ test("switching the Hinweis-Modus shows only that mode's explanation, and the pa
       : explanation({ paragraphs: [{ topic: "basis", text: "In Fondsdepot A fließen 300 € im Monat." }] }),
   );
 
-  // Phase 10 §7.9 (a): the explanation and the savings plans in „Was übrig bleibt“ on
-  // Haushalt › Budget, the paths on Haushalt › Reserve (since §7.11 (h) in the Reserve card's side
-  // panel); the plans' levers open beside the buffer on Budget (`#puffer`, §7.10 (a) 7, D299).
-  await page.goto("/household?tab=reserve");
+  // The explanation and the savings plans in „Was übrig bleibt“ in Monat's budget panel; the
+  // ways on Haushalt › Reserve's ways card and its panel (33d v5 frames 2, 8); the plans' levers in
+  // Reserve's „Puffer ändern“ (frame 9b).
+  await page.goto("/household#d-monatsbudget-rest");
   const panel = await openExplanation(page);
-  const paths = page.getByRole("region", { name: "Wege zum Reserveziel" });
+  const ways = page.locator(".reserve-ways");
+  const waysPanel = page.getByRole("complementary", { name: "Wege zum Reserve-Ziel" });
   await expect(panel.getByText("In Fondsdepot A fließen 300 € im Monat.")).toBeVisible();
   await expect(panel.getByText("(Modus: eigene Nutzung)")).toBeVisible();
-  // Eigene Nutzung names each plan by its account: the rest card, the paths and the buffer's form.
+  // Eigene Nutzung names each plan by its account: the rest card, the ways and the buffer's form.
   const invested = page.locator(".planning-rest li").filter({ hasText: "schon in Sparplänen" });
   await expect(invested).toContainText("450 €");
   await expect(invested).toContainText("Fondsdepot A 300 € · Kryptobörse B 100 € · Fondsdepot C 50 €");
-  await page.getByRole("navigation", { name: "Bereiche" }).getByRole("link", { name: "Reserve" }).click();
-  await page.locator('a[href="#d-reservekarte-reserve"]').click();
-  await expect(paths.locator("[data-path]")).toHaveCount(4);
-  await expect(paths.getByText("Sparplan Fondsdepot A pausiert")).toBeVisible();
-  await expect(paths.getByText("Weitere Sparpläne ohne eigene Zeile: Fondsdepot C.")).toBeVisible();
-  // On Reserve, „Was übrig bleibt“'s buffer „Ändern“ opens the buffer and the savings plans in
-  // place (33a v12 draws no place for them on Monat).
-  await page.getByRole("region", { name: "Was übrig bleibt · im Monat" }).locator('a[href="#puffer"]').click();
+  // „Ändern“ beside the buffer opens Reserve's „Puffer ändern“ with the savings plans.
+  await page.getByRole("region", { name: "Was übrig bleibt · im Monat" }).getByRole("link", { name: "Ändern" }).first().click();
   const more = page.getByRole("form", { name: "Puffer ändern" });
   await expect(more.getByText("Kryptobörse B", { exact: true })).toBeVisible();
+  await page.goto("/household?tab=reserve");
+  await expect(ways.locator("[data-path]")).toHaveCount(4);
+  await expect(ways.getByText("Fondsdepot A-Sparplan pausiert")).toBeVisible();
+  await ways.locator("[data-path]").first().click();
+  await expect(waysPanel.getByText("Weitere Sparpläne ohne eigenen Weg: Fondsdepot C.")).toBeVisible();
 
   await page.goto("/settings#d-setting-advice");
   const saved = page.waitForResponse((r) => r.url().endsWith("/api/workspace/settings") && r.request().method() === "PATCH");
@@ -390,7 +415,7 @@ test("switching the Hinweis-Modus shows only that mode's explanation, and the pa
   expect((await saved).status()).toBe(200);
   await expect(page.getByTestId("advice-mode-saved")).toHaveText("Gespeichert: Allgemein");
 
-  await page.goto("/household?tab=reserve");
+  await page.goto("/household#d-monatsbudget-rest");
   await openExplanation(page);
   await expect(panel.getByText("In Fonds und Wertpapiere fließen 300 € im Monat.")).toBeVisible();
   await expect(panel.getByText("In Fondsdepot A fließen 300 € im Monat.")).toHaveCount(0);
@@ -401,14 +426,15 @@ test("switching the Hinweis-Modus shows only that mode's explanation, and the pa
   await expect(invested).toContainText("450 €");
   await expect(invested).toContainText("aus 3 Sparplänen zusammen");
   for (const label of labels) await expect(page.getByText(label)).toHaveCount(0);
-  await page.getByRole("navigation", { name: "Bereiche" }).getByRole("link", { name: "Reserve" }).click();
-  await page.locator('a[href="#d-reservekarte-reserve"]').click();
-  await expect(paths.locator("[data-path]")).toHaveCount(2);
-  await expect(paths.locator("[data-path]").nth(0)).toContainText("Reserve zuerst");
-  await expect(paths.locator("[data-path]").nth(1)).toContainText("Alles weiter wie bisher");
-  await expect(paths.getByText("Weitere Sparpläne ohne eigene Zeile")).toHaveCount(0);
+  await page.goto("/household?tab=reserve");
+  await expect(ways.locator("[data-path]")).toHaveCount(2);
+  await expect(ways.locator("[data-path]").nth(0)).toContainText("Weiter wie bisher");
+  await expect(ways.locator("[data-path]").nth(1)).toContainText("Alles in die Reserve");
+  await ways.locator("[data-path]").first().click();
+  await expect(waysPanel).toContainText("Sparpläne zusammen");
+  await expect(waysPanel.getByText("Weitere Sparpläne ohne eigenen Weg")).toHaveCount(0);
   for (const label of labels) await expect(page.getByText(label)).toHaveCount(0);
-  // A cold load of the buffer's link opens the form too.
+  // A cold load of the old buffer link opens the form too.
   await page.goto("/household?tab=budget#puffer");
   await expect(more.getByTestId("plans-total")).toHaveText("450 € im Monat, aus 3 Sparplänen zusammen");
   for (const label of labels) await expect(page.getByText(label)).toHaveCount(0);

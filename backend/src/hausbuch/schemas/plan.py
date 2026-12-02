@@ -18,6 +18,7 @@ from pydantic import Field, SerializerFunctionWrapHandler, model_serializer, mod
 from .allocation import AllocationCategory
 from .budget import BudgetPercent, BudgetTargets
 from .common import _STRING_ONLY, Money, NonNegativeMoney, PositiveMoney, Schema, _string_schema
+from .enums import AccountKind
 from .health import BandLimits, HealthTodo, Reserve, TargetMonths, YearMonth, is_month_end
 from .household import BudgetClass, HouseholdGroup
 from .household import SavingsRate as Ratio  # signed, four places
@@ -894,6 +895,33 @@ class HouseholdPlanPreview(Schema):
     scenario_id: UUID | None = None
 
 
+class ReserveNeedParts(Schema):
+    """Haushalt › Reserve's need in three parts (phase 10 §7.14, mockup 33d frame 6, step 2),
+    read on GET only, never stored: the fixed payments among Notwendiges (their means over the
+    window, rules.budget.fixed), the variable rest of Notwendiges, and the flat's shortfall;
+    fixed + variable + flat_gap = Reserve.need to the cent."""
+
+    fixed: Money
+    variable: Money  # may be negative (a refund in the class)
+    flat_gap: Money
+
+    @property
+    def total(self) -> Decimal:
+        return self.fixed + self.variable + self.flat_gap
+
+
+class ReserveCandidate(Schema):
+    """An account the lever `reserve_accounts.added` could add but the reserve does not list
+    (a depot, a rental account; phase 10 D304), with its balance on the reserve's day; for
+    Haushalt › Reserve's switches (mockup 33d frame 7). Read only."""
+
+    account_id: UUID
+    kind: AccountKind
+    rental: bool = False
+    balance: Money
+    as_of: date
+
+
 class HouseholdPlan(Schema):
     """GET /household-plan (§13)."""
 
@@ -932,4 +960,13 @@ class HouseholdPlan(Schema):
     # invests in its first month (D301 (a) 3); None below three closed months. Read on GET,
     # never part of the stored Reserve or a snapshot.
     above_target: NonNegativeMoney | None = None
+    # Phase 10 §7.14, Haushalt › Reserve (mockup 33d), read only, never stored: the window's
+    # first closed month („Ø Jun.–Okt.“); the reserve's interest a month at its typed yearly
+    # rate (amount × rate ÷ 12, to the cent half-up, as the goal's walk earns it; 0 while the
+    # reserve is not positive; None without a typed rate); the accounts that could be added;
+    # and the need in parts (GET only, None on a preview). Each None below three closed months.
+    window_from: YearMonth | None = None
+    reserve_interest: Money | None = None
+    reserve_candidates: list[ReserveCandidate] = Field(default_factory=list)
+    reserve_need_parts: ReserveNeedParts | None = None
     todos: list[HealthTodo] = Field(default_factory=list)

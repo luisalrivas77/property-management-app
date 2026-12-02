@@ -3,9 +3,9 @@
 // mit dem Rest passiert“), „Vermögen“ (the net worth on typed rates) is on Anlagen › Übersicht,
 // and Immobilie on Anlagen › Immobilie. Since §7.10 (a) (D299) the panel „Annahmen“ is gone: the
 // spending, income and one-off levers are Haushalt › Durchspielen, and the others sit beside the
-// figure they act on, each saving on its own (the reserve target on Reserve `#reserve-ziel`, the
-// buffer and the savings plans on Reserve `#puffer` since 33a v12, the rates on Anlagen `#rendite`). An old
-// `#d-annahmen-<group>` link leads to the group's new place (`assumptionsHref`).
+// figure they act on, each saving on its own (the reserve target and the buffer in Reserve's
+// panels since 33d v5, `#d-reserve-ziel` and `#d-reserve-puffer`; the rates on Anlagen `#rendite`).
+// An old `#d-annahmen-<group>` link leads to the group's new place (`assumptionsHref`).
 //
 // Every old link still works: /planning is a redirect page that sends each URL through
 // `planningTarget`, and a to-do whose href the server writes under rules/plan/ (those files feed
@@ -21,10 +21,28 @@ export type AssumptionGroup = (typeof ASSUMPTION_GROUPS)[number];
  * hash is sent to the group's new place. */
 export const ASSUMPTIONS = "annahmen";
 
-/** The levers beside their figures (§7.10 (a) 7): each an anchor that opens its form. */
+/** The levers beside their figures (§7.10 (a) 7): each an anchor that opened its form. The
+ * reserve's two (`#reserve-ziel`, `#puffer`) are old hashes since 33d v5, sent to Reserve's panels
+ * (`reserveOldHashTarget`); the rates' is still Anlagen's anchor. */
 export const RESERVE_LEVER = "reserve-ziel";
 export const BUFFER_LEVER = "puffer";
 export const RATE_LEVER = "rendite";
+
+/** Haushalt › Reserve's side panels (§7.14, mockup 33d v5): `#d-reserve-<panel>`. `reserve` the
+ * main card's (frame 6), `konten` „Was zählt“ (7), `wege` the ways (8), `ziel` „Reserve-Ziel
+ * ändern“ (9), `puffer` „Puffer ändern“ (9b). */
+export const RESERVE_DETAIL = "reserve";
+export const RESERVE_PANELS = ["reserve", "konten", "wege", "ziel", "puffer"] as const;
+export type ReservePanel = (typeof RESERVE_PANELS)[number];
+
+export function isReservePanel(value: string | null): value is ReservePanel {
+  return value !== null && (RESERVE_PANELS as readonly string[]).includes(value);
+}
+
+/** Haushalt › Reserve with one of its panels open. */
+export function reservePanelHref(panel: ReservePanel): string {
+  return `/household?tab=reserve#d-${RESERVE_DETAIL}-${panel}`;
+}
 
 export function isAssumptionGroup(value: string | null): value is AssumptionGroup {
   return value !== null && (ASSUMPTION_GROUPS as readonly string[]).includes(value);
@@ -59,9 +77,11 @@ export const HOUSEHOLD_GOAL = "/household?tab=ziel";
 export const HOUSEHOLD_PLAN_PAGE = "/household/plan";
 /** Haushalt › Durchspielen, the what-if (§7.10 (a), D299). */
 export const HOUSEHOLD_PLAY = "/household?tab=durchspielen";
-/** The buffer and the savings plans' form on Haushalt › Reserve (33a v12: no longer in Monat's
- * budget panel; an old `#d-monatsbudget-puffer` leads here). */
-export const HOUSEHOLD_BUFFER = `${HOUSEHOLD_RESERVE}#${BUFFER_LEVER}`;
+/** The buffer's form, „Puffer ändern“, a panel of Haushalt › Reserve (33d v5 frame 9b; an old
+ * `#puffer` or `#d-monatsbudget-puffer` leads here). */
+export const HOUSEHOLD_BUFFER = reservePanelHref("puffer");
+/** „Reserve-Ziel ändern“, a panel of Haushalt › Reserve (33d v5 frame 9). */
+export const HOUSEHOLD_RESERVE_TARGET = reservePanelHref("ziel");
 /** The foot of Haushalt › Budget, what was Planung › Anlegen. */
 export const REST_ANCHOR = "was-mit-dem-rest";
 /** The net worth on typed rates on Anlagen › Übersicht, what was Planung › Vermögen. */
@@ -74,7 +94,7 @@ export const PROJECTION_ANCHOR = "annahme";
 export function assumptionsHref(_path: string, group: AssumptionGroup): string {
   switch (group) {
     case "reserve":
-      return `${HOUSEHOLD_RESERVE}#${RESERVE_LEVER}`;
+      return HOUSEHOLD_RESERVE_TARGET;
     case "puffer":
     case "sparplaene":
       return HOUSEHOLD_BUFFER;
@@ -85,6 +105,16 @@ export function assumptionsHref(_path: string, group: AssumptionGroup): string {
     case "ausgaben":
       return HOUSEHOLD_PLAY;
   }
+}
+
+/** A hash Haushalt › Reserve had before 33d v5, as the panel it opens now: the old anchors
+ * `#reserve-ziel` and `#puffer`, and the old card panels `#d-reservekarte-<card>` (the reserve,
+ * „Anlegbar“ and the need, all now in the reserve's panel). Null for any other hash. */
+export function reserveOldHashTarget(hash: string): string | null {
+  if (hash === `#${RESERVE_LEVER}`) return HOUSEHOLD_RESERVE_TARGET;
+  if (hash === `#${BUFFER_LEVER}`) return HOUSEHOLD_BUFFER;
+  if (hash.startsWith("#d-reservekarte-")) return reservePanelHref("reserve");
+  return null;
 }
 
 /** An old `#d-annahmen-<group>` hash (a bookmark, a link from before §7.10 (a)) as the group's

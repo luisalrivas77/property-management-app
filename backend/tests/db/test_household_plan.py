@@ -536,3 +536,35 @@ def test_an_incomplete_stored_month_end_is_no_start(world):
     # then ends it before its first point (phase 10 D301 (a) 1, the test above).
     assert got.projection.todos == [] and got.projection.used_up == "2028-01"
     assert got.projection.start.crypto == Decimal("80000.00")
+
+
+def test_the_reserve_tabs_read_only_figures(world):
+    """Phase 10 §7.14 (Haushalt › Reserve, mockup 33d): the window's first month, the accounts
+    the lever could add (the depot, not listed by the reserve), the need in three parts that
+    add up to the need, and the interest a month at the typed reserve rate (None untyped). The
+    preview carries no parts (it does not read the recurring payments). Nothing is stored."""
+    private, depot = _savings_history(world)
+    _spending_need(world, private, groceries="300.00", salary=None)
+    got = _plan(world)  # no scenario: the default levers (no reserve rate)
+    reserve = got.reserve
+    assert got.window_from is not None and got.window_from <= got.newest_closed
+    assert got.reserve_interest is None
+    # The rental account (a current account the lever may add, phase 10 D304) and the depot.
+    kinds = {c.account_id: (c.kind.value, c.rental) for c in got.reserve_candidates}
+    assert kinds == {world.account_id: ("bank_current", True), depot.account_id: ("depot", False)}
+    assert not set(kinds) & {a.account_id for a in reserve.accounts}
+    parts = got.reserve_need_parts
+    assert parts is not None
+    assert parts.fixed + parts.variable + parts.flat_gap == reserve.need
+    assert parts.flat_gap == reserve.need - sum(reserve.need_codes.values(), Decimal("0.00"))
+    assert parts.fixed >= 0 and parts.flat_gap >= 0
+
+    _household(
+        world, reserve_target_months=Decimal("6"), value_change={"reserve": Decimal("0.012")}
+    )
+    got = _plan(world)
+    expected = (got.reserve.amount * Decimal("0.012") / 12).quantize(CENT, ROUND_HALF_UP)
+    assert got.reserve.amount > 0 and got.reserve_interest == expected
+    preview = world.query(plan.preview_plan, TODAY, got.levers)
+    assert preview.reserve_need_parts is None
+    assert preview.reserve_interest == expected and preview.window_from == got.window_from
