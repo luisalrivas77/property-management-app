@@ -2035,6 +2035,8 @@ def rematch_recorded_bills(ctx: CommandContext) -> RecordedBillsRematch:
 class PrivateLinesRematch:
     accounts: int  # private accounts, a rematch_waiting job each
     waiting: int  # their lines still waiting for an answer
+    tenancies: int = 0  # tenancies, a rematch_waiting job each (D27 amended 2 Dec 2026)
+    tenant_waiting: int = 0  # the tenants' credits still waiting on the rental account
 
 
 def rematch_private_lines(ctx: CommandContext) -> PrivateLinesRematch:
@@ -2060,7 +2062,27 @@ def rematch_private_lines(ctx: CommandContext) -> PrivateLinesRematch:
             kind=enqueue.TRIGGER_PRIVATE_LINES,
             entity_id=account_id,
         )
-    return PrivateLinesRematch(accounts=len(accounts), waiting=waiting)
+    # D27 amended 2 Dec 2026: the tenants' credits waiting on the rental account too, so a
+    # rent line whose purpose the matcher could not read before (an English month, a year
+    # before the tenancy began) is booked by the rent matcher.
+    tenancies = list(
+        ctx.conn.execute(select(tenancy_table.c.id).order_by(tenancy_table.c.id)).scalars()
+    )
+    tenant_lines: set[UUID] = set()
+    for tenancy_id in tenancies:
+        tenant_lines.update(waiting_lines(ctx.conn, enqueue.TRIGGER_TENANCY, tenancy_id))
+        enqueue.enqueue_rematch_waiting(
+            ctx.conn,
+            workspace_id=ctx.workspace_id,
+            kind=enqueue.TRIGGER_TENANCY,
+            entity_id=tenancy_id,
+        )
+    return PrivateLinesRematch(
+        accounts=len(accounts),
+        waiting=waiting,
+        tenancies=len(tenancies),
+        tenant_waiting=len(tenant_lines),
+    )
 
 
 # --- Which waiting lines a change may book -------------------------------------------------

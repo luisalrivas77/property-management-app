@@ -175,6 +175,17 @@ def match_rent(tx: MatchTransaction, context: MatchContext) -> AllocationSet | N
         if tx.counterparty_iban_hmac in tenancy.tenant_iban_hmacs
         if (split := _rent_split(tx, tenancy, exact_only=False)) is not None
     ]
+    if not splits:
+        # D27 amended 2 Dec 2026: no tenancy fits the period the purpose names, and that
+        # period starts before the tenancy began (a typo: „December 2016“ for 2026). Rent
+        # cannot be for a month before the tenancy, so the booking month is tried, at the
+        # exact amount only; a period after the tenancy's end is never moved.
+        splits = [
+            split
+            for tenancy in context.tenancies
+            if tx.counterparty_iban_hmac in tenancy.tenant_iban_hmacs
+            if (split := _rent_split_in_booking_month(tx, tenancy)) is not None
+        ]
     exact = [s for s in splits if s.confidence == EXACT]
     found = _only(exact) if exact else _only(splits)
     return _as_set(tx, found, AllocationMethod.MATCHER_RENT)
@@ -897,6 +908,37 @@ def _rent_split(tx: MatchTransaction, tenancy: TenancyFacts, *, exact_only: bool
     if tx.amount <= 0:
         return None
     period = service_period(tx.purpose, tx.booking_date, True)
+    return _rent_split_for(tx, tenancy, period, exact_only=exact_only)
+
+
+def _rent_split_in_booking_month(tx: MatchTransaction, tenancy: TenancyFacts) -> _Split | None:
+    """The rent split in the booking month, for a purpose whose period starts before the
+    tenancy began (match_rent, D27 amended 2 Dec 2026); exact amount only."""
+    if tx.amount <= 0:
+        return None
+    stated = service_period(tx.purpose, tx.booking_date, True)
+    if stated is None or stated.start >= tenancy.start_date:
+        return None
+    month = ServicePeriod(start=tx.booking_date.replace(day=1), end=_month_end(tx.booking_date))
+    split = _rent_split_for(tx, tenancy, month, exact_only=True)
+    if split is None:
+        return None
+    return _Split(
+        split.allocations,
+        "Miete vom Mieterkonto, laut Mietplan; der Verwendungszweck nennt einen Zeitraum vor "
+        "Mietbeginn, gebucht für den Monat des Zahlungseingangs.",
+        split.confidence,
+        split.question,
+    )
+
+
+def _rent_split_for(
+    tx: MatchTransaction,
+    tenancy: TenancyFacts,
+    period: ServicePeriod | None,
+    *,
+    exact_only: bool,
+) -> _Split | None:
     months = months_in(period) if period else None
     if period is None or months is None or not _tenancy_runs(tenancy, period.start):
         return None

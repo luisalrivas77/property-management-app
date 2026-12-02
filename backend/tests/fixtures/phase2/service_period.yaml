@@ -15,6 +15,10 @@
 #   month 4; and a period read from the text counts only when its years lie from ten years
 #   before the booking year to one year after it, else the next candidate is read: a street
 #   number in a card line („2093 Market Pike“) is not the year a payment is for.
+#   Amended 2 Dec 2026 (D27 amended): English month names too („December 2026“, „May 2026“),
+#   the name starting a word; a tenant had written „Flat Rent payment for December 2016“ and
+#   „December“ was not read. The text stays literal: a typo'd year is still read as written
+#   (the rent matcher handles a month before the tenancy began, matchers.yaml).
 #   3. else, for a recurring line, the booking month;
 #   4. else null.
 # The period is independent of the booking date when the purpose states one (rent for January
@@ -159,3 +163,34 @@ cases:
     booking_date: 2026-05-04
     recurring: false
     expect: null
+
+  # D27 amended 2 Dec 2026: English month names.
+  - id: english_month_name
+    purpose: Flat Rent payment for December 2026, Lindenstr. 12
+    booking_date: 2026-12-01
+    recurring: true
+    expect: {start: 2026-12-01, end: 2026-12-31}
+
+  - id: english_month_next_january_paid_in_december
+    purpose: Rent January 2027
+    booking_date: 2026-12-30
+    recurring: true
+    expect: {start: 2027-01-01, end: 2027-01-31}
+
+  - id: english_may_lower_case
+    purpose: rent may 2026
+    booking_date: 2026-05-02
+    recurring: true
+    expect: {start: 2026-05-01, end: 2026-05-31}
+
+  - id: english_month_with_a_typo_year_stays_literal
+    purpose: Flat Rent payment for December 2016, Lindenstr. 12
+    booking_date: 2026-12-01
+    recurring: true
+    expect: {start: 2016-12-01, end: 2016-12-31}
+
+  - id: month_name_inside_a_word_is_no_month
+    purpose: Dismay 2026
+    booking_date: 2026-05-04
+    recurring: false
+    expect: {start: 2026-01-01, end: 2026-12-31}
