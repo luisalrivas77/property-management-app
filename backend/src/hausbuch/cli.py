@@ -44,8 +44,9 @@ never a confirmed line). --dry-run counts and queues nothing.
 `rematch-waiting` runs services.matching.rematch_private_lines once for a workspace, with the
 same owner URL: it queues a rematch per private account, so every line of it still waiting in
 Zu prüfen is checked again against the learned rules and the matchers (never the model, never
-a confirmed line), once after the deploy of D160 amended (4). --dry-run counts and queues
-nothing.
+a confirmed line), once after the deploy of D160 amended (4); since D27 amended (2 Dec 2026)
+also a rematch per tenancy, so its tenants' credits waiting on the rental account are checked
+against the rent matcher. --dry-run counts and queues nothing.
 
 `repair-periods` runs services.matching.repair_periods once for a workspace, with the same
 owner URL: every line still proposed with a service period outside the plausible years of its
@@ -490,6 +491,10 @@ def rematch_waiting(args: argparse.Namespace, environ: Mapping[str, str]) -> int
     verb = "would queue" if args.dry_run else "queued"
     print(f"{verb} a rematch for {result.accounts} private account(s)")
     print(f"{result.waiting} private line(s) are waiting and will be checked against the rules")
+    print(
+        f"{verb} a rematch for {result.tenancies} tenancy(ies); "
+        f"{result.tenant_waiting} tenant credit(s) are waiting"
+    )
     return EXIT_OK
 
 
@@ -1484,8 +1489,8 @@ def _parser() -> argparse.ArgumentParser:
 
     waiting = commands.add_parser(
         "rematch-waiting",
-        help="check every waiting line of the private accounts again against the learned "
-        "rules and the matchers, never the model (once, after the deploy of D160 amended (4))",
+        help="check every waiting line of the private accounts, and the tenants' waiting "
+        "credits, again against the learned rules and the matchers, never the model",
     )
     waiting.add_argument("--workspace", type=UUID, required=True, help="the workspace id")
     waiting.add_argument("--dry-run", action="store_true", help="count only, queue nothing")

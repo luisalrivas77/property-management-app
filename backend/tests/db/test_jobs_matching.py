@@ -1291,3 +1291,34 @@ def test_only_the_latest_categorize_call_decides_the_failure_text(world, app_eng
         )
     (item,) = world.query(review.inbox)
     assert item.reasoning == AI_FAILED_TEXT
+
+
+def test_rematch_waiting_books_a_rent_line_whose_year_is_a_typo(world, app_engine, tmp_path):
+    """D27 amended 2 Dec 2026: „December 2016“ from a tenant whose tenancy began in 2026 is
+    December 2026's rent; `rematch-waiting` queues a rematch per tenancy that books it."""
+    tenancy = world.tenancy(start=date(2026, 7, 1))  # 1050.00 + 230.00
+    typo = world.line(
+        date(2026, 12, 1),
+        "1280.00",
+        iban=TENANT_IBAN,
+        purpose="Flat Rent payment for December 2016",
+    )
+    short = world.line(date(2026, 11, 2), "1200.00", iban=TENANT_IBAN, purpose="Rent November 2016")
+    world.query(lambda c: c.execute(text("DELETE FROM procrastinate_jobs")))
+
+    result = world.cmd(matching.rematch_private_lines)
+    assert (result.tenancies, result.tenant_waiting) == (1, 2)
+    assert len(_waiting_jobs(world, f"tenancy:{tenancy}")) == 1
+
+    client = FakeModelClient()
+    deps = _deps(app_engine, tmp_path, client)
+    plans = _rematch(deps, world, "tenancy", tenancy)
+    assert sorted(p.outcome for p in plans) == ["skipped", "written"]
+    assert client.requests == []  # never the model
+    rows = _rows(world, typo)
+    assert sorted((r.category, r.method, r.status) for r in rows) == [
+        ("operating_costs_prepayment", "matcher_rent", "confirmed"),
+        ("rent_cold", "matcher_rent", "confirmed"),
+    ]
+    assert {(r.service_period_start, r.tenancy_id) for r in rows} == {(date(2026, 12, 1), tenancy)}
+    assert _rows(world, short) == []  # not the exact amount: left for the model and review

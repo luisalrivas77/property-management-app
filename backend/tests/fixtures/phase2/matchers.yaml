@@ -33,6 +33,14 @@
 #     "Mieter hat {paid} € statt {expected} € überwiesen. Mietminderung oder Teilzahlung?"
 #   - any other amount (e.g. a Nebenkosten back-payment from the same tenant) -> null: it is
 #     not rent, and the line goes on to the document match and the model.
+#   Amended 2 Dec 2026 (D27 amended): a year typo. When no tenancy of the tenant fits the
+#   period the purpose names, and that period is ONE month, the booking month's calendar
+#   month in another year, starting before every tenancy of this tenant began („December
+#   2016“ paid in December 2026), the booking month is tried instead, at the exact amount
+#   only (one month's rent; confidence 1.0, no question). Anything else stays null: a bare
+#   year, another calendar month (a January prepaid in December with the old year), a
+#   deposit or back payment naming an earlier period, an amount that is not exact (review
+#   of PR #881, F1–F3).
 # loan: counterparty_iban_hmac = a loan's account_iban_hmac (or the counterparty name contains
 #   the lender's name, case-insensitively) and -amount == terms.monthly_payment. Split by the
 #   schedule entry (rules.loan_schedule.build_schedule) whose due_on is nearest the booking date
@@ -247,6 +255,56 @@ cases:
       allocations:
         - {amount: "2280.00", category: rent_cold, property_id: *P, unit_id: *U, tenancy_id: *T, service_period_start: 2027-01-01, service_period_end: 2027-02-28, recurring: true}
         - {amount: "500.00", category: operating_costs_prepayment, property_id: *P, unit_id: *U, tenancy_id: *T, service_period_start: 2027-01-01, service_period_end: 2027-02-28, recurring: true}
+
+  - id: rent_month_before_the_tenancy_uses_the_booking_month
+    description: D27 amended 2 Dec 2026. The purpose names December 2016 (a typo for 2026); the tenancy began 1 Jul 2026, so the booking month is used.
+    matcher: rent
+    transaction:
+      <<: *TX_RENT
+      id: 0000002a-0000-4000-8000-000000000010
+      booking_date: 2026-12-01
+      amount: "1400.00"
+      purpose: Flat Rent payment for December 2016, Lindenstr. 12
+    expect:
+      method: matcher_rent
+      confidence: "1.000"
+      question: null
+      allocations:
+        - {amount: "1150.00", category: rent_cold, property_id: *P, unit_id: *U, tenancy_id: *T, service_period_start: 2026-12-01, service_period_end: 2026-12-31, recurring: true}
+        - {amount: "250.00", category: operating_costs_prepayment, property_id: *P, unit_id: *U, tenancy_id: *T, service_period_start: 2026-12-01, service_period_end: 2026-12-31, recurring: true}
+
+  - id: rent_january_prepaid_with_the_old_year_is_no_match
+    description: D27 amended 2 Dec 2026 (review F1). January's rent paid on 30 Dec with the old year is no typo of December; moving it to December would move it into the wrong tax year.
+    matcher: rent
+    transaction:
+      <<: *TX_RENT
+      id: 0000002a-0000-4000-8000-000000000011
+      booking_date: 2026-12-30
+      amount: "1400.00"
+      purpose: Miete Januar 2026
+    expect: null
+
+  - id: rent_bare_year_before_the_tenancy_is_no_match
+    description: D27 amended 2 Dec 2026 (review F2). A deposit or back payment naming an earlier year at one month's rent is not booked as rent.
+    matcher: rent
+    transaction:
+      <<: *TX_RENT
+      id: 0000002a-0000-4000-8000-000000000013
+      booking_date: 2026-08-03
+      amount: "1400.00"
+      purpose: Kaution 2025
+    expect: null
+
+  - id: rent_month_before_the_tenancy_short_amount_is_no_match
+    description: D27 amended 2 Dec 2026. The fallback month is a guess, so it books only at the exact amount; 20 short goes to the model.
+    matcher: rent
+    transaction:
+      <<: *TX_RENT
+      id: 0000002a-0000-4000-8000-000000000012
+      booking_date: 2026-12-01
+      amount: "1380.00"
+      purpose: Flat Rent payment for December 2016
+    expect: null
 
   - id: annuity_at_fixed_rate_switch
     description: Entry 6 (due 1 July 2025), the last one at 5 %; loan_schedule.yaml follow_up_rate_to_payoff.

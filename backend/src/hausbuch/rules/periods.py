@@ -5,8 +5,9 @@ service_period(purpose, booking_date, recurring), first rule that applies:
      first month to the last day of its last month;
   1b. a quarter: Q1-Q4, then a two- or four-digit year after „/“ or a space -> its three months
      (D27 amended 15 Nov 2026: „Q4/2025“ had been read as April 2025);
-  2. one month in the purpose, leftmost of: MM/YYYY, MM.YYYY, YYYY-MM, German month name +
-     YYYY (case-insensitive) -> that month;
+  2. one month in the purpose, leftmost of: MM/YYYY, MM.YYYY, YYYY-MM, German or English month
+     name + YYYY (case-insensitive, the name starting a word; English since D27 amended
+     2 Dec 2026) -> that month;
   3. a bare four-digit year (2000-2100) -> that calendar year;
   4. a recurring line -> its booking month;
   5. else None.
@@ -47,6 +48,16 @@ _MONTHS = {
     "oktober": 10,
     "november": 11,
     "dezember": 12,
+    # English names that differ from the German ones (D27 amended 2 Dec 2026: a tenant wrote
+    # „Flat Rent payment for December 2026“, and „December“ was not read as a month).
+    "january": 1,
+    "february": 2,
+    "march": 3,
+    "may": 5,
+    "june": 6,
+    "july": 7,
+    "october": 10,
+    "december": 12,
 }
 
 # Not preceded by a digit or by "digit." / "digit/" (the day or month of a longer date), not
@@ -61,8 +72,10 @@ _MONTH = re.compile(
     _START
     + r"(?:(?P<mm>\d{1,2})[/.](?P<yyyy>\d{4})"
     + r"|(?P<iso_y>\d{4})-(?P<iso_m>\d{1,2})"
-    + r"|(?P<name>"
-    + "|".join(_MONTHS)
+    # A month name starts a word („Dismay 2026“ is no May); the longest name first, so
+    # „January“ is never cut to „Januar“.
+    + r"|(?<![^\W\d_])(?P<name>"
+    + "|".join(sorted(_MONTHS, key=len, reverse=True))
     + r")\s+(?P<name_y>\d{4}))"
     + _END,
     re.IGNORECASE,
