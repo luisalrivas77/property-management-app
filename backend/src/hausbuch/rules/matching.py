@@ -176,16 +176,20 @@ def match_rent(tx: MatchTransaction, context: MatchContext) -> AllocationSet | N
         if (split := _rent_split(tx, tenancy, exact_only=False)) is not None
     ]
     if not splits:
-        # D27 amended 2 Dec 2026: no tenancy fits the period the purpose names, and that
-        # period starts before the tenancy began (a typo: „December 2016“ for 2026). Rent
-        # cannot be for a month before the tenancy, so the booking month is tried, at the
-        # exact amount only; a period after the tenancy's end is never moved.
-        splits = [
-            split
-            for tenancy in context.tenancies
-            if tx.counterparty_iban_hmac in tenancy.tenant_iban_hmacs
-            if (split := _rent_split_in_booking_month(tx, tenancy)) is not None
+        # D27 amended 2 Dec 2026: a year typo („December 2016“ paid in December 2026). Only
+        # when the purpose names the booking month's own calendar month in another year,
+        # before any tenancy of this tenant began, is the booking month tried, at the exact
+        # amount only; anything else (a January prepaid with the old year, a deposit or a
+        # back payment naming an earlier period) goes on to the model and review.
+        tenancies = [
+            t for t in context.tenancies if tx.counterparty_iban_hmac in t.tenant_iban_hmacs
         ]
+        if _year_typo(tx, tenancies):
+            splits = [
+                split
+                for tenancy in tenancies
+                if (split := _rent_split_in_booking_month(tx, tenancy)) is not None
+            ]
     exact = [s for s in splits if s.confidence == EXACT]
     found = _only(exact) if exact else _only(splits)
     return _as_set(tx, found, AllocationMethod.MATCHER_RENT)
@@ -911,13 +915,23 @@ def _rent_split(tx: MatchTransaction, tenancy: TenancyFacts, *, exact_only: bool
     return _rent_split_for(tx, tenancy, period, exact_only=exact_only)
 
 
-def _rent_split_in_booking_month(tx: MatchTransaction, tenancy: TenancyFacts) -> _Split | None:
-    """The rent split in the booking month, for a purpose whose period starts before the
-    tenancy began (match_rent, D27 amended 2 Dec 2026); exact amount only."""
-    if tx.amount <= 0:
-        return None
+def _year_typo(tx: MatchTransaction, tenancies: Sequence[TenancyFacts]) -> bool:
+    """The purpose names one month: the booking month's calendar month in another year, and
+    before every tenancy of this tenant began (D27 amended 2 Dec 2026)."""
+    if not tenancies:
+        return False
     stated = service_period(tx.purpose, tx.booking_date, True)
-    if stated is None or stated.start >= tenancy.start_date:
+    if stated is None or months_in(stated) != 1:
+        return False
+    if stated.start.month != tx.booking_date.month or stated.start.year == tx.booking_date.year:
+        return False
+    return stated.start < min(t.start_date for t in tenancies)
+
+
+def _rent_split_in_booking_month(tx: MatchTransaction, tenancy: TenancyFacts) -> _Split | None:
+    """The rent split in the booking month, for a purpose with a year typo (match_rent,
+    _year_typo, D27 amended 2 Dec 2026); exact amount only."""
+    if tx.amount <= 0:
         return None
     month = ServicePeriod(start=tx.booking_date.replace(day=1), end=_month_end(tx.booking_date))
     split = _rent_split_for(tx, tenancy, month, exact_only=True)
