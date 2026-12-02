@@ -27,13 +27,25 @@ import hmac
 import logging
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from decimal import Decimal
 from typing import Any
 from uuid import UUID
+from zoneinfo import ZoneInfo
 
 from pydantic import JsonValue
-from sqlalchemy import ColumnElement, Connection, Row, Select, exists, func, insert, select, update
+from sqlalchemy import (
+    ColumnElement,
+    Connection,
+    Row,
+    Select,
+    exists,
+    func,
+    insert,
+    or_,
+    select,
+    update,
+)
 from sqlalchemy.dialects.postgresql import aggregate_order_by
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
@@ -118,6 +130,7 @@ STATEMENT_FOLLOW_UNREADABLE = "statement.follow_unreadable"
 
 # Codes that come from the file itself (D34): no anchor or declaration can clear them.
 _FILE_ERRORS = frozenset({rules.REPORT_UNBALANCED, rules.CHAIN_BREAK})
+_BERLIN = ZoneInfo("Europe/Berlin")
 _IMPORT_COLUMNS = [c for c in import_table.c if c.name != "ai_call_id"]
 # Computed on read (transaction_select), not columns of the transaction table.
 # returned_with (D162 amended (7)) is filled by list_transactions from the transfer links.
@@ -965,7 +978,12 @@ def _check(
     if row.first_booking_on is None:  # no lines (a PDF read in a later step)
         return _to_import(row)
     sums = rules.window_sums(
-        _stored_lines(ctx.conn, row.account_id, through=row.last_booking_on),
+        _stored_lines(
+            ctx.conn,
+            row.account_id,
+            through=row.last_booking_on,
+            last_day_as_of=_fetched_during(row),
+        ),
         anchor_on=account.opening_balance_on,
         first_booking_on=row.first_booking_on,
         last_booking_on=row.last_booking_on,
@@ -1223,7 +1241,9 @@ def derived_opening(conn: Connection, account: Row, import_id: UUID) -> tuple[De
     if any_reconciled or row.error_code != rules.UNRECONCILED:
         return None
     sums = rules.window_sums(
-        _stored_lines(conn, account.id, through=row.last_booking_on),
+        _stored_lines(
+            conn, account.id, through=row.last_booking_on, last_day_as_of=_fetched_during(row)
+        ),
         anchor_on=account.opening_balance_on,
         first_booking_on=row.first_booking_on,
         last_booking_on=row.last_booking_on,
@@ -1714,9 +1734,34 @@ def _scrub(value: JsonValue) -> JsonValue:
     return mask_ibans_in_text(value)
 
 
+def _fetched_during(row: Row) -> datetime | None:
+    """The import's creation time when it was taken on or before its last booking day (Berlin
+    time): a daily fetch or an export made during the day, whose balance is the balance at
+    that moment. None for a statement made after its last day ended (a monthly statement
+    uploaded later), which covers the whole day, so every line of that day counts as before."""
+    if row.created_at is None or row.last_booking_on is None:
+        return None
+    if row.created_at.astimezone(_BERLIN).date() <= row.last_booking_on:
+        return row.created_at
+    return None
+
+
 def _stored_lines(
-    conn: Connection, account_id: UUID, *, through: date, since: date | None = None
+    conn: Connection,
+    account_id: UUID,
+    *,
+    through: date,
+    since: date | None = None,
+    last_day_as_of: datetime | None = None,
 ) -> list[StoredLine]:
+    """The account's stored lines booked through `through` (and from `since`).
+
+    `last_day_as_of`: the import's own creation time, for an import taken during its last
+    day (_fetched_during). A line booked on `through` itself counts
+    only when it arrived with that import or an earlier one (D21 amended 2 Dec 2026): a fetch
+    during the day states the balance at that moment, and a line the bank books later the
+    same day arrives with the next fetch, dated that day, without the earlier statement
+    having missed it. A late line on any earlier day still counts, and still shows a gap."""
     query = (
         select(
             transaction_table.c.id,
@@ -1737,6 +1782,13 @@ def _stored_lines(
     )
     if since is not None:
         query = query.where(transaction_table.c.booking_date >= since)
+    if last_day_as_of is not None:
+        query = query.where(
+            or_(
+                transaction_table.c.booking_date < through,
+                import_table.c.created_at <= last_day_as_of,
+            )
+        )
     return [
         StoredLine(
             id=r.id,

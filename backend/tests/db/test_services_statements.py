@@ -697,3 +697,122 @@ def test_another_workspace_cannot_take_the_opening_balance(run, imp, fresh_works
     _declare(run, ws, jan.id, "5400.00")
     with pytest.raises(NotFoundError):
         run(other, opening_from_closing, jan.id, now=T3)
+
+
+# --- A fetch during the day (D21 amended 2 Dec 2026) -------------------------------------
+
+
+def _camt(opening: str, closing: str, entries: list[tuple[str, str, str]]) -> bytes:
+    """A camt.053 statement of SAMPLE_IBAN: entries are (reference, booking day, amount)."""
+    rows = "".join(
+        f'<Ntry><Amt Ccy="EUR">{abs(Decimal(amount))}</Amt>'
+        f"<CdtDbtInd>{'CRDT' if Decimal(amount) > 0 else 'DBIT'}</CdtDbtInd><Sts>BOOK</Sts>"
+        f"<BookgDt><Dt>{day}</Dt></BookgDt><ValDt><Dt>{day}</Dt></ValDt>"
+        f"<AcctSvcrRef>{ref}</AcctSvcrRef>"
+        f"<NtryDtls><TxDtls><RmtInf><Ustrd>{ref}</Ustrd></RmtInf></TxDtls></NtryDtls></Ntry>"
+        for ref, day, amount in entries
+    )
+    first, last = min(e[1] for e in entries), max(e[1] for e in entries)
+
+    def bal(code: str, amount: str, day: str) -> str:
+        sign = "DBIT" if Decimal(amount) < 0 else "CRDT"
+        return (
+            f'<Bal><Tp><CdOrPrtry><Cd>{code}</Cd></CdOrPrtry></Tp><Amt Ccy="EUR">'
+            f"{abs(Decimal(amount))}</Amt><CdtDbtInd>{sign}</CdtDbtInd><Dt><Dt>{day}</Dt></Dt></Bal>"
+        )
+
+    return (
+        '<?xml version="1.0" encoding="UTF-8"?>'
+        '<Document xmlns="urn:iso:std:iso:20022:tech:xsd:camt.053.001.02"><BkToCstmrStmt>'
+        "<GrpHdr><MsgId>M</MsgId><CreDtTm>2026-12-01T06:00:00</CreDtTm></GrpHdr><Stmt>"
+        f"<Id>S-{first}-{last}</Id><Acct><Id><IBAN>{SAMPLE_IBAN}</IBAN></Id><Ccy>EUR</Ccy></Acct>"
+        + bal("PRCD", opening, "2026-11-29")
+        + bal("CLBD", closing, last)
+        + f"{rows}</Stmt></BkToCstmrStmt></Document>"
+    ).encode()
+
+
+MORNING_1_DEC = datetime(2026, 12, 1, 6, 30, tzinfo=UTC)  # 07:30 in Berlin
+MORNING_2_DEC = datetime(2026, 12, 2, 6, 30, tzinfo=UTC)
+MORNING_3_DEC = datetime(2026, 12, 3, 6, 30, tzinfo=UTC)
+MORNING_4_DEC = datetime(2026, 12, 4, 6, 30, tzinfo=UTC)
+
+
+def test_a_line_booked_later_on_a_fetched_day_keeps_that_fetch_reconciled(
+    run, imp, read, fresh_workspaces
+):
+    """The morning fetch states the balance at 07:30; the rent the bank books that afternoon,
+    dated the same day, arrives with the next fetch. The earlier fetch missed nothing."""
+    ws, _ = fresh_workspaces
+    account = _account(run, ws, opening_on=date(2026, 11, 29))
+    morning = imp(
+        ws,
+        account.id,
+        _camt("0.00", "-195.00", [("R1", "2026-12-01", "-195.00")]),
+        media_type="text/xml",
+        now=MORNING_1_DEC,
+    )
+    assert morning.status is ImportStatus.RECONCILED
+    nxt = imp(
+        ws,
+        account.id,
+        _camt(
+            "0.00",
+            "765.00",
+            [
+                ("R1", "2026-12-01", "-195.00"),
+                ("R2", "2026-12-01", "500.00"),
+                ("R3", "2026-12-02", "460.00"),
+            ],
+        ),
+        media_type="text/xml",
+        now=MORNING_2_DEC,
+    )
+    assert nxt.status is ImportStatus.RECONCILED
+    assert read(ws, get_import, morning.id).status is ImportStatus.RECONCILED
+
+
+@pytest.mark.parametrize(
+    ("first_at", "late_day"),
+    [
+        # A late line on an earlier day than the fetch's last: a real gap.
+        (MORNING_1_DEC, "2026-11-30"),
+        # A statement made after its last day ended covers the whole day.
+        (MORNING_3_DEC, "2026-12-01"),
+    ],
+)
+def test_a_line_the_statement_should_have_held_still_unreconciles_it(
+    run, imp, read, fresh_workspaces, first_at, late_day
+):
+    ws, _ = fresh_workspaces
+    account = _account(run, ws, opening_on=date(2026, 11, 29))
+    first = imp(
+        ws,
+        account.id,
+        _camt(
+            "0.00",
+            "-195.00",
+            [("R0", "2026-11-30", "0.00"), ("R1", "2026-12-01", "-195.00")],
+        ),
+        media_type="text/xml",
+        now=first_at,
+    )
+    assert first.status is ImportStatus.RECONCILED
+    imp(
+        ws,
+        account.id,
+        _camt(
+            "0.00",
+            "305.00",
+            [
+                ("R0", "2026-11-30", "0.00"),
+                ("R1", "2026-12-01", "-195.00"),
+                ("R2", late_day, "500.00"),
+            ],
+        ),
+        media_type="text/xml",
+        now=first_at + timedelta(days=1),
+    )
+    after = read(ws, get_import, first.id)
+    assert after.status is ImportStatus.UNRECONCILED
+    assert after.computed_closing == Decimal("305.00")

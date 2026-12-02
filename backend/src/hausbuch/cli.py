@@ -1,7 +1,7 @@
 """`hausbuch bootstrap | invite | openapi | evals | household-reask | rematch-bills |
 rematch-waiting | household-resort | follow-accounts | repair-periods | relink-transfers |
-pair-returns | store-report-prices | group-exchange-trades | repair-exchange-times` (phase 1 step
-3, §5, §6.5, §6.7;
+pair-returns | recheck-statements | store-report-prices | group-exchange-trades |
+repair-exchange-times` (phase 1 step 3, §5, §6.5, §6.7;
 phase 2 D41, D27 amended 15 Nov 2026; phase 6 D159 amended 13 and 14 Nov 2026, D161 widened 14
 Nov 2026, D160 amended (4) 14 Nov 2026, D165 (a) and D176 (3) amended 14 Nov 2026, D162 and
 D167 (c) amended 15 Nov 2026, D162 amended (6) and (7) 15 Nov 2026, D178 amended (3) and (4) 16
@@ -536,6 +536,62 @@ def relink_transfers(args: argparse.Namespace, environ: Mapping[str, str]) -> in
     print(f"{verb} {linked} transfer(s)")
     verb = "would book" if args.dry_run else "booked"
     print(f"{verb} {confirmed} linked line(s) the model had only proposed as the transfer")
+    return EXIT_OK
+
+
+# --- recheck-statements ---------------------------------------------------------------
+
+
+def recheck_statements(args: argparse.Namespace, environ: Mapping[str, str]) -> int:
+    """services.statements.recheck_account once for every account of a workspace (phase 2 D21
+    amended 2 Dec 2026): each statement import is reconciled again against the stored lines,
+    so one a rule change now reads differently gets its status and event. `--dry-run` rolls
+    everything back and prints what would change."""
+    from sqlalchemy import select
+
+    from hausbuch.db.session import workspace_transaction
+    from hausbuch.db.tables import statement_import as import_table
+    from hausbuch.schemas.enums import ActorType
+    from hausbuch.services.context import Actor, new_command
+    from hausbuch.services.statements import recheck_account
+
+    def statuses(conn) -> dict:
+        rows = conn.execute(
+            select(import_table.c.id, import_table.c.account_id, import_table.c.status)
+        ).all()
+        return {row.id: (row.account_id, row.status) for row in rows}
+
+    engine = owner_engine(environ)
+    try:
+        try:
+            with workspace_transaction(engine, args.workspace) as conn:
+                actor = Actor(ActorType.SYSTEM, "cli:recheck-statements")
+                ctx = new_command(conn, args.workspace, actor)
+                before = statuses(conn)
+                for account_id in sorted({account for account, _ in before.values()}):
+                    recheck_account(ctx, account_id)
+                after = statuses(conn)
+                if args.dry_run:
+                    raise _DryRun
+        except _DryRun:
+            pass
+    except SQLAlchemyError as exc:
+        detail = type(getattr(exc, "orig", None) or exc).__name__
+        raise CliError(
+            f"could not reach the database ({detail}); check HAUSBUCH_ADMIN_DATABASE_URL and "
+            "that the database accepts this computer's address"
+        ) from None
+    finally:
+        engine.dispose()
+    changed = [
+        (import_id, before[import_id][1], status)
+        for import_id, (_, status) in after.items()
+        if before[import_id][1] != status
+    ]
+    verb = "would change" if args.dry_run else "changed"
+    print(f"checked {len(after)} import(s); {verb} {len(changed)}")
+    for import_id, old, new in changed:
+        print(f"  {import_id}: {old} -> {new}")
     return EXIT_OK
 
 
@@ -1515,6 +1571,15 @@ def _parser() -> argparse.ArgumentParser:
     relinked.add_argument("--workspace", type=UUID, required=True, help="the workspace id")
     relinked.add_argument("--dry-run", action="store_true", help="count only, change nothing")
     relinked.set_defaults(command=relink_transfers, command_name="relink-transfers")
+
+    rechecked = commands.add_parser(
+        "recheck-statements",
+        help="reconcile every statement import of every account once more against the stored "
+        "lines (once, after the deploy of D21 amended 2 Dec 2026)",
+    )
+    rechecked.add_argument("--workspace", type=UUID, required=True, help="the workspace id")
+    rechecked.add_argument("--dry-run", action="store_true", help="count only, change nothing")
+    rechecked.set_defaults(command=recheck_statements, command_name="recheck-statements")
 
     checked = commands.add_parser(
         "health-check",
