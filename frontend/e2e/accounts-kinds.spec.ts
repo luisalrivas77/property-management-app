@@ -14,12 +14,14 @@ type Account = components["schemas"]["Account"];
 type NetWorthOverview = components["schemas"]["NetWorthOverview"];
 type ExchangeOverview = components["schemas"]["ExchangeOverview"];
 
+const SAMPLE_IBAN = "DE50100000000000000001";
+
 test("Konten: the depot's whole value, the card's debt with its payment on its way, the exchange's state", async ({ page, signedIn }) => {
   void signedIn;
   const open = { opening_balance: "0.00", opening_balance_on: "2026-01-01" };
   const depot = await apiCall<Account>(page, "POST", "/api/accounts", { label: "Depot Beispiel", bank: "Depotbank", kind: "depot", ...open });
   const card = await apiCall<Account>(page, "POST", "/api/accounts", { label: "Karte Beispiel", bank: "Kartenbank", kind: "credit_card", ...open });
-  const bank = await apiCall<Account>(page, "POST", "/api/accounts", { label: "Giro Beispiel", bank: "Bank", kind: "bank_current", ...open });
+  const bank = await apiCall<Account>(page, "POST", "/api/accounts", { label: "Giro Beispiel", bank: "Bank", iban: SAMPLE_IBAN, ...open });
   const exchange = await apiCall<Account>(page, "POST", "/api/accounts", {
     label: "Börse Beispiel",
     bank: "BISON",
