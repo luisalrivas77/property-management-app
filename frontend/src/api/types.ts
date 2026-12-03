@@ -10852,6 +10852,8 @@ export interface components {
             /** Reserve Candidates */
             reserve_candidates?: components["schemas"]["ReserveCandidate"][];
             reserve_need_parts?: components["schemas"]["ReserveNeedParts"] | null;
+            /** Reserve In Transit */
+            reserve_in_transit?: components["schemas"]["ReserveInTransit"][];
             /** Todos */
             todos?: components["schemas"]["HealthTodo"][];
         };
@@ -15844,6 +15846,22 @@ export interface components {
              * Format: date
              */
             as_of: string;
+        };
+        /**
+         * ReserveInTransit
+         * @description A reserve account with money still on its way to it (phase 6 D292 (3)): its statement
+         *     balance and the part in transit, which together make its reserve balance. Read only.
+         */
+        ReserveInTransit: {
+            /**
+             * Account Id
+             * Format: uuid
+             */
+            account_id: string;
+            /** Statement */
+            statement: string;
+            /** In Transit */
+            in_transit: string;
         };
         /**
          * ReserveNeedBasis

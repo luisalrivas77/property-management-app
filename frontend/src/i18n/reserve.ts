@@ -30,6 +30,8 @@ const de = {
   depotNot: "Depot zählt nicht · nur wenn ihr es ankreuzt",
   depotCounts: "Depot zählt · von euch angekreuzt",
   standChip: (day: string) => `Stand ${day}`,
+  inTransitSub: (amount: string) => `+ ${amount} unterwegs`,
+  inTransitLine: (name: string) => `${name}, unterwegs (noch auf keinem Auszug)`,
   staleTitle: (account: string, weeks: number) =>
     weeks >= 2 ? `${account} ist ${weeks} Wochen alt` : `${account} ist über eine Woche alt`,
   staleSub: "die Reserve rechnet mit dem letzten Stand",
@@ -195,6 +197,8 @@ const en: Translation<typeof de> = {
   depotNot: "Depot does not count · only if you tick it",
   depotCounts: "Depot counts · ticked by you",
   standChip: (day) => `As of ${day}`,
+  inTransitSub: (amount) => `+ ${amount} on its way`,
+  inTransitLine: (name) => `${name}, on its way (on no statement yet)`,
   staleTitle: (account, weeks) => (weeks >= 2 ? `${account} is ${weeks} weeks old` : `${account} is over a week old`),
   staleSub: "the reserve counts the last balance",
   uploadStatement: "Upload statement",

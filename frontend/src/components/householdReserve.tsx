@@ -237,24 +237,31 @@ function CountsCard({ data, reserve, detail }: { data: PlanData; reserve: Reserv
   const depotCounted = counted.some((account) => account.kind === "depot");
   const depotExists = depotCounted || (plan.reserve_candidates ?? []).some((account) => account.kind === "depot");
   const today = todayIso();
-  const row = (account: (typeof counted)[number]) => (
-    <FigureRow
-      key={account.account_id}
-      lead={<Dot tone={account.kind === "credit_card" ? "co" : "cs"} />}
-      label={
-        <>
-          {accountLabel(data, account.account_id)}
-          {staleIds.has(account.account_id) ? (
-            <>
-              {" "}
-              <Chip tone="warn">{r.standChip(kf.shortDay(account.as_of))}</Chip>
-            </>
-          ) : null}
-        </>
-      }
-      figure={balanceText(f, account.balance)}
-    />
-  );
+  // Money sent to an account after its newest statement (phase 6 D292 (3)): the row shows the
+  // statement balance and the money on its way under it, as Konten does (Luis, 3 Dec 2026).
+  const transit = new Map((plan.reserve_in_transit ?? []).map((part) => [part.account_id, part]));
+  const row = (account: (typeof counted)[number]) => {
+    const moving = transit.get(account.account_id);
+    return (
+      <FigureRow
+        key={account.account_id}
+        lead={<Dot tone={account.kind === "credit_card" ? "co" : "cs"} />}
+        label={
+          <>
+            {accountLabel(data, account.account_id)}
+            {staleIds.has(account.account_id) ? (
+              <>
+                {" "}
+                <Chip tone="warn">{r.standChip(kf.shortDay(account.as_of))}</Chip>
+              </>
+            ) : null}
+          </>
+        }
+        figure={balanceText(f, moving ? moving.statement : account.balance)}
+        figureSub={moving ? r.inTransitSub(f.euro(moving.in_transit)) : undefined}
+      />
+    );
+  };
   return (
     <Card variant="top" tone="cs" className="reserve-counts" label={r.countsTitle}>
       <CardHead icon="K" link={detail.linkProps("konten")}>

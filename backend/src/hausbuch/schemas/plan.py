@@ -922,6 +922,15 @@ class ReserveCandidate(Schema):
     as_of: date
 
 
+class ReserveInTransit(Schema):
+    """A reserve account with money still on its way to it (phase 6 D292 (3)): its statement
+    balance and the part in transit, which together make its reserve balance. Read only."""
+
+    account_id: UUID
+    statement: Money
+    in_transit: Money
+
+
 class HouseholdPlan(Schema):
     """GET /household-plan (§13)."""
 
@@ -969,4 +978,8 @@ class HouseholdPlan(Schema):
     reserve_interest: Money | None = None
     reserve_candidates: list[ReserveCandidate] = Field(default_factory=list)
     reserve_need_parts: ReserveNeedParts | None = None
+    # The reserve accounts with money „unterwegs“ to them (ReserveBalance.in_transit not 0),
+    # so Reserve shows the statement balance and the money on its way apart, as Konten does
+    # (Luis, 3 Dec 2026). Read on GET, never stored.
+    reserve_in_transit: list[ReserveInTransit] = Field(default_factory=list)
     todos: list[HealthTodo] = Field(default_factory=list)

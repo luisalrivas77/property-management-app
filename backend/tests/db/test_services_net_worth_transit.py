@@ -256,6 +256,9 @@ def test_money_in_transit_to_a_card_offsets_only_its_known_debt(run, read, fresh
 
     reserve = read(ws, lambda conn: health._reserve_balances(conn, seen))
     assert {r.account_id: r.balance for r in reserve} == merged
+    # the money on its way stays visible apart, so Reserve can show it as Konten does
+    transit = {r.account_id: r.in_transit for r in reserve}
+    assert transit == {current: Decimal("0.00"), card: Decimal("300.00")}
 
     first = run(ws, net_worth.capture_month_end, ON, now=NOW)
     assert first.outcome is SnapshotOutcome.WRITTEN

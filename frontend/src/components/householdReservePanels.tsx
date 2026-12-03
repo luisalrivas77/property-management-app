@@ -150,15 +150,30 @@ function ReservePanel({ data, detail }: { data: PlanData; detail: Detail }) {
   const span = useSpan(plan);
   if (!reserve) return null;
   const counted = countedAccounts(reserve);
-  const accountLines: CalcLine[] = counted.map((account, index) => {
+  // An account with money on its way: its statement balance, then that money as its own line
+  // (the server's two parts, which make the account's balance; Luis, 3 Dec 2026).
+  const transit = new Map((plan.reserve_in_transit ?? []).map((part) => [part.account_id, part]));
+  const accountLines: CalcLine[] = counted.flatMap((account, index) => {
     const name = accountLabel(data, account.account_id);
-    const negative = isNegative(account.balance);
-    return {
+    const moving = transit.get(account.account_id);
+    const value = moving ? moving.statement : account.balance;
+    const negative = isNegative(value);
+    const line: CalcLine = {
       key: account.account_id,
       op: index === 0 ? (negative ? "−" : "") : negative ? "−" : "+",
       label: account.kind === "credit_card" && negative ? r.cardOpen(name) : name,
-      value: f.euro(unsigned(account.balance)),
+      value: f.euro(unsigned(value)),
     };
+    if (!moving) return [line];
+    return [
+      line,
+      {
+        key: `${account.account_id}-transit`,
+        op: isNegative(moving.in_transit) ? "−" : "+",
+        label: r.inTransitLine(name),
+        value: f.euro(unsigned(moving.in_transit)),
+      },
+    ];
   });
   if (sumsTo(counted.map((account) => account.balance), reserve.amount)) {
     accountLines.push({ key: "sum", op: "=", label: r.reserveToday, value: f.euro(reserve.amount) });
