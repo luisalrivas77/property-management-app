@@ -127,6 +127,33 @@ def test_budget_pruefen_and_nicht_jetzt(world):
     assert same.id == row.id  # dismissing again writes nothing
 
 
+def test_a_fixed_want_cancelled_whole_and_a_fixed_need_never(world):
+    """D322 amended 3 Dec 2026: the save body names the fixed wants the budget cancels."""
+    fixed = {f.category: f.key for f in _read(world).proposal.fixed}
+    restaurant, market = fixed[C.HH_RESTAURANT], fixed[C.HH_GROCERIES]
+    _refused(
+        lambda: world.cmd(
+            service.save_budget,
+            FixedBudgetSave(amounts={C.HH_GROCERIES: EUR("30")}, cancelled=[market]),
+        )
+    )
+    row = world.cmd(
+        service.save_budget,
+        FixedBudgetSave(amounts={C.HH_GROCERIES: EUR("30")}, cancelled=[restaurant]),
+    )
+    saved = row.levers.budget
+    assert [(f.category, f.cancelled) for f in sorted(saved.fixed, key=lambda f: f.category)] == [
+        (C.HH_GROCERIES, False),
+        (C.HH_RESTAURANT, True),
+    ]
+    assert (saved.total, saved.saving_at_save) == (EUR("130.00"), EUR("370.00"))
+    got = _read(world)
+    assert got.identity.saving == EUR("370.00")
+    judged = {j.key: j.budget for j in got.judgement}
+    # the cancelled restaurant counts 0: dining has no budget and nothing booked, no row
+    assert C.HH_DINING not in judged and judged[C.HH_GROCERIES] == EUR("130.00")
+
+
 def test_save_refuses_a_code_that_is_not_a_category_and_a_past_month(world):
     _refused(lambda: _save_budget(world, hh_bakery="20.00"))  # Lebensmittel is hh_groceries
     _refused(
@@ -192,7 +219,8 @@ def test_als_budget_uebernehmen_folds_lasting_changes(world):
 def test_a_save_after_an_adopted_path_keeps_the_paths_cut(app_engine, fresh_workspaces):
     """test_goal_path's world (no groceries): the adopted path wrote its wants cut as spending
     changes. The proposal cannot hold it: the restaurant's 300 € are a fixed payment (D322),
-    so the most-cut budget leaves 200 € a month where the goal needs 280.01 €. A save writes
+    and since 3 Dec 2026 (D322 amended) the proposal cancels it whole: the goal needs 280.01 €,
+    the most-cut budget leaves all 500 €. A save without the cancel writes
     the budget only; the path's spending changes, its spending choice and the stored path stay,
     and the walk still applies the cut on top."""
     w = World(app_engine, fresh_workspaces[0], now=NOW)
@@ -200,8 +228,9 @@ def test_a_save_after_an_adopted_path_keeps_the_paths_cut(app_engine, fresh_work
     adopted = w.cmd(goal_service.adopt_path)
     assert adopted.levers.spending_changes != []
     proposal = _read(w).proposal
-    assert (proposal.total, proposal.saving) == (EUR("300.00"), EUR("200.00"))
-    assert (proposal.goal_need, proposal.missing) == (EUR("280.01"), EUR("80.01"))
+    assert (proposal.total, proposal.saving) == (EUR("0.00"), EUR("500.00"))
+    assert (proposal.goal_need, proposal.missing) == (EUR("280.01"), EUR("0.00"))
+    assert [f.cancelled for f in proposal.fixed] == [True]
     row = w.cmd(
         service.save_budget,
         FixedBudgetSave(amounts={c.key: c.amount for c in proposal.categories}),

@@ -9,15 +9,17 @@ tests/fixtures/phase10/budget_proposal.yaml, budget_identity.yaml. Pure: no I/O.
   hh_drugstore, while hh_taxi (a want in the needs' Mobilität) keeps its own.
 - **Usual month** (D322) of a category: Σ its codes' window means less the window means of the
   fixed payments booked on them (D300's variable part), half-up to whole euros, never below 0.
-- **The proposal** (`propose`, D322): fixed payments at their expected monthly amount, never
-  cut; each category at its usual month. With a goal, the cut = the goal's need − (income −
-  Σ), up to a whole euro, taken first from the wants in proportion to what each can give
-  (down to half its mean, up to a whole euro), then from the controllable needs in proportion
-  to what each can give down to its usable reference; whatever is still short is `missing`
-  and the proposal is the most-cut budget. Without a goal, a category is capped at
-  `cap_percent` of its usable reference (Q-O196). Shares are whole euros by largest remainder
-  (ties by the key's value), so the amounts are whole euros and the planned saving (income −
-  Σ) takes the cents.
+- **The proposal** (`propose`, D322 amended 3 Dec 2026): fixed payments at their expected
+  monthly amount; each category at its usual month. With a goal, the cut = the goal's need −
+  (income − Σ), up to a whole euro, taken first from the wants in proportion to what each can
+  give (down to half its mean, up to a whole euro), then from the fixed wants, each cancelled
+  whole or kept (`whole_cancels`: there is no half a subscription; what a cancel frees above
+  the rest goes to the planned saving), then from the controllable needs in proportion to
+  what each can give down to its usable reference; a fixed need is never cut. Whatever is
+  still short is `missing` and the proposal is the most-cut budget. Without a goal, a
+  category is capped at `cap_percent` of its usable reference (Q-O196). Shares are whole
+  euros by largest remainder (ties by the key's value), so the amounts are whole euros and
+  the planned saving (income − Σ) takes the cents.
 - **References against categories** (docs/design/budget-reference-figures.md §3: a reference
   is compared with the Σ of its app codes). A reference's unit is every category holding one
   of its codes; a unit whose categories are of two classes, or a category in two units, has
@@ -278,6 +280,23 @@ def saving_needed(
     return income - regular + wanted
 
 
+def whole_cancels[K](fixed: Sequence[tuple[K, Decimal]], short: Decimal) -> list[K]:
+    """The fixed wants cancelled whole to free `short` a month (D322 amended 3 Dec 2026, Luis:
+    „it has to be the full amount not half as there's no half subscription“): the smallest one
+    that frees the rest alone; when none does, the largest, and again for what is left, until
+    nothing is left or none remains. Ties by the key's text. `fixed`: (key, monthly amount),
+    those of 0 or less never cancelled. In the order cancelled."""
+    left = [(k, m) for k, m in fixed if m > 0]
+    out: list[K] = []
+    while short > 0 and left:
+        closing = sorted((f for f in left if f[1] >= short), key=lambda f: (f[1], str(f[0])))
+        pick = closing[0] if closing else sorted(left, key=lambda f: (-f[1], str(f[0])))[0]
+        out.append(pick[0])
+        left.remove(pick)
+        short -= pick[1]
+    return out
+
+
 def propose(
     income: Decimal,
     cats: Sequence[Category],
@@ -304,10 +323,10 @@ def propose(
             floors[c.key] = min(c.usual, unit.floor[c.key])
         else:
             floors[c.key] = None
-    fixed_total = sum((f.monthly for f in fixed), ZERO)
+    cancelled: set[UUID] = set()
     missing = None
     if goal_need is not None:
-        total = fixed_total + sum(amounts.values(), ZERO)
+        total = sum((f.monthly for f in fixed), ZERO) + sum(amounts.values(), ZERO)
         short = goal_need - (income - total)
         wanted = max(0, math.ceil(short))
         for budget_class in (BudgetClass.WANT, BudgetClass.NEED):
@@ -316,7 +335,15 @@ def propose(
                 for c in cats
                 if c.budget_class is budget_class and floors[c.key] is not None
             }
-            wanted -= _cut(amounts, gives, wanted)
+            taken = _cut(amounts, gives, wanted)
+            wanted -= taken
+            if budget_class is BudgetClass.WANT and wanted > 0:
+                # the rest to the cent, as the goal's path frees it (rules/goal/path.py)
+                rest = short - taken
+                wants = [(f.key, f.monthly) for f in fixed if f.budget_class is BudgetClass.WANT]
+                cancelled = set(whole_cancels(wants, rest))
+                freed = sum((f.monthly for f in fixed if f.key in cancelled), ZERO)
+                wanted = max(0, math.ceil(rest - freed))
     else:
         for unit in {id(u): u for u in bounded.values()}.values():
             usual = {k: amounts[k] for k in unit.keys}
@@ -324,6 +351,7 @@ def propose(
             if sum(usual.values()) > cap:
                 for k, v in _spread(cap, usual).items():
                     amounts[k] = min(amounts[k], v)
+    fixed_total = sum((f.monthly for f in fixed if f.key not in cancelled), ZERO)
     rows = []
     for c in cats:
         ref = shown.get(c.key)
@@ -354,6 +382,7 @@ def propose(
                 label=f.label,
                 budget_class=f.budget_class,
                 monthly=f.monthly,
+                cancelled=f.key in cancelled,
             )
             for f in fixed
         ],
@@ -376,7 +405,13 @@ def as_saved(
     return SavedBudget(
         amounts={c.key: c.amount for c in proposal.categories if c.amount > 0},
         fixed=[
-            SavedFixedPayment(key=f.key, category=f.category, label=f.label, monthly=f.monthly)
+            SavedFixedPayment(
+                key=f.key,
+                category=f.category,
+                label=f.label,
+                monthly=f.monthly,
+                cancelled=f.cancelled,
+            )
             for f in proposal.fixed
         ],
         from_month=from_month,
@@ -400,7 +435,7 @@ def identity(
     one_offs: Iterable[OneOff] = (),
     month: str | None = None,
 ) -> BudgetIdentity:
-    fixed = sum((f.monthly for f in budget.fixed), ZERO)
+    fixed = sum((f.monthly for f in budget.kept_fixed), ZERO)
     amounts = sum(budget.amounts.values(), ZERO)
     spent = ZERO if month is None else one_offs_in(one_offs, month)
     return BudgetIdentity(
@@ -432,7 +467,7 @@ def class_sums(
     code's class, the household's moves applied) and its housing; the saving is left at 0."""
     sums = dict.fromkeys(BudgetCheckKey, ZERO)
     items = [(code, amount) for code, amount in budget.amounts.items()]
-    items += [(f.category, f.monthly) for f in budget.fixed]
+    items += [(f.category, f.monthly) for f in budget.kept_fixed]
     for code, amount in items:
         cls = class_of(code, overrides, one_off_codes)
         if cls is BudgetClass.NEED:
@@ -490,7 +525,7 @@ def judge(
     out) against its saved amount and the saved fixed payments booked on its codes; a category
     the month spent in without an amount is judged against 0. Ordered by key."""
     budgets: dict[C, Decimal] = dict(budget.amounts)
-    for f in budget.fixed:
+    for f in budget.kept_fixed:
         key = category_of(f.category, overrides, one_off_codes) or f.category
         budgets[key] = budgets.get(key, ZERO) + f.monthly
     month: dict[C, Decimal] = {}
@@ -536,7 +571,8 @@ def triggers(
     """What changed since the save (D325): a fixed payment that appeared, ended (no longer
     listed) or whose expected monthly amount moved by more than 5 %; the mean income moved by
     more than 5 % against `income_at_save`; the goal's need above the saving the budget
-    leaves (income − total)."""
+    leaves (income − total). A fixed payment the budget cancels raises nothing: still paid,
+    the month's judgement shows it over; ended, it went as planned."""
     out: list[BudgetTrigger] = []
     saved = {f.key: f for f in budget.fixed}
     listed = {f.key: f for f in fixed}
@@ -547,6 +583,8 @@ def triggers(
         )
     for key in sorted(saved.keys() - listed.keys(), key=str):
         s = saved[key]
+        if s.cancelled:
+            continue
         out.append(
             BudgetTrigger(
                 kind=BudgetTriggerKind.FIXED_ENDED, key=key, label=s.label, saved=s.monthly
@@ -554,7 +592,7 @@ def triggers(
         )
     for key in sorted(saved.keys() & listed.keys(), key=str):
         s, f = saved[key], listed[key]
-        if _moved(f.monthly, s.monthly):
+        if not s.cancelled and _moved(f.monthly, s.monthly):
             out.append(
                 BudgetTrigger(
                     kind=BudgetTriggerKind.FIXED_CHANGED,

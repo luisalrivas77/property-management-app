@@ -426,6 +426,9 @@ class SavedFixedPayment(Schema):
     category: AllocationCategory
     label: str = Field(max_length=200)
     monthly: NonNegativeMoney
+    # D322 amended 3 Dec 2026: a fixed want the budget cancels, whole (never half a
+    # subscription); it counts 0 in the budget, its monthly amount kept for the panel.
+    cancelled: bool = False
 
 
 class SavedBudget(Schema):
@@ -456,9 +459,14 @@ class SavedBudget(Schema):
         return self
 
     @property
+    def kept_fixed(self) -> list[SavedFixedPayment]:
+        """The fixed payments the budget plans: every one but those it cancels."""
+        return [f for f in self.fixed if not f.cancelled]
+
+    @property
     def total(self) -> Decimal:
-        """Σ fixed + Σ amounts: the monthly spending the budget plans (D321)."""
-        fixed = sum((f.monthly for f in self.fixed), Decimal("0.00"))
+        """Σ fixed kept + Σ amounts: the monthly spending the budget plans (D321)."""
+        fixed = sum((f.monthly for f in self.kept_fixed), Decimal("0.00"))
         return fixed + sum(self.amounts.values(), Decimal("0.00"))
 
 
@@ -1045,6 +1053,10 @@ class FixedBudgetSave(Schema):
 
     amounts: dict[AllocationCategory, NonNegativeMoney] = Field(max_length=200)
     from_month: YearMonth | None = None
+    # D322 amended 3 Dec 2026: the keys of the fixed wants listed today the budget cancels
+    # whole (the proposal's `cancelled` ones, or the household's own choice); a fixed need
+    # is never cancelled.
+    cancelled: list[UUID] = Field(default_factory=list, max_length=200)
 
 
 class FixedBudgetDismiss(Schema):

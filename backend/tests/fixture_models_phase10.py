@@ -1137,6 +1137,7 @@ class ProposalReferenceIn(Schema):
 
 class ProposalExpect(Schema):
     amounts: dict[AllocationCategory, Money]
+    cancelled: list[UUID] = Field(default_factory=list)  # budget_fixed_wants.yaml
     floors: dict[AllocationCategory, Money] = Field(default_factory=dict)
     caps: dict[AllocationCategory, Money] = Field(default_factory=dict)
     total: Money
@@ -1157,6 +1158,40 @@ class ProposalFixture(Schema):
     bases: dict[str, Any] = Field(default_factory=dict)  # YAML anchors only
     cap_percent: Dec
     cases: list[ProposalCase]
+
+
+# --- budget_fixed_wants.yaml (§7.15 (c), D322 amended 3 Dec 2026; D311 item 5) ------------
+
+
+class ChoiceCase(Lenient):
+    fixed: list[tuple[str, Money]]
+    short: Money
+    expect: list[str]
+
+
+class FixedWantIn(Schema):
+    key: UUID
+    code: AllocationCategory
+    monthly: Money
+    mean: Money
+
+
+class FixedWantPathCase(Lenient):
+    wants: dict[AllocationCategory, Money]
+    fixed: list[FixedWantIn]
+    wants_net: Money
+    buffer_percent: Dec
+    extra: Money
+    expect_kept: Money
+    expect_cuts: dict[AllocationCategory, Money]
+    expect_cancelled: list[UUID]
+
+
+class FixedWantsFixture(Schema):
+    bases: dict[str, Any] = Field(default_factory=dict)  # YAML anchors only
+    choice_cases: list[ChoiceCase]
+    proposal_cases: list[ProposalCase]
+    path_cases: list[FixedWantPathCase]
 
 
 class IdentityMonthExpect(Schema):
@@ -1212,6 +1247,7 @@ MODELS: dict[str, type[Schema]] = {
     "goal_invest": TrackerFixture,
     "budget_proposal": ProposalFixture,
     "budget_identity": IdentityFixture,
+    "budget_fixed_wants": FixedWantsFixture,
 }
 
 

@@ -17,6 +17,7 @@ from hausbuch.rules.budget.household_reference import (
     table,
 )
 from hausbuch.rules.goal import household_goal
+from hausbuch.rules.goal import path as PA
 from hausbuch.schemas.allocation import AllocationCategory as C
 from hausbuch.schemas.budget import (
     BudgetCheckKey,
@@ -29,6 +30,7 @@ from hausbuch.schemas.plan import HouseholdLevers, OneOff, SavedBudget
 
 PROPOSAL = phase10.load("budget_proposal")
 IDENTITY = phase10.load("budget_identity")
+FIXED_WANTS = phase10.load("budget_fixed_wants")
 PATH = {c.id: c for c in phase10.load("goal_path").cases}
 
 
@@ -46,7 +48,7 @@ def _fixed(rows) -> list[FB.Fixed]:
     ]
 
 
-@pytest.mark.parametrize("case", PROPOSAL.cases, ids=lambda c: c.id)
+@pytest.mark.parametrize("case", PROPOSAL.cases + FIXED_WANTS.proposal_cases, ids=lambda c: c.id)
 def test_proposal(case) -> None:
     fixed = _fixed(case.fixed)
     cats = FB.categories(case.means, fixed, {})
@@ -71,6 +73,9 @@ def test_proposal(case) -> None:
     for key, cap in want.caps.items():
         assert caps[key] == cap, key
     assert (got.total, got.saving, got.missing) == (want.total, want.saving, want.missing)
+    assert [f.key for f in got.fixed if f.cancelled] == want.cancelled
+    # a fixed need is never cancelled (D322 amended)
+    assert not any(f.cancelled and f.budget_class is BudgetClass.NEED for f in got.fixed)
     assert all(c.amount == c.amount.to_integral_value() for c in got.categories)
     assert got.saving == got.income - got.total  # the identity, the cents in the saving
 
@@ -222,3 +227,31 @@ def test_saved_budget_reads_back_and_stays_out_of_an_old_dump() -> None:
     again = HouseholdLevers.model_validate(levers.model_dump(mode="json"))
     assert again.budget == levers.budget
     assert again.budget.total == Decimal("2915.00")
+
+
+@pytest.mark.parametrize("case", FIXED_WANTS.choice_cases, ids=lambda c: c.id)
+def test_whole_cancels(case) -> None:
+    """D322 amended 3 Dec 2026: a fixed want is cancelled whole or kept."""
+    assert FB.whole_cancels(case.fixed, case.short) == case.expect
+
+
+@pytest.mark.parametrize("case", FIXED_WANTS.path_cases, ids=lambda c: c.id)
+def test_the_path_counts_a_fixed_want_whole(case) -> None:
+    """rules/goal/path.py item 5: the room keeps nothing of a fixed want; the cut cancels it
+    whole after the variable rests, by the budget's own choice."""
+    fixed = [
+        PA.FixedWant(key=f.key, code=f.code, monthly=f.monthly, mean=f.mean) for f in case.fixed
+    ]
+    kept = PA.wants_kept(case.wants_net, case.wants, case.wants_net, None, fixed)
+    assert kept == case.expect_kept
+    cuts, cancelled = PA.whole_cuts(
+        case.wants, PA.cuttable(case.wants_net, kept), case.extra, case.buffer_percent, fixed
+    )
+    assert cuts == case.expect_cuts
+    assert cancelled == case.expect_cancelled
+    assert (
+        PA.wants_cuts(
+            case.wants, PA.cuttable(case.wants_net, kept), case.extra, case.buffer_percent, fixed
+        )
+        == case.expect_cuts
+    )

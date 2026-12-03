@@ -134,6 +134,9 @@ class GoalInputs:
     # „Jetzt anlegen“: the plan's money above the reserve target today (D301, GET
     # /household-plan's `above_target`), which the walk invests in its first month
     above_target: Decimal | None = None
+    # D322 amended 3 Dec 2026: the fixed payments on want codes, cancelled whole or kept
+    # (rules/goal/path.py item 5); empty keeps the path as before
+    fixed_wants: Sequence[PA.FixedWant] = ()
 
 
 def none_set() -> HouseholdGoal:
@@ -293,6 +296,7 @@ def _plan_path(
     room against the invested mix's history, else why (rules/goal/path.py)."""
     b = p.basis
     wants = {c: m for c, m in _codes(i).items() if i.classes[c] is BudgetClass.WANT}
+    fixed = tuple(f for f in i.fixed_wants if f.code in wants)
     net = wants_net(i)
     # Phase 10 §7.15 (b), D321: with a saved budget, Anlegbar and the ceiling read its total
     # for the regular spending and its wants for what the wants can give up; the wants kept
@@ -307,6 +311,7 @@ def _plan_path(
         net_ceiling,
         i.wants_max,
         b.buffer_percent,
+        fixed,
     )
     anlegbar = PA.anlegbar_of(b.mean_income, regular, b.mean_rental_cash, b.buffer_percent)
     room = PA.room_of(ceiling, anlegbar)
@@ -366,7 +371,7 @@ def _plan_path(
             at = walk(_at_rate(p, needed), until=due, extra=room, extra_from=first)
             reached = reached_in(i.goal, at, target)
         room_cuts = PA.wants_cuts(
-            wants, PA.cuttable(net, ceiling.wants_kept), room, b.buffer_percent
+            wants, PA.cuttable(net, ceiling.wants_kept), room, b.buffer_percent, fixed
         )
         return GoalPath(
             state=state,
@@ -377,7 +382,11 @@ def _plan_path(
             **head,
             **step,
         )
-    cuts = PA.wants_cuts(wants, PA.cuttable(net, ceiling.wants_kept), extra, b.buffer_percent)
+    cuttable = PA.cuttable(net, ceiling.wants_kept)
+    if fixed:
+        cuts, cancelled = PA.whole_cuts(wants, cuttable, extra, b.buffer_percent, fixed)
+    else:
+        cuts, cancelled = PA.wants_cuts(wants, cuttable, extra, b.buffer_percent), []
     budgets = _budgets(wants, cuts)
     path = GoalPath(
         state=state,
@@ -385,9 +394,11 @@ def _plan_path(
         monthly=anlegbar + extra,
         rate=typed if step.get("return_needed") is None else step["return_needed"],
         wants_budget=budgets,
-        # never below 0: refunds above the wants of the window leave a budget of 0, not less
-        wants_budget_total=max(net, ZERO) - sum(cuts.values(), ZERO),
+        # never below 0: refunds above the wants of the window leave a budget of 0, not less,
+        # and so does a fixed want cancelled whole above the wants net (item 5)
+        wants_budget_total=max(ZERO, max(net, ZERO) - sum(cuts.values(), ZERO)),
         spending_changes=_changes(i.code_means, cuts, first, i.goal.year_end),
+        cancelled_fixed=cancelled,
         adoptable=True,
         **head,
         **step,

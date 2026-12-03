@@ -17130,6 +17130,11 @@
             "type": "string",
             "pattern": "^[0-9]+(\\.[0-9]{1,2})?$",
             "title": "Monthly"
+          },
+          "cancelled": {
+            "type": "boolean",
+            "title": "Cancelled",
+            "default": false
           }
         },
         "additionalProperties": false,
@@ -23959,6 +23964,15 @@
               }
             ],
             "title": "From Month"
+          },
+          "cancelled": {
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "type": "array",
+            "maxItems": 200,
+            "title": "Cancelled"
           }
         },
         "additionalProperties": false,
@@ -25133,6 +25147,14 @@
             },
             "type": "array",
             "title": "Spending Changes"
+          },
+          "cancelled_fixed": {
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "type": "array",
+            "title": "Cancelled Fixed"
           },
           "adoptable": {
             "type": "boolean",
@@ -43341,6 +43363,11 @@
             "type": "string",
             "pattern": "^[0-9]+(\\.[0-9]{1,2})?$",
             "title": "Monthly"
+          },
+          "cancelled": {
+            "type": "boolean",
+            "title": "Cancelled",
+            "default": false
           }
         },
         "additionalProperties": false,

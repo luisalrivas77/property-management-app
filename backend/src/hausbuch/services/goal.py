@@ -49,6 +49,7 @@ from hausbuch.rules.goal.goal import path_months
 from hausbuch.rules.plan import spending as SP
 from hausbuch.rules.plan.surplus import mean_cent
 from hausbuch.schemas.advice import AdviceMode
+from hausbuch.schemas.budget import BudgetLineKey
 from hausbuch.schemas.enums import AccountKind
 from hausbuch.schemas.goal import (
     GoalInvestment,
@@ -78,6 +79,7 @@ from hausbuch.schemas.plan import (
 
 from . import household_scenarios as scenarios
 from . import reference_returns
+from .budget import household_budget
 from .context import CommandContext
 from .documents import LOCAL_TIME_ZONE
 from .errors import RuleViolationError
@@ -445,8 +447,23 @@ def goal_inputs(
         invested=_invested(inputs, now, _reserve_depots(parts.reserve)),
         history=_history(inputs),
         above_target=plan.above_target,  # „Jetzt anlegen“, the plan's own figure
+        fixed_wants=_fixed_wants(conn, today, row, inputs),
     )
     return GoalReads(goal=gi, plan=plan, parts=parts, now=now)
+
+
+def _fixed_wants(
+    conn: Connection, today: date, row: HouseholdScenario | None, inputs: PlanInputs
+) -> tuple[PA.FixedWant, ...]:
+    """The fixed payments the Budget lists on its Wünsche line today (D300), which the path
+    cancels whole or keeps (D322 amended 3 Dec 2026, rules/goal/path.py item 5)."""
+    view = household_budget(conn, today, None if row is None else row.id, inputs=inputs)
+    return tuple(
+        PA.FixedWant(key=f.key, code=f.category, monthly=f.monthly, mean=f.mean)
+        for line in view.lines
+        if line.key is BudgetLineKey.WANT
+        for f in line.fixed or ()
+    )
 
 
 # --- Route 3's inputs (§7.11 (c) 3, D310 amended) ----------------------------------------------

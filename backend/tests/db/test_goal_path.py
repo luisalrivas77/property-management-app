@@ -111,9 +111,11 @@ def test_the_path_and_heute_angelegt_on_get(world):
     assert got.word is GoalWord.FEASIBLE
     path = got.goal_path
     assert path is not None and path.state is GoalPathState.DOABLE_RATES and path.adoptable
+    # the room: the restaurant's 300 € are a fixed want, cancelled whole or kept (D322
+    # amended 3 Dec 2026), so none of it is kept: 300 less the 10 % buffer (135 before, half)
     assert (path.anlegbar, path.room, path.extra, path.monthly) == (
         Decimal("459.00"),
-        Decimal("135.00"),
+        Decimal("270.00"),
         Decimal("72.00"),
         Decimal("531.00"),
     )
@@ -189,7 +191,7 @@ def test_adopt_supersedes_the_default_once_with_its_event(world):
         GoalPathState.DOABLE_RATES,
         Decimal("531.00"),
         Decimal("72.00"),
-        Decimal("135.00"),
+        Decimal("270.00"),  # the fixed want's whole 300 (D322 amended 3 Dec 2026)
     )
     assert (lever.goal, lever.value_change) == (before.levers.goal, before.levers.value_change)
     # §7.11 (k): „Jetzt anlegen“ of that day, all of it to funds (no split saved)
@@ -346,7 +348,9 @@ def test_a_path_that_cannot_be_adopted_is_refused(world):
         _adopt(world)
     assert refused.value.codes == (HOUSEHOLD_SCENARIO_PATH_INVALID,)
     _follow(world, None, goal=_goal(HARDLY))
-    assert _answer(world).goal_path.state is GoalPathState.HARDLY
+    # ambitious, not adoptable: the room counts the fixed restaurant whole since 3 Dec 2026
+    # (D322 amended), so step 2's return is reached in some windows (hardly before)
+    assert _answer(world).goal_path.state is GoalPathState.AMBITIOUS
     with pytest.raises(RuleViolationError) as refused:
         _adopt(world)
     assert refused.value.codes == (HOUSEHOLD_SCENARIO_PATH_INVALID,)

@@ -28,7 +28,7 @@ rules/budget/fixed_budget.py; this module reads their inputs and writes the leve
   adopt is unchanged, a saved budget carried as it is and the path computed under it.
 """
 
-from collections.abc import Mapping
+from collections.abc import Collection, Mapping
 from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
@@ -317,6 +317,7 @@ def _saved_read(saved: SavedBudget, levers: HouseholdLevers) -> SavedBudgetRead:
                 label=f.label,
                 budget_class=class_of(f.category, overrides),
                 monthly=f.monthly,
+                cancelled=f.cancelled,
             )
             for f in saved.fixed
         ],
@@ -335,15 +336,26 @@ def _refused(message: str) -> RuleViolationError:
 
 
 def saved_from(
-    r: BudgetReads, amounts: Mapping[C, Decimal], from_month: str, dismissed: str | None = None
+    r: BudgetReads,
+    amounts: Mapping[C, Decimal],
+    from_month: str,
+    dismissed: str | None = None,
+    cancelled: Collection[UUID] = (),
 ) -> SavedBudget:
     """The lever as the server writes it: the amounts given, the fixed payments listed today at
-    their expected monthly amount, the income and the planned saving of the day saved."""
+    their expected monthly amount (those in `cancelled` marked cancelled, D322 amended), the
+    income and the planned saving of the day saved."""
     assert r.income is not None
     budget = SavedBudget(
         amounts=dict(amounts),
         fixed=[
-            SavedFixedPayment(key=f.key, category=f.category, label=f.label, monthly=f.monthly)
+            SavedFixedPayment(
+                key=f.key,
+                category=f.category,
+                label=f.label,
+                monthly=f.monthly,
+                cancelled=f.key in cancelled,
+            )
             for f in r.fixed
         ],
         from_month=from_month,
@@ -378,7 +390,8 @@ def save_budget(ctx: CommandContext, data: FixedBudgetSave) -> HouseholdScenario
     """POST /household-budget/fixed (§7.15 (g), D326): the budget saved into one new row
     superseding the default scenario. RuleViolationError household_scenario.budget_invalid
     without a default scenario, below three closed months, for an amount on a code that is not
-    a budget category or a first month before the month running today."""
+    a budget category, a first month before the month running today, or a cancelled key that
+    is not a fixed want listed today (a fixed need is never cancelled, D322 amended)."""
     scenarios._lock(ctx)
     today = ctx.now.astimezone(LOCAL_TIME_ZONE).date()
     row, r = _default(ctx, today)
@@ -389,7 +402,10 @@ def save_budget(ctx: CommandContext, data: FixedBudgetSave) -> HouseholdScenario
     first = month_of(today) if data.from_month is None else data.from_month
     if first < month_of(today):
         raise _refused("a budget applies from the month running today on")
-    budget = saved_from(r, data.amounts, first)
+    wants = {f.key for f in r.fixed if f.budget_class is BudgetClass.WANT}
+    if not set(data.cancelled) <= wants:
+        raise _refused("only a fixed want listed today can be cancelled")
+    budget = saved_from(r, data.amounts, first, cancelled=frozenset(data.cancelled))
     return _write(ctx, row, r.levers.model_copy(update={"budget": budget}))
 
 

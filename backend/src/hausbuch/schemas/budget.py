@@ -608,6 +608,8 @@ class BudgetProposalFixed(Schema):
     label: str
     budget_class: BudgetClass
     monthly: NonNegativeMoney
+    # D322 amended 3 Dec 2026: a fixed want cancelled whole for the goal; it counts 0.
+    cancelled: bool = False
 
 
 class BudgetProposal(Schema):
@@ -630,10 +632,10 @@ class BudgetProposal(Schema):
 
     @model_validator(mode="after")
     def _identity(self) -> Self:
-        fixed = sum((f.monthly for f in self.fixed), Decimal("0.00"))
+        fixed = sum((f.monthly for f in self.fixed if not f.cancelled), Decimal("0.00"))
         amounts = sum((c.amount for c in self.categories), Decimal("0.00"))
         if self.total != fixed + amounts or self.saving != self.income - self.total:
-            raise ValueError("total = Σ fixed + Σ amounts, saving = income − total")
+            raise ValueError("total = Σ fixed kept + Σ amounts, saving = income − total")
         return self
 
 

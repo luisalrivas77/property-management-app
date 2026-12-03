@@ -6601,6 +6601,11 @@ export interface components {
             budget_class: components["schemas"]["BudgetClass"];
             /** Monthly */
             monthly: string;
+            /**
+             * Cancelled
+             * @default false
+             */
+            cancelled: boolean;
         };
         /**
          * BudgetReference
@@ -9253,6 +9258,8 @@ export interface components {
             };
             /** From Month */
             from_month?: string | null;
+            /** Cancelled */
+            cancelled?: string[];
         };
         /**
          * FixedBudgetView
@@ -9711,6 +9718,8 @@ export interface components {
             wants_budget_total?: string | null;
             /** Spending Changes */
             spending_changes?: components["schemas"]["SpendingChange"][];
+            /** Cancelled Fixed */
+            cancelled_fixed?: string[];
             /** Adoptable */
             adoptable: boolean;
             why?: components["schemas"]["GoalPathWhy"] | null;
@@ -16699,6 +16708,11 @@ export interface components {
             label: string;
             /** Monthly */
             monthly: string;
+            /**
+             * Cancelled
+             * @default false
+             */
+            cancelled: boolean;
         };
         /**
          * SavingDestination
