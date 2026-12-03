@@ -10,11 +10,13 @@ For the k-th month after the newest closed one:
    fixture_models_phase9.flat_by_year: the window gives one household mean, not one per
    property, so a year is replaced only as a whole). A year whose tax effect is None takes its
    net_cash as it is.
-2. free(k) = mean income − mean regular spending − Δ(k) + flat(k) + the income changes active
-   in k + the one-offs dated in k. A one-off in the levers counts: a proposed one (phase 4b's
-   refund or back-payment) is in the levers only once a member accepted it (D247). Δ(k) is the
-   spending changes' planned amounts less their codes' means (§7.6 (3), rules.plan.spending),
-   0 without a change.
+2. free(k) = mean income − regular(k) − Δ(k) + flat(k) + the income changes active in k + the
+   one-offs dated in k. regular(k) is the mean regular spending, or, from the month a saved
+   fixed budget applies (phase 10 §7.15 (b), D321: `planned_spending` from `planned_from`),
+   the budget's Σ fixed + Σ amounts, so the planned saving is income − budget − one-offs.
+   A one-off in the levers counts: a proposed one (phase 4b's refund or back-payment) is in
+   the levers only once a member accepted it (D247). Δ(k) is the spending changes' planned
+   amounts less their codes' means (§7.6 (3), rules.plan.spending), 0 without a change.
 3. investable(k) = free(k) − free(k) × buffer ÷ 100 (to the cent, half-up) when free(k) > 0,
    else free(k).
 
@@ -44,6 +46,19 @@ class MonthBasis:
     buffer_percent: Decimal
     spending_changes: tuple[SpendingChange, ...] = ()
     code_means: Mapping[AllocationCategory, Decimal] = field(default_factory=dict)
+    # Phase 10 §7.15 (b), D321: the saved budget's monthly total and its first month (YYYY-MM);
+    # None without a saved budget, so every walk is the measured one as before.
+    planned_spending: Decimal | None = None
+    planned_from: str | None = None
+
+    def regular(self, month: str) -> Decimal:
+        """The regular spending month `month` counts: the saved budget's total from its first
+        month on, else the window's mean."""
+        if self.planned_spending is not None and (
+            self.planned_from is None or self.planned_from <= month
+        ):
+            return self.planned_spending
+        return self.mean_regular_spending
 
 
 @dataclass(frozen=True)
@@ -95,7 +110,7 @@ def month_at(
     if flat_years and year != int(basis.newest_closed[:4]) and year in flat_years:
         flat = flat_years[year]
     spent = delta(basis.spending_changes, basis.code_means, ym)
-    free = basis.mean_income - basis.mean_regular_spending - spent + flat
+    free = basis.mean_income - basis.regular(ym) - spent + flat
     for change in income_changes:
         if change.from_month <= ym and (change.to_month is None or ym <= change.to_month):
             free += change.monthly_net

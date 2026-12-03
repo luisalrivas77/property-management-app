@@ -1117,6 +1117,79 @@ class PathFixture(Schema):
     tracking: list[PathTrackingCase]
 
 
+# --- budget_proposal.yaml and budget_identity.yaml (§7.15 (b), (c), D321, D322) ---------
+
+
+class ProposalFixedIn(Schema):
+    key: UUID
+    label: str
+    category: AllocationCategory
+    budget_class: BudgetClass
+    monthly: Money
+    mean: Money
+
+
+class ProposalReferenceIn(Schema):
+    codes: list[AllocationCategory]
+    monthly: Money
+    usable: bool
+
+
+class ProposalExpect(Schema):
+    amounts: dict[AllocationCategory, Money]
+    floors: dict[AllocationCategory, Money] = Field(default_factory=dict)
+    caps: dict[AllocationCategory, Money] = Field(default_factory=dict)
+    total: Money
+    saving: Money
+    missing: Money | None
+
+
+class ProposalCase(Lenient):
+    income: Money
+    means: dict[AllocationCategory, Money]
+    fixed: list[ProposalFixedIn] = Field(default_factory=list)
+    references: dict[str, ProposalReferenceIn] = Field(default_factory=dict)
+    goal_need: Money | None = None
+    expect: ProposalExpect
+
+
+class ProposalFixture(Schema):
+    bases: dict[str, Any] = Field(default_factory=dict)  # YAML anchors only
+    cap_percent: Dec
+    cases: list[ProposalCase]
+
+
+class IdentityMonthExpect(Schema):
+    month: YearMonth
+    one_offs: Money
+    saving: Money
+
+
+class IdentityCase(Lenient):
+    income: Money
+    budget: Any  # schemas.plan.SavedBudget, validated by the test
+    one_offs: list[Any] = Field(default_factory=list)  # schemas.plan.OneOff
+    listed_fixed: list[ProposalFixedIn] = Field(default_factory=list)
+    goal_need: Money | None = None
+    expect_months: list[IdentityMonthExpect]
+    expect_triggers: list[str] = Field(default_factory=list)  # "kind" or "kind:key"
+
+
+class IdentityGoalCase(Lenient):
+    path_case: str  # a case of goal_path.yaml whose household and goal are walked
+    budget: Any  # schemas.plan.SavedBudget
+    expect_word: Literal["on_track", "feasible", "ambitious", "hardly"]
+    expect_anlegbar: Money
+    expect_ceiling: Money
+    expect_room: Money
+
+
+class IdentityFixture(Schema):
+    bases: dict[str, Any] = Field(default_factory=dict)  # YAML anchors only
+    cases: list[IdentityCase]
+    goal_cases: list[IdentityGoalCase]
+
+
 MODELS: dict[str, type[Schema]] = {
     "reference_returns": ReferenceFixture,
     "budget_fixed": FixedFixture,
@@ -1137,6 +1210,8 @@ MODELS: dict[str, type[Schema]] = {
     "booked_inputs": BookedInputsFixture,
     "angaben_topics": AngabenTopicsFixture,
     "goal_invest": TrackerFixture,
+    "budget_proposal": ProposalFixture,
+    "budget_identity": IdentityFixture,
 }
 
 

@@ -56,12 +56,14 @@ from datetime import date
 from decimal import ROUND_HALF_UP, Decimal
 from fractions import Fraction
 
+from hausbuch.rules.budget import fixed_budget as FB
 from hausbuch.rules.household.taxonomy import FALLBACK_CODES, fallback_of
 from hausbuch.rules.plan.levers import add_months, months_after
 from hausbuch.rules.plan.spending import mean_of, playable
 from hausbuch.rules.plan.surplus import ZERO
 from hausbuch.schemas.advice import AdviceMode
 from hausbuch.schemas.allocation import AllocationCategory
+from hausbuch.schemas.budget import BudgetCheckKey
 from hausbuch.schemas.goal import (
     GoalAssumption,
     GoalBalanced,
@@ -292,19 +294,21 @@ def _plan_path(
     b = p.basis
     wants = {c: m for c, m in _codes(i).items() if i.classes[c] is BudgetClass.WANT}
     net = wants_net(i)
+    # Phase 10 §7.15 (b), D321: with a saved budget, Anlegbar and the ceiling read its total
+    # for the regular spending and its wants for what the wants can give up; the wants kept
+    # stay those of the measured means (the target, or half of each want's mean).
+    regular, net_ceiling = _regular_and_wants(i, p, net)
     ceiling = PA.ceiling_of(
         b.mean_income,
-        b.mean_regular_spending,
+        regular,
         b.mean_rental_cash,
         i.need,
         wants,
-        net,
+        net_ceiling,
         i.wants_max,
         b.buffer_percent,
     )
-    anlegbar = PA.anlegbar_of(
-        b.mean_income, b.mean_regular_spending, b.mean_rental_cash, b.buffer_percent
-    )
+    anlegbar = PA.anlegbar_of(b.mean_income, regular, b.mean_rental_cash, b.buffer_percent)
     room = PA.room_of(ceiling, anlegbar)
     typed = PA.typed_rate(p.levers, p.split)
     now = PA.above_target_split(i.above_target, p.split, p.target)
@@ -666,6 +670,19 @@ def _scenarios(
     ):
         out.append(_cut(i, p, target, kind, {c: codes[c] for c in chosen}, wanted, first))
     return out
+
+
+def _regular_and_wants(i: GoalInputs, p: Projection, net: Decimal) -> tuple[Decimal, Decimal]:
+    """The regular spending and the wants the path's head reads: the measured means, or the
+    saved budget's total and its wants once the budget applies by the walk's first month."""
+    b, budget = p.basis, p.levers.budget
+    if budget is None or b.planned_spending is None:
+        return b.mean_regular_spending, net
+    first = add_months(b.newest_closed, 1)
+    if b.regular(first) != b.planned_spending:
+        return b.mean_regular_spending, net
+    overrides = p.levers.budget_class_overrides
+    return b.planned_spending, FB.class_sums(budget, overrides)[BudgetCheckKey.WANTS]
 
 
 def wants_net(i: GoalInputs) -> Decimal:

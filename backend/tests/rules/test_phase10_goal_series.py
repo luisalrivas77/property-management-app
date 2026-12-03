@@ -14,7 +14,10 @@ from hausbuch.services.health import rule_version
 # data still does not move it
 # Moved 3 Dec 2026 by rules/health/figures' reserve skipping an idle card's „Stand prüfen“
 # (a to-do only, no stored figure; was 749708fe...).
-WALK_RULE_VERSION = "4d93304a45a87d60a55580af5a3118b2b004c181472c00a9a0cefc254910a849"
+# Moved 3 Dec 2026 by §7.15 (b) (D321: `MonthBasis.planned_spending`, a saved fixed budget's
+# total read from its first month; without a saved budget every walk is as before, so no
+# stored figure moves; was 4d93304a...).
+WALK_RULE_VERSION = "2be79766313295eca12f6e626be167d119bfb12d15f7c90649cb32c1335bb350"
 
 
 def test_rates_are_contiguous_from_1990():

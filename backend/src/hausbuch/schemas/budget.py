@@ -573,6 +573,185 @@ class BudgetView(Schema):
         return self
 
 
+# --- The fixed budget in euros (phase 10 §7.15, D320–D326) ---------------------------------
+
+
+class FixedBudgetCategory(Schema):
+    """One controllable category of a proposed budget (§7.15 (c), D322), keyed as the lever's
+    `amounts` (rules/budget/fixed_budget.py `category_of`): `usual` the window's mean of its
+    variable part (its codes less the fixed payments booked on them), in whole euros, never
+    below 0; `amount` the proposal; `floor` how far a goal's cut may take it (half the mean for
+    a want, the reference for a need with a usable one), None when it is never cut;
+    `reference` the reference figure its unit is compared with (today's prices, the whole
+    reference, which may span several categories), None without one; `reference_usable` False
+    for a weak one, which only compares; `cap` the most it is proposed at without a goal
+    (Q-O196), None when nothing caps it."""
+
+    key: AllocationCategory
+    group: HouseholdGroup
+    budget_class: BudgetClass | None = None  # None: „Ohne Einordnung“
+    usual: NonNegativeMoney
+    amount: NonNegativeMoney
+    floor: NonNegativeMoney | None = None
+    cap: NonNegativeMoney | None = None
+    reference_key: str | None = None
+    reference: NonNegativeMoney | None = None
+    reference_usable: bool | None = None
+
+
+class BudgetProposalFixed(Schema):
+    """A fixed payment as the proposal takes it (D322: as it is, never cut): its expected
+    monthly amount (BudgetFixedPayment.monthly)."""
+
+    key: UUID
+    category: AllocationCategory
+    label: str
+    budget_class: BudgetClass
+    monthly: NonNegativeMoney
+
+
+class BudgetProposal(Schema):
+    """The budget the app proposes (§7.15 (c), D322), by code only, never stored until a member
+    saves it. `total` = Σ fixed + Σ amounts; `saving` = income − total (the planned saving the
+    proposal leaves, D321); `goal_need`: the planned saving the goal's plan needs (None without
+    a goal or without an answer for it); `missing`: what the most-cut budget still leaves short
+    of it, 0.00 when it is closed, None without a goal; `household_type` the reference table's
+    row (None: no reference for this household, so nothing is cut or capped by one)."""
+
+    income: Money
+    fixed: list[BudgetProposalFixed] = Field(default_factory=list)
+    categories: list[FixedBudgetCategory] = Field(default_factory=list)
+    total: Money
+    saving: Money
+    goal_need: Money | None = None
+    missing: NonNegativeMoney | None = None
+    household_type: str | None = None
+    reference_year: int | None = None
+
+    @model_validator(mode="after")
+    def _identity(self) -> Self:
+        fixed = sum((f.monthly for f in self.fixed), Decimal("0.00"))
+        amounts = sum((c.amount for c in self.categories), Decimal("0.00"))
+        if self.total != fixed + amounts or self.saving != self.income - self.total:
+            raise ValueError("total = Σ fixed + Σ amounts, saving = income − total")
+        return self
+
+
+class BudgetIdentity(Schema):
+    """D321: income − Σ fixed − Σ amounts − planned one-offs of the month = planned saving.
+    `one_offs` is the month's planned one-offs as spending (an expense positive, a refund
+    negative), 0.00 in a month without one."""
+
+    month: YearMonth | None = None
+    income: Money
+    fixed: NonNegativeMoney
+    amounts: NonNegativeMoney
+    one_offs: Money
+    saving: Money
+
+    @model_validator(mode="after")
+    def _identity(self) -> Self:
+        if self.saving != self.income - self.fixed - self.amounts - self.one_offs:
+            raise ValueError("saving = income − fixed − amounts − one-offs")
+        return self
+
+
+class BudgetCheckKey(StrEnum):
+    NEEDS = "needs"
+    WANTS = "wants"
+    SAVING = "saving"
+    HOUSING = "housing"
+
+
+class BudgetCheck(Schema):
+    """§7.15 (d), D323: one of the saved budget's shares of the income against the target the
+    household saved for it, a dot and a sentence (BudgetMark); only for a target saved."""
+
+    key: BudgetCheckKey
+    monthly: Money
+    share: Ratio | None = None
+    mark: BudgetMark
+
+
+class BudgetJudgementWord(StrEnum):
+    ON_OR_UNDER = "on_or_under"
+    OVER = "over"
+
+
+class BudgetJudgement(Schema):
+    """§7.15 (g), D326: one category's month against its saved amount: `budget` = its amount +
+    the saved fixed payments booked on its codes; `spent` = the month's regular spending of its
+    codes (one-offs left out); `left` = budget − spent („noch frei“, negative when over);
+    `over` = spent − budget when above it, else None."""
+
+    key: AllocationCategory
+    group: HouseholdGroup
+    budget_class: BudgetClass | None = None
+    budget: Money
+    spent: Money
+    left: Money
+    word: BudgetJudgementWord
+    over: NonNegativeMoney | None = None
+
+
+class BudgetTriggerKind(StrEnum):
+    """What makes „Budget prüfen“ show (§7.15 (f), D325)."""
+
+    FIXED_NEW = "fixed_new"  # a fixed payment appeared
+    FIXED_ENDED = "fixed_ended"  # a saved fixed payment is no longer listed
+    FIXED_CHANGED = "fixed_changed"  # its expected monthly amount moved by more than 5 %
+    INCOME_MOVED = "income_moved"  # the mean income moved by more than 5 %
+    GOAL_NEEDS_MORE = "goal_needs_more"  # the goal's plan needs more saving than it leaves
+
+
+class BudgetTrigger(Schema):
+    kind: BudgetTriggerKind
+    key: UUID | None = None  # the fixed payment's series, for the fixed kinds
+    label: str | None = None
+    saved: Money | None = None
+    now: Money | None = None
+
+
+class FixedBudgetView(Schema):
+    """GET /household-budget/fixed (§7.15, D320–D326), read only. `saved`: the lever in force
+    (None until a member saves one); `proposal`: what the app proposes today (None below three
+    closed months); `identity`: the saved budget's (else the proposal's) D321 sum for the month
+    after the newest closed one; `checks`: the saved budget's (else the proposal's) shares
+    against the saved targets (D323); `judgement`: each category's month against the saved
+    budget (D326, None without one); `triggers` and `todos`: „Budget prüfen“ (D325), empty while
+    dismissed with „Nicht jetzt“ or with nothing to check; `fingerprint` the triggers' id the
+    dismiss writes."""
+
+    as_of: date
+    scenario_id: UUID | None = None
+    month: YearMonth
+    income: Money | None = None
+    saved: "SavedBudgetRead | None" = None
+    proposal: BudgetProposal | None = None
+    identity: BudgetIdentity | None = None
+    proposal_identity: BudgetIdentity | None = None
+    checks: list[BudgetCheck] = Field(default_factory=list)
+    judgement: list[BudgetJudgement] | None = None
+    triggers: list[BudgetTrigger] = Field(default_factory=list)
+    fingerprint: str | None = None
+    todos: list[HealthTodo] = Field(default_factory=list)
+
+
+class SavedBudgetRead(Schema):
+    """The lever `budget` as GET /household-budget/fixed shows it (schemas.plan.SavedBudget's
+    fields; kept here so this module does not import schemas.plan, which imports it)."""
+
+    amounts: dict[AllocationCategory, NonNegativeMoney] = Field(default_factory=dict)
+    fixed: list[BudgetProposalFixed] = Field(default_factory=list)
+    from_month: YearMonth
+    income_at_save: Money | None = None
+    saving_at_save: Money | None = None
+    total: Money
+
+
+FixedBudgetView.model_rebuild()
+
+
 # --- Konten › Umsätze: the month card (D269) ----------------------------------------------
 
 

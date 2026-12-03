@@ -57,6 +57,10 @@ PLAN_RULE_VERSION = "95bb50becb8276c0d43ceb4b819340a35d49ef35a7018fc9c4f140b7b27
 # Moved 3 Dec 2026 by rules/health/figures' reserve skipping an idle card's „Stand prüfen“
 # (a to-do only, no stored figure; was 749708fe...).
 D312_RULE_VERSION = "4d93304a45a87d60a55580af5a3118b2b004c181472c00a9a0cefc254910a849"
+# Moved 3 Dec 2026 by §7.15 (b) (D321: `MonthBasis.planned_spending`, a saved fixed budget's
+# total read from its first month; without a saved budget every walk is as before, so no
+# stored figure moves; was D312_RULE_VERSION).
+D321_RULE_VERSION = "2be79766313295eca12f6e626be167d119bfb12d15f7c90649cb32c1335bb350"
 
 
 def _view(case: phase10.BudgetCase):
@@ -237,10 +241,11 @@ def test_references_do_not_touch_the_rule_version() -> None:
     """D271, D275: the Budget adds no file under rules/health or rules/plan; the hash moved
     only with wave 3's one-off marks (§7.9 (c) 2), §7.12's one-offs by category (D307,
     D308), §7.11 (g)'s need from needs (D305), §7.11 (a)'s walk (D301), §7.11 (h)'s draw
-    from the invested money and §7.11 (j)'s money a walk invests (D312), pinned so any other
-    change shows."""
-    assert rule_version() == D312_RULE_VERSION
+    from the invested money, §7.11 (j)'s money a walk invests (D312) and §7.15 (b)'s saved
+    budget in the walk (D321), pinned so any other change shows."""
+    assert rule_version() == D321_RULE_VERSION
     versions = {
+        D321_RULE_VERSION,
         D312_RULE_VERSION,
         PLAN_RULE_VERSION,
         WALK_RULE_VERSION,
@@ -249,7 +254,7 @@ def test_references_do_not_touch_the_rule_version() -> None:
         WAVE3_RULE_VERSION,
         MAIN_RULE_VERSION,
     }
-    assert len(versions) == 7
+    assert len(versions) == 8
     root = Path(B.__file__).resolve().parents[1]
     assert not list((root / "health").glob("*budget*"))
     assert not list((root / "plan").glob("*budget*"))

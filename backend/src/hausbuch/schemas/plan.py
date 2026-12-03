@@ -416,6 +416,52 @@ class GoalPathLever(Schema):
         return self
 
 
+class SavedFixedPayment(Schema):
+    """One fixed payment of a saved budget (phase 10 §7.15 (a), D320): a recurring series of
+    D300 at its expected monthly amount on the day the budget was saved, so a later price
+    change, a new series or one that ended shows against it („Budget prüfen“, D325). `key` is
+    the series' key (BudgetFixedPayment.key), `category` its newest payment's code then."""
+
+    key: UUID
+    category: AllocationCategory
+    label: str = Field(max_length=200)
+    monthly: NonNegativeMoney
+
+
+class SavedBudget(Schema):
+    """The lever `budget` (phase 10 §7.15 (a), D320): the household's fixed monthly budget in
+    euros, saved only when a member saves it (D325). `amounts`: one amount per controllable
+    category, keyed by the code that stands for it as Monat lists it (a group's code for the
+    group's codes of its class, any other code for itself: rules/budget/fixed_budget.py
+    `category_of`); `fixed`: the fixed payments at the save. A one-off code is never in it;
+    planned one-offs (the levers' `one_offs`) stand beside it. `income_at_save` and
+    `saving_at_save` are written by the server on every save, never typed. `dismissed`: the
+    fingerprint of the „Budget prüfen“ triggers a member answered with „Nicht jetzt“, so the
+    to-do stays away until something else triggers it (no migration: levers are JSON)."""
+
+    amounts: dict[AllocationCategory, NonNegativeMoney] = Field(default_factory=dict)
+    fixed: list[SavedFixedPayment] = Field(default_factory=list, max_length=200)
+    from_month: YearMonth
+    income_at_save: Money | None = None
+    saving_at_save: Money | None = None
+    dismissed: str | None = Field(default=None, max_length=64)
+
+    @model_validator(mode="after")
+    def _shape(self) -> Self:
+        if len(self.amounts) > 200:
+            raise ValueError(f"{LEVER_INVALID}: at most 200 budget amounts")
+        keys = [f.key for f in self.fixed]
+        if len(keys) != len(set(keys)):
+            raise ValueError(f"{LEVER_INVALID}: one fixed payment per series")
+        return self
+
+    @property
+    def total(self) -> Decimal:
+        """Σ fixed + Σ amounts: the monthly spending the budget plans (D321)."""
+        fixed = sum((f.monthly for f in self.fixed), Decimal("0.00"))
+        return fixed + sum(self.amounts.values(), Decimal("0.00"))
+
+
 class HouseholdLevers(Schema):
     """`household_scenario.levers` (D248). The defaults are the spec's (§18 Q1)."""
 
@@ -456,13 +502,16 @@ class HouseholdLevers(Schema):
     # Phase 10 §7.11 (i), D311: the path adopted with „Diesen Plan übernehmen“, None until then;
     # left out of the dump when None, like the goal.
     goal_path: GoalPathLever | None = None
+    # Phase 10 §7.15 (a), D320: the fixed budget in euros, None until a member saves one; left
+    # out of the dump when None, like the goal, so every row stored before stays what it was.
+    budget: SavedBudget | None = None
 
     @model_serializer(mode="wrap")
     def _without_unset_goal(self, handler: SerializerFunctionWrapHandler):
         # No return annotation: pydantic then keeps the fields' JSON schema for the answer.
         data = handler(self)
         if isinstance(data, dict):
-            for key in ("goal", "goal_choice", "investment_split", "goal_path"):
+            for key in ("goal", "goal_choice", "investment_split", "goal_path", "budget"):
                 if data.get(key) is None:
                     data.pop(key, None)
             if not data.get("one_off_overrides"):
