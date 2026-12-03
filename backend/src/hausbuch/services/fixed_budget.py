@@ -18,8 +18,10 @@ rules/budget/fixed_budget.py; this module reads their inputs and writes the leve
   the server adds the fixed payments listed today, `income_at_save` and `saving_at_save`),
   `dismiss_check` („Nicht jetzt“: the triggers' fingerprint, held until it changes) and
   `adopt_changes` („Als Budget übernehmen“ in Durchspielen: the spending changes without an
-  end folded into the amounts). A save drops an older adopted path's cut while it is still
-  as the path wrote it (services.goal `_without_path_budget`): the saved amounts hold it.
+  end folded into the amounts). A save writes the budget only: every other lever, an
+  adopted path's spending changes too, stays as it is and still applies on top in the walk
+  (open: a budget saved from a proposal cut for the goal's extra then counts that cut twice;
+  dropping the path's changes instead loses a cut the budget cannot hold, a fixed payment's).
 - **Not built** (§7.15 (g), D326): services.goal.adopt_path writing the budget with its
   path. The proposal never cuts a fixed payment (D322) while the path's room counts every
   want's mean, so a budget written with a path could leave less than the path needs; the
@@ -71,7 +73,7 @@ from .budget import household_budget
 from .context import CommandContext
 from .documents import LOCAL_TIME_ZONE
 from .errors import RuleViolationError
-from .goal import _without_path_budget, goal_inputs, measured_levers
+from .goal import goal_inputs, measured_levers
 from .health import FIRST_MONTH, MonthRead, levers_one_off_codes
 from .owners import list_owners
 from .plan import _scenario, plan_parts
@@ -365,10 +367,7 @@ def save_budget(ctx: CommandContext, data: FixedBudgetSave) -> HouseholdScenario
     if first < month_of(today):
         raise _refused("a budget applies from the month running today on")
     budget = saved_from(r, data.amounts, first)
-    # An older adopted path's cut, still as it wrote it, is in the saved amounts now (the
-    # proposal is cut for the goal): it is dropped so the walk does not count it twice.
-    base = _without_path_budget(r.levers)
-    return _write(ctx, row, base.model_copy(update={"budget": budget}))
+    return _write(ctx, row, r.levers.model_copy(update={"budget": budget}))
 
 
 def dismiss_check(ctx: CommandContext, data: FixedBudgetDismiss) -> HouseholdScenario:

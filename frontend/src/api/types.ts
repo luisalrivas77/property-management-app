@@ -2873,6 +2873,58 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/household-budget/fixed": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Household Budget Fixed Get */
+        get: operations["household_budget_fixed_get_api_household_budget_fixed_get"];
+        put?: never;
+        /** Household Budget Fixed Save */
+        post: operations["household_budget_fixed_save_api_household_budget_fixed_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/household-budget/fixed/dismiss": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Household Budget Fixed Dismiss */
+        post: operations["household_budget_fixed_dismiss_api_household_budget_fixed_dismiss_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/household-budget/fixed/adopt-changes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Household Budget Fixed Adopt Changes */
+        post: operations["household_budget_fixed_adopt_changes_api_household_budget_fixed_adopt_changes_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/household-goal": {
         parameters: {
             query?: never;
@@ -6171,6 +6223,24 @@ export interface components {
             sources?: components["schemas"]["hausbuch__schemas__tax__SourceRef"][];
         };
         /**
+         * BudgetCheck
+         * @description §7.15 (d), D323: one of the saved budget's shares of the income against the target the
+         *     household saved for it, a dot and a sentence (BudgetMark); only for a target saved.
+         */
+        BudgetCheck: {
+            key: components["schemas"]["BudgetCheckKey"];
+            /** Monthly */
+            monthly: string;
+            /** Share */
+            share?: string | null;
+            mark: components["schemas"]["BudgetMark"];
+        };
+        /**
+         * BudgetCheckKey
+         * @enum {string}
+         */
+        BudgetCheckKey: "needs" | "wants" | "saving" | "housing";
+        /**
          * BudgetClass
          * @description Phase 10 D272: where a spending euro sits in the Budget, Notwendiges or Wünsche.
          * @enum {string}
@@ -6352,6 +6422,26 @@ export interface components {
             mark?: components["schemas"]["BudgetMark"] | null;
         };
         /**
+         * BudgetIdentity
+         * @description D321: income − Σ fixed − Σ amounts − planned one-offs of the month = planned saving.
+         *     `one_offs` is the month's planned one-offs as spending (an expense positive, a refund
+         *     negative), 0.00 in a month without one.
+         */
+        BudgetIdentity: {
+            /** Month */
+            month?: string | null;
+            /** Income */
+            income: string;
+            /** Fixed */
+            fixed: string;
+            /** Amounts */
+            amounts: string;
+            /** One Offs */
+            one_offs: string;
+            /** Saving */
+            saving: string;
+        };
+        /**
          * BudgetIncome
          * @description E over the window (D232, D273): its monthly mean, of which the flat's result.
          */
@@ -6365,6 +6455,32 @@ export interface components {
             /** Private Monthly */
             private_monthly: string;
         };
+        /**
+         * BudgetJudgement
+         * @description §7.15 (g), D326: one category's month against its saved amount: `budget` = its amount +
+         *     the saved fixed payments booked on its codes; `spent` = the month's regular spending of its
+         *     codes (one-offs left out); `left` = budget − spent („noch frei“, negative when over);
+         *     `over` = spent − budget when above it, else None.
+         */
+        BudgetJudgement: {
+            key: components["schemas"]["AllocationCategory"];
+            group: components["schemas"]["HouseholdGroup"];
+            budget_class?: components["schemas"]["BudgetClass"] | null;
+            /** Budget */
+            budget: string;
+            /** Spent */
+            spent: string;
+            /** Left */
+            left: string;
+            word: components["schemas"]["BudgetJudgementWord"];
+            /** Over */
+            over?: string | null;
+        };
+        /**
+         * BudgetJudgementWord
+         * @enum {string}
+         */
+        BudgetJudgementWord: "on_or_under" | "over";
         /** BudgetLine */
         BudgetLine: {
             key: components["schemas"]["BudgetLineKey"];
@@ -6438,6 +6554,53 @@ export interface components {
             uncategorized: string;
             /** Saving */
             saving: string;
+        };
+        /**
+         * BudgetProposal
+         * @description The budget the app proposes (§7.15 (c), D322), by code only, never stored until a member
+         *     saves it. `total` = Σ fixed + Σ amounts; `saving` = income − total (the planned saving the
+         *     proposal leaves, D321); `goal_need`: the planned saving the goal's plan needs (None without
+         *     a goal or without an answer for it); `missing`: what the most-cut budget still leaves short
+         *     of it, 0.00 when it is closed, None without a goal; `household_type` the reference table's
+         *     row (None: no reference for this household, so nothing is cut or capped by one).
+         */
+        BudgetProposal: {
+            /** Income */
+            income: string;
+            /** Fixed */
+            fixed?: components["schemas"]["BudgetProposalFixed"][];
+            /** Categories */
+            categories?: components["schemas"]["FixedBudgetCategory"][];
+            /** Total */
+            total: string;
+            /** Saving */
+            saving: string;
+            /** Goal Need */
+            goal_need?: string | null;
+            /** Missing */
+            missing?: string | null;
+            /** Household Type */
+            household_type?: string | null;
+            /** Reference Year */
+            reference_year?: number | null;
+        };
+        /**
+         * BudgetProposalFixed
+         * @description A fixed payment as the proposal takes it (D322: as it is, never cut): its expected
+         *     monthly amount (BudgetFixedPayment.monthly).
+         */
+        BudgetProposalFixed: {
+            /**
+             * Key
+             * Format: uuid
+             */
+            key: string;
+            category: components["schemas"]["AllocationCategory"];
+            /** Label */
+            label: string;
+            budget_class: components["schemas"]["BudgetClass"];
+            /** Monthly */
+            monthly: string;
         };
         /**
          * BudgetReference
@@ -6563,6 +6726,24 @@ export interface components {
             /** Label */
             label: string;
         };
+        /** BudgetTrigger */
+        BudgetTrigger: {
+            kind: components["schemas"]["BudgetTriggerKind"];
+            /** Key */
+            key?: string | null;
+            /** Label */
+            label?: string | null;
+            /** Saved */
+            saved?: string | null;
+            /** Now */
+            now?: string | null;
+        };
+        /**
+         * BudgetTriggerKind
+         * @description What makes „Budget prüfen“ show (§7.15 (f), D325).
+         * @enum {string}
+         */
+        BudgetTriggerKind: "fixed_new" | "fixed_ended" | "fixed_changed" | "income_moved" | "goal_needs_more";
         /**
          * BudgetView
          * @description GET /household-budget?scenario_id= (§6). Below three closed months, `income`, `months`
@@ -9019,6 +9200,99 @@ export interface components {
             deadline: string;
         };
         /**
+         * FixedBudgetCategory
+         * @description One controllable category of a proposed budget (§7.15 (c), D322), keyed as the lever's
+         *     `amounts` (rules/budget/fixed_budget.py `category_of`): `usual` the window's mean of its
+         *     variable part (its codes less the fixed payments booked on them), in whole euros, never
+         *     below 0; `amount` the proposal; `floor` how far a goal's cut may take it (half the mean for
+         *     a want, the reference for a need with a usable one), None when it is never cut;
+         *     `reference` the reference figure its unit is compared with (today's prices, the whole
+         *     reference, which may span several categories), None without one; `reference_usable` False
+         *     for a weak one, which only compares; `cap` the most it is proposed at without a goal
+         *     (Q-O196), None when nothing caps it.
+         */
+        FixedBudgetCategory: {
+            key: components["schemas"]["AllocationCategory"];
+            group: components["schemas"]["HouseholdGroup"];
+            budget_class?: components["schemas"]["BudgetClass"] | null;
+            /** Usual */
+            usual: string;
+            /** Amount */
+            amount: string;
+            /** Floor */
+            floor?: string | null;
+            /** Cap */
+            cap?: string | null;
+            /** Reference Key */
+            reference_key?: string | null;
+            /** Reference */
+            reference?: string | null;
+            /** Reference Usable */
+            reference_usable?: boolean | null;
+        };
+        /**
+         * FixedBudgetDismiss
+         * @description POST /household-budget/fixed/dismiss („Nicht jetzt“): the triggers' fingerprint as GET
+         *     /household-budget/fixed gave it.
+         */
+        FixedBudgetDismiss: {
+            /** Fingerprint */
+            fingerprint: string;
+        };
+        /**
+         * FixedBudgetSave
+         * @description POST /household-budget/fixed: the amount a month per budget category (Q-O197: the
+         *     category keys GET /household-budget/fixed's proposal lists) and the first month it
+         *     applies (the month running today when not given, never before it). The fixed payments,
+         *     `income_at_save` and `saving_at_save` are the server's.
+         */
+        FixedBudgetSave: {
+            /** Amounts */
+            amounts: {
+                [key: string]: string;
+            };
+            /** From Month */
+            from_month?: string | null;
+        };
+        /**
+         * FixedBudgetView
+         * @description GET /household-budget/fixed (§7.15, D320–D326), read only. `saved`: the lever in force
+         *     (None until a member saves one); `proposal`: what the app proposes today (None below three
+         *     closed months); `identity`: the saved budget's (else the proposal's) D321 sum for the month
+         *     after the newest closed one; `checks`: the saved budget's (else the proposal's) shares
+         *     against the saved targets (D323); `judgement`: each category's month against the saved
+         *     budget (D326, None without one); `triggers` and `todos`: „Budget prüfen“ (D325), empty while
+         *     dismissed with „Nicht jetzt“ or with nothing to check; `fingerprint` the triggers' id the
+         *     dismiss writes.
+         */
+        FixedBudgetView: {
+            /**
+             * As Of
+             * Format: date
+             */
+            as_of: string;
+            /** Scenario Id */
+            scenario_id?: string | null;
+            /** Month */
+            month: string;
+            /** Income */
+            income?: string | null;
+            saved?: components["schemas"]["SavedBudgetRead"] | null;
+            proposal?: components["schemas"]["BudgetProposal"] | null;
+            identity?: components["schemas"]["BudgetIdentity"] | null;
+            proposal_identity?: components["schemas"]["BudgetIdentity"] | null;
+            /** Checks */
+            checks?: components["schemas"]["BudgetCheck"][];
+            /** Judgement */
+            judgement?: components["schemas"]["BudgetJudgement"][] | null;
+            /** Triggers */
+            triggers?: components["schemas"]["BudgetTrigger"][];
+            /** Fingerprint */
+            fingerprint?: string | null;
+            /** Todos */
+            todos?: components["schemas"]["HealthTodo"][];
+        };
+        /**
          * FlatChange
          * @description The month the flat's default scenario first gives another monthly result than the
          *     first plan month (phase 4's projected year after the newest closed month's year, §7.1),
@@ -10494,7 +10768,7 @@ export interface components {
          * HealthTodoCode
          * @enum {string}
          */
-        HealthTodoCode: "month_end_missing" | "account_not_covered" | "lines_waiting" | "transfer_open" | "too_few_months" | "balance_stale" | "bands_unconfirmed" | "no_default_scenario" | "scenario_check" | "rate_missing" | "income_change_link" | "uncategorized_lines" | "living_area_missing" | "plan_check";
+        HealthTodoCode: "month_end_missing" | "account_not_covered" | "lines_waiting" | "transfer_open" | "too_few_months" | "balance_stale" | "bands_unconfirmed" | "no_default_scenario" | "scenario_check" | "rate_missing" | "income_change_link" | "uncategorized_lines" | "living_area_missing" | "plan_check" | "budget_check";
         /**
          * HiddenToken
          * @description GET /wallets/{id}/hidden-tokens (D187 (3)): a token held as spam, by its asset's name
@@ -10761,6 +11035,7 @@ export interface components {
             goal_choice?: components["schemas"]["GoalChoice"] | null;
             investment_split?: components["schemas"]["InvestmentSplit"] | null;
             goal_path?: components["schemas"]["GoalPathLever"] | null;
+            budget?: components["schemas"]["SavedBudget"] | null;
         };
         /**
          * HouseholdMonth
@@ -10947,6 +11222,48 @@ export interface components {
             /** Created By */
             created_by?: string | null;
             goal: components["schemas"]["HouseholdGoal"];
+        };
+        /**
+         * HouseholdScenarioBudget
+         * @description POST /household-budget/fixed, …/dismiss and …/adopt-changes, 201: the default scenario
+         *     the budget was written into (or the row in force, when nothing changed), with GET
+         *     /household-budget/fixed's answer read after the write committed (as the path's adopt,
+         *     §7.13 (d) 7), so the screen shows the saved budget without a second request.
+         */
+        HouseholdScenarioBudget: {
+            /** Name */
+            name: string;
+            /**
+             * Is Default
+             * @default false
+             */
+            is_default: boolean;
+            levers?: components["schemas"]["HouseholdLevers"];
+            /** Supersedes Id */
+            supersedes_id?: string | null;
+            /**
+             * Withdrawn
+             * @default false
+             */
+            withdrawn: boolean;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Workspace Id
+             * Format: uuid
+             */
+            workspace_id: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Created By */
+            created_by?: string | null;
+            budget_view: components["schemas"]["FixedBudgetView"];
         };
         /** HouseholdScenarioCreate */
         HouseholdScenarioCreate: {
@@ -16314,6 +16631,74 @@ export interface components {
             net_proceeds: string;
             /** Profit */
             profit: string;
+        };
+        /**
+         * SavedBudget
+         * @description The lever `budget` (phase 10 §7.15 (a), D320): the household's fixed monthly budget in
+         *     euros, saved only when a member saves it (D325). `amounts`: one amount per controllable
+         *     category, keyed by the code that stands for it as Monat lists it (a group's code for the
+         *     group's codes of its class, any other code for itself: rules/budget/fixed_budget.py
+         *     `category_of`); `fixed`: the fixed payments at the save. A one-off code is never in it;
+         *     planned one-offs (the levers' `one_offs`) stand beside it. `income_at_save` and
+         *     `saving_at_save` are written by the server on every save, never typed. `dismissed`: the
+         *     fingerprint of the „Budget prüfen“ triggers a member answered with „Nicht jetzt“, so the
+         *     to-do stays away until something else triggers it (no migration: levers are JSON).
+         */
+        SavedBudget: {
+            /** Amounts */
+            amounts?: {
+                [key: string]: string;
+            };
+            /** Fixed */
+            fixed?: components["schemas"]["SavedFixedPayment"][];
+            /** From Month */
+            from_month: string;
+            /** Income At Save */
+            income_at_save?: string | null;
+            /** Saving At Save */
+            saving_at_save?: string | null;
+            /** Dismissed */
+            dismissed?: string | null;
+        };
+        /**
+         * SavedBudgetRead
+         * @description The lever `budget` as GET /household-budget/fixed shows it (schemas.plan.SavedBudget's
+         *     fields; kept here so this module does not import schemas.plan, which imports it).
+         */
+        SavedBudgetRead: {
+            /** Amounts */
+            amounts?: {
+                [key: string]: string;
+            };
+            /** Fixed */
+            fixed?: components["schemas"]["BudgetProposalFixed"][];
+            /** From Month */
+            from_month: string;
+            /** Income At Save */
+            income_at_save?: string | null;
+            /** Saving At Save */
+            saving_at_save?: string | null;
+            /** Total */
+            total: string;
+        };
+        /**
+         * SavedFixedPayment
+         * @description One fixed payment of a saved budget (phase 10 §7.15 (a), D320): a recurring series of
+         *     D300 at its expected monthly amount on the day the budget was saved, so a later price
+         *     change, a new series or one that ended shows against it („Budget prüfen“, D325). `key` is
+         *     the series' key (BudgetFixedPayment.key), `category` its newest payment's code then.
+         */
+        SavedFixedPayment: {
+            /**
+             * Key
+             * Format: uuid
+             */
+            key: string;
+            category: components["schemas"]["AllocationCategory"];
+            /** Label */
+            label: string;
+            /** Monthly */
+            monthly: string;
         };
         /**
          * SavingDestination
@@ -25256,6 +25641,133 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["BudgetView"];
+                };
+            };
+            /** @description Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5) */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    household_budget_fixed_get_api_household_budget_fixed_get: {
+        parameters: {
+            query?: {
+                scenario_id?: string | null;
+                month?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FixedBudgetView"];
+                };
+            };
+            /** @description Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5) */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    household_budget_fixed_save_api_household_budget_fixed_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FixedBudgetSave"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HouseholdScenarioBudget"];
+                };
+            };
+            /** @description Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5) */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    household_budget_fixed_dismiss_api_household_budget_fixed_dismiss_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FixedBudgetDismiss"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HouseholdScenarioBudget"];
+                };
+            };
+            /** @description Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5) */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    household_budget_fixed_adopt_changes_api_household_budget_fixed_adopt_changes_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HouseholdScenarioBudget"];
                 };
             };
             /** @description Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5) */

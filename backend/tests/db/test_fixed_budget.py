@@ -13,7 +13,7 @@ from decimal import Decimal
 
 import pytest
 from db.matching_support import World
-from db.test_goal_path import _created_events, _save
+from db.test_goal_path import _created_events, _goal_world, _save
 from db.test_goal_tracking import _follow, _series
 from db.test_household_goal import _goal
 from db.test_plan_inputs import _projected
@@ -30,7 +30,7 @@ from hausbuch.schemas.plan import (
     HouseholdScenarioCreate,
     SpendingChange,
 )
-from hausbuch.services import budget, household_scenarios
+from hausbuch.services import budget, health, household_scenarios, plan
 from hausbuch.services import fixed_budget as service
 from hausbuch.services import goal as goal_service
 from hausbuch.services.errors import RuleViolationError
@@ -148,6 +148,18 @@ def test_an_ordinary_save_carries_the_budget_and_refuses_another(world):
     _refused(lambda: _save(world, budget=altered))
 
 
+def test_the_key_figures_and_the_stored_months_do_not_follow_the_budget(world):
+    """§7.15 (b): only the walk, the ceiling, tracking and Anlegbar read a saved budget; GET
+    /health's key figures, the stored health snapshots and the plan's measured surplus stay."""
+    health_before = world.query(health.health, TODAY)
+    months_before = world.query(health.health_months, "2027-01", "2027-03", TODAY)
+    surplus_before = world.query(plan.household_plan, TODAY).surplus
+    _save_budget(world, hh_groceries="10.00")
+    assert world.query(health.health, TODAY) == health_before
+    assert world.query(health.health_months, "2027-01", "2027-03", TODAY) == months_before
+    assert world.query(plan.household_plan, TODAY).surplus == surplus_before
+
+
 def test_the_goal_and_the_running_month_read_the_saved_budget(world):
     before = world.query(goal_service.goal, TODAY).goal_path
     _save_budget(world, hh_groceries="10.00")  # Σ 410 instead of the measured 430
@@ -169,3 +181,27 @@ def test_als_budget_uebernehmen_folds_lasting_changes(world):
     row = world.cmd(service.adopt_changes)
     assert row.levers.budget.amounts[C.HH_GROCERIES] == EUR("10.00")  # 30 + (10 − 30)
     assert [c.code for c in row.levers.spending_changes] == [C.HH_RESTAURANT]  # a what-if
+
+
+def test_a_save_after_an_adopted_path_keeps_the_paths_cut(app_engine, fresh_workspaces):
+    """test_goal_path's world (no groceries): the adopted path wrote its wants cut as spending
+    changes. The proposal cannot hold it: the restaurant's 300 € are a fixed payment (D322),
+    so the most-cut budget leaves 200 € a month where the goal needs 280.01 €. A save writes
+    the budget only; the path's spending changes, its spending choice and the stored path stay,
+    and the walk still applies the cut on top."""
+    w = World(app_engine, fresh_workspaces[0], now=NOW)
+    _goal_world(w)
+    adopted = w.cmd(goal_service.adopt_path)
+    assert adopted.levers.spending_changes != []
+    proposal = _read(w).proposal
+    assert (proposal.total, proposal.saving) == (EUR("300.00"), EUR("200.00"))
+    assert (proposal.goal_need, proposal.missing) == (EUR("280.01"), EUR("80.01"))
+    row = w.cmd(
+        service.save_budget,
+        FixedBudgetSave(amounts={c.key: c.amount for c in proposal.categories}),
+    )
+    assert row.levers.spending_changes == adopted.levers.spending_changes
+    assert row.levers.goal_choice == adopted.levers.goal_choice
+    assert row.levers.goal_path == adopted.levers.goal_path
+    after = w.query(goal_service.goal, TODAY).goal_path
+    assert after.adopted is not None and not after.adopted.moved
