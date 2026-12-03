@@ -62,7 +62,9 @@ almost never includes the design docs. Nobody owns doc currency unless you do.
 
 - `docs/ARCHITECTURE.md`: the Decisions table and the delivery phases table.
 - `docs/phases/phase-N.md`: the status table at the top, the "Next: implementation PR" checklist, the decisions and the open questions.
-- `CLAUDE.md`: the list of phase specs.
+- `CLAUDE.md`: one short line per phase with its state, never its history, PR, image or
+  migration numbers. It is loaded into every message, so it stays short (cut from 97 KB on
+  3 Dec 2026, when `docs/ARCHITECTURE.md` also stopped being loaded automatically).
 
 **Why this is not bookkeeping.** A stale status header is not a cosmetic defect —
 it is a false statement about the state of the world that you will later read and
