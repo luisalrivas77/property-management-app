@@ -25,3 +25,11 @@ These exist because a coder has repeatedly hung by backgrounding a slow test run
 - **Do not push.** The orchestrator runs the adjacent suites, pushes serially and reads CI, so one push maps to one CI run. Push only if your task explicitly says to.
 - **After each chunk lands, update its doc/status entry** (e.g. flip "NOT YET IMPLEMENTED" → "IMPLEMENTED" with a short as-built note) in the same commit, if the task involves tracked design docs.
 - **End every turn with a concrete report** — commit hashes, pass/fail test counts, and any deviations from the plan. Never end a turn with "waiting for a notification", "I'll pause here", or any deferral; if you genuinely cannot proceed, state exactly what is blocking you and what you have already committed.
+
+## Token thrift (3 Dec 2026)
+
+- Read only what the brief names. Read long docs (`docs/ARCHITECTURE.md`, phase specs) by section
+  with grep and an offset, never whole.
+- Run only the tests for the behaviour you changed (`-n 4`); CI runs the full suite after the push.
+- Keep command output short (`-q`, `tail`, `grep`); never dump whole files or logs.
+- Keep the report short: commits, test counts, deviations.
