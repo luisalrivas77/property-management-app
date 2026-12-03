@@ -20,6 +20,7 @@ itself. Anything bigger goes to an agent.
 |---|---|
 | **(you, orchestrator)** | Scoping, judging results, anything needing conversation context, and **small changes**: a handful of steps, a doc fix, a one-file tweak, a CI fix you can reproduce. **Scope your own work — do not route it to the architect by reflex.** |
 | **coder** | Any implementation beyond a handful of steps, from a written scope: file paths, constraints, the phase spec and fixtures to satisfy, the commit trailers. |
+| **coder-sonnet** | The same coder on Sonnet (3 Dec 2026, Luis): the orchestrator picks it when the build is easy enough with a complete brief (exact files, the pattern to copy, the tests, the spec lines). Money or tax logic, a migration, concurrency or an unclear design stay with `coder` (Opus). Mockup restyles also go here. |
 | **reviewer** | Risky changes only (see below). Always with a FOCUS and a narrow target. |
 | **architect** | Large or novel design where an INDEPENDENT view is worth a cold start, such as a new phase's spec or a new subsystem. Rare and deliberate. |
 
@@ -45,6 +46,8 @@ If a task genuinely needs a different tier than its agent declares, **say so and
 **Review**: anything touching money or tax figures, persisted state, migrations, row-level security or workspace isolation, the event log, rule fixtures, exit/safety logic, concurrency, or a change whose failure is silent.
 
 **Do not review**: formatting, docs, mechanical refactors, config-only edits, or anything CI already proves. Reviewing everything trains people to ignore reviews.
+
+**Agents and tokens (3 Dec 2026).** Brief with exact paths and the spec lines, never "read the architecture doc"; continue the same coder with SendMessage for review fixes instead of starting a new one; one coder for related pieces rather than several re-reading the same code; no Explore agent for a lookup the orchestrator can grep.
 
 **Cap the loop at ONE round.** reviewer → coder → reviewer will ping-pong forever otherwise. On the second pass, review only what changed.
 
