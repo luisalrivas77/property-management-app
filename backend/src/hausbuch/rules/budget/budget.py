@@ -574,15 +574,22 @@ def running_month(
     *,
     one_off_ids: Collection[UUID] = frozenset(),
     one_off_codes: Collection[C] = ONE_OFF,
+    planned: Decimal | None = None,
 ) -> BudgetRunning | None:
     """The month running today (`month`, its private lines `rows`) against the needs and
     wants targets of `view` (BudgetRunning's doc): None below three closed months or while
-    either target is not set."""
+    either target is not set. `planned`: a saved fixed budget's Σ (phase 10 §7.15 (g), D326),
+    which is then the month's budget, targets or not."""
     targets = view.targets
-    if view.income is None or targets.needs_max is None or targets.wants_max is None:
+    if view.income is None:
         return None
-    share = Fraction(targets.needs_max) + Fraction(targets.wants_max)
-    budget_euros = _euros(_half_up_cents(Fraction(view.income.monthly) * share))
+    if planned is not None:
+        budget_euros = planned
+    elif targets.needs_max is None or targets.wants_max is None:
+        return None
+    else:
+        share = Fraction(targets.needs_max) + Fraction(targets.wants_max)
+        budget_euros = _euros(_half_up_cents(Fraction(view.income.monthly) * share))
     sums = dict.fromkeys(L, ZERO)
     codes = month_codes(month, rows)
     for (key, _), amount in placed(codes, rows, overrides, one_off_ids, one_off_codes).items():

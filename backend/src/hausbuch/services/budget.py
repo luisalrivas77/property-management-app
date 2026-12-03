@@ -44,6 +44,7 @@ from uuid import UUID
 
 from sqlalchemy import Connection
 
+from hausbuch.rules.budget import fixed_budget as FB
 from hausbuch.rules.budget.budget import (
     _euros,
     _group,
@@ -60,6 +61,7 @@ from hausbuch.rules.errors import HEALTH_RANGE_INVALID
 from hausbuch.rules.health.month import MonthLine
 from hausbuch.schemas.allocation import AllocationCategory
 from hausbuch.schemas.budget import (
+    BudgetCheckKey,
     BudgetGroup,
     BudgetLine,
     BudgetLineKey,
@@ -87,17 +89,23 @@ logger = logging.getLogger("hausbuch.services.budget")
 
 
 def household_budget(
-    conn: Connection, today: date, scenario_id: UUID | None = None, month: str | None = None
+    conn: Connection,
+    today: date,
+    scenario_id: UUID | None = None,
+    month: str | None = None,
+    inputs: PlanInputs | None = None,
 ) -> BudgetView:
     """The Budget on `today` (Berlin) for the scenario's levers, of `month` when named (from
-    January 2026 to the month running today, else RuleViolationError); see the module doc."""
+    January 2026 to the month running today, else RuleViolationError); see the module doc.
+    `inputs`: the call's reads when a caller shares them (services.fixed_budget)."""
     running_now = month_of(today)
     if month is not None and not FIRST_MONTH <= month <= running_now:
         raise RuleViolationError(
             [HEALTH_RANGE_INVALID], f"{month}: a month from {FIRST_MONTH} to {running_now}"
         )
     shown = running_now if month is None else month
-    inputs = PlanInputs(conn, today)  # the months' reads, kept (phase 10 §7.10 (b))
+    if inputs is None:
+        inputs = PlanInputs(conn, today)  # the months' reads, kept (phase 10 §7.10 (b))
     row = _scenario(conn, scenario_id, inputs)
     levers = HouseholdLevers() if row is None else row.levers
     codes = levers_one_off_codes(levers)  # phase 10 D307
@@ -130,7 +138,12 @@ def household_budget(
         window_ids=frozenset(line.allocation_id for r in window_reads for line in r.private.lines),
     )
     view = _with_saving_destinations(_with_group_means(view), inputs, win.months)
-    if view.targets.needs_max is None or view.targets.wants_max is None:
+    # Phase 10 §7.15 (g), D326: from the month a saved fixed budget applies, the month's budget
+    # is its Σ (needs: its need amounts and need fixed payments), percent targets or not.
+    saved = (
+        levers.budget if levers.budget is not None and levers.budget.from_month <= shown else None
+    )
+    if saved is None and (view.targets.needs_max is None or view.targets.wants_max is None):
         return view
     now = inputs.reads([shown], codes)[shown]
     running = running_month(
@@ -140,12 +153,17 @@ def household_budget(
         levers.budget_class_overrides,
         one_off_ids=now.one_off_ids,
         one_off_codes=codes,
+        planned=None if saved is None else saved.total,
     )
     if running is not None:
-        assert view.income is not None and view.targets.needs_max is not None  # running is set
-        needs = _euros(
-            _half_up_cents(Fraction(view.income.monthly) * Fraction(view.targets.needs_max))
-        )
+        if saved is not None:
+            sums = FB.class_sums(saved, levers.budget_class_overrides, codes)
+            needs = sums[BudgetCheckKey.NEEDS]
+        else:
+            assert view.income is not None and view.targets.needs_max is not None
+            needs = _euros(
+                _half_up_cents(Fraction(view.income.monthly) * Fraction(view.targets.needs_max))
+            )
         need_left = needs - running.need
         figures: dict[str, object] = {
             "need_left": need_left,

@@ -7664,6 +7664,172 @@
         }
       }
     },
+    "/api/household-budget/fixed": {
+      "get": {
+        "summary": "Household Budget Fixed Get",
+        "operationId": "household_budget_fixed_get_api_household_budget_fixed_get",
+        "parameters": [
+          {
+            "name": "scenario_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Scenario Id"
+            }
+          },
+          {
+            "name": "month",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])$"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Month"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FixedBudgetView"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "summary": "Household Budget Fixed Save",
+        "operationId": "household_budget_fixed_save_api_household_budget_fixed_post",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FixedBudgetSave"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HouseholdScenarioBudget"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/household-budget/fixed/dismiss": {
+      "post": {
+        "summary": "Household Budget Fixed Dismiss",
+        "operationId": "household_budget_fixed_dismiss_api_household_budget_fixed_dismiss_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FixedBudgetDismiss"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HouseholdScenarioBudget"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/household-budget/fixed/adopt-changes": {
+      "post": {
+        "summary": "Household Budget Fixed Adopt Changes",
+        "operationId": "household_budget_fixed_adopt_changes_api_household_budget_fixed_adopt_changes_post",
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HouseholdScenarioBudget"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/household-goal": {
       "get": {
         "summary": "Household Goal Get",
@@ -15967,6 +16133,52 @@
         ],
         "title": "BridgeRow"
       },
+      "BudgetCheck": {
+        "properties": {
+          "key": {
+            "$ref": "#/components/schemas/BudgetCheckKey"
+          },
+          "monthly": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Monthly"
+          },
+          "share": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+(\\.[0-9]{1,4})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Share"
+          },
+          "mark": {
+            "$ref": "#/components/schemas/BudgetMark"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "key",
+          "monthly",
+          "mark"
+        ],
+        "title": "BudgetCheck",
+        "description": "§7.15 (d), D323: one of the saved budget's shares of the income against the target the\nhousehold saved for it, a dot and a sentence (BudgetMark); only for a target saved."
+      },
+      "BudgetCheckKey": {
+        "type": "string",
+        "enum": [
+          "needs",
+          "wants",
+          "saving",
+          "housing"
+        ],
+        "title": "BudgetCheckKey"
+      },
       "BudgetClass": {
         "type": "string",
         "enum": [
@@ -16419,6 +16631,58 @@
         "title": "BudgetHousing",
         "description": "D276: the window's spending in the Wohnen group ÷ E; an override does not move it."
       },
+      "BudgetIdentity": {
+        "properties": {
+          "month": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Month"
+          },
+          "income": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Income"
+          },
+          "fixed": {
+            "type": "string",
+            "pattern": "^[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Fixed"
+          },
+          "amounts": {
+            "type": "string",
+            "pattern": "^[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Amounts"
+          },
+          "one_offs": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "One Offs"
+          },
+          "saving": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Saving"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "income",
+          "fixed",
+          "amounts",
+          "one_offs",
+          "saving"
+        ],
+        "title": "BudgetIdentity",
+        "description": "D321: income − Σ fixed − Σ amounts − planned one-offs of the month = planned saving.\n`one_offs` is the month's planned one-offs as spending (an expense positive, a refund\nnegative), 0.00 in a month without one."
+      },
       "BudgetIncome": {
         "properties": {
           "monthly": {
@@ -16452,6 +16716,76 @@
         ],
         "title": "BudgetIncome",
         "description": "E over the window (D232, D273): its monthly mean, of which the flat's result."
+      },
+      "BudgetJudgement": {
+        "properties": {
+          "key": {
+            "$ref": "#/components/schemas/AllocationCategory"
+          },
+          "group": {
+            "$ref": "#/components/schemas/HouseholdGroup"
+          },
+          "budget_class": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BudgetClass"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "budget": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Budget"
+          },
+          "spent": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Spent"
+          },
+          "left": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Left"
+          },
+          "word": {
+            "$ref": "#/components/schemas/BudgetJudgementWord"
+          },
+          "over": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]+(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Over"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "key",
+          "group",
+          "budget",
+          "spent",
+          "left",
+          "word"
+        ],
+        "title": "BudgetJudgement",
+        "description": "§7.15 (g), D326: one category's month against its saved amount: `budget` = its amount +\nthe saved fixed payments booked on its codes; `spent` = the month's regular spending of its\ncodes (one-offs left out); `left` = budget − spent („noch frei“, negative when over);\n`over` = spent − budget when above it, else None."
+      },
+      "BudgetJudgementWord": {
+        "type": "string",
+        "enum": [
+          "on_or_under",
+          "over"
+        ],
+        "title": "BudgetJudgementWord"
       },
       "BudgetLine": {
         "properties": {
@@ -16686,6 +17020,129 @@
         ],
         "title": "BudgetMonth",
         "description": "One window month's partition, exact sums (D273 per month): the lines add up to E, the\none-offs beside them (D308)."
+      },
+      "BudgetProposal": {
+        "properties": {
+          "income": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Income"
+          },
+          "fixed": {
+            "items": {
+              "$ref": "#/components/schemas/BudgetProposalFixed"
+            },
+            "type": "array",
+            "title": "Fixed"
+          },
+          "categories": {
+            "items": {
+              "$ref": "#/components/schemas/FixedBudgetCategory"
+            },
+            "type": "array",
+            "title": "Categories"
+          },
+          "total": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Total"
+          },
+          "saving": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Saving"
+          },
+          "goal_need": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Goal Need"
+          },
+          "missing": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]+(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Missing"
+          },
+          "household_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Household Type"
+          },
+          "reference_year": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reference Year"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "income",
+          "total",
+          "saving"
+        ],
+        "title": "BudgetProposal",
+        "description": "The budget the app proposes (§7.15 (c), D322), by code only, never stored until a member\nsaves it. `total` = Σ fixed + Σ amounts; `saving` = income − total (the planned saving the\nproposal leaves, D321); `goal_need`: the planned saving the goal's plan needs (None without\na goal or without an answer for it); `missing`: what the most-cut budget still leaves short\nof it, 0.00 when it is closed, None without a goal; `household_type` the reference table's\nrow (None: no reference for this household, so nothing is cut or capped by one)."
+      },
+      "BudgetProposalFixed": {
+        "properties": {
+          "key": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Key"
+          },
+          "category": {
+            "$ref": "#/components/schemas/AllocationCategory"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "budget_class": {
+            "$ref": "#/components/schemas/BudgetClass"
+          },
+          "monthly": {
+            "type": "string",
+            "pattern": "^[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Monthly"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "key",
+          "category",
+          "label",
+          "budget_class",
+          "monthly"
+        ],
+        "title": "BudgetProposalFixed",
+        "description": "A fixed payment as the proposal takes it (D322: as it is, never cut): its expected\nmonthly amount (BudgetFixedPayment.monthly)."
       },
       "BudgetReference": {
         "properties": {
@@ -17074,6 +17531,78 @@
         ],
         "title": "BudgetThreshold",
         "description": "One band of a housing reference: from `above` (exclusive) up to `up_to` (inclusive),\nin percent of that source's own denominator; None is open."
+      },
+      "BudgetTrigger": {
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/BudgetTriggerKind"
+          },
+          "key": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Key"
+          },
+          "label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Label"
+          },
+          "saved": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Saved"
+          },
+          "now": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Now"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "kind"
+        ],
+        "title": "BudgetTrigger"
+      },
+      "BudgetTriggerKind": {
+        "type": "string",
+        "enum": [
+          "fixed_new",
+          "fixed_ended",
+          "fixed_changed",
+          "income_moved",
+          "goal_needs_more"
+        ],
+        "title": "BudgetTriggerKind",
+        "description": "What makes „Budget prüfen“ show (§7.15 (f), D325)."
       },
       "BudgetView": {
         "properties": {
@@ -23290,6 +23819,288 @@
         "title": "FilingCheck",
         "description": "§46 Abs. 2 EStG. deadline: 31 July of the following year (§149 Abs. 2 S. 1 AO), moved\nto the next working day when that is a Saturday, Sunday or a nationwide public holiday\n(§108 Abs. 3 AO); computed by rule, never typed. Regional holidays are not considered."
       },
+      "FixedBudgetCategory": {
+        "properties": {
+          "key": {
+            "$ref": "#/components/schemas/AllocationCategory"
+          },
+          "group": {
+            "$ref": "#/components/schemas/HouseholdGroup"
+          },
+          "budget_class": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BudgetClass"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "usual": {
+            "type": "string",
+            "pattern": "^[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Usual"
+          },
+          "amount": {
+            "type": "string",
+            "pattern": "^[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Amount"
+          },
+          "floor": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]+(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Floor"
+          },
+          "cap": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]+(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cap"
+          },
+          "reference_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reference Key"
+          },
+          "reference": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]+(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reference"
+          },
+          "reference_usable": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reference Usable"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "key",
+          "group",
+          "usual",
+          "amount"
+        ],
+        "title": "FixedBudgetCategory",
+        "description": "One controllable category of a proposed budget (§7.15 (c), D322), keyed as the lever's\n`amounts` (rules/budget/fixed_budget.py `category_of`): `usual` the window's mean of its\nvariable part (its codes less the fixed payments booked on them), in whole euros, never\nbelow 0; `amount` the proposal; `floor` how far a goal's cut may take it (half the mean for\na want, the reference for a need with a usable one), None when it is never cut;\n`reference` the reference figure its unit is compared with (today's prices, the whole\nreference, which may span several categories), None without one; `reference_usable` False\nfor a weak one, which only compares; `cap` the most it is proposed at without a goal\n(Q-O196), None when nothing caps it."
+      },
+      "FixedBudgetDismiss": {
+        "properties": {
+          "fingerprint": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Fingerprint"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "fingerprint"
+        ],
+        "title": "FixedBudgetDismiss",
+        "description": "POST /household-budget/fixed/dismiss („Nicht jetzt“): the triggers' fingerprint as GET\n/household-budget/fixed gave it."
+      },
+      "FixedBudgetSave": {
+        "properties": {
+          "amounts": {
+            "additionalProperties": {
+              "type": "string",
+              "pattern": "^[0-9]+(\\.[0-9]{1,2})?$"
+            },
+            "propertyNames": {
+              "$ref": "#/components/schemas/AllocationCategory"
+            },
+            "type": "object",
+            "maxProperties": 200,
+            "title": "Amounts"
+          },
+          "from_month": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "From Month"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "amounts"
+        ],
+        "title": "FixedBudgetSave",
+        "description": "POST /household-budget/fixed: the amount a month per budget category (Q-O197: the\ncategory keys GET /household-budget/fixed's proposal lists) and the first month it\napplies (the month running today when not given, never before it). The fixed payments,\n`income_at_save` and `saving_at_save` are the server's."
+      },
+      "FixedBudgetView": {
+        "properties": {
+          "as_of": {
+            "type": "string",
+            "format": "date",
+            "title": "As Of"
+          },
+          "scenario_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Scenario Id"
+          },
+          "month": {
+            "type": "string",
+            "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])$",
+            "title": "Month"
+          },
+          "income": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Income"
+          },
+          "saved": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SavedBudgetRead"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "proposal": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BudgetProposal"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "identity": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BudgetIdentity"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "proposal_identity": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BudgetIdentity"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "checks": {
+            "items": {
+              "$ref": "#/components/schemas/BudgetCheck"
+            },
+            "type": "array",
+            "title": "Checks"
+          },
+          "judgement": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/BudgetJudgement"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Judgement"
+          },
+          "triggers": {
+            "items": {
+              "$ref": "#/components/schemas/BudgetTrigger"
+            },
+            "type": "array",
+            "title": "Triggers"
+          },
+          "fingerprint": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fingerprint"
+          },
+          "todos": {
+            "items": {
+              "$ref": "#/components/schemas/HealthTodo"
+            },
+            "type": "array",
+            "title": "Todos"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "as_of",
+          "month"
+        ],
+        "title": "FixedBudgetView",
+        "description": "GET /household-budget/fixed (§7.15, D320–D326), read only. `saved`: the lever in force\n(None until a member saves one); `proposal`: what the app proposes today (None below three\nclosed months); `identity`: the saved budget's (else the proposal's) D321 sum for the month\nafter the newest closed one; `checks`: the saved budget's (else the proposal's) shares\nagainst the saved targets (D323); `judgement`: each category's month against the saved\nbudget (D326, None without one); `triggers` and `todos`: „Budget prüfen“ (D325), empty while\ndismissed with „Nicht jetzt“ or with nothing to check; `fingerprint` the triggers' id the\ndismiss writes."
+      },
       "FlatChange": {
         "properties": {
           "month": {
@@ -27377,7 +28188,8 @@
           "income_change_link",
           "uncategorized_lines",
           "living_area_missing",
-          "plan_check"
+          "plan_check",
+          "budget_check"
         ],
         "title": "HealthTodoCode"
       },
@@ -28164,6 +28976,16 @@
                 "type": "null"
               }
             ]
+          },
+          "budget": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SavedBudget"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "additionalProperties": false,
@@ -28724,6 +29546,82 @@
         ],
         "title": "HouseholdScenarioAdopted",
         "description": "POST /household-goal/path/adopt, 201 (phase 10 §7.13 (d) 7, D316): the default scenario\nthe path was written into (or the row in force, when nothing moved), with the goal as the\nnext GET /household-goal answers it, read after the write committed. „Diesem Weg folgen“\nstays busy until this answer is in and shows its goal without a second request."
+      },
+      "HouseholdScenarioBudget": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Name"
+          },
+          "is_default": {
+            "type": "boolean",
+            "title": "Is Default",
+            "default": false
+          },
+          "levers": {
+            "$ref": "#/components/schemas/HouseholdLevers"
+          },
+          "supersedes_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Supersedes Id"
+          },
+          "withdrawn": {
+            "type": "boolean",
+            "title": "Withdrawn",
+            "default": false
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "workspace_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Workspace Id"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "created_by": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created By"
+          },
+          "budget_view": {
+            "$ref": "#/components/schemas/FixedBudgetView"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name",
+          "id",
+          "workspace_id",
+          "created_at",
+          "budget_view"
+        ],
+        "title": "HouseholdScenarioBudget",
+        "description": "POST /household-budget/fixed, …/dismiss and …/adopt-changes, 201: the default scenario\nthe budget was written into (or the row in force, when nothing changed), with GET\n/household-budget/fixed's answer read after the write committed (as the path's adopt,\n§7.13 (d) 7), so the screen shows the saved budget without a second request."
       },
       "HouseholdScenarioCreate": {
         "properties": {
@@ -42287,6 +43185,173 @@
         ],
         "title": "SaleToday",
         "description": "„Gewinn bei Verkauf heute (Schätzung)“: rules.performance.sale.sale() for a sale in\ntoday's year at today's value and loan balance (rules.performance.projection.sale_today;\nsale() dates the sale 31 Dec of that year, so `taxable` is decided for that day).\nnet_proceeds = value − selling_costs − sale_tax − loan_balance; profit = net_proceeds +\nthe cash back so far − the own money put in. tax_not_computed: the sale is taxable with a\ngain but no income input exists, so phase 4 cannot compute the §23 tax (its assumption\nsale.tax_without_income) and sale_tax reads 0.00: net_proceeds and profit are then too\nhigh by that tax, and the screen says so instead of showing 0,00 €."
+      },
+      "SavedBudget": {
+        "properties": {
+          "amounts": {
+            "additionalProperties": {
+              "type": "string",
+              "pattern": "^[0-9]+(\\.[0-9]{1,2})?$"
+            },
+            "propertyNames": {
+              "$ref": "#/components/schemas/AllocationCategory"
+            },
+            "type": "object",
+            "title": "Amounts"
+          },
+          "fixed": {
+            "items": {
+              "$ref": "#/components/schemas/SavedFixedPayment"
+            },
+            "type": "array",
+            "maxItems": 200,
+            "title": "Fixed"
+          },
+          "from_month": {
+            "type": "string",
+            "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])$",
+            "title": "From Month"
+          },
+          "income_at_save": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Income At Save"
+          },
+          "saving_at_save": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Saving At Save"
+          },
+          "dismissed": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 64
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dismissed"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "from_month"
+        ],
+        "title": "SavedBudget",
+        "description": "The lever `budget` (phase 10 §7.15 (a), D320): the household's fixed monthly budget in\neuros, saved only when a member saves it (D325). `amounts`: one amount per controllable\ncategory, keyed by the code that stands for it as Monat lists it (a group's code for the\ngroup's codes of its class, any other code for itself: rules/budget/fixed_budget.py\n`category_of`); `fixed`: the fixed payments at the save. A one-off code is never in it;\nplanned one-offs (the levers' `one_offs`) stand beside it. `income_at_save` and\n`saving_at_save` are written by the server on every save, never typed. `dismissed`: the\nfingerprint of the „Budget prüfen“ triggers a member answered with „Nicht jetzt“, so the\nto-do stays away until something else triggers it (no migration: levers are JSON)."
+      },
+      "SavedBudgetRead": {
+        "properties": {
+          "amounts": {
+            "additionalProperties": {
+              "type": "string",
+              "pattern": "^[0-9]+(\\.[0-9]{1,2})?$"
+            },
+            "propertyNames": {
+              "$ref": "#/components/schemas/AllocationCategory"
+            },
+            "type": "object",
+            "title": "Amounts"
+          },
+          "fixed": {
+            "items": {
+              "$ref": "#/components/schemas/BudgetProposalFixed"
+            },
+            "type": "array",
+            "title": "Fixed"
+          },
+          "from_month": {
+            "type": "string",
+            "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])$",
+            "title": "From Month"
+          },
+          "income_at_save": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Income At Save"
+          },
+          "saving_at_save": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Saving At Save"
+          },
+          "total": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Total"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "from_month",
+          "total"
+        ],
+        "title": "SavedBudgetRead",
+        "description": "The lever `budget` as GET /household-budget/fixed shows it (schemas.plan.SavedBudget's\nfields; kept here so this module does not import schemas.plan, which imports it)."
+      },
+      "SavedFixedPayment": {
+        "properties": {
+          "key": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Key"
+          },
+          "category": {
+            "$ref": "#/components/schemas/AllocationCategory"
+          },
+          "label": {
+            "type": "string",
+            "maxLength": 200,
+            "title": "Label"
+          },
+          "monthly": {
+            "type": "string",
+            "pattern": "^[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Monthly"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "key",
+          "category",
+          "label",
+          "monthly"
+        ],
+        "title": "SavedFixedPayment",
+        "description": "One fixed payment of a saved budget (phase 10 §7.15 (a), D320): a recurring series of\nD300 at its expected monthly amount on the day the budget was saved, so a later price\nchange, a new series or one that ended shows against it („Budget prüfen“, D325). `key` is\nthe series' key (BudgetFixedPayment.key), `category` its newest payment's code then."
       },
       "SavingDestination": {
         "properties": {

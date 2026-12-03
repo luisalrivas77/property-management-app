@@ -16,7 +16,7 @@ from uuid import UUID
 from pydantic import Field, SerializerFunctionWrapHandler, model_serializer, model_validator
 
 from .allocation import AllocationCategory
-from .budget import BudgetPercent, BudgetTargets
+from .budget import BudgetPercent, BudgetTargets, FixedBudgetView
 from .common import _STRING_ONLY, Money, NonNegativeMoney, PositiveMoney, Schema, _string_schema
 from .enums import AccountKind
 from .health import BandLimits, HealthTodo, Reserve, TargetMonths, YearMonth, is_month_end
@@ -1032,3 +1032,32 @@ class HouseholdPlan(Schema):
     # (Luis, 3 Dec 2026). Read on GET, never stored.
     reserve_in_transit: list[ReserveInTransit] = Field(default_factory=list)
     todos: list[HealthTodo] = Field(default_factory=list)
+
+
+# --- The fixed budget's writes (phase 10 §7.15 (g), D326) ---------------------------------
+
+
+class FixedBudgetSave(Schema):
+    """POST /household-budget/fixed: the amount a month per budget category (Q-O197: the
+    category keys GET /household-budget/fixed's proposal lists) and the first month it
+    applies (the month running today when not given, never before it). The fixed payments,
+    `income_at_save` and `saving_at_save` are the server's."""
+
+    amounts: dict[AllocationCategory, NonNegativeMoney] = Field(max_length=200)
+    from_month: YearMonth | None = None
+
+
+class FixedBudgetDismiss(Schema):
+    """POST /household-budget/fixed/dismiss („Nicht jetzt“): the triggers' fingerprint as GET
+    /household-budget/fixed gave it."""
+
+    fingerprint: str = Field(min_length=1, max_length=64)
+
+
+class HouseholdScenarioBudget(HouseholdScenario):
+    """POST /household-budget/fixed, …/dismiss and …/adopt-changes, 201: the default scenario
+    the budget was written into (or the row in force, when nothing changed), with GET
+    /household-budget/fixed's answer read after the write committed (as the path's adopt,
+    §7.13 (d) 7), so the screen shows the saved budget without a second request."""
+
+    budget_view: FixedBudgetView

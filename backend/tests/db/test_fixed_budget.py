@@ -1,0 +1,171 @@
+"""Phase 10 §7.15, D320–D326, on the database: GET /household-budget/fixed's reads
+(services.fixed_budget), the save, „Nicht jetzt“, „Als Budget übernehmen“ in Durchspielen, an
+ordinary scenario save carrying the budget, and the reads that follow a saved budget (the
+goal's Anlegbar, the running month). The arithmetic is tests/fixtures/phase10/budget_*.yaml
+(tests/rules/test_phase10_budget_proposal.py). The world is test_plan_inputs._projected with
+its groceries (rows INVENTED, round values): salary 500 € a month, a restaurant of 300 € and a
+market of 100 € every month (both fixed payments, D300), and a bakery of 20, 40 and 30 € at
+three bakeries (variable, mean 30 €); the newest closed month March 2027, today 10 April 2027;
+a goal of 100,000 € by December 2028, on track."""
+
+from datetime import date
+from decimal import Decimal
+
+import pytest
+from db.matching_support import World
+from db.test_goal_path import _created_events, _save
+from db.test_goal_tracking import _follow, _series
+from db.test_household_goal import _goal
+from db.test_plan_inputs import _projected
+from db.test_services_health import _book
+from db.test_services_health_snapshots import NOW, TODAY
+
+from hausbuch.rules.errors import HOUSEHOLD_SCENARIO_BUDGET_INVALID
+from hausbuch.schemas.allocation import AllocationCategory as C
+from hausbuch.schemas.budget import BudgetJudgementWord, BudgetTriggerKind
+from hausbuch.schemas.health import HealthTodoCode
+from hausbuch.schemas.plan import (
+    FixedBudgetDismiss,
+    FixedBudgetSave,
+    HouseholdScenarioCreate,
+    SpendingChange,
+)
+from hausbuch.services import budget, household_scenarios
+from hausbuch.services import fixed_budget as service
+from hausbuch.services import goal as goal_service
+from hausbuch.services.errors import RuleViolationError
+
+pytestmark = pytest.mark.db
+
+EUR = Decimal
+BAKERIES = ((1, "-20.00", "Bäcker A"), (2, "-40.00", "Bäcker B"), (3, "-30.00", "Bäcker C"))
+
+
+@pytest.fixture
+def world(app_engine, fresh_workspaces) -> World:
+    w = World(app_engine, fresh_workspaces[0], now=NOW)
+    _, private = _projected(w, groceries=True)
+    for month, amount, name in BAKERIES:
+        _book(w, private.line(date(2027, month, 12), amount, name=name), amount, C.HH_BAKERY)
+    _series(w)
+    _follow(w, None, goal=_goal("100000.00"))
+    return w
+
+
+def _read(world: World, month: str | None = None):
+    return world.query(service.fixed_budget, TODAY, None, month)
+
+
+def _refused(call) -> None:
+    with pytest.raises(RuleViolationError) as refused:
+        call()
+    assert list(refused.value.codes) == [HOUSEHOLD_SCENARIO_BUDGET_INVALID]
+
+
+def _save_budget(world: World, **amounts: str):
+    return world.cmd(
+        service.save_budget, FixedBudgetSave(amounts={C(k): EUR(v) for k, v in amounts.items()})
+    )
+
+
+def test_the_proposal_without_a_saved_budget(world):
+    got = _read(world)
+    assert got.saved is None and got.identity is None and got.judgement is None
+    assert got.todos == [] and got.triggers == []
+    p = got.proposal
+    assert p is not None and got.income == p.income == EUR("500.00")
+    # the restaurant and the market are fixed payments: their monthly amount, never cut (D322)
+    assert sorted((f.category, f.monthly) for f in p.fixed) == [
+        (C.HH_GROCERIES, EUR("100.00")),
+        (C.HH_RESTAURANT, EUR("300.00")),
+    ]
+    amounts = {c.key: c.amount for c in p.categories}
+    assert amounts[C.HH_GROCERIES] == EUR("30.00")  # the bakeries' mean, the variable part
+    assert amounts[C.HH_DINING] == EUR("0.00")  # all of it the restaurant's fixed payment
+    assert (p.total, p.saving) == (EUR("430.00"), EUR("70.00"))
+    # on track: the goal needs the measured saving, nothing to cut
+    assert (p.goal_need, p.missing) == (EUR("70.00"), EUR("0.00"))
+    assert (got.proposal_identity.month, got.proposal_identity.saving) == ("2027-04", p.saving)
+
+
+def test_save_supersedes_the_default_with_the_servers_figures(world):
+    before = world.query(household_scenarios.default_scenario)
+    row = _save_budget(world, hh_groceries="30.00", hh_dining="0.00")
+    assert row.supersedes_id == before.id and row.is_default
+    assert _created_events(world, row.id) == 1
+    saved = row.levers.budget
+    assert saved.from_month == "2027-04"
+    assert sorted(f.category for f in saved.fixed) == [C.HH_GROCERIES, C.HH_RESTAURANT]
+    assert (saved.income_at_save, saved.saving_at_save) == (EUR("500.00"), EUR("70.00"))
+    got = _read(world)
+    assert (got.saved.total, got.identity.saving) == (EUR("430.00"), EUR("70.00"))
+    assert got.todos == [] and got.triggers == []
+    # the month running today, category by category: nothing booked in April yet
+    judged = {j.key: j for j in got.judgement}
+    assert judged[C.HH_GROCERIES].budget == EUR("130.00")  # 30 + the market's 100
+    assert judged[C.HH_DINING].budget == EUR("300.00")  # the restaurant
+    assert all(j.word is BudgetJudgementWord.ON_OR_UNDER for j in judged.values())
+
+
+def test_budget_pruefen_and_nicht_jetzt(world):
+    _save_budget(world, hh_groceries="60.00")  # Σ 460, saving 40, below the goal's 70
+    got = _read(world)
+    assert [t.kind for t in got.triggers] == [BudgetTriggerKind.GOAL_NEEDS_MORE]
+    assert [t.code for t in got.todos] == [HealthTodoCode.BUDGET_CHECK]
+    _refused(lambda: world.cmd(service.dismiss_check, FixedBudgetDismiss(fingerprint="x" * 32)))
+    row = world.cmd(service.dismiss_check, FixedBudgetDismiss(fingerprint=got.fingerprint))
+    assert row.levers.budget.dismissed == got.fingerprint
+    again = _read(world)
+    assert again.todos == [] and again.fingerprint == got.fingerprint
+    same = world.cmd(service.dismiss_check, FixedBudgetDismiss(fingerprint=got.fingerprint))
+    assert same.id == row.id  # dismissing again writes nothing
+
+
+def test_save_refuses_a_code_that_is_not_a_category_and_a_past_month(world):
+    _refused(lambda: _save_budget(world, hh_bakery="20.00"))  # Lebensmittel is hh_groceries
+    _refused(
+        lambda: world.cmd(
+            service.save_budget,
+            FixedBudgetSave(amounts={C.HH_GROCERIES: EUR("30")}, from_month="2027-03"),
+        )
+    )
+    _refused(lambda: world.cmd(service.dismiss_check, FixedBudgetDismiss(fingerprint="x")))
+
+
+def test_an_ordinary_save_carries_the_budget_and_refuses_another(world):
+    saved = _save_budget(world, hh_groceries="30.00").levers.budget
+    current = world.query(household_scenarios.default_scenario)
+    body = current.levers.model_dump(mode="json")
+    body.pop("budget")
+    row = world.cmd(
+        household_scenarios.create_scenario,
+        HouseholdScenarioCreate(
+            name="Basis", is_default=True, supersedes_id=current.id, levers=body
+        ),
+    )
+    assert row.levers.budget == saved  # a body without the budget keeps it
+    altered = saved.model_copy(update={"amounts": {C.HH_GROCERIES: EUR("1.00")}})
+    _refused(lambda: _save(world, budget=altered))
+
+
+def test_the_goal_and_the_running_month_read_the_saved_budget(world):
+    before = world.query(goal_service.goal, TODAY).goal_path
+    _save_budget(world, hh_groceries="10.00")  # Σ 410 instead of the measured 430
+    after = world.query(goal_service.goal, TODAY).goal_path
+    # Anlegbar = income − Σ budget + rental cash − the 10 % buffer: 20 more, 18 after it
+    assert after.anlegbar - before.anlegbar == EUR("18.00")
+    view = world.query(budget.household_budget, TODAY)
+    assert view.running is not None and view.running.budget == EUR("410.00")
+    assert view.running.need_budget == EUR("110.00")  # the market's 100 + 10
+
+
+def test_als_budget_uebernehmen_folds_lasting_changes(world):
+    _refused(lambda: world.cmd(service.adopt_changes))
+    lasting = SpendingChange(code=C.HH_BAKERY, monthly=EUR("10.00"), from_month="2027-04")
+    trip = SpendingChange(
+        code=C.HH_RESTAURANT, monthly=EUR("100.00"), from_month="2027-04", to_month="2027-06"
+    )
+    _save(world, spending_changes=[lasting, trip])
+    row = world.cmd(service.adopt_changes)
+    assert row.levers.budget.amounts[C.HH_GROCERIES] == EUR("10.00")  # 30 + (10 − 30)
+    assert [c.code for c in row.levers.spending_changes] == [C.HH_RESTAURANT]  # a what-if

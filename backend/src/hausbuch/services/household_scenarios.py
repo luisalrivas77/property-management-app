@@ -84,6 +84,7 @@ from hausbuch.rules.categories import CATEGORY_LABEL
 from hausbuch.rules.errors import (
     HOUSEHOLD_SCENARIO_ACCOUNT_INVALID,
     HOUSEHOLD_SCENARIO_BUDGET_CLASS_INVALID,
+    HOUSEHOLD_SCENARIO_BUDGET_INVALID,
     HOUSEHOLD_SCENARIO_GOAL_INVALID,
     HOUSEHOLD_SCENARIO_NOT_CURRENT,
     HOUSEHOLD_SCENARIO_ONE_OFF_CODE_INVALID,
@@ -177,18 +178,25 @@ def default_scenario(conn: Connection) -> HouseholdScenario | None:
 
 
 def create_scenario(
-    ctx: CommandContext, data: HouseholdScenarioCreate, *, adopt: bool = False
+    ctx: CommandContext,
+    data: HouseholdScenarioCreate,
+    *,
+    adopt: bool = False,
+    budget: bool = False,
 ) -> HouseholdScenario:
     """POST /household-scenarios: one new row and its event (see the module doc for the
     checks). NotFoundError for an unknown superseded row or reserve account;
     RuleViolationError household_scenario.not_current, .account_invalid, .one_off_outside,
-    .withdrawal_invalid or .path_invalid. Nothing is written then. `adopt`: the call of
-    services.goal.adopt_path, the one writer of a new goal path."""
+    .withdrawal_invalid, .path_invalid or .budget_invalid. Nothing is written then. `adopt`:
+    the call of services.goal.adopt_path, the one writer of a new goal path; `budget`: a
+    writer of the fixed budget (services.fixed_budget, adopt_path)."""
     _lock(ctx)
     old = None if data.supersedes_id is None else _check_supersedes(ctx.conn, data)
     if not data.withdrawn:
         if not adopt:
             _check_path(data.levers, old, default_scenario(ctx.conn))
+        if not budget:
+            data = _carry_budget(data, old, default_scenario(ctx.conn))
         today = ctx.now.astimezone(LOCAL_TIME_ZONE).date()
         previous = [] if old is None else old.levers.spending_changes
         means = check_levers(
@@ -298,6 +306,29 @@ def _check_investment(levers: HouseholdLevers, previous: GoalChoice | None) -> N
             [HOUSEHOLD_SCENARIO_GOAL_INVALID],
             f"a followed return {choice.investment!r}, which is not more_return, balanced or path",
         )
+
+
+def _carry_budget(
+    data: HouseholdScenarioCreate, old: HouseholdScenario | None, default: HouseholdScenario | None
+) -> HouseholdScenarioCreate:
+    """Phase 10 §7.15 (g), D320: the fixed budget is written by its own commands only. A row
+    superseding another carries that row's budget when the body has none (every body written
+    before the budget existed); a budget sent must equal the superseded row's or the default
+    in force's (a scenario created beside the default with its levers copied), else it is
+    refused."""
+    sent = data.levers.budget
+    carried = None if old is None else old.levers.budget
+    if sent is None:
+        if carried is None:
+            return data
+        levers = data.levers.model_copy(update={"budget": carried})
+        return data.model_copy(update={"levers": levers})
+    if all(r is None or r.levers.budget != sent for r in (old, default)):
+        raise RuleViolationError(
+            [HOUSEHOLD_SCENARIO_BUDGET_INVALID],
+            "a fixed budget is saved through POST /household-budget/fixed only",
+        )
+    return data
 
 
 def _check_path(levers: HouseholdLevers, *rows: HouseholdScenario | None) -> None:

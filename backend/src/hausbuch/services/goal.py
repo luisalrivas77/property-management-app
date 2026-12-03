@@ -207,7 +207,8 @@ def adopt_path(ctx: CommandContext) -> HouseholdScenario:
     on, what it was computed from and its walk to the due month), the wants budget as the
     spending changes (as „Als Budget übernehmen“ stores them; a path that cuts nothing, on
     track or not, keeps the household's own spending changes and spending choice, Q-O193),
-    and `goal_choice` with the return followed `path` and today's day. The
+    and `goal_choice` with the return followed `path` and today's day. A saved fixed budget
+    (§7.15) is carried as it is, the path computed under it. The
     browser sends nothing. RuleViolationError household_scenario.path_invalid without a goal
     or a path that can be adopted, or when the path would invest less than nothing a month.
     A path adopted and followed whose inputs have not moved (rules/goal/path.py `moved`) is
@@ -261,6 +262,10 @@ def adopt_path(ctx: CommandContext) -> HouseholdScenario:
     budget: list[GoalPathBudgetChange] = []
     # A path whose wants budget cuts nothing (on track, or step 2 with no room) leaves the
     # household's spending changes and its spending choice exactly as they are (Q-O193).
+    # Phase 10 §7.15 (g), D326 („goal_path and budget written together“) is NOT built here
+    # yet: the fixed budget's proposal never cuts a fixed payment (D322) while the path's room
+    # counts every want, so the two can disagree. A saved budget is carried as it is and the
+    # path is computed under it (walk, Anlegbar and ceiling read it), so its cut sits on top.
     writes_budget = path.state is not GoalPathState.ON_TRACK and bool(path.spending_changes)
     if writes_budget:
         changes = list(path.spending_changes)
@@ -306,6 +311,13 @@ def adopt_path(ctx: CommandContext) -> HouseholdScenario:
         supersedes_id=row.id,
     )
     return scenarios.create_scenario(ctx, data, adopt=True)
+
+
+def measured_levers(levers: HouseholdLevers) -> HouseholdLevers:
+    """The levers the fixed budget's proposal is computed on (services.fixed_budget, §7.15
+    (c), D322): without the saved budget and without the wants cut an older adopted path wrote
+    as spending changes (`_without_path_budget`), so the proposal never stands on itself."""
+    return _without_path_budget(levers).model_copy(update={"budget": None})
 
 
 def _without_path_budget(levers: HouseholdLevers) -> HouseholdLevers:

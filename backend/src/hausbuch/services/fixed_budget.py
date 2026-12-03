@@ -1,0 +1,420 @@
+"""Haushalt › Budget's fixed budget in euros (docs/phases/phase-10.md §7.15, D320–D326): the
+reads, the proposal and the commands that write the lever `budget`. The rules are
+rules/budget/fixed_budget.py; this module reads their inputs and writes the lever.
+
+- **The inputs** (`budget_reads`): phase 9's window as the goal reads it (services.plan
+  `plan_parts` on the levers *measured*: without the saved budget and without a cut an older
+  adopted path wrote as spending changes, services.goal `measured_levers`), so the proposal
+  never stands on itself: the mean income, the codes' means, the regular spending; the fixed
+  payments the Budget lists (D300); the household's type for the reference table (D324: the
+  owners and the children under 18 of phase 4b's child rows); the goal's need as a planned
+  saving (`saving_needed` on route 2's extra a month, 0 on track, None without a goal or an
+  answer).
+- **GET /household-budget/fixed** (`fixed_budget`): the saved budget, the proposal, both
+  identities for the walk's first month, the targets as a check, the month's judgement and
+  „Budget prüfen“. Read only.
+- **The writes**, each one new row superseding the default scenario in force (D248,
+  append-only, its `household_scenario.created` event): `save_budget` (the amounts typed;
+  the server adds the fixed payments listed today, `income_at_save` and `saving_at_save`),
+  `dismiss_check` („Nicht jetzt“: the triggers' fingerprint, held until it changes) and
+  `adopt_changes` („Als Budget übernehmen“ in Durchspielen: the spending changes without an
+  end folded into the amounts). A save drops an older adopted path's cut while it is still
+  as the path wrote it (services.goal `_without_path_budget`): the saved amounts hold it.
+- **Not built** (§7.15 (g), D326): services.goal.adopt_path writing the budget with its
+  path. The proposal never cuts a fixed payment (D322) while the path's room counts every
+  want's mean, so a budget written with a path could leave less than the path needs; the
+  adopt is unchanged, a saved budget carried as it is and the path computed under it.
+"""
+
+from collections.abc import Mapping
+from dataclasses import dataclass
+from datetime import date
+from decimal import Decimal
+from uuid import UUID
+
+from sqlalchemy import Connection
+
+from hausbuch.rules.budget import fixed_budget as FB
+from hausbuch.rules.budget.budget import class_of, month_codes, placed
+from hausbuch.rules.budget.household_reference import household_type, table
+from hausbuch.rules.errors import HOUSEHOLD_SCENARIO_BUDGET_INVALID
+from hausbuch.rules.goal import household_goal
+from hausbuch.rules.plan import spending as SP
+from hausbuch.rules.plan.levers import add_months
+from hausbuch.schemas.allocation import AllocationCategory as C
+from hausbuch.schemas.budget import (
+    BudgetLineKey,
+    BudgetProposal,
+    BudgetProposalFixed,
+    BudgetView,
+    FixedBudgetView,
+    SavedBudgetRead,
+)
+from hausbuch.schemas.enums import ReturnInputKind
+from hausbuch.schemas.goal import GoalWord, HouseholdGoal
+from hausbuch.schemas.health import HealthTodo, HealthTodoCode, month_of
+from hausbuch.schemas.household import BudgetClass
+from hausbuch.schemas.performance import ChildFact
+from hausbuch.schemas.plan import (
+    FixedBudgetDismiss,
+    FixedBudgetSave,
+    HouseholdLevers,
+    HouseholdScenario,
+    HouseholdScenarioCreate,
+    SavedBudget,
+    SavedFixedPayment,
+    SurplusKey,
+)
+
+from . import household_scenarios as scenarios
+from .budget import household_budget
+from .context import CommandContext
+from .documents import LOCAL_TIME_ZONE
+from .errors import RuleViolationError
+from .goal import _without_path_budget, goal_inputs, measured_levers
+from .health import FIRST_MONTH, MonthRead, levers_one_off_codes
+from .owners import list_owners
+from .plan import _scenario, plan_parts
+from .plan_inputs import PlanInputs
+from .return_inputs import list_return_inputs
+
+BUDGET_PAGE_HREF = "/household"
+ZERO = Decimal("0.00")
+
+
+@dataclass(frozen=True)
+class BudgetReads:
+    """What the fixed budget is computed from (the module doc). `income` and `proposal` are None
+    below three closed months; `first` is the walk's first month (the newest closed + 1)."""
+
+    row: HouseholdScenario | None
+    levers: HouseholdLevers
+    view: BudgetView
+    codes: frozenset[C]
+    reads: dict[str, MonthRead]
+    income: Decimal | None
+    regular: Decimal | None
+    means: Mapping[C, Decimal]
+    fixed: tuple[FB.Fixed, ...]
+    first: str | None
+    goal_need: Decimal | None
+    proposal: BudgetProposal | None
+
+
+def budget_reads(
+    conn: Connection,
+    today: date,
+    row: HouseholdScenario | None,
+    inputs: PlanInputs,
+) -> BudgetReads:
+    """The fixed budget's inputs on `today` for `row`'s levers (the module doc)."""
+    levers = HouseholdLevers() if row is None else row.levers
+    codes = frozenset(levers_one_off_codes(levers))
+    reads = inputs.ended_reads(codes)
+    measured = measured_levers(levers)
+    view = household_budget(conn, today, None if row is None else row.id, inputs=inputs)
+    goal: HouseholdGoal | None = None
+    if measured.goal is not None:
+        built = goal_inputs(conn, today, row, measured, reads, inputs)
+        if isinstance(built, HouseholdGoal):
+            plan, parts = built, None
+        else:
+            plan, parts = built.plan, built.parts
+            goal = household_goal(built.goal)
+    else:
+        plan, parts = plan_parts(conn, today, row, measured, reads, inputs)
+    if parts is None or isinstance(plan, HouseholdGoal):
+        return BudgetReads(row, levers, view, codes, reads, None, None, {}, (), None, None, None)
+    income = plan.surplus.amount(SurplusKey.MEAN_INCOME)
+    regular = plan.surplus.amount(SurplusKey.MEAN_REGULAR_SPENDING)
+    fixed = tuple(_fixed(view))
+    overrides = levers.budget_class_overrides
+    extra = None if goal is None else _goal_extra(goal)
+    need = (
+        None
+        if extra is None or measured.goal is None
+        else FB.saving_needed(income, regular, extra, levers.buffer_percent)
+    )
+    reference = table()
+    kind = household_type(len(list_owners(conn)), _children(conn, today))
+    proposal = FB.propose(
+        income,
+        FB.categories(parts.means, fixed, overrides, codes),
+        fixed,
+        goal_need=need,
+        references=reference.for_type(kind),
+        cap_percent=reference.cap_percent,
+        household_type=kind,
+        reference_year=reference.year,
+    )
+    return BudgetReads(
+        row=row,
+        levers=levers,
+        view=view,
+        codes=codes,
+        reads=reads,
+        income=income,
+        regular=regular,
+        means=parts.means,
+        fixed=fixed,
+        first=add_months(parts.months[-1].month, 1),
+        goal_need=need,
+        proposal=proposal,
+    )
+
+
+def _goal_extra(goal: HouseholdGoal) -> Decimal | None:
+    """The goal's extra a month (route 2, D302): 0 on track, None without an answer."""
+    if goal.word is GoalWord.ON_TRACK:
+        return ZERO
+    if goal.word is None or goal.more_saving is None:
+        return None
+    return goal.more_saving.extra
+
+
+def _fixed(view: BudgetView) -> list[FB.Fixed]:
+    """The fixed payments the Budget lists today (D300), with their line's class."""
+    classes = {BudgetLineKey.NEED: BudgetClass.NEED, BudgetLineKey.WANT: BudgetClass.WANT}
+    return [
+        FB.Fixed(
+            key=f.key,
+            label=f.label,
+            category=f.category,
+            budget_class=classes[line.key],
+            monthly=f.monthly,
+            mean=f.mean,
+        )
+        for line in view.lines
+        if line.key in classes
+        for f in line.fixed or ()
+    ]
+
+
+def _children(conn: Connection, today: date) -> int:
+    """The children under 18 today among phase 4b's current child rows (one per birth date)."""
+    born = {
+        r.value.born_on
+        for r in list_return_inputs(conn, kind=ReturnInputKind.CHILD)
+        if isinstance(r.value, ChildFact)
+    }
+    return sum(
+        1 for d in born if today.year - d.year - ((today.month, today.day) < (d.month, d.day)) < 18
+    )
+
+
+# --- GET /household-budget/fixed ---------------------------------------------------------------
+
+
+def budget_check_todo() -> HealthTodo:
+    """„Budget prüfen“ (§7.15 (f), D325): something the saved budget was computed from moved."""
+    return HealthTodo(
+        code=HealthTodoCode.BUDGET_CHECK,
+        text=(
+            "Seit ihr das Budget gespeichert habt, hat sich etwas geändert (eine feste Zahlung, "
+            "euer Einkommen oder was euer Ziel braucht). Prüft das Budget und speichert es neu, "
+            "wenn es passt."
+        ),
+        action="Budget prüfen",
+        href=BUDGET_PAGE_HREF,
+    )
+
+
+def fixed_budget(
+    conn: Connection, today: date, scenario_id: UUID | None = None, month: str | None = None
+) -> FixedBudgetView:
+    """GET /household-budget/fixed: see FixedBudgetView. `month`: the month judged (from
+    January 2026 to the month running today, else RuleViolationError; the running one when
+    not given)."""
+    running = month_of(today)
+    if month is not None and not FIRST_MONTH <= month <= running:
+        raise RuleViolationError(
+            [HOUSEHOLD_SCENARIO_BUDGET_INVALID], f"{month}: a month from {FIRST_MONTH} to {running}"
+        )
+    shown = running if month is None else month
+    inputs = PlanInputs(conn, today)
+    row = _scenario(conn, scenario_id, inputs)
+    r = budget_reads(conn, today, row, inputs)
+    return _view(r, today, shown, inputs)
+
+
+def _view(r: BudgetReads, today: date, shown: str, inputs: PlanInputs) -> FixedBudgetView:
+    levers, saved = r.levers, r.levers.budget
+    out = FixedBudgetView(
+        as_of=today,
+        scenario_id=None if r.row is None else r.row.id,
+        month=shown,
+        saved=None if saved is None else _saved_read(saved, levers),
+    )
+    if r.income is None or r.proposal is None or r.first is None:
+        return out
+    overrides = levers.budget_class_overrides
+    proposed = FB.as_saved(r.proposal, r.first)
+    update: dict = {
+        "income": r.income,
+        "proposal": r.proposal,
+        "proposal_identity": FB.identity(r.income, proposed, levers.one_offs, r.first),
+        "checks": FB.checks(
+            r.income,
+            proposed if saved is None else saved,
+            levers.budget_targets,
+            overrides,
+            r.codes,
+        ),
+    }
+    if saved is not None:
+        update["identity"] = FB.identity(r.income, saved, levers.one_offs, r.first)
+        now = inputs.reads([shown], r.codes)[shown]
+        spent: dict[C, Decimal] = {}
+        codes = month_codes(now.household, now.private.lines)
+        rows = placed(codes, now.private.lines, overrides, now.one_off_ids, r.codes)
+        for (line, code), amount in rows.items():
+            if line is not BudgetLineKey.ONE_OFF:
+                spent[code] = spent.get(code, ZERO) + amount
+        update["judgement"] = FB.judge(saved, spent, overrides, r.codes)
+        found = FB.triggers(saved, r.fixed, r.income, r.goal_need)
+        mark = FB.fingerprint(found)
+        update |= {
+            "triggers": found,
+            "fingerprint": mark,
+            "todos": [] if mark is None or mark == saved.dismissed else [budget_check_todo()],
+        }
+    return out.model_copy(update=update)
+
+
+def _saved_read(saved: SavedBudget, levers: HouseholdLevers) -> SavedBudgetRead:
+    overrides = levers.budget_class_overrides
+    return SavedBudgetRead(
+        amounts=saved.amounts,
+        fixed=[
+            BudgetProposalFixed(
+                key=f.key,
+                category=f.category,
+                label=f.label,
+                budget_class=class_of(f.category, overrides),
+                monthly=f.monthly,
+            )
+            for f in saved.fixed
+        ],
+        from_month=saved.from_month,
+        income_at_save=saved.income_at_save,
+        saving_at_save=saved.saving_at_save,
+        total=saved.total,
+    )
+
+
+# --- The writes --------------------------------------------------------------------------------
+
+
+def _refused(message: str) -> RuleViolationError:
+    return RuleViolationError([HOUSEHOLD_SCENARIO_BUDGET_INVALID], message)
+
+
+def saved_from(
+    r: BudgetReads, amounts: Mapping[C, Decimal], from_month: str, dismissed: str | None = None
+) -> SavedBudget:
+    """The lever as the server writes it: the amounts given, the fixed payments listed today at
+    their expected monthly amount, the income and the planned saving of the day saved."""
+    assert r.income is not None
+    budget = SavedBudget(
+        amounts=dict(amounts),
+        fixed=[
+            SavedFixedPayment(key=f.key, category=f.category, label=f.label, monthly=f.monthly)
+            for f in r.fixed
+        ],
+        from_month=from_month,
+        dismissed=dismissed,
+    )
+    return budget.model_copy(
+        update={"income_at_save": r.income, "saving_at_save": r.income - budget.total}
+    )
+
+
+def _write(ctx: CommandContext, row: HouseholdScenario, levers: HouseholdLevers):
+    data = HouseholdScenarioCreate(
+        name=row.name,
+        is_default=True,
+        levers=HouseholdLevers.model_validate(levers.model_dump(mode="json")),
+        supersedes_id=row.id,
+    )
+    return scenarios.create_scenario(ctx, data, budget=True)
+
+
+def _default(ctx: CommandContext, today: date) -> tuple[HouseholdScenario, BudgetReads]:
+    row = scenarios.default_scenario(ctx.conn)
+    if row is None:
+        raise _refused("there is no default scenario to hold the budget")
+    r = budget_reads(ctx.conn, today, row, PlanInputs(ctx.conn, today))
+    if r.income is None or r.first is None:
+        raise _refused("a budget needs three closed months")
+    return row, r
+
+
+def save_budget(ctx: CommandContext, data: FixedBudgetSave) -> HouseholdScenario:
+    """POST /household-budget/fixed (§7.15 (g), D326): the budget saved into one new row
+    superseding the default scenario. RuleViolationError household_scenario.budget_invalid
+    without a default scenario, below three closed months, for an amount on a code that is not
+    a budget category or a first month before the month running today."""
+    scenarios._lock(ctx)
+    today = ctx.now.astimezone(LOCAL_TIME_ZONE).date()
+    row, r = _default(ctx, today)
+    overrides = r.levers.budget_class_overrides
+    wrong = sorted(c.value for c in data.amounts if FB.category_of(c, overrides, r.codes) is not c)
+    if wrong:
+        raise _refused(f"not a budget category: {', '.join(wrong)}")
+    first = month_of(today) if data.from_month is None else data.from_month
+    if first < month_of(today):
+        raise _refused("a budget applies from the month running today on")
+    budget = saved_from(r, data.amounts, first)
+    # An older adopted path's cut, still as it wrote it, is in the saved amounts now (the
+    # proposal is cut for the goal): it is dropped so the walk does not count it twice.
+    base = _without_path_budget(r.levers)
+    return _write(ctx, row, base.model_copy(update={"budget": budget}))
+
+
+def dismiss_check(ctx: CommandContext, data: FixedBudgetDismiss) -> HouseholdScenario:
+    """POST /household-budget/fixed/dismiss („Nicht jetzt“, D325): the triggers shown today are
+    held until they change. RuleViolationError household_scenario.budget_invalid without a
+    saved budget or when the fingerprint is no longer today's."""
+    scenarios._lock(ctx)
+    today = ctx.now.astimezone(LOCAL_TIME_ZONE).date()
+    row, r = _default(ctx, today)
+    saved = r.levers.budget
+    if saved is None:
+        raise _refused("there is no saved budget")
+    assert r.income is not None
+    mark = FB.fingerprint(FB.triggers(saved, r.fixed, r.income, r.goal_need))
+    if mark is None or mark != data.fingerprint:
+        raise _refused("the budget's triggers changed since they were shown")
+    if saved.dismissed == mark:
+        return row
+    budget = saved.model_copy(update={"dismissed": mark})
+    return _write(ctx, row, r.levers.model_copy(update={"budget": budget}))
+
+
+def adopt_changes(ctx: CommandContext) -> HouseholdScenario:
+    """POST /household-budget/fixed/adopt-changes („Als Budget übernehmen“ in Durchspielen,
+    §7.15 (g), Q-O198): the default scenario's spending changes without an end folded into the
+    budget (the saved one, else the usual months of the proposal without a goal's cut): each
+    category's amount + Σ (planned − mean) of its changes, never below 0; those changes are
+    then dropped, the ones with an end stay as what-ifs. RuleViolationError
+    household_scenario.budget_invalid as `save_budget`, or with no change to fold."""
+    scenarios._lock(ctx)
+    today = ctx.now.astimezone(LOCAL_TIME_ZONE).date()
+    row, r = _default(ctx, today)
+    assert r.first is not None and r.proposal is not None
+    levers, overrides = r.levers, r.levers.budget_class_overrides
+    folded = [c for c in SP.in_play(levers.spending_changes, r.codes) if c.to_month is None]
+    if not folded:
+        raise _refused("there is no lasting spending change to take into the budget")
+    if levers.budget is not None:
+        amounts = dict(levers.budget.amounts)
+    else:
+        amounts = {c.key: c.usual for c in r.proposal.categories}
+    for change in folded:
+        mean = SP.mean_of(change.code, r.means)
+        key = FB.category_of(change.code, overrides, r.codes) or change.code
+        amounts[key] = max(ZERO, amounts.get(key, ZERO) + SP.planned(change, mean) - mean)
+    first = max(r.first, month_of(today)) if levers.budget is None else levers.budget.from_month
+    budget = saved_from(r, {k: v for k, v in amounts.items()}, first)
+    kept = [c for c in levers.spending_changes if c not in folded]
+    return _write(ctx, row, levers.model_copy(update={"budget": budget, "spending_changes": kept}))
