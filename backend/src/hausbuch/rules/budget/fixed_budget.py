@@ -48,7 +48,8 @@ from hashlib import sha256
 from uuid import UUID
 
 from hausbuch.rules.household.taxonomy import ONE_OFF
-from hausbuch.rules.plan.spending import group_code, group_of
+from hausbuch.rules.plan.levers import add_months
+from hausbuch.rules.plan.spending import group_code, group_of, mean_of, planned
 from hausbuch.schemas.allocation import AllocationCategory as C
 from hausbuch.schemas.budget import (
     BudgetCheck,
@@ -65,7 +66,7 @@ from hausbuch.schemas.budget import (
 )
 from hausbuch.schemas.health import ratio
 from hausbuch.schemas.household import BudgetClass, HouseholdGroup
-from hausbuch.schemas.plan import OneOff, SavedBudget, SavedFixedPayment
+from hausbuch.schemas.plan import OneOff, SavedBudget, SavedFixedPayment, SpendingChange
 
 from .budget import HOUSING_CODES, class_of, is_spending, mark
 from .household_reference import TypedReference
@@ -650,3 +651,77 @@ __all__ = [
     "triggers",
     "units",
 ]
+
+
+# --- a saved budget and the spending changes (3 Dec 2026, Luis: „Can't you keep what's
+# different from each and ask which one to keep when there's a collision?“) ---------------
+
+
+def line_keys(
+    amounts: Iterable[C],
+    fixed_codes: Iterable[C],
+    overrides: Mapping[C, BudgetClass],
+    one_off_codes: Collection[C] = ONE_OFF,
+) -> frozenset[C]:
+    """The budget categories a budget holds a line for: those it gives an amount and those a
+    fixed payment it lists is booked under (cancelled ones too: the budget decided them)."""
+    keys = set(amounts)
+    for code in fixed_codes:
+        key = category_of(code, overrides, one_off_codes)
+        if key is not None:
+            keys.add(key)
+    return frozenset(keys)
+
+
+def saved_line_keys(
+    budget: SavedBudget,
+    overrides: Mapping[C, BudgetClass],
+    one_off_codes: Collection[C] = ONE_OFF,
+) -> frozenset[C]:
+    return line_keys(budget.amounts, (f.category for f in budget.fixed), overrides, one_off_codes)
+
+
+def on_line(
+    change: SpendingChange,
+    keys: Collection[C],
+    from_month: str,
+    overrides: Mapping[C, BudgetClass],
+    one_off_codes: Collection[C] = ONE_OFF,
+) -> C | None:
+    """The budget category of `keys` a change plans in a month the budget applies to (from
+    `from_month` on), else None: a change of a code no line holds, or one that ends before."""
+    key = category_of(change.code, overrides, one_off_codes)
+    if key is None or key not in keys:
+        return None
+    if change.to_month is not None and change.to_month < from_month:
+        return None
+    return key
+
+
+def fold(base: Decimal, changes: Iterable[SpendingChange], means: Mapping[C, Decimal]) -> Decimal:
+    """A category's amount with its changes folded in, as „Als Budget übernehmen“ writes it:
+    `base` + Σ (planned − mean) of the changes, to the cent, never below 0."""
+    total = base
+    for change in changes:
+        mean = mean_of(change.code, means)
+        total += planned(change, mean) - mean
+    return max(ZERO, total)
+
+
+def outside_budget(
+    changes: Iterable[SpendingChange],
+    keys: Collection[C],
+    from_month: str,
+    overrides: Mapping[C, BudgetClass],
+    one_off_codes: Collection[C] = ONE_OFF,
+) -> list[SpendingChange]:
+    """The guard: a saved budget and a spending change never both apply to one category in a
+    month. A change on a line is cut to the months before the budget's first month, and gone
+    when none is left; every other change stays as it is."""
+    out = []
+    for change in changes:
+        if on_line(change, keys, from_month, overrides, one_off_codes) is None:
+            out.append(change)
+        elif change.from_month < from_month:
+            out.append(change.model_copy(update={"to_month": add_months(from_month, -1)}))
+    return out

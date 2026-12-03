@@ -95,6 +95,18 @@ class FieldError(Schema):
     type: str
 
 
+class BudgetCollision(Schema):
+    """Phase 10 §7.15 (g), 3 Dec 2026: a budget category a save gives an amount while a spending
+    change of the household plans it too, each as the line's whole month: `budget` the save's
+    amount + the fixed payments it keeps on the line; `change` the usual month + the fixed
+    payments listed on it + Σ (planned − mean) of the changes, never below 0. The save body's
+    `resolutions` keeps one."""
+
+    key: AllocationCategory
+    budget: NonNegativeMoney
+    change: NonNegativeMoney
+
+
 class ErrorResponse(Schema):
     """Every non-2xx body. Only the fields that apply to `error` are set (see ErrorKind)."""
 
@@ -109,6 +121,8 @@ class ErrorResponse(Schema):
     constraint: str | None = None  # the database constraint behind a conflict, when known
     result: RetentionResult | None = None
     request_id: UUID | None = None
+    # household_scenario.budget_collision only (phase 10 §7.15 (g), 3 Dec 2026)
+    collisions: list[BudgetCollision] | None = None
 
 
 # --- PATCH bodies ------------------------------------------------------------------

@@ -7,10 +7,13 @@ before today: salary, a streaming fixed payment, a meal at a different place eac
 invented payees and amounts only. The arithmetic is tests/db/test_fixed_budget.py and
 tests/fixtures/phase10/budget_*.yaml."""
 
+from datetime import datetime
 from decimal import Decimal
 
 import pytest
 from api.test_budget_fixed_api import _household, person  # noqa: F401 (a fixture)
+
+from hausbuch.services.documents import LOCAL_TIME_ZONE
 
 pytestmark = pytest.mark.db
 
@@ -49,3 +52,26 @@ def test_read_save_and_refuse_over_http(app_engine, auth_a, person, client_a):  
     assert _code(client_a.post(FIXED, json={"amounts": {"hh_bakery": "5.00"}})) == refused
     assert _code(client_a.post(f"{FIXED}/dismiss", json={"fingerprint": "x"})) == refused
     assert _code(client_a.post(f"{FIXED}/adopt-changes")) == refused
+
+
+def test_a_collision_is_refused_with_its_amounts(app_engine, auth_a, person, client_a):  # noqa: F811
+    """3 Dec 2026: a spending change on a budget line (the streaming payment's code, planned at
+    0) and a save that keeps the payment: 422 household_scenario.budget_collision with each
+    collision in `collisions`; `resolutions` keeps the budget's amount and drops the change."""
+    _household(app_engine, auth_a.workspace_id)
+    month = datetime.now(LOCAL_TIME_ZONE).date().strftime("%Y-%m")
+    change = {"code": "hh_streaming", "monthly": "0.00", "from_month": month}
+    levers = {"spending_changes": [change]}
+    basis = client_a.post(SCENARIOS, json={"name": "Basis", "is_default": True, "levers": levers})
+    assert basis.status_code == 201, basis.text
+    proposal = client_a.get(FIXED).json()["proposal"]
+    amounts = {c["key"]: c["amount"] for c in proposal["categories"]}
+    refused = client_a.post(FIXED, json={"amounts": amounts})
+    assert _code(refused) == "household_scenario.budget_collision"
+    assert refused.json()["collisions"] == [
+        {"key": "hh_subscriptions", "budget": "12.99", "change": "0.00"}
+    ]
+    body = {"amounts": amounts, "resolutions": {"hh_subscriptions": "budget"}}
+    saved = client_a.post(FIXED, json=body)
+    assert saved.status_code == 201, saved.text
+    assert saved.json()["levers"]["spending_changes"] == []

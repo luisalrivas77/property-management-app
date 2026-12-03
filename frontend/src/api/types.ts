@@ -6267,6 +6267,21 @@ export interface components {
             total: string;
         };
         /**
+         * BudgetCollision
+         * @description Phase 10 §7.15 (g), 3 Dec 2026: a budget category a save gives an amount while a spending
+         *     change of the household plans it too, each as the line's whole month: `budget` the save's
+         *     amount + the fixed payments it keeps on the line; `change` the usual month + the fixed
+         *     payments listed on it + Σ (planned − mean) of the changes, never below 0. The save body's
+         *     `resolutions` keeps one.
+         */
+        BudgetCollision: {
+            key: components["schemas"]["AllocationCategory"];
+            /** Budget */
+            budget: string;
+            /** Change */
+            change: string;
+        };
+        /**
          * BudgetFixedPayment
          * @description One fixed payment inside Notwendiges or Wünsche (§7.10 (c), D300): a recurring series
          *     of D296 that GET /household/recurring lists (active or maybe ended, not hidden as „kein
@@ -6643,6 +6658,13 @@ export interface components {
          * @enum {string}
          */
         BudgetReferenceKind: "split" | "housing";
+        /**
+         * BudgetResolution
+         * @description Which amount a budget category keeps where a spending change plans it too (phase 10
+         *     §7.15 (g), 3 Dec 2026): the save's, or the one the changes imply.
+         * @enum {string}
+         */
+        BudgetResolution: "budget" | "change";
         /**
          * BudgetRunning
          * @description The month running today against the household's needs and wants targets (phase 10
@@ -8627,6 +8649,8 @@ export interface components {
             result?: components["schemas"]["RetentionResult"] | null;
             /** Request Id */
             request_id?: string | null;
+            /** Collisions */
+            collisions?: components["schemas"]["BudgetCollision"][] | null;
         };
         /**
          * EstimateLineSources
@@ -9260,6 +9284,10 @@ export interface components {
             from_month?: string | null;
             /** Cancelled */
             cancelled?: string[];
+            /** Resolutions */
+            resolutions?: {
+                [key: string]: components["schemas"]["BudgetResolution"];
+            };
         };
         /**
          * FixedBudgetView

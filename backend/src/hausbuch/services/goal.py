@@ -84,7 +84,15 @@ from .context import CommandContext
 from .documents import LOCAL_TIME_ZONE
 from .errors import RuleViolationError
 from .health import MonthRead, _reserve_balances, _window, key_figures, levers_one_off_codes
-from .plan import PlanParts, _net_worth, _scenario, advice_mode, plan_parts, previewed
+from .plan import (
+    PlanParts,
+    _net_worth,
+    _scenario,
+    advice_mode,
+    budget_guard,
+    plan_parts,
+    previewed,
+)
 from .plan_inputs import PlanInputs
 
 
@@ -438,7 +446,10 @@ def goal_inputs(
         need=parts.reserve.need,
         code_means=parts.means,
         classes=classes,
-        household_changes=tuple(SP.in_play(levers.spending_changes, codes)),
+        # never a change on top of a saved budget's line (3 Dec 2026), as the plan's walk
+        household_changes=tuple(
+            budget_guard(SP.in_play(levers.spending_changes, codes), levers, codes)
+        ),
         projection=parts.projection,
         todos=tuple(todos),
         mean_income=plan.surplus.amount(SurplusKey.MEAN_INCOME),

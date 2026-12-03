@@ -16243,6 +16243,32 @@
         "title": "BudgetCode",
         "description": "One code inside a line or the housing share: its window mean (largest remainder within\nits line, D273), the class shown (the override, else the taxonomy's) and the default."
       },
+      "BudgetCollision": {
+        "properties": {
+          "key": {
+            "$ref": "#/components/schemas/AllocationCategory"
+          },
+          "budget": {
+            "type": "string",
+            "pattern": "^[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Budget"
+          },
+          "change": {
+            "type": "string",
+            "pattern": "^[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Change"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "key",
+          "budget",
+          "change"
+        ],
+        "title": "BudgetCollision",
+        "description": "Phase 10 §7.15 (g), 3 Dec 2026: a budget category a save gives an amount while a spending\nchange of the household plans it too, each as the line's whole month: `budget` the save's\namount + the fixed payments it keeps on the line; `change` the usual month + the fixed\npayments listed on it + Σ (planned − mean) of the changes, never below 0. The save body's\n`resolutions` keeps one."
+      },
       "BudgetFixedPayment": {
         "properties": {
           "key": {
@@ -17245,6 +17271,15 @@
           "housing"
         ],
         "title": "BudgetReferenceKind"
+      },
+      "BudgetResolution": {
+        "type": "string",
+        "enum": [
+          "budget",
+          "change"
+        ],
+        "title": "BudgetResolution",
+        "description": "Which amount a budget category keeps where a spending change plans it too (phase 10\n§7.15 (g), 3 Dec 2026): the save's, or the one the changes imply."
       },
       "BudgetRunning": {
         "properties": {
@@ -22177,6 +22212,20 @@
               }
             ],
             "title": "Request Id"
+          },
+          "collisions": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/BudgetCollision"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Collisions"
           }
         },
         "additionalProperties": false,
@@ -23973,6 +24022,17 @@
             "type": "array",
             "maxItems": 200,
             "title": "Cancelled"
+          },
+          "resolutions": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/BudgetResolution"
+            },
+            "propertyNames": {
+              "$ref": "#/components/schemas/AllocationCategory"
+            },
+            "type": "object",
+            "maxProperties": 200,
+            "title": "Resolutions"
           }
         },
         "additionalProperties": false,

@@ -5,7 +5,8 @@ from uuid import UUID
 
 from sqlalchemy.exc import IntegrityError
 
-from hausbuch.rules.errors import RuleError
+from hausbuch.rules.errors import HOUSEHOLD_SCENARIO_BUDGET_COLLISION, RuleError
+from hausbuch.schemas.api import BudgetCollision
 from hausbuch.schemas.document import RetentionResult
 from hausbuch.schemas.enums import EntityType
 
@@ -30,6 +31,20 @@ class RuleViolationError(RuleError):
     def __init__(self, codes: Sequence[str], message: str) -> None:
         super().__init__(codes[0], f"{message}: {', '.join(codes)}")
         self.codes = tuple(codes)
+
+
+class BudgetCollisionError(RuleViolationError):
+    """household_scenario.budget_collision (phase 10 §7.15 (g), 3 Dec 2026): the budget
+    categories a save and a spending change both plan, which the API returns in
+    ErrorResponse.collisions. Nothing was written."""
+
+    def __init__(self, collisions: Sequence[BudgetCollision]) -> None:
+        keys = ", ".join(c.key.value for c in collisions)
+        super().__init__(
+            [HOUSEHOLD_SCENARIO_BUDGET_COLLISION],
+            f"a spending change also plans {keys}; say which amount to keep",
+        )
+        self.collisions = tuple(collisions)
 
 
 def require_valid(codes: Sequence[str], message: str) -> None:

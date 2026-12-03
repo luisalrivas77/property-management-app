@@ -22,10 +22,11 @@ from db.test_services_health_snapshots import NOW, TODAY
 
 from hausbuch.rules.errors import HOUSEHOLD_SCENARIO_BUDGET_INVALID
 from hausbuch.schemas.allocation import AllocationCategory as C
-from hausbuch.schemas.api import InboxItemKind
+from hausbuch.schemas.api import BudgetCollision, InboxItemKind
 from hausbuch.schemas.budget import BudgetJudgementWord, BudgetTriggerKind
 from hausbuch.schemas.health import HealthTodoCode
 from hausbuch.schemas.plan import (
+    BudgetResolution,
     FixedBudgetDismiss,
     FixedBudgetSave,
     HouseholdScenarioCreate,
@@ -34,7 +35,7 @@ from hausbuch.schemas.plan import (
 from hausbuch.services import budget, health, household_scenarios, plan
 from hausbuch.services import fixed_budget as service
 from hausbuch.services import goal as goal_service
-from hausbuch.services.errors import RuleViolationError
+from hausbuch.services.errors import BudgetCollisionError, RuleViolationError
 
 pytestmark = pytest.mark.db
 
@@ -216,27 +217,109 @@ def test_als_budget_uebernehmen_folds_lasting_changes(world):
     assert [c.code for c in row.levers.spending_changes] == [C.HH_RESTAURANT]  # a what-if
 
 
-def test_a_save_after_an_adopted_path_keeps_the_paths_cut(app_engine, fresh_workspaces):
-    """test_goal_path's world (no groceries): the adopted path wrote its wants cut as spending
-    changes. The proposal cannot hold it: the restaurant's 300 € are a fixed payment (D322),
-    and since 3 Dec 2026 (D322 amended) the proposal cancels it whole: the goal needs 280.01 €,
-    the most-cut budget leaves all 500 €. A save without the cancel writes
-    the budget only; the path's spending changes, its spending choice and the stored path stay,
-    and the walk still applies the cut on top."""
+LASTING = SpendingChange(code=C.HH_BAKERY, monthly=EUR("10.00"), from_month="2027-04")
+
+
+def _saved(world: World, amounts, **body):
+    return world.cmd(
+        service.save_budget,
+        FixedBudgetSave(amounts={C(k): EUR(v) for k, v in amounts.items()}, **body),
+    )
+
+
+def test_a_change_on_a_budget_line_collides_and_the_save_asks(world):
+    """3 Dec 2026 (Luis: keep what differs, ask on a collision): the bakery's lasting 10 € is
+    a change on groceries, a line the budget holds. As whole months: the save's 30 + the
+    market's 100 = 130 against the usual 30 + the market's 100 + (10 − 30) = 110, so the save
+    is refused with both; a change on clothing (no line, no spending) stays."""
+    clothing = SpendingChange(code=C.HH_CLOTHING, monthly=EUR("50.00"), from_month="2027-04")
+    _save(world, spending_changes=[LASTING, clothing])
+    with pytest.raises(BudgetCollisionError) as refused:
+        _saved(world, {"hh_groceries": "30.00"})
+    assert refused.value.codes == ("household_scenario.budget_collision",)
+    assert refused.value.collisions == (
+        BudgetCollision(key=C.HH_GROCERIES, budget=EUR("130.00"), change=EUR("110.00")),
+    )
+    kept = _saved(
+        world, {"hh_groceries": "30.00"}, resolutions={C.HH_GROCERIES: BudgetResolution.BUDGET}
+    )
+    assert kept.levers.budget.amounts == {C.HH_GROCERIES: EUR("30.00")}
+    assert [c.code for c in kept.levers.spending_changes] == [C.HH_CLOTHING]
+    # the clothing change applies as before: 50 on a code without spending, on the budget
+    first = world.query(plan.household_plan, TODAY).months[0]
+    assert first.spending_delta == EUR("50.00")
+
+
+def test_the_change_kept_becomes_the_line(world):
+    _save(world, spending_changes=[LASTING])
+    row = _saved(
+        world, {"hh_groceries": "30.00"}, resolutions={C.HH_GROCERIES: BudgetResolution.CHANGE}
+    )
+    assert row.levers.budget.amounts == {C.HH_GROCERIES: EUR("10.00")}
+    assert row.levers.spending_changes == []
+
+
+def test_an_equal_change_is_dropped_silently(world):
+    _save(world, spending_changes=[LASTING])
+    row = _saved(world, {"hh_groceries": "10.00"})  # 10 + the market's 100 = 110, as planned
+    assert row.levers.spending_changes == []
+
+
+def test_a_budget_from_a_later_month_keeps_the_months_before(world):
+    """The change's months before the budget's first one stay (the walk is on the mean then)."""
+    _save(world, spending_changes=[LASTING])
+    row = _saved(
+        world,
+        {"hh_groceries": "30.00"},
+        from_month="2027-06",
+        resolutions={C.HH_GROCERIES: BudgetResolution.BUDGET},
+    )
+    assert [(c.code, c.monthly, c.from_month, c.to_month) for c in row.levers.spending_changes] == [
+        (C.HH_BAKERY, EUR("10.00"), "2027-04", "2027-05")
+    ]
+    months = {m.month: m.spending_delta for m in world.query(plan.household_plan, TODAY).months}
+    assert (months["2027-05"], months["2027-06"]) == (EUR("-20.00"), EUR("0.00"))
+
+
+def test_the_walk_never_spends_a_change_on_top_of_a_line(world):
+    """A change on a line that reaches the levers after the save (an ordinary scenario save
+    carries the budget) is cut by the guard: the plan and the goal walk the line only."""
+    _save_budget(world, hh_groceries="30.00")
+    before = world.query(goal_service.goal, TODAY).goal_path
+    _save(world, spending_changes=[LASTING])
+    assert world.query(plan.household_plan, TODAY).months[0].spending_delta == EUR("0.00")
+    assert world.query(goal_service.goal, TODAY).goal_path.anlegbar == before.anlegbar
+
+
+def test_a_path_adopted_the_old_way_collides_until_the_budget_cancels(app_engine, fresh_workspaces):
+    """test_goal_path's world (no groceries). A path adopted before 3 Dec 2026 wrote its wants
+    cut as a spending change: the restaurant (a fixed want of 300 €) at 0 to the goal's year.
+    A budget that keeps the restaurant collides on dining (300 against 0) and is refused; one
+    that cancels it whole (the proposal's own choice, D322 amended) plans the same 0 and the
+    change is dropped silently. Replaces test_a_save_after_an_adopted_path_keeps_the_paths_cut,
+    which pinned the change applying on top of the budget (Luis, 3 Dec 2026: never both)."""
     w = World(app_engine, fresh_workspaces[0], now=NOW)
     _goal_world(w)
-    adopted = w.cmd(goal_service.adopt_path)
-    assert adopted.levers.spending_changes != []
+    cut = SpendingChange(
+        code=C.HH_RESTAURANT, monthly=EUR("0.00"), from_month="2027-05", to_month="2028-12"
+    )
+    _save(w, spending_changes=[cut])
     proposal = _read(w).proposal
     assert (proposal.total, proposal.saving) == (EUR("0.00"), EUR("500.00"))
     assert (proposal.goal_need, proposal.missing) == (EUR("280.01"), EUR("0.00"))
     assert [f.cancelled for f in proposal.fixed] == [True]
-    row = w.cmd(
-        service.save_budget,
-        FixedBudgetSave(amounts={c.key: c.amount for c in proposal.categories}),
+    amounts = {c.key: c.amount for c in proposal.categories}
+    with pytest.raises(BudgetCollisionError) as refused:
+        w.cmd(service.save_budget, FixedBudgetSave(amounts=amounts))
+    assert refused.value.collisions == (
+        BudgetCollision(key=C.HH_DINING, budget=EUR("300.00"), change=EUR("0.00")),
     )
-    assert row.levers.spending_changes == adopted.levers.spending_changes
-    assert row.levers.goal_choice == adopted.levers.goal_choice
-    assert row.levers.goal_path == adopted.levers.goal_path
-    after = w.query(goal_service.goal, TODAY).goal_path
-    assert after.adopted is not None and not after.adopted.moved
+    with pytest.raises(RuleViolationError):  # the line cannot go below the restaurant kept
+        w.cmd(
+            service.save_budget,
+            FixedBudgetSave(amounts=amounts, resolutions={C.HH_DINING: BudgetResolution.CHANGE}),
+        )
+    cancelled = [f.key for f in proposal.fixed if f.cancelled]
+    row = w.cmd(service.save_budget, FixedBudgetSave(amounts=amounts, cancelled=cancelled))
+    assert row.levers.spending_changes == []
+    assert row.levers.budget.total == EUR("0.00")

@@ -44,7 +44,7 @@ from hausbuch.rules.goal import household_goal
 from hausbuch.rules.plan import spending as SP
 from hausbuch.rules.plan.levers import add_months
 from hausbuch.schemas.allocation import AllocationCategory as C
-from hausbuch.schemas.api import InboxItem, InboxItemKind
+from hausbuch.schemas.api import BudgetCollision, InboxItem, InboxItemKind
 from hausbuch.schemas.budget import (
     BudgetLineKey,
     BudgetProposal,
@@ -59,6 +59,7 @@ from hausbuch.schemas.health import HealthTodo, HealthTodoCode, month_of
 from hausbuch.schemas.household import BudgetClass
 from hausbuch.schemas.performance import ChildFact
 from hausbuch.schemas.plan import (
+    BudgetResolution,
     FixedBudgetDismiss,
     FixedBudgetSave,
     HouseholdLevers,
@@ -66,6 +67,7 @@ from hausbuch.schemas.plan import (
     HouseholdScenarioCreate,
     SavedBudget,
     SavedFixedPayment,
+    SpendingChange,
     SurplusKey,
 )
 
@@ -73,7 +75,7 @@ from . import household_scenarios as scenarios
 from .budget import household_budget
 from .context import CommandContext
 from .documents import LOCAL_TIME_ZONE
-from .errors import RuleViolationError
+from .errors import BudgetCollisionError, RuleViolationError
 from .goal import goal_inputs, measured_levers
 from .health import FIRST_MONTH, MonthRead, levers_one_off_codes
 from .owners import list_owners
@@ -391,7 +393,15 @@ def save_budget(ctx: CommandContext, data: FixedBudgetSave) -> HouseholdScenario
     superseding the default scenario. RuleViolationError household_scenario.budget_invalid
     without a default scenario, below three closed months, for an amount on a code that is not
     a budget category, a first month before the month running today, or a cancelled key that
-    is not a fixed want listed today (a fixed need is never cancelled, D322 amended)."""
+    is not a fixed want listed today (a fixed need is never cancelled, D322 amended).
+
+    A spending change of the household (in play, in a month the budget applies to) on a
+    category the budget holds a line for (an amount, or a fixed payment booked under it) is a
+    collision (3 Dec 2026): dropped silently when the amount it implies (`collisions`) equals
+    the save's; else the body's `resolutions` says which to keep, „change“ writing the implied
+    amount as the line. The colliding changes are then cut to the months before the budget's
+    first month. BudgetCollisionError household_scenario.budget_collision, listing each
+    collision, when one is left unresolved."""
     scenarios._lock(ctx)
     today = ctx.now.astimezone(LOCAL_TIME_ZONE).date()
     row, r = _default(ctx, today)
@@ -405,8 +415,76 @@ def save_budget(ctx: CommandContext, data: FixedBudgetSave) -> HouseholdScenario
     wants = {f.key for f in r.fixed if f.budget_class is BudgetClass.WANT}
     if not set(data.cancelled) <= wants:
         raise _refused("only a fixed want listed today can be cancelled")
-    budget = saved_from(r, data.amounts, first, cancelled=frozenset(data.cancelled))
-    return _write(ctx, row, r.levers.model_copy(update={"budget": budget}))
+    amounts, changes = _resolved(r, data, first)
+    budget = saved_from(r, amounts, first, cancelled=frozenset(data.cancelled))
+    levers = r.levers.model_copy(update={"budget": budget, "spending_changes": changes})
+    return _write(ctx, row, levers)
+
+
+def collisions(
+    r: BudgetReads, amounts: Mapping[C, Decimal], first: str, cancelled: Collection[UUID] = ()
+) -> tuple[list[BudgetCollision], dict[C, list[SpendingChange]], dict[C, Decimal]]:
+    """The categories a save of `amounts` from `first` (with the fixed wants `cancelled`)
+    and the household's spending changes both plan, those whose totals differ (ordered by
+    key), the colliding changes per category (the equal ones too) and each line's kept fixed
+    payments. Compared as the line's whole month: the save's amount + the fixed payments it
+    keeps on the line, against the usual month + every fixed payment listed on it + Σ
+    (planned − mean) of its changes (a change plans a code's whole spending, its fixed
+    payments included), never below 0."""
+    assert r.proposal is not None
+    overrides = r.levers.budget_class_overrides
+    fixed_on: dict[C, Decimal] = {}
+    kept_on: dict[C, Decimal] = {}
+    for f in r.fixed:
+        line = FB.category_of(f.category, overrides, r.codes)
+        if line is not None:
+            fixed_on[line] = fixed_on.get(line, ZERO) + f.monthly
+            if f.key not in cancelled:
+                kept_on[line] = kept_on.get(line, ZERO) + f.monthly
+    keys = FB.line_keys(amounts, (f.category for f in r.fixed), overrides, r.codes)
+    on: dict[C, list[SpendingChange]] = {}
+    for change in SP.in_play(r.levers.spending_changes, r.codes):
+        key = FB.on_line(change, keys, first, overrides, r.codes)
+        if key is not None:
+            on.setdefault(key, []).append(change)
+    usual = {c.key: Decimal(c.usual) for c in r.proposal.categories}
+    found = []
+    for key in sorted(on, key=lambda c: c.value):
+        implied = FB.fold(usual.get(key, ZERO) + fixed_on.get(key, ZERO), on[key], r.means)
+        given = amounts.get(key, ZERO) + kept_on.get(key, ZERO)
+        if implied != given:
+            found.append(BudgetCollision(key=key, budget=given, change=implied))
+    return found, on, kept_on
+
+
+def _resolved(
+    r: BudgetReads, data: FixedBudgetSave, first: str
+) -> tuple[dict[C, Decimal], list[SpendingChange]]:
+    """The amounts saved and the spending changes kept (see `save_budget`)."""
+    amounts = dict(data.amounts)
+    found, on, kept_on = collisions(r, amounts, first, data.cancelled)
+    open_ = [c for c in found if c.key not in data.resolutions]
+    if open_:
+        raise BudgetCollisionError(open_)
+    for c in found:
+        if data.resolutions[c.key] is BudgetResolution.CHANGE:
+            fixed = kept_on.get(c.key, ZERO)
+            if c.change < fixed:  # the line cannot go below the fixed payments it keeps
+                raise _refused(
+                    f"{c.key.value}: the change plans less than the fixed payments kept; "
+                    "cancel a fixed want or keep the budget's amount"
+                )
+            amounts[c.key] = c.change - fixed
+    colliding = [change for changes in on.values() for change in changes]
+    keys = frozenset(on)
+    overrides = r.levers.budget_class_overrides
+    kept = []
+    for change in r.levers.spending_changes:
+        if change in colliding:
+            kept += FB.outside_budget([change], keys, first, overrides, r.codes)
+        else:
+            kept.append(change)
+    return amounts, kept
 
 
 def dismiss_check(ctx: CommandContext, data: FixedBudgetDismiss) -> HouseholdScenario:
@@ -449,9 +527,8 @@ def adopt_changes(ctx: CommandContext) -> HouseholdScenario:
     else:
         amounts = {c.key: c.usual for c in r.proposal.categories}
     for change in folded:
-        mean = SP.mean_of(change.code, r.means)
         key = FB.category_of(change.code, overrides, r.codes) or change.code
-        amounts[key] = max(ZERO, amounts.get(key, ZERO) + SP.planned(change, mean) - mean)
+        amounts[key] = FB.fold(amounts.get(key, ZERO), [change], r.means)
     first = max(r.first, month_of(today)) if levers.budget is None else levers.budget.from_month
     budget = saved_from(r, {k: v for k, v in amounts.items()}, first)
     kept = [c for c in levers.spending_changes if c not in folded]

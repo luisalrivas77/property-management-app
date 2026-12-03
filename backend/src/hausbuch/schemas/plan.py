@@ -1045,6 +1045,14 @@ class HouseholdPlan(Schema):
 # --- The fixed budget's writes (phase 10 §7.15 (g), D326) ---------------------------------
 
 
+class BudgetResolution(StrEnum):
+    """Which amount a budget category keeps where a spending change plans it too (phase 10
+    §7.15 (g), 3 Dec 2026): the save's, or the one the changes imply."""
+
+    BUDGET = "budget"
+    CHANGE = "change"
+
+
 class FixedBudgetSave(Schema):
     """POST /household-budget/fixed: the amount a month per budget category (Q-O197: the
     category keys GET /household-budget/fixed's proposal lists) and the first month it
@@ -1057,6 +1065,12 @@ class FixedBudgetSave(Schema):
     # whole (the proposal's `cancelled` ones, or the household's own choice); a fixed need
     # is never cancelled.
     cancelled: list[UUID] = Field(default_factory=list, max_length=200)
+    # 3 Dec 2026 (Luis: keep what differs, ask on a collision): per budget category a spending
+    # change plans too, the amount kept; the colliding changes are then taken out of the
+    # budget's months. Without it such a save is refused household_scenario.budget_collision.
+    resolutions: dict[AllocationCategory, BudgetResolution] = Field(
+        default_factory=dict, max_length=200
+    )
 
 
 class FixedBudgetDismiss(Schema):
