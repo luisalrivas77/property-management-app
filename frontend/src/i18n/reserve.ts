@@ -148,7 +148,7 @@ const de = {
   accountsField: "Konten",
   accountsValue: (n: number, depot: boolean) => `${n} ${n === 1 ? "Konto" : "Konten"} · ${depot ? "Depot zählt" : "Depot nicht"}`,
   newTarget: "Neues Reserve-Ziel",
-  rateRange: "Bitte einen Zins zwischen −50 und 50 % eintragen.",
+  rateRange: "Bitte einen Zins zwischen −1 und 10 % eintragen.",
 
   // F9b, „Puffer ändern“
   bufferFormTitle: "Puffer ändern",
@@ -304,7 +304,7 @@ const en: Translation<typeof de> = {
   accountsField: "Accounts",
   accountsValue: (n, depot) => `${n} ${n === 1 ? "account" : "accounts"} · ${depot ? "depot counts" : "depot not"}`,
   newTarget: "New reserve target",
-  rateRange: "Please enter an interest rate between −50 and 50 %.",
+  rateRange: "Please enter an interest rate between −1 and 10 %.",
 
   bufferFormTitle: "Change buffer",
   perMonthChip: "a month",

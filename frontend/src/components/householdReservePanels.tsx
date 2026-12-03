@@ -5,7 +5,7 @@
 // ändern“. Each step is a card; every euro is the server's (D269), an "=" row drawn only when the
 // server's parts add up to its total (reserveView.sumsTo).
 
-import { type FormEvent, type ReactNode, useId, useState } from "react";
+import { type FormEvent, type ReactNode, useId, useRef, useState } from "react";
 
 import type { components } from "@/api/types";
 import { useT } from "@/i18n";
@@ -560,8 +560,15 @@ function FormButtons({ busy, disabled, onCancel }: { busy: boolean; disabled: bo
   );
 }
 
-/** Saves `keys` of `levers` over the stored default; afterwards the reserve's panel. */
-function useLeverSave(ready: PlanReady, detail: Detail, keys: readonly (keyof HouseholdLevers)[]) {
+/** Saves `keys` of `levers` over the stored default; afterwards the reserve's panel (the target
+ * form, opened from it), or back where the form came from (the buffer, opened from its own card:
+ * Luis's test of 2 Dec 2026 found it landing on the reserve's panel). */
+function useLeverSave(
+  ready: PlanReady,
+  detail: Detail,
+  keys: readonly (keyof HouseholdLevers)[],
+  after: "reserve" | "back" = "reserve",
+) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
   async function save(event: FormEvent<HTMLFormElement>, levers: HouseholdLevers) {
@@ -570,7 +577,8 @@ function useLeverSave(ready: PlanReady, detail: Detail, keys: readonly (keyof Ho
     setError(null);
     try {
       await ready.saveLevers(keys, levers);
-      detail.open("reserve");
+      if (after === "reserve") detail.open("reserve");
+      else detail.back();
     } catch (caught) {
       setError(caught);
     } finally {
@@ -589,6 +597,7 @@ function TargetForm({ ready, detail }: { ready: PlanReady; detail: Detail }) {
   const [levers, setLevers] = useState(initial);
   const [rateText, setRateText] = useState(() => percentText(initial.value_change?.reserve));
   const [rateError, setRateError] = useState<string | undefined>(undefined);
+  const rateInput = useRef<HTMLInputElement>(null);
   const { busy, error, save } = useLeverSave(ready, detail, RESERVE_KEYS);
   const changed = RESERVE_KEYS.some((key) => JSON.stringify(levers[key]) !== JSON.stringify(initial[key]));
   const preview = usePlanPreview(ready.data.plan, levers, changed);
@@ -611,7 +620,10 @@ function TargetForm({ ready, detail }: { ready: PlanReady; detail: Detail }) {
       setRateError(parsed.message);
       return;
     }
-    if (Math.abs(Number(parsed.value)) > 0.5) {
+    // A savings account's rate: slightly negative to 10 % (Luis, 3 Dec 2026; ±50 % was the
+    // funds' and crypto's range and read as implausible here). The server keeps the wider
+    // range shared with them.
+    if (Number(parsed.value) < -0.01 || Number(parsed.value) > 0.1) {
       setRateError(r.rateRange);
       return;
     }
@@ -645,8 +657,11 @@ function TargetForm({ ready, detail }: { ready: PlanReady; detail: Detail }) {
           {/* Frame 9: one box „2 %“, the unit beside the typed value; no hint, an error when invalid. */}
           <div className={rateError ? "field field-invalid reserve-rate" : "field reserve-rate"}>
             <label htmlFor={`${ids}-rate`}>{r.rateField}</label>
-            <span className="reserve-rate-box">
+            {/* A tap anywhere in the box types into the field (Luis, 2 Dec 2026: only the
+                narrow input at its left took a tap). */}
+            <span className="reserve-rate-box" onClick={() => rateInput.current?.focus()}>
               <input
+                ref={rateInput}
                 id={`${ids}-rate`}
                 type="text"
                 inputMode="decimal"
@@ -691,7 +706,7 @@ function BufferForm({ ready, detail }: { ready: PlanReady; detail: Detail }) {
   const f = usePlanFormat();
   const [initial] = useState(() => fillLevers(ready.data.plan.levers));
   const [levers, setLevers] = useState(initial);
-  const { busy, error, save } = useLeverSave(ready, detail, BUFFER_KEYS);
+  const { busy, error, save } = useLeverSave(ready, detail, BUFFER_KEYS, "back");
   const changed = BUFFER_KEYS.some((key) => JSON.stringify(levers[key]) !== JSON.stringify(initial[key]));
   const preview = usePlanPreview(ready.data.plan, levers, changed);
   const shown = changed ? preview.withChanges : ready.data.plan;

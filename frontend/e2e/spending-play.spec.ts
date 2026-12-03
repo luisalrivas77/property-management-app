@@ -688,12 +688,12 @@ test("the reserve's own rate is typed in „Reserve-Ziel ändern“: out of rang
   let rate = lever.getByLabel("Zins der Reserve im Jahr");
   await expect(rate).toHaveValue("");
   await rate.fill("80");
-  await expect(lever.getByText("Bitte einen Zins zwischen −50 und 50 % eintragen.")).toBeVisible();
+  await expect(lever.getByText("Bitte einen Zins zwischen −1 und 10 % eintragen.")).toBeVisible();
   await expect(lever.getByRole("button", { name: "Speichern" })).toBeDisabled();
   expect(posted).toHaveLength(0);
 
   await rate.fill("2");
-  await expect(lever.getByText("Bitte einen Zins zwischen −50 und 50 % eintragen.")).toHaveCount(0);
+  await expect(lever.getByText("Bitte einen Zins zwischen −1 und 10 % eintragen.")).toHaveCount(0);
   await lever.getByRole("button", { name: "Speichern" }).click();
   await expect.poll(() => posted.length).toBe(1);
   expect(typeof posted[0]?.levers?.value_change?.reserve).toBe("string");

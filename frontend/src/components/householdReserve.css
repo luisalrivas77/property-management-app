@@ -131,6 +131,7 @@
   border-radius: 10px;
   background: var(--kit-surf);
   font-weight: 800;
+  cursor: text;
 }
 .reserve-rate-box > input[type="text"] {
   /* As wide as the typed value (the inline width in `ch`, which every browser honours), so the

@@ -326,9 +326,18 @@ test("„Reserve-Ziel ändern“ previews the new target and saves only the targ
   await more.click();
   await expect(form.getByTestId("reserve-new-target")).toHaveText(/15\.600\s€/);
   expect(previews.at(-1)?.reserve_target_months).toBe("6.5");
-  await form.getByLabel("Zins der Reserve im Jahr").fill("90");
-  await expect(form).toContainText("Bitte einen Zins zwischen −50 und 50 % eintragen.");
+  // A savings rate: −1 % to 10 % (Luis, 3 Dec 2026).
+  await form.getByLabel("Zins der Reserve im Jahr").fill("12");
+  await expect(form).toContainText("Bitte einen Zins zwischen −1 und 10 % eintragen.");
   await expect(form.getByRole("button", { name: "Speichern" })).toBeDisabled();
+  await form.getByLabel("Zins der Reserve im Jahr").fill("-0,5");
+  await expect(form).not.toContainText("Bitte einen Zins zwischen");
+  // A tap anywhere in the box types into the field, not only on the value at its left.
+  await form.getByRole("button", { name: "Reserveziel erhöhen" }).focus();
+  const rateBox = form.locator(".reserve-rate-box");
+  const boxSize = await rateBox.boundingBox();
+  await rateBox.click({ position: { x: (boxSize?.width ?? 40) - 8, y: (boxSize?.height ?? 20) / 2 } });
+  await expect(form.getByLabel("Zins der Reserve im Jahr")).toBeFocused();
   await form.getByLabel("Zins der Reserve im Jahr").fill("3");
   // Frame 9: the rate as one box with its unit, no hint under it.
   await expect(form.locator(".reserve-rate-box input")).toHaveValue("3");
@@ -451,6 +460,9 @@ test("„Puffer ändern“: the amount follows the preview, saved with the buffe
   await expect.poll(() => posted.length).toBe(1);
   expect(posted[0]?.levers?.buffer_percent).toBe("15");
   expect(posted[0]?.levers?.reserve_target_months).toBe("6");
+  // Saved from its own card, the form closes back to the page, not onto the reserve's panel.
+  await expect(sidePanel(page, "Puffer ändern")).toBeHidden();
+  await expect(sidePanel(page, "Eure Reserve")).toBeHidden();
 });
 
 test("the old anchors and card panels open the new panels", async ({ page, signedIn }) => {
