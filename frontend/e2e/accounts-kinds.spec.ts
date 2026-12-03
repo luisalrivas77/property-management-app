@@ -19,6 +19,7 @@ test("Konten: the depot's whole value, the card's debt with its payment on its w
   const open = { opening_balance: "0.00", opening_balance_on: "2026-01-01" };
   const depot = await apiCall<Account>(page, "POST", "/api/accounts", { label: "Depot Beispiel", bank: "Depotbank", kind: "depot", ...open });
   const card = await apiCall<Account>(page, "POST", "/api/accounts", { label: "Karte Beispiel", bank: "Kartenbank", kind: "credit_card", ...open });
+  const bank = await apiCall<Account>(page, "POST", "/api/accounts", { label: "Giro Beispiel", bank: "Bank", kind: "bank_current", ...open });
   const exchange = await apiCall<Account>(page, "POST", "/api/accounts", {
     label: "Börse Beispiel",
     bank: "BISON",
@@ -38,13 +39,15 @@ test("Konten: the depot's whole value, the card's debt with its payment on its w
     await route.fulfill({
       json: {
         ...real,
-        today: { ...real.today, by_account_tab: { card: "0.00", depot: "8000.00", exchange: "1500.00" } },
+        today: { ...real.today, by_account_tab: { bank: "1200.00", card: "0.00", depot: "8000.00", exchange: "1500.00" } },
         today_accounts: {
           [depot.id]: parts("8000.00", "200.00", "7300.00", "500.00"),
           [card.id]: parts("0.00", "-300.00", "0.00", "300.00"),
           [exchange.id]: parts("1500.00", "0.00", "1500.00", "0.00"),
+          [bank.id]: parts("1200.00", "200.00", "0.00", "1000.00"),
         },
         today_tabs: {
+          bank: parts("1200.00", "200.00", "0.00", "1000.00"),
           card: parts("0.00", "-300.00", "0.00", "300.00"),
           depot: parts("8000.00", "200.00", "7300.00", "500.00"),
           exchange: parts("1500.00", "0.00", "1500.00", "0.00"),
@@ -77,6 +80,12 @@ test("Konten: the depot's whole value, the card's debt with its payment on its w
   const cardRow = page.locator(".account-row").filter({ hasText: "Karte Beispiel" });
   await expect(cardRow.locator(".account-balance")).toContainText("300,00 €");
   await expect(cardRow.locator(".account-balance")).toContainText("offen · unterwegs 300,00 €");
+
+  // A bank account with money sent to it after its newest statement: the tab's total counts
+  // it, and the summary names it, since no row's statement balance holds it.
+  await page.goto("/accounts?art=bank");
+  await expect(page.locator(".kind-total")).toHaveText("1.200,00 €");
+  await expect(page.locator(".kind-summary")).toContainText("davon 1.000,00 € unterwegs (noch auf keinem Auszug)");
 
   // The exchange: the state its own page shows, never „noch nicht abgestimmt“ from statements
   // it does not have.

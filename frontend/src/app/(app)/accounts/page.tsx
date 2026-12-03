@@ -267,10 +267,14 @@ function KindTotal({
       </div>
     );
   }
+  // Money sent to a bank account after its newest statement (phase 6 D292 (3)) is in the
+  // total but on no row's statement balance, so it is named here (Luis, 3 Dec 2026).
+  const moving = kind === "bank" ? tabs.bank?.in_transit_eur : undefined;
   return (
     <div className="kind-summary">
       {value != null ? <p className="kind-total">{f.money(value)}</p> : null}
       <p className="muted">{t.countToday(count)}</p>
+      {moving && isPositive(moving) ? <p className="muted">{t.ofWhichInTransit(f.money(moving))}</p> : null}
     </div>
   );
 }
@@ -382,7 +386,7 @@ function RowStand({ row }: { row: Row }) {
     );
   }
   if (account.kind === "credit_card" && parts) return <CardStand parts={parts} />;
-  return <Stand imports={row.imports} owed={account.kind === "credit_card"} />;
+  return <Stand imports={row.imports} owed={account.kind === "credit_card"} transit={parts?.in_transit_eur} />;
 }
 
 /** What a card owes (its balance without the money on its way), „offen“ or „Guthaben“, and the
@@ -437,7 +441,7 @@ function newestReconciled(imports: StatementImport[]) {
     .sort((a, b) => (b.last_booking_on ?? "").localeCompare(a.last_booking_on ?? ""))[0];
 }
 
-function Stand({ imports, owed = false }: { imports: StatementImport[]; owed?: boolean }) {
+function Stand({ imports, owed = false, transit }: { imports: StatementImport[]; owed?: boolean; transit?: string }) {
   const t = useT(catalogue);
   const f = useFormat();
   const reconciled = newestReconciled(imports);
@@ -458,6 +462,7 @@ function Stand({ imports, owed = false }: { imports: StatementImport[]; owed?: b
     <span className="account-stand">
       <strong>{f.money(closing)}</strong>
       <span className="account-sub">{t.onDay(day)}</span>
+      {transit && isPositive(transit) ? <span className="account-sub">{t.plusInTransit(f.money(transit))}</span> : null}
     </span>
   );
 }
