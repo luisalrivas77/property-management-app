@@ -44,6 +44,7 @@ from hausbuch.rules.goal import household_goal
 from hausbuch.rules.plan import spending as SP
 from hausbuch.rules.plan.levers import add_months
 from hausbuch.schemas.allocation import AllocationCategory as C
+from hausbuch.schemas.api import InboxItem, InboxItemKind
 from hausbuch.schemas.budget import (
     BudgetLineKey,
     BudgetProposal,
@@ -79,6 +80,7 @@ from .owners import list_owners
 from .plan import _scenario, plan_parts
 from .plan_inputs import PlanInputs
 from .return_inputs import list_return_inputs
+from .todo_texts import english
 
 BUDGET_PAGE_HREF = "/household"
 ZERO = Decimal("0.00")
@@ -219,6 +221,27 @@ def budget_check_todo() -> HealthTodo:
         action="Budget prüfen",
         href=BUDGET_PAGE_HREF,
     )
+
+
+def budget_inbox_items(conn: Connection, today: date) -> list[InboxItem]:
+    """Zu prüfen's card „Budget prüfen“ (§7.15 (f)): GET /household-budget/fixed's to-do, in
+    the request's language, dated by the save of the default scenario in force; none without
+    a saved budget (read first, so a household without one computes nothing) or while
+    „Nicht jetzt“ holds."""
+    row = scenarios.default_scenario(conn)
+    if row is None or row.levers.budget is None:
+        return []
+    inputs = PlanInputs(conn, today)
+    view = _view(budget_reads(conn, today, row, inputs), today, month_of(today), inputs)
+    return [
+        InboxItem(
+            kind=InboxItemKind.BUDGET_CHECK,
+            created_at=row.created_at,
+            reasoning=todo.text,
+            question=todo.action,
+        )
+        for todo in english(view).todos
+    ]
 
 
 def fixed_budget(

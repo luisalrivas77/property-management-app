@@ -92,6 +92,7 @@ const de = {
   forwardedMail: "Weitergeleitete Mail",
   emailInbox: "Posteingang per E-Mail",
   secretsUnreadable: "Gespeicherte Zugangsschlüssel lassen sich nicht mehr lesen",
+  budgetCheck: "Euer Budget passt nicht mehr zu dem, worauf es beruht",
   exchange: "Börse",
   wallet: "Wallet",
   depotHoldings: "Depotbestand",
@@ -133,6 +134,7 @@ const de = {
   enterPrice: "Kurs eintragen",
   choosePriceSource: "Kursquelle wählen",
   openSecrets: "Zugangsschlüssel öffnen",
+  openBudget: "Budget prüfen",
 
   // „Kontoauszug und Abrechnung weichen ab“ (D292 amended (b))
   useStatement: "Kontoauszug übernehmen",
@@ -276,6 +278,7 @@ const en: Messages = {
   forwardedMail: "Forwarded email",
   emailInbox: "Email inbox",
   secretsUnreadable: "Stored access keys can no longer be read",
+  budgetCheck: "Your budget no longer fits what it was based on",
   exchange: "Exchange",
   wallet: "Wallet",
   depotHoldings: "Depot holdings",
@@ -316,6 +319,7 @@ const en: Messages = {
   enterPrice: "Enter price",
   choosePriceSource: "Choose price source",
   openSecrets: "Open access keys",
+  openBudget: "Check budget",
 
   useStatement: "Use the statement",
   keepDocument: "Keep the document",

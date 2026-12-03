@@ -30311,7 +30311,8 @@
           "wallet_sync",
           "wallet_unreconciled",
           "wallet_coins_left",
-          "app_secret_unreadable"
+          "app_secret_unreadable",
+          "budget_check"
         ],
         "title": "InboxItemKind",
         "description": "GET /inbox (§8.3): one list, newest first."

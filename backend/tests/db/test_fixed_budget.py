@@ -22,6 +22,7 @@ from db.test_services_health_snapshots import NOW, TODAY
 
 from hausbuch.rules.errors import HOUSEHOLD_SCENARIO_BUDGET_INVALID
 from hausbuch.schemas.allocation import AllocationCategory as C
+from hausbuch.schemas.api import InboxItemKind
 from hausbuch.schemas.budget import BudgetJudgementWord, BudgetTriggerKind
 from hausbuch.schemas.health import HealthTodoCode
 from hausbuch.schemas.plan import (
@@ -108,15 +109,20 @@ def test_save_supersedes_the_default_with_the_servers_figures(world):
 
 
 def test_budget_pruefen_and_nicht_jetzt(world):
+    assert world.query(service.budget_inbox_items, TODAY) == []  # no saved budget
     _save_budget(world, hh_groceries="60.00")  # Σ 460, saving 40, below the goal's 70
     got = _read(world)
     assert [t.kind for t in got.triggers] == [BudgetTriggerKind.GOAL_NEEDS_MORE]
     assert [t.code for t in got.todos] == [HealthTodoCode.BUDGET_CHECK]
+    # Zu prüfen lists it too (§7.15 (f))
+    (card,) = world.query(service.budget_inbox_items, TODAY)
+    assert card.kind is InboxItemKind.BUDGET_CHECK and card.question == "Budget prüfen"
     _refused(lambda: world.cmd(service.dismiss_check, FixedBudgetDismiss(fingerprint="x" * 32)))
     row = world.cmd(service.dismiss_check, FixedBudgetDismiss(fingerprint=got.fingerprint))
     assert row.levers.budget.dismissed == got.fingerprint
     again = _read(world)
     assert again.todos == [] and again.fingerprint == got.fingerprint
+    assert world.query(service.budget_inbox_items, TODAY) == []
     same = world.cmd(service.dismiss_check, FixedBudgetDismiss(fingerprint=got.fingerprint))
     assert same.id == row.id  # dismissing again writes nothing
 

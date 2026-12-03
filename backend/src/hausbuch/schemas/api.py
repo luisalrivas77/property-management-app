@@ -723,6 +723,8 @@ class InboxItemKind(StrEnum):
     # under Einstellungen › Zugangsschlüssel no longer decrypts (the session key changed); the
     # reasoning names the groups and labels and what stopped, never a value.
     APP_SECRET_UNREADABLE = "app_secret_unreadable"
+    # Phase 10 §7.15 (f), D325: „Budget prüfen“, something the saved budget relied on moved.
+    BUDGET_CHECK = "budget_check"
 
 
 class InboxItem(Schema):

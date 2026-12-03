@@ -1508,6 +1508,8 @@ const INBOX_ITEM_KIND_DE: Record<InboxItemKind, string> = {
   wallet_coins_left: "Coins abgegangen",
   // phase 6 D260 amended (9)
   app_secret_unreadable: "Schlüssel unlesbar",
+  // phase 10 §7.15 (f), D325
+  budget_check: "Budget prüfen",
 };
 const INBOX_ITEM_KIND_EN: Record<InboxItemKind, string> = {
   proposal: "Suggestion",
@@ -1551,6 +1553,7 @@ const INBOX_ITEM_KIND_EN: Record<InboxItemKind, string> = {
   wallet_unreconciled: "Balance differs",
   wallet_coins_left: "Coins left",
   app_secret_unreadable: "Key unreadable",
+  budget_check: "Check budget",
 };
 export const INBOX_ITEM_KIND: Record<InboxItemKind, string> = localized(INBOX_ITEM_KIND_DE, INBOX_ITEM_KIND_EN);
 
