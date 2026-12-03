@@ -497,6 +497,10 @@ def test_two_stale_accounts_each_get_their_todo():
     # seven days old is not stale yet (rules/valuation.STALE_AFTER_DAYS)
     fresh = F.reserve(balances, [hm("2027-05")], [{}], SIX, today=date(2027, 5, 27))
     assert fresh.todos == [] and fresh.months is None
+    # A card idle by phase 5 D122 amended (6) sends no statement, so its old one is no gap.
+    idle = [balances[0], balances[1].model_copy(update={"idle": True, "balance": Decimal("0")})]
+    quiet = F.reserve(idle, [hm("2027-05")], [{}], SIX, today=date(2027, 6, 3))
+    assert [t.href for t in quiet.todos] == [f"/accounts/{uid('giro')}?tab=kontoauszuege"]
 
 
 def test_an_account_without_shares_leaves_by_owner_empty():

@@ -369,6 +369,9 @@ class ReserveBalance(Schema):
     balance: Money  # a card's debt negative
     as_of: date
     owners: dict[UUID, ExactShare] = Field(default_factory=dict)  # account_ownership as stored
+    # A credit card idle by phase 5 D122 amended (6) (its last statement closed at 0, not used
+    # since): its old statement is no gap, so no „Stand prüfen“ (Luis, 3 Dec 2026).
+    idle: bool = False
 
 
 class Reserve(Schema):
