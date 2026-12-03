@@ -12,7 +12,9 @@ from hausbuch.services.health import rule_version
 # moved by §7.11 (h)'s `walk(draw_invested=...)` on 26 Nov 2026 (was 5f75a985...) and by
 # §7.11 (j)'s `Walk.invested` on 27 Nov 2026 (D312, was 95bb50be...); the committed reference
 # data still does not move it
-WALK_RULE_VERSION = "749708febaa684a151b8402de196d5c03078575c799a6f6b778083abd181af1b"
+# Moved 3 Dec 2026 by rules/health/figures' reserve skipping an idle card's „Stand prüfen“
+# (a to-do only, no stored figure; was 749708fe...).
+WALK_RULE_VERSION = "4d93304a45a87d60a55580af5a3118b2b004c181472c00a9a0cefc254910a849"
 
 
 def test_rates_are_contiguous_from_1990():

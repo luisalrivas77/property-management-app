@@ -246,7 +246,7 @@ def reserve(
         todos=[
             _stale(b, today)
             for b in counted
-            if (today - b.as_of) > timedelta(days=STALE_AFTER_DAYS)
+            if not b.idle and (today - b.as_of) > timedelta(days=STALE_AFTER_DAYS)
         ],
     )
 

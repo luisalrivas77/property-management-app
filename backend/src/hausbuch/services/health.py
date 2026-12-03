@@ -81,6 +81,7 @@ from hausbuch.rules.performance.year_figures import (
     UMLAGEN_IN,
     UMLAGEN_OUT,
 )
+from hausbuch.rules.valuation import STALE_AFTER_DAYS
 from hausbuch.rules.verdict.verdict import verdict
 from hausbuch.schemas.allocation import AllocationCategory
 from hausbuch.schemas.bank_sync import SyncStatus
@@ -649,11 +650,17 @@ def _reserve_balances(conn: Connection, figure: NetWorth) -> list[ReserveBalance
     value counts nowhere here either (the net worth's to-do names it). Any other position
     is no balance (an exchange's or a wallet's coins are never reserve)."""
     held: dict[UUID, _Held] = {}
+    idle: set[UUID] = set()
     for line in merge_transit(figure.lines):  # phase 6 D292 (3): one balance per account
         if line.account_id is None or line.account_kind is None or line.value_eur is None:
             continue
         if line.kind is NetWorthLineKind.ACCOUNT:
             day = line.as_of or figure.on
+            # The net worth leaves `stale` off an old balance only for a card idle by phase 5
+            # D122 amended (6) (services/net_worth: `a.id not in idle`), so that tells it here.
+            old = (figure.on - day).days > STALE_AFTER_DAYS
+            if line.account_kind is AccountKind.CREDIT_CARD and old and not line.stale:
+                idle.add(line.account_id)
         elif line.kind is NetWorthLineKind.POSITION and line.account_kind is AccountKind.DEPOT:
             day = line.price_on or figure.on
         else:
@@ -679,6 +686,7 @@ def _reserve_balances(conn: Connection, figure: NetWorth) -> list[ReserveBalance
             rental=purposes.get(account_id) == AccountPurpose.RENTAL.value,
             balance=h.value,
             as_of=h.as_of,
+            idle=account_id in idle,
             owners={
                 owner: ExactShare(numerator=share.numerator, denominator=share.denominator)
                 for owner, share in shares.get(account_id, {}).items()
