@@ -372,6 +372,10 @@ class ReserveBalance(Schema):
     # A credit card idle by phase 5 D122 amended (6) (its last statement closed at 0, not used
     # since): its old statement is no gap, so no „Stand prüfen“ (Luis, 3 Dec 2026).
     idle: bool = False
+    # The part of `balance` still „unterwegs“ to the account (phase 6 D292 (3): sent from
+    # another own account after its newest statement), so a screen can show it apart as
+    # Konten does (Luis, 3 Dec 2026). Never read by the rules.
+    in_transit: Money = Decimal("0.00")
 
 
 class Reserve(Schema):

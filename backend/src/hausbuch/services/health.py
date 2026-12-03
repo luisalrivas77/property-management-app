@@ -651,6 +651,10 @@ def _reserve_balances(conn: Connection, figure: NetWorth) -> list[ReserveBalance
     is no balance (an exchange's or a wallet's coins are never reserve)."""
     held: dict[UUID, _Held] = {}
     idle: set[UUID] = set()
+    moving: dict[UUID, Decimal] = {}
+    for line in figure.lines:
+        if line.in_transit and line.account_id is not None and line.value_eur is not None:
+            moving[line.account_id] = moving.get(line.account_id, ZERO) + line.value_eur
     for line in merge_transit(figure.lines):  # phase 6 D292 (3): one balance per account
         if line.account_id is None or line.account_kind is None or line.value_eur is None:
             continue
@@ -687,6 +691,7 @@ def _reserve_balances(conn: Connection, figure: NetWorth) -> list[ReserveBalance
             balance=h.value,
             as_of=h.as_of,
             idle=account_id in idle,
+            in_transit=moving.get(account_id, ZERO),
             owners={
                 owner: ExactShare(numerator=share.numerator, denominator=share.denominator)
                 for owner, share in shares.get(account_id, {}).items()

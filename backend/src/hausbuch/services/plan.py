@@ -110,6 +110,7 @@ from hausbuch.schemas.plan import (
     ProjectionAssumption,
     ProposedOneOff,
     ReserveCandidate,
+    ReserveInTransit,
     ReserveNeedParts,
     SavingsPlan,
     SpendingComparison,
@@ -996,6 +997,15 @@ def plan_parts(
             "window_from": win.months[0],
             "reserve_interest": reserve_interest(reserve.amount, levers),
             "reserve_candidates": reserve_candidates(now_rows, reserve),
+            "reserve_in_transit": [
+                ReserveInTransit(
+                    account_id=r.account_id,
+                    statement=r.balance - r.in_transit,
+                    in_transit=r.in_transit,
+                )
+                for r in now_rows
+                if r.in_transit
+            ],
             "reserve_need_parts": (
                 _need_parts(inputs, today, reads, win.months, levers, reserve)
                 if need_parts

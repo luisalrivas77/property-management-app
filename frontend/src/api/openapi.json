@@ -28527,6 +28527,13 @@
               }
             ]
           },
+          "reserve_in_transit": {
+            "items": {
+              "$ref": "#/components/schemas/ReserveInTransit"
+            },
+            "type": "array",
+            "title": "Reserve In Transit"
+          },
           "todos": {
             "items": {
               "$ref": "#/components/schemas/HealthTodo"
@@ -40880,6 +40887,34 @@
         ],
         "title": "ReserveCandidate",
         "description": "An account the lever `reserve_accounts.added` could add but the reserve does not list\n(a depot, a rental account; phase 10 D304), with its balance on the reserve's day; for\nHaushalt › Reserve's switches (mockup 33d frame 7). Read only."
+      },
+      "ReserveInTransit": {
+        "properties": {
+          "account_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Account Id"
+          },
+          "statement": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Statement"
+          },
+          "in_transit": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "In Transit"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "account_id",
+          "statement",
+          "in_transit"
+        ],
+        "title": "ReserveInTransit",
+        "description": "A reserve account with money still on its way to it (phase 6 D292 (3)): its statement\nbalance and the part in transit, which together make its reserve balance. Read only."
       },
       "ReserveNeedBasis": {
         "type": "string",

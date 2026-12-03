@@ -163,6 +163,10 @@ function plan(state: State, levers: HouseholdLevers, scenarioId: string | null):
     reserve_interest: "24.33",
     reserve_need_parts: { fixed: "1600.00", variable: "600.00", flat_gap: "200.00" },
     reserve_candidates: [{ account_id: DEPOT, kind: "depot", rental: false, balance: "31200.00", as_of: TODAY }],
+    // Girokonto A's 3.000 € is 1.000 € on its statement and 2.000 € sent to it since.
+    reserve_in_transit: reserve.accounts.some((a) => a.account_id === GIRO)
+      ? [{ account_id: GIRO, statement: "1000.00", in_transit: "2000.00" }]
+      : [],
     paths:
       state === "below"
         ? [
@@ -297,6 +301,10 @@ test("reached: the green card, its accounts, the buffer, no ways; the reserve's 
   await expect(page.locator(".reserve-counts")).toContainText("3 Konten");
   // A debt with the minus sign U+2212, as 33d v5 writes it.
   await expect(page.locator(".reserve-counts")).toContainText(/\u2212480\s€/);
+  // Money on its way shows apart, as Konten does: the statement balance, then „+ … unterwegs“.
+  const giro = page.locator(".reserve-counts .k-row", { hasText: "Girokonto A" });
+  await expect(giro).toContainText(/1\.000\s€/);
+  await expect(giro).toContainText(/\+ 2\.000\s€ unterwegs/);
   await expect(page.locator(".reserve-buffer")).toContainText(/130\s€/);
   await expect(page.locator(".reserve-ways")).toHaveCount(0);
   await expect(page.locator(".reserve-above")).toHaveCount(0);
@@ -305,6 +313,7 @@ test("reached: the green card, its accounts, the buffer, no ways; the reserve's 
   const panel = sidePanel(page, "Eure Reserve");
   await expect(panel).toContainText("1 · Eure Konten heute");
   await expect(panel).toContainText("Kreditkarte, noch offen");
+  await expect(panel).toContainText("Girokonto A, unterwegs (noch auf keinem Auszug)");
   await expect(panel).toContainText("Reserve heute");
   await expect(panel).toContainText("Notwendiges · Fest");
   await expect(panel).toContainText("Wohnung · Lücke");

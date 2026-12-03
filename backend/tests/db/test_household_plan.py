@@ -549,6 +549,7 @@ def test_the_reserve_tabs_read_only_figures(world):
     reserve = got.reserve
     assert got.window_from is not None and got.window_from <= got.newest_closed
     assert got.reserve_interest is None
+    assert got.reserve_in_transit == []  # nothing sent after a statement here
     # The rental account (a current account the lever may add, phase 10 D304) and the depot.
     kinds = {c.account_id: (c.kind.value, c.rental) for c in got.reserve_candidates}
     assert kinds == {world.account_id: ("bank_current", True), depot.account_id: ("depot", False)}
