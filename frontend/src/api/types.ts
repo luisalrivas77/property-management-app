@@ -9913,6 +9913,10 @@ export interface components {
             investment_split?: components["schemas"]["InvestmentSplit"] | null;
             /** Budget */
             budget?: components["schemas"]["GoalPathBudgetChange"][];
+            budget_before?: components["schemas"]["SavedBudget"] | null;
+            budget_written?: components["schemas"]["SavedBudget"] | null;
+            /** Anlegbar Written */
+            anlegbar_written?: string | null;
             /** Months */
             months?: components["schemas"]["GoalPathMonth"][];
         };

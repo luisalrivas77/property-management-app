@@ -18,17 +18,16 @@ rules/budget/fixed_budget.py; this module reads their inputs and writes the leve
   the server adds the fixed payments listed today, `income_at_save` and `saving_at_save`),
   `dismiss_check` („Nicht jetzt“: the triggers' fingerprint, held until it changes) and
   `adopt_changes` („Als Budget übernehmen“ in Durchspielen: the spending changes without an
-  end folded into the amounts). A save writes the budget only: every other lever, an
-  adopted path's spending changes too, stays as it is and still applies on top in the walk
-  (open: a budget saved from a proposal cut for the goal's extra then counts that cut twice;
-  dropping the path's changes instead loses a cut the budget cannot hold, a fixed payment's).
-- **Not built** (§7.15 (g), D326): services.goal.adopt_path writing the budget with its
-  path. The proposal never cuts a fixed payment (D322) while the path's room counts every
-  want's mean, so a budget written with a path could leave less than the path needs; the
-  adopt is unchanged, a saved budget carried as it is and the path computed under it.
+  end folded into the amounts). A save writes the budget; a spending change on one of its
+  lines collides (3 Dec 2026: equal ones dropped, others refused
+  household_scenario.budget_collision until `resolutions` keeps one), and the walk never
+  applies a change on top of a line (services.plan `budget_guard`).
+- §7.15 (g), D326 (3 Dec 2026): services.goal.adopt_path writes the budget with its path
+  (`path_budget`): the path's cut taken from the saved budget, else the usual months, its
+  fixed wants cancelled whole as the proposal cancels them (D322 amended), so the two agree.
 """
 
-from collections.abc import Collection, Mapping
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
@@ -419,6 +418,51 @@ def save_budget(ctx: CommandContext, data: FixedBudgetSave) -> HouseholdScenario
     budget = saved_from(r, amounts, first, cancelled=frozenset(data.cancelled))
     levers = r.levers.model_copy(update={"budget": budget, "spending_changes": changes})
     return _write(ctx, row, levers)
+
+
+def path_budget(
+    conn: Connection,
+    today: date,
+    row: HouseholdScenario,
+    levers: HouseholdLevers,
+    changes: Sequence[SpendingChange],
+    cancelled: Collection[UUID],
+    inputs: PlanInputs,
+) -> SavedBudget:
+    """D326 (3 Dec 2026): the budget a goal path writes when adopted. The base is the saved
+    budget of `levers` (the path's basis), else the usual months (as „Als Budget übernehmen“
+    starts from); each category gives the path's cut (Σ mean − planned of its `changes`, the
+    path's spending changes), less the fixed wants the path cancels whole (`cancelled`, then
+    marked cancelled), from its amount, never below 0. RuleViolationError
+    household_scenario.budget_invalid below three closed months."""
+    r = budget_reads(conn, today, row, inputs)
+    if r.income is None or r.first is None or r.proposal is None:
+        raise _refused("a budget needs three closed months")
+    overrides = levers.budget_class_overrides
+    base = levers.budget
+    if base is not None:
+        amounts = dict(base.amounts)
+        was = {f.key for f in base.fixed if f.cancelled}
+        first = base.from_month
+    else:
+        amounts = {c.key: Decimal(c.usual) for c in r.proposal.categories}
+        was = set()
+        first = max(r.first, month_of(today))
+    freed: dict[C, Decimal] = {}
+    for f in r.fixed:
+        if f.key in cancelled and f.key not in was:
+            line = FB.category_of(f.category, overrides, r.codes) or f.category
+            freed[line] = freed.get(line, ZERO) + f.monthly
+    cut: dict[C, Decimal] = {}
+    for change in changes:
+        mean = SP.mean_of(change.code, r.means)
+        line = FB.category_of(change.code, overrides, r.codes) or change.code
+        cut[line] = cut.get(line, ZERO) + mean - SP.planned(change, mean)
+    for line, total in cut.items():
+        variable = total - freed.get(line, ZERO)
+        if variable > 0:
+            amounts[line] = max(ZERO, amounts.get(line, ZERO) - variable)
+    return saved_from(r, amounts, first, cancelled=was | set(cancelled))
 
 
 def collisions(

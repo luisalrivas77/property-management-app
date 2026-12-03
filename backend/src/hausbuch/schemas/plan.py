@@ -396,6 +396,17 @@ class GoalPathLever(Schema):
     # household's own budget is kept), so adopting again strips only that budget while the
     # spending changes in force still are it (services.goal._without_path_budget)
     budget: list[GoalPathBudgetChange] = Field(default_factory=list, max_length=200)
+    # Phase 10 §7.15 (g), D326 (3 Dec 2026): a path that cuts writes its cut into the fixed
+    # budget (`budget_written`, the lever `budget` written with it) instead of spending
+    # changes; `budget_before` is the saved budget it replaced (None: none was saved), so
+    # adopting again reads the path on what it was computed from while the budget in force
+    # still is the one written (services.goal._without_path_budget); `anlegbar_written` is
+    # Anlegbar read under the budget written, as GET /household-goal reads it, which
+    # rules/goal/path.py `moved` compares then (the cut in the budget raises Anlegbar). All
+    # None on a path adopted before 3 Dec 2026 or one that cuts nothing.
+    budget_before: "SavedBudget | None" = None
+    budget_written: "SavedBudget | None" = None
+    anlegbar_written: Money | None = None
     # The path's walk from the month after the newest closed one to the due month, at most the
     # walk's forty years
     months: list[GoalPathMonth] = Field(default_factory=list, max_length=481)

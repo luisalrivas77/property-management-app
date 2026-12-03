@@ -25758,6 +25758,38 @@
             "maxItems": 200,
             "title": "Budget"
           },
+          "budget_before": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SavedBudget"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "budget_written": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SavedBudget"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "anlegbar_written": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Anlegbar Written"
+          },
           "months": {
             "items": {
               "$ref": "#/components/schemas/GoalPathMonth"
