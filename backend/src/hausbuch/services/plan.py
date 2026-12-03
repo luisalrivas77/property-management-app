@@ -12,9 +12,12 @@ rules/plan/. Nothing here writes, and no figure is computed outside those rules.
   last three closed months, into an own depot or exchange (the out-leg of a current transfer
   link, `saving_links`, by the out-leg's booking month) or booked hh_investment_securities /
   hh_investment_crypto to a payee; then the scenario's overrides.
-- **Reserve and paths** (D237, D246): the reserve at the end of the newest closed month, from
-  that month-end's stored run (D241); without a run from today's balances (the accounts'
-  `as_of` then says „Stand heute“). The paths start from it.
+- **Reserve and paths** (D237, D246): the reserve shown and its paths on today's balances, as
+  GET /health and the goal read them, an old balance judged against today (phase 10 §7.14,
+  3 Dec 2026; until then the shown reserve was the newest closed month-end's, so the Reserve
+  tab read an older amount than Konten and never flagged an old balance). The net-worth
+  projection keeps the reserve at the end of the newest closed month, from that month-end's
+  stored run (D241), else today's balances, since it starts there.
 - **Months** (§7.1, D247): flat(k) from each property's default phase 4 scenario, its
   projected years' (net_cash + tax_effect.effect) ÷ 12, through services.performance as it
   is; the measured mean for the newest closed month's calendar year, for a year phase 4 does
@@ -857,7 +860,9 @@ def plan_parts(
 
     month_end = month_bounds(newest)[1]
     run, balances, balance_rows = _balances(inputs, month_end)
-    reserve = key_figures(
+    # The projection starts at the month-end, so it keeps that day's reserve; what the
+    # household sees, its paths and „above target“ read today's balances (3 Dec 2026).
+    reserve_end = key_figures(
         conn,
         reads,
         win,
@@ -867,7 +872,21 @@ def plan_parts(
         today=balances.on,
         balance_rows=balance_rows,
     ).reserve
-    assert reserve is not None  # the window has three months
+    now = _net_worth(inputs, inputs.today)
+    now_rows = inputs.part(
+        ("reserve_balances", ("net_worth", inputs.today)), lambda c: _reserve_balances(c, now)
+    )
+    reserve = key_figures(
+        conn,
+        reads,
+        win,
+        levers,
+        balances=now,
+        debt_figure=None,
+        today=inputs.today,
+        balance_rows=now_rows,
+    ).reserve
+    assert reserve is not None and reserve_end is not None  # the window has three months
 
     flats, flat_todos, flat_assumptions = inputs.part(
         ("flat_scenarios",), lambda c: flat_scenarios(c, today)
@@ -915,35 +934,35 @@ def plan_parts(
     elif run is not None and _incomplete(again := _net_worth(inputs, month_end)):
         projection = NetWorthProjection(todos=[_incomplete_run_todo(month_end, again)])
     else:
-        start = projection_start(month_end, run, _reserve_depot(reserve))
+        start = projection_start(month_end, run, _reserve_depot(reserve_end))
         walked_flats = _with_start(flats, run)
         projection = N.project_net_worth(
             basis,
             start,
             month_end,
-            reserve.amount,
+            reserve_end.amount,
             plans,
             walked_flats,
             levers,
-            target=reserve.target,
+            target=reserve_end.target,
             split=split.shares,
         ).projection
         if not projection.todos and start is not None:
             walked = N.Projection(
                 basis=basis,
                 start=start,
-                reserve_start=reserve.amount,
+                reserve_start=reserve_end.amount,
                 plans=tuple(plans),
                 flats=walked_flats,
                 levers=levers,
-                target=reserve.target,
+                target=reserve_end.target,
                 split=split.shares,
             )
         if projection.points:
             projection = projection.model_copy(
                 update={"assumptions": _rate_assumptions(row) + flat_assumptions}
             )
-    parts = PlanParts(months=tuple(months), means=means, reserve=reserve, projection=walked)
+    parts = PlanParts(months=tuple(months), means=means, reserve=reserve_end, projection=walked)
     return plan.model_copy(
         update={
             "surplus": sur,
@@ -976,7 +995,7 @@ def plan_parts(
             "above_target": N.above_target(reserve.amount, reserve.target),
             "window_from": win.months[0],
             "reserve_interest": reserve_interest(reserve.amount, levers),
-            "reserve_candidates": reserve_candidates(balance_rows, reserve),
+            "reserve_candidates": reserve_candidates(now_rows, reserve),
             "reserve_need_parts": (
                 _need_parts(inputs, today, reads, win.months, levers, reserve)
                 if need_parts
