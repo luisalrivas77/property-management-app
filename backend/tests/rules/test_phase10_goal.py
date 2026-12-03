@@ -32,7 +32,9 @@ GOAL = phase10.load("goal").cases
 # so every existing answer is unchanged) changed rules/plan; it was 5f75a985... until then.
 # §7.11 (j) (27 Nov 2026, D312: `Walk.invested`, read only by the goal's history check) changed
 # rules/plan; it was 95bb50be... until then.
-RULE_VERSION = "749708febaa684a151b8402de196d5c03078575c799a6f6b778083abd181af1b"
+# Moved 3 Dec 2026 by rules/health/figures' reserve skipping an idle card's „Stand prüfen“
+# (a to-do only, no stored figure; was 749708fe...).
+RULE_VERSION = "4d93304a45a87d60a55580af5a3118b2b004c181472c00a9a0cefc254910a849"
 
 
 def _projection(case) -> Projection:

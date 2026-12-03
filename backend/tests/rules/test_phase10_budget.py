@@ -54,7 +54,9 @@ PLAN_RULE_VERSION = "95bb50becb8276c0d43ceb4b819340a35d49ef35a7018fc9c4f140b7b27
 # §7.11 (j) changes it once more (27 Nov 2026, D312: `Walk.invested`, the money a walk invests
 # in all, which the goal's history check weighs at the split; no other answer or stored figure
 # reads it, so only the months stored from now on carry the new version).
-D312_RULE_VERSION = "749708febaa684a151b8402de196d5c03078575c799a6f6b778083abd181af1b"
+# Moved 3 Dec 2026 by rules/health/figures' reserve skipping an idle card's „Stand prüfen“
+# (a to-do only, no stored figure; was 749708fe...).
+D312_RULE_VERSION = "4d93304a45a87d60a55580af5a3118b2b004c181472c00a9a0cefc254910a849"
 
 
 def _view(case: phase10.BudgetCase):
