@@ -164,7 +164,7 @@ function plan(state: State, levers: HouseholdLevers, scenarioId: string | null):
     reserve_need_parts: { fixed: "1600.00", variable: "600.00", flat_gap: "200.00" },
     reserve_candidates: [{ account_id: DEPOT, kind: "depot", rental: false, balance: "31200.00", as_of: TODAY }],
     // Girokonto A's 3.000 € is 1.000 € on its statement and 2.000 € sent to it since.
-    reserve_in_transit: reserve.accounts.some((a) => a.account_id === GIRO)
+    reserve_in_transit: (reserve.accounts ?? []).some((a) => a.account_id === GIRO)
       ? [{ account_id: GIRO, statement: "1000.00", in_transit: "2000.00" }]
       : [],
     paths:
