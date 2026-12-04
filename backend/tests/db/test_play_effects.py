@@ -164,6 +164,15 @@ def test_the_reserve_dip_from_the_one_offs_month():
     assert service.reserve_dip(EUR("1000.00"), EUR("1000.00"), ZERO, months, "2030-01") is None
 
 
+def test_the_dip_starts_at_the_first_expense_not_a_refund_before_it(world):
+    refund = OneOff(month="2027-04", amount=EUR("200.00"))
+    kitchen = OneOff(month="2027-05", amount=EUR("-5000.00"))
+    assert _effects(world, one_offs=[refund]).reserve_dip is None
+    dip = _effects(world, one_offs=[refund, kitchen]).reserve_dip
+    assert dip is not None
+    assert dip.month >= "2027-05" and dip.low < dip.start
+
+
 def test_the_year_ends_split_into_the_projections_change(world):
     """With both classes' rates typed and the restaurant's 300 € cut (so the reserve lasts and
     the walk reaches its Decembers); the typed draft keeps 100 € of it."""

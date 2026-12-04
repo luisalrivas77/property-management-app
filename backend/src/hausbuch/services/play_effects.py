@@ -8,7 +8,7 @@ no euros). Each part is the server's own figure, never a new rule:
   each side as GET /household-budget/fixed's `sides` give it.
 - `reserve_dip` (frames 3, 11): the reserve's low point on the plan's `as_is` path walk
   (rules.plan.paths: reserve(k) = reserve(k−1) + investable(k) − every plan) from the first
-  one-off's month, and when it is back at its target.
+  expense among the one-offs, and when it is back at its target.
 - `year_ends` (frames 11, 12): each 31 December of the saved plan's projection less the typed
   one's, split as the projection's change is (§7.5 (7)).
 - `budget_saved_at` (frame 5): when the saved budget was written, from the default
@@ -144,11 +144,16 @@ def adopted(r: F.BudgetReads, today: date) -> SavedBudget | None:
 
 
 def _dip_of(plan: HouseholdPlan, levers: HouseholdLevers) -> ReserveDip | None:
-    if plan.reserve is None or not plan.months or not levers.one_offs:
+    """From the first expense among the one-offs in the plan's months (a refund or a one-off
+    in a closed month is no dip)."""
+    walked = {m.month for m in plan.months}
+    spent = [o.month for o in levers.one_offs if o.amount < 0 and o.month in walked]
+    if plan.reserve is None or not spent:
         return None
     continuing = sum((p.monthly for p in plan.plans), ZERO)
-    first = min(o.month for o in levers.one_offs)
-    return reserve_dip(plan.reserve.amount, plan.reserve.target, continuing, plan.months, first)
+    return reserve_dip(
+        plan.reserve.amount, plan.reserve.target, continuing, plan.months, min(spent)
+    )
 
 
 def reserve_dip(
