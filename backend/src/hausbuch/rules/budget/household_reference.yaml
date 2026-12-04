@@ -1,0 +1,193 @@
+# Phase 10 D324, §7.15 (e): reference spending per household type, from official German
+# statistics, for the fixed budget's proposal (rules/budget/household_reference.py). A
+# reference only bounds the proposal: a need is cut no lower than its (non-weak) reference
+# when a goal asks for a cut, and without a goal a category is proposed at no more than
+# `cap_percent_without_goal` of it (Q-O196, Luis 1 Dec 2026: „Cap at 125 %“). A reference
+# rated weak (housing, health, travel) is shown for comparison only and never cuts or caps.
+# Research and mapping: docs/design/budget-reference-figures.md §3-§5 (1 Dec 2026).
+#
+# This file sits outside rules/health/ and rules/plan/ on purpose: services.health.rule_version()
+# hashes those two folders, and a stored key-figure snapshot must not change version because a
+# reference figure changed.
+version: 1
+cap_percent_without_goal: "125"
+# Reference spending per household type, from official German statistics.
+# Source: Statistisches Bundesamt (Destatis), Statistischer Bericht
+# "Einkommens- und Verbrauchsstichprobe – Hauptprogramm 2023" (article 5632203239005),
+# sheets 63221-33 and 63221-34 (values from their csv- sheets), read 1 Dec 2026.
+# Licence: Datenlizenz Deutschland 2.0 (dl-de/by-2-0), www.govdata.de/dl-de/by-2-0.
+# Changes: sums of several published rows are marked derived: true (Destatis asks
+# that modifications be identified as such).
+# Amounts are EUR per household per month, in 2023 prices. Do not pre-multiply;
+# uprate on read with the price index below.
+source:
+  publisher: Statistisches Bundesamt (Destatis)
+  table: "EVS 2023, Statistischer Bericht 5632203239005, sheets 63221-33 (couple_0), 63221-34 (couple_1..3plus)"
+  url: https://www.destatis.de/DE/Themen/Gesellschaft-Umwelt/Einkommen-Konsum-Lebensbedingungen/Ausstattung-Gebrauchsgueter/Publikationen/Downloads-Ausstattung/statistischer-bericht-einkommen-verbrauchsstichprobe-hauptprogramm-5632203239005.xlsx
+  year: 2023
+  read_on: 2026-12-01
+  licence: dl-de/by-2-0
+price_index:
+  series: "Verbraucherpreisindex für Deutschland, insgesamt, 2020=100"
+  url: https://www.destatis.de/DE/Themen/Wirtschaft/Preise/Verbraucherpreisindex/Tabellen/Verbraucherpreise-12Kategorien.html
+  base_year_average: {year: 2023, value: "116.7"}
+  latest: {month: 2026-10, value: "126.5"}
+  read_on: 2026-12-01
+household_types:
+  couple_0: {label: "Paare ohne Kind", children_under_18: 0, sheet: 63221-33}
+  couple_1: {label: "Paare mit einem Kind", children_under_18: 1, sheet: 63221-34}
+  couple_2: {label: "Paare mit zwei Kindern", children_under_18: 2, sheet: 63221-34}
+  couple_3plus: {label: "Paare mit drei und mehr Kindern", children_under_18_at_least: 3, sheet: 63221-34}
+  # A couple with a child aged 18 or older living in is "Sonstige Haushalte": no reference.
+references:
+  - key: food_and_personal_care
+    source: "Destatis, EVS 2023, Statistischer Bericht 5632203239005"
+    table: {couple_0: "63221-33", couple_1: "63221-34", couple_2: "63221-34", couple_3plus: "63221-34"}
+    year: 2023
+    read_on: 2026-12-01
+    evs_rows:
+      - "Nahrungsmittel, alkoholfreie Getränke"
+      - "alkoholische Getränke, Tabakwaren und Ähnliches"
+      - "Verbrauchsgüter für den Haushalt"
+      - "Dienstleistungen für die Körperpflege"
+      - "Körperpflegeartikel und -geräte"
+    derived: true
+    measures: "Food, drinks, tobacco, household cleaning and consumables, personal-care products and services (hairdresser), by purpose, whatever shop sold them."
+    does_not_measure: "Newspapers bought at a kiosk; medicines; anything a supermarket sells outside these purposes."
+    strength: approximate
+    monthly_eur: {couple_0: 596, couple_1: 706, couple_2: 805, couple_3plus: 935}
+    app_codes: [hh_groceries, hh_supermarket, hh_bakery, hh_drugstore, hh_personal_care]
+  - key: dining
+    source: "Destatis, EVS 2023, Statistischer Bericht 5632203239005"
+    table: {couple_0: "63221-33", couple_1: "63221-34", couple_2: "63221-34", couple_3plus: "63221-34"}
+    year: 2023
+    read_on: 2026-12-01
+    evs_rows: ["Gastronomiedienstleistungen"]
+    derived: false
+    measures: "Published row Gastronomiedienstleistungen (eating and drinking out). Whether take-away and delivered meals are in it was not verified."
+    does_not_measure: "Lodging; sweets and ice cream bought in shops (food)."
+    strength: approximate
+    monthly_eur: {couple_0: 170, couple_1: 197, couple_2: 216, couple_3plus: 201}
+    app_codes: [hh_dining, hh_restaurant, hh_cafe, hh_bar]
+  - key: clothing
+    source: "Destatis, EVS 2023, Statistischer Bericht 5632203239005"
+    table: {couple_0: "63221-33", couple_1: "63221-34", couple_2: "63221-34", couple_3plus: "63221-34"}
+    year: 2023
+    read_on: 2026-12-01
+    evs_rows: ["Bekleidung und Schuhe"]
+    derived: false
+    measures: "Clothing and shoes for every household member, children included, with repairs and cleaning."
+    does_not_measure: "Baby equipment other than clothing."
+    strength: good
+    monthly_eur: {couple_0: 116, couple_1: 166, couple_2: 198, couple_3plus: 223}
+    app_codes: [hh_clothing]
+  - key: housing
+    source: "Destatis, EVS 2023, Statistischer Bericht 5632203239005"
+    table: {couple_0: "63221-33", couple_1: "63221-34", couple_2: "63221-34", couple_3plus: "63221-34"}
+    year: 2023
+    read_on: 2026-12-01
+    evs_rows: ["Wohnen, Energie, Wohnungsinstandhaltung"]
+    derived: false
+    measures: "Rent including cold service charges (sewage, waste) but excluding heating and hot water; for owner-occupiers and rent-free households an imputed rent instead (Eigentümermietwert); all household energy; upkeep of the dwelling."
+    does_not_measure: "Mortgage interest or repayment; the broadcast fee (placement not verified); moving costs."
+    strength: weak   # national average mixing tenants with imputed owner rents
+    monthly_eur: {couple_0: 1278, couple_1: 1371, couple_2: 1553, couple_3plus: 1615}
+    app_codes: [hh_housing, hh_rent, hh_energy]
+  - key: health
+    source: "Destatis, EVS 2023, Statistischer Bericht 5632203239005"
+    table: {couple_0: "63221-33", couple_1: "63221-34", couple_2: "63221-34", couple_3plus: "63221-34"}
+    year: 2023
+    read_on: 2026-12-01
+    evs_rows: ["Gesundheit"]
+    derived: false
+    measures: "Published division Gesundheit: medical aids, medicines, outpatient and inpatient services. Glasses and dentists are named there in the LWR 2024 questionnaire (same SEA 2021); the EVS 2023 wording was not read."
+    does_not_measure: "Health insurance premiums. Whether the EVS records amounts before or after reimbursement was not verified (the LWR 2024 asks for them before reimbursement)."
+    strength: weak   # mostly statutory-insured co-payments; far below a privately insured household's bills
+    monthly_eur: {couple_0: 156, couple_1: 86, couple_2: 89, couple_3plus: 101}
+    app_codes: [hh_health, hh_pharmacy, hh_doctor, hh_dental_optical]
+  - key: mobility_running
+    source: "Destatis, EVS 2023, Statistischer Bericht 5632203239005"
+    table: {couple_0: "63221-33", couple_1: "63221-34", couple_2: "63221-34", couple_3plus: "63221-34"}
+    year: 2023
+    read_on: 2026-12-01
+    evs_rows:
+      - "Ersatzteile und Zubehör"
+      - "Kraft- und Schmierstoffe"
+      - "Wartung, Reparaturen an Privatfahrzeugen"
+      - "sonstige Dienstleistungen (Verkehr)"
+      - "Personenbeförderungsdienstleistungen"
+    derived: true
+    measures: "Published rows for vehicle parts, fuel, servicing, other vehicle services and passenger transport (the EVS diary names Bahn, Bus, Taxi, Flugzeug as passenger transport)."
+    does_not_measure: "Buying or leasing a car or bike. Vehicle tax, insurance and parking: placement not verified."
+    strength: approximate   # average over households with and without a car
+    monthly_eur: {couple_0: 269, couple_1: 327, couple_2: 344, couple_3plus: 371}
+    app_codes: [hh_mobility, hh_fuel, hh_car_service, hh_public_transport]   # hh_taxi (a want) left out; its spending is inside row 34
+  - key: postage
+    source: "Destatis, EVS 2023, Statistischer Bericht 5632203239005"
+    table: {couple_0: "63221-33", couple_1: "63221-34", couple_2: "63221-34", couple_3plus: "63221-34"}
+    year: 2023
+    read_on: 2026-12-01
+    evs_rows: ["Transportdienstleistungen für Waren (auch Briefe und Pakete)"]
+    derived: false
+    measures: "Letters, parcels and other transport of goods."
+    does_not_measure: "-"
+    strength: good
+    monthly_eur: {couple_0: 5, couple_1: 4, couple_2: 5, couple_3plus: 4}
+    app_codes: [hh_postage]
+  - key: telecom
+    source: "Destatis, EVS 2023, Statistischer Bericht 5632203239005"
+    table: {couple_0: "63221-33", couple_1: "63221-34", couple_2: "63221-34", couple_3plus: "63221-34"}
+    year: 2023
+    read_on: 2026-12-01
+    evs_rows:
+      - "Telefone und andere Geräte (Festnetz und mobil; ohne Verträge)"
+      - "Dienstleistungen für Festnetz, Mobilfunk, Internet"
+    derived: true
+    measures: "Phone, mobile and internet contracts, and phone handsets."
+    does_not_measure: "TV and streaming subscriptions; computers."
+    strength: good
+    monthly_eur: {couple_0: 78, couple_1: 89, couple_2: 92, couple_3plus: 102}
+    app_codes: [hh_telecom, hh_mobile_phone, hh_internet]
+  - key: home
+    source: "Destatis, EVS 2023, Statistischer Bericht 5632203239005"
+    table: {couple_0: "63221-33", couple_1: "63221-34", couple_2: "63221-34", couple_3plus: "63221-34"}
+    year: 2023
+    read_on: 2026-12-01
+    evs_rows: ["Innenausstattung, Haushaltsgeräte und -gegenstände"]
+    derived: false
+    measures: "Furniture, appliances, home textiles, tools, household consumables and domestic help, with large items averaged over the year."
+    does_not_measure: "Electronics (computers, TVs)."
+    strength: approximate
+    monthly_eur: {couple_0: 172, couple_1: 193, couple_2: 207, couple_3plus: 227}
+    app_codes: [hh_home]
+  - key: leisure
+    source: "Destatis, EVS 2023, Statistischer Bericht 5632203239005"
+    table: {couple_0: "63221-33", couple_1: "63221-34", couple_2: "63221-34", couple_3plus: "63221-34"}
+    year: 2023
+    read_on: 2026-12-01
+    evs_rows: ["Freizeit, Sport und Kultur", "minus Pauschalreisen"]
+    derived: true
+    measures: "Leisure goods and equipment, toys and hobbies, pets, flowers and garden, leisure and culture services, books, newspapers, stationery."
+    does_not_measure: "Package holidays; lodging; restaurants."
+    strength: approximate
+    monthly_eur: {couple_0: 215, couple_1: 268, couple_2: 320, couple_3plus: 362}
+    app_codes: [hh_leisure_travel, hh_outings, hh_hobbies, hh_toys, hh_sport, hh_books_media]
+  - key: travel
+    source: "Destatis, EVS 2023, Statistischer Bericht 5632203239005"
+    table: {couple_0: "63221-33", couple_1: "63221-34", couple_2: "63221-34", couple_3plus: "63221-34"}
+    year: 2023
+    read_on: 2026-12-01
+    evs_rows: ["Pauschalreisen", "Beherbergungsdienstleistungen", "Personenbeförderungsdienstleistungen"]
+    derived: true
+    measures: "Published rows Pauschalreisen, Beherbergungsdienstleistungen and Personenbeförderungsdienstleistungen (flights included by the EVS diary instructions; also counted in mobility_running)."
+    does_not_measure: "Eating out while travelling."
+    strength: weak   # lumpy; many households have none in a year
+    monthly_eur: {couple_0: 250, couple_1: 227, couple_2: 254, couple_3plus: 252}
+    app_codes: [hh_travel, hh_lodging, hh_flights]
+no_reference:   # never capped; reason per code in research section 3
+  [hh_broadcast_fee, hh_flat_search, hh_sweets, hh_fast_food, hh_delivery, hh_taxi, hh_kids_gear, hh_family_child,
+   hh_pregnancy_birth, hh_electronics, hh_work_education, hh_car_purchase, hh_car_tax,
+   hh_parking, hh_insurance, hh_ins_car, hh_ins_liability_contents, hh_ins_health,
+   hh_ins_life, hh_subscriptions, hh_streaming, hh_pay_tv, hh_music_audio, hh_software,
+   hh_cloud, hh_gaming, hh_news, hh_memberships, hh_fees, hh_gifts, hh_family_transfers,
+   hh_refund, hh_other, hh_online_shopping]

@@ -197,6 +197,8 @@ const SECTION_OF: Record<InboxItemKind, SectionKey> = {
   wallet_coins_left: "wallets",
   // Phase 6 D260 amended (9): a key typed in the app that no longer decrypts stops a daily job.
   app_secret_unreadable: "automatic",
+  // Phase 10 §7.15 (f), D325: „Budget prüfen“, something the saved budget relied on moved.
+  budget_check: "other",
 };
 
 /** A line kind without a line id cannot open the panel: it is listed under Weitere Punkte,
@@ -248,6 +250,7 @@ const PILL_CLASS: Record<InboxItemKind, string> = {
   wallet_unreconciled: "badge badge-danger",
   wallet_coins_left: "badge badge-danger",
   app_secret_unreadable: "badge badge-danger",
+  budget_check: "badge badge-warn",
 };
 
 export interface InboxData {
@@ -990,6 +993,9 @@ function EntryTitle({ item, data }: { item: InboxItem; data: InboxData }) {
   if (item.kind === "app_secret_unreadable") {
     return <strong>{t.secretsUnreadable}</strong>;
   }
+  if (item.kind === "budget_check") {
+    return <strong>{t.budgetCheck}</strong>;
+  }
   if (item.kind.startsWith("exchange_")) {
     const account = item.account_id ? data.accounts.get(item.account_id) : undefined;
     const movement = item.movement_id ? data.movements.get(item.movement_id) : undefined;
@@ -1398,6 +1404,8 @@ function EntryAction({ item, data, onChanged }: { item: InboxItem; data: InboxDa
       );
     case "app_secret_unreadable":
       return <Link href={`/settings#${APP_SECRETS_ANCHOR}`}>{t.openSecrets}</Link>;
+    case "budget_check":
+      return <Link href="/household">{t.openBudget}</Link>;
     default:
       return null;
   }

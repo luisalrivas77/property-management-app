@@ -170,6 +170,10 @@ export const RULE_CODE_TEXT_EN: Record<string, string> = {
     "This category cannot be marked as one-off: only the household's spending can be one-off. Please reload the page.",
   "household_scenario.path_invalid":
     "This plan cannot be adopted as it is: there is no reachable path, or the figures have changed since. Please reload the page.",
+  "household_scenario.budget_invalid":
+    "This budget cannot be saved as it is: months are still missing, a category does not fit, or the figures have changed since. Please reload the page.",
+  "household_scenario.budget_collision":
+    "A planned spending change already sets a different amount for this category. Please choose which amount the budget keeps.",
   "household_scenario.goal_invalid":
     "The goal's month must lie after the current month. Please choose a later month.",
   "scenario.not_current":

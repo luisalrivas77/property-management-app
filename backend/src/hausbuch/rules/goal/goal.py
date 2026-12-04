@@ -132,6 +132,9 @@ class GoalInputs:
     # „Jetzt anlegen“: the plan's money above the reserve target today (D301, GET
     # /household-plan's `above_target`), which the walk invests in its first month
     above_target: Decimal | None = None
+    # D322 amended 3 Dec 2026: the fixed payments on want codes, cancelled whole or kept
+    # (rules/goal/path.py item 5); empty keeps the path as before
+    fixed_wants: Sequence[PA.FixedWant] = ()
 
 
 def none_set() -> HouseholdGoal:
@@ -217,6 +220,11 @@ def household_goal(i: GoalInputs) -> HouseholdGoal:
     first = add_months(current_month(i.today), 1)
     reaches = _reaches(i, p, target, first)
     extra = _smallest(lambda e: reaches(e, ()), EXTRA_CEILING, grow=True) if short else ZERO
+    # Review 3 Dec 2026 (Luis: „the goal triggers the calculation of the budget“): the plan
+    # and the routes always start from the real months, never from a saved budget; the word
+    # (on track or not) reads the saved budget's walk (D321)
+    real = real_months(p)
+    reaches_real = _reaches(i, real, target, first)
     noetig = None if extra is None or extra > i.mean_income else i.heute + extra
     known |= {
         "projected": projected,
@@ -240,9 +248,9 @@ def household_goal(i: GoalInputs) -> HouseholdGoal:
     scenarios: list[GoalScenario] = []
     balanced_walk: Walk | None = None
     if short:
-        scenarios = _scenarios(i, p, target, extra, first)
+        scenarios = _scenarios(i, real, target, extra, first)
         # D311: one growth assumption for every goal, the typed rates (route 3 is shown beside)
-        bp, balanced = p, _balanced(i, reaches, extra, first)
+        bp, balanced = real, _balanced(i, reaches_real, extra, first)
         if balanced is not None and balanced.saving_extra is not None:
             balanced_walk = walk(
                 bp,
@@ -256,7 +264,7 @@ def household_goal(i: GoalInputs) -> HouseholdGoal:
             )
         known["balanced"] = balanced
     known["path"] = _path(goal, as_is, balanced_walk)
-    plan = _plan_path(i, p, target, left, on_track, reaches, first)
+    plan = _plan_path(i, real, target, left, on_track, reaches_real, first)
     known["goal_path"] = plan
     word = WORD_OF[plan.state]
     unreachable = (
@@ -291,20 +299,22 @@ def _plan_path(
     room against the invested mix's history, else why (rules/goal/path.py)."""
     b = p.basis
     wants = {c: m for c, m in _codes(i).items() if i.classes[c] is BudgetClass.WANT}
+    fixed = tuple(f for f in i.fixed_wants if f.code in wants)
     net = wants_net(i)
+    # `p` holds the real months (`real_months`): a saved budget is never the plan's base
+    regular, net_ceiling = b.mean_regular_spending, net
     ceiling = PA.ceiling_of(
         b.mean_income,
-        b.mean_regular_spending,
+        regular,
         b.mean_rental_cash,
         i.need,
         wants,
-        net,
+        net_ceiling,
         i.wants_max,
         b.buffer_percent,
+        fixed,
     )
-    anlegbar = PA.anlegbar_of(
-        b.mean_income, b.mean_regular_spending, b.mean_rental_cash, b.buffer_percent
-    )
+    anlegbar = PA.anlegbar_of(b.mean_income, regular, b.mean_rental_cash, b.buffer_percent)
     room = PA.room_of(ceiling, anlegbar)
     typed = PA.typed_rate(p.levers, p.split)
     now = PA.above_target_split(i.above_target, p.split, p.target)
@@ -362,7 +372,7 @@ def _plan_path(
             at = walk(_at_rate(p, needed), until=due, extra=room, extra_from=first)
             reached = reached_in(i.goal, at, target)
         room_cuts = PA.wants_cuts(
-            wants, PA.cuttable(net, ceiling.wants_kept), room, b.buffer_percent
+            wants, PA.cuttable(net, ceiling.wants_kept), room, b.buffer_percent, fixed
         )
         return GoalPath(
             state=state,
@@ -373,7 +383,11 @@ def _plan_path(
             **head,
             **step,
         )
-    cuts = PA.wants_cuts(wants, PA.cuttable(net, ceiling.wants_kept), extra, b.buffer_percent)
+    cuttable = PA.cuttable(net, ceiling.wants_kept)
+    if fixed:
+        cuts, cancelled = PA.whole_cuts(wants, cuttable, extra, b.buffer_percent, fixed)
+    else:
+        cuts, cancelled = PA.wants_cuts(wants, cuttable, extra, b.buffer_percent), []
     budgets = _budgets(wants, cuts)
     path = GoalPath(
         state=state,
@@ -381,9 +395,11 @@ def _plan_path(
         monthly=anlegbar + extra,
         rate=typed if step.get("return_needed") is None else step["return_needed"],
         wants_budget=budgets,
-        # never below 0: refunds above the wants of the window leave a budget of 0, not less
-        wants_budget_total=max(net, ZERO) - sum(cuts.values(), ZERO),
+        # never below 0: refunds above the wants of the window leave a budget of 0, not less,
+        # and so does a fixed want cancelled whole above the wants net (item 5)
+        wants_budget_total=max(ZERO, max(net, ZERO) - sum(cuts.values(), ZERO)),
         spending_changes=_changes(i.code_means, cuts, first, i.goal.year_end),
+        cancelled_fixed=cancelled,
         adoptable=True,
         **head,
         **step,
@@ -414,10 +430,13 @@ def path_months(i: GoalInputs, path: GoalPath) -> tuple[tuple[str, Decimal], ...
 def _path_walk(i: GoalInputs, path: GoalPath) -> Walk | None:
     """The path's walk to the due month: step 1 at the typed rates with its extra, step 2 at
     the return needed with the whole room, both without spending changes (the extra is the
-    cut, D311); on track with the household's adopted budget when it has one."""
+    cut, D311); on track with the household's adopted budget when it has one. Off track on
+    the real months (`real_months`): the extra is never walked on top of a saved budget."""
     p = i.projection
     if p is None or path.state not in ADOPTABLE_STATES:
         return None
+    if path.state is not GoalPathState.ON_TRACK:
+        p = real_months(p)
     if i.goal.kind is not GoalKind.NET_WORTH:
         p = replace(p, split=None)
     if path.state is GoalPathState.DOABLE_RETURN:
@@ -666,6 +685,14 @@ def _scenarios(
     ):
         out.append(_cut(i, p, target, kind, {c: codes[c] for c in chosen}, wanted, first))
     return out
+
+
+def real_months(p: Projection) -> Projection:
+    """The projection on the real months: without a saved budget's total (D321), the base the
+    goal's plan and its routes always start from (review 3 Dec 2026)."""
+    if p.basis.planned_spending is None:
+        return p
+    return replace(p, basis=replace(p.basis, planned_spending=None, planned_from=None))
 
 
 def wants_net(i: GoalInputs) -> Decimal:

@@ -30,6 +30,17 @@ replaces (supersedes_id); services/household_scenarios.py holds the checks.
   of closed months with the targets and class overrides of the scenario named, else of the
   default in force, else none; 404 for an unknown scenario. Phase 10 names the parameter
   `scenario_id` (the plan's endpoints call it `scenario`).
+- GET /household-budget/fixed?scenario_id=&month= (phase 10 §7.15, D320–D326): the fixed
+  budget in euros (services.fixed_budget): the saved one, the proposal, the identity, the
+  targets as a check, the month's judgement (`month`, the running one by default) and
+  „Budget prüfen“. Read only.
+- POST /household-budget/fixed {amounts, from_month?} (§7.15 (g)): 201, the budget saved into
+  one row superseding the default (the server adds the fixed payments, `income_at_save` and
+  `saving_at_save`); POST /household-budget/fixed/dismiss {fingerprint} („Nicht jetzt“, D325)
+  and POST /household-budget/fixed/adopt-changes („Als Budget übernehmen“ in Durchspielen,
+  no body) the same way. 422 household_scenario.budget_invalid as the service says. Each
+  answer carries `budget_view`, GET /household-budget/fixed's answer read after the write.
+  POST /household-scenarios carries the superseded row's budget and refuses another one.
 - GET /household-goal (phase 10 §7.9 (d), D289, D298): the goal of the default scenario in
   force with its figures, word and spending scenarios on read for today (Berlin time); word
   `none` without a default scenario or a goal. A goal is saved, and a spending scenario
@@ -78,7 +89,7 @@ from hausbuch.schemas.advice import (
     PlanExplanationQueued,
     PlanExplanationRequest,
 )
-from hausbuch.schemas.budget import BudgetView
+from hausbuch.schemas.budget import BudgetView, FixedBudgetView
 from hausbuch.schemas.goal import (
     GoalTracking,
     HouseholdGoal,
@@ -86,15 +97,20 @@ from hausbuch.schemas.goal import (
     ReferenceRefreshQueued,
 )
 from hausbuch.schemas.plan import (
+    FixedBudgetDismiss,
+    FixedBudgetSave,
+    GoalPathAdopt,
     HouseholdPlan,
     HouseholdPlanPreview,
     HouseholdScenario,
+    HouseholdScenarioBudget,
     HouseholdScenarioCreate,
     SpendingComparison,
 )
 from hausbuch.schemas.plan_page import PlanPage, PlanSwitches, PlanView
 from hausbuch.services import advice as advice_service
 from hausbuch.services import budget as budget_service
+from hausbuch.services import fixed_budget as fixed_budget_service
 from hausbuch.services import goal as goal_service
 from hausbuch.services import goal_tracking, reference_returns
 from hausbuch.services import household_scenarios as scenarios
@@ -165,6 +181,36 @@ def household_budget_get(
     return english(cmd.read(budget_service.household_budget, _today(), scenario_id, month))
 
 
+@router.get("/household-budget/fixed")
+def household_budget_fixed_get(
+    cmd: Cmd,
+    scenario_id: UUID | None = None,
+    month: Annotated[str | None, Query(pattern=r"^[0-9]{4}-(0[1-9]|1[0-2])$")] = None,
+) -> FixedBudgetView:
+    return english(cmd.read(fixed_budget_service.fixed_budget, _today(), scenario_id, month))
+
+
+def _budget_written(cmd: Cmd, row: HouseholdScenario) -> HouseholdScenarioBudget:
+    # read after the write committed, as GET /household-budget/fixed reads it (§7.13 (d) 7)
+    view = english(cmd.read(fixed_budget_service.fixed_budget, _today()))
+    return HouseholdScenarioBudget(**dict(row), budget_view=view)
+
+
+@router.post("/household-budget/fixed", status_code=201)
+def household_budget_fixed_save(cmd: Cmd, body: FixedBudgetSave) -> HouseholdScenarioBudget:
+    return _budget_written(cmd, cmd.run(fixed_budget_service.save_budget, body))
+
+
+@router.post("/household-budget/fixed/dismiss", status_code=201)
+def household_budget_fixed_dismiss(cmd: Cmd, body: FixedBudgetDismiss) -> HouseholdScenarioBudget:
+    return _budget_written(cmd, cmd.run(fixed_budget_service.dismiss_check, body))
+
+
+@router.post("/household-budget/fixed/adopt-changes", status_code=201)
+def household_budget_fixed_adopt_changes(cmd: Cmd) -> HouseholdScenarioBudget:
+    return _budget_written(cmd, cmd.run(fixed_budget_service.adopt_changes))
+
+
 @router.get("/household-goal")
 def household_goal_get(cmd: Cmd) -> HouseholdGoal:
     return english(cmd.read(goal_service.goal, _today()))
@@ -201,8 +247,10 @@ def household_goal_preview(body: HouseholdPlanPreview, cmd: Cmd) -> HouseholdGoa
 
 
 @router.post("/household-goal/path/adopt", status_code=201)
-def household_goal_path_adopt(cmd: Cmd) -> HouseholdScenarioAdopted:
-    row = cmd.run(goal_service.adopt_path)
+def household_goal_path_adopt(
+    cmd: Cmd, body: GoalPathAdopt | None = None
+) -> HouseholdScenarioAdopted:
+    row = cmd.run(goal_service.adopt_path, body or GoalPathAdopt())
     # The goal built exactly as GET /household-goal builds it, in its own read after the write
     # committed, so the answer equals the next GET (phase 10 §7.13 (d) 7).
     goal = english(cmd.read(goal_service.goal, _today()))

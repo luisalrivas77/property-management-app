@@ -9,6 +9,7 @@ from datetime import date
 from decimal import Decimal
 from enum import StrEnum
 from typing import Annotated
+from uuid import UUID
 
 from pydantic import Field
 
@@ -364,6 +365,8 @@ class GoalPath(Schema):
     wants_budget: list[GoalBudget] = Field(default_factory=list)  # each want cut
     wants_budget_total: NonNegativeMoney | None = None
     spending_changes: list[SpendingChange] = Field(default_factory=list)  # the cut, adopted
+    # D322 amended 3 Dec 2026: the fixed wants (their series keys) the cut cancels whole
+    cancelled_fixed: list[UUID] = Field(default_factory=list)
     adoptable: bool
     why: GoalPathWhy | None = None
     today: GoalPathToday | None = None  # „Heute angelegt“, filled by the service

@@ -346,6 +346,9 @@ export function fillLevers(levers: HouseholdLevers | null | undefined): Househol
     // Phase 10 §7.11 (i) (D311): the adopted path, carried unaltered (only POST
     // /household-goal/path/adopt writes a new one; a save without it would drop it).
     goal_path: levers?.goal_path ?? null,
+    // Phase 10 §7.15 (D320): the saved fixed budget, carried unaltered (only POST
+    // /household-budget/fixed and its commands write one; the server refuses an altered one).
+    budget: levers?.budget ?? null,
     // Every key, so a lever added to the schema and not carried here fails the typecheck instead
     // of being dropped by a save.
   } satisfies Required<HouseholdLevers>;

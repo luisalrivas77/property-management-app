@@ -13,10 +13,16 @@ from enum import StrEnum
 from typing import Annotated, Self
 from uuid import UUID
 
-from pydantic import Field, SerializerFunctionWrapHandler, model_serializer, model_validator
+from pydantic import (
+    ConfigDict,
+    Field,
+    SerializerFunctionWrapHandler,
+    model_serializer,
+    model_validator,
+)
 
 from .allocation import AllocationCategory
-from .budget import BudgetPercent, BudgetTargets
+from .budget import BudgetPercent, BudgetTargets, FixedBudgetView
 from .common import _STRING_ONLY, Money, NonNegativeMoney, PositiveMoney, Schema, _string_schema
 from .enums import AccountKind
 from .health import BandLimits, HealthTodo, Reserve, TargetMonths, YearMonth, is_month_end
@@ -396,6 +402,14 @@ class GoalPathLever(Schema):
     # household's own budget is kept), so adopting again strips only that budget while the
     # spending changes in force still are it (services.goal._without_path_budget)
     budget: list[GoalPathBudgetChange] = Field(default_factory=list, max_length=200)
+    # Phase 10 §7.15 (g), D326 (3 Dec 2026): a path that cuts writes its cut into the fixed
+    # budget (`budget_written`, the lever `budget` written with it) instead of spending
+    # changes; `budget_before` is the saved budget it replaced (None: none was saved), so
+    # adopting again reads the path on what it was computed from while the budget in force
+    # still is the one written (services.goal._without_path_budget). Both None on a path
+    # adopted before 3 Dec 2026 or one that cuts nothing.
+    budget_before: "SavedBudget | None" = None
+    budget_written: "SavedBudget | None" = None
     # The path's walk from the month after the newest closed one to the due month, at most the
     # walk's forty years
     months: list[GoalPathMonth] = Field(default_factory=list, max_length=481)
@@ -414,6 +428,60 @@ class GoalPathLever(Schema):
                 f"{LEVER_INVALID}: the path's months, in order, up to the goal's year end"
             )
         return self
+
+
+class SavedFixedPayment(Schema):
+    """One fixed payment of a saved budget (phase 10 §7.15 (a), D320): a recurring series of
+    D300 at its expected monthly amount on the day the budget was saved, so a later price
+    change, a new series or one that ended shows against it („Budget prüfen“, D325). `key` is
+    the series' key (BudgetFixedPayment.key), `category` its newest payment's code then."""
+
+    key: UUID
+    category: AllocationCategory
+    label: str = Field(max_length=200)
+    monthly: NonNegativeMoney
+    # D322 amended 3 Dec 2026: a fixed want the budget cancels, whole (never half a
+    # subscription); it counts 0 in the budget, its monthly amount kept for the panel.
+    cancelled: bool = False
+
+
+class SavedBudget(Schema):
+    """The lever `budget` (phase 10 §7.15 (a), D320): the household's fixed monthly budget in
+    euros, saved only when a member saves it (D325). `amounts`: one amount per controllable
+    category, keyed by the code that stands for it as Monat lists it (a group's code for the
+    group's codes of its class, any other code for itself: rules/budget/fixed_budget.py
+    `category_of`); `fixed`: the fixed payments at the save. A one-off code is never in it;
+    planned one-offs (the levers' `one_offs`) stand beside it. `income_at_save` and
+    `saving_at_save` are written by the server on every save, never typed. `dismissed`: the
+    fingerprint of the „Budget prüfen“ triggers a member answered with „Nicht jetzt“, so the
+    to-do stays away until something else triggers it (no migration: levers are JSON)."""
+
+    amounts: dict[AllocationCategory, NonNegativeMoney] = Field(default_factory=dict)
+    fixed: list[SavedFixedPayment] = Field(default_factory=list, max_length=200)
+    from_month: YearMonth
+    income_at_save: Money | None = None
+    saving_at_save: Money | None = None
+    dismissed: str | None = Field(default=None, max_length=64)
+
+    @model_validator(mode="after")
+    def _shape(self) -> Self:
+        if len(self.amounts) > 200:
+            raise ValueError(f"{LEVER_INVALID}: at most 200 budget amounts")
+        keys = [f.key for f in self.fixed]
+        if len(keys) != len(set(keys)):
+            raise ValueError(f"{LEVER_INVALID}: one fixed payment per series")
+        return self
+
+    @property
+    def kept_fixed(self) -> list[SavedFixedPayment]:
+        """The fixed payments the budget plans: every one but those it cancels."""
+        return [f for f in self.fixed if not f.cancelled]
+
+    @property
+    def total(self) -> Decimal:
+        """Σ fixed kept + Σ amounts: the monthly spending the budget plans (D321)."""
+        fixed = sum((f.monthly for f in self.kept_fixed), Decimal("0.00"))
+        return fixed + sum(self.amounts.values(), Decimal("0.00"))
 
 
 class HouseholdLevers(Schema):
@@ -456,13 +524,16 @@ class HouseholdLevers(Schema):
     # Phase 10 §7.11 (i), D311: the path adopted with „Diesen Plan übernehmen“, None until then;
     # left out of the dump when None, like the goal.
     goal_path: GoalPathLever | None = None
+    # Phase 10 §7.15 (a), D320: the fixed budget in euros, None until a member saves one; left
+    # out of the dump when None, like the goal, so every row stored before stays what it was.
+    budget: SavedBudget | None = None
 
     @model_serializer(mode="wrap")
     def _without_unset_goal(self, handler: SerializerFunctionWrapHandler):
         # No return annotation: pydantic then keeps the fields' JSON schema for the answer.
         data = handler(self)
         if isinstance(data, dict):
-            for key in ("goal", "goal_choice", "investment_split", "goal_path"):
+            for key in ("goal", "goal_choice", "investment_split", "goal_path", "budget"):
                 if data.get(key) is None:
                     data.pop(key, None)
             if not data.get("one_off_overrides"):
@@ -983,3 +1054,64 @@ class HouseholdPlan(Schema):
     # (Luis, 3 Dec 2026). Read on GET, never stored.
     reserve_in_transit: list[ReserveInTransit] = Field(default_factory=list)
     todos: list[HealthTodo] = Field(default_factory=list)
+
+
+# --- The fixed budget's writes (phase 10 §7.15 (g), D326) ---------------------------------
+
+
+class BudgetResolution(StrEnum):
+    """Which amount a budget category keeps where a spending change plans it too (phase 10
+    §7.15 (g), 3 Dec 2026): the save's, or the one the changes imply."""
+
+    BUDGET = "budget"
+    CHANGE = "change"
+
+
+class FixedBudgetSave(Schema):
+    """POST /household-budget/fixed: the amount a month per budget category (Q-O197: the
+    category keys GET /household-budget/fixed's proposal lists) and the first month it
+    applies (the month running today when not given, never before it). The fixed payments,
+    `income_at_save` and `saving_at_save` are the server's."""
+
+    amounts: dict[AllocationCategory, NonNegativeMoney] = Field(max_length=200)
+    from_month: YearMonth | None = None
+    # D322 amended 3 Dec 2026: the keys of the fixed wants listed today the budget cancels
+    # whole (the proposal's `cancelled` ones, or the household's own choice); a fixed need
+    # is never cancelled.
+    cancelled: list[UUID] = Field(default_factory=list, max_length=200)
+    # 3 Dec 2026 (Luis: keep what differs, ask on a collision): per budget category a spending
+    # change plans too, the amount kept; the colliding changes are then taken out of the
+    # budget's months. Without it such a save is refused household_scenario.budget_collision.
+    resolutions: dict[AllocationCategory, BudgetResolution] = Field(
+        default_factory=dict, max_length=200
+    )
+
+
+class GoalPathAdopt(Schema):
+    """POST /household-goal/path/adopt's optional body (review 3 Dec 2026): per budget category
+    a lasting spending change of the household plans too, the amount kept, as on
+    POST /household-budget/fixed. Without it such an adopt is refused
+    household_scenario.budget_collision, listing each collision. Any other field is ignored:
+    the path itself is always computed on the server (§7.11 (i) 5)."""
+
+    model_config = ConfigDict(extra="ignore", frozen=True)
+
+    resolutions: dict[AllocationCategory, BudgetResolution] = Field(
+        default_factory=dict, max_length=200
+    )
+
+
+class FixedBudgetDismiss(Schema):
+    """POST /household-budget/fixed/dismiss („Nicht jetzt“): the triggers' fingerprint as GET
+    /household-budget/fixed gave it."""
+
+    fingerprint: str = Field(min_length=1, max_length=64)
+
+
+class HouseholdScenarioBudget(HouseholdScenario):
+    """POST /household-budget/fixed, …/dismiss and …/adopt-changes, 201: the default scenario
+    the budget was written into (or the row in force, when nothing changed), with GET
+    /household-budget/fixed's answer read after the write committed (as the path's adopt,
+    §7.13 (d) 7), so the screen shows the saved budget without a second request."""
+
+    budget_view: FixedBudgetView

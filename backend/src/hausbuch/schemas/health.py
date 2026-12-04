@@ -96,6 +96,7 @@ class HealthTodoCode(StrEnum):
     UNCATEGORIZED_LINES = "uncategorized_lines"  # „N Zahlungen einordnen“ (phase 10 D272 (4))
     LIVING_AREA_MISSING = "living_area_missing"  # „Wohnfläche eintragen“ (phase 10 §7.11 (h))
     PLAN_CHECK = "plan_check"  # „Plan prüfen“: an adopted path's inputs moved (§7.11 (i) 5)
+    BUDGET_CHECK = "budget_check"  # „Budget prüfen“: a saved budget's inputs moved (§7.15 (f))
 
 
 class HealthTodo(Schema):

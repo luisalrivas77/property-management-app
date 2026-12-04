@@ -219,6 +219,10 @@ const RULE_CODE_TEXT_DE: Record<string, string> = {
     "Diese Kategorie lässt sich nicht als einmalig markieren: nur Ausgaben des Haushalts können einmalig sein. Bitte die Seite neu laden.",
   "household_scenario.path_invalid":
     "Dieser Plan lässt sich so nicht übernehmen: es gibt keinen erreichbaren Weg, oder die Zahlen haben sich inzwischen geändert. Bitte die Seite neu laden.",
+  "household_scenario.budget_invalid":
+    "Dieses Budget lässt sich so nicht speichern: es fehlen noch Monate, eine Kategorie passt nicht, oder die Zahlen haben sich inzwischen geändert. Bitte die Seite neu laden.",
+  "household_scenario.budget_collision":
+    "Für diese Kategorie gibt es schon eine geplante Ausgabenänderung mit einem anderen Betrag. Bitte wählt, welchen Betrag das Budget behält.",
   "household_scenario.goal_invalid":
     "Der Zielmonat muss nach dem laufenden Monat liegen. Bitte einen späteren Monat wählen.",
   "scenario.not_current":

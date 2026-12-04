@@ -34,6 +34,7 @@ from hausbuch.schemas.goal import (
 )
 from hausbuch.schemas.health import HealthTodoCode
 from hausbuch.schemas.plan import (
+    FixedBudgetSave,
     GoalPathBudgetChange,
     GoalPathMonth,
     GoalPathState,
@@ -42,7 +43,14 @@ from hausbuch.schemas.plan import (
     SpendingChange,
     ValueChange,
 )
-from hausbuch.services import budget, goal_tracking, household_scenarios, net_worth, plan_page
+from hausbuch.services import (
+    budget,
+    fixed_budget,
+    goal_tracking,
+    household_scenarios,
+    net_worth,
+    plan_page,
+)
 from hausbuch.services import goal as goal_service
 from hausbuch.services import plan as plan_service
 from hausbuch.services.errors import RuleViolationError
@@ -102,6 +110,32 @@ def _save(world: World, **update):
     )
 
 
+def _adopted_the_old_way(world: World):
+    """A row adopted before 3 Dec 2026 (D326): the path's cut stored as the levers' spending
+    changes and on the lever's `budget`, no fixed budget written."""
+    changes = _answer(world).goal_path.spending_changes
+    assert changes
+    lever = _adopt(world).levers.goal_path.model_copy(
+        update={
+            "budget": [GoalPathBudgetChange(code=c.code, monthly=c.monthly) for c in changes],
+            "budget_before": None,
+            "budget_written": None,
+        }
+    )
+    current = world.query(household_scenarios.default_scenario)
+    levers = current.levers.model_copy(
+        update={"goal_path": lever, "spending_changes": list(changes), "budget": None}
+    )
+    return world.cmd(
+        household_scenarios.create_scenario,
+        HouseholdScenarioCreate(
+            name="Basis", is_default=True, supersedes_id=current.id, levers=levers
+        ),
+        adopt=True,
+        budget=True,
+    )
+
+
 def test_the_path_and_heute_angelegt_on_get(world):
     """The window's purchases (the depot's 50, 60 and 50 € and the broker's 25 € a month) a
     month, the mean saved and what is saved but not invested; both savings plans; no path
@@ -111,9 +145,11 @@ def test_the_path_and_heute_angelegt_on_get(world):
     assert got.word is GoalWord.FEASIBLE
     path = got.goal_path
     assert path is not None and path.state is GoalPathState.DOABLE_RATES and path.adoptable
+    # the room: the restaurant's 300 € are a fixed want, cancelled whole or kept (D322
+    # amended 3 Dec 2026), so none of it is kept: 300 less the 10 % buffer (135 before, half)
     assert (path.anlegbar, path.room, path.extra, path.monthly) == (
         Decimal("459.00"),
-        Decimal("135.00"),
+        Decimal("270.00"),
         Decimal("72.00"),
         Decimal("531.00"),
     )
@@ -189,7 +225,7 @@ def test_adopt_supersedes_the_default_once_with_its_event(world):
         GoalPathState.DOABLE_RATES,
         Decimal("531.00"),
         Decimal("72.00"),
-        Decimal("135.00"),
+        Decimal("270.00"),  # the fixed want's whole 300 (D322 amended 3 Dec 2026)
     )
     assert (lever.goal, lever.value_change) == (before.levers.goal, before.levers.value_change)
     # §7.11 (k): „Jetzt anlegen“ of that day, all of it to funds (no split saved)
@@ -204,9 +240,15 @@ def test_adopt_supersedes_the_default_once_with_its_event(world):
     choice = row.levers.goal_choice
     assert (choice.investment, choice.investment_chosen_on) == (GoalInvestment.PATH.value, TODAY)
     assert (choice.spending, choice.spending_chosen_on) == (GoalSpending.OWN, TODAY)
-    assert [(s.code, s.monthly) for s in row.levers.spending_changes] == [
-        (s.code, s.monthly) for s in path.spending_changes
-    ]
+    # D326 (3 Dec 2026): the cut goes into the budget, not into spending changes: the
+    # restaurant (a fixed want of 300 €) cancelled whole, written with the path (was: the
+    # path's spending changes stored as the levers' spending changes)
+    assert row.levers.spending_changes == []
+    assert path.cancelled_fixed != []
+    assert lever.budget == [] and lever.budget_before is None
+    assert row.levers.budget == lever.budget_written
+    assert [f.cancelled for f in row.levers.budget.fixed] == [True]
+    assert row.levers.budget.total == Decimal("0.00")
     assert _created_events(world, row.id) == 1
     history = world.query(household_scenarios.list_scenarios, include_history=True)
     assert before.id in {r.id for r in history} and before.id != row.id  # never changed
@@ -264,7 +306,10 @@ def test_adopting_again_after_a_move_computes_without_the_paths_own_budget(world
     assert lever.adopted_on == TODAY and lever.value_change.depot == Decimal("0.040")
     assert lever.state is not GoalPathState.ON_TRACK
     assert lever.extra > 0 and lever.monthly == lever.anlegbar + lever.extra
-    assert second.levers.spending_changes  # its own cut, not the first path's carried
+    # its own cut, written on the budget before the first path (none), not on the first
+    # path's (D326; was: its own spending changes)
+    assert second.levers.goal_path.budget_before is None
+    assert second.levers.budget == second.levers.goal_path.budget_written
     assert _created_events(world, second.id) == 1
 
 
@@ -275,20 +320,21 @@ def test_the_lever_keeps_the_budget_it_wrote_and_the_split_of_that_day(world):
     row = _adopt(world)
     lever = row.levers.goal_path
     assert lever.investment_split == split
-    assert lever.budget == [
-        GoalPathBudgetChange(code=c.code, monthly=c.monthly) for c in row.levers.spending_changes
-    ]
-    assert lever.budget  # step 1 cuts the wants
+    # D326: the budget it wrote (was: the spending changes it wrote, in `budget`)
+    assert lever.budget == [] and lever.budget_written == row.levers.budget
+    assert any(f.cancelled for f in lever.budget_written.fixed)  # step 1 cuts the wants
 
 
 def test_the_paths_budget_moved_to_another_first_month_is_still_the_paths(world):
     """„Durchspielen“ moves a change's first month to today's and a save rewrites its mean:
     the same codes at the same planned amounts are still the path's budget, stripped."""
     _goal_world(world)
-    first = _adopt(world)
+    first = _adopted_the_old_way(world)
+    assert _adopt(world).id == first.id  # a row adopted the old way: nothing moved, kept
     rebased = [
         c.model_copy(update={"from_month": "2027-05"}) for c in first.levers.spending_changes
     ]
+    assert rebased
     row = _save(world, spending_changes=rebased)
     assert goal_service._without_path_budget(row.levers).spending_changes == []
 
@@ -299,25 +345,21 @@ def test_a_household_edit_of_the_paths_budget_survives_adopting_again(world):
     so it is on track: adopting again keeps the household's spending changes in force."""
     _goal_world(world)
     first = _adopt(world)
-    edited = [
-        first.levers.spending_changes[0].model_copy(
-            update={
-                "monthly": first.levers.spending_changes[0].monthly + Decimal("1.00"),
-                "from_month": "2027-05",
-            }
-        ),
-        *first.levers.spending_changes[1:],
-    ]
-    row = _save(world, spending_changes=edited)
-    assert row.levers.goal_choice.spending_chosen_on == TODAY  # carried as the screen does
+    # D326: the household edits the budget the path wrote (was: one of the spending changes
+    # the path wrote, in „Durchspielen“): a euro more on dining, the restaurant still cancelled
+    written = first.levers.budget
+    edited = FixedBudgetSave(
+        amounts={C.HH_DINING: Decimal("1.00")},
+        cancelled=[f.key for f in written.fixed if f.cancelled],
+    )
+    row = world.cmd(fixed_budget.save_budget, edited)
+    assert row.levers.goal_choice.spending_chosen_on == TODAY  # carried
     assert goal_service._without_path_budget(row.levers) == row.levers
     _save(world, goal=_goal("300000.00"))
     second = _adopt(world)
     assert second.levers.goal_path.state is GoalPathState.ON_TRACK
-    assert second.levers.goal_path.budget == []
-    assert [(c.code, c.monthly) for c in second.levers.spending_changes] == [
-        (c.code, c.monthly) for c in edited
-    ]
+    assert second.levers.goal_path.budget_written is None
+    assert second.levers.budget == row.levers.budget
 
 
 def test_a_household_budget_saved_on_the_adopt_day_survives_adopting_again(world):
@@ -325,7 +367,8 @@ def test_a_household_budget_saved_on_the_adopt_day_survives_adopting_again(world
     `own` and that same day: compared by amount, it is the household's and stays."""
     _goal_world(world)
     first = _adopt(world)
-    code = first.levers.spending_changes[0].code
+    assert first.levers.spending_changes == []  # D326: the cut is in the budget
+    code = C.HH_RESTAURANT  # was: the code of the path's first spending change
     own = [SpendingChange(code=code, monthly=Decimal("2.00"), from_month="2027-05")]
     choice = first.levers.goal_choice.model_copy(
         update={"spending": GoalSpending.OWN, "spending_chosen_on": TODAY}
@@ -346,7 +389,9 @@ def test_a_path_that_cannot_be_adopted_is_refused(world):
         _adopt(world)
     assert refused.value.codes == (HOUSEHOLD_SCENARIO_PATH_INVALID,)
     _follow(world, None, goal=_goal(HARDLY))
-    assert _answer(world).goal_path.state is GoalPathState.HARDLY
+    # ambitious, not adoptable: the room counts the fixed restaurant whole since 3 Dec 2026
+    # (D322 amended), so step 2's return is reached in some windows (hardly before)
+    assert _answer(world).goal_path.state is GoalPathState.AMBITIOUS
     with pytest.raises(RuleViolationError) as refused:
         _adopt(world)
     assert refused.value.codes == (HOUSEHOLD_SCENARIO_PATH_INVALID,)

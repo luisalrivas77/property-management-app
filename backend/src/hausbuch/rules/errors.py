@@ -265,6 +265,17 @@ HOUSEHOLD_SCENARIO_GOAL_INVALID = "household_scenario.goal_invalid"
 # `path`) written other than by POST /household-goal/path/adopt, or an adopt without a path
 # that can be adopted (no goal, no path, „Ehrgeizig“ or „Kaum erreichbar“, nothing to invest)
 HOUSEHOLD_SCENARIO_PATH_INVALID = "household_scenario.path_invalid"
+# Phase 10 §7.15 (g), D320, D326: a fixed budget (the lever `budget`) written other than by
+# its own commands (save, „Nicht jetzt“, „Als Budget übernehmen“, the path's adopt), or one
+# of those commands refused: no default scenario, fewer than three closed months, an amount
+# on a code that is not a budget category, a first month before the month running today, or
+# a „Nicht jetzt“ for triggers that are no longer the ones shown
+HOUSEHOLD_SCENARIO_BUDGET_INVALID = "household_scenario.budget_invalid"
+# Phase 10 §7.15 (g), 3 Dec 2026 (Luis: keep what differs, ask on a collision): a budget save
+# where a spending change of the household plans a budget category the save gives another
+# amount, and the body does not say which to keep (`resolutions`); the body ErrorResponse
+# lists each one in `collisions`
+HOUSEHOLD_SCENARIO_BUDGET_COLLISION = "household_scenario.budget_collision"
 # Phase 6 step 5b (PATCH /assets/{id}, POST /assets/{id}/prices)
 ASSET_NOT_CRYPTO = "asset.not_crypto"  # a CoinGecko id or Kraken pair on a fund or cash
 ASSET_IS_EURO = "asset.is_euro"  # a typed price for the euro, which is 1.0

@@ -22,6 +22,13 @@ this module holds the arithmetic around them:
 3. The wants budget the path stores: its extra grossed up for a buffer (÷ (1 − b), up to the
    cent, + 0.01 when b > 0), at most wants net − wants kept, shared by the positive wants'
    means, each up to the cent; its total the wants net less the cuts.
+5. Fixed wants (D322 amended 3 Dec 2026: no half a subscription). With fixed payments on
+   want codes (`fixed`), a want code's mean splits into its fixed payments' window means and
+   the variable rest: the suggestion keeps half of each variable rest and nothing of a fixed
+   want (it can be cancelled whole), and the cut takes the variable rests first, in
+   proportion, each down to half, then cancels fixed wants whole by
+   rules/budget/fixed_budget.py `whole_cancels` (the budget's own choice), what a cancel
+   frees above the rest staying in the walk as saving. Without fixed wants 1 and 3 as above.
 4. The tracking rows since the day adopted (item 6, 12) and whether the path's inputs moved.
 
 Nothing here proposes a goal, a rate or a product (D247, D289).
@@ -33,7 +40,9 @@ from dataclasses import dataclass
 from datetime import date
 from decimal import ROUND_HALF_UP, Decimal
 from fractions import Fraction
+from uuid import UUID
 
+from hausbuch.rules.budget.fixed_budget import whole_cancels
 from hausbuch.rules.plan.surplus import ZERO, buffer_of
 from hausbuch.schemas.allocation import AllocationCategory
 from hausbuch.schemas.goal import (
@@ -58,6 +67,28 @@ RATE_PLACES = Decimal("0.001")
 PERCENT_PLACES = Decimal("0.01")
 
 
+@dataclass(frozen=True)
+class FixedWant:
+    """A fixed payment on a want code (D300's series, item 5): its series key, code, expected
+    monthly amount and window mean."""
+
+    key: UUID
+    code: AllocationCategory
+    monthly: Decimal
+    mean: Decimal
+
+
+def _variable(
+    wants: Mapping[AllocationCategory, Decimal], fixed: Sequence[FixedWant]
+) -> dict[AllocationCategory, Decimal]:
+    """Each want code's mean less its fixed wants' window means, never below 0."""
+    out = dict(wants)
+    for f in fixed:
+        if f.code in out:
+            out[f.code] = out[f.code] - f.mean
+    return {c: max(ZERO, m) for c, m in out.items()}
+
+
 def ceiling_of(
     income: Decimal,
     regular: Decimal,
@@ -67,12 +98,13 @@ def ceiling_of(
     wants_net: Decimal,
     wants_max: Decimal | None,
     buffer_percent: Decimal,
+    fixed: Sequence[FixedWant] = (),
 ) -> GoalPathCeiling:
     """`regular`: the mean regular spending Anlegbar reads; `need`: the reserve's need, which
     holds the flat's shortfall when the rental cash is negative; `wants`: the want codes'
     positive means (the suggestion's halves); `wants_net`: the want class's net mean, every
     want code with its refunds (the Budget's Wünsche)."""
-    kept = wants_kept(income, wants, wants_net, wants_max)
+    kept = wants_kept(income, wants, wants_net, wants_max, fixed)
     rental = max(rental_cash, ZERO)
     free = income - regular + rental_cash + cuttable(wants_net, kept)
     buffer = buffer_of(free, buffer_percent)
@@ -93,13 +125,16 @@ def wants_kept(
     wants: Mapping[AllocationCategory, Decimal],
     wants_net: Decimal,
     wants_max: Decimal | None,
+    fixed: Sequence[FixedWant] = (),
 ) -> Decimal:
     """The wants a plan keeps: the household's wants target of the income, else the
-    suggestion (half of each want's positive mean, rounded down to the cent), never more than
-    the want class's net mean (never below 0)."""
+    suggestion (half of each want's positive mean, rounded down to the cent; with fixed wants
+    half of its variable rest, item 5), never more than the want class's net mean (never
+    below 0)."""
     net = max(wants_net, ZERO)
     if wants_max is None:
-        suggested = sum((_floor_cent(Fraction(m) / 2) for m in wants.values()), ZERO)
+        halves = _variable(wants, fixed) if fixed else wants
+        suggested = sum((_floor_cent(Fraction(m) / 2) for m in halves.values()), ZERO)
         return min(suggested, net)
     return min(net, (wants_max * income / 100).quantize(CENT, ROUND_HALF_UP))
 
@@ -147,9 +182,13 @@ def wants_cuts(
     cut_at_most: Decimal,
     extra: Decimal,
     buffer_percent: Decimal,
+    fixed: Sequence[FixedWant] = (),
 ) -> dict[AllocationCategory, Decimal]:
     """Item 3: the cut per positive want for the path's extra, at most `cut_at_most`
-    (`cuttable`: the wants net above the wants kept); empty when nothing is cut."""
+    (`cuttable`: the wants net above the wants kept); empty when nothing is cut. With fixed
+    wants item 5 (`whole_cuts`)."""
+    if fixed:
+        return whole_cuts(wants, cut_at_most, extra, buffer_percent, fixed)[0]
     total = sum(wants.values(), ZERO)
     if extra <= 0 or total <= 0:
         return {}
@@ -165,6 +204,49 @@ def wants_cuts(
         if cut > 0:
             cuts[code] = cut
     return cuts
+
+
+def whole_cuts(
+    wants: Mapping[AllocationCategory, Decimal],
+    cut_at_most: Decimal,
+    extra: Decimal,
+    buffer_percent: Decimal,
+    fixed: Sequence[FixedWant],
+) -> tuple[dict[AllocationCategory, Decimal], list[UUID]]:
+    """Item 5: the cut per want code and the fixed wants cancelled whole. The rest wanted
+    (the extra grossed up as item 3, at most `cut_at_most`) comes from the variable rests in
+    proportion, each at most down to half of it (rounded as the suggestion), then from fixed
+    wants cancelled whole; a code's cut never above its mean."""
+    if extra <= 0:
+        return {}, []
+    wanted = extra
+    if buffer_percent > 0:
+        wanted = _ceil_cent(Fraction(extra) / (1 - Fraction(buffer_percent) / 100)) + CENT
+    wanted = min(wanted, max(ZERO, cut_at_most))
+    if wanted <= 0:
+        return {}, []
+    variable = {c: m for c, m in _variable(wants, fixed).items() if m > 0}
+    gives = sum((m - _floor_cent(Fraction(m) / 2) for m in variable.values()), ZERO)
+    total = sum(variable.values(), ZERO)
+    first = min(wanted, gives)
+    cuts: dict[AllocationCategory, Decimal] = {}
+    if first > 0 and total > 0:
+        for code, mean in variable.items():
+            cut = min(
+                mean - _floor_cent(Fraction(mean) / 2),
+                _ceil_cent(Fraction(mean) * Fraction(first) / Fraction(total)),
+            )
+            if cut > 0:
+                cuts[code] = cut
+    rest = wanted - sum(cuts.values(), ZERO)
+    picks = whole_cancels([(f.key, f.monthly) for f in fixed], rest)
+    by_key = {f.key: f for f in fixed}
+    for key in picks:
+        f = by_key[key]
+        cuts[f.code] = cuts.get(f.code, ZERO) + f.monthly
+    for code in cuts:
+        cuts[code] = min(cuts[code], max(wants.get(code, ZERO), ZERO))
+    return {c: v for c, v in cuts.items() if v > 0}, picks
 
 
 def moved(

@@ -50,7 +50,7 @@ rules/plan/. Nothing here writes, and no figure is computed outside those rules.
   the first plan month is not shown as a monthly rate (PR #434 review B).
 """
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import date, timedelta
 from decimal import ROUND_HALF_UP, Decimal
@@ -64,6 +64,7 @@ from hausbuch.db.tables import property_ as property_table
 from hausbuch.db.tables import transaction as transaction_table
 from hausbuch.db.tables import workspace as workspace_table
 from hausbuch.rules import investment_split as X
+from hausbuch.rules.budget import fixed_budget as FB
 from hausbuch.rules.budget.fixed import fixed_split
 from hausbuch.rules.categories import CATEGORY_LABEL
 from hausbuch.rules.errors import RuleError
@@ -113,6 +114,7 @@ from hausbuch.schemas.plan import (
     ReserveInTransit,
     ReserveNeedParts,
     SavingsPlan,
+    SpendingChange,
     SpendingComparison,
     SplitPrefill,
     SurplusKey,
@@ -831,6 +833,8 @@ def plan_parts(
     if reads is None:
         reads = inputs.ended_reads(codes)
     changes = SP.in_play(levers.spending_changes, codes)
+    if levers.budget is not None:  # 3 Dec 2026: never a change on top of a budget line
+        changes = budget_guard(changes, levers, codes)
     win = _window(reads)
     newest = win.months[-1] if win.months else None
     todos = list(window_todos(win))
@@ -910,6 +914,16 @@ def plan_parts(
         buffer_percent=levers.buffer_percent,
         spending_changes=tuple(changes),
         code_means=means,
+        # Phase 10 §7.15 (b), D321: a saved fixed budget's total from its first month
+        # (a category with spending and no line counts at its usual month, never 0)
+        planned_spending=None
+        if levers.budget is None
+        else levers.budget.total
+        + sum(
+            FB.unlined(levers.budget, means, levers.budget_class_overrides, codes).values(),
+            Decimal("0.00"),
+        ),
+        planned_from=None if levers.budget is None else levers.budget.from_month,
     )
     plan_months = L.months(
         basis, levers.horizon_months, flat_years, levers.income_changes, levers.one_offs
@@ -1104,3 +1118,21 @@ __all__ = [
     "proposed_refund",
     "window_spending",
 ]
+
+
+def budget_guard(
+    changes: Sequence[SpendingChange],
+    levers: HouseholdLevers,
+    codes: Collection[AllocationCategory],
+) -> list[SpendingChange]:
+    """Phase 10 §7.15, 3 Dec 2026 (Luis): a saved budget and a spending change never both apply
+    to one category in a month. The save resolves a collision; a change on a line that reaches
+    the levers otherwise (an ordinary scenario save after the budget, a change with an end
+    month kept by „Als Budget übernehmen“) is cut here to the months before the budget's
+    first month, so the walk never spends it on top of the line."""
+    budget = levers.budget
+    if budget is None:
+        return list(changes)
+    overrides = levers.budget_class_overrides
+    keys = FB.saved_line_keys(budget, overrides, codes)
+    return FB.outside_budget(changes, keys, budget.from_month, overrides, codes)

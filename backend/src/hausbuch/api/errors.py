@@ -39,6 +39,7 @@ from hausbuch.rules.errors import RuleError
 from hausbuch.schemas.api import ErrorKind, ErrorResponse, FieldError
 from hausbuch.services.documents import DocumentInUseError, DuplicateLinkError, LinkNotFoundError
 from hausbuch.services.errors import (
+    BudgetCollisionError,
     ConflictError,
     NotFoundError,
     RetentionHoldError,
@@ -226,6 +227,15 @@ def _classify(exc: BaseException) -> Rendered:
                 for e in exc.errors(include_input=False, include_url=False, include_context=False)
             ]
             return Rendered(422, ErrorResponse(error=kind.VALIDATION, detail=detail))
+        case BudgetCollisionError():
+            body = ErrorResponse(
+                error=kind.RULE_VIOLATION,
+                codes=list(exc.codes),
+                code=exc.code,
+                message=str(exc),
+                collisions=list(exc.collisions),
+            )
+            return Rendered(422, body)
         case RuleViolationError():
             body = ErrorResponse(
                 error=kind.RULE_VIOLATION, codes=list(exc.codes), code=exc.code, message=str(exc)

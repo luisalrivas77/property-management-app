@@ -1117,6 +1117,114 @@ class PathFixture(Schema):
     tracking: list[PathTrackingCase]
 
 
+# --- budget_proposal.yaml and budget_identity.yaml (§7.15 (b), (c), D321, D322) ---------
+
+
+class ProposalFixedIn(Schema):
+    key: UUID
+    label: str
+    category: AllocationCategory
+    budget_class: BudgetClass
+    monthly: Money
+    mean: Money
+
+
+class ProposalReferenceIn(Schema):
+    codes: list[AllocationCategory]
+    monthly: Money
+    usable: bool
+
+
+class ProposalExpect(Schema):
+    amounts: dict[AllocationCategory, Money]
+    cancelled: list[UUID] = Field(default_factory=list)  # budget_fixed_wants.yaml
+    floors: dict[AllocationCategory, Money] = Field(default_factory=dict)
+    caps: dict[AllocationCategory, Money] = Field(default_factory=dict)
+    total: Money
+    saving: Money
+    missing: Money | None
+
+
+class ProposalCase(Lenient):
+    income: Money
+    means: dict[AllocationCategory, Money]
+    fixed: list[ProposalFixedIn] = Field(default_factory=list)
+    references: dict[str, ProposalReferenceIn] = Field(default_factory=dict)
+    goal_need: Money | None = None
+    expect: ProposalExpect
+
+
+class ProposalFixture(Schema):
+    bases: dict[str, Any] = Field(default_factory=dict)  # YAML anchors only
+    cap_percent: Dec
+    cases: list[ProposalCase]
+
+
+# --- budget_fixed_wants.yaml (§7.15 (c), D322 amended 3 Dec 2026; D311 item 5) ------------
+
+
+class ChoiceCase(Lenient):
+    fixed: list[tuple[str, Money]]
+    short: Money
+    expect: list[str]
+
+
+class FixedWantIn(Schema):
+    key: UUID
+    code: AllocationCategory
+    monthly: Money
+    mean: Money
+
+
+class FixedWantPathCase(Lenient):
+    wants: dict[AllocationCategory, Money]
+    fixed: list[FixedWantIn]
+    wants_net: Money
+    buffer_percent: Dec
+    extra: Money
+    expect_kept: Money
+    expect_cuts: dict[AllocationCategory, Money]
+    expect_cancelled: list[UUID]
+
+
+class FixedWantsFixture(Schema):
+    bases: dict[str, Any] = Field(default_factory=dict)  # YAML anchors only
+    choice_cases: list[ChoiceCase]
+    proposal_cases: list[ProposalCase]
+    path_cases: list[FixedWantPathCase]
+
+
+class IdentityMonthExpect(Schema):
+    month: YearMonth
+    one_offs: Money
+    saving: Money
+
+
+class IdentityCase(Lenient):
+    income: Money
+    budget: Any  # schemas.plan.SavedBudget, validated by the test
+    one_offs: list[Any] = Field(default_factory=list)  # schemas.plan.OneOff
+    listed_fixed: list[ProposalFixedIn] = Field(default_factory=list)
+    goal_need: Money | None = None
+    expect_months: list[IdentityMonthExpect]
+    expect_triggers: list[str] = Field(default_factory=list)  # "kind" or "kind:key"
+
+
+class IdentityGoalCase(Lenient):
+    path_case: str  # a case of goal_path.yaml whose household and goal are walked
+    budget: Any  # schemas.plan.SavedBudget
+    expect_word: Literal["on_track", "feasible", "ambitious", "hardly"]
+    expect_anlegbar: Money
+    expect_ceiling: Money
+    expect_room: Money
+
+
+class IdentityFixture(Schema):
+    bases: dict[str, Any] = Field(default_factory=dict)  # YAML anchors only
+    cases: list[IdentityCase]
+    goal_cases: list[IdentityGoalCase]
+
+
 MODELS: dict[str, type[Schema]] = {
     "reference_returns": ReferenceFixture,
     "budget_fixed": FixedFixture,
@@ -1137,6 +1245,9 @@ MODELS: dict[str, type[Schema]] = {
     "booked_inputs": BookedInputsFixture,
     "angaben_topics": AngabenTopicsFixture,
     "goal_invest": TrackerFixture,
+    "budget_proposal": ProposalFixture,
+    "budget_identity": IdentityFixture,
+    "budget_fixed_wants": FixedWantsFixture,
 }
 
 

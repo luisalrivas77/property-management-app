@@ -400,6 +400,14 @@ PATTERNS = i18n.Patterns(
             " returns, the wants budget or your months). Check the plan and adopt it again if it"
             " fits.",
         ),
+        # services/fixed_budget.py: a saved budget whose inputs moved (phase 10 §7.15 (f)).
+        (
+            "Seit ihr das Budget gespeichert habt, hat sich etwas geändert (eine feste Zahlung,"
+            " euer Einkommen oder was euer Ziel braucht). Prüft das Budget und speichert es neu,"
+            " wenn es passt.",
+            "Since you saved the budget, something has changed (a fixed payment, your income or"
+            " what your goal needs). Check the budget and save it again if it fits.",
+        ),
         # services/plan_page.py: „Euer Plan“'s repair without a property's living area.
         (
             "Für die Wohnung ist keine Wohnfläche eingetragen; ohne sie rechnet „Wenn es"
@@ -453,6 +461,7 @@ ACTIONS = i18n.Patterns(
         ("Transaktionen prüfen", "Review transactions"),
         ("Wohnfläche eintragen", "Enter living area"),
         ("Plan prüfen", "Check plan"),
+        ("Budget prüfen", "Check budget"),
     ],
 )
 

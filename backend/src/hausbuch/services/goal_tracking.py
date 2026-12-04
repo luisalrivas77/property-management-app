@@ -36,11 +36,13 @@ from uuid import UUID
 from sqlalchemy import Connection
 
 from hausbuch.rules import investment_split as X
+from hausbuch.rules.budget import fixed_budget as FB
 from hausbuch.rules.goal import household_goal
 from hausbuch.rules.goal import path as PA
 from hausbuch.rules.goal import tracker as T
 from hausbuch.rules.plan import spending as SP
 from hausbuch.schemas.advice import AdviceMode
+from hausbuch.schemas.budget import BudgetCheckKey
 from hausbuch.schemas.goal import (
     GoalInvestment,
     GoalPathPoint,
@@ -171,10 +173,15 @@ def _path_rows(
                 crypto_since=None if after is None else after.get(PlanClass.CRYPTO, ZERO),
             )
         )
+    # Phase 10 §7.15 (b), D321: a saved fixed budget's wants are the wants budget tracked
+    wants_budget = lever.wants_budget_total
+    if levers.budget is not None:
+        sums = FB.class_sums(levers.budget, levers.budget_class_overrides)
+        wants_budget = sums[BudgetCheckKey.WANTS]
     rows, points = PA.track(
         day,
         lever.monthly,
-        lever.wants_budget_total,
+        wants_budget,
         lever.rate,
         None if split is None else split.crypto,
         _value(then, members)[0],
