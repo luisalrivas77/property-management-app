@@ -1,0 +1,231 @@
+# Phase 7 (docs/phases/phase-7.md D180/D181 amended (e) (2), 4 Dec 2026): an exchange
+# withdrawal that names no network and no hash (Kraken's ledgers, BISON's export) paired with
+# the rise of a balance-only address's native balance, by rules/chain/balance_rise.
+#
+# Each case is one balance-only chain: its active own addresses, each with its ledger (Σ the
+# address's live movements of the native coin, confirmed and proposed, in base units) and its
+# stored readings (the succeeded `wallet_sync` rows with balances, oldest first, the last the
+# newest: when the run started and finished, the native balance in base units); and the
+# exchange's open withdrawals (live, unlinked internal_transfer_out): the priced symbol, the
+# quantity that left the account and the exchange's fee_quantity, the time, and the network
+# and hash where the row names them. Every address, amount and time is invented.
+#
+# Loading recomputes the rule:
+# - surplus = the newest reading − the ledger; an address without a surplus above 0 pairs
+#   nothing;
+# - a candidate: the chain's native symbol, no hash, no network, units = (quantity − fee) in
+#   base units above 0;
+# - units: |units − surplus| ≤ 1 (one smallest unit, D184 (1)(a));
+# - window: `without` = the latest reading before the newest whose balance ≤ newest − units + 1
+#   (it did not hold the coins), `with` = the reading after it; fits when the withdrawal's time
+#   ≤ with.finished_at and without.started_at < the withdrawal's time + 48 hours. No `without`
+#   (every reading holds the coins) → no pairing by code;
+# - a withdrawal is linked to an address when it is the address's only fit and the address is
+#   its only fit; `links` lists those (withdrawal → address), every other withdrawal stays open.
+cases:
+  # The rise is read the day after the withdrawal and paired on a run three days later: the
+  # window is judged on the stored readings, not on the run that pairs.
+  - id: rise_read_next_day_paired_later
+    chain: bsc
+    addresses:
+      - name: tangem
+        ledger: 1000000000000000000
+        readings:
+          - {started_at: "2026-03-10T05:00:00Z", finished_at: "2026-03-10T05:00:20Z", units: 1000000000000000000}
+          - {started_at: "2026-03-11T05:00:00Z", finished_at: "2026-03-11T05:00:20Z", units: 1499500000000000000}
+          - {started_at: "2026-03-14T05:00:00Z", finished_at: "2026-03-14T05:00:20Z", units: 1499500000000000000}
+    withdrawals:
+      - {name: kraken_out, symbol: BNB, quantity: "0.5", fee: "0.0005", at: "2026-03-10T09:00:00Z"}
+    expect: {links: {kraken_out: tangem}}
+
+  # The address's first reading already holds the coins (added after they arrived): nothing
+  # says when they came, so code pairs nothing; the withdrawal's card asks.
+  - id: first_reading_holds_the_coins
+    chain: bsc
+    addresses:
+      - name: tangem
+        ledger: 0
+        readings:
+          - {started_at: "2026-03-14T05:00:00Z", finished_at: "2026-03-14T05:00:20Z", units: 499500000000000000}
+    withdrawals:
+      - {name: kraken_out, symbol: BNB, quantity: "0.5", fee: "0.0005", at: "2026-03-10T09:00:00Z"}
+    expect: {links: {}}
+
+  # A reading finished before the withdrawal was sent already held the coins: not its rise.
+  - id: reading_before_the_withdrawal_holds_them
+    chain: bsc
+    addresses:
+      - name: tangem
+        ledger: 1000000000000000000
+        readings:
+          - {started_at: "2026-03-08T05:00:00Z", finished_at: "2026-03-08T05:00:20Z", units: 1000000000000000000}
+          - {started_at: "2026-03-09T05:00:00Z", finished_at: "2026-03-09T05:00:20Z", units: 1499500000000000000}
+          - {started_at: "2026-03-11T05:00:00Z", finished_at: "2026-03-11T05:00:20Z", units: 1499500000000000000}
+    withdrawals:
+      - {name: kraken_out, symbol: BNB, quantity: "0.5", fee: "0.0005", at: "2026-03-10T09:00:00Z"}
+    expect: {links: {}}
+
+  # 50 hours after the withdrawal the address still lacked the coins: outside the 48 hours.
+  - id: still_without_the_coins_50_hours_later
+    chain: bsc
+    addresses:
+      - name: tangem
+        ledger: 1000000000000000000
+        readings:
+          - {started_at: "2026-03-12T11:00:00Z", finished_at: "2026-03-12T11:00:20Z", units: 1000000000000000000}
+          - {started_at: "2026-03-13T05:00:00Z", finished_at: "2026-03-13T05:00:20Z", units: 1499500000000000000}
+    withdrawals:
+      - {name: kraken_out, symbol: BNB, quantity: "0.5", fee: "0.0005", at: "2026-03-10T09:00:00Z"}
+    expect: {links: {}}
+
+  # One wei above the units: within one smallest unit, linked.
+  - id: one_unit_off_linked
+    chain: bsc
+    addresses:
+      - name: tangem
+        ledger: 1000000000000000000
+        readings:
+          - {started_at: "2026-03-10T05:00:00Z", finished_at: "2026-03-10T05:00:20Z", units: 1000000000000000000}
+          - {started_at: "2026-03-11T05:00:00Z", finished_at: "2026-03-11T05:00:20Z", units: 1499500000000000001}
+    withdrawals:
+      - {name: kraken_out, symbol: BNB, quantity: "0.5", fee: "0.0005", at: "2026-03-10T09:00:00Z"}
+    expect: {links: {kraken_out: tangem}}
+
+  # Two wei above: the units do not fit.
+  - id: two_units_off_open
+    chain: bsc
+    addresses:
+      - name: tangem
+        ledger: 1000000000000000000
+        readings:
+          - {started_at: "2026-03-10T05:00:00Z", finished_at: "2026-03-10T05:00:20Z", units: 1000000000000000000}
+          - {started_at: "2026-03-11T05:00:00Z", finished_at: "2026-03-11T05:00:20Z", units: 1499500000000000002}
+    withdrawals:
+      - {name: kraken_out, symbol: BNB, quantity: "0.5", fee: "0.0005", at: "2026-03-10T09:00:00Z"}
+    expect: {links: {}}
+
+  # Two withdrawals of the same units, both in the window, one rise: which is it? The cards ask.
+  - id: two_withdrawals_same_units
+    chain: bsc
+    addresses:
+      - name: tangem
+        ledger: 1000000000000000000
+        readings:
+          - {started_at: "2026-03-10T05:00:00Z", finished_at: "2026-03-10T05:00:20Z", units: 1000000000000000000}
+          - {started_at: "2026-03-11T05:00:00Z", finished_at: "2026-03-11T05:00:20Z", units: 1499500000000000000}
+    withdrawals:
+      - {name: kraken_out, symbol: BNB, quantity: "0.5", fee: "0.0005", at: "2026-03-10T09:00:00Z"}
+      - {name: bison_out, symbol: BNB, quantity: "0.5", fee: "0.0005", at: "2026-03-10T15:00:00Z"}
+    expect: {links: {}}
+
+  # Two withdrawals of different units, the rise fits one: that one is linked.
+  - id: two_withdrawals_one_fits
+    chain: bsc
+    addresses:
+      - name: tangem
+        ledger: 1000000000000000000
+        readings:
+          - {started_at: "2026-03-10T05:00:00Z", finished_at: "2026-03-10T05:00:20Z", units: 1000000000000000000}
+          - {started_at: "2026-03-11T05:00:00Z", finished_at: "2026-03-11T05:00:20Z", units: 1499500000000000000}
+    withdrawals:
+      - {name: kraken_out, symbol: BNB, quantity: "0.5", fee: "0.0005", at: "2026-03-10T09:00:00Z"}
+      - {name: bison_out, symbol: BNB, quantity: "0.2", fee: "0.0005", at: "2026-03-10T15:00:00Z"}
+    expect: {links: {kraken_out: tangem}}
+
+  # The surplus is two withdrawals together: neither fits alone, nothing is guessed.
+  - id: surplus_is_two_withdrawals_together
+    chain: bsc
+    addresses:
+      - name: tangem
+        ledger: 1000000000000000000
+        readings:
+          - {started_at: "2026-03-10T05:00:00Z", finished_at: "2026-03-10T05:00:20Z", units: 1000000000000000000}
+          - {started_at: "2026-03-11T05:00:00Z", finished_at: "2026-03-11T05:00:20Z", units: 1699000000000000000}
+    withdrawals:
+      - {name: kraken_out, symbol: BNB, quantity: "0.5", fee: "0.0005", at: "2026-03-10T09:00:00Z"}
+      - {name: bison_out, symbol: BNB, quantity: "0.2", fee: "0.0005", at: "2026-03-10T15:00:00Z"}
+    expect: {links: {}}
+
+  # Two own addresses on the chain rose by the same units: which received it? The card asks.
+  - id: one_withdrawal_two_addresses
+    chain: bsc
+    addresses:
+      - name: tangem
+        ledger: 1000000000000000000
+        readings:
+          - {started_at: "2026-03-10T05:00:00Z", finished_at: "2026-03-10T05:00:20Z", units: 1000000000000000000}
+          - {started_at: "2026-03-11T05:00:00Z", finished_at: "2026-03-11T05:00:20Z", units: 1499500000000000000}
+      - name: second
+        ledger: 0
+        readings:
+          - {started_at: "2026-03-10T05:00:00Z", finished_at: "2026-03-10T05:00:20Z", units: 0}
+          - {started_at: "2026-03-11T05:00:00Z", finished_at: "2026-03-11T05:00:20Z", units: 499500000000000000}
+    withdrawals:
+      - {name: kraken_out, symbol: BNB, quantity: "0.5", fee: "0.0005", at: "2026-03-10T09:00:00Z"}
+    expect: {links: {}}
+
+  # A row naming the network is Binance's: it names a hash once its withdrawal history is read,
+  # and is looked up by it (D181 (c) amended 16 Nov 2026), never paired by its units.
+  - id: network_named_not_a_candidate
+    chain: bsc
+    addresses:
+      - name: tangem
+        ledger: 1000000000000000000
+        readings:
+          - {started_at: "2026-03-10T05:00:00Z", finished_at: "2026-03-10T05:00:20Z", units: 1000000000000000000}
+          - {started_at: "2026-03-11T05:00:00Z", finished_at: "2026-03-11T05:00:20Z", units: 1499500000000000000}
+    withdrawals:
+      - {name: binance_out, symbol: BNB, quantity: "0.5", fee: "0.0005", at: "2026-03-10T09:00:00Z", network: BSC}
+    expect: {links: {}}
+
+  # A row naming a hash is looked up by it.
+  - id: hash_named_not_a_candidate
+    chain: bsc
+    addresses:
+      - name: tangem
+        ledger: 1000000000000000000
+        readings:
+          - {started_at: "2026-03-10T05:00:00Z", finished_at: "2026-03-10T05:00:20Z", units: 1000000000000000000}
+          - {started_at: "2026-03-11T05:00:00Z", finished_at: "2026-03-11T05:00:20Z", units: 1499500000000000000}
+    withdrawals:
+      - {name: binance_out, symbol: BNB, quantity: "0.5", fee: "0.0005", at: "2026-03-10T09:00:00Z", network: BSC, tx_hash: "0x4f3d2a8e5b7c91d06e2f8a3b5c7d9e1f2a4b6c8d0e2f4a6b8c0d2e4f6a8b0c2d"}
+    expect: {links: {}}
+
+  # Another coin's withdrawal never pairs with the native balance.
+  - id: other_coin_not_a_candidate
+    chain: bsc
+    addresses:
+      - name: tangem
+        ledger: 1000000000000000000
+        readings:
+          - {started_at: "2026-03-10T05:00:00Z", finished_at: "2026-03-10T05:00:20Z", units: 1000000000000000000}
+          - {started_at: "2026-03-11T05:00:00Z", finished_at: "2026-03-11T05:00:20Z", units: 1499500000000000000}
+    withdrawals:
+      - {name: kraken_sol, symbol: SOL, quantity: "0.5", fee: "0.0005", at: "2026-03-10T09:00:00Z"}
+    expect: {links: {}}
+
+  # Balance equal to the ledger: no surplus, nothing to pair.
+  - id: no_surplus
+    chain: bsc
+    addresses:
+      - name: tangem
+        ledger: 1499500000000000000
+        readings:
+          - {started_at: "2026-03-10T05:00:00Z", finished_at: "2026-03-10T05:00:20Z", units: 1000000000000000000}
+          - {started_at: "2026-03-11T05:00:00Z", finished_at: "2026-03-11T05:00:20Z", units: 1499500000000000000}
+    withdrawals:
+      - {name: kraken_out, symbol: BNB, quantity: "0.5", fee: "0.0005", at: "2026-03-10T09:00:00Z"}
+    expect: {links: {}}
+
+  # HyperEVM's native HYPE, read by balance only (D180/D181 amended (e) (1)).
+  - id: hyperevm_hype
+    chain: hyperevm
+    addresses:
+      - name: tangem
+        ledger: 0
+        readings:
+          - {started_at: "2026-03-10T05:00:00Z", finished_at: "2026-03-10T05:00:20Z", units: 0}
+          - {started_at: "2026-03-11T05:00:00Z", finished_at: "2026-03-11T05:00:20Z", units: 7950000000000000000}
+    withdrawals:
+      - {name: kraken_hype, symbol: HYPE, quantity: "8", fee: "0.05", at: "2026-03-10T09:00:00Z"}
+    expect: {links: {kraken_hype: tangem}}

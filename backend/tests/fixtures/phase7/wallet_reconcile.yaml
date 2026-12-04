@@ -10,7 +10,8 @@
 # Loading recomputes D186 (2), (3): Σ movements (spam excluded, proposed included) against
 # the balance per asset, no tolerance; a mismatch → `wallet.unreconciled` with the
 # difference (balance − Σ movements). A balance-only address (D181 (c)) compares its balance
-# against Σ linked deposits instead; below → `wallet.coins_left` with the shortfall.
+# against Σ linked deposits instead; below → `wallet.coins_left` with the shortfall; above →
+# `transfer.unmatched_leg` with the surplus, never reconciled (D180/D181 amended (e) (3)).
 cases:
   # An EVM address: native in wei and a registry token's balanceOf, both equal.
   - id: evm_equal
@@ -85,6 +86,15 @@ cases:
     balance: {BNB: [500000000000000000]}
     linked_deposits: {BNB: 600000000000000000}
     expect: {reconciled: false, difference: {BNB: -100000000000000000}, card: wallet.coins_left}
+
+  # D180/D181 amended (e) (3): Σ linked deposits below the balance → a surplus nothing explains
+  # yet, never reconciled: the positive difference and the unexplained deposit's card.
+  - id: bsc_balance_only_above_deposits
+    chain: bsc
+    balance_only: true
+    balance: {BNB: [850000000000000000]}
+    linked_deposits: {BNB: 600000000000000000}
+    expect: {reconciled: false, difference: {BNB: 250000000000000000}, card: transfer.unmatched_leg}
 
   # A spam token's balance is not asked for (D187 (1)), its movement not counted.
   - id: spam_token_not_asked
