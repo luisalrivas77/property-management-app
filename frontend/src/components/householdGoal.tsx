@@ -28,7 +28,7 @@ import { type Translation, useT } from "@/i18n";
 import { goalText } from "@/i18n/goal";
 import { ErrorNotice } from "@/lib/ErrorNotice";
 import { detailHref } from "@/lib/detailHash";
-import { HOUSEHOLD_PLAN_PAGE, HOUSEHOLD_PLAY, HOUSEHOLD_RESERVE, RATE_LEVER } from "@/lib/planningRoutes";
+import { HOUSEHOLD_PLAY, HOUSEHOLD_RESERVE, RATE_LEVER } from "@/lib/planningRoutes";
 
 import { useBudgetWrite } from "./budgetCollision";
 import { DetailPanel, useDetail } from "./DetailPanel";
@@ -86,7 +86,7 @@ export const GOAL_BASIS_HREF = `${GOAL_PAGE}${detailHref(GOAL_DETAIL, GOAL_BASIS
 
 /** A route's side panel on Haushalt › Ziel, for „Für euer Ziel“ on Anlagen (§7.9 (e) 3). */
 export function goalRouteHref(route: GoalInvestment): string {
-  if (route === "path") return HOUSEHOLD_PLAN_PAGE;
+  if (route === "path") return `${GOAL_PAGE}${detailHref(GOAL_DETAIL, ZIEL_IDS.plan)}`;
   return `${GOAL_PAGE}${detailHref(GOAL_DETAIL, route === "balanced" ? GOAL_BALANCED : GOAL_MORE_RETURN)}`;
 }
 

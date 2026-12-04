@@ -17,13 +17,12 @@ import { useT } from "@/i18n";
 import { goalText } from "@/i18n/goal";
 import { goalScreenText } from "@/i18n/goalScreen";
 import { planPageText } from "@/i18n/planPage";
-import { HOUSEHOLD_PLAN_PAGE } from "@/lib/planningRoutes";
 
 import { type Resolutions } from "./budgetCollision";
 import { type Detail } from "./DetailPanel";
 import { hasGap, type PathView, usePathWord } from "./goalPathWord";
 import { actionOf, hasPlan, largestDelay, monthOf, monthsBetween, wordTone } from "./goalView";
-import { Bar, Button, Card, CardHead, Chip, FigureRow, FigureTiles, LinkCard, OneLine, RowList, type Tone, useKitFormat } from "./kit";
+import { Bar, Button, Card, CardHead, Chip, FigureRow, FigureTiles, OneLine, RowList, type Tone, useKitFormat } from "./kit";
 import { usePlanFormat } from "./planFormat";
 import { barFill, isPositive } from "./reserveView";
 
@@ -62,7 +61,7 @@ export async function adoptPath(resolutions?: Resolutions): Promise<HouseholdGoa
 export async function loadGoalExtras(): Promise<GoalExtras> {
   const [tracking, plan, budget, details] = await Promise.all([
     loadPathTracking(),
-    ok(api.GET("/api/household-goal/plan", { params: { query: { view: "own" } } })).catch(() => null),
+    ok(api.GET("/api/household-goal/plan")).catch(() => null),
     ok(api.GET("/api/household-budget/fixed")).catch(() => null),
     ok(api.GET("/api/household-goal/details")).catch(() => null),
   ]);
@@ -308,6 +307,9 @@ function PlanCard({ goal, extras, detail, view, adopt, adopting, adoptError }: G
   const reserveAt = extras.details?.reserve_at ?? null;
   const reserveDone = row && reserveAt?.month_end === row.month_end ? reserveAt.full : undefined;
   const wantsValue = cut ? view.wants_budget_total : (wantsNone?.amount ?? view.wants_budget_total);
+  // 33c frame 5: where the plan asks for more saving, the wants of the plan's budget against the
+  // usual month's (GET /household-goal/details, the fixed budget's proposal)
+  const planWants = extras.details?.plan_wants ?? null;
   return (
     <Card variant="top" tone={moved ? "warn" : "go"} className="zgoal-plan">
       <div data-testid="goal-path-summary" data-state={view.state} className="zgoal-plan-in">
@@ -347,7 +349,11 @@ function PlanCard({ goal, extras, detail, view, adopt, adopting, adoptError }: G
             <CheckRow label={keep.within_target === false ? t.fillReserve : t.keepReserve} value={p.euro(keep.amount)} done={reserveDone} />
           ) : null}
           {wantsValue != null ? (
-            <CheckRow label={cut && usualWants != null ? t.wantsInstead(p.euro(usualWants)) : t.wantsMost} value={p.euro(wantsValue)} done={wantsDone} />
+            <CheckRow
+              label={planWants ? t.wantsInstead(p.euro(planWants.usual)) : cut && usualWants != null ? t.wantsInstead(p.euro(usualWants)) : t.wantsMost}
+              value={p.euro(planWants ? planWants.planned : wantsValue)}
+              done={wantsDone}
+            />
           ) : null}
         </ul>
         {path.adoptable && !view.current ? (
@@ -381,6 +387,12 @@ function AdjustCard({ goal, detail, view, setGoal, settingGoal, goalError }: Goa
   // 33c frames 6, 7: the card is amber in both states; the goal's card carries the word's red.
   const tone: Tone = "warn";
   const now = actionOf(path, "invest_now")?.amount ?? path.above_target ?? null;
+  const reserveGoal = set.kind === "reserve_months";
+  // the smaller goal: a net-worth goal's value at the due month; a reserve goal's in months
+  // (the server's `smaller_months`, served only when it is half a month or more and below)
+  const smallerTarget = !why ? null : reserveGoal ? (why.smaller_months ?? null) : why.due_value;
+  const moreReturn = view.state === "ambitious" && path.return_needed != null;
+  const anyWay = why?.reached != null || smallerTarget != null || moreReturn;
   return (
     <Card variant="top" tone={tone} className="zgoal-adjust">
       <div data-testid="goal-path-summary" data-state={view.state} className="zgoal-plan-in">
@@ -389,8 +401,13 @@ function AdjustCard({ goal, detail, view, setGoal, settingGoal, goalError }: Goa
         </CardHead>
         <span className="k-big">{why ? p.euro(why.due_value) : ceiling}</span>
         <OneLine>{t.atMost(year, ceiling)}</OneLine>
-        <p className="zgoal-ckh zgoal-ckh-plain">{t.pickWay}</p>
-        <div className="k-rows zgoal-ways" role="list" aria-label={t.ways}>
+        {anyWay ? <p className="zgoal-ckh zgoal-ckh-plain">{t.pickWay}</p> : <p className="zgoal-ckh zgoal-ckh-plain">{t.noWay}</p>}
+        {anyWay ? null : (
+          <div className="zgoal-btn" data-testid="goal-no-way">
+            <Button link={detail.linkProps(ZIEL_IDS.form)}>{t.changeGoal}</Button>
+          </div>
+        )}
+        <div className="k-rows zgoal-ways" role="list" aria-label={t.ways} hidden={!anyWay}>
           {why?.reached ? (
             <button
               type="button"
@@ -411,13 +428,13 @@ function AdjustCard({ goal, detail, view, setGoal, settingGoal, goalError }: Goa
               </span>
             </button>
           ) : null}
-          {why && set.kind !== "reserve_months" ? (
+          {smallerTarget != null ? (
             <button
               type="button"
               role="listitem"
               className="k-row k-two zgoal-way"
               disabled={settingGoal}
-              onClick={() => setGoal({ target: why.due_value })}
+              onClick={() => setGoal({ target: smallerTarget })}
             >
               <span className="k-label">
                 <span>
@@ -425,13 +442,13 @@ function AdjustCard({ goal, detail, view, setGoal, settingGoal, goalError }: Goa
                   <span className="k-sub">{t.smallerSub(year, ceiling)}</span>
                 </span>
               </span>
-              <span className="k-fig">{p.euro(why.due_value)}</span>
+              <span className="k-fig">{reserveGoal ? t.smallerMonths(p.short(smallerTarget)) : p.euro(smallerTarget)}</span>
               <span className="zgoal-go" aria-hidden="true">
                 ›
               </span>
             </button>
           ) : null}
-          {view.state === "ambitious" && path.return_needed ? (
+          {moreReturn ? (
             <a {...detail.linkProps(ZIEL_IDS.returnNeeded)} role="listitem" className="k-row k-two zgoal-way">
               <span className="k-label">
                 <span>
@@ -490,8 +507,6 @@ function NoPathCard({ goal }: { goal: HouseholdGoal }) {
       {!keeps && chosen ? (
         <OneLine>{goal.reached_with_budget ? g.reachedWithBudget(name, p.month(goal.reached_with_budget)) : g.notReachedWithBudget(name)}</OneLine>
       ) : null}
-      {/* Without a path the plan's panel has nothing to show; its own page still stands. */}
-      <LinkCard className="zgoal-plan-link" link={{ href: HOUSEHOLD_PLAN_PAGE }} label={g.toPlan} />
     </Card>
   );
 }

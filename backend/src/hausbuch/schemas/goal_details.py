@@ -11,6 +11,7 @@ from typing import Self
 
 from pydantic import Field, model_validator
 
+from .budget import BudgetLineChange
 from .common import Money, NonNegativeMoney, Schema
 from .goal import GoalReturn, GoalShare
 from .health import TargetMonths, YearMonth
@@ -123,8 +124,11 @@ class GoalWalkParts(Schema):
     """Frames 12 step 3, 15 step 1: a walk's last month's net worth in its parts
     (rules/plan/projection.WalkParts), each the walk's own figure: the net worth at the newest
     closed month-end (`start_month`) + paid in + the reserve's interest + the investments'
-    growth + a sale's proceeds + the properties' growth + the loans repaid = `net_worth` at
-    `month`, to the cent."""
+    growth + the properties' growth + the loans repaid + `sale` = `net_worth` at `month`, to the
+    cent. A walk that sells a flat (phase 10 §7.14, 4 Dec 2026) sends one row, `sale` („Verkauf
+    der Wohnung“): the properties' growth, the loans repaid and the sale's net proceeds as one,
+    `property_growth` and `repaid` then 0, since apart they read as a flat that vanished and a
+    loan repaid by the sale; without a sale `sale` is 0."""
 
     start_month: YearMonth
     month: YearMonth
@@ -132,9 +136,9 @@ class GoalWalkParts(Schema):
     paid_in: Money
     interest: Money
     invested_growth: Money
-    proceeds: Money
     property_growth: Money
     repaid: Money
+    sale: Money
     net_worth: Money
 
     @model_validator(mode="after")
@@ -144,19 +148,22 @@ class GoalWalkParts(Schema):
             + self.paid_in
             + self.interest
             + self.invested_growth
-            + self.proceeds
             + self.property_growth
             + self.repaid
+            + self.sale
         )
         if parts != self.net_worth:
             raise ValueError("the parts add up to net_worth")
+        if self.sale != 0 and (self.property_growth != 0 or self.repaid != 0):
+            raise ValueError("a sale is one row: property_growth and repaid are in it")
         return self
 
 
 class GoalWithoutOneOffs(Schema):
     """Frame 16, „ohne Einmaliges“ (4 Dec 2026): this year's one-off spending of the closed
     months (`added_back`, the household months' one_off_spending) added back to today's net
-    worth, and the goal walked without the planned one-offs; `reached` and `reached_without`
+    worth, into the reserve, and the goal walked without the planned one-off spending (planned
+    refunds stay; rules/goal/goal.without_one_offs); `reached` and `reached_without`
     the first month at the target with and without, on the plan's walk when there is a plan
     (`on_plan`), else as it is."""
 
@@ -175,14 +182,46 @@ class GoalWithoutOneOffs(Schema):
         return self
 
 
+class GoalPlanWants(Schema):
+    """Frames 5, 12, 21 („Wünsche · statt Ø …“, 4 Dec 2026, Luis: „The plan doesn't show what
+    is cut from the wants“): where the plan asks for more saving, the wishes are cut inside the
+    budget the plan reads, the fixed budget's proposal (GET /household-budget/fixed, the same
+    `propose` call; never a second computation): `usual` the wants of the usual month
+    (`sides.usual.want`), `planned` the proposal's (`sides.proposal.want`), `cuts` its want
+    lines it lowers, each category old → new and each fixed want it cancels (after 0)."""
+
+    usual: Money
+    planned: Money
+    cuts: list[BudgetLineChange] = Field(default_factory=list)
+
+
+class GoalPlanFrom(Schema):
+    """Frame 12 step 5 (4 Dec 2026, the coordinator's check of 12m on a real answer): how the
+    plan's monthly amount comes about, in the plan's own unit. „Anlegbar“ is the surplus of the
+    real months less the buffer (rules/goal/path.anlegbar_of), and the plan adds `extra` to it,
+    so `anlegbar` + `extra` = `monthly` exactly. „Nötig im Monat“ is counted in another unit,
+    the mean saved („Heute“) plus the goal's extra, so the two amounts differ by the buffer
+    while both add the same extra on a path at the typed rates. For an adopted plan (followed,
+    not moved) `anlegbar` is its monthly less its extra, as adopted."""
+
+    anlegbar: Money
+    extra: Money
+    monthly: Money
+
+
 class GoalDetails(Schema):
     """Every field None (or empty) when the goal answer has no figure it is read from."""
 
     # Frame 12 step 1: target − value today, at least 0
     missing: NonNegativeMoney | None = None
-    # Frame 12 head: the plan's monthly amount (the adopted one while followed and not moved)
-    # less „Nötig im Monat“, signed
+    # Frame 12 step 5: the plan's extra a month (the adopted one while followed and not moved)
+    # less the goal's extra („Nötig im Monat“ less „Heute“), signed: both in one unit, since
+    # „Nötig“ counts the mean saved and the plan „Anlegbar“ after the buffer (4 Dec 2026; it was
+    # the plan's monthly less „Nötig“, which put a plan at the typed rates under the need by
+    # the buffer)
     above_need: Money | None = None
+    # Frame 12 step 5: „Anlegbar“ + the extra = the plan's monthly amount
+    plan_from: GoalPlanFrom | None = None
     parts: GoalNetWorthParts | None = None
     # Frame 15 step 2: the plan's walk to the due month and the first month at the target
     walk: list[GoalWalkMonth] = Field(default_factory=list)
@@ -210,3 +249,5 @@ class GoalDetails(Schema):
     # Frame 15 step 1: the plan's walk in parts (a net-worth goal with a plan)
     plan_parts: GoalWalkParts | None = None
     without_one_offs: GoalWithoutOneOffs | None = None
+    # Frames 5, 12, 21: the wants the plan's budget cuts (None when the plan cuts nothing)
+    plan_wants: GoalPlanWants | None = None

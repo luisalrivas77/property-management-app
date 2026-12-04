@@ -16,7 +16,7 @@ from pydantic import Field
 from .allocation import AllocationCategory
 from .budget import BudgetPercent
 from .common import _STRING_ONLY, Money, NonNegativeMoney, ReturnRate, Schema, _string_schema
-from .health import HealthTodo, YearMonth
+from .health import HealthTodo, TargetMonths, YearMonth
 from .household import BudgetClass
 from .plan import (
     Goal,
@@ -271,10 +271,14 @@ class GoalPathCeiling(Schema):
 
 class GoalPathWhy(Schema):
     """Item 4, when no path holds: with the whole room used at the typed rates, the value at
-    the due month and the month the goal is then reached (None within the walk's 40 years)."""
+    the due month and the month the goal is then reached (None within the walk's 40 years).
+    `smaller_months` (a reserve goal only, phase 10 §7.14, 4 Dec 2026): the smaller goal in
+    months the reserve reaches by the due month, `due_value` ÷ the monthly need rounded down to
+    a half month; None below half a month or at the target and above."""
 
     due_value: Money
     reached: YearMonth | None = None
+    smaller_months: TargetMonths | None = None
 
 
 class GoalPathToday(Schema):

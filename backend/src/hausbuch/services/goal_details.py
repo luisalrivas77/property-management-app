@@ -11,7 +11,7 @@ from fractions import Fraction
 
 from sqlalchemy import Connection
 
-from hausbuch.rules.goal import current_month, household_goal
+from hausbuch.rules.goal import GoalInputs, current_month, household_goal
 from hausbuch.rules.goal import history as H
 from hausbuch.rules.goal.goal import (
     need_walk,
@@ -23,11 +23,14 @@ from hausbuch.rules.goal.goal import (
 )
 from hausbuch.rules.plan.levers import add_months
 from hausbuch.rules.plan.projection import walk
+from hausbuch.schemas.budget import FixedBudgetView
 from hausbuch.schemas.goal import GoalInvestment, HouseholdGoal
 from hausbuch.schemas.goal_details import (
     GoalDetails,
     GoalNetWorthParts,
     GoalPathGap,
+    GoalPlanFrom,
+    GoalPlanWants,
     GoalRateHistory,
     GoalRatePart,
     GoalReserveAt,
@@ -37,7 +40,7 @@ from hausbuch.schemas.goal_details import (
     GoalWindow,
     GoalWithoutOneOffs,
 )
-from hausbuch.schemas.household import NetWorthClass
+from hausbuch.schemas.household import BudgetClass, NetWorthClass
 from hausbuch.schemas.net_worth import NetWorth
 from hausbuch.schemas.plan import GoalKind, HouseholdLevers
 
@@ -72,16 +75,20 @@ def goal_details(conn: Connection, today: date) -> GoalDetails:
         out["parts"] = net_worth_parts(built.now)
     path = answer.goal_path
     if path is not None:
-        monthly = _plan_monthly(answer)
-        if monthly is not None and answer.noetig is not None:
-            out["above_need"] = monthly - answer.noetig
+        plan_from = _plan_from(answer)
+        need = answer.more_saving
+        if plan_from is not None and need is not None:
+            out["above_need"] = plan_from.extra - need.extra
+        out["plan_from"] = plan_from
         out |= _walk(built, answer)
         out |= _rates(built, answer, levers)
         out |= _windows(built, answer)
-    out |= _spent(conn, today)
+    view = fixed_budget(conn, today)
+    out |= _spent(view)
+    out["plan_wants"] = plan_wants(view, answer)
     out |= _tracked(conn, today, levers, reads, inputs)
     out["reserve_need"] = reserve_need(built)
-    out |= _parts(built, answer)
+    out |= walks_in_parts(built.goal, answer)
     out["without_one_offs"] = _without(built, answer, reads, today)
     return GoalDetails(**out)
 
@@ -103,16 +110,21 @@ def net_worth_parts(now: NetWorth) -> GoalNetWorthParts:
     )
 
 
-def _plan_monthly(answer: HouseholdGoal) -> Decimal | None:
-    """The plan card's amount: the adopted path's while followed and not moved, else the
-    path's (the screen's pathView)."""
+def _plan_from(answer: HouseholdGoal) -> GoalPlanFrom | None:
+    """The plan card's amount and how it comes about: the adopted path's while followed and
+    not moved, else the path's (the screen's pathView); None without a monthly amount."""
     path = answer.goal_path
     assert path is not None
     adopted = path.adopted
     followed = answer.choice is not None and answer.choice.investment == GoalInvestment.PATH
     if adopted is not None and followed and not adopted.moved:
-        return adopted.monthly
-    return path.monthly
+        monthly, extra = adopted.monthly, adopted.extra
+        if monthly is None or extra is None:
+            return None
+        return GoalPlanFrom(anlegbar=monthly - extra, extra=extra, monthly=monthly)
+    if path.monthly is None or path.extra is None:
+        return None
+    return GoalPlanFrom(anlegbar=path.anlegbar, extra=path.extra, monthly=path.monthly)
 
 
 def _planned(levers: HouseholdLevers, built: GoalReads) -> list:
@@ -233,10 +245,9 @@ def _windows(built: GoalReads, answer: HouseholdGoal) -> dict:
     return {"windows": runs, "window_years": years}
 
 
-def _spent(conn: Connection, today: date) -> dict:
+def _spent(view: FixedBudgetView) -> dict:
     """Frame 21: the running month's regular spending on the saved budget's categories so far
     (GET /household-budget/fixed's `judgement`), only with a saved budget."""
-    view = fixed_budget(conn, today)
     if view.judgement is None:
         return {}
     return {"spent_month": view.month, "spent_so_far": sum((j.spent for j in view.judgement), ZERO)}
@@ -296,9 +307,18 @@ def reserve_need(built: GoalReads) -> GoalReserveNeed | None:
 
 
 def walk_parts(newest_closed: str, walk) -> GoalWalkParts | None:
+    """The walk's parts as the panels show them: with a sale in the walk (proceeds not 0) the
+    flat's growth, the loans repaid and the proceeds are one row, „Verkauf der Wohnung“."""
     parts = None if walk is None else walk.parts
     if parts is None:
         return None
+    flat = {"property_growth": parts.property_growth, "repaid": parts.repaid, "sale": ZERO}
+    if parts.proceeds != 0:
+        flat = {
+            "property_growth": ZERO,
+            "repaid": ZERO,
+            "sale": parts.property_growth + parts.repaid + parts.proceeds,
+        }
     return GoalWalkParts(
         start_month=newest_closed,
         month=parts.month,
@@ -306,17 +326,16 @@ def walk_parts(newest_closed: str, walk) -> GoalWalkParts | None:
         paid_in=parts.paid_in,
         interest=parts.interest,
         invested_growth=parts.invested_growth,
-        proceeds=parts.proceeds,
-        property_growth=parts.property_growth,
-        repaid=parts.repaid,
         net_worth=parts.net_worth,
+        **flat,
     )
 
 
-def _parts(built: GoalReads, answer: HouseholdGoal) -> dict:
+def walks_in_parts(i: GoalInputs, answer: HouseholdGoal) -> dict:
     """Frames 12 and 15: the need's walk and the plan's walk in parts, a net-worth goal only
-    (the parts are the net worth's)."""
-    i = built.goal
+    (the parts are the net worth's). The need's walk is left out when its due month lies below
+    the target: a goal reached earlier in its year needs no extra, and its walk may dip by
+    December (phase 10 §7.14, 4 Dec 2026), so it would show a sum ending under the goal."""
     if i.goal.kind is not GoalKind.NET_WORTH or i.projection is None or answer.target is None:
         return {}
     newest = i.projection.basis.newest_closed
@@ -324,9 +343,10 @@ def _parts(built: GoalReads, answer: HouseholdGoal) -> dict:
     more = answer.more_saving
     if answer.noetig is not None and more is not None and more.extra is not None:
         parts = walk_parts(newest, need_walk(i, more.extra))
-        if parts is not None and parts.month == i.goal.year_end:
+        due = i.goal.year_end
+        if parts is not None and parts.month == due and parts.net_worth >= answer.target:
             out["need_parts"] = parts
-            out["need_over"] = max(ZERO, parts.net_worth - answer.target)
+            out["need_over"] = parts.net_worth - answer.target
     if answer.goal_path is not None:
         parts = walk_parts(newest, path_walk(i, answer.goal_path))
         if parts is not None and parts.month == i.goal.year_end:
@@ -371,3 +391,20 @@ def _without(
         reached=reached_in(i.goal, with_walk, answer.target),
         reached_without=reached_in(i.goal, without_walk, answer.target),
     )
+
+
+def plan_wants(view: FixedBudgetView, answer: HouseholdGoal) -> GoalPlanWants | None:
+    """Frames 5, 12, 21: when the plan asks for more saving than today (`extra` above 0) and
+    its budget lowers the wants, the wants of the usual month, of the plan's budget and the
+    lines it lowers, read off GET /household-budget/fixed's proposal (the plan's cut is that
+    proposal, §7.15 „The plan reads the proposal“); None when the plan cuts nothing."""
+    path = answer.goal_path
+    sides = view.sides
+    if path is None or path.extra is None or path.extra <= 0 or sides is None:
+        return None
+    cuts = [
+        c for c in sides.proposal_changes if c.budget_class is BudgetClass.WANT and c.difference < 0
+    ]
+    if not cuts:
+        return None
+    return GoalPlanWants(usual=sides.usual.want, planned=sides.proposal.want, cuts=cuts)

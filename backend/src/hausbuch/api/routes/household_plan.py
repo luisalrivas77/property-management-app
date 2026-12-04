@@ -51,13 +51,10 @@ replaces (supersedes_id); services/household_scenarios.py holds the checks.
   adopted („Als Budget übernehmen“: its `spending_changes` and `goal_choice`), through
   POST /household-scenarios superseding the default (422 household_scenario.goal_invalid for
   a new or altered goal not due after the current month).
-- GET /household-goal/plan?view=own|share&round_amounts=&accounts=&wants=&risks=&assumptions=
-  (phase 10 §7.11 (h), D306, „Euer Plan“): the goal's seven cards from its one walk, on read for
-  today; `own` („Für euch“) with everything, `share` („Zum Teilen“) rounded by default and built
-  from rules/goal/share with the five switches (defaults: rounded, no accounts, no wants, risks
-  and assumptions shown), a part a switch leaves out absent from the JSON and the to-dos and the
-  properties' labels never in it. Word `none` without a default scenario or a goal. The
-  switches change nothing stored.
+- GET /household-goal/plan (phase 10 §7.11 (h), D306): the goal's cards from its one walk, on
+  read for today, which Haushalt › Ziel reads beside the goal. Word `none` without a default
+  scenario or a goal. The share view („Zum Teilen“) and its page were removed on 4 Dec 2026
+  (Luis: „No we decide to remove the share feature“).
 - GET /household-goal/tracking (phase 10 §7.9 (e), D298 (5)–(7)): „Für euer Ziel“ on Anlagen ›
   Übersicht, the return followed against the money put in and the value change since the day
   chosen (services.goal_tracking); `shown` false in `generic` mode, without a goal or without
@@ -115,7 +112,7 @@ from hausbuch.schemas.plan import (
     HouseholdScenarioCreate,
     SpendingComparison,
 )
-from hausbuch.schemas.plan_page import PlanPage, PlanSwitches, PlanView
+from hausbuch.schemas.plan_page import PlanPage
 from hausbuch.schemas.play_effects import PlayEffects
 from hausbuch.services import advice as advice_service
 from hausbuch.services import budget as budget_service
@@ -244,23 +241,8 @@ def household_goal_details(cmd: Cmd) -> GoalDetails:
 
 
 @router.get("/household-goal/plan")
-def household_goal_plan(
-    cmd: Cmd,
-    view: PlanView = PlanView.OWN,
-    round_amounts: bool = True,
-    accounts: bool = False,
-    wants: bool = False,
-    risks: bool = True,
-    assumptions: bool = True,
-) -> PlanPage:
-    switches = PlanSwitches(
-        round_amounts=round_amounts,
-        accounts=accounts,
-        wants=wants,
-        risks=risks,
-        assumptions=assumptions,
-    )
-    return english(cmd.read(plan_page_service.plan_page, _today(), view, switches))
+def household_goal_plan(cmd: Cmd) -> PlanPage:
+    return english(cmd.read(plan_page_service.plan_page, _today()))
 
 
 @router.post("/household-goal/preview")

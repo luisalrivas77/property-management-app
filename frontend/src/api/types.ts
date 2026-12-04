@@ -9935,6 +9935,7 @@ export interface components {
             missing?: string | null;
             /** Above Need */
             above_need?: string | null;
+            plan_from?: components["schemas"]["GoalPlanFrom"] | null;
             parts?: components["schemas"]["GoalNetWorthParts"] | null;
             /** Walk */
             walk?: components["schemas"]["GoalWalkMonth"][];
@@ -9969,6 +9970,7 @@ export interface components {
             need_over?: string | null;
             plan_parts?: components["schemas"]["GoalWalkParts"] | null;
             without_one_offs?: components["schemas"]["GoalWithoutOneOffs"] | null;
+            plan_wants?: components["schemas"]["GoalPlanWants"] | null;
         };
         /**
          * GoalInvestment
@@ -10440,12 +10442,52 @@ export interface components {
          * GoalPathWhy
          * @description Item 4, when no path holds: with the whole room used at the typed rates, the value at
          *     the due month and the month the goal is then reached (None within the walk's 40 years).
+         *     `smaller_months` (a reserve goal only, phase 10 §7.14, 4 Dec 2026): the smaller goal in
+         *     months the reserve reaches by the due month, `due_value` ÷ the monthly need rounded down to
+         *     a half month; None below half a month or at the target and above.
          */
         GoalPathWhy: {
             /** Due Value */
             due_value: string;
             /** Reached */
             reached?: string | null;
+            /** Smaller Months */
+            smaller_months?: string | null;
+        };
+        /**
+         * GoalPlanFrom
+         * @description Frame 12 step 5 (4 Dec 2026, the coordinator's check of 12m on a real answer): how the
+         *     plan's monthly amount comes about, in the plan's own unit. „Anlegbar“ is the surplus of the
+         *     real months less the buffer (rules/goal/path.anlegbar_of), and the plan adds `extra` to it,
+         *     so `anlegbar` + `extra` = `monthly` exactly. „Nötig im Monat“ is counted in another unit,
+         *     the mean saved („Heute“) plus the goal's extra, so the two amounts differ by the buffer
+         *     while both add the same extra on a path at the typed rates. For an adopted plan (followed,
+         *     not moved) `anlegbar` is its monthly less its extra, as adopted.
+         */
+        GoalPlanFrom: {
+            /** Anlegbar */
+            anlegbar: string;
+            /** Extra */
+            extra: string;
+            /** Monthly */
+            monthly: string;
+        };
+        /**
+         * GoalPlanWants
+         * @description Frames 5, 12, 21 („Wünsche · statt Ø …“, 4 Dec 2026, Luis: „The plan doesn't show what
+         *     is cut from the wants“): where the plan asks for more saving, the wishes are cut inside the
+         *     budget the plan reads, the fixed budget's proposal (GET /household-budget/fixed, the same
+         *     `propose` call; never a second computation): `usual` the wants of the usual month
+         *     (`sides.usual.want`), `planned` the proposal's (`sides.proposal.want`), `cuts` its want
+         *     lines it lowers, each category old → new and each fixed want it cancels (after 0).
+         */
+        GoalPlanWants: {
+            /** Usual */
+            usual: string;
+            /** Planned */
+            planned: string;
+            /** Cuts */
+            cuts?: components["schemas"]["BudgetLineChange"][];
         };
         /**
          * GoalPoint
@@ -10704,8 +10746,11 @@ export interface components {
          * @description Frames 12 step 3, 15 step 1: a walk's last month's net worth in its parts
          *     (rules/plan/projection.WalkParts), each the walk's own figure: the net worth at the newest
          *     closed month-end (`start_month`) + paid in + the reserve's interest + the investments'
-         *     growth + a sale's proceeds + the properties' growth + the loans repaid = `net_worth` at
-         *     `month`, to the cent.
+         *     growth + the properties' growth + the loans repaid + `sale` = `net_worth` at `month`, to the
+         *     cent. A walk that sells a flat (phase 10 §7.14, 4 Dec 2026) sends one row, `sale` („Verkauf
+         *     der Wohnung“): the properties' growth, the loans repaid and the sale's net proceeds as one,
+         *     `property_growth` and `repaid` then 0, since apart they read as a flat that vanished and a
+         *     loan repaid by the sale; without a sale `sale` is 0.
          */
         GoalWalkParts: {
             /** Start Month */
@@ -10720,12 +10765,12 @@ export interface components {
             interest: string;
             /** Invested Growth */
             invested_growth: string;
-            /** Proceeds */
-            proceeds: string;
             /** Property Growth */
             property_growth: string;
             /** Repaid */
             repaid: string;
+            /** Sale */
+            sale: string;
             /** Net Worth */
             net_worth: string;
         };
@@ -10749,7 +10794,8 @@ export interface components {
          * GoalWithoutOneOffs
          * @description Frame 16, „ohne Einmaliges“ (4 Dec 2026): this year's one-off spending of the closed
          *     months (`added_back`, the household months' one_off_spending) added back to today's net
-         *     worth, and the goal walked without the planned one-offs; `reached` and `reached_without`
+         *     worth, into the reserve, and the goal walked without the planned one-off spending (planned
+         *     refunds stay; rules/goal/goal.without_one_offs); `reached` and `reached_without`
          *     the first month at the target with and without, on the plan's walk when there is a plan
          *     (`on_plan`), else as it is.
          */
@@ -14768,8 +14814,7 @@ export interface components {
         /**
          * PlanHeute
          * @description Card 2 „Heute“: the net worth, the reserve in months of its need (D305) and the mean saved
-         *     per month of the window; the reserve's accounts (D304) with their provider, „Für euch“ or
-         *     with the switch `accounts` only.
+         *     per month of the window; the reserve's accounts (D304) with their provider.
          */
         PlanHeute: {
             /** Net Worth */
@@ -14894,13 +14939,9 @@ export interface components {
         /**
          * PlanPage
          * @description `GET /household-goal/plan`. `goal` None while no goal is set (word `none`); the other
-         *     cards None while the goal has no word (`issue` says why, `todos` what is missing). In the
-         *     shared view `risks` or `assumptions` are absent when their switch is off, and the to-dos
-         *     always.
+         *     cards None while the goal has no word (`issue` says why, `todos` what is missing).
          */
         PlanPage: {
-            view: components["schemas"]["PlanView"];
-            switches?: components["schemas"]["PlanSwitches"] | null;
             word: components["schemas"]["GoalWord"] | null;
             issue?: components["schemas"]["GoalIssue"] | null;
             goal?: components["schemas"]["PlanGoalCard"] | null;
@@ -14980,7 +15021,7 @@ export interface components {
         /**
          * PlanRisks
          * @description Card 5 „Wenn es schlechter läuft“: the route run again under three changes, each the
-         *     months it moves the goal. The to-dos (a property's living area) never in the shared view.
+         *     months it moves the goal.
          */
         PlanRisks: {
             /** Base Reached */
@@ -15045,37 +15086,6 @@ export interface components {
          */
         PlanStepKind: "invest" | "wants_budget";
         /**
-         * PlanSwitches
-         * @description „Was geteilt wird“ (D306): the five switches the shared view was built with.
-         */
-        PlanSwitches: {
-            /**
-             * Round Amounts
-             * @default true
-             */
-            round_amounts: boolean;
-            /**
-             * Accounts
-             * @default false
-             */
-            accounts: boolean;
-            /**
-             * Wants
-             * @default false
-             */
-            wants: boolean;
-            /**
-             * Risks
-             * @default true
-             */
-            risks: boolean;
-            /**
-             * Assumptions
-             * @default true
-             */
-            assumptions: boolean;
-        };
-        /**
          * PlanThisMonth
          * @description Card 7 „Diesen Monat“: the route's steps for the running month, at most two.
          */
@@ -15087,11 +15097,6 @@ export interface components {
             /** Of */
             of: number;
         };
-        /**
-         * PlanView
-         * @enum {string}
-         */
-        PlanView: "own" | "share";
         /**
          * PlanWant
          * @description A want the route lowers: its measured mean (`from`) and its budget on the route (`to`).
@@ -26732,14 +26737,7 @@ export interface operations {
     };
     household_goal_plan_api_household_goal_plan_get: {
         parameters: {
-            query?: {
-                view?: components["schemas"]["PlanView"];
-                round_amounts?: boolean;
-                accounts?: boolean;
-                wants?: boolean;
-                risks?: boolean;
-                assumptions?: boolean;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;

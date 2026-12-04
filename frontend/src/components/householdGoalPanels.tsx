@@ -16,9 +16,10 @@ import { goalText } from "@/i18n/goal";
 import { goalPathText } from "@/i18n/goalPath";
 import { goalScreenText } from "@/i18n/goalScreen";
 import { planPageText } from "@/i18n/planPage";
-import { HOUSEHOLD_PLAN_PAGE, HOUSEHOLD_PLAY, RATE_LEVER } from "@/lib/planningRoutes";
+import { HOUSEHOLD_PLAY, RATE_LEVER } from "@/lib/planningRoutes";
 
 import { type Detail, useChildLink } from "./DetailPanel";
+import { budgetLabelOf } from "./fixedBudget";
 import { type PathView } from "./goalPathWord";
 import { actionOf, diffHolds, hasPlan, largestDelay, monthOf, monthsBetween, wordTone } from "./goalView";
 import { type GoalExtras, lastRow, useDayYear, useDelayText, useMonthYear, ZIEL_IDS } from "./householdGoalScreen";
@@ -30,7 +31,6 @@ import {
   Chip,
   FigureRow,
   Fold,
-  LinkCard,
   PanelBody,
   PanelHead,
   PanelNote,
@@ -55,6 +55,7 @@ const PROPERTY_HREF = "/assets?tab=immobilie";
 /** "-12.00" ↔ "12.00": a sign flipped for a sum check or a label, never a computed figure. */
 const neg = (value: string) => (value.startsWith("-") ? value.slice(1) : `-${value}`);
 const isNil = (value: string) => !isPositive(value) && !value.startsWith("-");
+const nonZeroAmount = (value: string) => !isNil(value);
 
 type WalkParts = components["schemas"]["GoalWalkParts"];
 
@@ -69,7 +70,7 @@ function useWalkLines(parts: WalkParts | null, label: string): CalcLine[] {
   const row = (key: string, name: string, value: string, always = false): CalcLine[] =>
     !always && isNil(value) ? [] : [{ key, op: value.startsWith("-") ? "−" : "+", label: name, value: p.euro(value.startsWith("-") ? neg(value) : value) }];
   const holds = sumsTo(
-    [parts.start, parts.paid_in, parts.interest, parts.invested_growth, parts.proceeds, parts.property_growth, parts.repaid],
+    [parts.start, parts.paid_in, parts.interest, parts.invested_growth, parts.property_growth, parts.repaid, parts.sale],
     parts.net_worth,
   );
   return [
@@ -77,9 +78,9 @@ function useWalkLines(parts: WalkParts | null, label: string): CalcLine[] {
     ...row("paid", t.partPaidIn, parts.paid_in, true),
     ...row("interest", t.partInterest, parts.interest),
     ...row("growth", t.partGrowth, parts.invested_growth),
-    ...row("proceeds", t.partProceeds, parts.proceeds),
     ...row("property", t.partPropertyGrowth, parts.property_growth),
     ...row("repaid", t.partRepaid, parts.repaid),
+    ...row("sale", t.partSale, parts.sale),
     holds
       ? { key: "end", op: "=", label, value: p.euro(parts.net_worth) }
       : { key: "end", op: "", label, value: p.euro(parts.net_worth), result: true },
@@ -207,12 +208,24 @@ function PlanPanel(props: GoalPanelProps) {
   const budgetLines = useBudgetLines(extras.budget?.income, side, samePlan ? t.planMonthly : undefined);
   const dueAt = goal.goal ? monthYear(goal.goal.due_month) : "";
   const needLines = useWalkLines(extras.details?.need_parts ?? null, t.netWorthAt(dueAt));
+  // 33c frames 12, 21: the wants the plan's budget cuts, each line as Monat's proposal lists it
+  const cuts = extras.details?.plan_wants ?? null;
+  const budgetLabel = budgetLabelOf(extras.budget ?? undefined);
+  const cutRows = (cuts?.cuts ?? []).map((c) => ({
+    key: `${c.key}-${c.fixed_key ?? ""}`,
+    label: c.fixed_key != null ? (nonZeroAmount(c.after) ? (c.label ?? budgetLabel(c.key)) : t.cutCancelled(c.label ?? budgetLabel(c.key))) : budgetLabel(c.key),
+    sub: t.cutSub(p.euro(c.before)),
+    figure: p.euro(c.after),
+  }));
+  const cutFold = foldRows(cutRows);
+  const cutRow = (one: (typeof cutRows)[number]) => <FigureRow key={one.key} label={one.label} sub={one.sub} figure={one.figure} />;
   if (!view) return null;
   const path = view.path;
   const due = goal.goal ? monthYear(goal.goal.due_month) : "";
   const heute = extras.plan?.heute ?? null;
   const d = extras.details;
   const aboveNeed = d?.above_need ?? null;
+  const from = d?.plan_from ?? null;
   const rn = d?.reserve_need ?? null;
 
   const save = actionOf(path, "save_monthly");
@@ -229,7 +242,7 @@ function PlanPanel(props: GoalPanelProps) {
         eyebrow={t.eyebrow}
         number={p.euro(view.monthly)}
         tone="go"
-        sub={goal.noetig != null ? t.planHeadSub(p.euro(goal.noetig)) : t.planHeadPlain}
+        sub={from && isPositive(from.extra) ? t.planHeadMore(p.euro(from.extra)) : goal.noetig != null ? t.planHeadSub(p.euro(goal.noetig)) : t.planHeadPlain}
       />
       <PanelBody>
         {d?.missing != null && goal.target != null && goal.value_today != null ? (
@@ -270,7 +283,7 @@ function PlanPanel(props: GoalPanelProps) {
         {needLines.length > 0 && goal.noetig != null ? (
           <PanelStep title={num(t.stepNeedWalk(due))}>
             <Calc label={t.stepNeedWalk(due)} lines={needLines} />
-            <PanelNote>{t.needWalkNote(p.euro(goal.noetig))}</PanelNote>
+            {goal.more_saving ? <PanelNote>{t.needWalkNote(p.euro(goal.more_saving.extra))}</PanelNote> : null}
             {d?.need_parts && d.need_over != null && goal.target != null && isPositive(d.need_over) ? (
               <>
                 <Calc
@@ -294,23 +307,58 @@ function PlanPanel(props: GoalPanelProps) {
               label={t.stepNeed}
               lines={[
                 ...(goal.months_left != null ? [{ key: "months", op: "" as const, label: t.monthsUntil(due), value: String(goal.months_left) }] : []),
-                { key: "need", op: "", label: t.needMonthly, value: p.euro(goal.noetig), result: true },
+                // „Heute“ + the goal's extra = „Nötig“, the "=" only when the server's three hold
+                ...(goal.heute != null && goal.more_saving && sumsTo([goal.heute, goal.more_saving.extra], goal.noetig)
+                  ? [
+                      { key: "today", op: "" as const, label: t.savedToday, value: p.euro(goal.heute) },
+                      { key: "more", op: "+" as const, label: t.moreThanTodayRow, value: p.euro(goal.more_saving.extra) },
+                      { key: "need", op: "=" as const, label: t.needMonthly, value: p.euro(goal.noetig) },
+                    ]
+                  : [{ key: "need", op: "" as const, label: t.needMonthly, value: p.euro(goal.noetig), result: true }]),
               ]}
             />
             <PanelNote>{t.needNote(due)}</PanelNote>
           </PanelStep>
         ) : null}
         <PanelStep title={num(t.stepPlan)}>
-          {budgetLines.length > 0 ? <Calc label={t.stepPlan} lines={budgetLines} /> : null}
+          {samePlan && budgetLines.length > 0 ? <Calc label={t.stepPlan} lines={budgetLines} /> : null}
           {samePlan ? null : (
-            <Calc label={t.planMonthly} lines={[{ key: "plan", op: "", label: t.planMonthly, value: p.euro(view.monthly), result: true }]} />
+            <Calc
+              label={t.planMonthly}
+              lines={
+                // 4 Dec 2026: the budget's saving is not the plan where the surplus counts rental
+                // cash and a buffer, so the plan is shown from its own figures (details.plan_from)
+                from && isPositive(from.extra) && sumsTo([from.anlegbar, from.extra], view.monthly)
+                  ? [
+                      { key: "anlegbar", op: "", label: t.anlegbarToday, value: p.euro(from.anlegbar) },
+                      { key: "more", op: "+", label: t.moreThanTodayRow, value: p.euro(from.extra) },
+                      { key: "plan", op: "=", label: t.planMonthly, value: p.euro(view.monthly) },
+                    ]
+                  : [{ key: "plan", op: "", label: t.planMonthly, value: p.euro(view.monthly), result: true }]
+              }
+            />
           )}
-          <PanelNote>{side ? t.planNote : t.noBudget}</PanelNote>
+          <PanelNote>{samePlan ? t.planNote : from ? t.planFromNote : t.noBudget}</PanelNote>
           {aboveNeed != null && !isNil(aboveNeed) ? (
             <PanelNote>{isPositive(aboveNeed) ? t.aboveNeed(p.euro(aboveNeed)) : t.belowNeed(p.euro(neg(aboveNeed)))}</PanelNote>
           ) : null}
           <PanelNote>{t.monthNote}</PanelNote>
         </PanelStep>
+        {cuts ? (
+          <PanelStep title={num(t.stepCuts)}>
+            <Fold
+              openLabel={t.more(cutRows.length)}
+              closeLabel={t.fewer}
+              more={cutFold.folded.length > 0 ? <RowList>{cutFold.folded.map(cutRow)}</RowList> : undefined}
+            >
+              <RowList label={t.stepCuts}>{cutFold.shown.map(cutRow)}</RowList>
+            </Fold>
+            <RowList>
+              <FigureRow label={t.wantsTogether(p.euro(cuts.usual))} figure={p.euro(cuts.planned)} />
+            </RowList>
+            <PanelNote>{t.cutsNote}</PanelNote>
+          </PanelStep>
+        ) : null}
         {save?.amount_depot != null && save.amount_crypto != null ? (
           <PanelStep title={num(t.stepWhere)}>
             <RowList>
@@ -343,7 +391,6 @@ function PlanPanel(props: GoalPanelProps) {
             ]}
           />
         </PanelStep>
-        <LinkCard link={{ href: HOUSEHOLD_PLAN_PAGE }} label={t.planPage} sub={t.planPageSub} />
         <Buttons>
           <Button secondary link={childLink(ZIEL_IDS.basis)}>
             {t.changeSplit}

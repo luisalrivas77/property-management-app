@@ -7956,67 +7956,6 @@
       "get": {
         "summary": "Household Goal Plan",
         "operationId": "household_goal_plan_api_household_goal_plan_get",
-        "parameters": [
-          {
-            "name": "view",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "$ref": "#/components/schemas/PlanView",
-              "default": "own"
-            }
-          },
-          {
-            "name": "round_amounts",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "boolean",
-              "default": true,
-              "title": "Round Amounts"
-            }
-          },
-          {
-            "name": "accounts",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "boolean",
-              "default": false,
-              "title": "Accounts"
-            }
-          },
-          {
-            "name": "wants",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "boolean",
-              "default": false,
-              "title": "Wants"
-            }
-          },
-          {
-            "name": "risks",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "boolean",
-              "default": true,
-              "title": "Risks"
-            }
-          },
-          {
-            "name": "assumptions",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "boolean",
-              "default": true,
-              "title": "Assumptions"
-            }
-          }
-        ],
         "responses": {
           "200": {
             "description": "Successful Response",
@@ -25563,6 +25502,16 @@
             ],
             "title": "Above Need"
           },
+          "plan_from": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/GoalPlanFrom"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "parts": {
             "anyOf": [
               {
@@ -25754,6 +25703,16 @@
             "anyOf": [
               {
                 "$ref": "#/components/schemas/GoalWithoutOneOffs"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "plan_wants": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/GoalPlanWants"
               },
               {
                 "type": "null"
@@ -27192,6 +27151,18 @@
               }
             ],
             "title": "Reached"
+          },
+          "smaller_months": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]+(\\.[0-9]{1,1})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Smaller Months"
           }
         },
         "additionalProperties": false,
@@ -27200,7 +27171,64 @@
           "due_value"
         ],
         "title": "GoalPathWhy",
-        "description": "Item 4, when no path holds: with the whole room used at the typed rates, the value at\nthe due month and the month the goal is then reached (None within the walk's 40 years)."
+        "description": "Item 4, when no path holds: with the whole room used at the typed rates, the value at\nthe due month and the month the goal is then reached (None within the walk's 40 years).\n`smaller_months` (a reserve goal only, phase 10 §7.14, 4 Dec 2026): the smaller goal in\nmonths the reserve reaches by the due month, `due_value` ÷ the monthly need rounded down to\na half month; None below half a month or at the target and above."
+      },
+      "GoalPlanFrom": {
+        "properties": {
+          "anlegbar": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Anlegbar"
+          },
+          "extra": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Extra"
+          },
+          "monthly": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Monthly"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "anlegbar",
+          "extra",
+          "monthly"
+        ],
+        "title": "GoalPlanFrom",
+        "description": "Frame 12 step 5 (4 Dec 2026, the coordinator's check of 12m on a real answer): how the\nplan's monthly amount comes about, in the plan's own unit. „Anlegbar“ is the surplus of the\nreal months less the buffer (rules/goal/path.anlegbar_of), and the plan adds `extra` to it,\nso `anlegbar` + `extra` = `monthly` exactly. „Nötig im Monat“ is counted in another unit,\nthe mean saved („Heute“) plus the goal's extra, so the two amounts differ by the buffer\nwhile both add the same extra on a path at the typed rates. For an adopted plan (followed,\nnot moved) `anlegbar` is its monthly less its extra, as adopted."
+      },
+      "GoalPlanWants": {
+        "properties": {
+          "usual": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Usual"
+          },
+          "planned": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Planned"
+          },
+          "cuts": {
+            "items": {
+              "$ref": "#/components/schemas/BudgetLineChange"
+            },
+            "type": "array",
+            "title": "Cuts"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "usual",
+          "planned"
+        ],
+        "title": "GoalPlanWants",
+        "description": "Frames 5, 12, 21 („Wünsche · statt Ø …“, 4 Dec 2026, Luis: „The plan doesn't show what\nis cut from the wants“): where the plan asks for more saving, the wishes are cut inside the\nbudget the plan reads, the fixed budget's proposal (GET /household-budget/fixed, the same\n`propose` call; never a second computation): `usual` the wants of the usual month\n(`sides.usual.want`), `planned` the proposal's (`sides.proposal.want`), `cuts` its want\nlines it lowers, each category old → new and each fixed want it cancels (after 0)."
       },
       "GoalPoint": {
         "properties": {
@@ -27881,11 +27909,6 @@
             "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
             "title": "Invested Growth"
           },
-          "proceeds": {
-            "type": "string",
-            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
-            "title": "Proceeds"
-          },
           "property_growth": {
             "type": "string",
             "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
@@ -27895,6 +27918,11 @@
             "type": "string",
             "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
             "title": "Repaid"
+          },
+          "sale": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Sale"
           },
           "net_worth": {
             "type": "string",
@@ -27911,13 +27939,13 @@
           "paid_in",
           "interest",
           "invested_growth",
-          "proceeds",
           "property_growth",
           "repaid",
+          "sale",
           "net_worth"
         ],
         "title": "GoalWalkParts",
-        "description": "Frames 12 step 3, 15 step 1: a walk's last month's net worth in its parts\n(rules/plan/projection.WalkParts), each the walk's own figure: the net worth at the newest\nclosed month-end (`start_month`) + paid in + the reserve's interest + the investments'\ngrowth + a sale's proceeds + the properties' growth + the loans repaid = `net_worth` at\n`month`, to the cent."
+        "description": "Frames 12 step 3, 15 step 1: a walk's last month's net worth in its parts\n(rules/plan/projection.WalkParts), each the walk's own figure: the net worth at the newest\nclosed month-end (`start_month`) + paid in + the reserve's interest + the investments'\ngrowth + the properties' growth + the loans repaid + `sale` = `net_worth` at `month`, to the\ncent. A walk that sells a flat (phase 10 §7.14, 4 Dec 2026) sends one row, `sale` („Verkauf\nder Wohnung“): the properties' growth, the loans repaid and the sale's net proceeds as one,\n`property_growth` and `repaid` then 0, since apart they read as a flat that vanished and a\nloan repaid by the sale; without a sale `sale` is 0."
       },
       "GoalWindow": {
         "properties": {
@@ -28010,7 +28038,7 @@
           "on_plan"
         ],
         "title": "GoalWithoutOneOffs",
-        "description": "Frame 16, „ohne Einmaliges“ (4 Dec 2026): this year's one-off spending of the closed\nmonths (`added_back`, the household months' one_off_spending) added back to today's net\nworth, and the goal walked without the planned one-offs; `reached` and `reached_without`\nthe first month at the target with and without, on the plan's walk when there is a plan\n(`on_plan`), else as it is."
+        "description": "Frame 16, „ohne Einmaliges“ (4 Dec 2026): this year's one-off spending of the closed\nmonths (`added_back`, the household months' one_off_spending) added back to today's net\nworth, into the reserve, and the goal walked without the planned one-off spending (planned\nrefunds stay; rules/goal/goal.without_one_offs); `reached` and `reached_without`\nthe first month at the target with and without, on the plan's walk when there is a plan\n(`on_plan`), else as it is."
       },
       "GoalWord": {
         "type": "string",
@@ -38224,7 +38252,7 @@
           "saved_mean"
         ],
         "title": "PlanHeute",
-        "description": "Card 2 „Heute“: the net worth, the reserve in months of its need (D305) and the mean saved\nper month of the window; the reserve's accounts (D304) with their provider, „Für euch“ or\nwith the switch `accounts` only."
+        "description": "Card 2 „Heute“: the net worth, the reserve in months of its need (D305) and the mean saved\nper month of the window; the reserve's accounts (D304) with their provider."
       },
       "PlanHousePrices": {
         "properties": {
@@ -38490,19 +38518,6 @@
       },
       "PlanPage": {
         "properties": {
-          "view": {
-            "$ref": "#/components/schemas/PlanView"
-          },
-          "switches": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/PlanSwitches"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
           "word": {
             "anyOf": [
               {
@@ -38604,11 +38619,10 @@
         "additionalProperties": false,
         "type": "object",
         "required": [
-          "view",
           "word"
         ],
         "title": "PlanPage",
-        "description": "`GET /household-goal/plan`. `goal` None while no goal is set (word `none`); the other\ncards None while the goal has no word (`issue` says why, `todos` what is missing). In the\nshared view `risks` or `assumptions` are absent when their switch is off, and the to-dos\nalways."
+        "description": "`GET /household-goal/plan`. `goal` None while no goal is set (word `none`); the other\ncards None while the goal has no word (`issue` says why, `todos` what is missing)."
       },
       "PlanPropertyAssumption": {
         "properties": {
@@ -38901,7 +38915,7 @@
           "repair"
         ],
         "title": "PlanRisks",
-        "description": "Card 5 „Wenn es schlechter läuft“: the route run again under three changes, each the\nmonths it moves the goal. The to-dos (a property's living area) never in the shared view."
+        "description": "Card 5 „Wenn es schlechter läuft“: the route run again under three changes, each the\nmonths it moves the goal."
       },
       "PlanRoute": {
         "properties": {
@@ -39058,39 +39072,6 @@
         ],
         "title": "PlanStepKind"
       },
-      "PlanSwitches": {
-        "properties": {
-          "round_amounts": {
-            "type": "boolean",
-            "title": "Round Amounts",
-            "default": true
-          },
-          "accounts": {
-            "type": "boolean",
-            "title": "Accounts",
-            "default": false
-          },
-          "wants": {
-            "type": "boolean",
-            "title": "Wants",
-            "default": false
-          },
-          "risks": {
-            "type": "boolean",
-            "title": "Risks",
-            "default": true
-          },
-          "assumptions": {
-            "type": "boolean",
-            "title": "Assumptions",
-            "default": true
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "title": "PlanSwitches",
-        "description": "„Was geteilt wird“ (D306): the five switches the shared view was built with."
-      },
       "PlanThisMonth": {
         "properties": {
           "steps": {
@@ -39117,14 +39098,6 @@
         ],
         "title": "PlanThisMonth",
         "description": "Card 7 „Diesen Monat“: the route's steps for the running month, at most two."
-      },
-      "PlanView": {
-        "type": "string",
-        "enum": [
-          "own",
-          "share"
-        ],
-        "title": "PlanView"
       },
       "PlanWant": {
         "properties": {
