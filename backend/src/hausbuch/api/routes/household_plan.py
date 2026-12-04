@@ -99,6 +99,7 @@ from hausbuch.schemas.goal import (
 from hausbuch.schemas.plan import (
     FixedBudgetDismiss,
     FixedBudgetSave,
+    GoalPathAdopt,
     HouseholdPlan,
     HouseholdPlanPreview,
     HouseholdScenario,
@@ -246,8 +247,10 @@ def household_goal_preview(body: HouseholdPlanPreview, cmd: Cmd) -> HouseholdGoa
 
 
 @router.post("/household-goal/path/adopt", status_code=201)
-def household_goal_path_adopt(cmd: Cmd) -> HouseholdScenarioAdopted:
-    row = cmd.run(goal_service.adopt_path)
+def household_goal_path_adopt(
+    cmd: Cmd, body: GoalPathAdopt | None = None
+) -> HouseholdScenarioAdopted:
+    row = cmd.run(goal_service.adopt_path, body or GoalPathAdopt())
     # The goal built exactly as GET /household-goal builds it, in its own read after the write
     # committed, so the answer equals the next GET (phase 10 §7.13 (d) 7).
     goal = english(cmd.read(goal_service.goal, _today()))

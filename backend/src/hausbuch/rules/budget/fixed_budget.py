@@ -404,7 +404,9 @@ def as_saved(
     `income_at_save` and `saving_at_save` (the proposal's own unless `income` is given)."""
     income = proposal.income if income is None else income
     return SavedBudget(
-        amounts={c.key: c.amount for c in proposal.categories if c.amount > 0},
+        # a category with spending keeps its line at 0 too, so it is never filled again with
+        # its usual month (`unlined`)
+        amounts={c.key: c.amount for c in proposal.categories if c.amount > 0 or c.usual > 0},
         fixed=[
             SavedFixedPayment(
                 key=f.key,
@@ -435,9 +437,12 @@ def identity(
     budget: SavedBudget,
     one_offs: Iterable[OneOff] = (),
     month: str | None = None,
+    unlined_total: Decimal = ZERO,
 ) -> BudgetIdentity:
+    """`unlined_total`: the usual months of the categories with spending the budget holds no
+    line for (`unlined`), counted with its amounts."""
     fixed = sum((f.monthly for f in budget.kept_fixed), ZERO)
-    amounts = sum(budget.amounts.values(), ZERO)
+    amounts = sum(budget.amounts.values(), ZERO) + unlined_total
     spent = ZERO if month is None else one_offs_in(one_offs, month)
     return BudgetIdentity(
         month=month,
@@ -639,6 +644,7 @@ __all__ = [
     "Category",
     "Fixed",
     "as_saved",
+    "unlined",
     "categories",
     "category_of",
     "checks",
@@ -679,6 +685,23 @@ def saved_line_keys(
     one_off_codes: Collection[C] = ONE_OFF,
 ) -> frozenset[C]:
     return line_keys(budget.amounts, (f.category for f in budget.fixed), overrides, one_off_codes)
+
+
+def unlined(
+    budget: SavedBudget,
+    code_means: Mapping[C, Decimal],
+    overrides: Mapping[C, BudgetClass],
+    one_off_codes: Collection[C] = ONE_OFF,
+) -> dict[C, Decimal]:
+    """The categories with spending (a usual month above 0) a saved budget holds no line for
+    (`saved_line_keys`), at their usual month (fixed payments included: none is listed on
+    them): counted so, never at 0, in the identity and the walk (review 3 Dec 2026)."""
+    keys = saved_line_keys(budget, overrides, one_off_codes)
+    return {
+        c.key: Decimal(c.usual).quantize(CENT)
+        for c in categories(code_means, (), overrides, one_off_codes)
+        if c.key not in keys and c.usual > 0
+    }
 
 
 def on_line(

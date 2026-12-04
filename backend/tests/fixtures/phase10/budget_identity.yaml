@@ -10,17 +10,17 @@
 #    says so); the planned one-offs are the levers' `one_offs` of that month, signed there (an
 #    expense negative), so as spending one_offs = − Σ their amounts.
 # 2. The goal (cases `goal_cases`): with a budget saved from the walk's first month, the goal's
-#    walk, „Anlegbar“ and the ceiling read the budget's total instead of the measured mean
-#    regular spending: Anlegbar = income − Σ budget + rental cash − buffer; the ceiling's wants
-#    are the budget's wants (its want amounts and want fixed payments) with the same wants kept
-#    as before (half of each want's mean when no wants target is saved). The household and goal
-#    are goal_path.yaml's `path_case` (income 5,000, regular 3,000, wants 900, no rental cash,
+#    walk (its word) reads the budget's total instead of the measured mean regular spending.
+#    The plan's „Anlegbar“, ceiling and room always read the real months (review 3 Dec 2026,
+#    Luis: „the goal triggers the calculation of the budget“; until then they read the budget:
+#    Anlegbar 2,085 and room 365 in the first case). The household and goal are
+#    goal_path.yaml's `path_case` (income 5,000, regular 3,000, wants 900, no rental cash,
 #    buffer 0, 410,000 in 2036 needing 85 a month more from Dec 2026 at the typed 6 %). Its
 #    budget: rent 1,500 fixed, groceries 600, dining (restaurant) and subscriptions (streaming).
 #    - saving equals the need: dining 543, subscriptions 272 (the proposal of
 #      budget_proposal.yaml's wants_only_cut), Σ 2,915, saving 2,085 from Nov 2026, so the walk
-#      saves at least what the path's 85 more from Dec 2026 reaches: on track; kept 450 (the
-#      suggestion), wants 815, ceiling 5,000 − 2,915 + (815 − 450) = 2,450, room 2,450 − 2,085.
+#      saves at least what the path's 85 more from Dec 2026 reaches: on track; the plan on the
+#      real months: Anlegbar 5,000 − 3,000 = 2,000, ceiling 2,450, room 450.
 #    - a budget that leaves less: dining 600, subscriptions 300, Σ 3,000, saving 2,000, the
 #      measured month again: the word drops to feasible (85 a month more needed, as in
 #      goal_path.yaml).
@@ -125,9 +125,9 @@ goal_cases:
   path_case: doable_rates_suggested_wants
   budget: *budget
   expect_word: on_track
-  expect_anlegbar: '2085.00'
+  expect_anlegbar: '2000.00'
   expect_ceiling: '2450.00'
-  expect_room: '365.00'
+  expect_room: '450.00'
 
 - id: goal_budget_leaves_less
   path_case: doable_rates_suggested_wants

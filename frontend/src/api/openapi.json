@@ -8017,6 +8017,23 @@
       "post": {
         "summary": "Household Goal Path Adopt",
         "operationId": "household_goal_path_adopt_api_household_goal_path_adopt_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/GoalPathAdopt"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
         "responses": {
           "201": {
             "description": "Successful Response",
@@ -25449,6 +25466,24 @@
         "title": "GoalPathActionKind",
         "description": "„Was ihr tun müsst“ on „Euer Plan“'s plan panel, in this order, each only when it\napplies (rules/goal/path.py `actions_of`)."
       },
+      "GoalPathAdopt": {
+        "properties": {
+          "resolutions": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/BudgetResolution"
+            },
+            "propertyNames": {
+              "$ref": "#/components/schemas/AllocationCategory"
+            },
+            "type": "object",
+            "maxProperties": 200,
+            "title": "Resolutions"
+          }
+        },
+        "type": "object",
+        "title": "GoalPathAdopt",
+        "description": "POST /household-goal/path/adopt's optional body (review 3 Dec 2026): per budget category\na lasting spending change of the household plans too, the amount kept, as on\nPOST /household-budget/fixed. Without it such an adopt is refused\nhousehold_scenario.budget_collision, listing each collision. Any other field is ignored:\nthe path itself is always computed on the server (§7.11 (i) 5)."
+      },
       "GoalPathAdopted": {
         "properties": {
           "adopted_on": {
@@ -25777,18 +25812,6 @@
                 "type": "null"
               }
             ]
-          },
-          "anlegbar_written": {
-            "anyOf": [
-              {
-                "type": "string",
-                "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Anlegbar Written"
           },
           "months": {
             "items": {

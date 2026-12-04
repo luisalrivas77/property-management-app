@@ -9805,6 +9805,20 @@ export interface components {
          */
         GoalPathActionKind: "save_monthly" | "invest_now" | "keep_reserve" | "wants_cut" | "wants_none" | "return_needed";
         /**
+         * GoalPathAdopt
+         * @description POST /household-goal/path/adopt's optional body (review 3 Dec 2026): per budget category
+         *     a lasting spending change of the household plans too, the amount kept, as on
+         *     POST /household-budget/fixed. Without it such an adopt is refused
+         *     household_scenario.budget_collision, listing each collision. Any other field is ignored:
+         *     the path itself is always computed on the server (§7.11 (i) 5).
+         */
+        GoalPathAdopt: {
+            /** Resolutions */
+            resolutions?: {
+                [key: string]: components["schemas"]["BudgetResolution"];
+            };
+        };
+        /**
          * GoalPathAdopted
          * @description The path the household adopted (the default scenario's `goal_path` lever), as stored,
          *     and whether what it was computed from has moved since („Plan prüfen“).
@@ -9915,8 +9929,6 @@ export interface components {
             budget?: components["schemas"]["GoalPathBudgetChange"][];
             budget_before?: components["schemas"]["SavedBudget"] | null;
             budget_written?: components["schemas"]["SavedBudget"] | null;
-            /** Anlegbar Written */
-            anlegbar_written?: string | null;
             /** Months */
             months?: components["schemas"]["GoalPathMonth"][];
         };
@@ -25961,7 +25973,11 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["GoalPathAdopt"] | null;
+            };
+        };
         responses: {
             /** @description Successful Response */
             201: {

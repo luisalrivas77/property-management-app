@@ -56,14 +56,12 @@ from datetime import date
 from decimal import ROUND_HALF_UP, Decimal
 from fractions import Fraction
 
-from hausbuch.rules.budget import fixed_budget as FB
 from hausbuch.rules.household.taxonomy import FALLBACK_CODES, fallback_of
 from hausbuch.rules.plan.levers import add_months, months_after
 from hausbuch.rules.plan.spending import mean_of, playable
 from hausbuch.rules.plan.surplus import ZERO
 from hausbuch.schemas.advice import AdviceMode
 from hausbuch.schemas.allocation import AllocationCategory
-from hausbuch.schemas.budget import BudgetCheckKey
 from hausbuch.schemas.goal import (
     GoalAssumption,
     GoalBalanced,
@@ -222,6 +220,11 @@ def household_goal(i: GoalInputs) -> HouseholdGoal:
     first = add_months(current_month(i.today), 1)
     reaches = _reaches(i, p, target, first)
     extra = _smallest(lambda e: reaches(e, ()), EXTRA_CEILING, grow=True) if short else ZERO
+    # Review 3 Dec 2026 (Luis: „the goal triggers the calculation of the budget“): the plan
+    # and the routes always start from the real months, never from a saved budget; the word
+    # (on track or not) reads the saved budget's walk (D321)
+    real = real_months(p)
+    reaches_real = _reaches(i, real, target, first)
     noetig = None if extra is None or extra > i.mean_income else i.heute + extra
     known |= {
         "projected": projected,
@@ -245,9 +248,9 @@ def household_goal(i: GoalInputs) -> HouseholdGoal:
     scenarios: list[GoalScenario] = []
     balanced_walk: Walk | None = None
     if short:
-        scenarios = _scenarios(i, p, target, extra, first)
+        scenarios = _scenarios(i, real, target, extra, first)
         # D311: one growth assumption for every goal, the typed rates (route 3 is shown beside)
-        bp, balanced = p, _balanced(i, reaches, extra, first)
+        bp, balanced = real, _balanced(i, reaches_real, extra, first)
         if balanced is not None and balanced.saving_extra is not None:
             balanced_walk = walk(
                 bp,
@@ -261,7 +264,7 @@ def household_goal(i: GoalInputs) -> HouseholdGoal:
             )
         known["balanced"] = balanced
     known["path"] = _path(goal, as_is, balanced_walk)
-    plan = _plan_path(i, p, target, left, on_track, reaches, first)
+    plan = _plan_path(i, real, target, left, on_track, reaches_real, first)
     known["goal_path"] = plan
     word = WORD_OF[plan.state]
     unreachable = (
@@ -298,10 +301,8 @@ def _plan_path(
     wants = {c: m for c, m in _codes(i).items() if i.classes[c] is BudgetClass.WANT}
     fixed = tuple(f for f in i.fixed_wants if f.code in wants)
     net = wants_net(i)
-    # Phase 10 §7.15 (b), D321: with a saved budget, Anlegbar and the ceiling read its total
-    # for the regular spending and its wants for what the wants can give up; the wants kept
-    # stay those of the measured means (the target, or half of each want's mean).
-    regular, net_ceiling = _regular_and_wants(i, p, net)
+    # `p` holds the real months (`real_months`): a saved budget is never the plan's base
+    regular, net_ceiling = b.mean_regular_spending, net
     ceiling = PA.ceiling_of(
         b.mean_income,
         regular,
@@ -429,10 +430,13 @@ def path_months(i: GoalInputs, path: GoalPath) -> tuple[tuple[str, Decimal], ...
 def _path_walk(i: GoalInputs, path: GoalPath) -> Walk | None:
     """The path's walk to the due month: step 1 at the typed rates with its extra, step 2 at
     the return needed with the whole room, both without spending changes (the extra is the
-    cut, D311); on track with the household's adopted budget when it has one."""
+    cut, D311); on track with the household's adopted budget when it has one. Off track on
+    the real months (`real_months`): the extra is never walked on top of a saved budget."""
     p = i.projection
     if p is None or path.state not in ADOPTABLE_STATES:
         return None
+    if path.state is not GoalPathState.ON_TRACK:
+        p = real_months(p)
     if i.goal.kind is not GoalKind.NET_WORTH:
         p = replace(p, split=None)
     if path.state is GoalPathState.DOABLE_RETURN:
@@ -683,17 +687,12 @@ def _scenarios(
     return out
 
 
-def _regular_and_wants(i: GoalInputs, p: Projection, net: Decimal) -> tuple[Decimal, Decimal]:
-    """The regular spending and the wants the path's head reads: the measured means, or the
-    saved budget's total and its wants once the budget applies by the walk's first month."""
-    b, budget = p.basis, p.levers.budget
-    if budget is None or b.planned_spending is None:
-        return b.mean_regular_spending, net
-    first = add_months(b.newest_closed, 1)
-    if b.regular(first) != b.planned_spending:
-        return b.mean_regular_spending, net
-    overrides = p.levers.budget_class_overrides
-    return b.planned_spending, FB.class_sums(budget, overrides)[BudgetCheckKey.WANTS]
+def real_months(p: Projection) -> Projection:
+    """The projection on the real months: without a saved budget's total (D321), the base the
+    goal's plan and its routes always start from (review 3 Dec 2026)."""
+    if p.basis.planned_spending is None:
+        return p
+    return replace(p, basis=replace(p.basis, planned_spending=None, planned_from=None))
 
 
 def wants_net(i: GoalInputs) -> Decimal:

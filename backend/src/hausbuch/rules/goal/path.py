@@ -267,9 +267,7 @@ def moved(
     if _split_key(lever.investment_split) != _split_key(investment_split):
         return True
     tolerance = max(lever.room, lever.monthly * MOVED_SHARE)
-    # D326: a path that wrote its cut into the budget is read under that budget
-    then = lever.anlegbar if lever.anlegbar_written is None else lever.anlegbar_written
-    return abs(anlegbar - then) > tolerance
+    return abs(anlegbar - lever.anlegbar) > tolerance
 
 
 MOVED_SHARE = Decimal("0.05")  # Q-O192: 5 % of the path's monthly amount

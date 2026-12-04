@@ -40,7 +40,6 @@ from sqlalchemy.orm import aliased
 
 from hausbuch.db.tables import asset as asset_table
 from hausbuch.rules.budget import budget as B
-from hausbuch.rules.budget import fixed_budget as FB
 from hausbuch.rules.errors import HOUSEHOLD_SCENARIO_PATH_INVALID
 from hausbuch.rules.goal import GoalInputs, current_month, household_goal, none_set
 from hausbuch.rules.goal import history as H
@@ -66,6 +65,7 @@ from hausbuch.schemas.net_worth import NetWorth
 from hausbuch.schemas.plan import (
     GoalChoice,
     GoalKind,
+    GoalPathAdopt,
     GoalPathLever,
     GoalPathMonth,
     GoalPathState,
@@ -210,27 +210,28 @@ def with_path(answer: HouseholdGoal, built: "GoalReads", levers: HouseholdLevers
     return answer.model_copy(update={"goal_path": path.model_copy(update=update), "todos": todos})
 
 
-def adopt_path(ctx: CommandContext) -> HouseholdScenario:
+def adopt_path(ctx: CommandContext, data: GoalPathAdopt | None = None) -> HouseholdScenario:
     """POST /household-goal/path/adopt (§7.11 (i) 5, D311): „Diesen Plan übernehmen“. The goal
     of the default scenario in force is computed again here, on today's data, and its path of
     step 1 or step 2 is written into one new row superseding the default (D248, append-only,
     with its `household_scenario.created` event): the lever `goal_path` (what the path counts
     on, what it was computed from and its walk to the due month), the wants budget as
-    the fixed budget (D326, 3 Dec 2026: `goal_path` and `budget` written together; the
-    path's cut taken from the saved budget, else the usual months, its fixed wants cancelled
-    whole, services.fixed_budget `path_budget`; the household's spending changes on the
-    budget's lines are cut to the months before it, as the path's cut replaced them before;
-    a path that cuts nothing, on track or not, keeps the household's own spending changes,
-    spending choice and budget, Q-O193), and `goal_choice` with the return followed `path`
-    and today's day. The path is computed under a saved budget (walk, Anlegbar, ceiling). The
-    browser sends nothing. RuleViolationError household_scenario.path_invalid without a goal
-    or a path that can be adopted, or when the path would invest less than nothing a month.
+    the fixed budget (D326, 3 Dec 2026: `goal_path` and `budget` written together; review
+    3 Dec 2026, Luis: „the goal triggers the calculation of the budget“: the budget written is
+    the proposal on the real months, services.fixed_budget `path_budget`; the household's
+    lasting spending changes on its lines collide as on a save, refused
+    household_scenario.budget_collision unless `data.resolutions` says which to keep; a path
+    that cuts nothing, on track or not, keeps the household's own spending changes, spending
+    choice and budget, Q-O193), and `goal_choice` with the return followed `path` and today's
+    day. The path is computed on the real months, never on a saved budget (the base of the
+    plan, rules/goal `real_months`). RuleViolationError household_scenario.path_invalid
+    without a goal or a path that can be adopted, or when the path would invest less than
+    nothing a month.
     A path adopted and followed whose inputs have not moved (rules/goal/path.py `moved`, on
     the levers in force once the path wrote the budget, as GET /household-goal reads it) is
     kept: adopting again writes nothing and returns the row in force. Adopted again after its
-    inputs moved, the path is computed without the wants budget an earlier path wrote
-    (`_without_path_budget`): under that budget the goal reads on track, and a path computed
-    there would store only „Anlegbar“ as its monthly amount while the walk counts the cut."""
+    inputs moved, the path is computed again from the real months (`measured_levers`)."""
+    data = data or GoalPathAdopt()
     conn = ctx.conn
     scenarios._lock(ctx)
     today = ctx.now.astimezone(LOCAL_TIME_ZONE).date()
@@ -241,9 +242,10 @@ def adopt_path(ctx: CommandContext) -> HouseholdScenario:
     levers = row.levers
     if _kept(conn, today, row, inputs):
         return row
-    basis = _without_path_budget(levers)
-    reads = inputs.ended_reads(levers_one_off_codes(basis))
-    built = goal_inputs(conn, today, row, basis, reads, inputs)
+    basis = _without_path_budget(levers)  # the household's own changes, choice and budget
+    measured = basis.model_copy(update={"budget": None})
+    reads = inputs.ended_reads(levers_one_off_codes(measured))
+    built = goal_inputs(conn, today, row, measured, reads, inputs)
     if isinstance(built, HouseholdGoal):
         raise _refused("the goal has no answer yet")
     answer = with_path(household_goal(built.goal), built, levers)
@@ -282,22 +284,15 @@ def adopt_path(ctx: CommandContext) -> HouseholdScenario:
     written: SavedBudget | None = None
     # A path whose wants budget cuts nothing (on track, or step 2 with no room) leaves the
     # household's spending changes, its spending choice and its budget as they are (Q-O193).
-    # One that cuts writes the cut into the fixed budget (D326): the path's room counts a
-    # fixed want whole as the budget's proposal does (D322 amended 3 Dec 2026), so the two
-    # agree; the household's changes on the budget's lines give way, as before to the cut.
+    # One that cuts writes the budget's proposal for the goal's need (D326): the household's
+    # lasting changes on its lines are asked about, as on a save.
     writes_budget = path.state is not GoalPathState.ON_TRACK and bool(path.spending_changes)
     if writes_budget:
         from .fixed_budget import path_budget  # a cycle: services.fixed_budget imports this
 
         before = basis.budget
-        written = path_budget(
-            conn, today, row, basis, path.spending_changes, path.cancelled_fixed, inputs
-        )
+        written, changes = path_budget(conn, today, row, basis, data.resolutions, inputs)
         saved = written
-        codes = levers_one_off_codes(basis)
-        overrides = basis.budget_class_overrides
-        keys = FB.saved_line_keys(written, overrides, codes)
-        changes = FB.outside_budget(changes, keys, written.from_month, overrides, codes)
     lever = GoalPathLever(
         adopted_on=today,
         state=path.state,
@@ -334,14 +329,6 @@ def adopt_path(ctx: CommandContext) -> HouseholdScenario:
             "budget": saved,
         }
     )
-    if written is not None:
-        # `anlegbar` as GET /household-goal reads it under the budget written, so `moved`
-        # stays still while nothing else moves (the cut in the budget raises Anlegbar)
-        under = _path_of(conn, today, row, new, inputs)
-        if under is None:
-            raise _refused("the goal has no answer under the budget written")
-        lever = lever.model_copy(update={"anlegbar_written": under.anlegbar})
-        new = new.model_copy(update={"goal_path": lever})
     data = HouseholdScenarioCreate(
         name=row.name,
         is_default=True,

@@ -13,7 +13,13 @@ from enum import StrEnum
 from typing import Annotated, Self
 from uuid import UUID
 
-from pydantic import Field, SerializerFunctionWrapHandler, model_serializer, model_validator
+from pydantic import (
+    ConfigDict,
+    Field,
+    SerializerFunctionWrapHandler,
+    model_serializer,
+    model_validator,
+)
 
 from .allocation import AllocationCategory
 from .budget import BudgetPercent, BudgetTargets, FixedBudgetView
@@ -400,13 +406,10 @@ class GoalPathLever(Schema):
     # budget (`budget_written`, the lever `budget` written with it) instead of spending
     # changes; `budget_before` is the saved budget it replaced (None: none was saved), so
     # adopting again reads the path on what it was computed from while the budget in force
-    # still is the one written (services.goal._without_path_budget); `anlegbar_written` is
-    # Anlegbar read under the budget written, as GET /household-goal reads it, which
-    # rules/goal/path.py `moved` compares then (the cut in the budget raises Anlegbar). All
-    # None on a path adopted before 3 Dec 2026 or one that cuts nothing.
+    # still is the one written (services.goal._without_path_budget). Both None on a path
+    # adopted before 3 Dec 2026 or one that cuts nothing.
     budget_before: "SavedBudget | None" = None
     budget_written: "SavedBudget | None" = None
-    anlegbar_written: Money | None = None
     # The path's walk from the month after the newest closed one to the due month, at most the
     # walk's forty years
     months: list[GoalPathMonth] = Field(default_factory=list, max_length=481)
@@ -1079,6 +1082,20 @@ class FixedBudgetSave(Schema):
     # 3 Dec 2026 (Luis: keep what differs, ask on a collision): per budget category a spending
     # change plans too, the amount kept; the colliding changes are then taken out of the
     # budget's months. Without it such a save is refused household_scenario.budget_collision.
+    resolutions: dict[AllocationCategory, BudgetResolution] = Field(
+        default_factory=dict, max_length=200
+    )
+
+
+class GoalPathAdopt(Schema):
+    """POST /household-goal/path/adopt's optional body (review 3 Dec 2026): per budget category
+    a lasting spending change of the household plans too, the amount kept, as on
+    POST /household-budget/fixed. Without it such an adopt is refused
+    household_scenario.budget_collision, listing each collision. Any other field is ignored:
+    the path itself is always computed on the server (§7.11 (i) 5)."""
+
+    model_config = ConfigDict(extra="ignore", frozen=True)
+
     resolutions: dict[AllocationCategory, BudgetResolution] = Field(
         default_factory=dict, max_length=200
     )

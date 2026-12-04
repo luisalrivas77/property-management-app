@@ -120,7 +120,6 @@ def _adopted_the_old_way(world: World):
             "budget": [GoalPathBudgetChange(code=c.code, monthly=c.monthly) for c in changes],
             "budget_before": None,
             "budget_written": None,
-            "anlegbar_written": None,
         }
     )
     current = world.query(household_scenarios.default_scenario)

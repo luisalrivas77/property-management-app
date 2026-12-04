@@ -915,7 +915,14 @@ def plan_parts(
         spending_changes=tuple(changes),
         code_means=means,
         # Phase 10 §7.15 (b), D321: a saved fixed budget's total from its first month
-        planned_spending=None if levers.budget is None else levers.budget.total,
+        # (a category with spending and no line counts at its usual month, never 0)
+        planned_spending=None
+        if levers.budget is None
+        else levers.budget.total
+        + sum(
+            FB.unlined(levers.budget, means, levers.budget_class_overrides, codes).values(),
+            Decimal("0.00"),
+        ),
         planned_from=None if levers.budget is None else levers.budget.from_month,
     )
     plan_months = L.months(
