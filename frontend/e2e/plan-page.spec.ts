@@ -912,7 +912,9 @@ test("the adopted path on Haushalt › Ziel", async ({ page, signedIn }) => {
   const summary = page.getByTestId("goal-path-summary");
   await expect(summary).toContainText(/1\.350\s€/);
   await expect(summary).toContainText(/Plan übernommen am/);
-  await expect(summary.getByRole("link", { name: /Euer Plan/ })).toHaveAttribute("href", "/household/plan");
+  // 33c v17: the plan card's head opens the plan's panel, which links the plan's own page.
+  await summary.getByRole("link", { name: /Euer Plan/ }).click();
+  await expect(detail(page, "Euer Plan").getByRole("link", { name: /Euer Plan/ })).toHaveAttribute("href", "/household/plan");
 });
 
 test("the path's cards at phone width, light and dark: no sideways scroll", async ({ page, signedIn }) => {
