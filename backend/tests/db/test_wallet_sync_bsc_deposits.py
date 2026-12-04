@@ -1161,6 +1161,10 @@ def test_a_released_rise_link_is_never_paired_by_code_again(
         assert again.reconciled is False
         assert read(ws, _current_rise, live) == 0
     assert len(_rise_links(dbname, ws)) == 1  # the released one only, never written again
+    from hausbuch.services.chain.transfers import open_transfers
+
+    later = {o.leg.id for o in read(ws, open_transfers, TODAY + timedelta(days=4))}
+    assert live in later  # its card waits for the person
 
 
 def _learned_links(conn, ids):
@@ -1226,3 +1230,50 @@ def test_a_hype_withdrawal_pairs_with_its_hyperevm_address(
     )
     assert (chain, symbol, priced) == ("hyperevm", "HYPE", seed.bnb)
     assert _run(app_engine, blob_store, ws, seed.wallet, day=2).reconciled is True
+
+
+def test_a_withdrawal_from_the_kraken_import_pairs_with_the_hyperevm_rise(
+    dbname, app_engine, blob_store, fresh_workspaces, node, run, read, no_queued_syncs
+):
+    """The whole path with the real importer: kraken_csv.yaml's invented ledgers (HYPE
+    withdrawn at 2026-03-15 13:20, amount -2.45, fee 0.05: stored as -2.5 with fee_quantity
+    0.05, no network, no hash, proposed). The HyperEVM address read 0 the day before and 2.45
+    the day after, so the import's own relink pairs it, and the wallet's sync is queued from
+    inside that relink (not only after a sync)."""
+    import fixture_models_phase6 as phase6
+    from db.test_services_exchange_import import _exchange, _upload, _zip
+
+    ws, _ = fresh_workspaces
+    with _admin(dbname) as conn:
+        wallet = _wallet(conn, ws, label="Hardware-Wallet")
+        address = _address(conn, ws, wallet, chain="hyperevm", address=OWN)
+    sent = datetime(2026, 3, 15, 13, 20, tzinfo=UTC)
+    before, after = (sent - NOW).days - 1, (sent - NOW).days + 1
+    node.native = 0
+    assert _run(app_engine, blob_store, ws, wallet, day=before).reconciled is True
+    node.native = 2_450_000_000_000_000_000
+    assert _run(app_engine, blob_store, ws, wallet, day=after).reconciled is False
+
+    kraken = _exchange(run, ws, provider="Kraken")
+    case = next(
+        c for c in phase6.load("kraken_csv").cases if c.id == "coin_withdrawals_to_own_wallets"
+    )
+    assert _queued(app_engine, wallet) == 0
+    _upload(run, blob_store, ws, kraken.id, _zip(case.ledgers))
+    rows = _q(
+        dbname,
+        "SELECT m.id, m.quantity, m.fee_quantity, m.network, m.tx_hash, m.status,"
+        " m.superseded_by IS NULL FROM asset_movement m JOIN asset a ON a.id = m.asset_id"
+        " WHERE m.account_id = %s AND a.symbol = 'HYPE' AND m.kind = 'internal_transfer_out'"
+        " ORDER BY m.created_at, m.superseded_by IS NULL",
+        kraken.id,
+    )
+    # the import wrote it proposed; the relink confirmed it (_confirm: status, with its event)
+    assert [r[1:] for r in rows] == [
+        (Decimal("-2.5"), Decimal("0.05"), None, None, "confirmed", True)
+    ]
+    ((out_id, _in, matched_by, _reason),) = _rise_links(dbname, ws)
+    assert (out_id, matched_by) == (rows[0][0], "matcher")
+    assert [r[4] for r in _deposits(dbname, address)] == [Decimal("2.45")]
+    assert _queued(app_engine, wallet) == 1
+    assert _run(app_engine, blob_store, ws, wallet, day=after + 2).reconciled is True

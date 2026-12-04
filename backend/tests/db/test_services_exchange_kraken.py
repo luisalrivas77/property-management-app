@@ -178,9 +178,10 @@ def test_a_hype_withdrawal_waits_as_an_open_leg_once_a_wallet_exists(
     dbname, run, read, blob_store, fresh_workspaces
 ):
     """D178 amended (5) (3): the ledgers name no network, so a coin withdrawal is matched by
-    asset, units and 48 hours. HYPE's chain (HyperEVM) is in no registry, so no wallet deposit
-    can come for it: once a wallet address exists and its 48 hours are past, the withdrawal is
-    an open leg on the card transfer.unmatched_leg, with no candidate."""
+    asset, units and 48 hours. With only an Ethereum address, no wallet deposit can come for
+    HYPE (its chain is HyperEVM, balance-only since phase 7 D180/D181 amended (e)): once a
+    wallet address exists and its 48 hours are past, the withdrawal is an open leg on the card
+    transfer.unmatched_leg, with no candidate."""
     ws, _ = fresh_workspaces
     account = _exchange(run, ws, provider="Kraken")
     case = _case("coin_withdrawals_to_own_wallets")
