@@ -159,3 +159,10 @@
 .etf-prior:hover { color: var(--kit-text); }
 /* A card that only leads somewhere: its head and one grey line (frames 4, 7, 8). */
 .etf-linkcard .k-oneline { color: var(--kit-muted); font-weight: 600; }
+/* The phone's order (frame 1): main card, Wertentwicklung, the depots, then Ausschüttungen,
+   Sparpläne and Dokumente; the computer keeps the two columns of frame 15. */
+@media (max-width: 799px) {
+  .etf-order > .k-stack { display: contents; }
+  .etf-order .etf-o1 { order: 1; }
+  .etf-order .etf-o2 { order: 2; }
+}

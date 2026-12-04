@@ -93,7 +93,7 @@ export function usePriceBox({ assetId, day, dayLabel, unitsText, example, label,
           inputMode="decimal"
           autoComplete="off"
           value={price}
-          placeholder={example ? w.example(f.decimal(example, 2)) : undefined}
+          placeholder={example ? w.example(f.decimal(example.replace(/(\.\d\d\d*?)0+$/, "$1"), 2)) : undefined}
           onChange={(event) => {
             setPrice(event.target.value);
             setInvalid(null);
