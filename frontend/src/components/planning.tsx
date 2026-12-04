@@ -59,13 +59,13 @@ import { useLoad, type Loaded } from "./useLoad";
 
 import "./tax.css";
 
-type Texts = (typeof propertyPlanning)["de"];
+export type Texts = (typeof propertyPlanning)["de"];
 
 // Read-only figures in the chosen language; no input on this screen is prefilled from them, and
 // German reads exactly as with ./format.
-const formatMoney = (value: string | null | undefined) => formatter().money(value);
-const formatDate = (value: string | null | undefined) => formatter().date(value);
-const formatDateTime = (value: string | null | undefined) => formatter().dateTime(value);
+export const formatMoney = (value: string | null | undefined) => formatter().money(value);
+export const formatDate = (value: string | null | undefined) => formatter().date(value);
+export const formatDateTime = (value: string | null | undefined) => formatter().dateTime(value);
 const formatDecimal = (value: string | null | undefined, minFraction = 0) => formatter().decimal(value, minFraction);
 
 /** A percentage figure: de „2,0 %“, en „2.0%“. */
@@ -77,16 +77,16 @@ function withPercent(text: string): string {
 
 const ZERO = /^-?0*(\.0*)?$/;
 
-function isZero(value: string): boolean {
+export function isZero(value: string): boolean {
   return ZERO.test(value);
 }
 
-function isNegative(value: string): boolean {
+export function isNegative(value: string): boolean {
   return value.startsWith("-") && !isZero(value);
 }
 
 /** "+1.234,00 €", "-1.234,00 €", "0,00 €"; "–" without a value. */
-function signedMoney(value: string | null | undefined): string {
+export function signedMoney(value: string | null | undefined): string {
   if (value == null) return "–";
   if (isZero(value)) return formatMoney(value.replace(/^-/, ""));
   return isNegative(value) ? formatMoney(value) : `+${formatMoney(value)}`;
@@ -94,20 +94,20 @@ function signedMoney(value: string | null | undefined): string {
 
 /** The colour of a signed figure: a gain green, a loss brown. `lowerIsBetter` for the tax
  * effect, where a negative effect is a saving. */
-function tone(value: string | null | undefined, lowerIsBetter = false): string | undefined {
+export function tone(value: string | null | undefined, lowerIsBetter = false): string | undefined {
   if (value == null || isZero(value)) return undefined;
   return isNegative(value) !== lowerIsBetter ? "planning-bad" : "planning-good";
 }
 
 /** A rate as a fraction ("0.020000", "0.0357") as a percentage: "2,0 %" with minFraction 1. */
-function ratePercent(value: string, minFraction = 0): string {
+export function ratePercent(value: string, minFraction = 0): string {
   const percent = shiftDecimal(value, 2);
   return percent === null ? value : withPercent(formatDecimal(percent, minFraction));
 }
 
 /** A yearly return as a fraction ("0.032145") as a percentage rounded half-up to one place
  * ("3,2 %"), on the digits of the string, so no floating point is involved. */
-function returnPercent(value: string | null | undefined): string {
+export function returnPercent(value: string | null | undefined): string {
   if (value == null) return "–";
   const percent = shiftDecimal(value, 2);
   const match = percent === null ? null : /^(-?)(\d+)(?:\.(\d+))?$/.exec(percent);
@@ -120,7 +120,7 @@ function returnPercent(value: string | null | undefined): string {
 }
 
 /** A percent the backend already rounded ("33.8") as "33,8 %". */
-function percentText(value: string): string {
+export function percentText(value: string): string {
   return withPercent(formatDecimal(value, 1));
 }
 
@@ -135,16 +135,16 @@ type Refusal = "projection.no_rule_set" | "tariff.no_file";
 
 const REFUSALS: readonly Refusal[] = ["projection.no_rule_set", "tariff.no_file"];
 
-interface Refused {
+export interface Refused {
   refused: Refusal;
 }
 
-function isRefused(value: object): value is Refused {
+export function isRefused(value: object): value is Refused {
   return "refused" in value;
 }
 
 /** The call's data, or the refusal when the backend cannot compute this property. */
-async function orRefused<T>(call: Promise<T>): Promise<T | Refused> {
+export async function orRefused<T>(call: Promise<T>): Promise<T | Refused> {
   try {
     return await call;
   } catch (error) {
@@ -157,7 +157,7 @@ async function orRefused<T>(call: Promise<T>): Promise<T | Refused> {
   }
 }
 
-function RefusalNotice({ refusal }: { refusal: Refusal }) {
+export function RefusalNotice({ refusal }: { refusal: Refusal }) {
   const t = useT(propertyPlanning);
   return (
     <div className="notice notice-info" role="status">
@@ -168,14 +168,14 @@ function RefusalNotice({ refusal }: { refusal: Refusal }) {
 
 // --- Levers in the URL ------------------------------------------------------------------------
 
-interface LeverParams {
+export interface LeverParams {
   scenario: string | null;
   valueGrowth: string | null;
   rentGrowth: string | null;
   saleYear: number | null;
 }
 
-const NO_LEVERS: LeverParams = { scenario: null, valueGrowth: null, rentGrowth: null, saleYear: null };
+export const NO_LEVERS: LeverParams = { scenario: null, valueGrowth: null, rentGrowth: null, saleYear: null };
 
 const PARAM = {
   scenario: "szenario",
@@ -188,7 +188,7 @@ const PARAM = {
 const RATE = /^0(\.\d{1,6})?$/;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-function readParams(search: { get(name: string): string | null }): LeverParams {
+export function readParams(search: { get(name: string): string | null }): LeverParams {
   const rate = (name: string) => {
     const value = search.get(name);
     return value !== null && RATE.test(value) ? value : null;
@@ -203,7 +203,7 @@ function readParams(search: { get(name: string): string | null }): LeverParams {
   };
 }
 
-function planningHref(propertyId: string | null, params: LeverParams): string {
+export function planningHref(propertyId: string | null, params: LeverParams): string {
   // Anlagen › Immobilie (phase 10 §7.6, D288; Planung's Immobilie section until then): the tab
   // stays in the URL with the levers.
   const query = new URLSearchParams({ tab: "immobilie" });
@@ -222,7 +222,7 @@ const RATE_MAX = 200000; // 20 %
 /** A lever rate one step up or down, in whole millionths of the decimal string (no floating
  * point); null when the step would leave 0 … 20 %. This is a lever the user sets, not a money
  * figure. */
-function stepRate(value: string, direction: 1 | -1): string | null {
+export function stepRate(value: string, direction: 1 | -1): string | null {
   const micros = shiftDecimal(value, RATE_PLACES);
   if (micros === null || !/^\d+$/.test(micros)) return null;
   const next = Number(micros) + direction * RATE_STEP;
@@ -234,7 +234,7 @@ function stepRate(value: string, direction: 1 | -1): string | null {
 
 /** Like useLoad, but the previous result stays on screen while the levers change (a new
  * `load`), so the screen does not blank on every ± click. */
-function useStickyLoad<T>(load: () => Promise<T>): Loaded<T> {
+export function useStickyLoad<T>(load: () => Promise<T>): Loaded<T> {
   const [version, setVersion] = useState(0);
   const [result, setResult] = useState<{ load: () => Promise<T>; version: number; data?: T; error: unknown } | null>(null);
 
@@ -413,7 +413,7 @@ function sourceLabel(t: Texts, source: TaxEffect["source"]): string {
 }
 
 /** "33,8 % effektiv", or the tariff's slope at a result of 0. */
-function rateText(t: Texts, effect: TaxEffect): string | null {
+export function rateText(t: Texts, effect: TaxEffect): string | null {
   if (effect.effective_rate) return t.effectiveRate(percentText(effect.effective_rate));
   if (effect.slope) return t.marginalRate(percentText(effect.slope));
   return null;
@@ -430,7 +430,7 @@ function Figure({ label, value, valueClass, sub }: { label: string; value: React
 }
 
 /** The current year as far as booked (D85: "bisher"), else the latest actual year. */
-function shownYear(years: YearFigures[]): YearFigures | undefined {
+export function shownYear(years: YearFigures[]): YearFigures | undefined {
   return years.find((y) => (y.flags ?? []).includes("so_far")) ?? years[years.length - 1];
 }
 
@@ -499,7 +499,7 @@ function ActualsCard({ years, propertyId }: { years: YearFigures[]; propertyId: 
  * only. Whether a Pauschale may rise is the card „Nebenkostenpauschalen“ (D155), which compares
  * the costs when each Pauschale was set with today and needs no second year; it sits on the
  * property page since phase 10 §7.6, so the link goes there. */
-function FlatRateCoverage({ year, gap, months, propertyId }: { year: YearFigures; gap: string; months: number; propertyId: string }) {
+export function FlatRateCoverage({ year, gap, months, propertyId }: { year: YearFigures; gap: string; months: number; propertyId: string }) {
   const t = useT(propertyPlanning);
   const verdict = isNegative(gap) ? t.coverageOver : isZero(gap) ? t.coverageExact : t.coverageCovered;
   return (
@@ -869,7 +869,7 @@ function RateLever({
  * projection does not carry) linking to the income inputs, and a pencil to set an override
  * there. Not a ± lever: the rate follows from income (D82), a manual rate is an income input.
  */
-function TaxLever({ year, propertyId }: { year: YearFigures | undefined; propertyId: string }) {
+export function TaxLever({ year, propertyId }: { year: YearFigures | undefined; propertyId: string }) {
   const t = useT(propertyPlanning);
   const effect = year?.tax_effect ?? null;
   const taxYear = year?.year ?? null;
@@ -927,7 +927,7 @@ function TaxLever({ year, propertyId }: { year: YearFigures | undefined; propert
 }
 
 /** The §23 check: the sale date against the first tax-free day (D88). */
-function SaleBanner({ sale, propertyId }: { sale: SaleResult; propertyId: string }) {
+export function SaleBanner({ sale, propertyId }: { sale: SaleResult; propertyId: string }) {
   const t = useT(propertyPlanning);
   if (sale.tax_free_from == null) {
     return (
@@ -1005,7 +1005,7 @@ function SaleKpis({ sale, property, saleYear }: { sale: SaleResult; property: Pr
 
 /** Equity (value − remaining loan, as returned) per projected year; the last bar is the sale
  * year. The heights are the returned figures relative to the largest, for display only. */
-function EquityBars({ years }: { years: YearFigures[] }) {
+export function EquityBars({ years }: { years: YearFigures[] }) {
   const t = useT(propertyPlanning);
   const largest = Math.max(0, ...years.map((y) => (y.equity == null ? 0 : Number(y.equity))));
   return (
@@ -1052,7 +1052,7 @@ function bridgeLabel(t: Texts, key: BridgeRow["key"]): string {
 }
 
 /** Where the profit comes from (D89): the backend's bridge rows, which sum to the profit. */
-function Bridge({ sale, propertyId }: { sale: SaleResult; propertyId: string }) {
+export function Bridge({ sale, propertyId }: { sale: SaleResult; propertyId: string }) {
   const t = useT(propertyPlanning);
   const rows = sale.bridge ?? [];
   return (
@@ -1090,7 +1090,7 @@ interface TableRow {
   sale: boolean;
 }
 
-function YearTable({ actualYears, projection, propertyId }: { actualYears: YearFigures[]; projection: Projection; propertyId: string }) {
+export function YearTable({ actualYears, projection, propertyId }: { actualYears: YearFigures[]; projection: Projection; propertyId: string }) {
   const t = useT(propertyPlanning);
   const saleYear = projection.scenario.sale_year;
   const rows: TableRow[] = [
@@ -1213,7 +1213,7 @@ function leverLines(t: Texts, levers: Levers): string[] {
   ];
 }
 
-function AssumptionsFooter({ projection }: { projection: Projection }) {
+export function AssumptionsFooter({ projection }: { projection: Projection }) {
   const t = useT(propertyPlanning);
   const lines = [
     ...leverLines(t, projection.scenario),
@@ -1345,7 +1345,7 @@ const SCENARIO_KEYS = ["name", "is_default", "levers"] as const;
 /** Records the levers on screen (the projection's, overrides included) as a new scenario row
  * (D87). "Als Standard" with a default already in force supersedes that row: the server keeps
  * one default per property (scenario.not_current otherwise). */
-function SaveScenarioForm({
+export function SaveScenarioForm({
   propertyId,
   levers,
   currentDefault,
@@ -1439,7 +1439,7 @@ function loadPayments(propertyId: string): Promise<Map<string, AllocationFact>> 
 }
 
 /** A figure that opens its sources; a figure without sources is plain text. */
-function SourcesDialog({
+export function SourcesDialog({
   label,
   title,
   refs,

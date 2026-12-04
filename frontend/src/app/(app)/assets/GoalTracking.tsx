@@ -17,6 +17,7 @@ import Link from "next/link";
 import { api, ok } from "@/api/client";
 import type { components } from "@/api/types";
 import { DetailPanel, useDetail } from "@/components/DetailPanel";
+import { Card, CardHead } from "@/components/kit";
 import { PathChartLast, PathGrowthChart } from "@/components/goalPathCards";
 import { goalRouteHref, Stat, Stats, WordPill } from "@/components/householdGoal";
 import { useFormat, useT, type Translation } from "@/i18n";
@@ -37,17 +38,19 @@ export const loadTracking = (): Promise<GoalTracking | "failed"> =>
 export function GoalTrackingFailedCard({ onRetry }: { onRetry: () => void }) {
   const t = useT(assets);
   return (
-    <div className="planning-kpi asset-kind-card" data-testid="goal-tracking-failed" role="status">
-      <p className="planning-kpi-label">{t.goalTitle}</p>
-      <p className="planning-kpi-sub">
-        <strong>{t.goalReadFailed}</strong>
-      </p>
-      <p className="planning-kpi-sub">
-        <button type="button" className="link" onClick={onRetry}>
-          {t.goalReadFailedLine}
-        </button>
-      </p>
-    </div>
+    <Card variant="top" tone="warn" label={t.goalTitle} className="asset-goal-card">
+      <div data-testid="goal-tracking-failed" role="status" className="asset-goal-body">
+        <CardHead>{t.goalTitle}</CardHead>
+        <p className="planning-kpi-sub">
+          <strong>{t.goalReadFailed}</strong>
+        </p>
+        <p className="planning-kpi-sub">
+          <button type="button" className="link" onClick={onRetry}>
+            {t.goalReadFailedLine}
+          </button>
+        </p>
+      </div>
+    </Card>
   );
 }
 
@@ -67,8 +70,13 @@ export function GoalTrackingCard({ tracking }: { tracking: GoalTracking }) {
       ? t.goalPaidOf(f.money(tracking.paid_in), f.money(tracking.planned_by_now))
       : t.goalSince(t.goalRoute(tracking.route), f.date(tracking.chosen_on));
   return (
-    <a {...detail.linkProps(TRACKING_ID)} className="planning-kpi asset-kind-card" data-testid="goal-tracking" aria-label={t.openTab(t.goalTitle)}>
-      <p className="planning-kpi-label">{t.goalTitle} ›</p>
+    <Card
+      variant="top"
+      tone={tracking.word === "behind" ? "warn" : "up"}
+      link={{ ...detail.linkProps(TRACKING_ID), ...{ "data-testid": "goal-tracking", "aria-label": t.openTab(t.goalTitle) } }}
+      className="asset-goal-card"
+    >
+      <CardHead more>{t.goalTitle}</CardHead>
       {tracking.word ? (
         <WordPill word={tracking.word === "on_path" ? "on_track" : "ambitious"} text={wordText(t, tracking)} />
       ) : (
@@ -78,7 +86,7 @@ export function GoalTrackingCard({ tracking }: { tracking: GoalTracking }) {
       )}
       {tracking.route === "path" && (tracking.points ?? []).length > 0 ? <PathGrowthChart points={tracking.points ?? []} rate={tracking.rate ?? null} compact /> : null}
       <p className="planning-kpi-sub">{line}</p>
-    </a>
+    </Card>
   );
 }
 

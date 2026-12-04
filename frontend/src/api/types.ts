@@ -3992,7 +3992,8 @@ export interface paths {
          *     are scenario_id's (a scenario of this property, else 404), else the default scenario in
          *     force, else the defaults with the sale year = the first year on or after the §23 date;
          *     each lever given here overrides it for this read only (nothing is written). 422
-         *     scenario.sale_year_before_today (the sale year is not after today's year).
+         *     scenario.sale_year_before_today (the sale year is not after today's year). With a lever
+         *     overridden, `compared` holds the sale with the scenario's own levers (read only).
          */
         get: operations["property_projection_api_properties__property_id__performance_projection_get"];
         put?: never;
@@ -4916,6 +4917,8 @@ export interface components {
             property_id: string;
             /** Years */
             years: components["schemas"]["YearFigures"][];
+            /** Paid Out */
+            paid_out?: components["schemas"]["YearPaidOut"][];
         };
         /** Address */
         Address: {
@@ -5643,6 +5646,12 @@ export interface components {
             distributions_eur: string;
             /** Distributions Tax Eur */
             distributions_tax_eur: string;
+            etf_plan?: components["schemas"]["KindPlan"] | null;
+            crypto_plan?: components["schemas"]["KindPlan"] | null;
+            /** Kind Percents */
+            kind_percents?: {
+                [key: string]: number;
+            } | null;
         };
         /** AssociationFact */
         AssociationFact: {
@@ -6239,6 +6248,24 @@ export interface components {
              * @default false
              */
             blocking: boolean;
+        };
+        /**
+         * BridgeChange
+         * @description One bridge row of the sale without the request's overrides (`before`) and with them
+         *     (`after`); change = after − before.
+         */
+        BridgeChange: {
+            /**
+             * Key
+             * @enum {string}
+             */
+            key: "appreciation" | "loan_paid_down" | "cash_flow" | "buying_costs" | "selling_costs" | "sale_tax";
+            /** Before */
+            before: string;
+            /** After */
+            after: string;
+            /** Change */
+            change: string;
         };
         /** BridgeRow */
         BridgeRow: {
@@ -7660,6 +7687,59 @@ export interface components {
              * @default 0
              */
             unvalued_coins: number;
+            /**
+             * Cash Eur
+             * @default 0.00
+             */
+            cash_eur: string;
+            /**
+             * Total Eur
+             * @default 0.00
+             */
+            total_eur: string;
+            /** Share */
+            share?: string | null;
+        };
+        /**
+         * CryptoAssetSum
+         * @description One coin over every account that holds it (phase 10 §7.14, mockup 33i frames 1, 7c, 9):
+         *     „Alle Coins“ lists a coin held on the wallet and the exchange once, and the „Verkaufsplan“
+         *     has one row per coin. Each figure is the Σ of the coin's per-account figures (already
+         *     rounded to the cent), so the rows add up to `total_eur` and `tax_free_today_eur`.
+         */
+        CryptoAssetSum: {
+            /**
+             * Asset Id
+             * Format: uuid
+             */
+            asset_id: string;
+            /** Symbol */
+            symbol?: string | null;
+            /**
+             * Name
+             * @default
+             */
+            name: string;
+            /** Units */
+            units: string;
+            /** Value Eur */
+            value_eur?: string | null;
+            /** Account Ids */
+            account_ids?: string[];
+            /** Tax Free Units */
+            tax_free_units: string;
+            /** Tax Free Value Eur */
+            tax_free_value_eur?: string | null;
+            /**
+             * Tax Free Lots
+             * @default 0
+             */
+            tax_free_lots: number;
+            /**
+             * Lots
+             * @default 0
+             */
+            lots: number;
         };
         /**
          * CryptoCoin
@@ -7717,6 +7797,17 @@ export interface components {
             reconciled: boolean;
             /** Lots */
             lots?: components["schemas"]["CryptoLot"][];
+            /** Unrealized Ratio */
+            unrealized_ratio?: string | null;
+            /** Chain */
+            chain?: string | null;
+            /**
+             * Hideable
+             * @default false
+             */
+            hideable: boolean;
+            /** Coin Id */
+            coin_id?: string | null;
         };
         /**
          * CryptoHoldings
@@ -7765,6 +7856,18 @@ export interface components {
             waiting?: components["schemas"]["WalletWaiting"][];
             /** Spot Read At */
             spot_read_at?: string | null;
+            /** By Asset */
+            by_asset?: components["schemas"]["CryptoAssetSum"][];
+            /**
+             * Cash Eur
+             * @default 0.00
+             */
+            cash_eur: string;
+            /**
+             * Total With Cash Eur
+             * @default 0.00
+             */
+            total_with_cash_eur: string;
         };
         /**
          * CryptoLot
@@ -8802,6 +8905,69 @@ export interface components {
             cash?: components["schemas"]["NetWorthLine"][];
             /** Total Eur */
             total_eur: string;
+            /** Share */
+            share?: string | null;
+        };
+        /**
+         * EtfDistribution
+         * @description One distribution booked on a depot (a confirmed movement of kind distribution, mockup
+         *     33g frame 9): its day, fund and depot, the amount before tax, the tax the bank kept and
+         *     what reached the depot's cash (gross − tax, as the cash line books it).
+         */
+        EtfDistribution: {
+            /**
+             * On
+             * Format: date
+             */
+            on: string;
+            /**
+             * Account Id
+             * Format: uuid
+             */
+            account_id: string;
+            /** Account Label */
+            account_label: string;
+            /**
+             * Asset Id
+             * Format: uuid
+             */
+            asset_id: string;
+            /** Name */
+            name: string;
+            /** Gross Eur */
+            gross_eur: string;
+            /** Tax Eur */
+            tax_eur: string;
+            /** Net Eur */
+            net_eur: string;
+        };
+        /**
+         * EtfDistributionYear
+         * @description One year of distributions on the depots (mockup 33g frames 1, 9): Σ of its payments,
+         *     newest payment first. `gross_eur` and `tax_eur` equal GET /assets/performance's
+         *     `distributions_eur` and `distributions_tax_eur` for the same year.
+         */
+        EtfDistributionYear: {
+            /** Year */
+            year: number;
+            /** Gross Eur */
+            gross_eur: string;
+            /** Tax Eur */
+            tax_eur: string;
+            /** Net Eur */
+            net_eur: string;
+            /** Payments */
+            payments?: components["schemas"]["EtfDistribution"][];
+        };
+        /**
+         * EtfDocumentKind
+         * @description How many of the depot's documents are of one kind (mockup 33g frame 11).
+         */
+        EtfDocumentKind: {
+            /** Subtype */
+            subtype: string;
+            /** Count */
+            count: number;
         };
         /**
          * EtfPositionToday
@@ -8831,6 +8997,10 @@ export interface components {
             report_on?: string | null;
             /** Report Units */
             report_units?: string | null;
+            /** Units Since Report */
+            units_since_report?: string | null;
+            /** Expected Units */
+            expected_units?: string | null;
             /** Report Value Eur */
             report_value_eur?: string | null;
             /** Report Price Eur */
@@ -8865,12 +9035,20 @@ export interface components {
              * @default false
              */
             from_report: boolean;
+            /** Report Difference Units */
+            report_difference_units?: string | null;
         };
         /**
          * EtfToday
          * @description GET /assets/etf?on=: every depot account with its funds valued on `on` (today by
          *     default) as the Übersicht and the net worth value them (D280), and the depot's
          *     documents. `total_eur` is Σ of the accounts' values.
+         *
+         *     Phase 10 §7.14 (mockup 33g), read only, never stored: `distributions` this year and the
+         *     year before (frames 1, 9); the documents' counts over all of them, not only the listed
+         *     newest (`documents` is capped): their number, the unread ones, by kind, and the ones
+         *     stored since `documents_new_since`, the first day of the month before `on` (frame 11's
+         *     „neu seit Okt.“).
          */
         EtfToday: {
             /**
@@ -8884,6 +9062,29 @@ export interface components {
             total_eur: string;
             /** Documents */
             documents?: components["schemas"]["DepotDocumentStatus"][];
+            /** Others Share */
+            others_share?: string | null;
+            /** Distributions */
+            distributions?: components["schemas"]["EtfDistributionYear"][];
+            /**
+             * Documents Total
+             * @default 0
+             */
+            documents_total: number;
+            /**
+             * Documents Unread
+             * @default 0
+             */
+            documents_unread: number;
+            /** Documents By Kind */
+            documents_by_kind?: components["schemas"]["EtfDocumentKind"][];
+            /** Documents New Since */
+            documents_new_since?: string | null;
+            /**
+             * Documents New
+             * @default 0
+             */
+            documents_new: number;
         };
         /** Event */
         Event: {
@@ -11254,6 +11455,18 @@ export interface components {
             plans?: components["schemas"]["SavingsPlan"][];
             /** Already Invested */
             already_invested?: string | null;
+            /** Plans Monthly */
+            plans_monthly?: {
+                [key: string]: string;
+            };
+            /** Plans Last Paid */
+            plans_last_paid?: {
+                [key: string]: string;
+            };
+            /** Plans By Hand */
+            plans_by_hand?: {
+                [key: string]: components["schemas"]["PlanByHand"];
+            };
             /** Investable Left */
             investable_left?: string | null;
             reserve?: components["schemas"]["Reserve"] | null;
@@ -11902,6 +12115,68 @@ export interface components {
             over: number;
             /** Months */
             months: number;
+        };
+        /**
+         * KindPlan
+         * @description One kind (ETF or Krypto) against the household's plan (phase 10 §7.14: mockup 33f
+         *     frames 1, 6–6c, 10c, 10d; 33g frames 1, 6, 6b; 33i frames 6, 6b): its yearly return
+         *     against the rate typed for it (Haushalt › Ziel, „Rendite ändern“), and what was bought in
+         *     it over the closed months since the adopted path's start (at most the last 12) against the
+         *     path's monthly amount times the kind's share of the saved split. Computed on read by
+         *     rules/kind_plan.py, never stored. `monthly` is None without an adopted path or a split
+         *     (then there is no paid-in part).
+         */
+        KindPlan: {
+            word: components["schemas"]["PlanWord"];
+            /** Yearly Return */
+            yearly_return?: string | null;
+            /** Rate */
+            rate?: string | null;
+            /** Rate Met */
+            rate_met?: boolean | null;
+            /** Monthly */
+            monthly?: string | null;
+            /** Share */
+            share?: string | null;
+            /** Since */
+            since?: string | null;
+            /** First Month */
+            first_month?: string | null;
+            /** Months */
+            months?: components["schemas"]["KindPlanMonth"][];
+            /** Planned */
+            planned?: string | null;
+            /** Paid */
+            paid?: string | null;
+            /** Over */
+            over?: string | null;
+            /** Under */
+            under?: string | null;
+            /** Complete */
+            complete?: boolean | null;
+            /** Missing */
+            missing?: string[];
+            /** Total Months */
+            total_months?: number | null;
+            /** Total Planned */
+            total_planned?: string | null;
+            /** Total Paid */
+            total_paid?: string | null;
+        };
+        /**
+         * KindPlanMonth
+         * @description One closed month of the plan's window: what the plan asked of this kind and what was
+         *     bought in it (rules/investment_split.bought, a reserve account left out).
+         */
+        KindPlanMonth: {
+            /** Month */
+            month: string;
+            /** Planned */
+            planned: string;
+            /** Paid */
+            paid: string;
+            /** Difference */
+            difference: string;
         };
         /**
          * LateBooking
@@ -14152,6 +14427,25 @@ export interface components {
             house_price_source?: components["schemas"]["PlanSource"] | null;
         };
         /**
+         * PlanByHand
+         * @description One kind's plan against its savings plans (phase 10 §7.14, mockup 33g frame 10 step 2):
+         *     „Plan für Fonds“ (`planned`, the path's `monthly` times the kind's `share` of the split),
+         *     less „Sparpläne“ (`plans`), is „Per Hand im Monat“ (`by_hand`, signed). Computed on read,
+         *     never stored.
+         */
+        PlanByHand: {
+            /** Monthly */
+            monthly: string;
+            /** Share */
+            share: string;
+            /** Planned */
+            planned: string;
+            /** Plans */
+            plans: string;
+            /** By Hand */
+            by_hand: string;
+        };
+        /**
          * PlanClass
          * @enum {string}
          */
@@ -14588,6 +14882,12 @@ export interface components {
             not_until?: string | null;
         };
         /**
+         * PlanWord
+         * @description The Plan row's word (phase 10 §7.14, mockups 33f frame 1, 33g frame 1, 33i frame 6).
+         * @enum {string}
+         */
+        PlanWord: "on_track" | "behind" | "open";
+        /**
          * PlayEffects
          * @description `budget` None without a lasting spending change (nothing to fold), where the adopt
          *     would refuse, or below three closed months; `reserve_dip` None without a one-off or when
@@ -15001,6 +15301,7 @@ export interface components {
             sale: components["schemas"]["SaleResult"];
             /** Assumptions */
             assumptions?: components["schemas"]["Assumption"][];
+            compared?: components["schemas"]["SaleCompared"] | null;
         };
         /**
          * ProjectionAssumption
@@ -15321,6 +15622,12 @@ export interface components {
             /** Income Missing Years */
             income_missing_years?: number[];
             sale_today?: components["schemas"]["SaleToday"] | null;
+            /** Price And Costs */
+            price_and_costs?: string | null;
+            /** Own Loan Costs */
+            own_loan_costs?: string | null;
+            /** Loan Principal */
+            loan_principal?: string | null;
             /** Reason */
             reason?: ("no_purchase_price" | "ownership_ended" | "before_handover" | "loan_not_valued" | "not_computable") | null;
             /** Error Code */
@@ -16746,6 +17053,29 @@ export interface components {
             /** Form Year */
             form_year: number;
             form_status: components["schemas"]["FormStatus"];
+        };
+        /**
+         * SaleCompared
+         * @description Phase 10 §7.14 (mockup 33j frames 5, 5c, 12): the sale with the scenario's own levers
+         *     (the projection read without the request's lever overrides) against the one this read
+         *     shows, read only and never stored. profit_change = the shown profit − before's profit;
+         *     `bridge` per bridge key, every row, so Σ change = profit_change (both bridges sum to their
+         *     profit).
+         */
+        SaleCompared: {
+            levers: components["schemas"]["Levers"];
+            /** Value */
+            value: string;
+            /** Profit */
+            profit: string;
+            /** Cagr */
+            cagr?: string | null;
+            /** Sale Tax */
+            sale_tax: string;
+            /** Profit Change */
+            profit_change: string;
+            /** Bridge */
+            bridge?: components["schemas"]["BridgeChange"][];
         };
         /**
          * SaleResult
@@ -20183,6 +20513,20 @@ export interface components {
          * @enum {string}
          */
         YearKind: "actual" | "actual_partial" | "projected";
+        /**
+         * YearPaidOut
+         * @description Phase 10 §7.14 (mockup 33j frame 7): a year's cash paid out in two parts, read only and
+         *     never stored. loan_payments = interest + principal_repaid (the loan's rate); other_costs =
+         *     running_costs + umlagen_out (Hausgeld and the other costs); the two add to cash_out.
+         */
+        YearPaidOut: {
+            /** Year */
+            year: number;
+            /** Loan Payments */
+            loan_payments: string;
+            /** Other Costs */
+            other_costs: string;
+        };
         /**
          * YearTotals
          * @description Per calendar year of due_on. Interest here is what Anlage V will reconcile against.

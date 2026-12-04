@@ -553,7 +553,7 @@ test("Anlagen shows „Für euer Ziel“ only for a followed route, its figures 
   const read = page.waitForResponse((response) => new URL(response.url()).pathname === "/api/household-goal/tracking");
   await page.goto("/assets");
   expect((await (await read).json()) as GoalTracking).toMatchObject({ shown: false, reason: "no_goal" });
-  await expect(page.getByRole("heading", { name: "Positionen" })).toBeVisible();
+  await expect(page.getByText("Noch keine Anlagen")).toBeVisible();
   await expect(page.getByTestId("goal-tracking")).toHaveCount(0);
 
   await trackingApi(page, tracking());

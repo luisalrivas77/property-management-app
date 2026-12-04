@@ -833,7 +833,7 @@ test("Anlagen › Übersicht names what is not yet invested by the saved split, 
   void signedIn;
   await mockNotInvested(page, null);
   await page.goto("/assets");
-  await expect(page.getByRole("heading", { name: "Positionen" })).toBeVisible();
+  await expect(page.getByText("Noch keine Anlagen")).toBeVisible();
   await expect(page.getByTestId("not-invested")).toHaveCount(0);
 
   await page.unrouteAll({ behavior: "ignoreErrors" });

@@ -7,12 +7,14 @@ them; they are re-exported here so price code imports one module.
 """
 
 from datetime import date, datetime
+from decimal import Decimal
+from typing import Annotated
 from uuid import UUID
 
 from pydantic import Field
 
 from .chain import Chain, ContractId, TokenSymbol, WalletWaiting
-from .common import Money, Schema
+from .common import _STRING_ONLY, Money, Schema, _string_schema
 from .household import (
     AssetKind,
     CurrencyCode,
@@ -32,6 +34,9 @@ __all__ = [
     "AssetRow",
     "AssetsOverview",
     "EtfAccountToday",
+    "EtfDistribution",
+    "EtfDistributionYear",
+    "EtfDocumentKind",
     "EtfPositionToday",
     "EtfToday",
     "FxRate",
@@ -131,6 +136,12 @@ class AssetsOverview(Schema):
 # --- The Anlagen ETF tab at the newest daily price (phase 10 D280) ----------------------
 
 
+# A depot's share of the ETF total (phase 10 §7.14, mockup 33g frames 1, 5b): a ratio, 0 to 1.
+ShareRatio = Annotated[
+    Decimal, Field(ge=0, le=1, decimal_places=6), _STRING_ONLY, _string_schema(6)
+]
+
+
 class EtfPositionToday(DepotPosition):
     """One fund on the ETF tab (phase 10 D280): the row shows `units` and `value_today_eur`,
     both copied from the Übersicht's OverviewPosition of the same account, asset and day
@@ -148,6 +159,10 @@ class EtfPositionToday(DepotPosition):
     stale: bool = False
     not_valued_reason: str | None = None
     from_report: bool = False
+    # Phase 10 §7.14 (mockup 33g frame 8b, „Mehr in der App“): `units` − `expected_units`,
+    # the units the app holds beyond what the report and the movements since give; None
+    # without a report. Read only.
+    report_difference_units: Quantity | None = None
 
 
 class EtfAccountToday(Schema):
@@ -159,17 +174,71 @@ class EtfAccountToday(Schema):
     # (net_worth.depot_cash, 23 Nov 2026), and the portfolio's total: funds + those lines.
     cash: list[NetWorthLine] = Field(default_factory=list)
     total_eur: Money
+    # Phase 10 §7.14 (mockup 33g frames 1 and 5b, the legend's „Depot A 57 %“ and „Anteil je
+    # Depot“): `total_eur` ÷ Σ the accounts' `total_eur`; None when that sum is not positive or
+    # this total is below zero. Read only.
+    share: ShareRatio | None = None
+
+
+class EtfDistribution(Schema):
+    """One distribution booked on a depot (a confirmed movement of kind distribution, mockup
+    33g frame 9): its day, fund and depot, the amount before tax, the tax the bank kept and
+    what reached the depot's cash (gross − tax, as the cash line books it)."""
+
+    on: date
+    account_id: UUID
+    account_label: str
+    asset_id: UUID
+    name: str
+    gross_eur: Money
+    tax_eur: Money
+    net_eur: Money
+
+
+class EtfDistributionYear(Schema):
+    """One year of distributions on the depots (mockup 33g frames 1, 9): Σ of its payments,
+    newest payment first. `gross_eur` and `tax_eur` equal GET /assets/performance's
+    `distributions_eur` and `distributions_tax_eur` for the same year."""
+
+    year: int
+    gross_eur: Money
+    tax_eur: Money
+    net_eur: Money
+    payments: list[EtfDistribution] = Field(default_factory=list)
+
+
+class EtfDocumentKind(Schema):
+    """How many of the depot's documents are of one kind (mockup 33g frame 11)."""
+
+    subtype: str
+    count: int = Field(ge=0)
 
 
 class EtfToday(Schema):
     """GET /assets/etf?on=: every depot account with its funds valued on `on` (today by
     default) as the Übersicht and the net worth value them (D280), and the depot's
-    documents. `total_eur` is Σ of the accounts' values."""
+    documents. `total_eur` is Σ of the accounts' values.
+
+    Phase 10 §7.14 (mockup 33g), read only, never stored: `distributions` this year and the
+    year before (frames 1, 9); the documents' counts over all of them, not only the listed
+    newest (`documents` is capped): their number, the unread ones, by kind, and the ones
+    stored since `documents_new_since`, the first day of the month before `on` (frame 11's
+    „neu seit Okt.“)."""
 
     on: date
     accounts: list[EtfAccountToday] = Field(default_factory=list)
     total_eur: Money
     documents: list[DepotDocumentStatus] = Field(default_factory=list)
+    # The main card's grey „+ N weitere“ part (33g frame 4b): with more than three accounts the
+    # bar keeps the two largest by `total_eur`; this is the rest's share, Σ their totals ÷ Σ
+    # all; None with three accounts or fewer, or when the sum is not positive.
+    others_share: ShareRatio | None = None
+    distributions: list[EtfDistributionYear] = Field(default_factory=list)
+    documents_total: int = Field(default=0, ge=0)
+    documents_unread: int = Field(default=0, ge=0)
+    documents_by_kind: list[EtfDocumentKind] = Field(default_factory=list)
+    documents_new_since: date | None = None
+    documents_new: int = Field(default=0, ge=0)
 
 
 class AssetRow(Schema):

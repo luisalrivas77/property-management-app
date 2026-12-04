@@ -50,6 +50,7 @@ import {
   type Tone,
   useKitFormat,
 } from "@/components/kit";
+import { GOAL_BASIS_HREF } from "@/components/householdGoal";
 import { ALLOCATION_CATEGORY, HOUSEHOLD_GROUP, HOUSEHOLD_SPENDING_GROUPS } from "@/components/labels";
 import { collapsedItems, COLLAPSED_SHOWN, offersOneOffMark } from "@/components/paymentLists";
 import { Loading } from "@/components/ui";
@@ -165,6 +166,27 @@ export interface MonthState {
   enough: boolean;
   /** How many closed months the means have („2 von 3“). */
   closedCount: number;
+  /** A closed month's purchases per kind against the split's share of the plan (33f frames 7
+   * and 11): GET /assets/performance's `etf_plan` / `crypto_plan`, the month's row of each;
+   * none while not read, for the running month, or outside the plan's window. */
+  kinds?: MonthKinds | null;
+}
+
+/** One kind's closed month against its share of the plan (the server's KindPlanMonth). */
+export interface MonthKind {
+  kind: "depot" | "crypto";
+  planned: string;
+  paid: string;
+  difference: string;
+}
+
+export interface MonthKinds {
+  /** The plan's monthly amount („Plan 1.500 €“). */
+  monthly: string;
+  /** The split's percents, as the server serves them („80.0“). */
+  depotShare: string | null;
+  cryptoShare: string | null;
+  rows: MonthKind[];
 }
 
 export function useMonthWords(state: MonthState) {
@@ -906,7 +928,33 @@ export function MonthFreeCard({
           ) : null}
         </div>
       ) : null}
-      {stillFree ? (
+      {stillFree && state.kinds ? (
+        // 33f frame 7: the app cannot invest, so „X € anlegen ›“ gives way to what the split
+        // still asks of each kind this month; each row opens the panel at what is invested.
+        <>
+          {shortKinds(state.kinds).length > 0 ? (
+            <div>
+              <SectionLabel>{m.missingBySplit}</SectionLabel>
+              {shortKinds(state.kinds).map((row) => (
+                <CategoryRow
+                  key={row.kind}
+                  icon={row.kind === "depot" ? "F" : "K"}
+                  tone={row.kind === "depot" ? "kf" : "kc"}
+                  label={row.kind === "depot" ? m.kindFunds : m.kindCrypto}
+                  sub={m.ofPlanned(kf.euro(row.paid), kf.euro(row.planned))}
+                  figure={kf.euro(unsigned(row.difference))}
+                  link={investLink}
+                />
+              ))}
+            </div>
+          ) : null}
+          <Buttons>
+            <Button secondary link={reserveLink}>
+              {m.keepAsReserve}
+            </Button>
+          </Buttons>
+        </>
+      ) : stillFree ? (
         <Buttons>
           <Button link={investLink}>{m.investButton(kf.euro(stillFree))}</Button>
           <Button secondary link={reserveLink}>
@@ -1176,6 +1224,7 @@ export function FreePanel({ state, focus }: { state: MonthState; focus?: "invest
           />
         </PanelStep>
         {investedStep(next)}
+        {state.kinds ? <SplitStep kinds={state.kinds} title={next(m.stepSplit(kf.euro(state.kinds.monthly)))} /> : null}
         {v.plan != null && d != null ? (
           <PanelStep title={next(m.stepPlan)}>
             <Calc label={m.stepPlan} lines={planCalc(m.free, kf.euro(v.free), v.plan, d, false)} />
@@ -1198,6 +1247,73 @@ export function FreePanel({ state, focus }: { state: MonthState; focus?: "invest
         <Footnotes notes={[{ n: 1, text: m.principalNote }]} />
       </PanelBody>
     </>
+  );
+}
+
+/** The chosen closed month's row of each kind's plan (GET /assets/performance's `etf_plan` and
+ * `crypto_plan`, rules/kind_plan.py): none when neither plan counts the month. */
+export function monthKinds(performance: components["schemas"]["AssetsPerformance"] | null | undefined, month: string): MonthKinds | null {
+  const etf = performance?.etf_plan;
+  const crypto = performance?.crypto_plan;
+  const rows: MonthKind[] = [];
+  for (const [kind, plan] of [
+    ["depot", etf],
+    ["crypto", crypto],
+  ] as const) {
+    const row = (plan?.months ?? []).find((m) => m.month === month);
+    if (row) rows.push({ kind, planned: row.planned, paid: row.paid, difference: row.difference });
+  }
+  const monthly = etf?.monthly ?? crypto?.monthly;
+  if (rows.length === 0 || monthly == null) return null;
+  return { monthly, depotShare: etf?.share ?? null, cryptoShare: crypto?.share ?? null, rows };
+}
+
+/** The kinds the month fell short in, the largest shortfall first (33f frame 7). */
+function shortKinds(kinds: MonthKinds): MonthKind[] {
+  return kinds.rows
+    .filter((row) => negative(row.difference))
+    .sort((a, b) => (toCents(a.difference) < toCents(b.difference) ? -1 : toCents(a.difference) > toCents(b.difference) ? 1 : 0));
+}
+
+/** „Nach eurer Aufteilung · Plan 1.500 €“ (33f frame 11): each kind's month against its share of
+ * the plan, then the split with „Ändern ›“ to Ziel's plan, where „Aufteilung ändern“ is. */
+function SplitStep({ kinds, title }: { kinds: MonthKinds; title: string }) {
+  const m = useT(monthText);
+  const kf = useKitFormat();
+  const p = useFormat();
+  // „80 / 20“: the server's percents as written, without their decimals when they are whole
+  const percent = (share: string | null) => (share == null ? "–" : p.decimal(share.replace(/\.0+$/, "")));
+  return (
+    <PanelStep title={title}>
+      <div>
+        {kinds.rows.map((row) => (
+          <CategoryRow
+            key={row.kind}
+            icon={row.kind === "depot" ? "F" : "K"}
+            tone={row.kind === "depot" ? "kf" : "kc"}
+            label={row.kind === "depot" ? m.kindFunds : m.kindCrypto}
+            sub={m.ofPlanned(kf.euro(row.paid), kf.euro(row.planned))}
+            chip={
+              negative(row.difference) ? (
+                <Chip tone="warn">{m.missingChip}</Chip>
+              ) : nonZero(row.difference) ? (
+                <Chip tone="up">{m.overChip}</Chip>
+              ) : undefined
+            }
+            figure={nonZero(row.difference) ? kf.euro(unsigned(row.difference)) : kf.euro(row.paid)}
+          />
+        ))}
+        <CategoryRow
+          icon="%"
+          tone="up"
+          label={m.splitRow(percent(kinds.depotShare), percent(kinds.cryptoShare))}
+          sub={m.splitWhere}
+          figure={m.splitChange}
+          link={{ href: GOAL_BASIS_HREF }}
+        />
+      </div>
+      <Footnotes notes={[{ text: m.splitNote }]} />
+    </PanelStep>
   );
 }
 

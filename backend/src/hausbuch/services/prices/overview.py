@@ -499,6 +499,7 @@ def etf_today(conn: Connection, on: date) -> EtfToday:
     its valued rows, which is the Übersicht's value of that account, since every position
     the Übersicht holds on a depot is a row here (the ETF tab lists every asset with a
     confirmed movement)."""
+    from hausbuch.services.etf_tab import distribution_years, document_counts, shares
     from hausbuch.services.net_worth import depot_cash  # net_worth reads this module
 
     seen = assets_overview_with(conn, on, MovementReads(conn))  # positions only
@@ -517,7 +518,15 @@ def etf_today(conn: Connection, on: date) -> EtfToday:
                 # is the same and the screen says „siehe Zu prüfen“; a fund sold in full
                 # keeps its row with no value and no reason.
                 reason = E.VALUATION_NOT_VALUED if position.reconciled is False else None
-                rows.append(EtfPositionToday(**fields, not_valued_reason=reason))
+                rows.append(
+                    EtfPositionToday(
+                        **fields,
+                        not_valued_reason=reason,
+                        report_difference_units=_difference(
+                            position.units, position.expected_units
+                        ),
+                    )
+                )
                 continue
             fields["units"] = match.units
             value = match.value_eur
@@ -534,6 +543,7 @@ def etf_today(conn: Connection, on: date) -> EtfToday:
                     stale=match.stale,
                     not_valued_reason=match.not_valued_reason,
                     from_report=match.from_report,
+                    report_difference_units=_difference(match.units, position.expected_units),
                 )
             )
         funds = sum(
@@ -551,12 +561,26 @@ def etf_today(conn: Connection, on: date) -> EtfToday:
                 + sum((x.value_eur for x in lines if x.value_eur is not None), Decimal("0.00")),
             )
         )
+    each, others = shares({a.account_id: a.total_eur for a in accounts})
+    all_docs, unread, kinds, since, new = document_counts(conn, on)
     return EtfToday(
         on=on,
-        accounts=accounts,
+        accounts=[a.model_copy(update={"share": each[a.account_id]}) for a in accounts],
+        others_share=others,
         total_eur=sum((a.value_eur for a in accounts), Decimal("0.00")),
         documents=tab.documents,
+        distributions=distribution_years(conn, on),
+        documents_total=all_docs,
+        documents_unread=unread,
+        documents_by_kind=kinds,
+        documents_new_since=since,
+        documents_new=new,
     )
+
+
+def _difference(units: Decimal, expected: Decimal | None) -> Decimal | None:
+    """The units held beyond the report and the movements since it (33g frame 8b)."""
+    return None if expected is None else units - expected
 
 
 def _asset_row(

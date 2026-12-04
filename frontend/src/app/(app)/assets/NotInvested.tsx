@@ -15,6 +15,7 @@ import { useCallback } from "react";
 import { api, ok } from "@/api/client";
 import type { components } from "@/api/types";
 import { DetailPanel, useDetail } from "@/components/DetailPanel";
+import { Card, CardHead } from "@/components/kit";
 import { GOAL_BASIS_HREF, Stat, Stats } from "@/components/householdGoal";
 import { usePlanFormat } from "@/components/planFormat";
 import { useLoad } from "@/components/useLoad";
@@ -54,14 +55,19 @@ export function NotInvestedCard({ value }: { value: NotInvested }) {
   const p = usePlanFormat();
   const detail = useDetail(TRACKING_DETAIL);
   return (
-    <a {...detail.linkProps(NOT_INVESTED_ID)} className="planning-kpi asset-kind-card" data-testid="not-invested" aria-label={t.openTab(t.notInvestedTitle)}>
-      <p className="planning-kpi-label">{t.notInvestedTitle} ›</p>
+    <Card
+      variant="top"
+      tone="muted"
+      link={{ ...detail.linkProps(NOT_INVESTED_ID), ...{ "data-testid": "not-invested", "aria-label": t.openTab(t.notInvestedTitle) } }}
+      className="asset-goal-card"
+    >
+      <CardHead more>{t.notInvestedTitle}</CardHead>
       {rows(t, p, value).map((row) => (
         <p key={row} className="planning-kpi-sub">
           {row}
         </p>
       ))}
-    </a>
+    </Card>
   );
 }
 
