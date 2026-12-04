@@ -85,6 +85,7 @@ const de = {
   noCostTitle: (n: number) => (n === 1 ? "Eingang ohne Kaufpreis" : `${n} Eingänge ohne Kaufpreis`),
   noCostLine: (units: string, day: string) => `${units} am ${day}`,
   enterCost: "Eintragen",
+  gainWaitingShort: "Gewinn wartet auf Prüfung",
 
   // „Alle Coins“
   allCoinsWhere: "Liegt ein Coin in Wallet und Börse, steht er hier einmal mit beiden Mengen zusammen; sein Panel zeigt beide.",
@@ -109,7 +110,8 @@ const de = {
   noPriceWhere: (chain: string | null, since: string | null, account: string) =>
     [chain ? `auf ${chain}` : null, since ? `seit ${since} in ${account}` : `in ${account}`].filter(Boolean).join(" · "),
   boughtStep: "Habt ihr ihn gekauft?",
-  or: "oder",
+  priceLabel: (day: string) => `Kurs je Token am ${day}`,
+  priceSource: "Kursquelle wählen",
   hideTitle: "Nie gekauft, ausblenden",
   hideLine: "ein Werbe-Token, zählt nicht",
   hiding: "Wird ausgeblendet …",
@@ -217,6 +219,7 @@ const en: Messages = {
   noCostTitle: (n) => (n === 1 ? "Receipt without a purchase price" : `${n} receipts without a purchase price`),
   noCostLine: (units, day) => `${units} on ${day}`,
   enterCost: "Enter",
+  gainWaitingShort: "Gain waits for review",
 
   allCoinsWhere: "A coin held on the wallet and the exchange is listed once with both amounts together; its panel shows both.",
   restStep: "And the rest",
@@ -238,7 +241,8 @@ const en: Messages = {
   noPriceWhere: (chain, since, account) =>
     [chain ? `on ${chain}` : null, since ? `in ${account} since ${since}` : `in ${account}`].filter(Boolean).join(" · "),
   boughtStep: "Did you buy it?",
-  or: "or",
+  priceLabel: (day) => `Price per token on ${day}`,
+  priceSource: "Choose a price source",
   hideTitle: "Never bought, hide it",
   hideLine: "an advertising token, does not count",
   hiding: "Hiding …",

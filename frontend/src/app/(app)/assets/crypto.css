@@ -14,7 +14,9 @@
 }
 .krypto-foot > .stack { min-width: 0; }
 .krypto-foot button.secondary {
-  padding: 5px 12px;
+  gap: 0;
+  min-height: 32px;
+  padding: 4px 12px;
   border: 1.5px solid color-mix(in srgb, var(--kit-accent) 35%, transparent);
   border-radius: 999px;
   background: color-mix(in srgb, var(--kit-accent) 10%, var(--kit-surf));
@@ -22,10 +24,28 @@
   font-size: 13px;
   font-weight: 700;
 }
-.krypto-foot button.secondary::before { content: "↻ "; }
+.krypto-foot button.secondary::before { content: "↻\00a0"; }
+.krypto-foot button.secondary:not(:disabled):hover {
+  background: color-mix(in srgb, var(--kit-accent) 18%, var(--kit-surf));
+}
+/* While a run reads (frame 1b) the pill says what is happening instead of offering the press: the
+   shared CryptoRefresh shows its status line beside a disabled button, so the button gives way
+   and the status line takes the pill's place. */
+.krypto-foot .row:has(> [role="status"]) > button.secondary { display: none; }
+.krypto-foot .row > [role="status"] {
+  display: inline-block;
+  padding: 5px 12px;
+  border: 1.5px solid var(--kit-divider);
+  border-radius: 999px;
+  background: var(--kit-surf2);
+  color: var(--kit-muted);
+  font-size: 13px;
+  font-weight: 700;
+}
+.krypto-foot .row > [role="status"]::before { content: "↻\00a0"; }
 .krypto-stand {
   flex: none;
-  padding-top: 6px;
+  padding-top: 7px;
   font-size: 13px;
   font-weight: 600;
   color: var(--kit-muted);
@@ -48,6 +68,7 @@
   color: inherit;
   text-decoration: none;
 }
+.krypto-warn-row .k-chip { white-space: normal; }
 .krypto-warn-row > span[aria-hidden] { color: var(--kit-accent); font-weight: 800; }
 
 /* A receipt without a purchase price, with „Eintragen“ under it (frame 3). */
@@ -102,6 +123,12 @@
   text-align: left;
   cursor: pointer;
 }
+.krypto-block-head:not(:disabled):hover,
+.krypto-block-head:not(:disabled):active {
+  background: color-mix(in srgb, var(--kit-accent) 5%, transparent);
+  color: inherit;
+}
+.krypto-block-head { min-height: 0; border-radius: inherit; font-weight: inherit; }
 .krypto-ar { color: var(--kit-accent); font-size: 13px; }
 .krypto-block-name { display: flex; flex-direction: column; min-width: 0; }
 .krypto-block-name .muted { font-size: 12.5px; }
@@ -118,7 +145,8 @@
   gap: 8px;
   margin-bottom: 4px;
 }
-.krypto-lot-sub { font-size: 12.5px; }
+.krypto-lot-sub,
+.krypto-lot-line .muted { font-size: 12.5px; }
 
 /* „noch nicht steuerfrei“ and „ab 16.12.2026“: a dashed outline, not yet a state. */
 .krypto-dashed {
@@ -139,20 +167,21 @@
   gap: 4px;
 }
 
-/* „oder“ between a coin's typed price and „Nie gekauft, ausblenden“ (frame 10). */
-.krypto-or {
+/* „Nie gekauft, ausblenden“ (frame 10): the whole card is the button, with „›“. */
+.krypto-hide {
+  --k: var(--kit-warn);
   display: flex;
-  align-items: center;
-  gap: 10px;
-  margin: 4px 0;
-  color: var(--kit-muted);
-  font-size: 13px;
-  font-weight: 700;
+  flex-direction: column;
+  align-items: stretch;
+  min-height: 0;
+  width: 100%;
+  padding: 12px 15px;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
 }
-.krypto-or::before,
-.krypto-or::after {
-  content: "";
-  flex: 1;
-  border-top: 1px solid var(--kit-divider);
-}
-.krypto-hide { --k: var(--kit-warn); }
+button.krypto-hide:not(:disabled):hover { background: var(--kit-surf); }
+
+/* The empty tab's „Wallet hinzufügen“ across the card (frame 4). */
+.krypto-wide .k-btn { flex: 1 1 100%; }
