@@ -275,6 +275,11 @@ async function planWithScenarios(
       return route.fulfill({ json: plan(body.levers, null) });
     },
   );
+  // Durchspielen's read-only extras (budget after adopt, the reserve's dip, …): none here.
+  await page.route(
+    (url) => url.pathname === "/api/household-plan/play-effects",
+    (route: Route) => route.fulfill({ json: { budget: null, reserve_dip: null, year_ends: [], budget_saved_at: null, kept_lines: [] } }),
+  );
   await serve(page, "/api/health", () => health());
   await serve(page, "/api/health/net-worth-series", () => []);
   await serve(page, "/api/health/months", (url) => {

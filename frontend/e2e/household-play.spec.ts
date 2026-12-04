@@ -32,6 +32,7 @@ type HouseholdMonth = components["schemas"]["HouseholdMonth"];
 type HouseholdPlan = components["schemas"]["HouseholdPlan"];
 type HouseholdScenario = components["schemas"]["HouseholdScenario"];
 type HouseholdScenarioCreate = components["schemas"]["HouseholdScenarioCreate"];
+type PlayEffects = components["schemas"]["PlayEffects"];
 type ProjectionPoint = components["schemas"]["ProjectionPoint"];
 type SpendingPlay = components["schemas"]["SpendingPlay"];
 
@@ -280,7 +281,7 @@ async function serve(page: Page, path: string, body: (url: URL) => unknown): Pro
 
 /** Every read the tab makes, the two previews and the scenario writes; the saved default holds
  * LEVERS with a goal. */
-async function mockPlan(page: Page) {
+async function mockPlan(page: Page, options: { collide?: boolean } = {}) {
   const posted: HouseholdScenarioCreate[] = [];
   const planPreviews: HouseholdLevers[] = [];
   const goalPreviews: HouseholdLevers[] = [];
@@ -323,6 +324,30 @@ async function mockPlan(page: Page) {
       return route.fulfill({ json: goalFor(body.levers) });
     },
   );
+  // Durchspielen's read-only extras (POST /household-plan/play-effects): with a lasting spending
+  // change, the budget before and after „Als Budget übernehmen“ (invented sample figures).
+  await page.route(
+    (url) => url.pathname === "/api/household-plan/play-effects",
+    (route: Route) => {
+      const body = route.request().postDataJSON() as { levers: HouseholdLevers };
+      const lasting = (body.levers.spending_changes ?? []).some((change) => change.to_month == null);
+      const side = (want: string, total: string, saving: string) => ({ need: "1800.00", want, need_fixed: "0.00", want_fixed: "0.00", total, saving });
+      const effects: PlayEffects = {
+        budget: lasting
+          ? {
+              before: side("900.00", "2700.00", "1100.00"),
+              after: side("800.00", "2600.00", "1200.00"),
+              changes: [{ key: "hh_restaurant", budget_class: "want", before: "200.00", after: "100.00", difference: "-100.00" }],
+            }
+          : null,
+        reserve_dip: null,
+        year_ends: [],
+        budget_saved_at: null,
+        kept_lines: [],
+      };
+      return route.fulfill({ json: effects });
+    },
+  );
   await serve(page, "/api/household-budget", () => budget());
   // The fixed budget (§7.15): none saved; „Als Budget übernehmen“ folds the kept changes in.
   const adopted: number[] = [];
@@ -331,6 +356,19 @@ async function mockPlan(page: Page) {
     (url) => url.pathname === "/api/household-budget/fixed/adopt-changes",
     (route: Route) => {
       adopted.push(posted.length);
+      if (options.collide && adopted.length === 1) {
+        // §7.15 (g): the change collides with a budget line; the dialog asks which amount holds
+        return route.fulfill({
+          status: 422,
+          json: {
+            error: "rule_violation",
+            message: "collision",
+            code: "household_scenario.budget_collision",
+            codes: ["household_scenario.budget_collision"],
+            collisions: [{ key: "hh_restaurant", budget: "200.00", change: "100.00" }],
+          },
+        });
+      }
       return route.fulfill({ status: 201, json: { as_of: "2026-11-20", month: FIRST, saved: null } satisfies FixedBudgetView });
     },
   );
@@ -543,6 +581,12 @@ test("a typed income and category move „Was das bewirkt“, and only „Als Bu
   // „Als Budget übernehmen“ (§7.15 ruling 2): the changes kept, then folded into the budget.
   await closeSheet(page);
   await page.getByRole("button", { name: "Als Budget übernehmen" }).click();
+  // 33e frame 13: the budget before → after, as the server previews the adopt
+  const budgetCard = playPanel(page, "Als Budget übernehmen").getByRole("region", { name: "Haushalt › Monat › Budget" });
+  await expect(budgetCard.getByText("Budget im Monat")).toBeVisible();
+  await expect(budgetCard.getByText("Plan = Geplant gespart")).toBeVisible();
+  await expect(budgetCard.getByText("Wünsche", { exact: true })).toBeVisible();
+  await expect(budgetCard.getByText("Notwendiges", { exact: true })).toHaveCount(0); // it does not move
   await playPanel(page, "Als Budget übernehmen").getByRole("button", { name: "Übernehmen" }).click();
   await expect.poll(() => posted.length).toBe(1);
   await expect.poll(() => adopted.length).toBe(1);
@@ -562,6 +606,29 @@ test("a typed income and category move „Was das bewirkt“, and only „Als Bu
   await expect(effect(page, "investable")).toHaveCount(0);
   await page.locator(".play-main").click();
   await expect(page.getByTestId("saved-today")).toHaveText("1.530 €");
+});
+
+test("behind the collision dialog the adopt panel keeps its cards; the answer writes the budget", async ({ page, signedIn }) => {
+  void signedIn;
+  const { posted, adopted } = await mockPlan(page, { collide: true });
+  await page.goto("/household?tab=durchspielen");
+  await openChange(page, "Wünsche");
+  await page.getByLabel("Geplant pro Monat: Restaurant").fill("100");
+  await closeSheet(page);
+  await page.getByRole("button", { name: "Als Budget übernehmen" }).click();
+  const panel = playPanel(page, "Als Budget übernehmen");
+  await expect(panel.getByText("Budget im Monat")).toBeVisible();
+  await panel.getByRole("button", { name: "Übernehmen" }).click();
+  const ask = page.getByRole("dialog", { name: /Welcher Betrag gilt/ });
+  await expect(ask).toBeVisible();
+  expect(posted).toHaveLength(1);
+  // The draft is kept by now; the panel behind still shows what it showed.
+  // (the dialog is modal, so the panel is inert behind it: found by its classes, not its role)
+  await expect(page.locator(".play-where")).toHaveCount(3);
+  await expect(page.locator(".play-where").filter({ hasText: "Budget im Monat" })).toHaveCount(1);
+  await ask.getByLabel(/Änderung/).check();
+  await ask.getByRole("button", { name: "Speichern" }).click();
+  await expect.poll(() => adopted.length).toBe(2);
 });
 
 test("„Für alle übernehmen“ sets one month on every changed row, and „Zurücksetzen“ stores nothing", async ({ page, signedIn }) => {

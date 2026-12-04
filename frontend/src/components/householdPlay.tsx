@@ -40,6 +40,7 @@ import {
   Chip,
   Dot,
   Fold,
+  Footnotes,
   LinkRow,
   MainCard,
   type Tone,
@@ -69,6 +70,7 @@ type BudgetLine = components["schemas"]["BudgetLine"];
 type FixedBudgetView = components["schemas"]["FixedBudgetView"];
 type SpendingChange = components["schemas"]["SpendingChange"];
 type PlayedChange = components["schemas"]["PlayedChange"];
+export type PlayEffects = components["schemas"]["PlayEffects"];
 
 /** The kind of panel ids this tab opens (`#d-spiel-…`). */
 export const PLAY_DETAIL = "spiel";
@@ -139,6 +141,34 @@ function usePlayPreview(saved: HouseholdPlan, savedGoal: HouseholdGoal | null, l
     pending: result?.key !== key && failed == null,
     error: failed,
   };
+}
+
+/** POST /household-plan/play-effects for the draft (the saved levers with nothing changed): the
+ * budget after „Als Budget übernehmen“, the reserve's dip, the year ends' split, the save date
+ * and the kept lines' months, all the server's (D269). Asked with the previews; the last answer
+ * stays while the next is computed; a failure shows nothing extra (the previews say it). */
+function usePlayEffects(saved: HouseholdPlan, levers: HouseholdLevers): PlayEffects | null {
+  const key = JSON.stringify(levers);
+  const [result, setResult] = useState<{ key: string; saved: HouseholdPlan; effects: PlayEffects } | null>(null);
+  const latest = useRef(0);
+  useEffect(() => {
+    const body = { levers: JSON.parse(key) as HouseholdLevers, scenario_id: saved.scenario_id ?? null };
+    const id = latest.current + 1;
+    latest.current = id;
+    const timer = window.setTimeout(() => {
+      ok(api.POST("/api/household-plan/play-effects", { body })).then(
+        (effects) => id === latest.current && setResult({ key, saved, effects }),
+        () => id === latest.current && setResult(null),
+      );
+    }, DEBOUNCE_MS);
+    return () => window.clearTimeout(timer);
+  }, [key, saved]);
+  return result?.saved === saved ? result.effects : null;
+}
+
+/** "2026-11-29T10:00:00Z" → the day in Berlin, "2026-11-29". */
+export function berlinDay(moment: string): string {
+  return new Date(moment).toLocaleDateString("sv-SE", { timeZone: "Europe/Berlin" });
 }
 
 // --- reading the server's figures ------------------------------------------------------------
@@ -225,6 +255,8 @@ export interface PlayModel {
   futureMonths: string[];
   windowMonths: string[];
   preview: PlayPreview;
+  /** POST /household-plan/play-effects for the draft; null until it answers. */
+  effects: PlayEffects | null;
   savedGoal: HouseholdGoal | null;
   fixed: FixedBudgetView | null;
   /** The month the effect rows read and the stretches they split into. */
@@ -261,6 +293,21 @@ export interface AdoptState {
   pending: boolean;
   /** The kept levers hold a lasting spending change, so the budget is written. */
   folds: boolean;
+  /** What the panel showed when „Übernehmen“ was pressed, shown on behind the collision dialog
+   * and after a failed budget write (the kept draft is no longer a draft by then). */
+  shown: AdoptView | null;
+}
+
+export interface AdoptView {
+  count: number;
+  plan: HouseholdPlan;
+  savedGoal: HouseholdGoal | null;
+  levers: HouseholdLevers;
+  preview: PlayPreview;
+  effects: PlayEffects | null;
+  changes: PlayChanges;
+  /** The month „Plan ab …“ reads. */
+  month: string;
 }
 
 /** A category's mean from the saved plan's play. */
@@ -317,6 +364,7 @@ function usePlayModel(ready: PlanReady, detail: Detail): { model: PlayModel; dia
       ? { ...levers, goal_choice: { ...(choice ?? {}), spending: "own", spending_chosen_on: todayIso() } }
       : levers;
   const preview = usePlayPreview(plan, savedGoal, previewLevers, count === 0);
+  const effects = usePlayEffects(plan, count === 0 ? saved : previewLevers);
 
   const setLevers = (update: (previous: HouseholdLevers) => HouseholdLevers) =>
     play.set((previous) => {
@@ -410,16 +458,26 @@ function usePlayModel(ready: PlanReady, detail: Detail): { model: PlayModel; dia
   const budget = fixed?.saved ?? null;
   if (budget) {
     const usual = new Map((fixed?.proposal?.categories ?? []).map((c) => [c.key as string, c.usual]));
+    const held = new Map((effects?.kept_lines ?? []).map((line) => [line.key as string, line]));
     for (const [key, amount] of Object.entries(budget.amounts ?? {})) {
       const before = usual.get(key);
       if (before === undefined || moneyDifference(amount, before) === "0.00") continue;
+      // 33e frame 5b: once months have closed since the budget's first month, how often it held
+      const months = held.get(key);
+      const over = months != null && months.months > 0 && months.over > 0;
       keptRows.push({
         key: `b-${key}`,
         label: categoryName(key),
         figure: kf.euro(amount),
-        sub: [t.insteadOf(kf.euro(before)), t.sinceShort(kf.shortMonth(budget.from_month))].join(" · "),
+        sub:
+          months != null && months.months > 0
+            ? over
+              ? t.lineOver(months.over, months.months)
+              : t.lineHeld(months.months, months.months)
+            : [t.insteadOf(kf.euro(before)), t.sinceShort(kf.shortMonth(budget.from_month))].join(" · "),
         panel: `zeile-${key}`,
-        tone: classOf(key) === "need" ? "cn" : "cw",
+        tone: over ? "warn" : classOf(key) === "need" ? "cn" : "cw",
+        flagged: over,
       });
     }
   }
@@ -463,17 +521,23 @@ function usePlayModel(ready: PlanReady, detail: Detail): { model: PlayModel; dia
   const [adoptBusy, setAdoptBusy] = useState(false);
   const [adoptError, setAdoptError] = useState<unknown>(null);
   const [adoptPending, setAdoptPending] = useState(false);
+  const [adoptShown, setAdoptShown] = useState<AdoptView | null>(null);
   const folds = adoptPending || (levers.spending_changes ?? []).some((change) => change.to_month == null);
   const reload = ready.onChanged;
   const confirm = useCallback(async () => {
     setAdoptBusy(true);
     setAdoptError(null);
+    if (!adoptPending) setAdoptShown({ count, plan, savedGoal, levers, preview, effects, changes: play.changes, month: periods[0]?.from ?? month });
     try {
       if (!adoptPending) {
         const kept = await play.keep();
-        if (!kept) return;
+        if (!kept) {
+          setAdoptShown(null);
+          return;
+        }
       }
       if (!folds) {
+        setAdoptShown(null);
         detail.close();
         return;
       }
@@ -492,6 +556,7 @@ function usePlayModel(ready: PlanReady, detail: Detail): { model: PlayModel; dia
           return;
         }
         setAdoptPending(false);
+        setAdoptShown(null);
         reload();
         detail.close();
       } catch (caught) {
@@ -501,7 +566,7 @@ function usePlayModel(ready: PlanReady, detail: Detail): { model: PlayModel; dia
     } finally {
       setAdoptBusy(false);
     }
-  }, [adoptPending, folds, play, budgetWrite, reload, detail]);
+  }, [adoptPending, folds, play, budgetWrite, reload, detail, count, plan, savedGoal, levers, preview, effects, periods, month]);
 
   // A kept budget line changed or taken back in its panel: POST /household-budget/fixed with the
   // saved amounts and this one line changed, from the running month (the server's default).
@@ -540,6 +605,7 @@ function usePlayModel(ready: PlanReady, detail: Detail): { model: PlayModel; dia
       futureMonths,
       windowMonths,
       preview,
+      effects,
       savedGoal,
       fixed,
       month,
@@ -556,7 +622,7 @@ function usePlayModel(ready: PlanReady, detail: Detail): { model: PlayModel; dia
       linesOf,
       monthYear,
       goalTarget,
-      adopt: { confirm, busy: adoptBusy || play.busy, error: adoptError ?? play.error, pending: adoptPending, folds },
+      adopt: { confirm, busy: adoptBusy || play.busy, error: adoptError ?? play.error, pending: adoptPending, folds, shown: adoptShown },
       saveLine,
       lineError,
       lineBusy,
@@ -642,12 +708,17 @@ function PlayScreen({ model }: { model: PlayModel }) {
 function GoalCard({ model }: { model: PlayModel }) {
   const t = useT(playText);
   const kf = useKitFormat();
-  const { savedGoal, preview, count, fixed, detail, goalTarget, monthYear } = model;
+  const { savedGoal, preview, count, fixed, detail, goalTarget, monthYear, effects } = model;
   const today = goalReached(savedGoal);
   const withChanges = goalReached(preview.goal);
   const budget = fixed?.saved ?? null;
   const kept = count === 0 && budget != null;
   const changed = count > 0 || kept;
+  // 33e frame 5: „am 29. Nov.“ the day it was saved, „seit 29. Nov.“ once a month has closed
+  // since (frame 5b); the budget's first month while the date is not read
+  const savedOn = effects?.budget_saved_at ? kf.shortDay(berlinDay(effects.budget_saved_at)) : null;
+  const closed = (effects?.kept_lines ?? []).some((line) => line.months > 0);
+  const when = savedOn ? (closed ? t.sinceShort(savedOn) : t.onDay(savedOn)) : budget ? t.sinceShort(monthYear(budget.from_month)) : "";
   let chip: ReactNode = null;
   let later = false;
   let sub: ReactNode;
@@ -665,7 +736,7 @@ function GoalCard({ model }: { model: PlayModel }) {
       sub = t.goalReachedTodayAt(goalTarget, monthYear(today));
     } else if (kept) {
       chip = <Chip tone="up">{t.adopted}</Chip>;
-      sub = t.adoptedSub(monthYear(budget.from_month), kf.euro(fixed?.sides?.saved?.total ?? budget.total), kf.euro(fixed?.sides?.saved?.saving ?? budget.saving_at_save));
+      sub = t.adoptedSub(when, kf.euro(fixed?.sides?.saved?.total ?? budget.total), kf.euro(fixed?.sides?.saved?.saving ?? budget.saving_at_save));
     } else {
       sub = t.goalReachedWithToday(goalTarget, kf.euro(savedGoal.heute));
     }
@@ -673,7 +744,7 @@ function GoalCard({ model }: { model: PlayModel }) {
     const first = model.linesOf((plan, month) => kf.euro(segmentAt(plan, month)?.investable))[0];
     number = count > 0 ? (first?.with ?? "–") : (first?.today ?? "–");
     sub = kept
-      ? t.adoptedSub(monthYear(budget.from_month), kf.euro(fixed?.sides?.saved?.total ?? budget.total), kf.euro(fixed?.sides?.saved?.saving ?? budget.saving_at_save))
+      ? t.adoptedSub(when, kf.euro(fixed?.sides?.saved?.total ?? budget.total), kf.euro(fixed?.sides?.saved?.saving ?? budget.saving_at_save))
       : t.noGoalSub(first?.today ?? "–");
     if (kept) chip = <Chip tone="up">{t.adopted}</Chip>;
   }
@@ -771,7 +842,8 @@ function EffectsCard({ model }: { model: PlayModel }) {
   const t = useT(playText);
   const kf = useKitFormat();
   const f = usePlanFormat();
-  const { plan, preview, detail, endYear } = model;
+  const { plan, preview, detail, endYear, effects } = model;
+  const dip = effects?.reserve_dip ?? null;
   const saving = model.linesOf((p, m) => kf.euro(segmentAt(p, m)?.investable))[0];
   const rate = model.linesOf((p, m) => f.ratio(segmentAt(p, m)?.rate))[0];
   const endToday = pointAt(plan, endYear);
@@ -782,12 +854,20 @@ function EffectsCard({ model }: { model: PlayModel }) {
   const rows: { key: string; panel: string; label: string; line: EffectLine | undefined }[] = [
     { key: "investable", panel: "gespart", label: t.effSaved, line: saving },
     { key: "rate", panel: "quote", label: t.effRate, line: rate },
-    {
-      key: "reserve",
-      panel: "reserve",
-      label: t.effReserve,
-      line: { period: null, today: kf.euro(plan.reserve?.target), with: kf.euro(preview.plan.reserve?.target) },
-    },
+    // 33e frame 3: with a one-off, how low the reserve goes (¹ when, and when it is full again)
+    dip
+      ? {
+          key: "reserve",
+          panel: "einmalig",
+          label: `${t.effReserveNow}¹`,
+          line: { period: null, today: kf.euro(dip.start), with: kf.euro(dip.low) },
+        }
+      : {
+          key: "reserve",
+          panel: "reserve",
+          label: t.effReserve,
+          line: { period: null, today: kf.euro(plan.reserve?.target), with: kf.euro(preview.plan.reserve?.target) },
+        },
     {
       key: "net-worth",
       panel: "vermoegen",
@@ -821,6 +901,7 @@ function EffectsCard({ model }: { model: PlayModel }) {
           </a>
         ))}
       </div>
+      {dip ? <Footnotes notes={[{ text: t.dipNote(model.monthYear(dip.month), model.monthYear(dip.full_again)) }]} /> : null}
       {preview.error != null ? <ErrorNotice error={preview.error} /> : null}
     </Card>
   );

@@ -151,6 +151,13 @@ function opOf(value: string): "+" | "−" {
   return isNegative(value) ? "−" : "+";
 }
 
+/** A row of what is less with the changes (the server's `…_less`): „−“ the amount, „+“ when it
+ * is more; none when it is 0. */
+function lessLine(key: string, label: string, value: string, euro: (value: string) => string): CalcLine[] {
+  if (!isPositive(value) && !isNegative(value)) return [];
+  return [{ key, op: isNegative(value) ? "+" : "−", label, value: euro(unsigned(value)) }];
+}
+
 /** Frames 7 and 9, step 1: today's saving, each change in force with what it saves (the
  * server's delta, its sign turned), and the saving with the changes. The "=" row only when the
  * parts add up to it; with a buffer they do not, and the result is carried. */
@@ -615,6 +622,23 @@ function ClassPanel({ cls, model }: { cls: "need" | "want"; model: PlayModel }) 
   const [allFrom, setAllFrom] = useState(model.firstMonth);
   const spendingPreview: PlanPreview = { withChanges: preview.plan, error: preview.error, pending: preview.pending };
   const tone: Tone = cls === "need" ? "cn" : "cw";
+  // The class in the budget before and after „Als Budget übernehmen“ (POST
+  // /household-plan/play-effects): the lines the lasting changes move, then the new total.
+  const budget = model.count > 0 ? (model.effects?.budget ?? null) : null;
+  const before = budget ? (cls === "need" ? budget.before.need : budget.before.want) : null;
+  const after = budget ? (cls === "need" ? budget.after.need : budget.after.want) : null;
+  const moved = (budget?.changes ?? []).filter((line) => line.fixed_key == null && line.budget_class === cls);
+  const classMoved = before != null && after != null && moved.length > 0;
+  const budgetLines: CalcLine[] = classMoved
+    ? [
+        { key: "before", op: "", label: t.classInBudget(name), value: kf.euro(before) },
+        ...moved.map((line) => ({ key: line.key, op: opOf(line.difference), label: categoryName(line.key), value: kf.euro(unsigned(line.difference)) })),
+        sumsTo([before, ...moved.map((line) => line.difference)], after)
+          ? { key: "after", op: "=" as const, label: t.classMonthly(name), value: kf.euro(after) }
+          : { key: "after", op: "carry" as const, label: t.classMonthly(name), value: kf.euro(after), result: true },
+      ]
+    : [];
+  const whatIfs = classMoved ? changed.filter((change) => change.to_month != null) : changed;
   const todayRows = codes.map((code) => (
     <FigureRow key={code.category} lead={<Dot tone={tone} />} label={categoryName(code.category)} figure={kf.euro(code.monthly)} />
   ));
@@ -622,9 +646,13 @@ function ClassPanel({ cls, model }: { cls: "need" | "want"; model: PlayModel }) 
     <>
       <PanelHead
         eyebrow={t.eyebrow}
-        number={kf.euro(line?.monthly)}
+        number={classMoved ? kf.euro(after) : kf.euro(line?.monthly)}
         tone={tone}
-        chips={<Chip neutral>{changed.length > 0 ? t.classChanged(changed.length) : t.classMean(kf.euro(line?.monthly))}</Chip>}
+        chips={
+          <Chip neutral>
+            {classMoved ? t.insteadShort(kf.euro(before)) : changed.length > 0 ? t.classChanged(changed.length) : t.classMean(kf.euro(line?.monthly))}
+          </Chip>
+        }
       />
       <PanelBody>
         <PanelStep title={t.classToday(name, span)}>
@@ -681,7 +709,8 @@ function ClassPanel({ cls, model }: { cls: "need" | "want"; model: PlayModel }) 
         </PanelStep>
         {changed.length > 0 ? (
           <PanelStep title={t.classWith(name)}>
-            {changed.map((change) => {
+            {classMoved ? <Calc lines={budgetLines} label={t.classWith(name)} /> : null}
+            {whatIfs.map((change) => {
               const played = playedOf(preview.plan, change.code) ?? playedOf(plan, change.code);
               return (
                 <FigureRow
@@ -741,10 +770,41 @@ function EndStep({ model, year }: { model: PlayModel; year: string | null }) {
   if (model.count === 0) return null;
   const today = pointAt(model.plan, year);
   const withChanges = pointAt(model.preview.plan, year);
+  const title = t.endStep(withChanges?.on.slice(0, 4) ?? year ?? "");
+  // POST /household-plan/play-effects: the year end today less with the changes, split as the
+  // projection's change is (paid in, on the accounts, the return on it, the flat and loans)
+  const split = today ? ((model.effects?.year_ends ?? []).find((y) => y.on === today.on) ?? null) : null;
+  const parts = split
+    ? [
+        ...lessLine("paid", t.endPaidIn, split.paid_in_less, kf.euro),
+        ...lessLine("accounts", t.endOnAccounts, split.on_accounts_less, kf.euro),
+        ...lessLine("return", t.endReturn, split.return_less, kf.euro),
+        ...lessLine("other", t.endOther, split.other_less, kf.euro),
+      ]
+    : [];
+  const adds =
+    split && today && withChanges
+      ? sumsTo([today.total, ...[split.paid_in_less, split.on_accounts_less, split.return_less, split.other_less].map(negated)], withChanges.total)
+      : false;
   return (
-    <PanelStep title={t.endStep(withChanges?.on.slice(0, 4) ?? year ?? "")}>
-      <FigureRow label={t.endExpected} figure={kf.euro(today?.total)} />
-      <FigureRow label={t.endWith} figure={kf.euro(withChanges?.total)} />
+    <PanelStep title={title}>
+      {split && parts.length > 0 ? (
+        <Calc
+          label={title}
+          lines={[
+            { key: "today", op: "", label: t.endExpected, value: kf.euro(today?.total) },
+            ...parts,
+            adds
+              ? { key: "with", op: "=", label: t.endWith, value: kf.euro(withChanges?.total) }
+              : { key: "with", op: "carry", label: t.endWith, value: kf.euro(withChanges?.total), result: true },
+          ]}
+        />
+      ) : (
+        <>
+          <FigureRow label={t.endExpected} figure={kf.euro(today?.total)} />
+          <FigureRow label={t.endWith} figure={kf.euro(withChanges?.total)} />
+        </>
+      )}
       {model.savedGoal?.goal ? (
         <FigureRow label={t.goalReachedRow} figure={model.monthYear(goalReached(model.preview.goal))} figureSub={insteadSub(model.monthYear(goalReached(model.savedGoal)), model.monthYear(goalReached(model.preview.goal)), t)} />
       ) : null}
@@ -755,6 +815,19 @@ function EndStep({ model, year }: { model: PlayModel; year: string | null }) {
 /** Frame 11: a one-off, its month and amount; the reserve and the net worth with it. */
 function OneOffPanel({ model }: { model: PlayModel }) {
   const t = useT(playText);
+  const kf = useKitFormat();
+  const dip = model.count > 0 ? (model.effects?.reserve_dip ?? null) : null;
+  const first = [...(model.levers.one_offs ?? [])].sort((a, b) => a.month.localeCompare(b.month))[0] ?? null;
+  const dipLines: CalcLine[] =
+    dip && first
+      ? [
+          { key: "today", op: "", label: t.dipToday, value: kf.euro(dip.start) },
+          { key: "one-off", op: opOf(first.amount), label: t.dipOneOff(model.monthYear(first.month)), value: kf.euro(unsigned(first.amount)) },
+          dip.month === first.month && sumsTo([dip.start, first.amount], dip.low)
+            ? { key: "low", op: "=", label: t.dipIn(model.monthYear(dip.month)), value: kf.euro(dip.low) }
+            : { key: "low", op: "carry", label: t.dipLowest(model.monthYear(dip.month)), value: kf.euro(dip.low), result: true },
+        ]
+      : [];
   return (
     <>
       <DraftHead model={model} label={t.oneOffHead} />
@@ -764,6 +837,12 @@ function OneOffPanel({ model }: { model: PlayModel }) {
         </PanelStep>
         {model.count > 0 ? (
           <PanelStep title={t.oneOffReserveStep}>
+            {dipLines.length > 0 && dip ? (
+              <>
+                <Calc lines={dipLines} label={t.oneOffReserveStep} />
+                <FigureRow label={`↳ ${t.dipFull}`} figure={model.monthYear(dip.full_again)} />
+              </>
+            ) : null}
             <FigureRow
               label={t.reserveFullMonth}
               figure={model.monthYear(reserveReached(model.preview.plan))}
@@ -823,11 +902,24 @@ function AdoptPanel({ model }: { model: PlayModel }) {
   const t = useT(playText);
   const p = useT(planning);
   const kf = useKitFormat();
-  const { plan, preview, savedGoal, count, adopt, levers, monthYear } = model;
-  const month = calcMonth(model);
+  const { adopt, monthYear } = model;
+  // Behind the collision dialog and after a failed budget write the draft is already kept, so
+  // the panel shows on what it showed when „Übernehmen“ was pressed.
+  const view = adopt.shown ?? {
+    count: model.count,
+    plan: model.plan,
+    savedGoal: model.savedGoal,
+    levers: model.levers,
+    preview: model.preview,
+    effects: model.effects,
+    changes: model.ready.play.changes,
+    month: calcMonth(model),
+  };
+  const { plan, preview, savedGoal, count, levers, effects, changes } = view;
+  const { month } = view;
   const starts = [
-    ...Object.values(model.ready.play.changes.spending).flatMap((change) => (change ? [change.from_month] : [])),
-    ...(model.ready.play.changes.incomeRow ? [model.ready.play.changes.incomeRow.from] : []),
+    ...Object.values(changes.spending).flatMap((change) => (change ? [change.from_month] : [])),
+    ...(changes.incomeRow ? [changes.incomeRow.from] : []),
   ].sort();
   const from = starts[0] ?? model.firstMonth;
   const arrow = (a: string, b: string) => t.arrow(a, b);
@@ -856,6 +948,16 @@ function AdoptPanel({ model }: { model: PlayModel }) {
   }
   const reserveToday = plan.reserve?.target;
   const reserveWith = preview.plan.reserve?.target;
+  // 33e frames 13 and 13b: the budget before and after, as adopt-changes would write it (POST
+  // /household-plan/play-effects); each class only when it moves.
+  const budget = effects?.budget ?? null;
+  const classRows = budget
+    ? (["need", "want"] as const).flatMap((cls) => {
+        const was = cls === "need" ? budget.before.need : budget.before.want;
+        const now = cls === "need" ? budget.after.need : budget.after.want;
+        return was === now ? [] : [<FigureRow key={cls} label={lineLabel(p, cls)} figure={arrow(kf.euro(was), kf.euro(now))} />];
+      })
+    : [];
   return (
     <>
       <PanelHead eyebrow={t.eyebrow} number={t.adoptCount(count)} tone="accent" chips={<Chip neutral>{t.adoptFrom(monthYear(from))}</Chip>} />
@@ -875,7 +977,13 @@ function AdoptPanel({ model }: { model: PlayModel }) {
           ) : null}
         </WhereCard>
         <WhereCard icon="M" tone="cmo" title={adopt.folds ? t.whereBudget : t.whereOnlyHere}>
-          {adopt.folds ? (
+          {adopt.folds && budget ? (
+            <>
+              {classRows}
+              <FigureRow label={t.budgetTotal} figure={arrow(kf.euro(budget.before.total), kf.euro(budget.after.total))} />
+              <FigureRow label={t.budgetSaving} figure={arrow(kf.euro(budget.before.saving), kf.euro(budget.after.saving))} />
+            </>
+          ) : adopt.folds ? (
             lasting.map((change) => {
               const played = playedOf(preview.plan, change.code) ?? playedOf(plan, change.code);
               return (
