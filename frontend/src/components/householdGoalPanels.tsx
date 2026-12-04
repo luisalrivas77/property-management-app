@@ -175,6 +175,32 @@ function planSide(props: GoalPanelProps): BudgetSide | null {
   return sides.proposal;
 }
 
+type BudgetBridge = components["schemas"]["GoalBudgetBridge"];
+
+/** Frames 12 step 5 and 21 (4 Dec 2026): the budget's saving to the plan with step 9's parts,
+ * every figure the server's (details.budget_bridge). Its total is the plan only where the
+ * server says it closes; else it is named „Zusammen“ and the plan stands apart, never a
+ * balancing row. */
+function useBridgeLines(bridge: BudgetBridge | null): CalcLine[] {
+  const t = useT(goalScreenText);
+  const p = usePlanFormat();
+  if (bridge == null) return [];
+  const shortfall = bridge.rental_cash.startsWith("-");
+  const holds = sumsTo([bridge.saving, bridge.rental_cash, neg(bridge.buffer), bridge.extra], bridge.total);
+  const name = bridge.closes ? t.planMonthly : t.bridgeTotal;
+  return [
+    { key: "saving", op: "", label: t.bridgeSaving, value: p.euro(bridge.saving) },
+    shortfall
+      ? { key: "rental", op: "−", label: t.bridgeShortfall, value: p.euro(neg(bridge.rental_cash)) }
+      : { key: "rental", op: "+", label: t.bridgeRental, value: p.euro(bridge.rental_cash) },
+    { key: "buffer", op: "−", label: t.bridgeBuffer, value: p.euro(bridge.buffer) },
+    { key: "more", op: "+", label: t.moreThanTodayRow, value: p.euro(bridge.extra) },
+    holds
+      ? { key: "total", op: "=", label: name, value: p.euro(bridge.total) }
+      : { key: "total", op: "", label: name, value: p.euro(bridge.total), result: true },
+  ];
+}
+
 /** Ø income − the budget = saved, its "=" only when the server's three figures hold. */
 function useBudgetLines(income: string | null | undefined, side: BudgetSide | null, label?: string): CalcLine[] {
   const t = useT(goalScreenText);
@@ -206,6 +232,7 @@ function PlanPanel(props: GoalPanelProps) {
   // The budget's saving is the plan (§7.15 ruling 2): one "=" row then, named as 33c frame 12 does.
   const samePlan = side != null && view?.monthly != null && sumsTo([side.saving], view.monthly);
   const budgetLines = useBudgetLines(extras.budget?.income, side, samePlan ? t.planMonthly : undefined);
+  const bridgeLines = useBridgeLines(extras.details?.budget_bridge ?? null);
   const dueAt = goal.goal ? monthYear(goal.goal.due_month) : "";
   const needLines = useWalkLines(extras.details?.need_parts ?? null, t.netWorthAt(dueAt));
   // 33c frames 12, 21: the wants the plan's budget cuts, each line as Monat's proposal lists it
@@ -226,6 +253,7 @@ function PlanPanel(props: GoalPanelProps) {
   const d = extras.details;
   const aboveNeed = d?.above_need ?? null;
   const from = d?.plan_from ?? null;
+  const bridge = d?.budget_bridge ?? null;
   const rn = d?.reserve_need ?? null;
 
   const save = actionOf(path, "save_monthly");
@@ -322,7 +350,8 @@ function PlanPanel(props: GoalPanelProps) {
         ) : null}
         <PanelStep title={num(t.stepPlan)}>
           {samePlan && budgetLines.length > 0 ? <Calc label={t.stepPlan} lines={budgetLines} /> : null}
-          {samePlan ? null : (
+          {!samePlan && bridgeLines.length > 0 ? <Calc label={t.bridgeSaving} lines={bridgeLines} /> : null}
+          {samePlan || bridge?.closes ? null : (
             <Calc
               label={t.planMonthly}
               lines={
@@ -828,6 +857,7 @@ function TodoPanel(props: GoalPanelProps) {
   const num = stepNumbers();
   const p = usePlanFormat();
   const kf = useKitFormat();
+  const bridgeLines = useBridgeLines(extras.details?.budget_bridge ?? null);
   if (!view) return null;
   const path = view.path;
   const side = planSide(props);
@@ -888,6 +918,7 @@ function TodoPanel(props: GoalPanelProps) {
             <FigureRow label={t.tabGoal} sub={t.tabGoalText} />
             <FigureRow label={t.tabPlay} sub={t.tabPlayText} />
           </RowList>
+          {bridgeLines.length > 0 ? <Calc label={t.bridgeSaving} lines={bridgeLines} /> : null}
           <PanelNote>{side ? t.savedNote(p.euro(side.total), p.euro(side.saving)) : t.savedNotePlain}</PanelNote>
         </PanelStep>
         {path.adoptable && !view.current ? (

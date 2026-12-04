@@ -25420,6 +25420,57 @@
         "title": "GoalBudget",
         "description": "One category of a spending scenario: its measured mean and its budget (D272's class)."
       },
+      "GoalBudgetBridge": {
+        "properties": {
+          "saving": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Saving"
+          },
+          "rental_cash": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Rental Cash"
+          },
+          "buffer": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Buffer"
+          },
+          "extra": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Extra"
+          },
+          "total": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Total"
+          },
+          "plan": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Plan"
+          },
+          "closes": {
+            "type": "boolean",
+            "title": "Closes"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "saving",
+          "rental_cash",
+          "buffer",
+          "extra",
+          "total",
+          "plan",
+          "closes"
+        ],
+        "title": "GoalBudgetBridge",
+        "description": "Frames 12 step 5 and 21 (the coordinator's ruling of 4 Dec 2026, D321 unchanged): from\nwhat the plan's budget leaves to save (income − the budget) to the plan's monthly amount,\nwith the parts „Höchstens drin“ (step 9) reads: `saving` the budget's (the saved one while\nthe plan is followed, else the proposal's), `rental_cash` the flat's surplus (negative a\nshortfall), `buffer` step 9's buffer, `extra` the plan's „Mehr als heute“; `total` their\nsum, saving + rental_cash − buffer + extra, and `closes` whether it is the plan's `plan`.\nNo balancing row: where it does not close, the screen shows the total and the plan apart."
+      },
       "GoalChoice": {
         "properties": {
           "spending": {
@@ -25505,6 +25556,16 @@
             "anyOf": [
               {
                 "$ref": "#/components/schemas/GoalPlanFrom"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "budget_bridge": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/GoalBudgetBridge"
               },
               {
                 "type": "null"
