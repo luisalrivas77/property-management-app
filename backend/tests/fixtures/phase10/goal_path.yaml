@@ -75,9 +75,12 @@
 #     monthly amount; U = Σ. The most-cut budget M (wants only): each want category at its
 #     floor ⌈mean ÷ 2⌉, every fixed want cancelled, the needs and the rest at U. The plan's
 #     cut for an extra e > 0 a month is propose(need) with need = income − regular spending +
-#     g(e), g(e) = e ÷ (1 − buffer), up to the cent, + 0.01 when the buffer is above 0
-#     (fixed_budget `saving_needed`); e = 0 (on track, or step 2 at a room of 0) cuts nothing.
-#     Room = the largest whole euro e ≥ 0 with g(e) ≤ regular spending − M (0 when none): the
+#     g(e) − R, g(e) = e ÷ (1 − buffer), up to the cent, + 0.01 when the buffer is above 0
+#     (fixed_budget `saving_needed`), R what the budget never counts: Σ −mean over the
+#     categories whose mean is below 0 (a refund; amended the same day, so the cut closes
+#     exactly the extra: the refund still comes in, the walk counts it, the budget does not);
+#     e = 0 (on track, or step 2 at a room of 0) cuts nothing.
+#     Room = the largest whole euro e ≥ 0 with g(e) ≤ regular spending + R − M (0 when none): the
 #     largest extra the wants alone close, so a path never reaches the proposal's needs step
 #     (D311's ceiling counts the needs whole). Ceiling = Anlegbar + room. Its rows: wants kept
 #     = the proposal's wants at the room (want categories + fixed wants not cancelled; at a
@@ -96,7 +99,9 @@
 # a_wants_target_never_sizes_the_plan (D323: as doable_rates_suggested_wants);
 # room_zero_short_history keeps its room of 0 without a target (its 900 of wants moved to
 # „Ohne Einordnung“, so the walk is unchanged); buffer_kept's room 405 → 404 and its rows;
-# refunds_above_the_wants_keep_a_budget_of_zero's rows. Added: a_want_inside_a_need_group (F6)
+# refunds_above_the_wants_keep_a_budget_of_zero → refunds_above_the_wants (with R, room 150,
+# doable_rates); spending_outside_the_classes' room 350 → 450 (R = 100); a_refund_is_not_budgeted →
+# a_refund_cuts_only_the_extra (R = 100: room 500, the cut 85, not 185). Added: a_want_inside_a_need_group (F6)
 # and `plan_cases` (F7 and the fixed wants, moved from budget_fixed_wants.yaml's path_cases).
 # Worked by hand from the rules above; the walk's figures (extras, returns, why) are the
 # cases' own as before, since the walk reads the income, the regular spending and the buffer,
@@ -149,7 +154,11 @@ cases:
     (half of each positive want) is within the wants net; free = 5,000 − 2,950 + (800 − 450) =
     2,400, the ceiling 2,400 (the rows: 5,000 − 2,100 − 450 − 50 = 2,400); Anlegbar 2,050, the
     room 350. 370,000 in 2036 is on track (the household's walk reaches 396,136.26 at
-    2,000 a month); no cut, the budget total the wants net
+    2,000 a month); no cut, the budget total the wants net. Amended 4 Dec 2026 (rule 1'): U =
+    1,500 + 600 + 600 + 300 + 0 + 50 = 3,050, R = 100, M = 3,050 − 450 = 2,600; room: g(e) ≤
+    2,950 + 100 − 2,600 = 450, so 450, the ceiling 2,050 + 450 = 2,500; at the room the cut
+    3,050 − 2,950 − 100 + 450 = 450, every want at its floor, kept 450; other spending
+    5,000 − 2,100 − 450 − 0 − 2,500 = −50 (the uncategorised 50 less the refund's 100)
   <<: *household
   month: {mean_income: '5000.00', mean_regular_spending: '2950.00', mean_rental_cash: '0.00', buffer_percent: '0'}
   means: {hh_rent: '1500.00', hh_supermarket: '600.00', hh_restaurant: '600.00', hh_streaming: '300.00', hh_refund: '-100.00', uncategorized: '50.00'}
@@ -160,9 +169,9 @@ cases:
     word: on_track
     path:
       state: on_track
-      ceiling: {income: '5000.00', need: '2100.00', wants_kept: '450.00', other_spending: '50.00', suggested: true, buffer: '0.00', ceiling: '2400.00'}
+      ceiling: {income: '5000.00', need: '2100.00', wants_kept: '450.00', other_spending: '-50.00', suggested: true, buffer: '0.00', ceiling: '2500.00'}
       anlegbar: '2050.00'
-      room: '350.00'
+      room: '450.00'
       extra: '0.00'
       monthly: '2050.00'
       rate: '0.06'
@@ -170,19 +179,20 @@ cases:
       wants_budget_total: '900.00'      # 4': the usual months' wants, the refund's category at 0
       adoptable: true
 
-- id: a_refund_is_not_budgeted
+- id: a_refund_cuts_only_the_extra
   description: >-
     Amended 4 Dec 2026 (was refund_nets_the_wants_below_the_target, whose 19 % wants target
-    sized the plan; D323: a target never does). A refund of −100 (hh_refund, a want code) is
-    in the measured spending (regular 3,000) but its category counts 0 in the proposal (usual
-    months never below 0), so U = 1,500 + 600 + 600 + 400 = 3,100, 100 above the measured.
-    The wants give dining 600 − 300 and subscriptions 400 − 200 = 500; M = 2,600; room =
-    3,000 − 2,600 = 400 (the 100 the refund leaves out comes first); ceiling 2,000 + 400 =
-    2,400. 410,000 in 2036 needs 85 (the walk of doable_rates_suggested_wants), within the room:
-    need 2,000 + 85 = 2,085, short 2,085 − (5,000 − 3,100) = 185, shared by what each gives,
-    185 × 300/500 = 111 and 185 × 200/500 = 74: dining 489, subscriptions 326. The rows at the
-    room: short 400 + 100 = 500, every want at its floor, kept 300 + 200 = 500; other spending
-    5,000 − 2,100 − 500 − 0 − 2,400 = 0
+    sized the plan; D323: a target never does; then a_refund_is_not_budgeted, which cut the
+    refund's 100 on top of the extra). A refund of −100 (hh_refund, a want code) is in the
+    measured spending (regular 3,000); its category counts 0 in the budget, so U = 1,500 + 600
+    + 600 + 400 = 3,100 and R = 100 (rule 1'). The wants give dining 600 − 300 and
+    subscriptions 400 − 200 = 500; M = 2,600; room: g(e) ≤ 3,000 + 100 − 2,600 = 500, so 500,
+    the ceiling 2,000 + 500 = 2,500. 410,000 in 2036 needs 85 (the walk of
+    doable_rates_suggested_wants): need 2,000 + 85 − 100 = 1,985, short 1,985 − (5,000 −
+    3,100) = 85, shared by what each gives, 85 × 300/500 = 51 and 85 × 200/500 = 34: dining
+    549, subscriptions 366, the budget 915 + the refund still coming in = 815 of wants net, 85
+    below the 900. The rows at the room: short 500, every want at its floor, kept 500; other
+    spending 5,000 − 2,100 − 500 − 0 − 2,500 = −100 (the refund)
   <<: *household
   means: {hh_rent: '1500.00', hh_supermarket: '600.00', hh_restaurant: '600.00', hh_streaming: '400.00', hh_refund: '-100.00'}
   levers:
@@ -192,25 +202,27 @@ cases:
     word: feasible
     path:
       state: doable_rates
-      ceiling: {income: '5000.00', need: '2100.00', wants_kept: '500.00', suggested: true, buffer: '0.00', ceiling: '2400.00'}
+      ceiling: {income: '5000.00', need: '2100.00', wants_kept: '500.00', other_spending: '-100.00', suggested: true, buffer: '0.00', ceiling: '2500.00'}
       anlegbar: '2000.00'
-      room: '400.00'
+      room: '500.00'
       extra: '85.00'
       monthly: '2085.00'
       rate: '0.06'
-      wants_budget: {hh_dining: '489.00', hh_subscriptions: '326.00'}
-      wants_budget_total: '815.00'
+      wants_budget: {hh_dining: '549.00', hh_subscriptions: '366.00'}
+      wants_budget_total: '915.00'
       adoptable: true
 
-- id: refunds_above_the_wants_keep_a_budget_of_zero
+- id: refunds_above_the_wants
   description: >-
     refunds of −400 above the window's wants (restaurant 300) net the wants to −100. Amended
-    4 Dec 2026 (rule 1'): the refund's category counts 0 in the proposal, so U = 1,500 + 600 +
-    300 + 1,000 = 3,400, 400 above the measured 3,000; the wants give 150 (dining to 150), M =
-    3,250, above the regular spending: the room is 0, the ceiling Anlegbar 2,000, and extra 0
-    cuts nothing, so the wants kept and the budget total are the usual months' 300; other
-    spending 5,000 − 2,100 − 300 − 0 − 2,000 = 600. 410,000 in 2036 then needs 6.7 % as in
-    room_zero_short_history
+    4 Dec 2026 (rule 1'; was refunds_above_the_wants_keep_a_budget_of_zero, room 0, step 2 at
+    6.7 %): the refund's category counts 0 in the budget, so U = 1,500 + 600 + 300 + 1,000 =
+    3,400 and R = 400; the wants give 150 (dining to 150), M = 3,250; room: g(e) ≤ 3,000 + 400
+    − 3,250 = 150, so 150, the ceiling 2,000 + 150 = 2,150; at the room the cut 3,400 − 3,000
+    − 400 + 150 = 150, kept 150; other spending 5,000 − 2,100 − 150 − 0 − 2,150 = 600 (the
+    uncategorised 1,000 less the refunds' 400). 410,000 in 2036 needs 85 (the walk of
+    doable_rates_suggested_wants: the same income, regular spending and buffer), within the
+    room: short 3,400 − 3,000 − 400 + 85 = 85, all from dining (300 → 215)
   <<: *household
   means: {hh_rent: '1500.00', hh_supermarket: '600.00', hh_restaurant: '300.00', hh_refund: '-400.00', uncategorized: '1000.00'}
   levers:
@@ -219,23 +231,15 @@ cases:
   expect:
     word: feasible
     path:
-      state: doable_return
-      ceiling: {income: '5000.00', need: '2100.00', wants_kept: '300.00', other_spending: '600.00', suggested: true, buffer: '0.00', ceiling: '2000.00'}
+      state: doable_rates
+      ceiling: {income: '5000.00', need: '2100.00', wants_kept: '150.00', other_spending: '600.00', suggested: true, buffer: '0.00', ceiling: '2150.00'}
       anlegbar: '2000.00'
-      room: '0.00'
-      extra: '0.00'
-      monthly: '2000.00'
-      rate: '0.067'
-      return_needed: '0.067'
-      window_years: 10
-      windows: 2
-      reached_windows: 2
-      short_history: true
-      years: [2015, 2025]
-      mix_today_share: '0.0'   # nothing held today: all of it still to come
-      mix_future_share: '100.0'
-      wants_budget: {}
-      wants_budget_total: '300.00'
+      room: '150.00'
+      extra: '85.00'
+      monthly: '2085.00'
+      rate: '0.06'
+      wants_budget: {hh_dining: '215.00'}
+      wants_budget_total: '215.00'
       adoptable: true
 
 - id: doable_rates_suggested_wants
