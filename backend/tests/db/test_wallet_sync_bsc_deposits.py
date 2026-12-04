@@ -1277,3 +1277,109 @@ def test_a_withdrawal_from_the_kraken_import_pairs_with_the_hyperevm_rise(
     assert [r[4] for r in _deposits(dbname, address)] == [Decimal("2.45")]
     assert _queued(app_engine, wallet) == 1
     assert _run(app_engine, blob_store, ws, wallet, day=after + 2).reconciled is True
+
+
+def _live_withdrawal(dbname, exchange, units):
+    ((live,),) = _q(
+        dbname,
+        "SELECT id FROM asset_movement WHERE account_id = %s AND quantity = %s"
+        " AND kind = 'internal_transfer_out' AND superseded_by IS NULL",
+        exchange,
+        Decimal(units),
+    )
+    return live
+
+
+def _waits_on_its_card(read, ws, live):
+    from hausbuch.services.chain.transfers import open_transfers
+
+    return live in {o.leg.id for o in read(ws, open_transfers, TODAY + timedelta(days=6))}
+
+
+def test_a_released_pick_is_never_paired_by_the_rise_again(
+    dbname, app_engine, blob_store, fresh_workspaces, node, run, read, no_queued_syncs
+):
+    """Review of PR #909: the person answered „An eigene Wallet“ (own_wallet), the address
+    read the coins, then the person clicked „Verknüpfung lösen“. The stored readings still
+    bracket the rise, yet code never pairs the withdrawal again; its card waits, and the
+    person may still pick it by hand."""
+    from hausbuch.services import transfers
+
+    ws, _ = fresh_workspaces
+    seed = Seed(dbname, ws, provider="Kraken")
+    node.native = 0
+    _run(app_engine, blob_store, ws, seed.wallet)  # day 0: the address empty
+    kraken = seed.withdrawal(
+        "0.5005",
+        fee="0.0005",
+        tx_hash=None,
+        network=None,
+        at=NOW + timedelta(hours=12),
+        status="proposed",
+    )
+    link = run(ws, _own_wallet(kraken, seed.address, remember=False))
+    node.native = BNB // 2
+    assert _run(app_engine, blob_store, ws, seed.wallet, day=1).reconciled is True
+
+    run(ws, lambda ctx: transfers.release(ctx, link.id))
+    live = _live_withdrawal(dbname, seed.exchange, "-0.5005")
+    for day in (2, 3):
+        again = _run(app_engine, blob_store, ws, seed.wallet, day=day)
+        assert again.reconciled is False
+        assert _current(read, ws) == []
+        assert _rise_links(dbname, ws) == []
+    assert _waits_on_its_card(read, ws, live)
+
+    run(ws, _own_wallet(live, seed.address, remember=False))  # the person picks it again
+    assert _run(app_engine, blob_store, ws, seed.wallet, day=4).reconciled is True
+
+
+def test_a_released_learned_pair_is_never_paired_by_the_rise_again(
+    dbname, app_engine, blob_store, fresh_workspaces, node, run, read, no_queued_syncs
+):
+    """The same for a link code wrote from a learned withdrawal pair (withdrawal_pair): once
+    the person releases it, the rise pass leaves the withdrawal on its card."""
+    from hausbuch.services import transfers
+
+    ws, _ = fresh_workspaces
+    seed = Seed(dbname, ws, provider="Kraken")
+    node.native = 0
+    _run(app_engine, blob_store, ws, seed.wallet)  # day 0: the address empty
+    first = seed.withdrawal(
+        "2.001",
+        fee="0.001",
+        tx_hash=None,
+        network=None,
+        at=NOW + timedelta(hours=12),
+        status="proposed",
+    )
+    run(ws, _own_wallet(first, seed.address))  # the pair is learned
+    node.native = 2 * BNB
+    assert _run(app_engine, blob_store, ws, seed.wallet, day=1).reconciled is True
+
+    second = seed.withdrawal(
+        "0.5005",
+        fee="0.0005",
+        tx_hash=None,
+        network=None,
+        at=NOW + timedelta(days=1, hours=12),
+        status="proposed",
+    )
+    node.native = 2 * BNB + BNB // 2
+    _run(app_engine, blob_store, ws, seed.wallet, day=2)  # the learned pair links it
+    links = {r[0]: r for r in _links(dbname, ws)}
+    assert links[second][2:] == ("matcher", "withdrawal_pair")
+    ((link_id,),) = _q(
+        dbname,
+        "SELECT id FROM transfer_link WHERE out_movement_id = %s AND superseded_by IS NULL",
+        second,
+    )
+
+    run(ws, lambda ctx: transfers.release(ctx, link_id))
+    live = _live_withdrawal(dbname, seed.exchange, "-0.5005")
+    for day in (3, 4):
+        again = _run(app_engine, blob_store, ws, seed.wallet, day=day)
+        assert again.reconciled is False
+        assert _rise_links(dbname, ws) == []
+        assert live not in {r[0] for r in _links(dbname, ws)}
+    assert _waits_on_its_card(read, ws, live)

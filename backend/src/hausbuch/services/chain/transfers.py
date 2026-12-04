@@ -1896,21 +1896,25 @@ def _balance_only_pass(ctx: CommandContext, world: _World, result: RelinkResult)
 
 
 def _rise_released(conn: Connection) -> set[UUID]:
-    """The withdrawals a balance rise ever linked (their transfer.linked event's reason) and
-    every row that superseded one since (a release returns the withdrawal to proposed as a
-    copy, _reopen_side): one whose link is no longer current was released by a person
-    („Verknüpfung lösen“) or ended by a re-booking, and code never pairs it by its units
-    again; its card waits for the person."""
-    e, m = event_table.c, movement_table.c
+    """The withdrawals that were the out leg of a link to a deposit the app wrote (whatever
+    the link's reason: a balance rise, a person's „An eigene Wallet“, a learned withdrawal
+    pair) which is no longer current, and every row that superseded one since (a release
+    returns the withdrawal to proposed, _reopen_side): such a link was released by a person
+    („Verknüpfung lösen“) or ended by a re-booking, and code never pairs the withdrawal by its
+    units again (review of PR #909, 4 Dec 2026); its card waits for the person, who may still
+    pick it by hand."""
+    from ..transfers import _current_links  # it imports this module
+
+    c, m = link_table.c, movement_table.c
+    current = {r.id for r in _current_links(conn)}
     ids = {
-        UUID(p["out_movement_id"])
-        for p in conn.execute(
-            select(e.payload).where(
-                e.type == EventType.TRANSFER_LINKED.value,
-                e.payload["reason"].astext == "balance_rise",
-            )
-        ).scalars()
-        if p and p.get("out_movement_id")
+        row.out_movement_id
+        for row in conn.execute(
+            select(c.id, c.out_movement_id)
+            .select_from(link_table.join(movement_table, m.id == c.in_movement_id))
+            .where(m.group_id.in_(_written_groups()))
+        ).all()
+        if row.id not in current
     }
     frontier = set(ids)
     while frontier:
@@ -1976,7 +1980,8 @@ def _balance_rise_pass(ctx: CommandContext, world: _World, result: RelinkResult)
     inside the 48 hours. Each such pair gets its deposit written and linked (matched_by
     matcher, reason balance_rise), the withdrawal confirmed (D186 (1) amended as D261
     amended it: code knows both sides of the value); anything else waits on its card. A
-    withdrawal a rise once linked is never paired by units again (_rise_released). Runs
+    withdrawal whose link to a written deposit was released, whatever its reason, is never
+    paired by units again (_rise_released). Runs
     after the learned pair's pass, whose links it then sees in the ledger."""
     released: set[UUID] | None = None
     for row in registry().chains:
