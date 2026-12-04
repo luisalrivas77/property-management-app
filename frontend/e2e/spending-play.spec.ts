@@ -6,7 +6,7 @@
 //
 // - A typed amount on Haushalt › Durchspielen moves „Was das bewirkt“ through the preview
 //   (phase 10 §7.10 (a), D299: the panel „Annahmen“ is gone), and nothing is stored (no POST to
-//   /household-scenarios) until „Als Plan behalten“, which stores the change, as an amount or a
+//   /household-scenarios) until „Als Budget übernehmen“ (33e), which stores the change, as an amount or a
 //   percent, beside the other levers; Budget then counts it and names the planned change.
 // - The levers beside their figures (§7.10 (a) 7) save on their own and leave Durchspielen's
 //   draft and the Budget's targets as they are.
@@ -24,6 +24,7 @@ type HouseholdPlan = components["schemas"]["HouseholdPlan"];
 type HouseholdScenario = components["schemas"]["HouseholdScenario"];
 type HouseholdScenarioCreate = components["schemas"]["HouseholdScenarioCreate"];
 type HouseholdLevers = components["schemas"]["HouseholdLevers"];
+type FixedBudgetView = components["schemas"]["FixedBudgetView"];
 type SpendingComparison = components["schemas"]["SpendingComparison"];
 type SpendingPlay = components["schemas"]["SpendingPlay"];
 
@@ -216,8 +217,23 @@ async function planWithScenarios(
   previews: HouseholdLevers[];
   previewIds: (string | null)[];
   rows: HouseholdScenario[];
+  adopted: number[];
 }> {
   const posted: HouseholdScenarioCreate[] = [];
+  // The fixed budget (§7.15): none saved; „Als Budget übernehmen“ folds the kept changes in.
+  const adopted: number[] = [];
+  const noBudget: FixedBudgetView = { as_of: "2026-11-18", month: monthsBack(1), saved: null };
+  await page.route(
+    (url) => url.pathname === "/api/household-budget/fixed",
+    (route: Route) => (route.request().method() === "GET" ? route.fulfill({ json: noBudget }) : route.fallback()),
+  );
+  await page.route(
+    (url) => url.pathname === "/api/household-budget/fixed/adopt-changes",
+    (route: Route) => {
+      adopted.push(posted.length);
+      return route.fulfill({ status: 201, json: noBudget });
+    },
+  );
   const previews: HouseholdLevers[] = [];
   const previewIds: (string | null)[] = [];
   const rows: HouseholdScenario[] = [...initial];
@@ -268,15 +284,37 @@ async function planWithScenarios(
       .filter((month) => month >= from && month <= to)
       .map((month) => monthView(month, WINDOW.includes(month)));
   });
-  return { posted, previews, previewIds, rows };
+  return { posted, previews, previewIds, rows, adopted };
 }
 
-test("a typed amount moves the savings rate and „Anlegbar“ through the preview, and nothing is stored until „Als Plan behalten“", async ({
+/** „Eure Änderungen“ on Haushalt › Durchspielen (33e frame 1). */
+const changesCard = (page: Page) => page.getByRole("region", { name: "Eure Änderungen" });
+
+/** Opens Wünsche's panel on Durchspielen (33e frame 8): from „Was wollt ihr durchspielen?“ while
+ * nothing is changed, else through „+ Etwas ändern“. */
+async function openWants(page: Page) {
+  await expect(page.locator(".play-main")).toBeVisible();
+  const start = page.getByRole("region", { name: "Was wollt ihr durchspielen?" });
+  if ((await start.count()) > 0) {
+    await start.getByRole("link", { name: /^Wünsche/ }).click();
+    return;
+  }
+  await page.getByRole("link", { name: /Etwas ändern/ }).click();
+  await page.getByRole("complementary", { name: "Etwas ändern" }).getByRole("link", { name: /^Wünsche/ }).click();
+}
+
+/** „Als Budget übernehmen“ and its panel's „Übernehmen“ (33e frame 13). */
+async function adopt(page: Page) {
+  await page.getByRole("button", { name: "Als Budget übernehmen" }).click();
+  await page.getByRole("complementary", { name: "Als Budget übernehmen" }).getByRole("button", { name: "Übernehmen" }).click();
+}
+
+test("a typed amount moves the savings rate and „Anlegbar“ through the preview, and nothing is stored until „Als Budget übernehmen“", async ({
   page,
   signedIn,
 }) => {
   void signedIn;
-  const { posted, previews, previewIds } = await planWithScenarios(page);
+  const { posted, previews, previewIds, adopted } = await planWithScenarios(page);
   await serve(page, "/api/household-budget", () => budget({}));
 
   // Planung's old link to „Ausgaben durchspielen“ lands on Haushalt › Durchspielen (§7.10 (a)).
@@ -284,26 +322,31 @@ test("a typed amount moves the savings rate and „Anlegbar“ through the previ
   await expect(page).toHaveURL("/household?tab=durchspielen");
   const investable = page.locator('[data-effect="investable"]');
   const rate = page.locator('[data-effect="rate"]');
-  await expect(investable.getByRole("cell").nth(0)).toHaveText("1.170 €");
+  // Today's saving, from the main card (33e frame 7; no goal set, so its saving).
+  await page.locator(".play-main").click();
+  await expect(page.getByTestId("saved-today")).toHaveText("1.170 €");
   // The fields start empty: the mean is shown beside them, never filled in.
-  await page.getByRole("button", { name: "Wünsche" }).click();
+  await openWants(page);
   const restaurant = page.getByLabel("Geplant pro Monat: Restaurant");
   await expect(restaurant).toHaveValue("");
 
   await restaurant.fill("100");
-  await expect(investable.getByRole("cell").nth(1)).toHaveText("1.260 €");
-  await expect(rate.getByRole("cell").nth(1)).toHaveText("26,9 %");
+  await expect(investable.getByTestId("effect-with")).toHaveText("1.260 €");
+  await expect(rate.getByTestId("effect-with")).toHaveText("26,9 %");
   await expect(page.getByText("100,00 € weniger als der Durchschnitt")).toBeVisible();
-  await expect(page.getByText("1 Änderung · noch nicht behalten")).toBeVisible();
+  await expect(changesCard(page).locator(".k-count")).toHaveText("1");
   // Today's column and Budget keep the saved plan's figures, and nothing was stored.
-  await expect(investable.getByRole("cell").nth(0)).toHaveText("1.170 €");
+  await expect(investable.getByTestId("effect-today")).toHaveText("1.170 €");
   expect(previews.length).toBeGreaterThan(0);
   // No default is saved yet, so the preview names no scenario.
   expect(new Set(previewIds)).toEqual(new Set([null]));
   expect(posted).toHaveLength(0);
+  expect(adopted).toHaveLength(0);
 
-  await page.getByRole("button", { name: "Als Plan behalten" }).click();
+  await adopt(page);
   await expect.poll(() => posted.length).toBe(1);
+  // A lasting change is folded into the fixed budget, after the scenario is stored.
+  await expect.poll(() => adopted).toEqual([1]);
   const levers = posted[0]?.levers;
   expect(levers?.spending_changes).toEqual([
     { code: "hh_restaurant", monthly: "100.00", percent: null, from_month: FIRST, to_month: null, mean_at_save: null },
@@ -311,9 +354,11 @@ test("a typed amount moves the savings rate and „Anlegbar“ through the previ
   // The other levers are kept.
   expect(levers?.value_change?.depot).toBe("0.05");
   expect(levers?.reserve_target_months).toBe("6");
-  // Kept: nothing is left in the draft, and today's column is the stored plan.
-  await expect(page.getByText("Noch nichts geändert.")).toBeVisible();
-  await expect(investable.getByRole("cell").nth(0)).toHaveText("1.260 €");
+  // Kept: nothing is left in the draft, and today's figure is the stored plan.
+  await expect(page.getByRole("button", { name: "Als Budget übernehmen" })).toHaveCount(0);
+  await expect(investable).toHaveCount(0);
+  await page.locator(".play-main").click();
+  await expect(page.getByTestId("saved-today")).toHaveText("1.260 €");
 
   // „Was übrig bleibt“ now counts the planned change and says so, with the way back to
   // Durchspielen. FALLBACK, not a normal month: since Reserve was rebuilt as 33d v5 (1 Dec 2026)
@@ -331,18 +376,18 @@ test("a typed amount moves the savings rate and „Anlegbar“ through the previ
 
 test("a change as a percent of the mean, for some months, is saved as a percent", async ({ page, signedIn }) => {
   void signedIn;
-  const { posted } = await planWithScenarios(page);
+  const { posted, adopted } = await planWithScenarios(page);
   await serve(page, "/api/household-budget", () => budget({}));
 
   await page.goto("/planning?tab=haushalt#ausgaben-durchspielen");
   await expect(page).toHaveURL("/household?tab=durchspielen");
-  await page.getByRole("button", { name: "Wünsche" }).click();
+  await openWants(page);
   await page.getByLabel("Geplant pro Monat: Restaurant").fill("-10");
   await page.getByRole("group", { name: "Betrag oder Prozent: Restaurant" }).getByRole("button", { name: "%" }).click();
   await page.getByLabel("bis: Restaurant").selectOption(HORIZON[2] ?? "");
-  await expect(page.locator('[data-effect="investable"]').getByRole("cell").nth(1)).toHaveText("1.188 €");
+  await expect(page.locator('[data-effect="investable"]').getByTestId("effect-with")).toHaveText("1.188 €");
   // An entry the field cannot take keeps the draft's old change, so no save until it is fixed.
-  const save = page.getByRole("button", { name: "Als Plan behalten" });
+  const save = page.getByRole("button", { name: "Als Budget übernehmen" });
   const restaurant = page.getByLabel("Geplant pro Monat: Restaurant");
   await restaurant.fill("-10x");
   await expect(save).toBeDisabled();
@@ -350,7 +395,10 @@ test("a change as a percent of the mean, for some months, is saved as a percent"
   await expect(save).toBeEnabled();
 
   await save.click();
+  await page.getByRole("complementary", { name: "Als Budget übernehmen" }).getByRole("button", { name: "Übernehmen" }).click();
   await expect.poll(() => posted.length).toBe(1);
+  // A change with an end is kept, not folded into the budget (§7.15 ruling 2).
+  expect(adopted).toHaveLength(0);
   const change = posted[0]?.levers?.spending_changes?.[0];
   expect(change?.code).toBe("hh_restaurant");
   expect(change?.monthly ?? null).toBeNull();
@@ -493,7 +541,7 @@ function budget(targets: BudgetTargets, overrides: Record<string, "need" | "want
   };
 }
 
-test("a budget target and the reserve target, each saved in its place, keep Durchspielen's draft, and „Als Plan behalten“ keeps both", async ({
+test("a budget target and the reserve target, each saved in its place, keep Durchspielen's draft, and „Als Budget übernehmen“ keeps both", async ({
   page,
   signedIn,
 }) => {
@@ -504,9 +552,9 @@ test("a budget target and the reserve target, each saved in its place, keep Durc
 
   // An unsaved spending change in Durchspielen first.
   await page.goto("/household?tab=durchspielen");
-  await page.getByRole("button", { name: "Wünsche" }).click();
+  await openWants(page);
   await page.getByLabel("Geplant pro Monat: Restaurant").fill("150");
-  await expect(page.getByText("1 Änderung · noch nicht behalten")).toBeVisible();
+  await expect(changesCard(page).locator(".k-count")).toHaveText("1");
 
   // „Ziele ändern“ in „Euer Budget“ stores the targets alone, on the saved levers (33a v12
   // frame 16: a stepper per class; with no published split the first step starts at 0 %).
@@ -547,8 +595,8 @@ test("a budget target and the reserve target, each saved in its place, keep Durc
 
   // Back in Durchspielen the draft is still there, and keeping it keeps both saved levers.
   await tabs.getByRole("link", { name: "Durchspielen" }).click();
-  await expect(page.getByText("1 Änderung · noch nicht behalten")).toBeVisible();
-  await page.getByRole("button", { name: "Als Plan behalten" }).click();
+  await expect(changesCard(page).locator(".k-count")).toHaveText("1");
+  await adopt(page);
   await expect.poll(() => posted.length).toBe(3);
   expect(posted[2]?.levers?.budget_targets?.wants_max).toBe("30.0");
   expect(posted[2]?.levers?.reserve_target_months).toBe("6.5");
@@ -750,9 +798,10 @@ for (const scheme of ["light", "dark"] as const) {
     // phone, and the planned Restaurant's field, its unit and its month are inside the screen
     // without a sideways scroll (Luis, 18 Nov 2026).
     await page.goto("/household?tab=durchspielen");
-    const wants = page.getByRole("button", { name: "Wünsche" });
-    if ((await wants.getAttribute("aria-expanded")) !== "true") await wants.click();
-    await expect(wants).toHaveAttribute("aria-expanded", "true");
+    // The saved change is a row of „Eure Änderungen“ (33e frame 5) and opens Wünsche's panel.
+    await changesCard(page).getByRole("link", { name: /^Restaurant/ }).click();
+    const wants = page.getByRole("dialog", { name: "Wünsche durchspielen" });
+    await expect(wants).toBeVisible();
     for (const field of [
       page.getByLabel("Geplant pro Monat: Restaurant"),
       page.getByRole("group", { name: "Betrag oder Prozent: Restaurant" }),
