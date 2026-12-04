@@ -40,6 +40,8 @@ from sqlalchemy.orm import aliased
 
 from hausbuch.db.tables import asset as asset_table
 from hausbuch.rules.budget import budget as B
+from hausbuch.rules.budget import fixed_budget as FB
+from hausbuch.rules.budget.household_reference import household_type, table
 from hausbuch.rules.errors import HOUSEHOLD_SCENARIO_PATH_INVALID
 from hausbuch.rules.goal import GoalInputs, current_month, household_goal, none_set
 from hausbuch.rules.goal import history as H
@@ -49,8 +51,8 @@ from hausbuch.rules.goal.goal import path_months
 from hausbuch.rules.plan import spending as SP
 from hausbuch.rules.plan.surplus import mean_cent
 from hausbuch.schemas.advice import AdviceMode
-from hausbuch.schemas.budget import BudgetLineKey
-from hausbuch.schemas.enums import AccountKind
+from hausbuch.schemas.budget import BudgetLineKey, BudgetView
+from hausbuch.schemas.enums import AccountKind, ReturnInputKind
 from hausbuch.schemas.goal import (
     GoalInvestment,
     GoalIssue,
@@ -61,8 +63,9 @@ from hausbuch.schemas.goal import (
     HouseholdGoal,
 )
 from hausbuch.schemas.health import HealthTodo, HealthTodoCode, Reserve
-from hausbuch.schemas.household import NetWorthClass
+from hausbuch.schemas.household import BudgetClass, NetWorthClass
 from hausbuch.schemas.net_worth import NetWorth
+from hausbuch.schemas.performance import ChildFact
 from hausbuch.schemas.plan import (
     GoalChoice,
     GoalKind,
@@ -86,6 +89,7 @@ from .context import CommandContext
 from .documents import LOCAL_TIME_ZONE
 from .errors import RuleViolationError
 from .health import MonthRead, _reserve_balances, _window, key_figures, levers_one_off_codes
+from .owners import list_owners
 from .plan import (
     PlanParts,
     _net_worth,
@@ -96,6 +100,7 @@ from .plan import (
     previewed,
 )
 from .plan_inputs import PlanInputs
+from .return_inputs import list_return_inputs
 
 
 def goal(conn: Connection, today: date) -> HouseholdGoal:
@@ -546,22 +551,66 @@ def goal_inputs(
         invested=_invested(inputs, now, _reserve_depots(parts.reserve)),
         history=_history(inputs),
         above_target=plan.above_target,  # „Jetzt anlegen“, the plan's own figure
-        fixed_wants=_fixed_wants(conn, today, row, inputs),
+        budget_basis=budget_basis(conn, today, row, levers, inputs),
     )
     return GoalReads(goal=gi, plan=plan, parts=parts, now=now)
 
 
-def _fixed_wants(
-    conn: Connection, today: date, row: HouseholdScenario | None, inputs: PlanInputs
-) -> tuple[PA.FixedWant, ...]:
-    """The fixed payments the Budget lists on its Wünsche line today (D300), which the path
-    cancels whole or keeps (D322 amended 3 Dec 2026, rules/goal/path.py item 5)."""
-    view = household_budget(conn, today, None if row is None else row.id, inputs=inputs)
-    return tuple(
-        PA.FixedWant(key=f.key, code=f.category, monthly=f.monthly, mean=f.mean)
+def budget_basis(
+    conn: Connection,
+    today: date,
+    row: HouseholdScenario | None,
+    levers: HouseholdLevers,
+    inputs: PlanInputs,
+    view: BudgetView | None = None,
+) -> FB.Basis:
+    """What the fixed budget's proposal reads besides the window's means (§7.15 (c), D322,
+    D324), shared by the goal's plan (rules/goal `_plan_path`) and Haushalt › Budget
+    (services.fixed_budget `budget_reads`), so both compute one proposal: the fixed payments
+    the Budget lists today (D300), the references for the household's type (the owners and
+    the children under 18), the household's class moves and the codes one-off in force."""
+    if view is None:
+        view = household_budget(conn, today, None if row is None else row.id, inputs=inputs)
+    reference = table()
+    kind = household_type(len(list_owners(conn)), _children(conn, today))
+    return FB.Basis(
+        fixed=tuple(fixed_of(view)),
+        references=reference.for_type(kind),
+        overrides=dict(levers.budget_class_overrides),
+        one_off_codes=frozenset(levers_one_off_codes(levers)),
+        cap_percent=reference.cap_percent,
+        household_type=kind,
+        reference_year=reference.year,
+    )
+
+
+def fixed_of(view: BudgetView) -> list[FB.Fixed]:
+    """The fixed payments the Budget lists today (D300), with their line's class."""
+    classes = {BudgetLineKey.NEED: BudgetClass.NEED, BudgetLineKey.WANT: BudgetClass.WANT}
+    return [
+        FB.Fixed(
+            key=f.key,
+            label=f.label,
+            category=f.category,
+            budget_class=classes[line.key],
+            monthly=f.monthly,
+            mean=f.mean,
+        )
         for line in view.lines
-        if line.key is BudgetLineKey.WANT
+        if line.key in classes
         for f in line.fixed or ()
+    ]
+
+
+def _children(conn: Connection, today: date) -> int:
+    """The children under 18 today among phase 4b's current child rows (one per birth date)."""
+    born = {
+        r.value.born_on
+        for r in list_return_inputs(conn, kind=ReturnInputKind.CHILD)
+        if isinstance(r.value, ChildFact)
+    }
+    return sum(
+        1 for d in born if today.year - d.year - ((today.month, today.day) < (d.month, d.day)) < 18
     )
 
 

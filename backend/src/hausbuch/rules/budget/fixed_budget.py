@@ -267,28 +267,24 @@ def _cut(amounts: dict[C, int], gives: Mapping[C, int], wanted: int) -> int:
 # --- The proposal (D322) -------------------------------------------------------------------
 
 
-# Whole euros against the goal plan's cents (review 3 Dec 2026): a saving short of the plan's
-# need by less than this is met, until the spec aligns the plan's figures with the proposal.
-ROUNDING_GAP = Decimal("1.00")
-
-
-def meets(need: Decimal, saving: Decimal) -> bool:
-    """Whether a planned `saving` meets the goal plan's `need` (within `ROUNDING_GAP`)."""
-    return need - saving < ROUNDING_GAP
+def gross(extra: Decimal, buffer_percent: Decimal) -> Decimal:
+    """An extra a month grossed up for the buffer (phase 9 keeps the buffer back from every
+    positive free month, so a cut reaches the walk only at 1 − buffer): ÷ (1 − b), up to the
+    cent, + 0.01 when b > 0; the extra itself without a buffer, 0 for none."""
+    wanted = max(ZERO, extra)
+    if wanted > 0 and buffer_percent > 0:
+        up = Fraction(wanted) / (1 - Fraction(buffer_percent) / 100)
+        wanted = (Decimal(math.ceil(up * 100)) / 100).quantize(CENT) + CENT
+    return wanted
 
 
 def saving_needed(
     income: Decimal, regular: Decimal, extra: Decimal, buffer_percent: Decimal
 ) -> Decimal:
     """The planned saving the goal's plan needs (D321, D322): income − the regular spending the
-    goal was computed on + its extra a month grossed up for the buffer as the path grosses
-    its wants cut (rules/goal/path.py `wants_cuts`: ÷ (1 − b), up to the cent, + 0.01 when
-    b > 0), so the walk keeps the extra after the buffer."""
-    wanted = max(ZERO, extra)
-    if wanted > 0 and buffer_percent > 0:
-        gross = Fraction(wanted) / (1 - Fraction(buffer_percent) / 100)
-        wanted = (Decimal(math.ceil(gross * 100)) / 100).quantize(CENT) + CENT
-    return income - regular + wanted
+    goal was computed on + its extra a month grossed up for the buffer (`gross`), so the walk
+    keeps the extra after the buffer."""
+    return income - regular + gross(extra, buffer_percent)
 
 
 def whole_cancels[K](fixed: Sequence[tuple[K, Decimal]], short: Decimal) -> list[K]:
@@ -329,7 +325,7 @@ def propose(
         unit = bounded.get(c.key)
         caps[c.key] = None if unit is None else unit.cap[c.key]
         if c.budget_class is BudgetClass.WANT:
-            floors[c.key] = min(c.usual, max(0, math.ceil(Fraction(c.mean) / 2)))
+            floors[c.key] = _want_floor(c)
         elif c.budget_class is BudgetClass.NEED and unit is not None:
             floors[c.key] = min(c.usual, unit.floor[c.key])
         else:
@@ -337,7 +333,7 @@ def propose(
     cancelled: set[UUID] = set()
     missing = None
     if goal_need is not None:
-        total = sum((f.monthly for f in fixed), ZERO) + sum(amounts.values(), ZERO)
+        total = usual_total(cats, fixed)
         short = goal_need - (income - total)
         wanted = max(0, math.ceil(short))
         for budget_class in (BudgetClass.WANT, BudgetClass.NEED):
@@ -405,6 +401,139 @@ def propose(
         household_type=household_type,
         reference_year=reference_year,
     )
+
+
+def _want_floor(c: Category) -> int:
+    """How far the proposal cuts a want category: ⌈its mean ÷ 2⌉, never below 0 or above its
+    usual month."""
+    return min(c.usual, max(0, math.ceil(Fraction(c.mean) / 2)))
+
+
+def usual_total(cats: Sequence[Category], fixed: Sequence[Fixed]) -> Decimal:
+    """The proposal's base: every fixed payment at its monthly amount and every category at its
+    usual month."""
+    return sum((f.monthly for f in fixed), ZERO) + sum((Decimal(c.usual) for c in cats), ZERO)
+
+
+def usual_wants(cats: Sequence[Category], fixed: Sequence[Fixed]) -> Decimal:
+    """The wants of the proposal's base: the want categories' usual months and the fixed wants."""
+    want = BudgetClass.WANT
+    return sum((f.monthly for f in fixed if f.budget_class is want), ZERO) + sum(
+        (Decimal(c.usual) for c in cats if c.budget_class is want), ZERO
+    )
+
+
+def wants_of(proposal: BudgetProposal) -> Decimal:
+    """A proposal's wants: its want categories and the fixed wants it keeps (as `class_sums`
+    reads the budget it saves)."""
+    want = BudgetClass.WANT
+    return sum(
+        (f.monthly for f in proposal.fixed if f.budget_class is want and not f.cancelled), ZERO
+    ) + sum((r.amount for r in proposal.categories if r.budget_class is want), ZERO)
+
+
+# --- The goal's plan reads the proposal (§7.15 „The plan reads the proposal“, 4 Dec 2026) -----
+#
+# Luis, 3 Dec 2026: „The goal triggers the calculation of the budget … They're not two separate
+# paths.“ The goal's plan (rules/goal) cuts nothing on its own: for an extra a month it reads
+# `propose` for the need that extra makes (`plan_cut`), and its room is the largest whole euro
+# the wants alone close (`plan_room`). Fixtures: tests/fixtures/phase10/goal_path.yaml.
+
+
+@dataclass(frozen=True)
+class Basis:
+    """What the proposal reads besides the window's means: the fixed payments the Budget lists
+    (D300), the references for the household's type (D324) with the table's cap, year and the
+    type, the household's class moves and the codes one-off in force (D307)."""
+
+    fixed: tuple[Fixed, ...] = ()
+    references: Mapping[str, TypedReference] = field(default_factory=dict)
+    overrides: Mapping[C, BudgetClass] = field(default_factory=dict)
+    one_off_codes: frozenset[C] = ONE_OFF
+    cap_percent: Decimal = Decimal("125")  # read without a goal only; the plan passes one
+    household_type: str | None = None
+    reference_year: int | None = None
+
+    def categories(self, code_means: Mapping[C, Decimal]) -> list[Category]:
+        return categories(code_means, self.fixed, self.overrides, self.one_off_codes)
+
+
+def plan_room(
+    regular: Decimal, cats: Sequence[Category], fixed: Sequence[Fixed], buffer_percent: Decimal
+) -> Decimal:
+    """The goal plan's room: the largest whole euro e ≥ 0 a month whose need (`saving_needed`)
+    the wants alone close, every want category at most down to its floor and the fixed wants
+    cancelled whole, so `propose` meets it without its needs step: gross(e) ≤ the regular
+    spending − M, M the most-cut budget (the base less what the wants give). 0 when even e = 0
+    is not closed so."""
+    want = BudgetClass.WANT
+    variable = sum(
+        (Decimal(c.usual - _want_floor(c)) for c in cats if c.budget_class is want), ZERO
+    )
+    whole = sum((f.monthly for f in fixed if f.budget_class is want and f.monthly > 0), ZERO)
+    gives = variable + whole
+    limit = regular - (usual_total(cats, fixed) - gives)
+    if limit <= 0 or buffer_percent >= 100:
+        return ZERO
+    e = math.floor(Fraction(limit) * (1 - Fraction(buffer_percent) / 100))
+    while e > 0 and gross(Decimal(e), buffer_percent) > limit:
+        e -= 1
+    return Decimal(e).quantize(CENT)
+
+
+def plan_cut(
+    income: Decimal,
+    regular: Decimal,
+    cats: Sequence[Category],
+    basis: Basis,
+    extra: Decimal,
+    buffer_percent: Decimal,
+) -> BudgetProposal | None:
+    """The proposal for the need an extra of `extra` a month makes (`saving_needed`); None for
+    an extra of 0, which cuts nothing (on track, or step 2 at a room of 0)."""
+    if extra <= 0:
+        return None
+    return propose(
+        income,
+        cats,
+        basis.fixed,
+        goal_need=saving_needed(income, regular, extra, buffer_percent),
+        references=basis.references,
+        cap_percent=basis.cap_percent,
+        household_type=basis.household_type,
+        reference_year=basis.reference_year,
+    )
+
+
+@dataclass(frozen=True)
+class WantLine:
+    """A want category a proposal lowers: its line before (usual month + the fixed wants booked
+    on it) and after (the proposal's amount + the fixed wants it keeps)."""
+
+    key: C
+    before: Decimal
+    after: Decimal
+
+
+def want_lines(proposal: BudgetProposal, basis: Basis) -> list[WantLine]:
+    """The want categories `proposal` lowers, ordered by key."""
+    before: dict[C, Decimal] = {}
+    after: dict[C, Decimal] = {}
+    for r in proposal.categories:
+        if r.budget_class is BudgetClass.WANT:
+            before[r.key] = before.get(r.key, ZERO) + r.usual
+            after[r.key] = after.get(r.key, ZERO) + r.amount
+    for f in proposal.fixed:
+        if f.budget_class is not BudgetClass.WANT:
+            continue
+        key = category_of(f.category, basis.overrides, basis.one_off_codes) or f.category
+        before[key] = before.get(key, ZERO) + f.monthly
+        after[key] = after.get(key, ZERO) + (ZERO if f.cancelled else f.monthly)
+    return [
+        WantLine(key=k, before=before[k], after=after[k])
+        for k in sorted(before, key=lambda c: c.value)
+        if after[k] < before[k]
+    ]
 
 
 def as_saved(
@@ -622,7 +751,7 @@ def triggers(
             )
         )
     saving = income - budget.total
-    if goal_need is not None and not meets(goal_need, saving):
+    if goal_need is not None and saving < goal_need:
         out.append(
             BudgetTrigger(kind=BudgetTriggerKind.GOAL_NEEDS_MORE, saved=saving, now=goal_need)
         )
@@ -650,9 +779,7 @@ def _half_up(value: Fraction) -> int:
 __all__ = [
     "Category",
     "Fixed",
-    "ROUNDING_GAP",
     "as_saved",
-    "meets",
     "unlined",
     "categories",
     "category_of",

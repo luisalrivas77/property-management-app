@@ -18,7 +18,6 @@ from hausbuch.rules.budget.household_reference import (
     table,
 )
 from hausbuch.rules.goal import household_goal
-from hausbuch.rules.goal import path as PA
 from hausbuch.schemas.allocation import AllocationCategory as C
 from hausbuch.schemas.budget import (
     BudgetCheckKey,
@@ -236,35 +235,15 @@ def test_whole_cancels(case) -> None:
     assert FB.whole_cancels(case.fixed, case.short) == case.expect
 
 
-@pytest.mark.parametrize("case", FIXED_WANTS.path_cases, ids=lambda c: c.id)
-def test_the_path_counts_a_fixed_want_whole(case) -> None:
-    """rules/goal/path.py item 5: the room keeps nothing of a fixed want; the cut cancels it
-    whole after the variable rests, by the budget's own choice."""
-    fixed = [
-        PA.FixedWant(key=f.key, code=f.code, monthly=f.monthly, mean=f.mean) for f in case.fixed
-    ]
-    kept = PA.wants_kept(case.wants_net, case.wants, case.wants_net, None, fixed)
-    assert kept == case.expect_kept
-    cuts, cancelled = PA.whole_cuts(
-        case.wants, PA.cuttable(case.wants_net, kept), case.extra, case.buffer_percent, fixed
-    )
-    assert cuts == case.expect_cuts
-    assert cancelled == case.expect_cancelled
-    assert (
-        PA.wants_cuts(
-            case.wants, PA.cuttable(case.wants_net, kept), case.extra, case.buffer_percent, fixed
-        )
-        == case.expect_cuts
-    )
-
-
-def test_a_gap_below_a_euro_from_whole_euros_is_met() -> None:
-    """Review 3 Dec 2026 (C): step 2 of the goal's plan (its extra the whole room, cut in cents,
-    half of a want's mean to the cent) against the proposal's whole euros (a want down to
-    ⌈mean / 2⌉). Income 2,000, clothing 100.60, a subscription of 15.00 (a fixed want),
-    groceries 400.40, rent 1,000 (a fixed need), buffer 10 %: the room is 58.77, the need
-    549.31, the proposal (clothing 51, the subscription cancelled) saves 549, 0.31 short. Met,
-    so adopting writes it (services.fixed_budget `path_budget`); 1 € short is not."""
+def test_the_plans_cut_meets_its_need_exactly() -> None:
+    """§7.15 „The plan reads the proposal“ (4 Dec 2026; replaces review 3 Dec 2026 (C), where
+    the plan's room of 58.77 in cents left the proposal 0.31 short, met within 1 €): income
+    2,000, clothing 100.60, a subscription of 15.00 (a fixed want on the restaurant), groceries
+    400.40, rent 1,000 (a fixed need), buffer 10 %. U = 1,000 + 15 + 101 + 400 = 1,516, the
+    regular spending 1,516.00; clothing gives 101 − ⌈50.30⌉ = 50 and the subscription 15:
+    regular − M = 65, the room 58 (g(58) = 64.46, g(59) = 65.57). Every whole extra up to it
+    is met exactly by the proposal, without a tolerance and without cutting a need, and the
+    budget it saves raises no „Budget prüfen“ for the need."""
     sub, rent = UUID(int=1), UUID(int=2)
     income, buffer = Decimal("2000.00"), Decimal("10")
     means = {
@@ -273,38 +252,30 @@ def test_a_gap_below_a_euro_from_whole_euros_is_met() -> None:
         C.HH_GROCERIES: Decimal("400.40"),
         C.HH_RENT: Decimal("1000.00"),
     }
-    classes = {c: FB.class_of(c, {}) for c in means}
     fixed = (
-        FB.Fixed(sub, "Abo", C.HH_RESTAURANT, BudgetClass.WANT, means[C.HH_RESTAURANT]),
-        FB.Fixed(rent, "Miete", C.HH_RENT, BudgetClass.NEED, means[C.HH_RENT]),
+        FB.Fixed(sub, "Abo", C.HH_RESTAURANT, BudgetClass.WANT, Decimal("15.00")),
+        FB.Fixed(rent, "Miete", C.HH_RENT, BudgetClass.NEED, Decimal("1000.00")),
     )
     fixed = tuple(replace(f, mean=f.monthly) for f in fixed)
+    basis = FB.Basis(fixed=fixed)
     regular = sum(means.values(), Decimal("0.00"))
-    wants = {c: m for c, m in means.items() if classes[c] is BudgetClass.WANT}
-    net = sum(wants.values(), Decimal("0.00"))
-    fw = (
-        PA.FixedWant(
-            key=sub, code=C.HH_RESTAURANT, monthly=Decimal("15.00"), mean=Decimal("15.00")
-        ),
-    )
-    ceiling = PA.ceiling_of(
-        income, regular, Decimal("0.00"), Decimal("0.00"), wants, net, None, buffer, fw
-    )
-    room = PA.room_of(ceiling, PA.anlegbar_of(income, regular, Decimal("0.00"), buffer))
-    assert room == Decimal("58.77")
-    need = FB.saving_needed(income, regular, room, buffer)
-    got = FB.propose(
-        income,
-        FB.categories(means, fixed, {}),
-        fixed,
-        goal_need=need,
-        references={},
-        cap_percent=Decimal("120"),
-    )
-    assert (need, got.saving, got.missing) == (
-        Decimal("549.31"),
-        Decimal("549.00"),
-        Decimal("0.31"),
-    )
-    assert FB.meets(need, got.saving) and got.missing < FB.ROUNDING_GAP
-    assert not FB.meets(need, got.saving - Decimal("0.69"))  # 1.00 short
+    cats = basis.categories(means)
+    room = FB.plan_room(regular, cats, fixed, buffer)
+    assert room == Decimal("58.00")
+    for e in range(1, int(room) + 1):
+        got = FB.plan_cut(income, regular, cats, basis, Decimal(e), buffer)
+        assert got is not None and got.goal_need is not None
+        assert got.missing == 0 and got.saving >= got.goal_need, e
+        assert all(
+            c.amount == c.usual for c in got.categories if c.budget_class is BudgetClass.NEED
+        )
+        saved = FB.as_saved(got, "2026-12", income)
+        assert FB.triggers(saved, fixed, income, got.goal_need) == [], e
+    at_room = FB.plan_cut(income, regular, cats, basis, room, buffer)
+    assert at_room is not None
+    assert (at_room.goal_need, at_room.saving) == (Decimal("548.46"), Decimal("549.00"))
+    assert [f.key for f in at_room.fixed if f.cancelled] == [sub]
+    assert FB.plan_cut(income, regular, cats, basis, Decimal("0"), buffer) is None
+    # a saved budget short of the need by a cent raises „Budget prüfen“ (no tolerance left)
+    short = FB.as_saved(at_room, "2026-12", income)
+    assert FB.triggers(short, fixed, income, at_room.saving + Decimal("0.01")) != []

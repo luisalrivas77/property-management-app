@@ -9,9 +9,13 @@ import fixture_models_phase10 as phase10
 import pytest
 from test_phase10_goal import _route_inputs
 
+from hausbuch.rules.budget import budget as B
+from hausbuch.rules.budget import fixed_budget as FB
+from hausbuch.rules.budget.household_reference import TypedReference
 from hausbuch.rules.goal import household_goal
 from hausbuch.rules.goal import path as PA
 from hausbuch.schemas.goal import GoalWord
+from hausbuch.schemas.household import BudgetClass
 from hausbuch.schemas.plan import GoalPathState
 
 FIXTURE = phase10.load("goal_path")
@@ -106,6 +110,56 @@ def test_generic_mode_never_names_a_return() -> None:
             path.state is GoalPathState.HARDLY
         )
         assert (path.return_needed, path.windows, path.years) == (None, None, None)
+
+
+@pytest.mark.parametrize("case", FIXTURE.plan_cases, ids=lambda c: c.id)
+def test_the_plan_reads_the_proposal(case) -> None:
+    """§7.15 „The plan reads the proposal“ (4 Dec 2026, review findings F6, F7): the room, the
+    wants kept at it and the cut for an extra are the fixed budget's proposal, which meets the
+    plan's need exactly (no tolerance) and never reaches the needs within the room."""
+    fixed = tuple(
+        FB.Fixed(
+            key=f.key,
+            label=f.label,
+            category=f.category,
+            budget_class=f.budget_class,
+            monthly=f.monthly,
+            mean=f.mean,
+        )
+        for f in case.fixed
+    )
+    refs = {
+        k: TypedReference(key=k, codes=frozenset(r.codes), usable=r.usable, monthly=r.monthly)
+        for k, r in case.references.items()
+    }
+    basis = FB.Basis(fixed=fixed, references=refs)
+    regular = sum(case.means.values(), Decimal("0.00"))
+    cats = basis.categories(case.means)
+    b = case.buffer_percent
+    room = FB.plan_room(regular, cats, fixed, b)
+    want = case.expect
+    assert room == want.room
+    at_room = FB.plan_cut(case.income, regular, cats, basis, room, b)
+    assert at_room is not None and FB.wants_of(at_room) == want.wants_kept
+    got = FB.plan_cut(case.income, regular, cats, basis, case.extra, b)
+    assert got is not None
+    assert {x.key: x.after for x in FB.want_lines(got, basis)} == want.budgets
+    assert [f.key for f in got.fixed if f.cancelled] == want.cancelled
+    assert FB.wants_of(got) == want.wants_budget_total
+    assert (got.saving, got.missing) == (want.saving, Decimal("0.00"))
+    assert got.goal_need == FB.saving_needed(case.income, regular, case.extra, b)
+    for extra in (room, case.extra):  # within the room the needs keep their usual months
+        cut = FB.plan_cut(case.income, regular, cats, basis, extra, b)
+        assert cut is not None and cut.missing == 0
+        assert all(
+            c.amount == c.usual for c in cut.categories if c.budget_class is BudgetClass.NEED
+        )
+    # one euro above the room needs more than the wants alone give
+    above = FB.plan_cut(case.income, regular, cats, basis, room + 1, b)
+    assert above is not None
+    assert above.missing > 0 or any(
+        c.amount < c.usual for c in above.categories if c.budget_class is BudgetClass.NEED
+    )
 
 
 @pytest.mark.parametrize("case", FIXTURE.tracking, ids=lambda c: c.id)
@@ -305,7 +359,8 @@ def test_the_plans_steps_per_state(case) -> None:
             (b.code, b.budget, b.mean) for b in path.wants_budget
         ]
     for a in by["wants_cut"]:  # every state: a real cut of a want, never „400 → 400“
-        assert inputs.classes[a.code].value == "want"
+        # keyed by category as Monat lists them (§7.15 „The plan reads the proposal“)
+        assert B.class_of(a.code, inputs.budget_basis.overrides) is BudgetClass.WANT
         assert a.mean > 0 and 0 <= a.amount < a.mean
     assert len({a.code for a in by["wants_cut"]}) == len(by["wants_cut"])
     assert (len(by["wants_cut"]) > 0) != (len(by["wants_none"]) == 1)
