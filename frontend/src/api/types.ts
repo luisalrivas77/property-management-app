@@ -7084,7 +7084,7 @@ export interface components {
          *     movement_group.chain, chain_decoder.chain, chain_pair.from_chain / to_chain.
          * @enum {string}
          */
-        Chain: "bitcoin" | "ethereum" | "arbitrum" | "bsc" | "solana";
+        Chain: "bitcoin" | "ethereum" | "arbitrum" | "bsc" | "solana" | "hyperevm";
         /**
          * ChangeAnswerBody
          * @description POST /groups/{gid}/change/payee and /change/own: the output answered.

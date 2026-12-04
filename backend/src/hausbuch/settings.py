@@ -75,6 +75,7 @@ DEFAULT_TEM_REGION = "fr-par"  # D123: Scaleway Transactional Email
 DEFAULT_ESPLORA_URLS = ("https://mempool.space/api", "https://blockstream.info/api")
 DEFAULT_ETHERSCAN_URL = "https://api.etherscan.io/v2/api"
 DEFAULT_BSC_RPC_URL = "https://bsc-dataseed.bnbchain.org"
+DEFAULT_HYPEREVM_RPC_URL = "https://rpc.hyperliquid.xyz/evm"
 DEFAULT_SOLANA_RPC_RPS = 4  # the public endpoint's pace; 40 on Helius's Developer plan (Q-O87)
 SOLANA_PUBLIC_RPC_URL = "https://api.mainnet-beta.solana.com"  # the default (D181 (d))
 
@@ -202,6 +203,11 @@ class Settings:
     bsc_rpc_url: SecretStr = field(
         default_factory=lambda: SecretStr(DEFAULT_BSC_RPC_URL), repr=False
     )
+    # HyperEVM's JSON-RPC URL (balances only, phase 7 D180/D181 amended (e)); unset = its
+    # public node. Read from the environment only, not typed in the app.
+    hyperevm_rpc_url: SecretStr = field(
+        default_factory=lambda: SecretStr(DEFAULT_HYPEREVM_RPC_URL), repr=False
+    )
     solana_rpc_rps: int = DEFAULT_SOLANA_RPC_RPS
 
     def __post_init__(self) -> None:
@@ -251,6 +257,7 @@ class Settings:
         urls += [
             ("HAUSBUCH_ETHERSCAN_URL", self.etherscan_url),
             ("HAUSBUCH_BSC_RPC_URL", self.bsc_rpc_url.get_secret_value()),
+            ("HAUSBUCH_HYPEREVM_RPC_URL", self.hyperevm_rpc_url.get_secret_value()),
         ]
         urls.append(("HAUSBUCH_SOLANA_RPC_URL", self.solana_rpc_url.get_secret_value()))
         for name, url in urls:
@@ -445,6 +452,8 @@ def load_settings(environ: Mapping[str, str] = os.environ) -> Settings:
         esplora_urls=_url_list(environ, "HAUSBUCH_ESPLORA_URL", DEFAULT_ESPLORA_URLS),
         etherscan_url=_optional(environ, "HAUSBUCH_ETHERSCAN_URL") or DEFAULT_ETHERSCAN_URL,
         bsc_rpc_url=_secret(environ, "HAUSBUCH_BSC_RPC_URL") or SecretStr(DEFAULT_BSC_RPC_URL),
+        hyperevm_rpc_url=_secret(environ, "HAUSBUCH_HYPEREVM_RPC_URL")
+        or SecretStr(DEFAULT_HYPEREVM_RPC_URL),
         solana_rpc_rps=_int(environ, "HAUSBUCH_SOLANA_RPC_RPS", DEFAULT_SOLANA_RPC_RPS),
     )
 

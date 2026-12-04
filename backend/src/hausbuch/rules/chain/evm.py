@@ -819,7 +819,8 @@ def signed_units(group: EvmGroup) -> dict[AssetKey, int]:
 
 class BalanceOnlyResult(Schema):
     reconciled: bool
-    difference: dict[str, int] = Field(default_factory=dict)  # balance − Σ deposits, shortfalls
+    # balance − Σ deposits per asset that differs: a shortfall negative, a surplus positive
+    difference: dict[str, int] = Field(default_factory=dict)
     card: str | None = None
 
 
@@ -828,8 +829,10 @@ def reconcile_balance_only(
 ) -> BalanceOnlyResult:
     """D181 (c), D186 (2): the balance against Σ linked deposits per asset. Below → coins
     left the address (`wallet.coins_left`, the shortfall as a negative difference); above →
-    reconciled, the excess an unexplained deposit (`transfer.unmatched_leg`, D175's answers).
-    Keys are any asset label (the registry symbol or an AssetKey's text), compared as given."""
+    an unexplained deposit, never reconciled (`transfer.unmatched_leg` with the surplus as a
+    positive difference, D180/D181 amended (e) (3): until 4 Dec 2026 a surplus read
+    reconciled with the card logged only, so a rise nothing paired read „Stimmt“). Keys are
+    any asset label (the registry symbol or an AssetKey's text), compared as given."""
     short = {
         a: balance.get(a, 0) - units
         for a, units in linked_deposits.items()
@@ -837,5 +840,13 @@ def reconcile_balance_only(
     }
     if short:
         return BalanceOnlyResult(reconciled=False, difference=short, card=E.WALLET_COINS_LEFT)
-    above = any(units > linked_deposits.get(a, 0) for a, units in balance.items())
-    return BalanceOnlyResult(reconciled=True, card=E.TRANSFER_UNMATCHED_LEG if above else None)
+    surplus = {
+        a: units - linked_deposits.get(a, 0)
+        for a, units in balance.items()
+        if units > linked_deposits.get(a, 0)
+    }
+    if surplus:
+        return BalanceOnlyResult(
+            reconciled=False, difference=surplus, card=E.TRANSFER_UNMATCHED_LEG
+        )
+    return BalanceOnlyResult(reconciled=True)

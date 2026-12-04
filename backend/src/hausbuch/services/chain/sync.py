@@ -27,8 +27,9 @@ open while a provider answers:
    CHAIN_UNSTORABLE group is new, the provider's records stored as the run's original
    (`document(subtype = chain_sync)`, NDJSON) with its `movement_import(format = chain_sync)`
    row (D182 (3)); Σ movements reconciled against the balances in base units (D186 (2)), or,
-   for a source that declares `balance_only` (BNB Smart Chain, D181 (c)), the balance against
-   the deposits linked to the address by rules/chain/evm.reconcile_balance_only; the row
+   for a source that declares `balance_only` (BNB Smart Chain, HyperEVM, D181 (c)), the
+   balance against the deposits linked to the address by rules/chain/evm.reconcile_balance_only
+   (a shortfall or a surplus reads reconciled false, D180/D181 amended (e) (3)); the row
    finished once.
 
 One transaction never blocks the address's history: a spam leg whose quantity
@@ -237,7 +238,8 @@ class SyncOutcome:
     unstorable: int = 0  # transactions written as a group without movements (CHAIN_UNSTORABLE)
     # A balance-only address's verdict card (D181 (c)): wallet.coins_left (also stored as
     # reconciled false with the negative difference) or transfer.unmatched_leg (a balance
-    # above its linked deposits, reconciled); logged only, nothing renders it yet.
+    # above its linked deposits, stored as reconciled false with the positive surplus,
+    # D180/D181 amended (e) (3)); the wallet page and Zu prüfen read the row's sign.
     card: str | None = None
 
 
@@ -1243,9 +1245,10 @@ def _reconcile(
     Wallet“ and its learned pair, D181 (c) amended 16 Nov 2026, services.chain.transfers),
     each linked: rules/chain/evm.reconcile_balance_only compares the
     balance with them, over the assets the source read a balance of (a deposit in an asset
-    it did not read is no shortfall). A balance above them is reconciled (the card
-    transfer.unmatched_leg), one below is reconciled false with the negative shortfall as
-    the difference (wallet.coins_left).
+    it did not read is no shortfall). A balance above them is reconciled false with the
+    positive surplus as the difference (the card transfer.unmatched_leg, D180/D181 amended
+    (e) (3): it read reconciled until 4 Dec 2026), one below is reconciled false with the
+    negative shortfall as the difference (wallet.coins_left).
 
     A token whose balance the source could not read (`unreadable`) is left out of both
     sides, never compared as if its balance were 0; the caller marks the run unreconciled."""

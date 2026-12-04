@@ -30,8 +30,10 @@
 }
 /* While a run reads (frame 1b) the pill says what is happening instead of offering the press: the
    shared CryptoRefresh shows its status line beside a disabled button, so the button gives way
-   and the status line takes the pill's place. */
-.krypto-foot .row:has(> [role="status"]) > button.secondary { display: none; }
+   and the status line takes the pill's place. Only while it runs: a finished run's line
+   („Aktualisiert um …“, „gerade erst“, a failure) stands beside the button, which stays pressable
+   (this hid the button after every run until 4 Dec 2026, Luis: „I didn't see the button again“). */
+.krypto-foot .row:has(> [role="status"][data-running]) > button.secondary { display: none; }
 .krypto-foot .row > [role="status"] {
   display: inline-block;
   padding: 5px 12px;

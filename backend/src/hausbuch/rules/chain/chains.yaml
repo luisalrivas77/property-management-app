@@ -1,9 +1,10 @@
 # The chain registry (docs/phases/phase-7.md D180 (1), D181, D184): one row per chain the app
 # reads. Public facts only, nothing here is the household's.
 #
-# code: the text value of every `chain` column (migration 0041's CHECK lists the same five;
-#   a new chain is one row here plus that CHECK rebuilt, no code).
-# chain_id: EIP-155, EVM only (1 Ethereum, 42161 Arbitrum One, 56 BNB Smart Chain).
+# code: the text value of every `chain` column (migration 0041's CHECK listed the first five,
+#   0060 adds hyperevm; a new chain is one row here plus that CHECK rebuilt).
+# chain_id: EIP-155, EVM only (1 Ethereum, 42161 Arbitrum One, 56 BNB Smart Chain, 999
+#   HyperEVM).
 # address_format: what rules/chain/address.validate accepts (D180 (1), §4); an EVM address is
 #   accepted in EIP-55 or lower-case form and stored, compared and written here lower-case
 #   (D180 amended 15 Nov 2026).
@@ -26,6 +27,11 @@
 #
 # Explorer hosts read 15 Nov 2026: mempool.space, etherscan.io, arbiscan.io, bscscan.com,
 # solscan.io (each serves /tx/<hash>).
+#
+# HyperEVM (D180/D181 amended (e), 4 Dec 2026): chain id 999, native HYPE; balance-only like
+# BSC (Etherscan V2 marks chain 999 „Paid Plan required“), over HyperEVM's public RPC
+# (HAUSBUCH_HYPEREVM_RPC_URL); explorer hyperevmscan.io. No exchange network name (Kraken's
+# ledgers name none, Binance's is not known), no bridge, no wrap, no registry token.
 
 chains:
   - code: bitcoin
@@ -90,3 +96,14 @@ chains:
     exchange_networks: {SOL: solana}
     wraps:
       - {native: SOL, wrapped: So11111111111111111111111111111111111111112}
+
+  - code: hyperevm
+    family: evm
+    chain_id: 999
+    native_symbol: HYPE
+    native_decimals: 18
+    address_format: eip55_or_lower_hex
+    source: evm_rpc_balance
+    explorer_tx_url: "https://hyperevmscan.io/tx/{hash}"
+    confirmations_final: 12
+    exchange_networks: {}
