@@ -65,9 +65,12 @@ export function MissingPricesPanel({ overview, backLabel }: { overview: AssetsOv
   const rows = missingPrices(overview);
   const funds = rows.filter((row) => row.position.kind !== "crypto").length;
   const coins = rows.length - funds;
+  // A name held in two accounts says which one („Fonds C · Depot A“).
+  const names = rows.map((row) => row.position.name);
+  const twice = new Set(names.filter((name, i) => names.indexOf(name) !== i));
   return (
     <DetailPanel title={o.missingTitle} backLabel={backLabel} onClose={detail.close}>
-      <PanelHead eyebrow={o.panelEyebrow} label={o.missingTitle} number={o.missingCount(funds, coins)} tone="warn" />
+      <PanelHead eyebrow={o.panelEyebrow} number={o.missingCount(funds, coins)} tone="warn" />
       <PanelBody>
         <PanelStep title={o.stepMissingPrice}>
           <RowList>
@@ -75,10 +78,9 @@ export function MissingPricesPanel({ overview, backLabel }: { overview: AssetsOv
               <LinkRow
                 key={`${row.accountId}~${row.position.asset_id}`}
                 link={{ href: priceHref(row) }}
-                label={row.position.name}
-                sub={row.accountLabel}
+                label={twice.has(row.position.name) ? `${row.position.name} · ${row.accountLabel}` : row.position.name}
+                sub={row.position.price ? o.priceOf(kf.shortDay(row.position.price.on)) : o.noPrice}
                 figure={row.position.value_eur != null ? kf.euro(row.position.value_eur) : o.noValue}
-                figureSub={row.position.price ? o.priceOf(kf.shortDay(row.position.price.on)) : o.noPrice}
               />
             ))}
           </RowList>

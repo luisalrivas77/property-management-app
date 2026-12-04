@@ -64,6 +64,7 @@ import {
   FoldedRows,
   negate,
   PaidInPanel,
+  usePaidInTitle,
   PaymentRows,
   PerformanceCard,
   PerformancePanel,
@@ -201,6 +202,7 @@ function Crypto({
   const oldTaxFreeDetail = useDetail("steuerfrei");
   const statementDetail = useDetail("nachweis");
   const perfDetail = useDetail("rendite");
+  const paidTitle = usePaidInTitle(performance?.crypto_plan);
   const f = useFormat();
   const coins = data.coins ?? [];
   const byAsset = data.by_asset ?? [];
@@ -269,7 +271,7 @@ function Crypto({
     );
   } else if (perfDetail.id === "paid" && performance?.crypto_plan) {
     panel = (
-      <DetailPanel title={c.paidTitle} backLabel={c.back} onClose={perfDetail.close}>
+      <DetailPanel title={paidTitle} backLabel={c.back} onClose={perfDetail.close}>
         <PaidInPanel plan={performance.crypto_plan} kind={c.title} />
       </DetailPanel>
     );
@@ -337,6 +339,7 @@ function Crypto({
               link={perfDetail.linkProps("krypto")}
               plan={performance.crypto_plan}
               paidLink={perfDetail.linkProps("paid")}
+              tone="kc"
             />
           ) : null}
           {data.unfilled_movements ? (

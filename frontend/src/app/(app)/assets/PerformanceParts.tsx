@@ -115,12 +115,15 @@ export function PerformanceCard({
   link,
   plan,
   paidLink,
+  tone,
 }: {
   title: string;
   icon: string;
   figures: PortfolioFigures;
   portfolios: PortfolioPerformance[];
   link: CardLink;
+  /** The top edge; else the gain's colour (33g frame 1). Krypto draws its kind's (33i frame 1). */
+  tone?: Tone;
   /** The kind's Plan row (`etf_plan` / `crypto_plan`); none: no row. */
   plan?: KindPlan | null;
   /** Where „Eingezahlt · N Monate“ leads: the tab's PaidInPanel. */
@@ -133,7 +136,7 @@ export function PerformanceCard({
   const gain = figures.gain_eur;
   const reason = noRateText(t, figures);
   return (
-    <Card variant="top" tone={gainTone(figures)} label={title}>
+    <Card variant="top" tone={tone ?? gainTone(figures)} label={title}>
       <PerformanceAnchor />
       <CardHead icon={icon} link={link}>
         {title}
@@ -337,17 +340,19 @@ function PlanRow({ plan }: { plan: KindPlan }) {
   );
 }
 
-/** Übersicht's Plan row (33f frame 1): the word, then „8,1 % statt 7 % im Jahr“ (or the rate
- * alone while the return is unknown), the whole row a link to the tab's performance card. */
+/** Übersicht's Plan row (33f frame 1): the word, then „8,1 % statt 7 % im Jahr“ („Gewinn noch
+ * offen“ while the return is unknown, frame 3), the whole row a link to the tab's performance
+ * card. */
 export function PlanLinkRow({ plan, href, label }: { plan: KindPlan; href: string; label: string }) {
   const p = useT(kindPlanText);
   const f = useFormat();
+  // 33f frame 3: while the return is unknown the row says so („Gewinn noch offen“).
   const text =
-    plan.rate == null
-      ? null
-      : plan.yearly_return != null
-        ? p.instead(percentOne(f, plan.yearly_return), f.percent(plan.rate))
-        : p.perYear(f.percent(plan.rate));
+    plan.yearly_return == null
+      ? p.gainOpen
+      : plan.rate == null
+        ? null
+        : p.instead(percentOne(f, plan.yearly_return), f.percent(plan.rate));
   return (
     <Link href={href} className="plan-link" aria-label={label}>
       <span className="plan-row">
@@ -432,13 +437,21 @@ function PlanStep({ plan, number, link }: { plan: KindPlan; number: number; link
  * months (or, with three or more missing, what is missing); step 3 the long view since the plan's
  * first month once it is longer than the window. Every euro is the server's; a „=“ row only
  * where its parts add up. */
+/** The paid-in panel's title, „Eingezahlt, letzte 12 Monate“, for its DetailPanel. */
+export function usePaidInTitle(plan: KindPlan | null | undefined): string {
+  const p = useT(kindPlanText);
+  return p.title((plan?.months ?? []).length);
+}
+
 export function PaidInPanel({ plan, kind }: { plan: KindPlan; kind: string }) {
   const p = useT(kindPlanText);
   const f = useFormat();
   const kf = useKitFormat();
   const months = plan.months ?? [];
   const n = months.length;
-  const monthName = (m: KindPlanMonth) => kf.shortMonth(m.month);
+  // „Okt. 2029“, „1. Mai 2026“ (33f frames 10c, 10d)
+  const monthName = (m: KindPlanMonth) => `${kf.shortMonth(m.month)} ${m.month.slice(0, 4)}`;
+  const longDay = (day: string) => `${kf.shortDay(day)} ${day.slice(0, 4)}`;
   const over = months.filter((m) => !isNegative(m.difference) && !isZeroMoney(m.difference));
   const under = months.filter((m) => isNegative(m.difference));
   const perMonth = months[0]?.planned ?? "0.00";
@@ -476,13 +489,13 @@ export function PaidInPanel({ plan, kind }: { plan: KindPlan; kind: string }) {
   const monthRow = (m: KindPlanMonth) => (
     <FigureRow
       key={m.month}
-      label={`${monthName(m)} ${m.month.slice(0, 4)}`}
+      label={monthName(m)}
       figure={kf.euro(m.paid)}
       figureSub={isZeroMoney(m.difference) ? undefined : kf.signedEuro(m.difference)}
     />
   );
   const notes = [
-    { text: plan.since ? p.noteStart(f.date(plan.since)) : "" },
+    { text: plan.since ? p.noteStart(longDay(plan.since)) : "" },
     ...(plan.first_month && plan.since && plan.first_month !== plan.since.slice(0, 7) ? [{ text: p.noteFirstMonth(`${kf.shortMonth(plan.first_month)} ${plan.first_month.slice(0, 4)}`) }] : []),
     ...(plan.complete && under.length > 0 ? [{ text: p.noteMadeUp }] : []),
     ...(plan.complete === false ? [{ text: p.notePayLater }] : []),
@@ -490,7 +503,7 @@ export function PaidInPanel({ plan, kind }: { plan: KindPlan; kind: string }) {
   ].filter((note) => note.text !== "");
   return (
     <>
-      <PanelHead eyebrow={p.eyebrow(kind)} number={kf.euro(plan.paid)} tone={plan.complete === false ? "warn" : "up"} label={p.title(n)} />
+      <PanelHead eyebrow={p.eyebrow(kind)} number={kf.euro(plan.paid)} tone={plan.complete === false ? "warn" : "up"} />
       <PanelBody>
         <PanelStep title={`1 · ${p.stepLast(n)}`}>
           <Calc lines={lines} label={p.stepLast(n)} />
@@ -499,7 +512,7 @@ export function PaidInPanel({ plan, kind }: { plan: KindPlan; kind: string }) {
           <PanelStep title={`2 · ${p.stepMissing}`}>
             <RowList>
               {under.map((m) => (
-                <FigureRow key={m.month} label={`${monthName(m)} ${m.month.slice(0, 4)}`} figure={kf.euro(negate(m.difference))} />
+                <FigureRow key={m.month} label={monthName(m)} figure={kf.euro(negate(m.difference))} />
               ))}
             </RowList>
           </PanelStep>
@@ -511,7 +524,7 @@ export function PaidInPanel({ plan, kind }: { plan: KindPlan; kind: string }) {
           </PanelStep>
         )}
         {plan.total_months != null && plan.since ? (
-          <PanelStep title={`3 · ${p.sinceStart(f.date(plan.since))}`}>
+          <PanelStep title={`3 · ${p.sinceStart(longDay(plan.since))}`}>
             <RowList>
               <FigureRow
                 label={p.together}

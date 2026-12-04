@@ -80,6 +80,8 @@ const performance: AssetsPerformance = {
   property_loans_eur: "200000.00",
   property_equity_eur: "100000.00",
   total_eur: "129000.00",
+  // The legend's shares come from the server, whole percents adding up to 100 (largest remainder).
+  kind_percents: { etf: 19, crypto: 4, property: 77 },
   distributions_year: 2026,
   distributions_eur: "120.00",
   distributions_tax_eur: "0.00",
@@ -131,18 +133,46 @@ const etf: EtfToday = {
   accounts: [{ account_id: DEPOT, label: "Depot Beispiel", positions: [], value_eur: "24000.00", cash: [], total_eur: "24000.00" }],
   total_eur: "24000.00",
   documents: [],
+  documents_total: 0,
+  documents_unread: 0,
+  documents_new: 0,
+  // The server's own read of the depot's distributions, this year and last (since the ETF tab's
+  // Ausschüttungen card reads it, phase 10 §7.14, mockup 33g).
+  distributions: [
+    {
+      year: 2026,
+      gross_eur: "120.00",
+      tax_eur: "0.00",
+      net_eur: "120.00",
+      payments: [
+        {
+          on: "2026-03-16",
+          account_id: DEPOT,
+          account_label: "Depot Beispiel",
+          asset_id: FUND,
+          name: "Fonds Beispiel",
+          gross_eur: "120.00",
+          tax_eur: "0.00",
+          net_eur: "120.00",
+        },
+      ],
+    },
+    { year: 2025, gross_eur: "0.00", tax_eur: "0.00", net_eur: "0.00", payments: [] },
+  ],
 };
 
 const crypto: CryptoHoldings = {
   on: ON,
   total_eur: "5000.00",
+  cash_eur: "0.00",
+  total_with_cash_eur: "5000.00",
   unvalued_coins: 0,
   unrealized_eur: "1000.00",
   unrealized_excluded: 0,
   tax_free_today_eur: "0.00",
   tax_free_today_excluded: 0,
   next_tranche: null,
-  accounts: [{ account_id: EXCHANGE, label: "Börse Beispiel", kind: "exchange", value_eur: "5000.00", unvalued_coins: 0 }],
+  accounts: [{ account_id: EXCHANGE, label: "Börse Beispiel", kind: "exchange", value_eur: "5000.00", cash_eur: "0.00", total_eur: "5000.00", unvalued_coins: 0 }],
   coins: [],
   unfilled_movements: 0,
   waiting: [],
@@ -191,7 +221,7 @@ test("Übersicht shows the total with its split, a card per kind and no fund", a
   await expect(total).toContainText("129.000 €");
   await expect(total).toContainText("+5.000 € seit Start");
   await expect(total.getByRole("img", { name: "Aufteilung der Anlagen" })).toBeVisible();
-  await expect(total).toContainText("Immobilie 78 %");
+  await expect(total).toContainText("Immobilie 77 %");
   await expect(page.getByRole("region", { name: "Aufteilung des Vermögens" })).toHaveCount(0);
   await expect(page.getByRole("region", { name: "Vermögen im Verlauf" })).toBeVisible();
   // No fund and no coin is listed on Übersicht.
@@ -256,7 +286,7 @@ test("ETF shows its total, the gain since the start and a card per depot", async
   await expect(panel).toContainText("20.000,00 €");
 });
 
-test("Krypto keeps its cards, opens the tax-free lots and has the holdings statement at its foot", async ({
+test("Krypto keeps its cards, opens the tax-free lots and has the holdings statement in its main panel", async ({
   page,
   signedIn,
 }) => {
@@ -269,10 +299,13 @@ test("Krypto keeps its cards, opens the tax-free lots and has the holdings state
   await expect(total).toContainText("5.000 €");
   await expect(page.getByRole("region", { name: "Wertentwicklung · Krypto" })).toContainText("+1.000 €");
 
-  await page.getByRole("link", { name: "Heute steuerfrei verkaufbar" }).click();
-  await expect(page.getByRole("complementary", { name: "Steuerfrei verkaufbar" })).toBeVisible();
+  // 33i frame 1: the tax-free lots open in „Verkaufsplan“ (the old hash #d-steuerfrei-… too);
+  // the year-end statement moved into the main card's panel.
+  await page.getByRole("link", { name: "Verkaufsplan" }).click();
+  await expect(page.getByRole("complementary", { name: "Verkaufsplan" })).toBeVisible();
 
-  await page.getByRole("link", { name: "Bestandsnachweis 31.12." }).click();
+  await page.goto("/assets?tab=krypto#d-krypto-gesamt");
+  await page.getByRole("complementary", { name: "Krypto" }).getByRole("link", { name: /Bestandsnachweis 31\.12\./ }).click();
   await expect(page.getByRole("complementary", { name: "Bestandsnachweis zum Jahresende" })).toBeVisible();
 
   await page.getByRole("link", { name: "Börse Beispiel" }).click();
