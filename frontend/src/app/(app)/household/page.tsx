@@ -60,6 +60,7 @@ import {
   shownDifferences,
   MonthFreeCard,
   MonthIncomeCard,
+  monthKinds,
   type MonthState,
   ONE_OFF_DETAIL,
   OneOffCard,
@@ -457,6 +458,16 @@ function HouseholdMonth({
     [chosen, chosenRunning],
   );
   const closedBudget = useLoad(loadClosedBudget);
+  // A closed month's purchases per kind against the split (33f frames 7 and 11): the plan rows
+  // of GET /assets/performance, read once for closed months; a failed read leaves them out.
+  const loadKinds = useCallback(
+    () =>
+      chosenRunning
+        ? Promise.resolve(null)
+        : ok(api.GET("/api/assets/performance")).catch(() => null),
+    [chosenRunning],
+  );
+  const kindsRead = useLoad(loadKinds);
   if (!month) return null;
   // The month running today reads „bisher“ (§7.13 (b) 1).
   const running = month.month === todayIso().slice(0, 7);
@@ -536,6 +547,7 @@ function HouseholdMonth({
       (running ? budget.data : closedRead)?.targets?.wants_max != null,
     enough: enough && !earlyClosed,
     closedCount: earlyClosed ? earlyCount : closed.length,
+    kinds: running ? null : monthKinds(kindsRead.data, month.month),
   };
   // The running month's forecast (phase 10 §7.14, D319): its panels replace the month so far's.
   const forecast = monthForecast(state);

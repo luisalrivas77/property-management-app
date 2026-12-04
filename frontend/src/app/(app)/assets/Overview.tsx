@@ -21,7 +21,9 @@
 //   a return on Haushalt › Ziel; GET /household-goal/tracking, its panel in the hash.
 // - „Noch nicht angelegt“ (./NotInvested.tsx, §7.11 (a) 6) after it, once a split is saved and
 //   the purchases fall short of it; GET /household-plan's `not_invested`, its own read. Mockup
-//   33f frame 7 moves it to Haushalt › Monat; it stays here until that card is built.
+//   33f frame 7 moves it to Haushalt › Monat, whose „Frei zum Anlegen“ now lists a closed
+//   month's shortfall per kind; the window's total has no place there yet, so the card stays
+//   here until Luis says otherwise (e2e/household-play.spec.ts holds it).
 //
 // A wallet whose read movements wait for a person (a first sync proposes the whole history) is
 // counted nowhere yet: its line names the coins not yet counted and links „Transaktionen prüfen“.
@@ -194,6 +196,9 @@ function TotalCard({ overview, performance, hasProperty }: { overview: AssetsOve
   ];
   if (hasProperty) shares.push({ key: "property", colour: "var(--kit-kp)", label: o.kindProperty, value: Number(performance.property_equity_eur) });
   const sum = shares.reduce((total, share) => total + Math.max(0, share.value), 0);
+  // The legend's percents are the server's, adding up to 100 (rules/kind_shares.py); the bar's
+  // widths divide the figures for the drawing only.
+  const percents = performance.kind_percents ?? null;
   const edge: Tone = gain == null || missing > 0 ? "warn" : gain.startsWith("-") ? "down" : "up";
   // „N Kurse fehlen ›“ is its own link (33f frames 2, 2b): one position straight to its fund's or
   // coin's panel on its tab (frame 10), two or more to the list „Kurse fehlen“ (frame 10b). The
@@ -239,7 +244,7 @@ function TotalCard({ overview, performance, hasProperty }: { overview: AssetsOve
               .map((share) => (
                 <span key={share.key}>
                   <i style={{ background: share.colour }} />
-                  {o.share(share.label, Math.round((share.value / sum) * 100))}
+                  {percents?.[share.key] != null ? o.share(share.label, percents[share.key] ?? 0) : share.label}
                 </span>
               ))}
           </span>

@@ -18,7 +18,7 @@ import type { components } from "@/api/types";
 import { Calc, type CalcLine, Card, CardHead, Chip, Fold, Footnotes, FigureRow, LinkRow, PanelBody, PanelHead, PanelStep, RowList, type Tone, useKitFormat } from "@/components/kit";
 import type { CardLink } from "@/components/kit/cards";
 import { foldRows, isNegative, sumsTo } from "@/components/reserveView";
-import { type Formatter, useFormat, useT, type Translation } from "@/i18n";
+import { useFormat, useT, type Translation } from "@/i18n";
 import { assets } from "@/i18n/assets";
 import { etfText } from "@/i18n/etfTab";
 import { kindPlanText } from "@/i18n/kindPlan";
@@ -37,19 +37,19 @@ export interface BarPart {
   label: string;
   /** The server's figure, for the part's width only. */
   value: string;
-  /** The part's figure, already formatted. The legend writes the part's share instead (the
-   * mockups' „Depot A 57 %“); kept for the callers that still pass it. */
+  /** The part's figure, already formatted; the legend writes it when there is no `share`. */
   figure?: string;
+  /** The part's share of the whole, the server's ratio formatted („57 %“); the legend's text. */
+  share?: string;
   /** The colour's class; none draws the part in grey. */
   colour?: string;
 }
 
 /** The bar of a main card split by depot (or wallet and exchange), with its legend: each part's
- * share of the bar in whole percent (33g frame 1 „Depot A 57 %“, 33i frame 1 „Wallet 66 %“), the
- * same display share Übersicht's legend writes; the euros are on the parts' own cards. A single
- * part says nothing, so the screen leaves the bar out (33g frame 4c). */
+ * label and its `share` as the server serves it (33g frame 1 „Depot A 57 %“, 33i frame 1 „Wallet
+ * 66 %“), else its `figure`. A single part says nothing, so the screen leaves the bar out (33g
+ * frame 4c). */
 export function SplitBar({ parts, label }: { parts: BarPart[]; label: string }) {
-  const f = useFormat();
   const widths = parts.map((part) => Math.max(0, Number(part.value)));
   const sum = widths.reduce((a, b) => a + b, 0);
   if (parts.length < 2 || sum <= 0) return null;
@@ -61,23 +61,16 @@ export function SplitBar({ parts, label }: { parts: BarPart[]; label: string }) 
         ))}
       </span>
       <span className="etf-leg">
-        {parts.map((part, index) => (
+        {parts.map((part) => (
           <span key={part.key} className={part.colour ?? "etf-rest"}>
             <i aria-hidden="true" />
             {part.label}
-            {(widths[index] ?? 0) > 0 ? ` ${shareText(f, widths[index] ?? 0, sum)}` : ""}
+            {part.share ? ` ${part.share}` : part.figure ? ` ${part.figure}` : ""}
           </span>
         ))}
       </span>
     </>
   );
-}
-
-/** A part's share of the bar as a whole percent („57 %“), for the drawing's legend only; below
- * 1 % it says „< 1 %“. */
-function shareText(f: Formatter, value: number, sum: number): string {
-  const percent = Math.round((value / sum) * 100);
-  return percent < 1 ? `< ${f.percent("0.01")}` : f.percent((percent / 100).toFixed(2));
 }
 
 /** A minus sign put in front of a figure, or taken off it. */
