@@ -714,6 +714,18 @@ def adopt_changes(ctx: CommandContext) -> HouseholdScenario:
     scenarios._lock(ctx)
     today = ctx.now.astimezone(LOCAL_TIME_ZONE).date()
     row, r = _default(ctx, today)
+    budget, folded = adopted(r, today)
+    kept = [c for c in r.levers.spending_changes if c not in folded]
+    return _write(
+        ctx, row, r.levers.model_copy(update={"budget": budget, "spending_changes": kept})
+    )
+
+
+def adopted(r: BudgetReads, today: date) -> tuple[SavedBudget, list[SpendingChange]]:
+    """The budget „Als Budget übernehmen“ writes for `r`'s levers and the lasting spending
+    changes it folds in, written nowhere: the one computation of `adopt_changes` (the write)
+    and services.play_effects (Durchspielen's preview of it). RuleViolationError as
+    `adopt_changes`."""
     assert r.first is not None and r.proposal is not None
     levers, overrides = r.levers, r.levers.budget_class_overrides
     folded = [c for c in SP.in_play(levers.spending_changes, r.codes) if c.to_month is None]
@@ -747,6 +759,4 @@ def adopt_changes(ctx: CommandContext) -> HouseholdScenario:
                 )
             amounts[key] = month - kept_on.get(key, ZERO)
         first = saved.from_month
-    budget = saved_from(r, amounts, first, cancelled=cancelled)
-    kept = [c for c in levers.spending_changes if c not in folded]
-    return _write(ctx, row, levers.model_copy(update={"budget": budget, "spending_changes": kept}))
+    return saved_from(r, amounts, first, cancelled=cancelled), folded
