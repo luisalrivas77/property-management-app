@@ -1168,7 +1168,14 @@ def test_three_stored_readings_holding_the_coins_pair_on_a_later_pass(
         at=NOW - timedelta(days=2),
         status="proposed",
     )
+    from hausbuch.services.chain.transfers import open_transfers
+
+    def card() -> bool:
+        return kraken in {o.leg.id for o in read(ws, open_transfers, TODAY + timedelta(days=3))}
+
+    assert card()  # the card waits until the relink runs
     assert run(ws, _relink).written == 1
+    assert not card()  # gone: the withdrawal is linked
     ((out_id, _in, matched_by, reason),) = _links(dbname, ws)
     assert (out_id, matched_by, reason) == (kraken, "matcher", "first_reading")
     assert [r[4] for r in _deposits(dbname, seed.address)] == [Decimal("7.95")]
