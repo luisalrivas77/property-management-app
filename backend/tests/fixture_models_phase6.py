@@ -59,7 +59,7 @@ from hausbuch.schemas.bank import (
     StatementFormat,
 )
 from hausbuch.schemas.bank_sync import PRIMARY_SLOT, CredentialSlot
-from hausbuch.schemas.common import Money, Schema
+from hausbuch.schemas.common import Money, NonNegativeMoney, Schema
 from hausbuch.schemas.enums import (
     BANK_ACCOUNT_KINDS,
     AccountKind,
@@ -1562,6 +1562,166 @@ class BinanceFixture(_Fixture):
         return self
 
 
+# --- kraken_csv.yaml: services.exchange.kraken_csv and its import (D178 amended (5)) --------
+
+_KRAKEN_LEGACY = {"XXBT": "BTC", "XBT": "BTC", "ZEUR": "EUR", "XETH": "ETH"}
+_KRAKEN_TRADE_TYPES = {"trade", "spend", "receive"}
+
+
+class KrakenMovementExpect(Schema):
+    occurred_at: datetime
+    asset: AssetSymbol
+    kind: MovementKind
+    status: MovementStatus
+    quantity: Quantity
+    eur_amount: Money | None = None
+    fee_eur: NonNegativeMoney | None = None
+    fee_quantity: NonNegativeQuantity | None = None
+    external_ref: str = Field(min_length=1)
+    question: str | None = None
+
+
+class KrakenExpect(Schema):
+    rows_total: int = Field(ge=0)
+    rows_new: int = Field(ge=0)
+    rows_skipped: int = Field(ge=0)
+    movements: list[KrakenMovementExpect]
+    groups: list[list[int]]  # the trades' movement groups, by index into movements
+    status: ImportStatus | None = None  # with `typed`
+    assets: list[AssetBalanceExpect] | None = None
+
+
+def _kraken_rows(text: str | None) -> list[dict[str, str]]:
+    """The ledger rows, each txid once (a repeated row is that row again)."""
+    if text is None:
+        return []
+    seen: set[str] = set()
+    out = []
+    for row in csv.DictReader(io.StringIO(text)):
+        if row["txid"] not in seen:
+            seen.add(row["txid"])
+            out.append(row)
+    return out
+
+
+class KrakenCase(_Case):
+    description: str | None = None
+    ledgers: str = Field(min_length=1)
+    stored: str | None = None
+    typed: dict[AssetSymbol, NonNegativeQuantity] | None = None
+    expect: KrakenExpect | None = None
+    error: str | None = None
+
+    @model_validator(mode="after")
+    def _consistent(self) -> Self:  # noqa: C901 - one check per rule of the header
+        if (self.expect is None) == (self.error is None):
+            raise ValueError(f"{self.id}: exactly one of expect/error")
+        rows = _kraken_rows(self.ledgers)
+        # The balance column: each asset's balance moves by amount - fee (own asset) per row.
+        balance: dict[str, Decimal] = {}
+        for row in rows:
+            asset, fee_asset = row["asset"], row.get("feecurrency") or row["asset"]
+            change = Decimal(row["amount"]) - (Decimal(row["fee"]) if fee_asset == asset else 0)
+            if asset in balance and balance[asset] + change != Decimal(row["balance"]):
+                raise ValueError(f"{self.id}: {row['txid']}'s balance does not follow")
+            balance[asset] = Decimal(row["balance"])
+        if self.error is not None:
+            if not self.error.startswith("exchange."):
+                raise ValueError(f"{self.id}: errors are exchange.* codes")
+            return self
+        expect, moves = self.expect, self.expect.movements
+        if expect.rows_new != len(moves) or expect.rows_new + expect.rows_skipped != (
+            expect.rows_total
+        ):
+            raise ValueError(f"{self.id}: rows_new counts the movements, + skipped = total")
+        if [m.occurred_at for m in moves] != sorted(m.occurred_at for m in moves):
+            raise ValueError(f"{self.id}: movements oldest first")
+        for m in moves:
+            confirmed = (
+                m.kind in _TRADE
+                or m.kind is MovementKind.FEE
+                or (
+                    m.kind
+                    in (MovementKind.INTERNAL_TRANSFER_IN, MovementKind.INTERNAL_TRANSFER_OUT)
+                    and m.asset == "EUR"
+                )
+            )
+            if (m.status is MovementStatus.CONFIRMED) != confirmed:
+                raise ValueError(f"{self.id}: trade legs and EUR transfers alone are confirmed")
+            if (m.question is not None) != (m.kind is MovementKind.CASHBACK_REWARD):
+                raise ValueError(f"{self.id}: a crypto deposit carries the deposit question")
+            if m.kind is MovementKind.FEE and m.fee_quantity != -m.quantity:
+                raise ValueError(f"{self.id}: a fee's fee_quantity is its amount")
+            if m.asset == "EUR" and m.eur_amount != m.quantity.quantize(
+                Decimal("0.01"), ROUND_HALF_UP
+            ):
+                raise ValueError(f"{self.id}: an EUR movement's eur_amount is its quantity")
+        grouped = [i for group in expect.groups for i in group]
+        if len(grouped) != len(set(grouped)) or any(i >= len(moves) for i in grouped):
+            raise ValueError(f"{self.id}: each movement is in one group at most")
+        for group in expect.groups:
+            refs = {moves[i].external_ref for i in group}
+            if len(refs) != 1 or not any(moves[i].kind in _TRADE for i in group):
+                raise ValueError(f"{self.id}: a group is one refid's trade legs")
+            fees = [moves[i] for i in group if moves[i].kind is MovementKind.FEE]
+            eur_fee = sum((-f.quantity for f in fees if f.asset == "EUR"), Decimal(0))
+            for i in group:
+                if moves[i].kind is MovementKind.ACQUISITION:
+                    want = eur_fee.quantize(Decimal("0.01"), ROUND_HALF_UP) if eur_fee else None
+                    if moves[i].fee_eur != want:
+                        raise ValueError(f"{self.id}: an acquisition's fee_eur is its EUR fee")
+        legs = sum(1 for m in moves if m.kind in _TRADE and m.eur_amount is not None)
+        held: dict[str, Decimal] = {}
+        for m in moves:
+            held[m.asset] = held.get(m.asset, Decimal(0)) + m.quantity
+            if m.kind in _TRADE and m.eur_amount is not None:
+                held["EUR"] = held.get("EUR", Decimal(0)) + m.eur_amount
+        if self.stored is None:
+            # Conservation: every asset's rows (amount, less each fee in its asset) sum to its
+            # movements; EUR to the cent per rounded trade leg.
+            change: dict[str, Decimal] = {}
+            for row in rows:
+                asset = _KRAKEN_LEGACY.get(row["asset"], row["asset"])
+                fee_asset = _KRAKEN_LEGACY.get(row.get("feecurrency") or "") or (
+                    row.get("feecurrency") or asset
+                )
+                change[asset] = change.get(asset, Decimal(0)) + Decimal(row["amount"])
+                change[fee_asset] = change.get(fee_asset, Decimal(0)) - Decimal(row["fee"])
+            for asset in set(change) | set(held):
+                gap = abs(held.get(asset, Decimal(0)) - change.get(asset, Decimal(0)))
+                if gap > (Decimal("0.005") * legs if asset == "EUR" else 0):
+                    raise ValueError(f"{self.id}: {asset}'s rows sum to {change.get(asset)}")
+        if self.typed is None:
+            if expect.status is not None or expect.assets is not None:
+                raise ValueError(f"{self.id}: a status needs typed balances")
+            return self
+        bound = Decimal("0.005") * (legs + 1)
+        assets = []
+        for asset, units in self.typed.items():
+            difference = units - held.get(asset, Decimal(0))
+            agrees = abs(difference) <= bound if asset == "EUR" else difference == 0
+            assets.append(
+                AssetBalanceExpect(
+                    asset=asset,
+                    reconciled=agrees,
+                    difference_units=difference,
+                    error=None if agrees else E.EXCHANGE_UNRECONCILED,
+                )
+            )
+        status = (
+            ImportStatus.RECONCILED
+            if all(a.reconciled for a in assets)
+            else ImportStatus.UNRECONCILED
+        )
+        if (expect.status, expect.assets) != (status, assets):
+            raise ValueError(f"{self.id}: the typed balances give {status} {assets}")
+        return self
+
+
+class KrakenFixture(_Fixture):
+    cases: list[KrakenCase] = Field(min_length=1)
+
+
 # --- dkb_csv.yaml: services.bank.dkb_csv.parse and its import (D173 (3), D164) --------------
 
 
@@ -2832,6 +2992,7 @@ MODELS: dict[str, type[Schema]] = {
     "quirion_documents": QuirionFixture,
     "bison_csv": ExchangeFixture,
     "binance_csv": BinanceFixture,
+    "kraken_csv": KrakenFixture,
     "dkb_csv": DkbFixture,
     "card_pdf": CardFixture,
     "card_pdf_consors": ConsorsFixture,
