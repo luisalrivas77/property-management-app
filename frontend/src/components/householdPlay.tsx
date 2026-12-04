@@ -145,8 +145,9 @@ function usePlayPreview(saved: HouseholdPlan, savedGoal: HouseholdGoal | null, l
 
 /** POST /household-plan/play-effects for the draft (the saved levers with nothing changed): the
  * budget after „Als Budget übernehmen“, the reserve's dip, the year ends' split, the save date
- * and the kept lines' months, all the server's (D269). Asked with the previews; the last answer
- * stays while the next is computed; a failure shows nothing extra (the previews say it). */
+ * and the kept lines' months, all the server's (D269). Asked with the previews; while the next
+ * answer is computed only the save date and the kept lines stay; a failure shows nothing extra
+ * (the previews say it). */
 function usePlayEffects(saved: HouseholdPlan, levers: HouseholdLevers): PlayEffects | null {
   const key = JSON.stringify(levers);
   const [result, setResult] = useState<{ key: string; saved: HouseholdPlan; effects: PlayEffects } | null>(null);
@@ -163,7 +164,10 @@ function usePlayEffects(saved: HouseholdPlan, levers: HouseholdLevers): PlayEffe
     }, DEBOUNCE_MS);
     return () => window.clearTimeout(timer);
   }, [key, saved]);
-  return result?.saved === saved ? result.effects : null;
+  if (result?.saved !== saved) return null;
+  if (result.key === key) return result.effects;
+  // An answer for another draft: the save date and the kept lines hold, the rest waits.
+  return { ...result.effects, budget: null, reserve_dip: null, year_ends: [] };
 }
 
 /** "2026-11-29T10:00:00Z" → the day in Berlin, "2026-11-29". */

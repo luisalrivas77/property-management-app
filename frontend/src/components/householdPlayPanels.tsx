@@ -817,7 +817,11 @@ function OneOffPanel({ model }: { model: PlayModel }) {
   const t = useT(playText);
   const kf = useKitFormat();
   const dip = model.count > 0 ? (model.effects?.reserve_dip ?? null) : null;
-  const first = [...(model.levers.one_offs ?? [])].sort((a, b) => a.month.localeCompare(b.month))[0] ?? null;
+  // the one-off the server's dip starts at: the first expense in the coming months
+  const first =
+    (model.levers.one_offs ?? [])
+      .filter((o) => o.amount.startsWith("-") && model.futureMonths.includes(o.month))
+      .sort((a, b) => a.month.localeCompare(b.month))[0] ?? null;
   const dipLines: CalcLine[] =
     dip && first
       ? [
@@ -905,7 +909,7 @@ function AdoptPanel({ model }: { model: PlayModel }) {
   const { adopt, monthYear } = model;
   // Behind the collision dialog and after a failed budget write the draft is already kept, so
   // the panel shows on what it showed when „Übernehmen“ was pressed.
-  const view = adopt.shown ?? {
+  const view = (model.count === 0 ? adopt.shown : null) ?? {
     count: model.count,
     plan: model.plan,
     savedGoal: model.savedGoal,
