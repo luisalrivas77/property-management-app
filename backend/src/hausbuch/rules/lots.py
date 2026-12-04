@@ -405,6 +405,33 @@ class _Prices:
         ]
 
 
+# Phase 7 D188 amended 4 Dec 2026 (Luis: „You can remove the warning if that's easier“): a
+# shortfall worth less than this at its movement's day price raises no warning.
+UNFILLED_FLOOR_EUR = Decimal("1.00")
+
+
+def material_unfilled(
+    book: LotBook,
+    movements: Iterable[AssetMovement],
+    prices: Sequence[PricePoint],
+    priced_as: Mapping[UUID, UUID] | None = None,
+) -> dict[UUID, Decimal]:
+    """The shortfalls the crypto tab warns about (D188 amended 4 Dec 2026): `book.unfilled`
+    without the ones worth less than UNFILLED_FLOOR_EUR at the movement's own day price (an
+    exchange's export a few cents short of a coin it credited without a row). One whose coin
+    has no price of that day stays, so a gap of unknown size always warns. Only the warning
+    reads this: the lots, their uses and every cost are unchanged."""
+    by_id = {m.id: m for m in movements}
+    table = _Prices(prices, priced_as)
+    out: dict[UUID, Decimal] = {}
+    for movement_id, units in book.unfilled.items():
+        m = by_id.get(movement_id)
+        price = table.of_day(m.asset_id, berlin_day(m.occurred_at)) if m is not None else None
+        if price is None or units * price >= UNFILLED_FLOOR_EUR:
+            out[movement_id] = units
+    return out
+
+
 def _acquisition_total(
     m: AssetMovement, group: Sequence[AssetMovement], prices: _Prices
 ) -> tuple[Decimal | None, list[PriceNeed]]:

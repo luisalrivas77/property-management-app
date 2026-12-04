@@ -978,3 +978,45 @@ def test_a_swap_unpriced_names_the_received_and_the_given_coin():
     assert got.price_needs == {
         received.id: [L.PriceNeed(asset_id=usdc, on=DAY), L.PriceNeed(asset_id=sol, on=DAY)]
     }
+
+
+def _short_sale(missing: str):
+    """One unit bought, then 1 + `missing` units sold: the sale is `missing` short."""
+    acct, asset = uuid4(), uuid4()
+    rows = [
+        movement(K.ACQUISITION, "1", AT, account=acct, asset=asset, eur_amount=D("-1")),
+        movement(
+            K.DISPOSAL, f"-{D(1) + D(missing)}", AT + timedelta(hours=1), account=acct, asset=asset
+        ),
+    ]
+    return asset, rows, L.book(rows, [], [], DAY)
+
+
+def test_a_shortfall_under_one_euro_at_its_day_price_raises_no_warning():
+    # D188 amended 4 Dec 2026: an export a few cents short (0.135 of a coin at 0.87 €).
+    asset, rows, got = _short_sale("0.135")
+    assert got.unfilled == {rows[1].id: D("0.135")}  # the lots still record it
+    assert L.material_unfilled(got, rows, [price(asset, DAY, "0.87")]) == {}
+
+
+def test_a_shortfall_of_one_euro_or_more_still_warns():
+    asset, rows, got = _short_sale("2")
+    assert L.material_unfilled(got, rows, [price(asset, DAY, "0.50")]) == {rows[1].id: D(2)}
+
+
+def test_a_shortfall_without_a_price_of_its_day_always_warns():
+    asset, rows, got = _short_sale("0.001")
+    other_day = DAY - timedelta(days=1)
+    assert L.material_unfilled(got, rows, []) == {rows[1].id: D("0.001")}
+    assert L.material_unfilled(got, rows, [price(asset, other_day, "0.01")]) == {
+        rows[1].id: D("0.001")
+    }
+
+
+def test_a_shortfall_is_valued_by_its_priced_as_twin():
+    twin = uuid4()
+    asset, rows, got = _short_sale("0.5")
+    assert L.material_unfilled(got, rows, [price(twin, DAY, "1.00")], {asset: twin}) == {}
+    assert L.material_unfilled(got, rows, [price(twin, DAY, "3.00")], {asset: twin}) == {
+        rows[1].id: D("0.5")
+    }
