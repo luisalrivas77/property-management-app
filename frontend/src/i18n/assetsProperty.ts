@@ -175,6 +175,7 @@ export const assetsProperty = defineMessages({
     typeValue: (name: string) => `${name} eintippen`,
     done: "Fertig",
     save: "Speichern",
+    allAssumptions: "Alle Annahmen der Rechnung",
   },
   en: {
     atSale: "At sale",
@@ -336,5 +337,6 @@ export const assetsProperty = defineMessages({
     typeValue: (name: string) => `Type ${name}`,
     done: "Done",
     save: "Save",
+    allAssumptions: "All assumptions of the calculation",
   },
 });

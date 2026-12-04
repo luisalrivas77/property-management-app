@@ -267,7 +267,11 @@ export function PropertyScreen({
         label={property.label}
         backLabel={back}
         detail={detail}
-        onSaved={onEstimateSaved}
+        onSaved={() => {
+          scenarios.reload();
+          projection.reload();
+          onEstimateSaved();
+        }}
       />
     ) : detail.id === YEAR && actualYears ? (
       <YearPanel
@@ -601,6 +605,9 @@ function useBridgeName(): (key: string, taxable: boolean) => string {
               : `${t.bridgeSaleTax}${!taxable ? t.taxFreeAfterTen : ""}`;
 }
 
+/** The bridge rows that take money away (shown with „−“ even when they are 0 €). */
+const MINUS_ROWS = new Set(["buying_costs", "selling_costs", "sale_tax"]);
+
 /** The sale's panel (frame 6): where the profit comes from as one calculation with a note per
  * row, the years as short rows (Jahr, Netto-Cash, Eigenkapital; the full table on the computer
  * and in a fold on the phone), and folded under it what the old screen showed besides: the sale
@@ -639,8 +646,10 @@ function SalePanel({
   const marks: Record<string, number> = {};
   for (const row of sale.bridge ?? []) if (notes[row.key]) marks[row.key] = Object.keys(marks).length + 1;
   const lines: CalcLine[] = (sale.bridge ?? []).map((row, index) => {
-    const name = bridgeName(row.key, sale.taxable);
-    const negative = isNegative(row.amount);
+    // Footnote 4 says when the sale is tax-free; the row keeps its plain name then.
+    const name = row.key === "sale_tax" && notes.sale_tax ? t.bridgeSaleTax : bridgeName(row.key, sale.taxable);
+    // A cost or the tax is a minus row even at 0 € (the mockup's „− Steuer beim Verkauf 0 €“).
+    const negative = isNegative(row.amount) || (isZero(row.amount) && MINUS_ROWS.has(row.key));
     return {
       op: index === 0 ? "" : negative ? "−" : "+",
       label: (
@@ -1013,7 +1022,10 @@ function AssumptionsPanel({
               figure={currentDefault?.name ?? o.noScenarioDefault}
             />
           </RowList>
-          <AssumptionsFooter projection={projection} />
+          <details className="prop-fold">
+            <summary>{o.allAssumptions}</summary>
+            <AssumptionsFooter projection={projection} />
+          </details>
         </PanelStep>
       </PanelBody>
     </DetailPanel>
@@ -1116,10 +1128,16 @@ function TaxRateRow({ year, propertyId }: { year: YearFigures | undefined; prope
   const rate = useLoad(loadRate);
   const zve = rate.data?.zve ?? null;
   const value = effect ? (effect.effective_rate ? percentText(effect.effective_rate) : effect.slope ? percentText(effect.slope) : "—") : "—";
-  const source = effect ? (effect.source === "bescheid" ? t.sourceBescheid : effect.source === "override" ? t.sourceOverride : t.sourceEstimate) : null;
-  const sub = effect
-    ? [o.fromInputs, source, zve ? `${zve.tax_year}${zve.amount != null ? t.chipZve(formatMoney(zve.amount)) : ""}` : null].filter(Boolean).join(" · ")
-    : o.noIncome;
+  const sourceOf = (s: string) => (s === "bescheid" ? t.sourceBescheid : s === "override" ? t.sourceOverride : t.sourceEstimate);
+  // The old lever's details (TaxLever): the rate's kind, its source, the zvE and its year, and
+  // „fortgeschrieben“ when an earlier year's figure is carried forward.
+  const kind = effect ? (effect.effective_rate ? t.effectiveSuffix : effect.slope ? t.marginalSuffix : "") : "";
+  const source = zve
+    ? `${sourceOf(zve.source)} ${zve.tax_year}${zve.amount != null ? t.chipZve(formatMoney(zve.amount)) : ""}${zve.carried_forward ? t.carriedForward : ""}`
+    : effect
+      ? sourceOf(effect.source)
+      : null;
+  const sub = effect ? [`${o.fromInputs}${kind}`, source].filter(Boolean).join(" · ") : o.noIncome;
   return (
     <LinkRow
       link={{ href: payInputsLink(taxYear ?? Number(todayIso().slice(0, 4))), "aria-label": `${o.taxRate}: ${value}` }}
@@ -1386,7 +1404,7 @@ function MoneyBackPanel({
               </div>
             ) : null}
           </div>
-          {payback.break_even_year == null && saleYear != null && bySale ? (
+          {payback.break_even_year == null && saleYear != null && bySale && !isNegative(bySale.cumulative) && !isZero(bySale.cumulative) ? (
             <PanelNote>{o.rentBringsBy(saleYear, kf.euro(bySale.cumulative))}</PanelNote>
           ) : null}
         </PanelStep>

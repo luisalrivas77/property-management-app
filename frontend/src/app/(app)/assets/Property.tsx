@@ -8,7 +8,7 @@
 // the server's. The old links (/planning?section=immobilie, ?immobilie=<id>) land here with their
 // levers.
 import { useSearchParams } from "next/navigation";
-import { useCallback, useState } from "react";
+import { useCallback } from "react";
 
 import { api, ok } from "@/api/client";
 import { Button, Card, CardHead, CardStack, OneLine } from "@/components/kit";
@@ -35,9 +35,8 @@ export function PropertyTab() {
     return { properties, performance, payback };
   }, []);
   const state = useLoad(load);
-  // A saved estimate changes the equity, the net worth and the projection: read everything again
-  // and mount the screen afresh so its own reads (scenarios, projection) follow.
-  const [version, setVersion] = useState(0);
+  // A saved estimate changes the equity and the net worth: read them again (the screen reads its
+  // scenarios and projection again itself).
   const o = useT(assetsProperty);
   const a = useT(assets);
   return (
@@ -61,16 +60,13 @@ export function PropertyTab() {
         const perProperty = payback?.properties ?? [];
         return (
           <PropertyScreen
-            key={`${property.id}-${version}`}
+            key={property.id}
             property={property}
             properties={properties}
             performance={performance}
             payback={properties.length > 1 ? (perProperty.find((row) => row.property_id === property.id) ?? null) : payback}
             perProperty={perProperty}
-            onEstimateSaved={() => {
-              setVersion((n) => n + 1);
-              state.reload();
-            }}
+            onEstimateSaved={state.reload}
           />
         );
       }}

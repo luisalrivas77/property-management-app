@@ -157,10 +157,8 @@
 .prop-yhead {
   border-top: 0;
   color: var(--kit-muted);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 800;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
 }
 .prop-ysale {
   border-radius: 8px;
