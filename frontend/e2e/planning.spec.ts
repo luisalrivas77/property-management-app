@@ -39,6 +39,14 @@ test("the projection renders, a lever recalculates and a scenario is saved", asy
   const projectionPath = `/api/properties/${property.id}/performance/projection`;
   const before = await apiCall<Projection>(page, "GET", projectionPath);
   const saleYear = before.scenario.sale_year;
+  // A property without saved assumptions shows „Noch keine Annahmen“ (mockup 33j frame 2), so the
+  // household's assumptions are saved first, at the projection's own defaults.
+  await apiCall(page, "POST", `/api/properties/${property.id}/scenarios`, {
+    property_id: property.id,
+    name: "Standard",
+    is_default: true,
+    levers: { sale_year: saleYear },
+  });
 
   // Planung left the menu in phase 10 wave 3 (a) (D288): an old link lands on the budget (Monat's
   // budget panel since §7.14, mockup 33a), and the property's Planung is Anlagen › Immobilie (§7.6).
@@ -55,6 +63,8 @@ test("the projection renders, a lever recalculates and a scenario is saved", asy
   // „So rechnen wir“ opens the sale's panel (in the hash): the sale price of the year is in it.
   await page.getByRole("link", { name: /^So rechnen wir/ }).click();
   await expect(page).toHaveURL(/#d-immobilie-verkauf$/);
+  // The sale in figures sits in the panel's fold „Mehr zum Verkauf“ (mockup 33j frame 6).
+  await page.getByText("Mehr zum Verkauf", { exact: true }).click();
   await expect(page.getByText(`Verkaufspreis ${saleYear}`).first()).toBeVisible();
   await expect(page.getByText(euro(before.sale.value)).first()).toBeVisible();
 
@@ -90,9 +100,9 @@ test("the projection renders, a lever recalculates and a scenario is saved", asy
   await expect(dialog).toBeHidden();
   await expect(page.getByText("Szenario „Mehr Wertsteigerung“ gespeichert.")).toBeVisible();
   const scenarios = await apiCall<Scenario[]>(page, "GET", `/api/properties/${property.id}/scenarios`);
-  expect(scenarios).toHaveLength(1);
-  expect(scenarios[0]?.name).toBe("Mehr Wertsteigerung");
-  expect(scenarios[0]?.levers.value_growth).toBe("0.025");
+  expect(scenarios).toHaveLength(2);
+  const saved = scenarios.find((scenario) => scenario.name === "Mehr Wertsteigerung");
+  expect(saved?.levers.value_growth).toBe("0.025");
   // The scenario's panel lists it with its levers.
   await page.getByRole("link", { name: /^Szenario/ }).click();
   await expect(page.getByRole("listitem").filter({ hasText: "Mehr Wertsteigerung" })).toContainText("2,5 %");
