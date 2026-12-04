@@ -2,34 +2,39 @@
    detail panel. Tokens from globals.css only. */
 
 .asset-chips {
+  /* The four tabs as one segmented row (mockups 33f–33j): they share the width and never wrap,
+     down to a 320 px phone, as Haushalt's tabs do (household.css). */
   display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
+  gap: 4px;
   margin: 0 0 20px;
+  padding: 3px;
+  border: 1px solid var(--kit-border);
+  border-radius: 12px;
+  background: var(--kit-surf);
 }
 
 .asset-chips a {
-  display: inline-flex;
-  align-items: center;
-  min-height: 40px;
-  padding: 0 16px;
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius-pill);
-  background: var(--surface);
-  color: var(--text);
-  font-size: 15px;
-  font-weight: 600;
+  flex: 1 1 0;
+  min-width: 0;
+  padding: 5px 2px;
+  border-radius: 9px;
+  color: var(--kit-muted);
+  font-size: 12.5px;
+  font-weight: 700;
+  text-align: center;
   text-decoration: none;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .asset-chips a:hover {
-  border-color: var(--accent);
+  color: var(--kit-text);
 }
 
 .asset-chips a[aria-current="page"] {
-  background: var(--accent-strong);
-  border-color: var(--accent-strong);
-  color: var(--accent-text);
+  background: var(--kit-hero);
+  color: var(--kit-herot);
 }
 
 /* A list of positions: each row a link that opens the panel. The grid keeps the columns of a
