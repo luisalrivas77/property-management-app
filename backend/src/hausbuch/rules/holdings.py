@@ -10,6 +10,10 @@ open lots of `rules.lots` and the day's price.
   coins whose value and cost are known, with how many were left out), heute steuerfrei
   verkaufbar (Σ value of the free lots of priced coins, with how many free coins have no
   price) and nächste Tranche steuerfrei (the earliest future `tax_free_from` over all lots).
+  Phase 10 §7.14 (mockup 33i) adds, read-only: each coin once over its accounts (`by_asset`,
+  Σ of the per-account figures), an exchange's euros as the Anlagen overview counts them
+  (`cash`, passed in) with each account's total and its part of the tab's total, and per
+  coin the gain as a fraction of its cost.
 
 Every amount is rounded to the cent half up once, where it is written. Informational until
 phase 8: no figure here is a tax figure.
@@ -23,6 +27,7 @@ from uuid import UUID
 from hausbuch.schemas.chain import Lot, LotSource, PriceNeed
 from hausbuch.schemas.holdings import (
     CryptoAccount,
+    CryptoAssetSum,
     CryptoCoin,
     CryptoHoldings,
     CryptoLot,
@@ -35,6 +40,7 @@ from hausbuch.schemas.prices import PricePoint, PriceSourceKind
 from .lots import cost_total, exact
 
 CENT = Decimal("0.01")
+RATIO = Decimal("0.000001")
 
 
 def _cents(value: Decimal) -> Decimal:
@@ -59,6 +65,8 @@ def coin(
     symbols: Mapping[UUID, str | None],
     on: date,
     reconciled: bool = True,
+    chain: str | None = None,
+    hideable: bool = False,
 ) -> CryptoCoin:
     """`lots`: the coin's open lots on this account in FIFO order; `needs`: per creating
     movement id, the prices that would price its lot (`rules.lots.LotBook.price_needs`).
@@ -87,6 +95,7 @@ def coin(
         )
     cost = cost_total(lots)
     value = _value(units, price)
+    unrealized = None if value is None or cost.eur is None else value - cost.eur
     free = [lot for lot in shown if lot.tax_free]
     free_units = sum((lot.units_open for lot in free), Decimal(0))
     waiting = [lot for lot in shown if not lot.tax_free and lot.source is not LotSource.UNKNOWN]
@@ -112,7 +121,14 @@ def coin(
         cost_eur=cost.eur,
         cost_priced_eur=cost.priced_eur,
         unpriced_lots=cost.unpriced,
-        unrealized_eur=None if value is None or cost.eur is None else value - cost.eur,
+        unrealized_eur=unrealized,
+        unrealized_ratio=(
+            None
+            if unrealized is None or cost.eur is None or cost.eur <= 0
+            else (unrealized / cost.eur).quantize(RATIO, ROUND_HALF_UP)
+        ),
+        chain=chain,
+        hideable=hideable,
         tax_free_units=free_units,
         tax_free_value_eur=_value(free_units, price),
         next_tax_free_from=next_on,
@@ -146,19 +162,61 @@ def _next_tranche(coins: Iterable[CryptoCoin]) -> NextTranche | None:
     return NextTranche(on=on, parts=parts, value_eur=total)
 
 
+def _sum_or_none(values: Iterable[Decimal | None]) -> Decimal | None:
+    values = list(values)
+    if any(v is None for v in values):
+        return None
+    return sum((v for v in values if v is not None), Decimal("0.00"))
+
+
+def by_asset(coins: Iterable[CryptoCoin]) -> list[CryptoAssetSum]:
+    """Each coin once over the accounts holding it: Σ of its per-account units and figures
+    (a coin's price is one per asset, so its value is None on every account or on none);
+    `lots` counts the purchases of known origin, `tax_free_lots` those free today. Largest
+    value first, the unpriced last, then by symbol."""
+    grouped: dict[UUID, list[CryptoCoin]] = {}
+    for c in coins:
+        grouped.setdefault(c.asset_id, []).append(c)
+    out = []
+    for asset_id, held in grouped.items():
+        ordered = sorted(held, key=lambda c: (-(c.value_eur or Decimal(0)), str(c.account_id)))
+        first = ordered[0]
+        out.append(
+            CryptoAssetSum(
+                asset_id=asset_id,
+                symbol=first.symbol,
+                name=first.name,
+                units=sum((c.units for c in held), Decimal(0)),
+                value_eur=_sum_or_none(c.value_eur for c in held),
+                account_ids=[c.account_id for c in ordered],
+                tax_free_units=sum((c.tax_free_units for c in held), Decimal(0)),
+                tax_free_value_eur=_sum_or_none(c.tax_free_value_eur for c in held),
+                tax_free_lots=sum(1 for c in held for lot in c.lots if lot.tax_free),
+                lots=sum(1 for c in held for lot in c.lots if lot.source is not LotSource.UNKNOWN),
+            )
+        )
+    return sorted(
+        out,
+        key=lambda a: (a.value_eur is None, -(a.value_eur or Decimal(0)), a.symbol or ""),
+    )
+
+
 def summary(
     on: date,
     coins: Sequence[CryptoCoin],
     accounts: Sequence[CryptoAccount],
     unfilled_movements: int = 0,
     unfilled_account_ids: Sequence[UUID] = (),
+    cash: Mapping[UUID, Decimal] | None = None,
 ) -> CryptoHoldings:
     """The tab: `accounts` carry their label, kind and owners; their value and unvalued count
-    are summed here from `coins`."""
+    are summed here from `coins`. `cash`: per exchange account its euros (already rounded to
+    the cent), added to the account's total and to the tab's total with cash."""
+    cash = cash or {}
     by_account: dict[UUID, list[CryptoCoin]] = {}
     for c in coins:
         by_account.setdefault(c.account_id, []).append(c)
-    shown_accounts = [
+    valued = [
         a.model_copy(
             update={
                 "value_eur": sum(
@@ -168,15 +226,35 @@ def summary(
                 "unvalued_coins": sum(
                     1 for c in by_account.get(a.account_id, []) if c.value_eur is None
                 ),
+                "cash_eur": cash.get(a.account_id, Decimal("0.00")),
             }
         )
         for a in accounts
+    ]
+    valued = [a.model_copy(update={"total_eur": a.value_eur + a.cash_eur}) for a in valued]
+    total = sum((c.value_eur for c in coins if c.value_eur is not None), Decimal("0.00"))
+    cash_total = sum((a.cash_eur for a in valued), Decimal("0.00"))
+    with_cash = total + cash_total
+    shown_accounts = [
+        a.model_copy(
+            update={
+                "share": (
+                    (a.total_eur / with_cash).quantize(RATIO, ROUND_HALF_UP)
+                    if with_cash > 0
+                    else None
+                )
+            }
+        )
+        for a in valued
     ]
     known = [c for c in coins if c.unrealized_eur is not None]
     free = [c for c in coins if c.tax_free_units > 0]
     return CryptoHoldings(
         on=on,
-        total_eur=sum((c.value_eur for c in coins if c.value_eur is not None), Decimal("0.00")),
+        total_eur=total,
+        by_asset=by_asset(coins),
+        cash_eur=cash_total,
+        total_with_cash_eur=with_cash,
         unvalued_coins=sum(1 for c in coins if c.value_eur is None),
         unrealized_eur=sum(
             (c.unrealized_eur for c in known if c.unrealized_eur is not None), Decimal("0.00")

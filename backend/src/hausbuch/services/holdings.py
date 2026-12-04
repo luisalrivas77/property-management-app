@@ -72,7 +72,7 @@ from hausbuch.schemas.household import (
 from hausbuch.schemas.prices import PriceSourceKind
 
 from .accounts import list_accounts
-from .prices.overview import _latest_prices, newest_spot
+from .prices.overview import _latest_prices, assets_overview, newest_spot
 from .wallet_groups import waiting
 
 CRYPTO_ACCOUNT_KINDS = (AccountKind.WALLET, AccountKind.EXCHANGE)
@@ -85,6 +85,8 @@ class _Asset:
     name: str
     spam: bool
     priced_as: UUID | None
+    chain: str | None = None
+    contract: str | None = None
 
 
 @dataclass
@@ -103,11 +105,16 @@ def _accounts(conn: Connection) -> list[Account]:
 def _assets(conn: Connection) -> dict[UUID, _Asset]:
     a = asset_table.c
     rows = conn.execute(
-        select(a.id, a.symbol, a.name, a.spam, a.priced_as_asset_id).where(
-            a.kind == AssetKind.CRYPTO.value
-        )
+        select(
+            a.id, a.symbol, a.name, a.spam, a.priced_as_asset_id, a.chain, a.contract_address
+        ).where(a.kind == AssetKind.CRYPTO.value)
     ).all()
-    return {r.id: _Asset(r.id, r.symbol, r.name, r.spam, r.priced_as_asset_id) for r in rows}
+    return {
+        r.id: _Asset(
+            r.id, r.symbol, r.name, r.spam, r.priced_as_asset_id, r.chain, r.contract_address
+        )
+        for r in rows
+    }
 
 
 _COUNTERPARTY = frozenset({"counterparty_hmac", "counterparty_masked"})
@@ -316,6 +323,12 @@ def _coins(
             symbols=symbols,
             on=on,
             reconciled=(account_id, asset_id) not in unreconciled,
+            chain=ledger.assets[asset_id].chain,
+            # POST /assets/{id}/demote hides a chain token with a contract only (D187).
+            hideable=(
+                ledger.assets[asset_id].chain is not None
+                and ledger.assets[asset_id].contract is not None
+            ),
         )
         for account_id, asset_id in keys
     ]
@@ -341,7 +354,8 @@ def crypto_holdings(conn: Connection, on: date, today: date | None = None) -> Cr
     ledger = _ledger(conn)
     book = _book(ledger, on)
     coins = _coins(conn, ledger, on, book, today)
-    held = {c.account_id for c in coins}
+    cash = _exchange_cash(conn, on, today, {a.id for a in ledger.accounts})
+    held = {c.account_id for c in coins} | set(cash)
     accounts = [
         CryptoAccount(
             account_id=a.id,
@@ -361,10 +375,38 @@ def crypto_holdings(conn: Connection, on: date, today: date | None = None) -> Cr
         accounts,
         unfilled_movements=len(book.unfilled),
         unfilled_account_ids=sorted(unfilled_accounts, key=str),
+        cash=cash,
     )
     # The coins a wallet's proposed movements hold, which the figures above leave out.
     spot = newest_spot(conn, on) if valuation.reads_spot(on, today) else None
     return summary.model_copy(update={"waiting": waiting(conn, on), "spot_read_at": spot})
+
+
+def _exchange_cash(
+    conn: Connection, on: date, today: date | None, account_ids: set[UUID]
+) -> dict[UUID, Decimal]:
+    """Phase 10 §7.14 (mockup 33i frames 5, 7c): per exchange account its euros after its
+    trades, read from the Anlagen overview's own valuation (`assets_overview`: the EUR
+    movements and every trade's EUR leg, D178 amended (2)), never a second formula, so this
+    tab's total and the Übersicht's Krypto agree. Valued cash positions only; zero left out."""
+    if not account_ids:
+        return {}
+    seen = assets_overview(conn, on, today)
+    out: dict[UUID, Decimal] = {}
+    for account in seen.accounts:
+        if account.account_id not in account_ids or account.kind != AccountKind.EXCHANGE.value:
+            continue
+        euros = sum(
+            (
+                p.value_eur
+                for p in account.positions
+                if p.kind == AssetKind.CASH and p.value_eur is not None
+            ),
+            Decimal("0.00"),
+        )
+        if euros != 0:
+            out[account.account_id] = euros
+    return out
 
 
 def account_lots(
