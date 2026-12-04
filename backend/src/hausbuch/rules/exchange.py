@@ -11,6 +11,11 @@ phase 6 step 5a.
   eur_amount; every other row one movement. The rows' times are UTC; `offset` is the export's
   time zone (D178 amended (4), 16 Nov 2026), which only the dedup key reads: the key keeps
   the time as the file writes it.
+- `kraken_movements(rows)`: Kraken's ledgers export to movements (D178 amended (5), 4 Dec
+  2026): the rows of one trade (one refid) to its coin legs, the EUR side folded into
+  eur_amount as on Binance, each fee its own fee movement; a deposit or withdrawal one
+  movement whose quantity is the balance change (the fee inside it); every other row one
+  movement, proposed.
 - `trade_groups(movements, provider)`, `trade_fee_eur(legs)`: which movements are one trade
   (phase 6 D178 amended (3), migration 0043: one `movement_group` of kind swap per trade, so
   phase 7's lots read its legs together, D188 (1), (4)), and the fee a trade paid in EUR, which
@@ -41,6 +46,7 @@ from hausbuch.schemas.household import (
     AssetCheck,
     BinanceRow,
     ExchangeMovement,
+    KrakenRow,
     MovementKind,
     MovementLine,
     MovementStatus,
@@ -49,13 +55,13 @@ from hausbuch.schemas.household import (
 
 EUR = "EUR"
 # The account's provider names its exchange (D178 (7)); the export must be that exchange's.
-BINANCE, BISON = "Binance", "BISON"
-EXCHANGE_PROVIDERS = (BINANCE, BISON)
+BINANCE, BISON, KRAKEN = "Binance", "BISON", "Kraken"
+EXCHANGE_PROVIDERS = (BINANCE, BISON, KRAKEN)
 CENT = Decimal("0.01")
 HALF_CENT = Decimal("0.005")
 # The exchanges whose trade EUR legs code rounds to the cent (Binance writes up to 8
-# decimals); BISON's EUR amounts are taken as given.
-ROUNDS_EUR_LEGS = frozenset({BINANCE})
+# decimals, Kraken 4); BISON's EUR amounts are taken as given.
+ROUNDS_EUR_LEGS = frozenset({BINANCE, KRAKEN})
 # D178 (3), (4): the exchanges whose transaction export lists a withdrawal gross, with no
 # fee, network or hash; its withdrawal history (Binance's Auszahlungsverlauf) completes it.
 # Until then its units are not what arrived (D181 (c) amended 16 Nov 2026, review).
@@ -362,6 +368,182 @@ def binance_movements(
     return out
 
 
+# --- Kraken (D178 amended (5), 4 Dec 2026) -------------------------------------------------
+
+# The ledger types of a trade's rows: a spot trade, and Kraken's „Buy Crypto“ (spend/receive).
+KRAKEN_TRADE_TYPES = frozenset({"trade", "spend", "receive"})
+
+_Entry = tuple[datetime, tuple[str, ...], dict]
+
+
+def _kraken_fee(
+    key: tuple[str, ...], asset: str, amount: Decimal, at: datetime, ref: str
+) -> _Entry:
+    """A fee paid in `asset`, its own fee movement (D178 (3)'s shape)."""
+    return (
+        at,
+        key,
+        {
+            "asset": asset,
+            "kind": MovementKind.FEE,
+            "quantity": -amount,
+            "fee_quantity": amount,
+            "eur_amount": cents(-amount) if asset == EUR else None,
+            "external_ref": ref,
+        },
+    )
+
+
+def _kraken_leg(at: datetime, refid: str, role: str, row: KrakenRow, **fields) -> _Entry:  # noqa: ANN003
+    return (
+        at,
+        ("trade", refid, role, row.asset),
+        {"asset": row.asset, "quantity": row.amount, "external_ref": refid, **fields},
+    )
+
+
+def _kraken_trade(refid: str, rows: list[tuple[int, KrakenRow]]) -> list[_Entry]:
+    """One trade's rows (one refid) to its legs: the asset received an acquisition, the asset
+    given a disposal, a EUR side folded into the other leg's eur_amount (never its own
+    movement); each fee its own fee movement of the asset it was paid in, summed per asset.
+    A trade of one row (a credit with no other side, as the dust of 2 Dec 2026) is a lone
+    acquisition or disposal without eur_amount, which the lots value at the day's price
+    (D188 (1)); a lone EUR row is no leg code can read and is proposed as uncategorized. Two
+    rows of one sign, one asset on both sides, or more than two rows are refused
+    (exchange.unreadable), naming the rows by number, never a cell."""
+    at = min(row.occurred_at for _, row in rows)
+    legs: list[_Entry] = []
+    if len(rows) == 1:
+        row = rows[0][1]
+        role = "in" if row.amount > 0 else "out"
+        if row.asset == EUR:
+            kind, eur = MovementKind.UNCATEGORIZED, cents(row.amount)
+        else:
+            kind = MovementKind.ACQUISITION if row.amount > 0 else MovementKind.DISPOSAL
+            eur = None
+        legs.append(_kraken_leg(at, refid, role, row, kind=kind, eur_amount=eur))
+    else:
+        received = [row for _, row in rows if row.amount > 0]
+        given = [row for _, row in rows if row.amount < 0]
+        if (
+            len(rows) != 2
+            or len(received) != 1
+            or len(given) != 1
+            or received[0].asset == given[0].asset
+        ):
+            numbers = ", ".join(str(n) for n, _ in rows)
+            raise RuleError(
+                E.EXCHANGE_UNREADABLE, f"rows {numbers}: a trade must give one asset for another"
+            )
+        got, gave = received[0], given[0]
+        if got.asset != EUR:
+            eur = cents(gave.amount) if gave.asset == EUR else None
+            legs.append(
+                _kraken_leg(at, refid, "in", got, kind=MovementKind.ACQUISITION, eur_amount=eur)
+            )
+        if gave.asset != EUR:
+            eur = cents(got.amount) if got.asset == EUR else None
+            legs.append(
+                _kraken_leg(at, refid, "out", gave, kind=MovementKind.DISPOSAL, eur_amount=eur)
+            )
+    fees: dict[str, Decimal] = {}
+    for _, row in rows:
+        if row.fee:
+            fees[row.fee_asset] = fees.get(row.fee_asset, Decimal(0)) + row.fee
+    legs.extend(
+        _kraken_fee(("trade", refid, "fee", asset), asset, amount, at, refid)
+        for asset, amount in sorted(fees.items())
+    )
+    return legs
+
+
+def _kraken_other(row: KrakenRow) -> list[_Entry]:
+    """A row that is no trade leg (a deposit, a withdrawal, any other type): one movement
+    whose quantity is the balance change, the amount less a fee paid in the row's own asset,
+    with that fee as fee_quantity (and fee_eur on EUR): a withdrawal's quantity is what left
+    the account, the part that arrived its quantity less fee_quantity (D184 (1)(a)), and a EUR
+    deposit is what was credited, its fee the bank leg's tolerance (D162). A fee paid in
+    another asset is its own fee movement."""
+    kind_text = row.type.casefold()
+    if kind_text == "deposit":
+        kind = (
+            MovementKind.INTERNAL_TRANSFER_IN if row.asset == EUR else MovementKind.CASHBACK_REWARD
+        )
+    elif kind_text == "withdrawal":
+        kind = MovementKind.INTERNAL_TRANSFER_OUT
+    else:
+        kind = MovementKind.UNCATEGORIZED
+    own_fee = row.fee if row.fee and row.fee_asset == row.asset else None
+    quantity = row.amount - (own_fee or Decimal(0))
+    entries: list[_Entry] = [
+        (
+            row.occurred_at,
+            ("ledger", row.txid),
+            {
+                "asset": row.asset,
+                "kind": kind,
+                "quantity": quantity,
+                "eur_amount": cents(quantity) if row.asset == EUR else None,
+                "fee_quantity": own_fee,
+                "fee_eur": cents(own_fee) if own_fee is not None and row.asset == EUR else None,
+                "external_ref": row.refid,
+            },
+        )
+    ]
+    if row.fee and row.fee_asset != row.asset:
+        key = ("ledger", row.txid, "fee")
+        entries.append(_kraken_fee(key, row.fee_asset, row.fee, row.occurred_at, row.refid))
+    return entries
+
+
+def kraken_movements(rows: Sequence[KrakenRow]) -> list[ExchangeMovement]:
+    """D178 amended (5): Kraken's ledgers export to movements, oldest first (a trade at its
+    first row's time; within one time in the file's order). A row whose ledger id (txid) came
+    earlier in the file is that row again and is read once. The dedup key is Kraken's own id:
+    a trade's leg by its refid, role and asset, any other row by its txid, so a later, longer
+    export re-uploaded skips every stored row, and the position is always 0. external_ref is
+    the row's refid (a trade's, shared by its legs and grouping them, or the funding
+    reference of a deposit or withdrawal)."""
+    seen: set[str] = set()
+    kept: list[tuple[int, KrakenRow]] = []
+    for n, row in enumerate(rows, start=1):
+        if row.txid not in seen:
+            seen.add(row.txid)
+            kept.append((n, row))
+    trades: dict[str, list[tuple[int, KrakenRow]]] = {}
+    for n, row in kept:
+        if row.type.casefold() in KRAKEN_TRADE_TYPES:
+            trades.setdefault(row.refid, []).append((n, row))
+    entries: list[_Entry] = []
+    for _, row in kept:
+        if row.type.casefold() not in KRAKEN_TRADE_TYPES:
+            entries.extend(_kraken_other(row))
+        elif row.refid in trades:
+            entries.extend(_kraken_trade(row.refid, trades.pop(row.refid)))
+    entries.sort(key=lambda entry: entry[0])  # stable: the file's order within one time
+    out = []
+    for at, key, fields in entries:
+        kind, asset = fields["kind"], fields["asset"]
+        out.append(
+            _movement(
+                f"the row of {at.isoformat()}",
+                occurred_at=at,
+                status=_status(kind, asset),
+                question=_question(kind),
+                movement_hash=movement_hash("kraken", key, 0),
+                **fields,
+            )
+        )
+    # D178 amended (3): a fee paid in EUR is also the acquisition's fee_eur (D188 (1)); the
+    # EUR fee movement stays, since the EUR position counts it.
+    for legs in trade_groups(out, KRAKEN):
+        fee = trade_fee_eur([out[i] for i in legs])
+        for i in legs:
+            if fee is not None and out[i].kind is MovementKind.ACQUISITION:
+                out[i] = out[i].model_copy(update={"fee_eur": fee})
+    return out
+
+
 # --- Trades as groups (D178 amended (3), migration 0043) -----------------------------------
 
 
@@ -370,11 +552,24 @@ def trade_groups(movements: Sequence["Moved"], provider: str) -> list[list[int]]
     disposal and fee movements of one second (`binance_movements` writes those kinds only for
     a trade's legs and refuses a second with two trades); BISON: each Buy or Sell row alone
     (its EUR leg is on the row, D166 amended; its fee is the row's fee_quantity, never a lot
-    cost). A group holds at least one acquisition or disposal; any other movement is in none.
-    The caller passes the movements an export wrote (the import's new ones, or the stored ones
-    `hausbuch group-exchange-trades` reads), never a person's answer."""
+    cost); Kraken: the acquisition, disposal and fee movements of one refid, their
+    external_ref (D178 amended (5)), so two trades in one second stay two. A group holds at
+    least one acquisition or disposal; any other movement is in none. The caller passes the
+    movements an export wrote (the import's new ones, or the stored ones `hausbuch
+    group-exchange-trades` reads), never a person's answer."""
     if provider == BISON:
         return [[i] for i, m in enumerate(movements) if m.kind in TRADE_KINDS]
+    if provider == KRAKEN:
+        by_ref: dict[str, list[int]] = {}
+        for i, m in enumerate(movements):
+            if m.kind in TRADE_LEG_KINDS:
+                ref = getattr(m, "external_ref", None)
+                if ref is None:
+                    raise ValueError("a Kraken trade leg is grouped by its refid (external_ref)")
+                by_ref.setdefault(ref, []).append(i)
+        return [
+            legs for legs in by_ref.values() if any(movements[i].kind in TRADE_KINDS for i in legs)
+        ]
     if provider != BINANCE:
         raise ValueError(f"no trade rule for the exchange {provider!r}")
     by_second: dict[datetime, list[int]] = {}
