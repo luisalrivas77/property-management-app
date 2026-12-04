@@ -6520,6 +6520,27 @@ export interface components {
             group_means?: components["schemas"]["BudgetGroup"][] | null;
         };
         /**
+         * BudgetLineChange
+         * @description One line of two budgets side by side, read only (§7.15 (g)): a category (`fixed_key`
+         *     None) or a fixed payment (`fixed_key` its series, `label` its payee, `key` its code);
+         *     `before`, `after` its monthly amount in each (0 when absent or cancelled) and `difference`
+         *     = after − before.
+         */
+        BudgetLineChange: {
+            key: components["schemas"]["AllocationCategory"];
+            /** Fixed Key */
+            fixed_key?: string | null;
+            /** Label */
+            label?: string | null;
+            budget_class?: components["schemas"]["BudgetClass"] | null;
+            /** Before */
+            before: string;
+            /** After */
+            after: string;
+            /** Difference */
+            difference: string;
+        };
+        /**
          * BudgetLineKey
          * @description The lines of the partition, in this order on screen (D272, D273).
          * @enum {string}
@@ -6725,6 +6746,49 @@ export interface components {
             difference: string;
         };
         /**
+         * BudgetSide
+         * @description One budget by class, read only, so no screen adds euros (§7.15 (g), D326): `need` and
+         *     `want` its needs and wants (amounts and kept fixed payments by their code's class, the
+         *     household's moves applied), `need_fixed` and `want_fixed` the kept fixed payments among
+         *     them, `total` Σ kept fixed + Σ amounts, `saving` the D321 identity's planned saving (income
+         *     − total − the planned one-offs of the walk's first month).
+         */
+        BudgetSide: {
+            /** Need */
+            need: string;
+            /** Want */
+            want: string;
+            /** Need Fixed */
+            need_fixed: string;
+            /** Want Fixed */
+            want_fixed: string;
+            /** Total */
+            total: string;
+            /** Saving */
+            saving: string;
+        };
+        /**
+         * BudgetSides
+         * @description The budgets the screens compare, read only (§7.15 (g)): `usual` the household's usual
+         *     month as a budget (every fixed payment at its expected monthly amount, every category at
+         *     its usual month), `proposal` the app's proposal, `saved` the saved budget as counted (a
+         *     category with spending it holds no line for at its usual month); `proposal_less_usual` and
+         *     `proposal_less_saved` field by field; `proposal_changes` every line of the proposal against
+         *     the usual month (Monat's „Vorschlag“), `saved_changes` the lines where the proposal differs
+         *     from the saved budget („Budget prüfen“).
+         */
+        BudgetSides: {
+            usual: components["schemas"]["BudgetSide"];
+            proposal: components["schemas"]["BudgetSide"];
+            saved?: components["schemas"]["BudgetSide"] | null;
+            proposal_less_usual: components["schemas"]["BudgetSide"];
+            proposal_less_saved?: components["schemas"]["BudgetSide"] | null;
+            /** Proposal Changes */
+            proposal_changes?: components["schemas"]["BudgetLineChange"][];
+            /** Saved Changes */
+            saved_changes?: components["schemas"]["BudgetLineChange"][];
+        };
+        /**
          * BudgetTargets
          * @description The household's own targets, each a percent of the income with one place, None while
          *     not set (no mark then). Needs, wants and the housing share are maxima, saving a minimum.
@@ -6753,7 +6817,11 @@ export interface components {
             /** Label */
             label: string;
         };
-        /** BudgetTrigger */
+        /**
+         * BudgetTrigger
+         * @description `difference` (read only, for the screens, §7.15 (g)): `now` − `saved`, a fixed payment
+         *     that appeared counting from 0 and one that ended down to 0; None for no figure.
+         */
         BudgetTrigger: {
             kind: components["schemas"]["BudgetTriggerKind"];
             /** Key */
@@ -6764,6 +6832,8 @@ export interface components {
             saved?: string | null;
             /** Now */
             now?: string | null;
+            /** Difference */
+            difference?: string | null;
         };
         /**
          * BudgetTriggerKind
@@ -9298,7 +9368,8 @@ export interface components {
          *     against the saved targets (D323); `judgement`: each category's month against the saved
          *     budget (D326, None without one); `triggers` and `todos`: „Budget prüfen“ (D325), empty while
          *     dismissed with „Nicht jetzt“ or with nothing to check; `fingerprint` the triggers' id the
-         *     dismiss writes.
+         *     dismiss writes; `sides` the budgets side by side for the screens (None without a
+         *     proposal).
          */
         FixedBudgetView: {
             /**
@@ -9326,6 +9397,7 @@ export interface components {
             fingerprint?: string | null;
             /** Todos */
             todos?: components["schemas"]["HealthTodo"][];
+            sides?: components["schemas"]["BudgetSides"] | null;
         };
         /**
          * FlatChange

@@ -130,6 +130,46 @@ def test_budget_pruefen_and_nicht_jetzt(world):
     assert same.id == row.id  # dismissing again writes nothing
 
 
+def test_the_sides_the_screens_compare(world):
+    """§7.15 (g) screens, read only: each budget by class, the differences and the lines, so
+    no screen adds euros."""
+    sides = _read(world).sides
+    assert sides is not None and sides.saved is None and sides.proposal_less_saved is None
+    p = sides.proposal
+    # groceries 30 + the market's 100 are needs; the restaurant's 300 a want (fixed payments)
+    assert (p.need, p.want, p.need_fixed, p.want_fixed) == (
+        EUR("130.00"),
+        EUR("300.00"),
+        EUR("100.00"),
+        EUR("300.00"),
+    )
+    assert (p.total, p.saving) == (EUR("430.00"), EUR("70.00"))
+    # on track: the proposal is the usual month, nothing cut
+    assert sides.usual == p
+    assert all(v == 0 for v in sides.proposal_less_usual.model_dump().values())
+    lines = {(c.key, c.fixed_key is not None): c for c in sides.proposal_changes}
+    assert lines[(C.HH_GROCERIES, False)].after == EUR("30.00")
+    assert lines[(C.HH_RESTAURANT, True)].label is not None
+    assert all(c.difference == 0 for c in sides.proposal_changes)
+    assert sides.saved_changes == []
+
+    _save_budget(world, hh_groceries="60.00")  # Σ 460, saving 40, below the goal's 70
+    got = _read(world)
+    sides = got.sides
+    assert sides.saved.total == EUR("460.00") and sides.saved.saving == EUR("40.00")
+    assert sides.proposal_less_saved.total == EUR("-30.00")
+    assert sides.proposal_less_saved.saving == EUR("30.00")
+    (change,) = [c for c in sides.saved_changes if c.fixed_key is None]
+    assert (change.key, change.before, change.after, change.difference) == (
+        C.HH_GROCERIES,
+        EUR("60.00"),
+        EUR("30.00"),
+        EUR("-30.00"),
+    )
+    (trigger,) = got.triggers
+    assert trigger.difference == trigger.now - trigger.saved
+
+
 def test_a_fixed_want_cancelled_whole_and_a_fixed_need_never(world):
     """D322 amended 3 Dec 2026: the save body names the fixed wants the budget cancels."""
     fixed = {f.category: f.key for f in _read(world).proposal.fixed}

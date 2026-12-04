@@ -30,6 +30,8 @@ import {
   useMonthWords,
   type MonthState,
 } from "@/components/householdMonthCards";
+import { budgetLabelOf, identityLines, savedApplies, type FixedBudgetView } from "@/components/fixedBudget";
+import { FixedPaymentsCard, GoalCheckCard, JudgedCard, VariableCard } from "@/components/fixedBudgetLine";
 import { type PlanReady } from "@/components/householdPlan";
 import {
   loadRecurring,
@@ -70,6 +72,7 @@ import { LoadingLine } from "@/components/ui";
 import { useLoad } from "@/components/useLoad";
 import { useT } from "@/i18n";
 import { budgetPanels } from "@/i18n/budgetPanels";
+import { fixedBudget } from "@/i18n/fixedBudget";
 import { ErrorNotice } from "@/lib/ErrorNotice";
 import { HOUSEHOLD_PLAY } from "@/lib/planningRoutes";
 
@@ -194,6 +197,7 @@ export function MonthBudgetPanels({
   state,
   ready,
   details,
+  fixed,
   onChanged,
 }: {
   kind: BudgetPanelKind;
@@ -201,6 +205,8 @@ export function MonthBudgetPanels({
   state: MonthState;
   ready: PlanReady | null;
   details: BudgetPanelDetails;
+  /** GET /household-budget/fixed of the month running today (phase 10 §7.15 (g)), once read. */
+  fixed?: FixedBudgetView;
   onChanged: () => void;
 }): ReactNode {
   const b = useT(budgetPanels);
@@ -233,7 +239,7 @@ export function MonthBudgetPanels({
   return (
     <DetailPanel title={title} backLabel={b.household} onClose={close}>
       {kind.frame === "budget" ? (
-        <BudgetPanel view={view} state={state} details={details} />
+        <BudgetPanel view={view} state={state} details={details} fixed={fixed} />
       ) : null}
       {kind.frame === "line" ? (
         <LinePanel
@@ -241,6 +247,7 @@ export function MonthBudgetPanels({
           view={view}
           state={state}
           details={details}
+          fixed={fixed}
           onChanged={onChanged}
         />
       ) : null}
@@ -274,6 +281,122 @@ export function MonthBudgetPanels({
 // --- Frame 12: Euer Budget ---
 
 function BudgetPanel({
+  view,
+  state,
+  details,
+  fixed,
+}: {
+  view: BudgetView;
+  state: MonthState;
+  details: BudgetPanelDetails;
+  fixed?: FixedBudgetView;
+}) {
+  if (state.running && fixed && savedApplies(fixed, state.month) && fixed.saved && fixed.identity)
+    return <FixedBudgetPanel fixed={fixed} state={state} details={details} />;
+  return <TargetBudgetPanel view={view} state={state} details={details} />;
+}
+
+const CHECK_LINK: Record<string, string> = {
+  needs: "need",
+  wants: "want",
+  saving: "saving",
+  housing: "need.housing",
+};
+
+/** Frame 5 of 33a v16: the saved budget in fixed euros, its shares against the targets (a check,
+ * D323) and the one sum the plan rests on (the D321 identity, GET /household-budget/fixed). */
+function FixedBudgetPanel({
+  fixed,
+  state,
+  details,
+}: {
+  fixed: FixedBudgetView;
+  state: MonthState;
+  details: BudgetPanelDetails;
+}) {
+  const b = useT(budgetPanels);
+  const t = useT(fixedBudget);
+  const p = usePlanFormat();
+  const { kf } = useMonthWords(state);
+  const classLink = useChildLink(details.budgetClass);
+  const goalsLink = useChildLink(details.goals);
+  const oneOffLink = useChildLink(details.oneOff);
+  const saved = fixed.saved;
+  const identity = fixed.identity;
+  if (!saved || !identity) return null;
+  const figures = state.differences?.figures;
+  const oneOffYear = figures && toCents(figures.one_off_year ?? "0") !== 0n ? figures.one_off_year : null;
+  const name = (key: string) =>
+    key === "needs" ? b.need : key === "wants" ? b.want : key === "saving" ? t.savingPlanned : t.housing;
+  const tone: Record<string, Tone> = { needs: "cn", wants: "cw", saving: "cs", housing: "cwo" };
+  const rows = (fixed.checks ?? []).map((check) => {
+    const share = check.share != null ? p.wholePercent(check.share) : null;
+    const target = p.percentValue(check.mark.target);
+    const sub =
+      share == null
+        ? undefined
+        : check.key === "saving"
+          ? t.shareOfAtLeast(share, target)
+          : check.key === "housing"
+            ? `${t.shareOf(share, target)} · ${t.inNeeds}`
+            : t.shareOf(share, target);
+    const status: Status = check.mark.colour === "green" ? "good" : "ok";
+    return (
+      <CategoryRow
+        key={check.key}
+        icon={letter(name(check.key))}
+        tone={tone[check.key]}
+        label={name(check.key)}
+        sub={sub}
+        chip={<Dot status={status} />}
+        figure={money(kf, check.monthly)}
+        link={classLink(CHECK_LINK[check.key] ?? "need")}
+      />
+    );
+  });
+  return (
+    <>
+      <PanelHead
+        eyebrow={t.householdFrom(`${kf.shortMonth(saved.from_month)} ${saved.from_month.slice(0, 4)}`)}
+        tone="cn"
+        number={kf.euro(saved.total)}
+        sub={t.fixedSub}
+      >
+        <RowList>
+          {rows}
+          {oneOffYear ? (
+            <CategoryRow
+              icon="E"
+              tone="co"
+              label={b.oneOffRow(state.month.slice(0, 4))}
+              sub={b.notInBudget}
+              figure={kf.euro(unsigned(oneOffYear))}
+              link={oneOffLink(state.month)}
+            />
+          ) : null}
+        </RowList>
+        <CardFoot action={<a {...goalsLink(ONE_OFF_SHEET)}>{b.whatCountsOneOff} ›</a>} />
+      </PanelHead>
+      <PanelBody>
+        <Card label={t.howItAddsUp}>
+          <CardHead>{t.howItAddsUp}</CardHead>
+          <Calc label={t.howItAddsUp} lines={identityLines(t, kf, identity, saved.total)} />
+        </Card>
+        <Buttons>
+          <Button secondary link={goalsLink("eigene")}>
+            {b.changeGoals} ›
+          </Button>
+          <Button secondary link={classLink(MOVE_PREFIX)}>
+            {b.moveCategories}
+          </Button>
+        </Buttons>
+      </PanelBody>
+    </>
+  );
+}
+
+/** Frame 12 of 33a v12: the budget from the targets, before a fixed budget is saved. */
+function TargetBudgetPanel({
   view,
   state,
   details,
@@ -407,12 +530,14 @@ function LinePanel({
   view,
   state,
   details,
+  fixed,
   onChanged,
 }: {
   lineKey: LineKey;
   view: BudgetView;
   state: MonthState;
   details: BudgetPanelDetails;
+  fixed?: FixedBudgetView;
   onChanged: () => void;
 }) {
   const b = useT(budgetPanels);
@@ -455,6 +580,12 @@ function LinePanel({
   );
   const status = line ? markStatus(line) : null;
   const meanTone: Tone = status === "ok" ? "warn" : "up";
+  // Phase 10 §7.15 (g), 33a v16 frames 6, 7: with a saved budget for the month running today, its
+  // categories against their amounts and the class's share against its target.
+  const inBudget = state.running && savedApplies(fixed, state.month);
+  const judged = inBudget ? (fixed?.judgement ?? []).filter((j) => j.budget_class === lineKey) : [];
+  const check = inBudget ? (fixed?.checks ?? []).find((c) => c.key === (lineKey === "need" ? "needs" : "wants")) : undefined;
+  const checkIncome = fixed?.identity?.income;
   const fill =
     spent != null && part != null && toCents(part) > 0n
       ? Number(spent) / Number(part)
@@ -487,7 +618,11 @@ function LinePanel({
         ) : null}
       </PanelHead>
       <PanelBody>
-        {running ? (
+        {line ? <FixedPaymentsCard line={line} tone={tone ?? "cn"} inBudget={inBudget} onChanged={onChanged} /> : null}
+        {line ? <VariableCard line={line} /> : null}
+        {judged.length > 0 && fixed ? (
+          <JudgedCard rows={judged} label={budgetLabelOf(fixed)} link={classLink} />
+        ) : running ? (
           <Card label={b.thisMonth}>
             <CardHead aside={<b>{b.againstMean}</b>}>{b.thisMonth}</CardHead>
             {groups.length > 0 ? (
@@ -527,6 +662,9 @@ function LinePanel({
             onChanged={onChanged}
           />
         ))}
+        {check && checkIncome != null ? (
+          <GoalCheckCard check={check} income={checkIncome} upTo />
+        ) : null}
         {line ? (
           <Card variant="top" tone={meanTone} label={b.meanOver(span)}>
             <CardHead icon="Ø">{b.meanOver(span)}</CardHead>

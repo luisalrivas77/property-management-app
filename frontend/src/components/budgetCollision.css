@@ -1,0 +1,20 @@
+/* „Welcher Betrag gilt?“ (phase 10 §7.15 ruling 3, budgetCollision.tsx): one category per
+   fieldset, its two amounts as radio rows. */
+.budget-collision-row {
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 8px 12px 10px;
+  margin: 0;
+}
+
+.budget-collision-row legend {
+  font-weight: 700;
+  padding: 0 4px;
+}
+
+.budget-collision-choice {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  padding: 4px 0;
+}

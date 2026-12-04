@@ -16948,6 +16948,71 @@
         ],
         "title": "BudgetLine"
       },
+      "BudgetLineChange": {
+        "properties": {
+          "key": {
+            "$ref": "#/components/schemas/AllocationCategory"
+          },
+          "fixed_key": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fixed Key"
+          },
+          "label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Label"
+          },
+          "budget_class": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BudgetClass"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "before": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Before"
+          },
+          "after": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "After"
+          },
+          "difference": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Difference"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "key",
+          "before",
+          "after",
+          "difference"
+        ],
+        "title": "BudgetLineChange",
+        "description": "One line of two budgets side by side, read only (§7.15 (g)): a category (`fixed_key`\nNone) or a fixed payment (`fixed_key` its series, `label` its payee, `key` its code);\n`before`, `after` its monthly amount in each (0 when absent or cancelled) and `difference`\n= after − before."
+      },
       "BudgetLineKey": {
         "type": "string",
         "enum": [
@@ -17494,6 +17559,108 @@
         "title": "BudgetRunningGroup",
         "description": "One spending group of Notwendiges or Wünsche in the budget's month (phase 10 §7.14,\nmockup 33a frames 13, 15 „Diesen Monat gegen Ø“), set by services.budget, read only:\n`amount` = the month's spending of the group's codes on that line, placed as the Budget\nplaces them (rules.budget.budget.placed), so the groups of a line add up to the running\nblock's `need` or `want`; `mean` = the window's mean of the same (the line's BudgetGroup\n`monthly`, 0.00 when the window holds none of it); `difference` = amount − mean."
       },
+      "BudgetSide": {
+        "properties": {
+          "need": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Need"
+          },
+          "want": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Want"
+          },
+          "need_fixed": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Need Fixed"
+          },
+          "want_fixed": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Want Fixed"
+          },
+          "total": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Total"
+          },
+          "saving": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Saving"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "need",
+          "want",
+          "need_fixed",
+          "want_fixed",
+          "total",
+          "saving"
+        ],
+        "title": "BudgetSide",
+        "description": "One budget by class, read only, so no screen adds euros (§7.15 (g), D326): `need` and\n`want` its needs and wants (amounts and kept fixed payments by their code's class, the\nhousehold's moves applied), `need_fixed` and `want_fixed` the kept fixed payments among\nthem, `total` Σ kept fixed + Σ amounts, `saving` the D321 identity's planned saving (income\n− total − the planned one-offs of the walk's first month)."
+      },
+      "BudgetSides": {
+        "properties": {
+          "usual": {
+            "$ref": "#/components/schemas/BudgetSide"
+          },
+          "proposal": {
+            "$ref": "#/components/schemas/BudgetSide"
+          },
+          "saved": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BudgetSide"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "proposal_less_usual": {
+            "$ref": "#/components/schemas/BudgetSide"
+          },
+          "proposal_less_saved": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BudgetSide"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "proposal_changes": {
+            "items": {
+              "$ref": "#/components/schemas/BudgetLineChange"
+            },
+            "type": "array",
+            "title": "Proposal Changes"
+          },
+          "saved_changes": {
+            "items": {
+              "$ref": "#/components/schemas/BudgetLineChange"
+            },
+            "type": "array",
+            "title": "Saved Changes"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "usual",
+          "proposal",
+          "proposal_less_usual"
+        ],
+        "title": "BudgetSides",
+        "description": "The budgets the screens compare, read only (§7.15 (g)): `usual` the household's usual\nmonth as a budget (every fixed payment at its expected monthly amount, every category at\nits usual month), `proposal` the app's proposal, `saved` the saved budget as counted (a\ncategory with spending it holds no line for at its usual month); `proposal_less_usual` and\n`proposal_less_saved` field by field; `proposal_changes` every line of the proposal against\nthe usual month (Monat's „Vorschlag“), `saved_changes` the lines where the proposal differs\nfrom the saved budget („Budget prüfen“)."
+      },
       "BudgetTargets": {
         "properties": {
           "needs_max": {
@@ -17640,6 +17807,18 @@
               }
             ],
             "title": "Now"
+          },
+          "difference": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Difference"
           }
         },
         "additionalProperties": false,
@@ -17647,7 +17826,8 @@
         "required": [
           "kind"
         ],
-        "title": "BudgetTrigger"
+        "title": "BudgetTrigger",
+        "description": "`difference` (read only, for the screens, §7.15 (g)): `now` − `saved`, a fixed payment\nthat appeared counting from 0 and one that ended down to 0; None for no figure."
       },
       "BudgetTriggerKind": {
         "type": "string",
@@ -24181,6 +24361,16 @@
             },
             "type": "array",
             "title": "Todos"
+          },
+          "sides": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BudgetSides"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "additionalProperties": false,
@@ -24190,7 +24380,7 @@
           "month"
         ],
         "title": "FixedBudgetView",
-        "description": "GET /household-budget/fixed (§7.15, D320–D326), read only. `saved`: the lever in force\n(None until a member saves one); `proposal`: what the app proposes today (None below three\nclosed months); `identity`: the saved budget's (else the proposal's) D321 sum for the month\nafter the newest closed one; `checks`: the saved budget's (else the proposal's) shares\nagainst the saved targets (D323); `judgement`: each category's month against the saved\nbudget (D326, None without one); `triggers` and `todos`: „Budget prüfen“ (D325), empty while\ndismissed with „Nicht jetzt“ or with nothing to check; `fingerprint` the triggers' id the\ndismiss writes."
+        "description": "GET /household-budget/fixed (§7.15, D320–D326), read only. `saved`: the lever in force\n(None until a member saves one); `proposal`: what the app proposes today (None below three\nclosed months); `identity`: the saved budget's (else the proposal's) D321 sum for the month\nafter the newest closed one; `checks`: the saved budget's (else the proposal's) shares\nagainst the saved targets (D323); `judgement`: each category's month against the saved\nbudget (D326, None without one); `triggers` and `todos`: „Budget prüfen“ (D325), empty while\ndismissed with „Nicht jetzt“ or with nothing to check; `fingerprint` the triggers' id the\ndismiss writes; `sides` the budgets side by side for the screens (None without a\nproposal)."
       },
       "FlatChange": {
         "properties": {
