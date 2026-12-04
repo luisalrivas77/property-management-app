@@ -14814,6 +14814,26 @@
             "type": "string",
             "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
             "title": "Distributions Tax Eur"
+          },
+          "etf_plan": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/KindPlan"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "crypto_plan": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/KindPlan"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "additionalProperties": false,
@@ -31042,6 +31062,246 @@
         "description": "Invoices: Nebenkosten (notary, Grundbuchamt, broker) now, repairs and others later."
       },
       "JsonValue": {},
+      "KindPlan": {
+        "properties": {
+          "word": {
+            "$ref": "#/components/schemas/PlanWord"
+          },
+          "yearly_return": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+(\\.[0-9]{1,6})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Yearly Return"
+          },
+          "rate": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+(\\.[0-9]{1,3})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rate"
+          },
+          "rate_met": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rate Met"
+          },
+          "monthly": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]+(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Monthly"
+          },
+          "share": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Share"
+          },
+          "since": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Since"
+          },
+          "first_month": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "First Month"
+          },
+          "months": {
+            "items": {
+              "$ref": "#/components/schemas/KindPlanMonth"
+            },
+            "type": "array",
+            "title": "Months"
+          },
+          "planned": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]+(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Planned"
+          },
+          "paid": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]+(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Paid"
+          },
+          "over": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]+(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Over"
+          },
+          "under": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]+(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Under"
+          },
+          "complete": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Complete"
+          },
+          "missing": {
+            "items": {
+              "type": "string",
+              "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])$"
+            },
+            "type": "array",
+            "title": "Missing"
+          },
+          "total_months": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Total Months"
+          },
+          "total_planned": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]+(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Total Planned"
+          },
+          "total_paid": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]+(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Total Paid"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "word"
+        ],
+        "title": "KindPlan",
+        "description": "One kind (ETF or Krypto) against the household's plan (phase 10 §7.14: mockup 33f\nframes 1, 6–6c, 10c, 10d; 33g frames 1, 6, 6b; 33i frames 6, 6b): its yearly return\nagainst the rate typed for it (Haushalt › Ziel, „Rendite ändern“), and what was bought in\nit over the closed months since the adopted path's start (at most the last 12) against the\npath's monthly amount times the kind's share of the saved split. Computed on read by\nrules/kind_plan.py, never stored. `monthly` is None without an adopted path or a split\n(then there is no paid-in part)."
+      },
+      "KindPlanMonth": {
+        "properties": {
+          "month": {
+            "type": "string",
+            "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])$",
+            "title": "Month"
+          },
+          "planned": {
+            "type": "string",
+            "pattern": "^[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Planned"
+          },
+          "paid": {
+            "type": "string",
+            "pattern": "^[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Paid"
+          },
+          "difference": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Difference"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "month",
+          "planned",
+          "paid",
+          "difference"
+        ],
+        "title": "KindPlanMonth",
+        "description": "One closed month of the plan's window: what the plan asked of this kind and what was\nbought in it (rules/investment_split.bought, a reserve account left out)."
+      },
       "LateBooking": {
         "properties": {
           "allocation_id": {
@@ -37524,6 +37784,16 @@
         ],
         "title": "PlanWeakMarkets",
         "description": "„Schwache Märkte“: per kind the worst window of the goal's years in its own history\n(`worst`), walked never above the typed rate (`rates`, `capped`)."
+      },
+      "PlanWord": {
+        "type": "string",
+        "enum": [
+          "on_track",
+          "behind",
+          "open"
+        ],
+        "title": "PlanWord",
+        "description": "The Plan row's word (phase 10 §7.14, mockups 33f frame 1, 33g frame 1, 33i frame 6)."
       },
       "PlayedChange": {
         "properties": {

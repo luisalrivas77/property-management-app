@@ -5613,6 +5613,8 @@ export interface components {
             distributions_eur: string;
             /** Distributions Tax Eur */
             distributions_tax_eur: string;
+            etf_plan?: components["schemas"]["KindPlan"] | null;
+            crypto_plan?: components["schemas"]["KindPlan"] | null;
         };
         /** AssociationFact */
         AssociationFact: {
@@ -11789,6 +11791,68 @@ export interface components {
         };
         JsonValue: unknown;
         /**
+         * KindPlan
+         * @description One kind (ETF or Krypto) against the household's plan (phase 10 §7.14: mockup 33f
+         *     frames 1, 6–6c, 10c, 10d; 33g frames 1, 6, 6b; 33i frames 6, 6b): its yearly return
+         *     against the rate typed for it (Haushalt › Ziel, „Rendite ändern“), and what was bought in
+         *     it over the closed months since the adopted path's start (at most the last 12) against the
+         *     path's monthly amount times the kind's share of the saved split. Computed on read by
+         *     rules/kind_plan.py, never stored. `monthly` is None without an adopted path or a split
+         *     (then there is no paid-in part).
+         */
+        KindPlan: {
+            word: components["schemas"]["PlanWord"];
+            /** Yearly Return */
+            yearly_return?: string | null;
+            /** Rate */
+            rate?: string | null;
+            /** Rate Met */
+            rate_met?: boolean | null;
+            /** Monthly */
+            monthly?: string | null;
+            /** Share */
+            share?: string | null;
+            /** Since */
+            since?: string | null;
+            /** First Month */
+            first_month?: string | null;
+            /** Months */
+            months?: components["schemas"]["KindPlanMonth"][];
+            /** Planned */
+            planned?: string | null;
+            /** Paid */
+            paid?: string | null;
+            /** Over */
+            over?: string | null;
+            /** Under */
+            under?: string | null;
+            /** Complete */
+            complete?: boolean | null;
+            /** Missing */
+            missing?: string[];
+            /** Total Months */
+            total_months?: number | null;
+            /** Total Planned */
+            total_planned?: string | null;
+            /** Total Paid */
+            total_paid?: string | null;
+        };
+        /**
+         * KindPlanMonth
+         * @description One closed month of the plan's window: what the plan asked of this kind and what was
+         *     bought in it (rules/investment_split.bought, a reserve account left out).
+         */
+        KindPlanMonth: {
+            /** Month */
+            month: string;
+            /** Planned */
+            planned: string;
+            /** Paid */
+            paid: string;
+            /** Difference */
+            difference: string;
+        };
+        /**
          * LateBooking
          * @description One allocation the month counts that was confirmed after its newest snapshot was
          *     stored (HealthMonthView.late_bookings, mockup 33a v12 frame 23 „Nachträglich gebucht“):
@@ -14472,6 +14536,12 @@ export interface components {
             /** Not Until */
             not_until?: string | null;
         };
+        /**
+         * PlanWord
+         * @description The Plan row's word (phase 10 §7.14, mockups 33f frame 1, 33g frame 1, 33i frame 6).
+         * @enum {string}
+         */
+        PlanWord: "on_track" | "behind" | "open";
         /**
          * PlayedChange
          * @description One change of the levers with what it plans (§7.6 (3)): `planned` per month while it is
