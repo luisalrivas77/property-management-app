@@ -24,6 +24,7 @@ from hausbuch.rules.errors import HOUSEHOLD_SCENARIO_BUDGET_INVALID
 from hausbuch.schemas.allocation import AllocationCategory as C
 from hausbuch.schemas.api import BudgetCollision, InboxItemKind
 from hausbuch.schemas.budget import BudgetJudgementWord, BudgetTriggerKind
+from hausbuch.schemas.goal import GoalWord
 from hausbuch.schemas.health import HealthTodoCode
 from hausbuch.schemas.plan import (
     BudgetResolution,
@@ -417,3 +418,116 @@ def test_adopting_after_an_own_budget_writes_the_proposal_and_asks_on_lasting_ch
     assert [c.code for c in row.levers.spending_changes] == [C.HH_RESTAURANT]
     got = _read(w)  # the saving after the resolution still meets the goal's need
     assert got.triggers == [] and got.identity.saving >= got.proposal.goal_need
+
+
+# --- Second review, 3 Dec 2026 ------------------------------------------------------------------
+
+
+def _cafe_world(app_engine, fresh_workspaces) -> World:
+    """test_goal_path's world (income 500, the restaurant a fixed want of 300 €, the goal
+    320,000 €) with a café of 30, 50 and 40 € (a variable want on the dining line, mean 40)."""
+    w = World(app_engine, fresh_workspaces[0], now=NOW)
+    _, private = _projected(w)
+    for month, amount, name in ((1, "-30.00", "Cafe A"), (2, "-50.00", "Cafe B")) + (
+        (3, "-40.00", "Cafe C"),
+    ):
+        _book(w, private.line(date(2027, month, 14), amount, name=name), amount, C.HH_CAFE)
+    _series(w)
+    _follow(w, None, goal=_goal(DOABLE))
+    return w
+
+
+CAFE_30 = SpendingChange(code=C.HH_CAFE, monthly=EUR("30.00"), from_month="2027-04")
+
+
+def _restaurant(w: World):
+    return next(f.key for f in _read(w).proposal.fixed if f.category is C.HH_RESTAURANT)
+
+
+def test_a_kept_change_never_brings_a_cancelled_subscription_back(app_engine, fresh_workspaces):
+    """A: dining 20 with the restaurant (300) cancelled; „café 30“ (mean 40) taken into the
+    budget makes dining 30 and the saving 470 (was dining 330, saving 170: the cancelled
+    restaurant counted in the implied month, subtracted only as kept)."""
+    w = _cafe_world(app_engine, fresh_workspaces)
+    restaurant = _restaurant(w)
+    _saved(w, {"hh_dining": "20.00"}, cancelled=[restaurant])
+    _save(w, spending_changes=[CAFE_30])
+    row = w.cmd(service.adopt_changes)
+    saved = row.levers.budget
+    assert saved.amounts[C.HH_DINING] == EUR("30.00")
+    assert [f.key for f in saved.fixed if f.cancelled] == [restaurant]
+    assert saved.saving_at_save == EUR("470.00")
+
+
+def test_a_change_on_the_cancelled_subscriptions_own_code_is_its_line(app_engine, fresh_workspaces):
+    """A: „restaurant 100“ with the restaurant cancelled: the line's variable amount is 100,
+    the subscription stays cancelled."""
+    w = _cafe_world(app_engine, fresh_workspaces)
+    restaurant = _restaurant(w)
+    _saved(w, {"hh_dining": "20.00"}, cancelled=[restaurant])
+    lasting = SpendingChange(code=C.HH_RESTAURANT, monthly=EUR("100.00"), from_month="2027-04")
+    _save(w, spending_changes=[CAFE_30, lasting])
+    row = w.cmd(service.adopt_changes)
+    saved = row.levers.budget
+    assert saved.amounts[C.HH_DINING] == EUR("130.00")  # café 30 + restaurant 100
+    assert [f.key for f in saved.fixed if f.cancelled] == [restaurant]
+
+
+def test_the_goal_adopt_keeping_the_cafe_change_keeps_the_cancel(app_engine, fresh_workspaces):
+    """A through the goal's adopt: the proposal cancels the restaurant; „café 30“ kept
+    („change“) makes dining 30, the restaurant still cancelled, the saving 470."""
+    w = _cafe_world(app_engine, fresh_workspaces)
+    restaurant = _restaurant(w)
+    _save(w, spending_changes=[CAFE_30])
+    with pytest.raises(BudgetCollisionError):
+        w.cmd(goal_service.adopt_path)
+    row = w.cmd(
+        goal_service.adopt_path,
+        GoalPathAdopt(resolutions={C.HH_DINING: BudgetResolution.CHANGE}),
+    )
+    saved = row.levers.budget
+    assert saved.amounts[C.HH_DINING] == EUR("30.00")
+    assert [f.key for f in saved.fixed if f.cancelled] == [restaurant]
+    assert saved.saving_at_save == EUR("470.00")
+    assert row.levers.spending_changes == []
+
+
+def test_a_kept_change_that_breaks_the_plan_is_refused(app_engine, fresh_workspaces):
+    """B: a lasting clothing change above what the plan leaves room for, kept („change“),
+    would save less than the goal's need: refused, naming the change; nothing written."""
+    w = _goal_world_with_clothing(app_engine, fresh_workspaces)
+    proposal = _read(w).proposal
+    clothing = next(c.amount for c in proposal.categories if c.key is C.HH_CLOTHING)
+    breach = clothing + (proposal.saving - proposal.goal_need) + EUR("5.00")
+    _save(
+        w,
+        spending_changes=[SpendingChange(code=C.HH_CLOTHING, monthly=breach, from_month="2027-04")],
+    )
+    before = w.query(household_scenarios.default_scenario)
+    with pytest.raises(RuleViolationError) as refused:
+        w.cmd(
+            goal_service.adopt_path,
+            GoalPathAdopt(resolutions={C.HH_CLOTHING: BudgetResolution.CHANGE}),
+        )
+    assert list(refused.value.codes) == [HOUSEHOLD_SCENARIO_BUDGET_INVALID]
+    assert "hh_clothing" in str(refused.value)
+    assert w.query(household_scenarios.default_scenario).id == before.id
+
+
+def test_an_own_budget_short_of_the_goal_is_replaced_by_the_proposal(app_engine, fresh_workspaces):
+    """D (Luis: „the goal triggers the budget“): on the real months the goal is on track, but
+    the household's own budget (clothing 60 against a usual 11) leaves it short; adopting
+    writes the proposal from the real months (no cut needed: the usual months) and the word
+    reads on track again."""
+    w = _goal_world_with_clothing(app_engine, fresh_workspaces)
+    reached = w.query(goal_service.goal, TODAY).projected
+    _save(w, goal=_goal(str((reached - EUR("300")).quantize(EUR("1.00")))))
+    assert w.query(goal_service.goal, TODAY).word is GoalWord.ON_TRACK
+    proposal = _read(w).proposal
+    _saved(w, {"hh_clothing": "60.00"})
+    assert w.query(goal_service.goal, TODAY).word is not GoalWord.ON_TRACK
+    row = w.cmd(goal_service.adopt_path)
+    assert row.levers.budget.amounts == {
+        c.key: c.amount for c in proposal.categories if c.amount > 0 or c.usual > 0
+    }
+    assert w.query(goal_service.goal, TODAY).word is GoalWord.ON_TRACK

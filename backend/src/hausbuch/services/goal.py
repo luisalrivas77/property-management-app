@@ -57,6 +57,7 @@ from hausbuch.schemas.goal import (
     GoalPath,
     GoalPathAdopted,
     GoalPathToday,
+    GoalWord,
     HouseholdGoal,
 )
 from hausbuch.schemas.health import HealthTodo, HealthTodoCode, Reserve
@@ -283,10 +284,15 @@ def adopt_path(ctx: CommandContext, data: GoalPathAdopt | None = None) -> Househ
     before: SavedBudget | None = None
     written: SavedBudget | None = None
     # A path whose wants budget cuts nothing (on track, or step 2 with no room) leaves the
-    # household's spending changes, its spending choice and its budget as they are (Q-O193).
-    # One that cuts writes the budget's proposal for the goal's need (D326): the household's
-    # lasting changes on its lines are asked about, as on a save.
+    # household's spending changes, its spending choice and its budget as they are (Q-O193),
+    # while that budget still reaches the goal (review 3 Dec 2026, Luis: „the goal triggers
+    # the budget“). One that cuts, or a household budget under which the goal's word is not
+    # on track, writes the budget's proposal for the goal's need on the real months (D326;
+    # without a cut, the usual months): the household's lasting changes on its lines are
+    # asked about, as on a save.
     writes_budget = path.state is not GoalPathState.ON_TRACK and bool(path.spending_changes)
+    if not writes_budget and basis.budget is not None:
+        writes_budget = _word_of(conn, today, row, basis, inputs) is not GoalWord.ON_TRACK
     if writes_budget:
         from .fixed_budget import path_budget  # a cycle: services.fixed_budget imports this
 
@@ -338,6 +344,21 @@ def adopt_path(ctx: CommandContext, data: GoalPathAdopt | None = None) -> Househ
     # `budget`: the one written, else the basis's (a path adopted again on track gives back
     # the budget the earlier path replaced, as its spending changes were stripped before)
     return scenarios.create_scenario(ctx, data, adopt=True, budget=True)
+
+
+def _word_of(
+    conn: Connection,
+    today: date,
+    row: HouseholdScenario,
+    levers: HouseholdLevers,
+    inputs: PlanInputs,
+) -> GoalWord | None:
+    """The goal's word for `levers` on `row` (its walk under their saved budget, D321)."""
+    reads = inputs.ended_reads(levers_one_off_codes(levers))
+    built = goal_inputs(conn, today, row, levers, reads, inputs)
+    if isinstance(built, HouseholdGoal):
+        return built.word
+    return household_goal(built.goal).word
 
 
 def _path_of(

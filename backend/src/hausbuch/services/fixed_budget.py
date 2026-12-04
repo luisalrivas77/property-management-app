@@ -40,6 +40,7 @@ from hausbuch.rules.budget.budget import class_of, month_codes, placed
 from hausbuch.rules.budget.household_reference import household_type, table
 from hausbuch.rules.errors import HOUSEHOLD_SCENARIO_BUDGET_INVALID
 from hausbuch.rules.goal import household_goal
+from hausbuch.rules.household.taxonomy import fallback_of
 from hausbuch.rules.plan import spending as SP
 from hausbuch.rules.plan.levers import add_months
 from hausbuch.schemas.allocation import AllocationCategory as C
@@ -286,17 +287,14 @@ def _view(r: BudgetReads, today: date, shown: str, inputs: PlanInputs) -> FixedB
         "proposal_identity": FB.identity(r.income, proposed, levers.one_offs, r.first),
         "checks": FB.checks(
             r.income,
-            proposed if saved is None else saved,
+            proposed if saved is None else counted(r, saved),
             levers.budget_targets,
             overrides,
             r.codes,
         ),
     }
     if saved is not None:
-        unlined = FB.unlined(saved, r.means, overrides, r.codes)
-        update["identity"] = FB.identity(
-            r.income, saved, levers.one_offs, r.first, sum(unlined.values(), ZERO)
-        )
+        update["identity"] = FB.identity(r.income, counted(r, saved), levers.one_offs, r.first)
         now = inputs.reads([shown], r.codes)[shown]
         spent: dict[C, Decimal] = {}
         codes = month_codes(now.household, now.private.lines)
@@ -305,7 +303,7 @@ def _view(r: BudgetReads, today: date, shown: str, inputs: PlanInputs) -> FixedB
             if line is not BudgetLineKey.ONE_OFF:
                 spent[code] = spent.get(code, ZERO) + amount
         update["judgement"] = FB.judge(saved, spent, overrides, r.codes)
-        found = FB.triggers(saved, r.fixed, r.income, r.goal_need)
+        found = FB.triggers(counted(r, saved), r.fixed, r.income, r.goal_need)
         mark = FB.fingerprint(found)
         update |= {
             "triggers": found,
@@ -313,6 +311,15 @@ def _view(r: BudgetReads, today: date, shown: str, inputs: PlanInputs) -> FixedB
             "todos": [] if mark is None or mark == saved.dismissed else [budget_check_todo()],
         }
     return out.model_copy(update=update)
+
+
+def counted(r: BudgetReads, saved: SavedBudget) -> SavedBudget:
+    """The saved budget as the identity, the checks and the triggers count it: a category with
+    spending it holds no line for at its usual month (`FB.unlined`, review 3 Dec 2026)."""
+    unlined = FB.unlined(saved, r.means, r.levers.budget_class_overrides, r.codes)
+    if not unlined:
+        return saved
+    return saved.model_copy(update={"amounts": {**unlined, **saved.amounts}})
 
 
 def _saved_read(saved: SavedBudget, levers: HouseholdLevers) -> SavedBudgetRead:
@@ -353,16 +360,13 @@ def saved_from(
 ) -> SavedBudget:
     """The lever as the server writes it: the amounts given, the fixed payments listed today at
     their expected monthly amount (those in `cancelled` marked cancelled, D322 amended), the
-    income and the planned saving of the day saved. A category with spending the amounts
-    leave without a line (no amount, no fixed payment listed under it) is filled with its
-    usual month (review 3 Dec 2026: never counted at 0)."""
+    income and the planned saving of the day saved. A category with variable spending the
+    amounts leave out (a fixed payment listed under it or not) is given its usual month, the
+    variable part's (review 3 Dec 2026: never counted at 0)."""
     assert r.income is not None and r.proposal is not None
     filled = dict(amounts)
-    keys = FB.line_keys(
-        filled, (f.category for f in r.fixed), r.levers.budget_class_overrides, r.codes
-    )
     for c in r.proposal.categories:
-        if c.key not in keys and c.usual > 0:
+        if c.key not in filled and c.usual > 0:
             filled[c.key] = c.usual
     budget = SavedBudget(
         amounts=filled,
@@ -457,7 +461,9 @@ def path_budget(
     r = budget_reads(conn, today, row, inputs)
     if r.income is None or r.first is None or r.proposal is None:
         raise _refused("a budget needs three closed months")
-    if r.proposal.missing is not None and r.proposal.missing > 0:
+    # whole euros against the plan's cents (until the spec aligns the plan's figures): a gap
+    # below 1 € is met, the budget's saving shows what it really leaves
+    if r.proposal.missing is not None and r.proposal.missing >= FB.ROUNDING_GAP:
         raise _refused("the budget's proposal leaves less than the goal's plan needs")
     first = max(r.first, month_of(today))
     proposed = FB.as_saved(r.proposal, first)
@@ -467,7 +473,25 @@ def path_budget(
     )
     r = replace(r, levers=basis)
     amounts, changes = _resolved(r, data, first)
-    return saved_from(r, amounts, first, cancelled=frozenset(cancelled)), changes
+    budget = saved_from(r, amounts, first, cancelled=frozenset(cancelled))
+    need = r.goal_need
+    if need is not None and not FB.meets(need, r.income - budget.total):
+        # a change kept („change“) raised a line above the proposal: the plan breaks
+        kept = sorted(
+            {
+                c.code.value
+                for c in r.levers.spending_changes
+                if c.to_month is None
+                and FB.category_of(c.code, basis.budget_class_overrides, r.codes) in resolutions
+                and resolutions[FB.category_of(c.code, basis.budget_class_overrides, r.codes)]
+                is BudgetResolution.CHANGE
+            }
+        )
+        raise _refused(
+            f"with the kept change(s) {', '.join(kept) or '-'} the budget saves "
+            f"{r.income - budget.total} a month, less than the goal's plan needs ({need})"
+        )
+    return budget, changes
 
 
 def collisions(
@@ -480,7 +504,7 @@ def collisions(
     kept fixed payments. Compared as the line's whole month: the save's amount + the fixed
     payments it keeps on the line, against the changes' implied month (`implied`)."""
     overrides = r.levers.budget_class_overrides
-    fixed_on, kept_on = fixed_on_lines(r, cancelled)
+    kept_on = kept_on_lines(r, cancelled)
     keys = FB.line_keys(amounts, (f.category for f in r.fixed), overrides, r.codes)
     on: dict[C, list[SpendingChange]] = {}
     for change in SP.in_play(r.levers.spending_changes, r.codes):
@@ -490,44 +514,61 @@ def collisions(
         if key is not None:
             on.setdefault(key, []).append(change)
     found = []
-    for key, month in implied(r, on, fixed_on).items():
+    for key, month in implied(r, on, cancelled).items():
         given = amounts.get(key, ZERO) + kept_on.get(key, ZERO)
         if month != given:
             found.append(BudgetCollision(key=key, budget=given, change=month))
     return found, on, kept_on
 
 
-def fixed_on_lines(
-    r: BudgetReads, cancelled: Collection[UUID] = ()
-) -> tuple[dict[C, Decimal], dict[C, Decimal]]:
-    """Per line, every fixed payment listed on it and those of them kept (not `cancelled`)."""
+def kept_on_lines(r: BudgetReads, cancelled: Collection[UUID] = ()) -> dict[C, Decimal]:
+    """Per line, the fixed payments listed on it the budget keeps (not `cancelled`)."""
     overrides = r.levers.budget_class_overrides
-    fixed_on: dict[C, Decimal] = {}
     kept_on: dict[C, Decimal] = {}
     for f in r.fixed:
         line = FB.category_of(f.category, overrides, r.codes)
-        if line is not None:
-            fixed_on[line] = fixed_on.get(line, ZERO) + f.monthly
-            if f.key not in cancelled:
-                kept_on[line] = kept_on.get(line, ZERO) + f.monthly
-    return fixed_on, kept_on
+        if line is not None and f.key not in cancelled:
+            kept_on[line] = kept_on.get(line, ZERO) + f.monthly
+    return kept_on
 
 
 def implied(
     r: BudgetReads,
     on: Mapping[C, Sequence[SpendingChange]],
-    fixed_on: Mapping[C, Decimal],
+    cancelled: Collection[UUID] = (),
 ) -> dict[C, Decimal]:
-    """Each line's whole month as its changes plan it (ordered by key): the variable part's
-    window mean + every fixed payment listed on it + Σ (planned − mean) of its changes (a
-    change plans a code's whole spending, its fixed payments included), to the cent, never
-    below 0; so a line of one code with one change is the change's amount."""
+    """Each line's whole month as its changes plan it (ordered by key), against the fixed
+    payments the budget KEEPS (not `cancelled`), as the callers subtract them (review 3 Dec
+    2026): a changed code at what its changes plan (a change plans the code's whole spending,
+    a fixed payment booked on it included: one change is its amount, whether that payment is
+    kept or cancelled); every other code of the line (a subcategory of a changed fallback
+    excepted, its group's change plans it) at its variable window mean + its kept fixed
+    payments. To the cent, never below 0. So a cancelled fixed want's saving stays when a
+    change on another code of its line is kept."""
     overrides = r.levers.budget_class_overrides
     cats = {c.key: c for c in FB.categories(r.means, r.fixed, overrides, r.codes)}
+    kept: dict[C, Decimal] = {}
+    for f in r.fixed:
+        if f.key not in cancelled:
+            kept[f.category] = kept.get(f.category, ZERO) + f.monthly
     out: dict[C, Decimal] = {}
     for key in sorted(on, key=lambda c: c.value):
-        variable = cats[key].mean if key in cats else ZERO
-        out[key] = FB.fold(variable + fixed_on.get(key, ZERO), on[key], r.means)
+        changed: dict[C, list[SpendingChange]] = {}
+        for change in on[key]:
+            changed.setdefault(change.code, []).append(change)
+        cat = cats.get(key)
+        codes = set(() if cat is None else cat.codes)
+        codes |= {
+            f.category for f in r.fixed if FB.category_of(f.category, overrides, r.codes) is key
+        }
+        total = sum(
+            (FB.fold(SP.mean_of(c, r.means), chs, r.means) for c, chs in changed.items()), ZERO
+        )
+        for code in codes:
+            if code in changed or fallback_of(code) in changed:
+                continue
+            total += (ZERO if cat is None else cat.variable(code)) + kept.get(code, ZERO)
+        out[key] = max(ZERO, total)
     return out
 
 
@@ -572,7 +613,7 @@ def dismiss_check(ctx: CommandContext, data: FixedBudgetDismiss) -> HouseholdSce
     if saved is None:
         raise _refused("there is no saved budget")
     assert r.income is not None
-    mark = FB.fingerprint(FB.triggers(saved, r.fixed, r.income, r.goal_need))
+    mark = FB.fingerprint(FB.triggers(counted(r, saved), r.fixed, r.income, r.goal_need))
     if mark is None or mark != data.fingerprint:
         raise _refused("the budget's triggers changed since they were shown")
     if saved.dismissed == mark:
@@ -610,14 +651,19 @@ def adopt_changes(ctx: CommandContext) -> HouseholdScenario:
         # on it (never saved + delta); the fixed wants it cancelled, still listed, stay so
         listed = {f.key for f in r.fixed}
         cancelled = frozenset(f.key for f in saved.fixed if f.cancelled and f.key in listed)
-        fixed_on, kept_on = fixed_on_lines(r, cancelled)
+        kept_on = kept_on_lines(r, cancelled)
         on: dict[C, list[SpendingChange]] = {}
         for change in folded:
             key = FB.category_of(change.code, overrides, r.codes) or change.code
             on.setdefault(key, []).append(change)
         amounts = dict(saved.amounts)
-        for key, month in implied(r, on, fixed_on).items():
-            amounts[key] = max(ZERO, month - kept_on.get(key, ZERO))
+        for key, month in implied(r, on, cancelled).items():
+            if month < kept_on.get(key, ZERO):  # as `_resolved`: never below the kept ones
+                raise _refused(
+                    f"{key.value}: the change plans less than the fixed payments kept; "
+                    "cancel a fixed want or change the spending change"
+                )
+            amounts[key] = month - kept_on.get(key, ZERO)
         first = saved.from_month
     budget = saved_from(r, amounts, first, cancelled=cancelled)
     kept = [c for c in levers.spending_changes if c not in folded]

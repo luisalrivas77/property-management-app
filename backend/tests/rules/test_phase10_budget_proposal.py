@@ -5,6 +5,7 @@ identity and „Budget prüfen“, D321, D325), the reference table (D324), the 
 
 from dataclasses import replace
 from decimal import Decimal
+from uuid import UUID
 
 import fixture_models_phase10 as phase10
 import pytest
@@ -255,3 +256,55 @@ def test_the_path_counts_a_fixed_want_whole(case) -> None:
         )
         == case.expect_cuts
     )
+
+
+def test_a_gap_below_a_euro_from_whole_euros_is_met() -> None:
+    """Review 3 Dec 2026 (C): step 2 of the goal's plan (its extra the whole room, cut in cents,
+    half of a want's mean to the cent) against the proposal's whole euros (a want down to
+    ⌈mean / 2⌉). Income 2,000, clothing 100.60, a subscription of 15.00 (a fixed want),
+    groceries 400.40, rent 1,000 (a fixed need), buffer 10 %: the room is 58.77, the need
+    549.31, the proposal (clothing 51, the subscription cancelled) saves 549, 0.31 short. Met,
+    so adopting writes it (services.fixed_budget `path_budget`); 1 € short is not."""
+    sub, rent = UUID(int=1), UUID(int=2)
+    income, buffer = Decimal("2000.00"), Decimal("10")
+    means = {
+        C.HH_CLOTHING: Decimal("100.60"),
+        C.HH_RESTAURANT: Decimal("15.00"),
+        C.HH_GROCERIES: Decimal("400.40"),
+        C.HH_RENT: Decimal("1000.00"),
+    }
+    classes = {c: FB.class_of(c, {}) for c in means}
+    fixed = (
+        FB.Fixed(sub, "Abo", C.HH_RESTAURANT, BudgetClass.WANT, means[C.HH_RESTAURANT]),
+        FB.Fixed(rent, "Miete", C.HH_RENT, BudgetClass.NEED, means[C.HH_RENT]),
+    )
+    fixed = tuple(replace(f, mean=f.monthly) for f in fixed)
+    regular = sum(means.values(), Decimal("0.00"))
+    wants = {c: m for c, m in means.items() if classes[c] is BudgetClass.WANT}
+    net = sum(wants.values(), Decimal("0.00"))
+    fw = (
+        PA.FixedWant(
+            key=sub, code=C.HH_RESTAURANT, monthly=Decimal("15.00"), mean=Decimal("15.00")
+        ),
+    )
+    ceiling = PA.ceiling_of(
+        income, regular, Decimal("0.00"), Decimal("0.00"), wants, net, None, buffer, fw
+    )
+    room = PA.room_of(ceiling, PA.anlegbar_of(income, regular, Decimal("0.00"), buffer))
+    assert room == Decimal("58.77")
+    need = FB.saving_needed(income, regular, room, buffer)
+    got = FB.propose(
+        income,
+        FB.categories(means, fixed, {}),
+        fixed,
+        goal_need=need,
+        references={},
+        cap_percent=Decimal("120"),
+    )
+    assert (need, got.saving, got.missing) == (
+        Decimal("549.31"),
+        Decimal("549.00"),
+        Decimal("0.31"),
+    )
+    assert FB.meets(need, got.saving) and got.missing < FB.ROUNDING_GAP
+    assert not FB.meets(need, got.saving - Decimal("0.69"))  # 1.00 short

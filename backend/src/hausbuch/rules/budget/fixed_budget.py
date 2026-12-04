@@ -267,6 +267,16 @@ def _cut(amounts: dict[C, int], gives: Mapping[C, int], wanted: int) -> int:
 # --- The proposal (D322) -------------------------------------------------------------------
 
 
+# Whole euros against the goal plan's cents (review 3 Dec 2026): a saving short of the plan's
+# need by less than this is met, until the spec aligns the plan's figures with the proposal.
+ROUNDING_GAP = Decimal("1.00")
+
+
+def meets(need: Decimal, saving: Decimal) -> bool:
+    """Whether a planned `saving` meets the goal plan's `need` (within `ROUNDING_GAP`)."""
+    return need - saving < ROUNDING_GAP
+
+
 def saving_needed(
     income: Decimal, regular: Decimal, extra: Decimal, buffer_percent: Decimal
 ) -> Decimal:
@@ -437,12 +447,9 @@ def identity(
     budget: SavedBudget,
     one_offs: Iterable[OneOff] = (),
     month: str | None = None,
-    unlined_total: Decimal = ZERO,
 ) -> BudgetIdentity:
-    """`unlined_total`: the usual months of the categories with spending the budget holds no
-    line for (`unlined`), counted with its amounts."""
     fixed = sum((f.monthly for f in budget.kept_fixed), ZERO)
-    amounts = sum(budget.amounts.values(), ZERO) + unlined_total
+    amounts = sum(budget.amounts.values(), ZERO)
     spent = ZERO if month is None else one_offs_in(one_offs, month)
     return BudgetIdentity(
         month=month,
@@ -615,7 +622,7 @@ def triggers(
             )
         )
     saving = income - budget.total
-    if goal_need is not None and goal_need > saving:
+    if goal_need is not None and not meets(goal_need, saving):
         out.append(
             BudgetTrigger(kind=BudgetTriggerKind.GOAL_NEEDS_MORE, saved=saving, now=goal_need)
         )
@@ -643,7 +650,9 @@ def _half_up(value: Fraction) -> int:
 __all__ = [
     "Category",
     "Fixed",
+    "ROUNDING_GAP",
     "as_saved",
+    "meets",
     "unlined",
     "categories",
     "category_of",
