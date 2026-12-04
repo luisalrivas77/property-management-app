@@ -112,7 +112,7 @@ def test_an_exchange_is_a_private_account_named_by_its_exchange(run, fresh_works
     )
     assert (account.iban_masked, account.external_ref_masked) == (None, None)
     with pytest.raises(RuleError) as caught:
-        _exchange(run, ws, provider="Kraken")
+        _exchange(run, ws, provider="Coinbase")
     assert caught.value.code == E.EXCHANGE_PROVIDER_UNKNOWN
     with pytest.raises(RuleError) as caught:
         _exchange(run, ws, provider="Binance", external_ref="987654321")

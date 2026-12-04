@@ -2,14 +2,16 @@
 
 `read_export(data)` takes what the upload brings, a CSV or a ZIP with the one CSV inside,
 drops a UTF-8 BOM, and recognises the file by its header line: BISON's transaction history,
-Binance's transaction history, Binance's withdrawal history, or Binance's spot trade history
-(refused with exchange.binance_spot_history, since it adds nothing, D178 (1)). Anything else
-is exchange.unreadable. No message here repeats a cell or a member name: a Binance file
+Binance's transaction history, Binance's withdrawal history, Binance's spot trade history
+(refused with exchange.binance_spot_history, since it adds nothing, D178 (1)), or Kraken's
+ledgers export (D178 amended (5); every cell quoted, so its header is read with csv). Anything
+else is exchange.unreadable. No message here repeats a cell or a member name: a Binance file
 carries the account's User ID and the withdrawal addresses (D178 (2)). The ZIP's member name
 is returned with the text, since a Binance export names its time zone there only (D178
 amended (4), 16 Nov 2026); it is read for that and never stored, logged or put in a message.
 """
 
+import csv
 import io
 import lzma
 import zipfile
@@ -54,12 +56,18 @@ BINANCE_WITHDRAWALS_HEADER = (
     "Status",
 )
 BINANCE_SPOT_HEADER_START = ("Order No", "Time", "Pair", "Side")
+# Kraken's ledgers export (D178 amended (5)): the header starts with these four and holds the
+# columns the reader needs; the others (subtype, aclass, subclass, wallet, balance, the USD
+# figures) are not read, and feecurrency is read when the export has it.
+KRAKEN_HEADER_START = ("txid", "refid", "time", "type")
+KRAKEN_COLUMNS = frozenset({"txid", "refid", "time", "type", "asset", "amount", "fee"})
 
 
 class ExportKind(StrEnum):
     BISON = "bison"
     BINANCE_TRANSACTIONS = "binance_transactions"
     BINANCE_WITHDRAWALS = "binance_withdrawals"
+    KRAKEN = "kraken"
 
 
 @dataclass(frozen=True)
@@ -115,6 +123,15 @@ def header_of(text: str, delimiter: str) -> tuple[str, ...]:
     return tuple(cell.strip() for cell in first.split(delimiter))
 
 
+def quoted_header_of(text: str) -> tuple[str, ...]:
+    """The first line read as a quoted CSV row (Kraken quotes every cell)."""
+    first = text.lstrip("﻿").split("\n", 1)[0].rstrip("\r")
+    try:
+        return tuple(cell.strip() for cell in next(csv.reader([first]), []))
+    except csv.Error:
+        return ()
+
+
 def sniff(text: str) -> ExportKind:
     if BISON_HEADER in (header_of(text, ";"), header_of(text, ",")):
         return ExportKind.BISON
@@ -123,13 +140,16 @@ def sniff(text: str) -> ExportKind:
         return ExportKind.BINANCE_TRANSACTIONS
     if header == BINANCE_WITHDRAWALS_HEADER:
         return ExportKind.BINANCE_WITHDRAWALS
+    quoted = quoted_header_of(text)
+    if quoted[: len(KRAKEN_HEADER_START)] == KRAKEN_HEADER_START and set(quoted) >= KRAKEN_COLUMNS:
+        return ExportKind.KRAKEN
     if header[: len(BINANCE_SPOT_HEADER_START)] == BINANCE_SPOT_HEADER_START:
         raise RuleError(
             E.EXCHANGE_BINANCE_SPOT_HISTORY,
             "the spot trade history is not needed: upload the transaction history and the "
             "withdrawal history",
         )
-    raise RuleError(E.EXCHANGE_UNREADABLE, "not an export of BISON or Binance")
+    raise RuleError(E.EXCHANGE_UNREADABLE, "not an export of BISON, Binance or Kraken")
 
 
 def read_export(data: bytes) -> ExchangeExport:
@@ -144,11 +164,10 @@ def read_export(data: bytes) -> ExchangeExport:
 
 
 def is_exchange_export(data: bytes) -> bool:
-    """D166: whether the bytes are one of the exchanges' exports (BISON's, or one of
-    Binance's three, the spot trade history included), by the header line only. Such a file
-    is never classified or sent to the model (it holds Binance's User ID and the withdrawal
-    addresses); it is read by code on its exchange account. Anything this cannot read as an
-    export is False."""
+    """D166: whether the bytes are one of the exchanges' exports (BISON's, one of Binance's three,
+    the spot trade history included, or Kraken's ledgers), by the header line only. Such a file is
+    never classified or sent to the model (it holds Binance's User ID and the withdrawal addresses);
+    it is read by code on its exchange account. Anything this cannot read as an export is False."""
     try:
         read_export(data)
     except RuleError as exc:

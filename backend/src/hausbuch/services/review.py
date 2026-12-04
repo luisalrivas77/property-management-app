@@ -709,10 +709,10 @@ TEXTS = i18n.Texts(
         ),
         # Phase 6 D166, step 5a: an exchange export uploaded through Dokumente.
         "exchange_export": (
-            "Ein Export einer Börse (BISON oder Binance): Hausbuch liest ihn selbst, ohne KI, auf "
-            "dem Konto der Börse ein, nicht unter Dokumente.",
-            "An exchange export (BISON or Binance): Hausbuch reads it itself, without AI, on the "
-            "exchange's account, not under Documents.",
+            "Ein Export einer Börse (BISON, Binance oder Kraken): Hausbuch liest ihn selbst, "
+            "ohne KI, auf dem Konto der Börse ein, nicht unter Dokumente.",
+            "An exchange export (BISON, Binance or Kraken): Hausbuch reads it itself, without "
+            "AI, on the exchange's account, not under Documents.",
         ),
         "exchange_export.question": (
             "Unter Konten das Konto der Börse öffnen und den Export dort mit „Export der Börse "

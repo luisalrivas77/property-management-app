@@ -12,7 +12,7 @@
 // a bank account and a card a card. A depot (phase 6 step 4, D165) is always private too: its
 // IBAN (the Verrechnungskonto's) is optional and its account number comes with its first cash
 // statement. An exchange (phase 6 step 5a, D166, D178) is always private and has no IBAN and no
-// opening balance: it is BISON or Binance, its coins come from its exports, and its balances are
+// opening balance: it is BISON, Binance or Kraken, its coins come from its exports, and its balances are
 // typed per coin on its page („Bestand laut Börse eingeben“). A wallet (phase 7 step 1, D179)
 // is always private too, with no IBAN and no opening balance: it names its provider (Tangem,
 // Phantom, …), and a new one is given its owner shares here, „Gemeinsam (je 1/2)“ with the
@@ -47,7 +47,7 @@ const NEW_KINDS: AccountKind[] = [...BANK_KINDS, "credit_card", "depot", "exchan
 /** Kinds that keep their kind once created. */
 const FIXED_KINDS: AccountKind[] = ["credit_card", "depot", "exchange", "wallet"];
 /** The exchanges whose exports Hausbuch reads (backend rules/exchange.EXCHANGE_PROVIDERS). */
-const EXCHANGES = ["BISON", "Binance"] as const;
+const EXCHANGES = ["BISON", "Binance", "Kraken"] as const;
 /** A joint wallet's reason, as the household design records it (6 Nov 2026). */
 const JOINT_REASON = "Coins vom Gemeinschaftskonto bezahlt";
 const JOINT = "joint";

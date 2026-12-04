@@ -56,7 +56,7 @@ export const accountForms = defineMessages({
     labelDescription: "Ein frei wählbarer Name, unter dem Sie das Konto in Hausbuch wiederfinden.",
     exchange: "Börse",
     exchangeDescription:
-      "Die Börse, deren Exporte Sie hochladen. Hausbuch liest die Exporte von BISON und Binance; eine andere Börse kommt erst, wenn ihr Export bekannt ist.",
+      "Die Börse, deren Exporte Sie hochladen. Hausbuch liest die Exporte von BISON, Binance und Kraken; eine andere Börse kommt erst, wenn ihr Export bekannt ist.",
     pleaseChoose: "Bitte wählen",
     provider: "Anbieter",
     walletProviderHint: "z. B. Tangem, Phantom, Ledger",
@@ -203,7 +203,7 @@ export const accountForms = defineMessages({
     labelDescription: "A name of your choice under which you find the account in Hausbuch.",
     exchange: "Exchange",
     exchangeDescription:
-      "The exchange whose exports you upload. Hausbuch reads the exports of BISON and Binance; another exchange follows only once its export is known.",
+      "The exchange whose exports you upload. Hausbuch reads the exports of BISON, Binance and Kraken; another exchange follows only once its export is known.",
     pleaseChoose: "Please choose",
     provider: "Provider",
     walletProviderHint: "e.g. Tangem, Phantom, Ledger",

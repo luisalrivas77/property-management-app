@@ -37,7 +37,7 @@ const formatDate = (value: string | null | undefined) => formatter().date(value)
 const formatDateTime = (value: string | null | undefined) => formatter().dateTime(value);
 const formatMoney = (value: string | null | undefined) => formatter().money(value);
 
-/** BISON's export is a CSV; Binance's comes as a ZIP holding the CSV, or the CSV itself. */
+/** BISON's export is a CSV; Binance's and Kraken's come as a ZIP holding the CSV, or the CSV itself. */
 export const EXCHANGE_EXPORT_ACCEPT = ".csv,.zip,text/csv,application/zip,application/x-zip-compressed";
 
 const HISTORY_MISSING = "exchange.withdrawal_history_missing";
@@ -107,7 +107,7 @@ async function uploadExport(accountId: string, file: File): Promise<Uploaded> {
   return { upload, existed: response.status === 200 && upload.movement_import != null, fileName: file.name };
 }
 
-/** An exchange export is a CSV or a ZIP (Binance); a PDF, image or anything else is a document. */
+/** An exchange export is a CSV or a ZIP (Binance, Kraken); a PDF, image or anything else is a document. */
 function isExportFile(file: File): boolean {
   return /\.(csv|zip)$/i.test(file.name) || /csv|zip/.test(file.type);
 }
@@ -186,11 +186,9 @@ export function ExchangeExportUpload({
           disabled={busy}
           onChange={(event: ChangeEvent<HTMLInputElement>) => void upload(event.target.files)}
         />
-        {provider === "Binance" ? (
-          <p className="muted hint">{t.binanceHint}</p>
-        ) : (
-          <p className="muted hint">{t.bisonHint}</p>
-        )}
+        <p className="muted hint">
+          {provider === "Binance" ? t.binanceHint : provider === "Kraken" ? t.krakenHint : t.bisonHint}
+        </p>
       </div>
       {results.map((result, index) => (
         <UploadResult key={index} result={result} />
