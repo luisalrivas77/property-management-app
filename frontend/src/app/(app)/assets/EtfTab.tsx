@@ -63,6 +63,7 @@ import {
   PerformanceCard,
   PerformancePanel,
   PerformanceSteps,
+  productHolds,
   SplitBar,
 } from "./PerformanceParts";
 import { priceText, readingLabel } from "./words";
@@ -96,32 +97,6 @@ const fundKey = (accountId: string, assetId: string) => `${accountId}~${assetId}
 /** A figure's sign as a tone: a loss is red, anything else green. */
 function isLoss(value: string | null | undefined): boolean {
   return value != null && value.startsWith("-");
-}
-
-/** units × price = value to the cent, on decimal strings (never a JS number), so the panel's „=“
- * row is drawn only when it holds. */
-function productHolds(units: string, price: string, total: string): boolean {
-  const parse = (value: string): [bigint, number] | null => {
-    const match = /^(-?)(\d+)(?:\.(\d+))?$/.exec(value);
-    if (!match) return null;
-    const frac = match[3] ?? "";
-    const whole = BigInt(`${match[1]}${match[2]}${frac}`);
-    return [whole, frac.length];
-  };
-  const a = parse(units);
-  const b = parse(price);
-  const c = parse(total);
-  if (!a || !b || !c) return false;
-  const scale = a[1] + b[1];
-  const product = a[0] * b[0];
-  // Compare to the cent: bring the product and the total to two decimals, rounding half up.
-  const toCents = (value: bigint, decimals: number): bigint => {
-    if (decimals <= 2) return value * 10n ** BigInt(2 - decimals);
-    const divisor = 10n ** BigInt(decimals - 2);
-    const half = divisor / 2n;
-    return value >= 0n ? (value + half) / divisor : -((-value + half) / divisor);
-  };
-  return toCents(product, scale) === toCents(c[0], c[1]);
 }
 
 function Etf({ etf, performance, plan }: { etf: EtfOverview; performance: AssetsPerformance; plan: HouseholdPlan | null }) {
