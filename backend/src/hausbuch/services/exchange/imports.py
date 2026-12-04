@@ -1,21 +1,21 @@
 """The exchange account's imports (docs/phases/phase-6.md D166 as amended 13 Nov 2026, D175,
-D178; step 5a). The parsers and the pure rules are `bison_csv`, `binance_csv` and
-`rules/exchange`; this module stores what they read.
+D178; step 5a). The parsers and the pure rules are `bison_csv`, `binance_csv`,
+`kraken_csv` and `rules/exchange`; this module stores what they read.
 
-- `import_export`: one upload on an exchange account. A transaction export (BISON's, or
-  Binance's transaction history) is stored as the immutable original (typed by code as a
-  statement of subtype exchange_export, never classified or sent to the model, D166), gets a
-  `movement_import` row, and adds every movement whose hash is not stored yet (a longer
-  export re-uploaded adds only its new rows, D178 (5)); an EUR deposit or withdrawal is then
-  linked to its bank leg by D162. Binance's withdrawal history adds no import: it completes
-  each open withdrawal with its network, fee and transaction hash by a new row that
-  supersedes the old one (D178 (4)). Each trade's legs are written in one `movement_group`
-  of kind swap without a chain (D178 amended (3), migration 0043), so phase 7's lots read the
-  given leg and the fee with the acquisition (D188 (1), (4)). Binance's times are read in
-  the zone its file names name and stored as UTC, the hash kept on the time as written; a
-  file whose names name no zone is read as UTC with the to-do `exchange.time_zone_unknown`,
-  and the same file uploaded again under Binance's own name, or a later export naming its
-  zone, moves that import's rows (D178 amended (4), `services/exchange/times`).
+- `import_export`: one upload on an exchange account. A transaction export (BISON's, Binance's
+  transaction history, or Kraken's ledgers, D178 amended (5)) is stored as the immutable
+  original (typed by code as a statement of subtype exchange_export, never classified or sent to
+  the model, D166), gets a `movement_import` row, and adds every movement whose hash is not
+  stored yet (a longer export re-uploaded adds only its new rows, D178 (5)); an EUR deposit or
+  withdrawal is then linked to its bank leg by D162. Binance's withdrawal history adds no
+  import: it completes each open withdrawal with its network, fee and transaction hash by a new
+  row that supersedes the old one (D178 (4)). Each trade's legs are written in one
+  `movement_group` of kind swap without a chain (D178 amended (3), migration 0043), so phase 7's
+  lots read the given leg and the fee with the acquisition (D188 (1), (4)). Binance's times are
+  read in the zone its file names name and stored as UTC, the hash kept on the time as written;
+  a file whose names name no zone is read as UTC with the to-do `exchange.time_zone_unknown`,
+  and the same file uploaded again under Binance's own name, or a later export naming its zone,
+  moves that import's rows (D178 amended (4), `services/exchange/times`).
 - `group_stored_trades`: `hausbuch group-exchange-trades`, the same groups for the trades
   imported before 0043, each leg superseded by a grouped row.
 - `declare_holdings`: the balances the exchange shows, typed once per import; Σ movements
@@ -105,7 +105,7 @@ from ..documents import type_document, upload_document
 from ..errors import RuleViolationError
 from ..events import append_event
 from ..lookup import require_row
-from . import ExportKind, binance_csv, bison_csv, read_export, times
+from . import ExportKind, binance_csv, bison_csv, kraken_csv, read_export, times
 
 MOVEMENT_IMPORT = "movement_import"  # require_row's name for a movement_import row
 
@@ -113,12 +113,17 @@ _PROVIDER = {
     ExportKind.BISON: rules.BISON,
     ExportKind.BINANCE_TRANSACTIONS: rules.BINANCE,
     ExportKind.BINANCE_WITHDRAWALS: rules.BINANCE,
+    ExportKind.KRAKEN: rules.KRAKEN,
 }
-# The movement_import.format each transaction export is stored as (binance_csv since 0028).
+# The movement_import.format each transaction export is stored as (binance_csv since 0028,
+# kraken_csv since 0059).
 _FORMAT = {
     ExportKind.BISON: MovementImportFormat.BISON_CSV,
     ExportKind.BINANCE_TRANSACTIONS: MovementImportFormat.BINANCE_CSV,
+    ExportKind.KRAKEN: MovementImportFormat.KRAKEN_CSV,
 }
+# The files Binance names its time zone in (D178 amended (4)); BISON and Kraken write UTC.
+_BINANCE_KINDS = frozenset({ExportKind.BINANCE_TRANSACTIONS, ExportKind.BINANCE_WITHDRAWALS})
 _INWARD_ANSWERS = (
     MovementKind.CASHBACK_REWARD,
     MovementKind.STAKING_REWARD,
@@ -441,6 +446,8 @@ def group_stored_trades(ctx: CommandContext) -> GroupedTrades:
     groups = movements = fees = 0
     skipped: list[str] = []
     for account in accounts:
+        if account.provider == rules.KRAKEN:
+            continue  # imported since 0059, so its trades were grouped when they came in
         if account.provider not in (rules.BISON, rules.BINANCE):
             skipped.append(account.label)
             continue
@@ -511,7 +518,7 @@ def import_export(
 ) -> ExchangeUpload:
     """One file uploaded on an exchange account (see the module docstring). Refused before
     anything is written (RuleError): an account that is no exchange, a file that is no export
-    of BISON or Binance (exchange.unreadable, exchange.binance_spot_history), the other
+    of BISON, Binance or Kraken (exchange.unreadable, exchange.binance_spot_history), the other
     exchange's file (exchange.account_mismatch), an export without rows, and a withdrawal
     history before any transaction history (exchange.transactions_first). The same file
     again returns its stored import and writes nothing."""
@@ -527,7 +534,7 @@ def import_export(
         )
     offset = None
     renamed = times.TimesCorrected()
-    if export.kind is not ExportKind.BISON:
+    if export.kind in _BINANCE_KINDS:
         # D178 amended (4): the zone Binance wrote the file in, from its names (never stored);
         # the imports read as UTC before the amendment are moved by their stored names first.
         offset = binance_csv.utc_offset(export.member_name, original_filename)
@@ -543,6 +550,8 @@ def import_export(
     fmt = _FORMAT[export.kind]
     if export.kind is ExportKind.BISON:
         movements = rules.bison_movements(bison_csv.parse_text(export.text))
+    elif export.kind is ExportKind.KRAKEN:
+        movements = rules.kraken_movements(kraken_csv.parse_text(export.text))
     else:
         shift = offset or timedelta(0)  # no zone named: read as UTC, the to-do asks again
         movements = rules.binance_movements(
@@ -728,8 +737,9 @@ def _relink_after_import(ctx: CommandContext, account_id: UUID) -> None:
 
 
 def _zone_fields(kind: ExportKind, offset: timedelta | None) -> dict:
-    """D178 amended (4): the zone fields of a Binance file's event (none on BISON's)."""
-    if kind is ExportKind.BISON:
+    """D178 amended (4): the zone fields of a Binance file's event (none on BISON's or
+    Kraken's, whose exports are UTC)."""
+    if kind not in _BINANCE_KINDS:
         return {}
     return {
         "utc_offset_minutes": int((offset or timedelta(0)).total_seconds() // 60),

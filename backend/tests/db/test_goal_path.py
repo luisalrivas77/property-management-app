@@ -33,6 +33,7 @@ from hausbuch.schemas.goal import (
     GoalWord,
 )
 from hausbuch.schemas.health import HealthTodoCode
+from hausbuch.schemas.household import BudgetClass
 from hausbuch.schemas.plan import (
     FixedBudgetSave,
     GoalPathBudgetChange,
@@ -60,7 +61,7 @@ from hausbuch.services.plan_inputs import PlanInputs
 pytestmark = pytest.mark.db
 
 # 320,000 € by December 2028: the typed 3 % misses it at today's 459 € a month, 72 € more
-# (within the room of 135 €) reaches it, so step 1 is the path („Machbar“). 330,000 € is
+# (within the room of 269 €) reaches it, so step 1 is the path („Machbar“). 330,000 € is
 # beyond step 1 and the funds' history (6 % a year) reaches it in no window: „Kaum
 # erreichbar“, nothing to adopt.
 DOABLE = "320000.00"
@@ -146,10 +147,12 @@ def test_the_path_and_heute_angelegt_on_get(world):
     path = got.goal_path
     assert path is not None and path.state is GoalPathState.DOABLE_RATES and path.adoptable
     # the room: the restaurant's 300 € are a fixed want, cancelled whole or kept (D322
-    # amended 3 Dec 2026), so none of it is kept: 300 less the 10 % buffer (135 before, half)
+    # amended 3 Dec 2026), so none of it is kept; since 4 Dec 2026 (§7.15 „The plan reads the
+    # proposal“) the largest whole euro whose need, grossed up for the 10 % buffer, the 300
+    # close: 270 needs 300.01, 269 needs 298.90 (270 before, in cents)
     assert (path.anlegbar, path.room, path.extra, path.monthly) == (
         Decimal("459.00"),
-        Decimal("270.00"),
+        Decimal("269.00"),
         Decimal("72.00"),
         Decimal("531.00"),
     )
@@ -225,7 +228,7 @@ def test_adopt_supersedes_the_default_once_with_its_event(world):
         GoalPathState.DOABLE_RATES,
         Decimal("531.00"),
         Decimal("72.00"),
-        Decimal("270.00"),  # the fixed want's whole 300 (D322 amended 3 Dec 2026)
+        Decimal("269.00"),  # the fixed want's whole 300 grossed up (§7.15, 4 Dec 2026)
     )
     assert (lever.goal, lever.value_change) == (before.levers.goal, before.levers.value_change)
     # §7.11 (k): „Jetzt anlegen“ of that day, all of it to funds (no split saved)
@@ -430,6 +433,21 @@ def test_moved_inputs_raise_plan_pruefen_and_keep_the_path(world):
     assert HealthTodoCode.PLAN_CHECK in {t.code for t in page.todos}
 
 
+def test_a_changed_wants_target_raises_no_plan_pruefen(world):
+    """D323 (§7.15 „The plan reads the proposal“, 4 Dec 2026): the wants target never sizes
+    the plan, so changing it after adopting leaves the path unmoved and raises no „Plan
+    prüfen“."""
+    _goal_world(world)
+    lever = _adopt(world).levers.goal_path
+    current = world.query(household_scenarios.default_scenario)
+    targets = current.levers.budget_targets.model_copy(update={"wants_max": Decimal("12.0")})
+    row = _save(world, budget_targets=targets)
+    assert row.levers.goal_path == lever and lever.wants_max != Decimal("12.0")
+    got = _answer(world)
+    assert got.goal_path.adopted is not None and not got.goal_path.adopted.moved
+    assert HealthTodoCode.PLAN_CHECK not in {t.code for t in got.todos}
+
+
 def test_no_plan_pruefen_once_another_route_is_followed(world):
     """The path adopted, then route 3 followed instead: the stored path stays and reads moved
     after a typed rate changes, but „Plan prüfen“ is not raised for a plan no longer followed."""
@@ -596,12 +614,39 @@ def test_the_wants_net_equals_the_budgets_wants_line(world):
     assert _answer(world).goal_path.ceiling.wants_kept <= net
 
 
+def test_a_refund_is_cut_too_and_the_adopted_budget_reaches_the_goal(world):
+    """Luis, 4 Dec 2026: „Don't count on refunds“ (review of PR #899, F1). A variable want
+    (clothing, 100 € a month at three shops) beside a refund of 100 € a month: the budget
+    counts the refund 0, so the plan's need is not lowered by it and the cut covers it too.
+    Once adopted, the walk on the saved budget reads the goal on track, and adopting again
+    writes nothing."""
+    _, private = _projected(world)
+    for month, (shop, amount) in enumerate(
+        (("Laden Eins", "-120.00"), ("Laden Zwei", "-80.00"), ("Laden Drei", "-100.00")), 1
+    ):
+        line = private.line(date(2027, month, 12), amount, name=shop)
+        _book(world, line, amount, C.HH_CLOTHING)
+        line = private.line(date(2027, month, 22), "100.00", name=f"Erstattung {month}")
+        _book(world, line, "100.00", C.HH_REFUND)
+    _series(world)
+    _follow(world, None, goal=_goal(DOABLE))
+    path = _answer(world).goal_path
+    assert path is not None and path.adoptable and path.extra > 0, path
+    row = _adopt(world)
+    assert (
+        row.levers.budget is not None and row.levers.budget == row.levers.goal_path.budget_written
+    )
+    got = _answer(world)
+    assert got.word is GoalWord.ON_TRACK, (got.word, got.goal_path.state)
+    assert HealthTodoCode.PLAN_CHECK not in {t.code for t in got.todos}
+    assert _adopt(world).id == row.id  # adopting again writes nothing
+
+
 def _no_room(world: World) -> None:
-    """A wants target of 100 %: every want is kept, so nothing can be cut (room 0) and the
-    path is step 2's, adoptable, with an empty wants budget."""
-    current = world.query(household_scenarios.default_scenario)
-    targets = current.levers.budget_targets.model_copy(update={"wants_max": Decimal("100.0")})
-    _save(world, budget_targets=targets)
+    """The restaurant (the only want) moved to the needs: nothing can be cut (room 0) and the
+    path is step 2's, adoptable, with an empty wants budget. Since 4 Dec 2026 a wants target
+    never sizes the plan (D323; this used a target of 100 %)."""
+    _save(world, budget_class_overrides={C.HH_RESTAURANT: BudgetClass.NEED})
 
 
 def test_an_empty_path_budget_keeps_the_households_spending_plan_on_adopt(world):

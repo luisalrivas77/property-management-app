@@ -3,15 +3,20 @@ tests/fixtures/phase10/goal_path.yaml: the ceiling, the room, step 1 at the type
 step 2 against the invested mix's history, the word, the why, the wants budget, and the
 tracking rows since the day adopted."""
 
+import inspect
 from decimal import Decimal
 
 import fixture_models_phase10 as phase10
 import pytest
 from test_phase10_goal import _route_inputs
 
+from hausbuch.rules.budget import budget as B
+from hausbuch.rules.budget import fixed_budget as FB
+from hausbuch.rules.budget.household_reference import TypedReference
 from hausbuch.rules.goal import household_goal
 from hausbuch.rules.goal import path as PA
 from hausbuch.schemas.goal import GoalWord
+from hausbuch.schemas.household import BudgetClass
 from hausbuch.schemas.plan import GoalPathState
 
 FIXTURE = phase10.load("goal_path")
@@ -108,6 +113,56 @@ def test_generic_mode_never_names_a_return() -> None:
         assert (path.return_needed, path.windows, path.years) == (None, None, None)
 
 
+@pytest.mark.parametrize("case", FIXTURE.plan_cases, ids=lambda c: c.id)
+def test_the_plan_reads_the_proposal(case) -> None:
+    """§7.15 „The plan reads the proposal“ (4 Dec 2026, review findings F6, F7): the room, the
+    wants kept at it and the cut for an extra are the fixed budget's proposal, which meets the
+    plan's need exactly (no tolerance) and never reaches the needs within the room."""
+    fixed = tuple(
+        FB.Fixed(
+            key=f.key,
+            label=f.label,
+            category=f.category,
+            budget_class=f.budget_class,
+            monthly=f.monthly,
+            mean=f.mean,
+        )
+        for f in case.fixed
+    )
+    refs = {
+        k: TypedReference(key=k, codes=frozenset(r.codes), usable=r.usable, monthly=r.monthly)
+        for k, r in case.references.items()
+    }
+    basis = FB.Basis(fixed=fixed, references=refs)
+    regular = sum(case.means.values(), Decimal("0.00"))
+    cats = basis.categories(case.means)
+    b = case.buffer_percent
+    room = FB.plan_room(regular, cats, fixed, b)
+    want = case.expect
+    assert room == want.room
+    at_room = FB.plan_cut(case.income, regular, cats, basis, room, b)
+    assert at_room is not None and FB.wants_of(at_room) == want.wants_kept
+    got = FB.plan_cut(case.income, regular, cats, basis, case.extra, b)
+    assert got is not None
+    assert {x.key: x.after for x in FB.want_lines(got, basis)} == want.budgets
+    assert [f.key for f in got.fixed if f.cancelled] == want.cancelled
+    assert FB.wants_of(got) == want.wants_budget_total
+    assert (got.saving, got.missing) == (want.saving, Decimal("0.00"))
+    assert got.goal_need == FB.saving_needed(case.income, regular, case.extra, b)
+    for extra in (room, case.extra):  # within the room the needs keep their usual months
+        cut = FB.plan_cut(case.income, regular, cats, basis, extra, b)
+        assert cut is not None and cut.missing == 0
+        assert all(
+            c.amount == c.usual for c in cut.categories if c.budget_class is BudgetClass.NEED
+        )
+    # one euro above the room needs more than the wants alone give
+    above = FB.plan_cut(case.income, regular, cats, basis, room + 1, b)
+    assert above is not None
+    assert above.missing > 0 or any(
+        c.amount < c.usual for c in above.categories if c.budget_class is BudgetClass.NEED
+    )
+
+
 @pytest.mark.parametrize("case", FIXTURE.tracking, ids=lambda c: c.id)
 def test_path_tracking(case) -> None:
     a = case.adopted
@@ -182,10 +237,18 @@ def test_moved_when_anlegbar_drifts_past_the_room() -> None:
         anlegbar=Decimal("2000.00"),
         room=Decimal("450.00"),
     )
-    assert not PA.moved(lever, goal, vc, None, Decimal("2450.00"), None)
-    assert PA.moved(lever, goal, vc, None, Decimal("2450.01"), None)
-    assert PA.moved(lever, goal, ValueChange(depot=Decimal("0.07")), None, Decimal("2000.00"), None)
-    assert PA.moved(lever, goal, vc, Decimal("20.0"), Decimal("2000.00"), None)
+    assert not PA.moved(lever, goal, vc, Decimal("2450.00"), None)
+    assert PA.moved(lever, goal, vc, Decimal("2450.01"), None)
+    assert PA.moved(lever, goal, ValueChange(depot=Decimal("0.07")), Decimal("2000.00"), None)
+
+
+def test_a_changed_wants_target_raises_no_plan_pruefen() -> None:
+    """D323 (§7.15 „The plan reads the proposal“, 4 Dec 2026): the wants target never sizes
+    the plan, so a path adopted under one target has not moved when the target changes."""
+    lever, goal, vc = _lever("450.00")
+    lever = lever.model_copy(update={"wants_max": Decimal("20.0")})  # the target that day
+    assert "wants_max" not in inspect.signature(PA.moved).parameters
+    assert not PA.moved(lever, goal, vc, lever.anlegbar, None)
 
 
 def _lever(room: str, split=None):
@@ -228,11 +291,11 @@ def test_moved_with_no_room_tolerates_five_percent_of_the_monthly_amount() -> No
         ("2120.00", True),
         ("1880.00", True),
     ):
-        assert PA.moved(lever, goal, vc, None, Decimal(anlegbar), None) is want, anlegbar
+        assert PA.moved(lever, goal, vc, Decimal(anlegbar), None) is want, anlegbar
     # the room still wins when it is larger than 5 %
     lever, goal, vc = _lever("300.00")
-    assert not PA.moved(lever, goal, vc, None, Decimal("2300.00"), None)
-    assert PA.moved(lever, goal, vc, None, Decimal("2300.01"), None)
+    assert not PA.moved(lever, goal, vc, Decimal("2300.00"), None)
+    assert PA.moved(lever, goal, vc, Decimal("2300.01"), None)
 
 
 def test_moved_when_the_investment_split_changes() -> None:
@@ -242,14 +305,14 @@ def test_moved_when_the_investment_split_changes() -> None:
     split = InvestmentSplit(depot=Decimal("80"), crypto=Decimal("20"))
     lever, goal, vc = _lever("0.00", split)
     same = InvestmentSplit.model_validate({"depot": "80.0", "crypto": "20.0"})
-    assert not PA.moved(lever, goal, vc, None, Decimal("2000.00"), same)
-    assert not PA.moved(lever, goal, vc, None, Decimal("2000.00"), split)
+    assert not PA.moved(lever, goal, vc, Decimal("2000.00"), same)
+    assert not PA.moved(lever, goal, vc, Decimal("2000.00"), split)
     other = InvestmentSplit(depot=Decimal("75"), crypto=Decimal("25"))
-    assert PA.moved(lever, goal, vc, None, Decimal("2000.00"), other)
-    assert PA.moved(lever, goal, vc, None, Decimal("2000.00"), None)
+    assert PA.moved(lever, goal, vc, Decimal("2000.00"), other)
+    assert PA.moved(lever, goal, vc, Decimal("2000.00"), None)
     lever, goal, vc = _lever("0.00", None)
-    assert not PA.moved(lever, goal, vc, None, Decimal("2000.00"), None)
-    assert PA.moved(lever, goal, vc, None, Decimal("2000.00"), split)
+    assert not PA.moved(lever, goal, vc, Decimal("2000.00"), None)
+    assert PA.moved(lever, goal, vc, Decimal("2000.00"), split)
 
 
 def test_jetzt_anlegen_split_to_the_cent_adding_up() -> None:
@@ -305,12 +368,16 @@ def test_the_plans_steps_per_state(case) -> None:
             (b.code, b.budget, b.mean) for b in path.wants_budget
         ]
     for a in by["wants_cut"]:  # every state: a real cut of a want, never „400 → 400“
-        assert inputs.classes[a.code].value == "want"
+        # keyed by category as Monat lists them (§7.15 „The plan reads the proposal“)
+        assert B.class_of(a.code, inputs.budget_basis.overrides) is BudgetClass.WANT
         assert a.mean > 0 and 0 <= a.amount < a.mean
     assert len({a.code for a in by["wants_cut"]}) == len(by["wants_cut"])
     assert (len(by["wants_cut"]) > 0) != (len(by["wants_none"]) == 1)
     for a in by["wants_none"]:
-        assert a.within_target == (a.amount <= path.ceiling.wants_kept)
+        kept = path.ceiling.wants_kept
+        if inputs.wants_max is not None:  # the target itself, a check only (D323)
+            kept = (inputs.wants_max * path.ceiling.income / 100).quantize(Decimal("0.01"))
+        assert a.within_target == (a.amount <= kept)
         assert (a.wants_percent is None) == (inputs.wants_max is None)
     # the return needed only in step 2's states, as the path names it
     assert [a.rate for a in by["return_needed"]] == (
@@ -390,6 +457,39 @@ def test_the_plans_steps_on_sample_numbers() -> None:
         replace(figures, cuts=[], wants_net=d("450.00"), wants_max=None, return_needed=None)
     )[-1]
     assert (above.amount, above.within_target, above.wants_percent) == (d("450.00"), False, None)
+    # review of PR #899: income 5,000, wants 900, a target of 3 % (150): above the target,
+    # although the wants the plan keeps (here the usual months' 900, room 0) hold all of it
+    low = ceiling.model_copy(
+        update={"income": d("5000.00"), "wants_kept": d("900.00"), "suggested": True}
+    )
+    three = PA.actions_of(
+        replace(
+            figures,
+            cuts=[],
+            ceiling=low,
+            wants_net=d("900.00"),
+            wants_max=d("3"),
+            return_needed=None,
+        )
+    )[-1]
+    assert (three.kind, three.amount, three.within_target, three.wants_percent) == (
+        K.WANTS_NONE,
+        d("900.00"),
+        False,
+        d("3"),
+    )
+    # and a target of 30 % (1,500) holds the 900 although the plan keeps only 450
+    thirty = PA.actions_of(
+        replace(
+            figures,
+            cuts=[],
+            ceiling=low.model_copy(update={"wants_kept": d("450.00")}),
+            wants_net=d("900.00"),
+            wants_max=d("30"),
+            return_needed=None,
+        )
+    )[-1]
+    assert (thirty.within_target, thirty.wants_percent) == (True, d("30"))
     # no split (a goal of a sum or the reserve): no parts, nothing invested now, no reserve row
     kept = PA.actions_of(replace(figures, split=None))
     assert [(a.kind, a.amount_depot) for a in kept] == [
