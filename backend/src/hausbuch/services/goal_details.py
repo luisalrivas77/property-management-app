@@ -26,7 +26,6 @@ from hausbuch.rules.plan.projection import walk
 from hausbuch.schemas.budget import FixedBudgetView
 from hausbuch.schemas.goal import GoalInvestment, HouseholdGoal
 from hausbuch.schemas.goal_details import (
-    GoalBudgetBridge,
     GoalDetails,
     GoalNetWorthParts,
     GoalPathGap,
@@ -87,7 +86,6 @@ def goal_details(conn: Connection, today: date) -> GoalDetails:
     view = fixed_budget(conn, today)
     out |= _spent(view)
     out["plan_wants"] = plan_wants(view, answer)
-    out["budget_bridge"] = budget_bridge(view, answer, out.get("plan_from"))
     out |= _tracked(conn, today, levers, reads, inputs)
     out["reserve_need"] = reserve_need(built)
     out |= walks_in_parts(built.goal, answer)
@@ -410,30 +408,3 @@ def plan_wants(view: FixedBudgetView, answer: HouseholdGoal) -> GoalPlanWants | 
     if not cuts:
         return None
     return GoalPlanWants(usual=sides.usual.want, planned=sides.proposal.want, cuts=cuts)
-
-
-def budget_bridge(
-    view: FixedBudgetView, answer: HouseholdGoal, plan_from: GoalPlanFrom | None
-) -> GoalBudgetBridge | None:
-    """Frames 12 step 5 and 21: the budget's saving + the flat's surplus − step 9's buffer + the
-    plan's extra, against the plan's monthly amount (the coordinator's ruling, 4 Dec 2026).
-    The budget is the saved one while the plan is followed and current, else the proposal (the
-    screen's planSide). None without a plan amount, a budget or the path's ceiling."""
-    path = answer.goal_path
-    sides = view.sides
-    if path is None or plan_from is None or sides is None:
-        return None
-    followed = answer.choice is not None and answer.choice.investment == GoalInvestment.PATH
-    current = followed and path.adopted is not None and not path.adopted.moved
-    side = sides.saved if current and sides.saved is not None else sides.proposal
-    c = path.ceiling
-    total = side.saving + c.rental_cash - c.buffer + plan_from.extra
-    return GoalBudgetBridge(
-        saving=side.saving,
-        rental_cash=c.rental_cash,
-        buffer=c.buffer,
-        extra=plan_from.extra,
-        total=total,
-        plan=plan_from.monthly,
-        closes=total == plan_from.monthly,
-    )

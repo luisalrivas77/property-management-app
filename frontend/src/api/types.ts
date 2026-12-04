@@ -9912,32 +9912,6 @@ export interface components {
             budget: string;
         };
         /**
-         * GoalBudgetBridge
-         * @description Frames 12 step 5 and 21 (the coordinator's ruling of 4 Dec 2026, D321 unchanged): from
-         *     what the plan's budget leaves to save (income − the budget) to the plan's monthly amount,
-         *     with the parts „Höchstens drin“ (step 9) reads: `saving` the budget's (the saved one while
-         *     the plan is followed, else the proposal's), `rental_cash` the flat's surplus (negative a
-         *     shortfall), `buffer` step 9's buffer, `extra` the plan's „Mehr als heute“; `total` their
-         *     sum, saving + rental_cash − buffer + extra, and `closes` whether it is the plan's `plan`.
-         *     No balancing row: where it does not close, the screen shows the total and the plan apart.
-         */
-        GoalBudgetBridge: {
-            /** Saving */
-            saving: string;
-            /** Rental Cash */
-            rental_cash: string;
-            /** Buffer */
-            buffer: string;
-            /** Extra */
-            extra: string;
-            /** Total */
-            total: string;
-            /** Plan */
-            plan: string;
-            /** Closes */
-            closes: boolean;
-        };
-        /**
          * GoalChoice
          * @description What the household chose for its goal, each with the day chosen (§7.9 (d), (e)). The
          *     adopted budget itself is the scenario's `spending_changes` („Als Budget übernehmen“
@@ -9962,7 +9936,6 @@ export interface components {
             /** Above Need */
             above_need?: string | null;
             plan_from?: components["schemas"]["GoalPlanFrom"] | null;
-            budget_bridge?: components["schemas"]["GoalBudgetBridge"] | null;
             parts?: components["schemas"]["GoalNetWorthParts"] | null;
             /** Walk */
             walk?: components["schemas"]["GoalWalkMonth"][];

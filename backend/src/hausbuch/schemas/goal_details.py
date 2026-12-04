@@ -209,24 +209,6 @@ class GoalPlanFrom(Schema):
     monthly: Money
 
 
-class GoalBudgetBridge(Schema):
-    """Frames 12 step 5 and 21 (the coordinator's ruling of 4 Dec 2026, D321 unchanged): from
-    what the plan's budget leaves to save (income − the budget) to the plan's monthly amount,
-    with the parts „Höchstens drin“ (step 9) reads: `saving` the budget's (the saved one while
-    the plan is followed, else the proposal's), `rental_cash` the flat's surplus (negative a
-    shortfall), `buffer` step 9's buffer, `extra` the plan's „Mehr als heute“; `total` their
-    sum, saving + rental_cash − buffer + extra, and `closes` whether it is the plan's `plan`.
-    No balancing row: where it does not close, the screen shows the total and the plan apart."""
-
-    saving: Money
-    rental_cash: Money
-    buffer: Money
-    extra: Money
-    total: Money
-    plan: Money
-    closes: bool
-
-
 class GoalDetails(Schema):
     """Every field None (or empty) when the goal answer has no figure it is read from."""
 
@@ -240,8 +222,6 @@ class GoalDetails(Schema):
     above_need: Money | None = None
     # Frame 12 step 5: „Anlegbar“ + the extra = the plan's monthly amount
     plan_from: GoalPlanFrom | None = None
-    # Frames 12 step 5 and 21: the budget's saving to the plan, from step 9's parts
-    budget_bridge: GoalBudgetBridge | None = None
     parts: GoalNetWorthParts | None = None
     # Frame 15 step 2: the plan's walk to the due month and the first month at the target
     walk: list[GoalWalkMonth] = Field(default_factory=list)

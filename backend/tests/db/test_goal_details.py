@@ -296,28 +296,3 @@ def test_a_plan_without_a_cut_lists_no_wants(world):
     path = _answer(world).goal_path
     assert path is not None and path.extra == 0
     assert _details(world).plan_wants is None
-
-
-def test_the_bridge_from_the_budget_to_the_plan(world):
-    """Frames 12 step 5 and 21 (the coordinator's ruling, 4 Dec 2026): the budget's saving +
-    the flat's surplus − step 9's buffer + the plan's extra, each the server's own figure, its
-    total their sum. In this world it does not close: the budget cancels a fixed want whole
-    (300 €) where the plan needs 72 € more, counts the 100 € refunds as 0 (Luis: „Don't count
-    on refunds“), and step 9's buffer is the one at the most investable, not the plan's; the
-    bridge says so with `closes`, never with a row of its
-    own."""
-    _cut_world(world)
-    answer = _answer(world)
-    path = answer.goal_path
-    got = _details(world)
-    bridge = got.budget_bridge
-    assert bridge is not None and got.plan_from is not None
-    view = world.query(fixed_budget.fixed_budget, TODAY)
-    assert bridge.saving == view.sides.proposal.saving
-    assert (bridge.rental_cash, bridge.buffer) == (path.ceiling.rental_cash, path.ceiling.buffer)
-    assert (bridge.extra, bridge.plan) == (path.extra, path.monthly)
-    assert bridge.total == bridge.saving + bridge.rental_cash - bridge.buffer + bridge.extra
-    assert bridge.closes is (bridge.total == bridge.plan)
-    # here the budget's cut (a fixed want cancelled whole) is far above the plan's extra
-    cut = -sum((c.difference for c in got.plan_wants.cuts), Decimal(0))
-    assert cut > bridge.extra and not bridge.closes
