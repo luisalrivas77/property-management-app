@@ -14,7 +14,7 @@ from hausbuch.rules.household.assets import registry as asset_registry
 from hausbuch.schemas.chain import Chain, ChainFamily, DecoderKind
 
 
-def test_the_five_chains_load_with_their_fields():
+def test_the_six_chains_load_with_their_fields():
     chains = registry()
     assert {c.code for c in chains.chains} == set(Chain)
     ids = {c.code: c.chain_id for c in chains.chains}
@@ -24,6 +24,7 @@ def test_the_five_chains_load_with_their_fields():
         Chain.ARBITRUM: 42161,
         Chain.BSC: 56,
         Chain.SOLANA: None,
+        Chain.HYPEREVM: 999,
     }
     natives = {c.code: (c.native_symbol, c.native_decimals) for c in chains.chains}
     assert natives[Chain.ARBITRUM] == ("ETH", 18)
