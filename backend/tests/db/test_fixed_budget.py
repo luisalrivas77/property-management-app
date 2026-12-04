@@ -415,3 +415,5 @@ def test_adopting_after_an_own_budget_writes_the_proposal_and_asks_on_lasting_ch
         c.key: c.amount for c in proposal.categories if c.amount > 0 or c.usual > 0
     }
     assert [c.code for c in row.levers.spending_changes] == [C.HH_RESTAURANT]
+    got = _read(w)  # the saving after the resolution still meets the goal's need
+    assert got.triggers == [] and got.identity.saving >= got.proposal.goal_need

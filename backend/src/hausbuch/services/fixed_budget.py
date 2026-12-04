@@ -169,9 +169,14 @@ def budget_reads(
 
 
 def _goal_extra(goal: HouseholdGoal) -> Decimal | None:
-    """The goal's extra a month (route 2, D302): 0 on track, None without an answer."""
+    """The goal's extra a month: 0 on track; the adoptable plan's extra (step 1's, or step 2's
+    whole room at the return needed: the cut adopting writes, review 3 Dec 2026); else route
+    2's (D302); None without an answer."""
     if goal.word is GoalWord.ON_TRACK:
         return ZERO
+    path = goal.goal_path
+    if path is not None and path.adoptable and path.extra is not None:
+        return path.extra
     if goal.word is None or goal.more_saving is None:
         return None
     return goal.more_saving.extra
