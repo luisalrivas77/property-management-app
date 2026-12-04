@@ -470,3 +470,37 @@ test("the path on the day adopted: the card shows with its chart from the day; a
   await failed.getByRole("button", { name: "Erneut laden" }).click();
   await expect(page.getByTestId("goal-tracking")).toContainText("Auf dem Pfad");
 });
+
+test("Krypto: after a finished run the refresh button stays beside its status; only a running read hides it", async ({
+  page,
+  signedIn,
+}) => {
+  void signedIn;
+  await holdings(page);
+  let status: "succeeded" | "running" = "succeeded";
+  await page.route(
+    (url) => url.pathname === "/api/crypto/refresh",
+    (route: Route) =>
+      route.request().method() !== "GET"
+        ? route.fallback()
+        : route.fulfill({
+            json: {
+              job_id: 7,
+              status,
+              queued: false,
+              finished_at: status === "succeeded" ? new Date().toISOString() : null,
+              spot_read_at: new Date().toISOString(),
+              prices_done: false,
+            } satisfies components["schemas"]["CryptoRefreshState"],
+          }),
+  );
+  await page.goto("/assets?tab=krypto");
+  const total = page.getByRole("region", { name: "Krypto gesamt" });
+  await expect(total.getByRole("status")).toContainText("Aktualisiert");
+  await expect(total.getByRole("button", { name: "Jetzt aktualisieren" })).toBeVisible();
+
+  status = "running";
+  await page.reload();
+  await expect(total.getByRole("status")).toBeVisible();
+  await expect(total.getByRole("button", { name: "Jetzt aktualisieren" })).toBeHidden();
+});
