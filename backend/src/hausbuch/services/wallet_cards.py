@@ -242,6 +242,18 @@ TEXTS = i18n.Texts(
             "Coins have left the wallet on {name}: the balance is smaller than the linked"
             " deposits. Hausbuch does not read movements on this chain.",
         ),
+        "surplus": (
+            "Mehr Coins auf {name} als verknüpfte Einzahlungen: eine Einzahlung ist keiner"
+            " Auszahlung zugeordnet. Bewegungen liest Hausbuch auf dieser Chain nicht.",
+            "More coins on {name} than linked deposits: a deposit is not matched to any"
+            " withdrawal. Hausbuch does not read movements on this chain.",
+        ),
+        "surplus.todo": (
+            "Unter „Zu prüfen“ die Auszahlung der Börse mit „An eigene Wallet“ dieser Adresse"
+            " zuordnen, dann „Jetzt abrufen“.",
+            "Under “To review”, book the exchange's withdrawal to this address with “To own"
+            " wallet”, then “Fetch now”.",
+        ),
         "coins_left.todo": (
             "„Jetzt abrufen“ prüft den Saldo erneut. Wohin die Coins gingen, lässt sich hier noch"
             " nicht beantworten.",
@@ -369,6 +381,8 @@ def _texts(state: WalletAddressState, chain: Chain, error_code: str | None) -> t
             return (TEXTS("waiting"), TEXTS("waiting.todo"), None)
         case S.PENDING:
             return (TEXTS("pending"), TEXTS("pending.todo"), None)
+        case S.UNRECONCILED if _balance_only(chain):
+            return (TEXTS("surplus", name=name), TEXTS("surplus.todo"), None)
         case S.UNRECONCILED:
             return (TEXTS("unreconciled"), TEXTS("unreconciled.todo"), None)
         case S.COINS_LEFT:
@@ -537,7 +551,12 @@ def _verdict_of(run, chain: Chain, *, waiting: bool) -> WalletAddressState:
     if run.reconciled is True:
         return S.RECONCILED
     if run.reconciled is False:
-        return S.COINS_LEFT if _balance_only(chain) else S.UNRECONCILED
+        if not _balance_only(chain):
+            return S.UNRECONCILED
+        # D180/D181 amended (e) (3): a shortfall is coins that left, a surplus a deposit
+        # nothing pairs yet (the balance-only page's UNRECONCILED, its own text)
+        short = any(int(v) < 0 for v in (run.difference or {}).values())
+        return S.COINS_LEFT if short or not run.difference else S.UNRECONCILED
     return S.WAITING if waiting else S.PENDING
 
 

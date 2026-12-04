@@ -533,7 +533,7 @@ def test_a_pick_writes_the_deposit_links_it_and_learns_the_pair(
     assert (equal.reconciled, equal.card) == (True, None)
     node.native = 3 * BNB
     above = _run(app_engine, blob_store, ws, seed.wallet, day=1)
-    assert (above.reconciled, above.card) == (True, "transfer.unmatched_leg")
+    assert (above.reconciled, above.card) == (False, "transfer.unmatched_leg")
 
 
 def test_the_next_withdrawal_is_linked_only_while_the_balance_covers_it(
@@ -940,3 +940,67 @@ def test_binance_s_history_completes_the_row_then_the_hash_books_the_net_units(
     assert (g_hash, quantity, status) == (tx_hash, Decimal("2"), "confirmed")
     ((out_id, _in, matched_by, reason),) = _links(dbname, ws)
     assert (out_id, matched_by, reason) == (row.id, "matcher", "hash")
+
+
+# --- A surplus never reads reconciled (D180/D181 amended (e) (3)) ---------------------------
+
+
+def _row(dbname, address_id):
+    """The address's newest run: reconciled and difference."""
+    return _q(
+        dbname,
+        "SELECT reconciled, difference FROM wallet_sync WHERE address_id = %s"
+        " ORDER BY started_at DESC, created_at DESC LIMIT 1",
+        address_id,
+    )[0]
+
+
+def _state(read, ws, wallet):
+    from hausbuch.services.wallet_cards import wallet_state
+
+    (status,) = read(ws, wallet_state, wallet, _settings()).statuses
+    return status
+
+
+def _inbox(read, ws):
+    from hausbuch.services.wallet_cards import wallet_inbox_items
+
+    return read(ws, wallet_inbox_items, _settings(), NOW)
+
+
+def test_a_balance_above_the_linked_deposits_is_never_reconciled(
+    dbname, app_engine, blob_store, fresh_workspaces, node, run, read
+):
+    """The silent failure of 3 Dec 2026: the balance of a balance-only address rose above its
+    linked deposits and every sync read `reconciled = true` with no difference, the card
+    transfer.unmatched_leg only logged. Now the row reads false with the surplus, the page
+    says so in plain words and Zu prüfen carries a card, every day until something explains
+    it; a shortfall keeps its own text."""
+    from hausbuch.schemas.api import InboxItemKind
+    from hausbuch.schemas.wallet_cards import WalletAddressState as S
+
+    ws, _ = fresh_workspaces
+    seed = Seed(dbname, ws)
+    withdrawal = seed.withdrawal("2.001", fee="0.001", tx_hash=None, network=None)
+    run(ws, _own_wallet(withdrawal, seed.address, remember=False))
+    node.native = 2 * BNB
+    equal = _run(app_engine, blob_store, ws, seed.wallet)
+    assert (equal.reconciled, _row(dbname, seed.address)) == (True, (True, None))
+    assert _state(read, ws, seed.wallet).state is S.RECONCILED
+
+    node.native = 2 * BNB + BNB // 2  # half a BNB arrived that nothing explains
+    for day in (1, 2):
+        above = _run(app_engine, blob_store, ws, seed.wallet, day=day)
+        assert (above.reconciled, above.card) == (False, "transfer.unmatched_leg")
+        assert _row(dbname, seed.address) == (False, {"native": str(BNB // 2)})
+        status = _state(read, ws, seed.wallet)
+        assert status.state is S.UNRECONCILED
+        assert status.text.startswith("Mehr Coins auf BNB Smart Chain als verknüpfte")
+        assert "An eigene Wallet" in status.todo
+        cards = [i for i in _inbox(read, ws) if i.kind is InboxItemKind.WALLET_UNRECONCILED]
+        assert len(cards) == 1 and "Mehr Coins" in cards[0].reasoning
+
+    node.native = BNB  # below the linked deposits: coins left, its own words
+    below = _run(app_engine, blob_store, ws, seed.wallet, day=3)
+    assert (below.reconciled, below.card) == (False, "wallet.coins_left")
+    assert _state(read, ws, seed.wallet).state is S.COINS_LEFT

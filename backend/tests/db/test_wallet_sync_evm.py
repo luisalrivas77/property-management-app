@@ -541,7 +541,9 @@ def test_bsc_is_reconciled_against_its_linked_deposits(
     dbname, app_engine, blob_store, fresh_workspaces, http
 ):
     """wallet_reconcile.yaml's balance-only cases through the sync: no deposit yet and a
-    balance → reconciled with transfer.unmatched_leg; Σ deposits above the balance →
+    balance → a surplus, never reconciled (D180/D181 amended (e) (3): it read reconciled
+    until then): reconciled false with transfer.unmatched_leg and the positive surplus as the
+    difference; Σ deposits above the balance →
     wallet.coins_left, stored as reconciled false with the negative shortfall; equal →
     reconciled, no card. A deposit in an asset the source reads no balance of is skipped."""
     scan, rpc = http
@@ -553,11 +555,12 @@ def test_bsc_is_reconciled_against_its_linked_deposits(
     first = _run(app_engine, blob_store, ws, account)[Chain.BSC]
     assert (first.status, first.reconciled, first.card) == (
         WalletSyncStatus.SUCCEEDED,
-        True,
+        False,
         E.TRANSFER_UNMATCHED_LEG,
     )
     row = _sync_row(dbname, bsc_id)
-    assert (row[2], row[3], row[4], row[5], row[7], row[8]) == (None, 0, 0, True, None, None)
+    assert (row[2], row[3], row[4], row[5], row[8]) == (None, 0, 0, False, None)
+    assert row[7] == {"native": str(5 * BNB // 10)}
     listed = {t.contract for t in asset_registry().tokens if t.chain is Chain.BSC}
     assert set(row[6]) == {"native"} | listed
     assert {u for u in rpc.urls} == {RPC_URL}

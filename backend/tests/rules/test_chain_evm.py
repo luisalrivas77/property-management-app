@@ -59,7 +59,11 @@ SPAM_CASES = [
     "symbol_lookalike_homoglyph",
 ]
 RECONCILE_MOVEMENTS = ["evm_equal", "evm_missing_fee", "spam_token_not_asked"]
-RECONCILE_BALANCE_ONLY = ["bsc_balance_only_equal", "bsc_balance_only_below_deposits"]
+RECONCILE_BALANCE_ONLY = [
+    "bsc_balance_only_equal",
+    "bsc_balance_only_below_deposits",
+    "bsc_balance_only_above_deposits",
+]
 
 
 def _legs(group: evm.EvmGroup) -> list[tuple]:
