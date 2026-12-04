@@ -63,3 +63,175 @@
   flex-direction: column;
   gap: 6px;
 }
+
+/* Anlagen › Immobilie (33j): the page's cards and the levers of the assumptions' panel. */
+.prop-years {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 800;
+}
+.prop-years button,
+.prop-lever-control button {
+  font: inherit;
+  font-weight: 800;
+  color: var(--kit-accent);
+  background: transparent;
+  border: 0;
+  padding: 2px 8px;
+  cursor: pointer;
+}
+.prop-years button:disabled,
+.prop-lever-control button:disabled {
+  color: var(--kit-muted);
+  cursor: default;
+}
+.prop-pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.prop-pair > span {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--kit-muted);
+}
+.prop-pair b {
+  font-size: 18px;
+  font-weight: 800;
+  color: var(--kit-text);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.asset-property-pick {
+  max-width: 320px;
+}
+
+.prop-levers {
+  display: flex;
+  flex-direction: column;
+}
+.prop-lever {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 4px 8px;
+  padding: 8px 0;
+  border-top: 1px solid var(--kit-divider);
+}
+.prop-lever:first-child {
+  border-top: 0;
+}
+.prop-lever-name {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 14px;
+  font-weight: 700;
+}
+.prop-lever-note {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--kit-muted);
+}
+.prop-lever-control {
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid var(--kit-border);
+  border-radius: 10px;
+  overflow: hidden;
+  font-weight: 800;
+}
+.prop-lever-control b {
+  padding: 3px 8px;
+  min-width: 58px;
+  text-align: center;
+  background: var(--kit-surf2);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.prop-compare {
+  display: flex;
+  flex-direction: column;
+  font-size: 13.5px;
+}
+.prop-compare > [role="row"] {
+  display: grid;
+  grid-template-columns: 1fr auto auto;
+  gap: 4px 14px;
+  padding: 6px 0;
+  border-top: 1px solid var(--kit-divider);
+}
+.prop-compare > [role="row"]:first-child {
+  border-top: 0;
+  color: var(--kit-muted);
+  font-size: 12px;
+}
+.prop-compare b {
+  text-align: right;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.prop-scenarios {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+}
+.prop-scenarios > li {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 0;
+  border-top: 1px solid var(--kit-divider);
+}
+.prop-scenarios > li:first-child {
+  border-top: 0;
+}
+.prop-scenario-name {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 8px;
+  font-size: 13.5px;
+}
+
+/* The page's cards: the assumptions on the right at computer width (33j frame 13). */
+.prop-cards {
+  grid-template-columns: 1fr;
+}
+@media (min-width: 760px) {
+  .prop-cards {
+    grid-template-columns: 1fr 1fr;
+  }
+  .prop-cards > .prop-assumptions {
+    grid-column: 2;
+    grid-row: 1 / span 4;
+  }
+}
+.prop-moneyline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+}
+.prop-years button {
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--k, var(--kit-accent)) 14%, transparent);
+  color: var(--k, var(--kit-accent));
+}
+.prop-pair > span {
+  padding: 8px 10px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--k, var(--kit-accent)) 14%, transparent);
+}
