@@ -192,7 +192,6 @@ def with_path(answer: HouseholdGoal, built: "GoalReads", levers: HouseholdLevers
             lever,
             levers.goal,
             levers.value_change,
-            levers.budget_targets.wants_max,
             path.anlegbar,
             levers.investment_split,
         )
@@ -268,7 +267,6 @@ def adopt_path(ctx: CommandContext, data: GoalPathAdopt | None = None) -> Househ
             stored,
             levers.goal,
             levers.value_change,
-            levers.budget_targets.wants_max,
             path.anlegbar,
             levers.investment_split,
         )
@@ -397,7 +395,6 @@ def _kept(conn: Connection, today: date, row: HouseholdScenario, inputs: PlanInp
         stored,
         levers.goal,
         levers.value_change,
-        levers.budget_targets.wants_max,
         path.anlegbar,
         levers.investment_split,
     )

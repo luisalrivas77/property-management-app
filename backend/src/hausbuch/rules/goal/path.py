@@ -141,16 +141,16 @@ def moved(
     lever: GoalPathLever,
     goal,
     value_change: ValueChange,
-    wants_max: Decimal | None,
     anlegbar: Decimal,
     investment_split: InvestmentSplit | None,
 ) -> bool:
-    """Whether what the adopted path was computed from has moved: the goal, the typed rates,
-    the wants target or the investment split lever changed (by value: two splits of the same
-    percentages are equal however written, None equals None), or „Anlegbar“ moved by more
-    than the room of that day or 5 % of the path's monthly amount, whichever is larger
-    (Q-O192)."""
-    if lever.goal != goal or lever.value_change != value_change or lever.wants_max != wants_max:
+    """Whether what the adopted path was computed from has moved: the goal, the typed rates or
+    the investment split lever changed (by value: two splits of the same percentages are equal
+    however written, None equals None), or „Anlegbar“ moved by more than the room of that day
+    or 5 % of the path's monthly amount, whichever is larger (Q-O192). The wants target is not
+    compared: it never sizes the plan (D323, §7.15 „The plan reads the proposal“), so changing
+    it raises no „Plan prüfen“."""
+    if lever.goal != goal or lever.value_change != value_change:
         return True
     if _split_key(lever.investment_split) != _split_key(investment_split):
         return True

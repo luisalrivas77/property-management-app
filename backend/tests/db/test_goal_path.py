@@ -433,6 +433,21 @@ def test_moved_inputs_raise_plan_pruefen_and_keep_the_path(world):
     assert HealthTodoCode.PLAN_CHECK in {t.code for t in page.todos}
 
 
+def test_a_changed_wants_target_raises_no_plan_pruefen(world):
+    """D323 (§7.15 „The plan reads the proposal“, 4 Dec 2026): the wants target never sizes
+    the plan, so changing it after adopting leaves the path unmoved and raises no „Plan
+    prüfen“."""
+    _goal_world(world)
+    lever = _adopt(world).levers.goal_path
+    current = world.query(household_scenarios.default_scenario)
+    targets = current.levers.budget_targets.model_copy(update={"wants_max": Decimal("12.0")})
+    row = _save(world, budget_targets=targets)
+    assert row.levers.goal_path == lever and lever.wants_max != Decimal("12.0")
+    got = _answer(world)
+    assert got.goal_path.adopted is not None and not got.goal_path.adopted.moved
+    assert HealthTodoCode.PLAN_CHECK not in {t.code for t in got.todos}
+
+
 def test_no_plan_pruefen_once_another_route_is_followed(world):
     """The path adopted, then route 3 followed instead: the stored path stays and reads moved
     after a typed rate changes, but „Plan prüfen“ is not raised for a plan no longer followed."""

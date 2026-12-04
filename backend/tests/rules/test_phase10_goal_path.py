@@ -3,6 +3,7 @@ tests/fixtures/phase10/goal_path.yaml: the ceiling, the room, step 1 at the type
 step 2 against the invested mix's history, the word, the why, the wants budget, and the
 tracking rows since the day adopted."""
 
+import inspect
 from decimal import Decimal
 
 import fixture_models_phase10 as phase10
@@ -147,7 +148,7 @@ def test_the_plan_reads_the_proposal(case) -> None:
     assert [f.key for f in got.fixed if f.cancelled] == want.cancelled
     assert FB.wants_of(got) == want.wants_budget_total
     assert (got.saving, got.missing) == (want.saving, Decimal("0.00"))
-    assert got.goal_need == FB.saving_needed(case.income, regular, case.extra, b)
+    assert got.goal_need == FB.plan_need(case.income, regular, cats, case.extra, b)
     for extra in (room, case.extra):  # within the room the needs keep their usual months
         cut = FB.plan_cut(case.income, regular, cats, basis, extra, b)
         assert cut is not None and cut.missing == 0
@@ -236,10 +237,18 @@ def test_moved_when_anlegbar_drifts_past_the_room() -> None:
         anlegbar=Decimal("2000.00"),
         room=Decimal("450.00"),
     )
-    assert not PA.moved(lever, goal, vc, None, Decimal("2450.00"), None)
-    assert PA.moved(lever, goal, vc, None, Decimal("2450.01"), None)
-    assert PA.moved(lever, goal, ValueChange(depot=Decimal("0.07")), None, Decimal("2000.00"), None)
-    assert PA.moved(lever, goal, vc, Decimal("20.0"), Decimal("2000.00"), None)
+    assert not PA.moved(lever, goal, vc, Decimal("2450.00"), None)
+    assert PA.moved(lever, goal, vc, Decimal("2450.01"), None)
+    assert PA.moved(lever, goal, ValueChange(depot=Decimal("0.07")), Decimal("2000.00"), None)
+
+
+def test_a_changed_wants_target_raises_no_plan_pruefen() -> None:
+    """D323 (§7.15 „The plan reads the proposal“, 4 Dec 2026): the wants target never sizes
+    the plan, so a path adopted under one target has not moved when the target changes."""
+    lever, goal, vc = _lever("450.00")
+    lever = lever.model_copy(update={"wants_max": Decimal("20.0")})  # the target that day
+    assert "wants_max" not in inspect.signature(PA.moved).parameters
+    assert not PA.moved(lever, goal, vc, lever.anlegbar, None)
 
 
 def _lever(room: str, split=None):
@@ -282,11 +291,11 @@ def test_moved_with_no_room_tolerates_five_percent_of_the_monthly_amount() -> No
         ("2120.00", True),
         ("1880.00", True),
     ):
-        assert PA.moved(lever, goal, vc, None, Decimal(anlegbar), None) is want, anlegbar
+        assert PA.moved(lever, goal, vc, Decimal(anlegbar), None) is want, anlegbar
     # the room still wins when it is larger than 5 %
     lever, goal, vc = _lever("300.00")
-    assert not PA.moved(lever, goal, vc, None, Decimal("2300.00"), None)
-    assert PA.moved(lever, goal, vc, None, Decimal("2300.01"), None)
+    assert not PA.moved(lever, goal, vc, Decimal("2300.00"), None)
+    assert PA.moved(lever, goal, vc, Decimal("2300.01"), None)
 
 
 def test_moved_when_the_investment_split_changes() -> None:
@@ -296,14 +305,14 @@ def test_moved_when_the_investment_split_changes() -> None:
     split = InvestmentSplit(depot=Decimal("80"), crypto=Decimal("20"))
     lever, goal, vc = _lever("0.00", split)
     same = InvestmentSplit.model_validate({"depot": "80.0", "crypto": "20.0"})
-    assert not PA.moved(lever, goal, vc, None, Decimal("2000.00"), same)
-    assert not PA.moved(lever, goal, vc, None, Decimal("2000.00"), split)
+    assert not PA.moved(lever, goal, vc, Decimal("2000.00"), same)
+    assert not PA.moved(lever, goal, vc, Decimal("2000.00"), split)
     other = InvestmentSplit(depot=Decimal("75"), crypto=Decimal("25"))
-    assert PA.moved(lever, goal, vc, None, Decimal("2000.00"), other)
-    assert PA.moved(lever, goal, vc, None, Decimal("2000.00"), None)
+    assert PA.moved(lever, goal, vc, Decimal("2000.00"), other)
+    assert PA.moved(lever, goal, vc, Decimal("2000.00"), None)
     lever, goal, vc = _lever("0.00", None)
-    assert not PA.moved(lever, goal, vc, None, Decimal("2000.00"), None)
-    assert PA.moved(lever, goal, vc, None, Decimal("2000.00"), split)
+    assert not PA.moved(lever, goal, vc, Decimal("2000.00"), None)
+    assert PA.moved(lever, goal, vc, Decimal("2000.00"), split)
 
 
 def test_jetzt_anlegen_split_to_the_cent_adding_up() -> None:
