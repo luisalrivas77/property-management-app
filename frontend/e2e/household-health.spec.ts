@@ -1093,6 +1093,38 @@ test("Monat (§7.14, mockup 33a): four tabs, an old Budget link opens the budget
   await expect(page.getByRole("complementary")).toBeVisible();
 });
 
+// A closed month against the split (phase 10 §7.14, mockup 33f frames 7 and 11): GET
+// /assets/performance's plan rows for the month replace „X € anlegen ›“ with what each kind is
+// short of, and the panel adds the step „Nach eurer Aufteilung“ (invented figures).
+function kindPlan(month: string, planned: string, paid: string, share: string) {
+  const difference = (Number(paid) - Number(planned)).toFixed(2);
+  return { word: "behind", monthly: "1500.00", share, months: [{ month, planned, paid, difference }] };
+}
+
+test("a closed month lists what the split still asks of each kind, on the card and in its panel", async ({ page, signedIn }) => {
+  void signedIn;
+  await mockMonat(page);
+  const closed = MONAT_WINDOW[2] ?? "";
+  await serve(page, "/api/assets/performance", () => ({
+    etf_plan: kindPlan(closed, "1200.00", "1000.00", "80.0"),
+    crypto_plan: kindPlan(closed, "300.00", "0.00", "20.0"),
+  }));
+  await page.goto(`/household?monat=${closed}`);
+  const card = page.getByRole("region", { name: /^Frei zum Anlegen/ });
+  await expect(card).toContainText("Fehlt nach eurer Aufteilung");
+  await expect(card).toContainText(/Krypto 300\s€/);
+  await expect(card).toContainText(/1\.000\s€ von 1\.200\s€/);
+  await expect(card).not.toContainText("anlegen ›");
+  await expect(card.getByRole("link", { name: "Als Reserve behalten" })).toBeVisible();
+
+  await page.locator(`a[href="#d-frei-${closed}"]`).first().click();
+  const panel = page.getByRole("complementary");
+  await expect(panel).toContainText("Nach eurer Aufteilung · Plan 1.500 €");
+  await expect(panel).toContainText("200 € fehlen");
+  await expect(panel).toContainText("Aufteilung 80 / 20");
+  await expect(panel.getByRole("link", { name: /Ändern/ })).toBeVisible();
+});
+
 test("the running month's forecast (§7.14, D319): „Prognose“ on income and free, each source and group „bisher“ or „üblich“ in the panel", async ({
   page,
   signedIn,
