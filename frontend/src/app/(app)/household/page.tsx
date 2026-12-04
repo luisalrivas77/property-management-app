@@ -76,6 +76,7 @@ import {
   fixedPanelId,
   fixedPanelTitle,
   loadFixedBudget,
+  offersProposal,
   savedApplies,
 } from "@/components/fixedBudget";
 import { HouseholdPlayTab } from "@/components/householdPlay";
@@ -801,7 +802,7 @@ function HouseholdMonth({
                     : null
                 }
                 offer={
-                  fixedRunning?.proposal && !savedApplies(fixedRunning, month.month) ? (
+                  fixedRunning && offersProposal(fixedRunning, month.month) ? (
                     <BudgetProposalBox
                       fixed={fixedRunning}
                       proposalLink={fixedDetail.linkProps("vorschlag")}

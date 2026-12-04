@@ -66,6 +66,13 @@ export function savedApplies(fixed: FixedBudgetView | undefined, month: string):
   return from != null && from <= month;
 }
 
+/** Whether Monat offers the proposal for `month` (frame 30): no saved budget applies and there is
+ * a proposal with a budget to adopt (none of 0 €, a household without spending). */
+export function offersProposal(fixed: FixedBudgetView | undefined, month: string): boolean {
+  const total = fixed?.sides?.proposal.total ?? fixed?.proposal?.total;
+  return fixed?.proposal != null && nonZero(total) && !savedApplies(fixed, month);
+}
+
 /** A budget category's name: its group's („Wohnen“), or its own when two share one group. */
 export function budgetLabelOf(fixed: FixedBudgetView | undefined): (key: string) => string {
   const groups = new Map<string, string>();

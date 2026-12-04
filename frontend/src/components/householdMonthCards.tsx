@@ -447,6 +447,15 @@ export function MonthBudgetCard({
         </p>
       </>
     );
+  } else if (b && (b.need_budget != null || b.want_budget != null)) {
+    // The month against its budget: the saved fixed budget, or before one is saved the percent
+    // targets' (as before §7.15, „every figure is as before“), then the proposal to adopt.
+    top = (
+      <>
+        {bars(b)}
+        {offer}
+      </>
+    );
   } else if (offer != null) {
     // 33a v16 frame 30: no saved budget, the month's spending against the usual month and the
     // proposal for the goal with „Budget übernehmen“ and „Vorschlag ›“.
@@ -457,8 +466,6 @@ export function MonthBudgetCard({
         {offer}
       </>
     );
-  } else if (b && (b.need_budget != null || b.want_budget != null)) {
-    top = bars(b);
   } else if (!state.targets) {
     // Frame 5: no targets saved.
     top = (
