@@ -329,7 +329,7 @@ export function WaitingNotices({ lines }: { lines: WalletWaiting[] }) {
 
 // --- „Kursquelle wählen“ and „Kurs eintragen“ ------------------------------------------------
 
-function PriceForms({ assetId, day, onSaved, titled = false }: { assetId: string; day: string | null; onSaved: () => void; titled?: boolean }) {
+export function PriceForms({ assetId, day, onSaved, titled = false }: { assetId: string; day: string | null; onSaved: () => void; titled?: boolean }) {
   const t = useT(assets);
   const f = useFormat();
   const load = useCallback(() => ok(api.GET("/api/assets")), []);
