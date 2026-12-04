@@ -15,7 +15,7 @@ from pydantic import Field, model_validator
 
 from .common import Money, NonNegativeMoney, Schema
 from .goal import GoalReturn, GoalShare
-from .health import YearMonth
+from .health import TargetMonths, YearMonth
 from .plan import OneOff
 
 
@@ -101,6 +101,26 @@ class GoalReserveAt(Schema):
     full: bool
 
 
+class GoalReserveNeed(Schema):
+    """Frame 12 step 2's label and footnote: the reserve target's months and the monthly need it
+    is taken of, as GET /health's reserve has them: `needs` the need-class means (Σ need_codes),
+    `flat_shortfall` the flat's monthly shortfall (need − needs), so the two add up to `need`;
+    both None while the reserve names no need-class means (no need-class spending)."""
+
+    target_months: TargetMonths
+    need: Money
+    needs: Money | None = None
+    flat_shortfall: Money | None = None
+
+    @model_validator(mode="after")
+    def _adds_up(self) -> Self:
+        if (self.needs is None) != (self.flat_shortfall is None):
+            raise ValueError("needs and flat_shortfall together")
+        if self.needs is not None and self.needs + self.flat_shortfall != self.need:
+            raise ValueError("needs + flat_shortfall = need")
+        return self
+
+
 class GoalDetails(Schema):
     """Every field None (or empty) when the goal answer has no figure it is read from."""
 
@@ -128,3 +148,4 @@ class GoalDetails(Schema):
     spent_so_far: Money | None = None
     path_gaps: list[GoalPathGap] = Field(default_factory=list)
     reserve_at: GoalReserveAt | None = None
+    reserve_need: GoalReserveNeed | None = None

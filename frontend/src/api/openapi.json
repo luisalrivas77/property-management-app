@@ -25169,6 +25169,16 @@
                 "type": "null"
               }
             ]
+          },
+          "reserve_need": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/GoalReserveNeed"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "additionalProperties": false,
@@ -26814,6 +26824,52 @@
         ],
         "title": "GoalReserveAt",
         "description": "Frame 8's tick „Reserve halten“: the reserve at the newest tracked month-end (its stored\nrun's balances) against today's target."
+      },
+      "GoalReserveNeed": {
+        "properties": {
+          "target_months": {
+            "type": "string",
+            "pattern": "^[0-9]+(\\.[0-9]{1,1})?$",
+            "title": "Target Months"
+          },
+          "need": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Need"
+          },
+          "needs": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Needs"
+          },
+          "flat_shortfall": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Flat Shortfall"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "target_months",
+          "need"
+        ],
+        "title": "GoalReserveNeed",
+        "description": "Frame 12 step 2's label and footnote: the reserve target's months and the monthly need it\nis taken of, as GET /health's reserve has them: `needs` the need-class means (Σ need_codes),\n`flat_shortfall` the flat's monthly shortfall (need − needs), so the two add up to `need`;\nboth None while the reserve names no need-class means (no need-class spending)."
       },
       "GoalRouteReason": {
         "type": "string",

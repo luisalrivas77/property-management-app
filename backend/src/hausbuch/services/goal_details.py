@@ -24,6 +24,7 @@ from hausbuch.schemas.goal_details import (
     GoalRateHistory,
     GoalRatePart,
     GoalReserveAt,
+    GoalReserveNeed,
     GoalWalkMonth,
     GoalWindow,
 )
@@ -70,6 +71,7 @@ def goal_details(conn: Connection, today: date) -> GoalDetails:
         out |= _windows(built, answer)
     out |= _spent(conn, today)
     out |= _tracked(conn, today, levers, reads, inputs)
+    out["reserve_need"] = reserve_need(built)
     return GoalDetails(**out)
 
 
@@ -268,3 +270,15 @@ def _tracked(
 
 
 __all__ = ["goal_details", "net_worth_parts"]
+
+
+def reserve_need(built: GoalReads) -> GoalReserveNeed | None:
+    """Frame 12 step 2: the reserve's target months and its need, split into the need-class
+    means and the flat's shortfall (the reserve the goal read, GET /health's)."""
+    r = built.parts.reserve
+    if not r.need_codes:  # no need-class spending: the need names no parts
+        return GoalReserveNeed(target_months=r.target_months, need=r.need)
+    needs = sum(r.need_codes.values(), ZERO)
+    return GoalReserveNeed(
+        target_months=r.target_months, need=r.need, needs=needs, flat_shortfall=r.need - needs
+    )

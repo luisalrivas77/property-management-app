@@ -9732,6 +9732,7 @@ export interface components {
             /** Path Gaps */
             path_gaps?: components["schemas"]["GoalPathGap"][];
             reserve_at?: components["schemas"]["GoalReserveAt"] | null;
+            reserve_need?: components["schemas"]["GoalReserveNeed"] | null;
         };
         /**
          * GoalInvestment
@@ -10303,6 +10304,23 @@ export interface components {
             target: string;
             /** Full */
             full: boolean;
+        };
+        /**
+         * GoalReserveNeed
+         * @description Frame 12 step 2's label and footnote: the reserve target's months and the monthly need it
+         *     is taken of, as GET /health's reserve has them: `needs` the need-class means (Σ need_codes),
+         *     `flat_shortfall` the flat's monthly shortfall (need − needs), so the two add up to `need`;
+         *     both None while the reserve names no need-class means (no need-class spending).
+         */
+        GoalReserveNeed: {
+            /** Target Months */
+            target_months: string;
+            /** Need */
+            need: string;
+            /** Needs */
+            needs?: string | null;
+            /** Flat Shortfall */
+            flat_shortfall?: string | null;
         };
         /**
          * GoalRouteReason

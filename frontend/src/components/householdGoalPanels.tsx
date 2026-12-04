@@ -181,6 +181,7 @@ function PlanPanel(props: GoalPanelProps) {
   const heute = extras.plan?.heute ?? null;
   const d = extras.details;
   const aboveNeed = d?.above_need ?? null;
+  const rn = d?.reserve_need ?? null;
   const save = actionOf(path, "save_monthly");
   const shares = plan?.investment_split?.shares ?? null;
   const above = path.above_target ?? heute?.above_target ?? null;
@@ -218,12 +219,19 @@ function PlanPanel(props: GoalPanelProps) {
               label={t.stepReserve}
               lines={[
                 { key: "reserve", op: "", label: t.reserveToday, value: p.euro(heute.reserve) },
-                { key: "target", op: "−", label: t.reserveTarget, value: p.euro(heute.reserve_target) },
+                { key: "target", op: "−", label: rn ? t.reserveTargetMonths(p.short(rn.target_months)) : t.reserveTarget, value: p.euro(heute.reserve_target) },
                 diffHolds(heute.reserve, heute.reserve_target, above)
                   ? { key: "once", op: "=", label: t.investOnce, value: p.euro(above) }
                   : { key: "once", op: "", label: t.investOnce, value: p.euro(isPositive(above) ? above : "0"), result: true },
               ]}
             />
+            {rn ? (
+              <PanelNote>
+                {rn.needs != null && rn.flat_shortfall != null && isPositive(rn.flat_shortfall)
+                  ? t.reserveNeedSplit(p.short(rn.target_months), p.euro(rn.need), p.euro(rn.needs), p.euro(rn.flat_shortfall))
+                  : t.reserveNeedNote(p.short(rn.target_months), p.euro(rn.need))}
+              </PanelNote>
+            ) : null}
           </PanelStep>
         ) : null}
         {goal.noetig != null ? (

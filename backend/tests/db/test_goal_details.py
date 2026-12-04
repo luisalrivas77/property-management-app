@@ -178,3 +178,17 @@ def test_a_reserve_goal_has_no_net_worth_walk(world):
     _follow(world, None, goal=_goal("6", kind=GoalKind.RESERVE_MONTHS))
     got = _details(world)
     assert (got.walk, got.crossing, got.due_value, got.parts) == ([], None, None, None)
+
+
+def test_the_reserve_need_names_its_months_and_parts(world):
+    """Frame 12 step 2: the target months and the need of the reserve the goal reads; the
+    need-class means and the flat's shortfall add up to the need."""
+    _goal_world(world, DOABLE)
+    got = _details(world).reserve_need
+    assert got is not None
+    # this world books no need-class spending: the need is the flat's shortfall alone
+    assert got.needs is None and got.flat_shortfall is None
+    keep = next(
+        a for a in _answer(world).goal_path.actions if a.kind is GoalPathActionKind.KEEP_RESERVE
+    )
+    assert (got.target_months * got.need).quantize(Decimal("0.01")) == keep.amount
