@@ -12,12 +12,13 @@ import type { components } from "@/api/types";
 import { useT } from "@/i18n";
 import { lineLabel, planning } from "@/i18n/planning";
 import { playText } from "@/i18n/play";
+import { reserveText } from "@/i18n/reserve";
 import { ErrorNotice } from "@/lib/ErrorNotice";
 import { HOUSEHOLD_GOAL } from "@/lib/planningRoutes";
 
 import { DetailPanel, useChildLink } from "./DetailPanel";
 import type { HouseholdLevers, HouseholdPlan } from "./healthShared";
-import { OneOffs, unsigned } from "./householdPlan";
+import { OneOffs, planName, unsigned } from "./householdPlan";
 import {
   type ChangeRow,
   ChangeRows,
@@ -153,7 +154,7 @@ function opOf(value: string): "+" | "−" {
 /** Frames 7 and 9, step 1: today's saving, each change in force with what it saves (the
  * server's delta, its sign turned), and the saving with the changes. The "=" row only when the
  * parts add up to it; with a buffer they do not, and the result is carried. */
-function useSavingLines(model: PlayModel): CalcLine[] {
+function useSavingLines(model: PlayModel, carried = false): CalcLine[] {
   const t = useT(playText);
   const kf = useKitFormat();
   const span = useSpan(model);
@@ -164,8 +165,8 @@ function useSavingLines(model: PlayModel): CalcLine[] {
   const lines: CalcLine[] = [
     {
       key: "today",
-      op: "",
-      label: model.count > 0 ? t.savedToday : t.savedAvg(span),
+      op: carried ? "carry" : "",
+      label: carried ? t.savedToday : model.count > 0 ? t.savedToday : t.savedAvg(span),
       value: <span data-testid="saved-today">{kf.euro(savedToday)}</span>,
     },
   ];
@@ -219,7 +220,7 @@ function useSavingLines(model: PlayModel): CalcLine[] {
 function PeriodTable({ effect, label, model, read }: { effect: string; label: string; model: PlayModel; read: (plan: HouseholdPlan, month: string) => string }) {
   const t = useT(playText);
   const lines = model.linesOf(read);
-  if (model.periods.length === 0) return null;
+  if (lines.length < 2) return null;
   return (
     <PanelStep title={t.stepPeriods}>
       <div className="k-years play-periods" role="table" aria-label={t.periodsLabel(label)} data-effect-lines={effect}>
@@ -238,6 +239,11 @@ function PeriodTable({ effect, label, model, read }: { effect: string; label: st
       </div>
     </PanelStep>
   );
+}
+
+/** „statt …“ under a figure, only when the changes move it. */
+function insteadSub(today: string, withChanges: string, t: { insteadShort: (value: string) => string }): string | undefined {
+  return today === withChanges ? undefined : t.insteadShort(today);
 }
 
 /** Today → with the changes, as the chips under a panel's number. */
@@ -404,22 +410,49 @@ function SavedPanel({ model }: { model: PlayModel }) {
   const kf = useKitFormat();
   const p = useT(planning);
   const span = useSpan(model);
-  const lines = useSavingLines(model);
+  const lines = useSavingLines(model, true);
   const month = calcMonth(model);
   const today = kf.euro(segmentAt(model.plan, month)?.investable);
   const withChanges = kf.euro(segmentAt(model.preview.plan, month)?.investable);
-  const left = model.lineOf("saving")?.monthly;
+  // Frame 9, step 1: today's saving as Reserve's panel splits it, each savings plan and the rest
+  // on the accounts (approved section 3), "=" only when the server's parts add up to it.
+  const r = useT(reserveText);
+  const data = model.ready.data;
+  const plans = model.plan.plans ?? [];
+  const generic = data.mode === "generic";
+  const rest = model.plan.investable_left ?? null;
+  const todayLines: CalcLine[] = generic
+    ? plans.length > 0
+      ? [{ key: "plans", op: "", label: r.plansTogether, value: kf.euro(model.plan.already_invested) }]
+      : []
+    : plans.map((plan, index) => ({
+        key: plan.key,
+        op: index === 0 ? "" : "+",
+        label: r.planRow(planName(plan, data.accounts, p)),
+        value: kf.euro(plan.monthly),
+      }));
+  if (rest != null) {
+    todayLines.push({
+      key: "rest",
+      op: todayLines.length === 0 ? (isNegative(rest) ? "−" : "") : isNegative(rest) ? "−" : "+",
+      label: r.restRow,
+      value: kf.euro(unsigned(rest)),
+    });
+  }
+  const parts = generic ? [plans.length > 0 ? model.plan.already_invested : "0", rest] : [...plans.map((plan) => plan.monthly), rest];
+  const savedToday = segmentAt(model.plan, month)?.investable ?? null;
+  const shownToday = model.count === 0 ? <span data-testid="saved-today">{today}</span> : today;
+  todayLines.push(
+    todayLines.length > 0 && sumsTo(parts, savedToday)
+      ? { key: "saved", op: "=", label: t.savedToday, value: shownToday }
+      : { key: "saved", op: todayLines.length > 0 ? "carry" : "", label: t.savedToday, value: shownToday, result: true },
+  );
   return (
     <>
       <PanelHead eyebrow={t.eyebrow} number={withChanges} tone="up" chips={insteadChip(today, withChanges, t)} />
       <PanelBody>
         <PanelStep title={t.stepToday(span)}>
-          <FigureRow label={t.left} sub={t.leftSub} figure={kf.euro(left)} />
-          {model.plan.plans?.length ? <FigureRow label={t.plansFonds} figure={kf.euro(model.plan.already_invested)} /> : null}
-          <FigureRow
-            label={lineLabel(p, "saving")}
-            figure={model.count === 0 ? <span data-testid="saved-today">{today}</span> : today}
-          />
+          <Calc lines={todayLines} label={t.stepToday(span)} />
         </PanelStep>
         {model.count > 0 ? (
           <PanelStep title={t.stepWith}>
@@ -498,7 +531,7 @@ function ReservePanel({ model }: { model: PlayModel }) {
           <FigureRow
             label={t.reserveFull}
             figure={model.monthYear(reserveReached(shown))}
-            figureSub={t.insteadShort(model.monthYear(reserveReached(model.plan)))}
+            figureSub={insteadSub(model.monthYear(reserveReached(model.plan)), model.monthYear(reserveReached(model.preview.plan)), t)}
           />
           <PanelNote>{t.wantsNote}</PanelNote>
         </PanelStep>
@@ -713,7 +746,7 @@ function EndStep({ model, year }: { model: PlayModel; year: string | null }) {
       <FigureRow label={t.endExpected} figure={kf.euro(today?.total)} />
       <FigureRow label={t.endWith} figure={kf.euro(withChanges?.total)} />
       {model.savedGoal?.goal ? (
-        <FigureRow label={t.goalReachedRow} figure={model.monthYear(goalReached(model.preview.goal))} figureSub={t.insteadShort(model.monthYear(goalReached(model.savedGoal)))} />
+        <FigureRow label={t.goalReachedRow} figure={model.monthYear(goalReached(model.preview.goal))} figureSub={insteadSub(model.monthYear(goalReached(model.savedGoal)), model.monthYear(goalReached(model.preview.goal)), t)} />
       ) : null}
     </PanelStep>
   );
@@ -734,7 +767,7 @@ function OneOffPanel({ model }: { model: PlayModel }) {
             <FigureRow
               label={t.reserveFullMonth}
               figure={model.monthYear(reserveReached(model.preview.plan))}
-              figureSub={t.insteadShort(model.monthYear(reserveReached(model.plan)))}
+              figureSub={insteadSub(model.monthYear(reserveReached(model.plan)), model.monthYear(reserveReached(model.preview.plan)), t)}
             />
           </PanelStep>
         ) : null}

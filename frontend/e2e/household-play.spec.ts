@@ -518,7 +518,7 @@ test("a typed income and category move „Was das bewirkt“, and only „Als Bu
   // (5,500 − 3,800) × 0.9 = 1,530 € with the changes; today's column keeps 1,170 €.
   await expect(effect(page, "investable").getByTestId("effect-with")).toHaveText("1.530 €");
   await expect(effect(page, "investable").getByTestId("effect-today")).toHaveText("1.170 €");
-  await expect(changesCard(page).locator(".k-count")).toHaveText("2");
+  await expect(changesCard(page).locator(".play-count")).toHaveText("2");
   await expect(changesCard(page).getByRole("link", { name: /^(Einkommen|Restaurant)/ })).toHaveCount(2);
   // The goal is asked for the same levers, its spending counted as the household's own choice.
   await expect.poll(() => goalPreviews.length).toBeGreaterThan(0);
@@ -536,7 +536,7 @@ test("a typed income and category move „Was das bewirkt“, and only „Als Bu
   await expect(page.locator(".reserve-main")).toBeVisible();
   // The draft is still there on return: it lives in the provider the Haushalt tabs share.
   await tabs.getByRole("link", { name: "Durchspielen" }).click();
-  await expect(changesCard(page).locator(".k-count")).toHaveText("2");
+  await expect(changesCard(page).locator(".play-count")).toHaveText("2");
   await changesCard(page).getByRole("link", { name: /^Einkommen/ }).click();
   await expect(page.getByLabel("Netto im Monat: angenommen")).toHaveValue("5500,00");
 
@@ -572,7 +572,7 @@ test("„Für alle übernehmen“ sets one month on every changed row, and „Zu
   await page.getByLabel("Netto im Monat: angenommen").fill("5400");
   await openChange(page, "Wünsche");
   await page.getByLabel("Geplant pro Monat: Restaurant").fill("150");
-  await expect(changesCard(page).locator(".k-count")).toHaveText("2");
+  await expect(changesCard(page).locator(".play-count")).toHaveText("2");
   // A one-off keeps its own month: „Für alle übernehmen“ moves only the changed rows.
   const oneOffMonth = HORIZON[1] ?? "";
   await openChange(page, "Einmaliges");
@@ -581,7 +581,7 @@ test("„Für alle übernehmen“ sets one month on every changed row, and „Zu
   await oneOff.getByLabel("Monat").selectOption(oneOffMonth);
   await oneOff.getByLabel("Betrag (+ Einnahme, − Ausgabe)").fill("-2400");
   await oneOff.getByRole("button", { name: "Hinzufügen" }).click();
-  await expect(changesCard(page).locator(".k-count")).toHaveText("3");
+  await expect(changesCard(page).locator(".play-count")).toHaveText("3");
 
   const month = HORIZON[3] ?? "";
   await openChange(page, "Wünsche");
@@ -598,10 +598,10 @@ test("„Für alle übernehmen“ sets one month on every changed row, and „Zu
   // A row typed back to today's figure is no change (§7.10 (a) 3).
   await openChange(page, "Wünsche");
   await page.getByLabel("Geplant pro Monat: Restaurant").fill("200");
-  await expect(changesCard(page).locator(".k-count")).toHaveText("2");
+  await expect(changesCard(page).locator(".play-count")).toHaveText("2");
   await openChange(page, "Einkommen");
   await page.getByLabel("Netto im Monat: angenommen").fill("5200");
-  await expect(changesCard(page).locator(".k-count")).toHaveText("1");
+  await expect(changesCard(page).locator(".play-count")).toHaveText("1");
   // Each panel is its own step now, so a preview can be asked between the two rows: wait for the
   // one with both rows back.
   await expect.poll(() => planPreviews.at(-1)?.income_changes ?? []).toEqual([]);

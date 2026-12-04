@@ -38,10 +38,8 @@ import {
   Card,
   CardHead,
   Chip,
-  Count,
   Dot,
   Fold,
-  LinkCard,
   LinkRow,
   MainCard,
   type Tone,
@@ -651,6 +649,7 @@ function GoalCard({ model }: { model: PlayModel }) {
   const kept = count === 0 && budget != null;
   const changed = count > 0 || kept;
   let chip: ReactNode = null;
+  let later = false;
   let sub: ReactNode;
   let number: string;
   if (savedGoal?.goal && goalTarget) {
@@ -658,6 +657,7 @@ function GoalCard({ model }: { model: PlayModel }) {
     if (count > 0) {
       if (today && withChanges) {
         const moved = monthsBetween(withChanges, today);
+        later = moved < 0;
         chip = (
           <Chip tone={moved < 0 ? "warn" : "up"}>{moved > 0 ? t.monthsEarlier(moved) : moved < 0 ? t.monthsLater(-moved) : t.sameMonth}</Chip>
         );
@@ -684,7 +684,7 @@ function GoalCard({ model }: { model: PlayModel }) {
       number={number}
       chips={chip}
       sub={sub}
-      tone="accent"
+      tone={later ? "warn" : "accent"}
       link={detail.linkProps("ziel")}
       className="play-main"
     />
@@ -748,11 +748,20 @@ function ChangesCard({ model, rows }: { model: PlayModel; rows: ChangeRow[] }) {
   const { detail, count } = model;
   return (
     <Card variant="top" tone="accent" label={t.changesTitle} className="play-changes">
-      <CardHead icon="Ä" aside={<Count>{count > 0 ? count : rows.length}</Count>}>
+      <CardHead icon="Ä" aside={<span className="play-count">{count > 0 ? count : rows.length}</span>}>
         {t.changesTitle}
       </CardHead>
       <ChangeRows rows={rows} link={detail.linkProps} />
-      {count > 0 ? <LinkCard className="play-more" link={detail.linkProps("etwas")} label={t.somethingElse} /> : null}
+      {count > 0 ? (
+        <a {...detail.linkProps("etwas")} className="k-row play-more">
+          <span className="k-label">
+            <span>{t.somethingElse}</span>
+          </span>
+          <span className="k-more" aria-hidden="true">
+            ›
+          </span>
+        </a>
+      ) : null}
     </Card>
   );
 }
@@ -766,6 +775,9 @@ function EffectsCard({ model }: { model: PlayModel }) {
   const saving = model.linesOf((p, m) => kf.euro(segmentAt(p, m)?.investable))[0];
   const rate = model.linesOf((p, m) => f.ratio(segmentAt(p, m)?.rate))[0];
   const endToday = pointAt(plan, endYear);
+  // The months only when the changes start later than the coming month or end (frame 1 names none).
+  const first = model.periods[0];
+  const showPeriod = first != null && (first.from !== model.firstMonth || first.to != null);
   const endWith = pointAt(preview.plan, endYear);
   const rows: { key: string; panel: string; label: string; line: EffectLine | undefined }[] = [
     { key: "investable", panel: "gespart", label: t.effSaved, line: saving },
@@ -796,7 +808,7 @@ function EffectsCard({ model }: { model: PlayModel }) {
                 {item.label}
                 <span className="k-sub">
                   {t.todayIs} <span data-testid="effect-today">{item.line?.today ?? "–"}</span>
-                  {item.line?.period ? <span className="play-period"> · {item.line.period}</span> : null}
+                  {item.line?.period && showPeriod ? <span className="play-period"> · {item.line.period}</span> : null}
                 </span>
               </span>
             </span>

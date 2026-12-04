@@ -49,8 +49,21 @@
   }
 }
 
-.play-more {
-  margin-top: 8px;
+/* „Eure Änderungen 2“: the count as a plain grey figure (33e frame 1). */
+.play-count {
+  font-weight: 800;
+  color: var(--kit-muted);
+}
+
+/* „+ Etwas ändern“: a row of the card in the accent colour, no frame of its own. */
+.play-more.k-row {
+  grid-template-columns: minmax(0, 1fr) auto;
+  color: var(--kit-accent);
+  text-decoration: none;
+}
+
+.play-more .k-more {
+  color: var(--kit-accent);
 }
 
 /* „Was das bewirkt“: a row's label with „heute …“ beneath it and the figure with the changes. */

@@ -334,7 +334,7 @@ test("a typed amount moves the savings rate and „Anlegbar“ through the previ
   await expect(investable.getByTestId("effect-with")).toHaveText("1.260 €");
   await expect(rate.getByTestId("effect-with")).toHaveText("26,9 %");
   await expect(page.getByText("100,00 € weniger als der Durchschnitt")).toBeVisible();
-  await expect(changesCard(page).locator(".k-count")).toHaveText("1");
+  await expect(changesCard(page).locator(".play-count")).toHaveText("1");
   // Today's column and Budget keep the saved plan's figures, and nothing was stored.
   await expect(investable.getByTestId("effect-today")).toHaveText("1.170 €");
   expect(previews.length).toBeGreaterThan(0);
@@ -554,7 +554,7 @@ test("a budget target and the reserve target, each saved in its place, keep Durc
   await page.goto("/household?tab=durchspielen");
   await openWants(page);
   await page.getByLabel("Geplant pro Monat: Restaurant").fill("150");
-  await expect(changesCard(page).locator(".k-count")).toHaveText("1");
+  await expect(changesCard(page).locator(".play-count")).toHaveText("1");
 
   // „Ziele ändern“ in „Euer Budget“ stores the targets alone, on the saved levers (33a v12
   // frame 16: a stepper per class; with no published split the first step starts at 0 %).
@@ -595,7 +595,7 @@ test("a budget target and the reserve target, each saved in its place, keep Durc
 
   // Back in Durchspielen the draft is still there, and keeping it keeps both saved levers.
   await tabs.getByRole("link", { name: "Durchspielen" }).click();
-  await expect(changesCard(page).locator(".k-count")).toHaveText("1");
+  await expect(changesCard(page).locator(".play-count")).toHaveText("1");
   await adopt(page);
   await expect.poll(() => posted.length).toBe(3);
   expect(posted[2]?.levers?.budget_targets?.wants_max).toBe("30.0");
