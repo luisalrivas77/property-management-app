@@ -263,7 +263,6 @@ export function PropertyScreen({
         property={property}
         performance={performance}
         scenarios={scenarios}
-        projection={projected}
         label={property.label}
         backLabel={back}
         detail={detail}
@@ -1475,12 +1474,14 @@ function EquityPanel({
 
 /** „Schätzung ändern“ (frame 9's card): the value today, typed. Saving supersedes the default
  * scenario with the same levers and the new „Wert heute“ (one POST); without a default it records
- * one, „Standard“, with the levers on screen. The page then reads everything again. */
+ * one, „Standard“, from the app's own default levers (the projection read without any lever),
+ * never from what-if levers in the URL or a scenario only being viewed (review of 4 Dec 2026).
+ * Save waits for those levers; a sale year not after this year is refused by the server
+ * (scenario.sale_year_before_today), so the panel says so first and links to „Eure Annahmen“. */
 function EstimatePanel({
   property,
   performance,
   scenarios,
-  projection,
   label,
   backLabel,
   detail,
@@ -1489,7 +1490,6 @@ function EstimatePanel({
   property: Property;
   performance: AssetsPerformance;
   scenarios: Loaded<Scenario[]>;
-  projection: Projection | undefined;
   label: string;
   backLabel: string;
   detail: Detail;
@@ -1504,14 +1504,41 @@ function EstimatePanel({
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(false);
   const standard = scenarios.data?.find((s) => s.is_default);
-  const base: Levers | undefined = standard?.levers ?? projection?.scenario;
+  const listed = scenarios.data !== undefined;
+  // Without a default scenario: the app's own default levers, read once without any lever.
+  const loadDefaults = useCallback(
+    () =>
+      !listed || standard
+        ? Promise.resolve(null)
+        : orRefused(
+            ok(
+              api.GET("/api/properties/{property_id}/performance/projection", {
+                params: { path: { property_id: property.id } },
+              }),
+            ),
+          ),
+    [listed, standard, property.id],
+  );
+  const defaults = useLoad(loadDefaults);
+  const fromDefaults = defaults.data != null && !isRefused(defaults.data) ? defaults.data.scenario : undefined;
+  const base: Levers | undefined = standard?.levers ?? fromDefaults;
+  const waiting = !listed || (!standard && defaults.data === undefined && !defaults.error);
+  const thisYear = Number(todayIso().slice(0, 4));
+  // Why Save is off, in words, with the way to fix it.
+  const blocked = waiting
+    ? null
+    : !base
+      ? o.estimateNoLevers
+      : base.sale_year <= thisYear
+        ? o.estimateSaleYearPast(base.sale_year)
+        : null;
   const source = estimateScenario(scenarios);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const parsed = toMoneyString(value);
     if (!parsed.ok) return form.invalid({ levers: [parsed.message] });
-    if (!base) return;
+    if (!base || blocked) return;
     setBusy(true);
     form.clear();
     try {
@@ -1553,9 +1580,19 @@ function EstimatePanel({
             <Field id={`${ids}-value`} label={o.estimateLabel} errors={form.of("levers")}>
               <input type="text" inputMode="decimal" autoComplete="off" value={value} onChange={(e) => setValue(e.target.value)} placeholder={kf.euro(performance.property_estimate_eur)} />
             </Field>
-            <p className="muted hint">{standard ? o.estimateSavesIn(standard.name) : o.estimateNewDefault}</p>
+            {base ? <p className="muted hint">{standard ? o.estimateSavesIn(standard.name) : o.estimateNewDefault(base.sale_year)}</p> : null}
+            {blocked ? (
+              <div role="alert" className="prop-estimate-blocked">
+                <p>{blocked}</p>
+                <RowList>
+                  <LinkRow link={detail.linkProps(ASSUMPTIONS)} label={o.assumptions} sub={o.estimateFixAssumptions} />
+                </RowList>
+              </div>
+            ) : null}
             <div className="row">
-              <Submit busy={busy}>{c.save}</Submit>
+              <Submit busy={busy} disabled={waiting || blocked != null}>
+                {c.save}
+              </Submit>
             </div>
             <FormBanner errors={form.errors} />
           </form>

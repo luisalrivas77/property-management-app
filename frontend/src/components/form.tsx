@@ -264,11 +264,11 @@ export function FormBanner({ errors }: { errors: FormErrors }) {
   return null;
 }
 
-/** The submit button of a form, with its busy label. */
-export function Submit({ busy, children, busyLabel }: { busy: boolean; children: ReactNode; busyLabel?: string }) {
+/** The submit button of a form, with its busy label; `disabled` when the form says why beside it. */
+export function Submit({ busy, children, busyLabel, disabled }: { busy: boolean; children: ReactNode; busyLabel?: string; disabled?: boolean }) {
   const t = useT(shared);
   return (
-    <button type="submit" disabled={busy}>
+    <button type="submit" disabled={busy || disabled}>
       {busy ? (busyLabel ?? t.saving) : children}
     </button>
   );

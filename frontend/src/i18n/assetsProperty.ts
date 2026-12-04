@@ -155,7 +155,12 @@ export const assetsProperty = defineMessages({
     estimateLabel: "Wert heute",
     estimateIntro: "Euer eigener Wert für die Wohnung heute. Er zählt im Eigenkapital, im Nettovermögen und als Start der Wertsteigerung.",
     estimateSavesIn: (name: string) => `Gespeichert im Szenario „${name}“, das im Ziel und im Plan zählt.`,
-    estimateNewDefault: "Gespeichert als neues Szenario „Standard“ mit den Annahmen von jetzt.",
+    estimateNewDefault: (year: number) =>
+      `Gespeichert als neues Szenario „Standard“ mit den Annahmen der App. Ab dann zählt die Wohnung im Ziel und im Plan als ${year} verkauft.`,
+    estimateNoLevers: "Die Annahmen der Wohnung ließen sich nicht lesen, darum kann die Schätzung noch nicht gespeichert werden.",
+    estimateSaleYearPast: (year: number) =>
+      `Das Verkaufsjahr ${year} liegt nicht nach dem laufenden Jahr: die Prognose beginnt im nächsten Januar. Setzt erst ein späteres Verkaufsjahr.`,
+    estimateFixAssumptions: "Verkaufsjahr und Annahmen ändern",
     estimateSaved: "Schätzung gespeichert.",
     estimateNow: "Eure Schätzung jetzt",
     estimatePrice: "der Kaufpreis",
@@ -317,7 +322,12 @@ export const assetsProperty = defineMessages({
     estimateLabel: "Value today",
     estimateIntro: "Your own value for the flat today. It counts in the equity, the net worth and as the start of the value growth.",
     estimateSavesIn: (name: string) => `Saved in the scenario „${name}“, which counts in your goal and plan.`,
-    estimateNewDefault: "Saved as a new scenario „Default“ with the assumptions as they are now.",
+    estimateNewDefault: (year: number) =>
+      `Saved as a new scenario „Default“ with the app's assumptions. From then on the flat counts as sold in ${year} in your goal and plan.`,
+    estimateNoLevers: "The flat's assumptions could not be read, so the estimate cannot be saved yet.",
+    estimateSaleYearPast: (year: number) =>
+      `The sale year ${year} is not after the current year: the projection starts next January. Set a later sale year first.`,
+    estimateFixAssumptions: "Change the sale year and assumptions",
     estimateSaved: "Estimate saved.",
     estimateNow: "Your estimate now",
     estimatePrice: "the purchase price",
