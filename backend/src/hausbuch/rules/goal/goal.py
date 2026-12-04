@@ -56,6 +56,7 @@ from datetime import date
 from decimal import ROUND_HALF_UP, Decimal
 from fractions import Fraction
 
+from hausbuch.rules.budget import fixed_budget as FB
 from hausbuch.rules.household.taxonomy import FALLBACK_CODES, fallback_of
 from hausbuch.rules.plan.levers import add_months, months_after
 from hausbuch.rules.plan.spending import mean_of, playable
@@ -132,9 +133,10 @@ class GoalInputs:
     # „Jetzt anlegen“: the plan's money above the reserve target today (D301, GET
     # /household-plan's `above_target`), which the walk invests in its first month
     above_target: Decimal | None = None
-    # D322 amended 3 Dec 2026: the fixed payments on want codes, cancelled whole or kept
-    # (rules/goal/path.py item 5); empty keeps the path as before
-    fixed_wants: Sequence[PA.FixedWant] = ()
+    # §7.15 „The plan reads the proposal“ (4 Dec 2026): what the fixed budget's proposal reads
+    # besides the code means (the fixed payments the Budget lists, the references for the
+    # household's type, the class moves, the one-off codes); the plan's cut is that proposal
+    budget_basis: FB.Basis = FB.Basis()
 
 
 def none_set() -> HouseholdGoal:
@@ -298,24 +300,24 @@ def _plan_path(
     """Step 1 at the typed rates within the room, else step 2 the return needed with the whole
     room against the invested mix's history, else why (rules/goal/path.py)."""
     b = p.basis
-    wants = {c: m for c, m in _codes(i).items() if i.classes[c] is BudgetClass.WANT}
-    fixed = tuple(f for f in i.fixed_wants if f.code in wants)
     net = wants_net(i)
-    # `p` holds the real months (`real_months`): a saved budget is never the plan's base
-    regular, net_ceiling = b.mean_regular_spending, net
-    ceiling = PA.ceiling_of(
-        b.mean_income,
-        regular,
-        b.mean_rental_cash,
-        i.need,
-        wants,
-        net_ceiling,
-        i.wants_max,
-        b.buffer_percent,
-        fixed,
+    # `p` holds the real months (`real_months`): a saved budget is never the plan's base.
+    # §7.15 „The plan reads the proposal“ (4 Dec 2026): the room, the wants kept and every cut
+    # are the fixed budget's proposal (rules/budget/fixed_budget.py `plan_room`, `plan_cut`)
+    regular = b.mean_regular_spending
+    basis = i.budget_basis
+    cats = basis.categories(i.code_means)
+    room = FB.plan_room(regular, cats, basis.fixed, b.buffer_percent)
+
+    def cut_for(extra: Decimal) -> FB.BudgetProposal | None:
+        return FB.plan_cut(b.mean_income, regular, cats, basis, extra, b.buffer_percent)
+
+    at_room = cut_for(room)
+    kept = FB.usual_wants(cats, basis.fixed) if at_room is None else FB.wants_of(at_room)
+    ceiling = PA.ceiling_at(
+        b.mean_income, regular, b.mean_rental_cash, i.need, kept, room, b.buffer_percent
     )
     anlegbar = PA.anlegbar_of(b.mean_income, regular, b.mean_rental_cash, b.buffer_percent)
-    room = PA.room_of(ceiling, anlegbar)
     typed = PA.typed_rate(p.levers, p.split)
     now = PA.above_target_split(i.above_target, p.split, p.target)
     head = {
@@ -329,7 +331,9 @@ def _plan_path(
     }
     plans = {c: sum((x.monthly for x in p.plans if x.asset_class is c), ZERO) for c in PlanClass}
 
-    def figures(monthly: Decimal | None, cuts: dict, return_needed) -> PA.PlanFigures:
+    def figures(
+        monthly: Decimal | None, cut: FB.BudgetProposal | None, return_needed
+    ) -> PA.PlanFigures:
         return PA.PlanFigures(
             monthly=monthly,
             split=p.split,
@@ -337,7 +341,7 @@ def _plan_path(
             plans_depot=plans[PlanClass.DEPOT],
             plans_crypto=plans[PlanClass.CRYPTO],
             above_target=i.above_target,
-            cuts=_budgets(wants, cuts),
+            cuts=_budgets(cut, basis),
             wants_net=net,
             ceiling=ceiling,
             wants_max=i.wants_max,
@@ -371,35 +375,37 @@ def _plan_path(
         if needed is not None:
             at = walk(_at_rate(p, needed), until=due, extra=room, extra_from=first)
             reached = reached_in(i.goal, at, target)
-        room_cuts = PA.wants_cuts(
-            wants, PA.cuttable(net, ceiling.wants_kept), room, b.buffer_percent, fixed
-        )
         return GoalPath(
             state=state,
             adoptable=False,
             why=why,
-            actions=PA.actions_of(figures(anlegbar + room, room_cuts, needed)),
+            actions=PA.actions_of(figures(anlegbar + room, at_room, needed)),
             plan_reached=reached,
             **head,
             **step,
         )
-    cuttable = PA.cuttable(net, ceiling.wants_kept)
-    if fixed:
-        cuts, cancelled = PA.whole_cuts(wants, cuttable, extra, b.buffer_percent, fixed)
-    else:
-        cuts, cancelled = PA.wants_cuts(wants, cuttable, extra, b.buffer_percent), []
-    budgets = _budgets(wants, cuts)
+    cut = at_room if extra == room else cut_for(extra)
+    due = i.goal.year_end
+
+    def kept_of(proposal: FB.BudgetProposal | None) -> Decimal:
+        return FB.usual_wants(cats, basis.fixed) if proposal is None else FB.wants_of(proposal)
+
+    budgets = _budgets(cut, basis)
     path = GoalPath(
         state=state,
         extra=extra,
         monthly=anlegbar + extra,
         rate=typed if step.get("return_needed") is None else step["return_needed"],
         wants_budget=budgets,
-        # never below 0: refunds above the wants of the window leave a budget of 0, not less,
-        # and so does a fixed want cancelled whole above the wants net (item 5)
-        wants_budget_total=max(ZERO, max(net, ZERO) - sum(cuts.values(), ZERO)),
-        spending_changes=_changes(i.code_means, cuts, first, i.goal.year_end),
-        cancelled_fixed=cancelled,
+        # the proposal's wants, as the tracking reads a saved budget (FB.class_sums); without
+        # a cut the usual months'
+        wants_budget_total=kept_of(cut),
+        # one per category cut, at its budget (the line's whole month, D263)
+        spending_changes=[
+            SpendingChange(code=x.code, monthly=x.budget, from_month=first, to_month=due)
+            for x in budgets
+        ],
+        cancelled_fixed=[] if cut is None else [f.key for f in cut.fixed if f.cancelled],
         adoptable=True,
         **head,
         **step,
@@ -407,16 +413,20 @@ def _plan_path(
     w = _path_walk(i, path)
     return path.model_copy(
         update={
-            "actions": PA.actions_of(figures(path.monthly, cuts, step.get("return_needed"))),
+            "actions": PA.actions_of(figures(path.monthly, cut, step.get("return_needed"))),
             "plan_reached": None if w is None else reached_in(i.goal, w, target),
         }
     )
 
 
-def _budgets(wants: dict, cuts: dict) -> list[GoalBudget]:
+def _budgets(cut: "FB.BudgetProposal | None", basis: FB.Basis) -> list[GoalBudget]:
+    """The want categories the plan's proposal lowers, keyed as Monat lists them (Q-O197):
+    its usual month with its fixed wants (`mean`) and the budget (`budget`)."""
+    if cut is None:
+        return []
     return [
-        GoalBudget(code=c, budget_class=BudgetClass.WANT, mean=wants[c], budget=wants[c] - cuts[c])
-        for c in sorted(cuts, key=lambda c: c.value)
+        GoalBudget(code=x.key, budget_class=BudgetClass.WANT, mean=x.before, budget=x.after)
+        for x in FB.want_lines(cut, basis)
     ]
 
 

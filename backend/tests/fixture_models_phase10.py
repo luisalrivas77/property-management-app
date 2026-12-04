@@ -997,7 +997,7 @@ class PathCeilingExpect(Schema):
     # The regular spending outside the need and the wants' positive means, signed (a refund
     # lowers it, an uncategorised line raises it); 0 where the codes are needs and wants only.
     other_spending: Money = ZERO
-    suggested: bool  # no wants target saved: the wants kept are the suggestion (half of each)
+    suggested: bool  # always true since D323 (4 Dec 2026): a wants target never sizes it
     buffer: Money
     ceiling: Money
 
@@ -1111,12 +1111,6 @@ class PathTrackingCase(Lenient):
         return self
 
 
-class PathFixture(Schema):
-    bases: dict[str, Any] = Field(default_factory=dict)  # YAML anchors only
-    cases: list[PathCase]
-    tracking: list[PathTrackingCase]
-
-
 # --- budget_proposal.yaml and budget_identity.yaml (§7.15 (b), (c), D321, D322) ---------
 
 
@@ -1154,6 +1148,36 @@ class ProposalCase(Lenient):
     expect: ProposalExpect
 
 
+class PathPlanExpect(Schema):
+    room: Money
+    wants_kept: Money  # the proposal's wants at the room
+    budgets: dict[AllocationCategory, Money]  # per want category the cut lowers
+    cancelled: list[UUID] = Field(default_factory=list)
+    wants_budget_total: Money
+    saving: Money  # the proposal's planned saving; its missing is always 0
+
+
+class PathPlanCase(Lenient):
+    """goal_path.yaml `plan_cases` (§7.15 „The plan reads the proposal“, 4 Dec 2026): the
+    plan's cut without the walk; the regular spending is the means' Σ."""
+
+    income: Money
+    means: dict[AllocationCategory, Money]
+    fixed: list[ProposalFixedIn] = Field(default_factory=list)
+    references: dict[str, ProposalReferenceIn] = Field(default_factory=dict)
+    buffer_percent: Dec
+    extra: Money
+    expect: PathPlanExpect
+
+
+class PathFixture(Schema):
+    bases: dict[str, Any] = Field(default_factory=dict)  # YAML anchors only
+    cases: list[PathCase]
+    plan_bases: dict[str, Any] = Field(default_factory=dict)  # YAML anchors only
+    plan_cases: list[PathPlanCase]
+    tracking: list[PathTrackingCase]
+
+
 class ProposalFixture(Schema):
     bases: dict[str, Any] = Field(default_factory=dict)  # YAML anchors only
     cap_percent: Dec
@@ -1169,29 +1193,10 @@ class ChoiceCase(Lenient):
     expect: list[str]
 
 
-class FixedWantIn(Schema):
-    key: UUID
-    code: AllocationCategory
-    monthly: Money
-    mean: Money
-
-
-class FixedWantPathCase(Lenient):
-    wants: dict[AllocationCategory, Money]
-    fixed: list[FixedWantIn]
-    wants_net: Money
-    buffer_percent: Dec
-    extra: Money
-    expect_kept: Money
-    expect_cuts: dict[AllocationCategory, Money]
-    expect_cancelled: list[UUID]
-
-
 class FixedWantsFixture(Schema):
     bases: dict[str, Any] = Field(default_factory=dict)  # YAML anchors only
     choice_cases: list[ChoiceCase]
     proposal_cases: list[ProposalCase]
-    path_cases: list[FixedWantPathCase]
 
 
 class IdentityMonthExpect(Schema):

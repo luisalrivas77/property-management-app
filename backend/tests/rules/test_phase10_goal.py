@@ -9,8 +9,10 @@ import pytest
 from test_phase9_plan import PROJECTION, basis, run_case, scenario_of, start_of
 
 from hausbuch.rules.budget import budget as B
+from hausbuch.rules.budget import fixed_budget as FB
 from hausbuch.rules.goal import GoalInputs, Projection, household_goal, none_set, walk
 from hausbuch.rules.goal import history as H
+from hausbuch.rules.household.taxonomy import one_off_codes
 from hausbuch.rules.plan import levers as L
 from hausbuch.rules.plan import projection as N
 from hausbuch.schemas.goal import GoalSpending, GoalWord
@@ -292,6 +294,11 @@ def _route_inputs(case) -> tuple[GoalInputs, Projection | None, Decimal]:
         mode=case.mode,
         invested=_invested(case),
         history=_history(case),
+        # §7.15 „The plan reads the proposal“: no fixed payments or references in these cases
+        budget_basis=FB.Basis(
+            overrides=dict(levers.budget_class_overrides),
+            one_off_codes=frozenset(one_off_codes(levers.one_off_overrides)),
+        ),
     )
     return inputs, p, target
 

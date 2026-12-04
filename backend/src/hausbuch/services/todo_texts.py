@@ -394,11 +394,11 @@ PATTERNS = i18n.Patterns(
         # services/goal.py: an adopted path whose inputs moved (phase 10 §7.11 (i) 5).
         (
             "Seit ihr den Plan übernommen habt, hat sich geändert, womit er gerechnet wurde"
-            " (das Ziel, die Renditen, das Budget für Wünsche oder eure Monate). Prüft den Plan"
-            " und übernehmt ihn neu, wenn er passt.",
+            " (das Ziel, die Renditen, die Aufteilung eurer Anlagen oder eure Monate)."
+            " Prüft den Plan und übernehmt ihn neu, wenn er passt.",
             "Since you adopted the plan, what it was computed from has changed (the goal, the"
-            " returns, the wants budget or your months). Check the plan and adopt it again if it"
-            " fits.",
+            " returns, the split of your investments or your months). Check the plan and adopt"
+            " it again if it fits.",
         ),
         # services/fixed_budget.py: a saved budget whose inputs moved (phase 10 §7.15 (f)).
         (

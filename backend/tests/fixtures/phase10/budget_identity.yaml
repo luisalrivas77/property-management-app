@@ -27,7 +27,9 @@
 # 3. Triggers (D325, the 5 % of Q-O192, „more than“): a listed fixed payment not in the budget
 #    (fixed_new), a saved one no longer listed (fixed_ended), one whose expected monthly moved by
 #    more than 5 % of the saved amount (fixed_changed); the mean income more than 5 % from
-#    income_at_save (income_moved); the goal's need above income − Σ (goal_needs_more).
+#    income_at_save (income_moved); the goal's need above income − Σ (goal_needs_more), in
+#    the budget's whole euros (review of PR #899, 4 Dec 2026): Σ above ⌈income − need⌉, so a
+#    gap of cents raises nothing.
 bases:
   budget: &budget
     amounts: {hh_groceries: '600.00', hh_dining: '543.00', hh_subscriptions: '272.00'}
