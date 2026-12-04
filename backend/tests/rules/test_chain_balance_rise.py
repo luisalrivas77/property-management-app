@@ -1,5 +1,6 @@
 """rules/chain/balance_rise against tests/fixtures/phase7/balance_rise.yaml (phase 7
-D180/D181 amended (e) (2)): each case replayed through the rule as the relink calls it."""
+D180/D181 amended (e) (2) and (f)): each case replayed through the rule as the relink calls
+it, with the path (the link's reason) each pair was made by."""
 
 from decimal import Decimal
 
@@ -12,7 +13,7 @@ from hausbuch.rules.chain.registry import registry
 RISE = load("balance_rise")
 
 
-def _replay(case) -> dict[str, str]:
+def _replay(case) -> dict[str, tuple[str, str]]:
     decimals = registry().chain(case.chain).native_decimals
     withdrawals = []
     for w in case.withdrawals:
@@ -20,22 +21,44 @@ def _replay(case) -> dict[str, str]:
             continue
         units = rule.base_units(-w.quantity, w.fee, decimals)
         if units is not None:
-            withdrawals.append(rule.RiseWithdrawal(w.name, units, w.at))
+            withdrawals.append(rule.RiseWithdrawal(w.name, units, w.at, w.released))
     addresses = [
         rule.RiseAddress(
             a.name,
             a.ledger,
-            tuple(rule.Reading(r.started_at, r.finished_at, r.units) for r in a.readings),
+            tuple(rule.Reading(r.started_at, r.finished_at, r.units, r.tokens) for r in a.readings),
+            a.token_ledger,
         )
         for a in case.addresses
     ]
-    return rule.pair_rises(addresses, withdrawals)
+    return rule.pair(addresses, withdrawals)
 
 
 @pytest.mark.parametrize("case", RISE.cases, ids=lambda c: c.id)
 def test_balance_rise_case(case):
     assert case.pending is None
-    assert _replay(case) == case.expect.links
+    pairs = _replay(case)
+    assert {w: a for w, (a, _) in pairs.items()} == case.expect.links
+    first = set(case.expect.first_reading)
+    assert {w: p for w, (_, p) in pairs.items()} == {
+        w: rule.FIRST_READING if w in first else rule.RISE for w in case.expect.links
+    }
+
+
+def test_the_rise_cases_of_e_still_pair_by_the_rise():
+    """(f) adds a path; every case (e) (2) linked still links the same way, reason
+    balance_rise (the first-reading path is taken only where no reading lacked the coins)."""
+    rises = {
+        "rise_read_next_day_paired_later",
+        "one_unit_off_linked",
+        "two_withdrawals_one_fits",
+        "hyperevm_hype",
+    }
+    for case in RISE.cases:
+        if case.id in rises:
+            assert set(_replay(case).values()) == {
+                (a, rule.RISE) for a in case.expect.links.values()
+            }
 
 
 def test_base_units_refuse_a_fraction_of_a_unit_and_nothing_left():
