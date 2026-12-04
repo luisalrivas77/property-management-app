@@ -185,20 +185,34 @@ test("Übersicht shows the total with its split, a card per kind and no fund", a
   await holdings(page);
   await page.goto("/assets");
 
-  const total = page.getByRole("region", { name: "Vermögen in Anlagen" });
-  await expect(total).toContainText("129.000,00 €");
-  // The split sits inside the total card; the old card is gone.
-  await expect(total).toContainText("Immobilie (Eigenkapital)");
-  await expect(total).toContainText("100.000,00 €");
+  // The main card „Eure Anlagen“ (mockup 33f): the total in whole euros, the gain since the start
+  // as its chip and the split of ETF, Krypto and Immobilie as a bar with each kind's share.
+  const total = page.getByRole("link", { name: "Eure Anlagen öffnen" });
+  await expect(total).toContainText("129.000 €");
+  await expect(total).toContainText("+5.000 € seit Start");
+  await expect(total.getByRole("img", { name: "Aufteilung der Anlagen" })).toBeVisible();
+  await expect(total).toContainText("Immobilie 78 %");
   await expect(page.getByRole("region", { name: "Aufteilung des Vermögens" })).toHaveCount(0);
   await expect(page.getByRole("region", { name: "Vermögen im Verlauf" })).toBeVisible();
   // No fund and no coin is listed on Übersicht.
   await expect(page.getByText("Testfonds Welt")).toHaveCount(0);
 
-  await expect(page.getByRole("group", { name: "ETF und Krypto: Gewinn seit Beginn" })).toContainText("5.000,00");
-  await expect(page.getByRole("link", { name: "Immobilie (Eigenkapital) öffnen" })).toContainText(
-    "6.000,00 € von 60.000,00 € eigenem Geld zurück",
-  );
+  // One card per kind: the value and its gain; the Immobilie card names the flat's equity.
+  await expect(page.getByRole("link", { name: "ETF öffnen" })).toContainText("24.000 €");
+  await expect(page.getByRole("link", { name: "Krypto öffnen" })).toContainText("+1.000 € seit Start");
+  await expect(page.getByRole("link", { name: "Immobilie öffnen" })).toContainText("100.000 €");
+  await expect(page.getByRole("link", { name: "Immobilie öffnen" })).toContainText("Eigenkapital · Wohnung Beispiel");
+
+  // The main card's panel: what the household has, then the gain since the start, with the money
+  // back from the property among its footnotes (the old Immobilie card's line).
+  await total.click();
+  const panel = page.getByRole("complementary", { name: "Eure Anlagen" });
+  await expect(panel).toContainText("1 · Was ihr habt");
+  await expect(panel).toContainText("Immobilie · Eigenkapital");
+  await expect(panel).toContainText("Gewinn seit Start");
+  await expect(panel).toContainText("+5.000 €");
+  await expect(panel).toContainText("6.000 € von 60.000 € eigenem Geld sind aus der Immobilie zurück.");
+  await page.goto("/assets");
   await page.getByRole("link", { name: "ETF öffnen" }).click();
   await expect(page).toHaveURL("/assets?tab=etf");
 });
@@ -213,7 +227,7 @@ test("Anlagen has no sideways scroll on a phone, „Vermögen im Verlauf“ incl
   // The months as a list on the phone; the table that scrolled sideways inside its card is hidden.
   await expect(series.getByRole("list", { name: "Vermögen im Verlauf" })).toBeVisible();
   await expect(series.getByRole("table")).toBeHidden();
-  await expect(page.getByRole("region", { name: "Vermögen in Anlagen" })).toContainText("129.000,00 €");
+  await expect(page.getByRole("link", { name: "Eure Anlagen öffnen" })).toContainText("129.000 €");
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
 
   for (const tab of ["etf", "krypto"]) {
@@ -325,7 +339,7 @@ test("„Für euer Ziel“ sits after the gain card, with no sideways scroll on 
     await expect(card).toContainText("Auf dem Pfad");
     await expect(card).toContainText("3.000,00 € von 2.926,03 € eingezahlt");
     // After the gain card, in the same row of cards.
-    const gain = page.getByRole("group", { name: "ETF und Krypto: Gewinn seit Beginn" });
+    const gain = page.getByRole("link", { name: "Immobilie öffnen" });
     const after = await gain.evaluate((node, other) => Boolean(node.compareDocumentPosition(other!) & Node.DOCUMENT_POSITION_FOLLOWING), await card.elementHandle());
     expect(after).toBe(true);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
