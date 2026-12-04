@@ -71,6 +71,8 @@ export const assetsProperty = defineMessages({
     yourMoney: "Euer Geld",
     stepCameBack: "2 · Was zurückkam",
     netCashYear: (year: number, partial: boolean) => (partial ? `Netto-Cash ${year} bisher` : `Netto-Cash ${year}`),
+    cashBeforeTaxYear: (year: number, partial: boolean) =>
+      partial ? `Cash vor Steuer ${year} bisher` : `Cash vor Steuer ${year}`,
     backSoFar: "Zurück bisher",
     expectedRefund: "Erwartete Steuererstattung",
     expectedPayment: "Erwartete Steuernachzahlung",
@@ -78,7 +80,7 @@ export const assetsProperty = defineMessages({
     stepWhenBack: "3 · Wann alles zurück ist",
     withSale: "Mit eurem Verkauf",
     withoutSale: "Ohne Verkauf",
-    backAtAssumptions: "zurück bei euren Annahmen",
+    backAtAssumptions: "bei euren Annahmen",
     saleToday: "Verkauf heute",
     saleTodayBrings: (proceeds: string) => `brächte ${proceeds}`,
     // Eigenkapital (frame 9)
@@ -127,7 +129,7 @@ export const assetsProperty = defineMessages({
         : `Vom Kaufpreis ${from} bis ${to} ${year}, mit ${rate} im Jahr.`,
     fnSaleCashFlow: "Alle Jahre bis zum Verkauf: Miete minus Rate und Kosten, nach der Steuerwirkung.",
     fnSaleSellingCosts: (rate: string) => `${rate} vom Preis, Makler und Notar.`,
-    fnSaleTaxFree: (day: string) => `Ab dem ${day} steuerfrei, 10 Jahre nach dem Kaufvertrag (§ 23 EStG).`,
+    fnSaleTaxFree: (day: string) => `Nach dem ${day} steuerfrei, 10 Jahre nach dem Kaufvertrag (§ 23 EStG).`,
     fnSaleTaxable: (day: string) =>
       `Vor dem ${day} steuerpflichtig (§ 23 EStG): die abgesetzte Abschreibung zählt zum Gewinn zurück.`,
     colYear: "Jahr",
@@ -234,6 +236,8 @@ export const assetsProperty = defineMessages({
     yourMoney: "Your money",
     stepCameBack: "2 · What came back",
     netCashYear: (year: number, partial: boolean) => (partial ? `Net cash ${year} so far` : `Net cash ${year}`),
+    cashBeforeTaxYear: (year: number, partial: boolean) =>
+      partial ? `Cash before tax ${year} so far` : `Cash before tax ${year}`,
     backSoFar: "Back so far",
     expectedRefund: "Expected tax refund",
     expectedPayment: "Expected tax payment",
@@ -241,7 +245,7 @@ export const assetsProperty = defineMessages({
     stepWhenBack: "3 · When all of it is back",
     withSale: "With your sale",
     withoutSale: "Without a sale",
-    backAtAssumptions: "back at your assumptions",
+    backAtAssumptions: "at your assumptions",
     saleToday: "Sale today",
     saleTodayBrings: (proceeds: string) => `would bring ${proceeds}`,
     equityToday: "today",

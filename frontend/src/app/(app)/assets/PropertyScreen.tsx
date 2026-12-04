@@ -16,6 +16,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
   type FormEvent,
+  Fragment,
   type ReactNode,
   useCallback,
   useEffect,
@@ -395,7 +396,10 @@ function SaleCard({
         {kf.signedEuro(sale.profit)}
       </span>
       <span className="k-chips k-main-chips">
-        {sale.cagr != null ? <Chip tone={isNegative(sale.cagr) ? "down" : "up"}>{o.perYear(returnPercent(sale.cagr))}</Chip> : null}
+        {/* Frame 1b: a taxable sale shows the amber chip alone; its return is in the panel. */}
+        {sale.cagr != null && !taxable ? (
+          <Chip tone={isNegative(sale.cagr) ? "down" : "up"}>{o.perYear(returnPercent(sale.cagr))}</Chip>
+        ) : null}
         {taxable ? (
           <Chip tone="warn">{o.becomesTaxable}</Chip>
         ) : sale.tax_free_from != null ? (
@@ -624,7 +628,7 @@ function SalePanel({
       levers.today_value != null ? kf.euro(levers.today_value) : null,
     ),
     cash_flow: o.fnSaleCashFlow,
-    selling_costs: o.fnSaleSellingCosts(percentText(levers.selling_costs_rate)),
+    selling_costs: o.fnSaleSellingCosts(ratePercent(levers.selling_costs_rate)),
   };
   if (sale.tax_free_from != null) {
     notes.sale_tax = taxable ? o.fnSaleTaxable(numericDay(sale.tax_free_from)) : o.fnSaleTaxFree(numericDay(sale.tax_free_from));
@@ -736,19 +740,21 @@ function SaleYears({ actualYears, projection, equityToday }: { actualYears: Year
         <span role="columnheader">{o.colEquity}</span>
       </div>
       {shown.map((r, index) => (
-        <div key={`${r.y.kind}-${r.y.year}`} className={r.sale ? "prop-yrow prop-ysale" : "prop-yrow"} role="row">
+        <Fragment key={`${r.y.kind}-${r.y.year}`}>
           {folds && !all && r.sale && index > 0 ? (
             <span className="prop-ygap" aria-hidden="true">
               …
             </span>
           ) : null}
-          <span role="rowheader">{r.y.year}</span>
-          <b role="cell">
-            {kf.signedEuro(r.y.net_cash)}
-            {r.soFar ? <small>{o.soFarShort}</small> : null}
-          </b>
-          <b role="cell">{r.equity != null ? kf.euro(r.equity) : "–"}</b>
-        </div>
+          <div className={r.sale ? "prop-yrow prop-ysale" : "prop-yrow"} role="row">
+            <span role="rowheader">{r.y.year}</span>
+            <b role="cell">
+              {kf.signedEuro(r.y.net_cash)}
+              {r.soFar ? <small>{o.soFarShort}</small> : null}
+            </b>
+            <b role="cell">{r.equity != null ? kf.euro(r.equity) : "–"}</b>
+          </div>
+        </Fragment>
       ))}
       {folds ? (
         <button type="button" className="k-fold-toggle prop-yall" aria-expanded={all} onClick={() => setAll(!all)}>
@@ -1034,7 +1040,7 @@ function WhatChanges({ projection, compared, property }: { projection: Projectio
       return o.fnGrowthChange(ratePercent(now.value_growth, 1), ratePercent(before.value_growth, 1), now.sale_year - thisYear, kf.euro(base), now.today_value != null);
     }
     if (key === "cash_flow" && before.rent_growth !== now.rent_growth) return o.fnRentChange(ratePercent(now.rent_growth, 1), ratePercent(before.rent_growth, 1));
-    if (key === "selling_costs") return o.fnSellingCostsChange(percentText(now.selling_costs_rate));
+    if (key === "selling_costs") return o.fnSellingCostsChange(ratePercent(now.selling_costs_rate));
     if (key === "sale_tax") return o.fnSaleTaxChange;
     return null;
   };
@@ -1153,6 +1159,7 @@ function ScenarioPanel({ property, projection, scenarios, overridden, detail, ba
                       propertyId={property.id}
                       shown={projection.scenario_id === scenario.id}
                       overridden={overridden}
+                      shownProfit={projection.scenario_id === scenario.id && !overridden ? projection.sale.profit : null}
                       onShow={() => onShow(scenario.id)}
                     />
                   ))}
@@ -1162,8 +1169,8 @@ function ScenarioPanel({ property, projection, scenarios, overridden, detail, ba
           </Loading>
           <Footnotes notes={[{ text: o.activeNote }]} />
         </PanelStep>
-        <section className="k-card k-top k-kb prop-newscen">
-          <button type="button" className="k-head prop-newscen-head" aria-expanded={saving} onClick={() => setSaving(!saving)}>
+        <section className="k-card k-top k-tone-kb prop-newscen">
+          <button type="button" className="k-head k-head-link prop-newscen-head" aria-expanded={saving} onClick={() => setSaving(!saving)}>
             <span className="k-title">
               <span className="k-ic" aria-hidden="true">
                 N
@@ -1200,12 +1207,15 @@ function ScenarioRow({
   propertyId,
   shown,
   overridden,
+  shownProfit,
   onShow,
 }: {
   scenario: Scenario;
   propertyId: string;
   shown: boolean;
   overridden: boolean;
+  /** The page's own result when this scenario is the one shown unchanged: no second read. */
+  shownProfit: string | null;
   onShow: () => void;
 }) {
   const o = useT(assetsProperty);
@@ -1213,17 +1223,20 @@ function ScenarioRow({
   const kf = useKitFormat();
   const load = useCallback(
     () =>
-      orRefused(
-        ok(
-          api.GET("/api/properties/{property_id}/performance/projection", {
-            params: { path: { property_id: propertyId }, query: { scenario_id: scenario.id } },
-          }),
-        ),
-      ),
-    [propertyId, scenario.id],
+      shownProfit !== null
+        ? Promise.resolve(null)
+        : orRefused(
+            ok(
+              api.GET("/api/properties/{property_id}/performance/projection", {
+                params: { path: { property_id: propertyId }, query: { scenario_id: scenario.id } },
+              }),
+            ),
+          ),
+    [propertyId, scenario.id, shownProfit],
   );
   const result = useLoad(load);
-  const profit = result.data !== undefined && !isRefused(result.data) ? result.data.sale.profit : null;
+  const read = result.data != null && !isRefused(result.data) ? result.data.sale.profit : null;
+  const profit = shownProfit ?? read;
   const body = (
     <>
       <span className="prop-scenario2-name">
@@ -1234,7 +1247,7 @@ function ScenarioRow({
       <span className="prop-scenario2-levers">
         {ratePercent(scenario.levers.value_growth, 1)} · {ratePercent(scenario.levers.rent_growth, 1)} · {scenario.levers.sale_year}
       </span>
-      <b className="prop-scenario2-result">{profit != null ? kf.signedEuro(profit) : "…"}</b>
+      <b className="prop-scenario2-result">{profit != null ? kf.signedEuro(profit) : result.error != null || (result.data != null && isRefused(result.data)) ? "–" : "…"}</b>
     </>
   );
   const current = shown && !overridden;
@@ -1285,14 +1298,25 @@ function MoneyBackPanel({
       </DetailPanel>
     );
   }
-  const years = (payback.years ?? []).filter((year) => year.kind !== "projected");
+  // The household total (one property) has no years and no sale today: the property's own row
+  // has them.
+  const row: Payback = own ?? payback;
+  const years = (row.years ?? []).filter((year) => year.kind !== "projected");
+  const expected = payback.expected_tax_refund != null && !isZero(payback.expected_tax_refund) ? payback.expected_tax_refund : null;
+  // With a tax effect still expected, a year whose effect is not the Bescheid's has so far
+  // brought its cash before tax; the expected part follows as its own line (the server's
+  // `arrived` adds them the same way, rules/performance/payback).
+  const cameIn = (year: (typeof years)[number]) =>
+    expected != null && !year.tax_assessed && year.cash_before_tax != null ? year.cash_before_tax : year.net_cash;
   const came: CalcLine[] = years.map((year, index) => ({
-    op: index === 0 ? "" : isNegative(year.net_cash) ? "−" : "+",
-    label: o.netCashYear(year.year, year.kind === "actual_partial"),
-    value: index === 0 ? kf.signedEuro(year.net_cash) : kf.euro(abs(year.net_cash)),
+    op: index === 0 ? "" : isNegative(cameIn(year)) ? "−" : "+",
+    label:
+      cameIn(year) === year.net_cash
+        ? o.netCashYear(year.year, year.kind === "actual_partial")
+        : o.cashBeforeTaxYear(year.year, year.kind === "actual_partial"),
+    value: index === 0 ? kf.signedEuro(cameIn(year)) : kf.euro(abs(cameIn(year))),
     key: String(year.year),
   }));
-  const expected = payback.expected_tax_refund != null && !isZero(payback.expected_tax_refund) ? payback.expected_tax_refund : null;
   if (expected != null) {
     came.push({ op: "=", label: o.backSoFar, value: kf.euro(payback.arrived ?? payback.cash_back), key: "arrived" });
     came.push({ op: isNegative(expected) ? "−" : "+", label: isNegative(expected) ? o.expectedPayment : o.expectedRefund, value: kf.euro(abs(expected)), key: "expected" });
@@ -1317,9 +1341,9 @@ function MoneyBackPanel({
           { op: "=", label: o.yourMoney, value: kf.euro(payback.paid_in), key: "paid" },
         ]
       : [{ op: "=", label: o.yourMoney, value: kf.euro(payback.paid_in), key: "paid" }];
-  const saleYear = payback.sale_year ?? projection?.scenario.sale_year ?? null;
-  const bySale = saleYear != null ? (payback.years ?? []).find((y) => y.year === saleYear) : undefined;
-  const sold = payback.sale_today;
+  const saleYear = row.sale_year ?? payback.sale_year ?? projection?.scenario.sale_year ?? null;
+  const bySale = saleYear != null ? (row.years ?? []).find((y) => y.year === saleYear) : undefined;
+  const sold = row.sale_today;
   return (
     <DetailPanel title={o.moneyBack} backLabel={backLabel} onClose={detail.close}>
       <PanelHead eyebrow={label} tone="kc" number={kf.euro(payback.cash_back)} sub={o.moneyBackOfYour(kf.euro(payback.paid_in))} />

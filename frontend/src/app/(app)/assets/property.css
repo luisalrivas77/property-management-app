@@ -3,16 +3,17 @@
    scenarios with their results, „Geld zurück“'s last step. The kit (kit.css) and assetsParts.css
    (.prop-years, .prop-pair, .prop-cards …) hold the rest. */
 
-.prop-noassumptions {
-  font-size: 22px;
+.k-big2.prop-noassumptions {
+  font-size: 30px;
+  line-height: 1.1;
+  white-space: normal;
 }
 
 /* One lever: the name, then − value + with an optional chip under it (frames 5, 5b, 5c). */
 .prop-lever2 {
   display: grid;
-  grid-template-columns: 1fr auto;
-  align-items: center;
-  gap: 4px 10px;
+  grid-template-columns: 1fr;
+  gap: 6px;
   padding: 9px 0;
   border-top: 1px solid var(--kit-divider);
 }
@@ -24,6 +25,7 @@
   font-weight: 700;
 }
 .prop-lever2-control {
+  justify-self: end;
   display: flex;
   flex-direction: column;
   align-items: flex-end;
@@ -71,6 +73,7 @@
 }
 .prop-compare2 > .prop-compare2-head {
   border-top: 0;
+  grid-template-columns: 1fr auto auto;
   color: var(--kit-muted);
   font-size: 11px;
   font-weight: 800;
@@ -83,7 +86,12 @@
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
+.prop-compare2 > [role="row"]:not(.prop-compare2-head) > [role="rowheader"] {
+  grid-column: 1 / -1;
+  font-weight: 700;
+}
 .prop-compare2 .prop-old {
+  grid-column: 2;
   color: var(--kit-muted);
 }
 
@@ -159,9 +167,9 @@
   background: var(--kit-uptint);
 }
 .prop-ygap {
-  grid-column: 1 / -1;
+  padding: 4px;
+  border-top: 1px solid var(--kit-divider);
   color: var(--kit-muted);
-  text-align: center;
   line-height: 1;
 }
 .prop-yall {
@@ -234,8 +242,10 @@
   padding: 0;
   border: 0;
   background: none;
-  color: inherit;
+  color: var(--kit-text2);
   font: inherit;
+  font-size: 13px;
+  font-weight: 800;
   text-align: left;
   cursor: pointer;
 }
