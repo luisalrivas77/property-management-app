@@ -141,3 +141,14 @@ def test_nothing_to_compare_is_no_row():
     no_rate = kind_plan(_inputs(rate=None))
     assert no_rate is not None and no_rate.rate_met is None
     assert no_rate.word is PlanWord.OPEN  # the money complete, the return not comparable
+
+
+def test_the_kinds_monthly_plan_and_what_is_left_by_hand():
+    """33g frame 10 step 2: 80 % of 1.500 € is 1.200 € for funds; with 1.000 € of savings
+    plans, 200 € a month are left to pay in by hand; plans above the plan make it negative."""
+    from hausbuch.rules.kind_plan import by_hand, kind_monthly
+
+    assert kind_monthly(D("1500.00"), D("80.0")) == D("1200.00")
+    assert kind_monthly(D("333.33"), D("33.3")) == D("111.00")  # 110.998… to the cent
+    assert by_hand(D("1200.00"), D("1000.00")) == D("200.00")
+    assert by_hand(D("300.00"), D("450.00")) == D("-150.00")

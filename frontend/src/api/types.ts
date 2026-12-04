@@ -11359,6 +11359,10 @@ export interface components {
             plans_last_paid?: {
                 [key: string]: string;
             };
+            /** Plans By Hand */
+            plans_by_hand?: {
+                [key: string]: components["schemas"]["PlanByHand"];
+            };
             /** Investable Left */
             investable_left?: string | null;
             reserve?: components["schemas"]["Reserve"] | null;
@@ -14304,6 +14308,25 @@ export interface components {
             /** Properties */
             properties?: components["schemas"]["PlanPropertyAssumption"][];
             house_price_source?: components["schemas"]["PlanSource"] | null;
+        };
+        /**
+         * PlanByHand
+         * @description One kind's plan against its savings plans (phase 10 §7.14, mockup 33g frame 10 step 2):
+         *     „Plan für Fonds“ (`planned`, the path's `monthly` times the kind's `share` of the split),
+         *     less „Sparpläne“ (`plans`), is „Per Hand im Monat“ (`by_hand`, signed). Computed on read,
+         *     never stored.
+         */
+        PlanByHand: {
+            /** Monthly */
+            monthly: string;
+            /** Share */
+            share: string;
+            /** Planned */
+            planned: string;
+            /** Plans */
+            plans: string;
+            /** By Hand */
+            by_hand: string;
         };
         /**
          * PlanClass

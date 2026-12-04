@@ -87,3 +87,33 @@ def test_no_levers_no_plan_row(read, fresh_workspaces):
     ws, _ = fresh_workspaces
     seen = read(ws, with_plans, TODAY, read(ws, assets_performance, TODAY))
     assert seen.etf_plan is None and seen.crypto_plan is None
+
+
+def test_the_plan_for_each_kind_against_its_savings_plans():
+    """GET /household-plan's read-only `plans_by_hand` (33g frame 10 step 2): the plan for
+    funds (80 % of 1.500 € = 1.200 €) less the savings plans (600 € + 400 €) leaves 200 € a month
+    by hand; crypto without a plan keeps its whole 300 €. No path or no split: nothing."""
+    from uuid import uuid4
+
+    from hausbuch.schemas.plan import PlanClass, SavingsPlan
+    from hausbuch.services.plan import plans_by_hand
+
+    def plan(monthly: str) -> SavingsPlan:
+        account = uuid4()
+        return SavingsPlan(
+            key=str(account),
+            destination_account_id=account,
+            asset_class=PlanClass.DEPOT,
+            monthly=D(monthly),
+            months=[D(monthly)] * 3,
+        )
+
+    out = plans_by_hand(_levers(), [plan("600.00"), plan("400.00")])
+    funds, crypto = out[PlanClass.DEPOT], out[PlanClass.CRYPTO]
+    assert (funds.monthly, funds.share, funds.planned) == (D("1500.00"), D("80.0"), D("1200.00"))
+    assert (funds.plans, funds.by_hand) == (D("1000.00"), D("200.00"))
+    assert funds.planned - funds.plans == funds.by_hand
+    assert (crypto.planned, crypto.plans, crypto.by_hand) == (D("300.00"), D("0.00"), D("300.00"))
+    assert plans_by_hand(_levers(path=False), [plan("600.00")]) == {}
+    no_split = _levers().model_copy(update={"investment_split": None})
+    assert plans_by_hand(no_split, [plan("600.00")]) == {}

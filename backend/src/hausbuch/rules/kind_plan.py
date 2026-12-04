@@ -42,6 +42,18 @@ class KindPlanInputs:
     bought: Mapping[str, Decimal]  # per month, what was bought in this kind
 
 
+def kind_monthly(monthly: Decimal, share: Decimal) -> Decimal:
+    """What the plan asks of one kind a month: the adopted path's monthly amount times the
+    kind's percent of the split, to the cent (33g frame 10: „80 % von 1.500 €“ = 1.200 €)."""
+    return (monthly * share / HUNDRED).quantize(CENT, rounding=ROUND_HALF_UP)
+
+
+def by_hand(kind_planned: Decimal, plans: Decimal) -> Decimal:
+    """What is left to pay in by hand a month (33g frame 10, „Per Hand im Monat“): the kind's
+    plan less its savings plans' monthly sum; negative when the savings plans send more."""
+    return kind_planned - plans
+
+
 def first_month(since: date) -> str:
     """The first month the plan asks money of: the month adopted if adopted on its 1st."""
     if since.day == 1:
@@ -65,7 +77,7 @@ def kind_plan(i: KindPlanInputs) -> KindPlan | None:
     short = False
     if has_money:
         assert i.monthly is not None and i.share is not None and i.since is not None
-        per_month = (i.monthly * i.share / HUNDRED).quantize(CENT, rounding=ROUND_HALF_UP)
+        per_month = kind_monthly(i.monthly, i.share)
         start = first_month(i.since)
         counted = sorted(m for m in i.closed if m >= start)
         window = counted[-WINDOW:]

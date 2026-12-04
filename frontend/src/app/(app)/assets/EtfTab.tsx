@@ -86,6 +86,7 @@ type DepotDocumentStatus = components["schemas"]["DepotDocumentStatus"];
 type DocumentSubtype = components["schemas"]["DocumentSubtype"];
 type HouseholdPlan = components["schemas"]["HouseholdPlan"];
 type SavingsPlan = components["schemas"]["SavingsPlan"];
+type PlanByHand = components["schemas"]["PlanByHand"];
 type LinkProps = ReturnType<ReturnType<typeof useDetail>["linkProps"]>;
 
 export function EtfTab() {
@@ -160,6 +161,7 @@ function Etf({
   const depotAccount = selectedDepot ? accounts.find((account) => account.account_id === selectedDepot.account_id) : undefined;
   const savingPlans = (plan?.plans ?? []).filter((row) => row.asset_class === "depot");
   const plansMonthly = plan?.plans_monthly?.depot ?? null;
+  const byHand = plan?.plans_by_hand?.depot ?? null;
   const lastPaid = plan?.plans_last_paid ?? {};
   const years = etf.distributions ?? [];
   const selectedYear = years.find((year) => String(year.year) === dist.id);
@@ -227,7 +229,7 @@ function Etf({
   } else if (plans.id) {
     panel = (
       <DetailPanel title={t.savingsPlansTitle} backLabel={e.back} onClose={plans.close}>
-        <PlansPanel plans={savingPlans} monthly={plansMonthly} lastPaid={lastPaid} accounts={accounts} />
+        <PlansPanel plans={savingPlans} monthly={plansMonthly} lastPaid={lastPaid} accounts={accounts} byHand={byHand} />
       </DetailPanel>
     );
   } else if (docs.id) {
@@ -1049,14 +1051,17 @@ function PlansPanel({
   monthly,
   lastPaid,
   accounts,
+  byHand,
 }: {
   plans: SavingsPlan[];
   monthly: string | null;
   lastPaid: Record<string, string>;
   accounts: EtfAccount[];
+  byHand: PlanByHand | null;
 }) {
   const e = useT(etfText);
   const kf = useKitFormat();
+  const f = useFormat();
   const label = (plan: SavingsPlan) => {
     const day = lastPaid[plan.key];
     return day ? e.planRow(planName(plan, accounts), String(Number(day.slice(8, 10)))) : planName(plan, accounts);
@@ -1100,6 +1105,32 @@ function PlansPanel({
           )}
           <Footnotes notes={[{ text: e.plansNote }]} />
         </PanelStep>
+        {byHand ? (
+          // 33g frame 10 step 2: the plan for funds less the savings plans, all three the
+          // server's figures (GET /household-plan `plans_by_hand`).
+          <PanelStep title={`2 · ${e.byHandStep}`}>
+            <Calc
+              label={e.byHandStep}
+              lines={[
+                {
+                  key: "plan",
+                  op: "",
+                  label: (
+                    <>
+                      {e.byHandPlan} <Fn n={1} />
+                    </>
+                  ),
+                  value: kf.euro(byHand.planned),
+                },
+                { key: "plans", op: "−", label: e.byHandPlans, value: kf.euro(byHand.plans) },
+                { key: "hand", op: "=", label: e.byHandResult, value: kf.euro(byHand.by_hand) },
+              ]}
+            />
+            <Footnotes
+              notes={[{ n: 1, text: e.byHandNote(f.decimal(byHand.share.replace(/\.0+$/, "")), kf.euro(byHand.monthly)) }]}
+            />
+          </PanelStep>
+        ) : null}
       </PanelBody>
     </>
   );

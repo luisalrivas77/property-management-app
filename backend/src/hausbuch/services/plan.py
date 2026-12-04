@@ -64,6 +64,7 @@ from hausbuch.db.tables import property_ as property_table
 from hausbuch.db.tables import transaction as transaction_table
 from hausbuch.db.tables import workspace as workspace_table
 from hausbuch.rules import investment_split as X
+from hausbuch.rules import kind_plan as KP
 from hausbuch.rules.budget import fixed_budget as FB
 from hausbuch.rules.budget.fixed import fixed_split
 from hausbuch.rules.categories import CATEGORY_LABEL
@@ -107,6 +108,7 @@ from hausbuch.schemas.plan import (
     HouseholdScenario,
     NetWorthProjection,
     NotInvested,
+    PlanByHand,
     PlanClass,
     ProjectionAssumption,
     ProposedOneOff,
@@ -282,6 +284,31 @@ def plans_monthly(plans: Sequence[SavingsPlan]) -> dict[PlanClass, Decimal]:
     out: dict[PlanClass, Decimal] = {}
     for plan in plans:
         out[plan.asset_class] = out.get(plan.asset_class, Decimal("0.00")) + plan.monthly
+    return out
+
+
+def plans_by_hand(
+    levers: HouseholdLevers, plans: Sequence[SavingsPlan]
+) -> dict[PlanClass, PlanByHand]:
+    """Per class, the adopted path's monthly amount for it against its savings plans (phase 10
+    §7.14, mockup 33g frame 10 step 2). The split is the household's own, else the one stored
+    with the path, as services/kind_plan.py reads it; empty without a path or a split."""
+    path = levers.goal_path
+    split = levers.investment_split or (None if path is None else path.investment_split)
+    if path is None or split is None:
+        return {}
+    sums = plans_monthly(plans)
+    out: dict[PlanClass, PlanByHand] = {}
+    for kind, share in ((PlanClass.DEPOT, split.depot), (PlanClass.CRYPTO, split.crypto)):
+        planned = KP.kind_monthly(path.monthly, share)
+        own = sums.get(kind, Decimal("0.00"))
+        out[kind] = PlanByHand(
+            monthly=path.monthly,
+            share=share,
+            planned=planned,
+            plans=own,
+            by_hand=KP.by_hand(planned, own),
+        )
     return out
 
 
@@ -1008,6 +1035,7 @@ def plan_parts(
             "plans": plans,
             "already_invested": invested,
             "plans_monthly": plans_monthly(plans),
+            "plans_by_hand": plans_by_hand(levers, plans),
             "plans_last_paid": last_paid,
             "investable_left": sur.amount(SurplusKey.INVESTABLE) - invested,
             "reserve": reserve,

@@ -29791,6 +29791,16 @@
             "type": "object",
             "title": "Plans Last Paid"
           },
+          "plans_by_hand": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/PlanByHand"
+            },
+            "propertyNames": {
+              "$ref": "#/components/schemas/PlanClass"
+            },
+            "type": "object",
+            "title": "Plans By Hand"
+          },
           "investable_left": {
             "anyOf": [
               {
@@ -36891,6 +36901,45 @@
         ],
         "title": "PlanAssumptions",
         "description": "Card 4 „Eure Annahmen“: nothing the app chose. `house_price_source` names the index\nthe properties' `house_prices` count over, present when one of them has it."
+      },
+      "PlanByHand": {
+        "properties": {
+          "monthly": {
+            "type": "string",
+            "pattern": "^[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Monthly"
+          },
+          "share": {
+            "type": "string",
+            "title": "Share"
+          },
+          "planned": {
+            "type": "string",
+            "pattern": "^[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Planned"
+          },
+          "plans": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Plans"
+          },
+          "by_hand": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "By Hand"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "monthly",
+          "share",
+          "planned",
+          "plans",
+          "by_hand"
+        ],
+        "title": "PlanByHand",
+        "description": "One kind's plan against its savings plans (phase 10 §7.14, mockup 33g frame 10 step 2):\n„Plan für Fonds“ (`planned`, the path's `monthly` times the kind's `share` of the split),\nless „Sparpläne“ (`plans`), is „Per Hand im Monat“ (`by_hand`, signed). Computed on read,\nnever stored."
       },
       "PlanClass": {
         "type": "string",

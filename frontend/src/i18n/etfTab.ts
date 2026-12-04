@@ -97,6 +97,12 @@ const de = {
   plansStep1: "Eure Sparpläne",
   plansPerMonth: "im Monat",
   plansNote: "Die App erkennt einen Sparplan an gleichen Beträgen am gleichen Tag.",
+  byHandStep: "Gegen euren Plan",
+  byHandPlan: "Plan für Fonds",
+  byHandPlans: "Sparpläne",
+  byHandResult: "Per Hand im Monat",
+  byHandNote: (share: string, monthly: string) =>
+    `${share} % von ${monthly}; „Aufteilung ändern“ ist in Haushalt › Ziel › Euer Plan.`,
 
   // depot documents (frame 11)
   docsTitle: "Depot-Dokumente",
@@ -244,6 +250,11 @@ const en: Messages = {
   plansStep1: "Your savings plans",
   plansPerMonth: "a month",
   plansNote: "The app recognises a savings plan by equal amounts on the same day.",
+  byHandStep: "Against your plan",
+  byHandPlan: "Plan for funds",
+  byHandPlans: "Savings plans",
+  byHandResult: "By hand a month",
+  byHandNote: (share, monthly) => `${share} % of ${monthly}; “Change split” is in Household › Goal › Your plan.`,
 
   docsTitle: "Account documents",
   docsAllRead: "all read",
