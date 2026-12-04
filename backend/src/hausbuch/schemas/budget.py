@@ -707,11 +707,63 @@ class BudgetTriggerKind(StrEnum):
 
 
 class BudgetTrigger(Schema):
+    """`difference` (read only, for the screens, §7.15 (g)): `now` − `saved`, a fixed payment
+    that appeared counting from 0 and one that ended down to 0; None for no figure."""
+
     kind: BudgetTriggerKind
     key: UUID | None = None  # the fixed payment's series, for the fixed kinds
     label: str | None = None
     saved: Money | None = None
     now: Money | None = None
+    difference: Money | None = None
+
+
+class BudgetSide(Schema):
+    """One budget by class, read only, so no screen adds euros (§7.15 (g), D326): `need` and
+    `want` its needs and wants (amounts and kept fixed payments by their code's class, the
+    household's moves applied), `need_fixed` and `want_fixed` the kept fixed payments among
+    them, `total` Σ kept fixed + Σ amounts, `saving` the D321 identity's planned saving (income
+    − total − the planned one-offs of the walk's first month)."""
+
+    need: Money
+    want: Money
+    need_fixed: Money
+    want_fixed: Money
+    total: Money
+    saving: Money
+
+
+class BudgetLineChange(Schema):
+    """One line of two budgets side by side, read only (§7.15 (g)): a category (`fixed_key`
+    None) or a fixed payment (`fixed_key` its series, `label` its payee, `key` its code);
+    `before`, `after` its monthly amount in each (0 when absent or cancelled) and `difference`
+    = after − before."""
+
+    key: AllocationCategory
+    fixed_key: UUID | None = None
+    label: str | None = None
+    budget_class: BudgetClass | None = None
+    before: Money
+    after: Money
+    difference: Money
+
+
+class BudgetSides(Schema):
+    """The budgets the screens compare, read only (§7.15 (g)): `usual` the household's usual
+    month as a budget (every fixed payment at its expected monthly amount, every category at
+    its usual month), `proposal` the app's proposal, `saved` the saved budget as counted (a
+    category with spending it holds no line for at its usual month); `proposal_less_usual` and
+    `proposal_less_saved` field by field; `proposal_changes` every line of the proposal against
+    the usual month (Monat's „Vorschlag“), `saved_changes` the lines where the proposal differs
+    from the saved budget („Budget prüfen“)."""
+
+    usual: BudgetSide
+    proposal: BudgetSide
+    saved: BudgetSide | None = None
+    proposal_less_usual: BudgetSide
+    proposal_less_saved: BudgetSide | None = None
+    proposal_changes: list[BudgetLineChange] = Field(default_factory=list)
+    saved_changes: list[BudgetLineChange] = Field(default_factory=list)
 
 
 class FixedBudgetView(Schema):
@@ -722,7 +774,8 @@ class FixedBudgetView(Schema):
     against the saved targets (D323); `judgement`: each category's month against the saved
     budget (D326, None without one); `triggers` and `todos`: „Budget prüfen“ (D325), empty while
     dismissed with „Nicht jetzt“ or with nothing to check; `fingerprint` the triggers' id the
-    dismiss writes."""
+    dismiss writes; `sides` the budgets side by side for the screens (None without a
+    proposal)."""
 
     as_of: date
     scenario_id: UUID | None = None
@@ -737,6 +790,7 @@ class FixedBudgetView(Schema):
     triggers: list[BudgetTrigger] = Field(default_factory=list)
     fingerprint: str | None = None
     todos: list[HealthTodo] = Field(default_factory=list)
+    sides: BudgetSides | None = None
 
 
 class SavedBudgetRead(Schema):
