@@ -3975,7 +3975,8 @@ export interface paths {
          *     are scenario_id's (a scenario of this property, else 404), else the default scenario in
          *     force, else the defaults with the sale year = the first year on or after the §23 date;
          *     each lever given here overrides it for this read only (nothing is written). 422
-         *     scenario.sale_year_before_today (the sale year is not after today's year).
+         *     scenario.sale_year_before_today (the sale year is not after today's year). With a lever
+         *     overridden, `compared` holds the sale with the scenario's own levers (read only).
          */
         get: operations["property_projection_api_properties__property_id__performance_projection_get"];
         put?: never;
@@ -4899,6 +4900,8 @@ export interface components {
             property_id: string;
             /** Years */
             years: components["schemas"]["YearFigures"][];
+            /** Paid Out */
+            paid_out?: components["schemas"]["YearPaidOut"][];
         };
         /** Address */
         Address: {
@@ -6211,6 +6214,24 @@ export interface components {
              * @default false
              */
             blocking: boolean;
+        };
+        /**
+         * BridgeChange
+         * @description One bridge row of the sale without the request's overrides (`before`) and with them
+         *     (`after`); change = after − before.
+         */
+        BridgeChange: {
+            /**
+             * Key
+             * @enum {string}
+             */
+            key: "appreciation" | "loan_paid_down" | "cash_flow" | "buying_costs" | "selling_costs" | "sale_tax";
+            /** Before */
+            before: string;
+            /** After */
+            after: string;
+            /** Change */
+            change: string;
         };
         /** BridgeRow */
         BridgeRow: {
@@ -7562,6 +7583,59 @@ export interface components {
              * @default 0
              */
             unvalued_coins: number;
+            /**
+             * Cash Eur
+             * @default 0.00
+             */
+            cash_eur: string;
+            /**
+             * Total Eur
+             * @default 0.00
+             */
+            total_eur: string;
+            /** Share */
+            share?: string | null;
+        };
+        /**
+         * CryptoAssetSum
+         * @description One coin over every account that holds it (phase 10 §7.14, mockup 33i frames 1, 7c, 9):
+         *     „Alle Coins“ lists a coin held on the wallet and the exchange once, and the „Verkaufsplan“
+         *     has one row per coin. Each figure is the Σ of the coin's per-account figures (already
+         *     rounded to the cent), so the rows add up to `total_eur` and `tax_free_today_eur`.
+         */
+        CryptoAssetSum: {
+            /**
+             * Asset Id
+             * Format: uuid
+             */
+            asset_id: string;
+            /** Symbol */
+            symbol?: string | null;
+            /**
+             * Name
+             * @default
+             */
+            name: string;
+            /** Units */
+            units: string;
+            /** Value Eur */
+            value_eur?: string | null;
+            /** Account Ids */
+            account_ids?: string[];
+            /** Tax Free Units */
+            tax_free_units: string;
+            /** Tax Free Value Eur */
+            tax_free_value_eur?: string | null;
+            /**
+             * Tax Free Lots
+             * @default 0
+             */
+            tax_free_lots: number;
+            /**
+             * Lots
+             * @default 0
+             */
+            lots: number;
         };
         /**
          * CryptoCoin
@@ -7619,6 +7693,15 @@ export interface components {
             reconciled: boolean;
             /** Lots */
             lots?: components["schemas"]["CryptoLot"][];
+            /** Unrealized Ratio */
+            unrealized_ratio?: string | null;
+            /** Chain */
+            chain?: string | null;
+            /**
+             * Hideable
+             * @default false
+             */
+            hideable: boolean;
         };
         /**
          * CryptoHoldings
@@ -7667,6 +7750,18 @@ export interface components {
             waiting?: components["schemas"]["WalletWaiting"][];
             /** Spot Read At */
             spot_read_at?: string | null;
+            /** By Asset */
+            by_asset?: components["schemas"]["CryptoAssetSum"][];
+            /**
+             * Cash Eur
+             * @default 0.00
+             */
+            cash_eur: string;
+            /**
+             * Total With Cash Eur
+             * @default 0.00
+             */
+            total_with_cash_eur: string;
         };
         /**
          * CryptoLot
@@ -8733,6 +8828,10 @@ export interface components {
             report_on?: string | null;
             /** Report Units */
             report_units?: string | null;
+            /** Units Since Report */
+            units_since_report?: string | null;
+            /** Expected Units */
+            expected_units?: string | null;
             /** Report Value Eur */
             report_value_eur?: string | null;
             /** Report Price Eur */
@@ -14938,6 +15037,7 @@ export interface components {
             sale: components["schemas"]["SaleResult"];
             /** Assumptions */
             assumptions?: components["schemas"]["Assumption"][];
+            compared?: components["schemas"]["SaleCompared"] | null;
         };
         /**
          * ProjectionAssumption
@@ -15258,6 +15358,12 @@ export interface components {
             /** Income Missing Years */
             income_missing_years?: number[];
             sale_today?: components["schemas"]["SaleToday"] | null;
+            /** Price And Costs */
+            price_and_costs?: string | null;
+            /** Own Loan Costs */
+            own_loan_costs?: string | null;
+            /** Loan Principal */
+            loan_principal?: string | null;
             /** Reason */
             reason?: ("no_purchase_price" | "ownership_ended" | "before_handover" | "loan_not_valued" | "not_computable") | null;
             /** Error Code */
@@ -16666,6 +16772,29 @@ export interface components {
             /** Form Year */
             form_year: number;
             form_status: components["schemas"]["FormStatus"];
+        };
+        /**
+         * SaleCompared
+         * @description Phase 10 §7.14 (mockup 33j frames 5, 5c, 12): the sale with the scenario's own levers
+         *     (the projection read without the request's lever overrides) against the one this read
+         *     shows, read only and never stored. profit_change = the shown profit − before's profit;
+         *     `bridge` per bridge key, every row, so Σ change = profit_change (both bridges sum to their
+         *     profit).
+         */
+        SaleCompared: {
+            levers: components["schemas"]["Levers"];
+            /** Value */
+            value: string;
+            /** Profit */
+            profit: string;
+            /** Cagr */
+            cagr?: string | null;
+            /** Sale Tax */
+            sale_tax: string;
+            /** Profit Change */
+            profit_change: string;
+            /** Bridge */
+            bridge?: components["schemas"]["BridgeChange"][];
         };
         /**
          * SaleResult
@@ -20078,6 +20207,20 @@ export interface components {
          * @enum {string}
          */
         YearKind: "actual" | "actual_partial" | "projected";
+        /**
+         * YearPaidOut
+         * @description Phase 10 §7.14 (mockup 33j frame 7): a year's cash paid out in two parts, read only and
+         *     never stored. loan_payments = interest + principal_repaid (the loan's rate); other_costs =
+         *     running_costs + umlagen_out (Hausgeld and the other costs); the two add to cash_out.
+         */
+        YearPaidOut: {
+            /** Year */
+            year: number;
+            /** Loan Payments */
+            loan_payments: string;
+            /** Other Costs */
+            other_costs: string;
+        };
         /**
          * YearTotals
          * @description Per calendar year of due_on. Interest here is what Anlage V will reconcile against.

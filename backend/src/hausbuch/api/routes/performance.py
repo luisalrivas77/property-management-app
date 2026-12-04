@@ -69,7 +69,8 @@ def property_projection(
     are scenario_id's (a scenario of this property, else 404), else the default scenario in
     force, else the defaults with the sale year = the first year on or after the §23 date;
     each lever given here overrides it for this read only (nothing is written). 422
-    scenario.sale_year_before_today (the sale year is not after today's year)."""
+    scenario.sale_year_before_today (the sale year is not after today's year). With a lever
+    overridden, `compared` holds the sale with the scenario's own levers (read only)."""
     today = datetime.now(LOCAL_TIME_ZONE).date()
     overrides = {
         "value_growth": value_growth,
@@ -87,6 +88,7 @@ def property_projection(
         today=today,
         scenario_id=scenario_id,
         overrides=overrides,
+        compare=True,
     )
 
 

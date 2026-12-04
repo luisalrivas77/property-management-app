@@ -10419,7 +10419,7 @@
     "/api/properties/{property_id}/performance/projection": {
       "get": {
         "summary": "Property Projection",
-        "description": "Next January through the sale year, with the sale at 31 Dec of that year. The levers\nare scenario_id's (a scenario of this property, else 404), else the default scenario in\nforce, else the defaults with the sale year = the first year on or after the §23 date;\neach lever given here overrides it for this read only (nothing is written). 422\nscenario.sale_year_before_today (the sale year is not after today's year).",
+        "description": "Next January through the sale year, with the sale at 31 Dec of that year. The levers\nare scenario_id's (a scenario of this property, else 404), else the default scenario in\nforce, else the defaults with the sale year = the first year on or after the §23 date;\neach lever given here overrides it for this read only (nothing is written). 422\nscenario.sale_year_before_today (the sale year is not after today's year). With a lever\noverridden, `compared` holds the sale with the scenario's own levers (read only).",
         "operationId": "property_projection_api_properties__property_id__performance_projection_get",
         "parameters": [
           {
@@ -12807,6 +12807,13 @@
             },
             "type": "array",
             "title": "Years"
+          },
+          "paid_out": {
+            "items": {
+              "$ref": "#/components/schemas/YearPaidOut"
+            },
+            "type": "array",
+            "title": "Paid Out"
           }
         },
         "additionalProperties": false,
@@ -16134,6 +16141,47 @@
         ],
         "title": "BookedProposal",
         "description": "One proposed return input from the year's bookings.\n\n`booked` is the group's year sum as a positive amount (clamped at zero), `typed` what the\ncurrent rows cover of it, `difference` = booked − typed, the amount the row would carry\n(for §35a the bill's sum, shown only: the row carries the labour share the person types).\n`payload` is the `POST /return-inputs` body with every field the bookings say; the card\nadds the fields in `needs`. `blocking`: whether the guide counts it as open (a benefit\ndoes, as its to-do did; the other groups are proposals the amounts alone cannot close, see\nrules/tax/booked_inputs.py)."
+      },
+      "BridgeChange": {
+        "properties": {
+          "key": {
+            "type": "string",
+            "enum": [
+              "appreciation",
+              "loan_paid_down",
+              "cash_flow",
+              "buying_costs",
+              "selling_costs",
+              "sale_tax"
+            ],
+            "title": "Key"
+          },
+          "before": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Before"
+          },
+          "after": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "After"
+          },
+          "change": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Change"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "key",
+          "before",
+          "after",
+          "change"
+        ],
+        "title": "BridgeChange",
+        "description": "One bridge row of the sale without the request's overrides (`before`) and with them\n(`after`); change = after − before."
       },
       "BridgeRow": {
         "properties": {
@@ -19477,6 +19525,30 @@
             "minimum": 0.0,
             "title": "Unvalued Coins",
             "default": 0
+          },
+          "cash_eur": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Cash Eur",
+            "default": "0.00"
+          },
+          "total_eur": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Total Eur",
+            "default": "0.00"
+          },
+          "share": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+(\\.[0-9]{1,6})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Share"
           }
         },
         "additionalProperties": false,
@@ -19488,6 +19560,94 @@
           "value_eur"
         ],
         "title": "CryptoAccount"
+      },
+      "CryptoAssetSum": {
+        "properties": {
+          "asset_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Asset Id"
+          },
+          "symbol": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Symbol"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name",
+            "default": ""
+          },
+          "units": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,18})?$",
+            "title": "Units"
+          },
+          "value_eur": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value Eur"
+          },
+          "account_ids": {
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "type": "array",
+            "title": "Account Ids"
+          },
+          "tax_free_units": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,18})?$",
+            "title": "Tax Free Units"
+          },
+          "tax_free_value_eur": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tax Free Value Eur"
+          },
+          "tax_free_lots": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Tax Free Lots",
+            "default": 0
+          },
+          "lots": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Lots",
+            "default": 0
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "asset_id",
+          "units",
+          "tax_free_units"
+        ],
+        "title": "CryptoAssetSum",
+        "description": "One coin over every account that holds it (phase 10 §7.14, mockup 33i frames 1, 7c, 9):\n„Alle Coins“ lists a coin held on the wallet and the exchange once, and the „Verkaufsplan“\nhas one row per coin. Each figure is the Σ of the coin's per-account figures (already\nrounded to the cent), so the rows add up to `total_eur` and `tax_free_today_eur`."
       },
       "CryptoCoin": {
         "properties": {
@@ -19666,6 +19826,34 @@
             },
             "type": "array",
             "title": "Lots"
+          },
+          "unrealized_ratio": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+(\\.[0-9]{1,6})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unrealized Ratio"
+          },
+          "chain": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Chain"
+          },
+          "hideable": {
+            "type": "boolean",
+            "title": "Hideable",
+            "default": false
           }
         },
         "additionalProperties": false,
@@ -19777,6 +19965,25 @@
               }
             ],
             "title": "Spot Read At"
+          },
+          "by_asset": {
+            "items": {
+              "$ref": "#/components/schemas/CryptoAssetSum"
+            },
+            "type": "array",
+            "title": "By Asset"
+          },
+          "cash_eur": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Cash Eur",
+            "default": "0.00"
+          },
+          "total_with_cash_eur": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Total With Cash Eur",
+            "default": "0.00"
           }
         },
         "additionalProperties": false,
@@ -22456,6 +22663,30 @@
               }
             ],
             "title": "Report Units"
+          },
+          "units_since_report": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+(\\.[0-9]{1,18})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Units Since Report"
+          },
+          "expected_units": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+(\\.[0-9]{1,18})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Units"
           },
           "report_value_eur": {
             "anyOf": [
@@ -38728,6 +38959,16 @@
             },
             "type": "array",
             "title": "Assumptions"
+          },
+          "compared": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SaleCompared"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "additionalProperties": false,
@@ -39575,6 +39816,42 @@
                 "type": "null"
               }
             ]
+          },
+          "price_and_costs": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Price And Costs"
+          },
+          "own_loan_costs": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Own Loan Costs"
+          },
+          "loan_principal": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Loan Principal"
           },
           "reason": {
             "anyOf": [
@@ -43350,6 +43627,63 @@
           "form_status"
         ],
         "title": "RuleSetStamp"
+      },
+      "SaleCompared": {
+        "properties": {
+          "levers": {
+            "$ref": "#/components/schemas/Levers"
+          },
+          "value": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Value"
+          },
+          "profit": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Profit"
+          },
+          "cagr": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+(\\.[0-9]{1,6})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cagr"
+          },
+          "sale_tax": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Sale Tax"
+          },
+          "profit_change": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Profit Change"
+          },
+          "bridge": {
+            "items": {
+              "$ref": "#/components/schemas/BridgeChange"
+            },
+            "type": "array",
+            "title": "Bridge"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "levers",
+          "value",
+          "profit",
+          "sale_tax",
+          "profit_change"
+        ],
+        "title": "SaleCompared",
+        "description": "Phase 10 §7.14 (mockup 33j frames 5, 5c, 12): the sale with the scenario's own levers\n(the projection read without the request's lever overrides) against the one this read\nshows, read only and never stored. profit_change = the shown profit − before's profit;\n`bridge` per bridge key, every row, so Σ change = profit_change (both bridges sum to their\nprofit)."
       },
       "SaleResult": {
         "properties": {
@@ -51733,6 +52067,35 @@
           "projected"
         ],
         "title": "YearKind"
+      },
+      "YearPaidOut": {
+        "properties": {
+          "year": {
+            "type": "integer",
+            "maximum": 2100.0,
+            "minimum": 2000.0,
+            "title": "Year"
+          },
+          "loan_payments": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Loan Payments"
+          },
+          "other_costs": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Other Costs"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "year",
+          "loan_payments",
+          "other_costs"
+        ],
+        "title": "YearPaidOut",
+        "description": "Phase 10 §7.14 (mockup 33j frame 7): a year's cash paid out in two parts, read only and\nnever stored. loan_payments = interest + principal_repaid (the loan's rate); other_costs =\nrunning_costs + umlagen_out (Hausgeld and the other costs); the two add to cash_out."
       },
       "YearTotals": {
         "properties": {

@@ -36,6 +36,9 @@ Definitions:
                       (income missing). arrived + expected_tax_refund = cash_back exactly,
                       every part being whole cents. percent and break_even_year stay on
                       cash_back, both parts together.
+    price_and_costs = purchase price + acquisition costs + the loan costs paid privately
+                      (phase 10 §7.14, read only): paid_in = price_and_costs − the loans'
+                      principal, both served with own_loan_costs.
     profit_today    = sale().net_proceeds (value − selling costs − §23 tax − loan balance,
                       for a sale in today's year at today's value and balance) + cash_back
                       − paid_in. sale().profit is not used: its E₀ lacks the loan costs paid
@@ -184,8 +187,20 @@ def payback(
             net_proceeds=sold_today.net_proceeds,
             profit=cents(sold_today.net_proceeds + cash_back - paid_in),
         ),
+        price_and_costs=price_and_costs(paid),
+        own_loan_costs=paid.own_loan_costs,
+        loan_principal=paid.loan_principal,
         projection_error_code=projection_error_code,
     )
+
+
+def price_and_costs(paid: PropertyPaidIn) -> Decimal | None:
+    """Phase 10 §7.14 (mockup 33j frame 8): paid_in's first line, purchase price +
+    acquisition costs + the loan costs paid privately, so that it less the loans' principal
+    is paid_in exactly; None without a purchase price."""
+    if paid.purchase_price is None:
+        return None
+    return cents(paid.purchase_price + paid.acquisition_costs + paid.own_loan_costs)
 
 
 def left_out(
