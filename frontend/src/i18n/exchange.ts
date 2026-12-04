@@ -17,6 +17,10 @@ const de = {
   bisonHint:
     "BISON: der Export der Transaktionen als CSV aus der App (Einstellungen, Steuern und Exporte). Hausbuch liest ihn " +
     "selbst, ohne KI. Jedes andere Dokument kommt unter Dokumente, und die KI liest es. Datei hierher ziehen oder auswählen.",
+  krakenHint:
+    "Kraken: der Export der Art „Ledgers“ (nicht „Trades“) mit allen Assets, als CSV oder als die ZIP-Datei, in der Kraken ihn schickt. " +
+    "Hausbuch liest ihn selbst, ohne KI. Jedes andere Dokument kommt unter Dokumente, und die KI liest es. " +
+    "Datei hierher ziehen oder auswählen.",
   notAnExport: "kein Export der Börse, als Dokument übernommen.",
   historyDone: (fileName: string, done: number) =>
     `Auszahlungsverlauf ${fileName}: ${done === 1 ? "1 Auszahlung ergänzt" : `${done} Auszahlungen ergänzt`} (Netzwerk und Transaktions-Hash).`,
@@ -168,6 +172,10 @@ const en: Messages = {
   bisonHint:
     "BISON: the export of the transactions as CSV from the app (Settings, Taxes and exports). Hausbuch reads it " +
     "itself, without AI. Any other document goes to Documents, and the AI reads it. Drag a file here or choose one.",
+  krakenHint:
+    "Kraken: the export of type “Ledgers” (not “Trades”) with all assets, as CSV or as the ZIP file Kraken sends it in. " +
+    "Hausbuch reads it itself, without AI. Any other document goes to Documents, and the AI reads it. " +
+    "Drag a file here or choose one.",
   notAnExport: "not an export of the exchange, kept as a document.",
   historyDone: (fileName, done) =>
     `Withdrawal history ${fileName}: ${done === 1 ? "1 withdrawal completed" : `${done} withdrawals completed`} (network and transaction hash).`,

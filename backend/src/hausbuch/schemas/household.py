@@ -380,6 +380,22 @@ class BinanceRow(Schema):
     remark: str | None = None
 
 
+class KrakenRow(Schema):
+    """One row of Kraken's ledgers export (D178 amended (5)): its ledger id (txid), the
+    reference that ties a trade's two rows (refid), the type, the asset, the amount as Kraken
+    writes it (signed, before the fee) and the fee with the asset it was paid in (the row's own
+    when the export names none). The USD columns and the balance are not kept."""
+
+    occurred_at: datetime
+    txid: str = Field(min_length=1, max_length=100)
+    refid: str = Field(min_length=1, max_length=100)
+    type: str = Field(min_length=1, max_length=50)
+    asset: AssetSymbol
+    amount: Quantity
+    fee: NonNegativeQuantity
+    fee_asset: AssetSymbol
+
+
 class WithdrawalRecord(Schema):
     """One row of Binance's „Withdraw History“ (D178 (3)). The Address has no field here: it is
     dropped by the parser and never stored (D178 (2))."""
@@ -426,11 +442,12 @@ class AssetCheck(Schema):
 
 class MovementImportFormat(StrEnum):
     """movement_import.format (migration 0025; binance_csv since 0028; chain_sync since
-    0041, one wallet sync's stored original, D182 (3))."""
+    0041, one wallet sync's stored original, D182 (3); kraken_csv since 0059)."""
 
     BISON_CSV = "bison_csv"
     BINANCE_CSV = "binance_csv"
     CHAIN_SYNC = "chain_sync"
+    KRAKEN_CSV = "kraken_csv"
 
 
 class MovementImport(MutableRecord):

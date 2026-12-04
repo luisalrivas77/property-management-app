@@ -50,8 +50,8 @@ phase; what shipped when (PRs, images, migrations) is recorded in the phase spec
   built but parked (no app password on the household's Gmail); the bank's PDF statements built but
   switched off (the bank refuses 9370).
 - Phase 6, Konten & Vermögen: `phase-6.md`, steps 0–6 live (accounts, transfers, cards, depot,
-  BISON and Binance, prices, net worth); step 7 not built; Kraken as a third exchange planned after
-  the week's plan (export received 3 Dec 2026, not specced).
+  BISON and Binance, prices, net worth); step 7 not built; Kraken as the third exchange live
+  since 4 Dec 2026 (HYPE's chain HyperEVM not yet read).
 - Phase 7, Krypto-Ledger: `phase-7.md`, steps 0–6 live; step 7 (closing) waits for the 31 Dec 2026
   statement.
 - Phase 8, Steuern KAP + SO: `phase-8.md`, specced, deferred by Luis 17 Nov 2026; takes the next

@@ -183,7 +183,7 @@ PROPOSAL_OTHER_NOTICE_WITHOUT_PATCH = "proposal.other_notice_without_patch"
 
 # Phase 5 D154: a file the bank sync fetched is never sent to the model.
 PROPOSAL_BANK_FILE_NOT_READ = "proposal.bank_file_not_read"
-# Phase 6 D166: an exchange's export (BISON, Binance) is never classified or sent to the
+# Phase 6 D166: an exchange's export (BISON, Binance, Kraken) is never classified or sent to the
 # model; it is uploaded on its exchange account and read by code there.
 PROPOSAL_EXCHANGE_EXPORT_NOT_READ = "proposal.exchange_export_not_read"
 
