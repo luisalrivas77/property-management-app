@@ -3,8 +3,8 @@ Durchspielen shows beside the two previews, from stored data, read only (D269: t
 no euros). Each part is the server's own figure, never a new rule:
 
 - `budget` (frames 8, 13, 13b): the fixed budget before and after „Als Budget übernehmen“,
-  as POST /household-budget/fixed/adopt-changes would write it for the typed levers (`adopted`
-  repeats services.fixed_budget.adopt_changes step for step; a db test holds the two equal),
+  as POST /household-budget/fixed/adopt-changes writes it for the typed levers (the same
+  computation, services.fixed_budget.adopted; a db test holds the two equal),
   each side as GET /household-budget/fixed's `sides` give it.
 - `reserve_dip` (frames 3, 11): the reserve's low point on the plan's `as_is` path walk
   (rules.plan.paths: reserve(k) = reserve(k−1) + investable(k) − every plan) from the first
@@ -26,18 +26,15 @@ from sqlalchemy import Connection
 
 from hausbuch.rules.budget import fixed_budget as FB
 from hausbuch.rules.budget.budget import month_codes, placed
-from hausbuch.rules.plan import spending as SP
 from hausbuch.rules.plan.levers import add_months
 from hausbuch.schemas.allocation import AllocationCategory as C
 from hausbuch.schemas.budget import BudgetJudgementWord, BudgetLineKey
-from hausbuch.schemas.health import month_of
 from hausbuch.schemas.plan import (
     HouseholdLevers,
     HouseholdPlan,
     HouseholdScenario,
     PlanMonth,
     SavedBudget,
-    SpendingChange,
 )
 from hausbuch.schemas.play_effects import (
     AdoptBudgetPreview,
@@ -48,6 +45,7 @@ from hausbuch.schemas.play_effects import (
 )
 
 from . import fixed_budget as F
+from .errors import RuleViolationError
 from .household_scenarios import list_scenarios
 from .plan import _plan, _scenario, plan_parts, previewed
 from .plan_inputs import PlanInputs
@@ -107,37 +105,13 @@ def adopt_preview(r: F.BudgetReads, today: date) -> AdoptBudgetPreview | None:
 
 
 def adopted(r: F.BudgetReads, today: date) -> SavedBudget | None:
-    """The budget services.fixed_budget.adopt_changes writes for `r`'s levers, step for step
-    (tests/db/test_play_effects.py holds the two equal), written nowhere; None where it
-    refuses (no lasting change, or a line planned below the fixed payments it keeps)."""
-    assert r.first is not None and r.proposal is not None
-    overrides = r.levers.budget_class_overrides
-    folded = [c for c in SP.in_play(r.levers.spending_changes, r.codes) if c.to_month is None]
-    if not folded:
+    """The budget services.fixed_budget.adopt_changes writes for `r`'s levers (its own
+    computation, services.fixed_budget.adopted), written nowhere; None where it refuses (no
+    lasting change, or a line planned below the fixed payments it keeps)."""
+    try:
+        return F.adopted(r, today)[0]
+    except RuleViolationError:
         return None
-    saved = r.levers.budget
-    if saved is None:
-        amounts = {c.key: c.usual for c in r.proposal.categories}
-        for change in folded:
-            key = FB.category_of(change.code, overrides, r.codes) or change.code
-            amounts[key] = FB.fold(amounts.get(key, ZERO), [change], r.means)
-        cancelled: frozenset[UUID] = frozenset()
-        first = max(r.first, month_of(today))
-    else:
-        listed = {f.key for f in r.fixed}
-        cancelled = frozenset(f.key for f in saved.fixed if f.cancelled and f.key in listed)
-        kept_on = F.kept_on_lines(r, cancelled)
-        on: dict[C, list[SpendingChange]] = {}
-        for change in folded:
-            key = FB.category_of(change.code, overrides, r.codes) or change.code
-            on.setdefault(key, []).append(change)
-        amounts = dict(saved.amounts)
-        for key, month in F.implied(r, on, cancelled).items():
-            if month < kept_on.get(key, ZERO):
-                return None
-            amounts[key] = month - kept_on.get(key, ZERO)
-        first = saved.from_month
-    return F.saved_from(r, amounts, first, cancelled=cancelled)
 
 
 # --- frames 3, 11 --------------------------------------------------------------------------------
