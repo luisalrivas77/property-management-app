@@ -56,6 +56,36 @@ const PROPERTY_HREF = "/assets?tab=immobilie";
 const neg = (value: string) => (value.startsWith("-") ? value.slice(1) : `-${value}`);
 const isNil = (value: string) => !isPositive(value) && !value.startsWith("-");
 
+type WalkParts = components["schemas"]["GoalWalkParts"];
+
+/** A walk's last net worth in its parts (GET /household-goal/details): the start, each part
+ * with its sign as the operator (a part that is 0 left out, the start and the paid-in always
+ * shown), and the "=" only when the server's parts add up to its net worth. */
+function useWalkLines(parts: WalkParts | null, label: string): CalcLine[] {
+  const t = useT(goalScreenText);
+  const p = usePlanFormat();
+  const monthYear = useMonthYear();
+  if (!parts) return [];
+  const row = (key: string, name: string, value: string, always = false): CalcLine[] =>
+    !always && isNil(value) ? [] : [{ key, op: value.startsWith("-") ? "−" : "+", label: name, value: p.euro(value.startsWith("-") ? neg(value) : value) }];
+  const holds = sumsTo(
+    [parts.start, parts.paid_in, parts.interest, parts.invested_growth, parts.proceeds, parts.property_growth, parts.repaid],
+    parts.net_worth,
+  );
+  return [
+    { key: "start", op: "", label: t.netWorthEnd(monthYear(parts.start_month)), value: p.euro(parts.start) },
+    ...row("paid", t.partPaidIn, parts.paid_in, true),
+    ...row("interest", t.partInterest, parts.interest),
+    ...row("growth", t.partGrowth, parts.invested_growth),
+    ...row("proceeds", t.partProceeds, parts.proceeds),
+    ...row("property", t.partPropertyGrowth, parts.property_growth),
+    ...row("repaid", t.partRepaid, parts.repaid),
+    holds
+      ? { key: "end", op: "=", label, value: p.euro(parts.net_worth) }
+      : { key: "end", op: "", label, value: p.euro(parts.net_worth), result: true },
+  ];
+}
+
 export interface GoalPanelProps {
   goal: HouseholdGoal;
   view: PathView | null;
@@ -94,7 +124,7 @@ export function useGoalPanelTitle(): (id: string, props: GoalPanelProps) => stri
       case ZIEL_IDS.path:
         return lastRow(extras)?.path_net_worth != null ? t.pathTitle : null;
       case ZIEL_IDS.oneOffs:
-        return (extras.details?.one_offs ?? []).length > 0 ? t.oneOffsTitle : null;
+        return extras.details?.without_one_offs ? t.oneOffsGoalTitle : (extras.details?.one_offs ?? []).length > 0 ? t.oneOffsTitle : null;
       default:
         return null;
     }
@@ -175,6 +205,8 @@ function PlanPanel(props: GoalPanelProps) {
   // The budget's saving is the plan (§7.15 ruling 2): one "=" row then, named as 33c frame 12 does.
   const samePlan = side != null && view?.monthly != null && sumsTo([side.saving], view.monthly);
   const budgetLines = useBudgetLines(extras.budget?.income, side, samePlan ? t.planMonthly : undefined);
+  const dueAt = goal.goal ? monthYear(goal.goal.due_month) : "";
+  const needLines = useWalkLines(extras.details?.need_parts ?? null, t.netWorthAt(dueAt));
   if (!view) return null;
   const path = view.path;
   const due = goal.goal ? monthYear(goal.goal.due_month) : "";
@@ -182,6 +214,7 @@ function PlanPanel(props: GoalPanelProps) {
   const d = extras.details;
   const aboveNeed = d?.above_need ?? null;
   const rn = d?.reserve_need ?? null;
+
   const save = actionOf(path, "save_monthly");
   const shares = plan?.investment_split?.shares ?? null;
   const above = path.above_target ?? heute?.above_target ?? null;
@@ -234,8 +267,29 @@ function PlanPanel(props: GoalPanelProps) {
             ) : null}
           </PanelStep>
         ) : null}
+        {needLines.length > 0 && goal.noetig != null ? (
+          <PanelStep title={num(t.stepNeedWalk(due))}>
+            <Calc label={t.stepNeedWalk(due)} lines={needLines} />
+            <PanelNote>{t.needWalkNote(p.euro(goal.noetig))}</PanelNote>
+            {d?.need_parts && d.need_over != null && goal.target != null && isPositive(d.need_over) ? (
+              <>
+                <Calc
+                  label={t.overGoalRow}
+                  lines={[
+                    { key: "end", op: "", label: t.netWorthAt(due), value: p.euro(d.need_parts.net_worth) },
+                    { key: "goal", op: "−", label: t.goalRow, value: p.euro(goal.target) },
+                    diffHolds(d.need_parts.net_worth, goal.target, d.need_over)
+                      ? { key: "over", op: "=", label: t.overGoalRow, value: p.euro(d.need_over) }
+                      : { key: "over", op: "", label: t.overGoalRow, value: p.euro(d.need_over), result: true },
+                  ]}
+                />
+                <PanelNote>{t.overGoalNote}</PanelNote>
+              </>
+            ) : null}
+          </PanelStep>
+        ) : null}
         {goal.noetig != null ? (
-          <PanelStep title={num(t.stepNeed)}>
+          <PanelStep title={num(needLines.length > 0 ? t.stepNeedAmount : t.stepNeed)}>
             <Calc
               label={t.stepNeed}
               lines={[
@@ -400,9 +454,10 @@ function WhenPanel(props: GoalPanelProps) {
   const p = usePlanFormat();
   const monthYear = useMonthYear();
   const set = goal.goal;
+  const withPlan = view != null && hasPlan(view.state) && view.path.plan_reached != null && !(view.adopted?.moved && view.followed);
+  const planLines = useWalkLines(withPlan ? (props.extras.details?.plan_parts ?? null) : null, set ? t.netWorthAt(monthYear(set.due_month)) : "");
   if (!set) return null;
   const due = set.due_month;
-  const withPlan = view != null && hasPlan(view.state) && view.path.plan_reached != null && !(view.adopted?.moved && view.followed);
   const reached = withPlan ? view.path.plan_reached! : (goal.reached ?? null);
   let sub: string | undefined;
   if (reached) {
@@ -411,6 +466,7 @@ function WhenPanel(props: GoalPanelProps) {
   }
   const d = props.extras.details;
   const dueValue = withPlan && d?.due_value != null ? d.due_value : goal.projected;
+
   const walk = d?.walk ?? [];
   const at = withPlan && d?.crossing ? walk.findIndex((m) => m.month === d.crossing) : -1;
   const crossing = at >= 0 ? walk.slice(Math.max(0, at - 2), at + 1) : [];
@@ -442,7 +498,7 @@ function WhenPanel(props: GoalPanelProps) {
         <PanelStep title={num(t.stepUntil(due.slice(0, 4)))}>
           <Calc
             label={t.stepUntil(due.slice(0, 4))}
-            lines={[
+            lines={planLines.length > 0 ? planLines : [
               ...(goal.value_today != null ? [{ key: "today", op: "" as const, label: t.netWorthToday, value: p.euro(goal.value_today) }] : []),
               { key: "due", op: "", label: t.netWorthAt(monthYear(due)), value: p.euro(dueValue), result: true },
             ]}
@@ -891,8 +947,9 @@ function PathPanel(props: GoalPanelProps) {
   );
 }
 
-/** Frame 16 step 4: the one-offs planned in Durchspielen after the newest closed month, which the
- * plan counts; what they cost the goal (steps 1–3) needs a second walk the server does not run. */
+/** Frame 16: what this year's one-offs took from today and how much later the goal comes for
+ * it („ohne Einmaliges“: the one-off spending of the year's closed months added back, walked
+ * without the planned one-offs), then the one-offs planned in Durchspielen. */
 function OneOffsPanel(props: GoalPanelProps) {
   const t = useT(goalScreenText);
   const num = stepNumbers();
@@ -900,23 +957,60 @@ function OneOffsPanel(props: GoalPanelProps) {
   const monthYear = useMonthYear();
   const d = props.extras.details;
   const offs = d?.one_offs ?? [];
-  if (offs.length === 0 || d?.one_offs_total == null) return null;
+  const w = d?.without_one_offs ?? null;
+  if (!w && (offs.length === 0 || d?.one_offs_total == null)) return null;
   const rows = offs.map((one, k) => ({ key: `${one.month}-${k}`, label: monthYear(one.month), figure: p.euro(one.amount) }));
   const { shown, folded } = foldRows(rows);
   const row = (one: (typeof rows)[number]) => <FigureRow key={one.key} label={one.label} figure={one.figure} />;
+  const later = w?.reached && w.reached_without ? monthsBetween(w.reached_without, w.reached) : null;
   return (
     <>
-      <PanelHead eyebrow={t.eyebrow} number={p.euro(d.one_offs_total)} tone="co" sub={t.oneOffsCount(offs.length)} />
+      {w ? (
+        <PanelHead
+          eyebrow={t.eyebrow}
+          number={t.oneOffsLater(later, w.reached_without != null)}
+          tone="co"
+          sub={t.oneOffsYear(w.year, p.euro(w.added_back))}
+        />
+      ) : (
+        <PanelHead eyebrow={t.eyebrow} number={p.euro(d!.one_offs_total!)} tone="co" sub={t.oneOffsCount(offs.length)} />
+      )}
       <PanelBody>
-        <PanelStep title={num(t.oneOffsTitle)}>
-          <Fold openLabel={t.more(rows.length)} closeLabel={t.fewer} more={folded.length > 0 ? <RowList>{folded.map(row)}</RowList> : undefined}>
-            <RowList label={t.oneOffsTitle}>{shown.map(row)}</RowList>
-          </Fold>
-          <RowList>
-            <FigureRow label={t.oneOffsTotal} figure={p.euro(d.one_offs_total)} />
-          </RowList>
-          <PanelNote>{t.oneOffsNote}</PanelNote>
-        </PanelStep>
+        {w ? (
+          <PanelStep title={num(t.stepTook)}>
+            <Calc
+              label={t.stepTook}
+              lines={[
+                { key: "without", op: "", label: t.withoutOneOffs, value: p.euro(w.value_without) },
+                { key: "added", op: "−", label: t.oneOffsOf(w.year), value: p.euro(w.added_back) },
+                diffHolds(w.value_without, w.added_back, w.value_today)
+                  ? { key: "today", op: "=", label: t.netWorthToday, value: p.euro(w.value_today) }
+                  : { key: "today", op: "", label: t.netWorthToday, value: p.euro(w.value_today), result: true },
+              ]}
+            />
+            <PanelNote>{t.tookNote(w.year)}</PanelNote>
+          </PanelStep>
+        ) : null}
+        {w ? (
+          <PanelStep title={num(t.stepWhenWith(w.on_plan))}>
+            <RowList label={t.stepWhenWith(w.on_plan)}>
+              <FigureRow label={t.withOneOffs} figure={w.reached ? monthYear(w.reached) : t.notReached} />
+              <FigureRow label={t.withoutRow} figure={w.reached_without ? monthYear(w.reached_without) : t.notReached} />
+              {later != null ? <FigureRow label={t.laterRow} figure={t.monthsN(Math.max(0, later))} /> : null}
+            </RowList>
+          </PanelStep>
+        ) : null}
+        {offs.length > 0 && d?.one_offs_total != null ? (
+          <PanelStep title={num(t.oneOffsTitle)}>
+            <Fold openLabel={t.more(rows.length)} closeLabel={t.fewer} more={folded.length > 0 ? <RowList>{folded.map(row)}</RowList> : undefined}>
+              <RowList label={t.oneOffsTitle}>{shown.map(row)}</RowList>
+            </Fold>
+            <RowList>
+              <FigureRow label={t.oneOffsTotal} figure={p.euro(d.one_offs_total)} />
+            </RowList>
+            <PanelNote>{t.oneOffsNote}</PanelNote>
+          </PanelStep>
+        ) : null}
         <Buttons>
           <Button secondary link={{ href: HOUSEHOLD_PLAY }}>
             {t.oneOffsPlay}

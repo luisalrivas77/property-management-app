@@ -174,7 +174,7 @@ export function GoalScreen(props: GoalScreenProps) {
             <div className="zgoal-o-when">
               <WhenCard goal={goal} view={view} detail={props.detail} />
             </div>
-            {(props.extras.details?.one_offs ?? []).length > 0 ? (
+            {props.extras.details?.without_one_offs || (props.extras.details?.one_offs ?? []).length > 0 ? (
               <div className="zgoal-o-oneoffs">
                 <OneOffsCard extras={props.extras} detail={props.detail} />
               </div>
@@ -656,6 +656,20 @@ function OneOffsCard({ extras, detail }: { extras: GoalExtras; detail: Detail })
   const p = usePlanFormat();
   const d = extras.details;
   const n = (d?.one_offs ?? []).length;
+  const w = d?.without_one_offs ?? null;
+  if (w) {
+    // 33c frame 2: how much later this year's one-offs bring the goal
+    const later = w.reached && w.reached_without ? monthsBetween(w.reached_without, w.reached) : null;
+    return (
+      <Card variant="top" tone="co" link={detail.linkProps(ZIEL_IDS.oneOffs)} className="zgoal-oneoffs">
+        <CardHead icon="1×" more>
+          {t.oneOffsGoalTitle}
+        </CardHead>
+        <span className="k-big">{t.oneOffsLater(later, w.reached_without != null)}</span>
+        <OneLine>{t.oneOffsYear(w.year, p.euro(w.added_back))}</OneLine>
+      </Card>
+    );
+  }
   if (!d || n === 0 || d.one_offs_total == null) return null;
   return (
     <Card variant="top" tone="co" link={detail.linkProps(ZIEL_IDS.oneOffs)} className="zgoal-oneoffs">

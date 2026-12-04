@@ -176,11 +176,13 @@ def test_rate_times_share_adds_up_to_the_typed_rate(world):
 
 
 def test_a_reserve_goal_has_no_net_worth_walk(world):
-    """The walk's months carry the net worth: a reserve goal gets none of them, nor the parts."""
+    """The walk's months carry the net worth: a reserve goal gets none of them, nor the parts,
+    nor the walks in parts, nor the goal without one-offs (frames 12, 15, 16)."""
     _goal_world(world, DOABLE)
     _follow(world, None, goal=_goal("6", kind=GoalKind.RESERVE_MONTHS))
     got = _details(world)
     assert (got.walk, got.crossing, got.due_value, got.parts) == ([], None, None, None)
+    assert (got.need_parts, got.plan_parts, got.without_one_offs) == (None, None, None)
 
 
 def test_the_reserve_need_names_its_months_and_parts(world):

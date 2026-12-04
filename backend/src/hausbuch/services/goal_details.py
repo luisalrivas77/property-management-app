@@ -5,7 +5,6 @@ called, never changed or re-implemented. Read only: no row, no event. What no st
 holds is left out (schemas/goal_details.py says which and why)."""
 
 import math
-from dataclasses import replace
 from datetime import date
 from decimal import ROUND_HALF_UP, Decimal
 from fractions import Fraction
@@ -338,9 +337,13 @@ def _parts(built: GoalReads, answer: HouseholdGoal) -> dict:
 def _without(
     built: GoalReads, answer: HouseholdGoal, reads: dict, today: date
 ) -> GoalWithoutOneOffs | None:
-    """Frame 16: this year's closed months' one-off spending added back, walked without the
-    planned one-offs; None without a figure to compare or without one-off spending this year."""
+    """Frame 16: this year's closed months' one-off spending added back to today's net worth
+    (the bank row the walk starts from), walked without the planned one-offs; a net-worth goal
+    only (a reserve goal's walk starts from the reserve, which the bank row does not move);
+    None without a figure to compare or without one-off spending this year."""
     i = built.goal
+    if i.goal.kind is not GoalKind.NET_WORTH:
+        return None
     if i.projection is None or answer.target is None or answer.value_today is None:
         return None
     year = f"{today.year:04d}"
@@ -355,12 +358,8 @@ def _without(
         assert path is not None
         with_walk, without_walk = path_walk(i, path), path_walk(other, path)
     else:
-        p, q = i.projection, other.projection
-        assert q is not None
-        with_walk, without_walk = walk(p), walk(q)
-        if i.goal.kind is not GoalKind.NET_WORTH:
-            with_walk = walk(replace(p, split=None))
-            without_walk = walk(replace(q, split=None))
+        assert other.projection is not None
+        with_walk, without_walk = walk(i.projection), walk(other.projection)
     if with_walk is None or without_walk is None:
         return None
     return GoalWithoutOneOffs(

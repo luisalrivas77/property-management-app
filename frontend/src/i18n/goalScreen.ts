@@ -282,6 +282,46 @@ const de = {
   spentSoFar: (month: string, amount: string) => `im ${month} bisher ${amount} ausgegeben`,
   aboveRow: "Über dem Pfad",
   oneOffsTitle: "Geplantes Einmaliges",
+  stepNeedWalk: (due: string) => `Bis ${due} mit dem Nötigen`,
+  stepPlanWalk: (due: string) => `Bis ${due} mit dem Plan`,
+  netWorthEnd: (month: string) => `Vermögen Ende ${month}`,
+  partPaidIn: "Einzahlungen",
+  partInterest: "Zins der Reserve",
+  partGrowth: "Wertzuwachs eurer Anlagen",
+  partProceeds: "Verkaufserlös",
+  partPropertyGrowth: "Wertzuwachs Wohnung",
+  partRepaid: "Tilgung des Darlehens",
+  needWalkNote: (amount: string) =>
+    `Mit dem Nötigen von ${amount} im Monat; was ihr im Monat einzahlt, schwankt mit Einkommen und Einmaligem.`,
+  goalRow: "Ziel",
+  overGoalRow: "Über dem Ziel",
+  overGoalNote: "Das Nötige ist auf volle Euro gesucht, darum landet es etwas über dem Ziel.",
+  stepNeedAmount: "Was das Ziel erreicht",
+  oneOffsGoalTitle: "Einmaliges und euer Ziel",
+  // how much later this year's one-offs bring the goal: n months (null when it is not reached
+  // with them), and whether it is reached without them
+  oneOffsLater: (n: number | null, reachedWithout: boolean): string =>
+    n == null
+      ? reachedWithout
+        ? "Nur ohne Einmaliges erreicht"
+        : "Nicht erreicht"
+      : n > 0
+        ? n === 1
+          ? "1 Monat später"
+          : `${n} Monate später`
+        : "Nicht später",
+  oneOffsYear: (year: number, amount: string) => `Einmaliges ${year}, ${amount}`,
+  stepTook: "Was es von heute nahm",
+  withoutOneOffs: "Vermögen ohne Einmaliges",
+  oneOffsOf: (year: number) => `Einmaliges ${year}`,
+  tookNote: (year: number) =>
+    `Zurückgerechnet sind die einmaligen Ausgaben der abgeschlossenen Monate ${year}; ohne Einmaliges heißt auch: ohne das geplante.`,
+  stepWhenWith: (plan: boolean): string => (plan ? "Wann ihr am Ziel seid, mit eurem Plan" : "Wann ihr am Ziel seid, so wie jetzt"),
+  withOneOffs: "Mit Einmaligem",
+  withoutRow: "Ohne Einmaliges",
+  laterRow: "Später",
+  monthsN: (n: number) => (n === 1 ? "1 Monat" : `${n} Monate`),
+  notReached: "nicht erreicht",
   oneOffsCount: (n: number) => (n === 1 ? "einmal geplant" : `${n}-mal geplant`),
   oneOffsTotal: "Zusammen",
   oneOffsNote: "Geplant in Durchspielen; der Plan rechnet es mit. Was es euer Ziel kostet, rechnet die App noch nicht aus.",
@@ -554,6 +594,34 @@ const en: Translation<typeof de> = {
   spentSoFar: (month, amount) => `${amount} spent so far in ${month}`,
   aboveRow: "Above the path",
   oneOffsTitle: "Planned one-offs",
+  stepNeedWalk: (due) => `Until ${due} with what is needed`,
+  stepPlanWalk: (due) => `Until ${due} with the plan`,
+  netWorthEnd: (month) => `Net worth end of ${month}`,
+  partPaidIn: "Payments in",
+  partInterest: "Interest on the reserve",
+  partGrowth: "Growth of your investments",
+  partProceeds: "Sale proceeds",
+  partPropertyGrowth: "Growth of the flat",
+  partRepaid: "Loan repaid",
+  needWalkNote: (amount) => `With the needed ${amount} a month; what you pay in each month varies with income and one-offs.`,
+  goalRow: "Goal",
+  overGoalRow: "Above the goal",
+  overGoalNote: "The need is searched in whole euros, so it lands a little above the goal.",
+  stepNeedAmount: "What reaches the goal",
+  oneOffsGoalTitle: "One-offs and your goal",
+  oneOffsLater: (n, reachedWithout) =>
+    n == null ? (reachedWithout ? "Reached only without one-offs" : "Not reached") : n > 0 ? (n === 1 ? "1 month later" : `${n} months later`) : "Not later",
+  oneOffsYear: (year, amount) => `One-offs ${year}, ${amount}`,
+  stepTook: "What they took from today",
+  withoutOneOffs: "Net worth without one-offs",
+  oneOffsOf: (year) => `One-offs ${year}`,
+  tookNote: (year) => `Added back: the one-off spending of the closed months of ${year}; without one-offs also means without the planned ones.`,
+  stepWhenWith: (plan) => (plan ? "When you reach the goal, with your plan" : "When you reach the goal, as now"),
+  withOneOffs: "With one-offs",
+  withoutRow: "Without one-offs",
+  laterRow: "Later",
+  monthsN: (n) => (n === 1 ? "1 month" : `${n} months`),
+  notReached: "not reached",
   oneOffsCount: (n) => (n === 1 ? "planned once" : `planned ${n} times`),
   oneOffsTotal: "Together",
   oneOffsNote: "Planned in Durchspielen; the plan counts it. What it costs your goal the app does not compute yet.",
