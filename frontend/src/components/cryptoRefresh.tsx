@@ -139,7 +139,7 @@ export function CryptoRefresh({ onRefreshed }: { onRefreshed: () => void }) {
           {t.refreshNow}
         </button>
         {status ? (
-          <span className="muted hint" role="status" aria-live="polite">
+          <span className="muted hint" role="status" aria-live="polite" data-running={running ? "" : undefined}>
             {status}
           </span>
         ) : null}
