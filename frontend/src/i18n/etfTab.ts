@@ -216,3 +216,31 @@ const en: Messages = {
 };
 
 export const etfText = defineMessages({ de, en });
+
+// The box to type a price (PriceBox.tsx; 33g frames 8c, 8d, 14b, and 33i frame 10 for a coin).
+export const priceBoxText = defineMessages({
+  de: {
+    title: "Kurs selbst eintragen",
+    perUnitOn: (day: string) => `Kurs je Anteil am ${day}`,
+    example: (price: string) => `z. B. ${price}`,
+    times: (units: string) => `${units} × Kurs`,
+    timesPrice: (units: string, price: string) => `${units} × ${price}`,
+    valueToday: "= Wert heute",
+    save: "Kurs speichern",
+    saving: "Speichert …",
+    saved: "Kurs gespeichert. Der Wert zählt ab heute mit diesem Kurs.",
+    or: "oder",
+  },
+  en: {
+    title: "Type the price yourself",
+    perUnitOn: (day: string) => `Price per unit on ${day}`,
+    example: (price: string) => `e.g. ${price}`,
+    times: (units: string) => `${units} × price`,
+    timesPrice: (units: string, price: string) => `${units} × ${price}`,
+    valueToday: "= value today",
+    save: "Save price",
+    saving: "Saving …",
+    saved: "Price saved. The value counts at this price from today.",
+    or: "or",
+  },
+});

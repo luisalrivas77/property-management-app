@@ -1,0 +1,54 @@
+/* The box to type a price (PriceBox.tsx, phase 10 §7.14, mockup 33g frames 8c, 8d, 14b; 33i
+   frame 10): „oder“ between two rules, the label, the field with its grey example and the € sign
+   inside, the line under it and the full-width „Kurs speichern“. Tokens from kit.css only. */
+.pb-or {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 10px 0 4px;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--kit-muted);
+}
+.pb-or::before,
+.pb-or::after {
+  content: "";
+  flex: 1;
+  border-top: 1px solid var(--kit-border);
+}
+.pb-box { display: flex; flex-direction: column; gap: 6px; margin-top: 4px; }
+.pb-title { margin: 0; font-size: 14.5px; font-weight: 800; color: var(--kit-text); }
+.pb-label { font-size: 12.5px; font-weight: 700; color: var(--kit-text2); }
+.pb-field {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1.5px solid var(--kit-text2);
+  border-radius: 10px;
+  background: var(--kit-surf);
+}
+.pb-field:focus-within { border-color: var(--kit-accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--kit-accent) 22%, transparent); }
+.pb-field[data-invalid="true"] { border-color: var(--kit-down); }
+.pb-box .pb-field input {
+  flex: 1;
+  min-width: 0;
+  width: auto;
+  padding: 8px 0;
+  border: 0;
+  background: transparent;
+  color: var(--kit-text);
+  font: inherit;
+  font-size: 16px;
+  font-weight: 800;
+  outline: none;
+}
+.pb-box .pb-field input::placeholder { color: var(--kit-muted); font-weight: 600; opacity: 1; }
+.pb-eur { font-weight: 800; color: var(--kit-text2); }
+.pb-line { display: flex; justify-content: space-between; gap: 8px; font-size: 13px; font-weight: 600; color: var(--kit-muted); }
+.pb-line b { color: var(--kit-text); font-weight: 800; }
+.pb-error { margin: 0; font-size: 13px; font-weight: 700; color: var(--kit-down); }
+.pb-save { margin-top: 10px; }
+.pb-save .k-btn { width: 100%; padding: 10px 14px; }
+.pb-save .k-btn:disabled { opacity: 1; border-color: var(--kit-track); background: var(--kit-track); color: var(--kit-muted); }
