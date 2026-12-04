@@ -19,7 +19,9 @@ ON = {"on": "2026-11-30"}
 @pytest.fixture
 def held(dbname, fresh_workspaces):
     """An exchange that took 1,000 € and bought 0.01 BTC for 600 € (400 € left), a wallet
-    holding 0.02 BTC and a chain token with a contract (no price), all confirmed."""
+    holding 0.02 BTC and a chain token with a contract (no price), all confirmed. The wallet's
+    Bitcoin is the real shape of a chain-read wallet: its own asset row on chain bitcoin,
+    priced as the exchange's BTC (`priced_as_asset_id`, D187)."""
     ws = fresh_workspaces[0]
     with _admin(dbname) as conn:
         exchange = _wallet(conn, ws, label="Börse", kind="exchange", provider="Testbörse")
@@ -27,6 +29,9 @@ def held(dbname, fresh_workspaces):
         address = _address(conn, ws, wallet)
         euro = _asset(conn, ws, kind="cash", symbol="EUR", name="Euro", currency="EUR")
         btc = _asset(conn, ws, symbol="BTC", name="Bitcoin")
+        btc_chain = _asset(
+            conn, ws, symbol="BTC", name="Bitcoin", chain="bitcoin", priced_as_asset_id=btc
+        )
         token = _asset(
             conn,
             ws,
@@ -58,7 +63,7 @@ def held(dbname, fresh_workspaces):
             _movement(
                 ws,
                 wallet,
-                btc,
+                btc_chain,
                 quantity="0.02",
                 eur_amount="-1000.00",
                 occurred_at="2024-03-14T12:00:00Z",
@@ -77,7 +82,13 @@ def held(dbname, fresh_workspaces):
         for row in rows:
             _insert(conn, "asset_movement", row)
         _insert(conn, "price", _price(ws, btc, on="2026-11-29", price_eur="80000.00000000"))
-    return {"exchange": str(exchange), "wallet": str(wallet), "btc": str(btc), "token": str(token)}
+    return {
+        "exchange": str(exchange),
+        "wallet": str(wallet),
+        "btc": str(btc),
+        "btc_chain": str(btc_chain),
+        "token": str(token),
+    }
 
 
 def test_the_tab_counts_the_exchanges_euros_and_each_coin_once(client_a, client_b, held):
@@ -99,7 +110,8 @@ def test_the_tab_counts_the_exchanges_euros_and_each_coin_once(client_a, client_
     [seen] = [a for a in overview["accounts"] if a["account_id"] == held["exchange"]]
     assert Decimal(seen["value_eur"]) == Decimal(exchange["total_eur"])
 
-    # Bitcoin on both accounts is one row, the wallet's (larger) first; the token last.
+    # Bitcoin on both accounts (the wallet's chain asset priced as the exchange's BTC) is one
+    # row keyed on BTC, the wallet's (larger) first; the token last.
     btc, token = tab["by_asset"]
     assert btc["asset_id"] == held["btc"]
     assert btc["account_ids"] == [held["wallet"], held["exchange"]]
@@ -114,8 +126,10 @@ def test_the_tab_counts_the_exchanges_euros_and_each_coin_once(client_a, client_
     coins = {(c["account_id"], c["asset_id"]): c for c in tab["coins"]}
     z = coins[(held["wallet"], held["token"])]
     assert (z["chain"], z["hideable"]) == ("ethereum", True)
-    bought = coins[(held["wallet"], held["btc"])]
-    assert (bought["chain"], bought["hideable"]) == (None, False)
+    bought = coins[(held["wallet"], held["btc_chain"])]
+    assert (bought["chain"], bought["hideable"]) == ("bitcoin", False)
+    assert bought["coin_id"] == held["btc"]
+    assert coins[(held["exchange"], held["btc"])]["coin_id"] == held["btc"]
     assert Decimal(bought["unrealized_ratio"]) == Decimal("0.6")  # 600 ÷ 1000
 
     # Another household sees nothing of it.

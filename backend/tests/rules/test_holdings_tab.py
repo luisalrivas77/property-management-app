@@ -15,13 +15,17 @@ from hausbuch.schemas.prices import PricePoint, PriceSourceKind
 
 WALLET, EXCHANGE = uuid.uuid4(), uuid.uuid4()
 BTC, SOL, TOKEN = uuid.uuid4(), uuid.uuid4(), uuid.uuid4()
+# A chain-read wallet's Bitcoin is its own asset row, priced as the exchange's BTC (D187).
+BTC_CHAIN = uuid.uuid4()
 ON = date(2026, 12, 4)
 
 
-def _lot(account, asset, units, cost, acquired: date, source=LotSource.ACQUISITION) -> Lot:
+def _lot(
+    account, asset, units, cost, acquired: date, source=LotSource.ACQUISITION, movement=None
+) -> Lot:
     return Lot(
         id=uuid.uuid4(),
-        movement_id=uuid.uuid4(),
+        movement_id=movement or uuid.uuid4(),
         acquired_at=datetime(acquired.year, acquired.month, acquired.day, 12, tzinfo=UTC),
         account_id=account,
         asset_id=asset,
@@ -44,8 +48,9 @@ def _price(asset, price) -> PricePoint:
     )
 
 
-def _coin(account, asset, symbol, lots, price):
+def _coin(account, asset, symbol, lots, price, coin_id=None):
     return H.coin(
+        coin_id=coin_id,
         account_id=account,
         asset_id=asset,
         symbol=symbol,
@@ -84,19 +89,21 @@ def test_the_gain_as_a_fraction_of_the_cost():
 
 
 def test_each_coin_once_over_its_accounts_adds_up_to_the_cards():
-    """Bitcoin on the wallet and the exchange is one row: its units, value, tax-free units and
-    value are the Σ of the two accounts' (rounded) figures, so the rows add up to the tab's
+    """Bitcoin on the hardware wallet (a chain asset priced as BTC) and on the exchange (BTC
+    itself) is one row, keyed on BTC: its units, value, tax-free units and value are the Σ of
+    the two accounts' (rounded) figures, so the rows add up to the tab's
     total and to „heute steuerfrei verkaufbar“; bought 15.12.2025 is tax-free from 16.12.2026,
     so it is held but not free on 4.12.2026. A coin without a price is last, without euros."""
     btc_wallet = _coin(
         WALLET,
-        BTC,
+        BTC_CHAIN,
         "BTC",
         [
-            _lot(WALLET, BTC, "0.0200", "800.00", date(2024, 3, 14)),
-            _lot(WALLET, BTC, "0.0092", "580.00", date(2025, 12, 15)),
+            _lot(WALLET, BTC_CHAIN, "0.0200", "800.00", date(2024, 3, 14)),
+            _lot(WALLET, BTC_CHAIN, "0.0092", "580.00", date(2025, 12, 15)),
         ],
         _price(BTC, "82500"),
+        coin_id=BTC,
     )
     btc_exchange = _coin(
         EXCHANGE,
@@ -117,6 +124,7 @@ def test_each_coin_once_over_its_accounts_adds_up_to_the_cards():
     )
     token = _coin(WALLET, TOKEN, "Z", [_lot(WALLET, TOKEN, "120", None, date(2026, 11, 2))], None)
     assert btc_wallet.lots[1].tax_free_from == date(2026, 12, 16)
+    assert (btc_wallet.coin_id, btc_exchange.coin_id, sol.coin_id) == (BTC, BTC, SOL)
     tab = H.summary(
         ON,
         [btc_wallet, btc_exchange, sol, token],
@@ -172,3 +180,36 @@ def test_an_exchanges_euros_count_in_its_total_and_the_share():
     assert (wallet.share, exchange.share) == (Decimal("0.656250"), Decimal("0.343750"))
     empty = H.summary(ON, [], [_account(WALLET, "Wallet", "wallet")])
     assert empty.accounts[0].share is None and empty.total_with_cash_eur == Decimal("0.00")
+
+
+def test_a_purchase_split_over_two_accounts_counts_once():
+    """A purchase whose coins partly moved to the wallet sits on both accounts as two lot
+    parts with one movement: „1 Kauf“, not 2 (review of 4 Dec 2026), free or not."""
+    bought = uuid.uuid4()
+    later = uuid.uuid4()
+    exchange_part = _coin(
+        EXCHANGE,
+        BTC,
+        "BTC",
+        [_lot(EXCHANGE, BTC, "0.0100", "400.00", date(2024, 3, 14), movement=bought)],
+        _price(BTC, "82500"),
+    )
+    wallet_part = _coin(
+        WALLET,
+        BTC_CHAIN,
+        "BTC",
+        [
+            _lot(WALLET, BTC_CHAIN, "0.0100", "400.00", date(2024, 3, 14), movement=bought),
+            _lot(WALLET, BTC_CHAIN, "0.0050", "300.00", date(2026, 6, 1), movement=later),
+        ],
+        _price(BTC, "82500"),
+        coin_id=BTC,
+    )
+    [btc] = H.summary(
+        ON,
+        [exchange_part, wallet_part],
+        [_account(WALLET, "Wallet", "wallet"), _account(EXCHANGE, "Börse", "exchange")],
+    ).by_asset
+    assert btc.units == Decimal("0.0250")
+    assert (btc.tax_free_lots, btc.lots) == (1, 2)
+    assert set(btc.account_ids) == {WALLET, EXCHANGE}

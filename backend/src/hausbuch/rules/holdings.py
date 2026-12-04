@@ -67,6 +67,7 @@ def coin(
     reconciled: bool = True,
     chain: str | None = None,
     hideable: bool = False,
+    coin_id: UUID | None = None,
 ) -> CryptoCoin:
     """`lots`: the coin's open lots on this account in FIFO order; `needs`: per creating
     movement id, the prices that would price its lot (`rules.lots.LotBook.price_needs`).
@@ -129,6 +130,7 @@ def coin(
         ),
         chain=chain,
         hideable=hideable,
+        coin_id=coin_id or asset_id,
         tax_free_units=free_units,
         tax_free_value_eur=_value(free_units, price),
         next_tax_free_from=next_on,
@@ -170,13 +172,14 @@ def _sum_or_none(values: Iterable[Decimal | None]) -> Decimal | None:
 
 
 def by_asset(coins: Iterable[CryptoCoin]) -> list[CryptoAssetSum]:
-    """Each coin once over the accounts holding it: Σ of its per-account units and figures
-    (a coin's price is one per asset, so its value is None on every account or on none);
-    `lots` counts the purchases of known origin, `tax_free_lots` those free today. Largest
-    value first, the unpriced last, then by symbol."""
+    """Each coin once over the accounts and chains holding it, merged on `coin_id` (a chain
+    token's priced-as asset, else its own; phase 10 §7.14, 4 Dec 2026): Σ of its positions'
+    units and figures; `lots` counts the purchases of known origin, `tax_free_lots` those free
+    today, each purchase once however many accounts its parts moved to (distinct
+    `movement_id`). Largest value first, the unpriced last, then by symbol."""
     grouped: dict[UUID, list[CryptoCoin]] = {}
     for c in coins:
-        grouped.setdefault(c.asset_id, []).append(c)
+        grouped.setdefault(c.coin_id or c.asset_id, []).append(c)
     out = []
     for asset_id, held in grouped.items():
         ordered = sorted(held, key=lambda c: (-(c.value_eur or Decimal(0)), str(c.account_id)))
@@ -188,11 +191,20 @@ def by_asset(coins: Iterable[CryptoCoin]) -> list[CryptoAssetSum]:
                 name=first.name,
                 units=sum((c.units for c in held), Decimal(0)),
                 value_eur=_sum_or_none(c.value_eur for c in held),
-                account_ids=[c.account_id for c in ordered],
+                account_ids=list(dict.fromkeys(c.account_id for c in ordered)),
                 tax_free_units=sum((c.tax_free_units for c in held), Decimal(0)),
                 tax_free_value_eur=_sum_or_none(c.tax_free_value_eur for c in held),
-                tax_free_lots=sum(1 for c in held for lot in c.lots if lot.tax_free),
-                lots=sum(1 for c in held for lot in c.lots if lot.source is not LotSource.UNKNOWN),
+                tax_free_lots=len(
+                    {lot.movement_id for c in held for lot in c.lots if lot.tax_free}
+                ),
+                lots=len(
+                    {
+                        lot.movement_id
+                        for c in held
+                        for lot in c.lots
+                        if lot.source is not LotSource.UNKNOWN
+                    }
+                ),
             )
         )
     return sorted(

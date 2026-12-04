@@ -20048,6 +20048,18 @@
             "type": "boolean",
             "title": "Hideable",
             "default": false
+          },
+          "coin_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Coin Id"
           }
         },
         "additionalProperties": false,

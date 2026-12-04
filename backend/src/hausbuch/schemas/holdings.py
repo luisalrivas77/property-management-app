@@ -76,6 +76,10 @@ class CryptoCoin(Schema):
     unrealized_ratio: HoldingsRatio | None = None
     chain: str | None = None
     hideable: bool = False
+    # The coin this position is, for „each coin once“ (by_asset): a chain token's
+    # `priced_as_asset_id` when set (BTC on the hardware wallet is the exchange's BTC), else
+    # its own asset id (phase 10 §7.14, 4 Dec 2026).
+    coin_id: UUID | None = None
 
 
 class CryptoAccount(Schema):
@@ -101,7 +105,7 @@ class CryptoAssetSum(Schema):
     has one row per coin. Each figure is the Σ of the coin's per-account figures (already
     rounded to the cent), so the rows add up to `total_eur` and `tax_free_today_eur`."""
 
-    asset_id: UUID
+    asset_id: UUID  # the coin: the asset its chain tokens are priced as, else its own
     symbol: str | None = None
     name: str = ""
     units: Quantity

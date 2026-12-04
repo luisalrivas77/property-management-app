@@ -115,6 +115,10 @@ function coinLabel(coin: { symbol?: string | null; name?: string }): string {
 }
 
 const coinKey = (coin: CryptoCoin) => `${coin.account_id}~${coin.asset_id}`;
+/** Whether a position belongs to a by_asset row: the server merges a chain token with the
+ * coin it is priced as (`coin_id`), so BTC on the hardware wallet and on the exchange, or ETH on
+ * Ethereum and Arbitrum, are one row (phase 10 §7.14, 4 Dec 2026). */
+const inRow = (coin: CryptoCoin, row: CryptoAssetSum) => (coin.coin_id ?? coin.asset_id) === row.asset_id;
 /** A decimal string without the trailing zeros the server's fixed scale adds ("0.0412000000" →
  * "0.0412"), keeping at least `keep` places. */
 function trimZeros(value: string, keep = 0): string {
@@ -846,8 +850,8 @@ function AllCoinsPanel({
   const toCoin = useChildLink(coinDetail);
   const label = (id: string) => accounts.find((a) => a.account_id === id)?.label ?? "";
   const linkOf = (row: CryptoAssetSum) => {
-    const ids = row.account_ids ?? [];
-    if (ids.length === 1) return toCoin(`${ids[0]}~${row.asset_id}`);
+    const positions = coins.filter((coin) => inRow(coin, row));
+    if (positions.length === 1 && positions[0]) return toCoin(coinKey(positions[0]));
     return toCoin(`all~${row.asset_id}`);
   };
   const lines: CalcLine[] = sumsTo(
@@ -872,7 +876,7 @@ function AllCoinsPanel({
             rows={rows}
             flagged={(row) => row.value_eur == null}
             render={(row) => {
-              const held = coins.filter((coin) => coin.asset_id === row.asset_id);
+              const held = coins.filter((coin) => inRow(coin, row));
               return (
                 <LinkRow
                   key={row.asset_id}
@@ -934,9 +938,17 @@ function AssetPanel({
   const c = useT(cryptoText);
   const kf = useKitFormat();
   const toCoin = useChildLink(coinDetail);
-  const held = (row.account_ids ?? [])
-    .map((id) => coins.find((coin) => coin.account_id === id && coin.asset_id === row.asset_id))
-    .filter((coin): coin is CryptoCoin => coin != null);
+  // Each position of the coin, in the server's account order (largest first), each account with
+  // its chain when the coin is a chain token.
+  const order = row.account_ids ?? [];
+  const held = coins
+    .filter((coin) => inRow(coin, row))
+    .sort((a, b) => order.indexOf(a.account_id) - order.indexOf(b.account_id));
+  const where = (coin: CryptoCoin) => {
+    const account = accounts.find((a) => a.account_id === coin.account_id)?.label ?? "";
+    const chain = coin.chain ? (CHAIN[coin.chain as Chain] ?? coin.chain) : null;
+    return chain ? `${account} · ${chain}` : account;
+  };
   const lines: CalcLine[] =
     row.value_eur != null && sumsTo(held.map((coin) => coin.value_eur), row.value_eur)
       ? [{ key: "sum", op: "=", label: coinLabel(row), value: kf.euro(row.value_eur) }]
@@ -948,7 +960,7 @@ function AssetPanel({
         <PanelStep title={`1 · ${c.whereStep}`}>
           <RowList>
             {held.map((coin) => (
-              <CoinRow key={coinKey(coin)} coin={coin} data={data} where={accounts.find((a) => a.account_id === coin.account_id)?.label} link={toCoin(coinKey(coin))} />
+              <CoinRow key={coinKey(coin)} coin={coin} data={data} where={where(coin)} link={toCoin(coinKey(coin))} />
             ))}
           </RowList>
           {lines.length > 0 ? <Calc lines={lines} /> : null}
@@ -1007,7 +1019,7 @@ function SellPlanPanel({ data, rows, coins, accounts }: { data: CryptoHoldings; 
       />
       <PanelBody>
         {shown.map((row) => {
-          const held = coins.filter((coin) => coin.asset_id === row.asset_id);
+          const held = coins.filter((coin) => inRow(coin, row));
           const several = held.length > 1;
           const lots = held
             .flatMap((coin) => (coin.lots ?? []).map((lot) => ({ coin, lot })))

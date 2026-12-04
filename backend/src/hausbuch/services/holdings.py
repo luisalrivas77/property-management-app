@@ -329,6 +329,8 @@ def _coins(
                 ledger.assets[asset_id].chain is not None
                 and ledger.assets[asset_id].contract is not None
             ),
+            # „Each coin once“ merges on the coin a chain token is priced as (by_asset).
+            coin_id=ledger.assets[asset_id].priced_as or asset_id,
         )
         for account_id, asset_id in keys
     ]

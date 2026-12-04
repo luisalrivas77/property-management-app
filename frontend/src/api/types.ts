@@ -7776,6 +7776,8 @@ export interface components {
              * @default false
              */
             hideable: boolean;
+            /** Coin Id */
+            coin_id?: string | null;
         };
         /**
          * CryptoHoldings
