@@ -102,6 +102,12 @@ export function useMonthYear(): (month: string | null | undefined) => string {
   return (month) => (month ? `${kf.shortMonth(month)} ${month.slice(0, 4)}` : "–");
 }
 
+/** "2027-03-31" → „31. Mär. 2027“ (33c writes days with their short month and year). */
+export function useDayYear(): (day: string | null | undefined) => string {
+  const kf = useKitFormat();
+  return (day) => (day ? `${kf.shortDay(day)} ${day.slice(0, 4)}` : "–");
+}
+
 /** The word's text: the path's when there is one (so both Machbar states read „Machbar“), else
  * the goal's. */
 function useWordText(goal: HouseholdGoal): { word: GoalWord; text: string } {
@@ -176,9 +182,9 @@ function NoGoalCard({ detail }: { detail: Detail }) {
   const t = useT(goalScreenText);
   return (
     <section className="zgoal" aria-label={t.goalTitle}>
-      <Card variant="top" tone="accent" className="k-maincard zgoal-main">
+      <Card variant="top" tone="go" className="k-maincard zgoal-main">
         <CardHead icon="Z">{t.goalTitle}</CardHead>
-        <span className="k-big">{t.noGoal}</span>
+        <span className="k-xl zgoal-xl">{t.noGoal}</span>
         <OneLine>{t.noGoalLine}</OneLine>
         <div className="zgoal-btn">
           <Button link={detail.linkProps(ZIEL_IDS.form)}>{t.setGoal}</Button>
@@ -256,6 +262,7 @@ function PlanCard({ goal, extras, detail, view, adopt, adopting, adoptError }: G
   const t = useT(goalScreenText);
   const p = usePlanFormat();
   const kf = useKitFormat();
+  const dayYear = useDayYear();
   const path = view.path;
   const adopted = view.adopted;
   const moved = adopted != null && view.followed && adopted.moved;
@@ -271,10 +278,10 @@ function PlanCard({ goal, extras, detail, view, adopt, adopting, adoptError }: G
   let line: ReactNode = null;
   let chip: ReactNode = null;
   if (view.current && adopted) {
-    line = t.adoptedOn(p.date(adopted.adopted_on));
+    line = t.adoptedOn(dayYear(adopted.adopted_on));
     if (row) chip = <Chip tone={row.word === "behind" ? "warn" : "up"}>{row.word === "behind" ? t.behindPath : t.onPath}</Chip>;
   } else if (moved && adopted) {
-    line = t.adoptedWas(p.euro(adopted.monthly), p.date(adopted.adopted_on));
+    line = t.adoptedWas(p.euro(adopted.monthly), dayYear(adopted.adopted_on));
     chip = <Chip tone="warn">{t.checkPlan}</Chip>;
   } else if (view.state === "doable_rates" && hasGap(view.extra)) {
     line = t.moreThanToday(p.euro(view.extra), p.euro(path.anlegbar));
@@ -288,7 +295,7 @@ function PlanCard({ goal, extras, detail, view, adopt, adopting, adoptError }: G
   const wantsDone = row ? row.wants_gap == null : undefined;
   const wantsValue = cut ? view.wants_budget_total : (wantsNone?.amount ?? view.wants_budget_total);
   return (
-    <Card variant="top" tone="go" className="zgoal-plan">
+    <Card variant="top" tone={moved ? "warn" : "go"} className="zgoal-plan">
       <div data-testid="goal-path-summary" data-state={view.state} className="zgoal-plan-in">
         <CardHead icon="P" suffix={t.planSuffix} link={detail.linkProps(ZIEL_IDS.plan)}>
           {moved ? t.newPlanTitle : t.planTitle}
@@ -357,7 +364,8 @@ function AdjustCard({ goal, detail, view, setGoal, settingGoal }: GoalScreenProp
   const why = path.why ?? null;
   const ceiling = p.euro(path.ceiling.ceiling);
   const target = p.euro(goal.target ?? set.target);
-  const tone: Tone = view.state === "hardly" ? "down" : "warn";
+  // 33c frames 6, 7: the card is amber in both states; the goal's card carries the word's red.
+  const tone: Tone = "warn";
   const now = actionOf(path, "invest_now")?.amount ?? path.above_target ?? null;
   return (
     <Card variant="top" tone={tone} className="zgoal-adjust">
@@ -601,6 +609,7 @@ function GoalChart({ goal }: { goal: HouseholdGoal }) {
 function PathVsCard({ extras, detail }: GoalScreenProps & { view: PathView }) {
   const t = useT(goalScreenText);
   const p = usePlanFormat();
+  const dayYear = useDayYear();
   const row = lastRow(extras);
   if (!row || row.path_net_worth == null) return null;
   const gap = row.net_worth_gap;
@@ -611,7 +620,7 @@ function PathVsCard({ extras, detail }: GoalScreenProps & { view: PathView }) {
         {t.pathTitle}
       </CardHead>
       <span className="k-big">{behind ? `−${p.euro(gap)}` : t.onPathWord}</span>
-      <OneLine>{t.atDay(behind ? t.belowPath : t.onPath, p.date(row.month_end))}</OneLine>
+      <OneLine>{t.atDay(behind ? t.belowPath : t.onPath, dayYear(row.month_end))}</OneLine>
       <FigureTiles
         tiles={[
           { key: "nw", value: p.euro(row.net_worth), label: t.yourNetWorth },
@@ -634,12 +643,12 @@ function AssumptionsCard({ goal, view, extras, detail }: { goal: HouseholdGoal; 
   if (!a && typed == null && missing.length === 0) return null;
   const chips: { key: string; text: string; tone: Tone }[] = [];
   if (a?.rates.depot != null) chips.push({ key: "depot", text: `${t.funds} ${kf.rate(a.rates.depot)}`, tone: "kf" });
-  if (a?.rates.crypto != null) chips.push({ key: "crypto", text: `${t.crypto} ${kf.rate(a.rates.crypto)}`, tone: "co" });
+  if (a?.rates.crypto != null) chips.push({ key: "crypto", text: `${t.crypto} ${kf.rate(a.rates.crypto)}`, tone: "cw" });
   if (a?.rates.reserve != null) chips.push({ key: "reserve", text: `${t.reserve} ${kf.rate(a.rates.reserve)}`, tone: "up" });
   for (const property of a?.properties ?? [])
     if (property.value_change != null) {
       const rate = kf.rate(property.value_change);
-      chips.push({ key: property.key, text: `${pp.propertyKind(property.kind)} ${rate.startsWith("-") ? rate : `+${rate}`}`, tone: "kp" });
+      chips.push({ key: property.key, text: `${pp.propertyKind(property.kind)} ${rate.startsWith("-") ? rate : `+${rate}`}`, tone: "cmo" });
     }
   return (
     <Card variant="top" tone="accent" className="zgoal-assumptions" label={t.assumptionsTitle}>

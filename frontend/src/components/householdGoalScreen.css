@@ -38,6 +38,15 @@
   flex-direction: column;
   gap: 4px;
 }
+/* The plan card's head sits one level deeper (the e2e testid wrapper): tinted like kit.css's
+   `.k-top > .k-head .k-ic`. */
+.k-top > .zgoal-plan-in > .k-head .k-ic {
+  width: 28px;
+  height: 28px;
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--k, var(--kit-muted)) 22%, var(--kit-surf));
+  color: color-mix(in srgb, var(--k, var(--kit-muted)) 80%, var(--kit-text));
+}
 .zgoal-chips {
   margin: 2px 0 0;
 }
@@ -142,7 +151,7 @@
 }
 .zgoal-go {
   flex: none;
-  color: var(--kit-muted);
+  color: var(--kit-accent);
   font-weight: 800;
 }
 
@@ -209,23 +218,64 @@
 .zgoal-rate-chips {
   margin: 4px 0 0;
 }
+/* 33c frame 10: the line and its button side by side. */
 .zgoal-missing {
   display: flex;
-  flex-direction: column;
-  gap: 8px;
+  align-items: center;
+  gap: 10px;
   margin-top: 8px;
   padding-top: 9px;
   border-top: 1px solid var(--kit-border);
 }
+.zgoal-missing > .k-btn {
+  flex: none;
+}
 .zgoal-missing-line {
+  flex: 1;
+  min-width: 0;
   margin: 0;
   font-size: 13.5px;
   font-weight: 600;
 }
 
-.zgoal-wrow[data-current="true"] .k-sub {
-  color: var(--kit-text);
-  font-weight: 700;
+/* 33c frame 21: each step of „Was ihr tun müsst“ with its number in a tinted circle. */
+.zgoal-n {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  margin-right: 10px;
+  border-radius: 50%;
+  background: var(--kit-uptint);
+  color: var(--kit-up);
+  font-size: 12px;
+  font-weight: 800;
+}
+
+/* 33c frame 13: the four words, each its pill and line; today's in a framed box. */
+.zgoal-words {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.zgoal-wrow {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 8px 10px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  font-size: 14.5px;
+}
+.zgoal-wrow[data-current="true"] {
+  border-color: var(--kit-accent);
+  background: var(--kit-res);
 }
 
 .zgoal-plan-link {
@@ -233,16 +283,16 @@
 }
 
 /* 33c frame 27: from 800 px the goal, the plan and the risks on the left, when, the path and the
-   assumptions on the right. On the phone one column in 33c's order: goal, plan, when, path,
-   assumptions, risks (frames 1, 2, 8). */
+   assumptions on the right. On the phone one column in 33c's order: goal, plan, when,
+   assumptions, risks (frames 1, 2); a followed plan's path right under the plan (frame 8). */
 @media (max-width: 799px) {
   .zgoal-cols .zgoal-col {
     display: contents;
   }
-  .zgoal-cols .zgoal-o-when {
+  .zgoal-cols .zgoal-o-path {
     order: 3;
   }
-  .zgoal-cols .zgoal-o-path {
+  .zgoal-cols .zgoal-o-when {
     order: 4;
   }
   .zgoal-cols .zgoal-o-assumptions {
