@@ -6,14 +6,22 @@
 // out as a folding list. Every figure is the server's (GET /assets/performance, principle 1); the
 // bar's widths divide two of its figures for the drawing only, a „=“ row is drawn only when the
 // server's parts add up to its total (sumsTo), and nothing else is summed here.
-import type { ReactNode } from "react";
+//
+// The Plan row (33f frames 1, 6–6c, 10c, 10d; 33g frames 1, 6, 6b; 33i frames 6, 6b) is the
+// server's `etf_plan` / `crypto_plan` (GET /assets/performance, rules/kind_plan.py): the word
+// („auf Kurs“, „dahinter“, „offen“) and the rate typed, „Eingezahlt · N Monate“ with what is
+// missing and its panel (PaidInPanel), and the performance panel's step „Gegen euren Plan“.
+import Link from "next/link";
+import { type ReactNode, useEffect } from "react";
 
-import { Calc, type CalcLine, Card, CardHead, Chip, Fold, Footnotes, FigureRow, PanelBody, PanelHead, PanelStep, RowList, type Tone, useKitFormat } from "@/components/kit";
+import type { components } from "@/api/types";
+import { Calc, type CalcLine, Card, CardHead, Chip, Fold, Footnotes, FigureRow, LinkRow, PanelBody, PanelHead, PanelStep, RowList, type Tone, useKitFormat } from "@/components/kit";
 import type { CardLink } from "@/components/kit/cards";
 import { foldRows, isNegative, sumsTo } from "@/components/reserveView";
-import { useFormat, useT, type Translation } from "@/i18n";
+import { type Formatter, useFormat, useT, type Translation } from "@/i18n";
 import { assets } from "@/i18n/assets";
 import { etfText } from "@/i18n/etfTab";
+import { kindPlanText } from "@/i18n/kindPlan";
 
 import "./etf.css";
 import { flowLabel, GainTodos, percentOne, type PortfolioFigures, type PortfolioPerformance } from "./Performance";
@@ -29,15 +37,19 @@ export interface BarPart {
   label: string;
   /** The server's figure, for the part's width only. */
   value: string;
-  /** The figure written in the legend, already formatted; none for a „+ 3 weitere“ part. */
+  /** The part's figure, already formatted. The legend writes the part's share instead (the
+   * mockups' „Depot A 57 %“); kept for the callers that still pass it. */
   figure?: string;
   /** The colour's class; none draws the part in grey. */
   colour?: string;
 }
 
-/** The bar of a main card split by depot (or wallet and exchange), with its legend. A single
+/** The bar of a main card split by depot (or wallet and exchange), with its legend: each part's
+ * share of the bar in whole percent (33g frame 1 „Depot A 57 %“, 33i frame 1 „Wallet 66 %“), the
+ * same display share Übersicht's legend writes; the euros are on the parts' own cards. A single
  * part says nothing, so the screen leaves the bar out (33g frame 4c). */
 export function SplitBar({ parts, label }: { parts: BarPart[]; label: string }) {
+  const f = useFormat();
   const widths = parts.map((part) => Math.max(0, Number(part.value)));
   const sum = widths.reduce((a, b) => a + b, 0);
   if (parts.length < 2 || sum <= 0) return null;
@@ -49,16 +61,23 @@ export function SplitBar({ parts, label }: { parts: BarPart[]; label: string }) 
         ))}
       </span>
       <span className="etf-leg">
-        {parts.map((part) => (
+        {parts.map((part, index) => (
           <span key={part.key} className={part.colour ?? "etf-rest"}>
             <i aria-hidden="true" />
             {part.label}
-            {part.figure ? ` ${part.figure}` : ""}
+            {(widths[index] ?? 0) > 0 ? ` ${shareText(f, widths[index] ?? 0, sum)}` : ""}
           </span>
         ))}
       </span>
     </>
   );
+}
+
+/** A part's share of the bar as a whole percent („57 %“), for the drawing's legend only; below
+ * 1 % it says „< 1 %“. */
+function shareText(f: Formatter, value: number, sum: number): string {
+  const percent = Math.round((value / sum) * 100);
+  return percent < 1 ? `< ${f.percent("0.01")}` : f.percent((percent / 100).toFixed(2));
 }
 
 /** A minus sign put in front of a figure, or taken off it. */
@@ -101,12 +120,18 @@ export function PerformanceCard({
   figures,
   portfolios,
   link,
+  plan,
+  paidLink,
 }: {
   title: string;
   icon: string;
   figures: PortfolioFigures;
   portfolios: PortfolioPerformance[];
   link: CardLink;
+  /** The kind's Plan row (`etf_plan` / `crypto_plan`); none: no row. */
+  plan?: KindPlan | null;
+  /** Where „Eingezahlt · N Monate“ leads: the tab's PaidInPanel. */
+  paidLink?: CardLink;
 }) {
   const t = useT(assets);
   const e = useT(etfText);
@@ -116,6 +141,7 @@ export function PerformanceCard({
   const reason = noRateText(t, figures);
   return (
     <Card variant="top" tone={gainTone(figures)} label={title}>
+      <PerformanceAnchor />
       <CardHead icon={icon} link={link}>
         {title}
       </CardHead>
@@ -140,7 +166,10 @@ export function PerformanceCard({
         </span>
       ) : null}
       {reason ? <span className="k-one">{reason}</span> : null}
-      {figures.paid_in_eur != null ? (
+      {plan ? <PlanRow plan={plan} /> : null}
+      {plan && hasPaidPlan(plan) ? (
+        <PaidRow plan={plan} link={paidLink} />
+      ) : figures.paid_in_eur != null ? (
         <RowList>
           <FigureRow
             label={e.paidInRow}
@@ -241,23 +270,272 @@ export function PerformancePanel({
   portfolios,
   eyebrow,
   note,
+  plan,
+  paidLink,
 }: {
   figures: PortfolioFigures;
   portfolios: PortfolioPerformance[];
   eyebrow: string;
   note?: ReactNode;
+  /** The kind's plan: step 3 „Gegen euren Plan“ (33g frame 6, 33i frame 6). */
+  plan?: KindPlan | null;
+  /** Step 3's „Eingezahlt“ row opens the PaidInPanel through it. */
+  paidLink?: CardLink;
 }) {
   const e = useT(etfText);
   const f = useFormat();
   const number = figures.yearly_return != null ? `${percentOne(f, figures.yearly_return)} ${e.perYear}` : e.open;
+  const first = figures.gain_eur != null || figures.paid_in_eur != null ? 1 : 0;
+  const steps = first + (figures.gain_eur != null ? 1 : 0);
   return (
     <>
       <PanelHead eyebrow={eyebrow} number={number} tone={gainTone(figures)} />
       <PanelBody>
         <PerformanceSteps figures={figures} portfolios={portfolios} note={note} />
+        {plan ? <PlanStep plan={plan} number={steps + 1} link={paidLink} /> : null}
       </PanelBody>
     </>
   );
+}
+
+// --- The Plan row (rules/kind_plan.py) -------------------------------------------------------
+
+export type KindPlan = components["schemas"]["KindPlan"];
+type KindPlanMonth = components["schemas"]["KindPlanMonth"];
+
+/** The id the performance card carries, so Übersicht's Plan row can open the tab at it (33f
+ * frame 6: „Tapping the line … opens the Krypto tab at its performance card“). */
+export const PERFORMANCE_ANCHOR = "wertentwicklung";
+
+/** An empty anchor at the top of the performance card; when the page was opened with its hash,
+ * it scrolls the card into view once the tab's data has loaded. */
+function PerformanceAnchor() {
+  useEffect(() => {
+    if (window.location.hash === `#${PERFORMANCE_ANCHOR}`) {
+      document.getElementById(PERFORMANCE_ANCHOR)?.scrollIntoView({ block: "start" });
+    }
+  }, []);
+  return <span id={PERFORMANCE_ANCHOR} className="perf-anchor" aria-hidden="true" />;
+}
+
+/** Whether the plan asks money of this kind and has a closed month to show. */
+export function hasPaidPlan(plan: KindPlan): boolean {
+  return plan.monthly != null && (plan.months ?? []).length > 0;
+}
+
+/** The word as a chip: „auf Kurs“ green, „dahinter“ amber, „offen“ grey. */
+export function PlanWordChip({ plan }: { plan: KindPlan }) {
+  const p = useT(kindPlanText);
+  if (plan.word === "on_track") return <Chip tone="up">{p.onTrack}</Chip>;
+  if (plan.word === "behind") return <Chip tone="warn">{p.behind}</Chip>;
+  return <Chip neutral>{p.open}</Chip>;
+}
+
+/** The plan's figure on the tab's card: the rate typed („7 % im Jahr“), as a grey chip. */
+function PlanRow({ plan }: { plan: KindPlan }) {
+  const p = useT(kindPlanText);
+  const f = useFormat();
+  return (
+    <span className="plan-row">
+      <span className="plan-label">{p.plan}</span>
+      <PlanWordChip plan={plan} />
+      {plan.rate != null ? <Chip nb>{p.perYear(f.percent(plan.rate))}</Chip> : null}
+    </span>
+  );
+}
+
+/** Übersicht's Plan row (33f frame 1): the word, then „8,1 % statt 7 % im Jahr“ (or the rate
+ * alone while the return is unknown), the whole row a link to the tab's performance card. */
+export function PlanLinkRow({ plan, href, label }: { plan: KindPlan; href: string; label: string }) {
+  const p = useT(kindPlanText);
+  const f = useFormat();
+  const text =
+    plan.rate == null
+      ? null
+      : plan.yearly_return != null
+        ? p.instead(percentOne(f, plan.yearly_return), f.percent(plan.rate))
+        : p.perYear(f.percent(plan.rate));
+  return (
+    <Link href={href} className="plan-link" aria-label={label}>
+      <span className="plan-row">
+        <span className="plan-label">{p.plan}</span>
+        <PlanWordChip plan={plan} />
+        {text ? <span className="plan-text">{text}</span> : null}
+      </span>
+      <span className="plan-arrow" aria-hidden="true">
+        ›
+      </span>
+    </Link>
+  );
+}
+
+/** „Okt. fehlt“, „Aug. und Okt. fehlen“, „3 Monate fehlen“, or „vollständig“ (33f frame 6c). */
+export function paidState(p: Translation<(typeof kindPlanText)["de"]>, shortMonth: (m: string) => string, plan: KindPlan): string {
+  const missing = plan.missing ?? [];
+  if (plan.complete !== false || missing.length === 0) return p.complete;
+  if (missing.length === 1) return p.missingOne(shortMonth(missing[0] ?? ""));
+  if (missing.length === 2) return p.missingTwo(shortMonth(missing[0] ?? ""), shortMonth(missing[1] ?? ""));
+  return p.missingMany(missing.length);
+}
+
+/** „Eingezahlt · 6 Monate ›“ with „vollständig“ or „Okt. fehlt · Plan 1.800 €“ (33g frame 1, 33i
+ * frame 1): the window's paid-in sum, opening the PaidInPanel. */
+function PaidRow({ plan, link }: { plan: KindPlan; link?: CardLink }) {
+  const p = useT(kindPlanText);
+  const kf = useKitFormat();
+  const n = (plan.months ?? []).length;
+  const state = paidState(p, kf.shortMonth, plan);
+  const sub = plan.complete === false && plan.planned != null ? p.withPlan(state, kf.euro(plan.planned)) : state;
+  const figure = plan.paid != null ? kf.euro(plan.paid) : undefined;
+  return (
+    <RowList>
+      {link ? <LinkRow link={link} label={p.paidRow(n)} sub={sub} figure={figure} /> : <FigureRow label={p.paidRow(n)} sub={sub} figure={figure} />}
+    </RowList>
+  );
+}
+
+/** The performance panel's step „Gegen euren Plan“ (33g frame 6, 33i frame 6): the return against
+ * the rate typed, and what was paid in against the plan. */
+function PlanStep({ plan, number, link }: { plan: KindPlan; number: number; link?: CardLink }) {
+  const p = useT(kindPlanText);
+  const f = useFormat();
+  const kf = useKitFormat();
+  const n = (plan.months ?? []).length;
+  const versus = plan.rate_met == null ? undefined : plan.rate_met ? p.above : p.below;
+  return (
+    <PanelStep title={`${number} · ${p.stepPlan}`} aside={<PlanWordChip plan={plan} />}>
+      <RowList>
+        <FigureRow
+          label={p.returnRow}
+          sub={plan.rate != null ? p.planRate(f.percent(plan.rate)) : p.noRate}
+          figure={plan.yearly_return != null ? percentOne(f, plan.yearly_return) : p.open}
+          figureSub={versus}
+        />
+        {hasPaidPlan(plan) ? (
+          link ? (
+            <LinkRow
+              link={link}
+              label={p.paidIn}
+              sub={p.monthsPlan(n, kf.euro(plan.planned))}
+              figure={plan.paid != null ? kf.euro(plan.paid) : undefined}
+              figureSub={paidState(p, kf.shortMonth, plan)}
+            />
+          ) : (
+            <FigureRow
+              label={p.paidIn}
+              sub={p.monthsPlan(n, kf.euro(plan.planned))}
+              figure={plan.paid != null ? kf.euro(plan.paid) : undefined}
+              figureSub={paidState(p, kf.shortMonth, plan)}
+            />
+          )
+        ) : null}
+      </RowList>
+    </PanelStep>
+  );
+}
+
+/** „Eingezahlt, letzte N Monate“ (33g frame 6b, 33i frame 6b, 33f frames 10c, 10d): step 1 the
+ * plan of the window and the months above and below it, ending on the card's figure; step 2 the
+ * months (or, with three or more missing, what is missing); step 3 the long view since the plan's
+ * first month once it is longer than the window. Every euro is the server's; a „=“ row only
+ * where its parts add up. */
+export function PaidInPanel({ plan, kind }: { plan: KindPlan; kind: string }) {
+  const p = useT(kindPlanText);
+  const f = useFormat();
+  const kf = useKitFormat();
+  const months = plan.months ?? [];
+  const n = months.length;
+  const monthName = (m: KindPlanMonth) => kf.shortMonth(m.month);
+  const over = months.filter((m) => !isNegative(m.difference) && !isZeroMoney(m.difference));
+  const under = months.filter((m) => isNegative(m.difference));
+  const perMonth = months[0]?.planned ?? "0.00";
+  const lines: CalcLine[] = [{ key: "planned", op: "", label: p.planned(n, kf.euro(perMonth)), value: kf.euro(plan.planned) }];
+  const parts: (string | null | undefined)[] = [plan.planned];
+  if (over.length > 0) {
+    const [only] = over;
+    lines.push({
+      key: "over",
+      op: "+",
+      label: over.length === 1 && only ? p.moreIn(monthName(only)) : p.monthsMore(over.length),
+      value: kf.euro(over.length === 1 && only ? only.difference : plan.over),
+    });
+    parts.push(over.length === 1 && only ? only.difference : plan.over);
+  }
+  if (under.length > 0) {
+    const [only] = under;
+    const label =
+      under.length === 1 && only
+        ? isZeroMoney(only.paid)
+          ? p.missingOne(monthName(only))
+          : p.tooLittle(monthName(only))
+        : under.every((m) => isZeroMoney(m.paid))
+          ? p.missingMany(under.length)
+          : p.monthsShort(under.length);
+    const value = under.length === 1 && only ? negate(only.difference) : (plan.under ?? "0.00");
+    lines.push({ key: "under", op: "−", label, value: kf.euro(value) });
+    parts.push(negate(value));
+  }
+  if (plan.paid != null && sumsTo(parts, plan.paid)) lines.push({ key: "paid", op: "=", label: p.paidIn, value: kf.euro(plan.paid) });
+  const manyMissing = under.length >= 3;
+  const newestFirst = [...months].reverse();
+  const flagged = (m: KindPlanMonth) => !isZeroMoney(m.difference);
+  const { shown, folded } = foldRows(newestFirst, flagged);
+  const monthRow = (m: KindPlanMonth) => (
+    <FigureRow
+      key={m.month}
+      label={`${monthName(m)} ${m.month.slice(0, 4)}`}
+      figure={kf.euro(m.paid)}
+      figureSub={isZeroMoney(m.difference) ? undefined : kf.signedEuro(m.difference)}
+    />
+  );
+  const notes = [
+    { text: plan.since ? p.noteStart(f.date(plan.since)) : "" },
+    ...(plan.first_month && plan.since && plan.first_month !== plan.since.slice(0, 7) ? [{ text: p.noteFirstMonth(`${kf.shortMonth(plan.first_month)} ${plan.first_month.slice(0, 4)}`) }] : []),
+    ...(plan.complete && under.length > 0 ? [{ text: p.noteMadeUp }] : []),
+    ...(plan.complete === false ? [{ text: p.notePayLater }] : []),
+    ...(plan.share != null && plan.monthly != null ? [{ text: p.noteSplit(f.percent((Number(plan.share) / 100).toFixed(3)), kf.euro(plan.monthly)) }] : []),
+  ].filter((note) => note.text !== "");
+  return (
+    <>
+      <PanelHead eyebrow={p.eyebrow(kind)} number={kf.euro(plan.paid)} tone={plan.complete === false ? "warn" : "up"} label={p.title(n)} />
+      <PanelBody>
+        <PanelStep title={`1 · ${p.stepLast(n)}`}>
+          <Calc lines={lines} label={p.stepLast(n)} />
+        </PanelStep>
+        {manyMissing ? (
+          <PanelStep title={`2 · ${p.stepMissing}`}>
+            <RowList>
+              {under.map((m) => (
+                <FigureRow key={m.month} label={`${monthName(m)} ${m.month.slice(0, 4)}`} figure={kf.euro(negate(m.difference))} />
+              ))}
+            </RowList>
+          </PanelStep>
+        ) : (
+          <PanelStep title={`2 · ${p.stepMonths}`}>
+            <Fold openLabel={p.older(folded.length)} closeLabel={p.less} more={folded.length > 0 ? <RowList>{folded.map(monthRow)}</RowList> : undefined}>
+              <RowList>{shown.map(monthRow)}</RowList>
+            </Fold>
+          </PanelStep>
+        )}
+        {plan.total_months != null && plan.since ? (
+          <PanelStep title={`3 · ${p.sinceStart(f.date(plan.since))}`}>
+            <RowList>
+              <FigureRow
+                label={p.together}
+                sub={p.monthsTimes(plan.total_months, kf.euro(perMonth))}
+                figure={p.ofPlanned(kf.euro(plan.total_paid), kf.euro(plan.total_planned))}
+              />
+            </RowList>
+          </PanelStep>
+        ) : null}
+        <Footnotes notes={notes} />
+      </PanelBody>
+    </>
+  );
+}
+
+function isZeroMoney(value: string | null | undefined): boolean {
+  return value == null || /^-?0+(\.0+)?$/.test(value);
 }
 
 /** A portfolio's payments in and out, newest first, as a folding list (rule 10): a payment with

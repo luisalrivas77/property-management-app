@@ -9,9 +9,11 @@
 //   start of the ETF and Krypto (`invested`) as its chip, „N Kurse fehlen“ (GET /assets/overview's
 //   `unvalued_positions` and `stale_positions`) and the split bar of ETF, Krypto and Immobilie.
 //   It opens a panel: what the household has and how the gain comes about (./OverviewPanel.tsx).
-// - A card per kind (ETF, Krypto, Immobilie), each opening its tab. The comparison with the plan
-//   („Plan: auf Kurs / dahinter“, 33f frames 1–6) is not drawn: no endpoint serves a plan state
-//   per kind.
+// - A card per kind (ETF, Krypto, Immobilie), each opening its tab; ETF says „3 Fonds in 2
+//   Depots“ (the funds held in the depots on GET /assets/overview, each once). ETF and Krypto end
+//   on the Plan row (33f frames 1, 6): GET /assets/performance's `etf_plan` / `crypto_plan`
+//   (rules/kind_plan.py), „auf Kurs 8,1 % statt 7 % im Jahr ›“, opening the tab at its
+//   performance card (PerformanceParts.tsx PlanLinkRow).
 // - `?kurs=<asset id>` (`&tag=<day>`, from a lot's „Kurs fehlt“, a portfolio's missing price and
 //   the price cards on Zu prüfen) opens „Kursquelle wählen“ (a coin's CoinGecko id and Kraken
 //   pair, PATCH /assets/{id}) and „Kurs eintragen“ (POST /assets/{id}/prices) in the panel.
@@ -39,12 +41,14 @@ import { useLoad, type Loaded } from "@/components/useLoad";
 import { useFormat, useT, type Formatter, type Translation } from "@/i18n";
 import { assets } from "@/i18n/assets";
 import { assetsOverview } from "@/i18n/assetsOverview";
+import { kindPlanText } from "@/i18n/kindPlan";
 import { ErrorNotice } from "@/lib/ErrorNotice";
 
 import { type GoalTracking, GoalTrackingCard, GoalTrackingFailedCard, GoalTrackingPanel, loadTracking, TRACKING_DETAIL, TRACKING_ID } from "./GoalTracking";
 import { NOT_INVESTED_ID, NotInvestedCard, NotInvestedPanel, useNotInvested } from "./NotInvested";
-import { OVERVIEW_DETAIL, OVERVIEW_ID, OverviewPanel } from "./OverviewPanel";
+import { MISSING_ID, missingPrices, MissingPricesPanel, OVERVIEW_DETAIL, OVERVIEW_ID, OverviewPanel, priceHref } from "./OverviewPanel";
 import { type AssetsPerformance, loadPerformance } from "./Performance";
+import { type KindPlan, PERFORMANCE_ANCHOR, PlanLinkRow } from "./PerformanceParts";
 import { sourceLabel } from "./words";
 
 import "./assetsParts.css";
@@ -101,6 +105,8 @@ function Overview({
     <DetailPanel title={t.typePrice} backLabel={t.tabOverview} onClose={() => router.replace("/assets", { scroll: false })}>
       <PriceForms assetId={priceFor} day={priceDay} onSaved={onSaved} titled />
     </DetailPanel>
+  ) : overviewDetail.id === MISSING_ID && missingPrices(overview).length > 0 ? (
+    <MissingPricesPanel overview={overview} backLabel={t.tabOverview} />
   ) : overviewDetail.id === OVERVIEW_ID ? (
     <OverviewPanel overview={overview} performance={performance} payback={payback} hasProperty={hasProperty} backLabel={t.tabOverview} />
   ) : tracking?.shown && goalDetail.id === TRACKING_ID ? (
@@ -128,7 +134,7 @@ function Overview({
         <WaitingNotices lines={overview.waiting ?? []} />
         <div className="asset-cards asset-over">
           <TotalCard overview={overview} performance={performance} hasProperty={hasProperty} />
-          <KindCards performance={performance} payback={payback} hasProperty={hasProperty} />
+          <KindCards overview={overview} performance={performance} payback={payback} hasProperty={hasProperty} />
           {tracking?.shown ? <GoalTrackingCard tracking={tracking} /> : null}
           {trackingFailed ? <GoalTrackingFailedCard onRetry={onSaved} /> : null}
           {notInvested ? <NotInvestedCard value={notInvested} /> : null}
@@ -189,9 +195,16 @@ function TotalCard({ overview, performance, hasProperty }: { overview: AssetsOve
   if (hasProperty) shares.push({ key: "property", colour: "var(--kit-kp)", label: o.kindProperty, value: Number(performance.property_equity_eur) });
   const sum = shares.reduce((total, share) => total + Math.max(0, share.value), 0);
   const edge: Tone = gain == null || missing > 0 ? "warn" : gain.startsWith("-") ? "down" : "up";
+  // „N Kurse fehlen ›“ is its own link (33f frames 2, 2b): one position straight to its fund's or
+  // coin's panel on its tab (frame 10), two or more to the list „Kurse fehlen“ (frame 10b). The
+  // card is then a region whose head's link covers it, the chip's link above it.
+  const unpriced = missingPrices(overview);
+  const [onlyOne] = unpriced;
+  const chipLink = unpriced.length === 1 && onlyOne ? { href: priceHref(onlyOne) } : unpriced.length > 1 ? detail.linkProps(MISSING_ID) : null;
+  const cardLink = { ...detail.linkProps(OVERVIEW_ID), "aria-label": t.openTab(o.mainTitle) };
   return (
-    <Card variant="top" tone={edge} link={{ ...detail.linkProps(OVERVIEW_ID), "aria-label": t.openTab(o.mainTitle) }} className="k-maincard asset-total">
-      <CardHead icon="A" more>
+    <Card variant="top" tone={edge} link={chipLink ? undefined : cardLink} label={chipLink ? o.mainTitle : undefined} className="k-maincard asset-total">
+      <CardHead icon="A" more={!chipLink} link={chipLink ? cardLink : undefined}>
         {o.mainTitle}
       </CardHead>
       <span className="k-xl" data-testid="assets-total">
@@ -205,7 +218,13 @@ function TotalCard({ overview, performance, hasProperty }: { overview: AssetsOve
         ) : (
           <Chip tone="warn">{o.gainOpen}</Chip>
         )}
-        {missing > 0 ? <Chip tone="warn">{o.priceMissing(missing)} ›</Chip> : null}
+        {missing > 0 && chipLink ? (
+          <Link {...chipLink} className="asset-chip-link">
+            <Chip tone="warn">{o.priceMissing(missing)} ›</Chip>
+          </Link>
+        ) : missing > 0 ? (
+          <Chip tone="warn">{o.priceMissing(missing)} ›</Chip>
+        ) : null}
       </span>
       {sum > 0 ? (
         <>
@@ -236,7 +255,17 @@ function TotalCard({ overview, performance, hasProperty }: { overview: AssetsOve
 
 /** ETF, Krypto and Immobilie, one card each (33f frame 1): the value, the gain since the start as
  * a chip („Gewinn offen“ while it is unknown) and one line; each card opens its tab. */
-function KindCards({ performance, payback, hasProperty }: { performance: AssetsPerformance; payback: PropertiesPayback | null; hasProperty: boolean }) {
+function KindCards({
+  overview,
+  performance,
+  payback,
+  hasProperty,
+}: {
+  overview: AssetsOverview;
+  performance: AssetsPerformance;
+  payback: PropertiesPayback | null;
+  hasProperty: boolean;
+}) {
   const o = useT(assetsOverview);
   const portfolios = performance.portfolios ?? [];
   const count = (kind: string) => portfolios.filter((p) => p.kind === kind).length;
@@ -244,16 +273,33 @@ function KindCards({ performance, payback, hasProperty }: { performance: AssetsP
   const depots = count("depot");
   const exchanges = count("exchange");
   const wallets = count("wallet");
+  // „3 Fonds in 2 Depots“ (33f frame 1): the funds and shares held in the depots today, each once.
+  const funds = new Set(
+    (overview.accounts ?? [])
+      .filter((a) => a.kind === "depot")
+      .flatMap((a) => a.positions ?? [])
+      .filter((p) => (p.kind === "etf" || p.kind === "stock") && !/^-?0*(\.0*)?$/.test(p.units))
+      .map((p) => p.asset_id),
+  ).size;
   const labels = (payback?.properties ?? []).map((p) => p.label);
   return (
     <>
-      <KindCard title={o.kindEtf} icon="E" tone="kf" href="/assets?tab=etf" figures={performance.etf} line={depots > 0 ? o.depots(depots) : null} />
+      <KindCard
+        title={o.kindEtf}
+        icon="E"
+        tone="kf"
+        href="/assets?tab=etf"
+        figures={performance.etf}
+        plan={performance.etf_plan}
+        line={depots > 0 ? (funds > 0 ? o.fundsIn(funds, depots) : o.depots(depots)) : null}
+      />
       <KindCard
         title={o.kindCrypto}
         icon="K"
         tone="kc"
         href="/assets?tab=krypto"
         figures={performance.crypto}
+        plan={performance.crypto_plan}
         line={join(exchanges > 0 ? o.exchanges(exchanges) : null, wallets > 0 ? o.wallets(wallets) : null) || null}
       />
       {hasProperty ? (
@@ -278,6 +324,7 @@ function KindCard({
   figures,
   value,
   line,
+  plan,
 }: {
   title: string;
   icon: string;
@@ -286,14 +333,20 @@ function KindCard({
   figures?: AssetsPerformance["etf"];
   value?: string;
   line: string | null;
+  /** The kind's Plan row (33f frame 1); none: the card has no row. */
+  plan?: KindPlan | null;
 }) {
   const t = useT(assets);
   const o = useT(assetsOverview);
+  const p = useT(kindPlanText);
   const kf = useKitFormat();
   const gain = figures?.gain_eur;
+  const tabLink = { href, "aria-label": t.openTab(title) };
+  // With a Plan row the card holds two links (the tab, and the tab at its performance card), so
+  // the head is the tab's link stretched over the card and the Plan row sits above it.
   return (
-    <Card variant="top" tone={tone} link={{ href, "aria-label": t.openTab(title) }} className={`asset-kind-card asset-kind-${icon}`}>
-      <CardHead icon={icon} more>
+    <Card variant="top" tone={tone} link={plan ? undefined : tabLink} label={plan ? title : undefined} className={`asset-kind-card asset-kind-${icon}`}>
+      <CardHead icon={icon} more={!plan} link={plan ? tabLink : undefined}>
         {title}
       </CardHead>
       <span className="k-big2">{kf.euro(figures?.value_eur ?? value)}</span>
@@ -309,6 +362,7 @@ function KindCard({
         </span>
       ) : null}
       {line ? <OneLine>{line}</OneLine> : null}
+      {plan ? <PlanLinkRow plan={plan} href={`${href}#${PERFORMANCE_ANCHOR}`} label={p.toPerformance(title)} /> : null}
     </Card>
   );
 }

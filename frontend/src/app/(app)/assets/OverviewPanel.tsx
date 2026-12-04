@@ -6,11 +6,20 @@
 // server's (GET /assets/performance, GET /assets/overview, GET /properties/payback); the panel
 // computes nothing. The gain's to-dos (a price to enter, a statement to assign) stay under it as
 // links, and the price sources are its last footnote. While the gain is unknown (frame 9) its
-// figures read „offen“.
+// figures read „offen“. Step 1's last footnote (frame 8) is GET /net-worth/parts' reserve and
+// total, read when the panel opens: „Eure Reserve (14.600 €) zählt nicht als Anlage; mit ihr ist
+// euer Vermögen 77.800 €“ (where Anlagen and the reserve make the total, else the
+// total with the other accounts named); left out below three closed months (no reserve yet), while it loads,
+// on an error, and when a depot is ticked into the reserve (it is then in both figures).
+import { useCallback } from "react";
+
+import { api, ok } from "@/api/client";
 import type { components } from "@/api/types";
 import type { AssetsOverview } from "@/api/schemas";
 import { DetailPanel, useDetail } from "@/components/DetailPanel";
-import { Calc, type CalcLine, Fn, type Footnote, Footnotes, PanelBody, PanelHead, PanelStep, useKitFormat } from "@/components/kit";
+import { sumsTo } from "@/components/reserveView";
+import { useLoad } from "@/components/useLoad";
+import { Calc, type CalcLine, Fn, type Footnote, Footnotes, LinkRow, PanelBody, PanelHead, PanelStep, RowList, useKitFormat } from "@/components/kit";
 import { type Translation, useT } from "@/i18n";
 import { assets } from "@/i18n/assets";
 import { assetsOverview } from "@/i18n/assetsOverview";
@@ -23,6 +32,62 @@ type T = Translation<(typeof assets)["de"]>;
 /** The panel's state in the URL hash, like every panel (D267). */
 export const OVERVIEW_DETAIL = "anlagen";
 export const OVERVIEW_ID = "gesamt";
+/** „Kurse fehlen“ (33f frame 10b): the positions without a current price. */
+export const MISSING_ID = "kurse";
+
+type Position = components["schemas"]["OverviewPosition"];
+export type MissingPrice = { accountId: string; accountKind: string; accountLabel: string; position: Position };
+
+/** The positions GET /assets/overview counts in `unvalued_positions` and `stale_positions`: no
+ * value, or a price older than its source allows; euro cash is never one. */
+export function missingPrices(overview: AssetsOverview): MissingPrice[] {
+  return (overview.accounts ?? []).flatMap((account) =>
+    (account.positions ?? [])
+      .filter((position) => position.kind !== "cash" && (position.stale || position.not_valued_reason != null))
+      .map((position) => ({ accountId: account.account_id, accountKind: account.kind, accountLabel: account.label, position })),
+  );
+}
+
+/** Where a position's price is explained and fixed (frame 10): its fund's panel on ETF, its
+ * coin's panel on Krypto (the tabs' own panels, `#d-fonds-…`, `#d-coin-…`). */
+export function priceHref(missing: MissingPrice): string {
+  const key = `${missing.accountId}~${missing.position.asset_id}`;
+  return missing.position.kind === "crypto" ? `/assets?tab=krypto#d-coin-${key}` : `/assets?tab=etf#d-fonds-${key}`;
+}
+
+/** „Kurse fehlen“ (33f frame 10b): each position without a current price with its value and the
+ * day of its last price, each opening its panel on its tab; they still count at their last
+ * price. */
+export function MissingPricesPanel({ overview, backLabel }: { overview: AssetsOverview; backLabel: string }) {
+  const o = useT(assetsOverview);
+  const kf = useKitFormat();
+  const detail = useDetail(OVERVIEW_DETAIL);
+  const rows = missingPrices(overview);
+  const funds = rows.filter((row) => row.position.kind !== "crypto").length;
+  const coins = rows.length - funds;
+  return (
+    <DetailPanel title={o.missingTitle} backLabel={backLabel} onClose={detail.close}>
+      <PanelHead eyebrow={o.panelEyebrow} label={o.missingTitle} number={o.missingCount(funds, coins)} tone="warn" />
+      <PanelBody>
+        <PanelStep title={o.stepMissingPrice}>
+          <RowList>
+            {rows.map((row) => (
+              <LinkRow
+                key={`${row.accountId}~${row.position.asset_id}`}
+                link={{ href: priceHref(row) }}
+                label={row.position.name}
+                sub={row.accountLabel}
+                figure={row.position.value_eur != null ? kf.euro(row.position.value_eur) : o.noValue}
+                figureSub={row.position.price ? o.priceOf(kf.shortDay(row.position.price.on)) : o.noPrice}
+              />
+            ))}
+          </RowList>
+          <Footnotes notes={[{ text: o.missingNote }]} />
+        </PanelStep>
+      </PanelBody>
+    </DetailPanel>
+  );
+}
 
 /** Why the total is not the whole picture, as a plain to-do (principle 7). */
 function coverageText(t: T, unvalued: number, stale: number): string {
@@ -79,6 +144,13 @@ export function OverviewPanel({
     notes.push({ text: o.fnMoneyBack(kf.euro(payback.cash_back), kf.euro(payback.paid_in)) });
   }
   if (unvalued > 0 || stale > 0) notes.push({ text: coverageText(t, unvalued, stale) });
+  const loadParts = useCallback(() => ok(api.GET("/api/net-worth/parts")), []);
+  const parts = useLoad(loadParts).data;
+  if (parts && parts.reserve != null && (parts.reserve_depots ?? 0) === 0) {
+    // „mit ihr ist euer Vermögen …“ only where Anlagen and the reserve make the total
+    const adds = sumsTo([performance.total_eur, parts.reserve], parts.total);
+    notes.push({ text: (adds ? o.fnReserve : o.fnReserveOther)(kf.euro(parts.reserve), kf.euro(parts.total)) });
+  }
 
   const gain: CalcLine[] = [
     { op: "", label: o.valueToday, value: kf.euro(invested.value_eur), key: "value" },
