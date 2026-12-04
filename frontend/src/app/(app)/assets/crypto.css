@@ -1,0 +1,158 @@
+/* Anlagen › Krypto in the redesign (phase 10 §7.14, mockup 33i version 17): what the card kit and
+   etf.css do not draw: the main card's foot („Jetzt aktualisieren“ left, the stand right), a
+   card's attention lines and its receipt without a purchase price, the coin dots, the sell plan's
+   rows and its folding coin blocks, and the purchases' chip over value. Tokens from globals.css,
+   kit.css and etf.css (--depot-N) only. */
+
+/* The main card's foot: the refresh button as a pill with its arrow, the stand on the right. */
+.krypto-foot {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 10px;
+}
+.krypto-foot > .stack { min-width: 0; }
+.krypto-foot button.secondary {
+  padding: 5px 12px;
+  border: 1.5px solid color-mix(in srgb, var(--kit-accent) 35%, transparent);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--kit-accent) 10%, var(--kit-surf));
+  color: var(--kit-accent);
+  font-size: 13px;
+  font-weight: 700;
+}
+.krypto-foot button.secondary::before { content: "↻ "; }
+.krypto-stand {
+  flex: none;
+  padding-top: 6px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--kit-muted);
+  white-space: nowrap;
+}
+
+/* A card's attention lines: under a rule, a chip that opens the panel and „›“. */
+.krypto-warns {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--kit-divider);
+}
+.krypto-warn-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  color: inherit;
+  text-decoration: none;
+}
+.krypto-warn-row > span[aria-hidden] { color: var(--kit-accent); font-weight: 800; }
+
+/* A receipt without a purchase price, with „Eintragen“ under it (frame 3). */
+.krypto-todo {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--kit-divider);
+  font-size: 14px;
+}
+.krypto-todo .muted { display: block; font-size: 12.5px; }
+
+/* A coin's dot, in the colour of its place (Bitcoin, Ether, Solana …). */
+.krypto-dot {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  margin-right: 7px;
+  border-radius: 50%;
+  background: var(--k, var(--kit-muted));
+  vertical-align: 1px;
+}
+
+/* The sell plan card's rows: one per coin with a purchase tax-free today. */
+.krypto-sellrows { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; }
+.krypto-sellrow {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+.krypto-sellrow > span { display: flex; flex-direction: column; min-width: 0; }
+.krypto-sellrow .muted { font-size: 12.5px; }
+.krypto-sellrow b { white-space: nowrap; }
+
+/* The sell plan panel's coin blocks, folding open (▸/▾). */
+.krypto-block { padding: 0; }
+.krypto-block-head {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 13px 15px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.krypto-ar { color: var(--kit-accent); font-size: 13px; }
+.krypto-block-name { display: flex; flex-direction: column; min-width: 0; }
+.krypto-block-name .muted { font-size: 12.5px; }
+.krypto-block-fig { white-space: nowrap; font-size: 14px; }
+.krypto-block-body { margin: 0 15px; padding-bottom: 6px; border-top: 1px solid var(--kit-divider); }
+
+/* One purchase in the sell plan: units · day and value; its state; the price today. */
+.krypto-lot { padding: 10px 0; border-top: 1px solid var(--kit-divider); font-size: 14px; }
+.krypto-lot:first-child { border-top: 0; }
+.krypto-lot-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+.krypto-lot-sub { font-size: 12.5px; }
+
+/* „noch nicht steuerfrei“ and „ab 16.12.2026“: a dashed outline, not yet a state. */
+.krypto-dashed {
+  display: inline-block;
+  padding: 1px 7px;
+  border: 1px dashed var(--kit-muted);
+  border-radius: 10px;
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+/* A purchase row's right side: its chip over its value. */
+.krypto-lotfig {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+}
+
+/* „oder“ between a coin's typed price and „Nie gekauft, ausblenden“ (frame 10). */
+.krypto-or {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 4px 0;
+  color: var(--kit-muted);
+  font-size: 13px;
+  font-weight: 700;
+}
+.krypto-or::before,
+.krypto-or::after {
+  content: "";
+  flex: 1;
+  border-top: 1px solid var(--kit-divider);
+}
+.krypto-hide { --k: var(--kit-warn); }
