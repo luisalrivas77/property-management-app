@@ -2,10 +2,8 @@
 side panels show beside GET /household-goal, each read off what that answer and the stored rows
 already hold (services/goal_details.py). Read only: no row, no event, nothing new stored.
 
-What the mockup draws but no stored figure holds is left out, not approximated: the parts the
-walk's growth is made of (frames 12 step 3, 15 step 1; the walk keeps only each month's net
-worth and reserve), the goal without the year's one-offs (frame 16 steps 1–3, a second walk)
-and which input moved an adopted plan (frame 9; rules/goal/path.moved answers yes or no).
+Which input moved an adopted plan (frame 9) is left out: rules/goal/path.moved answers yes or
+no.
 """
 
 from datetime import date
@@ -121,6 +119,62 @@ class GoalReserveNeed(Schema):
         return self
 
 
+class GoalWalkParts(Schema):
+    """Frames 12 step 3, 15 step 1: a walk's last month's net worth in its parts
+    (rules/plan/projection.WalkParts), each the walk's own figure: the net worth at the newest
+    closed month-end (`start_month`) + paid in + the reserve's interest + the investments'
+    growth + a sale's proceeds + the properties' growth + the loans repaid = `net_worth` at
+    `month`, to the cent."""
+
+    start_month: YearMonth
+    month: YearMonth
+    start: Money
+    paid_in: Money
+    interest: Money
+    invested_growth: Money
+    proceeds: Money
+    property_growth: Money
+    repaid: Money
+    net_worth: Money
+
+    @model_validator(mode="after")
+    def _adds_up(self) -> Self:
+        parts = (
+            self.start
+            + self.paid_in
+            + self.interest
+            + self.invested_growth
+            + self.proceeds
+            + self.property_growth
+            + self.repaid
+        )
+        if parts != self.net_worth:
+            raise ValueError("the parts add up to net_worth")
+        return self
+
+
+class GoalWithoutOneOffs(Schema):
+    """Frame 16, „ohne Einmaliges“ (4 Dec 2026): this year's one-off spending of the closed
+    months (`added_back`, the household months' one_off_spending) added back to today's net
+    worth, and the goal walked without the planned one-offs; `reached` and `reached_without`
+    the first month at the target with and without, on the plan's walk when there is a plan
+    (`on_plan`), else as it is."""
+
+    year: int
+    added_back: Money
+    value_today: Money
+    value_without: Money
+    on_plan: bool
+    reached: YearMonth | None = None
+    reached_without: YearMonth | None = None
+
+    @model_validator(mode="after")
+    def _adds_up(self) -> Self:
+        if self.value_today + self.added_back != self.value_without:
+            raise ValueError("value_today + added_back = value_without")
+        return self
+
+
 class GoalDetails(Schema):
     """Every field None (or empty) when the goal answer has no figure it is read from."""
 
@@ -149,3 +203,10 @@ class GoalDetails(Schema):
     path_gaps: list[GoalPathGap] = Field(default_factory=list)
     reserve_at: GoalReserveAt | None = None
     reserve_need: GoalReserveNeed | None = None
+    # Frame 12 step 3: the walk „Nötig im Monat“ is read from, in parts, and how far its due
+    # month lies above the target (None below it, which the need never is)
+    need_parts: GoalWalkParts | None = None
+    need_over: NonNegativeMoney | None = None
+    # Frame 15 step 1: the plan's walk in parts (a net-worth goal with a plan)
+    plan_parts: GoalWalkParts | None = None
+    without_one_offs: GoalWithoutOneOffs | None = None

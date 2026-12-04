@@ -25179,6 +25179,48 @@
                 "type": "null"
               }
             ]
+          },
+          "need_parts": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/GoalWalkParts"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "need_over": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]+(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Need Over"
+          },
+          "plan_parts": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/GoalWalkParts"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "without_one_offs": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/GoalWithoutOneOffs"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "additionalProperties": false,
@@ -27269,6 +27311,76 @@
         "title": "GoalWalkMonth",
         "description": "One month-end of the plan's walk (the walk GoalPath.plan_reached is read from); a\nnet-worth goal's only."
       },
+      "GoalWalkParts": {
+        "properties": {
+          "start_month": {
+            "type": "string",
+            "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])$",
+            "title": "Start Month"
+          },
+          "month": {
+            "type": "string",
+            "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])$",
+            "title": "Month"
+          },
+          "start": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Start"
+          },
+          "paid_in": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Paid In"
+          },
+          "interest": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Interest"
+          },
+          "invested_growth": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Invested Growth"
+          },
+          "proceeds": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Proceeds"
+          },
+          "property_growth": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Property Growth"
+          },
+          "repaid": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Repaid"
+          },
+          "net_worth": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Net Worth"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "start_month",
+          "month",
+          "start",
+          "paid_in",
+          "interest",
+          "invested_growth",
+          "proceeds",
+          "property_growth",
+          "repaid",
+          "net_worth"
+        ],
+        "title": "GoalWalkParts",
+        "description": "Frames 12 step 3, 15 step 1: a walk's last month's net worth in its parts\n(rules/plan/projection.WalkParts), each the walk's own figure: the net worth at the newest\nclosed month-end (`start_month`) + paid in + the reserve's interest + the investments'\ngrowth + a sale's proceeds + the properties' growth + the loans repaid = `net_worth` at\n`month`, to the cent."
+      },
       "GoalWindow": {
         "properties": {
           "first_year": {
@@ -27299,6 +27411,68 @@
         ],
         "title": "GoalWindow",
         "description": "Frame 20 step 3: one run of years of the household's mix (route 3's mix of step 2,\nrules/goal/history.mix_of), its yearly return floored to 0.1 %, and whether it reached the\nreturn needed."
+      },
+      "GoalWithoutOneOffs": {
+        "properties": {
+          "year": {
+            "type": "integer",
+            "title": "Year"
+          },
+          "added_back": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Added Back"
+          },
+          "value_today": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Value Today"
+          },
+          "value_without": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Value Without"
+          },
+          "on_plan": {
+            "type": "boolean",
+            "title": "On Plan"
+          },
+          "reached": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reached"
+          },
+          "reached_without": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reached Without"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "year",
+          "added_back",
+          "value_today",
+          "value_without",
+          "on_plan"
+        ],
+        "title": "GoalWithoutOneOffs",
+        "description": "Frame 16, „ohne Einmaliges“ (4 Dec 2026): this year's one-off spending of the closed\nmonths (`added_back`, the household months' one_off_spending) added back to today's net\nworth, and the goal walked without the planned one-offs; `reached` and `reached_without`\nthe first month at the target with and without, on the plan's walk when there is a plan\n(`on_plan`), else as it is."
       },
       "GoalWord": {
         "type": "string",

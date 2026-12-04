@@ -9,10 +9,13 @@ from decimal import Decimal
 import pytest
 from db.matching_support import World
 from db.test_goal_path import DOABLE, HARDLY, _adopt, _answer, _goal_world, _save
-from db.test_goal_tracking import _follow
+from db.test_goal_tracking import _follow, _series
 from db.test_household_goal import _goal
+from db.test_plan_inputs import _projected
+from db.test_services_health import _book
 from db.test_services_health_snapshots import NOW, TODAY
 
+from hausbuch.schemas.allocation import AllocationCategory as C
 from hausbuch.schemas.goal import GoalPathActionKind
 from hausbuch.schemas.goal_details import GoalDetails
 from hausbuch.schemas.plan import (
@@ -192,3 +195,36 @@ def test_the_reserve_need_names_its_months_and_parts(world):
         a for a in _answer(world).goal_path.actions if a.kind is GoalPathActionKind.KEEP_RESERVE
     )
     assert (got.target_months * got.need).quantize(Decimal("0.01")) == keep.amount
+
+
+def test_the_need_and_the_plan_walks_in_parts(world):
+    """Frames 12, 15: the need's walk and the plan's walk end at the due month, their parts
+    add up (the schema checks it to the cent), the plan's net worth is the walk's due value,
+    and the need's walk ends at or above the target by `need_over`."""
+    _goal_world(world, DOABLE)
+    answer = _answer(world)
+    got = _details(world)
+    need, plan = got.need_parts, got.plan_parts
+    assert need is not None and plan is not None
+    assert need.month == plan.month == answer.goal.year_end
+    assert need.start_month == plan.start_month == "2027-03"
+    assert need.start == plan.start
+    assert plan.net_worth == got.due_value
+    assert got.need_over == need.net_worth - answer.target >= 0
+
+
+def test_without_this_years_one_offs(world):
+    """Frame 16: a one-off of 2,100 € in February 2027 (a closed month) added back to today's
+    net worth, the goal walked without it: never later than with it."""
+    _, private = _projected(world)
+    _series(world)
+    _follow(world, None, goal=_goal(DOABLE))
+    line = private.line(date(2027, 2, 20), "-2100.00", name="Elektro Muster")
+    _book(world, line, "-2100.00", C.HH_ELECTRONICS)
+    answer = _answer(world)
+    got = _details(world).without_one_offs
+    assert got is not None
+    assert got.year == 2027 and got.added_back == Decimal("2100.00")
+    assert got.value_without == answer.value_today + Decimal("2100.00")
+    assert got.on_plan and got.reached == answer.goal_path.plan_reached
+    assert got.reached_without is not None and got.reached_without <= got.reached

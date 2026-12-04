@@ -5,6 +5,7 @@ called, never changed or re-implemented. Read only: no row, no event. What no st
 holds is left out (schemas/goal_details.py says which and why)."""
 
 import math
+from dataclasses import replace
 from datetime import date
 from decimal import ROUND_HALF_UP, Decimal
 from fractions import Fraction
@@ -13,7 +14,14 @@ from sqlalchemy import Connection
 
 from hausbuch.rules.goal import current_month, household_goal
 from hausbuch.rules.goal import history as H
-from hausbuch.rules.goal.goal import path_months, real_months
+from hausbuch.rules.goal.goal import (
+    need_walk,
+    path_months,
+    path_walk,
+    reached_in,
+    real_months,
+    without_one_offs,
+)
 from hausbuch.rules.plan.levers import add_months
 from hausbuch.rules.plan.projection import walk
 from hausbuch.schemas.goal import GoalInvestment, HouseholdGoal
@@ -26,7 +34,9 @@ from hausbuch.schemas.goal_details import (
     GoalReserveAt,
     GoalReserveNeed,
     GoalWalkMonth,
+    GoalWalkParts,
     GoalWindow,
+    GoalWithoutOneOffs,
 )
 from hausbuch.schemas.household import NetWorthClass
 from hausbuch.schemas.net_worth import NetWorth
@@ -72,6 +82,8 @@ def goal_details(conn: Connection, today: date) -> GoalDetails:
     out |= _spent(conn, today)
     out |= _tracked(conn, today, levers, reads, inputs)
     out["reserve_need"] = reserve_need(built)
+    out |= _parts(built, answer)
+    out["without_one_offs"] = _without(built, answer, reads, today)
     return GoalDetails(**out)
 
 
@@ -281,4 +293,82 @@ def reserve_need(built: GoalReads) -> GoalReserveNeed | None:
     needs = sum(r.need_codes.values(), ZERO)
     return GoalReserveNeed(
         target_months=r.target_months, need=r.need, needs=needs, flat_shortfall=r.need - needs
+    )
+
+
+def walk_parts(newest_closed: str, walk) -> GoalWalkParts | None:
+    parts = None if walk is None else walk.parts
+    if parts is None:
+        return None
+    return GoalWalkParts(
+        start_month=newest_closed,
+        month=parts.month,
+        start=parts.start,
+        paid_in=parts.paid_in,
+        interest=parts.interest,
+        invested_growth=parts.invested_growth,
+        proceeds=parts.proceeds,
+        property_growth=parts.property_growth,
+        repaid=parts.repaid,
+        net_worth=parts.net_worth,
+    )
+
+
+def _parts(built: GoalReads, answer: HouseholdGoal) -> dict:
+    """Frames 12 and 15: the need's walk and the plan's walk in parts, a net-worth goal only
+    (the parts are the net worth's)."""
+    i = built.goal
+    if i.goal.kind is not GoalKind.NET_WORTH or i.projection is None or answer.target is None:
+        return {}
+    newest = i.projection.basis.newest_closed
+    out: dict = {}
+    more = answer.more_saving
+    if answer.noetig is not None and more is not None and more.extra is not None:
+        parts = walk_parts(newest, need_walk(i, more.extra))
+        if parts is not None and parts.month == i.goal.year_end:
+            out["need_parts"] = parts
+            out["need_over"] = max(ZERO, parts.net_worth - answer.target)
+    if answer.goal_path is not None:
+        parts = walk_parts(newest, path_walk(i, answer.goal_path))
+        if parts is not None and parts.month == i.goal.year_end:
+            out["plan_parts"] = parts
+    return out
+
+
+def _without(
+    built: GoalReads, answer: HouseholdGoal, reads: dict, today: date
+) -> GoalWithoutOneOffs | None:
+    """Frame 16: this year's closed months' one-off spending added back, walked without the
+    planned one-offs; None without a figure to compare or without one-off spending this year."""
+    i = built.goal
+    if i.projection is None or answer.target is None or answer.value_today is None:
+        return None
+    year = f"{today.year:04d}"
+    closed = [r for m, r in reads.items() if m.startswith(year) and r.closed.closed]
+    added = sum((r.household.one_off_spending for r in closed), ZERO)
+    if added <= 0:
+        return None
+    other = without_one_offs(i, added)
+    path = answer.goal_path
+    on_plan = path is not None and path.plan_reached is not None
+    if on_plan:
+        assert path is not None
+        with_walk, without_walk = path_walk(i, path), path_walk(other, path)
+    else:
+        p, q = i.projection, other.projection
+        assert q is not None
+        with_walk, without_walk = walk(p), walk(q)
+        if i.goal.kind is not GoalKind.NET_WORTH:
+            with_walk = walk(replace(p, split=None))
+            without_walk = walk(replace(q, split=None))
+    if with_walk is None or without_walk is None:
+        return None
+    return GoalWithoutOneOffs(
+        year=today.year,
+        added_back=added,
+        value_today=answer.value_today,
+        value_without=answer.value_today + added,
+        on_plan=on_plan,
+        reached=reached_in(i.goal, with_walk, answer.target),
+        reached_without=reached_in(i.goal, without_walk, answer.target),
     )

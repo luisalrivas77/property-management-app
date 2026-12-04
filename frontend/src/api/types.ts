@@ -9733,6 +9733,11 @@ export interface components {
             path_gaps?: components["schemas"]["GoalPathGap"][];
             reserve_at?: components["schemas"]["GoalReserveAt"] | null;
             reserve_need?: components["schemas"]["GoalReserveNeed"] | null;
+            need_parts?: components["schemas"]["GoalWalkParts"] | null;
+            /** Need Over */
+            need_over?: string | null;
+            plan_parts?: components["schemas"]["GoalWalkParts"] | null;
+            without_one_offs?: components["schemas"]["GoalWithoutOneOffs"] | null;
         };
         /**
          * GoalInvestment
@@ -10464,6 +10469,36 @@ export interface components {
             net_worth: string;
         };
         /**
+         * GoalWalkParts
+         * @description Frames 12 step 3, 15 step 1: a walk's last month's net worth in its parts
+         *     (rules/plan/projection.WalkParts), each the walk's own figure: the net worth at the newest
+         *     closed month-end (`start_month`) + paid in + the reserve's interest + the investments'
+         *     growth + a sale's proceeds + the properties' growth + the loans repaid = `net_worth` at
+         *     `month`, to the cent.
+         */
+        GoalWalkParts: {
+            /** Start Month */
+            start_month: string;
+            /** Month */
+            month: string;
+            /** Start */
+            start: string;
+            /** Paid In */
+            paid_in: string;
+            /** Interest */
+            interest: string;
+            /** Invested Growth */
+            invested_growth: string;
+            /** Proceeds */
+            proceeds: string;
+            /** Property Growth */
+            property_growth: string;
+            /** Repaid */
+            repaid: string;
+            /** Net Worth */
+            net_worth: string;
+        };
+        /**
          * GoalWindow
          * @description Frame 20 step 3: one run of years of the household's mix (route 3's mix of step 2,
          *     rules/goal/history.mix_of), its yearly return floored to 0.1 %, and whether it reached the
@@ -10478,6 +10513,30 @@ export interface components {
             yearly_return: string;
             /** Reached */
             reached: boolean;
+        };
+        /**
+         * GoalWithoutOneOffs
+         * @description Frame 16, „ohne Einmaliges“ (4 Dec 2026): this year's one-off spending of the closed
+         *     months (`added_back`, the household months' one_off_spending) added back to today's net
+         *     worth, and the goal walked without the planned one-offs; `reached` and `reached_without`
+         *     the first month at the target with and without, on the plan's walk when there is a plan
+         *     (`on_plan`), else as it is.
+         */
+        GoalWithoutOneOffs: {
+            /** Year */
+            year: number;
+            /** Added Back */
+            added_back: string;
+            /** Value Today */
+            value_today: string;
+            /** Value Without */
+            value_without: string;
+            /** On Plan */
+            on_plan: boolean;
+            /** Reached */
+            reached?: string | null;
+            /** Reached Without */
+            reached_without?: string | null;
         };
         /**
          * GoalWord
