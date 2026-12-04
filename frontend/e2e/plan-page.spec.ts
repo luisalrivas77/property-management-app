@@ -917,6 +917,47 @@ test("the adopted path on Haushalt › Ziel", async ({ page, signedIn }) => {
   await expect(detail(page, "Euer Plan").getByRole("link", { name: /Euer Plan/ })).toHaveAttribute("href", "/household/plan");
 });
 
+test("a reserve goal that cannot be reached: the adjust card always offers an action", async ({ page, signedIn }) => {
+  void signedIn;
+  // The review of PR #907: a reserve goal, hardly, never reached at the due month (why.reached
+  // null). „Kleineres Ziel“ reads the server's months; without them the card offers „Ziel
+  // ändern“ instead of „Wählt einen Weg“ over an empty list.
+  const reserveGoal = (smaller: string | null): HouseholdGoal => ({
+    ...goalAnswer(),
+    word: "hardly",
+    goal: { kind: "reserve_months", target: "24.0", due_month: monthsAhead(13), set_on: TODAY },
+    target: "50400.00",
+    value_today: "30000.00",
+    goal_path: {
+      ...stepOne(),
+      state: "hardly",
+      extra: null,
+      monthly: null,
+      rate: null,
+      return_needed: null,
+      windows: null,
+      reached_windows: null,
+      adoptable: false,
+      why: { due_value: "28600.00", reached: null, smaller_months: smaller },
+    },
+  });
+  const state = { goal: reserveGoal("13.5"), tracking: tracking([]) };
+  await pathApi(page, state, () => ({ status: 201, json: {} }));
+  await page.goto("/household?tab=ziel");
+  const summary = page.getByTestId("goal-path-summary");
+  await expect(summary).toContainText("Wählt einen Weg");
+  await expect(summary.getByRole("listitem")).toHaveCount(1);
+  await expect(summary.getByRole("listitem")).toContainText("Kleineres Ziel");
+  await expect(summary.getByRole("listitem")).toContainText("13,5 Monate");
+
+  state.goal = reserveGoal(null);
+  await page.reload();
+  await expect(summary).not.toContainText("Wählt einen Weg");
+  await expect(summary.getByRole("listitem")).toHaveCount(0);
+  await summary.getByTestId("goal-no-way").getByRole("link", { name: "Ziel ändern" }).click();
+  await expect(detail(page, "Ziel ändern")).toBeVisible();
+});
+
 test("the path's cards at phone width, light and dark: no sideways scroll", async ({ page, signedIn }) => {
   void signedIn;
   await planApi(page);

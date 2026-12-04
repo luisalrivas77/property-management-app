@@ -10440,12 +10440,17 @@ export interface components {
          * GoalPathWhy
          * @description Item 4, when no path holds: with the whole room used at the typed rates, the value at
          *     the due month and the month the goal is then reached (None within the walk's 40 years).
+         *     `smaller_months` (a reserve goal only, phase 10 §7.14, 4 Dec 2026): the smaller goal in
+         *     months the reserve reaches by the due month, `due_value` ÷ the monthly need rounded down to
+         *     a half month; None below half a month or at the target and above.
          */
         GoalPathWhy: {
             /** Due Value */
             due_value: string;
             /** Reached */
             reached?: string | null;
+            /** Smaller Months */
+            smaller_months?: string | null;
         };
         /**
          * GoalPoint

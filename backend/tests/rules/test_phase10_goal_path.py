@@ -15,10 +15,10 @@ from hausbuch.rules.budget import fixed_budget as FB
 from hausbuch.rules.budget.household_reference import TypedReference
 from hausbuch.rules.goal import household_goal
 from hausbuch.rules.goal import path as PA
-from hausbuch.rules.goal.goal import need_walk, path_months, path_walk
+from hausbuch.rules.goal.goal import need_walk, path_months, path_walk, smaller_months
 from hausbuch.schemas.goal import GoalWord
 from hausbuch.schemas.household import BudgetClass
-from hausbuch.schemas.plan import GoalPathState
+from hausbuch.schemas.plan import Goal, GoalKind, GoalPathState
 
 FIXTURE = phase10.load("goal_path")
 
@@ -121,6 +121,52 @@ def test_the_need_and_the_plan_in_parts(case) -> None:
     if w is not None and w.months and w.months[-1].month == due:
         assert w.parts is not None and _sum(w.parts) == w.parts.net_worth
         assert w.parts.net_worth == path_months(inputs, path)[-1][1]
+
+
+def _reserve_goal_short() -> object:
+    """The review of PR #907's reproduction: room_zero_short_history as a 24-month reserve goal
+    due 2027-12, the income 100 below the spending, so the reserve shrinks and is never reached
+    (`why.reached` None, „Später“ hidden)."""
+    c = next(c for c in FIXTURE.cases if c.id == "room_zero_short_history")
+    goal = Goal(
+        kind=GoalKind.RESERVE_MONTHS,
+        target=Decimal("24"),
+        due_month="2027-12",
+        set_on=c.levers.goal.set_on,
+    )
+    month = c.month.model_copy(update={"mean_income": c.month.mean_regular_spending - 100})
+    levers = c.levers.model_copy(update={"goal": goal})
+    return c.model_copy(update={"levers": levers, "month": month})
+
+
+def test_a_reserve_goal_that_is_never_reached_has_a_smaller_goal_in_months() -> None:
+    """Phase 10 §7.14 (4 Dec 2026): the hardly state of a reserve goal names a smaller goal in
+    months, the reserve at the due month ÷ the monthly need rounded down to a half month."""
+    got = household_goal(_route_inputs(_reserve_goal_short())[0])
+    path = got.goal_path
+    assert path is not None and path.state is GoalPathState.HARDLY
+    why = path.why
+    assert why is not None and why.reached is None
+    # 28,600 at Dec 2027 ÷ 2,100 a month = 13.62 → 13.5 months
+    assert why.due_value == Decimal("28600.00")
+    assert why.smaller_months == Decimal("13.5")
+
+
+def test_the_smaller_reserve_goal_in_months() -> None:
+    """Below half a month, at the goal's own months and above, without a need, and for a
+    net-worth goal: no smaller goal in months."""
+    goal = Goal(
+        kind=GoalKind.RESERVE_MONTHS, target=Decimal("6"), due_month="2027-12", set_on="2026-11-20"
+    )
+    need = Decimal("2000.00")
+    assert smaller_months(goal, Decimal("1000.00"), need) == Decimal("0.5")
+    assert smaller_months(goal, Decimal("999.99"), need) is None
+    assert smaller_months(goal, Decimal("10999.99"), need) == Decimal("5.0")
+    assert smaller_months(goal, Decimal("11000.00"), need) == Decimal("5.5")
+    assert smaller_months(goal, Decimal("12000.00"), need) is None
+    assert smaller_months(goal, Decimal("5000.00"), Decimal("0")) is None
+    net = goal.model_copy(update={"kind": GoalKind.NET_WORTH, "target": Decimal("10000.00")})
+    assert smaller_months(net, Decimal("5000.00"), need) is None
 
 
 PA_WORD = {

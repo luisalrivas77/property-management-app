@@ -381,6 +381,12 @@ function AdjustCard({ goal, detail, view, setGoal, settingGoal, goalError }: Goa
   // 33c frames 6, 7: the card is amber in both states; the goal's card carries the word's red.
   const tone: Tone = "warn";
   const now = actionOf(path, "invest_now")?.amount ?? path.above_target ?? null;
+  const reserveGoal = set.kind === "reserve_months";
+  // the smaller goal: a net-worth goal's value at the due month; a reserve goal's in months
+  // (the server's `smaller_months`, served only when it is half a month or more and below)
+  const smallerTarget = !why ? null : reserveGoal ? (why.smaller_months ?? null) : why.due_value;
+  const moreReturn = view.state === "ambitious" && path.return_needed != null;
+  const anyWay = why?.reached != null || smallerTarget != null || moreReturn;
   return (
     <Card variant="top" tone={tone} className="zgoal-adjust">
       <div data-testid="goal-path-summary" data-state={view.state} className="zgoal-plan-in">
@@ -389,8 +395,13 @@ function AdjustCard({ goal, detail, view, setGoal, settingGoal, goalError }: Goa
         </CardHead>
         <span className="k-big">{why ? p.euro(why.due_value) : ceiling}</span>
         <OneLine>{t.atMost(year, ceiling)}</OneLine>
-        <p className="zgoal-ckh zgoal-ckh-plain">{t.pickWay}</p>
-        <div className="k-rows zgoal-ways" role="list" aria-label={t.ways}>
+        {anyWay ? <p className="zgoal-ckh zgoal-ckh-plain">{t.pickWay}</p> : <p className="zgoal-ckh zgoal-ckh-plain">{t.noWay}</p>}
+        {anyWay ? null : (
+          <div className="zgoal-btn" data-testid="goal-no-way">
+            <Button link={detail.linkProps(ZIEL_IDS.form)}>{t.changeGoal}</Button>
+          </div>
+        )}
+        <div className="k-rows zgoal-ways" role="list" aria-label={t.ways} hidden={!anyWay}>
           {why?.reached ? (
             <button
               type="button"
@@ -411,13 +422,13 @@ function AdjustCard({ goal, detail, view, setGoal, settingGoal, goalError }: Goa
               </span>
             </button>
           ) : null}
-          {why && set.kind !== "reserve_months" ? (
+          {smallerTarget != null ? (
             <button
               type="button"
               role="listitem"
               className="k-row k-two zgoal-way"
               disabled={settingGoal}
-              onClick={() => setGoal({ target: why.due_value })}
+              onClick={() => setGoal({ target: smallerTarget })}
             >
               <span className="k-label">
                 <span>
@@ -425,13 +436,13 @@ function AdjustCard({ goal, detail, view, setGoal, settingGoal, goalError }: Goa
                   <span className="k-sub">{t.smallerSub(year, ceiling)}</span>
                 </span>
               </span>
-              <span className="k-fig">{p.euro(why.due_value)}</span>
+              <span className="k-fig">{reserveGoal ? t.smallerMonths(p.short(smallerTarget)) : p.euro(smallerTarget)}</span>
               <span className="zgoal-go" aria-hidden="true">
                 ›
               </span>
             </button>
           ) : null}
-          {view.state === "ambitious" && path.return_needed ? (
+          {moreReturn ? (
             <a {...detail.linkProps(ZIEL_IDS.returnNeeded)} role="listitem" className="k-row k-two zgoal-way">
               <span className="k-label">
                 <span>

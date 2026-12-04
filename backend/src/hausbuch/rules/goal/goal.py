@@ -155,6 +155,18 @@ def target_of(goal: Goal, need: Decimal) -> Decimal:
     return goal.target
 
 
+def smaller_months(goal: Goal, due_value: Decimal, need: Decimal) -> Decimal | None:
+    """Phase 10 §7.14 (4 Dec 2026): a reserve goal's „Kleineres Ziel“ in months, the reserve at
+    the due month ÷ the monthly need, rounded down to a half month; None for another goal,
+    without a need, below half a month, or at the goal's own months and above."""
+    if goal.kind is not GoalKind.RESERVE_MONTHS or need <= 0:
+        return None
+    months = Decimal(math.floor(Fraction(due_value) / Fraction(need) * 2)) / 2
+    if months < Decimal("0.5") or months >= goal.target:
+        return None
+    return months.quantize(Decimal("0.1"))
+
+
 def value_of(goal: Goal, month) -> Decimal:
     return month.net_worth if goal.kind is GoalKind.NET_WORTH else month.reserve
 
@@ -364,9 +376,11 @@ def _plan_path(
         due = i.goal.year_end
         with_room = walk(p, extra=room, extra_from=first)
         month = with_room.at(due)
+        due_value = ZERO if month is None else value_of(i.goal, month)
         why = GoalPathWhy(
-            due_value=ZERO if month is None else value_of(i.goal, month),
+            due_value=due_value,
             reached=reached_in(i.goal, with_room, target),
+            smaller_months=smaller_months(i.goal, due_value, i.need),
         )
         # „Was ihr tun müsst“ without a path: the whole room (the wants cut for it) at the
         # return needed when step 2 names one, else at the typed rates (the why's walk)
