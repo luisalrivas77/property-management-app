@@ -33,6 +33,7 @@ from hausbuch.schemas.goal import (
     GoalWord,
 )
 from hausbuch.schemas.health import HealthTodoCode
+from hausbuch.schemas.household import BudgetClass
 from hausbuch.schemas.plan import (
     FixedBudgetSave,
     GoalPathBudgetChange,
@@ -60,7 +61,7 @@ from hausbuch.services.plan_inputs import PlanInputs
 pytestmark = pytest.mark.db
 
 # 320,000 € by December 2028: the typed 3 % misses it at today's 459 € a month, 72 € more
-# (within the room of 135 €) reaches it, so step 1 is the path („Machbar“). 330,000 € is
+# (within the room of 269 €) reaches it, so step 1 is the path („Machbar“). 330,000 € is
 # beyond step 1 and the funds' history (6 % a year) reaches it in no window: „Kaum
 # erreichbar“, nothing to adopt.
 DOABLE = "320000.00"
@@ -146,10 +147,12 @@ def test_the_path_and_heute_angelegt_on_get(world):
     path = got.goal_path
     assert path is not None and path.state is GoalPathState.DOABLE_RATES and path.adoptable
     # the room: the restaurant's 300 € are a fixed want, cancelled whole or kept (D322
-    # amended 3 Dec 2026), so none of it is kept: 300 less the 10 % buffer (135 before, half)
+    # amended 3 Dec 2026), so none of it is kept; since 4 Dec 2026 (§7.15 „The plan reads the
+    # proposal“) the largest whole euro whose need, grossed up for the 10 % buffer, the 300
+    # close: 270 needs 300.01, 269 needs 298.90 (270 before, in cents)
     assert (path.anlegbar, path.room, path.extra, path.monthly) == (
         Decimal("459.00"),
-        Decimal("270.00"),
+        Decimal("269.00"),
         Decimal("72.00"),
         Decimal("531.00"),
     )
@@ -225,7 +228,7 @@ def test_adopt_supersedes_the_default_once_with_its_event(world):
         GoalPathState.DOABLE_RATES,
         Decimal("531.00"),
         Decimal("72.00"),
-        Decimal("270.00"),  # the fixed want's whole 300 (D322 amended 3 Dec 2026)
+        Decimal("269.00"),  # the fixed want's whole 300 grossed up (§7.15, 4 Dec 2026)
     )
     assert (lever.goal, lever.value_change) == (before.levers.goal, before.levers.value_change)
     # §7.11 (k): „Jetzt anlegen“ of that day, all of it to funds (no split saved)
@@ -597,11 +600,10 @@ def test_the_wants_net_equals_the_budgets_wants_line(world):
 
 
 def _no_room(world: World) -> None:
-    """A wants target of 100 %: every want is kept, so nothing can be cut (room 0) and the
-    path is step 2's, adoptable, with an empty wants budget."""
-    current = world.query(household_scenarios.default_scenario)
-    targets = current.levers.budget_targets.model_copy(update={"wants_max": Decimal("100.0")})
-    _save(world, budget_targets=targets)
+    """The restaurant (the only want) moved to the needs: nothing can be cut (room 0) and the
+    path is step 2's, adoptable, with an empty wants budget. Since 4 Dec 2026 a wants target
+    never sizes the plan (D323; this used a target of 100 %)."""
+    _save(world, budget_class_overrides={C.HH_RESTAURANT: BudgetClass.NEED})
 
 
 def test_an_empty_path_budget_keeps_the_households_spending_plan_on_adopt(world):

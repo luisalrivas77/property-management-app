@@ -137,9 +137,15 @@ def budget_reads(
         if extra is None or measured.goal is None
         else FB.saving_needed(income, regular, extra, levers.buffer_percent)
     )
+    cats = basis.categories(parts.means)
+    if need is not None and extra == 0:
+        # §7.15 „The plan reads the proposal“ (4 Dec 2026): on track the plan cuts nothing, its
+        # base the usual months in whole euros; they never need more than they leave (a mean
+        # rounded up by cents raises no „Budget prüfen“ and cuts no euro)
+        need = min(need, income - FB.usual_total(cats, fixed))
     proposal = FB.propose(
         income,
-        basis.categories(parts.means),
+        cats,
         fixed,
         goal_need=need,
         references=basis.references,

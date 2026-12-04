@@ -295,7 +295,9 @@ def adopt_path(ctx: CommandContext, data: GoalPathAdopt | None = None) -> Househ
     # on track, writes the budget's proposal for the goal's need on the real months (D326;
     # without a cut, the usual months): the household's lasting changes on its lines are
     # asked about, as on a save.
-    writes_budget = path.state is not GoalPathState.ON_TRACK and bool(path.spending_changes)
+    # §7.15 „The plan reads the proposal“ (4 Dec 2026): a path with an extra writes its
+    # proposal even when the usual months already meet it and nothing is lowered
+    writes_budget = path.state is not GoalPathState.ON_TRACK and path.extra > 0
     if not writes_budget and basis.budget is not None:
         writes_budget = _word_of(conn, today, row, basis, inputs) is not GoalWord.ON_TRACK
     if writes_budget:
