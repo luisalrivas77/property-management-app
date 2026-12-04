@@ -10,10 +10,11 @@ import { useSearchParams } from "next/navigation";
 import { useCallback } from "react";
 
 import { api, ok } from "@/api/client";
-import { Card, CardHead, CardStack, OneLine, LinkRow, RowList } from "@/components/kit";
+import { Button, Card, CardHead, CardStack, OneLine } from "@/components/kit";
 import { Loading } from "@/components/ui";
 import { useLoad } from "@/components/useLoad";
 import { useT } from "@/i18n";
+import { assets } from "@/i18n/assets";
 import { assetsProperty } from "@/i18n/assetsProperty";
 
 import { loadPerformance } from "./Performance";
@@ -34,6 +35,7 @@ export function PropertyTab() {
   }, []);
   const state = useLoad(load);
   const o = useT(assetsProperty);
+  const a = useT(assets);
   return (
     <Loading state={state}>
       {({ properties, performance, payback }) => {
@@ -41,12 +43,13 @@ export function PropertyTab() {
         if (!property) {
           return (
             <CardStack>
-              <Card variant="top" tone="kp" label={o.noProperty}>
-                <CardHead icon="I">{o.noProperty}</CardHead>
+              <Card variant="top" tone="up" label={o.noProperty}>
+                <CardHead icon="I">{a.tabProperty}</CardHead>
+                <span className="k-big2">{o.noProperty}</span>
                 <OneLine>{o.noPropertyLine}</OneLine>
-                <RowList>
-                  <LinkRow link={{ href: "/properties/new" }} label={o.uploadContract} />
-                </RowList>
+                <div className="asset-empty-action">
+                  <Button link={{ href: "/properties/new" }}>{o.uploadContract}</Button>
+                </div>
               </Card>
             </CardStack>
           );

@@ -318,17 +318,21 @@ function SaleCard({
   const taxable = sale.tax_free_from != null && sale.taxable;
   return (
     <Card variant="top" tone={saleTone(sale.profit, taxable)} label={`${o.atSale} ${year}`} className="k-maincard prop-sale">
-      <CardHead icon="I">
+      <CardHead
+        icon="I"
+        aside={
+          <span className="prop-years" role="group" aria-label={o.atSaleArrows}>
+            <button type="button" aria-label={t.sellEarlier} disabled={busy || year - 1 <= thisYear} onClick={() => onLevers({ saleYear: year - 1 })}>
+              ‹
+            </button>
+            <span data-testid="sale-year">{year}</span>
+            <button type="button" aria-label={t.sellLater} disabled={busy || year + 1 > 2100} onClick={() => onLevers({ saleYear: year + 1 })}>
+              ›
+            </button>
+          </span>
+        }
+      >
         {o.atSale}
-        <span className="prop-years" role="group" aria-label={o.atSaleArrows}>
-          <button type="button" aria-label={t.sellEarlier} disabled={busy || year - 1 <= thisYear} onClick={() => onLevers({ saleYear: year - 1 })}>
-            ‹
-          </button>
-          <span data-testid="sale-year">{year}</span>
-          <button type="button" aria-label={t.sellLater} disabled={busy || year + 1 > 2100} onClick={() => onLevers({ saleYear: year + 1 })}>
-            ›
-          </button>
-        </span>
       </CardHead>
       <span className="k-xl" data-testid="sale-profit">
         {kf.signedEuro(sale.profit)}
@@ -512,7 +516,15 @@ function SalePanel({ property, projection, actualYears, detail, label, backLabel
     return {
       op: index === 0 ? "" : negative ? "−" : "+",
       label: name,
-      value: <SourcesDialog label={index === 0 ? kf.signedEuro(row.amount) : kf.euro(abs(row.amount))} title={name} refs={row.sources ?? []} propertyId={property.id} />,
+      value: (
+        <SourcesDialog
+          label={index === 0 ? kf.euro(row.amount) : kf.euro(abs(row.amount))}
+          title={name}
+          refs={row.sources ?? []}
+          propertyId={property.id}
+          buttonClass="link prop-src"
+        />
+      ),
       key: row.key,
     };
   });
@@ -524,9 +536,7 @@ function SalePanel({ property, projection, actualYears, detail, label, backLabel
         eyebrow={o.saleEyebrow(label, projection.scenario.sale_year)}
         tone={saleTone(sale.profit, taxable)}
         number={kf.signedEuro(sale.profit)}
-        chips={
-          sale.cagr != null ? <Chip>{o.onEquity(returnPercent(sale.cagr))}</Chip> : undefined
-        }
+        sub={sale.cagr != null ? o.onEquity(returnPercent(sale.cagr)) : undefined}
       />
       <PanelBody>
         <PanelStep title={t.bridgeTitle}>
@@ -544,7 +554,7 @@ function SalePanel({ property, projection, actualYears, detail, label, backLabel
             {sale.irr != null ? <FigureRow label={o.irrLabel} figure={returnPercent(sale.irr)} /> : null}
           </RowList>
         </PanelStep>
-        <PanelStep title={t.equityTitle}>
+        <PanelStep title={o.equity}>
           <EquityBars years={projection.years} />
         </PanelStep>
         <PanelStep title={o.yearByYear}>
@@ -640,7 +650,7 @@ function AssumptionsPanel({
         chips={sale.cagr != null ? <Chip>{o.perYear(returnPercent(sale.cagr))}</Chip> : undefined}
       />
       <PanelBody>
-        <PanelStep title={overridden ? o.leversTitle : o.leversTitleUnchanged}>
+        <PanelStep title={o.leversTitleUnchanged}>
           <div className="prop-levers">
             <Lever
               group={t.valueGrowthLabel}
@@ -702,6 +712,9 @@ function AssumptionsPanel({
                 </div>
               ))}
             </div>
+            <RowList>
+              <LinkRow link={detail.linkProps(SALE)} label={o.howWeCalculate} />
+            </RowList>
           </PanelStep>
         ) : null}
         <div className="k-btns">

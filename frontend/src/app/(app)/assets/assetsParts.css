@@ -235,3 +235,44 @@
   border-radius: 12px;
   background: color-mix(in srgb, var(--k, var(--kit-accent)) 14%, transparent);
 }
+
+/* The year arrows sit at the head's right edge, small and round (33j frame 1b). */
+.prop-years {
+  margin-left: auto;
+}
+.prop-years button {
+  min-width: 22px;
+  min-height: 22px;
+  line-height: 1;
+}
+/* A figure that opens its sources reads as the calculation's figure: bold, plain. */
+.link.prop-src {
+  font: inherit;
+  font-weight: 800;
+  color: var(--kit-text);
+  text-decoration: none;
+  background: transparent;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+}
+
+/* Übersicht at computer width (33f frame 14): the total and the ETF on top, the Immobilie under the
+   total and Krypto under the ETF; a followed goal and the not-invested card after them. */
+.asset-over {
+  grid-template-columns: 1fr;
+}
+@media (min-width: 760px) {
+  .asset-over {
+    grid-template-columns: 1fr 1fr;
+  }
+  .asset-over > .asset-kind-I {
+    order: 3;
+  }
+  .asset-over > .asset-kind-K {
+    order: 4;
+  }
+  .asset-over > .asset-goal-card {
+    order: 6;
+  }
+}

@@ -126,8 +126,8 @@ function Overview({
     <DetailLayout panel={panel}>
       <CardStack>
         <WaitingNotices lines={overview.waiting ?? []} />
-        <TotalCard overview={overview} performance={performance} hasProperty={hasProperty} />
-        <div className="asset-cards">
+        <div className="asset-cards asset-over">
+          <TotalCard overview={overview} performance={performance} hasProperty={hasProperty} />
           <KindCards performance={performance} payback={payback} hasProperty={hasProperty} />
           {tracking?.shown ? <GoalTrackingCard tracking={tracking} /> : null}
           {trackingFailed ? <GoalTrackingFailedCard onRetry={onSaved} /> : null}
@@ -292,7 +292,7 @@ function KindCard({
   const kf = useKitFormat();
   const gain = figures?.gain_eur;
   return (
-    <Card variant="top" tone={tone} link={{ href, "aria-label": t.openTab(title) }} className="asset-kind-card">
+    <Card variant="top" tone={tone} link={{ href, "aria-label": t.openTab(title) }} className={`asset-kind-card asset-kind-${icon}`}>
       <CardHead icon={icon} more>
         {title}
       </CardHead>
