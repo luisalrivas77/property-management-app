@@ -987,7 +987,7 @@ class ReconcileFixture(_Fixture):
     cases: list[ReconcileCase] = Field(min_length=1)
 
 
-# --- balance_rise.yaml (D180/D181 amended (e) (2)) -------------------------------------------
+# --- balance_rise.yaml (D180/D181 amended (e) (2) and (f)) -----------------------------------
 
 RISE_WINDOW = timedelta(hours=48)  # D184 (1)'s chain window
 RISE_DUST = 1  # one smallest unit, D184 (1)(a)
@@ -997,11 +997,14 @@ class RiseReading(Schema):
     started_at: datetime
     finished_at: datetime
     units: int = Field(ge=0)  # the native balance in base units
+    tokens: dict[str, int] = Field(default_factory=dict)  # contract → balance, base units
 
 
 class RiseAddress(Schema):
     name: str
     ledger: int  # Σ the address's live movements of the native coin, base units
+    # contract → Σ the address's live movements of the token, base units (D180/D181 (f))
+    token_ledger: dict[str, int] = Field(default_factory=dict)
     readings: list[RiseReading] = Field(min_length=1)  # oldest first, the last the newest
 
 
@@ -1013,10 +1016,13 @@ class RiseWithdrawal(Schema):
     at: datetime
     network: str | None = None
     tx_hash: str | None = None
+    released: bool = False  # its link to a deposit the app wrote was released (never paired)
 
 
 class RiseExpect(Schema):
     links: dict[str, str]  # withdrawal → address; every other withdrawal stays open
+    # the links the first-reading path made (D180/D181 amended (f)); the rest are rises'
+    first_reading: list[str] = Field(default_factory=list)
 
 
 class RiseCase(_Case):
@@ -1025,7 +1031,7 @@ class RiseCase(_Case):
     withdrawals: list[RiseWithdrawal] = Field(min_length=1)
     expect: RiseExpect
 
-    def recompute(self) -> dict[str, str]:
+    def recompute(self) -> tuple[dict[str, str], list[str]]:
         row = registry().chain(self.chain)
         if row.source is not ChainSourceKind.EVM_RPC_BALANCE:
             raise ValueError(f"{self.id}: {self.chain} is not read by balance only")
@@ -1034,6 +1040,8 @@ class RiseCase(_Case):
         for w in self.withdrawals:
             if w.symbol != row.native_symbol or w.network is not None or w.tx_hash is not None:
                 continue
+            if w.released:
+                continue
             exact = (w.quantity - w.fee) * scale
             if exact != exact.to_integral_value():
                 raise ValueError(f"{self.id}: {w.name}'s units are no whole base units")
@@ -1041,7 +1049,13 @@ class RiseCase(_Case):
                 units[w.name] = int(exact)
         at = {w.name: w.at for w in self.withdrawals}
         fits: dict[str, list[str]] = {}
+        by_first: set[tuple[str, str]] = set()
         for a in self.addresses:
+            tokens_explained = all(
+                units_ <= a.token_ledger.get(contract, 0)
+                for r in a.readings
+                for contract, units_ in r.tokens.items()
+            )
             newest = a.readings[-1]
             surplus = newest.units - a.ledger
             if surplus <= 0:
@@ -1054,6 +1068,16 @@ class RiseCase(_Case):
                     i for i, r in enumerate(earlier) if r.units <= newest.units - u + RISE_DUST
                 ]
                 if not without:
+                    # D180/D181 amended (f): every stored reading holds the coins
+                    first = a.readings[0]
+                    if (
+                        abs(first.units - a.ledger - u) <= RISE_DUST
+                        and all(r.units - a.ledger >= u - RISE_DUST for r in a.readings)
+                        and tokens_explained
+                        and at[name] < first.started_at
+                    ):
+                        fits.setdefault(a.name, []).append(name)
+                        by_first.add((a.name, name))
                     continue
                 i = without[-1]
                 held = a.readings[i + 1]
@@ -1065,14 +1089,14 @@ class RiseCase(_Case):
             where = [a for a, names in fits.items() if name in names]
             if len(where) == 1 and fits[where[0]] == [name]:
                 links[name] = where[0]
-        return links
+        return links, sorted(n for n, a in links.items() if (a, n) in by_first)
 
     @model_validator(mode="after")
     def _recomputed(self) -> Self:
         names = [w.name for w in self.withdrawals]
         if set(self.expect.links) - set(names):
             raise ValueError(f"{self.id}: a link names no withdrawal")
-        if self.recompute() != self.expect.links:
+        if self.recompute() != (self.expect.links, sorted(self.expect.first_reading)):
             raise ValueError(f"{self.id}: the rule gives {self.recompute()}")
         return self
 
