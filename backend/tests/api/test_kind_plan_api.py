@@ -30,6 +30,8 @@ def sessions(fresh_workspaces, dbname):
 def test_the_typed_rate_makes_the_row(client_a, client_b, sessions):
     seen = ok(client_a.get(PERFORMANCE))
     assert seen["etf_plan"] is None and seen["crypto_plan"] is None
+    # Nothing held: no legend percents (rules/kind_shares.py)
+    assert seen["kind_percents"] is None
     create(
         client_a,
         "/api/household-scenarios",

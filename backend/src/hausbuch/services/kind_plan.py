@@ -1,6 +1,7 @@
 """The Plan row on GET /assets/performance (docs/phases/phase-10.md §7.14; mockups 33f frames 1,
 6–6c, 10c, 10d, 33g frames 1, 6, 6b, 33i frames 6, 6b): ETF and Krypto each against the
-household's plan. The arithmetic and the word are rules/kind_plan.py; this module reads:
+household's plan; also Übersicht's legend percents (rules/kind_shares.py). The arithmetic
+and the word are rules/kind_plan.py; this module reads:
 
 - the default household scenario's levers (services.health.household_levers): the rates typed
   per kind (`value_change`), the adopted path (`goal_path`: its monthly amount and its day
@@ -23,6 +24,7 @@ from hausbuch.rules import investment_split as X
 from hausbuch.rules import kind_plan as K
 from hausbuch.rules.health.figures import reserve_set
 from hausbuch.rules.health.window import closed
+from hausbuch.rules.kind_shares import whole_percents
 from hausbuch.schemas.plan import HouseholdLevers, InvestmentSplit, PlanClass
 from hausbuch.schemas.portfolio import AssetsPerformance, KindPlan
 
@@ -38,11 +40,23 @@ def assets_performance_with_plans(conn: Connection, today: date) -> AssetsPerfor
 
 
 def with_plans(conn: Connection, today: date, performance: AssetsPerformance) -> AssetsPerformance:
-    """`performance` with its `etf_plan` and `crypto_plan` set."""
+    """`performance` with its `etf_plan` and `crypto_plan` set, and Übersicht's legend
+    percents (rules/kind_shares.py)."""
     levers = household_levers(conn)
     plans = kind_plans(conn, today, levers, performance)
+    percents = whole_percents(
+        {
+            "etf": performance.etf.value_eur,
+            "crypto": performance.crypto.value_eur,
+            "property": performance.property_equity_eur,
+        }
+    )
     return performance.model_copy(
-        update={"etf_plan": plans[PlanClass.DEPOT], "crypto_plan": plans[PlanClass.CRYPTO]}
+        update={
+            "etf_plan": plans[PlanClass.DEPOT],
+            "crypto_plan": plans[PlanClass.CRYPTO],
+            "kind_percents": percents,
+        }
     )
 
 

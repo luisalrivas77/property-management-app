@@ -179,6 +179,10 @@ class AssetsPerformance(Schema):
     # The Plan row of the ETF and Krypto cards (KindPlan); None: no rate typed and no plan
     etf_plan: KindPlan | None = None
     crypto_plan: KindPlan | None = None
+    # Übersicht's legend (33f frame 1, „ETF 39 % Krypto 10 % Immobilie 51 %“): each kind's whole
+    # percent of the positive parts (ETF, Krypto, the property's equity), adding up to 100
+    # (rules/kind_shares.py); None while no part is positive. Keys "etf", "crypto", "property".
+    kind_percents: dict[str, int] | None = None
 
 
 __all__ = [
