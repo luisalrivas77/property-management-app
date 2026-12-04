@@ -308,7 +308,7 @@ function NoDepot() {
           <Button link={{ href: "/documents" }}>{e.uploadStatement}</Button>
         </div>
       </Card>
-      <IconLinkCard icon="D" tone="kc" link={{ href: "/accounts" }} label={e.createDepotByHand} sub={e.createDepotWhere} />
+      <IconLinkCard icon="D" tone="accent" link={{ href: "/accounts" }} label={e.createDepotByHand} sub={e.createDepotWhere} />
     </>
   );
 }
