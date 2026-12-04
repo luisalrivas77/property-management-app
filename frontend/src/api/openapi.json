@@ -7956,67 +7956,6 @@
       "get": {
         "summary": "Household Goal Plan",
         "operationId": "household_goal_plan_api_household_goal_plan_get",
-        "parameters": [
-          {
-            "name": "view",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "$ref": "#/components/schemas/PlanView",
-              "default": "own"
-            }
-          },
-          {
-            "name": "round_amounts",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "boolean",
-              "default": true,
-              "title": "Round Amounts"
-            }
-          },
-          {
-            "name": "accounts",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "boolean",
-              "default": false,
-              "title": "Accounts"
-            }
-          },
-          {
-            "name": "wants",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "boolean",
-              "default": false,
-              "title": "Wants"
-            }
-          },
-          {
-            "name": "risks",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "boolean",
-              "default": true,
-              "title": "Risks"
-            }
-          },
-          {
-            "name": "assumptions",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "boolean",
-              "default": true,
-              "title": "Assumptions"
-            }
-          }
-        ],
         "responses": {
           "200": {
             "description": "Successful Response",
@@ -38274,7 +38213,7 @@
           "saved_mean"
         ],
         "title": "PlanHeute",
-        "description": "Card 2 „Heute“: the net worth, the reserve in months of its need (D305) and the mean saved\nper month of the window; the reserve's accounts (D304) with their provider, „Für euch“ or\nwith the switch `accounts` only."
+        "description": "Card 2 „Heute“: the net worth, the reserve in months of its need (D305) and the mean saved\nper month of the window; the reserve's accounts (D304) with their provider."
       },
       "PlanHousePrices": {
         "properties": {
@@ -38540,19 +38479,6 @@
       },
       "PlanPage": {
         "properties": {
-          "view": {
-            "$ref": "#/components/schemas/PlanView"
-          },
-          "switches": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/PlanSwitches"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
           "word": {
             "anyOf": [
               {
@@ -38654,11 +38580,10 @@
         "additionalProperties": false,
         "type": "object",
         "required": [
-          "view",
           "word"
         ],
         "title": "PlanPage",
-        "description": "`GET /household-goal/plan`. `goal` None while no goal is set (word `none`); the other\ncards None while the goal has no word (`issue` says why, `todos` what is missing). In the\nshared view `risks` or `assumptions` are absent when their switch is off, and the to-dos\nalways."
+        "description": "`GET /household-goal/plan`. `goal` None while no goal is set (word `none`); the other\ncards None while the goal has no word (`issue` says why, `todos` what is missing)."
       },
       "PlanPropertyAssumption": {
         "properties": {
@@ -38951,7 +38876,7 @@
           "repair"
         ],
         "title": "PlanRisks",
-        "description": "Card 5 „Wenn es schlechter läuft“: the route run again under three changes, each the\nmonths it moves the goal. The to-dos (a property's living area) never in the shared view."
+        "description": "Card 5 „Wenn es schlechter läuft“: the route run again under three changes, each the\nmonths it moves the goal."
       },
       "PlanRoute": {
         "properties": {
@@ -39108,39 +39033,6 @@
         ],
         "title": "PlanStepKind"
       },
-      "PlanSwitches": {
-        "properties": {
-          "round_amounts": {
-            "type": "boolean",
-            "title": "Round Amounts",
-            "default": true
-          },
-          "accounts": {
-            "type": "boolean",
-            "title": "Accounts",
-            "default": false
-          },
-          "wants": {
-            "type": "boolean",
-            "title": "Wants",
-            "default": false
-          },
-          "risks": {
-            "type": "boolean",
-            "title": "Risks",
-            "default": true
-          },
-          "assumptions": {
-            "type": "boolean",
-            "title": "Assumptions",
-            "default": true
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "title": "PlanSwitches",
-        "description": "„Was geteilt wird“ (D306): the five switches the shared view was built with."
-      },
       "PlanThisMonth": {
         "properties": {
           "steps": {
@@ -39167,14 +39059,6 @@
         ],
         "title": "PlanThisMonth",
         "description": "Card 7 „Diesen Monat“: the route's steps for the running month, at most two."
-      },
-      "PlanView": {
-        "type": "string",
-        "enum": [
-          "own",
-          "share"
-        ],
-        "title": "PlanView"
       },
       "PlanWant": {
         "properties": {

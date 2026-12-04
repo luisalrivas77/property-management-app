@@ -1,19 +1,16 @@
 """„Euer Plan“ (docs/phases/phase-10.md §7.11 (h), D306; mockup 19i): `GET /household-goal/plan`.
 
-Seven cards from the goal's one walk (rules/goal/risks.plan_cards), every figure the server's.
-Two views: `own` („Für euch“) with everything, and `share` („Zum Teilen“) built from
-rules/goal/share.share: amounts rounded, and the parts a switch leaves out absent from the
-answer. Absent means the key is not in the JSON, never null or an empty list, so a label the
-household did not choose to show cannot reach a screen by mistake; each model below that can
-lose a key drops it from its dump when it was not set (`_ABSENT`). Names, the property's
-address and label, tenants, IBANs and wallet addresses are never in the shared view.
+Seven cards from the goal's one walk (rules/goal/risks.plan_cards), every figure the server's,
+read by Haushalt › Ziel. The plan page and its share view („Zum Teilen“, with its switches and
+the keys left out of the JSON) were removed on 4 Dec 2026 (Luis: „No we decide to remove the
+share feature“).
 """
 
 from decimal import Decimal
 from enum import StrEnum
-from typing import Annotated, ClassVar
+from typing import Annotated
 
-from pydantic import Field, SerializerFunctionWrapHandler, model_serializer
+from pydantic import Field
 
 from .allocation import AllocationCategory
 from .common import _STRING_ONLY, Money, NonNegativeMoney, Schema, _string_schema
@@ -32,37 +29,6 @@ PerSquareMetre = Annotated[
 ]
 
 
-class _Absent(Schema):
-    """A model whose `_ABSENT` fields are left out of its dump while unset (the shared view)."""
-
-    _ABSENT: ClassVar[tuple[str, ...]] = ()
-
-    @model_serializer(mode="wrap")
-    def _without_absent(self, handler: SerializerFunctionWrapHandler):
-        # No return annotation: pydantic then keeps the fields' JSON schema for the answer.
-        data = handler(self)
-        if isinstance(data, dict):
-            for name in self._ABSENT:
-                if name not in self.model_fields_set:
-                    data.pop(name, None)
-        return data
-
-
-class PlanView(StrEnum):
-    OWN = "own"  # „Für euch“
-    SHARE = "share"  # „Zum Teilen“
-
-
-class PlanSwitches(Schema):
-    """„Was geteilt wird“ (D306): the five switches the shared view was built with."""
-
-    round_amounts: bool = True
-    accounts: bool = False
-    wants: bool = False
-    risks: bool = True
-    assumptions: bool = True
-
-
 class PlanGoalCard(Schema):
     """Card 1, the green goal card of 19f: target, month, word and the share reached."""
 
@@ -74,12 +40,9 @@ class PlanGoalCard(Schema):
     percent: GoalPercent | None
 
 
-class PlanHeute(_Absent):
+class PlanHeute(Schema):
     """Card 2 „Heute“: the net worth, the reserve in months of its need (D305) and the mean saved
-    per month of the window; the reserve's accounts (D304) with their provider, „Für euch“ or
-    with the switch `accounts` only."""
-
-    _ABSENT: ClassVar[tuple[str, ...]] = ("reserve_accounts",)
+    per month of the window; the reserve's accounts (D304) with their provider."""
 
     net_worth: Money
     reserve: Money
@@ -107,12 +70,10 @@ class PlanWant(Schema):
     to: NonNegativeMoney
 
 
-class PlanRoute(_Absent):
+class PlanRoute(Schema):
     """Card 3 „Der Plan“, the main route (D303, „Ausgewogener Weg“): the extra invested per
     month and its split by class, the wants' cut and the month reached; „auf Kurs“ without
     moves. `without_route` the value at the due month without change, `gap` the target less it."""
-
-    _ABSENT: ClassVar[tuple[str, ...]] = ("wants",)
 
     on_track: bool
     reached: YearMonth | None
@@ -153,12 +114,10 @@ class PlanHousePrices(Schema):
     thin: bool
 
 
-class PlanPropertyAssumption(_Absent):
+class PlanPropertyAssumption(Schema):
     """A property in the walk: kept (D301 (a) 5) or sold in its scenario's year, and its
     scenario's yearly value change. `kind` names it generically („Wohnung“); `label` only „Für
     euch“, since a property's label can be its address."""
-
-    _ABSENT: ClassVar[tuple[str, ...]] = ("label",)
 
     key: str  # the property's id
     kind: PropertyKind | None = None
@@ -229,11 +188,9 @@ class PlanRepair(Schema):
     used_up: YearMonth | None = None
 
 
-class PlanRisks(_Absent):
+class PlanRisks(Schema):
     """Card 5 „Wenn es schlechter läuft“: the route run again under three changes, each the
-    months it moves the goal. The to-dos (a property's living area) never in the shared view."""
-
-    _ABSENT: ClassVar[tuple[str, ...]] = ("todos",)
+    months it moves the goal."""
 
     base_reached: YearMonth | None
     weak_markets: PlanWeakMarkets
@@ -274,16 +231,10 @@ class PlanThisMonth(Schema):
     of: int
 
 
-class PlanPage(_Absent):
+class PlanPage(Schema):
     """`GET /household-goal/plan`. `goal` None while no goal is set (word `none`); the other
-    cards None while the goal has no word (`issue` says why, `todos` what is missing). In the
-    shared view `risks` or `assumptions` are absent when their switch is off, and the to-dos
-    always."""
+    cards None while the goal has no word (`issue` says why, `todos` what is missing)."""
 
-    _ABSENT: ClassVar[tuple[str, ...]] = ("switches", "risks", "assumptions", "todos")
-
-    view: PlanView
-    switches: PlanSwitches | None = None  # the shared view's only
     word: GoalWord | None
     issue: GoalIssue | None = None
     goal: PlanGoalCard | None = None

@@ -143,7 +143,8 @@ def _goal(
 
 # --- The path's reads (§7.11 (i) items 5, 7) ---------------------------------------------------
 
-PLAN_PAGE_HREF = "/household/plan"
+# Haushalt › Ziel with the plan's panel open (the plan page was folded into Ziel, 4 Dec 2026)
+PLAN_PAGE_HREF = "/household?tab=ziel#d-ziel-plan"
 ZERO = Decimal("0.00")
 CENT = Decimal("0.01")
 

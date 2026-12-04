@@ -10,9 +10,8 @@
 // tenths of a percent from the typed string, never a float. The split is written into the
 // default household scenario with every other lever as saved (fillLevers), through the
 // scenarios' own endpoint; the server checks that the shares add up to 100.
-import { type FormEvent, useCallback, useId, useState } from "react";
+import { type FormEvent, useId, useState } from "react";
 
-import { api, ok } from "@/api/client";
 import type { components } from "@/api/types";
 import { useLocale, useT } from "@/i18n";
 import { goalText } from "@/i18n/goal";
@@ -23,7 +22,6 @@ import { HealthTodoList } from "./healthFigures";
 import { currentDefault, fillLevers, type HouseholdPlan, loadScenarioHistory, saveDefaultScenario } from "./healthShared";
 import { toDecimalString } from "./input";
 import { usePlanFormat } from "./planFormat";
-import { useLoad } from "./useLoad";
 
 export type InvestmentSplit = components["schemas"]["InvestmentSplit"];
 
@@ -203,29 +201,5 @@ function SplitForm({
         </button>
       </div>
     </form>
-  );
-}
-
-/** „Euer Plan“ reads GET /household-goal/plan, which carries no split: this reads GET
- * /household-plan for the section and again after a save; `onWritten` reads the page again. */
-export function SplitOnPlanPage({ onWritten }: { onWritten: () => void }) {
-  const t = useT(goalText);
-  const load = useCallback(() => ok(api.GET("/api/household-plan")).catch(() => null), []);
-  const state = useLoad(load);
-  const plan = state.data ?? null;
-  if (!plan) return null;
-  return (
-    <>
-      <h3 className="goal-kicker">{t.splitLabel}</h3>
-      <SplitSection
-        plan={plan}
-        onChanged={state.reload}
-        save={async (split) => {
-          await saveSplit(split);
-          state.reload();
-          onWritten();
-        }}
-      />
-    </>
   );
 }

@@ -73,8 +73,6 @@ export function householdBudgetHref(part: MonthBudgetPart = "offen"): string {
 export const HOUSEHOLD_BUDGET = householdBudgetHref();
 export const HOUSEHOLD_RESERVE = "/household?tab=reserve";
 export const HOUSEHOLD_GOAL = "/household?tab=ziel";
-/** „Euer Plan“ under Haushalt › Ziel (phase 10 §7.11 (h), D306). */
-export const HOUSEHOLD_PLAN_PAGE = "/household/plan";
 /** Haushalt › Durchspielen, the what-if (§7.10 (a), D299). */
 export const HOUSEHOLD_PLAY = "/household?tab=durchspielen";
 /** The buffer's form, „Puffer ändern“, a panel of Haushalt › Reserve (33d v5 frame 9b; an old

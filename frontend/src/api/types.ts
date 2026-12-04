@@ -14795,8 +14795,7 @@ export interface components {
         /**
          * PlanHeute
          * @description Card 2 „Heute“: the net worth, the reserve in months of its need (D305) and the mean saved
-         *     per month of the window; the reserve's accounts (D304) with their provider, „Für euch“ or
-         *     with the switch `accounts` only.
+         *     per month of the window; the reserve's accounts (D304) with their provider.
          */
         PlanHeute: {
             /** Net Worth */
@@ -14921,13 +14920,9 @@ export interface components {
         /**
          * PlanPage
          * @description `GET /household-goal/plan`. `goal` None while no goal is set (word `none`); the other
-         *     cards None while the goal has no word (`issue` says why, `todos` what is missing). In the
-         *     shared view `risks` or `assumptions` are absent when their switch is off, and the to-dos
-         *     always.
+         *     cards None while the goal has no word (`issue` says why, `todos` what is missing).
          */
         PlanPage: {
-            view: components["schemas"]["PlanView"];
-            switches?: components["schemas"]["PlanSwitches"] | null;
             word: components["schemas"]["GoalWord"] | null;
             issue?: components["schemas"]["GoalIssue"] | null;
             goal?: components["schemas"]["PlanGoalCard"] | null;
@@ -15007,7 +15002,7 @@ export interface components {
         /**
          * PlanRisks
          * @description Card 5 „Wenn es schlechter läuft“: the route run again under three changes, each the
-         *     months it moves the goal. The to-dos (a property's living area) never in the shared view.
+         *     months it moves the goal.
          */
         PlanRisks: {
             /** Base Reached */
@@ -15072,37 +15067,6 @@ export interface components {
          */
         PlanStepKind: "invest" | "wants_budget";
         /**
-         * PlanSwitches
-         * @description „Was geteilt wird“ (D306): the five switches the shared view was built with.
-         */
-        PlanSwitches: {
-            /**
-             * Round Amounts
-             * @default true
-             */
-            round_amounts: boolean;
-            /**
-             * Accounts
-             * @default false
-             */
-            accounts: boolean;
-            /**
-             * Wants
-             * @default false
-             */
-            wants: boolean;
-            /**
-             * Risks
-             * @default true
-             */
-            risks: boolean;
-            /**
-             * Assumptions
-             * @default true
-             */
-            assumptions: boolean;
-        };
-        /**
          * PlanThisMonth
          * @description Card 7 „Diesen Monat“: the route's steps for the running month, at most two.
          */
@@ -15114,11 +15078,6 @@ export interface components {
             /** Of */
             of: number;
         };
-        /**
-         * PlanView
-         * @enum {string}
-         */
-        PlanView: "own" | "share";
         /**
          * PlanWant
          * @description A want the route lowers: its measured mean (`from`) and its budget on the route (`to`).
@@ -26759,14 +26718,7 @@ export interface operations {
     };
     household_goal_plan_api_household_goal_plan_get: {
         parameters: {
-            query?: {
-                view?: components["schemas"]["PlanView"];
-                round_amounts?: boolean;
-                accounts?: boolean;
-                wants?: boolean;
-                risks?: boolean;
-                assumptions?: boolean;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;

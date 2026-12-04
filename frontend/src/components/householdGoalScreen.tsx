@@ -17,13 +17,12 @@ import { useT } from "@/i18n";
 import { goalText } from "@/i18n/goal";
 import { goalScreenText } from "@/i18n/goalScreen";
 import { planPageText } from "@/i18n/planPage";
-import { HOUSEHOLD_PLAN_PAGE } from "@/lib/planningRoutes";
 
 import { type Resolutions } from "./budgetCollision";
 import { type Detail } from "./DetailPanel";
 import { hasGap, type PathView, usePathWord } from "./goalPathWord";
 import { actionOf, hasPlan, largestDelay, monthOf, monthsBetween, wordTone } from "./goalView";
-import { Bar, Button, Card, CardHead, Chip, FigureRow, FigureTiles, LinkCard, OneLine, RowList, type Tone, useKitFormat } from "./kit";
+import { Bar, Button, Card, CardHead, Chip, FigureRow, FigureTiles, OneLine, RowList, type Tone, useKitFormat } from "./kit";
 import { usePlanFormat } from "./planFormat";
 import { barFill, isPositive } from "./reserveView";
 
@@ -62,7 +61,7 @@ export async function adoptPath(resolutions?: Resolutions): Promise<HouseholdGoa
 export async function loadGoalExtras(): Promise<GoalExtras> {
   const [tracking, plan, budget, details] = await Promise.all([
     loadPathTracking(),
-    ok(api.GET("/api/household-goal/plan", { params: { query: { view: "own" } } })).catch(() => null),
+    ok(api.GET("/api/household-goal/plan")).catch(() => null),
     ok(api.GET("/api/household-budget/fixed")).catch(() => null),
     ok(api.GET("/api/household-goal/details")).catch(() => null),
   ]);
@@ -508,8 +507,6 @@ function NoPathCard({ goal }: { goal: HouseholdGoal }) {
       {!keeps && chosen ? (
         <OneLine>{goal.reached_with_budget ? g.reachedWithBudget(name, p.month(goal.reached_with_budget)) : g.notReachedWithBudget(name)}</OneLine>
       ) : null}
-      {/* Without a path the plan's panel has nothing to show; its own page still stands. */}
-      <LinkCard className="zgoal-plan-link" link={{ href: HOUSEHOLD_PLAN_PAGE }} label={g.toPlan} />
     </Card>
   );
 }

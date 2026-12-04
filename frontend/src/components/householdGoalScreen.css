@@ -278,10 +278,6 @@
   background: var(--kit-res);
 }
 
-.zgoal-plan-link {
-  margin-top: 8px;
-}
-
 /* 33c frame 27: from 800 px the goal, the plan and the risks on the left, when, the path and the
    assumptions on the right. On the phone one column in 33c's order: goal, plan, when,
    assumptions, risks (frames 1, 2); a followed plan's path right under the plan (frame 8). */

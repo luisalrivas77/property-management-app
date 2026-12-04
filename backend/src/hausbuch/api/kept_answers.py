@@ -202,8 +202,8 @@ KEPT_ROUTES: tuple[str, ...] = (
     # Phase 10 §7.9 (d): the default scenario's goal over the plan's own reads (the rows and
     # the Berlin day only)
     "/api/household-goal",
-    # Phase 10 §7.11 (h): „Euer Plan“, the goal's reads plus the accounts' and properties'
-    # rows and the running month's lines; the switches are its query
+    # Phase 10 §7.11 (h): the plan's cards Ziel reads, the goal's reads plus the accounts' and
+    # properties' rows and the running month's lines
     "/api/household-goal/plan",
     # Phase 10 §7.9 (e): „Für euer Ziel“, the goal's reads plus /assets/overview (on the day
     # chosen and today) and /assets/performance, all kept above; the rows and the Berlin day
@@ -1266,11 +1266,11 @@ async def warm_member(
     await get("/api/household-scenarios", {"include_history": "true"})
     accounts = await get("/api/accounts") or []
     await get("/api/household/recurring")
-    # Haushalt › Budget, Reserve (householdPlan.tsx) and Ziel; „Euer Plan“ (householdPlanPage)
+    # Haushalt › Budget, Reserve (householdPlan.tsx) and Ziel
     if window:
         await get("/api/health/months", {"from": window[0], "to": window[-1]})
     await get("/api/household-plan/explanation")
-    await get("/api/household-goal/plan", {"view": "own"})
+    await get("/api/household-goal/plan")
     # Anlagen (assets/page.tsx, Overview, Performance, Crypto)
     await get("/api/assets/overview")
     await get("/api/assets")

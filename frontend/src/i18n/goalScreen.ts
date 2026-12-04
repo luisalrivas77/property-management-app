@@ -150,8 +150,6 @@ const de = {
   investedToday: "Fonds und Krypto heute",
   savedNotInvested: "gespart, nicht angelegt",
   stepCeiling: "Höchstens drin",
-  planPage: "Euer Plan",
-  planPageSub: "Der Plan als eigene Seite, auch zum Teilen",
 
   goalHeadSub: (value: string, target: string, due: string) => `erreicht · ${value} von ${target} · bis ${due}`,
   stepHowFar: "Wie weit ihr seid",
@@ -472,8 +470,6 @@ const en: Translation<typeof de> = {
   investedToday: "Funds and crypto today",
   savedNotInvested: "saved, not invested",
   stepCeiling: "The most there is",
-  planPage: "Your plan",
-  planPageSub: "The plan as its own page, also to share",
 
   goalHeadSub: (value, target, due) => `reached · ${value} of ${target} · by ${due}`,
   stepHowFar: "How far you are",

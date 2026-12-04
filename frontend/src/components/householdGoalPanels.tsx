@@ -16,7 +16,7 @@ import { goalText } from "@/i18n/goal";
 import { goalPathText } from "@/i18n/goalPath";
 import { goalScreenText } from "@/i18n/goalScreen";
 import { planPageText } from "@/i18n/planPage";
-import { HOUSEHOLD_PLAN_PAGE, HOUSEHOLD_PLAY, RATE_LEVER } from "@/lib/planningRoutes";
+import { HOUSEHOLD_PLAY, RATE_LEVER } from "@/lib/planningRoutes";
 
 import { type Detail, useChildLink } from "./DetailPanel";
 import { budgetLabelOf } from "./fixedBudget";
@@ -31,7 +31,6 @@ import {
   Chip,
   FigureRow,
   Fold,
-  LinkCard,
   PanelBody,
   PanelHead,
   PanelNote,
@@ -371,7 +370,6 @@ function PlanPanel(props: GoalPanelProps) {
             ]}
           />
         </PanelStep>
-        <LinkCard link={{ href: HOUSEHOLD_PLAN_PAGE }} label={t.planPage} sub={t.planPageSub} />
         <Buttons>
           <Button secondary link={childLink(ZIEL_IDS.basis)}>
             {t.changeSplit}

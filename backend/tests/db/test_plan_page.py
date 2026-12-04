@@ -19,7 +19,7 @@ from hausbuch.db.tables import property_ as property_table
 from hausbuch.schemas.goal import GoalWord
 from hausbuch.schemas.health import HealthTodoCode
 from hausbuch.schemas.plan import GoalChoice, GoalSpending
-from hausbuch.schemas.plan_page import PlanStepKind, PlanSwitches, PlanView
+from hausbuch.schemas.plan_page import PlanStepKind
 from hausbuch.services import goal as goal_service
 from hausbuch.services import plan_page as service
 from hausbuch.services.scenarios import default_scenario_on
@@ -32,8 +32,8 @@ def world(app_engine, fresh_workspaces) -> World:
     return World(app_engine, fresh_workspaces[0], now=NOW)
 
 
-def _page(world: World, view: PlanView = PlanView.OWN, **switches):
-    return world.query(service.plan_page, TODAY, view, PlanSwitches(**switches))
+def _page(world: World):
+    return world.query(service.plan_page, TODAY)
 
 
 def _feasible(world: World):
@@ -48,8 +48,6 @@ def _feasible(world: World):
 def test_without_a_goal_the_word_is_none(world):
     got = _page(world)
     assert (got.word, got.goal, got.heute, got.todos) == (GoalWord.NONE, None, None, [])
-    shared = _page(world, PlanView.SHARE)
-    assert shared.word is GoalWord.NONE and shared.switches == PlanSwitches()
 
 
 def test_below_three_closed_months_the_page_has_the_goals_to_dos(world):
@@ -61,8 +59,7 @@ def test_below_three_closed_months_the_page_has_the_goals_to_dos(world):
 
 def test_the_cards_follow_the_goals_answer(world):
     """The goal card, today's figures and the route are those of GET /household-goal; a flat
-    without its living area gets the repair's to-do „Für euch“ and no repair; the shared view
-    keeps the to-do out."""
+    without its living area gets the repair's to-do and no repair."""
     _feasible(world)
     goal = world.query(goal_service.goal, TODAY)
     got = _page(world)
@@ -77,8 +74,6 @@ def test_the_cards_follow_the_goals_answer(world):
     assert got.risks.todos[0].href == f"/properties/{world.property_id}"
     [flat] = got.assumptions.properties
     assert flat.key == str(world.property_id) and flat.label is not None
-    shared = _page(world, PlanView.SHARE)
-    assert "todos" not in shared.model_dump()["risks"]
 
     with workspace_transaction(world.engine, world.ws) as conn:
         conn.execute(
@@ -119,7 +114,7 @@ def test_this_month_reads_the_adopted_budget(world):
 def test_heute_carries_the_plans_money_above_the_reserve(world):
     """The on-track plan card's „Jetzt anlegen“ (Luis, 26 Nov 2026: „it doesn't say what the
     plan is“): `heute.above_target` is GET /household-plan's own `above_target` (Übersicht's
-    „Anlegbar jetzt“), never a second computation; „Zum Teilen“ rounds it like the reserve."""
+    „Anlegbar jetzt“), never a second computation."""
     _projected_world(world, groceries=True, salary="1000.00")
     flat = world.query(default_scenario_on, world.property_id, TODAY)
     _sold_in_2028(world, flat.id)
@@ -128,8 +123,3 @@ def test_heute_carries_the_plans_money_above_the_reserve(world):
     assert above is not None and above > 0
     got = _page(world)
     assert got.heute is not None and got.heute.above_target == above
-    shared = _page(world, PlanView.SHARE).heute
-    assert shared is not None and shared.above_target is not None
-    assert shared.above_target % 1000 == 0 and abs(shared.above_target - above) <= 500
-    exact = _page(world, PlanView.SHARE, round_amounts=False).heute
-    assert exact is not None and exact.above_target == above

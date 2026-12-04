@@ -1,8 +1,8 @@
-"""GET /api/household-goal/plan (phase 10 §7.11 (h), D306, „Euer Plan“) over HTTP: both views,
-the five switches, that the shared view never carries a label the household did not choose to
-show (the property's, the reserve's accounts unless `accounts`), English texts and workspace
-isolation. The service on the database is tests/db/test_plan_page.py; the cards' arithmetic
-tests/fixtures/phase10/plan_page.yaml."""
+"""GET /api/household-goal/plan (phase 10 §7.11 (h), D306) over HTTP: the plan's cards Ziel
+reads, English texts and workspace isolation. The service on the database is
+tests/db/test_plan_page.py; the cards' arithmetic tests/fixtures/phase10/plan_page.yaml. The
+share view („Zum Teilen“, `?view=share` and its five switches) was removed on 4 Dec 2026 with
+the plan page."""
 
 import sys
 from datetime import UTC, datetime
@@ -51,17 +51,8 @@ def planned(world, dbname) -> World:
 
 def test_without_a_goal(client_a, world):
     got = ok(client_a.get(PLAN))
-    assert (got["view"], got["word"], got["goal"], got["todos"]) == ("own", "none", None, [])
-    assert "switches" not in got
-    shared = ok(client_a.get(PLAN, params={"view": "share"}))
-    assert shared["word"] == "none" and "todos" not in shared
-    assert shared["switches"] == {
-        "round_amounts": True,
-        "accounts": False,
-        "wants": False,
-        "risks": True,
-        "assumptions": True,
-    }
+    assert (got["word"], got["goal"], got["todos"]) == ("none", None, [])
+    assert "view" not in got and "switches" not in got
 
 
 def test_own_view_has_everything(client_a, client_b, planned):
@@ -76,38 +67,12 @@ def test_own_view_has_everything(client_a, client_b, planned):
     assert ok(client_b.get(PLAN))["word"] == "none"
 
 
-def test_share_view_by_default_leaves_the_labels_out(client_a, planned):
-    response = client_a.get(PLAN, params={"view": "share"})
-    got = ok(response)
-    assert FLAT not in response.text and GIRO not in response.text
-    assert "todos" not in got and "todos" not in got["risks"]
-    assert "reserve_accounts" not in got["heute"] and "wants" not in got["plan"]
-    assert "label" not in got["assumptions"]["properties"][0]
+def test_the_share_query_is_gone(client_a, planned):
+    """`?view=share` no longer rounds anything or leaves a label out: the query is ignored."""
     own = ok(client_a.get(PLAN))
-    assert got["heute"]["net_worth"].endswith("0000.00")  # to 10,000 €
-    assert got["heute"]["net_worth"] != own["heute"]["net_worth"]
-
-
-def test_each_switch(client_a, planned):
-    own = ok(client_a.get(PLAN))
-
-    def share(**switches):
-        params = {"view": "share"} | {k: str(v).lower() for k, v in switches.items()}
-        response = client_a.get(PLAN, params=params)
-        assert FLAT not in response.text
-        return response, ok(response)
-
-    response, got = share(accounts=True)
-    assert GIRO in response.text and got["heute"]["reserve_accounts"]
-    _, got = share(wants=True)
-    assert [w["code"] for w in got["plan"]["wants"]] == [w["code"] for w in own["plan"]["wants"]]
-    _, got = share(risks=False)
-    assert "risks" not in got
-    _, got = share(assumptions=False)
-    assert "assumptions" not in got
-    _, got = share(round_amounts=False)
-    assert got["heute"]["net_worth"] == own["heute"]["net_worth"]
-    assert got["switches"]["round_amounts"] is False
+    asked = client_a.get(PLAN, params={"view": "share", "round_amounts": "true"})
+    assert ok(asked) == own
+    assert FLAT in asked.text and GIRO in asked.text
 
 
 def test_english(client_a, planned):
@@ -115,21 +80,14 @@ def test_english(client_a, planned):
     [todo] = got["risks"]["todos"]
     assert todo["action"] == "Enter living area"
     assert todo["text"].startswith("No living area is entered for the flat")
-    shared = ok(client_a.get(PLAN, params={"view": "share"}, headers={"Accept-Language": "en"}))
-    assert "todos" not in shared["risks"] and "reserve_accounts" not in shared["heute"]
 
 
-def test_a_kept_answer_is_kept_per_view_and_switch(client_a, planned, api_app):
-    """The route is a kept answer (§7.4): its key holds the query, so a kept own view never
-    answers a shared request and a kept shared view never another switch's."""
+def test_a_kept_answer(client_a, planned, api_app):
+    """The route is a kept answer (§7.4): the second read is the kept one."""
     store = api_app.state.kept_answers
     store.clock = lambda: datetime(2026, 11, 21, 10, 0, tzinfo=UTC)
-    own = client_a.get(PLAN)
-    shared = client_a.get(PLAN, params={"view": "share"})
-    with_accounts = client_a.get(PLAN, params={"view": "share", "accounts": "true"})
+    first = client_a.get(PLAN)
     assert store.counters.hits == 0
-    assert FLAT in own.text and GIRO in own.text
-    assert FLAT not in shared.text and GIRO not in shared.text
-    assert FLAT not in with_accounts.text and GIRO in with_accounts.text
-    again = client_a.get(PLAN, params={"view": "share"})
-    assert store.counters.hits == 1 and again.content == shared.content
+    assert FLAT in first.text and GIRO in first.text
+    again = client_a.get(PLAN)
+    assert store.counters.hits == 1 and again.content == first.content

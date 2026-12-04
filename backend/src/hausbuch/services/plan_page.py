@@ -4,7 +4,7 @@ The goal's own inputs (services.goal.goal_inputs, read through the same kept rea
 and Haushalt › Ziel can never disagree) plus what the page shows beside them: today's reserve
 with its accounts, the properties' living areas and value changes, the running month's booked
 investments and whether the route's wants budget is the default scenario's. The cards are
-rules/goal/risks.plan_cards; the shared view is rules/goal/share.share with the five switches.
+rules/goal/risks.plan_cards. Its share view was removed on 4 Dec 2026 with the plan page.
 Reads only: no row, no event.
 """
 
@@ -29,11 +29,11 @@ from hausbuch.rules.goal.risks import (
 )
 from hausbuch.rules.goal.risks import PlanInputs as CardInputs
 from hausbuch.rules.goal.series import house_price_series
-from hausbuch.rules.goal.share import plain, share
+from hausbuch.rules.goal.share import plain
 from hausbuch.schemas.goal import GoalWord, HouseholdGoal
 from hausbuch.schemas.health import HealthTodo, HealthTodoCode, Reserve
 from hausbuch.schemas.plan import AssumptionKind, HouseholdLevers
-from hausbuch.schemas.plan_page import PlanPage, PlanSwitches, PlanView
+from hausbuch.schemas.plan_page import PlanPage
 
 from .goal import _reserve_depots, goal_inputs, reserve_today, with_path
 from .health import levers_one_off_codes
@@ -56,22 +56,16 @@ def living_area_todo(todo: PlanTodo) -> HealthTodo:
     )
 
 
-def plan_page(
-    conn: Connection,
-    today: date,
-    view: PlanView = PlanView.OWN,
-    switches: PlanSwitches | None = None,
-) -> PlanPage:
-    switches = PlanSwitches() if switches is None else switches
+def plan_page(conn: Connection, today: date) -> PlanPage:
     inputs = PlanInputs(conn, today)  # the goal's reads, kept per data version
     row = _scenario(conn, None, inputs)
     if row is None or row.levers.goal is None:
-        return _page(view, switches, word=GoalWord.NONE)
+        return _page(word=GoalWord.NONE)
     levers = row.levers
     reads = inputs.ended_reads(levers_one_off_codes(levers))
     built = goal_inputs(conn, today, row, levers, reads, inputs)
     if isinstance(built, HouseholdGoal):  # below three closed months
-        return _page(view, switches, word=built.word, issue=built.issue, todos=built.todos)
+        return _page(word=built.word, issue=built.issue, todos=built.todos)
     answer = with_path(household_goal(built.goal), built, levers)
     reserve = reserve_today(conn, today, levers, reads, inputs, built.now)
     flats, _, flat_assumptions = inputs.part(
@@ -111,8 +105,6 @@ def plan_page(
     return page(
         cards,
         answer,
-        view,
-        switches,
         labels={k: v["label"] for k, v in props.items()},
         kinds={k: v["kind"] for k, v in props.items()},
         window=tuple(m.month for m in built.parts.months),
@@ -122,34 +114,21 @@ def plan_page(
 def page(
     cards: PlanCards,
     answer: HouseholdGoal,
-    view: PlanView,
-    switches: PlanSwitches,
     *,
     labels: Mapping[Hashable, str] | None = None,
     kinds: Mapping[Hashable, str] | None = None,
     window: Sequence[str] = (),
 ) -> PlanPage:
-    """The answer from the rule's cards (pure; tests/rules run the fixture through it). „Zum
-    Teilen“ is built from share()'s dict alone, so a label it dropped is never added back;
-    „Für euch“ adds the properties' labels and the to-dos. Both get what the page shows beside
-    the cards: the window the mean is taken over (`window`), the repair's sources, route 3's
-    windows and each property's kind (`kinds`)."""
+    """The answer from the rule's cards (pure; tests/rules run the fixture through it): the
+    cards with the properties' labels and the to-dos, and what Ziel shows beside them: the
+    window the mean is taken over (`window`), the repair's sources, route 3's windows and each
+    property's kind (`kinds`)."""
     labels, kinds = labels or {}, kinds or {}
-    if view is PlanView.SHARE:
-        out = share(
-            cards,
-            round_amounts=switches.round_amounts,
-            accounts=switches.accounts,
-            wants=switches.wants,
-            risks=switches.risks,
-            assumptions=switches.assumptions,
-        )
-    else:
-        out = plain(cards)
-        if cards.risks is not None:
-            out["risks"]["todos"] = [living_area_todo(t) for t in cards.risks.todos]
-        for p in (out.get("assumptions") or {}).get("properties", []):
-            p["label"] = labels.get(p["key"])
+    out = plain(cards)
+    if cards.risks is not None:
+        out["risks"]["todos"] = [living_area_todo(t) for t in cards.risks.todos]
+    for p in (out.get("assumptions") or {}).get("properties", []):
+        p["label"] = labels.get(p["key"])
     _keys_as_text(out)
     heute = out.get("heute")
     if heute is not None and window:
@@ -175,14 +154,7 @@ def page(
             "url": s.url,
             "read_on": "" if s.read_on is None else s.read_on.isoformat(),
         }
-    return _page(
-        view,
-        switches,
-        word=answer.word,
-        issue=answer.issue,
-        todos=list(answer.todos) if view is PlanView.OWN else None,
-        cards=out,
-    )
+    return _page(word=answer.word, issue=answer.issue, todos=list(answer.todos), cards=out)
 
 
 def _keys_as_text(out: dict[str, Any]) -> None:
@@ -195,19 +167,13 @@ def _keys_as_text(out: dict[str, Any]) -> None:
 
 
 def _page(
-    view: PlanView,
-    switches: PlanSwitches,
     *,
     word: GoalWord | None,
     issue: Any = None,
     todos: list[HealthTodo] | None = None,
     cards: dict[str, Any] | None = None,
 ) -> PlanPage:
-    data: dict[str, Any] = {"view": view, "word": word, "issue": issue, **(cards or {})}
-    if view is PlanView.SHARE:
-        data["switches"] = switches
-    else:
-        data["todos"] = todos or []
+    data: dict[str, Any] = {"word": word, "issue": issue, **(cards or {}), "todos": todos or []}
     return PlanPage.model_validate(data)
 
 
@@ -221,7 +187,7 @@ def _properties(conn: Connection, keys: list[UUID]) -> dict[UUID, dict[str, Any]
 
 def _account_labels(conn: Connection, reserve: Reserve) -> list[str]:
     """The reserve's counted accounts by label, with their provider („Tagesgeld (Bank A)“),
-    in the reserve's order. „Für euch“, or shared with the switch `accounts` only."""
+    in the reserve's order."""
     ids = [a.account_id for a in reserve.accounts if a.counted]
     if not ids:
         return []

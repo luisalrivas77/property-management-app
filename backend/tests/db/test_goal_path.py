@@ -428,7 +428,7 @@ def test_moved_inputs_raise_plan_pruefen_and_keep_the_path(world):
     got = _answer(world)
     assert got.goal_path.adopted is not None and got.goal_path.adopted.moved
     todo = next(t for t in got.todos if t.code is HealthTodoCode.PLAN_CHECK)
-    assert (todo.action, todo.href) == ("Plan prüfen", "/household/plan")
+    assert (todo.action, todo.href) == ("Plan prüfen", "/household?tab=ziel#d-ziel-plan")
     page = world.query(plan_page.plan_page, TODAY)
     assert HealthTodoCode.PLAN_CHECK in {t.code for t in page.todos}
 
