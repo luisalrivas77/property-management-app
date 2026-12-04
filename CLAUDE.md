@@ -59,8 +59,8 @@ phase; what shipped when (PRs, images, migrations) is recorded in the phase spec
 - Phase 9, Finanzgesundheit & Planung: `phase-9.md`, closed 20 Nov 2026.
 - Phase 10, Layout und Budget: `phase-10.md`, the layout, the goal and Durchspielen live; the
   redesign (§7.14) built section by section (Übersicht, Haushalt › Monat, Reserve live; the four
-  Anlagen tabs being built; Ziel and Durchspielen approved, not built); the fixed budget (§7.15)
-  backend live, its screens not built; step 5 (closing) started 27 Nov 2026.
+  Anlagen tabs being built; Ziel and Durchspielen being built); the fixed budget (§7.15) backend,
+  the goal plan reading it and Monat's budget screens live; step 5 (closing) started 27 Nov 2026.
 - Household finances design (phases 6–9): `docs/design/household-finances.md`; a spec wins over it.
 
 ## UI mockups
