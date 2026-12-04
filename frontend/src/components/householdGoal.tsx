@@ -1086,10 +1086,10 @@ function GoalForm({ goal, write, onDone, info }: { goal: Goal | null; write: Wri
           {hint ? <p className="muted goal-seg-hint">{hint}</p> : null}
         </fieldset>
         <Field id={`${ids}-amount`} label={months ? t.months : t.amount} hint={months ? t.monthsHint : t.amountHint} errors={errors.amount ? [errors.amount] : []}>
-          <input inputMode="decimal" autoComplete="off" value={amount} onChange={(event) => setAmount(event.target.value)} />
+          <input type="text" inputMode="decimal" autoComplete="off" value={amount} onChange={(event) => setAmount(event.target.value)} />
         </Field>
         <Field id={`${ids}-due`} label={t.due} hint={t.dueHint} errors={errors.due ? [errors.due] : []}>
-          <input inputMode="numeric" autoComplete="off" maxLength={4} placeholder={String(firstYear())} value={due} onChange={(event) => setDue(event.target.value)} />
+          <input type="text" inputMode="numeric" autoComplete="off" maxLength={4} placeholder={String(firstYear())} value={due} onChange={(event) => setDue(event.target.value)} />
         </Field>
         {info ? <p className="goal-form-info">{info}</p> : null}
       </div>
