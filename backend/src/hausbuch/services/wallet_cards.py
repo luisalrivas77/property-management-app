@@ -51,6 +51,7 @@ CHAIN_NAMES = {
     Chain.ARBITRUM: "Arbitrum",
     Chain.BSC: "BNB Smart Chain",
     Chain.SOLANA: "Solana",
+    Chain.HYPEREVM: "HyperEVM",
 }
 
 # The container variable that configures each source kind (runbook, D181 (e)): the one a
@@ -61,6 +62,8 @@ SOURCE_SETTING = {
     ChainSourceKind.EVM_RPC_BALANCE: "HAUSBUCH_BSC_RPC_URL",
     ChainSourceKind.BITCOIN_ESPLORA: "HAUSBUCH_ESPLORA_URL",
 }
+# A chain whose node has its own setting beside its source kind's (D180/D181 amended (e)).
+CHAIN_SETTING = {Chain.HYPEREVM: "HAUSBUCH_HYPEREVM_RPC_URL"}
 
 # The texts of the wallet cards and address states, German beside English (phase 10 D284);
 # chosen when the page or Zu prüfen is read. D260: a key or URL a person can type in the app
@@ -322,7 +325,7 @@ def _balance_only(chain: Chain) -> bool:
 
 
 def _setting(chain: Chain) -> str:
-    return SOURCE_SETTING[registry().chain(chain).source]
+    return CHAIN_SETTING.get(chain) or SOURCE_SETTING[registry().chain(chain).source]
 
 
 def _texts(state: WalletAddressState, chain: Chain, error_code: str | None) -> tuple:

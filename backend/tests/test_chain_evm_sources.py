@@ -561,6 +561,32 @@ def test_make_source_takes_the_settings_url_and_names_its_host_only():
     assert "INVENTEDPATHKEY" not in repr(rpc)
 
 
+def test_hyperevm_reads_its_own_node_never_bsc_s():
+    """D180/D181 amended (e): each balance-only chain has its own node setting; HyperEVM's
+    public node by default, the BSC setting never used for it."""
+    bsc_only = _settings(bsc_rpc_url=SecretStr(RPC_URL))
+    rpc = evm_rpc_balance.make_source(registry().chain(Chain.HYPEREVM), bsc_only, RequestBudget(10))
+    assert rpc.host == "rpc.hyperliquid.xyz" and rpc.balance_only is True
+    typed = _settings(hyperevm_rpc_url=SecretStr("https://hyper.invalid/evm/INVENTEDKEY"))
+    rpc = evm_rpc_balance.make_source(registry().chain(Chain.HYPEREVM), typed, RequestBudget(10))
+    assert rpc.host == "hyper.invalid" and "INVENTEDKEY" not in repr(rpc)
+
+
+def test_hyperevm_balance_only_case():
+    """evm_tx.yaml's hyperevm_balance_only: the native HYPE balance at tip − 12, no history,
+    no registry token asked."""
+    case = EVM["hyperevm_balance_only"]
+    post = Rpc({"eth_getBalance": case.records["eth_getBalance"]})
+    source = RpcBalanceSource(Chain.HYPEREVM, RPC_URL, post=post, sleep=lambda s: None)
+    assert source.transactions(case.own[0], None).items == []
+    (got,) = source.balances(case.own[0])
+    assert got.asset_key == AssetKey(chain=Chain.HYPEREVM, contract=None)
+    assert got.units == int(str(case.records["eth_getBalance"]), 16)
+    assert got.at_block == BSC_TIP - 12
+    assert [c["method"] for c in post.calls] == ["eth_blockNumber", "eth_getBalance"]
+    assert case.expect.movements == []
+
+
 def test_a_second_page_of_the_same_run_reads_nothing_again():
     fetch = Etherscan()
     source = _source(fetch)

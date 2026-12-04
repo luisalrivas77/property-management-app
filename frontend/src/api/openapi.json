@@ -18398,7 +18398,8 @@
           "ethereum",
           "arbitrum",
           "bsc",
-          "solana"
+          "solana",
+          "hyperevm"
         ],
         "title": "Chain",
         "description": "The registry codes (rules/chain/chains.yaml): wallet_address.chain, asset.chain,\nmovement_group.chain, chain_decoder.chain, chain_pair.from_chain / to_chain."

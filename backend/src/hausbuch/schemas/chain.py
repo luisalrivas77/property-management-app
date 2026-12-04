@@ -54,6 +54,7 @@ class Chain(StrEnum):
     ARBITRUM = "arbitrum"
     BSC = "bsc"
     SOLANA = "solana"
+    HYPEREVM = "hyperevm"  # D180/D181 amended (e), 4 Dec 2026: balance-only, native HYPE
 
 
 class ChainFamily(StrEnum):
@@ -68,6 +69,7 @@ CHAIN_FAMILY: dict[Chain, ChainFamily] = {
     Chain.ARBITRUM: ChainFamily.EVM,
     Chain.BSC: ChainFamily.EVM,
     Chain.SOLANA: ChainFamily.SOLANA,
+    Chain.HYPEREVM: ChainFamily.EVM,
 }
 
 

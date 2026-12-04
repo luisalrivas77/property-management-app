@@ -1057,7 +1057,8 @@ class RiseCase(_Case):
                     continue
                 i = without[-1]
                 held = a.readings[i + 1]
-                if at[name] <= held.finished_at and a.readings[i].started_at < at[name] + RISE_WINDOW:
+                sent = at[name]
+                if sent <= held.finished_at and a.readings[i].started_at < sent + RISE_WINDOW:
                     fits.setdefault(a.name, []).append(name)
         links: dict[str, str] = {}
         for name in units:
