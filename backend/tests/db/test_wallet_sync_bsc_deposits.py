@@ -74,6 +74,7 @@ class Node:
 
     def __init__(self) -> None:
         self.native = 0
+        self.tokens: dict[str, int] = {}  # contract → its balanceOf (every other one 0)
         self.txs: dict[str, dict] = {}
         self.receipts: dict[str, dict] = {}
         self.calls: list[tuple[str, list]] = []
@@ -102,7 +103,7 @@ class Node:
             assert params == [OWN, hex(TIP - 12)]
             result = hex(self.native)
         elif method == "eth_call":
-            result = "0x0"
+            result = hex(self.tokens.get(params[0]["to"], 0))
         elif method == "eth_getTransactionByHash":
             result = self.txs.get(params[0])
         elif method == "eth_getTransactionReceipt":
@@ -1100,26 +1101,132 @@ def test_a_rise_read_before_the_import_pairs_the_withdrawal_on_a_later_run(
     assert len(_rise_links(dbname, ws)) == 1  # nothing written twice
 
 
-def test_the_first_reading_already_holding_the_coins_pairs_nothing(
+def _first_links(dbname, ws):
+    return [r for r in _links(dbname, ws) if r[3] == "first_reading"]
+
+
+def test_the_first_reading_holding_exactly_the_coins_pairs_the_withdrawal(
     dbname, app_engine, blob_store, fresh_workspaces, node, run, read, no_queued_syncs
 ):
-    """An address added after its coins arrived: no reading lacks them, so nothing says when
-    they came. The withdrawal keeps its card („An eigene Wallet“ offers the address) and the
-    address reads the surplus until the person answers."""
+    """D180/D181 amended (f): an address added after its coins arrived. Its first reading
+    holds exactly the withdrawal's units (sent four days before, no 48-hour bound) and
+    nothing else, so the sync's relink pairs them (reason first_reading), the queued sync
+    reconciles; „Verknüpfung lösen“ ends it and code never pairs it again, the card waits."""
+    from hausbuch.services import transfers
+    from hausbuch.services.chain.transfers import open_transfers
+
     ws, _ = fresh_workspaces
     seed = Seed(dbname, ws, provider="Kraken")
+    kraken = seed.withdrawal(
+        "0.5005",
+        fee="0.0005",
+        tx_hash=None,
+        network=None,
+        at=NOW - timedelta(days=4),
+        status="proposed",
+    )
+    node.native = BNB // 2
+    first = _run(app_engine, blob_store, ws, seed.wallet)
+    assert first.reconciled is False  # its own row read the surplus before the relink
+    ((out_id, in_id, matched_by, reason),) = _links(dbname, ws)
+    assert (out_id, matched_by, reason) == (kraken, "matcher", "first_reading")
+    assert [r[4] for r in _deposits(dbname, seed.address)] == [Decimal("0.5")]
+    ((w_status,),) = _q(dbname, "SELECT status FROM asset_movement WHERE id = %s", kraken)
+    assert w_status == "confirmed"
+    assert _queued(app_engine, seed.wallet) == 1
+    assert _run(app_engine, blob_store, ws, seed.wallet, day=1).reconciled is True
+
+    (link_id,) = [lid for mid, lid in read(ws, _learned_links, [kraken]).items() if mid == kraken]
+    run(ws, lambda ctx: transfers.release(ctx, link_id))
+    live = _live_withdrawal(dbname, seed.exchange, "-0.5005")
+    assert [r for r in _deposits(dbname, seed.address) if r[4] != 0] == []
+    for day in (2, 3):
+        assert _run(app_engine, blob_store, ws, seed.wallet, day=day).reconciled is False
+        assert read(ws, _current_rise, live) == 0
+    assert len(_first_links(dbname, ws)) == 1  # the released one only
+    later = {o.leg.id for o in read(ws, open_transfers, TODAY + timedelta(days=4))}
+    assert live in later
+
+
+def test_three_stored_readings_holding_the_coins_pair_on_a_later_pass(
+    dbname, app_engine, blob_store, fresh_workspaces, node, run, read, no_queued_syncs
+):
+    """The live case of 4 Dec 2026, invented numbers: the HyperEVM address was read three
+    times, every reading holding the coins, before the rule (or the withdrawal) was there;
+    the next relink judges the earliest stored reading and pairs, and the wallet reconciles."""
+    ws, _ = fresh_workspaces
+    seed = Seed(dbname, ws, provider="Kraken", chain="hyperevm", coin="HYPE")
+    node.native = 7_950_000_000_000_000_000
+    for day in (0, 1, 2):
+        assert _run(app_engine, blob_store, ws, seed.wallet, day=day).reconciled is False
+    assert _links(dbname, ws) == []
+    kraken = seed.withdrawal(
+        "8",
+        fee="0.05",
+        tx_hash=None,
+        network=None,
+        at=NOW - timedelta(days=2),
+        status="proposed",
+    )
+    from hausbuch.services.chain.transfers import open_transfers
+
+    def card() -> bool:
+        return kraken in {o.leg.id for o in read(ws, open_transfers, TODAY + timedelta(days=3))}
+
+    assert card()  # the card waits until the relink runs
+    assert run(ws, _relink).written == 1
+    assert not card()  # gone: the withdrawal is linked
+    ((out_id, _in, matched_by, reason),) = _links(dbname, ws)
+    assert (out_id, matched_by, reason) == (kraken, "matcher", "first_reading")
+    assert [r[4] for r in _deposits(dbname, seed.address)] == [Decimal("7.95")]
+    assert _run(app_engine, blob_store, ws, seed.wallet, day=3).reconciled is True
+    assert run(ws, _relink).written == 0  # nothing written twice
+
+
+def test_a_withdrawal_sent_after_the_first_reading_started_pairs_nothing(
+    dbname, app_engine, blob_store, fresh_workspaces, node, run, read, no_queued_syncs
+):
+    """The first reading already held the coins before the withdrawal was sent: not its
+    coins, so nothing is paired; the card offers the address („An eigene Wallet“)."""
+    ws, _ = fresh_workspaces
+    seed = Seed(dbname, ws, provider="Kraken")
+    node.native = BNB // 2
+    _run(app_engine, blob_store, ws, seed.wallet)
+    kraken = seed.withdrawal(
+        "0.5005", fee="0.0005", tx_hash=None, network=None, at=NOW + timedelta(hours=12)
+    )
+    later = _run(app_engine, blob_store, ws, seed.wallet, day=1)
+    assert (later.reconciled, later.card) == (False, "transfer.unmatched_leg")
+    assert _links(dbname, ws) == [] and _deposits(dbname, seed.address) == []
+    from hausbuch.services.chain.transfers import open_transfers
+
+    cards = {o.leg.id: o for o in read(ws, open_transfers, TODAY + timedelta(days=3))}
+    (choice,) = cards[kraken].own_wallets
+    assert choice.address_id == seed.address
+
+    run(ws, _own_wallet(kraken, seed.address, remember=False))  # the person's one answer
+    assert _run(app_engine, blob_store, ws, seed.wallet, day=2).reconciled is True
+
+
+def test_a_token_nothing_explains_holds_the_first_reading_pairing_back(
+    dbname, app_engine, blob_store, fresh_workspaces, node, run, read, no_queued_syncs
+):
+    """The first reading holds exactly the withdrawal's units, but also a registry token no
+    movement explains: coins came from elsewhere too, so code pairs nothing."""
+    ws, _ = fresh_workspaces
+    seed = Seed(dbname, ws, provider="Kraken")
+    usdt = next(
+        t.contract for t in asset_registry().tokens if t.chain is Chain.BSC and t.symbol == "USDT"
+    )
     kraken = seed.withdrawal(
         "0.5005", fee="0.0005", tx_hash=None, network=None, at=NOW - timedelta(days=4)
     )
     node.native = BNB // 2
+    node.tokens[usdt] = 25 * BNB  # 25 USDT (18 decimals on BSC)
     first = _run(app_engine, blob_store, ws, seed.wallet)
-    assert (first.reconciled, first.card) == (False, "transfer.unmatched_leg")
-    assert _rise_links(dbname, ws) == [] and _deposits(dbname, seed.address) == []
-    (choice,) = _cards(read, ws)[kraken].own_wallets
-    assert choice.address_id == seed.address
-
-    run(ws, _own_wallet(kraken, seed.address, remember=False))  # the person's one answer
-    assert _run(app_engine, blob_store, ws, seed.wallet, day=1).reconciled is True
+    assert first.reconciled is False
+    assert _links(dbname, ws) == [] and _deposits(dbname, seed.address) == []
+    assert kraken in _cards(read, ws)
 
 
 def test_a_released_rise_link_is_never_paired_by_code_again(

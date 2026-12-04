@@ -1,4 +1,4 @@
-# Phase 7 (docs/phases/phase-7.md D180/D181 amended (e) (2), 4 Dec 2026): an exchange
+# Phase 7 (docs/phases/phase-7.md D180/D181 amended (e) (2) and (f), 4 Dec 2026): an exchange
 # withdrawal that names no network and no hash (Kraken's ledgers, BISON's export) paired with
 # the rise of a balance-only address's native balance, by rules/chain/balance_rise.
 #
@@ -18,10 +18,20 @@
 # - units: |units − surplus| ≤ 1 (one smallest unit, D184 (1)(a));
 # - window: `without` = the latest reading before the newest whose balance ≤ newest − units + 1
 #   (it did not hold the coins), `with` = the reading after it; fits when the withdrawal's time
-#   ≤ with.finished_at and without.started_at < the withdrawal's time + 48 hours. No `without`
-#   (every reading holds the coins) → no pairing by code;
+#   ≤ with.finished_at and without.started_at < the withdrawal's time + 48 hours;
+# - first reading (D180/D181 amended (f), 4 Dec 2026): no `without` (every stored reading holds
+#   the coins, as on an address added after they arrived) fits only when the earliest stored
+#   reading's surplus (its balance − the ledger) is the units within one smallest unit, every
+#   stored reading's surplus is at least the units less one, no stored reading holds a token
+#   above its ledger (`tokens`: contract → balance in base units, `token_ledger`: contract →
+#   Σ the address's live movements of it), and the withdrawal was sent before the earliest
+#   reading started; no 48-hour bound on this path;
+# - a withdrawal whose link to a deposit the app wrote was released (`released: true`) never
+#   fits and is no rival;
 # - a withdrawal is linked to an address when it is the address's only fit and the address is
-#   its only fit; `links` lists those (withdrawal → address), every other withdrawal stays open.
+#   its only fit; `links` lists those (withdrawal → address), every other withdrawal stays open;
+#   `first_reading` names the links the first-reading path made (reason first_reading), every
+#   other link is a rise's (reason balance_rise).
 cases:
   # The rise is read the day after the withdrawal and paired on a run three days later: the
   # window is judged on the stored readings, not on the run that pairs.
@@ -38,8 +48,10 @@ cases:
       - {name: kraken_out, symbol: BNB, quantity: "0.5", fee: "0.0005", at: "2026-03-10T09:00:00Z"}
     expect: {links: {kraken_out: tangem}}
 
-  # The address's first reading already holds the coins (added after they arrived): nothing
-  # says when they came, so code pairs nothing; the withdrawal's card asks.
+  # The address's first reading already holds the coins (added after they arrived), exactly
+  # the withdrawal's units, sent before that reading started: paired by the first reading
+  # (D180/D181 amended (f)), four days later, no 48-hour bound. A contract change: until
+  # 4 Dec 2026 this case expected no link.
   - id: first_reading_holds_the_coins
     chain: bsc
     addresses:
@@ -49,6 +61,100 @@ cases:
           - {started_at: "2026-03-14T05:00:00Z", finished_at: "2026-03-14T05:00:20Z", units: 499500000000000000}
     withdrawals:
       - {name: kraken_out, symbol: BNB, quantity: "0.5", fee: "0.0005", at: "2026-03-10T09:00:00Z"}
+    expect: {links: {kraken_out: tangem}, first_reading: [kraken_out]}
+
+  # Three readings stored before the pass runs, every one holding the coins (the earliest read
+  # before the rule existed): judged on the earliest stored reading, on any later pass.
+  - id: first_reading_three_readings_all_hold_the_coins
+    chain: hyperevm
+    addresses:
+      - name: tangem
+        ledger: 0
+        readings:
+          - {started_at: "2026-03-12T05:00:00Z", finished_at: "2026-03-12T05:00:20Z", units: 7950000000000000000}
+          - {started_at: "2026-03-13T05:00:00Z", finished_at: "2026-03-13T05:00:20Z", units: 7950000000000000000}
+          - {started_at: "2026-03-14T05:00:00Z", finished_at: "2026-03-14T05:00:20Z", units: 7950000000000000000}
+    withdrawals:
+      - {name: kraken_hype, symbol: HYPE, quantity: "8", fee: "0.05", at: "2026-03-10T09:00:00Z"}
+    expect: {links: {kraken_hype: tangem}, first_reading: [kraken_hype]}
+
+  # The first reading holds two smallest units more than the withdrawal: something else
+  # arrived too, so nothing is paired; the card asks.
+  - id: first_reading_two_units_more_open
+    chain: bsc
+    addresses:
+      - name: tangem
+        ledger: 0
+        readings:
+          - {started_at: "2026-03-14T05:00:00Z", finished_at: "2026-03-14T05:00:20Z", units: 499500000000000002}
+    withdrawals:
+      - {name: kraken_out, symbol: BNB, quantity: "0.5", fee: "0.0005", at: "2026-03-10T09:00:00Z"}
+    expect: {links: {}}
+
+  # Two withdrawals of the same units before the first reading: which is it? The cards ask.
+  - id: first_reading_two_candidates_open
+    chain: bsc
+    addresses:
+      - name: tangem
+        ledger: 0
+        readings:
+          - {started_at: "2026-03-14T05:00:00Z", finished_at: "2026-03-14T05:00:20Z", units: 499500000000000000}
+    withdrawals:
+      - {name: kraken_out, symbol: BNB, quantity: "0.5", fee: "0.0005", at: "2026-03-10T09:00:00Z"}
+      - {name: bison_out, symbol: BNB, quantity: "0.5", fee: "0.0005", at: "2026-03-11T09:00:00Z"}
+    expect: {links: {}}
+
+  # The withdrawal was sent after the first reading started (it finished later): the reading
+  # may have held the coins before it, so nothing is paired.
+  - id: first_reading_started_before_the_withdrawal_open
+    chain: bsc
+    addresses:
+      - name: tangem
+        ledger: 0
+        readings:
+          - {started_at: "2026-03-14T05:00:00Z", finished_at: "2026-03-14T05:00:20Z", units: 499500000000000000}
+    withdrawals:
+      - {name: kraken_out, symbol: BNB, quantity: "0.5", fee: "0.0005", at: "2026-03-14T05:00:10Z"}
+    expect: {links: {}}
+
+  # The first reading also holds a token nothing explains: coins came from elsewhere too, so
+  # the native surplus is not paired either.
+  - id: first_reading_token_surplus_open
+    chain: bsc
+    addresses:
+      - name: tangem
+        ledger: 0
+        token_ledger: {}
+        readings:
+          - {started_at: "2026-03-14T05:00:00Z", finished_at: "2026-03-14T05:00:20Z", units: 499500000000000000, tokens: {"0x1111111111111111111111111111111111111111": 25000000000000000000}}
+    withdrawals:
+      - {name: kraken_out, symbol: BNB, quantity: "0.5", fee: "0.0005", at: "2026-03-10T09:00:00Z"}
+    expect: {links: {}}
+
+  # A token the ledger explains (and one read at 0) does not hold the pairing back.
+  - id: first_reading_token_explained_linked
+    chain: bsc
+    addresses:
+      - name: tangem
+        ledger: 0
+        token_ledger: {"0x1111111111111111111111111111111111111111": 25000000000000000000}
+        readings:
+          - {started_at: "2026-03-14T05:00:00Z", finished_at: "2026-03-14T05:00:20Z", units: 499500000000000000, tokens: {"0x1111111111111111111111111111111111111111": 25000000000000000000, "0x2222222222222222222222222222222222222222": 0}}
+    withdrawals:
+      - {name: kraken_out, symbol: BNB, quantity: "0.5", fee: "0.0005", at: "2026-03-10T09:00:00Z"}
+    expect: {links: {kraken_out: tangem}, first_reading: [kraken_out]}
+
+  # The withdrawal's link to a deposit the app wrote was released by the person: code never
+  # pairs it again, on either path; its card waits.
+  - id: first_reading_released_before_open
+    chain: bsc
+    addresses:
+      - name: tangem
+        ledger: 0
+        readings:
+          - {started_at: "2026-03-14T05:00:00Z", finished_at: "2026-03-14T05:00:20Z", units: 499500000000000000}
+    withdrawals:
+      - {name: kraken_out, symbol: BNB, quantity: "0.5", fee: "0.0005", at: "2026-03-10T09:00:00Z", released: true}
     expect: {links: {}}
 
   # A reading finished before the withdrawal was sent already held the coins: not its rise.

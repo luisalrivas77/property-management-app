@@ -701,9 +701,15 @@ def _confirm(
 
 # Why a matcher's coin link was written, on its transfer.linked event (D261).
 # balance_rise: a balance-only address's rise of exactly the withdrawal's units (D180/D181
-# amended (e) (2)).
+# amended (e) (2)); first_reading: its earliest stored reading already held exactly them ((f)).
 LinkReason = Literal[
-    "hash", "deposit_address", "withdrawal_pair", "confirmed", "own_wallet", "balance_rise"
+    "hash",
+    "deposit_address",
+    "withdrawal_pair",
+    "confirmed",
+    "own_wallet",
+    "balance_rise",
+    "first_reading",
 ]
 
 
@@ -1409,15 +1415,16 @@ def _learn_on_link(
 # --- Releasing a link code wrote from a learned row (D261, review fixes 16 Nov 2026) ----------
 
 LEARNED_REASONS: frozenset[str] = frozenset({"deposit_address", "withdrawal_pair"})
+RISE_REASONS: frozenset[str] = frozenset({balance_rise.RISE, balance_rise.FIRST_READING})
 
 
 def _releasable(link, reason: str | None) -> bool:  # noqa: ANN001 - a transfer_link row
     """A link „Verknüpfung lösen“ ends: one code wrote from a learned row or from a
-    balance-only address's rise (reason balance_rise, D180/D181 amended (e) (2)), or a
-    person's pick of an own wallet on a balance-only chain (reason own_wallet, D181 (c)
-    amended)."""
+    balance-only address's rise or first reading (reasons balance_rise, first_reading,
+    D180/D181 amended (e) (2) and (f)), or a person's pick of an own wallet on a balance-only
+    chain (reason own_wallet, D181 (c) amended)."""
     if link.matched_by == TransferMatchedBy.MATCHER.value:
-        return reason in LEARNED_REASONS or reason == "balance_rise"
+        return reason in LEARNED_REASONS or reason in RISE_REASONS
     return reason == "own_wallet"
 
 
@@ -1933,10 +1940,20 @@ def _rise_released(conn: Connection) -> set[UUID]:
 def _rise_addresses(conn: Connection, chain: Chain) -> list[tuple]:
     """The active own addresses on `chain` as (wallet_address row, RiseAddress): the ledger
     (Σ the address's live movements of the native coin, confirmed and proposed: D186 (2)'s
-    sum) and the stored readings of its native balance (succeeded runs with balances, oldest
-    first)."""
+    sum), the stored readings of its native balance (succeeded runs with balances, oldest
+    first) with the token balances stored beside it, and the ledger of each token (D180/D181
+    amended (f) (1)(b); a token now marked spam is left out, as the reconciliation does)."""
+    from .sync import _quantity_to_units  # it imports this module
+
     w, s, m, a = address_table.c, sync_table.c, movement_table.c, asset_table.c
     decimals = registry().chain(chain).native_decimals
+    spam = set(
+        conn.execute(
+            select(a.contract_address).where(
+                a.chain == chain.value, a.contract_address.is_not(None), a.spam.is_(True)
+            )
+        ).scalars()
+    )
     out = []
     for address in conn.execute(
         select(address_table).where(w.active.is_(True), w.chain == chain.value).order_by(w.id)
@@ -1951,8 +1968,34 @@ def _rise_addresses(conn: Connection, chain: Chain) -> list[tuple]:
                 a.contract_address.is_(None),
             )
         ).scalar_one()
+        token_ledger: dict[str, int] = {}
+        for t in conn.execute(
+            select(a.contract_address, a.decimals, func.sum(m.quantity).label("total"))
+            .select_from(movement_table.join(asset_table, a.id == m.asset_id))
+            .where(
+                m.address_id == address.id,
+                m.superseded_by.is_(None),
+                a.chain == chain.value,
+                a.contract_address.is_not(None),
+            )
+            .group_by(a.contract_address, a.decimals)
+        ).all():
+            if t.contract_address in spam:
+                continue
+            token_ledger[t.contract_address] = token_ledger.get(
+                t.contract_address, 0
+            ) + _quantity_to_units(Decimal(t.total), t.decimals)
         readings = tuple(
-            balance_rise.Reading(r.started_at, r.finished_at, int(r.balances["native"]))
+            balance_rise.Reading(
+                r.started_at,
+                r.finished_at,
+                int(r.balances["native"]),
+                {
+                    k: int(v)
+                    for k, v in r.balances.items()
+                    if k != "native" and k not in spam and v is not None
+                },
+            )
             for r in conn.execute(
                 select(s.started_at, s.finished_at, s.balances)
                 .where(
@@ -1968,7 +2011,12 @@ def _rise_addresses(conn: Connection, chain: Chain) -> list[tuple]:
         ledger = Decimal(held).scaleb(decimals)
         if ledger != ledger.to_integral_value():  # pragma: no cover - numeric(38,18) holds wei
             continue
-        out.append((address, balance_rise.RiseAddress(str(address.id), int(ledger), readings)))
+        out.append(
+            (
+                address,
+                balance_rise.RiseAddress(str(address.id), int(ledger), readings, token_ledger),
+            )
+        )
     return out
 
 
@@ -2001,13 +2049,15 @@ def _balance_rise_pass(ctx: CommandContext, world: _World, result: RelinkResult)
         withdrawals = []
         for ref, leg in legs.items():
             units = balance_rise.base_units(leg.quantity, leg.fee_quantity, row.native_decimals)
-            if units is not None and leg.id not in released:
-                withdrawals.append(balance_rise.RiseWithdrawal(ref, units, leg.occurred_at))
+            if units is not None:
+                withdrawals.append(
+                    balance_rise.RiseWithdrawal(ref, units, leg.occurred_at, leg.id in released)
+                )
         if not withdrawals:
             continue
         addresses = _rise_addresses(ctx.conn, chain)
         by_ref = {rise.ref: address for address, rise in addresses}
-        for ref, address_ref in balance_rise.pair_rises(
+        for ref, (address_ref, reason) in balance_rise.pair(
             [rise for _, rise in addresses], withdrawals
         ).items():
             leg = legs[ref]
@@ -2026,7 +2076,7 @@ def _balance_rise_pass(ctx: CommandContext, world: _World, result: RelinkResult)
                 TransferLinkKind.CHAIN,
                 TransferMatchedBy.MATCHER,
                 done,
-                "balance_rise",
+                reason,
             )
             world.linked |= pair
             result.linked += 1
