@@ -7886,6 +7886,34 @@
         }
       }
     },
+    "/api/household-goal/details": {
+      "get": {
+        "summary": "Household Goal Details",
+        "operationId": "household_goal_details_api_household_goal_details_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GoalDetails"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/household-goal/plan": {
       "get": {
         "summary": "Household Goal Plan",
@@ -24971,6 +24999,183 @@
         "title": "GoalChoice",
         "description": "What the household chose for its goal, each with the day chosen (§7.9 (d), (e)). The\nadopted budget itself is the scenario's `spending_changes` („Als Budget übernehmen“\nsupersedes the default scenario with them); `investment` is a placeholder for §7.9 (e)."
       },
+      "GoalDetails": {
+        "properties": {
+          "missing": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]+(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Missing"
+          },
+          "above_need": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Above Need"
+          },
+          "parts": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/GoalNetWorthParts"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "walk": {
+            "items": {
+              "$ref": "#/components/schemas/GoalWalkMonth"
+            },
+            "type": "array",
+            "title": "Walk"
+          },
+          "crossing": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Crossing"
+          },
+          "due_value": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Due Value"
+          },
+          "one_offs": {
+            "items": {
+              "$ref": "#/components/schemas/OneOff"
+            },
+            "type": "array",
+            "title": "One Offs"
+          },
+          "one_offs_total": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "One Offs Total"
+          },
+          "rate_parts": {
+            "items": {
+              "$ref": "#/components/schemas/GoalRatePart"
+            },
+            "type": "array",
+            "title": "Rate Parts"
+          },
+          "rate_history": {
+            "items": {
+              "$ref": "#/components/schemas/GoalRateHistory"
+            },
+            "type": "array",
+            "title": "Rate History"
+          },
+          "window_years": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Window Years"
+          },
+          "windows": {
+            "items": {
+              "$ref": "#/components/schemas/GoalWindow"
+            },
+            "type": "array",
+            "title": "Windows"
+          },
+          "plans_monthly": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]+(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Plans Monthly"
+          },
+          "spent_month": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Spent Month"
+          },
+          "spent_so_far": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Spent So Far"
+          },
+          "path_gaps": {
+            "items": {
+              "$ref": "#/components/schemas/GoalPathGap"
+            },
+            "type": "array",
+            "title": "Path Gaps"
+          },
+          "reserve_at": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/GoalReserveAt"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "GoalDetails",
+        "description": "Every field None (or empty) when the goal answer has no figure it is read from."
+      },
       "GoalInvestment": {
         "type": "string",
         "enum": [
@@ -25228,6 +25433,58 @@
         ],
         "title": "GoalMoreSaving",
         "description": "Route 2 „Mehr anlegen“ (D302): the smallest whole-euro `extra` a month from next month\nto the due month that reaches the target on the walk; `noetig` = Heute + extra, None when\nthe extra is above the mean income. It never decides the word."
+      },
+      "GoalNetWorthParts": {
+        "properties": {
+          "on": {
+            "type": "string",
+            "format": "date",
+            "title": "On"
+          },
+          "invested": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Invested"
+          },
+          "accounts": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Accounts"
+          },
+          "property_estimate": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Property Estimate"
+          },
+          "loan_balances": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Loan Balances"
+          },
+          "other": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Other"
+          },
+          "total": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Total"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "on",
+          "invested",
+          "accounts",
+          "property_estimate",
+          "loan_balances",
+          "other",
+          "total"
+        ],
+        "title": "GoalNetWorthParts",
+        "description": "Frame 13 step 1: today's net worth as net worth's own classes (GET /net-worth's\n`by_class`, `property_estimate` and `loan_balances`): `invested` the depot and crypto\nclasses, `accounts` the bank class, `property_estimate` less `loan_balances` the\nproperties, `other` the rest (another debt), so the parts add up to `total` to the cent."
       },
       "GoalPath": {
         "properties": {
@@ -25840,6 +26097,28 @@
         "title": "GoalPathCeiling",
         "description": "Item 1: what the household can save at most a month: Anlegbar's free cash with the\nwants cut to the wants kept, less the buffer kept from it as phase 9 keeps it from a free\nmonth. Its rows add up: ceiling = income + rental cash (when positive) − need − wants kept\n− other spending − buffer."
       },
+      "GoalPathGap": {
+        "properties": {
+          "month_end": {
+            "type": "string",
+            "format": "date",
+            "title": "Month End"
+          },
+          "gap": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Gap"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "month_end",
+          "gap"
+        ],
+        "title": "GoalPathGap",
+        "description": "Frames 8, 22: the net worth at a closed month-end less the plan's path then, signed\n(positive above the path)."
+      },
       "GoalPathLever": {
         "properties": {
           "adopted_on": {
@@ -26367,6 +26646,80 @@
         "title": "GoalPoint",
         "description": "One point of the goal's chart (mockup 19f „So wie jetzt“): the goal's value at a month's\nend on the walk without change, and on the balanced route's walk while it closes. The\npoints are the first walked month, each December before the due month, and the due month."
       },
+      "GoalRateHistory": {
+        "properties": {
+          "key": {
+            "type": "string",
+            "title": "Key"
+          },
+          "rate": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,3})?$",
+            "title": "Rate"
+          },
+          "windows": {
+            "type": "integer",
+            "title": "Windows"
+          },
+          "reached": {
+            "type": "integer",
+            "title": "Reached"
+          },
+          "first_year": {
+            "type": "integer",
+            "title": "First Year"
+          },
+          "last_year": {
+            "type": "integer",
+            "title": "Last Year"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "key",
+          "rate",
+          "windows",
+          "reached",
+          "first_year",
+          "last_year"
+        ],
+        "title": "GoalRateHistory",
+        "description": "Frame 17 step 3, „So oft erreicht“: one reference series at the class's typed rate,\nover every run of `window_years` consecutive years it holds."
+      },
+      "GoalRatePart": {
+        "properties": {
+          "asset_class": {
+            "type": "string",
+            "title": "Asset Class"
+          },
+          "rate": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,3})?$",
+            "title": "Rate"
+          },
+          "share": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Share"
+          },
+          "part": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,3})?$",
+            "title": "Part"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "asset_class",
+          "rate",
+          "share",
+          "part"
+        ],
+        "title": "GoalRatePart",
+        "description": "Frame 17 step 1: one class's typed rate × its share of the split. The funds' part is\nrounded half-up to 0.1 %, the crypto's is the typed rate less it, so the parts add up to\nGoalPath.typed_rate."
+      },
       "GoalReferenceSource": {
         "properties": {
           "key": {
@@ -26428,6 +26781,39 @@
         ],
         "title": "GoalReferenceSource",
         "description": "A series the mix rests on, named in the answer (§7.11 „Route 3 …“ 7)."
+      },
+      "GoalReserveAt": {
+        "properties": {
+          "month_end": {
+            "type": "string",
+            "format": "date",
+            "title": "Month End"
+          },
+          "amount": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Amount"
+          },
+          "target": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Target"
+          },
+          "full": {
+            "type": "boolean",
+            "title": "Full"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "month_end",
+          "amount",
+          "target",
+          "full"
+        ],
+        "title": "GoalReserveAt",
+        "description": "Frame 8's tick „Reserve halten“: the reserve at the newest tracked month-end (its stored\nrun's balances) against today's target."
       },
       "GoalRouteReason": {
         "type": "string",
@@ -26804,6 +27190,59 @@
         ],
         "title": "GoalVerdict",
         "description": "The needed return against the windows (§7.9 (e) 2)."
+      },
+      "GoalWalkMonth": {
+        "properties": {
+          "month": {
+            "type": "string",
+            "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])$",
+            "title": "Month"
+          },
+          "net_worth": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Net Worth"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "month",
+          "net_worth"
+        ],
+        "title": "GoalWalkMonth",
+        "description": "One month-end of the plan's walk (the walk GoalPath.plan_reached is read from)."
+      },
+      "GoalWindow": {
+        "properties": {
+          "first_year": {
+            "type": "integer",
+            "title": "First Year"
+          },
+          "last_year": {
+            "type": "integer",
+            "title": "Last Year"
+          },
+          "yearly_return": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,3})?$",
+            "title": "Yearly Return"
+          },
+          "reached": {
+            "type": "boolean",
+            "title": "Reached"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "first_year",
+          "last_year",
+          "yearly_return",
+          "reached"
+        ],
+        "title": "GoalWindow",
+        "description": "Frame 20 step 3: one run of years of the household's mix (route 3's mix of step 2,\nrules/goal/history.mix_of), its yearly return floored to 0.1 %, and whether it reached the\nreturn needed."
       },
       "GoalWord": {
         "type": "string",

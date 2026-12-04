@@ -58,6 +58,9 @@ replaces (supersedes_id); services/household_scenarios.py holds the checks.
   Übersicht, the return followed against the money put in and the value change since the day
   chosen (services.goal_tracking); `shown` false in `generic` mode, without a goal or without
   a return followed.
+- GET /household-goal/details (phase 10 §7.14, mockup 33c v17): the figures Ziel's side panels
+  show beside GET /household-goal (services.goal_details), read off that answer, its inputs and
+  the stored rows; every field empty without a goal.
 - POST /household-goal/preview {levers, scenario_id?} (phase 10 §7.10 (a), D299): the goal
   for typed levers, checked and run on the same row as POST /household-plan/preview (same
   422s and 404s); word `none` when the levers hold no goal; stores nothing, so it runs as a
@@ -96,6 +99,7 @@ from hausbuch.schemas.goal import (
     HouseholdScenarioAdopted,
     ReferenceRefreshQueued,
 )
+from hausbuch.schemas.goal_details import GoalDetails
 from hausbuch.schemas.plan import (
     FixedBudgetDismiss,
     FixedBudgetSave,
@@ -112,7 +116,7 @@ from hausbuch.services import advice as advice_service
 from hausbuch.services import budget as budget_service
 from hausbuch.services import fixed_budget as fixed_budget_service
 from hausbuch.services import goal as goal_service
-from hausbuch.services import goal_tracking, reference_returns
+from hausbuch.services import goal_details, goal_tracking, reference_returns
 from hausbuch.services import household_scenarios as scenarios
 from hausbuch.services import plan as plan_service
 from hausbuch.services import plan_page as plan_page_service
@@ -219,6 +223,11 @@ def household_goal_get(cmd: Cmd) -> HouseholdGoal:
 @router.get("/household-goal/tracking")
 def household_goal_tracking(cmd: Cmd) -> GoalTracking:
     return cmd.read(goal_tracking.goal_tracking, _today())
+
+
+@router.get("/household-goal/details")
+def household_goal_details(cmd: Cmd) -> GoalDetails:
+    return cmd.read(goal_details.goal_details, _today())
 
 
 @router.get("/household-goal/plan")
