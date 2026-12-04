@@ -370,12 +370,14 @@ def crypto_holdings(conn: Connection, on: date, today: date | None = None) -> Cr
         for a in ledger.accounts
         if a.id in held or a.kind is AccountKind.WALLET
     ]
-    unfilled_accounts = {mv.account_id for mv in ledger.movements if mv.id in book.unfilled}
+    twins = {a.id: a.priced_as for a in ledger.assets.values() if a.priced_as is not None}
+    unfilled = lot_rules.material_unfilled(book, ledger.movements, ledger.prices, twins)
+    unfilled_accounts = {mv.account_id for mv in ledger.movements if mv.id in unfilled}
     summary = figures.summary(
         on,
         coins,
         accounts,
-        unfilled_movements=len(book.unfilled),
+        unfilled_movements=len(unfilled),
         unfilled_account_ids=sorted(unfilled_accounts, key=str),
         cash=cash,
     )
