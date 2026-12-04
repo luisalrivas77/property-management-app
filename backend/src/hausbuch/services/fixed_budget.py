@@ -46,9 +46,14 @@ from hausbuch.rules.plan.levers import add_months
 from hausbuch.schemas.allocation import AllocationCategory as C
 from hausbuch.schemas.api import BudgetCollision, InboxItem, InboxItemKind
 from hausbuch.schemas.budget import (
+    BudgetCheckKey,
+    BudgetLineChange,
     BudgetLineKey,
     BudgetProposal,
     BudgetProposalFixed,
+    BudgetSide,
+    BudgetSides,
+    BudgetTrigger,
     BudgetView,
     FixedBudgetView,
     SavedBudgetRead,
@@ -306,11 +311,122 @@ def _view(r: BudgetReads, today: date, shown: str, inputs: PlanInputs) -> FixedB
         found = FB.triggers(counted(r, saved), r.fixed, r.income, r.goal_need)
         mark = FB.fingerprint(found)
         update |= {
-            "triggers": found,
+            "triggers": [_with_difference(t) for t in found],
             "fingerprint": mark,
             "todos": [] if mark is None or mark == saved.dismissed else [budget_check_todo()],
         }
+    update["sides"] = _sides(r, proposed, None if saved is None else counted(r, saved))
     return out.model_copy(update=update)
+
+
+# --- Side by side, for the screens (§7.15 (g), read only) ---------------------------------------
+
+
+def _with_difference(trigger: BudgetTrigger) -> BudgetTrigger:
+    """The trigger with `now` − `saved` (a missing side counts 0), None without either."""
+    if trigger.saved is None and trigger.now is None:
+        return trigger
+    now = ZERO if trigger.now is None else trigger.now
+    was = ZERO if trigger.saved is None else trigger.saved
+    return trigger.model_copy(update={"difference": now - was})
+
+
+def _usual(proposal: BudgetProposal, first: str) -> SavedBudget:
+    """The usual month as a budget: every category at its usual month, every fixed payment at
+    its expected monthly amount, none cancelled."""
+    return FB.as_saved(
+        proposal.model_copy(
+            update={
+                "categories": [
+                    c.model_copy(update={"amount": c.usual}) for c in proposal.categories
+                ],
+                "fixed": [f.model_copy(update={"cancelled": False}) for f in proposal.fixed],
+            }
+        ),
+        first,
+    )
+
+
+def _side(r: BudgetReads, budget: SavedBudget) -> BudgetSide:
+    assert r.income is not None
+    overrides = r.levers.budget_class_overrides
+    sums = FB.class_sums(budget, overrides, r.codes)
+    fixed = {BudgetClass.NEED: ZERO, BudgetClass.WANT: ZERO}
+    for f in budget.kept_fixed:
+        cls = class_of(f.category, overrides, r.codes)
+        if cls is not None:
+            fixed[cls] += f.monthly
+    return BudgetSide(
+        need=sums[BudgetCheckKey.NEEDS],
+        want=sums[BudgetCheckKey.WANTS],
+        need_fixed=fixed[BudgetClass.NEED],
+        want_fixed=fixed[BudgetClass.WANT],
+        total=budget.total,
+        saving=FB.identity(r.income, budget, r.levers.one_offs, r.first).saving,
+    )
+
+
+def _less(a: BudgetSide, b: BudgetSide) -> BudgetSide:
+    return BudgetSide.model_validate(
+        {name: getattr(a, name) - getattr(b, name) for name in BudgetSide.model_fields}
+    )
+
+
+def _changes(
+    r: BudgetReads, before: SavedBudget, after: SavedBudget, *, all_lines: bool
+) -> list[BudgetLineChange]:
+    """Every category line, then every fixed payment, of `after` against `before` (only the
+    lines that differ unless `all_lines`); a line absent or cancelled counts 0."""
+    overrides = r.levers.budget_class_overrides
+    out: list[BudgetLineChange] = []
+    keys = list(after.amounts) + [k for k in before.amounts if k not in after.amounts]
+    for key in keys:
+        was, now = before.amounts.get(key, ZERO), after.amounts.get(key, ZERO)
+        if all_lines or was != now:
+            out.append(
+                BudgetLineChange(
+                    key=key,
+                    budget_class=class_of(key, overrides, r.codes),
+                    before=was,
+                    after=now,
+                    difference=now - was,
+                )
+            )
+    was_fixed = {f.key: f for f in before.fixed}
+    now_fixed = {f.key: f for f in after.fixed}
+    for k in list(now_fixed) + [k for k in was_fixed if k not in now_fixed]:
+        one = now_fixed.get(k) or was_fixed[k]
+        was = ZERO if k not in was_fixed or was_fixed[k].cancelled else was_fixed[k].monthly
+        now = ZERO if k not in now_fixed or now_fixed[k].cancelled else now_fixed[k].monthly
+        if all_lines or was != now:
+            out.append(
+                BudgetLineChange(
+                    key=one.category,
+                    fixed_key=k,
+                    label=one.label,
+                    budget_class=class_of(one.category, overrides, r.codes),
+                    before=was,
+                    after=now,
+                    difference=now - was,
+                )
+            )
+    return out
+
+
+def _sides(r: BudgetReads, proposed: SavedBudget, saved: SavedBudget | None) -> BudgetSides:
+    assert r.proposal is not None and r.first is not None
+    usual_budget = _usual(r.proposal, r.first)
+    usual, proposal = _side(r, usual_budget), _side(r, proposed)
+    own = None if saved is None else _side(r, saved)
+    return BudgetSides(
+        usual=usual,
+        proposal=proposal,
+        saved=own,
+        proposal_less_usual=_less(proposal, usual),
+        proposal_less_saved=None if own is None else _less(proposal, own),
+        proposal_changes=_changes(r, usual_budget, proposed, all_lines=True),
+        saved_changes=[] if saved is None else _changes(r, saved, proposed, all_lines=False),
+    )
 
 
 def counted(r: BudgetReads, saved: SavedBudget) -> SavedBudget:
