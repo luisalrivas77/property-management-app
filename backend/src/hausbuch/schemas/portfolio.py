@@ -15,7 +15,7 @@ from .common import _STRING_ONLY, Money, NonNegativeMoney, ReturnRate, Schema, _
 from .enums import AccountKind
 from .health import YearMonth
 from .household import Quantity
-from .plan import ValueChangeRate
+from .plan import SplitPercent, ValueChangeRate
 
 # A gain as a share of the money paid in, signed, six places (−1 = everything lost). A value
 # can be negative (a depot's cash overdrawn), so a ratio can fall below −1, and a tiny sum
@@ -140,7 +140,7 @@ class KindPlan(Schema):
     rate: ValueChangeRate | None = None  # the typed rate; None: none typed
     rate_met: bool | None = None  # yearly_return ≥ rate; None when either is unknown
     monthly: NonNegativeMoney | None = None
-    share: Decimal | None = None  # the kind's percent of the split
+    share: SplitPercent | None = None  # the kind's percent of the split
     since: date | None = None  # the path's day adopted
     first_month: YearMonth | None = None  # the first month the plan counts
     months: list[KindPlanMonth] = Field(default_factory=list)  # the window, oldest first

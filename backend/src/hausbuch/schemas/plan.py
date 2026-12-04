@@ -211,7 +211,7 @@ class PlanByHand(Schema):
     never stored."""
 
     monthly: NonNegativeMoney  # the adopted path's monthly amount
-    share: Decimal  # the kind's percent of the split (80.0)
+    share: SplitPercent  # the kind's percent of the split (80.0)
     planned: NonNegativeMoney
     plans: Money
     by_hand: Money

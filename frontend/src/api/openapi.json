@@ -31790,7 +31790,8 @@
           "share": {
             "anyOf": [
               {
-                "type": "string"
+                "type": "string",
+                "pattern": "^[0-9]+(\\.[0-9]{1,1})?$"
               },
               {
                 "type": "null"
@@ -37114,6 +37115,7 @@
           },
           "share": {
             "type": "string",
+            "pattern": "^[0-9]+(\\.[0-9]{1,1})?$",
             "title": "Share"
           },
           "planned": {
