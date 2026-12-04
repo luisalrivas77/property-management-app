@@ -406,6 +406,7 @@ export function MonthBudgetCard({
         </BigFigure>
         <BudgetBars label={title}>
           <BudgetBar
+            stacked
             label={m.needs}
             tone="cn"
             fill={fill(b.need, b.need_budget, b.need_left)}
@@ -414,6 +415,7 @@ export function MonthBudgetCard({
             link={links.need}
           />
           <BudgetBar
+            stacked
             label={m.wants}
             tone="cw"
             fill={fill(b.want, b.want_budget, b.want_left)}
@@ -485,7 +487,6 @@ export function MonthBudgetCard({
     );
   }
 
-  const monthOneOffs = (figures?.one_offs ?? []).filter((o) => o.month.slice(0, 7) === state.month);
   const groups = [...(figures?.groups ?? [])].filter((g) => nonZero(g.amount));
   // Display order only: the largest group first.
   groups.sort((a, z) => {
@@ -558,23 +559,8 @@ export function MonthBudgetCard({
         {title}
       </CardHead>
       {top}
-      {monthOneOffs.length > 0 ? (
-        <>
-          <SectionLabel>{m.oneOffSlab}</SectionLabel>
-          <div>
-            {monthOneOffs.map((o) => (
-              <CategoryRow
-                key={`${o.month}-${o.category}`}
-                icon={letter(categoryLabel(o.category))}
-                tone="co"
-                label={categoryLabel(o.category)}
-                figure={kf.euro(o.amount)}
-                link={links.oneOff}
-              />
-            ))}
-          </div>
-        </>
-      ) : null}
+      {/* 33a v16 frame 1: the month's one-offs are no rows here any more; „Einmaliges im <Monat>“
+          (monthOneOffs.tsx) lists them payment by payment and opens the same one-offs' panel. */}
       {biggest ? (
         <>
           <SectionLabel>{m.biggest}</SectionLabel>

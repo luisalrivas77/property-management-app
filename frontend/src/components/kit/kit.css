@@ -631,6 +631,11 @@ a.k-prow:hover > span:first-child { color: var(--kit-accent); }
 .k-prow .k-pv { font-size: 12.5px; font-weight: 700; white-space: nowrap; font-variant-numeric: tabular-nums; color: var(--kit-muted); }
 .k-prow .k-pv b { color: var(--kit-text); }
 .k-prow.k-over .k-pbar > i { background: var(--kit-warn); }
+/* Stacked (33a v16 frame 1): the name and the figure on one line, the bar under them. */
+.k-prow.k-stack { grid-template-columns: minmax(0, 1fr) auto; row-gap: 6px; }
+.k-prow.k-stack > span:first-child { grid-column: 1; grid-row: 1; }
+.k-prow.k-stack .k-pv { grid-column: 2; grid-row: 1; }
+.k-prow.k-stack .k-pbar { grid-column: 1 / -1; grid-row: 2; }
 .k-prow.k-over .k-pv { color: var(--kit-warn); }
 .k-prow .k-ar, .k-crow .k-ar { margin-left: 6px; color: var(--kit-accent); font-weight: 800; }
 

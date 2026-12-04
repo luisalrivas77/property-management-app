@@ -94,6 +94,7 @@ export function BudgetBar({
   figure,
   over,
   link,
+  stacked,
 }: {
   label: ReactNode;
   tone?: Tone;
@@ -101,10 +102,12 @@ export function BudgetBar({
   figure: ReactNode;
   over?: boolean;
   link?: CardLink;
+  /** The name and the figure on one line, the bar under them full width (33a v16 frame 1). */
+  stacked?: boolean;
 }) {
   const width = `${Math.round(Math.max(0, Math.min(1, fill)) * 100)}%`;
   return (
-    <Linked link={link} className={cx("k-prow", over && "k-over", toneClass(tone))}>
+    <Linked link={link} className={cx("k-prow", stacked && "k-stack", over && "k-over", toneClass(tone))}>
       <span>{label}</span>
       <span className="k-pbar" aria-hidden="true">
         <i style={{ width }} />
