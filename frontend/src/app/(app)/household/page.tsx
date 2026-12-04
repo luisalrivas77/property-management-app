@@ -349,7 +349,7 @@ function Household() {
         page={tab === "monat" ? pathname : `${pathname}?tab=${tab}`}
         backLabel={t.title}
         goal={tab === "ziel"}
-        layout={tab !== "monat" && tab !== "reserve"}
+        layout={tab !== "monat" && tab !== "reserve" && tab !== "durchspielen"}
       >
         {tab === "monat" ? (
           <HouseholdYear month={month} />

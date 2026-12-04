@@ -1,97 +1,109 @@
-/* Haushalt › Durchspielen (phase 10 §7.10 (a), mockup 19e): Heute and Angenommen side by side,
-   the categories of a class beneath it; on the phone the label takes its own line and the two
-   figures sit below it, so nothing scrolls sideways. */
+/* Haushalt › Durchspielen (phase 10 §7.14, mockup 33e version 23): the goal and the changes on
+   the left, „Was das bewirkt“ beside them on a computer; one column on the phone. The cards and
+   panels are the kit's (kit.css); this file holds only what the tab adds. */
 
-.play-from {
+.play-cols {
+  min-width: 0;
+}
+
+.play-actions {
+  margin-top: 2px;
+}
+
+.play-more {
+  margin-top: 8px;
+}
+
+/* „Was das bewirkt“: a row's label with „heute …“ beneath it and the figure with the changes. */
+.play-effect .k-sub {
+  display: block;
+  font-weight: 600;
+}
+
+.play-effect .play-period {
+  color: var(--kit-muted);
+}
+
+.play-pending {
+  opacity: 0.6;
+}
+
+/* Frame 7: two lines to the goal, the goal's line dashed across. */
+.play-chart .play-chart-with {
+  fill: none;
+  stroke: var(--kit-up);
+  stroke-width: 2.4;
+}
+
+.play-chart .play-chart-today {
+  fill: none;
+  stroke: var(--kit-go);
+  stroke-width: 2;
+  stroke-dasharray: 5 3;
+}
+
+.play-chart .play-chart-goal {
+  stroke: var(--kit-muted);
+  stroke-width: 1;
+  stroke-dasharray: 3 3;
+}
+
+.play-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  margin: 4px 0 8px;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--kit-muted);
+}
+
+.play-legend > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.play-years .k-year,
+.play-periods .k-year {
+  grid-template-columns: minmax(0, 1fr) auto auto;
+}
+
+.play-reached {
+  font-weight: 800;
+}
+
+.play-year-fold > summary {
+  padding: 6px 0;
+}
+
+/* Frame 13: where the changes go, one card each. */
+.play-where-title {
+  margin: 4px 0 0;
+  font-size: 12px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+  color: var(--kit-muted);
+}
+
+.play-where + .play-where {
+  margin-top: 8px;
+}
+
+/* The editors inside a panel (frames 8, 11, 12, 5). */
+.play-from,
+.play-line-form {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 8px 12px;
+  margin-top: 10px;
 }
 
-.play-grid {
+.play-income {
   display: grid;
-  gap: 0;
-}
-
-.play-row {
-  display: grid;
-  grid-template-columns: minmax(0, 1.4fr) minmax(0, 0.8fr) minmax(0, 1.6fr);
-  gap: 4px 12px;
-  align-items: start;
-  padding: 8px 0;
-  border-bottom: 1px solid var(--border);
-  min-width: 0;
-}
-
-.play-effect-grid .play-row {
-  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr);
-}
-
-/* An effect row with a line per stretch of months: one rule under the whole row, the lines
-   above it close together. */
-.play-effect {
-  border-bottom: 1px solid var(--border);
-  min-width: 0;
-}
-
-.play-effect > .play-row {
-  border-bottom: 0;
-  padding: 4px 0;
-}
-
-.play-effect > .play-row:first-child {
-  padding-top: 8px;
-}
-
-.play-effect > .play-row:last-child {
-  padding-bottom: 8px;
-}
-
-.play-effect .play-period {
-  font-size: 0.85rem;
-}
-
-.play-more > :first-child {
-  grid-column: 1 / -1;
-  font-size: 0.85rem;
-}
-
-.play-head {
-  font-size: 0.85rem;
-  color: var(--muted);
-  font-weight: 700;
-}
-
-.play-section {
-  margin: 12px 0 0;
-  font-weight: 700;
-}
-
-.play-sub {
-  display: block;
-  font-size: 0.85rem;
-  font-weight: 400;
-}
-
-.play-assumed {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px 10px;
-  min-width: 0;
-}
-
-/* The amount field and the month pickers shrink to their cell; without min-width: 0 the field
-   keeps the input's own width and pushes the page sideways on the phone. */
-.play-assumed .spending-play-input {
-  flex: 1 1 8em;
-  min-width: 0;
-  max-width: 12em;
-}
-
-.play-assumed .spending-play-input input {
-  width: 100%;
+  gap: 8px;
   min-width: 0;
 }
 
@@ -108,25 +120,11 @@
   max-width: 100%;
 }
 
-.play-months select {
+.play-months select,
+.play-from select {
   width: auto;
   min-width: 0;
   max-width: 100%;
-}
-
-.play-changed {
-  color: var(--accent-strong);
-  font-weight: 700;
-}
-
-.play-pending {
-  opacity: 0.6;
-}
-
-.play-codes {
-  padding: 4px 0 12px 16px;
-  border-bottom: 1px solid var(--border);
-  min-width: 0;
 }
 
 .play-list {
@@ -144,27 +142,7 @@
   align-items: baseline;
 }
 
-.play-foot .row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-@media (max-width: 640px) {
-  .play-row,
-  .play-effect-grid .play-row {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  }
-
-  .play-row > :first-child {
-    grid-column: 1 / -1;
-  }
-
-  .play-head > :first-child:empty {
-    display: none;
-  }
-
-  .play-codes {
-    padding-left: 0;
-  }
+.play-hint {
+  flex-basis: 100%;
+  font-size: 12.5px;
 }

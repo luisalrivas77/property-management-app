@@ -212,6 +212,25 @@ export function effectPeriods(
   });
 }
 
+/** Months from `a` to `b` (YYYY-MM), negative when `b` is earlier: calendar arithmetic for
+ * „4 Monate früher“, never money. */
+export function monthsBetween(a: string, b: string): number {
+  const index = (month: string) => Number(month.slice(0, 4)) * 12 + Number(month.slice(5, 7));
+  return index(b) - index(a);
+}
+
+/** A decimal string with its sign turned ("80.00" → "-80.00"), so a server's delta can be shown
+ * as the saving it makes; no arithmetic. */
+export function negated(value: string): string {
+  if (/^-?0+(\.0+)?$/.test(value)) return value.replace(/^-/, "");
+  return value.startsWith("-") ? value.slice(1) : `-${value}`;
+}
+
+/** Whether a change with these months is in force in `month`. */
+export function inForce(month: string, from: string, to: string | null | undefined): boolean {
+  return from <= month && (to == null || month <= to);
+}
+
 /** Consecutive periods whose shown value is the same, as one period (the first one's start, the
  * last one's end), so a row never shows two equal lines. */
 export function mergePeriods<V>(periods: readonly EffectPeriod[], valueOf: (period: EffectPeriod) => V): { period: EffectPeriod; value: V }[] {
