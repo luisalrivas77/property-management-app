@@ -952,6 +952,9 @@ function AdoptPanel({ model }: { model: PlayModel }) {
   }
   const reserveToday = plan.reserve?.target;
   const reserveWith = preview.plan.reserve?.target;
+  // a row with no figure on either side is left out (never „– → –“)
+  const planToday = segmentAt(plan, month)?.investable;
+  const planWith = segmentAt(preview.plan, month)?.investable;
   // 33e frames 13 and 13b: the budget before and after, as adopt-changes would write it (POST
   // /household-plan/play-effects); each class only when it moves.
   const budget = effects?.budget ?? null;
@@ -968,14 +971,15 @@ function AdoptPanel({ model }: { model: PlayModel }) {
       <PanelBody>
         <h3 className="play-where-title">{t.adoptStep}</h3>
         <WhereCard icon="R" tone="up" title={t.whereReserve}>
-          <FigureRow label={t.effReserve} figure={arrow(kf.euro(reserveToday), kf.euro(reserveWith))} />
+          {reserveToday == null && reserveWith == null ? null : (
+            <FigureRow label={t.effReserve} figure={arrow(kf.euro(reserveToday), kf.euro(reserveWith))} />
+          )}
           <FigureRow label={t.reserveFull} figure={arrow(monthYear(reserveReached(plan)), monthYear(reserveReached(preview.plan)))} />
         </WhereCard>
         <WhereCard icon="Z" tone="up" title={t.whereGoal}>
-          <FigureRow
-            label={t.planFrom(kf.shortMonth(month))}
-            figure={arrow(kf.euro(segmentAt(plan, month)?.investable), kf.euro(segmentAt(preview.plan, month)?.investable))}
-          />
+          {planToday == null && planWith == null ? null : (
+            <FigureRow label={t.planFrom(kf.shortMonth(month))} figure={arrow(kf.euro(planToday), kf.euro(planWith))} />
+          )}
           {savedGoal?.goal ? (
             <FigureRow label={t.goalReachedRow} figure={arrow(monthYear(goalReached(savedGoal)), monthYear(goalReached(preview.goal)))} />
           ) : null}
