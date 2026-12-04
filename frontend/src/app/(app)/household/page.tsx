@@ -66,6 +66,18 @@ import {
   OneOffPanel,
 } from "@/components/householdMonthCards";
 import { HouseholdReserveTab } from "@/components/householdReserve";
+import { MonthOneOffCard } from "@/components/monthOneOffs";
+import {
+  BudgetCheckCard,
+  BudgetProposalBox,
+  budgetLabelOf,
+  FIXED_DETAIL,
+  FixedBudgetPanel,
+  fixedPanelId,
+  fixedPanelTitle,
+  loadFixedBudget,
+  savedApplies,
+} from "@/components/fixedBudget";
 import { HouseholdPlayTab } from "@/components/householdPlay";
 import { ForecastFreePanel, ForecastIncomePanel, monthForecast } from "@/components/monthForecast";
 import {
@@ -94,6 +106,7 @@ import { type Loaded, useLoad } from "@/components/useLoad";
 import { useFormat, useT, type Formatter } from "@/i18n";
 import { common } from "@/i18n/common";
 import { household } from "@/i18n/household";
+import { fixedBudget } from "@/i18n/fixedBudget";
 import { monthText } from "@/i18n/householdMonth";
 import {
   HOUSEHOLD_BUFFER,
@@ -444,6 +457,8 @@ function HouseholdMonth({
   const savedDetail = useDetail("angelegt");
   const differenceDetail = useDetail("anders");
   const budgetClassDetail = useDetail("budget");
+  const fixedDetail = useDetail(FIXED_DETAIL);
+  const fb = useT(fixedBudget);
   const planReady = usePlan().ready;
   const { month, transfers, health, overall, comparison } = year;
   const chosen = month?.month ?? "";
@@ -457,7 +472,19 @@ function HouseholdMonth({
     [chosen, chosenRunning],
   );
   const closedBudget = useLoad(loadClosedBudget);
+  // The fixed budget in euros (phase 10 §7.15 (g)): its judgement of the month running today,
+  // the proposal and „Budget prüfen“ (GET /household-budget/fixed).
+  const loadFixed = useCallback(() => loadFixedBudget(todayIso().slice(0, 7)), []);
+  const fixed = useLoad(loadFixed);
   if (!month) return null;
+  const fixedChanged = () => {
+    onChanged();
+    fixed.reload();
+  };
+  const fixedSaved = () => {
+    fixedChanged();
+    fixedDetail.open("gespeichert");
+  };
   // The month running today reads „bisher“ (§7.13 (b) 1).
   const running = month.month === todayIso().slice(0, 7);
   const view = health.find((h) => h.month === month.month);
@@ -688,6 +715,7 @@ function HouseholdMonth({
           view={budgetView}
           state={state}
           ready={planReady}
+          fixed={fixed.data}
           details={{
             budget: budgetDetail,
             budgetClass: budgetClassDetail,
@@ -696,19 +724,38 @@ function HouseholdMonth({
             free: freeDetail,
           }}
           onChanged={() => {
-            onChanged();
+            fixedChanged();
             if (!running) closedBudget.reload();
           }}
         />
       );
     }
   }
+  const fixedId = fixedPanelId(fixedDetail.id);
+  if (panel === null && fixedId) {
+    panel = (
+      <DetailPanel title={fixedPanelTitle(fb, fixedId)} backLabel={t.title} onClose={fixedDetail.close}>
+        <FixedBudgetPanel
+          id={fixedId}
+          fixed={fixed.data}
+          month={todayIso().slice(0, 7)}
+          detail={fixedDetail}
+          onSaved={fixedSaved}
+          onDismissed={fixedChanged}
+        />
+      </DetailPanel>
+    );
+  }
+  const fixedRunning = running && fixed.data ? fixed.data : undefined;
 
   return (
     <DetailLayout panel={panel ?? planPanel}>
       <div className="stack planning">
         {view?.stored ? (
           <ChangedChip link={closingDetail.linkProps(month.month)} />
+        ) : null}
+        {fixedRunning ? (
+          <BudgetCheckCard fixed={fixedRunning} link={fixedDetail.linkProps("pruefen")} />
         ) : null}
         <div className="household-month-cols">
           <Columns>
@@ -726,6 +773,14 @@ function HouseholdMonth({
                 investLink={freeDetail.linkProps(`${month.month}${FREE_INVEST_SUFFIX}`)}
                 reserveLink={{ href: HOUSEHOLD_RESERVE }}
               />
+              {monthFigures ? (
+                <MonthOneOffCard
+                  className="household-month-oneoff-month"
+                  figures={monthFigures}
+                  month={month.month}
+                  link={oneOffDetail.linkProps(month.month)}
+                />
+              ) : null}
             </Column>
             <Column>
               <MonthBudgetCard
@@ -740,6 +795,20 @@ function HouseholdMonth({
                   setup: goalsDetail.linkProps("eigene"),
                 }}
                 read={monthRead}
+                judgement={
+                  fixedRunning?.judgement && savedApplies(fixedRunning, month.month)
+                    ? { rows: fixedRunning.judgement, label: budgetLabelOf(fixedRunning) }
+                    : null
+                }
+                offer={
+                  fixedRunning?.proposal && !savedApplies(fixedRunning, month.month) ? (
+                    <BudgetProposalBox
+                      fixed={fixedRunning}
+                      proposalLink={fixedDetail.linkProps("vorschlag")}
+                      onSaved={fixedSaved}
+                    />
+                  ) : undefined
+                }
                 spendingRead={
                   chosenDifferences
                     ? "done"

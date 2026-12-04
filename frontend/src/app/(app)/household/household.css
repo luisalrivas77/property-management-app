@@ -54,8 +54,11 @@ button.household-code-row {
   .household-month-free {
     order: 4;
   }
-  .household-month-oneoff {
+  .household-month-oneoff-month {
     order: 5;
+  }
+  .household-month-oneoff {
+    order: 6;
   }
 }
 

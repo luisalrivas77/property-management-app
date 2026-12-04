@@ -1,0 +1,19 @@
+/* „Noch kein Budget“ (33a v16 frame 30, fixedBudget.tsx): the sentence above, the two buttons
+   side by side under it, each half the box. */
+.fixed-budget-offer .k-setup {
+  flex-direction: column;
+  align-items: stretch;
+}
+
+.fixed-budget-offer .k-btns {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.fixed-budget-offer .k-setup .k-btn {
+  padding: 9px 11px;
+  font-size: 14px;
+  text-align: center;
+  justify-content: center;
+}

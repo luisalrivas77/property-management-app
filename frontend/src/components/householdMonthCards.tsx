@@ -23,6 +23,7 @@ import {
   Buttons,
   Calc,
   Card,
+  CategoryBar,
   CategoryRow,
   CompareTable,
   Fold,
@@ -71,6 +72,7 @@ type MonthFigures = components["schemas"]["MonthFigures"];
 type OneOffMonth = components["schemas"]["OneOffMonth"];
 type GroupMonth = components["schemas"]["GroupMonth"];
 type BudgetRunning = components["schemas"]["BudgetRunning"];
+type BudgetJudgement = components["schemas"]["BudgetJudgement"];
 type CategoryLines = components["schemas"]["CategoryLines"];
 type CategoryPayment = components["schemas"]["CategoryPayment"];
 
@@ -341,6 +343,8 @@ export function MonthBudgetCard({
   links,
   read,
   spendingRead,
+  judgement,
+  offer,
   className,
 }: {
   state: MonthState;
@@ -350,6 +354,12 @@ export function MonthBudgetCard({
   read: "loading" | "failed" | "done";
   /** GET /household/differences' read for the month (the groups and the spending). */
   spendingRead: "loading" | "failed" | "done";
+  /** The running month against a saved fixed budget (phase 10 §7.15 (g), 33a v16 frame 1): each
+   * category's judgement (GET /household-budget/fixed) and its name; null without one. */
+  judgement?: { rows: BudgetJudgement[]; label: (key: string) => string } | null;
+  /** Frame 30: no saved budget yet, the proposal with „Budget übernehmen“ (fixedBudget.tsx);
+   * given only for the running month when no saved budget applies and there is a proposal. */
+  offer?: ReactNode;
   className?: string;
 }) {
   const m = useT(monthText);
@@ -368,58 +378,28 @@ export function MonthBudgetCard({
       </OneLine>
     ) : null;
 
-  let top: ReactNode;
-  if (!state.enough) {
-    // Frame 6: below three closed months there is no mean and no budget yet.
-    top = (
+  const fill = (spent: string, whole: string | null | undefined, left: string | null | undefined) => {
+    if (negative(left)) return 1;
+    if (whole == null || toCents(whole) <= 0n) return 0;
+    return Number(spent) / Number(whole);
+  };
+  const barFigure = (left: string | null | undefined) =>
+    left == null ? (
+      "–"
+    ) : negative(left) ? (
+      m.overBy(kf.euro(unsigned(left)))
+    ) : (
       <>
-        {spendingFigure}
-        <OneLine>{m.budgetFromThree(state.closedCount)}</OneLine>
+        {m.barLeftBefore}
+        <b>{kf.euro(left)}</b>
+        {m.barLeftAfter}
       </>
     );
-  } else if (read !== "done") {
-    // The targets are unknown while the budget is read or after its read failed: never „Noch
-    // kein Budget“ then.
-    const failed = read === "failed";
-    top = (
-      <>
-        {spendingFigure}
-        <p className="k-oneline" role={failed ? "alert" : undefined} aria-busy={failed ? undefined : true}>
-          {failed ? t.budgetFailed : t.budgetReading}
-        </p>
-      </>
-    );
-  } else if (!state.targets) {
-    // Frame 5: no targets saved.
-    top = (
-      <>
-        {spendingFigure}
-        {usual}
-        <SetupBox action={<Button link={links.setup}>{m.setupButton}</Button>}>{m.setupText}</SetupBox>
-      </>
-    );
-  } else if (b && (b.need_budget != null || b.want_budget != null)) {
+  function bars(b: BudgetRunning): ReactNode {
     // Frames 1, 24: the running month against its budget; frames 3, 9: a closed month's (GET
     // /household-budget?month=, read against today's targets).
     const over = negative(b.left);
-    const fill = (spent: string, whole: string | null | undefined, left: string | null | undefined) => {
-      if (negative(left)) return 1;
-      if (whole == null || toCents(whole) <= 0n) return 0;
-      return Number(spent) / Number(whole);
-    };
-    const barFigure = (left: string | null | undefined) =>
-      left == null ? (
-        "–"
-      ) : negative(left) ? (
-        m.overBy(kf.euro(unsigned(left)))
-      ) : (
-        <>
-          {m.barLeftBefore}
-          <b>{kf.euro(left)}</b>
-          {m.barLeftAfter}
-        </>
-      );
-    top = (
+    return (
       <>
         <BigFigure over={over}>
           {over ? m.overBy(kf.euro(unsigned(b.left))) : state.running ? m.stillLeft(kf.euro(b.left)) : m.leftOver(kf.euro(b.left))}
@@ -442,6 +422,50 @@ export function MonthBudgetCard({
             link={links.want}
           />
         </BudgetBars>
+      </>
+    );
+  }
+
+  let top: ReactNode;
+  if (!state.enough) {
+    // Frame 6: below three closed months there is no mean and no budget yet.
+    top = (
+      <>
+        {spendingFigure}
+        <OneLine>{m.budgetFromThree(state.closedCount)}</OneLine>
+      </>
+    );
+  } else if (read !== "done") {
+    // The targets are unknown while the budget is read or after its read failed: never „Noch
+    // kein Budget“ then.
+    const failed = read === "failed";
+    top = (
+      <>
+        {spendingFigure}
+        <p className="k-oneline" role={failed ? "alert" : undefined} aria-busy={failed ? undefined : true}>
+          {failed ? t.budgetFailed : t.budgetReading}
+        </p>
+      </>
+    );
+  } else if (offer != null) {
+    // 33a v16 frame 30: no saved budget, the month's spending against the usual month and the
+    // proposal for the goal with „Budget übernehmen“ and „Vorschlag ›“.
+    top = (
+      <>
+        {spendingFigure}
+        {usual}
+        {offer}
+      </>
+    );
+  } else if (b && (b.need_budget != null || b.want_budget != null)) {
+    top = bars(b);
+  } else if (!state.targets) {
+    // Frame 5: no targets saved.
+    top = (
+      <>
+        {spendingFigure}
+        {usual}
+        <SetupBox action={<Button link={links.setup}>{m.setupButton}</Button>}>{m.setupText}</SetupBox>
       </>
     );
   } else {
@@ -471,8 +495,35 @@ export function MonthBudgetCard({
       link={links.group(g.group)}
     />
   );
+  // 33a v16 frame 1: with a saved budget each category is a bar with what is left of its amount
+  // or how much it is over (the server's `left`, `over`), the largest spending first.
+  const judged = judgement && judgement.rows.length > 0 ? [...judgement.rows] : null;
+  judged?.sort((a, z) => {
+    const diff = toCents(z.spent) - toCents(a.spent);
+    return diff > 0n ? 1 : diff < 0n ? -1 : 0;
+  });
+  const judgedRow = (j: BudgetJudgement) => (
+    <CategoryBar
+      key={j.key}
+      icon={letter(judgement?.label(j.key) ?? groupLabel(j.group))}
+      label={judgement?.label(j.key) ?? groupLabel(j.group)}
+      tone={groupTone(j.group)}
+      fill={fill(j.spent, j.budget, j.left)}
+      over={negative(j.left)}
+      figure={barFigure(j.left)}
+      link={links.group(j.group)}
+    />
+  );
   let biggest: ReactNode;
-  if (!figures) {
+  if (judged) {
+    // Frame 1 shows four rows before „Alle N Kategorien ▾“.
+    const more = judged.slice(BIGGEST_SHOWN + 1);
+    biggest = (
+      <Fold openLabel={m.allCategories(judged.length)} closeLabel={m.fewer} more={more.length > 0 ? more.map(judgedRow) : undefined}>
+        {judged.slice(0, BIGGEST_SHOWN + 1).map(judgedRow)}
+      </Fold>
+    );
+  } else if (!figures) {
     biggest =
       spendingRead === "done" ? null : (
         <p className="k-oneline" role={spendingRead === "failed" ? "alert" : undefined} aria-busy={spendingRead === "loading" ? true : undefined}>
