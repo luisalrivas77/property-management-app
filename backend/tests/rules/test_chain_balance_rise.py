@@ -1,0 +1,70 @@
+"""rules/chain/balance_rise against tests/fixtures/phase7/balance_rise.yaml (phase 7
+D180/D181 amended (e) (2)): each case replayed through the rule as the relink calls it."""
+
+from decimal import Decimal
+
+import pytest
+from fixture_models_phase7 import load
+
+from hausbuch.rules.chain import balance_rise as rule
+from hausbuch.rules.chain.registry import registry
+
+RISE = load("balance_rise")
+
+
+def _replay(case) -> dict[str, str]:
+    decimals = registry().chain(case.chain).native_decimals
+    withdrawals = []
+    for w in case.withdrawals:
+        if not rule.candidate(case.chain, w.symbol, w.network, w.tx_hash):
+            continue
+        units = rule.base_units(-w.quantity, w.fee, decimals)
+        if units is not None:
+            withdrawals.append(rule.RiseWithdrawal(w.name, units, w.at))
+    addresses = [
+        rule.RiseAddress(
+            a.name,
+            a.ledger,
+            tuple(rule.Reading(r.started_at, r.finished_at, r.units) for r in a.readings),
+        )
+        for a in case.addresses
+    ]
+    return rule.pair_rises(addresses, withdrawals)
+
+
+@pytest.mark.parametrize("case", RISE.cases, ids=lambda c: c.id)
+def test_balance_rise_case(case):
+    assert case.pending is None
+    assert _replay(case) == case.expect.links
+
+
+def test_base_units_refuse_a_fraction_of_a_unit_and_nothing_left():
+    assert rule.base_units(Decimal("-0.5"), Decimal("0.0005"), 18) == 499_500_000_000_000_000
+    assert rule.base_units(Decimal("-0.000000001"), None, 8) is None  # below one satoshi
+    assert rule.base_units(Decimal("-0.5"), Decimal("0.5"), 18) is None
+
+
+def test_an_address_not_read_since_the_withdrawal_holds_the_pairing_back():
+    """Two own addresses on the chain: the first rose by the units, the second was last read
+    before the withdrawal was sent, so it may have received it too; its next reading decides."""
+    case = next(c for c in RISE.cases if c.id == "rise_read_next_day_paired_later")
+    tangem = rule.RiseAddress(
+        "tangem",
+        case.addresses[0].ledger,
+        tuple(
+            rule.Reading(r.started_at, r.finished_at, r.units) for r in case.addresses[0].readings
+        ),
+    )
+    w = case.withdrawals[0]
+    withdrawal = rule.RiseWithdrawal(w.name, rule.base_units(-w.quantity, w.fee, 18), w.at)
+    early = case.addresses[0].readings[0]  # finished before the withdrawal was sent
+    stale = rule.RiseAddress("second", 0, (rule.Reading(early.started_at, early.finished_at, 0),))
+    assert rule.pair_rises([tangem, stale], [withdrawal]) == {}
+    late = case.addresses[0].readings[-1]
+    read = rule.RiseAddress("second", 0, (rule.Reading(late.started_at, late.finished_at, 0),))
+    assert rule.pair_rises([tangem, read], [withdrawal]) == {"kraken_out": "tangem"}
+
+
+def test_an_address_without_readings_pairs_nothing():
+    w = rule.RiseWithdrawal("w", 5, RISE.cases[0].withdrawals[0].at)
+    assert rule.pair_rises([rule.RiseAddress("a", 0, ())], [w]) == {}
