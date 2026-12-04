@@ -15,11 +15,12 @@
 #    (short − what the wants gave), goes to rule 1; then the controllable needs for what is
 #    still short, up to a whole euro. A cancelled payment counts 0 in Σ; what it frees above
 #    the rest stays in the planned saving.
-# 3. The path (item 5): the suggestion keeps half of each want code's variable rest (its mean
-#    less its fixed wants' window means), down to the cent, and nothing of a fixed want; the
-#    cut wanted (the extra ÷ (1 − buffer), up to the cent, + 0.01) is taken from the variable
-#    rests in proportion, each at most down to that half, then by rule 1 from the fixed wants
-#    (each at its monthly amount, booked on its code).
+# 3. The path: amended 4 Dec 2026 (§7.15 „The plan reads the proposal“, review findings F6,
+#    F7): the goal's plan no longer cuts on its own; its cut is rule 2's proposal for the
+#    plan's need. The cases that pinned the plan's own cut in cents (`path_cases`: the
+#    restaurant cut 20.01, 100.00, 100.00 and the subscriptions chosen) moved to
+#    goal_path.yaml's `plan_cases` with the proposal's whole euros; their choice of
+#    subscriptions holds.
 #
 # The household of every proposal case: income 3,000; the rent 1,000 (a fixed need, on
 # hh_rent → hh_housing), the restaurant's variable 200 (hh_restaurant → hh_dining) and two
@@ -115,47 +116,3 @@ proposal_cases:
     saving: '1900.00'
     missing: '100.00'
 
-path_cases:
-# wants: hh_restaurant 200 (all variable), hh_streaming 40 (the two subscriptions, nothing
-# variable); the suggestion keeps 200 ÷ 2 = 100 and nothing of streaming: kept 100, the wants
-# net 240, cuttable 140. Buffer 10 %.
-- id: the_variable_rest_suffices
-  description: 'extra 18: wanted 18 ÷ 0.9 = 20.00 + 0.01 = 20.01, all from the restaurant'
-  wants: {hh_restaurant: '200.00', hh_streaming: '40.00'}
-  fixed:
-  - {key: aaaaaaaa-0000-4000-8000-000000000002, code: hh_streaming, monthly: '25.00', mean: '25.00'}
-  - {key: aaaaaaaa-0000-4000-8000-000000000003, code: hh_streaming, monthly: '15.00', mean: '15.00'}
-  wants_net: '240.00'
-  buffer_percent: '10'
-  extra: '18.00'
-  expect_kept: '100.00'
-  expect_cuts: {hh_restaurant: '20.01'}
-  expect_cancelled: []
-- id: one_subscription_cancelled_whole
-  description: >-
-    extra 99: wanted 110.00 + 0.01 = 110.01; the restaurant gives its 100 (down to half), 10.01
-    left; the 15 subscription frees it alone and goes whole (4.99 above the rest)
-  wants: {hh_restaurant: '200.00', hh_streaming: '40.00'}
-  fixed:
-  - {key: aaaaaaaa-0000-4000-8000-000000000002, code: hh_streaming, monthly: '25.00', mean: '25.00'}
-  - {key: aaaaaaaa-0000-4000-8000-000000000003, code: hh_streaming, monthly: '15.00', mean: '15.00'}
-  wants_net: '240.00'
-  buffer_percent: '10'
-  extra: '99.00'
-  expect_kept: '100.00'
-  expect_cuts: {hh_restaurant: '100.00', hh_streaming: '15.00'}
-  expect_cancelled: [aaaaaaaa-0000-4000-8000-000000000003]
-- id: none_alone_both_cancelled
-  description: >-
-    extra 117: wanted 130.00 + 0.01 = 130.01; the restaurant 100, 30.01 left; neither frees it
-    alone: the 25 one goes, 5.01 left, the 15 one frees it
-  wants: {hh_restaurant: '200.00', hh_streaming: '40.00'}
-  fixed:
-  - {key: aaaaaaaa-0000-4000-8000-000000000002, code: hh_streaming, monthly: '25.00', mean: '25.00'}
-  - {key: aaaaaaaa-0000-4000-8000-000000000003, code: hh_streaming, monthly: '15.00', mean: '15.00'}
-  wants_net: '240.00'
-  buffer_percent: '10'
-  extra: '117.00'
-  expect_kept: '100.00'
-  expect_cuts: {hh_restaurant: '100.00', hh_streaming: '40.00'}
-  expect_cancelled: [aaaaaaaa-0000-4000-8000-000000000002, aaaaaaaa-0000-4000-8000-000000000003]

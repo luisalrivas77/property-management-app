@@ -37,7 +37,6 @@ from sqlalchemy import Connection
 
 from hausbuch.rules.budget import fixed_budget as FB
 from hausbuch.rules.budget.budget import class_of, month_codes, placed
-from hausbuch.rules.budget.household_reference import household_type, table
 from hausbuch.rules.errors import HOUSEHOLD_SCENARIO_BUDGET_INVALID
 from hausbuch.rules.goal import household_goal
 from hausbuch.rules.household.taxonomy import fallback_of
@@ -58,11 +57,9 @@ from hausbuch.schemas.budget import (
     FixedBudgetView,
     SavedBudgetRead,
 )
-from hausbuch.schemas.enums import ReturnInputKind
 from hausbuch.schemas.goal import GoalWord, HouseholdGoal
 from hausbuch.schemas.health import HealthTodo, HealthTodoCode, month_of
 from hausbuch.schemas.household import BudgetClass
-from hausbuch.schemas.performance import ChildFact
 from hausbuch.schemas.plan import (
     BudgetResolution,
     FixedBudgetDismiss,
@@ -81,12 +78,10 @@ from .budget import household_budget
 from .context import CommandContext
 from .documents import LOCAL_TIME_ZONE
 from .errors import BudgetCollisionError, RuleViolationError
-from .goal import goal_inputs, measured_levers
+from .goal import budget_basis, goal_inputs, measured_levers
 from .health import FIRST_MONTH, MonthRead, levers_one_off_codes
-from .owners import list_owners
 from .plan import _scenario, plan_parts
 from .plan_inputs import PlanInputs
-from .return_inputs import list_return_inputs
 from .todo_texts import english
 
 BUDGET_PAGE_HREF = "/household"
@@ -138,25 +133,26 @@ def budget_reads(
         return BudgetReads(row, levers, view, codes, reads, None, None, {}, (), None, None, None)
     income = plan.surplus.amount(SurplusKey.MEAN_INCOME)
     regular = plan.surplus.amount(SurplusKey.MEAN_REGULAR_SPENDING)
-    fixed = tuple(_fixed(view))
-    overrides = levers.budget_class_overrides
+    # the same basis the goal's plan reads (services.goal `budget_basis`): one proposal
+    basis = budget_basis(conn, today, row, levers, inputs, view)
+    fixed = basis.fixed
     extra = None if goal is None else _goal_extra(goal)
+    cats = basis.categories(parts.means)
+    # the plan's own need; a refund lowers it not (Luis, 4 Dec 2026: „Don't count on refunds“)
     need = (
         None
         if extra is None or measured.goal is None
         else FB.saving_needed(income, regular, extra, levers.buffer_percent)
     )
-    reference = table()
-    kind = household_type(len(list_owners(conn)), _children(conn, today))
     proposal = FB.propose(
         income,
-        FB.categories(parts.means, fixed, overrides, codes),
+        cats,
         fixed,
         goal_need=need,
-        references=reference.for_type(kind),
-        cap_percent=reference.cap_percent,
-        household_type=kind,
-        reference_year=reference.year,
+        references=basis.references,
+        cap_percent=basis.cap_percent,
+        household_type=basis.household_type,
+        reference_year=basis.reference_year,
     )
     return BudgetReads(
         row=row,
@@ -186,36 +182,6 @@ def _goal_extra(goal: HouseholdGoal) -> Decimal | None:
     if goal.word is None or goal.more_saving is None:
         return None
     return goal.more_saving.extra
-
-
-def _fixed(view: BudgetView) -> list[FB.Fixed]:
-    """The fixed payments the Budget lists today (D300), with their line's class."""
-    classes = {BudgetLineKey.NEED: BudgetClass.NEED, BudgetLineKey.WANT: BudgetClass.WANT}
-    return [
-        FB.Fixed(
-            key=f.key,
-            label=f.label,
-            category=f.category,
-            budget_class=classes[line.key],
-            monthly=f.monthly,
-            mean=f.mean,
-        )
-        for line in view.lines
-        if line.key in classes
-        for f in line.fixed or ()
-    ]
-
-
-def _children(conn: Connection, today: date) -> int:
-    """The children under 18 today among phase 4b's current child rows (one per birth date)."""
-    born = {
-        r.value.born_on
-        for r in list_return_inputs(conn, kind=ReturnInputKind.CHILD)
-        if isinstance(r.value, ChildFact)
-    }
-    return sum(
-        1 for d in born if today.year - d.year - ((today.month, today.day) < (d.month, d.day)) < 18
-    )
 
 
 # --- GET /household-budget/fixed ---------------------------------------------------------------
@@ -577,9 +543,9 @@ def path_budget(
     r = budget_reads(conn, today, row, inputs)
     if r.income is None or r.first is None or r.proposal is None:
         raise _refused("a budget needs three closed months")
-    # whole euros against the plan's cents (until the spec aligns the plan's figures): a gap
-    # below 1 € is met, the budget's saving shows what it really leaves
-    if r.proposal.missing is not None and r.proposal.missing >= FB.ROUNDING_GAP:
+    # §7.15 „The plan reads the proposal“ (4 Dec 2026): the plan's cut is this proposal, so it
+    # meets the need exactly; no tolerance
+    if r.proposal.missing is not None and r.proposal.missing > 0:
         raise _refused("the budget's proposal leaves less than the goal's plan needs")
     first = max(r.first, month_of(today))
     proposed = FB.as_saved(r.proposal, first)
@@ -591,7 +557,7 @@ def path_budget(
     amounts, changes = _resolved(r, data, first)
     budget = saved_from(r, amounts, first, cancelled=frozenset(cancelled))
     need = r.goal_need
-    if need is not None and not FB.meets(need, r.income - budget.total):
+    if need is not None and r.income - budget.total < need:
         # a change kept („change“) raised a line above the proposal: the plan breaks
         kept = sorted(
             {

@@ -84,7 +84,7 @@ const RULE_CODE_TEXT_DE: Record<string, string> = {
     "Diese Datei ließ sich gerade nicht lesen; bitte später auf ihrer Seite „Auf Konto importieren“ klicken.",
   // Phase 6 D166, step 5a: an exchange export is never sent to the model.
   "proposal.exchange_export_not_read":
-    "Das ist ein Export einer Börse (BISON oder Binance). Hausbuch liest ihn selbst, ohne KI, auf dem Konto der Börse ein: unter Konten das Konto der Börse öffnen und den Export dort mit „Export der Börse hochladen“ hochladen; gibt es noch keins, ein Konto der Art „Börse (Krypto)“ anlegen.",
+    "Das ist ein Export einer Börse (BISON, Binance oder Kraken). Hausbuch liest ihn selbst, ohne KI, auf dem Konto der Börse ein: unter Konten das Konto der Börse öffnen und den Export dort mit „Export der Börse hochladen“ hochladen; gibt es noch keins, ein Konto der Art „Börse (Krypto)“ anlegen.",
   "document.extraction_stale": "Das Dokument wurde inzwischen neu ausgelesen. Bitte die Seite neu laden und die Felder prüfen.",
   "document.extraction_kind_mismatch": "Für diese Dokumentart gibt es eines der Felder von Hand nicht; es kann nicht gespeichert werden.",
   // bank statements (phase-2.md §12 and the step 3 additions, rules/statements.py)
@@ -307,7 +307,7 @@ const RULE_CODE_TEXT_DE: Record<string, string> = {
   "asset.is_euro": "Der Euro hat immer den Kurs 1; dafür wird kein Kurs eingetragen.",
   // Phase 6 step 5a: an exchange's exports (services/exchange/imports.py, D166, D178)
   "exchange.unreadable":
-    "Diese Datei ist kein Export von BISON oder Binance, oder eine Zeile darin ist unlesbar. Bitte den Transaktions-Export der Börse unverändert hochladen (CSV oder die ZIP-Datei, in der er kommt).",
+    "Diese Datei ist kein Export von BISON, Binance oder Kraken, oder eine Zeile darin ist unlesbar. Bitte den Transaktions-Export der Börse unverändert hochladen (CSV oder die ZIP-Datei, in der er kommt).",
   "exchange.binance_spot_history":
     "Das ist Binances Spot-Handelsverlauf. Hausbuch braucht ihn nicht: bitte den Transaktionsverlauf („Transaction History“) und den Auszahlungsverlauf hochladen.",
   "exchange.binance_ambiguous_trade":
@@ -320,7 +320,7 @@ const RULE_CODE_TEXT_DE: Record<string, string> = {
   "exchange.balance_unknown_asset":
     "Für einen der Coins gibt es in diesem Export keine Bewegung. Bitte nur die Coins eintragen, die das Formular zeigt.",
   "exchange.balance_missing": "Bitte für jeden Coin, den der Export als Bestand ergibt, den Bestand laut Börse eintragen.",
-  "exchange.provider_unknown": "Bitte als Börse BISON oder Binance wählen.",
+  "exchange.provider_unknown": "Bitte als Börse BISON, Binance oder Kraken wählen.",
   "exchange.answer_invalid": "Diese Antwort passt nicht zu dieser Bewegung (Eingang oder Ausgang).",
   "exchange.movement_done": "Diese Bewegung ist schon bestätigt oder beantwortet.",
   "exchange.unreconciled":
@@ -429,9 +429,9 @@ export const AI_ERROR_TEXT: Record<string, string> = {
   // as a document is never sent to the model; since 13 Nov 2026 a bank's export neither.
   "proposal.bank_file_not_read":
     "Das ist ein Kontoauszug oder Umsatz-Export einer Bank, eine Kreditkartenabrechnung oder ein Kontoauszug des Depot-Verrechnungskontos. Hausbuch liest die Datei selbst, ohne KI, auf ihrem Konto ein: mit „Auf Konto importieren“ auf der Seite dieses Dokuments oder unter Zu prüfen, direkt aus der gespeicherten Datei, ohne sie noch einmal hochzuladen. Gibt es das Konto noch nicht, legt „Konto anlegen und einlesen“ es aus der Datei an.",
-  // Phase 6 D166, step 5a: a BISON or Binance export uploaded through Dokumente.
+  // Phase 6 D166, step 5a: a BISON, Binance or Kraken export uploaded through Dokumente.
   "proposal.exchange_export_not_read":
-    "Das ist ein Export einer Börse (BISON oder Binance). Hausbuch liest ihn selbst, ohne KI, auf dem Konto der Börse ein: unter Konten das Konto der Börse öffnen und den Export dort mit „Export der Börse hochladen“ hochladen; gibt es noch keins, ein Konto der Art „Börse (Krypto)“ anlegen.",
+    "Das ist ein Export einer Börse (BISON, Binance oder Kraken). Hausbuch liest ihn selbst, ohne KI, auf dem Konto der Börse ein: unter Konten das Konto der Börse öffnen und den Export dort mit „Export der Börse hochladen“ hochladen; gibt es noch keins, ein Konto der Art „Börse (Krypto)“ anlegen.",
 };
 
 /** The German sentence for a proposal's error code; unknown codes get a generic one. */

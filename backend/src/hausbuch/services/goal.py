@@ -40,6 +40,8 @@ from sqlalchemy.orm import aliased
 
 from hausbuch.db.tables import asset as asset_table
 from hausbuch.rules.budget import budget as B
+from hausbuch.rules.budget import fixed_budget as FB
+from hausbuch.rules.budget.household_reference import household_type, table
 from hausbuch.rules.errors import HOUSEHOLD_SCENARIO_PATH_INVALID
 from hausbuch.rules.goal import GoalInputs, current_month, household_goal, none_set
 from hausbuch.rules.goal import history as H
@@ -49,8 +51,8 @@ from hausbuch.rules.goal.goal import path_months
 from hausbuch.rules.plan import spending as SP
 from hausbuch.rules.plan.surplus import mean_cent
 from hausbuch.schemas.advice import AdviceMode
-from hausbuch.schemas.budget import BudgetLineKey
-from hausbuch.schemas.enums import AccountKind
+from hausbuch.schemas.budget import BudgetLineKey, BudgetView
+from hausbuch.schemas.enums import AccountKind, ReturnInputKind
 from hausbuch.schemas.goal import (
     GoalInvestment,
     GoalIssue,
@@ -61,8 +63,9 @@ from hausbuch.schemas.goal import (
     HouseholdGoal,
 )
 from hausbuch.schemas.health import HealthTodo, HealthTodoCode, Reserve
-from hausbuch.schemas.household import NetWorthClass
+from hausbuch.schemas.household import BudgetClass, NetWorthClass
 from hausbuch.schemas.net_worth import NetWorth
+from hausbuch.schemas.performance import ChildFact
 from hausbuch.schemas.plan import (
     GoalChoice,
     GoalKind,
@@ -86,6 +89,7 @@ from .context import CommandContext
 from .documents import LOCAL_TIME_ZONE
 from .errors import RuleViolationError
 from .health import MonthRead, _reserve_balances, _window, key_figures, levers_one_off_codes
+from .owners import list_owners
 from .plan import (
     PlanParts,
     _net_worth,
@@ -96,6 +100,7 @@ from .plan import (
     previewed,
 )
 from .plan_inputs import PlanInputs
+from .return_inputs import list_return_inputs
 
 
 def goal(conn: Connection, today: date) -> HouseholdGoal:
@@ -150,8 +155,8 @@ def plan_check_todo() -> HealthTodo:
         code=HealthTodoCode.PLAN_CHECK,
         text=(
             "Seit ihr den Plan übernommen habt, hat sich geändert, womit er gerechnet wurde "
-            "(das Ziel, die Renditen, das Budget für Wünsche oder eure Monate). Prüft den Plan "
-            "und übernehmt ihn neu, wenn er passt."
+            "(das Ziel, die Renditen, die Aufteilung eurer Anlagen oder eure Monate). "
+            "Prüft den Plan und übernehmt ihn neu, wenn er passt."
         ),
         action="Plan prüfen",
         href=PLAN_PAGE_HREF,
@@ -187,7 +192,6 @@ def with_path(answer: HouseholdGoal, built: "GoalReads", levers: HouseholdLevers
             lever,
             levers.goal,
             levers.value_change,
-            levers.budget_targets.wants_max,
             path.anlegbar,
             levers.investment_split,
         )
@@ -222,8 +226,10 @@ def adopt_path(ctx: CommandContext, data: GoalPathAdopt | None = None) -> Househ
     the proposal on the real months, services.fixed_budget `path_budget`; the household's
     lasting spending changes on its lines collide as on a save, refused
     household_scenario.budget_collision unless `data.resolutions` says which to keep; a path
-    that cuts nothing, on track or not, keeps the household's own spending changes, spending
-    choice and budget, Q-O193), and `goal_choice` with the return followed `path` and today's
+    with an extra above 0 writes it even when nothing is lowered, while one without an extra
+    (on track, or step 2 at a room of 0) keeps the household's own spending changes, spending
+    choice and budget, Q-O193, unless that budget misses the goal), and `goal_choice` with the
+    return followed `path` and today's
     day. The path is computed on the real months, never on a saved budget (the base of the
     plan, rules/goal `real_months`). RuleViolationError household_scenario.path_invalid
     without a goal or a path that can be adopted, or when the path would invest less than
@@ -263,7 +269,6 @@ def adopt_path(ctx: CommandContext, data: GoalPathAdopt | None = None) -> Househ
             stored,
             levers.goal,
             levers.value_change,
-            levers.budget_targets.wants_max,
             path.anlegbar,
             levers.investment_split,
         )
@@ -283,14 +288,15 @@ def adopt_path(ctx: CommandContext, data: GoalPathAdopt | None = None) -> Househ
     saved = basis.budget
     before: SavedBudget | None = None
     written: SavedBudget | None = None
-    # A path whose wants budget cuts nothing (on track, or step 2 with no room) leaves the
-    # household's spending changes, its spending choice and its budget as they are (Q-O193),
-    # while that budget still reaches the goal (review 3 Dec 2026, Luis: „the goal triggers
-    # the budget“). One that cuts, or a household budget under which the goal's word is not
-    # on track, writes the budget's proposal for the goal's need on the real months (D326;
-    # without a cut, the usual months): the household's lasting changes on its lines are
-    # asked about, as on a save.
-    writes_budget = path.state is not GoalPathState.ON_TRACK and bool(path.spending_changes)
+    # A path without an extra (on track, or step 2 with no room) leaves the household's
+    # spending changes, its spending choice and its budget as they are (Q-O193), while that
+    # budget still reaches the goal (review 3 Dec 2026, Luis: „the goal triggers the
+    # budget“). One with an extra (§7.15 „The plan reads the proposal“, 4 Dec 2026: also when
+    # nothing is lowered), or a household budget under which the goal's word is not on track,
+    # writes the budget's proposal for the goal's need on the real months (D326; without a
+    # cut, the usual months): the household's lasting changes on its lines are asked about,
+    # as on a save.
+    writes_budget = path.state is not GoalPathState.ON_TRACK and path.extra > 0
     if not writes_budget and basis.budget is not None:
         writes_budget = _word_of(conn, today, row, basis, inputs) is not GoalWord.ON_TRACK
     if writes_budget:
@@ -390,7 +396,6 @@ def _kept(conn: Connection, today: date, row: HouseholdScenario, inputs: PlanInp
         stored,
         levers.goal,
         levers.value_change,
-        levers.budget_targets.wants_max,
         path.anlegbar,
         levers.investment_split,
     )
@@ -546,22 +551,66 @@ def goal_inputs(
         invested=_invested(inputs, now, _reserve_depots(parts.reserve)),
         history=_history(inputs),
         above_target=plan.above_target,  # „Jetzt anlegen“, the plan's own figure
-        fixed_wants=_fixed_wants(conn, today, row, inputs),
+        budget_basis=budget_basis(conn, today, row, levers, inputs),
     )
     return GoalReads(goal=gi, plan=plan, parts=parts, now=now)
 
 
-def _fixed_wants(
-    conn: Connection, today: date, row: HouseholdScenario | None, inputs: PlanInputs
-) -> tuple[PA.FixedWant, ...]:
-    """The fixed payments the Budget lists on its Wünsche line today (D300), which the path
-    cancels whole or keeps (D322 amended 3 Dec 2026, rules/goal/path.py item 5)."""
-    view = household_budget(conn, today, None if row is None else row.id, inputs=inputs)
-    return tuple(
-        PA.FixedWant(key=f.key, code=f.category, monthly=f.monthly, mean=f.mean)
+def budget_basis(
+    conn: Connection,
+    today: date,
+    row: HouseholdScenario | None,
+    levers: HouseholdLevers,
+    inputs: PlanInputs,
+    view: BudgetView | None = None,
+) -> FB.Basis:
+    """What the fixed budget's proposal reads besides the window's means (§7.15 (c), D322,
+    D324), shared by the goal's plan (rules/goal `_plan_path`) and Haushalt › Budget
+    (services.fixed_budget `budget_reads`), so both compute one proposal: the fixed payments
+    the Budget lists today (D300), the references for the household's type (the owners and
+    the children under 18), the household's class moves and the codes one-off in force."""
+    if view is None:
+        view = household_budget(conn, today, None if row is None else row.id, inputs=inputs)
+    reference = table()
+    kind = household_type(len(list_owners(conn)), _children(conn, today))
+    return FB.Basis(
+        fixed=tuple(fixed_of(view)),
+        references=reference.for_type(kind),
+        overrides=dict(levers.budget_class_overrides),
+        one_off_codes=frozenset(levers_one_off_codes(levers)),
+        cap_percent=reference.cap_percent,
+        household_type=kind,
+        reference_year=reference.year,
+    )
+
+
+def fixed_of(view: BudgetView) -> list[FB.Fixed]:
+    """The fixed payments the Budget lists today (D300), with their line's class."""
+    classes = {BudgetLineKey.NEED: BudgetClass.NEED, BudgetLineKey.WANT: BudgetClass.WANT}
+    return [
+        FB.Fixed(
+            key=f.key,
+            label=f.label,
+            category=f.category,
+            budget_class=classes[line.key],
+            monthly=f.monthly,
+            mean=f.mean,
+        )
         for line in view.lines
-        if line.key is BudgetLineKey.WANT
+        if line.key in classes
         for f in line.fixed or ()
+    ]
+
+
+def _children(conn: Connection, today: date) -> int:
+    """The children under 18 today among phase 4b's current child rows (one per birth date)."""
+    born = {
+        r.value.born_on
+        for r in list_return_inputs(conn, kind=ReturnInputKind.CHILD)
+        if isinstance(r.value, ChildFact)
+    }
+    return sum(
+        1 for d in born if today.year - d.year - ((today.month, today.day) < (d.month, d.day)) < 18
     )
 
 

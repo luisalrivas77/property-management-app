@@ -51,7 +51,7 @@ export const RULE_CODE_TEXT_EN: Record<string, string> = {
   "statement.follow_unreadable":
     "This file could not be read just now; please click “Import to account” („Auf Konto importieren“) on its page later.",
   "proposal.exchange_export_not_read":
-    "This is an export from an exchange (BISON or Binance). Hausbuch reads it itself, without AI, onto the exchange's account: open the exchange's account under Accounts and upload the export there with “Upload the exchange's export” („Export der Börse hochladen“); if there is none yet, create an account of the kind “Exchange (crypto)” („Börse (Krypto)“).",
+    "This is an export from an exchange (BISON, Binance or Kraken). Hausbuch reads it itself, without AI, onto the exchange's account: open the exchange's account under Accounts and upload the export there with “Upload the exchange's export” („Export der Börse hochladen“); if there is none yet, create an account of the kind “Exchange (crypto)” („Börse (Krypto)“).",
   "document.extraction_stale": "The document has been read again in the meantime. Please reload the page and check the fields.",
   "document.extraction_kind_mismatch": "One of the hand-typed fields does not exist for this kind of document; it cannot be saved.",
   "statement.unreconciled": "The computed closing balance does not match the bank's balance.",
@@ -244,7 +244,7 @@ export const RULE_CODE_TEXT_EN: Record<string, string> = {
   "asset.not_crypto": "A CoinGecko id or a Kraken pair exists for cryptocurrencies only. For a fund, please use “Enter price” („Kurs eintragen“).",
   "asset.is_euro": "The euro always has the price 1; no price is entered for it.",
   "exchange.unreadable":
-    "This file is not an export from BISON or Binance, or a line in it cannot be read. Please upload the exchange's transaction export unchanged (CSV or the ZIP file it comes in).",
+    "This file is not an export from BISON, Binance or Kraken, or a line in it cannot be read. Please upload the exchange's transaction export unchanged (CSV or the ZIP file it comes in).",
   "exchange.binance_spot_history":
     "This is Binance's spot trade history. Hausbuch does not need it: please upload the “Transaction History” and the withdrawal history.",
   "exchange.binance_ambiguous_trade":
@@ -256,7 +256,7 @@ export const RULE_CODE_TEXT_EN: Record<string, string> = {
   "exchange.balance_unknown_asset":
     "There is no movement in this export for one of the coins. Please enter only the coins the form shows.",
   "exchange.balance_missing": "Please enter the exchange's balance for every coin the export shows as held.",
-  "exchange.provider_unknown": "Please choose BISON or Binance as the exchange.",
+  "exchange.provider_unknown": "Please choose BISON, Binance or Kraken as the exchange.",
   "exchange.answer_invalid": "This answer does not fit this movement (incoming or outgoing).",
   "exchange.movement_done": "This movement is already confirmed or answered.",
   "exchange.unreconciled":
@@ -347,5 +347,5 @@ export const AI_ERROR_TEXT_EN: Record<string, string> = {
   "proposal.bank_file_not_read":
     "This is a bank statement or transaction export, a credit card statement or a statement of the depot's cash account. Hausbuch reads the file itself, without AI, onto its account: with “Import to account” („Auf Konto importieren“) on this document's page or under To review, straight from the stored file, without uploading it again. If the account does not exist yet, “Create account and import” („Konto anlegen und einlesen“) creates it from the file.",
   "proposal.exchange_export_not_read":
-    "This is an export from an exchange (BISON or Binance). Hausbuch reads it itself, without AI, onto the exchange's account: open the exchange's account under Accounts and upload the export there with “Upload the exchange's export” („Export der Börse hochladen“); if there is none yet, create an account of the kind “Exchange (crypto)” („Börse (Krypto)“).",
+    "This is an export from an exchange (BISON, Binance or Kraken). Hausbuch reads it itself, without AI, onto the exchange's account: open the exchange's account under Accounts and upload the export there with “Upload the exchange's export” („Export der Börse hochladen“); if there is none yet, create an account of the kind “Exchange (crypto)” („Börse (Krypto)“).",
 };
