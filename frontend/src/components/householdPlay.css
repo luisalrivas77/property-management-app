@@ -3,11 +3,50 @@
    panels are the kit's (kit.css); this file holds only what the tab adds. */
 
 .play-cols {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-areas: "main" "changes" "effects" "actions";
+  gap: 10px;
   min-width: 0;
 }
 
-.play-actions {
-  margin-top: 2px;
+.play-a-main {
+  grid-area: main;
+}
+
+.play-a-changes {
+  grid-area: changes;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
+.play-a-effects {
+  grid-area: effects;
+  min-width: 0;
+}
+
+.play-a-actions {
+  grid-area: actions;
+}
+
+.play-a-actions .k-btns {
+  margin-top: 0;
+  flex-wrap: nowrap;
+}
+
+.play-a-actions .k-btns > .k-btn {
+  flex: 1 1 0;
+}
+
+@media (min-width: 800px) {
+  .play-cols {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-areas: "main main" "changes effects" "actions effects";
+    grid-template-rows: auto auto 1fr;
+    align-items: start;
+  }
 }
 
 .play-more {

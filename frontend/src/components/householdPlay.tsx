@@ -38,8 +38,6 @@ import {
   Card,
   CardHead,
   Chip,
-  Column,
-  Columns,
   Count,
   Dot,
   Fold,
@@ -601,37 +599,42 @@ function PlayScreen({ model }: { model: PlayModel }) {
   const { count, draftRows, keptRows, detail, ready } = model;
   const kept = count === 0 && keptRows.length > 0;
   const rows = count > 0 ? draftRows : keptRows;
-  // 33e frame 17: the goal and the changes on the left, what it does beside them; on the phone
-  // one column in the order of frame 1.
+  // 33e frame 17: the goal across, the changes and the buttons on the left, what they do beside
+  // them; on the phone one column in the order of frame 1 (the buttons last).
   return (
     <div className="play-cols">
-      <Columns>
-        <Column>
-          <GoalCard model={model} />
-          {count === 0 && !kept ? <StartCard model={model} /> : <ChangesCard model={model} rows={rows} />}
-          {kept ? (
-            <LinkCard className="play-saved" link={detail.linkProps("gespeichert")} label={t.savedTitle(keptRows.length)} sub={t.savedSub} />
-          ) : null}
-          {count > 0 ? (
-            <div className="play-actions">
-              <Buttons>
-                <Button secondary disabled={ready.play.busy} onClick={ready.play.reset}>
-                  {t.reset}
-                </Button>
-                <Button link={detail.linkProps("uebernehmen")} disabled={model.invalid}>
-                  {t.adopt}
-                </Button>
-              </Buttons>
-            </div>
-          ) : null}
-          {ready.play.error != null && detail.id !== "uebernehmen" ? <ErrorNotice error={ready.play.error} /> : null}
-        </Column>
-        {count > 0 ? (
-          <Column>
-            <EffectsCard model={model} />
-          </Column>
+      <div className="play-a-main">
+        <GoalCard model={model} />
+      </div>
+      <div className="play-a-changes">
+        {count === 0 && !kept ? <StartCard model={model} /> : <ChangesCard model={model} rows={rows} />}
+        {kept ? (
+          <Card variant="top" tone="accent" link={detail.linkProps("gespeichert")} className="play-saved">
+            <CardHead icon="S" more>
+              {t.savedTitle(keptRows.length)}
+            </CardHead>
+            <span className="k-one">{t.savedSub}</span>
+          </Card>
         ) : null}
-      </Columns>
+      </div>
+      {count > 0 ? (
+        <div className="play-a-effects">
+          <EffectsCard model={model} />
+        </div>
+      ) : null}
+      {count > 0 ? (
+        <div className="play-a-actions">
+          <Buttons>
+            <Button secondary disabled={ready.play.busy} onClick={ready.play.reset}>
+              {t.reset}
+            </Button>
+            <Button onClick={() => detail.open("uebernehmen")} disabled={model.invalid}>
+              {t.adopt}
+            </Button>
+          </Buttons>
+        </div>
+      ) : null}
+      {ready.play.error != null && detail.id !== "uebernehmen" ? <ErrorNotice error={ready.play.error} /> : null}
     </div>
   );
 }
@@ -713,7 +716,7 @@ export function StartRows({ model, link }: { model: PlayModel; link: (id: string
 function StartCard({ model }: { model: PlayModel }) {
   const t = useT(playText);
   return (
-    <Card variant="top" tone="go" label={t.startTitle}>
+    <Card variant="top" tone="accent" label={t.startTitle}>
       <CardHead icon="?">{t.startTitle}</CardHead>
       <StartRows model={model} link={model.detail.linkProps} />
     </Card>
@@ -781,7 +784,7 @@ function EffectsCard({ model }: { model: PlayModel }) {
     },
   ];
   return (
-    <Card variant="top" tone="kb" label={t.effectsTitle} className="play-effects">
+    <Card variant="top" tone="go" label={t.effectsTitle} className="play-effects">
       <CardHead icon="W" aside={preview.pending ? <span role="status">{t.pendingNote}</span> : undefined}>
         {t.effectsTitle}
       </CardHead>

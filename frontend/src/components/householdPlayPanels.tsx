@@ -416,7 +416,10 @@ function SavedPanel({ model }: { model: PlayModel }) {
         <PanelStep title={t.stepToday(span)}>
           <FigureRow label={t.left} sub={t.leftSub} figure={kf.euro(left)} />
           {model.plan.plans?.length ? <FigureRow label={t.plansFonds} figure={kf.euro(model.plan.already_invested)} /> : null}
-          <FigureRow label={lineLabel(p, "saving")} figure={today} />
+          <FigureRow
+            label={lineLabel(p, "saving")}
+            figure={model.count === 0 ? <span data-testid="saved-today">{today}</span> : today}
+          />
         </PanelStep>
         {model.count > 0 ? (
           <PanelStep title={t.stepWith}>

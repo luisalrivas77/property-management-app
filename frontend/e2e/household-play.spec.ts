@@ -1,12 +1,13 @@
-// Haushalt › Durchspielen (phase 10 §7.10 (a), D299; mockup 19e). The reads of the household
+// Haushalt › Durchspielen (phase 10 §7.10 (a), D299; mockup 33e v23). The reads of the household
 // plan (GET /household-plan, /health, /health/months, /household-budget, /household-goal), both
 // previews and the scenario writes are mocked, since a workspace with three closed months needs a
 // full ledger; every other read is the real API of a fresh workspace. Invented figures only.
 //
-// - A typed income and a typed category move „Was das bewirkt“ through both previews, the foot
-//   counts the changes, and nothing is stored until „Als Plan behalten“, which stores the income
-//   as its difference to today's mean and the category as a spending change, beside the other
-//   levers.
+// - A typed income and a typed category (each in its panel, mockup 33e v23) move „Was das
+//   bewirkt“ through both previews, „Eure Änderungen“ counts the changes, and nothing is stored
+//   until „Als Budget übernehmen“, which stores the income as its difference to today's mean and
+//   the category as a spending change, beside the other levers, then folds the lasting change
+//   into the fixed budget (POST /household-budget/fixed/adopt-changes, §7.15 ruling 2).
 // - „Für alle übernehmen“ sets one month on every changed row; „Zurücksetzen“ drops the draft
 //   and stores nothing.
 // - Phone width, light and dark: no sideways scroll; a screenshot of the tab.
@@ -21,6 +22,7 @@ import { effectPeriods, mergePeriods, NO_PLAY, type PlayChanges } from "../src/c
 import { expect, test } from "./support";
 
 type BudgetView = components["schemas"]["BudgetView"];
+type FixedBudgetView = components["schemas"]["FixedBudgetView"];
 type Goal = components["schemas"]["Goal"];
 type Health = components["schemas"]["Health"];
 type HealthMonthView = components["schemas"]["HealthMonthView"];
@@ -322,6 +324,16 @@ async function mockPlan(page: Page) {
     },
   );
   await serve(page, "/api/household-budget", () => budget());
+  // The fixed budget (§7.15): none saved; „Als Budget übernehmen“ folds the kept changes in.
+  const adopted: number[] = [];
+  await serve(page, "/api/household-budget/fixed", () => ({ as_of: "2026-11-20", month: FIRST, saved: null }) satisfies FixedBudgetView);
+  await page.route(
+    (url) => url.pathname === "/api/household-budget/fixed/adopt-changes",
+    (route: Route) => {
+      adopted.push(posted.length);
+      return route.fulfill({ status: 201, json: { as_of: "2026-11-20", month: FIRST, saved: null } satisfies FixedBudgetView });
+    },
+  );
   await serve(page, "/api/health", () => health());
   await serve(page, "/api/health/net-worth-series", () => []);
   await serve(page, "/api/health/months", (url) => {
@@ -341,10 +353,48 @@ async function mockPlan(page: Page) {
     created_at: null,
     stale: false,
   }));
-  return { posted, planPreviews, goalPreviews };
+  return { posted, planPreviews, goalPreviews, adopted };
 }
 
 const effect = (page: Page, key: string) => page.locator(`[data-effect="${key}"]`);
+/** A row's lines per stretch of months, in the panel its „Was das bewirkt“ row opens (33e frame 9). */
+const effectLines = (page: Page, key: string) => page.locator(`[data-effect-lines="${key}"]`);
+/** „Eure Änderungen“ (33e frame 1). */
+const changesCard = (page: Page) => page.getByRole("region", { name: "Eure Änderungen" });
+
+/** A Durchspielen panel: beside the page on a computer, a dialog on the phone. */
+function playPanel(page: Page, name: string) {
+  return page.getByRole("complementary", { name }).or(page.getByRole("dialog", { name }));
+}
+
+/** Closes the panel a phone shows over the page (a computer keeps the page beside it). */
+async function closeSheet(page: Page) {
+  const sheet = page.getByRole("dialog");
+  if ((await sheet.count()) > 0) {
+    await sheet.getByRole("button", { name: "Schließen" }).first().click();
+    await expect(sheet).toHaveCount(0);
+  }
+}
+
+/** Opens a starting point's panel (33e frame 2): from „Was wollt ihr durchspielen?“ while nothing
+ * is changed, else through „+ Etwas ändern“. */
+async function openChange(page: Page, name: "Einkommen" | "Wünsche" | "Notwendiges" | "Einmaliges") {
+  await expect(page.locator(".play-main")).toBeVisible();
+  await closeSheet(page);
+  const start = page.getByRole("region", { name: "Was wollt ihr durchspielen?" });
+  if ((await start.count()) > 0) {
+    await start.getByRole("link", { name: new RegExp(`^${name}`) }).click();
+    return;
+  }
+  await page.getByRole("link", { name: /Etwas ändern/ }).click();
+  await playPanel(page, "Etwas ändern").getByRole("link", { name: new RegExp(`^${name}`) }).click();
+}
+
+/** Opens a row of „Was das bewirkt“ into its panel. */
+async function openEffect(page: Page, key: string) {
+  await closeSheet(page);
+  await effect(page, key).click();
+}
 
 // The stretches „Anlegbar pro Monat“ and „Sparquote“ show (playDraft.ts), as plain functions.
 const change = (from: string, to: string | null = null) => ({
@@ -414,70 +464,90 @@ test("an income change with an end shows its months and the months after it in �
   await page.goto("/household?tab=durchspielen");
   const end = HORIZON[2] ?? "";
   const after = HORIZON[3] ?? "";
+  await openChange(page, "Einkommen");
   await page.getByLabel("Netto im Monat: angenommen").fill("5500");
   await page.getByLabel("Netto im Monat: bis").selectOption(end);
-  await page.getByRole("button", { name: "Wünsche" }).click();
+  await openChange(page, "Wünsche");
   await page.getByLabel("Geplant pro Monat: Restaurant").fill("100");
 
   // FIRST … end: (5,500 − 3,800) × 0.9 = 1,530 €; from the month after: (5,200 − 3,800) × 0.9 = 1,260 €.
-  const lines = effect(page, "investable").getByRole("row");
+  // „Gespart/Monat“ opens its lines per stretch of months (33e frame 9).
+  await openEffect(page, "investable");
+  const lines = effectLines(page, "investable").getByRole("row");
   await expect(lines).toHaveCount(2);
   await expect(lines.nth(0).getByRole("cell")).toHaveText(["1.170 €", "1.530 €"]);
   await expect(lines.nth(1).getByRole("cell")).toHaveText(["1.170 €", "1.260 €"]);
-  await expect(lines.nth(0).getByRole("rowheader")).toContainText("Anlegbar pro Monat");
+  await expect(effectLines(page, "investable")).toHaveAccessibleName(/^Gespart im Monat/);
   await expect(lines.nth(0).getByRole("rowheader")).toContainText(" bis ");
   await expect(lines.nth(1).getByRole("rowheader")).toHaveText(new RegExp(`^ab .*${after.slice(0, 4)}$`));
   // The savings rate too: 1,700 ÷ 5,500 = 30.9 %, then 1,400 ÷ 5,200 = 26.9 %.
-  const rate = effect(page, "rate").getByRole("row");
+  await openEffect(page, "rate");
+  const rate = effectLines(page, "rate").getByRole("row");
   await expect(rate).toHaveCount(2);
   await expect(rate.nth(0).getByRole("cell").nth(1)).toHaveText("30,9 %");
   await expect(rate.nth(1).getByRole("cell").nth(1)).toHaveText("26,9 %");
   // The other rows keep one line.
-  await expect(effect(page, "reserve").getByRole("row")).toHaveCount(1);
+  await expect(effect(page, "reserve").getByTestId("effect-with")).toHaveCount(1);
+  await openEffect(page, "reserve");
+  await expect(playPanel(page, "Reserve-Ziel")).toBeVisible();
+  await expect(effectLines(page, "reserve")).toHaveCount(0);
 });
 
-test("a typed income and category move „Was das bewirkt“, and only „Als Plan behalten“ stores them", async ({ page, signedIn }) => {
+test("a typed income and category move „Was das bewirkt“, and only „Als Budget übernehmen“ stores them", async ({ page, signedIn }) => {
   void signedIn;
-  const { posted, planPreviews, goalPreviews } = await mockPlan(page);
+  const { posted, planPreviews, goalPreviews, adopted } = await mockPlan(page);
 
   await page.goto("/household?tab=durchspielen");
   const tabs = page.getByRole("navigation", { name: "Bereiche" });
   await expect(tabs.getByRole("link", { name: "Durchspielen" })).toHaveAttribute("aria-current", "page");
-  await expect(page.getByRole("heading", { name: "Was wäre, wenn …?" })).toBeVisible();
-  await expect(page.getByText("Noch nichts geändert.")).toBeVisible();
-  // Today's figures before anything is typed: both columns the same.
-  await expect(effect(page, "investable")).toContainText("1.170 €");
-  await expect(effect(page, "goal")).toBeVisible();
+  await expect(page.locator(".play-main")).toContainText("So wie jetzt");
+  await expect(page.getByRole("region", { name: "Was wollt ihr durchspielen?" })).toBeVisible();
+  // Today's figures before anything is typed: the main card opens today's saving.
+  await page.locator(".play-main").click();
+  await expect(page.getByTestId("saved-today")).toHaveText("1.170 €");
+  await closeSheet(page);
+  await expect(page.locator(".play-main")).toBeVisible();
 
   // The income row: an absolute amount against today's mean.
+  await openChange(page, "Einkommen");
   await page.getByLabel("Netto im Monat: angenommen").fill("5500");
   // Wünsche opens into its categories; Restaurant to 100 €.
-  await page.getByRole("button", { name: "Wünsche" }).click();
+  await openChange(page, "Wünsche");
   await page.getByLabel("Geplant pro Monat: Restaurant").fill("100");
 
   // (5,500 − 3,800) × 0.9 = 1,530 € with the changes; today's column keeps 1,170 €.
-  await expect(effect(page, "investable").getByRole("cell").nth(1)).toHaveText("1.530 €");
-  await expect(effect(page, "investable").getByRole("cell").nth(0)).toHaveText("1.170 €");
-  await expect(page.getByText("2 Änderungen · noch nicht behalten")).toBeVisible();
+  await expect(effect(page, "investable").getByTestId("effect-with")).toHaveText("1.530 €");
+  await expect(effect(page, "investable").getByTestId("effect-today")).toHaveText("1.170 €");
+  await expect(changesCard(page).locator(".k-count")).toHaveText("2");
+  await expect(changesCard(page).getByRole("link", { name: /^(Einkommen|Restaurant)/ })).toHaveCount(2);
   // The goal is asked for the same levers, its spending counted as the household's own choice.
   await expect.poll(() => goalPreviews.length).toBeGreaterThan(0);
   expect(goalPreviews.at(-1)?.goal_choice?.spending).toBe("own");
   expect(planPreviews.at(-1)?.income_changes).toEqual([{ monthly_net: "300.00", from_month: FIRST, to_month: null, note_code: "other" }]);
   expect(posted).toHaveLength(0);
+  expect(adopted).toHaveLength(0);
 
   // Another tab: Reserve (33d v5) opens with its main card. „Was mit dem Rest passiert“, whose
   // „Anlegbar“ this step read, left Reserve with the rebuild (1 Dec 2026); in a normal month it
   // has no place any more, so only the tab switch itself is checked here.
+  await closeSheet(page);
   await tabs.getByRole("link", { name: "Reserve" }).click();
   await expect(tabs.getByRole("link", { name: "Reserve" })).toHaveAttribute("aria-current", "page");
   await expect(page.locator(".reserve-main")).toBeVisible();
   // The draft is still there on return: it lives in the provider the Haushalt tabs share.
   await tabs.getByRole("link", { name: "Durchspielen" }).click();
-  await expect(page.getByText("2 Änderungen · noch nicht behalten")).toBeVisible();
+  await expect(changesCard(page).locator(".k-count")).toHaveText("2");
+  await changesCard(page).getByRole("link", { name: /^Einkommen/ }).click();
   await expect(page.getByLabel("Netto im Monat: angenommen")).toHaveValue("5500,00");
 
-  await page.getByRole("button", { name: "Als Plan behalten" }).click();
+  // „Als Budget übernehmen“ (§7.15 ruling 2): the changes kept, then folded into the budget.
+  await closeSheet(page);
+  await page.getByRole("button", { name: "Als Budget übernehmen" }).click();
+  await playPanel(page, "Als Budget übernehmen").getByRole("button", { name: "Übernehmen" }).click();
   await expect.poll(() => posted.length).toBe(1);
+  await expect.poll(() => adopted.length).toBe(1);
+  // The budget is written after the scenario is stored, from the stored scenario.
+  expect(adopted[0]).toBe(1);
   const levers = posted[0]?.levers;
   expect(levers?.income_changes).toEqual([{ monthly_net: "300.00", from_month: FIRST, to_month: null, note_code: "other" }]);
   expect(levers?.spending_changes).toEqual([
@@ -487,31 +557,37 @@ test("a typed income and category move „Was das bewirkt“, and only „Als Pl
   expect(levers?.value_change?.depot).toBe("0.05");
   expect(levers?.reserve_target_months).toBe("6");
   expect(levers?.goal).toEqual(GOAL);
-  // Kept: nothing is left in the draft, and today's column is the new plan.
-  await expect(page.getByText("Noch nichts geändert.")).toBeVisible();
-  await expect(effect(page, "investable").getByRole("cell").nth(0)).toHaveText("1.530 €");
+  // Kept: nothing is left in the draft, and today's figure is the new plan.
+  await expect(page.getByRole("button", { name: "Als Budget übernehmen" })).toHaveCount(0);
+  await expect(effect(page, "investable")).toHaveCount(0);
+  await page.locator(".play-main").click();
+  await expect(page.getByTestId("saved-today")).toHaveText("1.530 €");
 });
 
 test("„Für alle übernehmen“ sets one month on every changed row, and „Zurücksetzen“ stores nothing", async ({ page, signedIn }) => {
   void signedIn;
-  const { posted, planPreviews } = await mockPlan(page);
+  const { posted, planPreviews, adopted } = await mockPlan(page);
   await page.goto("/household?tab=durchspielen");
+  await openChange(page, "Einkommen");
   await page.getByLabel("Netto im Monat: angenommen").fill("5400");
-  await page.getByRole("button", { name: "Wünsche" }).click();
+  await openChange(page, "Wünsche");
   await page.getByLabel("Geplant pro Monat: Restaurant").fill("150");
-  await expect(page.getByText("2 Änderungen · noch nicht behalten")).toBeVisible();
+  await expect(changesCard(page).locator(".k-count")).toHaveText("2");
   // A one-off keeps its own month: „Für alle übernehmen“ moves only the changed rows.
   const oneOffMonth = HORIZON[1] ?? "";
+  await openChange(page, "Einmaliges");
   await page.getByRole("button", { name: "Betrag eintragen" }).click();
   const oneOff = page.getByRole("form", { name: "Einmaliger Betrag" });
   await oneOff.getByLabel("Monat").selectOption(oneOffMonth);
   await oneOff.getByLabel("Betrag (+ Einnahme, − Ausgabe)").fill("-2400");
   await oneOff.getByRole("button", { name: "Hinzufügen" }).click();
-  await expect(page.getByText("3 Änderungen · noch nicht behalten")).toBeVisible();
+  await expect(changesCard(page).locator(".k-count")).toHaveText("3");
 
   const month = HORIZON[3] ?? "";
+  await openChange(page, "Wünsche");
   await page.getByLabel("Ab wann gilt das?").selectOption(month);
   await page.getByRole("button", { name: "Für alle übernehmen" }).click();
+  await openChange(page, "Einkommen");
   await expect(page.getByLabel("Netto im Monat: ab")).toHaveValue(month);
   await expect.poll(() => planPreviews.at(-1)?.income_changes?.[0]?.from_month).toBe(month);
   expect(planPreviews.at(-1)?.spending_changes?.[0]?.from_month).toBe(month);
@@ -520,17 +596,24 @@ test("„Für alle übernehmen“ sets one month on every changed row, and „Zu
   await expect(effect(page, "investable")).toContainText("ab");
 
   // A row typed back to today's figure is no change (§7.10 (a) 3).
+  await openChange(page, "Wünsche");
   await page.getByLabel("Geplant pro Monat: Restaurant").fill("200");
-  await expect(page.getByText("2 Änderungen · noch nicht behalten")).toBeVisible();
+  await expect(changesCard(page).locator(".k-count")).toHaveText("2");
+  await openChange(page, "Einkommen");
   await page.getByLabel("Netto im Monat: angenommen").fill("5200");
-  await expect(page.getByText("1 Änderung · noch nicht behalten")).toBeVisible();
-  await expect.poll(() => planPreviews.at(-1)?.spending_changes ?? []).toEqual([]);
-  expect(planPreviews.at(-1)?.income_changes ?? []).toEqual([]);
+  await expect(changesCard(page).locator(".k-count")).toHaveText("1");
+  // Each panel is its own step now, so a preview can be asked between the two rows: wait for the
+  // one with both rows back.
+  await expect.poll(() => planPreviews.at(-1)?.income_changes ?? []).toEqual([]);
+  expect(planPreviews.at(-1)?.spending_changes ?? []).toEqual([]);
 
+  await closeSheet(page);
   await page.getByRole("button", { name: "Zurücksetzen" }).click();
-  await expect(page.getByText("Noch nichts geändert.")).toBeVisible();
+  await expect(page.getByRole("region", { name: "Was wollt ihr durchspielen?" })).toBeVisible();
+  await openChange(page, "Einkommen");
   await expect(page.getByLabel("Netto im Monat: angenommen")).toHaveValue("");
   expect(posted).toHaveLength(0);
+  expect(adopted).toHaveLength(0);
 });
 
 test("on the phone, Durchspielen scrolls no page sideways, light and dark", async ({ page, signedIn }) => {
@@ -538,23 +621,30 @@ test("on the phone, Durchspielen scrolls no page sideways, light and dark", asyn
   await mockPlan(page);
   await page.setViewportSize({ width: 390, height: 844 });
   const pageWidth = () => page.evaluate(() => document.documentElement.scrollWidth);
+  const fitsTheWidth = async (field: ReturnType<Page["getByLabel"]>) => {
+    await field.scrollIntoViewIfNeeded();
+    const box = await field.boundingBox();
+    expect(box).not.toBeNull();
+    expect((box?.x ?? 0) + (box?.width ?? 999)).toBeLessThanOrEqual(390);
+  };
   for (const scheme of ["light", "dark"] as const) {
     await page.emulateMedia({ colorScheme: scheme });
     await page.goto("/household?tab=durchspielen");
+    await openChange(page, "Einkommen");
     await page.getByLabel("Netto im Monat: angenommen").fill("5500");
-    // An end on the income, so „Was das bewirkt“ shows two lines per row on the phone too.
+    // An end on the income, so „Gespart/Monat“ shows two lines on the phone too.
     await page.getByLabel("Netto im Monat: bis").selectOption(HORIZON[2] ?? "");
-    await page.getByRole("button", { name: "Wünsche" }).click();
+    await fitsTheWidth(page.getByLabel("Netto im Monat: angenommen"));
+    await openChange(page, "Wünsche");
     await page.getByLabel("Geplant pro Monat: Restaurant").fill("100");
-    await expect(effect(page, "investable").getByRole("cell").nth(1)).toHaveText("1.530 €");
-    await expect(effect(page, "investable").getByRole("row")).toHaveCount(2);
-    for (const field of [page.getByLabel("Netto im Monat: angenommen"), page.getByLabel("Geplant pro Monat: Restaurant")]) {
-      await field.scrollIntoViewIfNeeded();
-      const box = await field.boundingBox();
-      expect(box).not.toBeNull();
-      expect((box?.x ?? 0) + (box?.width ?? 999)).toBeLessThanOrEqual(390);
-    }
+    await fitsTheWidth(page.getByLabel("Geplant pro Monat: Restaurant"));
+    await closeSheet(page);
+    await expect(effect(page, "investable").getByTestId("effect-with")).toHaveText("1.530 €");
+    await openEffect(page, "investable");
+    await expect(effectLines(page, "investable").getByRole("row")).toHaveCount(2);
     expect(await page.evaluate(() => window.scrollX)).toBe(0);
+    expect(await pageWidth()).toBeLessThanOrEqual(390);
+    await closeSheet(page);
     expect(await pageWidth()).toBeLessThanOrEqual(390);
     await page.screenshot({ path: test.info().outputPath(`durchspielen-${scheme}.png`), fullPage: true });
   }
@@ -562,7 +652,7 @@ test("on the phone, Durchspielen scrolls no page sideways, light and dark", asyn
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.emulateMedia({ colorScheme: "light" });
   await page.goto("/household?tab=durchspielen");
-  await expect(effect(page, "investable")).toBeVisible();
+  await expect(page.locator(".play-main")).toBeVisible();
   expect(await pageWidth()).toBeLessThanOrEqual(1280);
   await page.screenshot({ path: test.info().outputPath("durchspielen-desktop.png"), fullPage: true });
 });
