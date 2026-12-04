@@ -23,11 +23,13 @@ from hausbuch.rules.goal.goal import (
 )
 from hausbuch.rules.plan.levers import add_months
 from hausbuch.rules.plan.projection import walk
+from hausbuch.schemas.budget import FixedBudgetView
 from hausbuch.schemas.goal import GoalInvestment, HouseholdGoal
 from hausbuch.schemas.goal_details import (
     GoalDetails,
     GoalNetWorthParts,
     GoalPathGap,
+    GoalPlanWants,
     GoalRateHistory,
     GoalRatePart,
     GoalReserveAt,
@@ -37,7 +39,7 @@ from hausbuch.schemas.goal_details import (
     GoalWindow,
     GoalWithoutOneOffs,
 )
-from hausbuch.schemas.household import NetWorthClass
+from hausbuch.schemas.household import BudgetClass, NetWorthClass
 from hausbuch.schemas.net_worth import NetWorth
 from hausbuch.schemas.plan import GoalKind, HouseholdLevers
 
@@ -78,7 +80,9 @@ def goal_details(conn: Connection, today: date) -> GoalDetails:
         out |= _walk(built, answer)
         out |= _rates(built, answer, levers)
         out |= _windows(built, answer)
-    out |= _spent(conn, today)
+    view = fixed_budget(conn, today)
+    out |= _spent(view)
+    out["plan_wants"] = plan_wants(view, answer)
     out |= _tracked(conn, today, levers, reads, inputs)
     out["reserve_need"] = reserve_need(built)
     out |= walks_in_parts(built.goal, answer)
@@ -233,10 +237,9 @@ def _windows(built: GoalReads, answer: HouseholdGoal) -> dict:
     return {"windows": runs, "window_years": years}
 
 
-def _spent(conn: Connection, today: date) -> dict:
+def _spent(view: FixedBudgetView) -> dict:
     """Frame 21: the running month's regular spending on the saved budget's categories so far
     (GET /household-budget/fixed's `judgement`), only with a saved budget."""
-    view = fixed_budget(conn, today)
     if view.judgement is None:
         return {}
     return {"spent_month": view.month, "spent_so_far": sum((j.spent for j in view.judgement), ZERO)}
@@ -380,3 +383,20 @@ def _without(
         reached=reached_in(i.goal, with_walk, answer.target),
         reached_without=reached_in(i.goal, without_walk, answer.target),
     )
+
+
+def plan_wants(view: FixedBudgetView, answer: HouseholdGoal) -> GoalPlanWants | None:
+    """Frames 5, 12, 21: when the plan asks for more saving than today (`extra` above 0) and
+    its budget lowers the wants, the wants of the usual month, of the plan's budget and the
+    lines it lowers, read off GET /household-budget/fixed's proposal (the plan's cut is that
+    proposal, §7.15 „The plan reads the proposal“); None when the plan cuts nothing."""
+    path = answer.goal_path
+    sides = view.sides
+    if path is None or path.extra is None or path.extra <= 0 or sides is None:
+        return None
+    cuts = [
+        c for c in sides.proposal_changes if c.budget_class is BudgetClass.WANT and c.difference < 0
+    ]
+    if not cuts:
+        return None
+    return GoalPlanWants(usual=sides.usual.want, planned=sides.proposal.want, cuts=cuts)

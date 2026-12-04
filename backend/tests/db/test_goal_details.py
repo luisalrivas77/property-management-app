@@ -18,6 +18,7 @@ from db.test_services_health_snapshots import NOW, TODAY
 from hausbuch.schemas.allocation import AllocationCategory as C
 from hausbuch.schemas.goal import GoalPathActionKind
 from hausbuch.schemas.goal_details import GoalDetails
+from hausbuch.schemas.household import BudgetClass
 from hausbuch.schemas.plan import (
     GoalKind,
     GoalPathMonth,
@@ -230,3 +231,58 @@ def test_without_this_years_one_offs(world):
     assert got.value_without == answer.value_today + Decimal("2100.00")
     assert got.on_plan and got.reached == answer.goal_path.plan_reached
     assert got.reached_without is not None and got.reached_without <= got.reached
+
+
+def _cut_world(world: World) -> None:
+    """A plan that asks for more saving than today: a variable want (clothing, 100 € a month at
+    three shops, a refund of 100 € beside it) the plan's budget can cut (test_goal_path's
+    refund case)."""
+    _, private = _projected(world)
+    for month, (shop, amount) in enumerate(
+        (("Laden Eins", "-120.00"), ("Laden Zwei", "-80.00"), ("Laden Drei", "-100.00")), 1
+    ):
+        line = private.line(date(2027, month, 12), amount, name=shop)
+        _book(world, line, amount, C.HH_CLOTHING)
+        line = private.line(date(2027, month, 22), "100.00", name=f"Erstattung {month}")
+        _book(world, line, "100.00", C.HH_REFUND)
+    _series(world)
+    _follow(world, None, goal=_goal(DOABLE))
+
+
+def test_the_plans_rows_and_the_wants_it_cuts(world):
+    """Luis, 4 Dec 2026: „The plan doesn't show what is cut from the wants.“ The plan card's
+    rows are the plan's: funds and crypto add up to the plan's monthly amount; the wants line
+    is the fixed budget's proposal (the plan's cut), the usual month's wants beside it, and the
+    cuts listed are the proposal's own want lines it lowers (GET /household-budget/fixed)."""
+    _cut_world(world)
+    answer = _answer(world)
+    path = answer.goal_path
+    assert path is not None and path.extra > 0 and path.wants_budget, path
+    save = next(a for a in path.actions if a.kind is GoalPathActionKind.SAVE_MONTHLY)
+    assert save.amount == path.monthly
+    if save.amount_depot is not None:
+        assert save.amount_depot + save.amount_crypto == path.monthly
+    got = _details(world).plan_wants
+    view = world.query(fixed_budget.fixed_budget, TODAY)
+    assert got is not None
+    assert view.sides is not None
+    assert got.planned == view.sides.proposal.want == path.wants_budget_total
+    assert got.usual == view.sides.usual.want
+    want_lines = [
+        c
+        for c in view.sides.proposal_changes
+        if c.budget_class is BudgetClass.WANT and c.difference < 0
+    ]
+    assert got.cuts == want_lines
+    assert sum((c.difference for c in got.cuts), Decimal(0)) == got.planned - got.usual
+    # the categories the plan lowers are the ones it lists in its own wants budget
+    assert {c.key for c in got.cuts if c.fixed_key is None} <= {b.code for b in path.wants_budget}
+
+
+def test_a_plan_without_a_cut_lists_no_wants(world):
+    """On track (the plan asks no more than today): no wants are cut, so none are listed and the
+    card keeps „Wünsche höchstens …“."""
+    _goal_world(world, "100000.00")
+    path = _answer(world).goal_path
+    assert path is not None and path.extra == 0
+    assert _details(world).plan_wants is None

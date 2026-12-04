@@ -11,6 +11,7 @@ from typing import Self
 
 from pydantic import Field, model_validator
 
+from .budget import BudgetLineChange
 from .common import Money, NonNegativeMoney, Schema
 from .goal import GoalReturn, GoalShare
 from .health import TargetMonths, YearMonth
@@ -181,6 +182,19 @@ class GoalWithoutOneOffs(Schema):
         return self
 
 
+class GoalPlanWants(Schema):
+    """Frames 5, 12, 21 („Wünsche · statt Ø …“, 4 Dec 2026, Luis: „The plan doesn't show what
+    is cut from the wants“): where the plan asks for more saving, the wishes are cut inside the
+    budget the plan reads, the fixed budget's proposal (GET /household-budget/fixed, the same
+    `propose` call; never a second computation): `usual` the wants of the usual month
+    (`sides.usual.want`), `planned` the proposal's (`sides.proposal.want`), `cuts` its want
+    lines it lowers, each category old → new and each fixed want it cancels (after 0)."""
+
+    usual: Money
+    planned: Money
+    cuts: list[BudgetLineChange] = Field(default_factory=list)
+
+
 class GoalDetails(Schema):
     """Every field None (or empty) when the goal answer has no figure it is read from."""
 
@@ -216,3 +230,5 @@ class GoalDetails(Schema):
     # Frame 15 step 1: the plan's walk in parts (a net-worth goal with a plan)
     plan_parts: GoalWalkParts | None = None
     without_one_offs: GoalWithoutOneOffs | None = None
+    # Frames 5, 12, 21: the wants the plan's budget cuts (None when the plan cuts nothing)
+    plan_wants: GoalPlanWants | None = None

@@ -308,6 +308,9 @@ function PlanCard({ goal, extras, detail, view, adopt, adopting, adoptError }: G
   const reserveAt = extras.details?.reserve_at ?? null;
   const reserveDone = row && reserveAt?.month_end === row.month_end ? reserveAt.full : undefined;
   const wantsValue = cut ? view.wants_budget_total : (wantsNone?.amount ?? view.wants_budget_total);
+  // 33c frame 5: where the plan asks for more saving, the wants of the plan's budget against the
+  // usual month's (GET /household-goal/details, the fixed budget's proposal)
+  const planWants = extras.details?.plan_wants ?? null;
   return (
     <Card variant="top" tone={moved ? "warn" : "go"} className="zgoal-plan">
       <div data-testid="goal-path-summary" data-state={view.state} className="zgoal-plan-in">
@@ -347,7 +350,11 @@ function PlanCard({ goal, extras, detail, view, adopt, adopting, adoptError }: G
             <CheckRow label={keep.within_target === false ? t.fillReserve : t.keepReserve} value={p.euro(keep.amount)} done={reserveDone} />
           ) : null}
           {wantsValue != null ? (
-            <CheckRow label={cut && usualWants != null ? t.wantsInstead(p.euro(usualWants)) : t.wantsMost} value={p.euro(wantsValue)} done={wantsDone} />
+            <CheckRow
+              label={planWants ? t.wantsInstead(p.euro(planWants.usual)) : cut && usualWants != null ? t.wantsInstead(p.euro(usualWants)) : t.wantsMost}
+              value={p.euro(planWants ? planWants.planned : wantsValue)}
+              done={wantsDone}
+            />
           ) : null}
         </ul>
         {path.adoptable && !view.current ? (

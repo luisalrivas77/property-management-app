@@ -19,6 +19,7 @@ import { planPageText } from "@/i18n/planPage";
 import { HOUSEHOLD_PLAN_PAGE, HOUSEHOLD_PLAY, RATE_LEVER } from "@/lib/planningRoutes";
 
 import { type Detail, useChildLink } from "./DetailPanel";
+import { budgetLabelOf } from "./fixedBudget";
 import { type PathView } from "./goalPathWord";
 import { actionOf, diffHolds, hasPlan, largestDelay, monthOf, monthsBetween, wordTone } from "./goalView";
 import { type GoalExtras, lastRow, useDayYear, useDelayText, useMonthYear, ZIEL_IDS } from "./householdGoalScreen";
@@ -55,6 +56,7 @@ const PROPERTY_HREF = "/assets?tab=immobilie";
 /** "-12.00" ↔ "12.00": a sign flipped for a sum check or a label, never a computed figure. */
 const neg = (value: string) => (value.startsWith("-") ? value.slice(1) : `-${value}`);
 const isNil = (value: string) => !isPositive(value) && !value.startsWith("-");
+const nonZeroAmount = (value: string) => !isNil(value);
 
 type WalkParts = components["schemas"]["GoalWalkParts"];
 
@@ -207,6 +209,17 @@ function PlanPanel(props: GoalPanelProps) {
   const budgetLines = useBudgetLines(extras.budget?.income, side, samePlan ? t.planMonthly : undefined);
   const dueAt = goal.goal ? monthYear(goal.goal.due_month) : "";
   const needLines = useWalkLines(extras.details?.need_parts ?? null, t.netWorthAt(dueAt));
+  // 33c frames 12, 21: the wants the plan's budget cuts, each line as Monat's proposal lists it
+  const cuts = extras.details?.plan_wants ?? null;
+  const budgetLabel = budgetLabelOf(extras.budget ?? undefined);
+  const cutRows = (cuts?.cuts ?? []).map((c) => ({
+    key: `${c.key}-${c.fixed_key ?? ""}`,
+    label: c.fixed_key != null ? (nonZeroAmount(c.after) ? (c.label ?? budgetLabel(c.key)) : t.cutCancelled(c.label ?? budgetLabel(c.key))) : budgetLabel(c.key),
+    sub: t.cutSub(p.euro(c.before)),
+    figure: p.euro(c.after),
+  }));
+  const cutFold = foldRows(cutRows);
+  const cutRow = (one: (typeof cutRows)[number]) => <FigureRow key={one.key} label={one.label} sub={one.sub} figure={one.figure} />;
   if (!view) return null;
   const path = view.path;
   const due = goal.goal ? monthYear(goal.goal.due_month) : "";
@@ -311,6 +324,21 @@ function PlanPanel(props: GoalPanelProps) {
           ) : null}
           <PanelNote>{t.monthNote}</PanelNote>
         </PanelStep>
+        {cuts ? (
+          <PanelStep title={num(t.stepCuts)}>
+            <Fold
+              openLabel={t.more(cutRows.length)}
+              closeLabel={t.fewer}
+              more={cutFold.folded.length > 0 ? <RowList>{cutFold.folded.map(cutRow)}</RowList> : undefined}
+            >
+              <RowList label={t.stepCuts}>{cutFold.shown.map(cutRow)}</RowList>
+            </Fold>
+            <RowList>
+              <FigureRow label={t.wantsTogether(p.euro(cuts.usual))} figure={p.euro(cuts.planned)} />
+            </RowList>
+            <PanelNote>{t.cutsNote}</PanelNote>
+          </PanelStep>
+        ) : null}
         {save?.amount_depot != null && save.amount_crypto != null ? (
           <PanelStep title={num(t.stepWhere)}>
             <RowList>

@@ -9969,6 +9969,7 @@ export interface components {
             need_over?: string | null;
             plan_parts?: components["schemas"]["GoalWalkParts"] | null;
             without_one_offs?: components["schemas"]["GoalWithoutOneOffs"] | null;
+            plan_wants?: components["schemas"]["GoalPlanWants"] | null;
         };
         /**
          * GoalInvestment
@@ -10451,6 +10452,23 @@ export interface components {
             reached?: string | null;
             /** Smaller Months */
             smaller_months?: string | null;
+        };
+        /**
+         * GoalPlanWants
+         * @description Frames 5, 12, 21 („Wünsche · statt Ø …“, 4 Dec 2026, Luis: „The plan doesn't show what
+         *     is cut from the wants“): where the plan asks for more saving, the wishes are cut inside the
+         *     budget the plan reads, the fixed budget's proposal (GET /household-budget/fixed, the same
+         *     `propose` call; never a second computation): `usual` the wants of the usual month
+         *     (`sides.usual.want`), `planned` the proposal's (`sides.proposal.want`), `cuts` its want
+         *     lines it lowers, each category old → new and each fixed want it cancels (after 0).
+         */
+        GoalPlanWants: {
+            /** Usual */
+            usual: string;
+            /** Planned */
+            planned: string;
+            /** Cuts */
+            cuts?: components["schemas"]["BudgetLineChange"][];
         };
         /**
          * GoalPoint
