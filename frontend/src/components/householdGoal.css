@@ -570,3 +570,82 @@ a.goal-word-link {
 .goal-rw > span > .goal-note {
   flex-basis: 100%;
 }
+
+/* 33c frame 14: the goal's form as cards; the kind is a segmented choice (radio buttons kept, so
+   the choice stays one group for a screen reader), the info line a tinted box. */
+.goal-form-main .k-big {
+  display: block;
+}
+
+.goal-form-card {
+  display: grid;
+  gap: 12px;
+}
+
+.goal-seg {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.goal-seg legend {
+  margin-bottom: 6px;
+  padding: 0;
+  font-weight: 700;
+}
+
+.goal-seg-row {
+  display: flex;
+  gap: 4px;
+  padding: 3px;
+  border-radius: 10px;
+  background: var(--kit-track);
+}
+
+.goal-seg-opt {
+  position: relative;
+  display: flex;
+  flex: 1 1 0;
+  align-items: center;
+  justify-content: center;
+  min-height: 40px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  font-size: 14px;
+  font-weight: 600;
+  text-align: center;
+  cursor: pointer;
+}
+
+.goal-seg-opt input[type="radio"] {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.goal-seg-opt[data-on="true"] {
+  background: var(--kit-surf);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12);
+}
+
+.goal-seg-opt:has(input:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.goal-seg-hint {
+  margin: 6px 0 0;
+  font-size: 13px;
+}
+
+.goal-form-card .goal-form-info {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--kit-gotint);
+  font-size: 14px;
+}

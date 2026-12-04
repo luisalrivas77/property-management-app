@@ -38,6 +38,7 @@ import { useT } from "@/i18n";
 import { monthText } from "@/i18n/householdMonth";
 import { monthBudget } from "@/i18n/monthBudget";
 import { goalText } from "@/i18n/goal";
+import { goalScreenText } from "@/i18n/goalScreen";
 import { lineLabel, planning, type PlanningText } from "@/i18n/planning";
 import { playText } from "@/i18n/play";
 import { ErrorNotice } from "@/lib/ErrorNotice";
@@ -366,9 +367,11 @@ export function PlanProvider({
   const current = data ? currentDefault(data.scenarios) : null;
   // The goal writes the default scenario itself (its own read of the history): the plan is read
   // again, and a draft with no change follows the new row instead of reading as changed.
+  // 33c: the goal's panels go back to „‹ Ziel“, as Reserve's to „‹ Reserve“
+  const goalBack = useT(goalScreenText).back;
   const goalView = useGoalView({
     enabled: goal,
-    backLabel,
+    backLabel: goalBack,
     enough,
     dirty,
     onWritten: () => {

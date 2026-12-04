@@ -450,6 +450,7 @@ export function useGoalView({
         adoptError={adoptError}
         setGoal={setGoal}
         settingGoal={changing.busy}
+        goalError={changing.error ? <ErrorNotice error={changing.error} /> : null}
       />
       {budgetWrite.dialog}
     </>
@@ -469,6 +470,7 @@ function GoalTab({
   adoptError,
   setGoal,
   settingGoal,
+  goalError,
 }: {
   state: Loaded<GoalData | null>;
   adopt: () => void;
@@ -476,6 +478,7 @@ function GoalTab({
   adoptError: ReactNode;
   setGoal: (change: { target?: string; due_month?: string }) => void;
   settingGoal: boolean;
+  goalError: ReactNode;
 }) {
   const detail = useDetail(GOAL_DETAIL);
   return (
@@ -491,6 +494,7 @@ function GoalTab({
             adoptError={adoptError}
             setGoal={setGoal}
             settingGoal={settingGoal}
+            goalError={goalError}
             issue={<GoalIssue goal={data.goal} formHref={detail.href(GOAL_FORM)} onChanged={state.reload} />}
           />
         ) : null
@@ -1003,8 +1007,11 @@ function sameNumber(a: string, b: string): boolean {
   return strip(a.trim()) === strip(b.trim());
 }
 
+/** 33c frame 14: the goal set now as the main card, then the form as one card (the kind as a
+ * segmented choice, the amount, the year, the info line), then the buttons. */
 function GoalForm({ goal, write, onDone, info }: { goal: Goal | null; write: Write; onDone: () => void; info?: ReactNode }) {
   const t = useT(goalText);
+  const pf = usePlanFormat();
   const ids = useId();
   const [kind, setKind] = useState<GoalKind>(goal?.kind ?? "net_worth");
   const [amount, setAmount] = useState(goal ? decimalInput(goal.target) : "");
@@ -1054,28 +1061,38 @@ function GoalForm({ goal, write, onDone, info }: { goal: Goal | null; write: Wri
     if (await run(() => write((levers) => ({ ...levers, goal: saved })))) onDone();
   };
 
+  const hint = kinds.find((k) => k.key === kind)?.hint;
   return (
     <form className="stack goal-form" onSubmit={(event) => void submit(event)} noValidate>
-      <p className="muted">{t.formIntro}</p>
-      <fieldset className="goal-choice-group">
-        <legend>{t.kind}</legend>
-        {kinds.map((k) => (
-          <label key={k.key} className="goal-choice">
-            <input type="radio" name={`${ids}-kind`} checked={kind === k.key} onChange={() => setKind(k.key)} />
-            <span>
-              {k.label}
-              <span className="muted goal-choice-hint">{k.hint}</span>
-            </span>
-          </label>
-        ))}
-      </fieldset>
-      <Field id={`${ids}-amount`} label={months ? t.months : t.amount} hint={months ? t.monthsHint : t.amountHint} errors={errors.amount ? [errors.amount] : []}>
-        <input inputMode="decimal" autoComplete="off" value={amount} onChange={(event) => setAmount(event.target.value)} />
-      </Field>
-      <Field id={`${ids}-due`} label={t.due} hint={t.dueHint} errors={errors.due ? [errors.due] : []}>
-        <input inputMode="numeric" autoComplete="off" maxLength={4} placeholder={String(firstYear())} value={due} onChange={(event) => setDue(event.target.value)} />
-      </Field>
-      {info ? <p className="muted goal-form-info">{info}</p> : null}
+      {goal ? (
+        <div className="k-card k-top k-tone-go goal-form-main">
+          <span className="k-big">{goal.kind === "reserve_months" ? pf.short(goal.target) : pf.euro(goal.target)}</span>
+          <p className="k-oneline">{goalTargetText(t, pf, goal)}</p>
+        </div>
+      ) : (
+        <p className="muted">{t.formIntro}</p>
+      )}
+      <div className="k-card goal-form-card">
+        <fieldset className="goal-seg">
+          <legend>{t.kind}</legend>
+          <div className="goal-seg-row">
+            {kinds.map((k) => (
+              <label key={k.key} className="goal-seg-opt" data-on={kind === k.key ? "true" : undefined}>
+                <input type="radio" name={`${ids}-kind`} checked={kind === k.key} onChange={() => setKind(k.key)} />
+                <span>{k.label}</span>
+              </label>
+            ))}
+          </div>
+          {hint ? <p className="muted goal-seg-hint">{hint}</p> : null}
+        </fieldset>
+        <Field id={`${ids}-amount`} label={months ? t.months : t.amount} hint={months ? t.monthsHint : t.amountHint} errors={errors.amount ? [errors.amount] : []}>
+          <input inputMode="decimal" autoComplete="off" value={amount} onChange={(event) => setAmount(event.target.value)} />
+        </Field>
+        <Field id={`${ids}-due`} label={t.due} hint={t.dueHint} errors={errors.due ? [errors.due] : []}>
+          <input inputMode="numeric" autoComplete="off" maxLength={4} placeholder={String(firstYear())} value={due} onChange={(event) => setDue(event.target.value)} />
+        </Field>
+        {info ? <p className="goal-form-info">{info}</p> : null}
+      </div>
       <div className="row">
         <button type="submit" disabled={busy}>
           {t.save}

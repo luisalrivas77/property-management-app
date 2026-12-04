@@ -25,7 +25,7 @@ import { hasGap, type PathView, usePathWord } from "./goalPathWord";
 import { actionOf, hasPlan, largestDelay, monthOf, monthsBetween, wordTone } from "./goalView";
 import { Bar, Button, Card, CardHead, Chip, FigureRow, FigureTiles, LinkCard, OneLine, RowList, type Tone, useKitFormat } from "./kit";
 import { usePlanFormat } from "./planFormat";
-import { barFill } from "./reserveView";
+import { barFill, isPositive } from "./reserveView";
 
 import "./householdGoalScreen.css";
 
@@ -35,6 +35,7 @@ type GoalTracking = components["schemas"]["GoalTracking"];
 type GoalPathRow = components["schemas"]["GoalPathRow"];
 type PlanPage = components["schemas"]["PlanPage"];
 type FixedBudgetView = components["schemas"]["FixedBudgetView"];
+type GoalDetails = components["schemas"]["GoalDetails"];
 
 /** The reads Ziel adds to the goal's own; each may be missing (a failed or refused read), and
  * the cards that need it are then left out. */
@@ -42,6 +43,8 @@ export interface GoalExtras {
   tracking: GoalTracking | null;
   plan: PlanPage | null;
   budget: FixedBudgetView | null;
+  /** GET /household-goal/details: the panels' figures read off the goal answer by the server. */
+  details: GoalDetails | null;
 }
 
 /** The tracking read; the screens show without it. */
@@ -57,12 +60,13 @@ export async function adoptPath(resolutions?: Resolutions): Promise<HouseholdGoa
 
 /** Ziel's extra reads, each left out when it fails (the cards that need it then do not show). */
 export async function loadGoalExtras(): Promise<GoalExtras> {
-  const [tracking, plan, budget] = await Promise.all([
+  const [tracking, plan, budget, details] = await Promise.all([
     loadPathTracking(),
     ok(api.GET("/api/household-goal/plan", { params: { query: { view: "own" } } })).catch(() => null),
     ok(api.GET("/api/household-budget/fixed")).catch(() => null),
+    ok(api.GET("/api/household-goal/details")).catch(() => null),
   ]);
-  return { tracking, plan, budget };
+  return { tracking, plan, budget, details };
 }
 
 /** The panel ids of the redesign (detail kind `ziel`, `#d-ziel-<id>`). The goal's form
@@ -79,6 +83,7 @@ export const ZIEL_IDS = {
   todo: "tun",
   saved: "uebernommen",
   path: "pfad",
+  oneOffs: "einmaliges",
 } as const;
 
 export interface GoalScreenProps {
@@ -92,6 +97,8 @@ export interface GoalScreenProps {
   /** Sets the goal to a reachable one („Später ans Ziel“, „Kleineres Ziel“). */
   setGoal: (change: { target?: string; due_month?: string }) => void;
   settingGoal: boolean;
+  /** A failed „Später ans Ziel“ or „Kleineres Ziel“ write, shown on the card that started it. */
+  goalError: ReactNode;
   /** The goal's issue („Noch nicht berechnet“ …) as the old tab drew it, its to-dos included. */
   issue: ReactNode;
 }
@@ -167,6 +174,11 @@ export function GoalScreen(props: GoalScreenProps) {
             <div className="zgoal-o-when">
               <WhenCard goal={goal} view={view} detail={props.detail} />
             </div>
+            {(props.extras.details?.one_offs ?? []).length > 0 ? (
+              <div className="zgoal-o-oneoffs">
+                <OneOffsCard extras={props.extras} detail={props.detail} />
+              </div>
+            ) : null}
             <div className="zgoal-o-assumptions">
               <AssumptionsCard goal={goal} view={view} extras={props.extras} detail={props.detail} />
             </div>
@@ -293,6 +305,8 @@ function PlanCard({ goal, extras, detail, view, adopt, adopting, adoptError }: G
   const head = row ? t.doneIn(kf.monthName(monthOf(row.month_end))) : moved ? t.newEveryMonth : t.everyMonth;
   const investDone = row ? row.invested_gap == null : undefined;
   const wantsDone = row ? row.wants_gap == null : undefined;
+  const reserveAt = extras.details?.reserve_at ?? null;
+  const reserveDone = row && reserveAt?.month_end === row.month_end ? reserveAt.full : undefined;
   const wantsValue = cut ? view.wants_budget_total : (wantsNone?.amount ?? view.wants_budget_total);
   return (
     <Card variant="top" tone={moved ? "warn" : "go"} className="zgoal-plan">
@@ -330,7 +344,7 @@ function PlanCard({ goal, extras, detail, view, adopt, adopting, adoptError }: G
             <CheckRow label={t.invest} value={p.euro(save?.amount ?? view.monthly)} done={investDone} />
           )}
           {keep?.amount != null ? (
-            <CheckRow label={keep.within_target === false ? t.fillReserve : t.keepReserve} value={p.euro(keep.amount)} />
+            <CheckRow label={keep.within_target === false ? t.fillReserve : t.keepReserve} value={p.euro(keep.amount)} done={reserveDone} />
           ) : null}
           {wantsValue != null ? (
             <CheckRow label={cut && usualWants != null ? t.wantsInstead(p.euro(usualWants)) : t.wantsMost} value={p.euro(wantsValue)} done={wantsDone} />
@@ -353,7 +367,7 @@ function PlanCard({ goal, extras, detail, view, adopt, adopting, adoptError }: G
  * so the card says the most reached by the goal's year and the ways to a reachable goal: later,
  * smaller, and (Ehrgeizig) the return that would close it. Picking later or smaller sets that
  * goal; „Mehr Rendite“ opens its panel (frame 20). */
-function AdjustCard({ goal, detail, view, setGoal, settingGoal }: GoalScreenProps & { view: PathView }) {
+function AdjustCard({ goal, detail, view, setGoal, settingGoal, goalError }: GoalScreenProps & { view: PathView }) {
   const t = useT(goalScreenText);
   const p = usePlanFormat();
   const kf = useKitFormat();
@@ -397,7 +411,7 @@ function AdjustCard({ goal, detail, view, setGoal, settingGoal }: GoalScreenProp
               </span>
             </button>
           ) : null}
-          {why ? (
+          {why && set.kind !== "reserve_months" ? (
             <button
               type="button"
               role="listitem"
@@ -436,6 +450,7 @@ function AdjustCard({ goal, detail, view, setGoal, settingGoal }: GoalScreenProp
             </a>
           ) : null}
         </div>
+        {goalError}
         {hasGap(now) ? (
           <>
             <a {...detail.linkProps(ZIEL_IDS.todo)} className="zgoal-ckh">
@@ -614,19 +629,41 @@ function PathVsCard({ extras, detail }: GoalScreenProps & { view: PathView }) {
   if (!row || row.path_net_worth == null) return null;
   const gap = row.net_worth_gap;
   const behind = hasGap(gap);
+  // GET /household-goal/details signs the gap, so the card can say „+346 € über dem Pfad“
+  const signed = (extras.details?.path_gaps ?? []).find((g) => g.month_end === row.month_end)?.gap ?? null;
+  const above = !behind && signed != null && isPositive(signed);
   return (
     <Card variant="top" tone={behind ? "warn" : "up"} link={detail.linkProps(ZIEL_IDS.path)} className="zgoal-pathvs">
       <CardHead icon="↗" more>
         {t.pathTitle}
       </CardHead>
-      <span className="k-big">{behind ? `−${p.euro(gap)}` : t.onPathWord}</span>
-      <OneLine>{t.atDay(behind ? t.belowPath : t.onPath, dayYear(row.month_end))}</OneLine>
+      <span className="k-big">{behind ? `−${p.euro(gap)}` : above ? `+${p.euro(signed)}` : t.onPathWord}</span>
+      <OneLine>{t.atDay(behind ? t.belowPath : above ? t.abovePath : t.onPath, dayYear(row.month_end))}</OneLine>
       <FigureTiles
         tiles={[
           { key: "nw", value: p.euro(row.net_worth), label: t.yourNetWorth },
           { key: "path", value: p.euro(row.path_net_worth), label: t.pathOfPlan },
         ]}
       />
+    </Card>
+  );
+}
+
+/** 1×, the one-offs planned in Durchspielen (frame 2's card, its planned part): their sum and
+ * how many; the panel lists them. */
+function OneOffsCard({ extras, detail }: { extras: GoalExtras; detail: Detail }) {
+  const t = useT(goalScreenText);
+  const p = usePlanFormat();
+  const d = extras.details;
+  const n = (d?.one_offs ?? []).length;
+  if (!d || n === 0 || d.one_offs_total == null) return null;
+  return (
+    <Card variant="top" tone="co" link={detail.linkProps(ZIEL_IDS.oneOffs)} className="zgoal-oneoffs">
+      <CardHead icon="1×" more>
+        {t.oneOffsTitle}
+      </CardHead>
+      <span className="k-big">{p.euro(d.one_offs_total)}</span>
+      <OneLine>{t.oneOffsCount(n)}</OneLine>
     </Card>
   );
 }

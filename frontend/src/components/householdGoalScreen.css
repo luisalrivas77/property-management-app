@@ -292,7 +292,8 @@
   .zgoal-cols .zgoal-o-path {
     order: 3;
   }
-  .zgoal-cols .zgoal-o-when {
+  .zgoal-cols .zgoal-o-when,
+  .zgoal-cols .zgoal-o-oneoffs {
     order: 4;
   }
   .zgoal-cols .zgoal-o-assumptions {
