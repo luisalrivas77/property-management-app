@@ -2817,6 +2817,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/household-plan/play-effects": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Household Plan Play Effects */
+        post: operations["household_plan_play_effects_api_household_plan_play_effects_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/household-plan/comparison": {
         parameters: {
             query?: never;
@@ -4935,6 +4952,19 @@ export interface components {
          * @enum {string}
          */
         AddressKind: "receive" | "change" | "stake";
+        /**
+         * AdoptBudgetPreview
+         * @description Frames 8, 13 and 13b: the fixed budget before „Als Budget übernehmen“ (the saved one,
+         *     else the usual months of the proposal) and after it, as POST
+         *     /household-budget/fixed/adopt-changes would write it for the typed levers; `changes` the
+         *     lines that differ. `saving` of each side is „Plan = Geplant gespart“.
+         */
+        AdoptBudgetPreview: {
+            before: components["schemas"]["BudgetSide"];
+            after: components["schemas"]["BudgetSide"];
+            /** Changes */
+            changes?: components["schemas"]["BudgetLineChange"][];
+        };
         /**
          * AdviceMode
          * @description workspace.advice_mode (D251).
@@ -12074,6 +12104,19 @@ export interface components {
         };
         JsonValue: unknown;
         /**
+         * KeptLineMonths
+         * @description Frame 5b: a kept budget line's closed months since the budget's first month, and how
+         *     many of them spent above the line (the judgement GET /household-budget/fixed?month= gives
+         *     for each).
+         */
+        KeptLineMonths: {
+            key: components["schemas"]["AllocationCategory"];
+            /** Over */
+            over: number;
+            /** Months */
+            months: number;
+        };
+        /**
          * KindPlan
          * @description One kind (ETF or Krypto) against the household's plan (phase 10 §7.14: mockup 33f
          *     frames 1, 6–6c, 10c, 10d; 33g frames 1, 6, 6b; 33i frames 6, 6b): its yearly return
@@ -14845,6 +14888,24 @@ export interface components {
          */
         PlanWord: "on_track" | "behind" | "open";
         /**
+         * PlayEffects
+         * @description `budget` None without a lasting spending change (nothing to fold), where the adopt
+         *     would refuse, or below three closed months; `reserve_dip` None without a one-off or when
+         *     the reserve does not fall in its month; `year_ends` empty without
+         *     a projection; `budget_saved_at` when the saved budget was written (the first row of the
+         *     default scenario's history that holds it), None without one.
+         */
+        PlayEffects: {
+            budget?: components["schemas"]["AdoptBudgetPreview"] | null;
+            reserve_dip?: components["schemas"]["ReserveDip"] | null;
+            /** Year Ends */
+            year_ends?: components["schemas"]["YearEndDifference"][];
+            /** Budget Saved At */
+            budget_saved_at?: string | null;
+            /** Kept Lines */
+            kept_lines?: components["schemas"]["KeptLineMonths"][];
+        };
+        /**
          * PlayedChange
          * @description One change of the levers with what it plans (§7.6 (3)): `planned` per month while it is
          *     in force, `delta` = planned − the code's mean.
@@ -16595,6 +16656,23 @@ export interface components {
              * Format: date
              */
             as_of: string;
+        };
+        /**
+         * ReserveDip
+         * @description Frames 3 and 11: the reserve's lowest point on the path with every plan continued (the
+         *     walk of the plan's `paths` row `as_is`) from the month of the first one-off on, and the
+         *     first month after it that is back at the target (None: not within the horizon). `start`
+         *     the reserve today.
+         */
+        ReserveDip: {
+            /** Start */
+            start: string;
+            /** Month */
+            month: string;
+            /** Low */
+            low: string;
+            /** Full Again */
+            full_again?: string | null;
         };
         /**
          * ReserveInTransit
@@ -20340,6 +20418,31 @@ export interface components {
             /** Ai Private Accounts */
             ai_private_accounts?: boolean;
             advice_mode?: components["schemas"]["AdviceMode"];
+        };
+        /**
+         * YearEndDifference
+         * @description Frame 12 (and 11): one 31 December of the projection, the saved plan less the typed
+         *     one, split as the projection's change splits (§7.5 (7)): `paid_in_less` paid into the
+         *     savings plans („weniger angelegt“), `on_accounts_less` on the accounts, `return_less` the
+         *     return („Rendite, die darauf fehlt“), `other_less` the flat's value and the loans; the four
+         *     sum to `total_less`.
+         */
+        YearEndDifference: {
+            /**
+             * On
+             * Format: date
+             */
+            on: string;
+            /** Paid In Less */
+            paid_in_less: string;
+            /** On Accounts Less */
+            on_accounts_less: string;
+            /** Return Less */
+            return_less: string;
+            /** Other Less */
+            other_less: string;
+            /** Total Less */
+            total_less: string;
         };
         /**
          * YearFigures
@@ -25988,6 +26091,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HouseholdPlan"];
+                };
+            };
+            /** @description Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5) */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    household_plan_play_effects_api_household_plan_play_effects_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HouseholdPlanPreview"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlayEffects"];
                 };
             };
             /** @description Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5) */

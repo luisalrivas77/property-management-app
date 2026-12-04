@@ -7476,6 +7476,44 @@
         }
       }
     },
+    "/api/household-plan/play-effects": {
+      "post": {
+        "summary": "Household Plan Play Effects",
+        "operationId": "household_plan_play_effects_api_household_plan_play_effects_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HouseholdPlanPreview"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlayEffects"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/household-plan/comparison": {
       "get": {
         "summary": "Household Plan Comparison",
@@ -12898,6 +12936,31 @@
         ],
         "title": "AddressKind",
         "description": "wallet_address.kind: change only on Bitcoin (D185), stake only on Solana (D183 (4))."
+      },
+      "AdoptBudgetPreview": {
+        "properties": {
+          "before": {
+            "$ref": "#/components/schemas/BudgetSide"
+          },
+          "after": {
+            "$ref": "#/components/schemas/BudgetSide"
+          },
+          "changes": {
+            "items": {
+              "$ref": "#/components/schemas/BudgetLineChange"
+            },
+            "type": "array",
+            "title": "Changes"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "before",
+          "after"
+        ],
+        "title": "AdoptBudgetPreview",
+        "description": "Frames 8, 13 and 13b: the fixed budget before „Als Budget übernehmen“ (the saved one,\nelse the usual months of the proposal) and after it, as POST\n/household-budget/fixed/adopt-changes would write it for the typed levers; `changes` the\nlines that differ. `saving` of each side is „Plan = Geplant gespart“."
       },
       "AdviceMode": {
         "type": "string",
@@ -31735,6 +31798,32 @@
         "description": "Invoices: Nebenkosten (notary, Grundbuchamt, broker) now, repairs and others later."
       },
       "JsonValue": {},
+      "KeptLineMonths": {
+        "properties": {
+          "key": {
+            "$ref": "#/components/schemas/AllocationCategory"
+          },
+          "over": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Over"
+          },
+          "months": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Months"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "key",
+          "over",
+          "months"
+        ],
+        "title": "KeptLineMonths",
+        "description": "Frame 5b: a kept budget line's closed months since the budget's first month, and how\nmany of them spent above the line (the judgement GET /household-budget/fixed?month= gives\nfor each)."
+      },
       "KindPlan": {
         "properties": {
           "word": {
@@ -38510,6 +38599,60 @@
         "title": "PlanWord",
         "description": "The Plan row's word (phase 10 §7.14, mockups 33f frame 1, 33g frame 1, 33i frame 6)."
       },
+      "PlayEffects": {
+        "properties": {
+          "budget": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AdoptBudgetPreview"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "reserve_dip": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReserveDip"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "year_ends": {
+            "items": {
+              "$ref": "#/components/schemas/YearEndDifference"
+            },
+            "type": "array",
+            "title": "Year Ends"
+          },
+          "budget_saved_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Budget Saved At"
+          },
+          "kept_lines": {
+            "items": {
+              "$ref": "#/components/schemas/KeptLineMonths"
+            },
+            "type": "array",
+            "title": "Kept Lines"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "PlayEffects",
+        "description": "`budget` None without a lasting spending change (nothing to fold), where the adopt\nwould refuse, or below three closed months; `reserve_dip` None without a one-off or when\nthe reserve does not fall in its month; `year_ends` empty without\na projection; `budget_saved_at` when the saved budget was written (the first row of the\ndefault scenario's history that holds it), None without one."
+      },
       "PlayedChange": {
         "properties": {
           "change": {
@@ -42954,6 +43097,46 @@
         ],
         "title": "ReserveCandidate",
         "description": "An account the lever `reserve_accounts.added` could add but the reserve does not list\n(a depot, a rental account; phase 10 D304), with its balance on the reserve's day; for\nHaushalt › Reserve's switches (mockup 33d frame 7). Read only."
+      },
+      "ReserveDip": {
+        "properties": {
+          "start": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Start"
+          },
+          "month": {
+            "type": "string",
+            "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])$",
+            "title": "Month"
+          },
+          "low": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Low"
+          },
+          "full_again": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Full Again"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "start",
+          "month",
+          "low"
+        ],
+        "title": "ReserveDip",
+        "description": "Frames 3 and 11: the reserve's lowest point on the path with every plan continued (the\nwalk of the plan's `paths` row `as_is`) from the month of the first one-off on, and the\nfirst month after it that is back at the target (None: not within the horizon). `start`\nthe reserve today."
       },
       "ReserveInTransit": {
         "properties": {
@@ -52310,6 +52493,52 @@
         "additionalProperties": false,
         "type": "object",
         "title": "WorkspaceSettingsPatch"
+      },
+      "YearEndDifference": {
+        "properties": {
+          "on": {
+            "type": "string",
+            "format": "date",
+            "title": "On"
+          },
+          "paid_in_less": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Paid In Less"
+          },
+          "on_accounts_less": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "On Accounts Less"
+          },
+          "return_less": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Return Less"
+          },
+          "other_less": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Other Less"
+          },
+          "total_less": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Total Less"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "on",
+          "paid_in_less",
+          "on_accounts_less",
+          "return_less",
+          "other_less",
+          "total_less"
+        ],
+        "title": "YearEndDifference",
+        "description": "Frame 12 (and 11): one 31 December of the projection, the saved plan less the typed\none, split as the projection's change splits (§7.5 (7)): `paid_in_less` paid into the\nsavings plans („weniger angelegt“), `on_accounts_less` on the accounts, `return_less` the\nreturn („Rendite, die darauf fehlt“), `other_less` the flat's value and the loans; the four\nsum to `total_less`."
       },
       "YearFigures": {
         "properties": {
