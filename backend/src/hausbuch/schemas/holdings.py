@@ -9,14 +9,21 @@ informational until phase 8 applies the Freigrenze and the loss rules.
 """
 
 from datetime import date, datetime
-from typing import Literal
+from decimal import Decimal
+from typing import Annotated, Literal
 from uuid import UUID
 
 from pydantic import Field
 
 from .chain import Lot, WalletWaiting
-from .common import Money, Schema, Sha256Hex
+from .common import _STRING_ONLY, Money, Schema, Sha256Hex, _string_schema
 from .household import OwnershipShare, PriceEur, PriceSourceKind, Quantity
+
+# A fraction, 6 places, signed: the gain against the cost (−1 when the coin is worth nothing),
+# or an account's part of the tab's total (0 … 1). Never stored; read-only (phase 10 §7.14).
+HoldingsRatio = Annotated[
+    Decimal, Field(ge=-1, decimal_places=6), _STRING_ONLY, _string_schema(6, signed=True)
+]
 
 
 class LotPriceNeed(Schema):
@@ -62,6 +69,17 @@ class CryptoCoin(Schema):
     next_tax_free_units: Quantity | None = None
     reconciled: bool = True
     lots: list[CryptoLot] = Field(default_factory=list)
+    # Phase 10 §7.14 (mockup 33i frames 8, 10), read-only: the gain as a fraction of the cost
+    # (unrealized ÷ cost, only when both are known and the cost is above zero); the token's
+    # chain; whether „Nie gekauft, ausblenden“ (POST /assets/{id}/demote, D187) applies: a
+    # chain token with a contract, never a native coin or an exchange's coin.
+    unrealized_ratio: HoldingsRatio | None = None
+    chain: str | None = None
+    hideable: bool = False
+    # The coin this position is, for „each coin once“ (by_asset): a chain token's
+    # `priced_as_asset_id` when set (BTC on the hardware wallet is the exchange's BTC), else
+    # its own asset id (phase 10 §7.14, 4 Dec 2026).
+    coin_id: UUID | None = None
 
 
 class CryptoAccount(Schema):
@@ -72,6 +90,31 @@ class CryptoAccount(Schema):
     ownership: list[OwnershipShare] = Field(default_factory=list)
     value_eur: Money  # Σ of its valued coins
     unvalued_coins: int = Field(default=0, ge=0)
+    # Phase 10 §7.14 (mockup 33i frames 1, 5, 7c), read-only: an exchange's euros after its
+    # trades, the Anlagen overview's own figure (`assets_overview`, D178 amended (2)), so this
+    # tab and the Übersicht count the same; `total_eur` = value_eur + cash_eur; `share` its
+    # part of the tab's `total_with_cash_eur` (None while that is zero).
+    cash_eur: Money = Decimal("0.00")
+    total_eur: Money = Decimal("0.00")
+    share: HoldingsRatio | None = None
+
+
+class CryptoAssetSum(Schema):
+    """One coin over every account that holds it (phase 10 §7.14, mockup 33i frames 1, 7c, 9):
+    „Alle Coins“ lists a coin held on the wallet and the exchange once, and the „Verkaufsplan“
+    has one row per coin. Each figure is the Σ of the coin's per-account figures (already
+    rounded to the cent), so the rows add up to `total_eur` and `tax_free_today_eur`."""
+
+    asset_id: UUID  # the coin: the asset its chain tokens are priced as, else its own
+    symbol: str | None = None
+    name: str = ""
+    units: Quantity
+    value_eur: Money | None = None  # None: no price
+    account_ids: list[UUID] = Field(default_factory=list)  # largest value first
+    tax_free_units: Quantity
+    tax_free_value_eur: Money | None = None  # None: no price
+    tax_free_lots: int = Field(default=0, ge=0)  # the purchases tax-free today
+    lots: int = Field(default=0, ge=0)  # every purchase held (lots of known origin)
 
 
 class TranchePart(Schema):
@@ -115,6 +158,12 @@ class CryptoHoldings(Schema):
     # „Jetzt aktualisieren“ stored one; a coin it did not price then keeps yesterday's close
     # („Kurs von gestern“).
     spot_read_at: datetime | None = None
+    # Phase 10 §7.14 (mockup 33i), read-only: each coin once over its accounts, largest
+    # first, unpriced last; the exchanges' euros (Σ `cash_eur`) and the tab's total with them
+    # (the main card's number, as the Übersicht counts Krypto).
+    by_asset: list[CryptoAssetSum] = Field(default_factory=list)
+    cash_eur: Money = Decimal("0.00")
+    total_with_cash_eur: Money = Decimal("0.00")
 
 
 class HoldingsExportCreate(Schema):

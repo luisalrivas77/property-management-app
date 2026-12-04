@@ -204,6 +204,19 @@ class ValueChange(Schema):
         return data
 
 
+class PlanByHand(Schema):
+    """One kind's plan against its savings plans (phase 10 §7.14, mockup 33g frame 10 step 2):
+    „Plan für Fonds“ (`planned`, the path's `monthly` times the kind's `share` of the split),
+    less „Sparpläne“ (`plans`), is „Per Hand im Monat“ (`by_hand`, signed). Computed on read,
+    never stored."""
+
+    monthly: NonNegativeMoney  # the adopted path's monthly amount
+    share: SplitPercent  # the kind's percent of the split (80.0)
+    planned: NonNegativeMoney
+    plans: Money
+    by_hand: Money
+
+
 class InvestmentSplit(Schema):
     """Phase 10 §7.11 (a) 2, D301: the share of the money invested that goes to funds and
     securities (`depot`) and to crypto, each a percent with one place, adding up to exactly
@@ -1012,6 +1025,15 @@ class HouseholdPlan(Schema):
     surplus: Surplus | None = None
     plans: list[SavingsPlan] = Field(default_factory=list)
     already_invested: Money | None = None  # Σ monthly of the plans
+    # Phase 10 §7.14 (mockups 33g frame 10, 33i), read only, never stored: Σ monthly of the
+    # plans per class („Sparpläne · 1.000 € im Monat“), and each plan's last payment day in the
+    # three months it was read from („am 3.“, „zuletzt 3. Nov.“), by plan key.
+    plans_monthly: dict[PlanClass, Money] = Field(default_factory=dict)
+    plans_last_paid: dict[str, date] = Field(default_factory=dict)
+    # Mockup 33g frame 10 step 2 („Gegen euren Plan“), read only: per class with a share in the
+    # split, the plan's monthly amount for it against its savings plans (rules/kind_plan.py);
+    # empty without an adopted path or a split.
+    plans_by_hand: dict[PlanClass, PlanByHand] = Field(default_factory=dict)
     investable_left: Money | None = None  # investable − already invested, signed
     reserve: Reserve | None = None
     paths: list[Path] = Field(default_factory=list)

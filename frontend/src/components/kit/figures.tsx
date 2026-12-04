@@ -94,6 +94,7 @@ export function BudgetBar({
   figure,
   over,
   link,
+  stacked,
 }: {
   label: ReactNode;
   tone?: Tone;
@@ -101,10 +102,12 @@ export function BudgetBar({
   figure: ReactNode;
   over?: boolean;
   link?: CardLink;
+  /** The name and the figure on one line, the bar under them full width (33a v16 frame 1). */
+  stacked?: boolean;
 }) {
   const width = `${Math.round(Math.max(0, Math.min(1, fill)) * 100)}%`;
   return (
-    <Linked link={link} className={cx("k-prow", over && "k-over", toneClass(tone))}>
+    <Linked link={link} className={cx("k-prow", stacked && "k-stack", over && "k-over", toneClass(tone))}>
       <span>{label}</span>
       <span className="k-pbar" aria-hidden="true">
         <i style={{ width }} />
@@ -143,6 +146,7 @@ export function CategoryRow({
   chip,
   figure,
   link,
+  bare,
 }: {
   icon?: ReactNode;
   tone?: Tone;
@@ -151,12 +155,16 @@ export function CategoryRow({
   chip?: ReactNode;
   figure: ReactNode;
   link?: CardLink;
+  /** No icon box (33a v16 frames 43, 45: a figure row of a comparison). */
+  bare?: boolean;
 }) {
   return (
-    <Linked link={link} className={cx("k-crow", toneClass(tone))}>
-      <span className="k-ic" aria-hidden="true">
-        {icon}
-      </span>
+    <Linked link={link} className={cx("k-crow", bare && "k-bare", toneClass(tone))}>
+      {bare ? null : (
+        <span className="k-ic" aria-hidden="true">
+          {icon}
+        </span>
+      )}
       <span className="k-n">
         {label}
         {sub ? <span className="k-m">{sub}</span> : null}
@@ -170,6 +178,50 @@ export function CategoryRow({
       ) : (
         <span />
       )}
+    </Linked>
+  );
+}
+
+/**
+ * A category against its budget (33a v16 frame 1): its coloured icon, its name, its figure („noch
+ * 40 €“, or amber „30 € drüber“ with `over`) and „›“ on one line, the bar in its tone filled to
+ * `fill` (0–1, a display ratio) under them.
+ */
+export function CategoryBar({
+  icon,
+  tone,
+  label,
+  fill,
+  figure,
+  over,
+  link,
+}: {
+  icon?: ReactNode;
+  tone?: Tone;
+  label: ReactNode;
+  fill: number;
+  figure: ReactNode;
+  over?: boolean;
+  link?: CardLink;
+}) {
+  const width = `${Math.round(Math.max(0, Math.min(1, fill)) * 100)}%`;
+  return (
+    <Linked link={link} className={cx("k-cbar", over && "k-over", toneClass(tone))}>
+      <span className="k-ic" aria-hidden="true">
+        {icon}
+      </span>
+      <span className="k-n">{label}</span>
+      <span className="k-pv">
+        {figure}
+        {link ? (
+          <span className="k-ar" aria-hidden="true">
+            ›
+          </span>
+        ) : null}
+      </span>
+      <span className="k-pbar" aria-hidden="true">
+        <i style={{ width }} />
+      </span>
     </Linked>
   );
 }

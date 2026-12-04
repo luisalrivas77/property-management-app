@@ -13,6 +13,10 @@ replaces (supersedes_id); services/household_scenarios.py holds the checks.
 - GET /household-plan?scenario=: the plan on read for today (Berlin time), with the levers
   of the scenario named (any row, a withdrawn one too), else of the default in force, else
   the defaults; 404 for an unknown scenario. Missing inputs are to-dos, never a 422.
+- POST /household-plan/play-effects {levers, scenario_id?} (phase 10 §7.14, mockup 33e): what
+  Durchspielen shows beside the previews, read only (services.play_effects): the budget before
+  and after „Als Budget übernehmen“, the reserve's low point, the year ends' difference split,
+  when the saved budget was written and its lines' months over plan. Writes nothing.
 - POST /household-plan/preview {levers, scenario_id?} (D263 (c)): the plan for typed levers
   on the row named (else the default in force), checked as a new scenario row superseding it
   is (422 household_scenario.account_invalid, .one_off_outside, .spending_invalid,
@@ -112,6 +116,7 @@ from hausbuch.schemas.plan import (
     SpendingComparison,
 )
 from hausbuch.schemas.plan_page import PlanPage, PlanSwitches, PlanView
+from hausbuch.schemas.play_effects import PlayEffects
 from hausbuch.services import advice as advice_service
 from hausbuch.services import budget as budget_service
 from hausbuch.services import fixed_budget as fixed_budget_service
@@ -120,6 +125,7 @@ from hausbuch.services import goal_details, goal_tracking, reference_returns
 from hausbuch.services import household_scenarios as scenarios
 from hausbuch.services import plan as plan_service
 from hausbuch.services import plan_page as plan_page_service
+from hausbuch.services import play_effects as play_effects_service
 from hausbuch.services.documents import LOCAL_TIME_ZONE
 from hausbuch.services.todo_texts import english
 
@@ -155,6 +161,13 @@ def household_plan_get(cmd: Cmd, scenario: UUID | None = None) -> HouseholdPlan:
 @router.post("/household-plan/preview")
 def household_plan_preview(body: HouseholdPlanPreview, cmd: Cmd) -> HouseholdPlan:
     return english(cmd.read(plan_service.preview_plan, _today(), body.levers, body.scenario_id))
+
+
+@router.post("/household-plan/play-effects")
+def household_plan_play_effects(body: HouseholdPlanPreview, cmd: Cmd) -> PlayEffects:
+    return english(
+        cmd.read(play_effects_service.play_effects, _today(), body.levers, body.scenario_id)
+    )
 
 
 @router.get("/household-plan/comparison")

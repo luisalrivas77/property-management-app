@@ -13,7 +13,9 @@ from pydantic import Field
 
 from .common import _STRING_ONLY, Money, NonNegativeMoney, ReturnRate, Schema, _string_schema
 from .enums import AccountKind
+from .health import YearMonth
 from .household import Quantity
+from .plan import SplitPercent, ValueChangeRate
 
 # A gain as a share of the money paid in, signed, six places (−1 = everything lost). A value
 # can be negative (a depot's cash overdrawn), so a ratio can fall below −1, and a tiny sum
@@ -106,6 +108,54 @@ class PortfolioPerformance(Schema):
     waiting: bool = False
 
 
+class PlanWord(StrEnum):
+    """The Plan row's word (phase 10 §7.14, mockups 33f frame 1, 33g frame 1, 33i frame 6)."""
+
+    ON_TRACK = "on_track"  # „auf Kurs“: the return reaches the typed rate, nothing short
+    BEHIND = "behind"  # „dahinter“: the return below the typed rate, or paid in short
+    OPEN = "open"  # „offen“: the return unknown (or no rate typed) and nothing short
+
+
+class KindPlanMonth(Schema):
+    """One closed month of the plan's window: what the plan asked of this kind and what was
+    bought in it (rules/investment_split.bought, a reserve account left out)."""
+
+    month: YearMonth
+    planned: NonNegativeMoney
+    paid: NonNegativeMoney
+    difference: Money  # paid − planned
+
+
+class KindPlan(Schema):
+    """One kind (ETF or Krypto) against the household's plan (phase 10 §7.14: mockup 33f
+    frames 1, 6–6c, 10c, 10d; 33g frames 1, 6, 6b; 33i frames 6, 6b): its yearly return
+    against the rate typed for it (Haushalt › Ziel, „Rendite ändern“), and what was bought in
+    it over the closed months since the adopted path's start (at most the last 12) against the
+    path's monthly amount times the kind's share of the saved split. Computed on read by
+    rules/kind_plan.py, never stored. `monthly` is None without an adopted path or a split
+    (then there is no paid-in part)."""
+
+    word: PlanWord
+    yearly_return: ReturnRate | None = None
+    rate: ValueChangeRate | None = None  # the typed rate; None: none typed
+    rate_met: bool | None = None  # yearly_return ≥ rate; None when either is unknown
+    monthly: NonNegativeMoney | None = None
+    share: SplitPercent | None = None  # the kind's percent of the split
+    since: date | None = None  # the path's day adopted
+    first_month: YearMonth | None = None  # the first month the plan counts
+    months: list[KindPlanMonth] = Field(default_factory=list)  # the window, oldest first
+    planned: NonNegativeMoney | None = None  # Σ planned over `months`
+    paid: NonNegativeMoney | None = None  # Σ paid over `months`
+    over: NonNegativeMoney | None = None  # Σ of the months paid above the plan
+    under: NonNegativeMoney | None = None  # Σ of the months paid below the plan
+    complete: bool | None = None  # paid ≥ planned
+    missing: list[YearMonth] = Field(default_factory=list)  # months below the plan, if short
+    # Since the first month, when that is longer than the window (the panel's long view)
+    total_months: int | None = Field(default=None, ge=0)
+    total_planned: NonNegativeMoney | None = None
+    total_paid: NonNegativeMoney | None = None
+
+
 class AssetsPerformance(Schema):
     """The Anlagen tabs' figures on `as_of` (today, Berlin). Each portfolio's value is its
     `total_eur` on GET /assets/overview (positions, a depot's cash and money on its way);
@@ -126,10 +176,20 @@ class AssetsPerformance(Schema):
     distributions_year: int
     distributions_eur: Money
     distributions_tax_eur: Money
+    # The Plan row of the ETF and Krypto cards (KindPlan); None: no rate typed and no plan
+    etf_plan: KindPlan | None = None
+    crypto_plan: KindPlan | None = None
+    # Übersicht's legend (33f frame 1, „ETF 39 % Krypto 10 % Immobilie 51 %“): each kind's whole
+    # percent of the positive parts (ETF, Krypto, the property's equity), adding up to 100
+    # (rules/kind_shares.py); None while no part is positive. Keys "etf", "crypto", "property".
+    kind_percents: dict[str, int] | None = None
 
 
 __all__ = [
     "AssetsPerformance",
+    "KindPlan",
+    "KindPlanMonth",
+    "PlanWord",
     "GainRatio",
     "NoRateReason",
     "PortfolioFigures",

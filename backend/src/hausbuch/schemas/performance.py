@@ -620,9 +620,50 @@ class Assumption(Schema):
     params: dict[str, str] = Field(default_factory=dict)
 
 
+class YearPaidOut(Schema):
+    """Phase 10 §7.14 (mockup 33j frame 7): a year's cash paid out in two parts, read only and
+    never stored. loan_payments = interest + principal_repaid (the loan's rate); other_costs =
+    running_costs + umlagen_out (Hausgeld and the other costs); the two add to cash_out."""
+
+    year: TaxYear
+    loan_payments: Money
+    other_costs: Money
+
+
 class Actuals(Schema):
     property_id: UUID
     years: list[YearFigures]
+    # Phase 10 §7.14: per year of `years`, its cash paid out split into the loan's rate and the
+    # other costs (services/performance.paid_out); read only.
+    paid_out: list[YearPaidOut] = Field(default_factory=list)
+
+
+class BridgeChange(Schema):
+    """One bridge row of the sale without the request's overrides (`before`) and with them
+    (`after`); change = after − before."""
+
+    key: Literal[
+        "appreciation", "loan_paid_down", "cash_flow", "buying_costs", "selling_costs", "sale_tax"
+    ]
+    before: Money
+    after: Money
+    change: Money
+
+
+class SaleCompared(Schema):
+    """Phase 10 §7.14 (mockup 33j frames 5, 5c, 12): the sale with the scenario's own levers
+    (the projection read without the request's lever overrides) against the one this read
+    shows, read only and never stored. profit_change = the shown profit − before's profit;
+    `bridge` per bridge key, every row, so Σ change = profit_change (both bridges sum to their
+    profit)."""
+
+    levers: Levers
+    value: Money
+    profit: Money
+    cagr: ReturnRate | None = None
+    sale_tax: Money
+    profit_change: Money
+    bridge: list[BridgeChange] = Field(default_factory=list)
 
 
 class Projection(Schema):
@@ -634,6 +675,9 @@ class Projection(Schema):
     years: list[YearFigures]
     sale: SaleResult
     assumptions: list[Assumption] = Field(default_factory=list)
+    # Phase 10 §7.14: the GET route's answer when a lever is overridden (the screen's „Bisher /
+    # Neu“), None otherwise (services/performance.compare_sales).
+    compared: SaleCompared | None = None
 
 
 # --- The Nebenkostenpauschale rise test (D155) -------------------------------------------
@@ -1003,6 +1047,12 @@ class PropertyPayback(Schema):
     tax_estimated_years: list[TaxYear] = Field(default_factory=list)
     income_missing_years: list[TaxYear] = Field(default_factory=list)
     sale_today: SaleToday | None = None
+    # Phase 10 §7.14 (mockup 33j frame 8, step 1): paid_in in its parts, read only.
+    # price_and_costs = purchase_price + acquisition_costs + own_loan_costs; paid_in =
+    # price_and_costs − loan_principal (rules.property_equity.paid_in).
+    price_and_costs: Money | None = None
+    own_loan_costs: Money | None = None
+    loan_principal: Money | None = None
     reason: PaybackReason | None = None
     error_code: str | None = None
     loan_id: UUID | None = None  # reason loan_not_valued: the loan whose schedule fails

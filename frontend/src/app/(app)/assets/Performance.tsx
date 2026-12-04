@@ -226,7 +226,7 @@ export function PortfolioPayments({ portfolio }: { portfolio: PortfolioPerforman
   );
 }
 
-function flowLabel(t: T, flow: PortfolioFlow): string {
+export function flowLabel(t: T, flow: PortfolioFlow): string {
   switch (flow.kind) {
     case "start":
       return t.flowStart;

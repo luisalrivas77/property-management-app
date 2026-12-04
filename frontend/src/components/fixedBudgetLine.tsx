@@ -1,0 +1,276 @@
+// Notwendiges and Wünsche against the fixed budget (phase 10 §7.15 (g); mockup 33a v16 frames
+// 6, 7, 10, 20): „Feste Zahlungen“ with each fixed payment, its interval and price change, the
+// ended ones folded under „Beendet (N)“ with „Doch nicht beendet“; „Variabel“, the rest; the
+// month's categories as bars against their budget amounts; „Budget gegen Ziel“. Every euro figure
+// is the server's (GET /household-budget's `fixed`, `fixed_monthly`, `variable`; GET
+// /household-budget/fixed's `judgement`, `checks`); nothing here adds money (D269). The answers on
+// a fixed payment are the recurring card's (D296): POST /household/recurring-marks.
+"use client";
+
+import { useRef, useState } from "react";
+
+import type { components } from "@/api/types";
+import { toCents } from "@/components/cashflow";
+import type { DetailLinkProps } from "@/components/DetailPanel";
+import { groupLabel, groupTone, letter, negative } from "@/components/householdMonthCards";
+import { loadRecurring, postSeriesMark, seriesId } from "@/components/householdRecurring";
+import {
+  BigFigure,
+  Card,
+  CardHead,
+  CategoryBar,
+  CategoryRow,
+  Chip,
+  Fold,
+  OneLine,
+  type Tone,
+  useKitFormat,
+} from "@/components/kit";
+import { usePlanFormat } from "@/components/planFormat";
+import { useLoad } from "@/components/useLoad";
+import { useFormat, useT } from "@/i18n";
+import { fixedBudget } from "@/i18n/fixedBudget";
+import { monthText } from "@/i18n/householdMonth";
+import { monthBudget } from "@/i18n/monthBudget";
+import { recurring as recurringText } from "@/i18n/recurring";
+import { ErrorNotice } from "@/lib/ErrorNotice";
+
+type BudgetLine = components["schemas"]["BudgetLine"];
+type BudgetFixedPayment = components["schemas"]["BudgetFixedPayment"];
+type BudgetJudgement = components["schemas"]["BudgetJudgement"];
+type BudgetCheck = components["schemas"]["BudgetCheck"];
+type RecurringSeries = components["schemas"]["RecurringSeries"];
+
+const FOLD_AFTER = 5;
+/** Frame 6: four fixed payments, then „Alle 7 Zahlungen ▾“. */
+const FIXED_SHOWN = 4;
+
+function intervalWord(t: (typeof recurringText)["de"], interval: string): string {
+  return interval === "monthly" ? t.monthly : interval === "quarterly" ? t.quarterly : t.yearly;
+}
+
+/** „Feste Zahlungen“ of one class (frames 6, 7, 10). */
+export function FixedPaymentsCard({
+  line,
+  tone,
+  inBudget,
+  onChanged,
+}: {
+  line: BudgetLine;
+  tone: Tone;
+  /** A saved budget applies: „fest im Budget“. */
+  inBudget: boolean;
+  onChanged: () => void;
+}) {
+  const t = useT(fixedBudget);
+  const r = useT(recurringText);
+  const mb = useT(monthBudget);
+  const f = useFormat();
+  const recurring = useLoad(loadRecurring);
+  const [shownNow, setShownNow] = useState<ReadonlySet<string>>(new Set());
+  const [busy, setBusy] = useState<string | null>(null);
+  const inFlight = useRef(false);
+  const [error, setError] = useState<unknown>(null);
+  if (line.fixed == null || line.fixed_monthly == null) return null;
+  const rows = line.fixed;
+  const asked = rows.filter((row) => row.state === "maybe_ended").length;
+  const codes = new Set<string>((line.codes ?? []).map((code) => code.category));
+  const ended = (recurring.data?.hidden ?? []).filter(
+    (s) => codes.has(s.lines?.[0]?.category ?? "") && !shownNow.has(seriesId(s)),
+  );
+
+  async function notEnded(series: RecurringSeries) {
+    if (inFlight.current) return;
+    inFlight.current = true;
+    const id = seriesId(series);
+    setBusy(id);
+    setError(null);
+    setShownNow((now) => new Set(now).add(id));
+    try {
+      await postSeriesMark(series, "shown");
+      recurring.reload();
+      onChanged();
+    } catch (caught) {
+      setShownNow((now) => {
+        const next = new Set(now);
+        next.delete(id);
+        return next;
+      });
+      setError(caught);
+    } finally {
+      inFlight.current = false;
+      setBusy(null);
+    }
+  }
+
+  const row = (payment: BudgetFixedPayment) => {
+    const change =
+      payment.change != null && payment.since != null && toCents(payment.change) !== 0n
+        ? negative(payment.change)
+          ? r.changeDown(f.money(payment.change.replace(/^-/, "")), f.month(payment.since))
+          : r.changeUp(f.money(payment.change), f.month(payment.since))
+        : null;
+    return (
+      <CategoryRow
+        key={payment.key}
+        icon={letter(payment.label)}
+        tone={tone}
+        label={payment.label}
+        sub={change ? `${intervalWord(r, payment.interval)} · ${change}` : intervalWord(r, payment.interval)}
+        chip={payment.state === "maybe_ended" ? <Chip tone="warn">{t.maybeEnded}</Chip> : undefined}
+        figure={f.money(payment.monthly)}
+      />
+    );
+  };
+  const endedRows = ended.map((s) => (
+    <CategoryRow
+      key={seriesId(s)}
+      icon={letter(s.label)}
+      tone="muted"
+      label={s.label}
+      sub={
+        <button
+          type="button"
+          className="k-btn k-sec fixed-line-undo"
+          disabled={busy === seriesId(s)}
+          aria-label={mb.showAria(s.label)}
+          onClick={() => void notEnded(s)}
+        >
+          {t.notEnded}
+        </button>
+      }
+      figure={f.money(s.last_amount)}
+    />
+  ));
+  return (
+    <Card variant="top" tone="muted" label={t.fixedTitle}>
+      <CardHead icon="↻">{t.fixedTitle}</CardHead>
+      <BigFigure>
+        <span data-testid="fixed-total">{f.money(line.fixed_monthly)}</span>
+      </BigFigure>
+      <span className="k-chips">
+        <Chip nb>{t.payments(rows.length)}</Chip>
+        {asked > 0 ? <Chip tone="warn">{t.toCheck(asked)}</Chip> : null}
+        {inBudget ? <Chip nb>{t.fixedInBudget}</Chip> : null}
+      </span>
+      {error != null ? <ErrorNotice error={error} /> : null}
+      {rows.length === 0 ? (
+        <OneLine>{mb.fixedNone}</OneLine>
+      ) : rows.length > FIXED_SHOWN + 1 ? (
+        <Fold openLabel={t.allPaymentsFold(rows.length)} closeLabel={t.fewer} more={rows.slice(FIXED_SHOWN).map(row)}>
+          {rows.slice(0, FIXED_SHOWN).map(row)}
+        </Fold>
+      ) : (
+        rows.map(row)
+      )}
+      {endedRows.length > 0 ? (
+        <details className="k-fold">
+          <summary className="k-fold-toggle">
+            <span className="k-fold-o">{t.endedFold(endedRows.length)} ▾</span>
+            <span className="k-fold-c">{t.endedFold(endedRows.length)} ▴</span>
+          </summary>
+          {endedRows}
+        </details>
+      ) : null}
+    </Card>
+  );
+}
+
+/** „Variabel“: the class's spending that is no fixed payment, its largest categories named. */
+export function VariableCard({ line }: { line: BudgetLine }) {
+  const t = useT(fixedBudget);
+  const f = useFormat();
+  if (line.variable == null) return null;
+  const names = [...(line.group_means ?? [])]
+    .sort((a, z) => {
+      const diff = toCents(z.monthly) - toCents(a.monthly);
+      return diff > 0n ? 1 : diff < 0n ? -1 : 0;
+    })
+    .slice(0, 3)
+    .map((g) => groupLabel(g.group));
+  return (
+    <Card variant="top" tone="muted" label={t.variableTitle}>
+      <CardHead icon="~">{t.variableTitle}</CardHead>
+      <BigFigure>{f.money(line.variable)}</BigFigure>
+      {names.length > 0 ? <OneLine>{t.variableSub(names.join(", "))}</OneLine> : null}
+    </Card>
+  );
+}
+
+/** „Diesen Monat gegen Budget“: the class's categories as bars against their budget amounts. */
+export function JudgedCard({
+  rows,
+  label,
+  link,
+}: {
+  rows: BudgetJudgement[];
+  label: (key: string) => string;
+  link: (group: string) => DetailLinkProps;
+}) {
+  const t = useT(fixedBudget);
+  const m = useT(monthText);
+  const kf = useKitFormat();
+  const sorted = [...rows].sort((a, z) => {
+    const diff = toCents(z.spent) - toCents(a.spent);
+    return diff > 0n ? 1 : diff < 0n ? -1 : 0;
+  });
+  const bar = (j: BudgetJudgement) => {
+    const over = negative(j.left);
+    const fill = over ? 1 : toCents(j.budget) > 0n ? Number(j.spent) / Number(j.budget) : 0;
+    return (
+      <CategoryBar
+        key={j.key}
+        icon={letter(label(j.key))}
+        label={label(j.key)}
+        tone={groupTone(j.group)}
+        fill={fill}
+        over={over}
+        figure={
+          over ? (
+            m.overBy(kf.euro(j.left.replace(/^-/, "")))
+          ) : (
+            <>
+              {m.barLeftBefore}
+              <b>{kf.euro(j.left)}</b>
+              {m.barLeftAfter}
+            </>
+          )
+        }
+        link={link(`${j.budget_class ?? "need"}.${j.group}`)}
+      />
+    );
+  };
+  return (
+    <Card label={t.thisMonth}>
+      <CardHead aside={<b>{t.againstBudget}</b>}>{t.thisMonth}</CardHead>
+      <div>
+        {sorted.length > FOLD_AFTER ? (
+          <Fold openLabel={t.allRows(sorted.length)} closeLabel={t.fewer} more={sorted.slice(FOLD_AFTER).map(bar)}>
+            {sorted.slice(0, FOLD_AFTER).map(bar)}
+          </Fold>
+        ) : (
+          sorted.map(bar)
+        )}
+      </div>
+    </Card>
+  );
+}
+
+/** „Budget gegen Ziel“: the class's share of the income against its target (D323, a check). */
+export function GoalCheckCard({ check, income, upTo }: { check: BudgetCheck; income: string; upTo: boolean }) {
+  const t = useT(fixedBudget);
+  const kf = useKitFormat();
+  const p = usePlanFormat();
+  const green = check.mark.colour === "green";
+  const points = Math.round(Math.abs(Number(check.mark.gap_points))).toString();
+  return (
+    <Card variant="top" tone={green ? "up" : "warn"} label={t.budgetVsGoal}>
+      <CardHead icon="%">{t.budgetVsGoal}</CardHead>
+      <BigFigure>{check.share != null ? p.wholePercent(check.share) : "–"}</BigFigure>
+      <span className="k-chips">
+        <Chip tone={green ? "up" : "warn"}>{green ? t.inGoal : t.pointsOver(points)}</Chip>
+        <Chip nb>{t.ofIncomeGoal(kf.euro(check.monthly), kf.euro(income), upTo, p.percentValue(check.mark.target))}</Chip>
+      </span>
+    </Card>
+  );
+}

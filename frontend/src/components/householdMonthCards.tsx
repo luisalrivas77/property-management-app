@@ -23,6 +23,7 @@ import {
   Buttons,
   Calc,
   Card,
+  CategoryBar,
   CategoryRow,
   CompareTable,
   Fold,
@@ -49,6 +50,7 @@ import {
   type Tone,
   useKitFormat,
 } from "@/components/kit";
+import { GOAL_BASIS_HREF } from "@/components/householdGoal";
 import { ALLOCATION_CATEGORY, HOUSEHOLD_GROUP, HOUSEHOLD_SPENDING_GROUPS } from "@/components/labels";
 import { collapsedItems, COLLAPSED_SHOWN, offersOneOffMark } from "@/components/paymentLists";
 import { Loading } from "@/components/ui";
@@ -71,6 +73,7 @@ type MonthFigures = components["schemas"]["MonthFigures"];
 type OneOffMonth = components["schemas"]["OneOffMonth"];
 type GroupMonth = components["schemas"]["GroupMonth"];
 type BudgetRunning = components["schemas"]["BudgetRunning"];
+type BudgetJudgement = components["schemas"]["BudgetJudgement"];
 type CategoryLines = components["schemas"]["CategoryLines"];
 type CategoryPayment = components["schemas"]["CategoryPayment"];
 
@@ -163,6 +166,27 @@ export interface MonthState {
   enough: boolean;
   /** How many closed months the means have („2 von 3“). */
   closedCount: number;
+  /** A closed month's purchases per kind against the split's share of the plan (33f frames 7
+   * and 11): GET /assets/performance's `etf_plan` / `crypto_plan`, the month's row of each;
+   * none while not read, for the running month, or outside the plan's window. */
+  kinds?: MonthKinds | null;
+}
+
+/** One kind's closed month against its share of the plan (the server's KindPlanMonth). */
+export interface MonthKind {
+  kind: "depot" | "crypto";
+  planned: string;
+  paid: string;
+  difference: string;
+}
+
+export interface MonthKinds {
+  /** The plan's monthly amount („Plan 1.500 €“). */
+  monthly: string;
+  /** The split's percents, as the server serves them („80.0“). */
+  depotShare: string | null;
+  cryptoShare: string | null;
+  rows: MonthKind[];
 }
 
 export function useMonthWords(state: MonthState) {
@@ -341,6 +365,8 @@ export function MonthBudgetCard({
   links,
   read,
   spendingRead,
+  judgement,
+  offer,
   className,
 }: {
   state: MonthState;
@@ -350,6 +376,12 @@ export function MonthBudgetCard({
   read: "loading" | "failed" | "done";
   /** GET /household/differences' read for the month (the groups and the spending). */
   spendingRead: "loading" | "failed" | "done";
+  /** The running month against a saved fixed budget (phase 10 §7.15 (g), 33a v16 frame 1): each
+   * category's judgement (GET /household-budget/fixed) and its name; null without one. */
+  judgement?: { rows: BudgetJudgement[]; label: (key: string) => string } | null;
+  /** Frame 30: no saved budget yet, the proposal with „Budget übernehmen“ (fixedBudget.tsx);
+   * given only for the running month when no saved budget applies and there is a proposal. */
+  offer?: ReactNode;
   className?: string;
 }) {
   const m = useT(monthText);
@@ -367,6 +399,56 @@ export function MonthBudgetCard({
         <span className={negative(figures.spending_difference) ? undefined : "k-w"}>{kf.signedEuro(figures.spending_difference)}</span>
       </OneLine>
     ) : null;
+
+  const fill = (spent: string, whole: string | null | undefined, left: string | null | undefined) => {
+    if (negative(left)) return 1;
+    if (whole == null || toCents(whole) <= 0n) return 0;
+    return Number(spent) / Number(whole);
+  };
+  const barFigure = (left: string | null | undefined) =>
+    left == null ? (
+      "–"
+    ) : negative(left) ? (
+      m.overBy(kf.euro(unsigned(left)))
+    ) : (
+      <>
+        {m.barLeftBefore}
+        <b>{kf.euro(left)}</b>
+        {m.barLeftAfter}
+      </>
+    );
+  function bars(b: BudgetRunning): ReactNode {
+    // Frames 1, 24: the running month against its budget; frames 3, 9: a closed month's (GET
+    // /household-budget?month=, read against today's targets).
+    const over = negative(b.left);
+    return (
+      <>
+        <BigFigure over={over}>
+          {over ? m.overBy(kf.euro(unsigned(b.left))) : state.running ? m.stillLeft(kf.euro(b.left)) : m.leftOver(kf.euro(b.left))}
+        </BigFigure>
+        <BudgetBars label={title}>
+          <BudgetBar
+            stacked
+            label={m.needs}
+            tone="cn"
+            fill={fill(b.need, b.need_budget, b.need_left)}
+            over={negative(b.need_left)}
+            figure={barFigure(b.need_left)}
+            link={links.need}
+          />
+          <BudgetBar
+            stacked
+            label={m.wants}
+            tone="cw"
+            fill={fill(b.want, b.want_budget, b.want_left)}
+            over={negative(b.want_left)}
+            figure={barFigure(b.want_left)}
+            link={links.want}
+          />
+        </BudgetBars>
+      </>
+    );
+  }
 
   let top: ReactNode;
   if (!state.enough) {
@@ -389,6 +471,25 @@ export function MonthBudgetCard({
         </p>
       </>
     );
+  } else if (b && (b.need_budget != null || b.want_budget != null)) {
+    // The month against its budget: the saved fixed budget, or before one is saved the percent
+    // targets' (as before §7.15, „every figure is as before“), then the proposal to adopt.
+    top = (
+      <>
+        {bars(b)}
+        {offer}
+      </>
+    );
+  } else if (offer != null) {
+    // 33a v16 frame 30: no saved budget, the month's spending against the usual month and the
+    // proposal for the goal with „Budget übernehmen“ and „Vorschlag ›“.
+    top = (
+      <>
+        {spendingFigure}
+        {usual}
+        {offer}
+      </>
+    );
   } else if (!state.targets) {
     // Frame 5: no targets saved.
     top = (
@@ -396,52 +497,6 @@ export function MonthBudgetCard({
         {spendingFigure}
         {usual}
         <SetupBox action={<Button link={links.setup}>{m.setupButton}</Button>}>{m.setupText}</SetupBox>
-      </>
-    );
-  } else if (b && (b.need_budget != null || b.want_budget != null)) {
-    // Frames 1, 24: the running month against its budget; frames 3, 9: a closed month's (GET
-    // /household-budget?month=, read against today's targets).
-    const over = negative(b.left);
-    const fill = (spent: string, whole: string | null | undefined, left: string | null | undefined) => {
-      if (negative(left)) return 1;
-      if (whole == null || toCents(whole) <= 0n) return 0;
-      return Number(spent) / Number(whole);
-    };
-    const barFigure = (left: string | null | undefined) =>
-      left == null ? (
-        "–"
-      ) : negative(left) ? (
-        m.overBy(kf.euro(unsigned(left)))
-      ) : (
-        <>
-          {m.barLeftBefore}
-          <b>{kf.euro(left)}</b>
-          {m.barLeftAfter}
-        </>
-      );
-    top = (
-      <>
-        <BigFigure over={over}>
-          {over ? m.overBy(kf.euro(unsigned(b.left))) : state.running ? m.stillLeft(kf.euro(b.left)) : m.leftOver(kf.euro(b.left))}
-        </BigFigure>
-        <BudgetBars label={title}>
-          <BudgetBar
-            label={m.needs}
-            tone="cn"
-            fill={fill(b.need, b.need_budget, b.need_left)}
-            over={negative(b.need_left)}
-            figure={barFigure(b.need_left)}
-            link={links.need}
-          />
-          <BudgetBar
-            label={m.wants}
-            tone="cw"
-            fill={fill(b.want, b.want_budget, b.want_left)}
-            over={negative(b.want_left)}
-            figure={barFigure(b.want_left)}
-            link={links.want}
-          />
-        </BudgetBars>
       </>
     );
   } else {
@@ -454,7 +509,6 @@ export function MonthBudgetCard({
     );
   }
 
-  const monthOneOffs = (figures?.one_offs ?? []).filter((o) => o.month.slice(0, 7) === state.month);
   const groups = [...(figures?.groups ?? [])].filter((g) => nonZero(g.amount));
   // Display order only: the largest group first.
   groups.sort((a, z) => {
@@ -471,8 +525,35 @@ export function MonthBudgetCard({
       link={links.group(g.group)}
     />
   );
+  // 33a v16 frame 1: with a saved budget each category is a bar with what is left of its amount
+  // or how much it is over (the server's `left`, `over`), the largest spending first.
+  const judged = judgement && judgement.rows.length > 0 ? [...judgement.rows] : null;
+  judged?.sort((a, z) => {
+    const diff = toCents(z.spent) - toCents(a.spent);
+    return diff > 0n ? 1 : diff < 0n ? -1 : 0;
+  });
+  const judgedRow = (j: BudgetJudgement) => (
+    <CategoryBar
+      key={j.key}
+      icon={letter(judgement?.label(j.key) ?? groupLabel(j.group))}
+      label={judgement?.label(j.key) ?? groupLabel(j.group)}
+      tone={groupTone(j.group)}
+      fill={fill(j.spent, j.budget, j.left)}
+      over={negative(j.left)}
+      figure={barFigure(j.left)}
+      link={links.group(j.group)}
+    />
+  );
   let biggest: ReactNode;
-  if (!figures) {
+  if (judged) {
+    // Frame 1 shows four rows before „Alle N Kategorien ▾“.
+    const more = judged.slice(BIGGEST_SHOWN + 1);
+    biggest = (
+      <Fold openLabel={m.allCategories(judged.length)} closeLabel={m.fewer} more={more.length > 0 ? more.map(judgedRow) : undefined}>
+        {judged.slice(0, BIGGEST_SHOWN + 1).map(judgedRow)}
+      </Fold>
+    );
+  } else if (!figures) {
     biggest =
       spendingRead === "done" ? null : (
         <p className="k-oneline" role={spendingRead === "failed" ? "alert" : undefined} aria-busy={spendingRead === "loading" ? true : undefined}>
@@ -500,23 +581,8 @@ export function MonthBudgetCard({
         {title}
       </CardHead>
       {top}
-      {monthOneOffs.length > 0 ? (
-        <>
-          <SectionLabel>{m.oneOffSlab}</SectionLabel>
-          <div>
-            {monthOneOffs.map((o) => (
-              <CategoryRow
-                key={`${o.month}-${o.category}`}
-                icon={letter(categoryLabel(o.category))}
-                tone="co"
-                label={categoryLabel(o.category)}
-                figure={kf.euro(o.amount)}
-                link={links.oneOff}
-              />
-            ))}
-          </div>
-        </>
-      ) : null}
+      {/* 33a v16 frame 1: the month's one-offs are no rows here any more; „Einmaliges im <Monat>“
+          (monthOneOffs.tsx) lists them payment by payment and opens the same one-offs' panel. */}
       {biggest ? (
         <>
           <SectionLabel>{m.biggest}</SectionLabel>
@@ -862,7 +928,33 @@ export function MonthFreeCard({
           ) : null}
         </div>
       ) : null}
-      {stillFree ? (
+      {stillFree && state.kinds ? (
+        // 33f frame 7: the app cannot invest, so „X € anlegen ›“ gives way to what the split
+        // still asks of each kind this month; each row opens the panel at what is invested.
+        <>
+          {shortKinds(state.kinds).length > 0 ? (
+            <div>
+              <SectionLabel>{m.missingBySplit}</SectionLabel>
+              {shortKinds(state.kinds).map((row) => (
+                <CategoryRow
+                  key={row.kind}
+                  icon={row.kind === "depot" ? "F" : "K"}
+                  tone={row.kind === "depot" ? "kf" : "kc"}
+                  label={row.kind === "depot" ? m.kindFunds : m.kindCrypto}
+                  sub={m.ofPlanned(kf.euro(row.paid), kf.euro(row.planned))}
+                  figure={kf.euro(unsigned(row.difference))}
+                  link={investLink}
+                />
+              ))}
+            </div>
+          ) : null}
+          <Buttons>
+            <Button secondary link={reserveLink}>
+              {m.keepAsReserve}
+            </Button>
+          </Buttons>
+        </>
+      ) : stillFree ? (
         <Buttons>
           <Button link={investLink}>{m.investButton(kf.euro(stillFree))}</Button>
           <Button secondary link={reserveLink}>
@@ -1132,6 +1224,7 @@ export function FreePanel({ state, focus }: { state: MonthState; focus?: "invest
           />
         </PanelStep>
         {investedStep(next)}
+        {state.kinds ? <SplitStep kinds={state.kinds} title={next(m.stepSplit(kf.euro(state.kinds.monthly)))} /> : null}
         {v.plan != null && d != null ? (
           <PanelStep title={next(m.stepPlan)}>
             <Calc label={m.stepPlan} lines={planCalc(m.free, kf.euro(v.free), v.plan, d, false)} />
@@ -1154,6 +1247,73 @@ export function FreePanel({ state, focus }: { state: MonthState; focus?: "invest
         <Footnotes notes={[{ n: 1, text: m.principalNote }]} />
       </PanelBody>
     </>
+  );
+}
+
+/** The chosen closed month's row of each kind's plan (GET /assets/performance's `etf_plan` and
+ * `crypto_plan`, rules/kind_plan.py): none when neither plan counts the month. */
+export function monthKinds(performance: components["schemas"]["AssetsPerformance"] | null | undefined, month: string): MonthKinds | null {
+  const etf = performance?.etf_plan;
+  const crypto = performance?.crypto_plan;
+  const rows: MonthKind[] = [];
+  for (const [kind, plan] of [
+    ["depot", etf],
+    ["crypto", crypto],
+  ] as const) {
+    const row = (plan?.months ?? []).find((m) => m.month === month);
+    if (row) rows.push({ kind, planned: row.planned, paid: row.paid, difference: row.difference });
+  }
+  const monthly = etf?.monthly ?? crypto?.monthly;
+  if (rows.length === 0 || monthly == null) return null;
+  return { monthly, depotShare: etf?.share ?? null, cryptoShare: crypto?.share ?? null, rows };
+}
+
+/** The kinds the month fell short in, the largest shortfall first (33f frame 7). */
+function shortKinds(kinds: MonthKinds): MonthKind[] {
+  return kinds.rows
+    .filter((row) => negative(row.difference))
+    .sort((a, b) => (toCents(a.difference) < toCents(b.difference) ? -1 : toCents(a.difference) > toCents(b.difference) ? 1 : 0));
+}
+
+/** „Nach eurer Aufteilung · Plan 1.500 €“ (33f frame 11): each kind's month against its share of
+ * the plan, then the split with „Ändern ›“ to Ziel's plan, where „Aufteilung ändern“ is. */
+function SplitStep({ kinds, title }: { kinds: MonthKinds; title: string }) {
+  const m = useT(monthText);
+  const kf = useKitFormat();
+  const p = useFormat();
+  // „80 / 20“: the server's percents as written, without their decimals when they are whole
+  const percent = (share: string | null) => (share == null ? "–" : p.decimal(share.replace(/\.0+$/, "")));
+  return (
+    <PanelStep title={title}>
+      <div>
+        {kinds.rows.map((row) => (
+          <CategoryRow
+            key={row.kind}
+            icon={row.kind === "depot" ? "F" : "K"}
+            tone={row.kind === "depot" ? "kf" : "kc"}
+            label={row.kind === "depot" ? m.kindFunds : m.kindCrypto}
+            sub={m.ofPlanned(kf.euro(row.paid), kf.euro(row.planned))}
+            chip={
+              negative(row.difference) ? (
+                <Chip tone="warn">{m.missingChip}</Chip>
+              ) : nonZero(row.difference) ? (
+                <Chip tone="up">{m.overChip}</Chip>
+              ) : undefined
+            }
+            figure={nonZero(row.difference) ? kf.euro(unsigned(row.difference)) : kf.euro(row.paid)}
+          />
+        ))}
+        <CategoryRow
+          icon="%"
+          tone="up"
+          label={m.splitRow(percent(kinds.depotShare), percent(kinds.cryptoShare))}
+          sub={m.splitWhere}
+          figure={m.splitChange}
+          link={{ href: GOAL_BASIS_HREF }}
+        />
+      </div>
+      <Footnotes notes={[{ text: m.splitNote }]} />
+    </PanelStep>
   );
 }
 

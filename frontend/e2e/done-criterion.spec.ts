@@ -176,6 +176,9 @@ test("the done criterion: ETW, loan, tenancy, lease, corrected move-in, History 
     // Mieter left the menu (phase 10 D266): Immobilien leads to it.
     await navigateTo(page, "Immobilien");
     await page.getByRole("link", { name: /^Mieter\b/ }).click();
+    // Wait for the list: Immobilien itself has a „Max Muster“ link (a tenancy row opening its
+    // panel), which a click made before the navigation lands would hit instead.
+    await expect(page.getByRole("heading", { level: 1, name: "Mieter" })).toBeVisible();
     await page.getByRole("link", { name: "Max Muster" }).click();
     await expect(page.getByRole("heading", { level: 1, name: "Max Muster" })).toBeVisible();
     // Phase 10 (mockup 25): a tenancy is a row that opens its details beside the list.

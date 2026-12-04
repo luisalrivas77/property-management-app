@@ -1,0 +1,168 @@
+/* Anlagen › ETF and › Krypto in the redesign (phase 10 §7.14, mockups 33g and 33i): what the
+   card kit does not draw: the depot colours, the bar split by depot or account and the two
+   figures of the performance card. Tokens from globals.css and kit.css only. */
+
+/* Mockup 33g's depot colours (--dA … --dE), light and dark as globals.css switches its tokens.
+   The Übersicht takes the same colours wherever it shows a depot. */
+:root {
+  --depot-0: #2f6fd6;
+  --depot-1: #e06a1f;
+  --depot-2: #7653d6;
+  --depot-3: #0b98ad;
+  --depot-4: #cf3f86;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --depot-0: #7fb0ff;
+    --depot-1: #ffa66b;
+    --depot-2: #b9a3ff;
+    --depot-3: #5fd8ea;
+    --depot-4: #ff8cc2;
+  }
+}
+:root[data-theme="dark"] {
+  --depot-0: #7fb0ff;
+  --depot-1: #ffa66b;
+  --depot-2: #b9a3ff;
+  --depot-3: #5fd8ea;
+  --depot-4: #ff8cc2;
+}
+
+.etf-d0 { --k: var(--depot-0); }
+.etf-d1 { --k: var(--depot-1); }
+.etf-d2 { --k: var(--depot-2); }
+.etf-d3 { --k: var(--depot-3); }
+.etf-d4 { --k: var(--depot-4); }
+
+/* The main card's bar: one part per depot (or wallet and exchange), the rest in grey. */
+.etf-bar {
+  display: flex;
+  gap: 2px;
+  height: 12px;
+  margin: 8px 0 2px;
+  overflow: hidden;
+  border-radius: 7px;
+  background: var(--kit-track);
+}
+.etf-bar > i {
+  display: block;
+  height: 100%;
+  min-width: 2px;
+  background: var(--k, var(--kit-muted));
+}
+.etf-leg {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 12px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--kit-text2);
+}
+.etf-leg > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+}
+.etf-leg > span > i {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--k, var(--kit-muted));
+}
+.etf-rest { --k: var(--kit-muted); }
+
+/* The performance card's two figures: the gain and the yearly return side by side. */
+.etf-figs {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(7rem, 1fr));
+  gap: 4px 14px;
+}
+.etf-figs > div {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.etf-figs b {
+  font-size: 22px;
+  font-weight: 800;
+  line-height: 1.15;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  color: var(--kit-text);
+}
+.etf-figs span {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--kit-muted);
+}
+
+/* A card's attention line: what is missing there, in the warning colour. */
+.etf-warn {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--kit-warn);
+}
+.etf-todos {
+  margin: 4px 0 0;
+  padding-left: 18px;
+  font-size: 13px;
+  color: var(--kit-warn);
+}
+.etf-todos a { color: inherit; text-decoration: underline; }
+
+/* The cards in one column on the phone; from 1100 px (beside no panel) the depots and the other
+   cards sit beside the main and the performance card (mockup frame 15). */
+.etf-cols {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.etf-cols > .k-stack { min-width: 0; }
+@media (min-width: 800px) {
+  .etf-cols {
+    flex-direction: row;
+    align-items: flex-start;
+  }
+  .etf-cols > .k-stack {
+    flex: 1 1 0;
+  }
+}
+
+.etf-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 4px;
+}
+.etf-doc-sub { color: var(--kit-muted); }
+
+/* --- 33g finishing round (phase 10 §7.14): parts the kit does not draw --- */
+/* A depot's colour dot before its name in the main card's panel (frames 5, 5b). */
+.etf-dot { display: inline-block; width: 10px; height: 10px; margin-right: 8px; border-radius: 50%; background: var(--k, var(--kit-muted)); vertical-align: 0; }
+/* The main card's foot: only the stand, on the right (frame 1). */
+.etf-foot { justify-content: flex-end; }
+/* „Noch kein Depot“: the upload button the card's full width (frame 4). */
+.etf-fullbtn { display: flex; margin-top: 8px; }
+.etf-fullbtn .k-btn { flex: 1; padding: 10px 14px; }
+/* What keeps a depot's gain open, under a rule, with its button (frame 3). */
+.etf-todo { display: flex; flex-direction: column; gap: 2px; margin-top: 6px; padding-top: 10px; border-top: 1px solid var(--kit-border); font-size: 13px; color: var(--kit-muted); }
+.etf-todo b { font-size: 14.5px; font-weight: 800; color: var(--kit-text); }
+.etf-todo .k-btns { margin-top: 8px; }
+/* „1.000 € im Monat“: the unit beside the number, smaller (frame 10). */
+.etf-monthly small,
+.etf-unit { font-size: 15px; font-weight: 700; color: var(--kit-text2); }
+/* „Das Vorjahr: 2025 · 280 € ›“ under the payments (frame 9). */
+.etf-prior { display: block; margin-top: 4px; font-size: 13px; font-weight: 700; color: var(--kit-muted); text-decoration: none; }
+.etf-prior:hover { color: var(--kit-text); }
+/* A card that only leads somewhere: its head and one grey line (frames 4, 7, 8). */
+.etf-linkcard .k-oneline { color: var(--kit-muted); font-weight: 600; }
+/* The phone's order (frame 1): main card, Wertentwicklung, the depots, then Ausschüttungen,
+   Sparpläne and Dokumente; the computer keeps the two columns of frame 15. */
+@media (max-width: 799px) {
+  .etf-order > .k-stack { display: contents; }
+  .etf-order .etf-o1 { order: 1; }
+  .etf-order .etf-o2 { order: 2; }
+}

@@ -28,6 +28,7 @@ export {
   BigFigure,
   BudgetBar,
   BudgetBars,
+  CategoryBar,
   CardFoot,
   CategoryRow,
   CompareTable,

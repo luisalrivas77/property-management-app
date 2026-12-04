@@ -7476,6 +7476,44 @@
         }
       }
     },
+    "/api/household-plan/play-effects": {
+      "post": {
+        "summary": "Household Plan Play Effects",
+        "operationId": "household_plan_play_effects_api_household_plan_play_effects_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HouseholdPlanPreview"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlayEffects"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/household-plan/comparison": {
       "get": {
         "summary": "Household Plan Comparison",
@@ -10447,7 +10485,7 @@
     "/api/properties/{property_id}/performance/projection": {
       "get": {
         "summary": "Property Projection",
-        "description": "Next January through the sale year, with the sale at 31 Dec of that year. The levers\nare scenario_id's (a scenario of this property, else 404), else the default scenario in\nforce, else the defaults with the sale year = the first year on or after the §23 date;\neach lever given here overrides it for this read only (nothing is written). 422\nscenario.sale_year_before_today (the sale year is not after today's year).",
+        "description": "Next January through the sale year, with the sale at 31 Dec of that year. The levers\nare scenario_id's (a scenario of this property, else 404), else the default scenario in\nforce, else the defaults with the sale year = the first year on or after the §23 date;\neach lever given here overrides it for this read only (nothing is written). 422\nscenario.sale_year_before_today (the sale year is not after today's year). With a lever\noverridden, `compared` holds the sale with the scenario's own levers (read only).",
         "operationId": "property_projection_api_properties__property_id__performance_projection_get",
         "parameters": [
           {
@@ -12835,6 +12873,13 @@
             },
             "type": "array",
             "title": "Years"
+          },
+          "paid_out": {
+            "items": {
+              "$ref": "#/components/schemas/YearPaidOut"
+            },
+            "type": "array",
+            "title": "Paid Out"
           }
         },
         "additionalProperties": false,
@@ -12919,6 +12964,31 @@
         ],
         "title": "AddressKind",
         "description": "wallet_address.kind: change only on Bitcoin (D185), stake only on Solana (D183 (4))."
+      },
+      "AdoptBudgetPreview": {
+        "properties": {
+          "before": {
+            "$ref": "#/components/schemas/BudgetSide"
+          },
+          "after": {
+            "$ref": "#/components/schemas/BudgetSide"
+          },
+          "changes": {
+            "items": {
+              "$ref": "#/components/schemas/BudgetLineChange"
+            },
+            "type": "array",
+            "title": "Changes"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "before",
+          "after"
+        ],
+        "title": "AdoptBudgetPreview",
+        "description": "Frames 8, 13 and 13b: the fixed budget before „Als Budget übernehmen“ (the saved one,\nelse the usual months of the proposal) and after it, as POST\n/household-budget/fixed/adopt-changes would write it for the typed levers; `changes` the\nlines that differ. `saving` of each side is „Plan = Geplant gespart“."
       },
       "AdviceMode": {
         "type": "string",
@@ -14842,6 +14912,40 @@
             "type": "string",
             "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
             "title": "Distributions Tax Eur"
+          },
+          "etf_plan": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/KindPlan"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "crypto_plan": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/KindPlan"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "kind_percents": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "integer"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Kind Percents"
           }
         },
         "additionalProperties": false,
@@ -16142,6 +16246,47 @@
         ],
         "title": "BookedProposal",
         "description": "One proposed return input from the year's bookings.\n\n`booked` is the group's year sum as a positive amount (clamped at zero), `typed` what the\ncurrent rows cover of it, `difference` = booked − typed, the amount the row would carry\n(for §35a the bill's sum, shown only: the row carries the labour share the person types).\n`payload` is the `POST /return-inputs` body with every field the bookings say; the card\nadds the fields in `needs`. `blocking`: whether the guide counts it as open (a benefit\ndoes, as its to-do did; the other groups are proposals the amounts alone cannot close, see\nrules/tax/booked_inputs.py)."
+      },
+      "BridgeChange": {
+        "properties": {
+          "key": {
+            "type": "string",
+            "enum": [
+              "appreciation",
+              "loan_paid_down",
+              "cash_flow",
+              "buying_costs",
+              "selling_costs",
+              "sale_tax"
+            ],
+            "title": "Key"
+          },
+          "before": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Before"
+          },
+          "after": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "After"
+          },
+          "change": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Change"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "key",
+          "before",
+          "after",
+          "change"
+        ],
+        "title": "BridgeChange",
+        "description": "One bridge row of the sale without the request's overrides (`before`) and with them\n(`after`); change = after − before."
       },
       "BridgeRow": {
         "properties": {
@@ -19665,6 +19810,30 @@
             "minimum": 0.0,
             "title": "Unvalued Coins",
             "default": 0
+          },
+          "cash_eur": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Cash Eur",
+            "default": "0.00"
+          },
+          "total_eur": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Total Eur",
+            "default": "0.00"
+          },
+          "share": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+(\\.[0-9]{1,6})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Share"
           }
         },
         "additionalProperties": false,
@@ -19676,6 +19845,94 @@
           "value_eur"
         ],
         "title": "CryptoAccount"
+      },
+      "CryptoAssetSum": {
+        "properties": {
+          "asset_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Asset Id"
+          },
+          "symbol": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Symbol"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name",
+            "default": ""
+          },
+          "units": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,18})?$",
+            "title": "Units"
+          },
+          "value_eur": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value Eur"
+          },
+          "account_ids": {
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "type": "array",
+            "title": "Account Ids"
+          },
+          "tax_free_units": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,18})?$",
+            "title": "Tax Free Units"
+          },
+          "tax_free_value_eur": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tax Free Value Eur"
+          },
+          "tax_free_lots": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Tax Free Lots",
+            "default": 0
+          },
+          "lots": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Lots",
+            "default": 0
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "asset_id",
+          "units",
+          "tax_free_units"
+        ],
+        "title": "CryptoAssetSum",
+        "description": "One coin over every account that holds it (phase 10 §7.14, mockup 33i frames 1, 7c, 9):\n„Alle Coins“ lists a coin held on the wallet and the exchange once, and the „Verkaufsplan“\nhas one row per coin. Each figure is the Σ of the coin's per-account figures (already\nrounded to the cent), so the rows add up to `total_eur` and `tax_free_today_eur`."
       },
       "CryptoCoin": {
         "properties": {
@@ -19854,6 +20111,46 @@
             },
             "type": "array",
             "title": "Lots"
+          },
+          "unrealized_ratio": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+(\\.[0-9]{1,6})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unrealized Ratio"
+          },
+          "chain": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Chain"
+          },
+          "hideable": {
+            "type": "boolean",
+            "title": "Hideable",
+            "default": false
+          },
+          "coin_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Coin Id"
           }
         },
         "additionalProperties": false,
@@ -19965,6 +20262,25 @@
               }
             ],
             "title": "Spot Read At"
+          },
+          "by_asset": {
+            "items": {
+              "$ref": "#/components/schemas/CryptoAssetSum"
+            },
+            "type": "array",
+            "title": "By Asset"
+          },
+          "cash_eur": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Cash Eur",
+            "default": "0.00"
+          },
+          "total_with_cash_eur": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Total With Cash Eur",
+            "default": "0.00"
           }
         },
         "additionalProperties": false,
@@ -22582,6 +22898,18 @@
             "type": "string",
             "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
             "title": "Total Eur"
+          },
+          "share": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]+(\\.[0-9]{1,6})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Share"
           }
         },
         "additionalProperties": false,
@@ -22593,6 +22921,123 @@
           "total_eur"
         ],
         "title": "EtfAccountToday"
+      },
+      "EtfDistribution": {
+        "properties": {
+          "on": {
+            "type": "string",
+            "format": "date",
+            "title": "On"
+          },
+          "account_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Account Id"
+          },
+          "account_label": {
+            "type": "string",
+            "title": "Account Label"
+          },
+          "asset_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Asset Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "gross_eur": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Gross Eur"
+          },
+          "tax_eur": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Tax Eur"
+          },
+          "net_eur": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Net Eur"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "on",
+          "account_id",
+          "account_label",
+          "asset_id",
+          "name",
+          "gross_eur",
+          "tax_eur",
+          "net_eur"
+        ],
+        "title": "EtfDistribution",
+        "description": "One distribution booked on a depot (a confirmed movement of kind distribution, mockup\n33g frame 9): its day, fund and depot, the amount before tax, the tax the bank kept and\nwhat reached the depot's cash (gross − tax, as the cash line books it)."
+      },
+      "EtfDistributionYear": {
+        "properties": {
+          "year": {
+            "type": "integer",
+            "title": "Year"
+          },
+          "gross_eur": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Gross Eur"
+          },
+          "tax_eur": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Tax Eur"
+          },
+          "net_eur": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Net Eur"
+          },
+          "payments": {
+            "items": {
+              "$ref": "#/components/schemas/EtfDistribution"
+            },
+            "type": "array",
+            "title": "Payments"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "year",
+          "gross_eur",
+          "tax_eur",
+          "net_eur"
+        ],
+        "title": "EtfDistributionYear",
+        "description": "One year of distributions on the depots (mockup 33g frames 1, 9): Σ of its payments,\nnewest payment first. `gross_eur` and `tax_eur` equal GET /assets/performance's\n`distributions_eur` and `distributions_tax_eur` for the same year."
+      },
+      "EtfDocumentKind": {
+        "properties": {
+          "subtype": {
+            "type": "string",
+            "title": "Subtype"
+          },
+          "count": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Count"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "subtype",
+          "count"
+        ],
+        "title": "EtfDocumentKind",
+        "description": "How many of the depot's documents are of one kind (mockup 33g frame 11)."
       },
       "EtfPositionToday": {
         "properties": {
@@ -22644,6 +23089,30 @@
               }
             ],
             "title": "Report Units"
+          },
+          "units_since_report": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+(\\.[0-9]{1,18})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Units Since Report"
+          },
+          "expected_units": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+(\\.[0-9]{1,18})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Units"
           },
           "report_value_eur": {
             "anyOf": [
@@ -22775,6 +23244,18 @@
             "type": "boolean",
             "title": "From Report",
             "default": false
+          },
+          "report_difference_units": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+(\\.[0-9]{1,18})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Report Difference Units"
           }
         },
         "additionalProperties": false,
@@ -22812,6 +23293,62 @@
             },
             "type": "array",
             "title": "Documents"
+          },
+          "others_share": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]+(\\.[0-9]{1,6})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Others Share"
+          },
+          "distributions": {
+            "items": {
+              "$ref": "#/components/schemas/EtfDistributionYear"
+            },
+            "type": "array",
+            "title": "Distributions"
+          },
+          "documents_total": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Documents Total",
+            "default": 0
+          },
+          "documents_unread": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Documents Unread",
+            "default": 0
+          },
+          "documents_by_kind": {
+            "items": {
+              "$ref": "#/components/schemas/EtfDocumentKind"
+            },
+            "type": "array",
+            "title": "Documents By Kind"
+          },
+          "documents_new_since": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Documents New Since"
+          },
+          "documents_new": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Documents New",
+            "default": 0
           }
         },
         "additionalProperties": false,
@@ -22821,7 +23358,7 @@
           "total_eur"
         ],
         "title": "EtfToday",
-        "description": "GET /assets/etf?on=: every depot account with its funds valued on `on` (today by\ndefault) as the Übersicht and the net worth value them (D280), and the depot's\ndocuments. `total_eur` is Σ of the accounts' values."
+        "description": "GET /assets/etf?on=: every depot account with its funds valued on `on` (today by\ndefault) as the Übersicht and the net worth value them (D280), and the depot's\ndocuments. `total_eur` is Σ of the accounts' values.\n\nPhase 10 §7.14 (mockup 33g), read only, never stored: `distributions` this year and the\nyear before (frames 1, 9); the documents' counts over all of them, not only the listed\nnewest (`documents` is capped): their number, the unread ones, by kind, and the ones\nstored since `documents_new_since`, the first day of the month before `on` (frame 11's\n„neu seit Okt.“)."
       },
       "Event": {
         "properties": {
@@ -30169,6 +30706,35 @@
             ],
             "title": "Already Invested"
           },
+          "plans_monthly": {
+            "additionalProperties": {
+              "type": "string",
+              "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$"
+            },
+            "propertyNames": {
+              "$ref": "#/components/schemas/PlanClass"
+            },
+            "type": "object",
+            "title": "Plans Monthly"
+          },
+          "plans_last_paid": {
+            "additionalProperties": {
+              "type": "string",
+              "format": "date"
+            },
+            "type": "object",
+            "title": "Plans Last Paid"
+          },
+          "plans_by_hand": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/PlanByHand"
+            },
+            "propertyNames": {
+              "$ref": "#/components/schemas/PlanClass"
+            },
+            "type": "object",
+            "title": "Plans By Hand"
+          },
           "investable_left": {
             "anyOf": [
               {
@@ -31901,6 +32467,273 @@
         "description": "Invoices: Nebenkosten (notary, Grundbuchamt, broker) now, repairs and others later."
       },
       "JsonValue": {},
+      "KeptLineMonths": {
+        "properties": {
+          "key": {
+            "$ref": "#/components/schemas/AllocationCategory"
+          },
+          "over": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Over"
+          },
+          "months": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Months"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "key",
+          "over",
+          "months"
+        ],
+        "title": "KeptLineMonths",
+        "description": "Frame 5b: a kept budget line's closed months since the budget's first month, and how\nmany of them spent above the line (the judgement GET /household-budget/fixed?month= gives\nfor each)."
+      },
+      "KindPlan": {
+        "properties": {
+          "word": {
+            "$ref": "#/components/schemas/PlanWord"
+          },
+          "yearly_return": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+(\\.[0-9]{1,6})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Yearly Return"
+          },
+          "rate": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+(\\.[0-9]{1,3})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rate"
+          },
+          "rate_met": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rate Met"
+          },
+          "monthly": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]+(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Monthly"
+          },
+          "share": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]+(\\.[0-9]{1,1})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Share"
+          },
+          "since": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Since"
+          },
+          "first_month": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "First Month"
+          },
+          "months": {
+            "items": {
+              "$ref": "#/components/schemas/KindPlanMonth"
+            },
+            "type": "array",
+            "title": "Months"
+          },
+          "planned": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]+(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Planned"
+          },
+          "paid": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]+(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Paid"
+          },
+          "over": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]+(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Over"
+          },
+          "under": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]+(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Under"
+          },
+          "complete": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Complete"
+          },
+          "missing": {
+            "items": {
+              "type": "string",
+              "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])$"
+            },
+            "type": "array",
+            "title": "Missing"
+          },
+          "total_months": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Total Months"
+          },
+          "total_planned": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]+(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Total Planned"
+          },
+          "total_paid": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]+(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Total Paid"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "word"
+        ],
+        "title": "KindPlan",
+        "description": "One kind (ETF or Krypto) against the household's plan (phase 10 §7.14: mockup 33f\nframes 1, 6–6c, 10c, 10d; 33g frames 1, 6, 6b; 33i frames 6, 6b): its yearly return\nagainst the rate typed for it (Haushalt › Ziel, „Rendite ändern“), and what was bought in\nit over the closed months since the adopted path's start (at most the last 12) against the\npath's monthly amount times the kind's share of the saved split. Computed on read by\nrules/kind_plan.py, never stored. `monthly` is None without an adopted path or a split\n(then there is no paid-in part)."
+      },
+      "KindPlanMonth": {
+        "properties": {
+          "month": {
+            "type": "string",
+            "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])$",
+            "title": "Month"
+          },
+          "planned": {
+            "type": "string",
+            "pattern": "^[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Planned"
+          },
+          "paid": {
+            "type": "string",
+            "pattern": "^[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Paid"
+          },
+          "difference": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Difference"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "month",
+          "planned",
+          "paid",
+          "difference"
+        ],
+        "title": "KindPlanMonth",
+        "description": "One closed month of the plan's window: what the plan asked of this kind and what was\nbought in it (rules/investment_split.bought, a reserve account left out)."
+      },
       "LateBooking": {
         "properties": {
           "allocation_id": {
@@ -37031,6 +37864,46 @@
         "title": "PlanAssumptions",
         "description": "Card 4 „Eure Annahmen“: nothing the app chose. `house_price_source` names the index\nthe properties' `house_prices` count over, present when one of them has it."
       },
+      "PlanByHand": {
+        "properties": {
+          "monthly": {
+            "type": "string",
+            "pattern": "^[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Monthly"
+          },
+          "share": {
+            "type": "string",
+            "pattern": "^[0-9]+(\\.[0-9]{1,1})?$",
+            "title": "Share"
+          },
+          "planned": {
+            "type": "string",
+            "pattern": "^[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Planned"
+          },
+          "plans": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Plans"
+          },
+          "by_hand": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "By Hand"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "monthly",
+          "share",
+          "planned",
+          "plans",
+          "by_hand"
+        ],
+        "title": "PlanByHand",
+        "description": "One kind's plan against its savings plans (phase 10 §7.14, mockup 33g frame 10 step 2):\n„Plan für Fonds“ (`planned`, the path's `monthly` times the kind's `share` of the split),\nless „Sparpläne“ (`plans`), is „Per Hand im Monat“ (`by_hand`, signed). Computed on read,\nnever stored."
+      },
       "PlanClass": {
         "type": "string",
         "enum": [
@@ -38385,6 +39258,70 @@
         "title": "PlanWeakMarkets",
         "description": "„Schwache Märkte“: per kind the worst window of the goal's years in its own history\n(`worst`), walked never above the typed rate (`rates`, `capped`)."
       },
+      "PlanWord": {
+        "type": "string",
+        "enum": [
+          "on_track",
+          "behind",
+          "open"
+        ],
+        "title": "PlanWord",
+        "description": "The Plan row's word (phase 10 §7.14, mockups 33f frame 1, 33g frame 1, 33i frame 6)."
+      },
+      "PlayEffects": {
+        "properties": {
+          "budget": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AdoptBudgetPreview"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "reserve_dip": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReserveDip"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "year_ends": {
+            "items": {
+              "$ref": "#/components/schemas/YearEndDifference"
+            },
+            "type": "array",
+            "title": "Year Ends"
+          },
+          "budget_saved_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Budget Saved At"
+          },
+          "kept_lines": {
+            "items": {
+              "$ref": "#/components/schemas/KeptLineMonths"
+            },
+            "type": "array",
+            "title": "Kept Lines"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "PlayEffects",
+        "description": "`budget` None without a lasting spending change (nothing to fold), where the adopt\nwould refuse, or below three closed months; `reserve_dip` None without a one-off or when\nthe reserve does not fall in its month; `year_ends` empty without\na projection; `budget_saved_at` when the saved budget was written (the first row of the\ndefault scenario's history that holds it), None without one."
+      },
       "PlayedChange": {
         "properties": {
           "change": {
@@ -39318,6 +40255,16 @@
             },
             "type": "array",
             "title": "Assumptions"
+          },
+          "compared": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SaleCompared"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "additionalProperties": false,
@@ -40165,6 +41112,42 @@
                 "type": "null"
               }
             ]
+          },
+          "price_and_costs": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Price And Costs"
+          },
+          "own_loan_costs": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Own Loan Costs"
+          },
+          "loan_principal": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Loan Principal"
           },
           "reason": {
             "anyOf": [
@@ -42784,6 +43767,46 @@
         "title": "ReserveCandidate",
         "description": "An account the lever `reserve_accounts.added` could add but the reserve does not list\n(a depot, a rental account; phase 10 D304), with its balance on the reserve's day; for\nHaushalt › Reserve's switches (mockup 33d frame 7). Read only."
       },
+      "ReserveDip": {
+        "properties": {
+          "start": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Start"
+          },
+          "month": {
+            "type": "string",
+            "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])$",
+            "title": "Month"
+          },
+          "low": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Low"
+          },
+          "full_again": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Full Again"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "start",
+          "month",
+          "low"
+        ],
+        "title": "ReserveDip",
+        "description": "Frames 3 and 11: the reserve's lowest point on the path with every plan continued (the\nwalk of the plan's `paths` row `as_is`) from the month of the first one-off on, and the\nfirst month after it that is back at the target (None: not within the horizon). `start`\nthe reserve today."
+      },
       "ReserveInTransit": {
         "properties": {
           "account_id": {
@@ -43940,6 +44963,63 @@
           "form_status"
         ],
         "title": "RuleSetStamp"
+      },
+      "SaleCompared": {
+        "properties": {
+          "levers": {
+            "$ref": "#/components/schemas/Levers"
+          },
+          "value": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Value"
+          },
+          "profit": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Profit"
+          },
+          "cagr": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+(\\.[0-9]{1,6})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cagr"
+          },
+          "sale_tax": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Sale Tax"
+          },
+          "profit_change": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Profit Change"
+          },
+          "bridge": {
+            "items": {
+              "$ref": "#/components/schemas/BridgeChange"
+            },
+            "type": "array",
+            "title": "Bridge"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "levers",
+          "value",
+          "profit",
+          "sale_tax",
+          "profit_change"
+        ],
+        "title": "SaleCompared",
+        "description": "Phase 10 §7.14 (mockup 33j frames 5, 5c, 12): the sale with the scenario's own levers\n(the projection read without the request's lever overrides) against the one this read\nshows, read only and never stored. profit_change = the shown profit − before's profit;\n`bridge` per bridge key, every row, so Σ change = profit_change (both bridges sum to their\nprofit)."
       },
       "SaleResult": {
         "properties": {
@@ -52083,6 +53163,52 @@
         "type": "object",
         "title": "WorkspaceSettingsPatch"
       },
+      "YearEndDifference": {
+        "properties": {
+          "on": {
+            "type": "string",
+            "format": "date",
+            "title": "On"
+          },
+          "paid_in_less": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Paid In Less"
+          },
+          "on_accounts_less": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "On Accounts Less"
+          },
+          "return_less": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Return Less"
+          },
+          "other_less": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Other Less"
+          },
+          "total_less": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Total Less"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "on",
+          "paid_in_less",
+          "on_accounts_less",
+          "return_less",
+          "other_less",
+          "total_less"
+        ],
+        "title": "YearEndDifference",
+        "description": "Frame 12 (and 11): one 31 December of the projection, the saved plan less the typed\none, split as the projection's change splits (§7.5 (7)): `paid_in_less` paid into the\nsavings plans („weniger angelegt“), `on_accounts_less` on the accounts, `return_less` the\nreturn („Rendite, die darauf fehlt“), `other_less` the flat's value and the loans; the four\nsum to `total_less`."
+      },
       "YearFigures": {
         "properties": {
           "year": {
@@ -52323,6 +53449,35 @@
           "projected"
         ],
         "title": "YearKind"
+      },
+      "YearPaidOut": {
+        "properties": {
+          "year": {
+            "type": "integer",
+            "maximum": 2100.0,
+            "minimum": 2000.0,
+            "title": "Year"
+          },
+          "loan_payments": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Loan Payments"
+          },
+          "other_costs": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Other Costs"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "year",
+          "loan_payments",
+          "other_costs"
+        ],
+        "title": "YearPaidOut",
+        "description": "Phase 10 §7.14 (mockup 33j frame 7): a year's cash paid out in two parts, read only and\nnever stored. loan_payments = interest + principal_repaid (the loan's rate); other_costs =\nrunning_costs + umlagen_out (Hausgeld and the other costs); the two add to cash_out."
       },
       "YearTotals": {
         "properties": {

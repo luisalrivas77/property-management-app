@@ -29,7 +29,16 @@ from hausbuch.rules.performance.flat_rate import flat_rate_check
 from hausbuch.rules.performance.projection import actual_years, project
 from hausbuch.rules.tax import registry
 from hausbuch.rules.tax.spekulation import tax_free_from
-from hausbuch.schemas.performance import Actuals, FlatRateCheck, Levers, Projection
+from hausbuch.schemas.performance import (
+    Actuals,
+    BridgeChange,
+    FlatRateCheck,
+    Levers,
+    Projection,
+    SaleCompared,
+    YearFigures,
+    YearPaidOut,
+)
 from hausbuch.schemas.tax import DraftFacts
 
 from .errors import NotFoundError, RuleViolationError
@@ -55,7 +64,45 @@ def performance_actuals(conn: Connection, property_id: UUID, *, today: date) -> 
     years = actual_years(
         facts, today, owner_profiles(conn), income_facts(conn), contexts=tax_contexts(conn)
     )
-    return Actuals(property_id=property_id, years=years)
+    return Actuals(property_id=property_id, years=years, paid_out=[paid_out(y) for y in years])
+
+
+def paid_out(year: YearFigures) -> YearPaidOut:
+    """Phase 10 §7.14 (mockup 33j frame 7): the year's cash paid out as the loan's rate
+    (interest + principal) and the other costs (running costs + Umlagen paid out); the two
+    add to cash_out exactly (rules/performance/year_figures sums the same four)."""
+    return YearPaidOut(
+        year=year.year,
+        loan_payments=year.interest + year.principal_repaid,
+        other_costs=year.running_costs + year.umlagen_out,
+    )
+
+
+def compare_sales(before: Projection, after: Projection) -> SaleCompared:
+    """Phase 10 §7.14 (mockup 33j frames 5, 5c): the sale of `before` (the scenario's own
+    levers) against `after` (with the request's overrides): its figures, the profit's change
+    and every bridge row's change, so that the changes sum to the profit's change."""
+    old = {row.key: row.amount for row in before.sale.bridge}
+    new = {row.key: row.amount for row in after.sale.bridge}
+    keys = [row.key for row in after.sale.bridge] + [k for k in old if k not in new]
+    zero = Decimal("0.00")
+    return SaleCompared(
+        levers=before.scenario,
+        value=before.sale.value,
+        profit=before.sale.profit,
+        cagr=before.sale.cagr,
+        sale_tax=before.sale.sale_tax,
+        profit_change=after.sale.profit - before.sale.profit,
+        bridge=[
+            BridgeChange(
+                key=key,
+                before=old.get(key, zero),
+                after=new.get(key, zero),
+                change=new.get(key, zero) - old.get(key, zero),
+            )
+            for key in keys
+        ],
+    )
 
 
 def default_sale_year(facts: DraftFacts, today: date) -> int:
@@ -105,23 +152,34 @@ def performance_projection(
     today: date,
     scenario_id: UUID | None = None,
     overrides: Mapping[str, Any] | None = None,
+    compare: bool = False,
 ) -> Projection:
     """GET /properties/{id}/performance/projection (see the module doc for the levers).
     NotFoundError for an unknown property or a scenario of another property; RuleViolation
-    scenario.sale_year_before_today."""
+    scenario.sale_year_before_today. With `compare` (the route) and any lever overridden,
+    `compared` holds the sale without the overrides against this one (compare_sales); a
+    saved sale year that is no longer after today's year leaves it None."""
     facts = _facts(conn, property_id, today)
-    levers, used_id = _levers(conn, facts, today, scenario_id, overrides or {})
+    typed = {k: v for k, v in (overrides or {}).items() if v is not None}
+    levers, used_id = _levers(conn, facts, today, scenario_id, typed)
     loans = {loan.id: loan.terms for loan in list_loans(conn, property_id)}
-    return project(
-        facts,
-        levers,
-        owner_profiles(conn),
-        income_facts(conn),
-        today,
-        loans,
-        scenario_id=used_id,
-        contexts=tax_contexts(conn),
-    )
+    owners, inputs, contexts = owner_profiles(conn), income_facts(conn), tax_contexts(conn)
+
+    def run(chosen: Levers) -> Projection:
+        return project(
+            facts, chosen, owners, inputs, today, loans, scenario_id=used_id, contexts=contexts
+        )
+
+    shown = run(levers)
+    if not (compare and typed):
+        return shown
+    try:
+        saved, _ = _levers(conn, facts, today, scenario_id, {})
+    except RuleViolationError:
+        return shown
+    if saved == levers:
+        return shown
+    return shown.model_copy(update={"compared": compare_sales(run(saved), shown)})
 
 
 def growth_projector(

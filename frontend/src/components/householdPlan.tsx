@@ -227,8 +227,9 @@ export type SetDraft = (update: (previous: HouseholdLevers) => HouseholdLevers) 
 export interface PlayState {
   changes: PlayChanges;
   set: (update: (previous: PlayChanges) => PlayChanges) => void;
-  /** Stores the saved levers (read again) with the changes as the new default. */
-  keep: () => Promise<void>;
+  /** Stores the saved levers (read again) with the changes as the new default; true once
+   * stored (false: the error is in `error`). */
+  keep: () => Promise<boolean>;
   reset: () => void;
   busy: boolean;
   error: unknown;
@@ -507,8 +508,10 @@ export function PlanProvider({
         setPlayRound((n) => n + 1);
         adopt(levers, PLAY_KEYS, row);
         state.reload();
+        return true;
       } catch (caught) {
         setPlayError(caught);
+        return false;
       } finally {
         setPlayBusy(false);
       }
