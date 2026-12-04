@@ -228,9 +228,11 @@ test("ETF shows its total, the gain since the start and a card per depot", async
   await holdings(page);
   await page.goto("/assets?tab=etf");
 
-  await expect(page.getByRole("region", { name: "ETF gesamt" })).toContainText("24.000,00 €");
-  await expect(page.getByRole("group", { name: "Gewinn seit Beginn" })).toContainText("4.000,00");
-  await expect(page.getByRole("group", { name: "Ausschüttungen 2026" })).toContainText("120,00 €");
+  // 33g: the cards show whole euros; the main card, the performance card and the distributions
+  // card are cards of the kit (the first and the last open a panel).
+  await expect(page.getByRole("link", { name: "ETF gesamt" })).toContainText("24.000 €");
+  await expect(page.getByRole("region", { name: "Wertentwicklung · ETF" })).toContainText("+4.000 €");
+  await expect(page.getByRole("link", { name: "Ausschüttungen 2026" })).toContainText("120 €");
   await expect(page.getByText("Sparer-Pauschbetrag")).toHaveCount(0);
   await expect(page.getByText("Vorabpauschale")).toHaveCount(0);
 
