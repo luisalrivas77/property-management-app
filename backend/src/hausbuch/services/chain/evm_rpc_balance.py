@@ -1,5 +1,5 @@
-"""BNB Smart Chain balance-only, over plain JSON-RPC (docs/phases/phase-7.md D181 (c), D186 (2));
-step 3.
+"""BNB Smart Chain and HyperEVM balance-only, over plain JSON-RPC (docs/phases/phase-7.md
+D181 (c), D186 (2), D180/D181 amended (e)); step 3.
 
 No history: `transactions` returns an empty page and keeps the cursor. `balances(address)`
 reads `eth_getBalance` and each registry token's `balanceOf` (`eth_call`) at
@@ -25,9 +25,10 @@ rules/chain/evm.reconcile_balance_only: the balance against Σ the deposits link
 balance above them is reconciled (`transfer.unmatched_leg`) and one below is the flag that
 coins left the address (`wallet.coins_left`, D181 (c)).
 
-`make_source(row, settings, budget)` is the factory services/chain/base finds: the URL is
-`HAUSBUCH_BSC_RPC_URL` (a secret setting, BNB Chain's public node by default); `host` is its
-host name only.
+`make_source(row, settings, budget)` is the factory services/chain/base finds: the URL is the
+chain's own setting, `HAUSBUCH_BSC_RPC_URL` for BNB Smart Chain (BNB Chain's public node by
+default, typed in the app too, D260) and `HAUSBUCH_HYPEREVM_RPC_URL` for HyperEVM (its public
+node by default, the environment only); `host` is its host name only.
 """
 
 import contextlib
@@ -52,11 +53,16 @@ from hausbuch.services.chain.evm_http import (
     post_json,
     urllib_post,
 )
-from hausbuch.settings import DEFAULT_BSC_RPC_URL, Settings
+from hausbuch.settings import DEFAULT_BSC_RPC_URL, DEFAULT_HYPEREVM_RPC_URL, Settings
 
 MIN_INTERVAL_S = 0.4
 BALANCE_OF = "0x70a08231"  # balanceOf(address)
 LIMIT_EXCEEDED = -32005
+# The setting and the public default of each balance-only chain's node.
+NODE_URL: dict[Chain, tuple[str, str]] = {
+    Chain.BSC: ("bsc_rpc_url", DEFAULT_BSC_RPC_URL),
+    Chain.HYPEREVM: ("hyperevm_rpc_url", DEFAULT_HYPEREVM_RPC_URL),
+}
 
 
 @dataclass
@@ -201,5 +207,6 @@ def make_source(
 ) -> RpcBalanceSource:
     """The chain's balance-only source (services/chain/base.factory_for); `post` and `sleep`
     are a test's."""
-    url = setting(settings, "bsc_rpc_url") or DEFAULT_BSC_RPC_URL
+    name, default = NODE_URL[row.code]
+    url = setting(settings, name) or default
     return RpcBalanceSource(row.code, url, post=post, sleep=sleep, budget=budget)

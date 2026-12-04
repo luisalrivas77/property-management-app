@@ -102,6 +102,7 @@ from hausbuch.db.tables import movement_group as group_table
 from hausbuch.db.tables import transfer_link as link_table
 from hausbuch.db.tables import wallet_address as address_table
 from hausbuch.db.tables import wallet_sync as sync_table
+from hausbuch.rules.chain import balance_rise
 from hausbuch.rules.chain.match_transfer import (
     WINDOW,
     ChainLeg,
@@ -699,7 +700,11 @@ def _confirm(
 # --- Writing links -----------------------------------------------------------------------
 
 # Why a matcher's coin link was written, on its transfer.linked event (D261).
-LinkReason = Literal["hash", "deposit_address", "withdrawal_pair", "confirmed", "own_wallet"]
+# balance_rise: a balance-only address's rise of exactly the withdrawal's units (D180/D181
+# amended (e) (2)).
+LinkReason = Literal[
+    "hash", "deposit_address", "withdrawal_pair", "confirmed", "own_wallet", "balance_rise"
+]
 
 
 def _write(
@@ -994,6 +999,9 @@ class RelinkResult:
     busy: bool = False  # relink(wait=False) found the transfer lock taken: nothing done
     reopened: int = 0  # movements a dead matcher link had confirmed, back to proposed
     written: int = 0  # deposits written on a balance-only address (D181 (c) amended)
+    # wallets a balance rise wrote a deposit on (D180/D181 amended (e) (2)): their sync is
+    # queued once, so the balance check reads it the same day
+    rise_wallets: set[UUID] = field(default_factory=set)
     ended: int = 0  # written deposits whose link had ended, ended with it
 
 
@@ -1246,6 +1254,17 @@ def relink(ctx: CommandContext, *, wait: bool = True) -> RelinkResult:
     _deposit_pass(ctx, world, result)
     _withdrawal_pass(ctx, world, result)
     _balance_only_pass(ctx, world, result)
+    _balance_rise_pass(ctx, world, result)
+    if result.rise_wallets:
+        # D180/D181 amended (e) (2): the wallet's balance check reads the deposit a rise
+        # wrote at its next run, queued now in the caller's transaction (after a sync, an
+        # import or an answer alike) rather than the next morning
+        from hausbuch.jobs.sync_wallets import enqueue_sync_wallet
+
+        for account_id in sorted(result.rise_wallets, key=str):
+            enqueue_sync_wallet(
+                ctx.conn, workspace_id=ctx.workspace_id, account_id=account_id, once=True
+            )
     if result.linked or result.skipped_locked or result.reopened or result.ended:
         logger.info(
             "chain transfers relinked",
@@ -1393,10 +1412,12 @@ LEARNED_REASONS: frozenset[str] = frozenset({"deposit_address", "withdrawal_pair
 
 
 def _releasable(link, reason: str | None) -> bool:  # noqa: ANN001 - a transfer_link row
-    """A link „Verknüpfung lösen“ ends: one code wrote from a learned row, or a person's pick
-    of an own wallet on a balance-only chain (reason own_wallet, D181 (c) amended)."""
+    """A link „Verknüpfung lösen“ ends: one code wrote from a learned row or from a
+    balance-only address's rise (reason balance_rise, D180/D181 amended (e) (2)), or a
+    person's pick of an own wallet on a balance-only chain (reason own_wallet, D181 (c)
+    amended)."""
     if link.matched_by == TransferMatchedBy.MATCHER.value:
-        return reason in LEARNED_REASONS
+        return reason in LEARNED_REASONS or reason == "balance_rise"
     return reason == "own_wallet"
 
 
@@ -1872,6 +1893,145 @@ def _balance_only_pass(ctx: CommandContext, world: _World, result: RelinkResult)
         world.linked |= pair
         result.linked += 1
         result.written += 1
+
+
+def _rise_released(conn: Connection) -> set[UUID]:
+    """The withdrawals that were the out leg of a link to a deposit the app wrote (whatever
+    the link's reason: a balance rise, a person's „An eigene Wallet“, a learned withdrawal
+    pair) which is no longer current, and every row that superseded one since (a release
+    returns the withdrawal to proposed, _reopen_side): such a link was released by a person
+    („Verknüpfung lösen“) or ended by a re-booking, and code never pairs the withdrawal by its
+    units again (review of PR #909, 4 Dec 2026); its card waits for the person, who may still
+    pick it by hand."""
+    from ..transfers import _current_links  # it imports this module
+
+    c, m = link_table.c, movement_table.c
+    current = {r.id for r in _current_links(conn)}
+    ids = {
+        row.out_movement_id
+        for row in conn.execute(
+            select(c.id, c.out_movement_id)
+            .select_from(link_table.join(movement_table, m.id == c.in_movement_id))
+            .where(m.group_id.in_(_written_groups()))
+        ).all()
+        if row.id not in current
+    }
+    frontier = set(ids)
+    while frontier:
+        later = set(
+            conn.execute(
+                select(m.superseded_by).where(
+                    m.id.in_(list(frontier)), m.superseded_by.is_not(None)
+                )
+            ).scalars()
+        )
+        frontier = later - ids
+        ids |= frontier
+    return ids
+
+
+def _rise_addresses(conn: Connection, chain: Chain) -> list[tuple]:
+    """The active own addresses on `chain` as (wallet_address row, RiseAddress): the ledger
+    (Σ the address's live movements of the native coin, confirmed and proposed: D186 (2)'s
+    sum) and the stored readings of its native balance (succeeded runs with balances, oldest
+    first)."""
+    w, s, m, a = address_table.c, sync_table.c, movement_table.c, asset_table.c
+    decimals = registry().chain(chain).native_decimals
+    out = []
+    for address in conn.execute(
+        select(address_table).where(w.active.is_(True), w.chain == chain.value).order_by(w.id)
+    ).all():
+        held = conn.execute(
+            select(func.coalesce(func.sum(m.quantity), 0))
+            .select_from(movement_table.join(asset_table, a.id == m.asset_id))
+            .where(
+                m.address_id == address.id,
+                m.superseded_by.is_(None),
+                a.chain == chain.value,
+                a.contract_address.is_(None),
+            )
+        ).scalar_one()
+        readings = tuple(
+            balance_rise.Reading(r.started_at, r.finished_at, int(r.balances["native"]))
+            for r in conn.execute(
+                select(s.started_at, s.finished_at, s.balances)
+                .where(
+                    s.address_id == address.id,
+                    s.status == WalletSyncStatus.SUCCEEDED.value,
+                    s.balances.is_not(None),
+                    s.finished_at.is_not(None),
+                )
+                .order_by(s.started_at, s.created_at, s.id)
+            )
+            if isinstance(r.balances, dict) and r.balances.get("native") is not None
+        )
+        ledger = Decimal(held).scaleb(decimals)
+        if ledger != ledger.to_integral_value():  # pragma: no cover - numeric(38,18) holds wei
+            continue
+        out.append((address, balance_rise.RiseAddress(str(address.id), int(ledger), readings)))
+    return out
+
+
+def _balance_rise_pass(ctx: CommandContext, world: _World, result: RelinkResult) -> None:
+    """D180/D181 amended (e) (2): an exchange's withdrawal of a balance-only chain's native
+    coin that names no network and no hash (Kraken's ledgers, BISON's export), paired with
+    the rise of an own address's balance by rules/chain/balance_rise: exactly its units on
+    the one address that rose by them, between a stored reading without them and the next,
+    inside the 48 hours. Each such pair gets its deposit written and linked (matched_by
+    matcher, reason balance_rise), the withdrawal confirmed (D186 (1) amended as D261
+    amended it: code knows both sides of the value); anything else waits on its card. A
+    withdrawal whose link to a written deposit was released, whatever its reason, is never
+    paired by units again (_rise_released). Runs
+    after the learned pair's pass, whose links it then sees in the ledger."""
+    released: set[UUID] | None = None
+    for row in registry().chains:
+        if row.source is not ChainSourceKind.EVM_RPC_BALANCE:
+            continue
+        chain = row.code
+        legs = {
+            str(leg.id): leg
+            for leg in world.open()
+            if leg.id not in world.linked
+            and _own_wallet_chain(leg) is chain
+            and balance_rise.candidate(chain, leg.priced, leg.network, leg.tx_hash)
+        }
+        if not legs:
+            continue
+        released = _rise_released(ctx.conn) if released is None else released
+        withdrawals = []
+        for ref, leg in legs.items():
+            units = balance_rise.base_units(leg.quantity, leg.fee_quantity, row.native_decimals)
+            if units is not None and leg.id not in released:
+                withdrawals.append(balance_rise.RiseWithdrawal(ref, units, leg.occurred_at))
+        if not withdrawals:
+            continue
+        addresses = _rise_addresses(ctx.conn, chain)
+        by_ref = {rise.ref: address for address, rise in addresses}
+        for ref, address_ref in balance_rise.pair_rises(
+            [rise for _, rise in addresses], withdrawals
+        ).items():
+            leg = legs[ref]
+            if not _lock_rows(ctx, (leg,), wait_for_none=True) or not _still(ctx.conn, (leg,)):
+                result.skipped_locked += 1
+                continue
+            address = by_ref[address_ref]
+            deposit = _write_deposit(ctx, leg, address, chain)
+            pair = {leg.id, deposit.id}
+            done = _Confirmed()
+            result.confirmed += _confirm(ctx, leg, pair, done)
+            _write(
+                ctx,
+                leg,
+                deposit,
+                TransferLinkKind.CHAIN,
+                TransferMatchedBy.MATCHER,
+                done,
+                "balance_rise",
+            )
+            world.linked |= pair
+            result.linked += 1
+            result.written += 1
+            result.rise_wallets.add(address.account_id)
 
 
 def write_own_wallet_deposit(ctx: CommandContext, body: OwnWalletDepositCreate) -> TransferLink:

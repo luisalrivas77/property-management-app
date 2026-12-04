@@ -26,6 +26,7 @@ DB_FORMAT = {
     Chain.ETHEREUM: r"^0x[0-9a-f]{40}$",
     Chain.ARBITRUM: r"^0x[0-9a-f]{40}$",
     Chain.BSC: r"^0x[0-9a-f]{40}$",
+    Chain.HYPEREVM: r"^0x[0-9a-f]{40}$",  # 0060: 0041's EVM format
     Chain.SOLANA: rf"^{_B58}{{32,44}}$",
 }
 DB_MASK = r"^.{3,4}….{4}$"

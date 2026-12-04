@@ -954,6 +954,16 @@ class ReconcileCase(_Case):
             }
             if short:
                 return ReconcileExpect(reconciled=False, difference=short, card=E.WALLET_COINS_LEFT)
+            # D180/D181 amended (e) (3): a surplus is never reconciled.
+            surplus = {
+                a: units - self.linked_deposits.get(a, 0)
+                for a, units in have.items()
+                if units > self.linked_deposits.get(a, 0)
+            }
+            if surplus:
+                return ReconcileExpect(
+                    reconciled=False, difference=surplus, card=E.TRANSFER_UNMATCHED_LEG
+                )
             return ReconcileExpect(reconciled=True)
         sums: dict[str, int] = {}
         for m in self.movements:
@@ -975,6 +985,100 @@ class ReconcileCase(_Case):
 
 class ReconcileFixture(_Fixture):
     cases: list[ReconcileCase] = Field(min_length=1)
+
+
+# --- balance_rise.yaml (D180/D181 amended (e) (2)) -------------------------------------------
+
+RISE_WINDOW = timedelta(hours=48)  # D184 (1)'s chain window
+RISE_DUST = 1  # one smallest unit, D184 (1)(a)
+
+
+class RiseReading(Schema):
+    started_at: datetime
+    finished_at: datetime
+    units: int = Field(ge=0)  # the native balance in base units
+
+
+class RiseAddress(Schema):
+    name: str
+    ledger: int  # Σ the address's live movements of the native coin, base units
+    readings: list[RiseReading] = Field(min_length=1)  # oldest first, the last the newest
+
+
+class RiseWithdrawal(Schema):
+    name: str
+    symbol: AssetSymbol
+    quantity: Decimal = Field(gt=0)  # what left the exchange account
+    fee: Decimal = Field(ge=0)  # the exchange's fee_quantity
+    at: datetime
+    network: str | None = None
+    tx_hash: str | None = None
+
+
+class RiseExpect(Schema):
+    links: dict[str, str]  # withdrawal → address; every other withdrawal stays open
+
+
+class RiseCase(_Case):
+    chain: Chain
+    addresses: list[RiseAddress] = Field(min_length=1)
+    withdrawals: list[RiseWithdrawal] = Field(min_length=1)
+    expect: RiseExpect
+
+    def recompute(self) -> dict[str, str]:
+        row = registry().chain(self.chain)
+        if row.source is not ChainSourceKind.EVM_RPC_BALANCE:
+            raise ValueError(f"{self.id}: {self.chain} is not read by balance only")
+        scale = Decimal(10) ** row.native_decimals
+        units: dict[str, int] = {}
+        for w in self.withdrawals:
+            if w.symbol != row.native_symbol or w.network is not None or w.tx_hash is not None:
+                continue
+            exact = (w.quantity - w.fee) * scale
+            if exact != exact.to_integral_value():
+                raise ValueError(f"{self.id}: {w.name}'s units are no whole base units")
+            if exact > 0:
+                units[w.name] = int(exact)
+        at = {w.name: w.at for w in self.withdrawals}
+        fits: dict[str, list[str]] = {}
+        for a in self.addresses:
+            newest = a.readings[-1]
+            surplus = newest.units - a.ledger
+            if surplus <= 0:
+                continue
+            for name, u in units.items():
+                if abs(u - surplus) > RISE_DUST:
+                    continue
+                earlier = a.readings[:-1]
+                without = [
+                    i for i, r in enumerate(earlier) if r.units <= newest.units - u + RISE_DUST
+                ]
+                if not without:
+                    continue
+                i = without[-1]
+                held = a.readings[i + 1]
+                sent = at[name]
+                if sent <= held.finished_at and a.readings[i].started_at < sent + RISE_WINDOW:
+                    fits.setdefault(a.name, []).append(name)
+        links: dict[str, str] = {}
+        for name in units:
+            where = [a for a, names in fits.items() if name in names]
+            if len(where) == 1 and fits[where[0]] == [name]:
+                links[name] = where[0]
+        return links
+
+    @model_validator(mode="after")
+    def _recomputed(self) -> Self:
+        names = [w.name for w in self.withdrawals]
+        if set(self.expect.links) - set(names):
+            raise ValueError(f"{self.id}: a link names no withdrawal")
+        if self.recompute() != self.expect.links:
+            raise ValueError(f"{self.id}: the rule gives {self.recompute()}")
+        return self
+
+
+class RiseFixture(_Fixture):
+    cases: list[RiseCase] = Field(min_length=1)
 
 
 # --- lots.yaml, holding_period.yaml (D188) -------------------------------------------------
@@ -1357,6 +1461,7 @@ MODELS: dict[str, type[Schema]] = {
     "spam": SpamFixture,
     "chain_transfers": ChainTransfersFixture,
     "wallet_reconcile": ReconcileFixture,
+    "balance_rise": RiseFixture,
     "lots": LotsFixture,
     "holding_period": HoldingPeriodFixture,
     "holdings_statement": StatementFixture,

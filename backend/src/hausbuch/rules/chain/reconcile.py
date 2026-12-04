@@ -3,8 +3,9 @@
 `reconcile` compares, per address and asset, the confirmed and proposed movements (in
 positive, out and fee negative, in base units) with the source's balance at the sync's block:
 equal → reconciled; else the difference per asset and `wallet.unreconciled`. A balance-only
-address compares its balance with Σ linked deposits (`wallet.coins_left` on a shortfall). No
-tolerance. Built in steps 2 to 4. Fixture tests/fixtures/phase7/wallet_reconcile.yaml.
+address compares its balance with Σ linked deposits (`wallet.coins_left` on a shortfall,
+`transfer.unmatched_leg` on a surplus, never reconciled). No tolerance. Built in steps 2 to
+4. Fixture tests/fixtures/phase7/wallet_reconcile.yaml.
 """
 
 from collections.abc import Hashable, Iterable, Mapping

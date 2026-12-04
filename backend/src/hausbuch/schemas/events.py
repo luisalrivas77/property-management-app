@@ -1267,9 +1267,13 @@ class TransferLinked(Schema):
     # before), `confirmed` (both legs confirmed already). None on a person's link and on
     # every EUR link.
     # D181 (c) amended 16 Nov 2026: `own_wallet` on a person's link of an exchange's
-    # withdrawal to a deposit the app wrote on a balance-only address.
+    # withdrawal to a deposit the app wrote on a balance-only address. D180/D181 amended (e):
+    # `balance_rise` on code's link of such a withdrawal to the address whose balance rose by it.
     reason: (
-        Literal["hash", "deposit_address", "withdrawal_pair", "confirmed", "own_wallet"] | None
+        Literal[
+            "hash", "deposit_address", "withdrawal_pair", "confirmed", "own_wallet", "balance_rise"
+        ]
+        | None
     ) = None
 
 

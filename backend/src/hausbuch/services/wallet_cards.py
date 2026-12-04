@@ -51,6 +51,7 @@ CHAIN_NAMES = {
     Chain.ARBITRUM: "Arbitrum",
     Chain.BSC: "BNB Smart Chain",
     Chain.SOLANA: "Solana",
+    Chain.HYPEREVM: "HyperEVM",
 }
 
 # The container variable that configures each source kind (runbook, D181 (e)): the one a
@@ -61,6 +62,8 @@ SOURCE_SETTING = {
     ChainSourceKind.EVM_RPC_BALANCE: "HAUSBUCH_BSC_RPC_URL",
     ChainSourceKind.BITCOIN_ESPLORA: "HAUSBUCH_ESPLORA_URL",
 }
+# A chain whose node has its own setting beside its source kind's (D180/D181 amended (e)).
+CHAIN_SETTING = {Chain.HYPEREVM: "HAUSBUCH_HYPEREVM_RPC_URL"}
 
 # The texts of the wallet cards and address states, German beside English (phase 10 D284);
 # chosen when the page or Zu prüfen is read. D260: a key or URL a person can type in the app
@@ -239,6 +242,18 @@ TEXTS = i18n.Texts(
             "Coins have left the wallet on {name}: the balance is smaller than the linked"
             " deposits. Hausbuch does not read movements on this chain.",
         ),
+        "surplus": (
+            "Mehr Coins auf {name} als verknüpfte Einzahlungen: eine Einzahlung ist keiner"
+            " Auszahlung zugeordnet. Bewegungen liest Hausbuch auf dieser Chain nicht.",
+            "More coins on {name} than linked deposits: a deposit is not matched to any"
+            " withdrawal. Hausbuch does not read movements on this chain.",
+        ),
+        "surplus.todo": (
+            "Unter „Zu prüfen“ die Auszahlung der Börse mit „An eigene Wallet“ dieser Adresse"
+            " zuordnen, dann „Jetzt abrufen“.",
+            "Under “To review”, book the exchange's withdrawal to this address with “To own"
+            " wallet”, then “Fetch now”.",
+        ),
         "coins_left.todo": (
             "„Jetzt abrufen“ prüft den Saldo erneut. Wohin die Coins gingen, lässt sich hier noch"
             " nicht beantworten.",
@@ -322,7 +337,7 @@ def _balance_only(chain: Chain) -> bool:
 
 
 def _setting(chain: Chain) -> str:
-    return SOURCE_SETTING[registry().chain(chain).source]
+    return CHAIN_SETTING.get(chain) or SOURCE_SETTING[registry().chain(chain).source]
 
 
 def _texts(state: WalletAddressState, chain: Chain, error_code: str | None) -> tuple:
@@ -366,6 +381,8 @@ def _texts(state: WalletAddressState, chain: Chain, error_code: str | None) -> t
             return (TEXTS("waiting"), TEXTS("waiting.todo"), None)
         case S.PENDING:
             return (TEXTS("pending"), TEXTS("pending.todo"), None)
+        case S.UNRECONCILED if _balance_only(chain):
+            return (TEXTS("surplus", name=name), TEXTS("surplus.todo"), None)
         case S.UNRECONCILED:
             return (TEXTS("unreconciled"), TEXTS("unreconciled.todo"), None)
         case S.COINS_LEFT:
@@ -534,7 +551,12 @@ def _verdict_of(run, chain: Chain, *, waiting: bool) -> WalletAddressState:
     if run.reconciled is True:
         return S.RECONCILED
     if run.reconciled is False:
-        return S.COINS_LEFT if _balance_only(chain) else S.UNRECONCILED
+        if not _balance_only(chain):
+            return S.UNRECONCILED
+        # D180/D181 amended (e) (3): a shortfall is coins that left, a surplus a deposit
+        # nothing pairs yet (the balance-only page's UNRECONCILED, its own text)
+        short = any(int(v) < 0 for v in (run.difference or {}).values())
+        return S.COINS_LEFT if short or not run.difference else S.UNRECONCILED
     return S.WAITING if waiting else S.PENDING
 
 

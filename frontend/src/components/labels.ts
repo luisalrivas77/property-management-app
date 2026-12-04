@@ -785,13 +785,14 @@ const ACCOUNT_KIND_EN: Record<AccountKind, string> = {
 };
 export const ACCOUNT_KIND: Record<AccountKind, string> = localized(ACCOUNT_KIND_DE, ACCOUNT_KIND_EN);
 
-/** wallet_address.chain (phase 7, the registry's five chains). */
+/** wallet_address.chain (phase 7, the registry's chains; HyperEVM since D180/D181 amended (e)). */
 const CHAIN_DE: Record<Chain, string> = {
   bitcoin: "Bitcoin",
   ethereum: "Ethereum",
   arbitrum: "Arbitrum",
   bsc: "BNB Smart Chain",
   solana: "Solana",
+  hyperevm: "HyperEVM",
 };
 const CHAIN_EN: Record<Chain, string> = {
   bitcoin: "Bitcoin",
@@ -799,6 +800,7 @@ const CHAIN_EN: Record<Chain, string> = {
   arbitrum: "Arbitrum",
   bsc: "BNB Smart Chain",
   solana: "Solana",
+  hyperevm: "HyperEVM",
 };
 export const CHAIN: Record<Chain, string> = localized(CHAIN_DE, CHAIN_EN);
 

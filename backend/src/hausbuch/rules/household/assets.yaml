@@ -81,6 +81,9 @@ coins:
   - {symbol: POL, name: POL (ex-MATIC), coingecko_id: polygon-ecosystem-token, kraken_pair: POLEUR}
   - {symbol: UNI, name: Uniswap, coingecko_id: uniswap, kraken_pair: UNIEUR}
   - {symbol: XLM, name: Stellar, coingecko_id: stellar, kraken_pair: XXLMZEUR}
+  # HyperEVM's native coin (phase 7 D180/D181 amended (e), 4 Dec 2026); its CoinGecko id read
+  # from CoinGecko's simple price the same day.
+  - {symbol: HYPE, name: Hyperliquid, coingecko_id: hyperliquid, kraken_pair: HYPEEUR}
 
 funds:
   - {isin: IE00BFY0GT14, name: SPDR MSCI World UCITS ETF, issuer: spdr, fund_ref: sppw-gy, nav_currency: USD}

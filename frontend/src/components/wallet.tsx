@@ -35,6 +35,7 @@ function shapeOf(chain: Chain, t: typeof wallet.de): string {
     arbitrum: t.shapeEvm,
     bsc: t.shapeEvm,
     solana: t.shapeSolana,
+    hyperevm: t.shapeEvm,
   };
   return shapes[chain];
 }

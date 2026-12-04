@@ -15,9 +15,9 @@ Formats:
 - Bitcoin mainnet only: bech32 (BIP-173) for witness version 0 with a 20- or 32-byte program,
   bech32m (BIP-350) for versions 1 to 16 (Taproot), all lower or all upper case (stored lower);
   or base58check (P2PKH version 0x00, P2SH 0x05).
-- EVM (Ethereum, Arbitrum, BNB Smart Chain): `0x` and 40 hex digits. All lower or all upper
-  case is accepted as is; mixed case must carry a valid EIP-55 checksum (Keccak-256, vendored
-  in keccak.py, since hashlib's sha3_256 is NIST SHA-3).
+- EVM (Ethereum, Arbitrum, BNB Smart Chain, HyperEVM): `0x` and 40 hex digits. All lower or
+  all upper case is accepted as is; mixed case must carry a valid EIP-55 checksum (Keccak-256,
+  vendored in keccak.py, since hashlib's sha3_256 is NIST SHA-3).
 - Solana: base58 decoding to exactly 32 bytes.
 """
 
@@ -29,7 +29,7 @@ from hausbuch.schemas.chain import Chain
 
 from .keccak import keccak256
 
-EVM_CHAINS = frozenset({Chain.ETHEREUM, Chain.ARBITRUM, Chain.BSC})
+EVM_CHAINS = frozenset({Chain.ETHEREUM, Chain.ARBITRUM, Chain.BSC, Chain.HYPEREVM})
 
 # The plain-words shape per chain, the message of wallet.address_invalid (the frontend shows
 # its own German text for the code; this one is the API's message).
@@ -42,6 +42,7 @@ EXPECTED_SHAPE: dict[Chain, str] = {
     Chain.ARBITRUM: "Eine Arbitrum-Adresse ist 0x und 40 Hex-Zeichen (0–9, a–f).",
     Chain.BSC: "Eine Adresse auf BNB Smart Chain ist 0x und 40 Hex-Zeichen (0–9, a–f).",
     Chain.SOLANA: "Eine Solana-Adresse sind 32 bis 44 Zeichen in Base58 (ohne 0, O, I und l).",
+    Chain.HYPEREVM: "Eine Adresse auf HyperEVM ist 0x und 40 Hex-Zeichen (0–9, a–f).",
 }
 
 _B58 = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz"

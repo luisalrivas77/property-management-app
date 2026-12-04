@@ -18,6 +18,8 @@ registry_rows:
   - {id: reg_ethereum, code: ethereum, family: evm, chain_id: 1, native_symbol: ETH, native_decimals: 18, source: evm_etherscan, confirmations_final: 12, explorer_host: etherscan.io}
   - {id: reg_arbitrum, code: arbitrum, family: evm, chain_id: 42161, native_symbol: ETH, native_decimals: 18, source: evm_etherscan, confirmations_final: 12, explorer_host: arbiscan.io}
   - {id: reg_bsc, code: bsc, family: evm, chain_id: 56, native_symbol: BNB, native_decimals: 18, source: evm_rpc_balance, confirmations_final: 12, explorer_host: bscscan.com}
+  # D180/D181 amended (e), 4 Dec 2026: HyperEVM, balance-only like BSC.
+  - {id: reg_hyperevm, code: hyperevm, family: evm, chain_id: 999, native_symbol: HYPE, native_decimals: 18, source: evm_rpc_balance, confirmations_final: 12, explorer_host: hyperevmscan.io}
   # Solana reads at commitment `finalized`; 0 confirmations on top of it (§15.1).
   - {id: reg_solana, code: solana, family: solana, chain_id: null, native_symbol: SOL, native_decimals: 9, source: solana_rpc, confirmations_final: 0, explorer_host: solscan.io}
 
@@ -34,6 +36,7 @@ addresses:
   - {id: evm_eip55_wrong_checksum, chain: ethereum, address: "0x5aaeb6053F3E94C9b9A09f33669435E7Ef1BeAed", valid: false}
   - {id: evm_lower_case_accepted, chain: arbitrum, address: "0x5aaeb6053f3e94c9b9a09f33669435e7ef1beaed", valid: true, normalised: "0x5aaeb6053f3e94c9b9a09f33669435e7ef1beaed", masked: "0x5a…eaed"}
   - {id: evm_too_short, chain: bsc, address: "0x5aaeb6053f3e94c9b9a09f33669435e7ef1bea", valid: false}
+  - {id: evm_hyperevm_eip55, chain: hyperevm, address: "0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed", valid: true, normalised: "0x5aaeb6053f3e94c9b9a09f33669435e7ef1beaed", masked: "0x5a…eaed"}
   # Solana: base58 of exactly 32 bytes.
   - {id: sol_system_program, chain: solana, address: "11111111111111111111111111111111", valid: true, normalised: "11111111111111111111111111111111", masked: "1111…1111"}
   - {id: sol_generated, chain: solana, address: BU8oH89B6z89SV3HfU1FBa5p8aE43HhZz3F6BQBtjsJP, valid: true, normalised: BU8oH89B6z89SV3HfU1FBa5p8aE43HhZz3F6BQBtjsJP, masked: "BU8o…jsJP"}
