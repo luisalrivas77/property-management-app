@@ -178,7 +178,7 @@ export function PerformanceSteps({
   const f = useFormat();
   const kf = useKitFormat();
   const gain = figures.gain_eur;
-  const lines: CalcLine[] = [{ key: "value", op: "", label: e.valueToday, value: kf.euro(figures.value_eur) }];
+  const lines: CalcLine[] = [{ key: "value", op: "carry", label: e.valueToday, value: kf.euro(figures.value_eur) }];
   const parts: (string | null | undefined)[] = [figures.value_eur];
   if (figures.taken_out_eur != null && !isZero(figures.taken_out_eur)) {
     lines.push({ key: "out", op: "+", label: e.takenOutRow, value: kf.euro(figures.taken_out_eur) });

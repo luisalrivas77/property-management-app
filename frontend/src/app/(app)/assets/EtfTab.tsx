@@ -551,7 +551,7 @@ function FundPanel({ account, position }: { account: EtfAccount; position: EtfPo
   const costLines: CalcLine[] =
     valued && position.cost_eur != null
       ? [
-          { key: "value", op: "", label: e.valueToday, value: kf.euro(position.value_today_eur) },
+          { key: "value", op: "carry", label: e.valueToday, value: kf.euro(position.value_today_eur) },
           { key: "cost", op: "−", label: e.boughtFor, value: kf.euro(position.cost_eur) },
         ]
       : [];

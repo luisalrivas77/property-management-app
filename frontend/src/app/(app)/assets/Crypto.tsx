@@ -571,7 +571,7 @@ function AccountPanel({
   // The steps are numbered as they are drawn.
   const figures = portfolio?.figures;
   const perfSteps = figures ? (figures.gain_eur != null ? 2 : figures.paid_in_eur != null ? 1 : 0) : 0;
-  const order = [waiting ? "waiting" : null, "coins", ...Array<string>(perfSteps).fill("perf"), portfolio ? "pay" : null, "check"].filter(
+  const order = [waiting ? "waiting" : null, "coins", ...Array<string>(perfSteps).fill("perf"), portfolio ? "pay" : null, coins.length > 0 ? "check" : null].filter(
     (key): key is string => key != null,
   );
   const num = (key: string) => order.indexOf(key) + 1;
@@ -598,7 +598,7 @@ function AccountPanel({
             </RowList>
           </PanelStep>
         ) : null}
-        <PanelStep title={`${num("coins")} · ${c.accountStep1(accountKindLabel(t, account.kind))}`}>
+        <PanelStep title={`${num("coins")} · ${c.accountStep1(account.kind === "exchange")}`}>
           {coins.length === 0 ? (
             <PanelNote>{t.noCoins(f.date(data.on))}</PanelNote>
           ) : (
@@ -621,10 +621,8 @@ function AccountPanel({
             </PanelStep>
           </>
         ) : null}
-        <PanelStep title={`${num("check")} · ${c.checkStep}`}>
-          {coins.length === 0 ? (
-            <PanelNote>{t.noCoins(f.date(data.on))}</PanelNote>
-          ) : (
+        {coins.length > 0 ? (
+          <PanelStep title={`${num("check")} · ${c.checkStep}`}>
             <RowList>
               {coins.map((coin) => (
                 <FigureRow
@@ -634,14 +632,14 @@ function AccountPanel({
                 />
               ))}
             </RowList>
-          )}
-          {coins.some((coin) => !coin.reconciled) ? (
-            <PanelNote>
-              {t.notReconciled} <Link href={`/accounts/${account.account_id}`}>{t.openWallet}</Link>
-            </PanelNote>
-          ) : null}
-          <Footnotes notes={[{ text: c.checkNote }]} />
-        </PanelStep>
+            {coins.some((coin) => !coin.reconciled) ? (
+              <PanelNote>
+                {t.notReconciled} <Link href={`/accounts/${account.account_id}`}>{t.openWallet}</Link>
+              </PanelNote>
+            ) : null}
+            <Footnotes notes={[{ text: c.checkNote }]} />
+          </PanelStep>
+        ) : null}
         <LinkCard
           link={{ href: `/accounts/${account.account_id}` }}
           label={t.openAccount(account.label)}
@@ -784,7 +782,7 @@ function LotsPanel({
   const costLines: CalcLine[] =
     valued && coin.cost_eur != null
       ? [
-          { key: "value", op: "", label: c.coinValueToday, value: kf.euro(coin.value_eur) },
+          { key: "value", op: "carry", label: c.coinValueToday, value: kf.euro(coin.value_eur) },
           { key: "cost", op: "−", label: c.coinBoughtFor, value: kf.euro(coin.cost_eur) },
         ]
       : [];
