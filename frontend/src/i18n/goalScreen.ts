@@ -272,7 +272,7 @@ const de = {
   partOther: "Übrige Schulden",
   partsTotal: (day: string) => `Vermögen ${day}`,
   stepEnough: "Wann es reicht",
-  planUntilNote: (amount: string) => `Mit dem Plan von ${amount} im Monat. Was davon Einzahlung und was Wertzuwachs ist, rechnet die App noch nicht aus.`,
+  planUntilNote: (amount: string) => `Mit dem Plan von ${amount} im Monat. Was ihr im Monat einzahlt, schwankt mit Einkommen und Einmaligem.`,
   rateTimes: (name: string, rate: string, share: string) => `${name} · ${rate} × ${share}`,
   rateAt: (name: string, rate: string) => `${name} ${rate}`,
   windowsSince: (years: number, first: number) => `Zeiträume à ${years} ${years === 1 ? "Jahr" : "Jahre"} seit ${first}.`,
@@ -324,7 +324,7 @@ const de = {
   notReached: "nicht erreicht",
   oneOffsCount: (n: number) => (n === 1 ? "einmal geplant" : `${n}-mal geplant`),
   oneOffsTotal: "Zusammen",
-  oneOffsNote: "Geplant in Durchspielen; der Plan rechnet es mit. Was es euer Ziel kostet, rechnet die App noch nicht aus.",
+  oneOffsNote: "Geplant in Durchspielen; der Plan rechnet es mit.",
   oneOffsPlay: "In Durchspielen ändern",
 };
 
@@ -584,7 +584,7 @@ const en: Translation<typeof de> = {
   partOther: "Other debts",
   partsTotal: (day) => `Net worth ${day}`,
   stepEnough: "When it is enough",
-  planUntilNote: (amount) => `With the plan of ${amount} a month. The app does not yet split this into payments and growth.`,
+  planUntilNote: (amount) => `With the plan of ${amount} a month. What you pay in each month varies with income and one-offs.`,
   rateTimes: (name, rate, share) => `${name} · ${rate} × ${share}`,
   rateAt: (name, rate) => `${name} ${rate}`,
   windowsSince: (years, first) => `Periods of ${years} ${years === 1 ? "year" : "years"} since ${first}.`,
@@ -624,7 +624,7 @@ const en: Translation<typeof de> = {
   notReached: "not reached",
   oneOffsCount: (n) => (n === 1 ? "planned once" : `planned ${n} times`),
   oneOffsTotal: "Together",
-  oneOffsNote: "Planned in Durchspielen; the plan counts it. What it costs your goal the app does not compute yet.",
+  oneOffsNote: "Planned in Durchspielen; the plan counts it.",
   oneOffsPlay: "Change in Durchspielen",
 };
 
