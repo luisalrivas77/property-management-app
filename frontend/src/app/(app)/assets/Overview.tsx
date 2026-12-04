@@ -1,29 +1,31 @@
 "use client";
 
-// Anlagen › Übersicht (phase 6 step 5b, §13; phase 10 mockup 20, §7.6): what the household holds
-// in investments, as one headline figure and one card per kind; no fund and no coin is listed
-// here (Luis, 23 Nov 2026): they open on the ETF and Krypto tabs and in their portfolio's panel.
-// - The total card: GET /assets/performance's `total_eur` (the depots, exchanges and wallets at
-//   today's price as on GET /assets/overview, plus the property's equity, its estimate less its
-//   loans), large, with the split of the assets inside it: GET /assets/overview's `by_kind`
-//   (funds, crypto, cash: a depot's cash, an exchange's euros, money on its way) and the
-//   property's equity, each with its amount. It replaces the card „Aufteilung des Vermögens“.
-// - „ETF und Krypto: Gewinn seit Beginn“ (./Performance.tsx), then a card per kind (ETF, Krypto,
-//   Immobilie), each opening its tab; the Immobilie card shows the equity and „X von Y eigenem
-//   Geld zurück“ from GET /properties/payback's totals (`cash_back`, `paid_in`).
+// Anlagen › Übersicht (phase 6 step 5b, §13; phase 10 §7.14, mockup 33f version 15): what the
+// household holds in investments, as the main card „Eure Anlagen“ and one card per kind; no fund
+// and no coin is listed here (Luis, 23 Nov 2026): they open on the ETF and Krypto tabs and in
+// their portfolio's panel. Built from the card kit (components/kit); every euro is the server's.
+// - The main card: GET /assets/performance's `total_eur` (the depots, exchanges and wallets at
+//   today's price plus the property's equity, its estimate less its loans), the gain since the
+//   start of the ETF and Krypto (`invested`) as its chip, „N Kurse fehlen“ (GET /assets/overview's
+//   `unvalued_positions` and `stale_positions`) and the split bar of ETF, Krypto and Immobilie.
+//   It opens a panel: what the household has and how the gain comes about (./OverviewPanel.tsx).
+// - A card per kind (ETF, Krypto, Immobilie), each opening its tab. The comparison with the plan
+//   („Plan: auf Kurs / dahinter“, 33f frames 1–6) is not drawn: no endpoint serves a plan state
+//   per kind.
 // - `?kurs=<asset id>` (`&tag=<day>`, from a lot's „Kurs fehlt“, a portfolio's missing price and
 //   the price cards on Zu prüfen) opens „Kursquelle wählen“ (a coin's CoinGecko id and Kraken
 //   pair, PATCH /assets/{id}) and „Kurs eintragen“ (POST /assets/{id}/prices) in the panel.
-// - „Für euer Ziel“ (./GoalTracking.tsx, §7.9 (e) 3) after the gain card, once the household
-//   follows a return on Haushalt › Ziel; GET /household-goal/tracking, its panel in the hash.
+// - „Für euer Ziel“ (./GoalTracking.tsx, §7.9 (e) 3) after the cards, once the household follows
+//   a return on Haushalt › Ziel; GET /household-goal/tracking, its panel in the hash.
 // - „Noch nicht angelegt“ (./NotInvested.tsx, §7.11 (a) 6) after it, once a split is saved and
-//   the purchases fall short of it; GET /household-plan's `not_invested`, its own read.
+//   the purchases fall short of it; GET /household-plan's `not_invested`, its own read. Mockup
+//   33f frame 7 moves it to Haushalt › Monat; it stays here until that card is built.
 //
 // A wallet whose read movements wait for a person (a first sync proposes the whole history) is
 // counted nowhere yet: its line names the coins not yet counted and links „Transaktionen prüfen“.
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { type ReactNode, useCallback, useState, type FormEvent } from "react";
+import { useCallback, useState, type FormEvent } from "react";
 
 import { api, ok } from "@/api/client";
 import type { AssetRow, AssetsOverview, WalletWaiting } from "@/api/schemas";
@@ -31,35 +33,31 @@ import type { components } from "@/api/types";
 import { todayIso } from "@/components/format";
 import { decimalInput, toDecimalString } from "@/components/input";
 import { DetailLayout, DetailPanel, useDetail } from "@/components/DetailPanel";
+import { Button, Card, CardHead, CardStack, Chip, LinkRow, OneLine, RowList, type Tone, useKitFormat } from "@/components/kit";
 import { Loading, Notice } from "@/components/ui";
 import { useLoad, type Loaded } from "@/components/useLoad";
 import { useFormat, useT, type Formatter, type Translation } from "@/i18n";
 import { assets } from "@/i18n/assets";
+import { assetsOverview } from "@/i18n/assetsOverview";
 import { ErrorNotice } from "@/lib/ErrorNotice";
 
 import { type GoalTracking, GoalTrackingCard, GoalTrackingFailedCard, GoalTrackingPanel, loadTracking, TRACKING_DETAIL, TRACKING_ID } from "./GoalTracking";
 import { NOT_INVESTED_ID, NotInvestedCard, NotInvestedPanel, useNotInvested } from "./NotInvested";
-import { type AssetsPerformance, GainKpi, gainSub, loadPerformance } from "./Performance";
-import { MoneyBack } from "./Property";
-import { assetKindLabel, sourceLabel } from "./words";
+import { OVERVIEW_DETAIL, OVERVIEW_ID, OverviewPanel } from "./OverviewPanel";
+import { type AssetsPerformance, loadPerformance } from "./Performance";
+import { sourceLabel } from "./words";
+
+import "./assetsParts.css";
 
 type T = Translation<(typeof assets)["de"]>;
 type PropertiesPayback = components["schemas"]["PropertiesPayback"];
-
-const KIND_COLOUR: Record<string, string> = {
-  etf: "var(--kind-funds)",
-  stock: "var(--kind-funds)",
-  crypto: "var(--kind-crypto)",
-  cash: "var(--kind-cash)",
-  property: "var(--kind-property)",
-};
 
 export function OverviewTab({ priceFor, priceDay = null }: { priceFor: string | null; priceDay?: string | null }) {
   const load = useCallback(async () => {
     const [overview, performance, payback, read] = await Promise.all([
       ok(api.GET("/api/assets/overview")),
       loadPerformance(),
-      // The Immobilie card's „Geld zurück“ only; Anlagen shows without it.
+      // The Immobilie card's name and the panel's „Geld zurück“ line only; Anlagen shows without it.
       ok(api.GET("/api/properties/payback")).catch(() => null),
       loadTracking(),
     ]);
@@ -94,160 +92,225 @@ function Overview({
   onSaved: () => void;
 }) {
   const t = useT(assets);
-  const f = useFormat();
   const router = useRouter();
   const goalDetail = useDetail(TRACKING_DETAIL);
+  const overviewDetail = useDetail(OVERVIEW_DETAIL);
   const notInvested = useNotInvested();
+  const hasProperty = (payback?.properties ?? []).length > 0 || Number(performance.property_estimate_eur) !== 0;
   const panel = priceFor ? (
     <DetailPanel title={t.typePrice} backLabel={t.tabOverview} onClose={() => router.replace("/assets", { scroll: false })}>
       <PriceForms assetId={priceFor} day={priceDay} onSaved={onSaved} titled />
     </DetailPanel>
+  ) : overviewDetail.id === OVERVIEW_ID ? (
+    <OverviewPanel overview={overview} performance={performance} payback={payback} hasProperty={hasProperty} backLabel={t.tabOverview} />
   ) : tracking?.shown && goalDetail.id === TRACKING_ID ? (
     <GoalTrackingPanel tracking={tracking} backLabel={t.tabOverview} />
   ) : notInvested && goalDetail.id === NOT_INVESTED_ID ? (
     <NotInvestedPanel value={notInvested} backLabel={t.tabOverview} />
   ) : null;
-  const hasProperty = (payback?.properties ?? []).length > 0 || Number(performance.property_estimate_eur) !== 0;
   if ((overview.accounts ?? []).length === 0 && !hasProperty) {
     return (
       <DetailLayout panel={panel}>
-        <div className="stack">
+        <CardStack>
           <WaitingNotices lines={overview.waiting ?? []} />
-          <section className="card stack">
-            <h2>{t.positions}</h2>
-            <p className="muted">{t.noAssets}</p>
-            <p className="row">
-              <Link href="/accounts">{t.openAccounts}</Link> <Link href="/documents">{t.openDocuments}</Link>
-            </p>
-          </section>
+          <EmptyCards />
           {/* A followed route with nothing invested yet still says how far it is (§7.9 (e) 3). */}
-          {tracking?.shown || trackingFailed || notInvested ? (
-            <div className="planning-kpis">
-              {tracking?.shown ? <GoalTrackingCard tracking={tracking} /> : null}
-              {trackingFailed ? <GoalTrackingFailedCard onRetry={onSaved} /> : null}
-              {notInvested ? <NotInvestedCard value={notInvested} /> : null}
-            </div>
-          ) : null}
-        </div>
-      </DetailLayout>
-    );
-  }
-  const portfolios = performance.portfolios ?? [];
-  return (
-    <DetailLayout panel={panel}>
-      <div className="stack">
-        <TotalCard overview={overview} performance={performance} hasProperty={hasProperty} />
-        {(overview.unvalued_positions ?? 0) > 0 || (overview.stale_positions ?? 0) > 0 ? (
-          <div className="notice notice-warn" role="status">
-            <p>{coverageText(t, overview.unvalued_positions ?? 0, overview.stale_positions ?? 0)}</p>
-          </div>
-        ) : null}
-        <WaitingNotices lines={overview.waiting ?? []} />
-        <div className="planning-kpis">
-          <GainKpi title={t.investedGain} figures={performance.invested} portfolios={portfolios} main />
           {tracking?.shown ? <GoalTrackingCard tracking={tracking} /> : null}
           {trackingFailed ? <GoalTrackingFailedCard onRetry={onSaved} /> : null}
           {notInvested ? <NotInvestedCard value={notInvested} /> : null}
-          <KindCard
-            title={t.kindEtf}
-            href="/assets?tab=etf"
-            value={performance.etf.value_eur}
-            sub={performance.etf.gain_eur != null ? `${t.gainSince}: ${gainSub(t, f, performance.etf)}` : null}
-          />
-          <KindCard
-            title={t.kindCrypto}
-            href="/assets?tab=krypto"
-            value={performance.crypto.value_eur}
-            sub={performance.crypto.gain_eur != null ? `${t.gainSince}: ${gainSub(t, f, performance.crypto)}` : null}
-          />
-          {hasProperty ? (
-            <KindCard title={t.kindProperty} href="/assets?tab=immobilie" value={performance.property_equity_eur}>
-              {payback ? <MoneyBack payback={payback} /> : null}
-            </KindCard>
-          ) : null}
+        </CardStack>
+      </DetailLayout>
+    );
+  }
+  return (
+    <DetailLayout panel={panel}>
+      <CardStack>
+        <WaitingNotices lines={overview.waiting ?? []} />
+        <TotalCard overview={overview} performance={performance} hasProperty={hasProperty} />
+        <div className="asset-cards">
+          <KindCards performance={performance} payback={payback} hasProperty={hasProperty} />
+          {tracking?.shown ? <GoalTrackingCard tracking={tracking} /> : null}
+          {trackingFailed ? <GoalTrackingFailedCard onRetry={onSaved} /> : null}
+          {notInvested ? <NotInvestedCard value={notInvested} /> : null}
         </div>
-        <p className="muted hint">{t.attribution}</p>
-      </div>
+      </CardStack>
     </DetailLayout>
   );
 }
 
-/** The tab's headline: the total, large, and the split of the assets with each amount inside
- * the same card (Luis, 23 Nov 2026). The split's widths are the returned amounts relative to the
- * total, for display only; a negative equity (a loan above the estimate) shows its amount and no
- * width. */
+/** Mockup 33f frame 5: no account and no property yet, one card with one button, and the upload
+ * that creates the account from its statement (every upload box takes any document). */
+function EmptyCards() {
+  const o = useT(assetsOverview);
+  return (
+    <>
+      <Card variant="top" tone="accent" label={o.mainTitle} className="k-maincard">
+        <CardHead icon="A">{o.mainTitle}</CardHead>
+        <span className="k-big2">{o.emptyTitle}</span>
+        <OneLine>{o.emptyLine}</OneLine>
+        <div className="asset-empty-action">
+          <Button link={{ href: "/accounts" }}>{o.createAccount}</Button>
+        </div>
+      </Card>
+      <Card variant="top" tone="accent" label={o.uploadTitle}>
+        <CardHead icon="D">{o.uploadTitle}</CardHead>
+        <OneLine>{o.uploadLine}</OneLine>
+        <RowList>
+          <LinkRow link={{ href: "/documents" }} label={o.documents} />
+        </RowList>
+      </Card>
+    </>
+  );
+}
+
+/** One share of the split bar. The widths are the returned amounts relative to their sum, for
+ * display only; a negative equity (a loan above the estimate) has no width and no share. */
+interface Share {
+  key: "etf" | "crypto" | "property";
+  colour: string;
+  label: string;
+  value: number;
+}
+
+/** The main card „Eure Anlagen“ (33f frames 1–4): the total, the gain since the start of the ETF
+ * and Krypto as its chip (or „Gewinn offen“), „N Kurse fehlen ›“ when positions have no current
+ * price, the split bar with each kind's share, and the stand date. It opens its panel. */
 function TotalCard({ overview, performance, hasProperty }: { overview: AssetsOverview; performance: AssetsPerformance; hasProperty: boolean }) {
   const t = useT(assets);
-  const f = useFormat();
-  const kinds: [string, string][] = Object.entries(overview.by_kind ?? {}).filter(
-    (entry): entry is [string, string] => entry[1] != null,
-  );
-  if (hasProperty) kinds.push(["property", performance.property_equity_eur]);
-  const widths = kinds.map(([, value]) => Math.max(0, Number(value)));
-  const sum = widths.reduce((a, b) => a + b, 0);
+  const o = useT(assetsOverview);
+  const kf = useKitFormat();
+  const detail = useDetail(OVERVIEW_DETAIL);
+  const gain = performance.invested.gain_eur;
+  const missing = (overview.unvalued_positions ?? 0) + (overview.stale_positions ?? 0);
+  const shares: Share[] = [
+    { key: "etf", colour: "var(--kit-kf)", label: o.kindEtf, value: Number(performance.etf.value_eur) },
+    { key: "crypto", colour: "var(--kit-kc)", label: o.kindCrypto, value: Number(performance.crypto.value_eur) },
+  ];
+  if (hasProperty) shares.push({ key: "property", colour: "var(--kit-kp)", label: o.kindProperty, value: Number(performance.property_equity_eur) });
+  const sum = shares.reduce((total, share) => total + Math.max(0, share.value), 0);
+  const edge: Tone = gain == null || missing > 0 ? "warn" : gain.startsWith("-") ? "down" : "up";
   return (
-    <section className="card stack asset-total" aria-label={t.totalTitle}>
-      <p className="planning-kpi-label">{t.totalTitle}</p>
-      <p className="asset-total-value">{f.money(performance.total_eur)}</p>
-      <p className="muted">
-        {t.onDay(f.date(performance.as_of))}
-        {hasProperty ? ` · ${t.totalEstimate}` : ""}
-      </p>
-      {kinds.length > 0 && sum > 0 ? (
+    <Card variant="top" tone={edge} link={{ ...detail.linkProps(OVERVIEW_ID), "aria-label": t.openTab(o.mainTitle) }} className="k-maincard asset-total">
+      <CardHead icon="A" more>
+        {o.mainTitle}
+      </CardHead>
+      <span className="k-xl" data-testid="assets-total">
+        {kf.euro(performance.total_eur)}
+      </span>
+      <span className="k-chips k-main-chips">
+        {gain != null ? (
+          <Chip tone={gain.startsWith("-") ? "down" : "up"}>
+            {kf.signedEuro(gain)} {o.sinceStart}
+          </Chip>
+        ) : (
+          <Chip tone="warn">{o.gainOpen}</Chip>
+        )}
+        {missing > 0 ? <Chip tone="warn">{o.priceMissing(missing)} ›</Chip> : null}
+      </span>
+      {sum > 0 ? (
         <>
-          <div className="asset-kind-bar" aria-hidden="true">
-            {kinds.map(([kind], index) => (
-              <span key={kind} style={{ width: `${((widths[index] ?? 0) / sum) * 100}%`, background: KIND_COLOUR[kind] }} />
+          <span className="asset-split" role="img" aria-label={o.splitLabel}>
+            {shares.map((share) => (
+              <i key={share.key} style={{ width: `${(Math.max(0, share.value) / sum) * 100}%`, background: share.colour }} />
             ))}
-          </div>
-          <ul className="asset-kinds">
-            {kinds.map(([kind, value]) => (
-              <li key={kind}>
-                <span className="muted">
-                  <span className="dot" style={{ background: KIND_COLOUR[kind] }} />
-                  {kind === "property" ? t.kindProperty : assetKindLabel(t, kind)}
+          </span>
+          <span className="asset-split-legend">
+            {shares
+              .filter((share) => share.value > 0)
+              .map((share) => (
+                <span key={share.key}>
+                  <i style={{ background: share.colour }} />
+                  {o.share(share.label, Math.round((share.value / sum) * 100))}
                 </span>
-                <strong>{f.money(value)}</strong>
-              </li>
-            ))}
-          </ul>
+              ))}
+          </span>
         </>
       ) : null}
-    </section>
+      <span className="k-foot">
+        <span />
+        <span>{kf.asOf(kf.shortDay(performance.as_of))}</span>
+      </span>
+    </Card>
+  );
+}
+
+/** ETF, Krypto and Immobilie, one card each (33f frame 1): the value, the gain since the start as
+ * a chip („Gewinn offen“ while it is unknown) and one line; each card opens its tab. */
+function KindCards({ performance, payback, hasProperty }: { performance: AssetsPerformance; payback: PropertiesPayback | null; hasProperty: boolean }) {
+  const o = useT(assetsOverview);
+  const portfolios = performance.portfolios ?? [];
+  const count = (kind: string) => portfolios.filter((p) => p.kind === kind).length;
+  const join = (...parts: (string | null)[]) => parts.filter(Boolean).join(", ");
+  const depots = count("depot");
+  const exchanges = count("exchange");
+  const wallets = count("wallet");
+  const labels = (payback?.properties ?? []).map((p) => p.label);
+  return (
+    <>
+      <KindCard title={o.kindEtf} icon="E" tone="kf" href="/assets?tab=etf" figures={performance.etf} line={depots > 0 ? o.depots(depots) : null} />
+      <KindCard
+        title={o.kindCrypto}
+        icon="K"
+        tone="kc"
+        href="/assets?tab=krypto"
+        figures={performance.crypto}
+        line={join(exchanges > 0 ? o.exchanges(exchanges) : null, wallets > 0 ? o.wallets(wallets) : null) || null}
+      />
+      {hasProperty ? (
+        <KindCard
+          title={o.kindProperty}
+          icon="I"
+          tone="kp"
+          href="/assets?tab=immobilie"
+          value={performance.property_equity_eur}
+          line={o.equityLine(labels.length === 1 ? (labels[0] ?? null) : null)}
+        />
+      ) : null}
+    </>
   );
 }
 
 function KindCard({
   title,
+  icon,
+  tone,
   href,
+  figures,
   value,
-  sub = null,
-  children,
+  line,
 }: {
   title: string;
+  icon: string;
+  tone: Tone;
   href: string;
-  value: string;
-  sub?: string | null;
-  children?: ReactNode;
+  figures?: AssetsPerformance["etf"];
+  value?: string;
+  line: string | null;
 }) {
   const t = useT(assets);
-  const f = useFormat();
+  const o = useT(assetsOverview);
+  const kf = useKitFormat();
+  const gain = figures?.gain_eur;
   return (
-    <Link href={href} className="planning-kpi asset-kind-card" aria-label={t.openTab(title)}>
-      <p className="planning-kpi-label">{title} ›</p>
-      <p className="planning-kpi-value">{f.money(value)}</p>
-      {sub ? <p className="planning-kpi-sub">{sub}</p> : null}
-      {children}
-    </Link>
+    <Card variant="top" tone={tone} link={{ href, "aria-label": t.openTab(title) }} className="asset-kind-card">
+      <CardHead icon={icon} more>
+        {title}
+      </CardHead>
+      <span className="k-big2">{kf.euro(figures?.value_eur ?? value)}</span>
+      {figures ? (
+        <span className="k-chips">
+          {gain != null ? (
+            <Chip tone={gain.startsWith("-") ? "down" : "up"}>
+              {kf.signedEuro(gain)} {o.sinceStart}
+            </Chip>
+          ) : (
+            <Chip tone="warn">{o.gainOpen}</Chip>
+          )}
+        </span>
+      ) : null}
+      {line ? <OneLine>{line}</OneLine> : null}
+    </Card>
   );
-}
-
-/** Why the total is not the whole picture, as a plain to-do (principle 7). */
-function coverageText(t: T, unvalued: number, stale: number): string {
-  const parts: string[] = [];
-  if (unvalued > 0) parts.push(t.unvalued(unvalued));
-  if (stale > 0) parts.push(t.staleCount(stale));
-  return `${parts.join("; ")}. ${t.coverageEnd}`;
 }
 
 /** A wallet's coins read but not yet confirmed, with the link that confirms them (principle 7).

@@ -1,0 +1,65 @@
+/* Anlagen › Übersicht and Immobilie in the redesign (phase 10 §7.14, mockups 33f and 33j): the
+   pages' own layout; the cards are the kit's (components/kit). Tokens from globals.css and
+   kit.css only. */
+
+/* The kinds and the followed goal side by side where there is room, one column on a phone. */
+.asset-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
+  gap: 10px;
+  align-items: start;
+}
+
+/* 33f frame 1: the split bar and its legend inside the main card. */
+.asset-split {
+  display: flex;
+  height: 8px;
+  margin-top: 8px;
+  border-radius: 5px;
+  background: var(--kit-track);
+  overflow: hidden;
+  gap: 2px;
+}
+.asset-split > i {
+  display: block;
+  height: 100%;
+  min-width: 0;
+}
+.asset-split-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  margin-top: 6px;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--kit-text2);
+}
+.asset-split-legend > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.asset-split-legend > span > i {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+}
+
+.asset-empty-action {
+  margin-top: 8px;
+}
+.asset-empty-action > * {
+  width: 100%;
+  justify-content: center;
+}
+
+/* „Für euer Ziel“ and „Noch nicht angelegt“ keep their word, line and chart in the kit's card. */
+.asset-goal-card {
+  gap: 6px;
+}
+.asset-goal-body {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
