@@ -15,6 +15,7 @@ from hausbuch.rules.budget import fixed_budget as FB
 from hausbuch.rules.budget.household_reference import TypedReference
 from hausbuch.rules.goal import household_goal
 from hausbuch.rules.goal import path as PA
+from hausbuch.rules.goal.goal import need_walk, path_months, path_walk
 from hausbuch.schemas.goal import GoalWord
 from hausbuch.schemas.household import BudgetClass
 from hausbuch.schemas.plan import GoalPathState
@@ -82,6 +83,44 @@ def test_the_word_is_the_paths_state(case) -> None:
     assert got.word is PA_WORD[got.goal_path.state]
     if got.goal_path.state is GoalPathState.HARDLY:
         assert got.unreachable is not None  # the existing card keeps its fields
+
+
+def _sum(parts) -> Decimal:
+    return (
+        parts.start
+        + parts.paid_in
+        + parts.interest
+        + parts.invested_growth
+        + parts.proceeds
+        + parts.property_growth
+        + parts.repaid
+    )
+
+
+@pytest.mark.parametrize("case", FIXTURE.cases, ids=lambda c: c.id)
+def test_the_need_and_the_plan_in_parts(case) -> None:
+    """Phase 10 §7.14 (Ziel's panels 12, 15 step 1, 4 Dec 2026): the walk „Nötig im Monat“ is
+    read from and the plan's walk, each in parts that add up to its net worth at the due month
+    to the cent. The need's walk reaches the target, one euro less a month does not; the
+    plan's walk ends at the path's due value."""
+    inputs, _, _ = _route_inputs(case)
+    got = household_goal(inputs)
+    due = inputs.goal.year_end
+    more = got.more_saving
+    if more is not None and got.noetig is not None:
+        w = need_walk(inputs, more.extra)
+        assert w is not None and w.parts is not None and w.parts.month == due
+        assert _sum(w.parts) == w.parts.net_worth == w.at(due).net_worth
+        assert w.parts.net_worth >= got.target
+        if more.extra >= 1:
+            less = need_walk(inputs, more.extra - 1).at(due)
+            assert less.net_worth < got.target
+    path = got.goal_path
+    assert path is not None
+    w = path_walk(inputs, path)
+    if w is not None and w.months and w.months[-1].month == due:
+        assert w.parts is not None and _sum(w.parts) == w.parts.net_worth
+        assert w.parts.net_worth == path_months(inputs, path)[-1][1]
 
 
 PA_WORD = {

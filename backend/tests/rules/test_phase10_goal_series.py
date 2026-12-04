@@ -17,7 +17,10 @@ from hausbuch.services.health import rule_version
 # Moved 3 Dec 2026 by §7.15 (b) (D321: `MonthBasis.planned_spending`, a saved fixed budget's
 # total read from its first month; without a saved budget every walk is as before, so no
 # stored figure moves; was 4d93304a...).
-WALK_RULE_VERSION = "2be79766313295eca12f6e626be167d119bfb12d15f7c90649cb32c1335bb350"
+# Moved 4 Dec 2026 by §7.14 Ziel's panels 12 and 15 (`Walk.parts`, the last walked month's net
+# worth in parts; additive output, every figure of the walk unchanged, so no stored figure
+# moves; was 2be79766...).
+WALK_RULE_VERSION = "391f44a767b0342776c899186896dab7b982cf421b6f54281447477e51cc7acc"
 
 
 def test_rates_are_contiguous_from_1990():

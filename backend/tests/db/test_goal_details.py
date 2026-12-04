@@ -1,0 +1,232 @@
+"""Phase 10 §7.14 (mockup 33c v17) on the database: GET /household-goal/details' service, each
+figure pinned to the answer it is read from (GET /household-goal, its tracking, the fixed
+budget). The world is test_goal_path's (test_plan_inputs._projected): rows INVENTED, round
+values."""
+
+from datetime import date
+from decimal import Decimal
+
+import pytest
+from db.matching_support import World
+from db.test_goal_path import DOABLE, HARDLY, _adopt, _answer, _goal_world, _save
+from db.test_goal_tracking import _follow, _series
+from db.test_household_goal import _goal
+from db.test_plan_inputs import _projected
+from db.test_services_health import _book
+from db.test_services_health_snapshots import NOW, TODAY
+
+from hausbuch.schemas.allocation import AllocationCategory as C
+from hausbuch.schemas.goal import GoalPathActionKind
+from hausbuch.schemas.goal_details import GoalDetails
+from hausbuch.schemas.plan import (
+    GoalKind,
+    GoalPathMonth,
+    HouseholdScenarioCreate,
+    InvestmentSplit,
+    OneOff,
+)
+from hausbuch.services import (
+    fixed_budget,
+    goal_details,
+    goal_tracking,
+    household_scenarios,
+    net_worth,
+)
+
+pytestmark = pytest.mark.db
+
+
+@pytest.fixture
+def world(app_engine, fresh_workspaces) -> World:
+    return World(app_engine, fresh_workspaces[0], now=NOW)
+
+
+def _details(world: World) -> GoalDetails:
+    return world.query(goal_details.goal_details, TODAY)
+
+
+def test_without_a_goal_every_field_is_empty(world):
+    assert _details(world) == GoalDetails()
+
+
+def test_the_figures_match_the_goal_answer(world):
+    """„Machbar“ (320,000 € by December 2028): what is missing, the plan above the need, the
+    net worth's parts, the plan's walk and its first month at the target."""
+    _goal_world(world, DOABLE)
+    answer = _answer(world)
+    path = answer.goal_path
+    got = _details(world)
+    assert got.missing == answer.target - answer.value_today
+    assert got.above_need == path.monthly - answer.noetig
+    assert got.parts is not None and got.parts.total == answer.value_today
+    assert got.walk[-1].month == answer.goal.year_end
+    assert got.due_value == got.walk[-1].net_worth
+    assert got.crossing == path.plan_reached
+    assert [m.month for m in got.walk] == sorted(m.month for m in got.walk)
+    plans = path.today.plans if path.today else []
+    assert got.plans_monthly == (sum((p.monthly for p in plans), Decimal(0)) if plans else None)
+    # the funds series in euros (6 % in dollars, with the exchange rate): one window per run
+    # of `window_years` years, some of them reaching the typed 3 %
+    assert got.window_years == max(1, answer.months_left // 12)
+    funds = [r for r in got.rate_history if r.key == "funds"]
+    assert len(funds) == 1
+    f = funds[0]
+    assert f.windows == f.last_year - f.first_year + 2 - got.window_years
+    assert 0 < f.reached <= f.windows
+    for part in got.rate_parts:
+        assert part.asset_class in ("depot", "crypto")
+    if got.rate_parts:
+        assert sum((p.part for p in got.rate_parts), Decimal(0)) == path.typed_rate
+
+
+def test_the_windows_are_the_paths_own_count(world):
+    """„Kaum erreichbar“ (330,000 €): step 2's mix run by run, as many windows and as many
+    reached as the path counts."""
+    _goal_world(world, HARDLY)
+    path = _answer(world).goal_path
+    got = _details(world)
+    assert path.return_needed is not None and path.windows
+    assert len(got.windows) == path.windows
+    assert sum(1 for w in got.windows if w.reached) == path.reached_windows
+    assert [w.first_year for w in got.windows] == sorted(w.first_year for w in got.windows)
+
+
+def test_planned_one_offs_after_the_newest_closed_month(world):
+    """A one-off in March 2027 (closed) is ignored by the plan, so it is not listed; the two
+    after it are, by month, with their sum."""
+    _goal_world(world, DOABLE)
+    current = world.query(household_scenarios.default_scenario)
+    offs = [
+        OneOff(month="2027-09", amount=Decimal("-2100.00")),
+        OneOff(month="2027-03", amount=Decimal("-500.00")),
+        OneOff(month="2027-06", amount=Decimal("-14500.00")),
+    ]
+    _follow(world, None, one_offs=offs, goal=current.levers.goal)
+    got = _details(world)
+    assert [o.month for o in got.one_offs] == ["2027-06", "2027-09"]
+    assert got.one_offs_total == Decimal("-16600.00")
+
+
+def test_the_signed_gap_to_the_path_and_the_reserve_at_the_newest_month_end(world):
+    """test_goal_path's adopted world: January's path 100 € above the stored net worth (gap
+    −100, the tracking's 100 € behind), February's 100 € below it (+100)."""
+    _goal_world(world, DOABLE)
+    for end in (date(2027, 1, 31), date(2027, 2, 28)):
+        world.cmd(net_worth.capture_month_end, end)
+    lever = _adopt(world).levers.goal_path
+    current = world.query(household_scenarios.default_scenario)
+    stored = {t.month_end: t.total for t in world.query(goal_tracking.run_totals)}
+    jan, feb = date(2027, 1, 31), date(2027, 2, 28)
+    walk = [
+        GoalPathMonth(month="2027-01", net_worth=stored[jan] + 100),
+        GoalPathMonth(month="2027-02", net_worth=stored[feb] - 100),
+        *lever.months,
+    ]
+    early = lever.model_copy(update={"adopted_on": date(2027, 1, 2), "months": walk})
+    choice = current.levers.goal_choice.model_copy(
+        update={"investment_chosen_on": date(2027, 1, 2)}
+    )
+    world.cmd(
+        household_scenarios.create_scenario,
+        HouseholdScenarioCreate(
+            name="Basis",
+            is_default=True,
+            supersedes_id=current.id,
+            levers=current.levers.model_copy(update={"goal_path": early, "goal_choice": choice}),
+        ),
+        adopt=True,
+    )
+    rows = world.query(goal_tracking.goal_tracking, TODAY).rows
+    got = _details(world)
+    assert [(g.month_end, g.gap) for g in got.path_gaps] == [
+        (jan, Decimal("-100.00")),
+        (feb, Decimal("100.00")),
+    ]
+    behind = {r.month_end: r.net_worth_gap for r in rows if r.net_worth_gap is not None}
+    assert all(abs(g.gap) == behind[g.month_end] for g in got.path_gaps if g.gap < 0)
+    assert got.reserve_at is not None
+    assert got.reserve_at.month_end == max(r.month_end for r in rows)
+    assert got.reserve_at.full == (got.reserve_at.amount >= got.reserve_at.target)
+    # the adopted plan is followed and has not moved: the plan card's amount is the adopted one
+    answer = _answer(world)
+    adopted = answer.goal_path.adopted
+    assert adopted is not None and not adopted.moved
+    assert got.above_need == adopted.monthly - answer.noetig
+    # the reserve's target is the plan's „Reserve halten“
+    keep = next(a for a in answer.goal_path.actions if a.kind is GoalPathActionKind.KEEP_RESERVE)
+    assert got.reserve_at.target == keep.amount
+    # adopting saved the budget: the month's spending on its categories, as Monat judges it
+    view = world.query(fixed_budget.fixed_budget, TODAY)
+    assert view.judgement is not None
+    assert got.spent_month == view.month
+    assert got.spent_so_far == sum((j.spent for j in view.judgement), Decimal(0))
+
+
+def test_rate_times_share_adds_up_to_the_typed_rate(world):
+    """A saved split of 80 / 20 (the walk's effective split from it): the funds' part rounded
+    half-up, the crypto's the rest, so the two add up to the path's typed rate."""
+    _goal_world(world, DOABLE)
+    _save(world, investment_split=InvestmentSplit(depot=Decimal("80"), crypto=Decimal("20")))
+    path = _answer(world).goal_path
+    got = _details(world)
+    assert [p.asset_class for p in got.rate_parts] == ["depot", "crypto"]
+    # the walk's effective split (rules/investment_split.py), the one the typed rate is weighted by
+    assert sum((p.share for p in got.rate_parts), Decimal(0)) == 100
+    assert sum((p.part for p in got.rate_parts), Decimal(0)) == path.typed_rate
+
+
+def test_a_reserve_goal_has_no_net_worth_walk(world):
+    """The walk's months carry the net worth: a reserve goal gets none of them, nor the parts,
+    nor the walks in parts, nor the goal without one-offs (frames 12, 15, 16)."""
+    _goal_world(world, DOABLE)
+    _follow(world, None, goal=_goal("6", kind=GoalKind.RESERVE_MONTHS))
+    got = _details(world)
+    assert (got.walk, got.crossing, got.due_value, got.parts) == ([], None, None, None)
+    assert (got.need_parts, got.plan_parts, got.without_one_offs) == (None, None, None)
+
+
+def test_the_reserve_need_names_its_months_and_parts(world):
+    """Frame 12 step 2: the target months and the need of the reserve the goal reads; the
+    need-class means and the flat's shortfall add up to the need."""
+    _goal_world(world, DOABLE)
+    got = _details(world).reserve_need
+    assert got is not None
+    # this world books no need-class spending: the need is the flat's shortfall alone
+    assert got.needs is None and got.flat_shortfall is None
+    keep = next(
+        a for a in _answer(world).goal_path.actions if a.kind is GoalPathActionKind.KEEP_RESERVE
+    )
+    assert (got.target_months * got.need).quantize(Decimal("0.01")) == keep.amount
+
+
+def test_the_need_and_the_plan_walks_in_parts(world):
+    """Frames 12, 15: the need's walk and the plan's walk end at the due month, their parts
+    add up (the schema checks it to the cent), the plan's net worth is the walk's due value,
+    and the need's walk ends at or above the target by `need_over`."""
+    _goal_world(world, DOABLE)
+    answer = _answer(world)
+    got = _details(world)
+    need, plan = got.need_parts, got.plan_parts
+    assert need is not None and plan is not None
+    assert need.month == plan.month == answer.goal.year_end
+    assert need.start_month == plan.start_month == "2027-03"
+    assert need.start == plan.start
+    assert plan.net_worth == got.due_value
+    assert got.need_over == need.net_worth - answer.target >= 0
+
+
+def test_without_this_years_one_offs(world):
+    """Frame 16: a one-off of 2,100 € in February 2027 (a closed month) added back to today's
+    net worth, the goal walked without it: never later than with it."""
+    _, private = _projected(world)
+    _series(world)
+    _follow(world, None, goal=_goal(DOABLE))
+    line = private.line(date(2027, 2, 20), "-2100.00", name="Elektro Muster")
+    _book(world, line, "-2100.00", C.HH_ELECTRONICS)
+    answer = _answer(world)
+    got = _details(world).without_one_offs
+    assert got is not None
+    assert got.year == 2027 and got.added_back == Decimal("2100.00")
+    assert got.value_without == answer.value_today + Decimal("2100.00")
+    assert got.on_plan and got.reached == answer.goal_path.plan_reached
+    assert got.reached_without is not None and got.reached_without <= got.reached

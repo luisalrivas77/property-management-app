@@ -317,7 +317,9 @@ test("a spending scenario is adopted as the budget after the in-page confirmatio
   await page.goto("/household?tab=ziel");
   const card = page.getByRole("region", { name: "Euer Ziel" });
   await expect(card).toContainText("Machbar");
-  await card.getByRole("link", { name: /^Nur weniger ausgeben/ }).click();
+  // „Andere Wege“ left Ziel (33c v17, Luis 4 Dec 2026): its „Nur weniger ausgeben“ panel stays
+  // reachable by its hash.
+  await page.goto("/household?tab=ziel#d-ziel-ausgeben");
   const scenarios = detail(page, "Nur weniger ausgeben");
   await expect(scenarios.getByRole("link", { name: /^Nur Wünsche kürzen/ })).toContainText("schließt die Lücke");
   await expect(scenarios.getByRole("link", { name: /^Alles gleich kürzen/ })).toContainText("reicht nicht");
@@ -341,7 +343,9 @@ test("a spending scenario is adopted as the budget after the in-page confirmatio
 
   await expect(panel).toHaveCount(0);
   await expect(card).toContainText("Mit eurem Budget „Nur Wünsche kürzen“ erreicht ihr es");
-  await card.getByRole("link", { name: /^Nur weniger ausgeben/ }).click();
+  // „Andere Wege“ left Ziel (33c v17, Luis 4 Dec 2026): its „Nur weniger ausgeben“ panel stays
+  // reachable by its hash.
+  await page.goto("/household?tab=ziel#d-ziel-ausgeben");
   await expect(scenarios.getByRole("link", { name: /^Nur Wünsche kürzen/ })).toContainText("Euer Budget");
 });
 
@@ -351,7 +355,8 @@ test("the goal at phone width, light and dark", async ({ page, signedIn }) => {
   await goalApi(page, { goal: feasible(goal, null) }, () => feasible(goal, null));
   await phoneScreens(page, "goal-tab", async () => {
     await page.goto("/household?tab=ziel");
-    await expect(page.getByRole("region", { name: "Euer Ziel" })).toContainText("Andere Wege");
+    // „Andere Wege“ left Ziel (33c v17); the card under the goal says what comes as now.
+    await expect(page.getByRole("region", { name: "Euer Ziel" })).toContainText("So wie jetzt");
   });
   await phoneScreens(page, "goal-form", async () => {
     await page.goto("/household?tab=ziel#d-ziel-festlegen");

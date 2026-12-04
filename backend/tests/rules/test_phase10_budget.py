@@ -61,6 +61,10 @@ D312_RULE_VERSION = "4d93304a45a87d60a55580af5a3118b2b004c181472c00a9a0cefc25491
 # total read from its first month; without a saved budget every walk is as before, so no
 # stored figure moves; was D312_RULE_VERSION).
 D321_RULE_VERSION = "2be79766313295eca12f6e626be167d119bfb12d15f7c90649cb32c1335bb350"
+# Moved 4 Dec 2026 by §7.14 Ziel's panels 12 and 15 (`Walk.parts`, the last walked month's net
+# worth in parts; additive output, every figure of the walk unchanged, so no stored figure
+# moves; was D321_RULE_VERSION).
+PARTS_RULE_VERSION = "391f44a767b0342776c899186896dab7b982cf421b6f54281447477e51cc7acc"
 
 
 def _view(case: phase10.BudgetCase):
@@ -242,9 +246,10 @@ def test_references_do_not_touch_the_rule_version() -> None:
     only with wave 3's one-off marks (§7.9 (c) 2), §7.12's one-offs by category (D307,
     D308), §7.11 (g)'s need from needs (D305), §7.11 (a)'s walk (D301), §7.11 (h)'s draw
     from the invested money, §7.11 (j)'s money a walk invests (D312) and §7.15 (b)'s saved
-    budget in the walk (D321), pinned so any other change shows."""
-    assert rule_version() == D321_RULE_VERSION
+    budget in the walk (D321) and §7.14's walk in parts, pinned so any other change shows."""
+    assert rule_version() == PARTS_RULE_VERSION
     versions = {
+        PARTS_RULE_VERSION,
         D321_RULE_VERSION,
         D312_RULE_VERSION,
         PLAN_RULE_VERSION,
@@ -254,7 +259,7 @@ def test_references_do_not_touch_the_rule_version() -> None:
         WAVE3_RULE_VERSION,
         MAIN_RULE_VERSION,
     }
-    assert len(versions) == 8
+    assert len(versions) == 9
     root = Path(B.__file__).resolve().parents[1]
     assert not list((root / "health").glob("*budget*"))
     assert not list((root / "plan").glob("*budget*"))

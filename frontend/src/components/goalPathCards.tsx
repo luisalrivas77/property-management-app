@@ -16,7 +16,6 @@
 import Link from "next/link";
 import { type ReactNode, useState } from "react";
 
-import { api, ok } from "@/api/client";
 import type { components } from "@/api/types";
 import { useT } from "@/i18n";
 import { goalPathText } from "@/i18n/goalPath";
@@ -24,6 +23,7 @@ import { planPageText } from "@/i18n/planPage";
 import { ErrorNotice } from "@/lib/ErrorNotice";
 import { HOUSEHOLD_BUDGET } from "@/lib/planningRoutes";
 
+import { adoptPath } from "./householdGoalScreen";
 import { hasGap, type PathView, usePathWord } from "./goalPathWord";
 import { CardHead, dueYear, GOAL_FORM_HREF, Stat, Stats } from "./householdGoal";
 import { ALLOCATION_CATEGORY } from "./labels";
@@ -42,15 +42,9 @@ type T = ReturnType<typeof useT<typeof goalPathText.de>>;
 export const PATH_IDS = { today: "angelegt", ceiling: "woher", route: "weg", month: "monat", since: "verlauf" } as const;
 const KIND = "plan";
 
-/** The tracking read; the screens show without it. */
-export const loadPathTracking = (): Promise<GoalTracking | null> =>
-  ok(api.GET("/api/household-goal/tracking")).catch(() => null);
-
-/** POST /household-goal/path/adopt; its answer carries the goal as the next GET answers it
- * (§7.13 (d) 7), so the page shows the adopted path without a second read of the goal. */
-export async function adoptPath(): Promise<HouseholdGoal> {
-  return (await ok(api.POST("/api/household-goal/path/adopt"))).goal;
-}
+// The tracking read and the adopt live with Ziel's screen (householdGoalScreen.tsx), which
+// imports nothing from here; the plan's page reads them through this file.
+export { adoptPath, loadPathTracking } from "./householdGoalScreen";
 
 function signedPercent(p: PlanFormat, value: string | null | undefined): string {
   if (value == null || value === "") return "–";
