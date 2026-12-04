@@ -437,6 +437,37 @@ def path_months(i: GoalInputs, path: GoalPath) -> tuple[tuple[str, Decimal], ...
     return () if w is None else tuple((m.month, m.net_worth) for m in w.months)
 
 
+def path_walk(i: GoalInputs, path: GoalPath) -> Walk | None:
+    """Phase 10 §7.14 (Ziel's panel 15): the path's walk itself, the one `plan_reached` and
+    `path_months` are read from, for its parts (`Walk.parts`). None as `_path_walk`."""
+    return _path_walk(i, path)
+
+
+def need_walk(i: GoalInputs, extra: Decimal) -> Walk | None:
+    """Phase 10 §7.14 (Ziel's panel 12): the walk „Nötig im Monat“ is read from, the
+    household's projection as it is with `extra` a month from next month to the due month
+    (`_reaches` at the extra `more_saving` found), for its parts. None without a projection."""
+    p = i.projection
+    if p is None:
+        return None
+    if i.goal.kind is not GoalKind.NET_WORTH:
+        p = replace(p, split=None)
+    first = add_months(current_month(i.today), 1)
+    return walk(p, until=i.goal.year_end, extra=extra, extra_from=first)
+
+
+def without_one_offs(i: GoalInputs, added_back: Decimal) -> GoalInputs:
+    """Phase 10 §7.14 (Ziel's panel 16, 4 Dec 2026): the goal's inputs „ohne Einmaliges“: the
+    walk starts with this year's past one-off spending added back to the bank row and walks
+    without the planned one-offs (the levers' `one_offs`). Everything else as it is."""
+    p = i.projection
+    if p is None:
+        return i
+    start = replace(p.start, bank=p.start.bank + added_back)
+    levers = p.levers.model_copy(update={"one_offs": []})
+    return replace(i, projection=replace(p, start=start, levers=levers))
+
+
 def _path_walk(i: GoalInputs, path: GoalPath) -> Walk | None:
     """The path's walk to the due month: step 1 at the typed rates with its extra, step 2 at
     the return needed with the whole room, both without spending changes (the extra is the

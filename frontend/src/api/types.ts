@@ -2976,6 +2976,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/household-goal/details": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Household Goal Details */
+        get: operations["household_goal_details_api_household_goal_details_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/household-goal/plan": {
         parameters: {
             query?: never;
@@ -9910,6 +9927,50 @@ export interface components {
             investment_chosen_on?: string | null;
         };
         /**
+         * GoalDetails
+         * @description Every field None (or empty) when the goal answer has no figure it is read from.
+         */
+        GoalDetails: {
+            /** Missing */
+            missing?: string | null;
+            /** Above Need */
+            above_need?: string | null;
+            parts?: components["schemas"]["GoalNetWorthParts"] | null;
+            /** Walk */
+            walk?: components["schemas"]["GoalWalkMonth"][];
+            /** Crossing */
+            crossing?: string | null;
+            /** Due Value */
+            due_value?: string | null;
+            /** One Offs */
+            one_offs?: components["schemas"]["OneOff"][];
+            /** One Offs Total */
+            one_offs_total?: string | null;
+            /** Rate Parts */
+            rate_parts?: components["schemas"]["GoalRatePart"][];
+            /** Rate History */
+            rate_history?: components["schemas"]["GoalRateHistory"][];
+            /** Window Years */
+            window_years?: number | null;
+            /** Windows */
+            windows?: components["schemas"]["GoalWindow"][];
+            /** Plans Monthly */
+            plans_monthly?: string | null;
+            /** Spent Month */
+            spent_month?: string | null;
+            /** Spent So Far */
+            spent_so_far?: string | null;
+            /** Path Gaps */
+            path_gaps?: components["schemas"]["GoalPathGap"][];
+            reserve_at?: components["schemas"]["GoalReserveAt"] | null;
+            reserve_need?: components["schemas"]["GoalReserveNeed"] | null;
+            need_parts?: components["schemas"]["GoalWalkParts"] | null;
+            /** Need Over */
+            need_over?: string | null;
+            plan_parts?: components["schemas"]["GoalWalkParts"] | null;
+            without_one_offs?: components["schemas"]["GoalWithoutOneOffs"] | null;
+        };
+        /**
          * GoalInvestment
          * @description The return the household follows (`goal_choice.investment`, „Diesem Weg folgen“).
          * @enum {string}
@@ -10005,6 +10066,32 @@ export interface components {
             extra: string;
             /** Noetig */
             noetig: string | null;
+        };
+        /**
+         * GoalNetWorthParts
+         * @description Frame 13 step 1: today's net worth as net worth's own classes (GET /net-worth's
+         *     `by_class`, `property_estimate` and `loan_balances`): `invested` the depot and crypto
+         *     classes, `accounts` the bank class, `property_estimate` less `loan_balances` the
+         *     properties, `other` the rest (another debt), so the parts add up to `total` to the cent.
+         */
+        GoalNetWorthParts: {
+            /**
+             * On
+             * Format: date
+             */
+            on: string;
+            /** Invested */
+            invested: string;
+            /** Accounts */
+            accounts: string;
+            /** Property Estimate */
+            property_estimate: string;
+            /** Loan Balances */
+            loan_balances: string;
+            /** Other */
+            other: string;
+            /** Total */
+            total: string;
         };
         /**
          * GoalPath
@@ -10188,6 +10275,20 @@ export interface components {
             ceiling: string;
         };
         /**
+         * GoalPathGap
+         * @description Frames 8, 22: the net worth at a closed month-end less the plan's path then, signed
+         *     (positive above the path).
+         */
+        GoalPathGap: {
+            /**
+             * Month End
+             * Format: date
+             */
+            month_end: string;
+            /** Gap */
+            gap: string;
+        };
+        /**
          * GoalPathLever
          * @description The path the household adopted for its goal (phase 10 §7.11 (i), D311), written by
          *     `POST /household-goal/path/adopt` from the server's own answer at that moment, never from
@@ -10361,6 +10462,41 @@ export interface components {
             balanced?: string | null;
         };
         /**
+         * GoalRateHistory
+         * @description Frame 17 step 3, „So oft erreicht“: one reference series at the class's typed rate,
+         *     over every run of `window_years` consecutive years it holds.
+         */
+        GoalRateHistory: {
+            /** Key */
+            key: string;
+            /** Rate */
+            rate: string;
+            /** Windows */
+            windows: number;
+            /** Reached */
+            reached: number;
+            /** First Year */
+            first_year: number;
+            /** Last Year */
+            last_year: number;
+        };
+        /**
+         * GoalRatePart
+         * @description Frame 17 step 1: one class's typed rate × its share of the split. The funds' part is
+         *     rounded half-up to 0.1 %, the crypto's is the typed rate less it, so the parts add up to
+         *     GoalPath.typed_rate.
+         */
+        GoalRatePart: {
+            /** Asset Class */
+            asset_class: string;
+            /** Rate */
+            rate: string;
+            /** Share */
+            share: string;
+            /** Part */
+            part: string;
+        };
+        /**
          * GoalReferenceSource
          * @description A series the mix rests on, named in the answer (§7.11 „Route 3 …“ 7).
          */
@@ -10386,6 +10522,41 @@ export interface components {
             first_year: number;
             /** Last Year */
             last_year: number;
+        };
+        /**
+         * GoalReserveAt
+         * @description Frame 8's tick „Reserve halten“: the reserve at the newest tracked month-end (its stored
+         *     run's balances) against today's target.
+         */
+        GoalReserveAt: {
+            /**
+             * Month End
+             * Format: date
+             */
+            month_end: string;
+            /** Amount */
+            amount: string;
+            /** Target */
+            target: string;
+            /** Full */
+            full: boolean;
+        };
+        /**
+         * GoalReserveNeed
+         * @description Frame 12 step 2's label and footnote: the reserve target's months and the monthly need it
+         *     is taken of, as GET /health's reserve has them: `needs` the need-class means (Σ need_codes),
+         *     `flat_shortfall` the flat's monthly shortfall (need − needs), so the two add up to `need`;
+         *     both None while the reserve names no need-class means (no need-class spending).
+         */
+        GoalReserveNeed: {
+            /** Target Months */
+            target_months: string;
+            /** Need */
+            need: string;
+            /** Needs */
+            needs?: string | null;
+            /** Flat Shortfall */
+            flat_shortfall?: string | null;
         };
         /**
          * GoalRouteReason
@@ -10517,6 +10688,87 @@ export interface components {
          * @enum {string}
          */
         GoalVerdict: "within_history" | "good_times" | "never";
+        /**
+         * GoalWalkMonth
+         * @description One month-end of the plan's walk (the walk GoalPath.plan_reached is read from); a
+         *     net-worth goal's only.
+         */
+        GoalWalkMonth: {
+            /** Month */
+            month: string;
+            /** Net Worth */
+            net_worth: string;
+        };
+        /**
+         * GoalWalkParts
+         * @description Frames 12 step 3, 15 step 1: a walk's last month's net worth in its parts
+         *     (rules/plan/projection.WalkParts), each the walk's own figure: the net worth at the newest
+         *     closed month-end (`start_month`) + paid in + the reserve's interest + the investments'
+         *     growth + a sale's proceeds + the properties' growth + the loans repaid = `net_worth` at
+         *     `month`, to the cent.
+         */
+        GoalWalkParts: {
+            /** Start Month */
+            start_month: string;
+            /** Month */
+            month: string;
+            /** Start */
+            start: string;
+            /** Paid In */
+            paid_in: string;
+            /** Interest */
+            interest: string;
+            /** Invested Growth */
+            invested_growth: string;
+            /** Proceeds */
+            proceeds: string;
+            /** Property Growth */
+            property_growth: string;
+            /** Repaid */
+            repaid: string;
+            /** Net Worth */
+            net_worth: string;
+        };
+        /**
+         * GoalWindow
+         * @description Frame 20 step 3: one run of years of the household's mix (route 3's mix of step 2,
+         *     rules/goal/history.mix_of), its yearly return floored to 0.1 %, and whether it reached the
+         *     return needed.
+         */
+        GoalWindow: {
+            /** First Year */
+            first_year: number;
+            /** Last Year */
+            last_year: number;
+            /** Yearly Return */
+            yearly_return: string;
+            /** Reached */
+            reached: boolean;
+        };
+        /**
+         * GoalWithoutOneOffs
+         * @description Frame 16, „ohne Einmaliges“ (4 Dec 2026): this year's one-off spending of the closed
+         *     months (`added_back`, the household months' one_off_spending) added back to today's net
+         *     worth, and the goal walked without the planned one-offs; `reached` and `reached_without`
+         *     the first month at the target with and without, on the plan's walk when there is a plan
+         *     (`on_plan`), else as it is.
+         */
+        GoalWithoutOneOffs: {
+            /** Year */
+            year: number;
+            /** Added Back */
+            added_back: string;
+            /** Value Today */
+            value_today: string;
+            /** Value Without */
+            value_without: string;
+            /** On Plan */
+            on_plan: boolean;
+            /** Reached */
+            reached?: string | null;
+            /** Reached Without */
+            reached_without?: string | null;
+        };
         /**
          * GoalWord
          * @description The one word Übersicht shows beside the financial-health verdict (§7.9 (d) 5; D303
@@ -26436,6 +26688,35 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["GoalTracking"];
+                };
+            };
+            /** @description Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5) */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    household_goal_details_api_household_goal_details_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GoalDetails"];
                 };
             };
             /** @description Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5) */

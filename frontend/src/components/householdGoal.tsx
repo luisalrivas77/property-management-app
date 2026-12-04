@@ -20,23 +20,24 @@
 // to the page's one DetailLayout by PlanProvider (components/householdPlan.tsx), like the one-off
 // check's panel.
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { createContext, type CSSProperties, type FormEvent, type ReactNode, useContext, useId, useState } from "react";
 
 import { api, ok } from "@/api/client";
 import type { components } from "@/api/types";
 import { type Translation, useT } from "@/i18n";
 import { goalText } from "@/i18n/goal";
-import { goalPathText } from "@/i18n/goalPath";
 import { ErrorNotice } from "@/lib/ErrorNotice";
 import { detailHref } from "@/lib/detailHash";
 import { HOUSEHOLD_PLAN_PAGE, HOUSEHOLD_PLAY, HOUSEHOLD_RESERVE, RATE_LEVER } from "@/lib/planningRoutes";
 
+import { useBudgetWrite } from "./budgetCollision";
 import { DetailPanel, useDetail } from "./DetailPanel";
 import { todayIso } from "./format";
 import { Field } from "./form";
-import { hasGap as pathHasGap, type PathView, usePathWord } from "./goalPathWord";
+import { usePathWord } from "./goalPathWord";
 import { HealthTodoList } from "./healthFigures";
+import { GoalPanelBody, type GoalPanelProps, useGoalPanelTitle } from "./householdGoalPanels";
+import { adoptPath, type GoalExtras, GoalFormInfo, GoalScreen, loadGoalExtras, ZIEL_IDS } from "./householdGoalScreen";
 import { SplitSection } from "./investmentSplit";
 import {
   currentDefault,
@@ -76,7 +77,6 @@ const GOAL_BALANCED = "ausgewogen";
 const GOAL_MORE_SAVING = "anlegen";
 const GOAL_MORE_RETURN = "rendite";
 const GOAL_LESS_SPENDING = "ausgeben";
-const GOAL_WORDS = "woerter";
 const GOAL_BASIS = "basis";
 /** Haushalt › Ziel, and the form opened there (Übersicht's „Ziel festlegen“). */
 export const GOAL_PAGE = "/household?tab=ziel";
@@ -97,11 +97,13 @@ interface GoalData {
   goal: HouseholdGoal;
   /** The default scenario in force, for „Eigene Wahl“ (its saved spending changes). */
   current: HouseholdScenario | null;
+  /** Ziel's other reads (33c): the tracking, the plan's own view and the fixed budget. */
+  extras: GoalExtras;
 }
 
 async function loadGoalData(): Promise<GoalData> {
-  const [goal, rows] = await Promise.all([loadGoal(), loadScenarioHistory()]);
-  return { goal, current: currentDefault(rows) };
+  const [goal, rows, extras] = await Promise.all([loadGoal(), loadScenarioHistory(), loadGoalExtras()]);
+  return { goal, current: currentDefault(rows), extras };
 }
 
 async function loadNoGoal(): Promise<GoalData | null> {
@@ -157,12 +159,6 @@ function categoryName(code: AllocationCategory): string {
   return ALLOCATION_CATEGORY[code] ?? code;
 }
 
-/** On track with a mean saved above 0: the one line „Weiter X im Monat sparen und anlegen“ (Luis,
- * 26 Nov 2026: „it doesn't say what the plan is“), X the goal's `heute`. */
-function keepsOnTrack(goal: HouseholdGoal): goal is HouseholdGoal & { heute: string } {
-  const saved = goal.heute;
-  return goal.word === "on_track" && goal.issue == null && saved != null && !saved.startsWith("-") && !isZero(saved);
-}
 
 // --- the summary (Übersicht's panel and the Ziel tab) ------------------------------------------
 
@@ -344,19 +340,56 @@ export function useGoalView({
       })),
   };
 
+  // „Diesen Plan übernehmen“ (33c frames 1, 21): the plan and its budget in one write, asking on
+  // a collision with a budget saved since (§7.15 ruling 3); then the saved panel (frame 21c).
+  const budgetWrite = useBudgetWrite<HouseholdGoal>();
+  const adopting = useRun();
+  const adopt = () =>
+    void adopting.run(async () => {
+      const answer = await budgetWrite.run((resolutions) => adoptPath(resolutions));
+      if (answer === null) return;
+      setWritten({ data: await loadGoalData(), of: loaded.data });
+      onWritten();
+      detail.open(ZIEL_IDS.saved);
+    });
+  const adoptError = adopting.error ? <ErrorNotice error={adopting.error} /> : null;
+  // „Später ans Ziel“, „Kleineres Ziel“ (frames 6, 7): that goal, saved like the form saves one.
+  const changing = useRun();
+  const setGoal = (change: { target?: string; due_month?: string }) =>
+    void changing.run(() => write((levers) => (levers.goal ? { ...levers, goal: { ...levers.goal, ...change, set_on: todayIso() } } : levers)));
+  const panelTitle = useGoalPanelTitle();
+  const pathOf = usePathWord(data?.goal);
+
   let panel: ReactNode = null;
   if (enabled && data && detail.id !== null) {
     const goal = data.goal;
+    const props: GoalPanelProps = {
+      goal,
+      view: pathOf?.view ?? null,
+      extras: data.extras,
+      plan: info.plan,
+      detail,
+      adopt,
+      adopting: adopting.busy,
+      adoptError,
+    };
+    const title = panelTitle(detail.id, props);
     if (detail.id === GOAL_FORM) {
       panel = (
         <DetailPanel title={goal.goal ? t.changeGoal : t.setGoal} backLabel={backLabel} onClose={detail.close}>
-          <GoalForm key={goal.goal ? JSON.stringify(goal.goal) : "new"} goal={goal.goal ?? null} write={write} onDone={detail.close} />
+          <GoalForm
+            key={goal.goal ? JSON.stringify(goal.goal) : "new"}
+            goal={goal.goal ?? null}
+            write={write}
+            onDone={detail.close}
+            info={goal.goal ? <GoalFormInfo goal={goal} view={pathOf?.view ?? null} /> : null}
+          />
         </DetailPanel>
       );
-    } else if (detail.id === GOAL_WORDS && goal.goal) {
+    } else if (title !== null) {
       panel = (
-        <DetailPanel title={t.wordsTitle} backLabel={backLabel} onClose={detail.close}>
-          <WordsPanel goal={goal} />
+        <DetailPanel title={title} backLabel={backLabel} onClose={detail.close}>
+          <GoalPanelBody id={detail.id} {...props} />
         </DetailPanel>
       );
     } else if (detail.id === GOAL_BASIS && goal.goal) {
@@ -408,169 +441,65 @@ export function useGoalView({
     }
   }
 
-  const tab = enabled ? <GoalTab state={state} /> : null;
+  const tab = enabled ? (
+    <>
+      <GoalTab
+        state={state}
+        adopt={adopt}
+        adopting={adopting.busy}
+        adoptError={adoptError}
+        setGoal={setGoal}
+        settingGoal={changing.busy}
+        goalError={changing.error ? <ErrorNotice error={changing.error} /> : null}
+      />
+      {budgetWrite.dialog}
+    </>
+  ) : null;
   return {
     panel: panel ? <GoalPlanContext.Provider value={info}>{panel}</GoalPlanContext.Provider> : null,
     tab: tab ? <GoalPlanContext.Provider value={info}>{tab}</GoalPlanContext.Provider> : null,
   };
 }
 
-/** The goal's cards on Haushalt › Ziel (mockup 19f panels 2, 3 and 7; „Cards, not text“, 25 Nov
- * 2026): each card a title, one number or a few small figures and at most one short line; every
- * explanation sits in the side panel its card opens. */
-function GoalTab({ state }: { state: Loaded<GoalData | null> }) {
-  const t = useT(goalText);
+/** Haushalt › Ziel (mockup 33c v17): the screen in householdGoalScreen.tsx, with the writes it
+ * starts held here. */
+function GoalTab({
+  state,
+  adopt,
+  adopting,
+  adoptError,
+  setGoal,
+  settingGoal,
+  goalError,
+}: {
+  state: Loaded<GoalData | null>;
+  adopt: () => void;
+  adopting: boolean;
+  adoptError: ReactNode;
+  setGoal: (change: { target?: string; due_month?: string }) => void;
+  settingGoal: boolean;
+  goalError: ReactNode;
+}) {
   const detail = useDetail(GOAL_DETAIL);
-  const ids = useId();
   return (
     <Loading state={state}>
       {(data) =>
         data ? (
-          data.goal.word === "none" || !data.goal.goal ? (
-            <section className="card goal-card" aria-labelledby={`${ids}-title`}>
-              <h2 id={`${ids}-title`}>{t.title}</h2>
-              <p className="muted">{t.noGoalText}</p>
-              <p>
-                <a {...detail.linkProps(GOAL_FORM)} className="button-link">
-                  {t.setGoal}
-                </a>
-              </p>
-            </section>
-          ) : (
-            <GoalCards goal={data.goal} goalSet={data.goal.goal} onChanged={state.reload} />
-          )
+          <GoalScreen
+            goal={data.goal}
+            extras={data.extras}
+            detail={detail}
+            adopt={adopt}
+            adopting={adopting}
+            adoptError={adoptError}
+            setGoal={setGoal}
+            settingGoal={settingGoal}
+            goalError={goalError}
+            issue={<GoalIssue goal={data.goal} formHref={detail.href(GOAL_FORM)} onChanged={state.reload} />}
+          />
         ) : null
       }
     </Loading>
-  );
-}
-
-/** Whether the walk without change misses: then the routes show (19f panel 3); on course, or
- * while the goal has no word yet, none does. */
-function hasGap(goal: HouseholdGoal): boolean {
-  return goal.issue == null && (goal.word === "feasible" || goal.word === "ambitious" || goal.word === "hardly");
-}
-
-function GoalCards({ goal, goalSet, onChanged }: { goal: HouseholdGoal; goalSet: Goal; onChanged: () => void }) {
-  const t = useT(goalText);
-  const p = usePlanFormat();
-  const detail = useDetail(GOAL_DETAIL);
-  const ids = useId();
-  const chosen = goal.choice?.spending ?? null;
-  const path = usePathWord(goal);
-  return (
-    <section className="goal-cards" aria-labelledby={`${ids}-title`}>
-      <div className="goal-c">
-        <div className="goal-ch">
-          <h3 id={`${ids}-title`}>{t.title}</h3>
-          <span className="goal-ch-end">
-            {/* „Euer Plan“ (§7.11 (h), mockup 19i): the plan as seven cards, under this tab. */}
-            <Link href={HOUSEHOLD_PLAN_PAGE} className="goal-lnk">
-              {t.toPlan} ›
-            </Link>
-            <a {...detail.linkProps(GOAL_FORM)} className="goal-lnk" aria-label={t.changeGoal}>
-              {t.change}
-            </a>
-          </span>
-        </div>
-        <GoalHeadline goal={goal} goalSet={goalSet} />
-        {goal.word != null ? (
-          <a {...detail.linkProps(GOAL_WORDS)} className="goal-word-link">
-            {path ? <WordPill word={path.word} text={path.text} /> : <WordPill word={goal.word} text={goalWordText(t, goal)} />}
-          </a>
-        ) : (
-          <WordPill word="none" text={goalWordText(t, goal)} />
-        )}
-        {path?.figure ? <p className="goal-one">{path.figure}</p> : null}
-        {keepsOnTrack(goal) ? (
-          <p className="goal-one">{t.keepOnTrack(p.euro(goal.heute))}</p>
-        ) : chosen && goal.issue == null ? (
-          <p className="goal-one">
-            {goal.reached_with_budget
-              ? t.reachedWithBudget(scenarioName(t, chosen), p.month(goal.reached_with_budget))
-              : t.notReachedWithBudget(scenarioName(t, chosen))}
-          </p>
-        ) : null}
-      </div>
-      {goal.issue != null ? (
-        <div className="goal-c">
-          <GoalIssue goal={goal} formHref={detail.href(GOAL_FORM)} onChanged={onChanged} />
-        </div>
-      ) : (
-        <>
-          {path ? <PathSummaryCard view={path.view} /> : null}
-          {hasGap(goal) ? null : <OnTrackCard goal={goal} />}
-          <BasisCard goal={goal} />
-          <AsIsCard goal={goal} goalSet={goalSet} />
-          {hasGap(goal) ? (
-            <>
-              {/* The path's card replaces the balanced route's (§7.11 (i), D311). */}
-              {goal.balanced && !path ? <BalancedCard goal={goal} /> : null}
-              <OtherRoutesCard goal={goal} />
-            </>
-          ) : null}
-          {(goal.assumptions ?? []).map((a) => (
-            <AssumptionCard key={a.href} href={a.href} action={a.action} />
-          ))}
-        </>
-      )}
-    </section>
-  );
-}
-
-/** „Euer Plan“ in one card on Haushalt › Ziel: the same amounts as the plan's page, with its
- * link. At step 1 the monthly amount and what it is more than today; at step 2 the return
- * needed; Ehrgeizig and Kaum erreichbar the most that can be invested. */
-function PathSummaryCard({ view }: { view: PathView }) {
-  const tp = useT(goalPathText);
-  const p = usePlanFormat();
-  const adopted = view.current && view.adopted ? tp.adoptedTag(p.date(view.adopted.adopted_on)) : null;
-  return (
-    <div className="goal-c goal-c-main" data-testid="goal-path-summary">
-      <div className="goal-ch">
-        <h3>{tp.planTitle}</h3>
-        <Link href={HOUSEHOLD_PLAN_PAGE} className="goal-lnk">
-          {tp.toPlan} ›
-        </Link>
-      </div>
-      {view.state === "on_track" || view.state === "doable_rates" ? (
-        <Stats count={2}>
-          <Stat value={p.euro(view.monthly)} label={tp.investMonthly} />
-          <Stat value={p.euro(view.wants_budget_total)} label={tp.wantsBudget} />
-        </Stats>
-      ) : view.state === "doable_return" ? (
-        <Stats count={2}>
-          <Stat value={view.return_needed ? tp.perYear(p.ratio(view.return_needed)) : "–"} label={tp.returnNeeded} />
-          <Stat value={p.euro(view.monthly)} label={tp.investMonthly} />
-        </Stats>
-      ) : view.windows != null ? (
-        // Step 2 was judged: a missing return is one above the search's 100 % a year.
-        <Stats count={2}>
-          <Stat value={p.euro(view.path.ceiling.ceiling)} label={tp.ceilingLabel} />
-          <Stat value={view.return_needed ? tp.perYear(p.ratio(view.return_needed)) : tp.noReturn} label={tp.returnForIt} warn />
-        </Stats>
-      ) : (
-        <Stats count={1}>
-          <Stat value={p.euro(view.path.ceiling.ceiling)} label={tp.ceilingLabel} />
-        </Stats>
-      )}
-      {view.state === "on_track" || view.state === "doable_rates" ? (
-        <p className="goal-one">{pathHasGap(view.extra) ? tp.extraSub(p.euro(view.extra)) : tp.sameAsToday}</p>
-      ) : null}
-      {adopted ? <p className="goal-one goal-path-adopted">{adopted}</p> : null}
-    </div>
-  );
-}
-
-/** „500.000 € · 2031“: the target in euros (a reserve goal in months) and the goal's year. */
-function GoalHeadline({ goal, goalSet }: { goal: HouseholdGoal; goalSet: Goal }) {
-  const t = useT(goalText);
-  const p = usePlanFormat();
-  const target = goalSet.kind === "reserve_months" ? t.headMonths(p.short(goalSet.target)) : p.euro(goal.target ?? goalSet.target);
-  return (
-    <span className="goal-n">
-      {target} · {dueYear(goalSet)}
-    </span>
   );
 }
 
@@ -629,238 +558,6 @@ function isZero(amount: string | null | undefined): boolean {
   return amount == null || /^-?0+(\.0+)?$/.test(amount);
 }
 
-function OnTrackCard({ goal }: { goal: HouseholdGoal }) {
-  const t = useT(goalText);
-  const p = usePlanFormat();
-  return (
-    <div className="goal-c goal-c-main">
-      <CardHead title={t.onTrackTitle} id={GOAL_WORDS} />
-      <Stats count={2}>
-        <Stat value={p.euro(goal.value_today)} label={t.reserveToday} />
-        <Stat value={goal.reached ? p.month(goal.reached) : "–"} label={t.atGoal} />
-      </Stats>
-    </div>
-  );
-}
-
-/** „Womit gerechnet wird“: the split the walk invests the money above the reserve in, what is
- * added each month and each sale (D301). The split and the monthly amount are the plan's. */
-function BasisCard({ goal }: { goal: HouseholdGoal }) {
-  const t = useT(goalText);
-  const p = usePlanFormat();
-  const { plan } = useGoalPlan();
-  const shares = plan?.investment_split?.shares ?? null;
-  const monthly = investableMonthly(plan);
-  const sales = goal.sales ?? [];
-  const count = (shares ? 1 : 0) + (monthly != null ? 1 : 0) + sales.length;
-  if (count === 0) return null;
-  return (
-    <div className="goal-c">
-      <CardHead title={t.basisTitle} id={GOAL_BASIS} />
-      <Stats count={count}>
-        {shares ? <Stat value={t.splitValue(p.short(shares.depot), p.short(shares.crypto))} label={t.splitLabel} /> : null}
-        {monthly != null ? <Stat value={monthly.startsWith("-") ? p.signedEuro(monthly) : p.euro(monthly)} label={t.perMonth} /> : null}
-        {sales.map((sale) => (
-          <Stat key={sale.year} value={p.euro(sale.net_proceeds)} label={t.saleLabel(sale.year)} />
-        ))}
-      </Stats>
-    </div>
-  );
-}
-
-/** „So wie jetzt“: the value at the end of the goal's year without change, what is missing, and the chart of
- * the server's points (`path`), only scaled to the drawing here. */
-function AsIsCard({ goal, goalSet }: { goal: HouseholdGoal; goalSet: Goal }) {
-  const t = useT(goalText);
-  const p = usePlanFormat();
-  const due = dueYear(goalSet);
-  const short = goal.short_at_due;
-  return (
-    <div className="goal-c">
-      <CardHead title={t.asIsTitle} />
-      <Stats count={short != null ? 2 : 1}>
-        <Stat value={p.euro(goal.projected)} label={t.atYearEnd(due)} />
-        {short != null ? <Stat value={`−${p.euro(short)}`} label={t.missing} warn /> : null}
-      </Stats>
-      <GoalChart goal={goal} label={t.chartLabel(due)} />
-    </div>
-  );
-}
-
-const CHART = { left: 10, right: 330, top: 20, bottom: 92 };
-
-/** The chart of mockup 19f: the target as a dashed line, the walk without change, the balanced
- * route dotted, each sale's December as a line, the first and last year below. Coordinates only:
- * every value drawn is the server's. */
-function GoalChart({ goal, label }: { goal: HouseholdGoal; label: string }) {
-  const t = useT(goalText);
-  const path = goal.path ?? [];
-  if (path.length < 2 || goal.target == null) return null;
-  const target = Number(goal.target);
-  const values = path.flatMap((point) => [Number(point.as_is), ...(point.balanced != null ? [Number(point.balanced)] : [])]);
-  const low = Math.min(...values);
-  const high = Math.max(target, ...values);
-  const span = high - low || 1;
-  const x = (i: number) => CHART.left + (i * (CHART.right - CHART.left)) / (path.length - 1);
-  const y = (value: number) => CHART.bottom - ((value - low) / span) * (CHART.bottom - CHART.top);
-  const fmt = (n: number) => n.toFixed(1);
-  const asIs = path.map((point, i) => `${fmt(x(i))},${fmt(y(Number(point.as_is)))}`).join(" ");
-  const balanced = path
-    .map((point, i) => (point.balanced != null ? `${fmt(x(i))},${fmt(y(Number(point.balanced)))}` : null))
-    .filter((point): point is string => point !== null);
-  const sales = (goal.sales ?? [])
-    .map((sale) => path.findIndex((point) => point.month === `${sale.year}-12`))
-    .filter((i) => i >= 0);
-  const last = path.length - 1;
-  const lastPoint = path[last];
-  return (
-    <svg className="goal-chart" viewBox="0 0 340 110" role="img" aria-label={label}>
-      <line x1={CHART.left} y1={y(target)} x2={CHART.right} y2={y(target)} stroke="var(--accent)" strokeDasharray="5 4" strokeWidth="1.5" />
-      <text x={12} y={Math.max(11, y(target) - 6)} fontSize="11" fontWeight="700" fill="var(--accent-strong)">
-        {t.chartGoal}
-      </text>
-      {sales.map((i) => (
-        <g key={i}>
-          <line x1={x(i)} y1={12} x2={x(i)} y2={100} stroke="var(--border-strong)" strokeWidth="1" />
-          <text x={Math.min(x(i) + 4, 300)} y={100} fontSize="10.5" fill="var(--muted)">
-            {t.chartSale}
-          </text>
-        </g>
-      ))}
-      <polyline points={asIs} fill="none" stroke="var(--text)" strokeWidth="2.5" />
-      {balanced.length >= 2 ? (
-        <polyline points={balanced.join(" ")} fill="none" stroke="var(--accent)" strokeWidth="2" strokeDasharray="2 3" />
-      ) : null}
-      {lastPoint ? <circle cx={x(last)} cy={y(Number(lastPoint.as_is))} r="4" fill="var(--text)" /> : null}
-      <text x={12} y={108} fontSize="10.5" fill="var(--muted)">
-        {path[0]?.month.slice(0, 4)}
-      </text>
-      <text x={328} y={108} fontSize="10.5" fill="var(--muted)" textAnchor="end">
-        {lastPoint?.month.slice(0, 4)}
-      </text>
-    </svg>
-  );
-}
-
-/** „Ausgewogener Weg“, the main route (D302): what is invested more, what the wants give, each
- * want from its mean to its budget, and the month the goal is reached that way. */
-function BalancedCard({ goal }: { goal: HouseholdGoal }) {
-  const t = useT(goalText);
-  const p = usePlanFormat();
-  const { playSpending } = useGoalPlan();
-  const router = useRouter();
-  const balanced = goal.balanced;
-  if (!balanced) return null;
-  const toPlay = () => {
-    if (!playSpending) return;
-    // The cuts as Durchspielen's draft (§7.10 (a)): only the spending changes travel; the extra
-    // investing has no field there.
-    playSpending(balanced.spending_changes ?? []);
-    router.push(HOUSEHOLD_PLAY);
-  };
-  return (
-    <div className="goal-c goal-c-main">
-      <CardHead title={t.balancedTitle} id={GOAL_BALANCED} tag={<span className="goal-tag goal-tag-yes">{t.mainRoute}</span>} />
-      <div className="goal-rows">
-        <div className="goal-rw">
-          <span>{t.moreSavingRow}</span>
-          <b>{balanced.saving_extra != null ? t.perMonthAmount(`+${p.euro(balanced.saving_extra)}`) : t.aboveIncome}</b>
-        </div>
-        {!isZero(balanced.cut) ? (
-          <div className="goal-rw">
-            <span>{t.fewerWants}</span>
-            <b>{t.perMonthAmount(`−${p.euro(balanced.cut)}`)}</b>
-          </div>
-        ) : null}
-        {(balanced.budgets ?? []).map((budget) => (
-          <div key={budget.code} className="goal-rw goal-rw-sub">
-            <span>{categoryName(budget.code)}</span>
-            <b>{t.fromTo(p.euro(budget.mean), p.euro(budget.budget))}</b>
-          </div>
-        ))}
-        <div className="goal-rw">
-          <span>{t.atGoal}</span>
-          <b>{balanced.reached ? p.month(balanced.reached) : t.notReached}</b>
-        </div>
-      </div>
-      {(balanced.spending_changes ?? []).length > 0 && playSpending ? (
-        <button type="button" className="goal-lnk goal-lnk-button" onClick={toPlay}>
-          {t.toPlay} ›
-        </button>
-      ) : (
-        <Link href={HOUSEHOLD_PLAY} className="goal-lnk">
-          {t.toPlay} ›
-        </Link>
-      )}
-    </div>
-  );
-}
-
-const VERDICT_TAG: Record<string, string> = { within_history: "goal-tag-yes", good_times: "goal-tag-maybe", never: "goal-tag-no" };
-
-/** The spending scenario „Nur weniger ausgeben“ stands for: the first that closes, else the
- * wants-only one. */
-function lessSpending(goal: HouseholdGoal): GoalScenario | null {
-  const scenarios = SCENARIO_ORDER.map((kind) => (goal.scenarios ?? []).find((s) => s.kind === kind)).filter((s): s is GoalScenario => s != null);
-  return scenarios.find((s) => s.closes) ?? scenarios[0] ?? null;
-}
-
-/** „Andere Wege“: routes 2, 3 and 4, each a row that opens its panel (D302, D303). */
-function OtherRoutesCard({ goal }: { goal: HouseholdGoal }) {
-  const t = useT(goalText);
-  const tp = useT(goalPathText);
-  const p = usePlanFormat();
-  const detail = useDetail(GOAL_DETAIL);
-  const ret = goal.more_return ?? null;
-  const less = lessSpending(goal);
-  const returnTag = ret ? (ret.available && ret.verdict ? t.verdictTag(ret.verdict) : ret.reason ? t.reasonTag(ret.reason) : "") : "";
-  const returnClass = ret?.available && ret.verdict ? (VERDICT_TAG[ret.verdict] ?? "goal-tag-no") : "goal-tag-no";
-  return (
-    <div className="goal-c">
-      <CardHead title={t.otherRoutes} />
-      <div className="goal-rows">
-        {goal.more_saving ? (
-          <a {...detail.linkProps(GOAL_MORE_SAVING)} className="goal-rw goal-rw-link">
-            <span>{t.onlyMoreSaving}</span>
-            <b>{t.perMonthAmount(`+${p.euro(goal.more_saving.extra)}`)}</b>
-          </a>
-        ) : null}
-        {ret ? (
-          <a {...detail.linkProps(GOAL_MORE_RETURN)} className="goal-rw goal-rw-link">
-            <span>
-              {t.onlyMoreReturn}
-              {returnTag ? <span className={`goal-tag ${returnClass}`}>{returnTag}</span> : null}
-            </span>
-            <b>{ret.needed_return != null ? tp.perYear(p.ratio(ret.needed_return)) : "–"}</b>
-          </a>
-        ) : null}
-        {less ? (
-          <a {...detail.linkProps(GOAL_LESS_SPENDING)} className="goal-rw goal-rw-link">
-            <span>{t.onlyLessSpending}</span>
-            <b>{t.perMonthAmount(`−${p.euro(less.cut)}`)}</b>
-          </a>
-        ) : null}
-      </div>
-    </div>
-  );
-}
-
-/** 19f panel 7: a property the walk keeps at today's value because it has no scenario. */
-function AssumptionCard({ href, action }: { href: string; action: string }) {
-  const t = useT(goalText);
-  return (
-    <div className="goal-c">
-      <CardHead title={t.flatTitle} tag={<span className="goal-tag goal-tag-no">{t.noScenario}</span>} />
-      <Stats count={2}>
-        <Stat value={t.kept} label={t.assumption} />
-        <Stat value={t.asToday} label={t.valueLabel} />
-      </Stats>
-      <Link href={href} className="button-link secondary goal-btn">
-        {action} ›
-      </Link>
-    </div>
-  );
-}
 
 // --- the side panels (19f panels 4 and 5) ------------------------------------------------------
 
@@ -1054,64 +751,6 @@ function MoreReturnPanel({ goal, follow }: { goal: HouseholdGoal; follow: Follow
 
 /** „Was die Wörter bedeuten“ (19f panel 5): the four words, today's marked with what decided it;
  * no „Ehrgeizig“ in `generic` mode (D303). */
-function WordsPanel({ goal }: { goal: HouseholdGoal }) {
-  const t = useT(goalText);
-  const p = usePlanFormat();
-  const { mode } = useGoalPlan();
-  const generic = mode === "generic";
-  const less = lessSpending(goal);
-  const ret = goal.more_return ?? null;
-  const due = goal.goal ? dueYear(goal.goal) : "";
-  // With the goal's path at a higher return, the sentence the card leaves out (§7.13 (d) 1).
-  const tp = useT(goalPathText);
-  const path = usePathWord(goal);
-  const view = path?.view ?? null;
-  const today = (word: GoalWord): string | null => {
-    switch (word) {
-      case "on_track":
-        return goal.reached ? t.todayOnTrack(p.month(goal.reached)) : t.todayOnTrackPlain;
-      case "feasible":
-        if (less?.closes) return t.todaySpending(p.euro(less.cut), scenarioName(t, less.kind));
-        if (ret?.available && ret.needed_return != null) return t.todayReturn(p.ratio(ret.needed_return));
-        return null;
-      case "ambitious":
-        return ret?.needed_return != null ? t.todayGoodTimes(p.ratio(ret.needed_return)) : null;
-      case "hardly":
-        return goal.unreachable ? t.todayHardly(due, p.euro(goal.unreachable.reaches_by_due)) : null;
-      default:
-        return null;
-    }
-  };
-  const words: { word: GoalWord; name: string; text: string }[] = [
-    { word: "on_track", name: t.onTrack, text: t.wordOnTrack },
-    { word: "feasible", name: t.feasible, text: t.wordFeasible },
-    ...(generic ? [] : [{ word: "ambitious" as GoalWord, name: t.ambitious, text: t.wordAmbitious }]),
-    { word: "hardly", name: t.hardly, text: t.wordHardly },
-  ];
-  return (
-    <div className="stack goal-panel">
-      {path?.sentence ? <p>{path.sentence}</p> : null}
-      {path?.sentence && view?.windows != null && view.reached_windows != null && view.path.window_years != null ? (
-        <p>{tp.windowsLine(view.path.window_years, view.reached_windows, view.windows)}</p>
-      ) : null}
-      <div className="goal-words">
-        {words.map((row) => {
-          const current = row.word === goal.word;
-          const line = current ? today(row.word) : null;
-          return (
-            <div key={row.word} className={current ? "goal-wrow goal-wrow-cur" : "goal-wrow"}>
-              <WordPill word={row.word} text={row.name} />
-              <p>{row.text}</p>
-              {line ? <span className="goal-today">{t.todayLine(line)}</span> : null}
-            </div>
-          );
-        })}
-      </div>
-      <p className="goal-note">{t.notForWord}</p>
-    </div>
-  );
-}
-
 /** „Womit gerechnet wird“'s panel: the split, the monthly amount, each sale and the typed rates. */
 function BasisPanel({ goal, write, dirty }: { goal: HouseholdGoal; write: Write; dirty: boolean }) {
   const t = useT(goalText);
@@ -1368,8 +1007,11 @@ function sameNumber(a: string, b: string): boolean {
   return strip(a.trim()) === strip(b.trim());
 }
 
-function GoalForm({ goal, write, onDone }: { goal: Goal | null; write: Write; onDone: () => void }) {
+/** 33c frame 14: the goal set now as the main card, then the form as one card (the kind as a
+ * segmented choice, the amount, the year, the info line), then the buttons. */
+function GoalForm({ goal, write, onDone, info }: { goal: Goal | null; write: Write; onDone: () => void; info?: ReactNode }) {
   const t = useT(goalText);
+  const pf = usePlanFormat();
   const ids = useId();
   const [kind, setKind] = useState<GoalKind>(goal?.kind ?? "net_worth");
   const [amount, setAmount] = useState(goal ? decimalInput(goal.target) : "");
@@ -1419,27 +1061,38 @@ function GoalForm({ goal, write, onDone }: { goal: Goal | null; write: Write; on
     if (await run(() => write((levers) => ({ ...levers, goal: saved })))) onDone();
   };
 
+  const hint = kinds.find((k) => k.key === kind)?.hint;
   return (
     <form className="stack goal-form" onSubmit={(event) => void submit(event)} noValidate>
-      <p className="muted">{t.formIntro}</p>
-      <fieldset className="goal-choice-group">
-        <legend>{t.kind}</legend>
-        {kinds.map((k) => (
-          <label key={k.key} className="goal-choice">
-            <input type="radio" name={`${ids}-kind`} checked={kind === k.key} onChange={() => setKind(k.key)} />
-            <span>
-              {k.label}
-              <span className="muted goal-choice-hint">{k.hint}</span>
-            </span>
-          </label>
-        ))}
-      </fieldset>
-      <Field id={`${ids}-amount`} label={months ? t.months : t.amount} hint={months ? t.monthsHint : t.amountHint} errors={errors.amount ? [errors.amount] : []}>
-        <input inputMode="decimal" autoComplete="off" value={amount} onChange={(event) => setAmount(event.target.value)} />
-      </Field>
-      <Field id={`${ids}-due`} label={t.due} hint={t.dueHint} errors={errors.due ? [errors.due] : []}>
-        <input inputMode="numeric" autoComplete="off" maxLength={4} placeholder={String(firstYear())} value={due} onChange={(event) => setDue(event.target.value)} />
-      </Field>
+      {goal ? (
+        <div className="k-card k-top k-tone-go goal-form-main">
+          <span className="k-big">{goal.kind === "reserve_months" ? pf.short(goal.target) : pf.euro(goal.target)}</span>
+          <p className="k-oneline">{goalTargetText(t, pf, goal)}</p>
+        </div>
+      ) : (
+        <p className="muted">{t.formIntro}</p>
+      )}
+      <div className="k-card goal-form-card">
+        <fieldset className="goal-seg">
+          <legend>{t.kind}</legend>
+          <div className="goal-seg-row">
+            {kinds.map((k) => (
+              <label key={k.key} className="goal-seg-opt" data-on={kind === k.key ? "true" : undefined}>
+                <input type="radio" name={`${ids}-kind`} checked={kind === k.key} onChange={() => setKind(k.key)} />
+                <span>{k.label}</span>
+              </label>
+            ))}
+          </div>
+          {hint ? <p className="muted goal-seg-hint">{hint}</p> : null}
+        </fieldset>
+        <Field id={`${ids}-amount`} label={months ? t.months : t.amount} hint={months ? t.monthsHint : t.amountHint} errors={errors.amount ? [errors.amount] : []}>
+          <input type="text" inputMode="decimal" autoComplete="off" value={amount} onChange={(event) => setAmount(event.target.value)} />
+        </Field>
+        <Field id={`${ids}-due`} label={t.due} hint={t.dueHint} errors={errors.due ? [errors.due] : []}>
+          <input type="text" inputMode="numeric" autoComplete="off" maxLength={4} placeholder={String(firstYear())} value={due} onChange={(event) => setDue(event.target.value)} />
+        </Field>
+        {info ? <p className="goal-form-info">{info}</p> : null}
+      </div>
       <div className="row">
         <button type="submit" disabled={busy}>
           {t.save}

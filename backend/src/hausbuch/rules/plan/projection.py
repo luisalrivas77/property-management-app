@@ -303,6 +303,29 @@ class WalkMonth:
 
 
 @dataclass(frozen=True)
+class WalkParts:
+    """Phase 10 §7.14 (Ziel's panels 12 and 15, 4 Dec 2026): where the walk's last net worth
+    comes from, every part to the cent, so that start + paid_in + interest + invested_growth +
+    proceeds + property_growth + repaid = net_worth exactly (each part from the walk's own
+    cent figures). `start` the net worth the walk starts from (the newest
+    closed month-end's run); `paid_in` Σ each month's „Anlegbar“ plus the extra saving;
+    `interest` Σ the reserve's monthly interest; `invested_growth` the funds and crypto at the
+    end less at the start less what the bank row paid into them; `proceeds` a sale's net proceeds;
+    `property_growth` the properties' value at the end less at the start; `repaid` the loans at
+    the start less at the end. Additive output: no figure of the walk changes."""
+
+    month: str  # the last walked month
+    start: Decimal
+    paid_in: Decimal
+    interest: Decimal
+    invested_growth: Decimal
+    proceeds: Decimal
+    property_growth: Decimal
+    repaid: Decimal
+    net_worth: Decimal
+
+
+@dataclass(frozen=True)
 class Walk:
     months: tuple[WalkMonth, ...]
     used_up: str | None = None  # the first month the reserve row falls below 0, not walked
@@ -313,6 +336,8 @@ class Walk:
     # to the cent: what moves above the reserve target and each month's savings plans; a month
     # that draws from the investments adds nothing
     invested: Decimal = ZERO
+    # Phase 10 §7.14: the last walked month's net worth in parts; None without a walked month
+    parts: WalkParts | None = None
 
     def at(self, month: str) -> WalkMonth | None:
         for m in self.months:
@@ -335,6 +360,7 @@ class _Run:
     used_up: str | None = None
     drawn: Fraction = Fraction(0)
     invested: Fraction = Fraction(0)
+    parts: WalkParts | None = None
 
 
 def last_month(p: Projection) -> str:
@@ -367,6 +393,7 @@ def walk(
         used_up=run.used_up,
         drawn=_cent(run.drawn),
         invested=_cent(run.invested),
+        parts=run.parts,
     )
 
 
@@ -404,19 +431,27 @@ def _walk(
     pays: dict[PlanClass, list[Fraction]] = {c: [] for c in CLASSES}
     paid = {c: Fraction(0) for c in CLASSES}
     out = _Run()
+    # WalkParts (§7.14): what the bank row took in, each a whole cent; the parts are built
+    # once after the loop from the last walked month
+    took = {"paid_in": Fraction(0), "interest": Fraction(0), "proceeds": Fraction(0)}
+    last: tuple[str, Decimal, Decimal, Fraction, Fraction, Decimal] | None = None
     k = 0
     while add_months(newest, k) < end:
         k += 1
         month = month_at(basis, k, flat_month, levers.income_changes, levers.one_offs)
         ym = month.month
+        month_took = {"paid_in": Fraction(month.investable), "interest": Fraction(0)}
         if vc.reserve is not None and reserve > 0:
             # the month's interest to the cent, half-up, as a bank credits it (exact fractions
             # would compound a denominator over up to 480 months)
-            reserve += Fraction(cent(_dec(reserve) * vc.reserve / 12))
+            month_took["interest"] = Fraction(cent(_dec(reserve) * vc.reserve / 12))
+            reserve += month_took["interest"]
         reserve += Fraction(month.investable - continuing)
         if extra and extra_from is not None and ym >= extra_from:
             reserve += Fraction(extra)
+            month_took["paid_in"] += Fraction(extra)
         december = ym.endswith("-12")
+        month_took["proceeds"] = proceeds.get(int(ym[:4]), Fraction(0)) if december else Fraction(0)
         if december:
             reserve += proceeds.get(int(ym[:4]), Fraction(0))
         taken: dict[PlanClass, Fraction] = {}
@@ -453,15 +488,19 @@ def _walk(
                 for c, rate in rates.items()
             }
             value, loans = _property_at(lines, k)
+            held = sum((_cent(v) for v in now.values()), ZERO)
             total = (
                 bank
-                + sum((_cent(v) for v in now.values()), ZERO)
+                + held
                 + start.reserve_depot
                 + _cent(value)
                 - _cent(loans)
                 - start.other_liabilities
             )
             out.months.append(WalkMonth(month=ym, net_worth=total, reserve=_cent(reserve)))
+            for key in took:
+                took[key] += month_took[key]
+            last = (ym, bank, held, value, loans, total)
         if december:
             for c, rate in rates.items():
                 if rate is not None:  # nothing held and nothing paid in (§15.1)
@@ -475,7 +514,42 @@ def _walk(
             }
             out.paid_by_year[year] = dict(paid)
             out.bank[date(year, 12, 31)] = bank
+    if last is not None:
+        out.parts = _parts_of(start, took, *last)
     return out
+
+
+def _parts_of(
+    start: ProjectionStart,
+    took: Mapping[str, Fraction],
+    month: str,
+    bank: Decimal,
+    held: Decimal,
+    value: Fraction,
+    loans: Fraction,
+    total: Decimal,
+) -> WalkParts:
+    """The last walked month's net worth in parts (§7.14), each from the walk's own cent
+    figures, so they add up exactly: what left the bank row for the invested classes is the bank
+    row's start plus what it took in less where it ends (savings plans, money above the reserve
+    target, less what a draw took back), and the investments' growth is their value less their
+    start less that. The start is the stored month-end's net worth, so the properties' growth
+    and the loans repaid are counted from its property and loans (a property whose line starts
+    at its first 31 December grows from the run's figure to it)."""
+    held_0 = sum((start.invested(c) for c in CLASSES), ZERO)
+    paid_in, interest, proceeds = (_cent(took[k]) for k in ("paid_in", "interest", "proceeds"))
+    to_invested = start.bank + paid_in + interest + proceeds - bank
+    return WalkParts(
+        month=month,
+        start=start.total,
+        paid_in=paid_in,
+        interest=interest,
+        invested_growth=held - held_0 - to_invested,
+        proceeds=proceeds,
+        property_growth=_cent(value) - start.property,
+        repaid=start.loans - _cent(loans),
+        net_worth=total,
+    )
 
 
 def _draw(

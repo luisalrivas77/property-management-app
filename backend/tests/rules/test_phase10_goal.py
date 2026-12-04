@@ -39,7 +39,10 @@ GOAL = phase10.load("goal").cases
 # Moved 3 Dec 2026 by §7.15 (b) (D321: `MonthBasis.planned_spending`, a saved fixed budget's
 # total read from its first month; without a saved budget every walk is as before, so no
 # stored figure moves; was 4d93304a...).
-RULE_VERSION = "2be79766313295eca12f6e626be167d119bfb12d15f7c90649cb32c1335bb350"
+# Moved 4 Dec 2026 by §7.14 Ziel's panels 12 and 15 (`Walk.parts`, the last walked month's net
+# worth in parts; additive output, every figure of the walk unchanged, so no stored figure
+# moves; was 2be79766...).
+RULE_VERSION = "391f44a767b0342776c899186896dab7b982cf421b6f54281447477e51cc7acc"
 
 
 def _projection(case) -> Projection:
@@ -197,6 +200,62 @@ def test_the_walk_equals_phase_9_at_every_december(case) -> None:
         assert w.at(ym).reserve == reserve, ym
     if run.projection.used_up is not None:  # phase 9 walks fewer years than the goal's walk
         assert w.used_up == run.projection.used_up
+
+
+@pytest.mark.parametrize(
+    "case",
+    [c for c in PROJECTION.cases if c.levers is not None and not c.expect.todos],
+    ids=lambda c: c.id,
+)
+@pytest.mark.parametrize("extra", [Decimal("0"), Decimal("250")], ids=["as-is", "extra"])
+@pytest.mark.parametrize("draw", [False, True], ids=["no-draw", "draw"])
+def test_the_walks_parts_add_up_to_its_net_worth(case, extra, draw) -> None:
+    """Phase 10 §7.14 (Ziel's panels 12, 15): `Walk.parts` names where the last walked
+    month's net worth comes from; start + paid in + interest + invested growth + proceeds +
+    property growth + repaid is that net worth to the cent, with an extra saving, with the
+    investments drawn and without; the paid in is the months' „Anlegbar“ plus the extra."""
+    levers = HouseholdLevers(
+        value_change=case.levers.value_change,
+        net_worth_years=case.levers.net_worth_years,
+        income_changes=case.levers.income_changes,
+        one_offs=case.levers.one_offs,
+    )
+    flats = {k: scenario_of(f) for k, f in case.flats.items()}
+    p = Projection(
+        basis=basis(case.newest_closed, case.month),
+        start=start_of(case.start),
+        reserve_start=case.reserve,
+        plans=case.plans,
+        flats={k: f for k, f in flats.items() if f is not None},
+        levers=levers,
+        target=case.target,
+        split=case.split,
+    )
+    first = N.add_months(case.newest_closed, 1)
+    # a drawn walk two years long: a draw every month compounds exact fractions, and the walk
+    # before this change already took minutes past three years of draws (4 Dec 2026)
+    until = N.add_months(case.newest_closed, 24) if draw else None
+    w = walk(p, until=until, extra=extra, extra_from=first, draw_invested=draw)
+    assert w.months, "a walked month"
+    parts = w.parts
+    assert parts is not None and parts.month == w.months[-1].month
+    assert parts.net_worth == w.months[-1].net_worth
+    summed = (
+        parts.start
+        + parts.paid_in
+        + parts.interest
+        + parts.invested_growth
+        + parts.proceeds
+        + parts.property_growth
+        + parts.repaid
+    )
+    assert summed == parts.net_worth
+    # the start is the stored month-end's net worth; the extra adds to the paid in each month
+    assert parts.start == p.start.total
+    plain = walk(p, until=until, draw_invested=draw).parts
+    assert plain is not None
+    if plain.month == parts.month:
+        assert parts.paid_in - plain.paid_in == extra * len(w.months)
 
 
 def test_rule_version_is_unchanged() -> None:
