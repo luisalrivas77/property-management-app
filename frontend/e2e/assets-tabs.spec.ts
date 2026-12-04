@@ -496,7 +496,7 @@ test("Krypto: after a finished run the refresh button stays beside its status; o
   );
   await page.goto("/assets?tab=krypto");
   const total = page.getByRole("region", { name: "Krypto gesamt" });
-  await expect(total.getByRole("status")).toContainText("Aktualisiert");
+  await expect(total.getByRole("status")).toContainText("Kurse aktualisiert um");
   await expect(total.getByRole("button", { name: "Jetzt aktualisieren" })).toBeVisible();
 
   status = "running";
