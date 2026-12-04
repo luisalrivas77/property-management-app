@@ -896,8 +896,9 @@ export function MonthFreeCard({
                   key={row.kind}
                   icon={row.kind === "depot" ? "F" : "K"}
                   tone={row.kind === "depot" ? "kf" : "kc"}
-                  label={`${row.kind === "depot" ? m.kindFunds : m.kindCrypto} ${kf.euro(unsigned(row.difference))}`}
-                  figure={m.ofPlanned(kf.euro(row.paid), kf.euro(row.planned))}
+                  label={row.kind === "depot" ? m.kindFunds : m.kindCrypto}
+                  sub={m.ofPlanned(kf.euro(row.paid), kf.euro(row.planned))}
+                  figure={kf.euro(unsigned(row.difference))}
                   link={investLink}
                 />
               ))}
@@ -1247,21 +1248,23 @@ function SplitStep({ kinds, title }: { kinds: MonthKinds; title: string }) {
             icon={row.kind === "depot" ? "F" : "K"}
             tone={row.kind === "depot" ? "kf" : "kc"}
             label={row.kind === "depot" ? m.kindFunds : m.kindCrypto}
-            sub={
-              negative(row.difference)
-                ? m.missingAmount(kf.euro(unsigned(row.difference)))
-                : nonZero(row.difference)
-                  ? m.overAmount(kf.euro(row.difference))
-                  : undefined
+            sub={m.ofPlanned(kf.euro(row.paid), kf.euro(row.planned))}
+            chip={
+              negative(row.difference) ? (
+                <Chip tone="warn">{m.missingChip}</Chip>
+              ) : nonZero(row.difference) ? (
+                <Chip tone="up">{m.overChip}</Chip>
+              ) : undefined
             }
-            figure={m.ofPlanned(kf.euro(row.paid), kf.euro(row.planned))}
+            figure={nonZero(row.difference) ? kf.euro(unsigned(row.difference)) : kf.euro(row.paid)}
           />
         ))}
         <CategoryRow
           icon="%"
           tone="up"
           label={m.splitRow(percent(kinds.depotShare), percent(kinds.cryptoShare))}
-          figure={`${m.splitChange} ›`}
+          sub={m.splitWhere}
+          figure={m.splitChange}
           link={{ href: GOAL_BASIS_HREF }}
         />
       </div>

@@ -1112,7 +1112,7 @@ test("a closed month lists what the split still asks of each kind, on the card a
   await page.goto(`/household?monat=${closed}`);
   const card = page.getByRole("region", { name: /^Frei zum Anlegen/ });
   await expect(card).toContainText("Fehlt nach eurer Aufteilung");
-  await expect(card).toContainText(/Krypto 300\s€/);
+  await expect(card).toContainText(/Krypto\s*0\s€ von 300\s€\s*300\s€/);
   await expect(card).toContainText(/1\.000\s€ von 1\.200\s€/);
   await expect(card).not.toContainText("anlegen ›");
   await expect(card.getByRole("link", { name: "Als Reserve behalten" })).toBeVisible();
@@ -1120,7 +1120,7 @@ test("a closed month lists what the split still asks of each kind, on the card a
   await page.locator(`a[href="#d-frei-${closed}"]`).first().click();
   const panel = page.getByRole("complementary");
   await expect(panel).toContainText("Nach eurer Aufteilung · Plan 1.500 €");
-  await expect(panel).toContainText("200 € fehlen");
+  await expect(panel).toContainText(/Fonds\s*1\.000\s€ von 1\.200\s€\s*fehlen\s*200\s€/);
   await expect(panel).toContainText("Aufteilung 80 / 20");
   await expect(panel.getByRole("link", { name: /Ändern/ })).toBeVisible();
 });

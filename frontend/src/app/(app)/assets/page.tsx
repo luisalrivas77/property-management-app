@@ -33,9 +33,11 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Suspense } from "react";
 
+import { api, ok } from "@/api/client";
 import { todayIso } from "@/components/format";
 import { AssetsHealthSection } from "@/components/healthFigures";
 import { HouseholdProjection, PlanProvider, useStaleAssumptionsRedirect } from "@/components/householdPlan";
+import { useLoad } from "@/components/useLoad";
 import { useFormat, useT } from "@/i18n";
 import { common } from "@/i18n/common";
 import { assets } from "@/i18n/assets";
@@ -56,6 +58,13 @@ export default function AssetsPage() {
     </Suspense>
   );
 }
+
+/** Whether the household has a property; null while unknown or when the read failed. */
+const loadHasProperty = (): Promise<boolean | null> =>
+  ok(api.GET("/api/properties")).then(
+    (rows) => rows.length > 0,
+    () => null,
+  );
 
 function Fallback() {
   const c = useT(common);
@@ -78,6 +87,10 @@ function Assets() {
     { key: "krypto", label: t.tabCrypto, href: "/assets?tab=krypto" },
     { key: "immobilie", label: t.tabProperty, href: "/assets?tab=immobilie" },
   ];
+  // 33f frame 4: a household without a property has no Immobilie tab; it shows while that is
+  // unknown, and while it is the tab open (an old link).
+  const hasProperty = useLoad(loadHasProperty).data;
+  const shown = hasProperty === false && tab !== "immobilie" ? tabs.filter((item) => item.key !== "immobilie") : tabs;
   return (
     <section>
       <div className="page-head">
@@ -87,7 +100,7 @@ function Assets() {
         </div>
       </div>
       <nav className="asset-chips" aria-label={t.sections}>
-        {tabs.map((item) => (
+        {shown.map((item) => (
           <Link key={item.key} href={item.href} aria-current={item.key === tab ? "page" : undefined}>
             {item.label}
           </Link>
