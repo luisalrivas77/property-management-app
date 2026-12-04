@@ -285,6 +285,7 @@ function Crypto({
           note={c.perfNote}
           plan={performance.crypto_plan}
           paidLink={perfDetail.childLinkProps("paid", c.perfPanelTitle)}
+          tone="kc"
         />
       </DetailPanel>
     );
@@ -340,6 +341,7 @@ function Crypto({
               plan={performance.crypto_plan}
               paidLink={perfDetail.linkProps("paid")}
               tone="kc"
+              lead="rate"
             />
           ) : null}
           {data.unfilled_movements ? (

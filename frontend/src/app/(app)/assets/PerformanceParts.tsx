@@ -116,6 +116,7 @@ export function PerformanceCard({
   plan,
   paidLink,
   tone,
+  lead = "gain",
 }: {
   title: string;
   icon: string;
@@ -128,6 +129,9 @@ export function PerformanceCard({
   plan?: KindPlan | null;
   /** Where „Eingezahlt · N Monate“ leads: the tab's PaidInPanel. */
   paidLink?: CardLink;
+  /** „gain“: the gain and the yearly return side by side, their chips under them (33g frame 1);
+   *  „rate“: one big yearly return with the gain as its chip (33i frame 1, Krypto). */
+  lead?: "gain" | "rate";
 }) {
   const t = useT(assets);
   const e = useT(etfText);
@@ -141,17 +145,34 @@ export function PerformanceCard({
       <CardHead icon={icon} link={link}>
         {title}
       </CardHead>
-      <div className="etf-figs">
-        <div>
-          <b>{gain != null ? kf.signedEuro(gain) : e.open}</b>
-          <span>{e.sinceStart}</span>
+      {lead === "rate" ? (
+        <>
+          <span className="k-big">
+            {figures.yearly_return != null
+              ? `${percentOne(f, figures.yearly_return)} ${e.perYear}`
+              : gain != null
+                ? `${kf.signedEuro(gain)} ${e.sinceStart}`
+                : e.open}
+          </span>
+          {figures.yearly_return != null && gain != null ? (
+            <span className="k-chips">
+              <Chip tone={isNegative(gain) ? "down" : "up"}>{`${kf.signedEuro(gain)} ${e.sinceStart}`}</Chip>
+            </span>
+          ) : null}
+        </>
+      ) : (
+        <div className="etf-figs">
+          <div>
+            <b>{gain != null ? kf.signedEuro(gain) : e.open}</b>
+            <span>{e.sinceStart}</span>
+          </div>
+          <div>
+            <b>{figures.yearly_return != null ? percentOne(f, figures.yearly_return) : e.open}</b>
+            <span>{e.perYear}</span>
+          </div>
         </div>
-        <div>
-          <b>{figures.yearly_return != null ? percentOne(f, figures.yearly_return) : e.open}</b>
-          <span>{e.perYear}</span>
-        </div>
-      </div>
-      {gain != null ? (
+      )}
+      {lead === "gain" && gain != null ? (
         <span className="k-chips">
           {figures.gain_ratio != null ? (
             <Chip tone={isNegative(gain) ? "down" : "up"}>
@@ -268,11 +289,14 @@ export function PerformancePanel({
   note,
   plan,
   paidLink,
+  tone,
 }: {
   figures: PortfolioFigures;
   portfolios: PortfolioPerformance[];
   eyebrow: string;
   note?: ReactNode;
+  /** The head's edge, as the card's (Krypto: its kind's, 33i frame 6); else the gain's colour. */
+  tone?: Tone;
   /** The kind's plan: step 3 „Gegen euren Plan“ (33g frame 6, 33i frame 6). */
   plan?: KindPlan | null;
   /** Step 3's „Eingezahlt“ row opens the PaidInPanel through it. */
@@ -285,7 +309,7 @@ export function PerformancePanel({
   const steps = first + (figures.gain_eur != null ? 1 : 0);
   return (
     <>
-      <PanelHead eyebrow={eyebrow} number={number} tone={gainTone(figures)} />
+      <PanelHead eyebrow={eyebrow} number={number} tone={tone ?? gainTone(figures)} />
       <PanelBody>
         <PerformanceSteps figures={figures} portfolios={portfolios} note={note} />
         {plan ? <PlanStep plan={plan} number={steps + 1} link={paidLink} /> : null}
