@@ -216,6 +216,9 @@ export function PropertyScreen({
   const showEquity = !multi;
   // Frame 2: nothing saved and nothing typed yet, so the app shows no sale result of its own.
   const noAssumptions = scenarios.data !== undefined && scenarios.data.length === 0 && !overridden && scenarioId === null;
+  // Until the scenarios are read it is not known which of the two cards to show (no flash of a
+  // sale result that then gives way to „Noch keine Annahmen“); a failed read shows the sale.
+  const scenariosPending = scenarios.data === undefined && scenarios.error == null && !overridden && scenarioId === null;
 
   const sharedPanel = {
     property,
@@ -317,7 +320,7 @@ export function PropertyScreen({
           {(data) => (isRefused(data) ? <RefusalNotice refusal={data.refused} /> : null)}
         </Loading>
         <div className="asset-cards prop-cards">
-          {actualsRefused ? null : noAssumptions ? (
+          {actualsRefused || scenariosPending ? null : noAssumptions ? (
             <NoAssumptionsCard detail={detail} />
           ) : (
             <Loading state={projection}>
@@ -332,7 +335,7 @@ export function PropertyScreen({
           )}
           {showEquity ? <EquityCard performance={performance} detail={detail} /> : null}
           <MoneyBackCard payback={payback} detail={detail} />
-          {projected && !noAssumptions ? <AssumptionsCard projection={projected} scenarios={scenarios} detail={detail} /> : null}
+          {projected && !noAssumptions && !scenariosPending ? <AssumptionsCard projection={projected} scenarios={scenarios} detail={detail} /> : null}
           {actualYears ? <YearCard years={actualYears} detail={detail} /> : null}
         </div>
         {projection.data === undefined && projection.error != null && (overridden || scenarioId !== null) ? (
