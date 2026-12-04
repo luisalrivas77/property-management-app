@@ -152,10 +152,10 @@ def create_account(
     Verrechnungskonto and each strategy's Vermögensverwaltungskonto), always private, its
     account number optional (its first cash statement sets it) and its IBAN optional (typed
     here or confirmed from a statement, D156 amended), both masked + HMAC'd. Since step 5a an
-    exchange (D178 (7)): Binance or BISON as its provider, always private, no IBAN and no
-    number (Binance's User ID is never stored, D178 (2)). Since phase 7 step 1 a wallet
-    (D179): its provider (the wallet's maker or app, typed), always private, no IBAN and no
-    number; its addresses are added on the wallet page (services/wallets). An aggregator is
+    exchange (D178 (7)): Binance, BISON or Kraken (D178 amended (5)) as its provider, always
+    private, no IBAN and no number (Binance's User ID is never stored, D178 (2)). Since phase 7 step
+    1 a wallet (D179): its provider (the wallet's maker or app, typed), always private, no IBAN and
+    no number; its addresses are added on the wallet page (services/wallets). An aggregator is
     refused (account.kind_not_available).
 
     With `store` (the API's POST /accounts, 14 Nov 2026): an account created with its IBAN or
@@ -168,7 +168,7 @@ def create_account(
         if data.external_ref is not None:
             raise RuleError(ACCOUNT_KIND_NOT_AVAILABLE, "an exchange account takes no number")
         if data.provider not in EXCHANGE_PROVIDERS:
-            raise RuleError(EXCHANGE_PROVIDER_UNKNOWN, "the exchange is Binance or BISON")
+            raise RuleError(EXCHANGE_PROVIDER_UNKNOWN, "the exchange is Binance, BISON or Kraken")
         purpose = AccountPurpose.PRIVATE
         identity = {}
     elif data.kind is AccountKind.WALLET:

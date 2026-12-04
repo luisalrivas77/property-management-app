@@ -12788,10 +12788,10 @@ export interface components {
         /**
          * MovementImportFormat
          * @description movement_import.format (migration 0025; binance_csv since 0028; chain_sync since
-         *     0041, one wallet sync's stored original, D182 (3)).
+         *     0041, one wallet sync's stored original, D182 (3); kraken_csv since 0059).
          * @enum {string}
          */
-        MovementImportFormat: "bison_csv" | "binance_csv" | "chain_sync";
+        MovementImportFormat: "bison_csv" | "binance_csv" | "chain_sync" | "kraken_csv";
         /**
          * MovementKind
          * @description asset_movement.kind (migration 0025, §8). Phase 7 widens the CHECK with the chain

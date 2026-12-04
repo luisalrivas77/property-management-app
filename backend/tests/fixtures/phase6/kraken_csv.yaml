@@ -1,0 +1,405 @@
+# Rule fixture: Kraken's ledgers export to asset movements (hausbuch.services.exchange.kraken_csv,
+# hausbuch.rules.exchange.kraken_movements; docs/phases/phase-6.md D178 amended (5), D178 (3),
+# (5), (6), D166, D162, D184 (1)(a), §8)
+#
+# Each case is the text of the export as Kraken writes it and the movements the import stores,
+# or the error it refuses with:
+# - `ledgers`: the ledgers export (Kraken's „Ledgers“ CSV), the source of every movement;
+# - `stored`: an earlier export of the same account already imported (dedup);
+# - `typed`: the balance per asset Kraken shows, typed for the import (D166, D178 (6)).
+#
+# The layout (read on Luis's export of 2 Dec 2026 on his computer, never committed): comma-
+# separated, every cell quoted, oldest row first, the columns txid, refid, time, type, subtype,
+# aclass, subclass, asset, wallet, amount, fee, balance, amountusd, feeusd, balanceusd,
+# feecurrency; time YYYY-MM-DD HH:MM:SS in UTC (Kraken's own statement of the same rows heads
+# the column „Time (UTC)“); amount signed and before the fee; fee unsigned; balance = the
+# previous balance of the asset + amount − fee on every row of the real file; feecurrency
+# empty when the fee is 0. Every value below is invented, the USD columns are left empty
+# (nothing reads them), and the balance column continues from an invented earlier balance
+# except in the `typed` cases, which start from zero. The older layout (10 columns, no
+# wallet, subclass, USD figures or feecurrency; Kraken's legacy codes XXBT, ZEUR; times with a
+# fraction of a second) is `legacy_layout_and_asset_codes`.
+#
+# Rows to movements (D178 amended (5)), in code:
+# - The rows of one trade (type trade, spend or receive) share a refid: the asset received ->
+#   acquisition, the asset given -> disposal; a EUR side is never its own movement, it is the
+#   other leg's eur_amount (negative on an acquisition, positive on a disposal), rounded to
+#   the cent, half up; a coin-for-coin trade keeps eur_amount empty on both legs. Each fee
+#   (any row of the trade, in its feecurrency, else the row's asset) -> fee movement of that
+#   asset, quantity -fee, fee_quantity the fee, summed per asset; a fee in EUR is also the
+#   acquisition's fee_eur (D178 amended (3)). A trade's legs are one group (`groups`, by
+#   movement index), by refid, so two trades in one second are two groups.
+# - A trade of one row (a credit with no other side; the real file has one SOL dust row) ->
+#   acquisition (or disposal) without eur_amount, confirmed, a group of its own; the lots
+#   value it at the day's price (D188 (1)). A lone EUR trade row -> uncategorized, proposed.
+#   Two rows of one sign, one asset on both sides, or more than two rows under one refid ->
+#   exchange.unreadable.
+# - deposit of EUR -> internal_transfer_in, confirmed (D162 links it to the bank leg); a coin
+#   deposit -> cashback_reward, proposed, with exchange.deposit_question (D166's crypto
+#   Deposit); withdrawal -> internal_transfer_out (EUR confirmed, a coin proposed); any other
+#   type -> uncategorized, proposed. Such a row's quantity is its balance change: amount less
+#   a fee paid in its own asset, that fee as fee_quantity (and fee_eur on EUR). A withdrawal's
+#   arriving units are therefore quantity less fee_quantity (D184 (1)(a)); it carries no
+#   network and no transaction hash (the ledgers name neither), so it is matched to a wallet's
+#   deposit by asset, units and the 48 hours, as BISON's rows are.
+# - external_ref is the row's refid (a trade's, or a funding reference).
+#
+# Dedup (D178 amended (5)): movement_hash = SHA-256 over `kraken`, then ("trade", refid, role,
+# asset) for a trade's leg (role in, out or fee) or ("ledger", txid) for any other row
+# (("ledger", txid, "fee") for its fee in another asset), position 0. A row whose txid came
+# earlier in the same file is that row again and is read once (it gives no movement and is not
+# counted). rows_total counts the movements the file gives, so rows_new + rows_skipped =
+# rows_total, as for BISON and Binance.
+#
+# Order of `movements`: oldest first (a trade at its rows' time), within one time the file's
+# order, a trade's acquisition, disposal, then fees by asset.
+#
+# Reconciliation (D178 (6) as amended 13 Nov 2026): Kraken writes EUR to 4 decimals, so a
+# trade's EUR leg is rounded to the cent and the typed EUR agrees within 0.005 x (rounded EUR
+# legs + 1); coins exactly.
+
+ids:
+  account: 0000006b-0000-4000-8000-000000000003
+
+cases:
+  - id: buy_fee_in_eur
+    description: a EUR deposit, then BTC bought for EUR with the fee charged in EUR on the EUR row
+    ledgers: |
+      "txid","refid","time","type","subtype","aclass","subclass","asset","wallet","amount","fee","balance","amountusd","feeusd","balanceusd","feecurrency"
+      "LAAAAA-AAAAA-AAAAA1","FAAAAAA-AAAAAAAAAAAAAAAAAAAAAA1","2026-03-02 10:15:20","deposit","","currency","fiat","EUR","spot / main","500.0000","0.0000","1500.0000","","","",""
+      "LAAAAA-AAAAA-AAAAA2","TBBBBB-BBBBB-BBBBB1","2026-03-02 10:20:05","trade","tradespot","currency","fiat","EUR","spot / main","-120.0000","0.4800","1379.5200","","","","EUR"
+      "LAAAAA-AAAAA-AAAAA3","TBBBBB-BBBBB-BBBBB1","2026-03-02 10:20:05","trade","tradespot","currency","crypto","BTC","spot / main","0.0020000000","0.0000000000","0.0120000000","","","",""
+    expect:
+      rows_total: 3
+      rows_new: 3
+      rows_skipped: 0
+      movements:
+        - {occurred_at: "2026-03-02T10:15:20Z", asset: EUR, kind: internal_transfer_in, status: confirmed, quantity: "500", eur_amount: "500.00", external_ref: FAAAAAA-AAAAAAAAAAAAAAAAAAAAAA1}
+        - {occurred_at: "2026-03-02T10:20:05Z", asset: BTC, kind: acquisition, status: confirmed, quantity: "0.002", eur_amount: "-120.00", fee_eur: "0.48", external_ref: TBBBBB-BBBBB-BBBBB1}
+        - {occurred_at: "2026-03-02T10:20:05Z", asset: EUR, kind: fee, status: confirmed, quantity: "-0.48", eur_amount: "-0.48", fee_quantity: "0.48", external_ref: TBBBBB-BBBBB-BBBBB1}
+      groups: [[1, 2]]
+
+  - id: buy_fee_in_the_coin
+    description: SOL bought for EUR with the fee charged in SOL on the SOL row; the acquisition is the gross amount, the fee its own SOL movement, no fee_eur
+    ledgers: |
+      "txid","refid","time","type","subtype","aclass","subclass","asset","wallet","amount","fee","balance","amountusd","feeusd","balanceusd","feecurrency"
+      "LCCCCC-CCCCC-CCCCC1","TCCCCC-CCCCC-CCCCC1","2026-03-03 11:00:00","trade","tradespot","currency","fiat","EUR","spot / main","-80.0000","0.0000","920.0000","","","",""
+      "LCCCCC-CCCCC-CCCCC2","TCCCCC-CCCCC-CCCCC1","2026-03-03 11:00:00","trade","tradespot","currency","crypto","SOL","spot / main","0.5000000000","0.0020000000","2.4980000000","","","","SOL"
+    expect:
+      rows_total: 2
+      rows_new: 2
+      rows_skipped: 0
+      movements:
+        - {occurred_at: "2026-03-03T11:00:00Z", asset: SOL, kind: acquisition, status: confirmed, quantity: "0.5", eur_amount: "-80.00", external_ref: TCCCCC-CCCCC-CCCCC1}
+        - {occurred_at: "2026-03-03T11:00:00Z", asset: SOL, kind: fee, status: confirmed, quantity: "-0.002", fee_quantity: "0.002", external_ref: TCCCCC-CCCCC-CCCCC1}
+      groups: [[0, 1]]
+
+  - id: fee_in_a_third_asset
+    description: the ETH row's fee is charged in BTC (its feecurrency), a fee movement of BTC; the ETH balance is untouched by it
+    ledgers: |
+      "txid","refid","time","type","subtype","aclass","subclass","asset","wallet","amount","fee","balance","amountusd","feeusd","balanceusd","feecurrency"
+      "LDDDDD-DDDDD-DDDDD1","TDDDDD-DDDDD-DDDDD1","2026-03-04 09:30:05","trade","tradespot","currency","fiat","EUR","spot / main","-60.5000","0.0000","939.5000","","","",""
+      "LDDDDD-DDDDD-DDDDD2","TDDDDD-DDDDD-DDDDD1","2026-03-04 09:30:05","trade","tradespot","currency","crypto","ETH","spot / main","0.0250000000","0.0000100000","0.1250000000","","","","BTC"
+    expect:
+      rows_total: 2
+      rows_new: 2
+      rows_skipped: 0
+      movements:
+        - {occurred_at: "2026-03-04T09:30:05Z", asset: ETH, kind: acquisition, status: confirmed, quantity: "0.025", eur_amount: "-60.50", external_ref: TDDDDD-DDDDD-DDDDD1}
+        - {occurred_at: "2026-03-04T09:30:05Z", asset: BTC, kind: fee, status: confirmed, quantity: "-0.00001", fee_quantity: "0.00001", external_ref: TDDDDD-DDDDD-DDDDD1}
+      groups: [[0, 1]]
+
+  - id: sale_for_eur
+    description: a sale's EUR leg is the disposal's positive eur_amount; its EUR fee a fee movement of EUR (no acquisition, so no fee_eur)
+    ledgers: |
+      "txid","refid","time","type","subtype","aclass","subclass","asset","wallet","amount","fee","balance","amountusd","feeusd","balanceusd","feecurrency"
+      "LEEEEE-EEEEE-EEEEE1","TEEEEE-EEEEE-EEEEE1","2026-03-05 14:00:00","trade","tradespot","currency","crypto","BTC","spot / main","-0.0012000000","0.0000000000","0.0088000000","","","",""
+      "LEEEEE-EEEEE-EEEEE2","TEEEEE-EEEEE-EEEEE1","2026-03-05 14:00:00","trade","tradespot","currency","fiat","EUR","spot / main","65.2500","0.2600","1064.9900","","","","EUR"
+    expect:
+      rows_total: 2
+      rows_new: 2
+      rows_skipped: 0
+      movements:
+        - {occurred_at: "2026-03-05T14:00:00Z", asset: BTC, kind: disposal, status: confirmed, quantity: "-0.0012", eur_amount: "65.25", external_ref: TEEEEE-EEEEE-EEEEE1}
+        - {occurred_at: "2026-03-05T14:00:00Z", asset: EUR, kind: fee, status: confirmed, quantity: "-0.26", eur_amount: "-0.26", fee_quantity: "0.26", external_ref: TEEEEE-EEEEE-EEEEE1}
+      groups: [[0, 1]]
+
+  - id: coin_for_coin
+    description: BTC given for ETH, no EUR leg, so both legs keep eur_amount empty (valued from the price table later)
+    ledgers: |
+      "txid","refid","time","type","subtype","aclass","subclass","asset","wallet","amount","fee","balance","amountusd","feeusd","balanceusd","feecurrency"
+      "LFFFFF-FFFFF-FFFFF1","TFFFFF-FFFFF-FFFFF1","2026-03-06 08:00:00","trade","tradespot","currency","crypto","BTC","spot / main","-0.0005000000","0.0000000000","0.0095000000","","","",""
+      "LFFFFF-FFFFF-FFFFF2","TFFFFF-FFFFF-FFFFF1","2026-03-06 08:00:00","trade","tradespot","currency","crypto","ETH","spot / main","0.0120000000","0.0000300000","0.1119700000","","","","ETH"
+    expect:
+      rows_total: 3
+      rows_new: 3
+      rows_skipped: 0
+      movements:
+        - {occurred_at: "2026-03-06T08:00:00Z", asset: ETH, kind: acquisition, status: confirmed, quantity: "0.012", external_ref: TFFFFF-FFFFF-FFFFF1}
+        - {occurred_at: "2026-03-06T08:00:00Z", asset: BTC, kind: disposal, status: confirmed, quantity: "-0.0005", external_ref: TFFFFF-FFFFF-FFFFF1}
+        - {occurred_at: "2026-03-06T08:00:00Z", asset: ETH, kind: fee, status: confirmed, quantity: "-0.00003", fee_quantity: "0.00003", external_ref: TFFFFF-FFFFF-FFFFF1}
+      groups: [[0, 1, 2]]
+
+  - id: two_trades_in_one_second
+    description: two orders filled in one second are two trades by refid, each with its own EUR fee as fee_eur (never summed across them)
+    ledgers: |
+      "txid","refid","time","type","subtype","aclass","subclass","asset","wallet","amount","fee","balance","amountusd","feeusd","balanceusd","feecurrency"
+      "LGGGGG-GGGGG-GGGGG1","TGGGGG-GGGGG-GGGGG1","2026-03-07 16:45:59","trade","tradespot","currency","fiat","EUR","spot / main","-30.0000","0.1200","969.8800","","","","EUR"
+      "LGGGGG-GGGGG-GGGGG2","TGGGGG-GGGGG-GGGGG1","2026-03-07 16:45:59","trade","tradespot","currency","crypto","BTC","spot / main","0.0005000000","0.0000000000","0.0105000000","","","",""
+      "LGGGGG-GGGGG-GGGGG3","TGGGGG-GGGGG-GGGGG2","2026-03-07 16:45:59","trade","tradespot","currency","fiat","EUR","spot / main","-20.0000","0.0800","949.8000","","","","EUR"
+      "LGGGGG-GGGGG-GGGGG4","TGGGGG-GGGGG-GGGGG2","2026-03-07 16:45:59","trade","tradespot","currency","crypto","BTC","spot / main","0.0003300000","0.0000000000","0.0108300000","","","",""
+    expect:
+      rows_total: 4
+      rows_new: 4
+      rows_skipped: 0
+      movements:
+        - {occurred_at: "2026-03-07T16:45:59Z", asset: BTC, kind: acquisition, status: confirmed, quantity: "0.0005", eur_amount: "-30.00", fee_eur: "0.12", external_ref: TGGGGG-GGGGG-GGGGG1}
+        - {occurred_at: "2026-03-07T16:45:59Z", asset: EUR, kind: fee, status: confirmed, quantity: "-0.12", eur_amount: "-0.12", fee_quantity: "0.12", external_ref: TGGGGG-GGGGG-GGGGG1}
+        - {occurred_at: "2026-03-07T16:45:59Z", asset: BTC, kind: acquisition, status: confirmed, quantity: "0.00033", eur_amount: "-20.00", fee_eur: "0.08", external_ref: TGGGGG-GGGGG-GGGGG2}
+        - {occurred_at: "2026-03-07T16:45:59Z", asset: EUR, kind: fee, status: confirmed, quantity: "-0.08", eur_amount: "-0.08", fee_quantity: "0.08", external_ref: TGGGGG-GGGGG-GGGGG2}
+      groups: [[0, 1], [2, 3]]
+
+  - id: sub_cent_eur_leg_rounded
+    description: Kraken's 4-decimal EUR leg -150.0064 is booked as -150.01 (to the cent, half up); the EUR fee movement keeps its quantity
+    ledgers: |
+      "txid","refid","time","type","subtype","aclass","subclass","asset","wallet","amount","fee","balance","amountusd","feeusd","balanceusd","feecurrency"
+      "LHHHHH-HHHHH-HHHHH1","THHHHH-HHHHH-HHHHH1","2026-03-08 12:00:00","trade","tradespot","currency","fiat","EUR","spot / main","-150.0064","0.6000","849.3936","","","","EUR"
+      "LHHHHH-HHHHH-HHHHH2","THHHHH-HHHHH-HHHHH1","2026-03-08 12:00:00","trade","tradespot","currency","crypto","ETH","spot / main","0.0600000000","0.0000000000","0.1600000000","","","",""
+    expect:
+      rows_total: 2
+      rows_new: 2
+      rows_skipped: 0
+      movements:
+        - {occurred_at: "2026-03-08T12:00:00Z", asset: ETH, kind: acquisition, status: confirmed, quantity: "0.06", eur_amount: "-150.01", fee_eur: "0.60", external_ref: THHHHH-HHHHH-HHHHH1}
+        - {occurred_at: "2026-03-08T12:00:00Z", asset: EUR, kind: fee, status: confirmed, quantity: "-0.6", eur_amount: "-0.60", fee_quantity: "0.6", external_ref: THHHHH-HHHHH-HHHHH1}
+      groups: [[0, 1]]
+
+  - id: dust_credit_without_eur
+    description: a SOL trade row whose refid has no other row (dust after a purchase) is a lone acquisition without eur_amount, confirmed, a group of its own
+    ledgers: |
+      "txid","refid","time","type","subtype","aclass","subclass","asset","wallet","amount","fee","balance","amountusd","feeusd","balanceusd","feecurrency"
+      "LIIIII-IIIII-IIIII1","TIIIII-IIIII-IIIII1","2026-03-09 15:05:00","trade","tradespot","currency","fiat","EUR","spot / main","-40.0000","0.0000","960.0000","","","",""
+      "LIIIII-IIIII-IIIII2","TIIIII-IIIII-IIIII1","2026-03-09 15:05:00","trade","tradespot","currency","crypto","SOL","spot / main","0.2500000000","0.0015000000","2.2485000000","","","","SOL"
+      "LIIIII-IIIII-IIIII3","TJJJJJ-JJJJJ-JJJJJ1","2026-03-09 15:05:12","trade","tradespot","currency","crypto","SOL","spot / main","0.0000300000","0.0000000000","2.2485300000","","","",""
+    expect:
+      rows_total: 3
+      rows_new: 3
+      rows_skipped: 0
+      movements:
+        - {occurred_at: "2026-03-09T15:05:00Z", asset: SOL, kind: acquisition, status: confirmed, quantity: "0.25", eur_amount: "-40.00", external_ref: TIIIII-IIIII-IIIII1}
+        - {occurred_at: "2026-03-09T15:05:00Z", asset: SOL, kind: fee, status: confirmed, quantity: "-0.0015", fee_quantity: "0.0015", external_ref: TIIIII-IIIII-IIIII1}
+        - {occurred_at: "2026-03-09T15:05:12Z", asset: SOL, kind: acquisition, status: confirmed, quantity: "0.00003", external_ref: TJJJJJ-JJJJJ-JJJJJ1}
+      groups: [[0, 1], [2]]
+
+  - id: lone_eur_trade_row_asked
+    description: a EUR trade row with no other side is no leg code can read; it is proposed as uncategorized
+    ledgers: |
+      "txid","refid","time","type","subtype","aclass","subclass","asset","wallet","amount","fee","balance","amountusd","feeusd","balanceusd","feecurrency"
+      "LKKKKK-KKKKK-KKKKK1","TKKKKK-KKKKK-KKKKK1","2026-03-10 07:00:00","trade","tradespot","currency","fiat","EUR","spot / main","0.0100","0.0000","1000.0100","","","",""
+    expect:
+      rows_total: 1
+      rows_new: 1
+      rows_skipped: 0
+      movements:
+        - {occurred_at: "2026-03-10T07:00:00Z", asset: EUR, kind: uncategorized, status: proposed, quantity: "0.01", eur_amount: "0.01", external_ref: TKKKKK-KKKKK-KKKKK1}
+      groups: []
+
+  - id: eur_deposit
+    description: the EUR deposit D162 links to its bank leg
+    ledgers: |
+      "txid","refid","time","type","subtype","aclass","subclass","asset","wallet","amount","fee","balance","amountusd","feeusd","balanceusd","feecurrency"
+      "LLLLLL-LLLLL-LLLLL1","FLLLLLL-LLLLLLLLLLLLLLLLLLLLLL1","2026-03-11 08:00:00","deposit","","currency","fiat","EUR","spot / main","750.0000","0.0000","1750.0000","","","",""
+    expect:
+      rows_total: 1
+      rows_new: 1
+      rows_skipped: 0
+      movements:
+        - {occurred_at: "2026-03-11T08:00:00Z", asset: EUR, kind: internal_transfer_in, status: confirmed, quantity: "750", eur_amount: "750.00", external_ref: FLLLLLL-LLLLLLLLLLLLLLLLLLLLLL1}
+      groups: []
+
+  - id: eur_deposit_with_fee
+    description: a EUR deposit Kraken charged a fee on is booked as the amount credited, the fee as fee_eur (D162's tolerance for the bank leg of 250.00)
+    ledgers: |
+      "txid","refid","time","type","subtype","aclass","subclass","asset","wallet","amount","fee","balance","amountusd","feeusd","balanceusd","feecurrency"
+      "LMMMMM-MMMMM-MMMMM1","FMMMMMM-MMMMMMMMMMMMMMMMMMMMMM1","2026-03-12 08:00:00","deposit","","currency","fiat","EUR","spot / main","250.0000","1.0000","1249.0000","","","","EUR"
+    expect:
+      rows_total: 1
+      rows_new: 1
+      rows_skipped: 0
+      movements:
+        - {occurred_at: "2026-03-12T08:00:00Z", asset: EUR, kind: internal_transfer_in, status: confirmed, quantity: "249", eur_amount: "249.00", fee_eur: "1.00", fee_quantity: "1", external_ref: FMMMMMM-MMMMMMMMMMMMMMMMMMMMMM1}
+      groups: []
+
+  - id: eur_withdrawal
+    description: a EUR withdrawal is what left the account, the fee inside it as fee_eur, so the bank's 200.00 fits within the fee (D162)
+    ledgers: |
+      "txid","refid","time","type","subtype","aclass","subclass","asset","wallet","amount","fee","balance","amountusd","feeusd","balanceusd","feecurrency"
+      "LNNNNN-NNNNN-NNNNN1","FNNNNNN-NNNNNNNNNNNNNNNNNNNNNN1","2026-03-13 08:00:00","deposit","","currency","fiat","EUR","spot / main","300.0000","0.0000","1300.0000","","","",""
+      "LNNNNN-NNNNN-NNNNN2","FNNNNNN-NNNNNNNNNNNNNNNNNNNNNN2","2026-03-14 09:00:00","withdrawal","","currency","fiat","EUR","spot / main","-200.0000","0.0900","1099.9100","","","","EUR"
+    expect:
+      rows_total: 2
+      rows_new: 2
+      rows_skipped: 0
+      movements:
+        - {occurred_at: "2026-03-13T08:00:00Z", asset: EUR, kind: internal_transfer_in, status: confirmed, quantity: "300", eur_amount: "300.00", external_ref: FNNNNNN-NNNNNNNNNNNNNNNNNNNNNN1}
+        - {occurred_at: "2026-03-14T09:00:00Z", asset: EUR, kind: internal_transfer_out, status: confirmed, quantity: "-200.09", eur_amount: "-200.09", fee_eur: "0.09", fee_quantity: "0.09", external_ref: FNNNNNN-NNNNNNNNNNNNNNNNNNNNNN2}
+      groups: []
+
+  - id: coin_withdrawals_to_own_wallets
+    description: coins bought and withdrawn the same day; each withdrawal is proposed with what left the account as quantity and the network's fee as fee_quantity, no network and no hash (HYPE's chain is not in the registry, D178 amended (5))
+    ledgers: |
+      "txid","refid","time","type","subtype","aclass","subclass","asset","wallet","amount","fee","balance","amountusd","feeusd","balanceusd","feecurrency"
+      "LOOOOO-OOOOO-OOOOO1","TOOOOO-OOOOO-OOOOO1","2026-03-15 13:10:00","trade","tradespot","currency","fiat","EUR","spot / main","-100.0000","0.4000","899.6000","","","","EUR"
+      "LOOOOO-OOOOO-OOOOO2","TOOOOO-OOOOO-OOOOO1","2026-03-15 13:10:00","trade","tradespot","currency","crypto","HYPE","spot / main","2.5000000000","0.0000000000","2.5000000000","","","",""
+      "LOOOOO-OOOOO-OOOOO3","FOOOOOO-OOOOOOOOOOOOOOOOOOOOOO1","2026-03-15 13:20:00","withdrawal","","currency","crypto","HYPE","spot / main","-2.4500000000","0.0500000000","0.0000000000","","","","HYPE"
+      "LOOOOO-OOOOO-OOOOO4","TOOOOO-OOOOO-OOOOO2","2026-03-15 13:25:00","trade","tradespot","currency","fiat","EUR","spot / main","-60.0000","0.2400","839.3600","","","","EUR"
+      "LOOOOO-OOOOO-OOOOO5","TOOOOO-OOOOO-OOOOO2","2026-03-15 13:25:00","trade","tradespot","currency","crypto","BTC","spot / main","0.0009000000","0.0000000000","0.0109000000","","","",""
+      "LOOOOO-OOOOO-OOOOO6","FOOOOOO-OOOOOOOOOOOOOOOOOOOOOO2","2026-03-15 13:30:00","withdrawal","","currency","crypto","BTC","spot / main","-0.0008800000","0.0000200000","0.0100000000","","","","BTC"
+    expect:
+      rows_total: 6
+      rows_new: 6
+      rows_skipped: 0
+      movements:
+        - {occurred_at: "2026-03-15T13:10:00Z", asset: HYPE, kind: acquisition, status: confirmed, quantity: "2.5", eur_amount: "-100.00", fee_eur: "0.40", external_ref: TOOOOO-OOOOO-OOOOO1}
+        - {occurred_at: "2026-03-15T13:10:00Z", asset: EUR, kind: fee, status: confirmed, quantity: "-0.4", eur_amount: "-0.40", fee_quantity: "0.4", external_ref: TOOOOO-OOOOO-OOOOO1}
+        - {occurred_at: "2026-03-15T13:20:00Z", asset: HYPE, kind: internal_transfer_out, status: proposed, quantity: "-2.5", fee_quantity: "0.05", external_ref: FOOOOOO-OOOOOOOOOOOOOOOOOOOOOO1}
+        - {occurred_at: "2026-03-15T13:25:00Z", asset: BTC, kind: acquisition, status: confirmed, quantity: "0.0009", eur_amount: "-60.00", fee_eur: "0.24", external_ref: TOOOOO-OOOOO-OOOOO2}
+        - {occurred_at: "2026-03-15T13:25:00Z", asset: EUR, kind: fee, status: confirmed, quantity: "-0.24", eur_amount: "-0.24", fee_quantity: "0.24", external_ref: TOOOOO-OOOOO-OOOOO2}
+        - {occurred_at: "2026-03-15T13:30:00Z", asset: BTC, kind: internal_transfer_out, status: proposed, quantity: "-0.0009", fee_quantity: "0.00002", external_ref: FOOOOOO-OOOOOOOOOOOOOOOOOOOOOO2}
+      groups: [[0, 1], [3, 4]]
+
+  - id: crypto_deposit_asked
+    description: a coin deposit is D166's crypto Deposit, a possible bonus asked of a person (an own wallet is one of the answers, D261)
+    ledgers: |
+      "txid","refid","time","type","subtype","aclass","subclass","asset","wallet","amount","fee","balance","amountusd","feeusd","balanceusd","feecurrency"
+      "LPPPPP-PPPPP-PPPPP1","FPPPPPP-PPPPPPPPPPPPPPPPPPPPPP1","2026-03-16 08:00:00","deposit","","currency","crypto","SOL","spot / main","1.0000000000","0.0000000000","3.0000000000","","","",""
+    expect:
+      rows_total: 1
+      rows_new: 1
+      rows_skipped: 0
+      movements:
+        - {occurred_at: "2026-03-16T08:00:00Z", asset: SOL, kind: cashback_reward, status: proposed, quantity: "1", external_ref: FPPPPPP-PPPPPPPPPPPPPPPPPPPPPP1, question: exchange.deposit_question}
+      groups: []
+
+  - id: other_type_uncategorized
+    description: a type the reader does not know (here an adjustment) is uncategorized, proposed
+    ledgers: |
+      "txid","refid","time","type","subtype","aclass","subclass","asset","wallet","amount","fee","balance","amountusd","feeusd","balanceusd","feecurrency"
+      "LQQQQQ-QQQQQ-QQQQQ1","FQQQQQQ-QQQQQQQQQQQQQQQQQQQQQQ1","2026-03-17 08:00:00","adjustment","","currency","crypto","BTC","spot / main","0.0000010000","0.0000000000","0.0100010000","","","",""
+    expect:
+      rows_total: 1
+      rows_new: 1
+      rows_skipped: 0
+      movements:
+        - {occurred_at: "2026-03-17T08:00:00Z", asset: BTC, kind: uncategorized, status: proposed, quantity: "0.000001", external_ref: FQQQQQQ-QQQQQQQQQQQQQQQQQQQQQQ1}
+      groups: []
+
+  - id: duplicate_txid_read_once
+    description: a row written twice (the same txid) is read once, so the trade is not doubled; the repeat gives no movement and is not counted
+    ledgers: |
+      "txid","refid","time","type","subtype","aclass","subclass","asset","wallet","amount","fee","balance","amountusd","feeusd","balanceusd","feecurrency"
+      "LRRRRR-RRRRR-RRRRR1","FRRRRRR-RRRRRRRRRRRRRRRRRRRRRR1","2026-03-18 08:00:00","deposit","","currency","fiat","EUR","spot / main","100.0000","0.0000","1100.0000","","","",""
+      "LRRRRR-RRRRR-RRRRR2","TRRRRR-RRRRR-RRRRR1","2026-03-18 09:00:00","trade","tradespot","currency","fiat","EUR","spot / main","-50.0000","0.2000","1049.8000","","","","EUR"
+      "LRRRRR-RRRRR-RRRRR3","TRRRRR-RRRRR-RRRRR1","2026-03-18 09:00:00","trade","tradespot","currency","crypto","BTC","spot / main","0.0008000000","0.0000000000","0.0108000000","","","",""
+      "LRRRRR-RRRRR-RRRRR3","TRRRRR-RRRRR-RRRRR1","2026-03-18 09:00:00","trade","tradespot","currency","crypto","BTC","spot / main","0.0008000000","0.0000000000","0.0108000000","","","",""
+    expect:
+      rows_total: 3
+      rows_new: 3
+      rows_skipped: 0
+      movements:
+        - {occurred_at: "2026-03-18T08:00:00Z", asset: EUR, kind: internal_transfer_in, status: confirmed, quantity: "100", eur_amount: "100.00", external_ref: FRRRRRR-RRRRRRRRRRRRRRRRRRRRRR1}
+        - {occurred_at: "2026-03-18T09:00:00Z", asset: BTC, kind: acquisition, status: confirmed, quantity: "0.0008", eur_amount: "-50.00", fee_eur: "0.20", external_ref: TRRRRR-RRRRR-RRRRR1}
+        - {occurred_at: "2026-03-18T09:00:00Z", asset: EUR, kind: fee, status: confirmed, quantity: "-0.2", eur_amount: "-0.20", fee_quantity: "0.2", external_ref: TRRRRR-RRRRR-RRRRR1}
+      groups: [[1, 2]]
+
+  - id: longer_export_reuploaded
+    description: a later, longer export of the same account adds only its new rows; the stored ones are skipped by Kraken's ids
+    stored: |
+      "txid","refid","time","type","subtype","aclass","subclass","asset","wallet","amount","fee","balance","amountusd","feeusd","balanceusd","feecurrency"
+      "LTTTTT-TTTTT-TTTTT1","FTTTTTT-TTTTTTTTTTTTTTTTTTTTTT1","2026-03-20 08:00:00","deposit","","currency","fiat","EUR","spot / main","400.0000","0.0000","1400.0000","","","",""
+      "LTTTTT-TTTTT-TTTTT2","TTTTTT-TTTTT-TTTTT1","2026-03-20 09:00:00","trade","tradespot","currency","fiat","EUR","spot / main","-100.0000","0.4000","1299.6000","","","","EUR"
+      "LTTTTT-TTTTT-TTTTT3","TTTTTT-TTTTT-TTTTT1","2026-03-20 09:00:00","trade","tradespot","currency","crypto","BTC","spot / main","0.0016000000","0.0000000000","0.0116000000","","","",""
+    ledgers: |
+      "txid","refid","time","type","subtype","aclass","subclass","asset","wallet","amount","fee","balance","amountusd","feeusd","balanceusd","feecurrency"
+      "LTTTTT-TTTTT-TTTTT1","FTTTTTT-TTTTTTTTTTTTTTTTTTTTTT1","2026-03-20 08:00:00","deposit","","currency","fiat","EUR","spot / main","400.0000","0.0000","1400.0000","","","",""
+      "LTTTTT-TTTTT-TTTTT2","TTTTTT-TTTTT-TTTTT1","2026-03-20 09:00:00","trade","tradespot","currency","fiat","EUR","spot / main","-100.0000","0.4000","1299.6000","","","","EUR"
+      "LTTTTT-TTTTT-TTTTT3","TTTTTT-TTTTT-TTTTT1","2026-03-20 09:00:00","trade","tradespot","currency","crypto","BTC","spot / main","0.0016000000","0.0000000000","0.0116000000","","","",""
+      "LTTTTT-TTTTT-TTTTT4","TTTTTT-TTTTT-TTTTT2","2026-03-21 09:00:00","trade","tradespot","currency","fiat","EUR","spot / main","-50.0000","0.2000","1249.4000","","","","EUR"
+      "LTTTTT-TTTTT-TTTTT5","TTTTTT-TTTTT-TTTTT2","2026-03-21 09:00:00","trade","tradespot","currency","crypto","BTC","spot / main","0.0008000000","0.0000000000","0.0124000000","","","",""
+    expect:
+      rows_total: 5
+      rows_new: 2
+      rows_skipped: 3
+      movements:
+        - {occurred_at: "2026-03-21T09:00:00Z", asset: BTC, kind: acquisition, status: confirmed, quantity: "0.0008", eur_amount: "-50.00", fee_eur: "0.20", external_ref: TTTTTT-TTTTT-TTTTT2}
+        - {occurred_at: "2026-03-21T09:00:00Z", asset: EUR, kind: fee, status: confirmed, quantity: "-0.2", eur_amount: "-0.20", fee_quantity: "0.2", external_ref: TTTTTT-TTTTT-TTTTT2}
+      groups: [[0, 1]]
+
+  - id: legacy_layout_and_asset_codes
+    description: Kraken's older layout (no feecurrency, so a fee is in the row's asset; times with a fraction of a second) and its legacy codes ZEUR and XXBT, read as EUR and BTC
+    ledgers: |
+      "txid","refid","time","type","subtype","aclass","asset","amount","fee","balance"
+      "LUUUUU-UUUUU-UUUUU1","FUUUUUU-UUUUUUUUUUUUUUUUUUUUUU1","2021-05-03 10:00:00.1234","deposit","","currency","ZEUR","200.0000","0.0000","1200.0000"
+      "LUUUUU-UUUUU-UUUUU2","TUUUUU-UUUUU-UUUUU1","2021-05-03 10:05:00.5","trade","tradespot","currency","ZEUR","-100.0000","0.2600","1099.7400"
+      "LUUUUU-UUUUU-UUUUU3","TUUUUU-UUUUU-UUUUU1","2021-05-03 10:05:00.5","trade","tradespot","currency","XXBT","0.0020000000","0.0000000000","0.0120000000"
+    expect:
+      rows_total: 3
+      rows_new: 3
+      rows_skipped: 0
+      movements:
+        - {occurred_at: "2021-05-03T10:00:00.1234Z", asset: EUR, kind: internal_transfer_in, status: confirmed, quantity: "200", eur_amount: "200.00", external_ref: FUUUUUU-UUUUUUUUUUUUUUUUUUUUUU1}
+        - {occurred_at: "2021-05-03T10:05:00.5Z", asset: BTC, kind: acquisition, status: confirmed, quantity: "0.002", eur_amount: "-100.00", fee_eur: "0.26", external_ref: TUUUUU-UUUUU-UUUUU1}
+        - {occurred_at: "2021-05-03T10:05:00.5Z", asset: EUR, kind: fee, status: confirmed, quantity: "-0.26", eur_amount: "-0.26", fee_quantity: "0.26", external_ref: TUUUUU-UUUUU-UUUUU1}
+      groups: [[1, 2]]
+
+  - id: two_rows_of_one_sign_refused
+    description: two rows of one trade that both leave the account are no trade code can read; the export is refused, nothing written
+    ledgers: |
+      "txid","refid","time","type","subtype","aclass","subclass","asset","wallet","amount","fee","balance","amountusd","feeusd","balanceusd","feecurrency"
+      "LSSSSS-SSSSS-SSSSS1","TSSSSS-SSSSS-SSSSS1","2026-03-19 08:00:00","trade","tradespot","currency","fiat","EUR","spot / main","-50.0000","0.0000","950.0000","","","",""
+      "LSSSSS-SSSSS-SSSSS2","TSSSSS-SSSSS-SSSSS1","2026-03-19 08:00:00","trade","tradespot","currency","crypto","BTC","spot / main","-0.0008000000","0.0000000000","0.0092000000","","","",""
+    error: exchange.unreadable
+
+  - id: typed_balance_matches
+    description: the whole history from zero; the typed EUR equals Σ to the cent and ETH exactly
+    ledgers: &typed_ledgers |
+      "txid","refid","time","type","subtype","aclass","subclass","asset","wallet","amount","fee","balance","amountusd","feeusd","balanceusd","feecurrency"
+      "LVVVVV-VVVVV-VVVVV1","FVVVVVV-VVVVVVVVVVVVVVVVVVVVVV1","2026-03-22 08:00:00","deposit","","currency","fiat","EUR","spot / main","200.0000","0.0000","200.0000","","","",""
+      "LVVVVV-VVVVV-VVVVV2","TVVVVV-VVVVV-VVVVV1","2026-03-22 09:00:00","trade","tradespot","currency","fiat","EUR","spot / main","-150.0064","0.6000","49.3936","","","","EUR"
+      "LVVVVV-VVVVV-VVVVV3","TVVVVV-VVVVV-VVVVV1","2026-03-22 09:00:00","trade","tradespot","currency","crypto","ETH","spot / main","0.0600000000","0.0000000000","0.0600000000","","","",""
+    typed: {EUR: "49.39", ETH: "0.06"}
+    expect: &typed_movements
+      rows_total: 3
+      rows_new: 3
+      rows_skipped: 0
+      movements:
+        - {occurred_at: "2026-03-22T08:00:00Z", asset: EUR, kind: internal_transfer_in, status: confirmed, quantity: "200", eur_amount: "200.00", external_ref: FVVVVVV-VVVVVVVVVVVVVVVVVVVVVV1}
+        - {occurred_at: "2026-03-22T09:00:00Z", asset: ETH, kind: acquisition, status: confirmed, quantity: "0.06", eur_amount: "-150.01", fee_eur: "0.60", external_ref: TVVVVV-VVVVV-VVVVV1}
+        - {occurred_at: "2026-03-22T09:00:00Z", asset: EUR, kind: fee, status: confirmed, quantity: "-0.6", eur_amount: "-0.60", fee_quantity: "0.6", external_ref: TVVVVV-VVVVV-VVVVV1}
+      groups: [[1, 2]]
+      status: reconciled
+      assets:
+        - {asset: EUR, reconciled: true, difference_units: "0"}
+        - {asset: ETH, reconciled: true, difference_units: "0"}
+
+  - id: typed_eur_within_rounding
+    description: one rounded EUR leg allows 0.005 x (1 + 1) = 0.01; Kraken's own 49.3936 shown as 49.40 is one cent off and reconciled, the difference kept
+    ledgers: *typed_ledgers
+    typed: {EUR: "49.40", ETH: "0.06"}
+    expect:
+      <<: *typed_movements
+      status: reconciled
+      assets:
+        - {asset: EUR, reconciled: true, difference_units: "0.01"}
+        - {asset: ETH, reconciled: true, difference_units: "0"}
+
+  - id: typed_coin_off_is_unreconciled
+    description: a coin is never within rounding; ETH typed 0.0002 short is named, never bridged
+    ledgers: *typed_ledgers
+    typed: {EUR: "49.39", ETH: "0.0598"}
+    expect:
+      <<: *typed_movements
+      status: unreconciled
+      assets:
+        - {asset: EUR, reconciled: true, difference_units: "0"}
+        - {asset: ETH, reconciled: false, difference_units: "-0.0002", error: exchange.unreconciled}

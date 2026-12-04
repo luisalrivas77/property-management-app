@@ -127,7 +127,7 @@ def test_a_bison_buy_or_sell_is_a_group_of_its_own_row():
 
 def test_trade_groups_names_no_rule_for_another_exchange():
     with pytest.raises(ValueError):
-        exchange.trade_groups([], "Kraken")
+        exchange.trade_groups([], "Coinbase")
 
 
 # --- What the lots make of a grouped trade (phase 7 D188 (1), (4)) ----------------------------

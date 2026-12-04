@@ -33397,10 +33397,11 @@
         "enum": [
           "bison_csv",
           "binance_csv",
-          "chain_sync"
+          "chain_sync",
+          "kraken_csv"
         ],
         "title": "MovementImportFormat",
-        "description": "movement_import.format (migration 0025; binance_csv since 0028; chain_sync since\n0041, one wallet sync's stored original, D182 (3))."
+        "description": "movement_import.format (migration 0025; binance_csv since 0028; chain_sync since\n0041, one wallet sync's stored original, D182 (3); kraken_csv since 0059)."
       },
       "MovementKind": {
         "type": "string",
