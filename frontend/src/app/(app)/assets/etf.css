@@ -138,3 +138,24 @@
   margin-top: 4px;
 }
 .etf-doc-sub { color: var(--kit-muted); }
+
+/* --- 33g finishing round (phase 10 §7.14): parts the kit does not draw --- */
+/* A depot's colour dot before its name in the main card's panel (frames 5, 5b). */
+.etf-dot { display: inline-block; width: 10px; height: 10px; margin-right: 8px; border-radius: 50%; background: var(--k, var(--kit-muted)); vertical-align: 0; }
+/* The main card's foot: only the stand, on the right (frame 1). */
+.etf-foot { justify-content: flex-end; }
+/* „Noch kein Depot“: the upload button the card's full width (frame 4). */
+.etf-fullbtn { display: flex; margin-top: 8px; }
+.etf-fullbtn .k-btn { flex: 1; padding: 10px 14px; }
+/* What keeps a depot's gain open, under a rule, with its button (frame 3). */
+.etf-todo { display: flex; flex-direction: column; gap: 2px; margin-top: 6px; padding-top: 10px; border-top: 1px solid var(--kit-border); font-size: 13px; color: var(--kit-muted); }
+.etf-todo b { font-size: 14.5px; font-weight: 800; color: var(--kit-text); }
+.etf-todo .k-btns { margin-top: 8px; }
+/* „1.000 € im Monat“: the unit beside the number, smaller (frame 10). */
+.etf-monthly small,
+.etf-unit { font-size: 15px; font-weight: 700; color: var(--kit-text2); }
+/* „Das Vorjahr: 2025 · 280 € ›“ under the payments (frame 9). */
+.etf-prior { display: block; margin-top: 4px; font-size: 13px; font-weight: 700; color: var(--kit-muted); text-decoration: none; }
+.etf-prior:hover { color: var(--kit-text); }
+/* A card that only leads somewhere: its head and one grey line (frames 4, 7, 8). */
+.etf-linkcard .k-oneline { color: var(--kit-muted); font-weight: 600; }

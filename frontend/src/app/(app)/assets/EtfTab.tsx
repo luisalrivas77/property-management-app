@@ -1,24 +1,26 @@
 "use client";
 
 // Anlagen › ETF in the redesign (phase 10 §7.14, mockup 33g version 22): „ETF“ as the main card
-// with its bar split by depot, „Wertentwicklung · ETF“ (the gain since the start and the yearly
-// return, GET /assets/performance), one card per depot, this year's Ausschüttungen, the savings
-// plans into a depot (GET /household-plan's detected plans) and the depots' documents. Every card
-// that has more opens a side panel with „›“ (rule 7); the panels are cards too (rule 9) and a
-// list over five rows folds (rule 10). Every euro is the server's (principle 1): nothing is summed
-// here, and a „=“ row is drawn only when the server's parts add up (sumsTo).
+// with its bar split by depot (the legend's shares the server's), „Wertentwicklung · ETF“ (the
+// gain since the start, the yearly return and the Plan row, GET /assets/performance), one card
+// per depot, this year's Ausschüttungen, the savings plans into a depot (GET /household-plan's
+// detected plans with their monthly sum and last payment day) and the depots' documents (their
+// counts over all of them, GET /assets/etf). Every card that has more opens a side panel with „›“
+// (rule 7); the panels are cards too (rule 9) and a list over five rows folds (rule 10). Every
+// euro is the server's (principle 1): nothing is summed here, and a „=“ row is drawn only when
+// the server's parts add up (sumsTo).
 //
 // Since phase 10 D280 Anteile, Kurs and Wert are the Übersicht's (the net worth's valuation,
 // D167): the newest stored daily price with its source and day; a fund whose report disagrees
-// with the booked trades has no value (D165 (3)), and a fund no daily source prices shows „Kurs
-// aus dem Bericht vom …“ with the badge „kein Tageskurs“ (D174 (4)). The report's own price and
-// value appear only as the check in the fund's panel (D267).
+// with the booked trades has no value (D165 (3)), and a fund no daily source prices counts at
+// the report's price, „Kurs fehlt“ (D174 (4)), with the box to type today's price (PriceBox).
+// The report's own price and value appear only as the check in the fund's panel (D267).
 //
 // Panels (hash `#d-<kind>-<id>`): `depot` (a depot, by account id) and `fonds` (a fund,
-// `<account>~<asset>`) as before the redesign; `etf-gesamt` the main card, `rendite-etf` the
-// performance card (Übersicht's „Plan“ links here), `ausschuettungen-jahr`, `sparplaene-alle` and
-// `depotdokumente-alle`.
-import Link from "next/link";
+// `<account>~<asset>`); `etf-gesamt` the main card, `rendite-etf` the performance card
+// (Übersicht's „Plan“ links here) and `rendite-paid` its „Eingezahlt“ panel,
+// `ausschuettungen-<year>` (this year's and, from its last line, the year before),
+// `sparplaene-alle` and `depotdokumente-alle`.
 import { useCallback } from "react";
 
 import { api, ok } from "@/api/client";
@@ -34,8 +36,8 @@ import {
   CardStack,
   Chip,
   FigureRow,
+  Fn,
   Footnotes,
-  LinkCard,
   LinkRow,
   OneLine,
   PanelBody,
@@ -46,6 +48,7 @@ import {
   type Tone,
   useKitFormat,
 } from "@/components/kit";
+import type { CardLink } from "@/components/kit/cards";
 import { DOCUMENT_SUBTYPE } from "@/components/labels";
 import { sumsTo } from "@/components/reserveView";
 import { Loading } from "@/components/ui";
@@ -59,6 +62,7 @@ import {
   type BarPart,
   depotClass,
   FoldedRows,
+  PaidInPanel,
   PaymentRows,
   PerformanceCard,
   PerformancePanel,
@@ -66,17 +70,22 @@ import {
   productHolds,
   SplitBar,
 } from "./PerformanceParts";
-import { priceText, readingLabel } from "./words";
+import { usePriceBox } from "./PriceBox";
+import { priceText, readingLabel, sourceLabel } from "./words";
 
 import "./etf.css";
 
 type T = Translation<(typeof assets)["de"]>;
+type E = Translation<(typeof etfText)["de"]>;
 type EtfOverview = components["schemas"]["EtfToday"];
 type EtfAccount = components["schemas"]["EtfAccountToday"];
 type EtfPosition = components["schemas"]["EtfPositionToday"];
+type DistributionYear = components["schemas"]["EtfDistributionYear"];
 type DepotDocumentStatus = components["schemas"]["DepotDocumentStatus"];
 type DocumentSubtype = components["schemas"]["DocumentSubtype"];
 type HouseholdPlan = components["schemas"]["HouseholdPlan"];
+type SavingsPlan = components["schemas"]["SavingsPlan"];
+type LinkProps = ReturnType<ReturnType<typeof useDetail>["linkProps"]>;
 
 export function EtfTab() {
   const load = useCallback(async () => {
@@ -89,7 +98,7 @@ export function EtfTab() {
     return { etf, performance, plan };
   }, []);
   const state = useLoad(load);
-  return <Loading state={state}>{(data) => <Etf {...data} />}</Loading>;
+  return <Loading state={state}>{(data) => <Etf {...data} reload={state.reload} />}</Loading>;
 }
 
 const fundKey = (accountId: string, assetId: string) => `${accountId}~${assetId}`;
@@ -99,7 +108,23 @@ function isLoss(value: string | null | undefined): boolean {
   return value != null && value.startsWith("-");
 }
 
-function Etf({ etf, performance, plan }: { etf: EtfOverview; performance: AssetsPerformance; plan: HouseholdPlan | null }) {
+/** A server ratio („0.570000“) as a whole percent for display („57 %“). */
+function sharePercent(f: Formatter, ratio: string | null | undefined): string | undefined {
+  if (ratio == null) return undefined;
+  return f.percent((Math.round(Number(ratio) * 100) / 100).toFixed(2));
+}
+
+function Etf({
+  etf,
+  performance,
+  plan,
+  reload,
+}: {
+  etf: EtfOverview;
+  performance: AssetsPerformance;
+  plan: HouseholdPlan | null;
+  reload: () => void;
+}) {
   const t = useT(assets);
   const e = useT(etfText);
   const depot = useDetail("depot");
@@ -121,16 +146,23 @@ function Etf({ etf, performance, plan }: { etf: EtfOverview; performance: Assets
   const selectedDepot = portfolios.find((portfolio) => portfolio.account_id === depot.id);
   const depotAccount = selectedDepot ? accounts.find((account) => account.account_id === selectedDepot.account_id) : undefined;
   const savingPlans = (plan?.plans ?? []).filter((row) => row.asset_class === "depot");
-  const documents = etf.documents ?? [];
+  const plansMonthly = plan?.plans_monthly?.depot ?? null;
+  const lastPaid = plan?.plans_last_paid ?? {};
+  const years = etf.distributions ?? [];
+  const selectedYear = years.find((year) => String(year.year) === dist.id);
+  const perfTitle = e.perfTitle.split(" · ")[0] ?? e.perfTitle;
   let panel = null;
   if (selectedFund) {
+    const { account, position } = selectedFund;
+    const title =
+      position.not_valued_reason === "valuation.not_valued"
+        ? e.fundTitleDisagrees(position.name)
+        : needsPrice(position)
+          ? e.fundTitleDepot(position.name, account.label)
+          : position.name;
     panel = (
-      <DetailPanel
-        title={selectedFund.position.name}
-        backLabel={selectedFund.account.label}
-        onClose={() => depot.open(selectedFund.account.account_id)}
-      >
-        <FundPanel account={selectedFund.account} position={selectedFund.position} />
+      <DetailPanel title={title} backLabel={account.label} onClose={() => depot.open(account.account_id)}>
+        <FundPanel key={fund.id} account={account} position={position} day={etf.on} onSaved={reload} />
       </DetailPanel>
     );
   } else if (selectedDepot) {
@@ -146,31 +178,49 @@ function Etf({ etf, performance, plan }: { etf: EtfOverview; performance: Assets
   } else if (total.id) {
     panel = (
       <DetailPanel title={e.title} backLabel={e.back} onClose={total.close}>
-        <EtfPanel performance={performance} portfolios={portfolios} />
+        <EtfPanel performance={performance} portfolios={portfolios} accounts={accounts} colourOf={colourOf} />
+      </DetailPanel>
+    );
+  } else if (perf.id === "paid" && performance.etf_plan) {
+    panel = (
+      <DetailPanel title={perfTitle} backLabel={e.back} onClose={perf.close}>
+        <PaidInPanel plan={performance.etf_plan} kind={e.title} />
       </DetailPanel>
     );
   } else if (perf.id) {
     panel = (
-      <DetailPanel title={e.perfTitle.split(" · ")[0] ?? e.perfTitle} backLabel={e.back} onClose={perf.close}>
-        <PerformancePanel figures={performance.etf} portfolios={portfolios} eyebrow={e.eyebrow} />
+      <DetailPanel title={perfTitle} backLabel={e.back} onClose={perf.close}>
+        <PerformancePanel
+          figures={performance.etf}
+          portfolios={portfolios}
+          eyebrow={e.eyebrow}
+          plan={performance.etf_plan}
+          paidLink={perf.childLinkProps("paid", perfTitle)}
+        />
       </DetailPanel>
     );
-  } else if (dist.id) {
+  } else if (selectedYear) {
+    const prior = years.find((year) => year.year === selectedYear.year - 1);
     panel = (
-      <DetailPanel title={t.distributionsTitle(performance.distributions_year)} backLabel={e.back} onClose={dist.close}>
-        <DistributionsPanel performance={performance} />
+      <DetailPanel title={t.distributionsTitle(selectedYear.year)} backLabel={e.back} onClose={dist.close}>
+        <DistributionsPanel
+          year={selectedYear}
+          prior={prior}
+          priorLink={prior ? dist.childLinkProps(String(prior.year), t.distributionsTitle(selectedYear.year)) : undefined}
+          accounts={accounts}
+        />
       </DetailPanel>
     );
   } else if (plans.id) {
     panel = (
       <DetailPanel title={t.savingsPlansTitle} backLabel={e.back} onClose={plans.close}>
-        <PlansPanel plans={savingPlans} accounts={accounts} />
+        <PlansPanel plans={savingPlans} monthly={plansMonthly} lastPaid={lastPaid} accounts={accounts} />
       </DetailPanel>
     );
   } else if (docs.id) {
     panel = (
       <DetailPanel title={e.docsTitle} backLabel={e.back} onClose={docs.close}>
-        <DocumentsPanel documents={documents} />
+        <DocumentsPanel etf={etf} />
       </DetailPanel>
     );
   }
@@ -179,23 +229,27 @@ function Etf({ etf, performance, plan }: { etf: EtfOverview; performance: Assets
       <DetailLayout panel={panel}>
         <CardStack>
           <NoDepot />
-          <DocumentsCard documents={documents} link={docs.linkProps("alle")} />
+          {etf.documents_total > 0 ? <DocumentsCard etf={etf} link={docs.linkProps("alle")} /> : null}
         </CardStack>
       </DetailLayout>
     );
   }
+  const thisYear = years.find((year) => year.year === performance.distributions_year) ?? years[0];
   return (
     <DetailLayout panel={panel}>
       <div className="etf-cols">
         <CardStack>
-          <MainCard performance={performance} portfolios={portfolios} link={total.linkProps("gesamt")} />
+          <MainCard etf={etf} performance={performance} portfolios={portfolios} link={total.linkProps("gesamt")} />
           <PerformanceCard
             title={e.perfTitle}
             icon="W"
             figures={performance.etf}
             portfolios={portfolios}
             link={perf.linkProps("etf")}
+            plan={performance.etf_plan}
+            paidLink={perf.linkProps("paid")}
           />
+          {thisYear ? <DistributionsCard year={thisYear} link={dist.linkProps(String(thisYear.year))} /> : null}
         </CardStack>
         <CardStack label={t.positions}>
           {portfolios.map((portfolio) => (
@@ -207,12 +261,24 @@ function Etf({ etf, performance, plan }: { etf: EtfOverview; performance: Assets
               link={depot.linkProps(portfolio.account_id)}
             />
           ))}
-          <DistributionsCard performance={performance} link={dist.linkProps("jahr")} />
-          <PlansCard plans={savingPlans} link={plans.linkProps("alle")} />
-          <DocumentsCard documents={documents} link={docs.linkProps("alle")} />
+          <PlansCard plans={savingPlans} monthly={plansMonthly} lastPaid={lastPaid} link={plans.linkProps("alle")} />
+          <DocumentsCard etf={etf} link={docs.linkProps("alle")} />
         </CardStack>
       </div>
     </DetailLayout>
+  );
+}
+
+/** A card that leads somewhere else, with its letter icon and where it leads (33g frames 4, 7,
+ * 8: „Oder ein Depot von Hand anlegen · Konten › Depot“, „Alle Umsätze von Depot A“). */
+function IconLinkCard({ icon, tone, link, label, sub }: { icon: string; tone?: Tone; link: CardLink; label: string; sub: string }) {
+  return (
+    <Card variant="top" tone={tone} link={{ ...link, "aria-label": label }} className="etf-linkcard">
+      <CardHead icon={icon} more>
+        {label}
+      </CardHead>
+      <OneLine>{sub}</OneLine>
+    </Card>
   );
 }
 
@@ -225,36 +291,41 @@ function NoDepot() {
         <CardHead icon="E">{e.title}</CardHead>
         <span className="k-big2">{e.noDepotTitle}</span>
         <OneLine>{e.noDepotLine}</OneLine>
-        <Buttons>
+        <div className="etf-fullbtn">
           <Button link={{ href: "/documents" }}>{e.uploadStatement}</Button>
-        </Buttons>
+        </div>
       </Card>
-      <LinkCard link={{ href: "/accounts" }} label={e.createDepotByHand} sub={e.createDepotWhere} />
+      <IconLinkCard icon="D" tone="kc" link={{ href: "/accounts" }} label={e.createDepotByHand} sub={e.createDepotWhere} />
     </>
   );
 }
 
-// --- the main card (frame 1, 4b, 4c) --------------------------------------------------------
+// --- the main card (frames 1, 4b, 4c) --------------------------------------------------------
 
-/** „ETF“: the total, its bar split by depot (the two largest, the rest in grey), the stand. */
+/** „ETF“: the total, its bar split by depot (the two largest, the rest in grey) with each part's
+ * share from the server, the stand. */
 function MainCard({
+  etf,
   performance,
   portfolios,
   link,
 }: {
+  etf: EtfOverview;
   performance: AssetsPerformance;
   portfolios: PortfolioPerformance[];
-  link: ReturnType<ReturnType<typeof useDetail>["linkProps"]>;
+  link: LinkProps;
 }) {
   const t = useT(assets);
   const e = useT(etfText);
+  const f = useFormat();
   const kf = useKitFormat();
+  const shareOf = (accountId: string) => etf.accounts?.find((account) => account.account_id === accountId)?.share;
   const keep = portfolios.length > 3 ? 2 : portfolios.length;
   const parts: BarPart[] = portfolios.slice(0, keep).map((portfolio, index) => ({
     key: portfolio.account_id,
     label: portfolio.label,
     value: portfolio.figures.value_eur,
-    figure: kf.euro(portfolio.figures.value_eur),
+    share: sharePercent(f, shareOf(portfolio.account_id)),
     colour: depotClass(index),
   }));
   const rest = portfolios.slice(keep);
@@ -262,7 +333,9 @@ function MainCard({
     parts.push({
       key: "rest",
       label: e.moreDepots(rest.length),
+      // the grey part's width only (a drawing); its share is the server's
       value: String(rest.reduce((sum, portfolio) => sum + Math.max(0, Number(portfolio.figures.value_eur)), 0)),
+      share: sharePercent(f, etf.others_share),
     });
   }
   return (
@@ -274,49 +347,94 @@ function MainCard({
         {kf.euro(performance.etf.value_eur)}
       </span>
       <SplitBar parts={parts} label={t.depotsCount(portfolios.length)} />
-      <span className="k-foot">
-        <span>{t.depotsCount(portfolios.length)}</span>
+      <span className="k-foot etf-foot">
         <span>{kf.asOf(kf.shortDay(performance.as_of))}</span>
       </span>
     </Card>
   );
 }
 
-/** Frame 5: the depots add up to the main number; the cash they hold and the price sources are
- * the footnotes. The gain is not repeated here, it has one place, the Wertentwicklung panel. */
-function EtfPanel({ performance, portfolios }: { performance: AssetsPerformance; portfolios: PortfolioPerformance[] }) {
+/** Frames 5 and 5b: the depots add up to the main number, then each depot's share of it,
+ * largest first; the cash they hold and the price sources are the footnotes. The gain is not
+ * repeated here, it has one place, the Wertentwicklung panel. */
+function EtfPanel({
+  performance,
+  portfolios,
+  accounts,
+  colourOf,
+}: {
+  performance: AssetsPerformance;
+  portfolios: PortfolioPerformance[];
+  accounts: EtfAccount[];
+  colourOf: (accountId: string) => string;
+}) {
   const t = useT(assets);
   const e = useT(etfText);
+  const f = useFormat();
   const kf = useKitFormat();
+  const dot = (accountId: string) => <i className={`etf-dot ${colourOf(accountId)}`} aria-hidden="true" />;
   const lines: CalcLine[] = portfolios.map((portfolio, index) => ({
     key: portfolio.account_id,
     op: index === 0 ? "" : "+",
-    label: portfolio.label,
+    label: (
+      <>
+        {dot(portfolio.account_id)}
+        {portfolio.label}
+      </>
+    ),
     value: kf.euro(portfolio.figures.value_eur),
   }));
   if (sumsTo(portfolios.map((portfolio) => portfolio.figures.value_eur), performance.etf.value_eur)) {
     lines.push({ key: "sum", op: "=", label: e.title, value: kf.euro(performance.etf.value_eur) });
   }
+  const cash = accounts.flatMap((account) => (account.cash ?? []).filter((line) => line.value_eur != null && !line.in_transit));
+  const shares = portfolios
+    .map((portfolio) => ({ portfolio, share: accounts.find((account) => account.account_id === portfolio.account_id)?.share }))
+    .filter((row): row is { portfolio: PortfolioPerformance; share: string } => row.share != null);
   return (
     <>
       <PanelHead eyebrow={e.eyebrow} number={kf.euro(performance.etf.value_eur)} tone="kf" />
       <PanelBody>
         <PanelStep title={`1 · ${e.etfStep1}`}>
           <Calc lines={lines} label={e.etfStep1} />
-          <Footnotes notes={[{ text: e.etfNoteCash }, { text: t.dailyHint }]} />
+          <Footnotes notes={[...(cash.length > 0 ? [{ text: e.etfNoteCash }] : []), { text: t.dailyHint }]} />
         </PanelStep>
+        {portfolios.length > 1 && shares.length > 0 ? (
+          <PanelStep title={`2 · ${e.etfShareStep}`}>
+            <RowList label={e.etfShareStep}>
+              {shares.map(({ portfolio, share }) => (
+                <FigureRow
+                  key={portfolio.account_id}
+                  label={
+                    <>
+                      {dot(portfolio.account_id)}
+                      {portfolio.label}
+                    </>
+                  }
+                  figure={sharePercent(f, share)}
+                />
+              ))}
+            </RowList>
+            {portfolios.length > 3 ? <PanelNote>{e.etfShareNote}</PanelNote> : null}
+          </PanelStep>
+        ) : null}
       </PanelBody>
     </>
   );
 }
 
-// --- a depot (frames 1, 2, 7) ---------------------------------------------------------------
+// --- a depot (frames 1, 2, 2b, 3, 7, 7b) -----------------------------------------------------
 
-/** What a depot's funds need: how many have no price, how many have a report that disagrees. */
+/** A fund the app has no daily price for: none at all, or only the depot report's (D174 (4)). */
+function needsPrice(position: EtfPosition): boolean {
+  return position.not_valued_reason === "price.no_source" || (position.from_report ?? false);
+}
+
+/** What a depot's funds need: how many have no daily price, how many a report that disagrees. */
 function fundAttention(account: EtfAccount | undefined): { noPrice: number; check: number } {
   const positions = account?.positions ?? [];
   return {
-    noPrice: positions.filter((position) => position.not_valued_reason === "price.no_source").length,
+    noPrice: positions.filter(needsPrice).length,
     check: positions.filter((position) => position.not_valued_reason === "valuation.not_valued").length,
   };
 }
@@ -341,7 +459,7 @@ function DepotCard({
   portfolio: PortfolioPerformance;
   account: EtfAccount | undefined;
   colour: string;
-  link: ReturnType<ReturnType<typeof useDetail>["linkProps"]>;
+  link: LinkProps;
 }) {
   const t = useT(assets);
   const e = useT(etfText);
@@ -350,28 +468,27 @@ function DepotCard({
   const figures = portfolio.figures;
   const gain = figures.gain_eur;
   const cash = singleCash(account);
-  const funds = (account?.positions ?? []).length;
+  const funds = (account?.positions ?? []).filter((position) => Number(position.units) !== 0).length;
   const attention = fundAttention(account);
   const unpriced = (portfolio.flows ?? []).filter((flow) => flow.amount_eur == null && flow.asset_id).length;
+  // Frame 3: what keeps the gain open, as a to-do with its button under a rule.
   const todo = portfolio.waiting
     ? t.gainWaiting
     : portfolio.unbooked_lines > 0
       ? t.unbookedLines(portfolio.unbooked_lines)
       : unpriced > 0
         ? t.gainUnpriced(unpriced)
-        : figures.unvalued_positions > 0
+        : figures.unvalued_positions > 0 && attention.check === 0 && attention.noPrice === 0
           ? t.gainUnvalued(figures.unvalued_positions)
-          : null;
-  const warns = [
+          : gain == null && attention.check === 0
+            ? e.noGainTitle
+            : null;
+  const chips = [
     attention.noPrice > 0 ? e.fundsPriceMissing(attention.noPrice) : null,
     attention.check > 0 ? e.fundsCheck(attention.check) : null,
-    todo,
   ].filter((line): line is string => line != null);
-  return (
-    <Card variant="top" className={colour} link={{ ...link, "aria-label": portfolio.label }}>
-      <CardHead icon={initial(portfolio.label)} more>
-        {portfolio.label}
-      </CardHead>
+  const body = (
+    <>
       <span className="k-big">{kf.euro(figures.value_eur)}</span>
       <span className="k-chips">
         {gain != null ? (
@@ -380,15 +497,50 @@ function DepotCard({
             {figures.yearly_return != null ? <Chip nb>{`${percent(f, figures.yearly_return)} ${e.perYear}`}</Chip> : null}
           </>
         ) : (
-          <Chip tone="warn">{e.gainOpenChip}</Chip>
+          <>
+            <Chip tone="warn">{e.openSinceStart}</Chip>
+            <Chip tone="warn">{e.openPerYear}</Chip>
+          </>
         )}
       </span>
       <OneLine>{[e.fundsCount(funds), cash != null ? e.cashPart(kf.euro(cash)) : null].filter(Boolean).join(" · ")}</OneLine>
-      {warns.map((line) => (
-        <span key={line} className="etf-warn">
-          {line}
+      {chips.length > 0 ? (
+        <span className="k-chips">
+          {chips.map((line) => (
+            <Chip key={line} tone="warn">
+              {`${line} ›`}
+            </Chip>
+          ))}
         </span>
-      ))}
+      ) : null}
+    </>
+  );
+  if (todo != null) {
+    // The card holds a button of its own, so only its head opens the panel (never a link in a link).
+    return (
+      <Card variant="top" className={colour} label={portfolio.label}>
+        <CardHead icon={initial(portfolio.label)} link={{ ...link, "aria-label": portfolio.label }}>
+          {portfolio.label}
+        </CardHead>
+        {body}
+        <span className="etf-todo">
+          <b>{todo}</b>
+          <span>{e.gainFollows}</span>
+          <Buttons>
+            <Button secondary link={{ href: "/documents" }}>
+              {e.upload}
+            </Button>
+          </Buttons>
+        </span>
+      </Card>
+    );
+  }
+  return (
+    <Card variant="top" className={colour} link={{ ...link, "aria-label": portfolio.label }}>
+      <CardHead icon={initial(portfolio.label)} more>
+        {portfolio.label}
+      </CardHead>
+      {body}
     </Card>
   );
 }
@@ -403,31 +555,18 @@ function valueText(t: T, f: Formatter, position: EtfPosition): string {
   return position.not_valued_reason ? t.notValued : "–";
 }
 
-/**
- * Why a fund shows no value, as a plain to-do (principle 7), by the server's reason only; "" when
- * it has a value or no reason (a fund sold in full).
- */
-function valueNote(t: T, f: Formatter, position: EtfPosition): string {
-  if (position.value_today_eur != null) return "";
-  if (position.not_valued_reason === "valuation.not_valued") {
-    return position.report_on ? t.noteReportMismatch(f.date(position.report_on)) : t.noteReportMismatchUndated;
-  }
-  if (position.not_valued_reason === "price.no_source") return t.noteNoPrice;
-  return "";
-}
-
 /** The funds that need attention first, then by value (frame 7b). */
-function orderFunds(positions: EtfPosition[]): EtfPosition[] {
-  const flagged = (position: EtfPosition) => (position.not_valued_reason ? 0 : 1);
-  return [...positions].sort(
-    (a, b) => flagged(a) - flagged(b) || Number(b.value_today_eur ?? 0) - Number(a.value_today_eur ?? 0),
-  );
+function flagged(position: EtfPosition): boolean {
+  return position.not_valued_reason != null || needsPrice(position);
 }
 
-type LinkProps = ReturnType<ReturnType<typeof useDetail>["linkProps"]>;
+function orderFunds(positions: EtfPosition[]): EtfPosition[] {
+  const rank = (position: EtfPosition) => (flagged(position) ? 0 : 1);
+  return [...positions].sort((a, b) => rank(a) - rank(b) || Number(b.value_today_eur ?? 0) - Number(a.value_today_eur ?? 0));
+}
 
-/** A depot's panel (frame 7): its funds with its cash (adding up to the main number), then its
- * own gain since the start, the yearly return it means and its payments in and out. */
+/** A depot's panel (frames 7, 7b): its funds with its cash (adding up to the main number), then
+ * its own gain since the start, the yearly return it means and its payments in and out. */
 function DepotPanel({
   portfolio,
   account,
@@ -442,12 +581,23 @@ function DepotPanel({
   const f = useFormat();
   const kf = useKitFormat();
   const figures = portfolio.figures;
-  const positions = orderFunds(account?.positions ?? []);
+  // A fund sold in full keeps no row here; its payments are in step 4.
+  const positions = orderFunds((account?.positions ?? []).filter((position) => Number(position.units) !== 0 || position.not_valued_reason));
   const cash = (account?.cash ?? []).filter((line) => line.value_eur != null);
   const parts = [...positions.map((position) => position.value_today_eur), ...cash.map((line) => line.value_eur)];
   const adds = account != null && sumsTo(parts, account.total_eur);
   const row = (position: EtfPosition) => {
-    const price = position.price ? priceText(t, f, position.price, position.from_report ?? false) : null;
+    const chip =
+      position.not_valued_reason === "valuation.not_valued"
+        ? e.fundCheckChip
+        : needsPrice(position)
+          ? e.fundPriceMissingChip
+          : position.not_valued_reason
+            ? e.fundNotValuedChip
+            : position.stale
+              ? e.fundStaleChip
+              : null;
+    const sub = needsPrice(position) && position.price ? e.priceFromDay(kf.shortDay(position.price.on)) : t.unitsOf(f.decimal(position.units));
     return (
       <LinkRow
         key={position.asset_id}
@@ -455,31 +605,16 @@ function DepotPanel({
         label={
           <>
             {position.name}
-            {position.not_valued_reason === "price.no_source" ? (
+            {chip ? (
               <>
                 {" "}
-                <Chip tone="warn">{e.fundPriceMissingChip}</Chip>
-              </>
-            ) : position.not_valued_reason ? (
-              <>
-                {" "}
-                <Chip tone="warn">{position.not_valued_reason === "valuation.not_valued" ? e.fundCheckChip : e.fundNotValuedChip}</Chip>
-              </>
-            ) : position.from_report ? (
-              <>
-                {" "}
-                <Chip tone="warn">{t.noDailyPrice}</Chip>
-              </>
-            ) : position.stale ? (
-              <>
-                {" "}
-                <Chip tone="warn">{e.fundStaleChip}</Chip>
+                <Chip tone="warn">{chip}</Chip>
               </>
             ) : null}
           </>
         }
-        sub={[t.unitsOf(f.decimal(position.units)), position.isin, price].filter(Boolean).join(" · ")}
-        figure={valueText(t, f, position)}
+        sub={sub}
+        figure={position.value_today_eur != null ? kf.euro(position.value_today_eur) : valueText(t, f, position)}
       />
     );
   };
@@ -492,7 +627,7 @@ function DepotPanel({
         <PanelStep title={`1 · ${e.depotStep1}`}>
           <FoldedRows
             rows={positions}
-            flagged={(position) => position.not_valued_reason != null}
+            flagged={flagged}
             render={row}
             openLabel={e.allFundsOf(positions.length)}
             closeLabel={e.less}
@@ -503,8 +638,8 @@ function DepotPanel({
               {cash.map((line, index) => (
                 <FigureRow
                   key={`${line.in_transit ? "transit" : "cash"}-${index}`}
-                  label={line.in_transit ? t.partTransit : line.as_of ? t.partCash(f.date(line.as_of)) : e.cashLine}
-                  sub={line.in_transit && line.note ? line.note : undefined}
+                  label={line.in_transit ? t.partTransit : e.cashLine}
+                  sub={line.in_transit && line.note ? line.note : line.as_of ? t.partCash(f.date(line.as_of)) : undefined}
                   figure={kf.euro(line.value_eur)}
                 />
               ))}
@@ -517,7 +652,9 @@ function DepotPanel({
         <PanelStep title={`${payments} · ${e.depotStep4}`}>
           <PaymentRows portfolio={portfolio} label={t.paymentsTitle} />
         </PanelStep>
-        <LinkCard
+        <IconLinkCard
+          icon="U"
+          tone="kf"
           link={{ href: `/accounts/${portfolio.account_id}` }}
           label={e.allBookings(portfolio.label)}
           sub={e.allBookingsWhere(portfolio.label)}
@@ -527,27 +664,140 @@ function DepotPanel({
   );
 }
 
-// --- a fund (frames 8, 8b, 8c) --------------------------------------------------------------
+// --- a fund (frames 8, 8b, 8c, 8d) ----------------------------------------------------------
+
+/** The units against the last depot report as calculation rows: the report, + what was bought
+ * since, = what the app should hold today (frame 8), or the app's units less those (frame 8b). */
+function reportLines(e: E, f: Formatter, kfShortDay: (day: string) => string, position: EtfPosition, disagrees: boolean): CalcLine[] {
+  const day = kfShortDay(position.report_on ?? "");
+  const units = (value: string | null | undefined) => e.reportUnits(f.decimal(value ?? "0", 1));
+  const since = position.units_since_report ?? "0";
+  if (disagrees) {
+    const difference = position.report_difference_units ?? "0";
+    return [
+      { key: "app", op: "", label: e.inApp, value: units(position.units) },
+      { key: "report", op: "−", label: e.reportRow(day), value: units(position.report_units) },
+      { key: "since", op: since.startsWith("-") ? "+" : "−", label: e.sinceBought, value: units(since.replace(/^-/, "")) },
+      {
+        key: "difference",
+        op: "=",
+        label: difference.startsWith("-") ? e.lessInApp : e.moreInApp,
+        value: units(difference.replace(/^-/, "")),
+      },
+    ];
+  }
+  return [
+    { key: "report", op: "", label: e.reportRow(day), value: units(position.report_units) },
+    { key: "since", op: since.startsWith("-") ? "−" : "+", label: e.sinceBought, value: units(since.replace(/^-/, "")) },
+    { key: "expected", op: "=", label: e.expectedToday, value: units(position.expected_units) },
+  ];
+}
 
 /** The fund's panel: today's figures as calculations, then the depot report as a check only
- * (D280); a fund with no value says why and where to fix it. */
-function FundPanel({ account, position }: { account: EtfAccount; position: EtfPosition }) {
+ * (D280); a fund without a daily price says why, how it counts meanwhile and takes today's
+ * price (PriceBox); a fund whose report disagrees says by how much and what fixes it. */
+function FundPanel({ account, position, day, onSaved }: { account: EtfAccount; position: EtfPosition; day: string; onSaved: () => void }) {
   const t = useT(assets);
   const e = useT(etfText);
   const f = useFormat();
   const kf = useKitFormat();
-  const note = valueNote(t, f, position);
   const valued = position.value_today_eur != null;
-  const gain = position.gain_today_eur;
+  const disagrees = position.not_valued_reason === "valuation.not_valued";
+  const missing = !disagrees && needsPrice(position);
   const price = position.price ?? null;
   const priceLine = price ? priceText(t, f, price, position.from_report ?? false) : null;
-  const valueLines: CalcLine[] = [{ key: "units", op: "", label: t.units, value: f.decimal(position.units) }];
-  if (price) {
-    valueLines.push({ key: "price", op: "×", label: e.priceNowRow(f.date(price.on)), value: f.money(price.price_eur) });
-    if (valued && productHolds(position.units, price.price_eur, position.value_today_eur ?? "")) {
-      valueLines.push({ key: "value", op: "=", label: position.name, value: kf.euro(position.value_today_eur) });
+  const box = usePriceBox({
+    assetId: position.asset_id,
+    day,
+    dayLabel: kf.shortDay(day),
+    unitsText: t.unitsOf(f.decimal(position.units)),
+    example: price?.price_eur ?? null,
+    onSaved,
+  });
+  const eyebrow = `${e.eyebrow.split(" · ")[0]} · ${account.label}`;
+  const valueLines = (label: string, priceLabel: string): CalcLine[] => {
+    const lines: CalcLine[] = [{ key: "units", op: "", label: t.units, value: f.decimal(position.units) }];
+    if (price) {
+      lines.push({ key: "price", op: "×", label: priceLabel, value: f.money(price.price_eur) });
+      if (valued && productHolds(position.units, price.price_eur, position.value_today_eur ?? "")) {
+        lines.push({ key: "value", op: "=", label, value: kf.euro(position.value_today_eur) });
+      }
     }
+    return lines;
+  };
+  const allPurchases = (
+    <IconLinkCard
+      icon="K"
+      tone="kf"
+      link={{ href: `/accounts/${account.account_id}` }}
+      label={e.allPurchases(position.name)}
+      sub={e.allBookingsWhere(account.label)}
+    />
+  );
+
+  if (disagrees) {
+    // Frame 8b: the difference is the main number; the fund counts nowhere until it agrees.
+    const difference = position.report_difference_units;
+    return (
+      <>
+        <PanelHead
+          eyebrow={eyebrow}
+          number={difference != null ? e.reportUnits(f.decimal(difference.replace(/^-/, ""), 1)) : t.notValued}
+          tone="warn"
+        />
+        <PanelBody>
+          <PanelStep title={`1 · ${e.fundStep3}`}>
+            {position.report_on ? <Calc lines={reportLines(e, f, kf.shortDay, position, true)} label={e.fundStep3} /> : null}
+            <PanelNote>{e.disagreeNote(position.name)}</PanelNote>
+          </PanelStep>
+          <PanelStep title={`2 · ${e.causesStep}`}>
+            <RowList label={e.causesStep}>
+              <FigureRow label={e.causeTrade} />
+              <FigureRow label={e.causeReport} />
+            </RowList>
+          </PanelStep>
+          <PanelStep title={`3 · ${e.fundHowFix}`}>
+            <RowList label={e.fundHowFix}>
+              <LinkRow
+                link={{ href: `/accounts/${account.account_id}` }}
+                label={position.report_on ? e.fixCheckTrades(kf.shortDay(position.report_on)) : e.reportCheckAction}
+                sub={e.allBookingsWhere(account.label)}
+              />
+              <LinkRow link={{ href: "/inbox" }} label={e.fixBookReport} sub={e.fixBookReportSub} />
+            </RowList>
+          </PanelStep>
+        </PanelBody>
+      </>
+    );
   }
+
+  if (missing) {
+    // Frames 8c, 8d: why the price is missing, how the fund counts meanwhile, and the box.
+    return (
+      <>
+        <PanelHead eyebrow={eyebrow} number={valued ? kf.euro(position.value_today_eur) : t.notValued} tone="warn" />
+        <PanelBody>
+          <PanelStep title={`1 · ${e.fundWhyNoPrice}`}>
+            <RowList label={e.fundWhyNoPrice}>
+              <FigureRow label={e.lastPrice} figure={price ? kf.shortDay(price.on) : "–"} />
+              <FigureRow label={e.priceFrom} figure={price ? sourceLabel(t, price.source) : "–"} />
+              <FigureRow label={e.dailySource} figure={e.dailySourceNone} />
+            </RowList>
+          </PanelStep>
+          {valued && price ? (
+            <PanelStep title={`2 · ${e.countsNow}`}>
+              <Calc lines={valueLines(e.valueForNow, e.priceFromDay(kf.shortDay(price.on)))} label={e.countsNow} />
+            </PanelStep>
+          ) : null}
+          <PanelStep title={`${valued && price ? 3 : 2} · ${e.fundHowFix}`}>{box.field}</PanelStep>
+          {box.button}
+        </PanelBody>
+      </>
+    );
+  }
+
+  // Frame 8: the value, its gain since it was bought, the check against the last report.
+  const gain = position.gain_today_eur;
   const costLines: CalcLine[] =
     valued && position.cost_eur != null
       ? [
@@ -555,159 +805,194 @@ function FundPanel({ account, position }: { account: EtfAccount; position: EtfPo
           { key: "cost", op: "−", label: e.boughtFor, value: kf.euro(position.cost_eur) },
         ]
       : [];
-  if (costLines.length > 0 && gain != null && sumsTo([position.value_today_eur, isLossString(position.cost_eur)], gain)) {
+  if (costLines.length > 0 && gain != null && sumsTo([position.value_today_eur, negated(position.cost_eur)], gain)) {
     costLines.push({ key: "gain", op: "=", label: e.gainRowFund, value: kf.signedEuro(gain) });
   }
-  const verdict = !position.report_on ? null : !position.reconciled ? e.verdictDisagrees : position.moved_since_report ? e.verdictMoved : e.verdictAgrees;
-  const sources: { text: string }[] = [];
-  if (priceLine) sources.push({ text: priceLine });
-  sources.push({ text: t.dailyHint });
-  // The steps are numbered as they are drawn: a fund with no value has its reason, the check and
-  // the fix; one with a value has its value, its gain and the check.
-  const num = (title: string, index: number) => `${index} · ${title}`;
+  const verdict = !position.report_on ? null : position.moved_since_report ? e.verdictMoved : e.verdictAgrees;
   return (
     <>
       <PanelHead
-        eyebrow={`${e.eyebrow.split(" · ")[0]} · ${account.label}`}
+        eyebrow={eyebrow}
         number={valued ? kf.euro(position.value_today_eur) : t.notValued}
         tone={valued ? "kf" : "warn"}
         chips={
           <>
             {position.isin ? <Chip nb>{position.isin}</Chip> : null}
-            {position.from_report ? <Chip tone="warn">{t.noDailyPrice}</Chip> : null}
-            {position.stale && !position.from_report ? <Chip tone="warn">{t.stale}</Chip> : null}
+            {position.stale ? <Chip tone="warn">{t.stale}</Chip> : null}
           </>
         }
       />
       <PanelBody>
-        {!valued ? (
-          <PanelStep title={num(e.fundWhyNoPrice, 1)}>
-            <RowList>
-              <FigureRow label={e.lastPrice} figure={price ? f.date(price.on) : "–"} />
-              <FigureRow label={e.priceFrom} figure={priceLine ?? e.noDailySource} />
-            </RowList>
-            {note ? <PanelNote>{note}</PanelNote> : null}
-          </PanelStep>
-        ) : null}
-        {valued ? (
-          <PanelStep title={num(e.fundStep1, 1)}>
-            <Calc lines={valueLines} label={e.fundStep1} />
-          </PanelStep>
-        ) : null}
-        {valued ? (
-          <PanelStep title={num(e.fundStep2, 2)}>
-            {costLines.length > 0 ? (
-              <Calc lines={costLines} label={e.fundStep2} />
-            ) : (
-              <>
-                <RowList>
-                  <FigureRow label={e.boughtFor} figure="–" />
-                  <FigureRow label={e.gainRowFund} figure={gain != null ? kf.signedEuro(gain) : "–"} />
-                </RowList>
-                <PanelNote>{t.costAfterSale}</PanelNote>
-              </>
-            )}
-          </PanelStep>
-        ) : null}
-        <PanelStep title={num(e.fundStep3, valued ? 3 : 2)}>
-          {position.report_on ? (
-            <Calc
-              label={e.fundStep3}
-              lines={[
-                { key: "report", op: "", label: e.reportRow(f.date(position.report_on)), value: e.reportUnits(f.decimal(position.report_units ?? "0")) },
-                { key: "app", op: "", label: e.inApp, value: e.reportUnits(f.decimal(position.units)) },
-              ]}
-            />
-          ) : null}
-          <p className="k-note">
-            {position.report_on ? t.checkReport(f.date(position.report_on), f.money(position.report_price_eur ?? "0"), f.money(position.report_value_eur ?? "0")) : t.checkNoReport}
-          </p>
-          {verdict ? (
-            <p className="k-note">
-              <Chip tone={position.reconciled ? "up" : "warn"}>{verdict}</Chip>{" "}
-              {!position.reconciled ? t.checkDisagrees : position.moved_since_report ? t.checkMovedSince : t.checkAgrees}
-            </p>
-          ) : null}
+        <PanelStep title={`1 · ${e.fundStep1}`}>
+          <Calc lines={valueLines(position.name, price ? e.priceNowRow(kf.shortDay(price.on)) : "")} label={e.fundStep1} />
+          <Footnotes notes={[...(priceLine ? [{ text: priceLine }] : []), { text: t.dailyHint }]} />
         </PanelStep>
-        {!valued ? (
-          <PanelStep title={num(e.fundHowFix, 3)}>
-            <RowList>
-              {position.not_valued_reason === "valuation.not_valued" ? (
-                <LinkRow link={{ href: "/inbox" }} label={t.actionInbox} sub={e.reportCheckAction} />
-              ) : (
-                <LinkRow
-                  link={{ href: `/assets?kurs=${encodeURIComponent(position.asset_id)}` }}
-                  label={e.typePrice}
-                  sub={e.typePriceWhere}
+        <PanelStep title={`2 · ${e.fundStep2}`}>
+          {costLines.length > 0 ? (
+            <Calc lines={costLines} label={e.fundStep2} />
+          ) : (
+            <>
+              <RowList>
+                <FigureRow label={e.boughtFor} figure="–" />
+                <FigureRow label={e.gainRowFund} figure={gain != null ? kf.signedEuro(gain) : "–"} />
+              </RowList>
+              <PanelNote>{t.costAfterSale}</PanelNote>
+            </>
+          )}
+        </PanelStep>
+        <PanelStep title={`3 · ${e.fundStep3}`}>
+          {position.report_on ? (
+            <>
+              <Calc lines={reportLines(e, f, kf.shortDay, position, false)} label={e.fundStep3} />
+              <RowList>
+                <FigureRow
+                  label={e.inApp}
+                  sub={verdict ? <Chip tone={position.moved_since_report ? "muted" : "up"}>{verdict}</Chip> : undefined}
+                  figure={e.reportUnits(f.decimal(position.units, 1))}
                 />
-              )}
-            </RowList>
-          </PanelStep>
-        ) : null}
-        <Footnotes notes={sources} />
-        <LinkCard
-          link={{ href: `/accounts/${account.account_id}` }}
-          label={e.allBookings(position.name)}
-          sub={e.allBookingsWhere(account.label)}
-        />
+              </RowList>
+              {position.report_price_eur && position.report_value_eur ? (
+                <PanelNote>{e.reportCheckNote(f.money(position.report_price_eur), f.money(position.report_value_eur))}</PanelNote>
+              ) : null}
+            </>
+          ) : (
+            <PanelNote>{t.checkNoReport}</PanelNote>
+          )}
+        </PanelStep>
+        {allPurchases}
       </PanelBody>
     </>
   );
 }
 
 /** A cost with its sign turned, so value − cost reads as the sum value + (−cost). */
-function isLossString(cost: string | null | undefined): string | null {
+function negated(cost: string | null | undefined): string | null {
   if (cost == null) return null;
   return cost.startsWith("-") ? cost.slice(1) : `-${cost}`;
 }
 
 // --- Ausschüttungen, Sparpläne, Dokumente (frames 9, 10, 11) --------------------------------
 
-function DistributionsCard({ performance, link }: { performance: AssetsPerformance; link: LinkProps }) {
+function DistributionsCard({ year, link }: { year: DistributionYear; link: LinkProps }) {
   const t = useT(assets);
   const e = useT(etfText);
   const kf = useKitFormat();
-  const title = t.distributionsTitle(performance.distributions_year);
+  const title = t.distributionsTitle(year.year);
+  const n = (year.payments ?? []).length;
   return (
     <Card variant="top" tone="kc" link={{ ...link, "aria-label": title }}>
       <CardHead icon="€" more>
         {title}
       </CardHead>
-      <span className="k-big">{kf.euro(performance.distributions_eur)}</span>
-      <span className="k-chips">
-        <Chip nb>{e.distBeforeTax}</Chip>
-      </span>
-      <OneLine>{e.distTax(kf.euro(performance.distributions_tax_eur))}</OneLine>
+      <span className="k-big">{kf.euro(year.net_eur)}</span>
+      {n > 0 ? (
+        <span className="k-chips">
+          <Chip nb>{e.paymentsChip(n)}</Chip>
+        </span>
+      ) : null}
+      <OneLine>{n > 0 ? e.distTaxLine(kf.euro(year.tax_eur)) : e.distNone}</OneLine>
     </Card>
   );
 }
 
-function DistributionsPanel({ performance }: { performance: AssetsPerformance }) {
+/** Frame 9: paid out less the tax the bank kept ends on the main number; each payment with its
+ * fund and depot; the funds that paid nothing; last year as one line that opens its own panel. */
+function DistributionsPanel({
+  year,
+  prior,
+  priorLink,
+  accounts,
+}: {
+  year: DistributionYear;
+  prior: DistributionYear | undefined;
+  priorLink: LinkProps | undefined;
+  accounts: EtfAccount[];
+}) {
   const e = useT(etfText);
+  const f = useFormat();
   const kf = useKitFormat();
+  const payments = year.payments ?? [];
+  const lines: CalcLine[] = [
+    { key: "gross", op: "", label: e.distPaid, value: kf.euro(year.gross_eur) },
+    {
+      key: "tax",
+      op: "−",
+      label: (
+        <>
+          {e.distTaxRow} <Fn n={1} />
+        </>
+      ),
+      value: kf.euro(year.tax_eur),
+    },
+  ];
+  if (sumsTo([year.gross_eur, negated(year.tax_eur)], year.net_eur)) {
+    lines.push({ key: "net", op: "=", label: e.distCredited, value: kf.euro(year.net_eur) });
+  }
+  // The funds held today that paid nothing this year (a name list, nothing summed).
+  const paid = new Set(payments.map((payment) => payment.asset_id));
+  const silent = [
+    ...new Set(
+      accounts
+        .flatMap((account) => account.positions ?? [])
+        .filter((position) => Number(position.units) !== 0 && !paid.has(position.asset_id))
+        .map((position) => position.name),
+    ),
+  ];
+  const names = silent.length > 1 ? `${silent.slice(0, -1).join(", ")} ${e.and} ${silent[silent.length - 1]}` : (silent[0] ?? "");
   return (
     <>
-      <PanelHead eyebrow={e.eyebrow} number={kf.euro(performance.distributions_eur)} tone="kc" chips={<Chip nb>{e.distBeforeTax}</Chip>} />
+      <PanelHead eyebrow={e.eyebrow} number={kf.euro(year.net_eur)} tone="kc" />
       <PanelBody>
-        <PanelStep title={`1 · ${e.distStep1(performance.distributions_year)}`}>
-          <RowList>
-            <FigureRow label={e.distGross} figure={kf.euro(performance.distributions_eur)} />
-            <FigureRow label={e.distTaxRow} figure={kf.euro(performance.distributions_tax_eur)} />
-          </RowList>
+        <PanelStep title={`1 · ${e.distStep1(year.year)}`}>
+          <Calc lines={lines} label={e.distStep1(year.year)} />
           <Footnotes notes={[{ text: e.distNote }]} />
+        </PanelStep>
+        <PanelStep title={`2 · ${e.distStep2}`}>
+          {payments.length === 0 ? (
+            <PanelNote>{e.distNone}</PanelNote>
+          ) : (
+            <FoldedRows
+              rows={payments}
+              render={(payment) => (
+                <FigureRow
+                  key={`${payment.on}-${payment.asset_id}-${payment.account_id}-${payment.gross_eur}`}
+                  label={`${kf.shortDay(payment.on)} · ${payment.name}`}
+                  sub={payment.account_label}
+                  figure={kf.euro(payment.net_eur)}
+                />
+              )}
+              openLabel={e.allPayments(payments.length)}
+              closeLabel={e.less}
+              label={e.distStep2}
+            />
+          )}
+          {silent.length > 0 && payments.length > 0 ? <PanelNote>{e.distNoPayout(names, year.year)}</PanelNote> : null}
+          {prior && priorLink ? (
+            <a {...priorLink} className="etf-prior">
+              {`${e.distPrior(prior.year, f.money(prior.net_eur).replace(/,00(?=\s?€)/, ""))} ›`}
+            </a>
+          ) : null}
         </PanelStep>
       </PanelBody>
     </>
   );
 }
 
-type SavingsPlan = components["schemas"]["SavingsPlan"];
-
 function planName(plan: SavingsPlan, accounts: EtfAccount[]): string {
   return plan.destination_payee ?? accounts.find((account) => account.account_id === plan.destination_account_id)?.label ?? "";
 }
 
-function PlansCard({ plans, link }: { plans: SavingsPlan[]; link: LinkProps }) {
+function PlansCard({
+  plans,
+  monthly,
+  lastPaid,
+  link,
+}: {
+  plans: SavingsPlan[];
+  monthly: string | null;
+  lastPaid: Record<string, string>;
+  link: LinkProps;
+}) {
   const t = useT(assets);
   const e = useT(etfText);
   const kf = useKitFormat();
@@ -720,8 +1005,8 @@ function PlansCard({ plans, link }: { plans: SavingsPlan[]; link: LinkProps }) {
     );
   }
   const last = plans
-    .map((plan) => plan.months[plan.months.length - 1])
-    .filter((month): month is string => month != null)
+    .map((plan) => lastPaid[plan.key])
+    .filter((day): day is string => day != null)
     .sort()
     .pop();
   return (
@@ -729,36 +1014,75 @@ function PlansCard({ plans, link }: { plans: SavingsPlan[]; link: LinkProps }) {
       <CardHead icon="S" more>
         {t.savingsPlansTitle}
       </CardHead>
-      <span className="k-big">{e.plansCount(plans.length)}</span>
-      {last ? <OneLine>{e.plansLast(kf.shortMonth(last))}</OneLine> : null}
+      {monthly != null ? (
+        <span className="k-big etf-monthly">
+          {kf.euro(monthly)} <small>{e.plansMonthly}</small>
+        </span>
+      ) : null}
+      <span className="k-chips">
+        <Chip nb>{e.plansCount(plans.length)}</Chip>
+      </span>
+      {last ? <OneLine>{e.plansLast(kf.shortDay(last))}</OneLine> : null}
     </Card>
   );
 }
 
-function PlansPanel({ plans, accounts }: { plans: SavingsPlan[]; accounts: EtfAccount[] }) {
-  const t = useT(assets);
+/** Frame 10: the plans add up to the main number. Step 2 („Gegen euren Plan“) waits for a
+ * served „per Hand“ figure (it subtracts across two answers). */
+function PlansPanel({
+  plans,
+  monthly,
+  lastPaid,
+  accounts,
+}: {
+  plans: SavingsPlan[];
+  monthly: string | null;
+  lastPaid: Record<string, string>;
+  accounts: EtfAccount[];
+}) {
   const e = useT(etfText);
   const kf = useKitFormat();
+  const label = (plan: SavingsPlan) => {
+    const day = lastPaid[plan.key];
+    return day ? e.planRow(planName(plan, accounts), String(Number(day.slice(8, 10)))) : planName(plan, accounts);
+  };
+  const lines: CalcLine[] = plans.map((plan, index) => ({
+    key: plan.key,
+    op: index === 0 ? "" : "+",
+    label: label(plan),
+    value: kf.euro(plan.monthly),
+  }));
+  if (monthly != null && sumsTo(plans.map((plan) => plan.monthly), monthly)) {
+    lines.push({ key: "sum", op: "=", label: e.plansSum, value: kf.euro(monthly) });
+  }
   return (
     <>
-      <PanelHead eyebrow={e.eyebrow} number={e.plansCount(plans.length)} tone="kb" />
+      <PanelHead
+        eyebrow={e.eyebrow}
+        number={
+          monthly != null ? (
+            <>
+              {kf.euro(monthly)} <small className="etf-unit">{e.plansMonthly}</small>
+            </>
+          ) : (
+            e.plansCount(plans.length)
+          )
+        }
+        tone="kb"
+      />
       <PanelBody>
         <PanelStep title={`1 · ${e.plansStep1}`}>
-          <FoldedRows
-            rows={plans}
-            render={(plan) => (
-              <FigureRow
-                key={plan.key}
-                label={planName(plan, accounts)}
-                sub={plan.months.length > 0 ? t.savingsPlansSub(kf.shortMonth(plan.months[plan.months.length - 1] ?? "")) : undefined}
-                figure={kf.euro(plan.monthly)}
-                figureSub={e.plansPerMonth}
-              />
-            )}
-            openLabel={e.allPayments(plans.length)}
-            closeLabel={e.less}
-            label={t.savingsPlansTitle}
-          />
+          {plans.length > 5 ? (
+            <FoldedRows
+              rows={plans}
+              render={(plan) => <FigureRow key={plan.key} label={label(plan)} figure={kf.euro(plan.monthly)} />}
+              openLabel={e.allPayments(plans.length)}
+              closeLabel={e.less}
+              label={e.plansStep1}
+            />
+          ) : (
+            <Calc lines={lines} label={e.plansStep1} />
+          )}
           <Footnotes notes={[{ text: e.plansNote }]} />
         </PanelStep>
       </PanelBody>
@@ -772,64 +1096,92 @@ function readingTone(document: DepotDocumentStatus): Tone {
   return "muted";
 }
 
-function subtypeText(t: T, document: DepotDocumentStatus): string {
+function subtypeText(t: T, subtype: string | null | undefined): string {
   // Document kinds stay in German until the Dokumente screen's catalogue carries them.
-  return document.subtype ? (DOCUMENT_SUBTYPE[document.subtype as DocumentSubtype] ?? document.subtype) : t.document;
+  return subtype ? (DOCUMENT_SUBTYPE[subtype as DocumentSubtype] ?? subtype) : t.document;
 }
 
-function DocumentsCard({ documents, link }: { documents: DepotDocumentStatus[]; link: LinkProps }) {
+function DocumentsCard({ etf, link }: { etf: EtfOverview; link: LinkProps }) {
   const e = useT(etfText);
-  const unread = documents.filter((document) => document.reading !== "applied").length;
+  const kf = useKitFormat();
+  const total = etf.documents_total;
+  const since = etf.documents_new_since;
   return (
     <Card variant="top" tone="kp" link={{ ...link, "aria-label": e.docsTitle }}>
       <CardHead icon="D" more>
         {e.docsTitle}
       </CardHead>
-      <span className="k-big">{documents.length}</span>
-      <OneLine>{documents.length === 0 ? e.docsNone : unread > 0 ? e.docsUnread(unread) : e.docsAllRead}</OneLine>
+      <span className="k-big">{total}</span>
+      {etf.documents_new > 0 && since ? (
+        <span className="k-chips">
+          <Chip nb>{e.docsNewChip(etf.documents_new, kf.shortMonth(since))}</Chip>
+        </span>
+      ) : null}
+      <OneLine>{total === 0 ? e.docsNone : etf.documents_unread > 0 ? e.docsUnread(etf.documents_unread) : e.docsAllRead}</OneLine>
     </Card>
   );
 }
 
-function DocumentsPanel({ documents }: { documents: DepotDocumentStatus[] }) {
+/** Frame 11: the newest documents (stored since the month before) with whether they were read,
+ * then all of them by kind, and the upload. A row opens the document in Dokumente. */
+function DocumentsPanel({ etf }: { etf: EtfOverview }) {
   const t = useT(assets);
   const e = useT(etfText);
-  const f = useFormat();
+  const kf = useKitFormat();
+  const since = etf.documents_new_since ?? null;
+  const recent = (etf.documents ?? []).filter((document) => since != null && document.created_at.slice(0, 10) >= since);
+  const kinds = etf.documents_by_kind ?? [];
+  const docRow = (document: DepotDocumentStatus) => (
+    <LinkRow
+      key={document.document_id}
+      link={{ href: `/documents/${document.document_id}` }}
+      label={document.title ?? subtypeText(t, document.subtype)}
+      sub={[document.document_date ? kf.shortDay(document.document_date) : null, document.title ? subtypeText(t, document.subtype) : null]
+        .filter(Boolean)
+        .join(" · ")}
+      figure={<Chip tone={readingTone(document)}>{readingLabel(t, document.reading)}</Chip>}
+    />
+  );
   return (
     <>
-      <PanelHead eyebrow={e.eyebrow} number={String(documents.length)} tone="kp" />
+      <PanelHead eyebrow={e.eyebrow} number={String(etf.documents_total)} tone="kp" />
       <PanelBody>
-        <PanelStep title={`1 · ${e.docsStep1}`}>
-          {documents.length === 0 ? (
+        {since ? (
+          <PanelStep title={`1 · ${e.docsNewStep(kf.monthName(since))}`}>
+            {recent.length === 0 ? (
+              <PanelNote>{e.docsNoneNew}</PanelNote>
+            ) : (
+              <FoldedRows
+                rows={recent}
+                flagged={(document) => readingTone(document) === "warn"}
+                render={docRow}
+                openLabel={e.allDocuments(recent.length)}
+                closeLabel={e.less}
+                label={t.documents}
+              />
+            )}
+          </PanelStep>
+        ) : null}
+        <PanelStep title={`${since ? 2 : 1} · ${e.docsAllStep}`}>
+          {kinds.length === 0 ? (
             <PanelNote>{e.docsNone}</PanelNote>
           ) : (
-            <FoldedRows
-              rows={documents}
-              flagged={(document) => readingTone(document) === "warn"}
-              render={(document) => (
+            <RowList label={e.docsAllStep}>
+              {kinds.map((kind) => (
                 <LinkRow
-                  key={document.document_id}
-                  link={{ href: `/documents/${document.document_id}` }}
-                  label={document.title ?? subtypeText(t, document)}
-                  sub={[f.date(document.document_date ?? document.created_at.slice(0, 10)), document.title ? subtypeText(t, document) : null]
-                    .filter(Boolean)
-                    .join(" · ")}
-                  figure={<Chip tone={readingTone(document)}>{readingLabel(t, document.reading)}</Chip>}
+                  key={kind.subtype}
+                  link={{ href: "/documents?bereich=anlagen" }}
+                  label={subtypeText(t, kind.subtype)}
+                  figure={String(kind.count)}
                 />
-              )}
-              openLabel={e.allDocuments(documents.length)}
-              closeLabel={e.less}
-              label={t.documents}
-            />
+              ))}
+            </RowList>
           )}
           <PanelNote>{e.docsNote}</PanelNote>
         </PanelStep>
         <Buttons>
           <Button link={{ href: "/documents" }}>{e.docsUpload}</Button>
         </Buttons>
-        <p className="muted">
-          <Link href="/documents">{t.openDocuments}</Link>
-        </p>
       </PanelBody>
     </>
   );
