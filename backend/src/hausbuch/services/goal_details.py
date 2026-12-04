@@ -29,6 +29,7 @@ from hausbuch.schemas.goal_details import (
     GoalDetails,
     GoalNetWorthParts,
     GoalPathGap,
+    GoalPlanFrom,
     GoalPlanWants,
     GoalRateHistory,
     GoalRatePart,
@@ -74,9 +75,11 @@ def goal_details(conn: Connection, today: date) -> GoalDetails:
         out["parts"] = net_worth_parts(built.now)
     path = answer.goal_path
     if path is not None:
-        monthly = _plan_monthly(answer)
-        if monthly is not None and answer.noetig is not None:
-            out["above_need"] = monthly - answer.noetig
+        plan_from = _plan_from(answer)
+        need = answer.more_saving
+        if plan_from is not None and need is not None:
+            out["above_need"] = plan_from.extra - need.extra
+        out["plan_from"] = plan_from
         out |= _walk(built, answer)
         out |= _rates(built, answer, levers)
         out |= _windows(built, answer)
@@ -107,16 +110,21 @@ def net_worth_parts(now: NetWorth) -> GoalNetWorthParts:
     )
 
 
-def _plan_monthly(answer: HouseholdGoal) -> Decimal | None:
-    """The plan card's amount: the adopted path's while followed and not moved, else the
-    path's (the screen's pathView)."""
+def _plan_from(answer: HouseholdGoal) -> GoalPlanFrom | None:
+    """The plan card's amount and how it comes about: the adopted path's while followed and
+    not moved, else the path's (the screen's pathView); None without a monthly amount."""
     path = answer.goal_path
     assert path is not None
     adopted = path.adopted
     followed = answer.choice is not None and answer.choice.investment == GoalInvestment.PATH
     if adopted is not None and followed and not adopted.moved:
-        return adopted.monthly
-    return path.monthly
+        monthly, extra = adopted.monthly, adopted.extra
+        if monthly is None or extra is None:
+            return None
+        return GoalPlanFrom(anlegbar=monthly - extra, extra=extra, monthly=monthly)
+    if path.monthly is None or path.extra is None:
+        return None
+    return GoalPlanFrom(anlegbar=path.anlegbar, extra=path.extra, monthly=path.monthly)
 
 
 def _planned(levers: HouseholdLevers, built: GoalReads) -> list:

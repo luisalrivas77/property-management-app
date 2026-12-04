@@ -58,7 +58,15 @@ def test_the_figures_match_the_goal_answer(world):
     path = answer.goal_path
     got = _details(world)
     assert got.missing == answer.target - answer.value_today
-    assert got.above_need == path.monthly - answer.noetig
+    # the plan and the need in one unit: both add the same extra at the typed rates, the
+    # plan to „Anlegbar“ (after the buffer), the need to the mean saved
+    assert (
+        answer.more_saving is not None and answer.noetig == answer.heute + answer.more_saving.extra
+    )
+    assert got.plan_from is not None
+    assert (got.plan_from.anlegbar, got.plan_from.extra) == (path.anlegbar, path.extra)
+    assert got.plan_from.anlegbar + got.plan_from.extra == got.plan_from.monthly == path.monthly
+    assert got.above_need == path.extra - answer.more_saving.extra == 0
     assert got.parts is not None and got.parts.total == answer.value_today
     assert got.walk[-1].month == answer.goal.year_end
     assert got.due_value == got.walk[-1].net_worth
@@ -152,7 +160,9 @@ def test_the_signed_gap_to_the_path_and_the_reserve_at_the_newest_month_end(worl
     answer = _answer(world)
     adopted = answer.goal_path.adopted
     assert adopted is not None and not adopted.moved
-    assert got.above_need == adopted.monthly - answer.noetig
+    assert got.plan_from is not None and got.plan_from.monthly == adopted.monthly
+    assert got.plan_from.anlegbar + got.plan_from.extra == adopted.monthly
+    assert got.above_need == adopted.extra - answer.more_saving.extra
     # the reserve's target is the plan's „Reserve halten“
     keep = next(a for a in answer.goal_path.actions if a.kind is GoalPathActionKind.KEEP_RESERVE)
     assert got.reserve_at.target == keep.amount

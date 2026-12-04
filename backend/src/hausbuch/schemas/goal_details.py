@@ -195,14 +195,33 @@ class GoalPlanWants(Schema):
     cuts: list[BudgetLineChange] = Field(default_factory=list)
 
 
+class GoalPlanFrom(Schema):
+    """Frame 12 step 5 (4 Dec 2026, the coordinator's check of 12m on a real answer): how the
+    plan's monthly amount comes about, in the plan's own unit. „Anlegbar“ is the surplus of the
+    real months less the buffer (rules/goal/path.anlegbar_of), and the plan adds `extra` to it,
+    so `anlegbar` + `extra` = `monthly` exactly. „Nötig im Monat“ is counted in another unit,
+    the mean saved („Heute“) plus the goal's extra, so the two amounts differ by the buffer
+    while both add the same extra on a path at the typed rates. For an adopted plan (followed,
+    not moved) `anlegbar` is its monthly less its extra, as adopted."""
+
+    anlegbar: Money
+    extra: Money
+    monthly: Money
+
+
 class GoalDetails(Schema):
     """Every field None (or empty) when the goal answer has no figure it is read from."""
 
     # Frame 12 step 1: target − value today, at least 0
     missing: NonNegativeMoney | None = None
-    # Frame 12 head: the plan's monthly amount (the adopted one while followed and not moved)
-    # less „Nötig im Monat“, signed
+    # Frame 12 step 5: the plan's extra a month (the adopted one while followed and not moved)
+    # less the goal's extra („Nötig im Monat“ less „Heute“), signed: both in one unit, since
+    # „Nötig“ counts the mean saved and the plan „Anlegbar“ after the buffer (4 Dec 2026; it was
+    # the plan's monthly less „Nötig“, which put a plan at the typed rates under the need by
+    # the buffer)
     above_need: Money | None = None
+    # Frame 12 step 5: „Anlegbar“ + the extra = the plan's monthly amount
+    plan_from: GoalPlanFrom | None = None
     parts: GoalNetWorthParts | None = None
     # Frame 15 step 2: the plan's walk to the due month and the first month at the target
     walk: list[GoalWalkMonth] = Field(default_factory=list)

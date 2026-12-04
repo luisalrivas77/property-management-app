@@ -9935,6 +9935,7 @@ export interface components {
             missing?: string | null;
             /** Above Need */
             above_need?: string | null;
+            plan_from?: components["schemas"]["GoalPlanFrom"] | null;
             parts?: components["schemas"]["GoalNetWorthParts"] | null;
             /** Walk */
             walk?: components["schemas"]["GoalWalkMonth"][];
@@ -10452,6 +10453,24 @@ export interface components {
             reached?: string | null;
             /** Smaller Months */
             smaller_months?: string | null;
+        };
+        /**
+         * GoalPlanFrom
+         * @description Frame 12 step 5 (4 Dec 2026, the coordinator's check of 12m on a real answer): how the
+         *     plan's monthly amount comes about, in the plan's own unit. „Anlegbar“ is the surplus of the
+         *     real months less the buffer (rules/goal/path.anlegbar_of), and the plan adds `extra` to it,
+         *     so `anlegbar` + `extra` = `monthly` exactly. „Nötig im Monat“ is counted in another unit,
+         *     the mean saved („Heute“) plus the goal's extra, so the two amounts differ by the buffer
+         *     while both add the same extra on a path at the typed rates. For an adopted plan (followed,
+         *     not moved) `anlegbar` is its monthly less its extra, as adopted.
+         */
+        GoalPlanFrom: {
+            /** Anlegbar */
+            anlegbar: string;
+            /** Extra */
+            extra: string;
+            /** Monthly */
+            monthly: string;
         };
         /**
          * GoalPlanWants
