@@ -471,15 +471,25 @@ def need_walk(i: GoalInputs, extra: Decimal) -> Walk | None:
 
 
 def without_one_offs(i: GoalInputs, added_back: Decimal) -> GoalInputs:
-    """Phase 10 §7.14 (Ziel's panel 16, 4 Dec 2026): the goal's inputs „ohne Einmaliges“: the
-    walk starts with this year's past one-off spending added back to the bank row and walks
-    without the planned one-offs (the levers' `one_offs`). Everything else as it is."""
+    """Phase 10 §7.14 (Ziel's panel 16, 4 Dec 2026): the goal's inputs „ohne Einmaliges“. This
+    year's past one-off spending is added back where unspent money would have gone, into the
+    reserve: the walk's bank row and its reserve row start higher alike (the walk's bank is
+    `start.bank` + the reserve's change from `reserve_start`), so it earns the reserve's rate
+    and moves above the reserve target like the rest. The walk then runs without the planned
+    one-off spending (negative `one_offs`); planned refunds (positive) stay, since
+    „Einmaliges“ means one-off spending. Everything else as it is."""
     p = i.projection
     if p is None:
         return i
     start = replace(p.start, bank=p.start.bank + added_back)
-    levers = p.levers.model_copy(update={"one_offs": []})
-    return replace(i, projection=replace(p, start=start, levers=levers))
+    kept = [one for one in p.levers.one_offs if one.amount > 0]
+    levers = p.levers.model_copy(update={"one_offs": kept})
+    return replace(
+        i,
+        projection=replace(
+            p, start=start, reserve_start=p.reserve_start + added_back, levers=levers
+        ),
+    )
 
 
 def _path_walk(i: GoalInputs, path: GoalPath) -> Walk | None:

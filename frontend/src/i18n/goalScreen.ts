@@ -290,7 +290,7 @@ const de = {
   partPaidIn: "Einzahlungen",
   partInterest: "Zins der Reserve",
   partGrowth: "Wertzuwachs eurer Anlagen",
-  partProceeds: "Verkaufserlös",
+  partSale: "Verkauf der Wohnung",
   partPropertyGrowth: "Wertzuwachs Wohnung",
   partRepaid: "Tilgung des Darlehens",
   needWalkNote: (amount: string) =>
@@ -317,7 +317,7 @@ const de = {
   withoutOneOffs: "Vermögen ohne Einmaliges",
   oneOffsOf: (year: number) => `Einmaliges ${year}`,
   tookNote: (year: number) =>
-    `Zurückgerechnet sind die einmaligen Ausgaben der abgeschlossenen Monate ${year}; ohne Einmaliges heißt auch: ohne das geplante.`,
+    `Zurückgerechnet sind die einmaligen Ausgaben der abgeschlossenen Monate ${year}, in die Reserve, wo das Geld sonst geblieben wäre; ohne Einmaliges heißt auch: ohne die geplanten einmaligen Ausgaben, geplante Erstattungen bleiben.`,
   stepWhenWith: (plan: boolean): string => (plan ? "Wann ihr am Ziel seid, mit eurem Plan" : "Wann ihr am Ziel seid, so wie jetzt"),
   withOneOffs: "Mit Einmaligem",
   withoutRow: "Ohne Einmaliges",
@@ -604,7 +604,7 @@ const en: Translation<typeof de> = {
   partPaidIn: "Payments in",
   partInterest: "Interest on the reserve",
   partGrowth: "Growth of your investments",
-  partProceeds: "Sale proceeds",
+  partSale: "Sale of the flat",
   partPropertyGrowth: "Growth of the flat",
   partRepaid: "Loan repaid",
   needWalkNote: (amount) => `With the needed ${amount} a month; what you pay in each month varies with income and one-offs.`,
@@ -619,7 +619,8 @@ const en: Translation<typeof de> = {
   stepTook: "What they took from today",
   withoutOneOffs: "Net worth without one-offs",
   oneOffsOf: (year) => `One-offs ${year}`,
-  tookNote: (year) => `Added back: the one-off spending of the closed months of ${year}; without one-offs also means without the planned ones.`,
+  tookNote: (year) =>
+    `Added back: the one-off spending of the closed months of ${year}, into the reserve, where the money would otherwise have stayed; without one-offs also means without the planned one-off spending, planned refunds stay.`,
   stepWhenWith: (plan) => (plan ? "When you reach the goal, with your plan" : "When you reach the goal, as now"),
   withOneOffs: "With one-offs",
   withoutRow: "Without one-offs",

@@ -16,7 +16,8 @@ from hausbuch.rules.household.taxonomy import one_off_codes
 from hausbuch.rules.plan import levers as L
 from hausbuch.rules.plan import projection as N
 from hausbuch.schemas.goal import GoalSpending, GoalWord
-from hausbuch.schemas.plan import HouseholdLevers, InvestmentSplit
+from hausbuch.schemas.plan import HouseholdLevers, InvestmentSplit, OneOff
+from hausbuch.services.goal_details import walk_parts
 from hausbuch.services.health import rule_version
 
 GOAL = phase10.load("goal").cases
@@ -202,11 +203,49 @@ def test_the_walk_equals_phase_9_at_every_december(case) -> None:
         assert w.used_up == run.projection.used_up
 
 
-@pytest.mark.parametrize(
-    "case",
-    [c for c in PROJECTION.cases if c.levers is not None and not c.expect.todos],
-    ids=lambda c: c.id,
-)
+WALKED = [c for c in PROJECTION.cases if c.levers is not None and not c.expect.todos]
+
+
+def _parts_projection(case, reserve=None, **levers) -> Projection:
+    """A phase 9 projection case as the goal's walk reads it; `levers` replace the case's."""
+    flats = {k: scenario_of(f) for k, f in case.flats.items()}
+    return Projection(
+        basis=basis(case.newest_closed, case.month),
+        start=start_of(case.start),
+        reserve_start=case.reserve if reserve is None else reserve,
+        plans=case.plans,
+        flats={k: f for k, f in flats.items() if f is not None},
+        levers=HouseholdLevers(
+            value_change=levers.get("value_change", case.levers.value_change),
+            net_worth_years=case.levers.net_worth_years,
+            income_changes=case.levers.income_changes,
+            one_offs=levers.get("one_offs", case.levers.one_offs),
+        ),
+        target=case.target,
+        split=case.split,
+    )
+
+
+def _summed(parts) -> Decimal:
+    return (
+        parts.start
+        + parts.paid_in
+        + parts.interest
+        + parts.invested_growth
+        + parts.proceeds
+        + parts.property_growth
+        + parts.repaid
+    )
+
+
+def _left_the_reserve(p: Projection, w) -> Decimal:
+    """What left the reserve row for the investments by the walk's last month: its start, what
+    it took in (paid in, interest, a sale's proceeds), less where it ends."""
+    parts = w.parts
+    return p.reserve_start + parts.paid_in + parts.interest + parts.proceeds - w.months[-1].reserve
+
+
+@pytest.mark.parametrize("case", WALKED, ids=lambda c: c.id)
 @pytest.mark.parametrize("extra", [Decimal("0"), Decimal("250")], ids=["as-is", "extra"])
 @pytest.mark.parametrize("draw", [False, True], ids=["no-draw", "draw"])
 def test_the_walks_parts_add_up_to_its_net_worth(case, extra, draw) -> None:
@@ -214,23 +253,7 @@ def test_the_walks_parts_add_up_to_its_net_worth(case, extra, draw) -> None:
     month's net worth comes from; start + paid in + interest + invested growth + proceeds +
     property growth + repaid is that net worth to the cent, with an extra saving, with the
     investments drawn and without; the paid in is the months' „Anlegbar“ plus the extra."""
-    levers = HouseholdLevers(
-        value_change=case.levers.value_change,
-        net_worth_years=case.levers.net_worth_years,
-        income_changes=case.levers.income_changes,
-        one_offs=case.levers.one_offs,
-    )
-    flats = {k: scenario_of(f) for k, f in case.flats.items()}
-    p = Projection(
-        basis=basis(case.newest_closed, case.month),
-        start=start_of(case.start),
-        reserve_start=case.reserve,
-        plans=case.plans,
-        flats={k: f for k, f in flats.items() if f is not None},
-        levers=levers,
-        target=case.target,
-        split=case.split,
-    )
+    p = _parts_projection(case)
     first = N.add_months(case.newest_closed, 1)
     # a drawn walk two years long: a draw every month compounds exact fractions, and the walk
     # before this change already took minutes past three years of draws (4 Dec 2026)
@@ -240,22 +263,63 @@ def test_the_walks_parts_add_up_to_its_net_worth(case, extra, draw) -> None:
     parts = w.parts
     assert parts is not None and parts.month == w.months[-1].month
     assert parts.net_worth == w.months[-1].net_worth
-    summed = (
-        parts.start
-        + parts.paid_in
-        + parts.interest
-        + parts.invested_growth
-        + parts.proceeds
-        + parts.property_growth
-        + parts.repaid
-    )
-    assert summed == parts.net_worth
+    assert _summed(parts) == parts.net_worth
     # the start is the stored month-end's net worth; the extra adds to the paid in each month
     assert parts.start == p.start.total
     plain = walk(p, until=until, draw_invested=draw).parts
     assert plain is not None
     if plain.month == parts.month:
         assert parts.paid_in - plain.paid_in == extra * len(w.months)
+    if w.drawn == 0:
+        # what the parts say: the money that left the reserve row is what the walk invested
+        assert _left_the_reserve(p, w) == w.invested
+
+
+def test_the_parts_with_a_reserve_rate() -> None:
+    """The case `worked` with the reserve at 2 % a year: the interest is a part of its own,
+    every month's cent credit summed, and the parts still mean what they say."""
+    case = next(c for c in WALKED if c.id == "worked")
+    rates = case.levers.value_change.model_copy(update={"reserve": Decimal("0.02")})
+    p = _parts_projection(case, value_change=rates)
+    w = walk(p)
+    parts = w.parts
+    assert parts is not None and parts.interest > 0
+    assert _summed(parts) == parts.net_worth
+    assert _left_the_reserve(p, w) == w.invested
+    plain = walk(_parts_projection(case)).parts
+    assert plain is not None and plain.interest == 0
+
+
+def test_the_parts_of_a_walk_that_draws() -> None:
+    """A walk that really draws: no reserve and a one-off of 6,000 in its second month, six
+    months walked. Without drawing it runs out; drawing from the investments it walks on, and
+    its parts still add up to its net worth to the cent."""
+    case = next(c for c in WALKED if c.id == "worked")
+    second = N.add_months(case.newest_closed, 2)
+    p = _parts_projection(
+        case, reserve=Decimal("0.00"), one_offs=[OneOff(month=second, amount=Decimal("-6000.00"))]
+    )
+    until = N.add_months(case.newest_closed, 6)
+    assert walk(p, until=until).used_up == second
+    w = walk(p, until=until, draw_invested=True)
+    assert w.used_up is None and w.drawn > 0
+    assert w.months[-1].month == until
+    parts = w.parts
+    assert parts is not None and _summed(parts) == parts.net_worth
+
+
+def test_a_sale_is_one_row_on_the_details() -> None:
+    """Phase 10 §7.14 (4 Dec 2026): the case `worked` sells its flat in 2035; the details send
+    the flat's growth, the loans repaid and the proceeds as one row, „Verkauf der Wohnung“, and
+    the rows still add up to the net worth (GoalWalkParts checks it to the cent)."""
+    case = next(c for c in WALKED if c.id == "worked")
+    w = walk(_parts_projection(case))
+    assert w.parts is not None and w.parts.proceeds > 0
+    got = walk_parts(case.newest_closed, w)
+    assert got is not None
+    assert (got.property_growth, got.repaid) == (Decimal("0"), Decimal("0"))
+    assert got.sale == w.parts.property_growth + w.parts.repaid + w.parts.proceeds
+    assert got.net_worth == w.parts.net_worth
 
 
 def test_rule_version_is_unchanged() -> None:

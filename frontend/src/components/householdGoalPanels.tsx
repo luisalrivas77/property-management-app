@@ -69,7 +69,7 @@ function useWalkLines(parts: WalkParts | null, label: string): CalcLine[] {
   const row = (key: string, name: string, value: string, always = false): CalcLine[] =>
     !always && isNil(value) ? [] : [{ key, op: value.startsWith("-") ? "−" : "+", label: name, value: p.euro(value.startsWith("-") ? neg(value) : value) }];
   const holds = sumsTo(
-    [parts.start, parts.paid_in, parts.interest, parts.invested_growth, parts.proceeds, parts.property_growth, parts.repaid],
+    [parts.start, parts.paid_in, parts.interest, parts.invested_growth, parts.property_growth, parts.repaid, parts.sale],
     parts.net_worth,
   );
   return [
@@ -77,9 +77,9 @@ function useWalkLines(parts: WalkParts | null, label: string): CalcLine[] {
     ...row("paid", t.partPaidIn, parts.paid_in, true),
     ...row("interest", t.partInterest, parts.interest),
     ...row("growth", t.partGrowth, parts.invested_growth),
-    ...row("proceeds", t.partProceeds, parts.proceeds),
     ...row("property", t.partPropertyGrowth, parts.property_growth),
     ...row("repaid", t.partRepaid, parts.repaid),
+    ...row("sale", t.partSale, parts.sale),
     holds
       ? { key: "end", op: "=", label, value: p.euro(parts.net_worth) }
       : { key: "end", op: "", label, value: p.euro(parts.net_worth), result: true },

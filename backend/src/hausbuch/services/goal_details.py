@@ -11,7 +11,7 @@ from fractions import Fraction
 
 from sqlalchemy import Connection
 
-from hausbuch.rules.goal import current_month, household_goal
+from hausbuch.rules.goal import GoalInputs, current_month, household_goal
 from hausbuch.rules.goal import history as H
 from hausbuch.rules.goal.goal import (
     need_walk,
@@ -81,7 +81,7 @@ def goal_details(conn: Connection, today: date) -> GoalDetails:
     out |= _spent(conn, today)
     out |= _tracked(conn, today, levers, reads, inputs)
     out["reserve_need"] = reserve_need(built)
-    out |= _parts(built, answer)
+    out |= walks_in_parts(built.goal, answer)
     out["without_one_offs"] = _without(built, answer, reads, today)
     return GoalDetails(**out)
 
@@ -296,9 +296,18 @@ def reserve_need(built: GoalReads) -> GoalReserveNeed | None:
 
 
 def walk_parts(newest_closed: str, walk) -> GoalWalkParts | None:
+    """The walk's parts as the panels show them: with a sale in the walk (proceeds not 0) the
+    flat's growth, the loans repaid and the proceeds are one row, „Verkauf der Wohnung“."""
     parts = None if walk is None else walk.parts
     if parts is None:
         return None
+    flat = {"property_growth": parts.property_growth, "repaid": parts.repaid, "sale": ZERO}
+    if parts.proceeds != 0:
+        flat = {
+            "property_growth": ZERO,
+            "repaid": ZERO,
+            "sale": parts.property_growth + parts.repaid + parts.proceeds,
+        }
     return GoalWalkParts(
         start_month=newest_closed,
         month=parts.month,
@@ -306,17 +315,16 @@ def walk_parts(newest_closed: str, walk) -> GoalWalkParts | None:
         paid_in=parts.paid_in,
         interest=parts.interest,
         invested_growth=parts.invested_growth,
-        proceeds=parts.proceeds,
-        property_growth=parts.property_growth,
-        repaid=parts.repaid,
         net_worth=parts.net_worth,
+        **flat,
     )
 
 
-def _parts(built: GoalReads, answer: HouseholdGoal) -> dict:
+def walks_in_parts(i: GoalInputs, answer: HouseholdGoal) -> dict:
     """Frames 12 and 15: the need's walk and the plan's walk in parts, a net-worth goal only
-    (the parts are the net worth's)."""
-    i = built.goal
+    (the parts are the net worth's). The need's walk is left out when its due month lies below
+    the target: a goal reached earlier in its year needs no extra, and its walk may dip by
+    December (phase 10 §7.14, 4 Dec 2026), so it would show a sum ending under the goal."""
     if i.goal.kind is not GoalKind.NET_WORTH or i.projection is None or answer.target is None:
         return {}
     newest = i.projection.basis.newest_closed
@@ -324,9 +332,10 @@ def _parts(built: GoalReads, answer: HouseholdGoal) -> dict:
     more = answer.more_saving
     if answer.noetig is not None and more is not None and more.extra is not None:
         parts = walk_parts(newest, need_walk(i, more.extra))
-        if parts is not None and parts.month == i.goal.year_end:
+        due = i.goal.year_end
+        if parts is not None and parts.month == due and parts.net_worth >= answer.target:
             out["need_parts"] = parts
-            out["need_over"] = max(ZERO, parts.net_worth - answer.target)
+            out["need_over"] = parts.net_worth - answer.target
     if answer.goal_path is not None:
         parts = walk_parts(newest, path_walk(i, answer.goal_path))
         if parts is not None and parts.month == i.goal.year_end:

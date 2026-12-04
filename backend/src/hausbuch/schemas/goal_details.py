@@ -123,8 +123,11 @@ class GoalWalkParts(Schema):
     """Frames 12 step 3, 15 step 1: a walk's last month's net worth in its parts
     (rules/plan/projection.WalkParts), each the walk's own figure: the net worth at the newest
     closed month-end (`start_month`) + paid in + the reserve's interest + the investments'
-    growth + a sale's proceeds + the properties' growth + the loans repaid = `net_worth` at
-    `month`, to the cent."""
+    growth + the properties' growth + the loans repaid + `sale` = `net_worth` at `month`, to the
+    cent. A walk that sells a flat (phase 10 §7.14, 4 Dec 2026) sends one row, `sale` („Verkauf
+    der Wohnung“): the properties' growth, the loans repaid and the sale's net proceeds as one,
+    `property_growth` and `repaid` then 0, since apart they read as a flat that vanished and a
+    loan repaid by the sale; without a sale `sale` is 0."""
 
     start_month: YearMonth
     month: YearMonth
@@ -132,9 +135,9 @@ class GoalWalkParts(Schema):
     paid_in: Money
     interest: Money
     invested_growth: Money
-    proceeds: Money
     property_growth: Money
     repaid: Money
+    sale: Money
     net_worth: Money
 
     @model_validator(mode="after")
@@ -144,19 +147,22 @@ class GoalWalkParts(Schema):
             + self.paid_in
             + self.interest
             + self.invested_growth
-            + self.proceeds
             + self.property_growth
             + self.repaid
+            + self.sale
         )
         if parts != self.net_worth:
             raise ValueError("the parts add up to net_worth")
+        if self.sale != 0 and (self.property_growth != 0 or self.repaid != 0):
+            raise ValueError("a sale is one row: property_growth and repaid are in it")
         return self
 
 
 class GoalWithoutOneOffs(Schema):
     """Frame 16, „ohne Einmaliges“ (4 Dec 2026): this year's one-off spending of the closed
     months (`added_back`, the household months' one_off_spending) added back to today's net
-    worth, and the goal walked without the planned one-offs; `reached` and `reached_without`
+    worth, into the reserve, and the goal walked without the planned one-off spending (planned
+    refunds stay; rules/goal/goal.without_one_offs); `reached` and `reached_without`
     the first month at the target with and without, on the plan's walk when there is a plan
     (`on_plan`), else as it is."""
 
