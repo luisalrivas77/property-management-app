@@ -26700,7 +26700,7 @@
           },
           "share": {
             "type": "string",
-            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "pattern": "^[0-9]+(\\.[0-9]{1,1})?$",
             "title": "Share"
           },
           "part": {
@@ -27211,7 +27211,7 @@
           "net_worth"
         ],
         "title": "GoalWalkMonth",
-        "description": "One month-end of the plan's walk (the walk GoalPath.plan_reached is read from)."
+        "description": "One month-end of the plan's walk (the walk GoalPath.plan_reached is read from); a\nnet-worth goal's only."
       },
       "GoalWindow": {
         "properties": {

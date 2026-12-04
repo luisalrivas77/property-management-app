@@ -14,7 +14,7 @@ from typing import Self
 from pydantic import Field, model_validator
 
 from .common import Money, NonNegativeMoney, Schema
-from .goal import GoalReturn
+from .goal import GoalReturn, GoalShare
 from .health import YearMonth
 from .plan import OneOff
 
@@ -42,7 +42,8 @@ class GoalNetWorthParts(Schema):
 
 
 class GoalWalkMonth(Schema):
-    """One month-end of the plan's walk (the walk GoalPath.plan_reached is read from)."""
+    """One month-end of the plan's walk (the walk GoalPath.plan_reached is read from); a
+    net-worth goal's only."""
 
     month: YearMonth
     net_worth: Money
@@ -55,7 +56,7 @@ class GoalRatePart(Schema):
 
     asset_class: str  # "depot" or "crypto"
     rate: GoalReturn
-    share: Money  # the split's percent
+    share: GoalShare  # the split's percent
     part: GoalReturn
 
 

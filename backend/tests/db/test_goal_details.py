@@ -8,13 +8,27 @@ from decimal import Decimal
 
 import pytest
 from db.matching_support import World
-from db.test_goal_path import DOABLE, HARDLY, _adopt, _answer, _goal_world
+from db.test_goal_path import DOABLE, HARDLY, _adopt, _answer, _goal_world, _save
 from db.test_goal_tracking import _follow
+from db.test_household_goal import _goal
 from db.test_services_health_snapshots import NOW, TODAY
 
+from hausbuch.schemas.goal import GoalPathActionKind
 from hausbuch.schemas.goal_details import GoalDetails
-from hausbuch.schemas.plan import GoalPathMonth, HouseholdScenarioCreate, OneOff
-from hausbuch.services import goal_details, goal_tracking, household_scenarios, net_worth
+from hausbuch.schemas.plan import (
+    GoalKind,
+    GoalPathMonth,
+    HouseholdScenarioCreate,
+    InvestmentSplit,
+    OneOff,
+)
+from hausbuch.services import (
+    fixed_budget,
+    goal_details,
+    goal_tracking,
+    household_scenarios,
+    net_worth,
+)
 
 pytestmark = pytest.mark.db
 
@@ -130,3 +144,37 @@ def test_the_signed_gap_to_the_path_and_the_reserve_at_the_newest_month_end(worl
     assert got.reserve_at is not None
     assert got.reserve_at.month_end == max(r.month_end for r in rows)
     assert got.reserve_at.full == (got.reserve_at.amount >= got.reserve_at.target)
+    # the adopted plan is followed and has not moved: the plan card's amount is the adopted one
+    answer = _answer(world)
+    adopted = answer.goal_path.adopted
+    assert adopted is not None and not adopted.moved
+    assert got.above_need == adopted.monthly - answer.noetig
+    # the reserve's target is the plan's „Reserve halten“
+    keep = next(a for a in answer.goal_path.actions if a.kind is GoalPathActionKind.KEEP_RESERVE)
+    assert got.reserve_at.target == keep.amount
+    # adopting saved the budget: the month's spending on its categories, as Monat judges it
+    view = world.query(fixed_budget.fixed_budget, TODAY)
+    assert view.judgement is not None
+    assert got.spent_month == view.month
+    assert got.spent_so_far == sum((j.spent for j in view.judgement), Decimal(0))
+
+
+def test_rate_times_share_adds_up_to_the_typed_rate(world):
+    """A saved split of 80 / 20 (the walk's effective split from it): the funds' part rounded
+    half-up, the crypto's the rest, so the two add up to the path's typed rate."""
+    _goal_world(world, DOABLE)
+    _save(world, investment_split=InvestmentSplit(depot=Decimal("80"), crypto=Decimal("20")))
+    path = _answer(world).goal_path
+    got = _details(world)
+    assert [p.asset_class for p in got.rate_parts] == ["depot", "crypto"]
+    # the walk's effective split (rules/investment_split.py), the one the typed rate is weighted by
+    assert sum((p.share for p in got.rate_parts), Decimal(0)) == 100
+    assert sum((p.part for p in got.rate_parts), Decimal(0)) == path.typed_rate
+
+
+def test_a_reserve_goal_has_no_net_worth_walk(world):
+    """The walk's months carry the net worth: a reserve goal gets none of them, nor the parts."""
+    _goal_world(world, DOABLE)
+    _follow(world, None, goal=_goal("6", kind=GoalKind.RESERVE_MONTHS))
+    got = _details(world)
+    assert (got.walk, got.crossing, got.due_value, got.parts) == ([], None, None, None)

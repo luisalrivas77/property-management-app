@@ -10436,7 +10436,8 @@ export interface components {
         GoalVerdict: "within_history" | "good_times" | "never";
         /**
          * GoalWalkMonth
-         * @description One month-end of the plan's walk (the walk GoalPath.plan_reached is read from).
+         * @description One month-end of the plan's walk (the walk GoalPath.plan_reached is read from); a
+         *     net-worth goal's only.
          */
         GoalWalkMonth: {
             /** Month */

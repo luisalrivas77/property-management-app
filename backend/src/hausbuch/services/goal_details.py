@@ -117,14 +117,16 @@ def _plans(answer: HouseholdGoal) -> Decimal | None:
 
 
 def _walk(built: GoalReads, answer: HouseholdGoal) -> dict:
-    """Frame 15 step 2: the walk GoalPath.plan_reached is read from, to the due month."""
+    """Frame 15 step 2: the walk GoalPath.plan_reached is read from, to the due month. Only for a
+    net-worth goal: the walk's months carry the net worth, which another goal is not measured
+    by (a reserve goal walks the reserve row)."""
     assert answer.goal_path is not None and answer.target is not None
+    if built.goal.goal.kind is not GoalKind.NET_WORTH:
+        return {}
     months = path_months(built.goal, answer.goal_path)
     if not months:
         return {}
     crossing = next((m for m, v in months if v >= answer.target), None)
-    if built.goal.goal.kind is not GoalKind.NET_WORTH:
-        crossing = answer.goal_path.plan_reached  # a reserve goal walks the reserve row
     return {
         "walk": [GoalWalkMonth(month=m, net_worth=v) for m, v in months],
         "crossing": crossing,
