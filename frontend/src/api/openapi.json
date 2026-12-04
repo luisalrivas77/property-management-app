@@ -14841,6 +14841,20 @@
                 "type": "null"
               }
             ]
+          },
+          "kind_percents": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "integer"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Kind Percents"
           }
         },
         "additionalProperties": false,
@@ -22601,6 +22615,18 @@
             "type": "string",
             "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
             "title": "Total Eur"
+          },
+          "share": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]+(\\.[0-9]{1,6})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Share"
           }
         },
         "additionalProperties": false,
@@ -22612,6 +22638,123 @@
           "total_eur"
         ],
         "title": "EtfAccountToday"
+      },
+      "EtfDistribution": {
+        "properties": {
+          "on": {
+            "type": "string",
+            "format": "date",
+            "title": "On"
+          },
+          "account_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Account Id"
+          },
+          "account_label": {
+            "type": "string",
+            "title": "Account Label"
+          },
+          "asset_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Asset Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "gross_eur": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Gross Eur"
+          },
+          "tax_eur": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Tax Eur"
+          },
+          "net_eur": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Net Eur"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "on",
+          "account_id",
+          "account_label",
+          "asset_id",
+          "name",
+          "gross_eur",
+          "tax_eur",
+          "net_eur"
+        ],
+        "title": "EtfDistribution",
+        "description": "One distribution booked on a depot (a confirmed movement of kind distribution, mockup\n33g frame 9): its day, fund and depot, the amount before tax, the tax the bank kept and\nwhat reached the depot's cash (gross − tax, as the cash line books it)."
+      },
+      "EtfDistributionYear": {
+        "properties": {
+          "year": {
+            "type": "integer",
+            "title": "Year"
+          },
+          "gross_eur": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Gross Eur"
+          },
+          "tax_eur": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Tax Eur"
+          },
+          "net_eur": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Net Eur"
+          },
+          "payments": {
+            "items": {
+              "$ref": "#/components/schemas/EtfDistribution"
+            },
+            "type": "array",
+            "title": "Payments"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "year",
+          "gross_eur",
+          "tax_eur",
+          "net_eur"
+        ],
+        "title": "EtfDistributionYear",
+        "description": "One year of distributions on the depots (mockup 33g frames 1, 9): Σ of its payments,\nnewest payment first. `gross_eur` and `tax_eur` equal GET /assets/performance's\n`distributions_eur` and `distributions_tax_eur` for the same year."
+      },
+      "EtfDocumentKind": {
+        "properties": {
+          "subtype": {
+            "type": "string",
+            "title": "Subtype"
+          },
+          "count": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Count"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "subtype",
+          "count"
+        ],
+        "title": "EtfDocumentKind",
+        "description": "How many of the depot's documents are of one kind (mockup 33g frame 11)."
       },
       "EtfPositionToday": {
         "properties": {
@@ -22818,6 +22961,18 @@
             "type": "boolean",
             "title": "From Report",
             "default": false
+          },
+          "report_difference_units": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+(\\.[0-9]{1,18})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Report Difference Units"
           }
         },
         "additionalProperties": false,
@@ -22855,6 +23010,62 @@
             },
             "type": "array",
             "title": "Documents"
+          },
+          "others_share": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]+(\\.[0-9]{1,6})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Others Share"
+          },
+          "distributions": {
+            "items": {
+              "$ref": "#/components/schemas/EtfDistributionYear"
+            },
+            "type": "array",
+            "title": "Distributions"
+          },
+          "documents_total": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Documents Total",
+            "default": 0
+          },
+          "documents_unread": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Documents Unread",
+            "default": 0
+          },
+          "documents_by_kind": {
+            "items": {
+              "$ref": "#/components/schemas/EtfDocumentKind"
+            },
+            "type": "array",
+            "title": "Documents By Kind"
+          },
+          "documents_new_since": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Documents New Since"
+          },
+          "documents_new": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Documents New",
+            "default": 0
           }
         },
         "additionalProperties": false,
@@ -22864,7 +23075,7 @@
           "total_eur"
         ],
         "title": "EtfToday",
-        "description": "GET /assets/etf?on=: every depot account with its funds valued on `on` (today by\ndefault) as the Übersicht and the net worth value them (D280), and the depot's\ndocuments. `total_eur` is Σ of the accounts' values."
+        "description": "GET /assets/etf?on=: every depot account with its funds valued on `on` (today by\ndefault) as the Übersicht and the net worth value them (D280), and the depot's\ndocuments. `total_eur` is Σ of the accounts' values.\n\nPhase 10 §7.14 (mockup 33g), read only, never stored: `distributions` this year and the\nyear before (frames 1, 9); the documents' counts over all of them, not only the listed\nnewest (`documents` is capped): their number, the unread ones, by kind, and the ones\nstored since `documents_new_since`, the first day of the month before `on` (frame 11's\n„neu seit Okt.“)."
       },
       "Event": {
         "properties": {
@@ -29560,6 +29771,25 @@
               }
             ],
             "title": "Already Invested"
+          },
+          "plans_monthly": {
+            "additionalProperties": {
+              "type": "string",
+              "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$"
+            },
+            "propertyNames": {
+              "$ref": "#/components/schemas/PlanClass"
+            },
+            "type": "object",
+            "title": "Plans Monthly"
+          },
+          "plans_last_paid": {
+            "additionalProperties": {
+              "type": "string",
+              "format": "date"
+            },
+            "type": "object",
+            "title": "Plans Last Paid"
           },
           "investable_left": {
             "anyOf": [

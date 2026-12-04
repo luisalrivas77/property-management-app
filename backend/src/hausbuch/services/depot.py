@@ -2115,11 +2115,12 @@ def _positions(conn: Connection, account_id: UUID) -> list[DepotPosition]:
         report = latest.get(asset_id)
         if not mine and (report is None or report.declared_units == 0):
             continue
-        reconciled, moved, value, price = None, False, None, None
+        reconciled, moved, value, price, since = None, False, None, None, None
         if report is not None:
             held = sum(
                 (r.quantity for r in mine if r.occurred_at.date() <= report.as_of), Decimal(0)
             )
+            since = units - held  # the net units moved after the report's day
             reconciled = abs(report.declared_units - held) <= rules.UNITS_TOLERANCE
             moved = any(r.quantity != 0 and r.occurred_at.date() > report.as_of for r in mine)
             if reconciled and not moved:
@@ -2155,6 +2156,10 @@ def _positions(conn: Connection, account_id: UUID) -> list[DepotPosition]:
                 units=units,
                 report_on=None if report is None else report.as_of,
                 report_units=None if report is None else report.declared_units,
+                units_since_report=since,
+                expected_units=(
+                    None if report is None or since is None else report.declared_units + since
+                ),
                 report_value_eur=None if report is None else report.declared_value_eur,
                 report_price_eur=price,
                 reconciled=reconciled,

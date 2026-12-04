@@ -1012,6 +1012,11 @@ class HouseholdPlan(Schema):
     surplus: Surplus | None = None
     plans: list[SavingsPlan] = Field(default_factory=list)
     already_invested: Money | None = None  # Σ monthly of the plans
+    # Phase 10 §7.14 (mockups 33g frame 10, 33i), read only, never stored: Σ monthly of the
+    # plans per class („Sparpläne · 1.000 € im Monat“), and each plan's last payment day in the
+    # three months it was read from („am 3.“, „zuletzt 3. Nov.“), by plan key.
+    plans_monthly: dict[PlanClass, Money] = Field(default_factory=dict)
+    plans_last_paid: dict[str, date] = Field(default_factory=dict)
     investable_left: Money | None = None  # investable − already invested, signed
     reserve: Reserve | None = None
     paths: list[Path] = Field(default_factory=list)

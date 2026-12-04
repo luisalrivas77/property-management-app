@@ -1113,7 +1113,11 @@ class DepotPosition(Schema):
     reconciled date; computed prices and NAVs come with steps 5 and 6). `cost_eur` is the
     plain Σ of the purchases' amounts while the fund was only bought on this account (§13:
     right for ETFs bought and never sold; lots are phase 7), and `gain_eur` value − cost when
-    both are shown."""
+    both are shown.
+
+    Phase 10 §7.14 (mockup 33g frames 8, 8b), read only: `units_since_report` is the net units
+    of the confirmed movements after the report's day („Gekauft seit“), and `expected_units`
+    the report's units plus those („Soll heute“); both None without a report."""
 
     asset_id: UUID
     isin: str | None = None
@@ -1121,6 +1125,8 @@ class DepotPosition(Schema):
     units: Quantity
     report_on: date | None = None
     report_units: NonNegativeQuantity | None = None
+    units_since_report: Quantity | None = None
+    expected_units: Quantity | None = None
     report_value_eur: Money | None = None
     report_price_eur: PriceEur | None = None
     reconciled: bool | None = None

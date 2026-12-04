@@ -5618,6 +5618,10 @@ export interface components {
             distributions_tax_eur: string;
             etf_plan?: components["schemas"]["KindPlan"] | null;
             crypto_plan?: components["schemas"]["KindPlan"] | null;
+            /** Kind Percents */
+            kind_percents?: {
+                [key: string]: number;
+            } | null;
         };
         /** AssociationFact */
         AssociationFact: {
@@ -8799,6 +8803,69 @@ export interface components {
             cash?: components["schemas"]["NetWorthLine"][];
             /** Total Eur */
             total_eur: string;
+            /** Share */
+            share?: string | null;
+        };
+        /**
+         * EtfDistribution
+         * @description One distribution booked on a depot (a confirmed movement of kind distribution, mockup
+         *     33g frame 9): its day, fund and depot, the amount before tax, the tax the bank kept and
+         *     what reached the depot's cash (gross − tax, as the cash line books it).
+         */
+        EtfDistribution: {
+            /**
+             * On
+             * Format: date
+             */
+            on: string;
+            /**
+             * Account Id
+             * Format: uuid
+             */
+            account_id: string;
+            /** Account Label */
+            account_label: string;
+            /**
+             * Asset Id
+             * Format: uuid
+             */
+            asset_id: string;
+            /** Name */
+            name: string;
+            /** Gross Eur */
+            gross_eur: string;
+            /** Tax Eur */
+            tax_eur: string;
+            /** Net Eur */
+            net_eur: string;
+        };
+        /**
+         * EtfDistributionYear
+         * @description One year of distributions on the depots (mockup 33g frames 1, 9): Σ of its payments,
+         *     newest payment first. `gross_eur` and `tax_eur` equal GET /assets/performance's
+         *     `distributions_eur` and `distributions_tax_eur` for the same year.
+         */
+        EtfDistributionYear: {
+            /** Year */
+            year: number;
+            /** Gross Eur */
+            gross_eur: string;
+            /** Tax Eur */
+            tax_eur: string;
+            /** Net Eur */
+            net_eur: string;
+            /** Payments */
+            payments?: components["schemas"]["EtfDistribution"][];
+        };
+        /**
+         * EtfDocumentKind
+         * @description How many of the depot's documents are of one kind (mockup 33g frame 11).
+         */
+        EtfDocumentKind: {
+            /** Subtype */
+            subtype: string;
+            /** Count */
+            count: number;
         };
         /**
          * EtfPositionToday
@@ -8866,12 +8933,20 @@ export interface components {
              * @default false
              */
             from_report: boolean;
+            /** Report Difference Units */
+            report_difference_units?: string | null;
         };
         /**
          * EtfToday
          * @description GET /assets/etf?on=: every depot account with its funds valued on `on` (today by
          *     default) as the Übersicht and the net worth value them (D280), and the depot's
          *     documents. `total_eur` is Σ of the accounts' values.
+         *
+         *     Phase 10 §7.14 (mockup 33g), read only, never stored: `distributions` this year and the
+         *     year before (frames 1, 9); the documents' counts over all of them, not only the listed
+         *     newest (`documents` is capped): their number, the unread ones, by kind, and the ones
+         *     stored since `documents_new_since`, the first day of the month before `on` (frame 11's
+         *     „neu seit Okt.“).
          */
         EtfToday: {
             /**
@@ -8885,6 +8960,29 @@ export interface components {
             total_eur: string;
             /** Documents */
             documents?: components["schemas"]["DepotDocumentStatus"][];
+            /** Others Share */
+            others_share?: string | null;
+            /** Distributions */
+            distributions?: components["schemas"]["EtfDistributionYear"][];
+            /**
+             * Documents Total
+             * @default 0
+             */
+            documents_total: number;
+            /**
+             * Documents Unread
+             * @default 0
+             */
+            documents_unread: number;
+            /** Documents By Kind */
+            documents_by_kind?: components["schemas"]["EtfDocumentKind"][];
+            /** Documents New Since */
+            documents_new_since?: string | null;
+            /**
+             * Documents New
+             * @default 0
+             */
+            documents_new: number;
         };
         /** Event */
         Event: {
@@ -11253,6 +11351,14 @@ export interface components {
             plans?: components["schemas"]["SavingsPlan"][];
             /** Already Invested */
             already_invested?: string | null;
+            /** Plans Monthly */
+            plans_monthly?: {
+                [key: string]: string;
+            };
+            /** Plans Last Paid */
+            plans_last_paid?: {
+                [key: string]: string;
+            };
             /** Investable Left */
             investable_left?: string | null;
             reserve?: components["schemas"]["Reserve"] | null;

@@ -276,6 +276,29 @@ def plan_lines(conn: Connection, months: Sequence[str]) -> list[S.PlanLine]:
     return lines
 
 
+def plans_monthly(plans: Sequence[SavingsPlan]) -> dict[PlanClass, Decimal]:
+    """Σ monthly of the plans per class (phase 10 §7.14, mockup 33g frame 10); a class with
+    no plan is left out."""
+    out: dict[PlanClass, Decimal] = {}
+    for plan in plans:
+        out[plan.asset_class] = out.get(plan.asset_class, Decimal("0.00")) + plan.monthly
+    return out
+
+
+def plans_last_paid(lines: Sequence[S.PlanLine], plans: Sequence[SavingsPlan]) -> dict[str, date]:
+    """Each plan's last payment day among the lines it was read from (phase 10 §7.14, mockup
+    33g frame 10: „am 3.“, „zuletzt 3. Nov.“), keyed as S.detect keys a destination."""
+    keys = {plan.key for plan in plans}
+    last: dict[str, date] = {}
+    for line in lines:
+        if line.amount >= 0:
+            continue
+        key = str(line.account_id) if line.account_id is not None else S.payee_key(line.payee or "")
+        if key in keys and (key not in last or line.booked > last[key]):
+            last[key] = line.booked
+    return last
+
+
 # --- To-dos ----------------------------------------------------------------------------------
 
 
@@ -859,6 +882,7 @@ def plan_parts(
     detected = S.detect(lines, list(last_three))
     plans = S.apply_overrides(detected, levers.plan_overrides)
     invested = S.already_invested(plans)
+    last_paid = plans_last_paid(lines, plans)
     todos += scenario_todos(conn, levers, detected, newest, means, _kinds(inputs))
     if levers.income_changes:
         todos.append(_income_change_todo())
@@ -983,6 +1007,8 @@ def plan_parts(
             "surplus": sur,
             "plans": plans,
             "already_invested": invested,
+            "plans_monthly": plans_monthly(plans),
+            "plans_last_paid": last_paid,
             "investable_left": sur.amount(SurplusKey.INVESTABLE) - invested,
             "reserve": reserve,
             "paths": rows.rows,
