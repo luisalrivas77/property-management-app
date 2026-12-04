@@ -155,8 +155,8 @@ def plan_check_todo() -> HealthTodo:
         code=HealthTodoCode.PLAN_CHECK,
         text=(
             "Seit ihr den Plan übernommen habt, hat sich geändert, womit er gerechnet wurde "
-            "(das Ziel, die Renditen, das Budget für Wünsche oder eure Monate). Prüft den Plan "
-            "und übernehmt ihn neu, wenn er passt."
+            "(das Ziel, die Renditen, die Aufteilung eurer Anlagen oder eure Monate). "
+            "Prüft den Plan und übernehmt ihn neu, wenn er passt."
         ),
         action="Plan prüfen",
         href=PLAN_PAGE_HREF,
@@ -226,8 +226,10 @@ def adopt_path(ctx: CommandContext, data: GoalPathAdopt | None = None) -> Househ
     the proposal on the real months, services.fixed_budget `path_budget`; the household's
     lasting spending changes on its lines collide as on a save, refused
     household_scenario.budget_collision unless `data.resolutions` says which to keep; a path
-    that cuts nothing, on track or not, keeps the household's own spending changes, spending
-    choice and budget, Q-O193), and `goal_choice` with the return followed `path` and today's
+    with an extra above 0 writes it even when nothing is lowered, while one without an extra
+    (on track, or step 2 at a room of 0) keeps the household's own spending changes, spending
+    choice and budget, Q-O193, unless that budget misses the goal), and `goal_choice` with the
+    return followed `path` and today's
     day. The path is computed on the real months, never on a saved budget (the base of the
     plan, rules/goal `real_months`). RuleViolationError household_scenario.path_invalid
     without a goal or a path that can be adopted, or when the path would invest less than
@@ -286,15 +288,14 @@ def adopt_path(ctx: CommandContext, data: GoalPathAdopt | None = None) -> Househ
     saved = basis.budget
     before: SavedBudget | None = None
     written: SavedBudget | None = None
-    # A path whose wants budget cuts nothing (on track, or step 2 with no room) leaves the
-    # household's spending changes, its spending choice and its budget as they are (Q-O193),
-    # while that budget still reaches the goal (review 3 Dec 2026, Luis: „the goal triggers
-    # the budget“). One that cuts, or a household budget under which the goal's word is not
-    # on track, writes the budget's proposal for the goal's need on the real months (D326;
-    # without a cut, the usual months): the household's lasting changes on its lines are
-    # asked about, as on a save.
-    # §7.15 „The plan reads the proposal“ (4 Dec 2026): a path with an extra writes its
-    # proposal even when the usual months already meet it and nothing is lowered
+    # A path without an extra (on track, or step 2 with no room) leaves the household's
+    # spending changes, its spending choice and its budget as they are (Q-O193), while that
+    # budget still reaches the goal (review 3 Dec 2026, Luis: „the goal triggers the
+    # budget“). One with an extra (§7.15 „The plan reads the proposal“, 4 Dec 2026: also when
+    # nothing is lowered), or a household budget under which the goal's word is not on track,
+    # writes the budget's proposal for the goal's need on the real months (D326; without a
+    # cut, the usual months): the household's lasting changes on its lines are asked about,
+    # as on a save.
     writes_budget = path.state is not GoalPathState.ON_TRACK and path.extra > 0
     if not writes_budget and basis.budget is not None:
         writes_budget = _word_of(conn, today, row, basis, inputs) is not GoalWord.ON_TRACK

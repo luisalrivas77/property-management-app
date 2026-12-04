@@ -458,40 +458,21 @@ class Basis:
         return categories(code_means, self.fixed, self.overrides, self.one_off_codes)
 
 
-def uncounted(cats: Sequence[Category]) -> Decimal:
-    """R: what the budget never counts, Σ −mean over the categories whose mean is below 0 (a
-    refund: its usual month is 0, while the walk on the real months counts it coming in)."""
-    return sum((-c.mean for c in cats if c.mean < 0), ZERO)
-
-
-def plan_need(
-    income: Decimal,
-    regular: Decimal,
-    cats: Sequence[Category],
-    extra: Decimal,
-    buffer_percent: Decimal,
-) -> Decimal:
-    """The planned saving the budget must leave for the plan's extra: `saving_needed` less R
-    (`uncounted`), so a refund never deepens the cut and the cut closes exactly the extra
-    (goal_path.yaml `a_refund_cuts_only_the_extra`)."""
-    return saving_needed(income, regular, extra, buffer_percent) - uncounted(cats)
-
-
 def plan_room(
     regular: Decimal, cats: Sequence[Category], fixed: Sequence[Fixed], buffer_percent: Decimal
 ) -> Decimal:
     """The goal plan's room: the largest whole euro e ≥ 0 a month whose need (`saving_needed`)
     the wants alone close, every want category at most down to its floor and the fixed wants
     cancelled whole, so `propose` meets it without its needs step: gross(e) ≤ the regular
-    spending + R − M, M the most-cut budget (the base less what the wants give), R what the
-    budget never counts (`uncounted`). 0 when even e = 0 is not closed so."""
+    spending − M, M the most-cut budget (the base less what the wants give); a refund lowers
+    neither (Luis, 4 Dec 2026: „Don't count on refunds“). 0 when even e = 0 is not closed so."""
     want = BudgetClass.WANT
     variable = sum(
         (Decimal(c.usual - _want_floor(c)) for c in cats if c.budget_class is want), ZERO
     )
     whole = sum((f.monthly for f in fixed if f.budget_class is want and f.monthly > 0), ZERO)
     gives = variable + whole
-    limit = regular + uncounted(cats) - (usual_total(cats, fixed) - gives)
+    limit = regular - (usual_total(cats, fixed) - gives)
     if limit <= 0 or buffer_percent >= 100:
         return ZERO
     e = math.floor(Fraction(limit) * (1 - Fraction(buffer_percent) / 100))
@@ -516,7 +497,7 @@ def plan_cut(
         income,
         cats,
         basis.fixed,
-        goal_need=plan_need(income, regular, cats, extra, buffer_percent),
+        goal_need=saving_needed(income, regular, extra, buffer_percent),
         references=basis.references,
         cap_percent=basis.cap_percent,
         household_type=basis.household_type,
@@ -770,11 +751,17 @@ def triggers(
             )
         )
     saving = income - budget.total
-    if goal_need is not None and saving < goal_need:
+    # in the budget's whole euros (review of PR #899): its total above the largest whole-euro
+    # total that meets the need, rounded up, so a gap of cents never raises it, a euro does
+    if goal_need is not None and budget.total > _ceil_euro(income - goal_need):
         out.append(
             BudgetTrigger(kind=BudgetTriggerKind.GOAL_NEEDS_MORE, saved=saving, now=goal_need)
         )
     return out
+
+
+def _ceil_euro(value: Decimal) -> Decimal:
+    return Decimal(math.ceil(value)).quantize(CENT)
 
 
 def fingerprint(found: Sequence[BudgetTrigger]) -> str | None:

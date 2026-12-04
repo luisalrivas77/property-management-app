@@ -8,7 +8,7 @@ rules/budget/fixed_budget.py; this module reads their inputs and writes the leve
   never stands on itself: the mean income, the codes' means, the regular spending; the fixed
   payments the Budget lists (D300); the household's type for the reference table (D324: the
   owners and the children under 18 of phase 4b's child rows); the goal's need as a planned
-  saving (`FB.plan_need` on route 2's extra a month, 0 on track, None without a goal or an
+  saving (`saving_needed` on route 2's extra a month, 0 on track, None without a goal or an
   answer).
 - **GET /household-budget/fixed** (`fixed_budget`): the saved budget, the proposal, both
   identities for the walk's first month, the targets as a check, the month's judgement and
@@ -133,17 +133,12 @@ def budget_reads(
     fixed = basis.fixed
     extra = None if goal is None else _goal_extra(goal)
     cats = basis.categories(parts.means)
-    # the plan's own need (FB.plan_need): a refund the budget never counts never deepens it
+    # the plan's own need; a refund lowers it not (Luis, 4 Dec 2026: „Don't count on refunds“)
     need = (
         None
         if extra is None or measured.goal is None
-        else FB.plan_need(income, regular, cats, extra, levers.buffer_percent)
+        else FB.saving_needed(income, regular, extra, levers.buffer_percent)
     )
-    if need is not None and extra == 0:
-        # §7.15 „The plan reads the proposal“ (4 Dec 2026): on track the plan cuts nothing, its
-        # base the usual months in whole euros; they never need more than they leave (a mean
-        # rounded up by cents raises no „Budget prüfen“ and cuts no euro)
-        need = min(need, income - FB.usual_total(cats, fixed))
     proposal = FB.propose(
         income,
         cats,

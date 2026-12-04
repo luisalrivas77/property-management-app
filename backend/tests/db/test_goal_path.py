@@ -614,6 +614,34 @@ def test_the_wants_net_equals_the_budgets_wants_line(world):
     assert _answer(world).goal_path.ceiling.wants_kept <= net
 
 
+def test_a_refund_is_cut_too_and_the_adopted_budget_reaches_the_goal(world):
+    """Luis, 4 Dec 2026: „Don't count on refunds“ (review of PR #899, F1). A variable want
+    (clothing, 100 € a month at three shops) beside a refund of 100 € a month: the budget
+    counts the refund 0, so the plan's need is not lowered by it and the cut covers it too.
+    Once adopted, the walk on the saved budget reads the goal on track, and adopting again
+    writes nothing."""
+    _, private = _projected(world)
+    for month, (shop, amount) in enumerate(
+        (("Laden Eins", "-120.00"), ("Laden Zwei", "-80.00"), ("Laden Drei", "-100.00")), 1
+    ):
+        line = private.line(date(2027, month, 12), amount, name=shop)
+        _book(world, line, amount, C.HH_CLOTHING)
+        line = private.line(date(2027, month, 22), "100.00", name=f"Erstattung {month}")
+        _book(world, line, "100.00", C.HH_REFUND)
+    _series(world)
+    _follow(world, None, goal=_goal(DOABLE))
+    path = _answer(world).goal_path
+    assert path is not None and path.adoptable and path.extra > 0, path
+    row = _adopt(world)
+    assert (
+        row.levers.budget is not None and row.levers.budget == row.levers.goal_path.budget_written
+    )
+    got = _answer(world)
+    assert got.word is GoalWord.ON_TRACK, (got.word, got.goal_path.state)
+    assert HealthTodoCode.PLAN_CHECK not in {t.code for t in got.todos}
+    assert _adopt(world).id == row.id  # adopting again writes nothing
+
+
 def _no_room(world: World) -> None:
     """The restaurant (the only want) moved to the needs: nothing can be cut (room 0) and the
     path is step 2's, adoptable, with an empty wants budget. Since 4 Dec 2026 a wants target

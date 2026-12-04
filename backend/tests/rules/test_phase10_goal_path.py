@@ -148,7 +148,7 @@ def test_the_plan_reads_the_proposal(case) -> None:
     assert [f.key for f in got.fixed if f.cancelled] == want.cancelled
     assert FB.wants_of(got) == want.wants_budget_total
     assert (got.saving, got.missing) == (want.saving, Decimal("0.00"))
-    assert got.goal_need == FB.plan_need(case.income, regular, cats, case.extra, b)
+    assert got.goal_need == FB.saving_needed(case.income, regular, case.extra, b)
     for extra in (room, case.extra):  # within the room the needs keep their usual months
         cut = FB.plan_cut(case.income, regular, cats, basis, extra, b)
         assert cut is not None and cut.missing == 0
@@ -374,7 +374,10 @@ def test_the_plans_steps_per_state(case) -> None:
     assert len({a.code for a in by["wants_cut"]}) == len(by["wants_cut"])
     assert (len(by["wants_cut"]) > 0) != (len(by["wants_none"]) == 1)
     for a in by["wants_none"]:
-        assert a.within_target == (a.amount <= path.ceiling.wants_kept)
+        kept = path.ceiling.wants_kept
+        if inputs.wants_max is not None:  # the target itself, a check only (D323)
+            kept = (inputs.wants_max * path.ceiling.income / 100).quantize(Decimal("0.01"))
+        assert a.within_target == (a.amount <= kept)
         assert (a.wants_percent is None) == (inputs.wants_max is None)
     # the return needed only in step 2's states, as the path names it
     assert [a.rate for a in by["return_needed"]] == (
@@ -454,6 +457,39 @@ def test_the_plans_steps_on_sample_numbers() -> None:
         replace(figures, cuts=[], wants_net=d("450.00"), wants_max=None, return_needed=None)
     )[-1]
     assert (above.amount, above.within_target, above.wants_percent) == (d("450.00"), False, None)
+    # review of PR #899: income 5,000, wants 900, a target of 3 % (150): above the target,
+    # although the wants the plan keeps (here the usual months' 900, room 0) hold all of it
+    low = ceiling.model_copy(
+        update={"income": d("5000.00"), "wants_kept": d("900.00"), "suggested": True}
+    )
+    three = PA.actions_of(
+        replace(
+            figures,
+            cuts=[],
+            ceiling=low,
+            wants_net=d("900.00"),
+            wants_max=d("3"),
+            return_needed=None,
+        )
+    )[-1]
+    assert (three.kind, three.amount, three.within_target, three.wants_percent) == (
+        K.WANTS_NONE,
+        d("900.00"),
+        False,
+        d("3"),
+    )
+    # and a target of 30 % (1,500) holds the 900 although the plan keeps only 450
+    thirty = PA.actions_of(
+        replace(
+            figures,
+            cuts=[],
+            ceiling=low.model_copy(update={"wants_kept": d("450.00")}),
+            wants_net=d("900.00"),
+            wants_max=d("30"),
+            return_needed=None,
+        )
+    )[-1]
+    assert (thirty.within_target, thirty.wants_percent) == (True, d("30"))
     # no split (a goal of a sum or the reserve): no parts, nothing invested now, no reserve row
     kept = PA.actions_of(replace(figures, split=None))
     assert [(a.kind, a.amount_depot) for a in kept] == [

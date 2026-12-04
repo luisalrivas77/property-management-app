@@ -285,11 +285,16 @@ def actions_of(f: PlanFigures) -> list[GoalPathAction]:
         ]
     else:
         net = max(f.wants_net, ZERO)
+        # the household's wants target is only a check (D323): within it against the target's
+        # share of the income itself, else against the wants the plan keeps (review of PR #899)
+        keep = f.ceiling.wants_kept
+        if f.wants_max is not None:
+            keep = (f.wants_max * f.ceiling.income / 100).quantize(CENT, ROUND_HALF_UP)
         out.append(
             GoalPathAction(
                 kind=GoalPathActionKind.WANTS_NONE,
                 amount=net,
-                within_target=net <= f.ceiling.wants_kept,
+                within_target=net <= keep,
                 wants_percent=f.wants_max,
                 adopted_budget=f.adopted_budget,
             )

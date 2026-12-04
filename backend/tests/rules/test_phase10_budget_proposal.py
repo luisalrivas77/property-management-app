@@ -276,6 +276,8 @@ def test_the_plans_cut_meets_its_need_exactly() -> None:
     assert (at_room.goal_need, at_room.saving) == (Decimal("548.46"), Decimal("549.00"))
     assert [f.key for f in at_room.fixed if f.cancelled] == [sub]
     assert FB.plan_cut(income, regular, cats, basis, Decimal("0"), buffer) is None
-    # a saved budget short of the need by a cent raises „Budget prüfen“ (no tolerance left)
-    short = FB.as_saved(at_room, "2026-12", income)
-    assert FB.triggers(short, fixed, income, at_room.saving + Decimal("0.01")) != []
+    # „Budget prüfen“ compares in the budget's whole euros (review of PR #899): a need above
+    # the saving by cents raises nothing, by a euro or more it does
+    saved = FB.as_saved(at_room, "2026-12", income)
+    assert FB.triggers(saved, fixed, income, at_room.saving + Decimal("0.99")) == []
+    assert FB.triggers(saved, fixed, income, at_room.saving + Decimal("1.00")) != []
