@@ -10,6 +10,7 @@
 import { useState, type ReactNode } from "react";
 
 import { api, ok } from "@/api/client";
+import { ApiError, ruleCodes } from "@/api/errors";
 import type { components } from "@/api/types";
 import { useBudgetWrite, type Resolutions } from "@/components/budgetCollision";
 import {
@@ -95,30 +96,57 @@ export function budgetLabelOf(fixed: FixedBudgetView | undefined): (key: string)
   };
 }
 
-/** POST /household-budget/fixed with the proposal's own amounts and cancelled fixed wants. */
-function useSaveProposal(fixed: FixedBudgetView, onSaved: () => void) {
+const PROPOSAL_CHANGED = "household_scenario.budget_proposal_changed";
+
+/** Whether a save was refused because the proposal changed since it was read (D349). */
+function proposalChanged(error: unknown): boolean {
+  return error instanceof ApiError && error.body != null && ruleCodes(error.body).includes(PROPOSAL_CHANGED);
+}
+
+/** POST /household-budget/fixed with the proposal's own amounts and cancelled fixed wants, and its
+ * fingerprint (§7.18 (c), D349): a proposal that is no longer today's is refused 409, nothing is
+ * stored; then `onChanged` reads it again and `changed` says so in one line. */
+function useSaveProposal(fixed: FixedBudgetView, onSaved: () => void, onChanged: () => void) {
   const { run, dialog } = useBudgetWrite<unknown>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
+  const [changed, setChanged] = useState(false);
   const proposal = fixed.proposal;
+  const mark = fixed.proposal_fingerprint;
   async function save() {
     if (!proposal || busy) return;
     setBusy(true);
     setError(null);
+    setChanged(false);
     const amounts = Object.fromEntries((proposal.categories ?? []).map((c) => [c.key, c.amount]));
     const cancelled = (proposal.fixed ?? []).filter((f) => f.cancelled).map((f) => f.key);
+    const body = { amounts, cancelled, ...(mark != null ? { proposal_fingerprint: mark } : {}) };
     try {
       const answer = await run((resolutions?: Resolutions) =>
-        ok(api.POST("/api/household-budget/fixed", { body: { amounts, cancelled, ...(resolutions ? { resolutions } : {}) } })),
+        ok(api.POST("/api/household-budget/fixed", { body: { ...body, ...(resolutions ? { resolutions } : {}) } })),
       );
       if (answer !== null) onSaved();
     } catch (caught) {
-      setError(caught);
+      if (proposalChanged(caught)) {
+        setChanged(true);
+        onChanged();
+      } else setError(caught);
     } finally {
       setBusy(false);
     }
   }
-  return { save, busy, error, dialog, possible: proposal != null };
+  return { save, busy, error, changed, dialog, possible: proposal != null };
+}
+
+/** The line after a refused save of a stale proposal (D349): it changed, check it, save again. */
+function ChangedLine({ changed }: { changed: boolean }) {
+  const t = useT(fixedBudget);
+  if (!changed) return null;
+  return (
+    <p className="notice notice-warn" role="status" data-testid="budget-proposal-changed">
+      {t.proposalChanged}
+    </p>
+  );
 }
 
 /** Income − budget (− the planned one-offs) = planned saving, the D321 identity's own lines. */
@@ -141,14 +169,20 @@ export function BudgetProposalBox({
   fixed,
   proposalLink,
   onSaved,
+  onChanged,
+  held = false,
 }: {
   fixed: FixedBudgetView;
   proposalLink: DetailLinkProps;
   onSaved: () => void;
+  /** Reads the proposal again after a save refused as stale (D349). */
+  onChanged: () => void;
+  /** A keep or the reload after it is running: the proposal shown may be stale (D349). */
+  held?: boolean;
 }) {
   const t = useT(fixedBudget);
   const kf = useKitFormat();
-  const { save, busy, error, dialog } = useSaveProposal(fixed, onSaved);
+  const { save, busy, error, changed, dialog } = useSaveProposal(fixed, onSaved, onChanged);
   const proposal = fixed.proposal;
   const total = fixed.sides?.proposal.total ?? proposal?.total;
   const saving = fixed.proposal_identity?.saving ?? proposal?.saving;
@@ -159,7 +193,7 @@ export function BudgetProposalBox({
       <SetupBox
         action={
           <Buttons>
-            <Button onClick={() => void save()} disabled={busy} aria-busy={busy}>
+            <Button onClick={() => void save()} disabled={busy || held} aria-busy={busy || held}>
               {busy ? t.adopting : t.adopt}
             </Button>
             <Button secondary link={proposalLink}>
@@ -171,6 +205,7 @@ export function BudgetProposalBox({
         {goal ? t.noBudgetGoal(kf.euro(total), kf.euro(saving)) : t.noBudgetPlain(kf.euro(total), kf.euro(saving))}
         {nonZero(proposal.missing) && proposal.missing != null ? ` ${t.missing(kf.euro(proposal.missing))}` : null}
       </SetupBox>
+      <ChangedLine changed={changed} />
       {error != null ? <ErrorNotice error={error} /> : null}
       {dialog}
     </div>
@@ -227,6 +262,8 @@ export function FixedBudgetPanel({
   detail,
   onSaved,
   onDismissed,
+  held = false,
+  onKeeping,
 }: {
   id: FixedPanelId;
   fixed: FixedBudgetView | undefined;
@@ -236,12 +273,18 @@ export function FixedBudgetPanel({
   /** After a save: reload, then show „Budget gespeichert“. */
   onSaved: () => void;
   onDismissed: () => void;
+  /** A keep or the reload after it is running: „Budget übernehmen“ waits (§7.18 (c), D349). */
+  held?: boolean;
+  /** Hears when a keep in the panel starts and ends, so the page holds its saves too. */
+  onKeeping?: (busy: boolean) => void;
 }): ReactNode {
   const kf = useKitFormat();
   const monthLabel = `${kf.shortMonth(month)} ${month.slice(0, 4)}`;
   if (fixed === undefined) return <LoadingLine />;
-  if (id === "vorschlag") return <ProposalPanel fixed={fixed} detail={detail} onSaved={onSaved} onChanged={onDismissed} />;
-  if (id === "pruefen") return <CheckPanel fixed={fixed} monthLabel={monthLabel} detail={detail} onSaved={onSaved} onDismissed={onDismissed} />;
+  const hold = { held, onKeeping };
+  if (id === "vorschlag") return <ProposalPanel fixed={fixed} detail={detail} onSaved={onSaved} onChanged={onDismissed} {...hold} />;
+  if (id === "pruefen")
+    return <CheckPanel fixed={fixed} monthLabel={monthLabel} detail={detail} onSaved={onSaved} onDismissed={onDismissed} {...hold} />;
   return <SavedPanel fixed={fixed} detail={detail} />;
 }
 
@@ -273,23 +316,32 @@ function FoldRows({ rows }: { rows: ReactNode[] }) {
   );
 }
 
+interface Hold {
+  /** A keep or the reload after it is running (D349). */
+  held: boolean;
+  onKeeping?: (busy: boolean) => void;
+}
+
 function ProposalPanel({
   fixed,
   detail,
   onSaved,
   onChanged,
+  held,
+  onKeeping,
 }: {
   fixed: FixedBudgetView;
   detail: Detail;
   onSaved: () => void;
   /** After „Behalten“ (§7.18 (c)): reload, the panel stays. */
   onChanged: () => void;
-}) {
+} & Hold) {
   const t = useT(fixedBudget);
   const kf = useKitFormat();
   const label = budgetLabelOf(fixed);
-  const { save, busy, error, dialog } = useSaveProposal(fixed, onSaved);
-  const keeper = useKeep(onChanged);
+  const { save, busy, error, changed, dialog } = useSaveProposal(fixed, onSaved, onChanged);
+  const keeper = useKeep(onChanged, onKeeping);
+  const waiting = held || keeper.busy != null;
   const details = useGoalDetails();
   const proposal = fixed.proposal;
   const sides = fixed.sides;
@@ -395,10 +447,11 @@ function ProposalPanel({
             <FoldRows rows={other.map(row)} />
           </Card>
         ) : null}
+        <ChangedLine changed={changed} />
         {error != null ? <ErrorNotice error={error} /> : null}
         <KeepFeedback keeper={keeper} />
         <Buttons>
-          <Button onClick={() => void save()} disabled={busy} aria-busy={busy}>
+          <Button onClick={() => void save()} disabled={busy || waiting} aria-busy={busy || waiting}>
             {busy ? t.adopting : t.adopt}
           </Button>
           <Button secondary onClick={detail.close}>
@@ -456,18 +509,21 @@ function CheckPanel({
   detail,
   onSaved,
   onDismissed,
+  held,
+  onKeeping,
 }: {
   fixed: FixedBudgetView;
   monthLabel: string;
   detail: Detail;
   onSaved: () => void;
   onDismissed: () => void;
-}) {
+} & Hold) {
   const t = useT(fixedBudget);
   const kf = useKitFormat();
   const label = budgetLabelOf(fixed);
-  const { save, busy, error, dialog } = useSaveProposal(fixed, onSaved);
-  const keeper = useKeep(onDismissed);
+  const { save, busy, error, changed, dialog } = useSaveProposal(fixed, onSaved, onDismissed);
+  const keeper = useKeep(onDismissed, onKeeping);
+  const waiting = held || keeper.busy != null;
   const [dismissing, setDismissing] = useState(false);
   const [dismissError, setDismissError] = useState<unknown>(null);
   const sides = fixed.sides;
@@ -559,10 +615,11 @@ function CheckPanel({
         ) : null}
         <KeptCard kept={fixed.kept ?? []} keeper={keeper} label={label} />
         <KeepFeedback keeper={keeper} />
+        <ChangedLine changed={changed} />
         {error != null ? <ErrorNotice error={error} /> : null}
         {dismissError != null ? <ErrorNotice error={dismissError} /> : null}
         <Buttons>
-          <Button onClick={() => void save()} disabled={busy || fixed.proposal == null} aria-busy={busy}>
+          <Button onClick={() => void save()} disabled={busy || waiting || fixed.proposal == null} aria-busy={busy || waiting}>
             {busy ? t.adopting : t.saveNew}
           </Button>
           <Button secondary onClick={() => void dismiss()} disabled={dismissing || fingerprint == null}>

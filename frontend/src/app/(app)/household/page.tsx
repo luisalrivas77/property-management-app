@@ -25,6 +25,7 @@ import {
   useCallback,
   useEffect,
   useId,
+  useState,
   type ReactNode,
 } from "react";
 
@@ -494,6 +495,10 @@ function HouseholdMonth({
   // the proposal and „Budget prüfen“ (GET /household-budget/fixed).
   const loadFixed = useCallback(() => loadFixedBudget(todayIso().slice(0, 7)), []);
   const fixed = useLoad(loadFixed);
+  // §7.18 (c), D349: while a keep („Behalten“) or the reload after it runs, the proposal on screen
+  // may be the one before it, so „Budget übernehmen“ waits (5 Dec 2026, a stale proposal saved)
+  const [keeping, setKeeping] = useState(false);
+  const held = keeping || fixed.loading;
   if (!month) return null;
   const fixedChanged = () => {
     onChanged();
@@ -771,6 +776,8 @@ function HouseholdMonth({
           detail={fixedDetail}
           onSaved={fixedSaved}
           onDismissed={fixedChanged}
+          held={held}
+          onKeeping={setKeeping}
         />
       </DetailPanel>
     );
@@ -835,6 +842,8 @@ function HouseholdMonth({
                       fixed={fixedRunning}
                       proposalLink={fixedDetail.linkProps("vorschlag")}
                       onSaved={fixedSaved}
+                      onChanged={fixedChanged}
+                      held={held}
                     />
                   ) : undefined
                 }
