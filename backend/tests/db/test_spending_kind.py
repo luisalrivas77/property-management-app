@@ -399,11 +399,11 @@ def test_luis_test_eating_out_and_small_purchases_are_never_one_off(
 
 def test_no_stored_month_is_rewritten(world, private, app_engine, tmp_path):
     """Q-O206: a month stored before stays as stored, and the daily task stores no new row
-    for it although its one-offs read differently now; health-check names the payment."""
+    for it although its one-offs read differently now; health-check names the payment. (A
+    furniture bill the size rule marks; until Q-O209 (a) this was a car service, which now
+    recurs by nature and is never one-off by size.)"""
     _base(world, private)
-    _, bill = _line(
-        world, private, date(2027, 3, 18), "-870.00", "Werkstatt Beispiel", C.HH_CAR_SERVICE
-    )
+    _, bill = _line(world, private, date(2027, 3, 18), "-870.00", "Moebelhaus Beispiel", C.HH_HOME)
     world.cmd(net_worth.capture_month_end, date(2027, 3, 31))
     world.cmd(health.store_snapshot, "2027-03")
     march = health_snapshot_table.c.month_end == date(2027, 3, 31)

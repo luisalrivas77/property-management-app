@@ -57,7 +57,13 @@ GOAL = phase10.load("goal").cases
 # categories that recur by nature, RECURRING_CODES, never one-off by the AI or the size, and the
 # AI's one-off only from AI_ONE_OFF_MIN = 150 €). No stored month is rewritten (D242, Q-O206)
 # (was 1589c2b3...).
-RULE_VERSION = "8eb68018b219b2d6264ee0dd210274a9a018d5d747b980baf71e0275ef4eb69b"
+# Moved a third time 5 Dec 2026 by §7.18 (n) 2 (Luis's follow-up: travel, hh_travel,
+# hh_flights and hh_lodging, joins RECURRING_CODES). No stored month is rewritten (D242,
+# Q-O206) (was 8eb68018...).
+# Moved a fourth time 5 Dec 2026 by §7.18 (n) 2 (Q-O209 (a), Luis: the car's workshop,
+# hh_car_service, joins RECURRING_CODES). No stored month is rewritten (D242, Q-O206)
+# (was 6257ac18...). 33a320db after renumbering Q-O207/208 to 209/210 in a comment (5 Dec 2026).
+RULE_VERSION = "33a320db736d6730f7acaffa6ecac47caf6b374e1cef708b4fc9180dbd0235df"
 
 
 def _projection(case) -> Projection:
