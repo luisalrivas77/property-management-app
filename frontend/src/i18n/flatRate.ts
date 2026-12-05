@@ -20,7 +20,8 @@ export const flatRateText = defineMessages({
       `„Schreiben erstellen“ macht den Brief, „Mietänderung“ trägt die neue Pauschale ein. ${notAdvice}`,
     todoTitle: (unit: string, raise: boolean) => `Nebenkostenpauschale ${unit} ${raise ? "kann steigen" : "senken"}`,
     planStart: (date: string) =>
-      ` Die höheren Kosten gelten laut Wirtschaftsplan ab dem ${date}; früher beginnt die Erhöhung nicht.`,
+      ` Die höheren Kosten gelten laut Wirtschaftsplan ab dem ${date}; früher beginnt die Erhöhung nicht. ` +
+      "Ob eine beschlossene, aber noch nicht fällige Erhöhung schon jetzt erklärt werden darf, entscheidet § 560 BGB; das kann der Vermieterverein beurteilen.",
     planFallback: (date: string) => `Wirtschaftsplan ab ${date}`,
     passableTodoTitle: (plan: string) => `Umlagefähigen Anteil im ${plan} eintragen`,
     passableTodoText: (date: string) =>
@@ -32,17 +33,21 @@ export const flatRateText = defineMessages({
     openPlan: "Wirtschaftsplan öffnen",
     passableIntro: (plan: string, date: string, total: string | null) =>
       `${plan}, gültig ab ${date}${total ? `, Hausgeld ${total} pro Monat` : ""}. ` +
-      `Gesucht ist der Teil des Hausgelds, den Sie auf Mieter umlegen dürfen.`,
+      `Gesucht ist der Teil des Hausgelds, den ihr auf Mieter umlegen dürft.`,
     passableWhere1:
-      "Im Einzelwirtschaftsplan Ihrer Wohnung die Summe der Zeilen, die als „umlagefähig“ oder „umlegbar“ markiert sind (oft: „davon umlagefähige Kosten“).",
-    passableWhere2: "Steht dort ein Jahresbetrag, teilen Sie ihn durch 12.",
+      "Im Einzelwirtschaftsplan eurer Wohnung die Summe der Zeilen, die als „umlagefähig“ oder „umlegbar“ markiert sind (oft: „davon umlagefähige Kosten“).",
+    passableWhere2: "Steht dort ein Jahresbetrag, teilt ihn durch 12.",
     passableWhere3:
       "Nicht dazu gehören die Rücklage (Erhaltungsrücklage), die Verwaltervergütung, Bankgebühren und Instandhaltung.",
+    passableWhere4:
+      "Steht im Plan nur ein Betrag wie „Vorschuss auf Bewirtschaftung“ ohne Aufteilung, bittet die Hausverwaltung um den Einzelwirtschaftsplan mit den umlagefähigen Kosten eurer Wohnung und tragt den Betrag dann hier ein. Das ganze Hausgeld ist es nicht.",
     passableLabel: "Umlagefähiger Anteil (€ pro Monat)",
     passableDescription:
       "Wird als von Hand ergänzte Fassung der Angaben zum Wirtschaftsplan gespeichert; das Dokument selbst bleibt unverändert. Höchstens das Hausgeld ohne Rücklage.",
     save: "Speichern",
     saving: "Speichert …",
+    decidedNotDue:
+      "Die höheren Kosten sind beschlossen, aber noch nicht fällig. Ob die Erhöhung schon jetzt erklärt werden darf, entscheidet § 560 BGB; das kann der Vermieterverein beurteilen.",
     rentChange: "Mietänderung",
     costsAndSources: "Kosten und Quellen ansehen",
     writeLetter: "Schreiben erstellen",
@@ -89,7 +94,8 @@ export const flatRateText = defineMessages({
         ? `Nebenkostenpauschale (flat-rate service charge) for ${unit} can rise`
         : `Lower the Nebenkostenpauschale (flat-rate service charge) for ${unit}`,
     planStart: (date: string) =>
-      ` By the Wirtschaftsplan (owners' association budget) the higher costs apply from ${date}; the increase starts no earlier.`,
+      ` By the Wirtschaftsplan (owners' association budget) the higher costs apply from ${date}; the increase starts no earlier. ` +
+      "Whether a rise that is decided but not yet due may already be declared is for § 560 BGB to decide; a landlords' association (Vermieterverein) can judge it.",
     planFallback: (date: string) => `Wirtschaftsplan from ${date}`,
     passableTodoTitle: (plan: string) => `Enter the recoverable share in ${plan}`,
     passableTodoText: (date: string) =>
@@ -107,11 +113,15 @@ export const flatRateText = defineMessages({
     passableWhere2: "If it is a yearly amount, divide it by 12.",
     passableWhere3:
       "Not included: the reserve (Erhaltungsrücklage), the administrator's fee, bank charges and maintenance (Instandhaltung).",
+    passableWhere4:
+      "If the plan shows only one amount such as „Vorschuss auf Bewirtschaftung“ (advance for running the building) with no split, ask the property manager for the Einzelwirtschaftsplan with your flat's recoverable costs and enter the amount here. It is not the whole Hausgeld.",
     passableLabel: "Recoverable share (€ per month)",
     passableDescription:
       "Saved as a hand-completed version of the Wirtschaftsplan's details; the document itself stays unchanged. At most the Hausgeld without the reserve.",
     save: "Save",
     saving: "Saving …",
+    decidedNotDue:
+      "The higher costs are decided but not yet due. Whether the increase may already be declared is for § 560 BGB to decide; a landlords' association (Vermieterverein) can judge it.",
     rentChange: "Rent change",
     costsAndSources: "See costs and sources",
     writeLetter: "Write letter",

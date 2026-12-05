@@ -246,6 +246,8 @@ test("a decided Wirtschaftsplan without its passable part asks for it, then the 
   await dialog.getByRole("button", { name: "Speichern" }).click();
 
   // Saved (the page reloads): the rise of 30 € starts with the plan, not two months from now.
+  await expect(dialog).toBeHidden();
+  await page.goto("/");
   todos = await overviewTodos(page);
   await expect(todos.getByRole("listitem").filter({ hasText: "Umlagefähigen Anteil im Wirtschaftsplan neu eintragen" })).toHaveCount(0);
   const rise = todos.getByRole("listitem").filter({ hasText: "Nebenkostenpauschale Zimmer 1 kann steigen" });
@@ -253,6 +255,19 @@ test("a decided Wirtschaftsplan without its passable part asks for it, then the 
   await expect(why).toContainText("+30,00 € pro Monat");
   await expect(why).toContainText(`frühester Beginn ist der ${start.shown}`);
   await expect(why).toContainText(`laut Wirtschaftsplan ab dem ${start.shown}`);
+  await expect(why).toContainText("noch nicht fällige Erhöhung schon jetzt erklärt werden darf, entscheidet § 560 BGB");
+
+  // The letter: from the plan's start, the reason from the plan, the PDF downloaded.
+  await why.getByRole("button", { name: "Schreiben erstellen" }).click();
+  const letter = page.getByRole("dialog", { name: "Schreiben an den Mieter" });
+  await expect(letter).toContainText(`100,00 € → 130,00 € pro Monat, ab dem ${start.shown}`);
+  await expect(letter).toContainText("beschlossen, aber noch nicht fällig");
+  await letter.getByLabel("Absender", { exact: true }).fill("Eigentümer A");
+  await letter.getByLabel("Anschrift des Absenders").fill("Musterallee 1\n12345 Musterstadt");
+  const download = page.waitForEvent("download");
+  await letter.getByRole("button", { name: "PDF erstellen" }).click();
+  expect((await download).suggestedFilename()).toMatch(/\.pdf$/);
+  await letter.getByRole("button", { name: "Schließen" }).click();
 
   await page.goto(`/properties/${property.id}`);
   await expect(card.getByRole("row").filter({ hasText: "Zimmer 1" })).toContainText(`kann steigen, frühestens ab ${start.shown}`);

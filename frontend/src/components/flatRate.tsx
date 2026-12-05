@@ -234,6 +234,7 @@ function PassableForm({ plan, onSaved }: { plan: FlatRatePlan; onSaved: () => vo
         <li>{t.passableWhere1}</li>
         <li>{t.passableWhere2}</li>
         <li>{t.passableWhere3}</li>
+        <li>{t.passableWhere4}</li>
       </ul>
       <Field
         id={`passable-${plan.document_id}`}
@@ -433,6 +434,7 @@ function LetterPreview({ figures }: { figures: FlatRateLetterFigures }) {
           f.decimal(figures.share_percent, 1),
         )}
       </p>
+      {raise && figures.cost_from && figures.cost_from > figures.sent_on ? <p className="muted">{t.decidedNotDue}</p> : null}
       <p className="muted">{t.notAdvice}</p>
     </div>
   );
