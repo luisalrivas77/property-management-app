@@ -269,6 +269,9 @@ const de = {
     `${label}: ${rate} pro Jahr, eingetragen${by ? ` von ${by}` : ""} am ${on}.`,
   rateField: (label: string) => `${label} (% pro Jahr)`,
   projTitle: "Vermögen in einigen Jahren: eure Annahme",
+  // phase 10 §7.16 (e): the typed rates as their own card on Anlagen › Übersicht
+  ratesTitle: "Eure Renditeannahmen",
+  ratesIntro: "Mit diesen Renditen rechnen euer Plan und euer Ziel.",
   projIntro:
     "Eine Rechnung auf eure eigenen Annahmen, keine Vorhersage. Die App schlägt keine Wertänderung vor; ihr tragt sie selbst ein, je eine für Fonds und Wertpapiere und eine für Krypto.",
   projLegend: "Angenommene Wertänderung pro Jahr",
@@ -565,6 +568,8 @@ export const planning = defineMessages({
       `${label}: ${rate} a year, entered${by ? ` by ${by}` : ""} on ${on}.`,
     rateField: (label: string) => `${label} (% a year)`,
     projTitle: "Net worth in a few years: your assumption",
+    ratesTitle: "Your return assumptions",
+    ratesIntro: "Your plan and your goal are computed with these returns.",
     projIntro:
       "A calculation on your own assumptions, not a forecast. The app proposes no change in value; you enter it yourselves, one for funds and securities and one for crypto.",
     projLegend: "Assumed change in value a year",

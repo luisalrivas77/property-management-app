@@ -85,11 +85,13 @@ import { ActionDialog, Loading, Notice } from "@/components/ui";
 import { useLoad, type Loaded } from "@/components/useLoad";
 import { useFormat, useT } from "@/i18n";
 import { assets } from "@/i18n/assets";
+import { assetsOverview } from "@/i18n/assetsOverview";
 import { assetsProperty } from "@/i18n/assetsProperty";
 import { common } from "@/i18n/common";
 import { propertyPlanning } from "@/i18n/propertyPlanning";
 
 import type { AssetsPerformance } from "./Performance";
+import { WeightedCalc, WeightedChip } from "./PerformanceParts";
 
 import "./assetsParts.css";
 import "./property.css";
@@ -336,7 +338,7 @@ export function PropertyScreen({
               }
             </Loading>
           )}
-          {showEquity ? <EquityCard performance={performance} detail={detail} /> : null}
+          {showEquity ? <EquityCard performance={performance} own={own} detail={detail} /> : null}
           <MoneyBackCard payback={payback} detail={detail} />
           {projected && !noAssumptions && !scenariosPending ? <AssumptionsCard projection={projected} scenarios={scenarios} detail={detail} /> : null}
           {actualYears ? <YearCard years={actualYears} detail={detail} /> : null}
@@ -437,10 +439,14 @@ function NoAssumptionsCard({ detail }: { detail: Detail }) {
   );
 }
 
-/** „Eigenkapital“ (frame 1): the estimate less the loans, the net worth's own figures. */
-function EquityCard({ performance, detail }: { performance: AssetsPerformance; detail: Detail }) {
+/** „Eigenkapital“ (frame 1): the estimate less the loans, the net worth's own figures; with the
+ * gain if sold today and its money-weighted percent as chips (§7.16 (c), D327). */
+function EquityCard({ performance, own, detail }: { performance: AssetsPerformance; own: PropertyPayback | null; detail: Detail }) {
   const o = useT(assetsProperty);
+  const ov = useT(assetsOverview);
   const kf = useKitFormat();
+  const sold = own?.reason == null ? own?.sale_today : null;
+  const taxOpen = own?.no_percent === "tax_open";
   return (
     <Card variant="top" tone="kf" link={detail.linkProps(EQUITY)} className="prop-equity">
       <CardHead icon="E" more>
@@ -449,6 +455,15 @@ function EquityCard({ performance, detail }: { performance: AssetsPerformance; d
       <span className="k-big2" data-testid="property-equity">
         {kf.euro(performance.property_equity_eur)}
       </span>
+      {sold ? (
+        <span className="k-chips">
+          <Chip tone={taxOpen ? "warn" : isNegative(sold.profit) ? "down" : "up"}>
+            {ov.atSaleToday(kf.signedEuro(sold.profit))}
+            {taxOpen ? ` (${ov.beforeTax})` : null}
+          </Chip>
+          <WeightedChip percent={own?.money_weighted_percent} />
+        </span>
+      ) : null}
       <RowList>
         <FigureRow label={o.equityValue} figure={kf.euro(performance.property_estimate_eur)} />
         <FigureRow label={o.equityLoan} figure={kf.euro(performance.property_loans_eur)} />
@@ -1399,10 +1414,21 @@ function MoneyBackPanel({
                 </span>
                 <span className="prop-back-fig">
                   <Chip tone={isNegative(sold.profit) ? "warn" : "up"}>{kf.signedEuro(sold.profit)}</Chip>
+                  <WeightedChip percent={row.money_weighted_percent} lossTone="warn" />
                 </span>
               </div>
             ) : null}
           </div>
+          {/* §7.16 (a), (b) 2: the gain if sold today ÷ the own money on average. */}
+          {sold ? (
+            <WeightedCalc
+              gainLabel={o.saleProfitToday}
+              gain={sold.profit}
+              average={row.average_invested_eur}
+              percent={row.money_weighted_percent}
+              noPercent={row.no_percent}
+            />
+          ) : null}
           {payback.break_even_year == null && saleYear != null && bySale && !isNegative(bySale.cumulative) && !isZero(bySale.cumulative) ? (
             <PanelNote>{o.rentBringsBy(saleYear, kf.euro(bySale.cumulative))}</PanelNote>
           ) : null}

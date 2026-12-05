@@ -1,0 +1,121 @@
+# Phase 10 §7.16 (a), D327: the money-weighted percent (Modified Dietz over the whole holding, not
+# annualised) by rules/performance/money_weighted. Every figure is INVENTED, never the household's.
+#
+# A flow is + paid in, − taken out, on one day (`day`) or spread evenly over `day` to `until`. The
+# period runs from the first flow that is not 0 to `today`, T days; a flow on day d weighs
+# (today − d) ÷ T, a spread flow ((today − day) + (today − until)) ÷ 2 ÷ T, every flow 1 when T = 0.
+# average = Σ amount × weight (exact); percent = gain ÷ average × 100, half-up to one decimal;
+# the average is served half-up to the cent. No percent (with the reason) when the gain is unknown
+# (gain_open), when the average is ≤ 0 (not_invested), or for a property whose sale tax is not
+# computed (tax_open). The arithmetic is worked by hand on each case, as exact fractions.
+cases:
+  - id: two_payments_jan_nov
+    # Luis's example: 1.000 € in January, 1.000 € in November, gain 100 €. T = 365;
+    # 1 Nov weighs 61/365. average = 1000 + 1000 × 61/365 = 85200/73 = 1167.1233 …;
+    # percent = 100 ÷ (85200/73) × 100 = 730000/85200 = 8.5681 … → 8.6 (simple: 100 ÷ 2000 = 5.0).
+    today: 2027-01-01
+    gain: '100.00'
+    flows:
+      - {day: 2026-01-01, amount: '1000.00'}
+      - {day: 2026-11-01, amount: '1000.00'}
+    expect: {percent: '8.6', average: '1167.12', no_percent: null}
+
+  - id: sale_in_the_middle
+    # 2.000 € in on 1 Jan, 1.000 € taken out on 2 Jul (day 182, weighs 183/365), gain 150 €.
+    # average = 2000 − 1000 × 183/365 = 109400/73 = 1498.6301 …; percent = 150 ÷ (109400/73)
+    # × 100 = 1095000/109400 = 10.0091 … → 10.0.
+    today: 2027-01-01
+    gain: '150.00'
+    flows:
+      - {day: 2026-01-01, amount: '2000.00'}
+      - {day: 2026-07-02, amount: '-1000.00'}
+    expect: {percent: '10.0', average: '1498.63', no_percent: null}
+
+  - id: one_payment_equals_simple
+    # One payment: average = the payment (weight 1), so the percent is the simple one:
+    # 400 ÷ 5000 × 100 = 8.0.
+    today: 2026-12-05
+    gain: '400.00'
+    flows:
+      - {day: 2026-03-10, amount: '5000.00'}
+    expect: {percent: '8.0', average: '5000.00', no_percent: null}
+
+  - id: more_taken_out_than_in
+    # 1.000 € in on 1 Jan, 1.500 € taken out on 1 Feb (weighs 334/365), today's value 0, so the
+    # gain is 0 + 1500 − 1000 = 500. average = 1000 − 1500 × 334/365 = −27200/73 = −372.60 … ≤ 0:
+    # nothing was invested on average, no percent.
+    today: 2027-01-01
+    gain: '500.00'
+    flows:
+      - {day: 2026-01-01, amount: '1000.00'}
+      - {day: 2026-02-01, amount: '-1500.00'}
+    expect: {percent: null, average: '-372.60', no_percent: not_invested}
+
+  - id: in_and_out_the_same_day
+    # T = 0, every weight 1: average = 1000 − 1000 = 0 ≤ 0, no percent.
+    today: 2026-12-05
+    gain: '0.00'
+    flows:
+      - {day: 2026-12-05, amount: '1000.00'}
+      - {day: 2026-12-05, amount: '-1000.00'}
+    expect: {percent: null, average: '0.00', no_percent: not_invested}
+
+  - id: everything_today
+    # T = 0, every weight 1: average = 800, percent = 0 ÷ 800 = 0.0.
+    today: 2026-12-05
+    gain: '0.00'
+    flows:
+      - {day: 2026-12-05, amount: '800.00'}
+    expect: {percent: '0.0', average: '800.00', no_percent: null}
+
+  - id: late_money_then_loss
+    # 100 € on 1 Jan, 10.000 € on 30 Dec (weighs 2/365), worth 9.000 € today: gain −1.100 €.
+    # average = 100 + 10000 × 2/365 = 11300/73 = 154.79 …; percent = −1100 ÷ (11300/73) × 100
+    # = −8030000/11300 = −710.6194 … → −710.6: below −100 %, there is no lower bound.
+    today: 2027-01-01
+    gain: '-1100.00'
+    flows:
+      - {day: 2026-01-01, amount: '100.00'}
+      - {day: 2026-12-30, amount: '10000.00'}
+    expect: {percent: '-710.6', average: '154.79', no_percent: null}
+
+  - id: zero_flows_are_skipped
+    # A 0 € flow (an opening worth nothing) neither starts the period nor weighs: the period
+    # starts on 10 Mar, as in one_payment_equals_simple.
+    today: 2026-12-05
+    gain: '400.00'
+    flows:
+      - {day: 2025-01-01, amount: '0.00'}
+      - {day: 2026-03-10, amount: '5000.00'}
+    expect: {percent: '8.0', average: '5000.00', no_percent: null}
+
+  - id: gain_unknown
+    # A flow's euros unknown (no price that day): the gain is unknown, so is the percent.
+    today: 2026-12-05
+    gain: null
+    flows:
+      - {day: 2026-03-10, amount: '5000.00'}
+      - {day: 2026-06-01, amount: null}
+    expect: {percent: null, average: null, no_percent: gain_open}
+
+  - id: property_bought_mid_year
+    # The property (§7.16 (b) 2): own money put in 60.000 € on the purchase date 1 Jul 2024; the
+    # actual years' net cash, sign turned and spread over the held part of each year: 2024
+    # net cash −1.200 € (the owners paid in: +1.200 over 1 Jul–31 Dec 2024), 2025 +2.400 €
+    # (−2.400 over the year), 2026 so far +2.000 € (−2.000 over 1 Jan–5 Dec 2026). Net proceeds
+    # of a sale today 68.000 €, so „Gewinn bei Verkauf heute“ = 68000 − 1200 + 2400 + 2000
+    # − 60000 = 11.200 €. T = 887 days (1 Jul 2024 to 5 Dec 2026).
+    # Weights (days to today, mean of the span's ends): 2024: (887 + 704)/2 = 795.5;
+    # 2025: (703 + 339)/2 = 521; 2026: (338 + 0)/2 = 169.
+    # average = (60000 × 887 + 1200 × 795.5 − 2400 × 521 − 2000 × 169) ÷ 887
+    #         = (53220000 + 954600 − 1250400 − 338000) ÷ 887 = 52586200/887 = 59285.4566 …;
+    # percent = 11200 ÷ (52586200/887) × 100 = 993440000/52586200 = 18.8916 … → 18.9
+    # (simple: 11200 ÷ 60000 = 18.7).
+    today: 2026-12-05
+    gain: '11200.00'
+    flows:
+      - {day: 2024-07-01, amount: '60000.00'}
+      - {day: 2024-07-01, until: 2024-12-31, amount: '1200.00'}
+      - {day: 2025-01-01, until: 2025-12-31, amount: '-2400.00'}
+      - {day: 2026-01-01, until: 2026-12-05, amount: '-2000.00'}
+    expect: {percent: '18.9', average: '59285.46', no_percent: null}

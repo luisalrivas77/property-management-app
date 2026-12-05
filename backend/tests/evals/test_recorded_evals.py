@@ -38,9 +38,11 @@ from recordings import (
 
 from hausbuch.rules.extraction_parse import cost_lines, dwellings, normalize_value
 from hausbuch.rules.iban import normalize_iban
-from hausbuch.schemas.enums import ExtractionKind, PropertyKind
+from hausbuch.rules.performance.wirtschaftsplan import plan_passable
+from hausbuch.schemas.enums import ExtractionKind, ExtractionSource, PropertyKind
 from hausbuch.schemas.extraction import EXTRACTION_MODELS, value_kind
 from hausbuch.schemas.proposal import ExistingProperty, PrefillContext
+from hausbuch.services.flat_rate_plans import plan_fact
 
 SETTINGS = eval_settings()
 # Documents about the owners only, which must never set contains_tenant_data (classify.md).
@@ -103,6 +105,25 @@ def _check(doc: Doc, recording: dict) -> None:
         _check_lease_terms(doc, result)
     if doc.expected_price_renovation:
         _check_price_renovation(doc, result)
+    if doc.expected_passable_unknown:
+        _check_passable_unknown(doc, result)
+
+
+def _check_passable_unknown(doc: Doc, result) -> None:
+    """Phase 4 D155 (g): a plan that prints no passable split gives the flat-rate check no
+    passable part, read exactly as the service reads a stored AI reading."""
+    fields = EXTRACTION_MODELS[ExtractionKind.WIRTSCHAFTSPLAN].model_validate(result.values)
+    plan = plan_fact(
+        fields,
+        document_id=uuid.UUID(int=1),
+        title=None,
+        document_date=None,
+        extraction_version=1,
+        source=ExtractionSource.AI,
+    )
+    assert plan is not None, f"{doc.name}: no start read"
+    got = plan_passable(plan)
+    assert got.monthly is None, f"{doc.name}: a passable part {got} from {result.values}"
 
 
 def _check_cost_lines(doc: Doc, read, *, real: bool) -> None:

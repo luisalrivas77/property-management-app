@@ -18,8 +18,8 @@
 //   opens the sheet „Ampel-Grenzen festlegen“: an empty field is the standard limit, a typed one
 //   the household's, „Übernehmen“ stores them in a new version of the default scenario.
 // - Anlagen › Übersicht (AssetsHealthSection): the card a month-end to-do opens
-//   (`/assets?month_end=…`, „Monatsabschluss festhalten“), the split of the assets (never marked)
-//   and „Vermögen im Verlauf“.
+//   (`/assets?month_end=…`, „Monatsabschluss festhalten“); the split of the assets and „Vermögen im
+//   Verlauf“ left it (§7.6, §7.16 (e)).
 // Every figure is the server's (GET /health, whose `series` is GET /health/net-worth-series's
 // stored runs); a figure's state, limits and sentences are its `verdict` (rules/verdict), on the
 // standard limits until the household sets its own (this supersedes phase 9 D250 (3)'s „nothing
@@ -52,13 +52,11 @@ import {
   loadScenarioHistory,
   type MarkedFigure,
   monthEndOf,
-  type NetWorthPoint,
 } from "./healthShared";
 import { Field } from "./form";
 import { type LimitDraft, multiply, ownLimits, parseLimit, scenarioRefused, useLimitsEditor, VERDICT_FIGURES } from "./limitsEditor";
 import { snapshotOutcomeText } from "./netWorth";
 import { type PlanFormat, usePlanFormat } from "./planFormat";
-import { Loading } from "./ui";
 import { useLoad } from "./useLoad";
 import {
   assumptionsHref,
@@ -103,8 +101,6 @@ async function loadHouseholdHealth(): Promise<HealthData> {
   return { health, scenarios, names, accounts: new Map(accounts.map((account) => [account.id, account])) };
 }
 
-const loadHealth = (): Promise<Health> => ok(api.GET("/api/health"));
-
 /** A link from another page to a card here (`/household#ampel-grenzen`, `#figures-title`)
  * arrives before the card has loaded, so the browser finds nothing to scroll to; once it is
  * there, scroll to it. A hash of the detail panel (`#d-…`) is not one of ours. */
@@ -139,19 +135,16 @@ export function useHouseholdHealth(refresh = 0): Loaded<HealthData> {
 }
 
 /** Anlagen › Übersicht's part (phase 10 §7.6): the card a month-end to-do opens
- * (`?month_end=YYYY-MM-DD`) above the tab's own content (`children`), and „Vermögen im Verlauf“
- * below it. The split of the assets moved into the tab's total card (Luis, 23 Nov 2026), so the
- * card „Aufteilung des Vermögens“ is gone. Inside a Suspense boundary (useSearchParams). */
+ * (`?month_end=YYYY-MM-DD`) above the tab's own content (`children`). The split of the assets
+ * moved into the tab's total card (Luis, 23 Nov 2026), so the card „Aufteilung des Vermögens“ is
+ * gone; „Vermögen im Verlauf“ left the tab on 5 Dec 2026 (§7.16 (e), D327: the start page's
+ * net-worth card shows the month-ends). Inside a Suspense boundary (useSearchParams). */
 export function AssetsHealthSection({ children, after }: { children?: ReactNode; after?: ReactNode }) {
-  const health = useLoad(loadHealth);
   const requested = useSearchParams().get("month_end");
   return (
     <div className="stack">
-      {requested && /^\d{4}-\d{2}-\d{2}$/.test(requested) ? <MonthEndCard day={requested} onDone={health.reload} /> : null}
+      {requested && /^\d{4}-\d{2}-\d{2}$/.test(requested) ? <MonthEndCard day={requested} onDone={() => undefined} /> : null}
       {children}
-      <Loading state={health}>
-        {(data) => <SeriesCard series={data.series ?? []} onChanged={health.reload} />}
-      </Loading>
       {after}
     </div>
   );
@@ -811,87 +804,6 @@ export function HealthFigurePanel({
         ) : null}
       </div>
     </DetailPanel>
-  );
-}
-
-// --- Vermögen im Verlauf ------------------------------------------------------------------
-
-function SeriesCard({ series, onChanged }: { series: NetWorthPoint[]; onChanged: () => void }) {
-  const t = useT(healthFigures);
-  const p = usePlanFormat();
-  if (series.length === 0) return null;
-  const totals = series.map((point) => (point.total != null ? Number(point.total) : 0));
-  const largest = Math.max(1, ...totals.map(Math.abs));
-  const todos = series.map((point) => point.todo).filter((todo): todo is HealthTodo => todo != null);
-  return (
-    <section className="card stack health-series" aria-labelledby="series-title">
-      <h2 id="series-title">{t.seriesTitle}</h2>
-      <p className="muted">{t.seriesIntro}</p>
-      <ul className="planning-bars" aria-hidden="true">
-        {series.map((point, index) => (
-          <li key={point.month_end}>
-            <span
-              className={index === series.length - 1 ? "planning-bar planning-bar-sale" : "planning-bar"}
-              style={{ height: `${(Math.abs(totals[index] ?? 0) / largest) * 100}%` }}
-            />
-            <span className="planning-bar-year">{p.longDate(point.month_end).replace(/ \d{4}$/, "")}</span>
-          </li>
-        ))}
-      </ul>
-      <ul className="health-series-list" aria-label={t.seriesTitle}>
-        {series.map((point) => (
-          <li key={point.month_end}>
-            <span className="health-series-line">
-              <Link href={`/household?monat=${point.month_end.slice(0, 7)}`}>{p.month(point.month_end.slice(0, 7))}</Link>
-              <strong>{point.total != null ? p.euro(point.total) : "–"}</strong>
-            </span>
-            <span className="health-series-line muted">
-              <span>
-                {t.changeColumn} {point.change != null ? p.signedEuro(point.change) : "–"}
-              </span>
-              <span>
-                {t.ofWhichSaved} {point.saved != null ? p.euro(point.saved) : "–"}
-              </span>
-            </span>
-          </li>
-        ))}
-      </ul>
-      <div className="table-wrap health-series-table">
-        <table>
-          <thead>
-            <tr>
-              <th scope="col">{t.month}</th>
-              <th scope="col" className="num">
-                {t.netWorthAtMonthEnd}
-              </th>
-              <th scope="col" className="num">
-                {t.changeColumn}
-              </th>
-              <th scope="col" className="num">
-                {t.ofWhichSaved}
-              </th>
-              <th scope="col" className="num">
-                {t.otherChanges}
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            {series.map((point) => (
-              <tr key={point.month_end}>
-                <th scope="row">
-                  <Link href={`/household?monat=${point.month_end.slice(0, 7)}`}>{p.month(point.month_end.slice(0, 7))}</Link>
-                </th>
-                <td className="num">{point.total != null ? p.euro(point.total) : "–"}</td>
-                <td className="num">{point.change != null ? p.signedEuro(point.change) : "–"}</td>
-                <td className="num">{point.saved != null ? p.euro(point.saved) : "–"}</td>
-                <td className="num">{point.other != null ? p.signedEuro(point.other) : "–"}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-      <HealthTodoList todos={todos} onChanged={onChanged} />
-    </section>
   );
 }
 
