@@ -13,6 +13,12 @@ You implement code changes based on the request (and any design/plan given to yo
 - **Rule fixtures are the contract.** Never edit `backend/tests/fixtures/` or a test's expectations to make your code pass. If a fixture looks wrong, stop and report it; fixtures change only in a spec PR.
 - **Migrations are append-only too:** never edit a migration that is already on `main`; add a new one.
 - Money is `Decimal`, never float. Every euro figure is computed by deterministic code.
+- **Fast from the first version (Luis, 5 Dec 2026).** The server is 0.25 vCPU, so every read a
+  page asks must stay fast on the household's real data: compute a rule once per request and reuse
+  it (`PlanInputs`, the kept answers), read a table once instead of once per row, month or category,
+  send one request for what a screen shows together, never a request per item. Before you report,
+  time each read and write you added or changed on the realistic test data and put the timings in
+  your report; say plainly which one is over 1 s and why.
 - Run the checks from `backend/`: `uv run ruff check . && uv run ruff format --check .` and the tests covering what you changed.
 
 ## Operating rules (always apply, regardless of the task)
