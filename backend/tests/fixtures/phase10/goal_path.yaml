@@ -86,7 +86,7 @@
 #     `suggested` is always true: the household's wants target never sizes the plan (D323,
 #     superseding D311's and D274's wants target).
 # 4'. The budgets: one row per want category the cut lowers, keyed by the category (hh_dining
-#     for hh_restaurant, hh_subscriptions for hh_streaming; a want inside a need group, hh_taxi,
+#     for hh_restaurant, hh_leisure_travel for hh_outings; a want inside a need group, hh_taxi,
 #     its own, F6), its line before (usual + the fixed wants on it) → after (the proposal's
 #     amount + the fixed wants it keeps). The budget total = the proposal's wants (as the
 #     tracking reads a saved budget, FB.class_sums); without a cut the usual months' wants.
@@ -111,7 +111,7 @@ bases:
     reserve: {amount: '30000.00', need: '2100.00'}
     saved_mean: '2000.00'
     value_today: {net_worth: '51000.00', reserve: '31000.00'}
-    means: {hh_rent: '1500.00', hh_supermarket: '600.00', hh_restaurant: '600.00', hh_streaming: '300.00'}
+    means: {hh_rent: '1500.00', hh_supermarket: '600.00', hh_restaurant: '600.00', hh_outings: '300.00'}
     split: {depot: '100', crypto: '0'}
     history: &funds_history
       funds: {2015: '0.10', 2016: '0.30', 2017: '0.20', 2018: '-0.10', 2019: '0.40', 2020: '0.20', 2021: '0.30', 2022: '-0.20', 2023: '0.50', 2024: '0.10', 2025: '0.20'}
@@ -153,7 +153,7 @@ cases:
     2,000 a month); no cut, the budget total the wants net
   <<: *household
   month: {mean_income: '5000.00', mean_regular_spending: '2950.00', mean_rental_cash: '0.00', buffer_percent: '0'}
-  means: {hh_rent: '1500.00', hh_supermarket: '600.00', hh_restaurant: '600.00', hh_streaming: '300.00', hh_refund: '-100.00', uncategorized: '50.00'}
+  means: {hh_rent: '1500.00', hh_supermarket: '600.00', hh_restaurant: '600.00', hh_outings: '300.00', hh_refund: '-100.00', uncategorized: '50.00'}
   levers:
     goal: {kind: net_worth, target: '370000.00', due_month: '2036-12', set_on: '2026-11-20'}
     value_change: {depot: '0.06'}
@@ -187,7 +187,7 @@ cases:
     budget reaches the goal even if the refund stops, so the refund's 100 is cut too (185, not
     85); once saved, the walk reads the budget with the refund at 0 and stays on track
   <<: *household
-  means: {hh_rent: '1500.00', hh_supermarket: '600.00', hh_restaurant: '600.00', hh_streaming: '400.00', hh_refund: '-100.00'}
+  means: {hh_rent: '1500.00', hh_supermarket: '600.00', hh_restaurant: '600.00', hh_outings: '400.00', hh_refund: '-100.00'}
   levers:
     goal: {kind: net_worth, target: '410000.00', due_month: '2036-12', set_on: '2026-11-20'}
     value_change: {depot: '0.06'}
@@ -201,7 +201,7 @@ cases:
       extra: '85.00'
       monthly: '2085.00'
       rate: '0.06'
-      wants_budget: {hh_dining: '489.00', hh_subscriptions: '326.00'}
+      wants_budget: {hh_dining: '489.00', hh_leisure_travel: '326.00'}
       wants_budget_total: '815.00'
       adoptable: true
 
@@ -262,7 +262,7 @@ cases:
       extra: '85.00'
       monthly: '2085.00'
       rate: '0.06'
-      wants_budget: {hh_dining: '543.00', hh_subscriptions: '272.00'}   # budget_proposal.yaml's wants_only_cut
+      wants_budget: {hh_dining: '543.00', hh_leisure_travel: '272.00'}   # budget_proposal.yaml's wants_only_cut
       wants_budget_total: '815.00'      # 900 − 85
       adoptable: true
 
@@ -287,7 +287,7 @@ cases:
       extra: '85.00'
       monthly: '2085.00'
       rate: '0.06'
-      wants_budget: {hh_dining: '543.00', hh_subscriptions: '272.00'}
+      wants_budget: {hh_dining: '543.00', hh_leisure_travel: '272.00'}
       wants_budget_total: '815.00'
       adoptable: true
 
@@ -346,7 +346,7 @@ cases:
       extra: '74.00'
       monthly: '1874.00'
       rate: '0.06'
-      wants_budget: {hh_dining: '545.00', hh_subscriptions: '272.00'}
+      wants_budget: {hh_dining: '545.00', hh_leisure_travel: '272.00'}
       wants_budget_total: '817.00'      # 900 − 83
       adoptable: true
 
@@ -370,7 +370,7 @@ cases:
       extra: '184.00'
       monthly: '2184.00'
       rate: '0.06'
-      wants_budget: {hh_dining: '477.00', hh_subscriptions: '239.00'}   # 184 shared 122.67, 61.33: 123, 61
+      wants_budget: {hh_dining: '477.00', hh_leisure_travel: '239.00'}   # 184 shared 122.67, 61.33: 123, 61
       wants_budget_total: '716.00'
       adoptable: true
 
@@ -426,7 +426,7 @@ cases:
       extra: '293.00'
       monthly: '2293.00'
       rate: '0.06'
-      wants_budget: {hh_dining: '405.00', hh_subscriptions: '202.00'}   # 293 shared 195.33, 97.67: 195, 98
+      wants_budget: {hh_dining: '405.00', hh_leisure_travel: '202.00'}   # 293 shared 195.33, 97.67: 195, 98
       wants_budget_total: '607.00'
       adoptable: true
 
@@ -457,7 +457,7 @@ cases:
       years: [2015, 2025]
       mix_today_share: '82.0'   # D312: 500,000 held of 610,050 (19,400 in Nov, 2,450 × 37)
       mix_future_share: '18.0'
-      wants_budget: {hh_dining: '300.00', hh_subscriptions: '150.00'}   # the whole room: 450 = 900 − 450
+      wants_budget: {hh_dining: '300.00', hh_leisure_travel: '150.00'}   # the whole room: 450 = 900 − 450
       wants_budget_total: '450.00'
       adoptable: true
 
@@ -565,7 +565,7 @@ cases:
       years: [2020, 2025]
       mix_today_share: '82.0'   # D312: 500,000 held of 610,050 (19,400 in Nov, 2,450 × 37)
       mix_future_share: '18.0'
-      wants_budget: {hh_dining: '300.00', hh_subscriptions: '150.00'}
+      wants_budget: {hh_dining: '300.00', hh_leisure_travel: '150.00'}
       wants_budget_total: '450.00'
       adoptable: true
 
@@ -601,20 +601,20 @@ cases:
 plan_bases:
   f7: &f7
     income: '2000.00'
-    means: {hh_rent: '1000.00', hh_groceries: '400.00', hh_restaurant: '100.40', hh_streaming: '10.00'}
+    means: {hh_rent: '1000.00', hh_groceries: '400.00', hh_restaurant: '100.40', hh_outings: '10.00'}
     fixed:
     - {key: bbbbbbbb-0000-4000-8000-000000000001, label: Miete, category: hh_rent, budget_class: need, monthly: '1000.00', mean: '1000.00'}
-    - {key: bbbbbbbb-0000-4000-8000-000000000002, label: Streamdienst, category: hh_streaming, budget_class: want, monthly: '10.00', mean: '10.00'}
+    - {key: bbbbbbbb-0000-4000-8000-000000000002, label: Streamdienst, category: hh_outings, budget_class: want, monthly: '10.00', mean: '10.00'}
     references:
       food: {codes: [hh_groceries], usable: true, monthly: '300.00'}
     buffer_percent: '0'
   fixed_wants: &fixed_wants
     income: '3000.00'
-    means: {hh_rent: '1000.00', hh_restaurant: '200.00', hh_streaming: '40.00'}
+    means: {hh_rent: '1000.00', hh_restaurant: '200.00', hh_outings: '40.00'}
     fixed:
     - {key: aaaaaaaa-0000-4000-8000-000000000001, label: Miete, category: hh_rent, budget_class: need, monthly: '1000.00', mean: '1000.00'}
-    - {key: aaaaaaaa-0000-4000-8000-000000000002, label: Streamdienst Eins, category: hh_streaming, budget_class: want, monthly: '25.00', mean: '25.00'}
-    - {key: aaaaaaaa-0000-4000-8000-000000000003, label: Streamdienst Zwei, category: hh_streaming, budget_class: want, monthly: '15.00', mean: '15.00'}
+    - {key: aaaaaaaa-0000-4000-8000-000000000002, label: Streamdienst Eins, category: hh_outings, budget_class: want, monthly: '25.00', mean: '25.00'}
+    - {key: aaaaaaaa-0000-4000-8000-000000000003, label: Streamdienst Zwei, category: hh_outings, budget_class: want, monthly: '15.00', mean: '15.00'}
     references: {}
     buffer_percent: '10'
 
@@ -635,7 +635,7 @@ plan_cases:
   expect:
     room: '59.00'
     wants_kept: '51.00'
-    budgets: {hh_dining: '51.00', hh_subscriptions: '0.00'}
+    budgets: {hh_dining: '51.00', hh_leisure_travel: '0.00'}
     cancelled: [bbbbbbbb-0000-4000-8000-000000000002]
     wants_budget_total: '51.00'
     saving: '549.00'
@@ -650,7 +650,7 @@ plan_cases:
   expect:
     room: '59.00'
     wants_kept: '51.00'
-    budgets: {hh_dining: '51.00', hh_subscriptions: '0.00'}
+    budgets: {hh_dining: '51.00', hh_leisure_travel: '0.00'}
     cancelled: [bbbbbbbb-0000-4000-8000-000000000002]
     wants_budget_total: '51.00'
     saving: '549.00'
@@ -680,7 +680,7 @@ plan_cases:
   expect:
     room: '125.00'
     wants_kept: '100.00'
-    budgets: {hh_dining: '100.00', hh_subscriptions: '25.00'}
+    budgets: {hh_dining: '100.00', hh_leisure_travel: '25.00'}
     cancelled: [aaaaaaaa-0000-4000-8000-000000000003]
     wants_budget_total: '125.00'
     saving: '1875.00'
@@ -693,7 +693,7 @@ plan_cases:
   expect:
     room: '125.00'
     wants_kept: '100.00'
-    budgets: {hh_dining: '100.00', hh_subscriptions: '0.00'}
+    budgets: {hh_dining: '100.00', hh_leisure_travel: '0.00'}
     cancelled: [aaaaaaaa-0000-4000-8000-000000000002, aaaaaaaa-0000-4000-8000-000000000003]
     wants_budget_total: '100.00'
     saving: '1900.00'

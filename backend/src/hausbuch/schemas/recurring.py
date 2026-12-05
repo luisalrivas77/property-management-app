@@ -41,6 +41,21 @@ class SpendingMarkAnswer(StrEnum):
     REGULAR = "regular"
     HIDDEN = "hidden"
     SHOWN = "shown"
+    # Phase 10 §7.18 (g) (migration 0061; stored and read by part (ii), not yet taken by any
+    # request): a payment back to the app's decision, and the answers on a payee (its key, no
+    # interval).
+    AUTO = "auto"
+    PAYEE_REGULAR = "payee_regular"
+    PAYEE_AUTO = "payee_auto"
+
+
+class SpendingJudgementKind(StrEnum):
+    """spending_judgement.kind (phase 10 §7.18 (e), D333, migration 0061): what the AI says a
+    household payment is."""
+
+    ONE_OFF_PURCHASE = "one_off_purchase"
+    SUBSCRIPTION = "subscription"
+    RUNNING = "running"
 
 
 ALLOCATION_ANSWERS = frozenset({SpendingMarkAnswer.ONE_OFF, SpendingMarkAnswer.REGULAR})

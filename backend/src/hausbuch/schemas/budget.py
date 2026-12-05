@@ -696,6 +696,14 @@ class BudgetJudgement(Schema):
     over: NonNegativeMoney | None = None
 
 
+class BudgetKeepAnswer(StrEnum):
+    """budget_keep.answer (§7.18 (c), D331, migration 0061): „Behalten“ and „Nicht mehr
+    behalten“."""
+
+    KEEP = "keep"
+    RELEASE = "release"
+
+
 class BudgetTriggerKind(StrEnum):
     """What makes „Budget prüfen“ show (§7.15 (f), D325)."""
 
