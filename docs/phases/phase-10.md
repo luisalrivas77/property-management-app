@@ -1387,9 +1387,10 @@ Luis, 5 Dec 2026, after adopting the plan on Ziel and saving a change in Durchsp
    `reserve_row` (every row, „im Monat“, „ab <Monat>“) and by Durchspielen's reserve dip
    (`services/play_effects.reserve_dip`, until then a copy of the old row formula), with the month's one-offs and
    the saved budget's wants (`PlanParts.basis`). On the live data (read only): the saved plan has no month in
-   „Notfallmodus“ and the reserve is above its target, so nothing it shows moves; with an income of 0 from January
-   to June 2027 the as_is row's monthly change now equals the walk's in every such month (before it differed by
-   the plans). Not changed and still different: the as_is row's level, because the walk moves the money above the
+   „Notfallmodus“ and the reserve is above its target, so nothing it shows moves (the goal and the saved plan's
+   answers are byte-identical to main's); with an income of 0 from January to June 2027 the as_is row's monthly
+   change now equals the walk's in every such month (before, worked with the old formula inside the probe, it
+   differed by what the walk paused, plans and wants). Not changed and still different: the as_is row's level, because the walk moves the money above the
    target into the investments (D301) while the path keeps it on the reserve, and the two start from different
    reserve figures: the paths read today's balances, the walk the newest closed month-end (`services/plan.py`,
    3 Dec 2026: „what the household sees, its paths and above target read today's balances“). So the identity of
