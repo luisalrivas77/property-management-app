@@ -329,25 +329,33 @@ cases:
       todos: []
 
   - id: reserve_used_up_ends_early
-    description: −1,500.00 a month from September 2027; the reserve row is used up in July 2029
+    description: >-
+      −2,000.00 a month from September 2027: the month no longer covers the plans, so they pause
+      (phase 10 D339) and the reserve pays the rest until it is used up. Amended 5 Dec 2026, D339
+      Notfallmodus, Luis's approval (was −1,500.00, used up July 2029; with the plans paused that
+      cut no longer uses the reserve up).
     <<: *household
     levers: {value_change: *worked_rates, net_worth_years: 5,
-      income_changes: [{monthly_net: "-1500.00", from_month: "2027-09"}]}
+      income_changes: [{monthly_net: "-2000.00", from_month: "2027-09"}]}
     expect:
       points:
-        - {"on": "2028-12-31", bank: "8147.24", depot: "30588.57", crypto: "6869.98", property: "324800.00", loans: "230350.00", other_liabilities: "820.00", total: "139235.79"}
-      used_up: "2029-07"
+        - {"on": "2028-12-31", bank: "8947.24", depot: "24040.30", crypto: "4492.46", property: "324800.00", loans: "230350.00", other_liabilities: "820.00", total: "131110.00"}
+      used_up: "2029-08"
       todos: []
 
   - id: income_change_and_one_off
+    description: >-
+      −600.00 a month from September 2027 to August 2028 leaves free 513.33 below the plans 550,
+      so 36.67 of the plans pause in those months and no buffer is kept (phase 10 D339). Amended
+      5 Dec 2026, D339 Notfallmodus, Luis's approval.
     <<: *household
     levers: {value_change: *worked_rates, net_worth_years: 2,
       income_changes: [{monthly_net: "-600.00", from_month: "2027-09", to_month: "2028-08"}],
       one_offs: [{month: "2027-08", amount: "-2000.00", source: typed}]}
     expect:
       points:
-        - {"on": "2028-12-31", bank: "21814.41", depot: "30588.57", crypto: "6869.98", property: "324800.00", loans: "230350.00", other_liabilities: "820.00", total: "152902.96"}
-        - {"on": "2029-12-31", bank: "28883.49", depot: "36601.75", crypto: "8554.55", property: "329672.00", loans: "226420.00", other_liabilities: "820.00", total: "176471.79"}
+        - {"on": "2028-12-31", bank: "22166.41", depot: "30477.43", crypto: "6830.65", property: "324800.00", loans: "230350.00", other_liabilities: "820.00", total: "153104.49"}
+        - {"on": "2029-12-31", bank: "29235.49", depot: "36486.50", crypto: "8515.81", property: "329672.00", loans: "226420.00", other_liabilities: "820.00", total: "176669.80"}
       todos: []
 
   - id: change_rows_sum

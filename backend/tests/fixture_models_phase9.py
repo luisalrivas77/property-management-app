@@ -1576,7 +1576,7 @@ def project(
     k = 0
     while add_months(newest, k) < f"{years[-1]}-12":
         k += 1
-        ym, _, _, investable = month_function(
+        ym, _, free, investable = month_function(
             newest, k, month, flat_month, levers.income_changes, levers.one_offs
         )
         if vc.reserve is not None and reserve > 0:
@@ -1585,7 +1585,20 @@ def project(
             reserve += Fraction(
                 cent(Decimal(reserve.numerator) / reserve.denominator * vc.reserve / 12)
             )
-        reserve += Fraction(investable - continuing)
+        # phase 10 §7.19 (c), D339 („Notfallmodus“): a month whose cash before the plans
+        # (free less its one-offs) does not cover them pauses the plans by the shortfall, no
+        # buffer kept; these households save no budget, so no want part pauses
+        base = free - sum((o.amount for o in levers.one_offs if o.month == ym), ZERO)
+        paused_plans = min(continuing, continuing - base) if base < continuing else ZERO
+        if base < continuing:
+            reserve += Fraction(free - (continuing - paused_plans))
+        else:
+            reserve += Fraction(investable - continuing)
+        share = (
+            Fraction(1)
+            if not continuing
+            else Fraction(continuing - paused_plans) / Fraction(continuing)
+        )
         if ym.endswith("-12"):
             for f in kept.values():
                 if f.sale_year == int(ym[:4]):
@@ -1600,7 +1613,7 @@ def project(
             reserve -= moved
         as_is_by_month[ym] = cent(reserve)
         for c in rates:
-            pay = Fraction(by_class[c]) + moved * shares.get(c, Fraction(0))
+            pay = Fraction(by_class[c]) * share + moved * shares.get(c, Fraction(0))
             pays[c].append(pay)
             paid[c] += pay
         if ym.endswith("-12"):

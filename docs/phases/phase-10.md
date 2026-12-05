@@ -1385,6 +1385,12 @@ Cost: the whole warm computes about 230 routes for the two members in about 2 mi
 7. **Not changed.** The reserve's target (D305), the phase-9 reserve paths (`rules/plan/paths.py`, each row its
    own choice of paused plans), the plan's month figures (`plan.months`: the month function of §7.1), and every
    walk without a month in „Notfallmodus“.
+8. **Fixtures amended (5 Dec 2026, Luis's approval „Yes, update them“).** Two cases of phase 9's
+   `net_worth_projection.yaml` had months whose income did not cover the plans: `reserve_used_up_ends_early`
+   now cuts −2.000 € (was −1.500 €, which with the plans paused no longer used the reserve up; used up August
+   2029) and `income_change_and_one_off` was recomputed; `tests/fixture_models_phase9.py`'s reference walk carries
+   the rule, so every expected figure comes from the recalculation. `tests/rules/test_phase10_plan_page.py`'s
+   draw-month case expects the plans paused that month.
 
 ## 8. Edits to other docs (made in the spec PR)
 
