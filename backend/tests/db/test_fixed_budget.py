@@ -16,7 +16,7 @@ from db.matching_support import World
 from db.test_goal_path import DOABLE, _created_events, _goal_world, _save
 from db.test_goal_tracking import _follow, _series
 from db.test_household_goal import _goal
-from db.test_plan_inputs import _projected
+from db.test_plan_inputs import _counted, _projected
 from db.test_services_health import _book
 from db.test_services_health_snapshots import NOW, TODAY
 
@@ -34,7 +34,7 @@ from hausbuch.schemas.plan import (
     HouseholdScenarioCreate,
     SpendingChange,
 )
-from hausbuch.services import budget, health, household_scenarios, plan
+from hausbuch.services import budget, health, household_scenarios, plan, plan_inputs, review
 from hausbuch.services import fixed_budget as service
 from hausbuch.services import goal as goal_service
 from hausbuch.services.errors import BudgetCollisionError, RuleViolationError
@@ -128,6 +128,25 @@ def test_budget_pruefen_and_nicht_jetzt(world):
     assert world.query(service.budget_inbox_items, TODAY) == []
     same = world.cmd(service.dismiss_check, FixedBudgetDismiss(fingerprint=got.fingerprint))
     assert same.id == row.id  # dismissing again writes nothing
+
+
+def test_the_budget_card_is_its_own_read_and_shares_the_routes_view(world):
+    """Phase 10 §7.23 (d) (D353): GET /inbox no longer computes the fixed budget; the card is
+    GET /inbox/budget's, built from the view GET /household-budget/fixed keeps, so the second
+    of the two reads computes nothing again."""
+    _save_budget(world, hh_groceries="60.00")
+    plan_inputs.clear()
+    with plan_inputs.bypass():
+        uncached = world.query(service.budget_inbox_items, TODAY)
+    assert [c.kind for c in uncached] == [InboxItemKind.BUDGET_CHECK]
+    assert not [
+        i for i in world.query(review.inbox, today=TODAY) if i.kind is InboxItemKind.BUDGET_CHECK
+    ]
+    view = world.query(service.fixed_budget, TODAY)
+    with _counted(world) as card:
+        assert world.query(service.budget_inbox_items, TODAY) == uncached
+    assert card[0] <= 6, card[0]  # the scenario, the stamp: no budget computed again
+    assert world.query(service.fixed_budget, TODAY) == view
 
 
 def test_the_sides_the_screens_compare(world):

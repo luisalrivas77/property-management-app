@@ -71,6 +71,7 @@ from hausbuch.schemas.household import (
 )
 from hausbuch.schemas.prices import PriceSourceKind
 
+from . import plan_inputs
 from .accounts import list_accounts
 from .prices.overview import _latest_prices, assets_overview, newest_spot
 from .wallet_groups import waiting
@@ -352,7 +353,17 @@ def _unreconciled_positions(
 def crypto_holdings(conn: Connection, on: date, today: date | None = None) -> CryptoHoldings:
     """GET /holdings/crypto: every wallet and exchange account, its coins and their open lots
     at the end of the Berlin day `on`, and the tab's four cards (D188 (5)). `today` (phase
-    10 D291): the route's Berlin day; on it a coin's price read on demand values the coin."""
+    10 D291): the route's Berlin day; on it a coin's price read on demand values the coin.
+    One of every page's shared reads (phase 10 §7.23 (a) 3, D350): kept per data version, the
+    day and `on`."""
+    return plan_inputs.keep(
+        conn,
+        ("crypto_holdings", on, today),
+        lambda c: _crypto_holdings(c, on, today),
+    )
+
+
+def _crypto_holdings(conn: Connection, on: date, today: date | None) -> CryptoHoldings:
     ledger = _ledger(conn)
     book = _book(ledger, on)
     coins = _coins(conn, ledger, on, book, today)

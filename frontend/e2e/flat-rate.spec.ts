@@ -14,6 +14,7 @@ import type { Page } from "@playwright/test";
 
 import { openTodo, overviewTodos } from "./overviewTodos";
 import { apiCall, expect, test } from "./support";
+import { berlinMonth } from "./berlin";
 
 const run = promisify(execFile);
 
@@ -154,9 +155,7 @@ async function storeReading(workspaceId: string, documentId: string, fields: Rec
 
 /** The first day of the month `months` after today's, as YYYY-MM-DD and as the app prints it. */
 function firstOfMonth(months: number): { iso: string; shown: string } {
-  const today = new Date();
-  const day = new Date(Date.UTC(today.getFullYear(), today.getMonth() + months, 1));
-  const iso = day.toISOString().slice(0, 10);
+  const iso = `${berlinMonth(months)}-01`;
   const [year, month] = iso.split("-");
   return { iso, shown: `01.${month}.${year}` };
 }

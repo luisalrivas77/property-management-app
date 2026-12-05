@@ -6,6 +6,7 @@
 import type { Page } from "@playwright/test";
 
 import { apiCall, expect, test } from "./support";
+import { berlinYear } from "./berlin";
 
 type Levers = Record<string, unknown> & { sale_year: number; today_value?: string | null };
 type Scenario = { id: string; name: string; is_default: boolean; levers: Levers };
@@ -104,7 +105,7 @@ test("the first estimate records „Standard“ from the app's default levers, a
 test("a default whose sale year is not after this year: Save stays off, the reason in words and „Eure Annahmen“", async ({ page, signedIn }) => {
   void signedIn;
   const id = await flat(page);
-  const thisYear = new Date().getFullYear();
+  const thisYear = berlinYear();
   // A default saved in an earlier year whose sale year has come: served as the list reads it.
   await page.route(`**/api/properties/${id}/scenarios`, async (route) => {
     if (route.request().method() !== "GET") return route.continue();

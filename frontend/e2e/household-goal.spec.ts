@@ -23,6 +23,7 @@ import type { Page, Route } from "@playwright/test";
 import type { components } from "../src/api/types";
 import { planTodoTarget, propertyPlanningHref } from "../src/lib/planningRoutes";
 import { expect, test } from "./support";
+import { berlinMonth, berlinToday, berlinYear } from "./berlin";
 
 type HouseholdGoal = components["schemas"]["HouseholdGoal"];
 type Goal = components["schemas"]["Goal"];
@@ -35,17 +36,13 @@ const WORKSPACE = "00000000-0000-4000-8000-00000000a001";
 
 // Local dates, as the page's own todayIso() reads them (the browser runs in the test's time
 // zone), so the spec agrees with the page at midnight and at a month's end.
-const pad = (n: number) => String(n).padStart(2, "0");
 
 /** YYYY-MM, `ahead` months after the current one. */
 function monthsAhead(ahead: number): string {
-  const now = new Date();
-  const day = new Date(now.getFullYear(), now.getMonth() + ahead, 1);
-  return `${day.getFullYear()}-${pad(day.getMonth() + 1)}`;
+  return berlinMonth(ahead);
 }
 
-const NOW = new Date();
-const TODAY = `${NOW.getFullYear()}-${pad(NOW.getMonth() + 1)}-${pad(NOW.getDate())}`;
+const TODAY = berlinToday();
 
 function emptyGoal(): HouseholdGoal {
   return { word: "none", goal: null, choice: null, issue: null, scenarios: [], unreachable: null, todos: [] };
@@ -214,7 +211,7 @@ test("no goal: Übersicht leads to the form, saving the goal shows its word ther
   // A year already over is refused in the page, nothing posted.
   // The hint's own example, German thousands separator included.
   await form.getByLabel("Betrag", { exact: true }).fill("500.000");
-  await form.getByLabel("Bis zum Jahr", { exact: true }).fill(String(NOW.getFullYear() - 1));
+  await form.getByLabel("Bis zum Jahr", { exact: true }).fill(String(berlinYear() - 1));
   await form.getByRole("button", { name: "Ziel speichern" }).click();
   await expect(form).toContainText("Bitte ein späteres Jahr wählen.");
   expect(posted).toHaveLength(0);

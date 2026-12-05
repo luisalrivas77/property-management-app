@@ -154,11 +154,40 @@ class ProjectionRun:
 
 
 def stretch(value: Fraction, rate: Fraction, payments: Sequence[Fraction], months: int) -> Fraction:
-    """§7.5 (5): V × (1 + r·m/12) + Σ_j c_j × (1 + r·(m − j)/12), j = 1 … m."""
+    """§7.5 (5): V × (1 + r·m/12) + Σ_j c_j × (1 + r·(m − j)/12), j = 1 … m. The walk computes
+    it from running sums (_Paid, _grown), the same fraction."""
     out = value * (1 + rate * Fraction(months, 12))
     for j, paid in enumerate(payments, start=1):
         out += paid * (1 + rate * Fraction(months - j, 12))
     return out
+
+
+@dataclass(frozen=True)
+class _Paid:
+    """One class's payments of the walk's running year as running sums (phase 10 §7.23 (e),
+    D354, Q-O213): their count m, Σ_j c_j and Σ_j j·c_j, so a month's stretch costs the same
+    however many months the year has run."""
+
+    months: int = 0
+    total: Fraction = Fraction(0)
+    weighted: Fraction = Fraction(0)
+
+    def plus(self, paid: Fraction) -> "_Paid":
+        """With one more month's payment `paid`."""
+        months = self.months + 1
+        return _Paid(months, self.total + paid, self.weighted + months * paid)
+
+
+def _grown(value: Fraction, rate: Fraction, paid: _Paid) -> Fraction:
+    """stretch(value, rate, the year's payments, m) from the running sums: expanded,
+    Σ_j c_j·(1 + r·(m − j)/12) = Σ_j c_j + r·(m·Σ_j c_j − Σ_j j·c_j)/12, exact in fractions, so
+    the same value (a Fraction is always in lowest terms: the same numerator and denominator)."""
+    m = paid.months
+    return (
+        value * (1 + rate * Fraction(m, 12))
+        + paid.total
+        + rate * (m * paid.total - paid.weighted) / 12
+    )
 
 
 def paid_until(monthly: Decimal, newest_closed: str, year: int) -> Decimal:
@@ -480,7 +509,7 @@ def _walk(
     r0 = Fraction(p.reserve_start)
     reserve = r0
     values = {c: Fraction(start.invested(c)) for c in CLASSES}
-    pays: dict[PlanClass, list[Fraction]] = {c: [] for c in CLASSES}
+    pays: dict[PlanClass, _Paid] = {c: _Paid() for c in CLASSES}
     paid = {c: Fraction(0) for c in CLASSES}
     out = _Run()
     # WalkParts (§7.14): what the bank row took in, each a whole cent; the parts are built
@@ -552,16 +581,14 @@ def _walk(
                 - taken.get(c, Fraction(0))
                 - spent.get(c, Fraction(0))
             )
-            pays[c].append(pay)
+            pays[c] = pays[c].plus(pay)
             paid[c] += pay
             if not taken:
                 out.invested += pay + spent.get(c, Fraction(0))
         bank = _cent(Fraction(start.bank) + reserve - r0)
         if monthly:
             now = {
-                c: values[c]
-                if rate is None
-                else stretch(values[c], Fraction(rate), pays[c], len(pays[c]))
+                c: values[c] if rate is None else _grown(values[c], Fraction(rate), pays[c])
                 for c, rate in rates.items()
             }
             value, loans = _property_at(lines, k)
@@ -590,8 +617,8 @@ def _walk(
         if december:
             for c, rate in rates.items():
                 if rate is not None:  # nothing held and nothing paid in (§15.1)
-                    values[c] = stretch(values[c], Fraction(rate), pays[c], len(pays[c]))
-                pays[c] = []
+                    values[c] = _grown(values[c], Fraction(rate), pays[c])
+                pays[c] = _Paid()
             year = int(ym[:4])
             out.decembers[year] = {
                 "bank": bank,
@@ -641,7 +668,7 @@ def _parts_of(
 def _draw(
     short: Fraction,
     values: Mapping[PlanClass, Fraction],
-    pays: Mapping[PlanClass, Sequence[Fraction]],
+    pays: Mapping[PlanClass, _Paid],
     by_class: Mapping[PlanClass, Decimal],
     rates: Mapping[PlanClass, Decimal | None],
 ) -> dict[PlanClass, Fraction]:
@@ -649,7 +676,7 @@ def _draw(
     classes' values at the month's end, its savings plan paid in; only classes with a rate (a
     class without one is not walked). Empty when they hold less than `short`."""
     now = {
-        c: stretch(values[c], Fraction(rate), [*pays[c], Fraction(by_class[c])], len(pays[c]) + 1)
+        c: _grown(values[c], Fraction(rate), pays[c].plus(Fraction(by_class[c])))
         for c, rate in rates.items()
         if rate is not None
     }

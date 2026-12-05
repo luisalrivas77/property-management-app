@@ -94,6 +94,7 @@ from hausbuch.services.lookup import require_row
 from hausbuch.services.timed_items import TimedItems, leaves_window
 from hausbuch.services.wallet_groups import waiting
 
+from .. import plan_inputs
 from . import lang_schwarz
 from . import texts as price_texts
 from .assets import FundSource, NavSource, fund_source, nav_source, price_ids, stored_nav_sources
@@ -262,8 +263,13 @@ def assets_overview(conn: Connection, on: date, today: date | None = None) -> As
     and its account lines separately, so they are never counted twice. `today` (D291): the
     live read's Berlin day, so a coin's price read on demand values today; None (every other
     caller) reads the daily closes only. A depot the default scenario counts in the reserve
-    carries `counts_to_reserve` (phase 10 D304)."""
-    return _reserve_marked(conn, _assets_with_cash(conn, on, today))
+    carries `counts_to_reserve` (phase 10 D304). One of every page's shared reads (phase 10
+    §7.23 (a) 3, D350), under the key §7.21 (b) gave it."""
+    return plan_inputs.keep(
+        conn,
+        ("assets_overview", on, today),
+        lambda c: _reserve_marked(c, _assets_with_cash(c, on, today)),
+    )
 
 
 def _reserve_marked(conn: Connection, seen: AssetsOverview) -> AssetsOverview:
@@ -291,7 +297,7 @@ def _reserve_marked(conn: Connection, seen: AssetsOverview) -> AssetsOverview:
 def _assets_with_cash(conn: Connection, on: date, today: date | None) -> AssetsOverview:
     from hausbuch.services.net_worth import depot_cash  # net_worth reads this module
 
-    seen = assets_overview_with(conn, on, MovementReads(conn), today=today)
+    seen = kept_positions(conn, on, MovementReads(conn), today)
     cash = depot_cash(conn, on)
     if not cash:
         return seen
@@ -332,6 +338,19 @@ def _assets_with_cash(conn: Connection, on: date, today: date | None) -> AssetsO
         by_kind[AssetKind.CASH.value] = by_kind.get(AssetKind.CASH.value, Decimal("0.00")) + added
     return seen.model_copy(
         update={"accounts": accounts, "by_kind": by_kind, "total_eur": seen.total_eur + added}
+    )
+
+
+def kept_positions(
+    conn: Connection, on: date, movements: MovementReads, today: date | None
+) -> AssetsOverview:
+    """`assets_overview_with` as one of every page's shared reads (phase 10 §7.23 (a) 3,
+    D350): kept per data version, the day, `on` and `today`; `movements` only shares a call's
+    reads and is not part of the answer."""
+    return plan_inputs.keep(
+        conn,
+        ("assets_positions", on, today),
+        lambda c: assets_overview_with(c, on, movements, today=today),
     )
 
 

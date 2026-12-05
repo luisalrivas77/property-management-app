@@ -6,6 +6,7 @@
 // Dokument eintragen“, the child and childcare under Kinder, the §35a cost and the donation under
 // Haushalt und Spenden. Synthetic data only (owners A and B).
 import { apiCall, expect, test } from "./support";
+import { berlinYear } from "./berlin";
 
 const YEAR = 2026;
 
@@ -60,7 +61,7 @@ test("the Einkommen section shows the pay source and adds a child and household 
 
   // Next year is one chip away (the expected pay, a rate or „Kein Arbeitslohn“ for it), as the
   // Eigentümer page's year picker offered, though no rule set exists for it yet.
-  const next = new Date().getFullYear() + 1;
+  const next = berlinYear() + 1;
   const chips = page.getByRole("navigation", { name: "Steuerjahre" });
   await expect(chips.getByRole("link", { name: String(next), exact: true })).toBeVisible();
   await chips.getByRole("link", { name: String(next), exact: true }).click();

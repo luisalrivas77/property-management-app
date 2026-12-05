@@ -9,17 +9,14 @@ import type { Page, Route } from "@playwright/test";
 
 import type { components } from "../src/api/types";
 import { expect, test } from "./support";
+import { berlinMonth, berlinToday } from "./berlin";
 
 type HouseholdGoal = components["schemas"]["HouseholdGoal"];
 
-const pad = (n: number) => String(n).padStart(2, "0");
 function monthsAhead(ahead: number): string {
-  const now = new Date();
-  const day = new Date(now.getFullYear(), now.getMonth() + ahead, 1);
-  return `${day.getFullYear()}-${pad(day.getMonth() + 1)}`;
+  return berlinMonth(ahead);
 }
-const NOW = new Date();
-const TODAY = `${NOW.getFullYear()}-${pad(NOW.getMonth() + 1)}-${pad(NOW.getDate())}`;
+const TODAY = berlinToday();
 
 const SPENDING_CHANGES = [
   { code: "hh_restaurant" as const, monthly: "250.00", percent: null, from_month: monthsAhead(1), to_month: monthsAhead(60) },

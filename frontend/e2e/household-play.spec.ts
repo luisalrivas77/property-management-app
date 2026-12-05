@@ -20,6 +20,7 @@ import type { Page, Route } from "@playwright/test";
 import type { components } from "../src/api/types";
 import { effectPeriods, mergePeriods, NO_PLAY, type PlayChanges } from "../src/components/playDraft";
 import { expect, test } from "./support";
+import { berlinMonth } from "./berlin";
 
 type BudgetView = components["schemas"]["BudgetView"];
 type FixedBudgetView = components["schemas"]["FixedBudgetView"];
@@ -41,9 +42,7 @@ const SAVED_ID = "00000000-0000-4000-8000-000000000b02";
 
 /** YYYY-MM, `back` months before the current one (negative: after it). */
 function monthsBack(back: number): string {
-  const now = new Date();
-  const day = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - back, 1));
-  return day.toISOString().slice(0, 7);
+  return berlinMonth(-back);
 }
 
 const WINDOW = [monthsBack(4), monthsBack(3), monthsBack(2)];

@@ -226,12 +226,13 @@ def budget_inbox_items(conn: Connection, today: date) -> list[InboxItem]:
     """Zu prüfen's card „Budget prüfen“ (§7.15 (f)): GET /household-budget/fixed's to-do, in
     the request's language, dated by the save of the default scenario in force; none without
     a saved budget (read first, so a household without one computes nothing) or while
-    „Nicht jetzt“ holds."""
+    „Nicht jetzt“ holds. Since phase 10 §7.23 (d) (D353) its own read, GET /inbox/budget, so
+    GET /inbox (every page's menu count) never computes the fixed budget."""
     row = scenarios.default_scenario(conn)
     if row is None or row.levers.budget is None:
         return []
     inputs = PlanInputs(conn, today)
-    view = _view(budget_reads(conn, today, row, inputs), today, month_of(today), inputs)
+    view = _kept_view(inputs, row, month_of(today))
     return [
         InboxItem(
             kind=InboxItemKind.BUDGET_CHECK,
@@ -257,8 +258,19 @@ def fixed_budget(
     shown = running if month is None else month
     inputs = PlanInputs(conn, today)
     row = _scenario(conn, scenario_id, inputs)
-    r = budget_reads(conn, today, row, inputs)
-    return _view(r, today, shown, inputs)
+    return _kept_view(inputs, row, shown)
+
+
+def _kept_view(inputs: PlanInputs, row: HouseholdScenario | None, shown: str) -> FixedBudgetView:
+    """The view of `row` for the month `shown`, kept per data version and day (phase 10 §7.23
+    (d), D353): GET /household-budget/fixed and Zu prüfen's „Budget prüfen“ card (GET
+    /inbox/budget) compute it once. A stored row is the same row for its id."""
+    today = inputs.today
+    assert today is not None
+    return inputs.part(
+        ("fixed_budget_view", None if row is None else row.id, shown),
+        lambda c: _view(budget_reads(c, today, row, inputs), today, shown, inputs),
+    )
 
 
 def reads_and_view(

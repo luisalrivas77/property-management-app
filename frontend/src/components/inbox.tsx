@@ -96,7 +96,7 @@ import { formatter, translate, useT } from "@/i18n";
 import { inbox } from "@/i18n/inbox";
 import { todosText } from "@/i18n/todos";
 import { ErrorNotice } from "@/lib/ErrorNotice";
-import { notifyInboxChanged } from "@/lib/inboxCount";
+import { notifyInboxChanged, withBudgetCards } from "@/lib/inboxCount";
 
 import { BalanceForm, DuplicateCard, OpeningFromClosing } from "./accounts";
 import { documentLabel, ImportStoredStatement, UploadControl } from "./documents";
@@ -274,14 +274,17 @@ export interface InboxData {
  * A card whose line or import that answer lacks (the inbox changed between the two reads) gets
  * them from every account's lines and imports, read once, rather than a blank card. */
 export async function loadInbox(): Promise<InboxData> {
-  const [items, accounts, duplicates, documents, reminders, lines] = await Promise.all([
+  const [listed, budget, accounts, duplicates, documents, reminders, lines] = await Promise.all([
     ok(api.GET("/api/inbox")),
+    // §7.23 (d): the „Budget prüfen“ card, its own read; the list shows without it when it fails
+    ok(api.GET("/api/inbox/budget")).catch(() => [] as InboxItem[]),
     ok(api.GET("/api/accounts")),
     ok(api.GET("/api/possible-duplicates")),
     ok(api.GET("/api/documents")),
     ok(api.GET("/api/reminders")),
     ok(api.GET("/api/inbox/lines")),
   ]);
+  const items = withBudgetCards(listed, budget);
   let transactions = new Map(lines.transactions.map((line) => [line.id, line]));
   let imports = new Map(lines.imports.map((imp) => [imp.id, imp]));
   const pairs = new Map(duplicates.map((pair) => [pair.id, pair]));

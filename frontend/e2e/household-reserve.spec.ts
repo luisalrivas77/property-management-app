@@ -13,6 +13,7 @@ import type { Page, Route } from "@playwright/test";
 
 import type { components } from "../src/api/types";
 import { expect, test } from "./support";
+import { berlinMonth, berlinToday } from "./berlin";
 
 type Account = components["schemas"]["Account"];
 type BudgetView = components["schemas"]["BudgetView"];
@@ -35,13 +36,11 @@ const GIRO_C = "00000000-0000-4000-8000-000000000c16";
 const GIRO_D = "00000000-0000-4000-8000-000000000c17";
 
 function monthsBack(back: number): string {
-  const now = new Date();
-  const day = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - back, 1));
-  return day.toISOString().slice(0, 7);
+  return berlinMonth(-back);
 }
 
 const WINDOW = [monthsBack(4), monthsBack(3), monthsBack(2)];
-const TODAY = new Date().toISOString().slice(0, 10);
+const TODAY = berlinToday();
 
 const LEVERS: HouseholdLevers = {
   reserve_target_months: "6",

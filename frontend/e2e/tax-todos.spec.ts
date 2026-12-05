@@ -12,6 +12,7 @@ import type { Page } from "@playwright/test";
 
 import { openTodo, overviewTodos } from "./overviewTodos";
 import { apiCall, expect, test } from "./support";
+import { berlinYear } from "./berlin";
 
 const YEAR = 2026;
 const address = { street: "Teststraße", house_number: "9", postal_code: "10115", city: "Berlin", country_code: "DE" };
@@ -503,7 +504,7 @@ test("a bill without a bank line asks for its payment proof, and the upload clos
 
 test("an owner without any pay this year is a to-do, and an expected gross pay closes it", async ({ page, signedIn }) => {
   void signedIn;
-  const year = new Date().getFullYear(); // Übersicht's to-dos are for today's year
+  const year = berlinYear(); // Übersicht's to-dos are for today's year
   const owner = await apiCall<{ id: string }>(page, "POST", "/api/owners", { full_name: "A. Lohnlos", church_tax: false });
 
   // On a phone (Luis's test of 30 Nov 2026: this to-do's three buttons sat at three heights).

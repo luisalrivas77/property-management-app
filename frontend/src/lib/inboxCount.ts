@@ -28,6 +28,10 @@ export const TILE_REUSE_MS = 5_000;
 
 let kept: { items: InboxItem[]; at: number } | null = null;
 let running: Promise<InboxItem[]> | null = null;
+// Phase 10 §7.23 (d): the „Budget prüfen“ card is its own read (GET /inbox/budget), so GET /inbox,
+// this count, never waits for the fixed budget; kept and shared like the list.
+let keptBudget: { items: InboxItem[]; at: number } | null = null;
+let runningBudget: Promise<InboxItem[]> | null = null;
 let generation = 0; // bumped by every change; a request sent after it keeps its answer (a GET
 // shared in flight by fetchShared may still be the one sent before)
 
@@ -51,12 +55,56 @@ export function fetchInbox(): Promise<InboxItem[]> {
   return request;
 }
 
+/** GET /inbox/budget, the „Budget prüfen“ card (none or one), kept like fetchInbox's list. */
+export function fetchBudgetCards(): Promise<InboxItem[]> {
+  const mine = generation;
+  const request = ok(api.GET("/api/inbox/budget"));
+  runningBudget = request;
+  request.then(
+    (items) => {
+      if (runningBudget === request) {
+        runningBudget = null;
+        if (mine === generation) keptBudget = { items, at: Date.now() };
+      }
+    },
+    () => {
+      if (runningBudget === request) runningBudget = null;
+    },
+  );
+  return request;
+}
+
+/** The list with each budget card put where GET /inbox, newest first, listed it before (after
+ * every card at least as new), the list's own order unchanged. */
+export function withBudgetCards(items: InboxItem[], budget: InboxItem[]): InboxItem[] {
+  const out = [...items];
+  for (const card of budget) {
+    const at = Date.parse(card.created_at);
+    const index = out.findIndex((item) => Date.parse(item.created_at) < at);
+    out.splice(index < 0 ? out.length : index, 0, card);
+  }
+  return out;
+}
+
 /** The menu's running request (falling back to an own request when it fails), else the list as
- * the menu last read it when that is younger than maxAgeMs, else a new request. */
-export function recentInbox(maxAgeMs: number = TILE_REUSE_MS): Promise<InboxItem[]> {
-  if (running) return running.catch(() => fetchInbox());
-  if (kept && Date.now() - kept.at < maxAgeMs) return Promise.resolve(kept.items);
-  return fetchInbox();
+ * the menu last read it when that is younger than maxAgeMs, else a new request; with the budget
+ * card read the same way (none when its read fails). */
+export async function recentInbox(maxAgeMs: number = TILE_REUSE_MS): Promise<InboxItem[]> {
+  const fresh = (at: number) => Date.now() - at < maxAgeMs;
+  const items = running
+    ? running.catch(() => fetchInbox())
+    : kept && fresh(kept.at)
+      ? Promise.resolve(kept.items)
+      : fetchInbox();
+  const budget = (
+    runningBudget
+      ? runningBudget
+      : keptBudget && fresh(keptBudget.at)
+        ? Promise.resolve(keptBudget.items)
+        : fetchBudgetCards()
+  ).catch(() => [] as InboxItem[]);
+  const [list, cards] = await Promise.all([items, budget]);
+  return withBudgetCards(list, cards);
 }
 
 /** Forgets the kept list and any running request without announcing a change: at a sign-in and
@@ -65,6 +113,8 @@ export function resetInbox(): void {
   generation += 1;
   kept = null;
   running = null;
+  keptBudget = null;
+  runningBudget = null;
 }
 
 export function notifyInboxChanged(count?: number): void {

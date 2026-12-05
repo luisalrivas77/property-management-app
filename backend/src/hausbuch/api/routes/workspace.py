@@ -8,6 +8,8 @@ say when the switch has no effect yet. Phase 6 D168: switching `ai_private_accou
 records the member's consent; POST /workspace/settings/ai-consent records the other member's.
 """
 
+from sqlalchemy import Connection
+
 from hausbuch.schemas.api import WorkspaceSettings, WorkspaceSettingsPatch
 from hausbuch.services import mail
 from hausbuch.services.workspace_settings import (
@@ -25,7 +27,12 @@ router = domain_router()
 
 @router.get("/workspace/settings")
 def workspace_settings_get(cmd: Cmd, settings: SettingsDep) -> WorkspaceSettings:
-    return _with_availability(cmd.read(get_settings), _available(cmd, settings))
+    """The settings and the mail flag in one transaction (phase 10 §7.23 (b), D351)."""
+    return cmd.read(_settings_with_availability, settings)
+
+
+def _settings_with_availability(conn: Connection, settings: Settings) -> WorkspaceSettings:
+    return _with_availability(get_settings(conn), mail.available(conn, settings))
 
 
 @router.patch("/workspace/settings")

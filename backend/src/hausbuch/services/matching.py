@@ -52,6 +52,7 @@ Documents as the matcher sees them (DocumentFacts), from each document's current
   compare hashes only).
 """
 
+import hashlib
 import re
 from dataclasses import dataclass, field
 from datetime import date, timedelta
@@ -134,7 +135,7 @@ from hausbuch.schemas.enums import (
 from hausbuch.schemas.loan import LoanTerms
 from hausbuch.schemas.tax import TaxInputKind
 
-from . import allocations, rules_learned, workspace_settings
+from . import allocations, plan_inputs, rules_learned, workspace_settings
 from .context import CommandContext
 from .documents import DOCUMENT_EVIDENCE_KINDS, EVIDENCE_KINDS
 from .tenancies import _rows_in_force, rent_on  # rent rows no correction supersedes
@@ -335,9 +336,22 @@ def build_context(
     so the debit that settles a card is a transfer by that IBAN alone; two cards printing the
     same payment IBAN give it once, and the link decides by amount). For a private line,
     shared_iban_hmacs holds its counterparty IBAN hash when that IBAN is shared (D160 amended);
-    a rental line never gets one, so the rental account's IBAN logic is unchanged."""
-    owners = own_account_hmacs(conn, except_account=account_id)
-    plans, documents = _evidence(conn, iban_key=iban_key, today=today, exclude_for=for_transaction)
+    a rental line never gets one, so the rental account's IBAN logic is unchanged.
+
+    Phase 10 §7.23 (c) (D352): the reads that do not depend on the line (the own accounts'
+    IBAN hashes but the line's account's, the evidence, the purchase payees, the tenancies and
+    the loans) are kept per data version and day (services.plan_inputs); each context gets its
+    own lists."""
+    kept = plan_inputs.PlanInputs(conn, today)
+    owners = list(
+        kept.part(
+            ("own_account_hmacs", account_id),
+            lambda c: own_account_hmacs(c, except_account=account_id),
+        )
+    )
+    plans, documents = _evidence(
+        conn, iban_key=iban_key, today=today, exclude_for=for_transaction, kept=kept
+    )
     shared: list[str] = []
     if account_purpose is AccountPurpose.PRIVATE and for_transaction is not None:
         hmac = conn.execute(
@@ -352,12 +366,12 @@ def build_context(
         recorded_bills=recorded_bills(conn, iban_key=iban_key, for_transaction=for_transaction)
         if private
         else [],
-        purchase_payees=purchase_payees(conn) if private else [],
+        purchase_payees=list(kept.part(("purchase_payees",), purchase_payees)) if private else [],
         account_purpose=account_purpose,
         own_account_hmacs=owners,
         shared_iban_hmacs=shared,
-        tenancies=_tenancies(conn),
-        loans=_loans(conn),
+        tenancies=list(kept.part(("match_tenancies",), _tenancies)),
+        loans=list(kept.part(("match_loans",), _loans)),
         documents=documents,
         wirtschaftsplaene=plans,
     )
@@ -585,8 +599,34 @@ class _Evidence:
 
 
 def _evidence(
-    conn: Connection, *, iban_key: bytes, today: date, exclude_for: UUID | None
+    conn: Connection,
+    *,
+    iban_key: bytes,
+    today: date,
+    exclude_for: UUID | None,
+    kept: plan_inputs.PlanInputs | None = None,
 ) -> tuple[list[WirtschaftsplanFacts], list[DocumentFacts]]:
+    """The Wirtschaftspläne and the documents the matchers read, but a document that already
+    backs a confirmed allocation of another line than `exclude_for`. Every document's facts
+    are kept per data version and day (phase 10 §7.23 (c), D352; keyed by the IBAN key's
+    hash, which they are read with); only which documents are used is read per call."""
+    kept = plan_inputs.PlanInputs(conn, today) if kept is None else kept
+    key = hashlib.sha256(iban_key).hexdigest()
+    plans, facts, grundsteuer = kept.part(
+        ("match_evidence", key), lambda c: _evidence_facts(c, iban_key=iban_key, today=today)
+    )
+    used = _backing_confirmed(conn, exclude_for)
+    documents = [f for document_id, f in facts if document_id not in used]
+    documents.extend(grundsteuer)
+    return list(plans), documents
+
+
+def _evidence_facts(
+    conn: Connection, *, iban_key: bytes, today: date
+) -> tuple[list[WirtschaftsplanFacts], list[tuple[UUID, DocumentFacts]], list[DocumentFacts]]:
+    """Every evidence document's facts: the Wirtschaftspläne, each other document's
+    DocumentFacts by its id (in the order the matchers read them) and the Grundsteuer
+    Bescheide's (grundsteuer_facts), which are never left out as used."""
     newest = (
         select(
             extraction_table.c.document_id,
@@ -611,13 +651,12 @@ def _evidence(
     # rule's re-check and of the allocations GET); `found` keeps the order of `ids`.
     by_id = evidence_of_many(conn, ids)
     found = [e for doc_id in ids if (e := by_id.get(doc_id)) is not None]
-    used = _backing_confirmed(conn, exclude_for)
     loans_by_property: dict[UUID, list[UUID]] = {}
     for loan_id, property_id in conn.execute(select(loan_table.c.id, loan_table.c.property_id)):
         loans_by_property.setdefault(property_id, []).append(loan_id)
 
     plans: list[WirtschaftsplanFacts] = []
-    documents: list[DocumentFacts] = []
+    documents: list[tuple[UUID, DocumentFacts]] = []
     grundsteuer: list[_Evidence] = []
     for e in found:
         kind = e.extraction.kind
@@ -626,12 +665,11 @@ def _evidence(
                 plans.append(plan)
         elif kind is ExtractionKind.GRUNDSTEUERBESCHEID:
             grundsteuer.append(e)
-        elif e.row.id not in used:
+        else:
             facts = document_facts(e, iban_key=iban_key, loans_by_property=loans_by_property)
             if facts is not None:
-                documents.append(facts)
-    documents.extend(grundsteuer_facts(grundsteuer, iban_key=iban_key, today=today))
-    return plans, documents
+                documents.append((e.row.id, facts))
+    return plans, documents, grundsteuer_facts(grundsteuer, iban_key=iban_key, today=today)
 
 
 def evidence_of(conn: Connection, document_id: UUID) -> _Evidence | None:
@@ -1213,6 +1251,19 @@ def name_lines(conn: Connection, tx: MatchTransaction) -> list[NameLine]:
     payee's answers. A link a person made still counts (rebook_blockers names it)."""
     if not tx.counterparty_name or tx.amount == 0:
         return []
+    # Phase 10 §7.23 (c) (D352): every such line of the sign, kept per data version; the
+    # line itself is left out here. The matcher-link filter drops confirmed lines only, so
+    # it gives the same lines whether the line is left out before it or after.
+    positive = tx.amount > 0
+    lines = plan_inputs.keep(
+        conn,
+        ("name_lines", positive),
+        lambda c: _name_lines(c, positive),
+    )
+    return [line for line in lines if line.transaction_id != tx.id]
+
+
+def _name_lines(conn: Connection, positive: bool) -> list[NameLine]:
     t = transaction_table.c
     a = allocation_table.c
     own = account_table.alias("own")
@@ -1248,8 +1299,7 @@ def name_lines(conn: Connection, tx: MatchTransaction) -> list[NameLine]:
         .where(
             account_table.c.purpose == AccountPurpose.PRIVATE.value,
             t.counterparty_name.is_not(None),
-            t.amount > 0 if tx.amount > 0 else t.amount < 0,
-            t.id != tx.id,
+            t.amount > 0 if positive else t.amount < 0,
             t.excluded_as_duplicate_of.is_(None),
             a.status != AllocationStatus.SUPERSEDED.value,
             ~own_iban,
