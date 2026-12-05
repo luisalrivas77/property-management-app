@@ -8,9 +8,8 @@ import { defineMessages } from "./core";
 export const yearEndText = defineMessages({
   de: {
     billTitle: (amount: string) => `Rechnung über ${amount}: keine Zahlung gefunden`,
-    billContext: (who: string, property: string) => (who ? `${who} · ${property}` : property),
-    billText: (issued: string, year: number) =>
-      `Zu dieser Rechnung vom ${issued} findet das Hausbuch keine Zahlung. Kosten der Vermietung zählen im Jahr, in dem die Bank sie bucht ` +
+    billText: (who: string, issued: string, year: number) =>
+      `${who ? `Zur Rechnung von ${who}` : "Zu dieser Rechnung"} vom ${issued} findet das Hausbuch keine Zahlung. Kosten der Vermietung zählen im Jahr, in dem die Bank sie bucht ` +
       `(§ 11 Abs. 2 EStG): bis 31.12.${year} gebucht, zählt sie für ${year}, später für ${year + 1}. ` +
       "Ist sie schon bezahlt, die Zahlung in Zu prüfen zuordnen oder den Zahlungsnachweis hochladen.",
     openBill: "Rechnung öffnen",
@@ -26,9 +25,8 @@ export const yearEndText = defineMessages({
   },
   en: {
     billTitle: (amount: string) => `Invoice for ${amount}: no payment found`,
-    billContext: (who: string, property: string) => (who ? `${who} · ${property}` : property),
-    billText: (issued: string, year: number) =>
-      `Hausbuch finds no payment for this invoice of ${issued}. Rental costs count in the year the bank books them ` +
+    billText: (who: string, issued: string, year: number) =>
+      `Hausbuch finds no payment for ${who ? `the invoice from ${who}` : "this invoice"} of ${issued}. Rental costs count in the year the bank books them ` +
       `(§ 11 Abs. 2 EStG): booked by 31 Dec ${year}, it counts for ${year}, later for ${year + 1}. ` +
       "If it is already paid, match the payment in To review or upload the proof of payment.",
     openBill: "Open invoice",

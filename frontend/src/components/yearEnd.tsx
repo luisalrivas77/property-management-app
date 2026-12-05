@@ -39,8 +39,8 @@ export function yearEndTodos(checklist: YearEndChecklist | null, propertyLabel: 
     entries.push({
       key: `year-end-bill-${bill.document_id}`,
       title: t.billTitle(f.money(bill.amount)),
-      text: t.billText(f.date(bill.issued_on), checklist.tax_year),
-      context: t.billContext(bill.issuer ?? bill.title ?? "", propertyLabel(bill.property_id)),
+      text: t.billText(bill.issuer ?? "", f.date(bill.issued_on), checklist.tax_year),
+      context: propertyLabel(bill.property_id),
       action: (
         <>
           <Link href={`/documents/${bill.document_id}`}>{t.openBill}</Link>
