@@ -1399,7 +1399,7 @@ class OneOffKindCase(Lenient):
     mark: Literal["one_off", "regular", "auto"] | None
     payee_mark: Literal["payee_regular", "payee_auto"] | None
     judgement: Judgement | None
-    median_month: Money
+    median_month: Money | None  # null: fewer than 3 months of history (amended 5 Dec 2026)
     expect: KindExpect
 
 
@@ -1420,14 +1420,26 @@ class AiSeriesCase(Lenient):
     payments: list[SeriesPayment]
     judgement: Judgement
     hidden: bool = False
+    # „Ja, ein Abo“ (amended 5 Dec 2026): the answers on (key, answer_interval), oldest first;
+    # answer_interval defaults to the judgement's interval, monthly if it names none
+    answers: list[Literal["hidden", "shown"]] = Field(default_factory=list)
+    answer_interval: RecurringInterval | None = None
     code_series: bool = False
     expect: AiSeriesExpect | None
+
+
+class MedianCase(Lenient):
+    day: date
+    first_month: str | None
+    months: dict[str, Money]
+    expect: Money | None
 
 
 class SpendingKindFixture(Schema):
     bases: dict[str, Any] = Field(default_factory=dict)  # YAML anchors only
     one_off_cases: list[OneOffKindCase]
     series_cases: list[AiSeriesCase]
+    median_cases: list[MedianCase]
 
 
 MODELS: dict[str, type[Schema]] = {
