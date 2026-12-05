@@ -1382,6 +1382,19 @@ Luis, 5 Dec 2026, after adopting the plan on Ziel and saving a change in Durchsp
    `tests/db/test_household_plan.py` asserts it on worlds with such months. Not done (option B, labelling the
    difference, was not chosen). Still open: „Alles weiter wie bisher“ does not say on its row that it pauses the
    plans in such months.
+   *As built (5 Dec 2026, spec 300453c0, code c91ad612, branch `paths-emergency`).* `projection.month_money` (the
+   pause, what reaches the reserve row, the plans paid) is called by the walk, by `paths.to_reserve` /
+   `reserve_row` (every row, „im Monat“, „ab <Monat>“) and by Durchspielen's reserve dip
+   (`services/play_effects.reserve_dip`, until then a copy of the old row formula), with the month's one-offs and
+   the saved budget's wants (`PlanParts.basis`). On the live data (read only): the saved plan has no month in
+   „Notfallmodus“ and the reserve is above its target, so nothing it shows moves; with an income of 0 from January
+   to June 2027 the as_is row's monthly change now equals the walk's in every such month (before it differed by
+   the plans). Not changed and still different: the as_is row's level, because the walk moves the money above the
+   target into the investments (D301) while the path keeps it on the reserve, and the two start from different
+   reserve figures: the paths read today's balances, the walk the newest closed month-end (`services/plan.py`,
+   3 Dec 2026: „what the household sees, its paths and above target read today's balances“). So the identity of
+   phase 9 §7.5 step 4 holds below the target, and while today's reserve equals the month-end's, as its test
+   world has it.
 
 ### 7.20 Tempo, Teil 1: preload what is never preloaded, and preload after every change nobody made in the app (specced 5 Dec 2026, D340–D342, Q-O211; point 5 of the build plan from 5 Dec 2026, steps 1 and 3, Luis's go the same day: „Yes, all three“; step 2, a faster goal walk, follows separately; built on its branch 5 Dec 2026, not merged)
 
