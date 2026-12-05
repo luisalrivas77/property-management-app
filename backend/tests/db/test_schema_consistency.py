@@ -13,6 +13,7 @@ from hausbuch.schemas.allocation import AllocationCategory, AllocationMethod, Sp
 from hausbuch.schemas.app_secrets import AppSecretName
 from hausbuch.schemas.bank import StatementFormat
 from hausbuch.schemas.bank_sync import SyncStatus, SyncTrigger
+from hausbuch.schemas.budget import BudgetKeepAnswer
 from hausbuch.schemas.chain import (
     AddressKind,
     Chain,
@@ -34,7 +35,11 @@ from hausbuch.schemas.household import (
     TransferMatchedBy,
 )
 from hausbuch.schemas.inbound_mail import InboundDecision
-from hausbuch.schemas.recurring import RecurringInterval, SpendingMarkAnswer
+from hausbuch.schemas.recurring import (
+    RecurringInterval,
+    SpendingJudgementKind,
+    SpendingMarkAnswer,
+)
 from hausbuch.schemas.reminders import (
     NotificationChannel,
     NotificationStatus,
@@ -132,6 +137,11 @@ COLUMNS: dict[tuple[str, str], type[StrEnum]] = {
     # Phase 10 wave 3 (0056)
     ("spending_mark", "series_interval"): RecurringInterval,
     ("spending_mark", "answer"): SpendingMarkAnswer,
+    # Phase 10 §7.18 (0061)
+    ("budget_keep", "series_interval"): RecurringInterval,
+    ("budget_keep", "answer"): BudgetKeepAnswer,
+    ("spending_judgement", "kind"): SpendingJudgementKind,
+    ("spending_judgement", "interval"): RecurringInterval,
 }
 
 

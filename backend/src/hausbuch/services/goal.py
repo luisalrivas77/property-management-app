@@ -85,6 +85,7 @@ from hausbuch.schemas.plan import (
 from . import household_scenarios as scenarios
 from . import reference_returns
 from .budget import household_budget
+from .budget_keep import keeps_today
 from .context import CommandContext
 from .documents import LOCAL_TIME_ZONE
 from .errors import RuleViolationError
@@ -216,7 +217,9 @@ def with_path(answer: HouseholdGoal, built: "GoalReads", levers: HouseholdLevers
     return answer.model_copy(update={"goal_path": path.model_copy(update=update), "todos": todos})
 
 
-def adopt_path(ctx: CommandContext, data: GoalPathAdopt | None = None) -> HouseholdScenario:
+def adopt_path(
+    ctx: CommandContext, data: GoalPathAdopt | None = None, *, again: bool = False
+) -> HouseholdScenario:
     """POST /household-goal/path/adopt (§7.11 (i) 5, D311): „Diesen Plan übernehmen“. The goal
     of the default scenario in force is computed again here, on today's data, and its path of
     step 1 or step 2 is written into one new row superseding the default (D248, append-only,
@@ -238,7 +241,10 @@ def adopt_path(ctx: CommandContext, data: GoalPathAdopt | None = None) -> Househ
     A path adopted and followed whose inputs have not moved (rules/goal/path.py `moved`, on
     the levers in force once the path wrote the budget, as GET /household-goal reads it) is
     kept: adopting again writes nothing and returns the row in force. Adopted again after its
-    inputs moved, the path is computed again from the real months (`measured_levers`)."""
+    inputs moved, the path is computed again from the real months (`measured_levers`).
+    `again` (phase 10 §7.18 (c) 5, D331: „Behalten“ on an item the written budget cuts): the
+    path is written again although nothing it reads as moved has, since a keep changes the
+    room and the cut."""
     data = data or GoalPathAdopt()
     conn = ctx.conn
     scenarios._lock(ctx)
@@ -248,7 +254,7 @@ def adopt_path(ctx: CommandContext, data: GoalPathAdopt | None = None) -> Househ
     if row is None or row.levers.goal is None:
         raise _refused("there is no goal in the default scenario")
     levers = row.levers
-    if _kept(conn, today, row, inputs):
+    if not again and _kept(conn, today, row, inputs):
         return row
     basis = _without_path_budget(levers)  # the household's own changes, choice and budget
     measured = basis.model_copy(update={"budget": None})
@@ -263,7 +269,8 @@ def adopt_path(ctx: CommandContext, data: GoalPathAdopt | None = None) -> Househ
     stored = levers.goal_path
     choice = levers.goal_choice or GoalChoice()
     if (
-        stored is not None
+        not again
+        and stored is not None
         and stored.budget_written is None
         and choice.investment == GoalInvestment.PATH.value
         and not PA.moved(
@@ -569,13 +576,18 @@ def budget_basis(
     D324), shared by the goal's plan (rules/goal `_plan_path`) and Haushalt › Budget
     (services.fixed_budget `budget_reads`), so both compute one proposal: the fixed payments
     the Budget lists today (D300), the references for the household's type (the owners and
-    the children under 18), the household's class moves and the codes one-off in force."""
+    the children under 18), the household's class moves and the codes one-off in force, and
+    the items a member keeps („Behalten“, §7.18 (c), D331)."""
     if view is None:
         view = household_budget(conn, today, None if row is None else row.id, inputs=inputs)
     reference = table()
     kind = household_type(len(list_owners(conn)), _children(conn, today))
+    fixed = tuple(fixed_of(view))
+    keeps = keeps_today(conn, today, inputs, fixed)  # §7.18 (c), D331: never cut a kept item
     return FB.Basis(
-        fixed=tuple(fixed_of(view)),
+        fixed=fixed,
+        kept_categories=keeps.kept_categories,
+        kept_fixed=keeps.kept_fixed,
         references=reference.for_type(kind),
         overrides=dict(levers.budget_class_overrides),
         one_off_codes=frozenset(levers_one_off_codes(levers)),

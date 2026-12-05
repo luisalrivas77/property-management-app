@@ -351,8 +351,14 @@
   text-decoration: none;
 }
 
-.play-from-reserve {
+.play-oo-from {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 0 8px;
   color: var(--kit-muted);
+  font-size: 13px;
+  font-weight: 700;
 }
 
 .play-proposal-button {

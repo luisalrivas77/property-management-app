@@ -49,7 +49,7 @@ import {
 } from "./householdPlayDraft";
 import { PlayPanels } from "./householdPlayPanels";
 import { decimalInput, toMoneyString } from "./input";
-import { Button, Buttons, Card, CardHead, Chip, Dot, Footnotes, MainCard, type Tone, Toggle, useKitFormat } from "./kit";
+import { Button, Buttons, Card, CardHead, Chip, Dot, Footnotes, MainCard, SegSwitch, type Tone, Toggle, useKitFormat } from "./kit";
 import { ALLOCATION_CATEGORY } from "./labels";
 import { usePlanFormat } from "./planFormat";
 import { monthAfter, monthsBetween } from "./playDraft";
@@ -94,6 +94,20 @@ export function segmentAt(plan: HouseholdPlan, month: string) {
 
 export function reserveReached(plan: HouseholdPlan) {
   return (plan.paths ?? []).find((path) => path.key === "as_is")?.reached ?? null;
+}
+
+/** A year end's figure, or, when the walk stopped before it because the reserve ran out
+ * (D301; `projection.used_up`), that month („Reserve leer März 2028“) instead of „–“. */
+export function endFigure(
+  plan: HouseholdPlan,
+  point: { total: string } | null,
+  euro: (value: string | null | undefined) => string,
+  monthYear: (month: string | null | undefined) => string,
+  usedUp: (month: string) => string,
+): string {
+  if (point) return euro(point.total);
+  const month = plan.projection?.used_up ?? null;
+  return month ? usedUp(monthYear(month)) : euro(null);
 }
 
 /** The projection's 31 December of `year`, else its last point. */
@@ -723,8 +737,9 @@ function ClassCard({ model, cls }: { model: PlayModel; cls: "need" | "want" }) {
   );
 }
 
-/** 1, Einmaliges (frames 3, 11): each one-off its name, amount and month, paid from the reserve
- * (§7.17 (f): the choice waits for Q-O202). An expense is typed as a positive amount. */
+/** 1, Einmaliges (frames 3, 11): each one-off its name, amount, month and, for an expense, where
+ * it is paid from (§7.17 (f), Q-O202: „Reserve | Anlagen“). An expense is typed as a positive
+ * amount. */
 function OneOffCard({ model }: { model: PlayModel }) {
   const t = useT(playText);
   const kf = useKitFormat();
@@ -750,7 +765,6 @@ function OneOffCard({ model }: { model: PlayModel }) {
           setInvalid={(bad) => model.setInvalid(`o-${index}`, bad)}
         />
       ))}
-      {list.length > 0 ? <span className="k-one play-from-reserve">{t.fromReserve}</span> : null}
       <div className="play-oo-foot">
         <button type="button" className="play-add" onClick={() => setList((all) => [...all, { month: firstMonth, amount: "", source: "typed", label: null }])}>
           {list.length > 0 ? t.oneOffAnother : t.oneOffAdd}
@@ -782,52 +796,69 @@ function OneOffRow({
   const spend = oneOff.amount.startsWith("-") || oneOff.amount === "";
   const [text, setText] = useState(fieldText(oneOff.amount.replace(/^-/, "")));
   const [error, setError] = useState(false);
+  const from = oneOff.paid_from === "investments" ? "investments" : "reserve";
   return (
-    <div className="play-oo">
-      <input
-        type="text"
-        aria-label={t.oneOffName}
-        placeholder={t.oneOffName}
-        maxLength={80}
-        value={oneOff.label ?? ""}
-        onChange={(event) => onChange({ ...oneOff, label: event.target.value.trim() === "" ? null : event.target.value })}
-      />
-      <span className="play-input">
+    <>
+      <div className="play-oo">
         <input
           type="text"
-          inputMode="decimal"
-          aria-label={t.oneOffAmount}
-          aria-invalid={error || undefined}
-          value={text}
-          onChange={(event) => {
-            const next = event.target.value;
-            setText(next);
-            if (next.trim() === "") {
-              setError(false);
-              setInvalid(false);
-              onChange({ ...oneOff, amount: "" });
-              return;
-            }
-            const parsed = toMoneyString(next);
-            const bad = !parsed.ok || parsed.value.startsWith("-");
-            setError(bad);
-            setInvalid(bad);
-            if (parsed.ok && !bad) onChange({ ...oneOff, amount: spend ? `-${parsed.value}` : parsed.value });
-          }}
+          aria-label={t.oneOffName}
+          placeholder={t.oneOffName}
+          maxLength={80}
+          value={oneOff.label ?? ""}
+          onChange={(event) => onChange({ ...oneOff, label: event.target.value.trim() === "" ? null : event.target.value })}
         />
-        <span aria-hidden="true">€</span>
-      </span>
-      <select aria-label={t.oneOffMonth} value={oneOff.month} onChange={(event) => onChange({ ...oneOff, month: event.target.value })}>
-        {months.map((m) => (
-          <option key={m} value={m}>
-            {monthYear(m)}
-          </option>
-        ))}
-      </select>
-      <button type="button" className="play-x" aria-label={t.oneOffRemove} onClick={onRemove}>
-        ✕
-      </button>
-    </div>
+        <span className="play-input">
+          <input
+            type="text"
+            inputMode="decimal"
+            aria-label={t.oneOffAmount}
+            aria-invalid={error || undefined}
+            value={text}
+            onChange={(event) => {
+              const next = event.target.value;
+              setText(next);
+              if (next.trim() === "") {
+                setError(false);
+                setInvalid(false);
+                onChange({ ...oneOff, amount: "" });
+                return;
+              }
+              const parsed = toMoneyString(next);
+              const bad = !parsed.ok || parsed.value.startsWith("-");
+              setError(bad);
+              setInvalid(bad);
+              if (parsed.ok && !bad) onChange({ ...oneOff, amount: spend ? `-${parsed.value}` : parsed.value });
+            }}
+          />
+          <span aria-hidden="true">€</span>
+        </span>
+        <select aria-label={t.oneOffMonth} value={oneOff.month} onChange={(event) => onChange({ ...oneOff, month: event.target.value })}>
+          {months.map((m) => (
+            <option key={m} value={m}>
+              {monthYear(m)}
+            </option>
+          ))}
+        </select>
+        <button type="button" className="play-x" aria-label={t.oneOffRemove} onClick={onRemove}>
+          ✕
+        </button>
+      </div>
+      {spend ? (
+        <div className="play-oo-from">
+          <span>{t.paidFrom}</span>
+          <SegSwitch
+            options={[
+              { value: "reserve", label: t.paidReserve },
+              { value: "investments", label: t.paidInvestments },
+            ]}
+            value={from}
+            label={t.paidFromLabel(oneOff.label ?? t.oneOffNoName)}
+            onChange={(next) => onChange({ ...oneOff, paid_from: next === "investments" ? "investments" : null })}
+          />
+        </div>
+      ) : null}
+    </>
   );
 }
 
@@ -878,11 +909,8 @@ function EffectsCard({ model }: { model: PlayModel }) {
       today: kf.euro(segmentAt(today, month)?.investable),
       with: kf.euro(segmentAt(withChanges, month)?.investable),
     },
-    // The rate stretches count spending changes, not the budget lever (rules/plan): with a budget
-    // saved or typed the row would not move, so it is left out (§7.17 as built).
-    ...(model.fixed?.saved || shown.answer?.budget
-      ? []
-      : [{ key: "rate", panel: "quote", label: t.effRate, today: f.ratio(segmentAt(today, month)?.rate), with: f.ratio(segmentAt(withChanges, month)?.rate) }]),
+    // The rate stretches count a saved or typed budget since §7.18 (m) 1, so the row shows always
+    { key: "rate", panel: "quote", label: t.effRate, today: f.ratio(segmentAt(today, month)?.rate), with: f.ratio(segmentAt(withChanges, month)?.rate) },
     dip
       ? { key: "reserve", panel: "einmalig", label: `${t.effReserveNow}¹`, today: kf.euro(dip.start), with: kf.euro(dip.low) }
       : {
@@ -896,8 +924,8 @@ function EffectsCard({ model }: { model: PlayModel }) {
       key: "net-worth",
       panel: "vermoegen",
       label: t.effEnd(endWith?.on.slice(0, 4) ?? endYear ?? ""),
-      today: kf.euro(endToday?.total),
-      with: kf.euro(endWith?.total),
+      today: endFigure(today, endToday, kf.euro, monthYear, t.usedUp),
+      with: endFigure(withChanges, endWith, kf.euro, monthYear, t.usedUp),
     },
   ];
   return (

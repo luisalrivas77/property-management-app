@@ -353,6 +353,12 @@ export function useGoalView({
       detail.open(ZIEL_IDS.saved);
     });
   const adoptError = adopting.error ? <ErrorNotice error={adopting.error} /> : null;
+  // „Behalten“ on a cut (§7.18 (c)): its write is in the panel; this reads the goal again.
+  const reload = () =>
+    void (async () => {
+      setWritten({ data: await loadGoalData(), of: loaded.data });
+      onWritten();
+    })();
   // „Später ans Ziel“, „Kleineres Ziel“ (frames 6, 7): that goal, saved like the form saves one.
   const changing = useRun();
   const setGoal = (change: { target?: string; due_month?: string }) =>
@@ -372,6 +378,7 @@ export function useGoalView({
       adopt,
       adopting: adopting.busy,
       adoptError,
+      reload,
     };
     const title = panelTitle(detail.id, props);
     if (detail.id === GOAL_FORM) {

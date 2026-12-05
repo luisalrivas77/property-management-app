@@ -11,6 +11,7 @@ from fractions import Fraction
 
 from sqlalchemy import Connection
 
+from hausbuch.rules.budget import fixed_budget as FB
 from hausbuch.rules.goal import GoalInputs, current_month, household_goal
 from hausbuch.rules.goal import history as H
 from hausbuch.rules.goal.goal import (
@@ -19,6 +20,7 @@ from hausbuch.rules.goal.goal import (
     path_walk,
     reached_in,
     real_months,
+    room_ways_out,
     without_one_offs,
 )
 from hausbuch.rules.plan.levers import add_months
@@ -27,6 +29,7 @@ from hausbuch.schemas.budget import FixedBudgetView
 from hausbuch.schemas.goal import GoalInvestment, HouseholdGoal
 from hausbuch.schemas.goal_details import (
     GoalDetails,
+    GoalKeptPlan,
     GoalNetWorthParts,
     GoalPathGap,
     GoalPlanFrom,
@@ -42,9 +45,9 @@ from hausbuch.schemas.goal_details import (
 )
 from hausbuch.schemas.household import BudgetClass, NetWorthClass
 from hausbuch.schemas.net_worth import NetWorth
-from hausbuch.schemas.plan import GoalKind, HouseholdLevers
+from hausbuch.schemas.plan import GoalKind, HouseholdLevers, SurplusKey
 
-from .fixed_budget import fixed_budget
+from .fixed_budget import bridges, reads_and_view
 from .goal import GoalReads, goal_inputs, with_path
 from .goal_tracking import goal_tracking
 from .health import _window, key_figures, levers_one_off_codes
@@ -83,9 +86,12 @@ def goal_details(conn: Connection, today: date) -> GoalDetails:
         out |= _walk(built, answer)
         out |= _rates(built, answer, levers)
         out |= _windows(built, answer)
-    view = fixed_budget(conn, today)
+    r, view = reads_and_view(conn, today, row, inputs)
     out |= _spent(view)
     out["plan_wants"] = plan_wants(view, answer)
+    if path is not None and out.get("plan_from") is not None:
+        out |= _bridges(r, answer, out["plan_from"], built)
+        out["kept_plan"] = _kept_plan(r, answer, built)
     out |= _tracked(conn, today, levers, reads, inputs)
     out["reserve_need"] = reserve_need(built)
     out |= walks_in_parts(built.goal, answer)
@@ -393,6 +399,38 @@ def _without(
     )
 
 
+def _bridges(r, answer: HouseholdGoal, plan_from: GoalPlanFrom, built: GoalReads) -> dict:  # noqa: ANN001
+    """§7.18 (d), D332: the two chains (services.fixed_budget `bridges`); the saved budget
+    while the adopted plan is followed and not moved (as `_plan_from` reads its amount)."""
+    path = answer.goal_path
+    assert path is not None
+    adopted = path.adopted
+    followed = answer.choice is not None and answer.choice.investment == GoalInvestment.PATH
+    saved = adopted is not None and followed and not adopted.moved
+    rental = built.plan.surplus.amount(SurplusKey.MEAN_RENTAL_CASH)
+    one, two = bridges(r, plan_from.anlegbar, plan_from.extra, rental, saved=saved)
+    return {"budget_bridge": one, "cuts_bridge": two}
+
+
+def _kept_plan(r, answer: HouseholdGoal, built: GoalReads) -> GoalKeptPlan | None:  # noqa: ANN001
+    """§7.18 (c) 4, D331: with a keep in force, the extra the goal needs at the typed rates
+    (route 2's `more_saving`) less the room under the keeps, with the two ways out; None
+    without a keep, without that extra or when nothing is missing."""
+    path = answer.goal_path
+    if not (r.keeps.categories or r.keeps.fixed) or path is None or answer.more_saving is None:
+        return None
+    missing = FB.kept_missing(answer.more_saving.extra, path.room)
+    if missing <= 0:
+        return None
+    ways = room_ways_out(built.goal, path.room)
+    if ways is None:
+        return GoalKeptPlan(missing=missing, room=path.room)
+    later, due_value, months = ways
+    return GoalKeptPlan(
+        missing=missing, room=path.room, later=later, smaller=due_value, smaller_months=months
+    )
+
+
 def plan_wants(view: FixedBudgetView, answer: HouseholdGoal) -> GoalPlanWants | None:
     """Frames 5, 12, 21: when the plan asks for more saving than today (`extra` above 0) and
     its budget lowers the wants, the wants of the usual month, of the plan's budget and the
@@ -407,4 +445,6 @@ def plan_wants(view: FixedBudgetView, answer: HouseholdGoal) -> GoalPlanWants | 
     ]
     if not cuts:
         return None
-    return GoalPlanWants(usual=sides.usual.want, planned=sides.proposal.want, cuts=cuts)
+    return GoalPlanWants(
+        usual=sides.usual.want, planned=sides.proposal.want, cuts=cuts, kept=view.kept
+    )

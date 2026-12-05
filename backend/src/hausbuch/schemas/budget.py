@@ -156,6 +156,14 @@ class BudgetLine(Schema):
     # Σ the fixed means, served so the screen's „fest X · schwankend Y“ sums nothing (D269):
     # fixed_monthly + variable = monthly. Present exactly when `fixed` is.
     fixed_monthly: Money | None = None
+    # §7.18 (b), D330, need and want only: the part of `variable` that is Abos & Verträge (no
+    # series), at least 0; the card moves it from „Variabel“ to „Fest“ as one row „Weitere Abos
+    # & Verträge“. Present exactly when `fixed` is. `fixed_shown` = fixed_monthly + fixed_rest
+    # and `variable_shown` = variable − fixed_rest are the card's two figures, served so the
+    # card sums nothing (D269); fixed_shown + variable_shown = monthly.
+    fixed_rest: Money | None = None
+    fixed_shown: Money | None = None
+    variable_shown: Money | None = None
     # Mockup 33a frame 14, need, want and the one-offs only, set by services.budget: the line's
     # codes by spending group, largest mean first (BudgetGroup). None on saving.
     group_means: list[BudgetGroup] | None = None
@@ -597,6 +605,8 @@ class FixedBudgetCategory(Schema):
     reference_key: str | None = None
     reference: NonNegativeMoney | None = None
     reference_usable: bool | None = None
+    # §7.18 (c), D331: a member keeps it („Behalten“): never cut, its floor its usual month
+    kept: bool = False
 
 
 class BudgetProposalFixed(Schema):
@@ -610,6 +620,8 @@ class BudgetProposalFixed(Schema):
     monthly: NonNegativeMoney
     # D322 amended 3 Dec 2026: a fixed want cancelled whole for the goal; it counts 0.
     cancelled: bool = False
+    # §7.18 (c), D331: a member keeps it („Behalten“): never cancelled
+    kept: bool = False
 
 
 class BudgetProposal(Schema):
@@ -696,6 +708,36 @@ class BudgetJudgement(Schema):
     over: NonNegativeMoney | None = None
 
 
+class BudgetKeepAnswer(StrEnum):
+    """budget_keep.answer (§7.18 (c), D331, migration 0061): „Behalten“ and „Nicht mehr
+    behalten“."""
+
+    KEEP = "keep"
+    RELEASE = "release"
+
+
+class BudgetKeepKind(StrEnum):
+    """What a „Behalten“ names (§7.18 (c) 2): a category as Monat lists it, or a fixed payment
+    (stored by its series' payee key and interval)."""
+
+    CATEGORY = "category"
+    FIXED = "fixed"
+
+
+class BudgetKept(Schema):
+    """One item a member keeps, as in force today (§7.18 (i)): `key` the category, or the
+    fixed payment's code with `fixed_key` today's series key and `label` its payee;
+    `amount` the category's usual month or the payment's expected monthly amount (None for a
+    category with no spending in the window); `kept_on` the day of the answer in force."""
+
+    kind: BudgetKeepKind
+    key: AllocationCategory
+    fixed_key: UUID | None = None
+    label: str | None = None
+    amount: NonNegativeMoney | None = None
+    kept_on: date
+
+
 class BudgetTriggerKind(StrEnum):
     """What makes „Budget prüfen“ show (§7.15 (f), D325)."""
 
@@ -704,6 +746,7 @@ class BudgetTriggerKind(StrEnum):
     FIXED_CHANGED = "fixed_changed"  # its expected monthly amount moved by more than 5 %
     INCOME_MOVED = "income_moved"  # the mean income moved by more than 5 %
     GOAL_NEEDS_MORE = "goal_needs_more"  # the goal's plan needs more saving than it leaves
+    KEPT_CUT = "kept_cut"  # §7.18 (c) 5, D331: the saved budget cuts an item a member keeps
 
 
 class BudgetTrigger(Schema):
@@ -711,7 +754,8 @@ class BudgetTrigger(Schema):
     that appeared counting from 0 and one that ended down to 0; None for no figure."""
 
     kind: BudgetTriggerKind
-    key: UUID | None = None  # the fixed payment's series, for the fixed kinds
+    key: UUID | None = None  # the fixed payment's series, for the fixed kinds (and kept_cut's)
+    code: AllocationCategory | None = None  # kept_cut on a category (§7.18 (c) 5)
     label: str | None = None
     saved: Money | None = None
     now: Money | None = None
@@ -746,6 +790,8 @@ class BudgetLineChange(Schema):
     before: Money
     after: Money
     difference: Money
+    # §7.18 (c), D331: a member keeps this line („Behalten“); a kept line is never cut
+    kept: bool = False
 
 
 class BudgetSides(Schema):
@@ -791,6 +837,8 @@ class FixedBudgetView(Schema):
     fingerprint: str | None = None
     todos: list[HealthTodo] = Field(default_factory=list)
     sides: BudgetSides | None = None
+    # §7.18 (c), D331: the items a member keeps („Behalten (n) ▾“), oldest answer first
+    kept: list[BudgetKept] = Field(default_factory=list)
 
 
 class SavedBudgetRead(Schema):

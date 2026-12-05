@@ -166,6 +166,8 @@ export const RULE_CODE_TEXT_EN: Record<string, string> = {
     "When withdrawing, the scenario's assumptions stay unchanged. Please reload the page.",
   "household_scenario.spending_invalid":
     "There is no measured spending for this category yet, so a change in percent does not work. Please enter an amount per month.",
+  "budget_keep.target_invalid":
+    "This spending cannot be kept: it is not a budget category, or the figures have changed since. Please reload the page.",
   "household_scenario.budget_class_invalid":
     "This category cannot be moved between Needs and Wants: one-off spending and unclassified transactions belong to neither. Please reload the page.",
   "household_scenario.one_off_code_invalid":

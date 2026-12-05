@@ -556,11 +556,12 @@ def _newest(reads: dict[str, MonthRead], today: date) -> str:
 def _check_one_offs(levers: HouseholdLevers, today: date, reads: dict[str, MonthRead]) -> None:
     if not levers.one_offs:
         return
-    if any(o.paid_from is OneOffPaidFrom.INVESTMENTS for o in levers.one_offs):
-        # Phase 10 §7.17 (f): never a choice the walk would ignore (Q-O202)
+    if any(o.paid_from is OneOffPaidFrom.INVESTMENTS and o.amount >= 0 for o in levers.one_offs):
+        # Phase 10 §7.17 (f), Q-O202: the walk takes an expense out of the investments; a refund
+        # has nothing to take, so the choice would change nothing
         raise RuleViolationError(
             [HOUSEHOLD_SCENARIO_ONE_OFF_INVALID],
-            "a one-off paid from the investments, which the plan does not walk yet",
+            "a refund cannot be paid from the investments; only an expense can",
         )
     newest = _newest(reads, today)
     outside = one_offs_outside(levers.one_offs, newest, levers.horizon_months)

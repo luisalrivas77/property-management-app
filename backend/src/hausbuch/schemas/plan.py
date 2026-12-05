@@ -22,7 +22,13 @@ from pydantic import (
 )
 
 from .allocation import AllocationCategory
-from .budget import BudgetPercent, BudgetTargets, FixedBudgetView
+from .budget import (
+    BudgetKeepAnswer,
+    BudgetKeepKind,
+    BudgetPercent,
+    BudgetTargets,
+    FixedBudgetView,
+)
 from .common import _STRING_ONLY, Money, NonNegativeMoney, PositiveMoney, Schema, _string_schema
 from .enums import AccountKind
 from .health import BandLimits, HealthTodo, Reserve, TargetMonths, YearMonth, is_month_end
@@ -113,8 +119,8 @@ ReturnEstimateOfYear = Annotated[str, Field(pattern=r"^return_estimate:[0-9]{4}$
 
 
 class OneOffPaidFrom(StrEnum):
-    """Phase 10 §7.17 (f), D328: where a one-off expense is paid from. `investments` waits for
-    the walk to read it (Q-O202) and is refused on save and preview until then."""
+    """Phase 10 §7.17 (f), D328: where a one-off expense is paid from. `investments`: the walk
+    takes it out of the funds and crypto (Q-O202, rules.plan.projection); refused on a refund."""
 
     RESERVE = "reserve"
     INVESTMENTS = "investments"
@@ -1117,6 +1123,22 @@ class FixedBudgetSave(Schema):
     # 3 Dec 2026 (Luis: keep what differs, ask on a collision): per budget category a spending
     # change plans too, the amount kept; the colliding changes are then taken out of the
     # budget's months. Without it such a save is refused household_scenario.budget_collision.
+    resolutions: dict[AllocationCategory, BudgetResolution] = Field(
+        default_factory=dict, max_length=200
+    )
+
+
+class BudgetKeepRequest(Schema):
+    """POST /household-budget/keep (phase 10 §7.18 (c), (i), D331): „Behalten“ (`keep`) or
+    „Nicht mehr behalten“ (`release`) on a proposed cut: `key` a category code for `category`,
+    today's BudgetFixedPayment.key for `fixed`. `resolutions` as on POST
+    /household-goal/path/adopt, for the plan adopted again with the keep (§7.18 (c) 5)."""
+
+    model_config = ConfigDict(frozen=True)
+
+    kind: BudgetKeepKind
+    key: str = Field(min_length=1, max_length=64)
+    answer: BudgetKeepAnswer
     resolutions: dict[AllocationCategory, BudgetResolution] = Field(
         default_factory=dict, max_length=200
     )

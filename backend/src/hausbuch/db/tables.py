@@ -1308,3 +1308,35 @@ member_locale = Table(
     _text("locale"),
     _timestamp("updated_at"),
 )
+
+# Phase 10 §7.18 (c), D331 (migration 0061): „Behalten“, a person's keep or release of a proposed
+# cut on a category or a series (payee key and interval); append-only, the newest per target
+# counts.
+budget_keep = Table(
+    "budget_keep",
+    metadata,
+    _id(),
+    _workspace_id(),
+    _text("category", nullable=True),
+    _text("series_key", nullable=True),
+    _text("series_interval", nullable=True),
+    _text("answer"),
+    _uuid("created_by", nullable=True),
+    _created_at(),
+)
+
+# Phase 10 §7.18 (e), D333 (migration 0061): the AI's kind of one household payment with its
+# confidence, reason and ai_call; append-only, the newest per allocation counts.
+spending_judgement = Table(
+    "spending_judgement",
+    metadata,
+    _id(),
+    _workspace_id(),
+    _uuid("allocation_id"),
+    _text("kind"),
+    _text("interval", nullable=True),
+    Column("confidence", Numeric(3, 2), nullable=False),
+    _text("reason"),
+    _uuid("ai_call_id"),
+    _created_at(),
+)

@@ -257,6 +257,15 @@ def household_goal(i: GoalInputs) -> HouseholdGoal:
         with_budget = reached_in(goal, adopted, target, until=goal.year_end)
         if with_budget is None:  # the adopted budget is walked to the due month only
             with_budget = reached_in(goal, walk(p, i.household_changes), target)
+    elif (
+        i.choice is not None
+        and i.choice.spending is not None
+        and p.basis.planned_spending is not None
+    ):
+        # Phase 10 §7.18 (m) (5 Dec 2026): a choice adopted as a fixed budget (§7.15) holds no
+        # spending change on the budget's lines (services.plan `budget_guard`), and the walk
+        # `as_is` already counts the saved budget (D321): reached with the budget is `reached`
+        with_budget = known["reached"]
     known["reached_with_budget"] = with_budget
     on_track = not short or (with_budget is not None and with_budget <= goal.year_end)
     scenarios: list[GoalScenario] = []
@@ -319,7 +328,7 @@ def _plan_path(
     regular = b.mean_regular_spending
     basis = i.budget_basis
     cats = basis.categories(i.code_means)
-    room = FB.plan_room(regular, cats, basis.fixed, b.buffer_percent)
+    room = FB.basis_room(regular, cats, basis, b.buffer_percent)  # with the keeps (D331)
 
     def cut_for(extra: Decimal) -> FB.BudgetProposal | None:
         return FB.plan_cut(b.mean_income, regular, cats, basis, extra, b.buffer_percent)
@@ -455,6 +464,27 @@ def path_walk(i: GoalInputs, path: GoalPath) -> Walk | None:
     """Phase 10 §7.14 (Ziel's panel 15): the path's walk itself, the one `plan_reached` and
     `path_months` are read from, for its parts (`Walk.parts`). None as `_path_walk`."""
     return _path_walk(i, path)
+
+
+def room_ways_out(
+    i: GoalInputs, room: Decimal
+) -> tuple[str | None, Decimal, Decimal | None] | None:
+    """Phase 10 §7.18 (c) 4, D331: with the keeps in force, the two ways out, from the walk of
+    the real months with `room` a month from next month at the typed rates (as the why reads
+    it): the month the goal is then reached (None beyond the walk), the goal's value at the due
+    month, and a reserve goal's months there (`smaller_months`). None without a projection."""
+    p = i.projection
+    if p is None:
+        return None
+    if i.goal.kind is not GoalKind.NET_WORTH:
+        p = replace(p, split=None)
+    real = real_months(p)
+    first = add_months(current_month(i.today), 1)
+    w = walk(real, extra=room, extra_from=first)
+    month = w.at(i.goal.year_end)
+    due_value = ZERO if month is None else value_of(i.goal, month)
+    later = reached_in(i.goal, w, target_of(i.goal, i.need))
+    return later, due_value, smaller_months(i.goal, due_value, i.need)
 
 
 def need_walk(i: GoalInputs, extra: Decimal) -> Walk | None:

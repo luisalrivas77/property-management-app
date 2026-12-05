@@ -7,11 +7,11 @@ no.
 """
 
 from datetime import date
-from typing import Self
+from typing import Literal, Self
 
 from pydantic import Field, model_validator
 
-from .budget import BudgetLineChange
+from .budget import BudgetKept, BudgetLineChange
 from .common import Money, NonNegativeMoney, Schema
 from .goal import GoalReturn, GoalShare
 from .health import TargetMonths, YearMonth
@@ -182,17 +182,89 @@ class GoalWithoutOneOffs(Schema):
         return self
 
 
+class GoalBudgetBridge(Schema):
+    """§7.18 (d) 1, D332 (Q-O203 „A“, Luis 5 Dec 2026), chain 1, budget → plan: `saving` S the
+    income less the budget as the walk counts it (a steady month: no planned one-off, no
+    temporary spending change); `rental_cash` C the window's mean, signed; `buffer` P the
+    walk's buffer on S + C (0 when S + C ≤ 0); `invested` W = S + C − P, the walk's investable
+    month under that budget; `anlegbar` the plan's „Anlegbar“; `plan` M = Anlegbar + extra;
+    `extra_saving` X = W − M, the overshoot of an all-or-nothing cut and the whole-euro
+    rounding (negative only for a saved budget that leaves less than the plan). `source`:
+    `saved` while the adopted plan's budget is followed and not moved, else `proposal`.
+    Closes to the cent by construction."""
+
+    source: Literal["saved", "proposal"]
+    saving: Money
+    rental_cash: Money
+    buffer: Money
+    invested: Money
+    anlegbar: Money
+    plan: Money
+    extra_saving: Money
+
+    @model_validator(mode="after")
+    def _closes(self) -> Self:
+        if self.saving + self.rental_cash - self.buffer != self.invested:
+            raise ValueError("saving + rental cash − buffer = invested")
+        if self.plan + self.extra_saving != self.invested:
+            raise ValueError("plan + extra saving = invested")
+        return self
+
+
+class GoalCutsBridge(Schema):
+    """§7.18 (d) 2, D332, chain 2, extra → cuts: `extra` e; `buffer_on_extra` g(e) − e (the
+    buffer's gross-up, rules/budget/fixed_budget `gross`); `base` D = the proposal's base (every
+    fixed payment at its monthly amount, every category at its usual month) above the measured
+    regular spending, in parts: `refunds` (categories whose window mean is below 0 count 0),
+    `fixed_above_mean` (Σ a fixed payment's monthly amount − its window mean, signed) and
+    `rounding` (Σ a category's usual month − its mean, signed); `overshoot` O = the proposal's
+    saving − its need; `cuts` = the base − the proposal's total, Σ of the cuts list."""
+
+    extra: Money
+    buffer_on_extra: Money
+    base: Money
+    refunds: Money
+    fixed_above_mean: Money
+    rounding: Money
+    overshoot: Money
+    cuts: Money
+
+    @model_validator(mode="after")
+    def _closes(self) -> Self:
+        if self.refunds + self.fixed_above_mean + self.rounding != self.base:
+            raise ValueError("refunds + fixed above mean + rounding = base")
+        if self.extra + self.buffer_on_extra + self.base + self.overshoot != self.cuts:
+            raise ValueError("extra + buffer on extra + base + overshoot = cuts")
+        return self
+
+
+class GoalKeptPlan(Schema):
+    """§7.18 (c) 4, D331: with a keep in force, what the plan still misses a month (`missing`,
+    the extra the goal needs at the typed rates less `room`, the room under the keeps; above
+    0) and the two ways out, from the walk with that room at the typed rates: `later` the month
+    the goal is then reached (None beyond 40 years), `smaller` the net worth at the due month
+    (a reserve goal in months: `smaller_months`)."""
+
+    missing: NonNegativeMoney
+    room: NonNegativeMoney
+    later: YearMonth | None = None
+    smaller: Money | None = None
+    smaller_months: TargetMonths | None = None
+
+
 class GoalPlanWants(Schema):
     """Frames 5, 12, 21 („Wünsche · statt Ø …“, 4 Dec 2026, Luis: „The plan doesn't show what
     is cut from the wants“): where the plan asks for more saving, the wishes are cut inside the
     budget the plan reads, the fixed budget's proposal (GET /household-budget/fixed, the same
     `propose` call; never a second computation): `usual` the wants of the usual month
     (`sides.usual.want`), `planned` the proposal's (`sides.proposal.want`), `cuts` its want
-    lines it lowers, each category old → new and each fixed want it cancels (after 0)."""
+    lines it lowers, each category old → new and each fixed want it cancels (after 0), each
+    once (§7.18 (b), D330); `kept` the items a member keeps („Behalten“, D331), never cut."""
 
     usual: Money
     planned: Money
     cuts: list[BudgetLineChange] = Field(default_factory=list)
+    kept: list[BudgetKept] = Field(default_factory=list)
 
 
 class GoalPlanFrom(Schema):
@@ -251,3 +323,8 @@ class GoalDetails(Schema):
     without_one_offs: GoalWithoutOneOffs | None = None
     # Frames 5, 12, 21: the wants the plan's budget cuts (None when the plan cuts nothing)
     plan_wants: GoalPlanWants | None = None
+    # §7.18 (d), D332: the two chains that make the budget's saving and the plan one figure
+    budget_bridge: GoalBudgetBridge | None = None
+    cuts_bridge: GoalCutsBridge | None = None
+    # §7.18 (c) 4, D331: with a keep, what is still missing a month and the two ways out
+    kept_plan: GoalKeptPlan | None = None

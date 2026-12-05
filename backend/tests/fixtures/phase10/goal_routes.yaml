@@ -146,7 +146,7 @@ bases:
     reserve: {amount: '30000.00', need: '3000.00'}
     saved_mean: '2000.00'
     value_today: {net_worth: '51000.00', reserve: '31000.00'}
-    means: {hh_rent: '1500.00', hh_supermarket: '600.00', hh_restaurant: '600.00', hh_streaming: '300.00'}
+    means: {hh_rent: '1500.00', hh_supermarket: '600.00', hh_restaurant: '600.00', hh_outings: '300.00'}
     split: {depot: '100', crypto: '0'}
   flat: &flat
     # a property sold in 2030: phase 4's years (value, loan balance), its cash 0 a month
@@ -197,7 +197,7 @@ cases:
       wants_only: {closes: true, cut: '50.01'}    # 600×50/900 = 33.333… → 33.34; 16.67
       all_equal: {closes: true, cut: '50.00'}     # 25.00 + 10.00 + 10.00 + 5.00
     balanced:
-      cuts: {hh_restaurant: '16.67', hh_streaming: '8.34'}    # half 25.00 × 600/900, × 300/900
+      cuts: {hh_restaurant: '16.67', hh_outings: '8.34'}    # half 25.00 × 600/900, × 300/900
       cut: '25.01'
       saving_extra: '25.00'      # with the cuts, 25 reaches 400,034.47; 24 leaves 399,870.16
       moved_to_saving: '0.00'
@@ -224,7 +224,7 @@ cases:
       wants_only: {closes: false, cut: '900.00'}  # every want to 0
       all_equal: {closes: false, cut: '3000.00'}  # every code to 0, 93 left open
     balanced:
-      cuts: {hh_restaurant: '300.00', hh_streaming: '150.00'}   # half of each mean, the limit
+      cuts: {hh_restaurant: '300.00', hh_outings: '150.00'}   # half of each mean, the limit
       cut: '450.00'
       saving_extra: '2643.00'    # 450 + 2,643 = 3,093
       moved_to_saving: '1096.50'  # 2,643 − 1,546.50 (half of 3,093)
@@ -250,7 +250,7 @@ cases:
       wants_only: {closes: false, cut: '900.00'}
       all_equal: {closes: true, cut: '1572.00'}   # 786.00 + 314.40 + 314.40 + 157.20
     balanced:
-      cuts: {hh_restaurant: '100.00', hh_streaming: '50.00'}    # room 900 − 750 = 150 by the means
+      cuts: {hh_restaurant: '100.00', hh_outings: '50.00'}    # room 900 − 750 = 150 by the means
       cut: '150.00'
       saving_extra: '1422.00'
       moved_to_saving: '636.00'   # 1,422 − 786
@@ -266,7 +266,7 @@ cases:
     positive wants by their means, and the rest of the half moves to saving, as in
     balanced_wants_target
   <<: *household
-  means: {hh_rent: '1500.00', hh_supermarket: '600.00', hh_restaurant: '600.00', hh_streaming: '300.00', hh_clothing: '300.00', hh_refund: '-300.00'}
+  means: {hh_rent: '1500.00', hh_supermarket: '600.00', hh_restaurant: '600.00', hh_outings: '300.00', hh_clothing: '300.00', hh_refund: '-300.00'}
   levers:
     goal: {kind: net_worth, target: '650000.00', due_month: '2036-12', set_on: '2026-11-20'}
     value_change: {depot: '0.06'}
@@ -280,7 +280,7 @@ cases:
     more_return: {available: false, reason: series_missing}
     balanced:
       # room 900 − 750 = 150 by the positive means 600, 300, 300 of 1,200: 75, 37.50, 37.50
-      cuts: {hh_clothing: '37.50', hh_restaurant: '75.00', hh_streaming: '37.50'}
+      cuts: {hh_clothing: '37.50', hh_restaurant: '75.00', hh_outings: '37.50'}
       cut: '150.00'
       saving_extra: '1422.00'    # 1,572 − 150, as in balanced_wants_target
       moved_to_saving: '636.00'  # 1,422 − 786
@@ -304,7 +304,7 @@ cases:
       wants_only: {closes: true, cut: '50.01'}
       all_equal: {closes: true, cut: '50.00'}
     balanced:
-      cuts: {hh_restaurant: '16.67', hh_streaming: '8.34'}
+      cuts: {hh_restaurant: '16.67', hh_outings: '8.34'}
       cut: '25.01'
       saving_extra: '25.00'
       moved_to_saving: '0.00'
@@ -329,7 +329,7 @@ cases:
       wants_only: {closes: true, cut: '50.01'}
       all_equal: {closes: true, cut: '50.00'}
     balanced:
-      cuts: {hh_restaurant: '16.67', hh_streaming: '8.34'}
+      cuts: {hh_restaurant: '16.67', hh_outings: '8.34'}
       cut: '25.01'
       saving_extra: '25.00'
       moved_to_saving: '0.00'
@@ -354,7 +354,7 @@ cases:
       wants_only: {closes: true, cut: '877.01'}   # 584.67 + 292.34, within the wants' 900
       all_equal: {closes: true, cut: '877.00'}    # 438.50 + 175.40 + 175.40 + 87.70
     balanced:
-      cuts: {hh_restaurant: '292.34', hh_streaming: '146.17'}   # half 438.50 by the means, within half of each
+      cuts: {hh_restaurant: '292.34', hh_outings: '146.17'}   # half 438.50 by the means, within half of each
       cut: '438.51'
       saving_extra: '438.00'     # 121 × (438 + 438.51) ≥ 106,000; 437 does not
       moved_to_saving: '0.00'    # 438 − 438.50 < 0
@@ -398,7 +398,7 @@ cases:
       wants_only: {closes: true, cut: '581.01'}   # 387.34 + 193.67
       all_equal: {closes: true, cut: '581.00'}
     balanced:
-      cuts: {hh_restaurant: '193.67', hh_streaming: '96.84'}    # half 290.50
+      cuts: {hh_restaurant: '193.67', hh_outings: '96.84'}    # half 290.50
       cut: '290.51'
       saving_extra: '291.00'     # 700,143.13; 290 leaves 699,978.82
       moved_to_saving: '0.50'    # 291 − 290.50
@@ -430,7 +430,7 @@ cases:
       wants_only: {closes: true, cut: '50.01'}    # 33.34 + 16.67
       all_equal: {closes: true, cut: '50.00'}
     balanced:
-      cuts: {hh_restaurant: '16.67', hh_streaming: '8.34'}      # half 25.00
+      cuts: {hh_restaurant: '16.67', hh_outings: '8.34'}      # half 25.00
       cut: '25.01'
       saving_extra: '25.00'
       moved_to_saving: '0.00'
@@ -476,7 +476,7 @@ cases:
       wants_only: {closes: false, cut: '900.00'}
       all_equal: {closes: false, cut: '3000.00'}
     balanced:
-      cuts: {hh_restaurant: '300.00', hh_streaming: '150.00'}   # at 6 %: half of 3,533 = 1,766.50, above the limit
+      cuts: {hh_restaurant: '300.00', hh_outings: '150.00'}   # at 6 %: half of 3,533 = 1,766.50, above the limit
       cut: '450.00'
       saving_extra: '3083.00'    # 3,533 − 450 (no buffer: a cut counts in full)
       moved_to_saving: '1316.50'  # 3,083 − 1,766.50
@@ -515,7 +515,7 @@ cases:
       wants_only: {closes: false, cut: '900.00'}
       all_equal: {closes: false, cut: '3000.00'}
     balanced:
-      cuts: {hh_restaurant: '300.00', hh_streaming: '150.00'}   # at 6 % the extra is 12,682, half above the limit
+      cuts: {hh_restaurant: '300.00', hh_outings: '150.00'}   # at 6 % the extra is 12,682, half above the limit
       cut: '450.00'
       saving_extra: null         # with the cuts, 5,000 more a month still misses
       moved_to_saving: '0.00'
@@ -551,7 +551,7 @@ cases:
       wants_only: {closes: false, cut: '900.00'}
       all_equal: {closes: false, cut: '3000.00'}
     balanced:
-      cuts: {hh_restaurant: '300.00', hh_streaming: '150.00'}   # at 6 %: extra 21,335
+      cuts: {hh_restaurant: '300.00', hh_outings: '150.00'}   # at 6 %: extra 21,335
       cut: '450.00'
       saving_extra: null
       moved_to_saving: '0.00'
@@ -586,7 +586,7 @@ cases:
       mix_future_share: '15.0'
       sources: [funds]
     balanced:
-      cuts: {hh_restaurant: '300.00', hh_streaming: '150.00'}   # at 6 %: half of 130,126
+      cuts: {hh_restaurant: '300.00', hh_outings: '150.00'}   # at 6 %: half of 130,126
       cut: '450.00'
       saving_extra: null
       moved_to_saving: '0.00'
@@ -628,7 +628,7 @@ cases:
       wants_only: {closes: false, cut: '900.00'}
       all_equal: {closes: false, cut: '3000.00'}
     balanced:
-      cuts: {hh_restaurant: '300.00', hh_streaming: '150.00'}   # half 2,632.00 above the limit
+      cuts: {hh_restaurant: '300.00', hh_outings: '150.00'}   # half 2,632.00 above the limit
       cut: '450.00'
       saving_extra: '4814.00'
       moved_to_saving: '2182.00'  # 4,814 − 2,632
@@ -688,7 +688,7 @@ cases:
       wants_only: {closes: false, cut: '900.00'}
       all_equal: {closes: false, cut: '3000.00'}
     balanced:
-      cuts: {hh_restaurant: '300.00', hh_streaming: '150.00'}   # at the typed rates the extra is 13,175
+      cuts: {hh_restaurant: '300.00', hh_outings: '150.00'}   # at the typed rates the extra is 13,175
       cut: '450.00'
       saving_extra: null         # 13,175 − 450 is above the mean income
       moved_to_saving: '0.00'
@@ -733,7 +733,7 @@ cases:
       wants_only: {closes: false, cut: '900.00'}
       all_equal: {closes: true, cut: '1488.00'}   # 744.00 + 297.60 + 297.60 + 148.80
     balanced:
-      cuts: {hh_restaurant: '300.00', hh_streaming: '150.00'}   # at the typed rates the extra is 1,488, half 744.00
+      cuts: {hh_restaurant: '300.00', hh_outings: '150.00'}   # at the typed rates the extra is 1,488, half 744.00
       cut: '450.00'
       saving_extra: '1038.00'    # 1,488 − 450
       moved_to_saving: '294.00'  # 1,038 − 744

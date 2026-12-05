@@ -55,6 +55,11 @@ replaces (supersedes_id); services/household_scenarios.py holds the checks.
   no body) the same way. 422 household_scenario.budget_invalid as the service says. Each
   answer carries `budget_view`, GET /household-budget/fixed's answer read after the write.
   POST /household-scenarios carries the superseded row's budget and refuses another one.
+- POST /household-budget/keep {kind, key, answer, resolutions?} (phase 10 §7.18 (c), (i),
+  D331): „Behalten“ or „Nicht mehr behalten“ on a proposed cut; 201 with the keeps in force.
+  404 for a fixed key no listed fixed payment has, 422 budget_keep.target_invalid for a code
+  that is no budget category; a keep on an item the plan's written budget cuts adopts the plan
+  again, a collision refused household_scenario.budget_collision (409) as on adopting.
 - GET /household-goal (phase 10 §7.9 (d), D289, D298): the goal of the default scenario in
   force with its figures, word and spending scenarios on read for today (Berlin time); word
   `none` without a default scenario or a goal. A goal is saved, and a spending scenario
@@ -103,7 +108,7 @@ from hausbuch.schemas.advice import (
     PlanExplanationQueued,
     PlanExplanationRequest,
 )
-from hausbuch.schemas.budget import BudgetView, FixedBudgetView
+from hausbuch.schemas.budget import BudgetKept, BudgetView, FixedBudgetView
 from hausbuch.schemas.goal import (
     GoalTracking,
     HouseholdGoal,
@@ -113,6 +118,7 @@ from hausbuch.schemas.goal import (
 from hausbuch.schemas.goal_details import GoalDetails
 from hausbuch.schemas.household_play import PlayDraft, PlayPreview, PlaySave
 from hausbuch.schemas.plan import (
+    BudgetKeepRequest,
     FixedBudgetDismiss,
     FixedBudgetSave,
     GoalPathAdopt,
@@ -127,6 +133,7 @@ from hausbuch.schemas.plan_page import PlanPage
 from hausbuch.schemas.play_effects import PlayEffects
 from hausbuch.services import advice as advice_service
 from hausbuch.services import budget as budget_service
+from hausbuch.services import budget_keep as budget_keep_service
 from hausbuch.services import fixed_budget as fixed_budget_service
 from hausbuch.services import goal as goal_service
 from hausbuch.services import goal_details, goal_tracking, household_play, reference_returns
@@ -234,6 +241,11 @@ def household_budget_fixed_dismiss(cmd: Cmd, body: FixedBudgetDismiss) -> Househ
 @router.post("/household-budget/fixed/adopt-changes", status_code=201)
 def household_budget_fixed_adopt_changes(cmd: Cmd) -> HouseholdScenarioBudget:
     return _budget_written(cmd, cmd.run(fixed_budget_service.adopt_changes))
+
+
+@router.post("/household-budget/keep", status_code=201)
+def household_budget_keep(cmd: Cmd, body: BudgetKeepRequest) -> list[BudgetKept]:
+    return cmd.run(budget_keep_service.record_keep, body)
 
 
 @router.post("/household-play/preview")

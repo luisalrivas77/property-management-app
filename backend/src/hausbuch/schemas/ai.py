@@ -20,12 +20,13 @@ from .enums import DocumentSubtype, DocumentType
 
 
 class AiJob(StrEnum):
-    """ai_call.job (migration 0005)."""
+    """ai_call.job (migration 0005; `judge` from 0061, phase 10 §7.18 (e), D333)."""
 
     CLASSIFY = "classify"
     EXTRACT = "extract"
     MATCH = "match"
     EXPLAIN = "explain"
+    JUDGE = "judge"
 
 
 ConfidenceLevel = Literal["high", "medium", "low"]

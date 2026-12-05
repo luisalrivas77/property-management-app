@@ -43,7 +43,13 @@ GOAL = phase10.load("goal").cases
 # Moved 4 Dec 2026 by §7.14 Ziel's panels 12 and 15 (`Walk.parts`, the last walked month's net
 # worth in parts; additive output, every figure of the walk unchanged, so no stored figure
 # moves; was 2be79766...).
-RULE_VERSION = "391f44a767b0342776c899186896dab7b982cf421b6f54281447477e51cc7acc"
+# Moved 5 Dec 2026 by §7.18 (m) (rules/plan: the rate stretches count a saved budget's total
+# from its first month, `MonthBasis.planned`; read on request, so no stored figure moves;
+# rules/goal is not hashed; was 391f44a7...).
+# Moved 5 Dec 2026 by §7.17 (f), Q-O202 (rules/plan: an expense paid from the investments
+# leaves the funds and crypto, not the month's free cash; no stored row could hold it before,
+# the API refused it, so no stored figure moves; was 6c6921f3...).
+RULE_VERSION = "518363fca732c09c9b144e374947f6405df5349e46505eaf8d1475879fb6df23"
 
 
 def _projection(case) -> Projection:
@@ -332,6 +338,7 @@ def test_rule_version_is_unchanged() -> None:
 ROUTES = (
     phase10.load("goal_routes").cases
     + phase10.load("reserve_above").cases
+    + phase10.load("one_off_paid_from").cases  # §7.17 (f), Q-O202
     + phase10.load("goal_property_sale").cases  # §7.13 (d) 4, D316
 )
 

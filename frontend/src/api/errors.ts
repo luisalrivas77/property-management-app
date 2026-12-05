@@ -215,6 +215,8 @@ const RULE_CODE_TEXT_DE: Record<string, string> = {
     "Beim Zurückziehen bleiben die Annahmen des Szenarios unverändert. Bitte die Seite neu laden.",
   "household_scenario.spending_invalid":
     "Für diese Kategorie gibt es noch keine gemessenen Ausgaben, deshalb geht keine Änderung in Prozent. Bitte einen Betrag pro Monat eintragen.",
+  "budget_keep.target_invalid":
+    "Diese Ausgabe lässt sich nicht behalten: sie ist keine Kategorie des Budgets, oder die Zahlen haben sich inzwischen geändert. Bitte die Seite neu laden.",
   "household_scenario.budget_class_invalid":
     "Diese Kategorie lässt sich nicht zwischen Notwendiges und Wünsche verschieben: einmalige Ausgaben und Umsätze ohne Einordnung gehören zu keiner der beiden. Bitte die Seite neu laden.",
   "household_scenario.one_off_code_invalid":

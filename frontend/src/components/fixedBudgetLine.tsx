@@ -2,7 +2,7 @@
 // 6, 7, 10, 20): „Feste Zahlungen“ with each fixed payment, its interval and price change, the
 // ended ones folded under „Beendet (N)“ with „Doch nicht beendet“; „Variabel“, the rest; the
 // month's categories as bars against their budget amounts; „Budget gegen Ziel“. Every euro figure
-// is the server's (GET /household-budget's `fixed`, `fixed_monthly`, `variable`; GET
+// is the server's (GET /household-budget's `fixed`, `fixed_shown`, `variable_shown`, `fixed_rest`; GET
 // /household-budget/fixed's `judgement`, `checks`); nothing here adds money (D269). The answers on
 // a fixed payment are the recurring card's (D296): POST /household/recurring-marks.
 "use client";
@@ -122,6 +122,19 @@ export function FixedPaymentsCard({
       />
     );
   };
+  // §7.18 (b), D330: the Abos & Verträge spending that is no series counts as fixed, one row
+  const rest = line.fixed_rest != null && toCents(line.fixed_rest) !== 0n ? line.fixed_rest : null;
+  const restRow = rest ? (
+    <CategoryRow
+      key="fixed-rest"
+      icon="+"
+      tone={tone}
+      label={t.moreSubscriptions}
+      sub={t.moreSubscriptionsSub}
+      figure={f.money(rest)}
+    />
+  ) : null;
+  const shownRows = [...rows.map(row), ...(restRow ? [restRow] : [])];
   const endedRows = ended.map((s) => (
     <CategoryRow
       key={seriesId(s)}
@@ -146,7 +159,7 @@ export function FixedPaymentsCard({
     <Card variant="top" tone="muted" label={t.fixedTitle}>
       <CardHead icon="↻">{t.fixedTitle}</CardHead>
       <BigFigure>
-        <span data-testid="fixed-total">{f.money(line.fixed_monthly)}</span>
+        <span data-testid="fixed-total">{f.money(line.fixed_shown ?? line.fixed_monthly)}</span>
       </BigFigure>
       <span className="k-chips">
         <Chip nb>{t.payments(rows.length)}</Chip>
@@ -154,14 +167,14 @@ export function FixedPaymentsCard({
         {inBudget ? <Chip nb>{t.fixedInBudget}</Chip> : null}
       </span>
       {error != null ? <ErrorNotice error={error} /> : null}
-      {rows.length === 0 ? (
+      {shownRows.length === 0 ? (
         <OneLine>{mb.fixedNone}</OneLine>
-      ) : rows.length > FIXED_SHOWN + 1 ? (
-        <Fold openLabel={t.allPaymentsFold(rows.length)} closeLabel={t.fewer} more={rows.slice(FIXED_SHOWN).map(row)}>
-          {rows.slice(0, FIXED_SHOWN).map(row)}
+      ) : shownRows.length > FIXED_SHOWN + 1 ? (
+        <Fold openLabel={t.allPaymentsFold(shownRows.length)} closeLabel={t.fewer} more={shownRows.slice(FIXED_SHOWN)}>
+          {shownRows.slice(0, FIXED_SHOWN)}
         </Fold>
       ) : (
-        rows.map(row)
+        shownRows
       )}
       {endedRows.length > 0 ? (
         <details className="k-fold">
@@ -191,7 +204,7 @@ export function VariableCard({ line }: { line: BudgetLine }) {
   return (
     <Card variant="top" tone="muted" label={t.variableTitle}>
       <CardHead icon="~">{t.variableTitle}</CardHead>
-      <BigFigure>{f.money(line.variable)}</BigFigure>
+      <BigFigure>{f.money(line.variable_shown ?? line.variable)}</BigFigure>
       {names.length > 0 ? <OneLine>{t.variableSub(names.join(", "))}</OneLine> : null}
     </Card>
   );

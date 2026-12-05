@@ -26,7 +26,7 @@ from sqlalchemy import Connection
 
 from hausbuch.rules.budget import fixed_budget as FB
 from hausbuch.rules.budget.budget import month_codes, placed
-from hausbuch.rules.plan.levers import add_months
+from hausbuch.rules.plan.levers import add_months, from_investments
 from hausbuch.schemas.allocation import AllocationCategory as C
 from hausbuch.schemas.budget import BudgetJudgementWord, BudgetLineKey
 from hausbuch.schemas.plan import (
@@ -121,7 +121,11 @@ def _dip_of(plan: HouseholdPlan, levers: HouseholdLevers) -> ReserveDip | None:
     """From the first expense among the one-offs in the plan's months (a refund or a one-off
     in a closed month is no dip)."""
     walked = {m.month for m in plan.months}
-    spent = [o.month for o in levers.one_offs if o.amount < 0 and o.month in walked]
+    spent = [
+        o.month
+        for o in levers.one_offs
+        if o.amount < 0 and o.month in walked and not from_investments(o)
+    ]
     if plan.reserve is None or not spent:
         return None
     continuing = sum((p.monthly for p in plan.plans), ZERO)

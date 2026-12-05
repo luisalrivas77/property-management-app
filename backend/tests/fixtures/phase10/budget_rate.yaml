@@ -1,0 +1,56 @@
+# Phase 10 §7.18 (m) (5 Dec 2026, found by the Durchspielen build): the savings rate's
+# stretches (`rules/plan/spending.rate_segments`, phase 9 §7.6 (4)) with a saved fixed budget.
+# From the budget's first month the month's regular spending is the budget's total, as the walk
+# counts it (`rules/plan/levers.MonthBasis.regular`, D321), so the rate is
+# (ΣE + n·inc − n·budget − n·Δ) ÷ (ΣE + n·inc); before that month, and without a budget, it is
+# phase 9's (ΣE + n·inc − ΣA − n·Δ) ÷ (ΣE + n·inc) unchanged (spending_play.yaml stands).
+# `regular_spending` of a stretch is the budget's total + Δ, else the window's mean + Δ.
+# Invented figures; a rate is a ratio to four places, half-up.
+#
+# tests/rules/test_phase10_budget_rate.py replays each case through `rate_segments`.
+
+bases:
+  window: &window
+    - {month: "2027-01", income: "3000.00", regular_spending: "2000.00"}
+    - {month: "2027-02", income: "3000.00", regular_spending: "2100.00"}
+    - {month: "2027-03", income: "3000.00", regular_spending: "2200.00"}
+
+cases:
+  - id: budget_from_the_second_month
+    description: >-
+      The window spends 6,300.00 over three months of 3,000.00 (mean 2,100.00, rate 0.3000);
+      a budget of 1,800.00 a month applies from May 2027, so April keeps the measured rate
+      and May and June count the budget: (9,000 − 3 × 1,800) ÷ 9,000 = 0.4000
+    window: *window
+    horizon_months: 3
+    budget: {total: "1800.00", from_month: "2027-05"}
+    expect:
+      - {from_month: "2027-04", to_month: "2027-04", rate: "0.3000", regular_spending: "2100.00"}
+      - {from_month: "2027-05", to_month: "2027-06", rate: "0.4000", regular_spending: "1800.00"}
+
+  - id: budget_with_a_change_and_an_income_change
+    description: >-
+      The same window and a budget of 2,400.00 from April 2027 (above the mean), a spending
+      change of hh_restaurant from 0.00 to 150.00 from May (a new expense on a code without a
+      mean, Δ = 150.00) and 300.00 more income a month from June: April (9,000 − 7,200) ÷
+      9,000 = 0.2000; May (9,000 − 7,200 − 450) ÷ 9,000 = 0.1500; June (9,900 − 7,200 − 450) ÷
+      9,900 = 0.2273 (0.227272…)
+    window: *window
+    horizon_months: 3
+    budget: {total: "2400.00", from_month: "2027-04"}
+    changes:
+      - {code: hh_restaurant, monthly: "150.00", from_month: "2027-05"}
+    income_changes:
+      - {from_month: "2027-06", monthly_net: "300.00"}
+    expect:
+      - {from_month: "2027-04", to_month: "2027-04", rate: "0.2000", regular_spending: "2400.00"}
+      - {from_month: "2027-05", to_month: "2027-05", rate: "0.1500", regular_spending: "2550.00"}
+      - {from_month: "2027-06", to_month: "2027-06", rate: "0.2273", regular_spending: "2550.00"}
+
+  - id: no_budget
+    description: >-
+      Without a budget the stretches are phase 9's: one stretch at 0.3000 and the mean
+    window: *window
+    horizon_months: 2
+    expect:
+      - {from_month: "2027-04", to_month: "2027-05", rate: "0.3000", regular_spending: "2100.00"}

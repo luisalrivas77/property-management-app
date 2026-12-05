@@ -13,7 +13,7 @@
 # 1. Categories (Q-O197, per category as Monat lists them): a code's key is the code standing for
 #    its group (the fallback, or a one-code group's code) when that code has the same class, else
 #    the code itself. hh_rent → hh_housing, hh_supermarket → hh_groceries, hh_restaurant →
-#    hh_dining, hh_streaming → hh_subscriptions, hh_doctor → hh_health, hh_fuel and hh_car_tax and
+#    hh_dining, hh_outings → hh_leisure_travel, hh_doctor → hh_health, hh_fuel and hh_car_tax and
 #    hh_public_transport → hh_mobility, hh_flights → hh_travel; hh_personal_care is its own.
 # 2. Usual month = Σ the key's code means − Σ the window means of the fixed payments booked on
 #    them, half-up to whole euros, never below 0. Fixed payments are taken at their expected
@@ -36,13 +36,13 @@
 bases:
   household: &household
     income: '5000.00'
-    means: {hh_rent: '1500.00', hh_supermarket: '600.00', hh_restaurant: '600.00', hh_streaming: '300.00'}
+    means: {hh_rent: '1500.00', hh_supermarket: '600.00', hh_restaurant: '600.00', hh_outings: '300.00'}
     fixed:
     - {key: 11111111-1111-4111-8111-111111111111, label: Miete, category: hh_rent, budget_class: need, monthly: '1500.00', mean: '1500.00'}
     references: {}
   with_care: &with_care
     <<: *household
-    means: {hh_rent: '1500.00', hh_supermarket: '600.00', hh_personal_care: '100.00', hh_restaurant: '600.00', hh_streaming: '300.00'}
+    means: {hh_rent: '1500.00', hh_supermarket: '600.00', hh_personal_care: '100.00', hh_restaurant: '600.00', hh_outings: '300.00'}
     references:
       food_and_personal_care: {codes: [hh_groceries, hh_supermarket, hh_bakery, hh_drugstore, hh_personal_care], monthly: '500.00', usable: true}
       housing: {codes: [hh_housing, hh_rent, hh_energy], monthly: '1300.00', usable: false}
@@ -56,7 +56,7 @@ cases:
   <<: *household
   goal_need: '2000.00'
   expect:
-    amounts: {hh_housing: '0.00', hh_groceries: '600.00', hh_dining: '600.00', hh_subscriptions: '300.00'}
+    amounts: {hh_housing: '0.00', hh_groceries: '600.00', hh_dining: '600.00', hh_leisure_travel: '300.00'}
     total: '3000.00'
     saving: '2000.00'
     missing: '0.00'
@@ -70,7 +70,7 @@ cases:
   <<: *household
   goal_need: '2085.00'
   expect:
-    amounts: {hh_housing: '0.00', hh_groceries: '600.00', hh_dining: '543.00', hh_subscriptions: '272.00'}
+    amounts: {hh_housing: '0.00', hh_groceries: '600.00', hh_dining: '543.00', hh_leisure_travel: '272.00'}
     total: '2915.00'
     saving: '2085.00'
     missing: '0.00'
@@ -83,7 +83,7 @@ cases:
   <<: *household
   goal_need: '2085.40'
   expect:
-    amounts: {hh_housing: '0.00', hh_groceries: '600.00', hh_dining: '543.00', hh_subscriptions: '271.00'}
+    amounts: {hh_housing: '0.00', hh_groceries: '600.00', hh_dining: '543.00', hh_leisure_travel: '271.00'}
     total: '2914.00'
     saving: '2086.00'
     missing: '0.00'
@@ -101,8 +101,8 @@ cases:
   <<: *with_care
   goal_need: '2450.00'
   expect:
-    amounts: {hh_housing: '0.00', hh_groceries: '514.00', hh_personal_care: '86.00', hh_dining: '300.00', hh_subscriptions: '150.00'}
-    floors: {hh_groceries: '429.00', hh_personal_care: '71.00', hh_dining: '300.00', hh_subscriptions: '150.00'}
+    amounts: {hh_housing: '0.00', hh_groceries: '514.00', hh_personal_care: '86.00', hh_dining: '300.00', hh_leisure_travel: '150.00'}
+    floors: {hh_groceries: '429.00', hh_personal_care: '71.00', hh_dining: '300.00', hh_leisure_travel: '150.00'}
     total: '2550.00'
     saving: '2450.00'
     missing: '0.00'
@@ -115,7 +115,7 @@ cases:
   <<: *with_care
   goal_need: '3000.00'
   expect:
-    amounts: {hh_housing: '0.00', hh_groceries: '429.00', hh_personal_care: '71.00', hh_dining: '300.00', hh_subscriptions: '150.00'}
+    amounts: {hh_housing: '0.00', hh_groceries: '429.00', hh_personal_care: '71.00', hh_dining: '300.00', hh_leisure_travel: '150.00'}
     total: '2450.00'
     saving: '2550.00'
     missing: '450.00'

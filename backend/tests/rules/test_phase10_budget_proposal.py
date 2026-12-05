@@ -216,7 +216,7 @@ def test_judgement_on_under_or_over() -> None:
     assert got[C.HH_HOUSING].left == Decimal("0.00")
     assert got[C.HH_GROCERIES].left == Decimal("140.00")  # 600 − 460
     assert got[C.HH_DINING].over == Decimal("180.00")  # 723 − 543
-    assert got[C.HH_SUBSCRIPTIONS].spent == Decimal("0.00")
+    assert got[C.HH_LEISURE_TRAVEL].spent == Decimal("0.00")
     assert got[C.HH_TAXI].budget == Decimal("0.00")  # spent without an amount: over by all
     assert got[C.HH_TAXI].over == Decimal("12.00")
 

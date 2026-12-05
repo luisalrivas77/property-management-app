@@ -337,7 +337,7 @@ async function mockPlan(page: Page, options: { collide?: boolean } = {}) {
           ? {
               before: side("900.00", "2700.00", "1100.00"),
               after: side("800.00", "2600.00", "1200.00"),
-              changes: [{ key: "hh_restaurant", budget_class: "want", before: "200.00", after: "100.00", difference: "-100.00" }],
+              changes: [{ key: "hh_restaurant", budget_class: "want", before: "200.00", after: "100.00", difference: "-100.00", kept: false }],
             }
           : null,
         reserve_dip: null,
@@ -421,11 +421,11 @@ function fixedView(saved: boolean): FixedBudgetView {
     proposal: {
       income: "5200.00",
       categories: [
-        { key: "hh_groceries", group: "groceries", budget_class: "need", usual: "650.00", amount: "600.00" },
-        { key: "hh_dining", group: "dining", budget_class: "want", usual: "200.00", amount: "100.00" },
+        { key: "hh_groceries", group: "groceries", budget_class: "need", usual: "650.00", amount: "600.00", kept: false },
+        { key: "hh_dining", group: "dining", budget_class: "want", usual: "200.00", amount: "100.00", kept: false },
       ],
       fixed: [
-        { key: "00000000-0000-4000-8000-000000000c01", category: "hh_housing", label: "Miete Muster", budget_class: "need", monthly: "1150.00", cancelled: false },
+        { key: "00000000-0000-4000-8000-000000000c01", category: "hh_housing", label: "Miete Muster", budget_class: "need", monthly: "1150.00", cancelled: false, kept: false },
         {
           key: "00000000-0000-4000-8000-000000000c02",
           category: "hh_streaming",
@@ -433,6 +433,7 @@ function fixedView(saved: boolean): FixedBudgetView {
           budget_class: "want",
           monthly: "15.00",
           cancelled: true,
+          kept: false,
         },
       ],
       total: "1850.00",
@@ -498,7 +499,7 @@ async function mockPlay(page: Page, options: { saved?: boolean; collide?: boolea
       budget,
       budget_before: budget ? (saved ? side("1800.00", "135.00", "1935.00", "3265.00") : side("1800.00", "215.00", "2015.00", "3185.00")) : null,
       changes: body.amounts?.hh_dining
-        ? [{ key: "hh_dining", budget_class: "want", before: saved ? "120.00" : "200.00", after: body.amounts.hh_dining, difference: "0.00" }]
+        ? [{ key: "hh_dining", budget_class: "want", before: saved ? "120.00" : "200.00", after: body.amounts.hh_dining, difference: "0.00", kept: false }]
         : [],
       goal_reached: goal.reached,
     };
@@ -655,7 +656,11 @@ test("after a save every field stays changeable, and a collision is asked before
   await page.getByRole("button", { name: "+ Einmalige Ausgabe" }).click();
   await page.getByLabel("Wofür").fill("Küche");
   await page.getByLabel("Betrag", { exact: true }).fill("8000");
-  await expect(page.getByText("Bezahlt aus der Reserve")).toBeVisible();
+  // §7.17 (f), Q-O202: where the expense is paid from, the reserve unless chosen otherwise
+  const paidFrom = page.getByRole("radiogroup", { name: "Küche: bezahlt aus" });
+  await expect(paidFrom.getByRole("radio", { name: "Reserve" })).toHaveAttribute("aria-checked", "true");
+  await paidFrom.getByRole("radio", { name: "Anlagen" }).click();
+  await expect(paidFrom.getByRole("radio", { name: "Anlagen" })).toHaveAttribute("aria-checked", "true");
   await expect(saveBar(page)).toContainText("1 Änderung");
 });
 
