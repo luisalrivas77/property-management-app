@@ -63,7 +63,9 @@ event); and the sync progress routes (`/api/syncs/{id}`, `.../syncs`). `/api/pro
 and `/api/tenants/{id}` passed the audit but are not listed (tests/api/test_kept_answers.py
 and tests/api/test_no_echo.py pin them as unkept).
 tests/api/test_kept_answers.py also requests every kept route and fails if one reads the
-session or passkey tables.
+session or passkey tables. §7.20 (a) (D340) passed the same audit for `/api/household-budget/
+fixed`, `/api/household-goal/details` and `/api/household/one-offs`, which joined the list and
+the warm step.
 
 The warm step (jobs/kept_answers.py) asks the page's routes once per enrolled member after the
 morning jobs, through `internal_get`, which runs the whole ASGI app as a request would. Since
@@ -215,6 +217,12 @@ KEPT_ROUTES: tuple[str, ...] = (
     # and the default scenario's switches (rows) and the Berlin day only
     "/api/household/differences",
     "/api/household/lines",
+    # Phase 10 §7.20 (a), D340: the fixed budget (§7.15), the goal's details (§7.18 (d)) and
+    # the one-offs (§7.18 (i), (n) 7): the plan's and the goal's reads, the keeps, the marks,
+    # the judgements and the AI switch (rows) and the Berlin day only
+    "/api/household-budget/fixed",
+    "/api/household-goal/details",
+    "/api/household/one-offs",
     "/api/owners/{owner_id}",
     "/api/owners/{owner_id}/anlage-n/exports",
     "/api/income-inputs",
@@ -462,6 +470,9 @@ class KeptAnswers:
         self._stored_locales: dict[UUID, str] = {}
         self._locale_write = threading.Lock()  # one write at a time: the mark mirrors the row
         self._recorded: OrderedDict[tuple[UUID, UUID], RecordedMember] = OrderedDict()
+        # §7.20 (b): the workspaces a warm asked for, which the refresh watches even with no
+        # member's path recorded (after a start, before anyone's request).
+        self._warmed: set[UUID] = set()
         # §7.13 (e) 2: per member, path and query (and per member and path), the last key an
         # answer was stored under, to explain a person's miss.
         self._stored_keys: OrderedDict[tuple[Any, ...], StoredKey] = OrderedDict()
@@ -626,6 +637,15 @@ class KeptAnswers:
         with self._lock:
             self._prune()
             return {workspace_id for workspace_id, _ in self._recorded}
+
+    def mark_warmed(self, workspace_id: UUID) -> None:
+        """§7.20 (b): a warm asked for a member of `workspace_id`; the refresh watches it."""
+        with self._lock:
+            self._warmed.add(workspace_id)
+
+    def warmed_workspaces(self) -> set[UUID]:
+        with self._lock:
+            return set(self._warmed)
 
     def recorded(
         self, workspace_id: UUID
@@ -1096,7 +1116,10 @@ NOT_WARMED: dict[str, str] = {
     ),
     "/api/imports/{import_id}": _NO_SCREEN,
     "/api/transactions/{transaction_id}/allocations": _PER_LINE,
-    "/api/household/lines": "one per category of Haushalt › Monat, opened by a click (§7.13 (b) 2)",
+    "/api/household/lines": (
+        "one per category of Haushalt › Monat, opened by a click (§7.13 (b) 2); the running "
+        "month's would cost 7–38 s per warm at a month's end (§7.20 (a), Q-O211)"
+    ),
     "/api/transfers/open": _NO_SCREEN,
     "/api/net-worth": _NO_SCREEN,
     "/api/net-worth/snapshots": _NO_SCREEN + " (the screens POST it)",
@@ -1170,6 +1193,7 @@ async def warm_member(
     and the request. `locale`, when given, is the language asked in (a switch to another
     language, api/kept_refresh.py); else the member's last one."""
     result = WarmResult(members=1)
+    kept.mark_warmed(auth.workspace_id)  # §7.20 (b): watched by the refresh from now on
     month = last_full_month(today)  # Übersicht's Cashflow tile and Haushalt's „Ø“ window
     running = f"{today.year:04d}-{today.month:02d}"  # Haushalt › Monat, Konten › Umsätze's card
     year = today.year
@@ -1259,6 +1283,13 @@ async def warm_member(
     await get("/api/health/months", {"from": shown[0], "to": running})
     await get("/api/household-plan/comparison", {"month": running})
     await get("/api/household/differences", {"month": running})
+    # §7.20 (a): Monat's budget card (fixedBudget.tsx loadFixedBudget), the one-offs' cards
+    # (monthOneOffs.tsx, householdMonthCards.tsx: the month's and the year's) and the bridge
+    # line (budgetKeep.tsx useGoalDetails)
+    await get("/api/household-budget/fixed", {"month": running})
+    await get("/api/household/one-offs", {"month": running})
+    await get("/api/household/one-offs", {"month": running, "span": "year"})
+    await get("/api/household-goal/details")
     window = [m for m in (health.get("window") or {}).get("months") or [] if isinstance(m, str)]
     for each in window:  # the „Ø“ columns' months, when outside the twelve shown
         await get("/api/household/cashflow", {"month": each})
@@ -1271,6 +1302,7 @@ async def warm_member(
         await get("/api/health/months", {"from": window[0], "to": window[-1]})
     await get("/api/household-plan/explanation")
     await get("/api/household-goal/plan")
+    await get("/api/household-budget/fixed")  # Ziel, Durchspielen (§7.20 (a): no query)
     # Anlagen (assets/page.tsx, Overview, Performance, Crypto)
     await get("/api/assets/overview")
     await get("/api/assets")

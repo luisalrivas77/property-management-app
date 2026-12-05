@@ -27,6 +27,18 @@ is `quick_quiet_s` (QUICK_QUIET_S, 4 s) instead of 30 s, the writing member's re
 asked first; the pacing above is unchanged, so a person's request still goes first. A write by
 the worker (a bank sync, a document read) keeps the 30 s quiet.
 
+§7.20 (b), D341: the paths are recorded only from a person's requests since the process
+started, and the API restarts with every deploy, so after a start a job's write (the judge job
+at 08:45 on 5 Dec 2026) or a write outside the API found nothing recorded and left every answer
+cold until a person's visit computed it. So the task also watches every workspace a warm asked
+for (KeptAnswers.mark_warmed), and a version move that is not a person's own write owes a
+whole warm of the workspace (`warm`: warm_member for each enrolled member, in their last
+language): after the quiet period and the recorded paths, once no request runs and no
+person's request has ended for the quiet period (`_person_quiet`), so never in a person's
+burst; each route under the idle rule above; it stops when the version or the day moves and
+stays owed until one completes. The first sighting owes none (the start's warm has just run);
+a person's own write owes none (the 4 s refresh of recorded paths, as before).
+
 Just after each midnight, Berlin's and UTC's (both days are in a kept answer's key, so every
 kept answer turns stale then), the task runs the full warm (jobs/kept_answers.run_warm, every
 enrolled member's routes in their last language) with the same pacing, `trigger` = `midnight`,
@@ -78,12 +90,19 @@ class Watch:
     since: datetime  # when this version was first seen
     done: int | None = None  # the version the last complete run refreshed
     writer: UUID | None = None  # the member whose own write this version follows (§7.13 (e) 4)
+    # §7.20 (b): a move nobody made in the app was seen and no whole warm has completed since
+    warm_owed: bool = False
+
+
+class _Moved(Exception):
+    """The version or the day moved during a whole warm (§7.20 (b)); it stops."""
 
 
 @dataclass
 class RefreshRun:
     workspace_id: UUID
     result: str = "done"  # done, moved (the version or the day moved during the run)
+    kind: str = "refresh"  # refresh (the recorded paths) or warm (§7.20 (b): the whole set)
     requested: int = 0
     stored: int = 0
     skipped: int = 0  # already kept
@@ -241,12 +260,13 @@ class KeptRefresher:
     # --- One pass ---------------------------------------------------------------------
 
     async def tick(self) -> list[RefreshRun]:
-        """Read the version of each workspace with recorded paths; refresh the ones whose
-        version moved and has stayed unchanged for the quiet period since."""
+        """Read the version of each workspace with recorded paths or warmed members; refresh
+        the ones whose version moved and has stayed unchanged for the quiet period since, and
+        after a move nobody made in the app warm the whole set once no person asks (§7.20 (b))."""
         kept = self.kept
         if not kept.enabled or kept.engine is None or kept.app is None:
             return []
-        workspaces = kept.recorded_workspaces()
+        workspaces = kept.recorded_workspaces() | kept.warmed_workspaces()
         for workspace_id in set(self.watch) - workspaces:
             del self.watch[workspace_id]
         runs = []
@@ -261,16 +281,25 @@ class KeptRefresher:
                 done = None if watch is None else watch.done
                 # §7.13 (e) 4: a person's own write since the last look made this move
                 moved_by = writer if watch is not None else None
-                self.watch[workspace_id] = Watch(version, now, done, moved_by)
+                # §7.20 (b): a move nobody made in the app (a job, a write outside the API)
+                # owes a whole warm, until one completes; the first sighting owes none
+                owed = watch is not None and (watch.warm_owed or moved_by is None)
+                self.watch[workspace_id] = Watch(version, now, done, moved_by, owed)
                 continue
             quiet = self.quiet if watch.writer is None else self.quick_quiet
-            if watch.done == version or now - watch.since < quiet:
+            if now - watch.since < quiet:
                 continue
-            run = await self.refresh(workspace_id, version, first=watch.writer)
-            runs.append(run)
-            if run.result == "done":
+            if watch.done != version:
+                run = await self.refresh(workspace_id, version, first=watch.writer)
+                runs.append(run)
+                if run.result != "done":
+                    continue  # moved: the next pass sees the new version, its quiet starts
                 watch.done = version
-            # moved: the next pass sees the new version and its quiet period starts then
+            if watch.warm_owed and self._person_quiet():
+                run = await self.warm(workspace_id, version)
+                runs.append(run)
+                if run.result == "done":
+                    watch.warm_owed = False
         return runs
 
     def _idle(self) -> bool:
@@ -284,6 +313,64 @@ class KeptRefresher:
     async def _wait_idle(self) -> None:
         while not self._idle():
             await asyncio.sleep(self.pause_s)
+
+    def _person_quiet(self) -> bool:
+        """§7.20 (b): no request runs and no person's request has ended for the quiet period,
+        so a whole warm never starts in a person's burst."""
+        kept = self.kept
+        if kept.busy:
+            return False
+        ended = kept.person_ended_at
+        return ended is None or time.monotonic() - ended >= self.quiet.total_seconds()
+
+    async def warm(self, workspace_id: UUID, version: int) -> RefreshRun:
+        """§7.20 (b): the warm's whole set (warm_member) for every enrolled member of
+        `workspace_id`, in each member's last language, each route under the idle rule; stops
+        when the version or the day moves (`moved`). A path already kept is a hit."""
+        from hausbuch.jobs.kept_answers import enrolled_members  # jobs import the api package
+
+        from .kept_start_warm import _WarmDeps
+
+        kept = self.kept
+        run = RefreshRun(workspace_id, kind="warm")
+        stamp = await run_in_threadpool(kept.stamp, workspace_id)
+        if stamp is None or stamp.version != version:
+            run.result = "moved"
+            return run
+        deps = _WarmDeps(kept.engine, kept.clock, kept)
+        members = await run_in_threadpool(enrolled_members, deps)  # type: ignore[arg-type]
+
+        async def before() -> None:  # idle, and still the same data, nothing awaited after
+            while True:
+                await self._wait_idle()
+                if await run_in_threadpool(kept.stamp, workspace_id) != stamp:
+                    raise _Moved
+                if self._idle():
+                    return
+
+        expected = 0
+        try:
+            for auth in members:
+                if auth.workspace_id != workspace_id:
+                    continue
+                result = await warm_member(kept, auth, stamp.berlin_day, before=before)
+                run.requested += result.requests
+                run.failed += result.failed
+                expected += result.expected
+                run.templates.extend(sorted(result.templates))
+        except _Moved:
+            run.result = "moved"
+        fields = {
+            "event": "kept_answers_warmed",
+            "trigger": "change",
+            "result": run.result,
+            "requests": run.requested,
+            "failed": run.failed,
+            "expected": expected,
+            "kept": len(kept),
+        }
+        logger.info("kept answers warmed", extra={"fields": fields})
+        return run
 
     async def refresh(
         self, workspace_id: UUID, version: int, *, first: UUID | None = None

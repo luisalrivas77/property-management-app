@@ -498,3 +498,224 @@ def test_the_refresh_sets_and_clears_the_switch_hook():
         assert store.on_locale_switch is None
 
     asyncio.run(lifecycle())
+
+
+# --- A whole warm after a change nobody made in the app (§7.20 (b), D341) ---------------
+
+
+def _enroll(dbname, auth) -> None:
+    """An enrolled member: a user with a passkey (jobs.kept_answers.enrolled_members)."""
+    from db.db_support import _admin
+
+    with _admin(dbname) as conn:
+        conn.execute(
+            "INSERT INTO app_user (id, workspace_id, email, display_name)"
+            " VALUES (%s, %s, %s, 'Test')",
+            (auth.user_id, auth.workspace_id, f"{auth.user_id}@example.test"),
+        )
+        conn.execute(
+            "INSERT INTO auth_passkey (workspace_id, user_id, credential_id, public_key, "
+            "backup_eligible, backed_up, label) VALUES (%s, %s, %s, %s, false, false, 'k')",
+            (auth.workspace_id, auth.user_id, uuid.uuid4().bytes, b"k"),
+        )
+
+
+def _kept_under(kept, auth, path: str, version: int) -> bool:
+    return any(
+        key.path == path and key.user_id == auth.user_id and key.stamp.version == version
+        for key, _ in kept.items()
+    )
+
+
+@pytest.fixture
+def fake_warm(monkeypatch, auth_a):
+    """warm_member replaced by one that asks nothing; the enrolled members are auth_a."""
+    import hausbuch.api.kept_refresh as refresh_module
+    import hausbuch.jobs.kept_answers as jobs_module
+
+    calls: list = []
+    hooks: list = []  # each called between the two `before` of a warm, with the call's number
+
+    async def warm(_kept, auth, _today, *, before=None, locale=None):
+        calls.append(auth.user_id)
+        if before is not None:
+            await before()
+            for hook in hooks:
+                hook(len(calls))
+            await before()
+        return WarmResult(members=1, requests=1)
+
+    monkeypatch.setattr(refresh_module, "warm_member", warm)
+    monkeypatch.setattr(jobs_module, "enrolled_members", lambda _deps: [auth_a])
+    return calls, hooks
+
+
+@pytest.mark.db
+def test_after_a_start_a_jobs_write_is_followed_by_the_whole_warm(
+    client_a, kept, refresher, clock, app_engine, auth_a, dbname
+):
+    """5 Dec 2026: after a start nothing was recorded, so the judge job's write (08:45) left
+    every answer cold until Luis's visit at 11:07. Now the start's warm puts the workspace
+    under watch, and a write nobody made in the app is followed by the whole warm."""
+    ws = auth_a.workspace_id
+    _enroll(dbname, auth_a)
+    new_property(client_a)
+    asyncio.run(warm_member(kept, auth_a, date(2026, 11, 21)))  # the start's warm
+    assert kept.recorded(ws) == []
+    assert asyncio.run(refresher.tick()) == []  # first sighting: no warm owed
+    assert not refresher.watch[ws].warm_owed
+    _write(app_engine, ws)  # a job's write, or one outside the API
+    assert asyncio.run(refresher.tick()) == []
+    assert refresher.watch[ws].warm_owed and refresher.watch[ws].writer is None
+    clock.advance(29)
+    assert asyncio.run(refresher.tick()) == []  # not quiet long enough
+    clock.advance(2)
+    kept.person_ended_at = None  # nobody has asked since the start
+
+    refresh, warm = asyncio.run(refresher.tick())
+    assert (refresh.kind, refresh.result, refresh.requested) == ("refresh", "done", 0)
+    assert (warm.kind, warm.result, warm.failed) == ("warm", "done", 0)
+    version = read_data_version(app_engine, ws)
+    for path in ("/api/owners", "/api/health", "/api/household-budget/fixed"):
+        assert _kept_under(kept, auth_a, path, version), path
+    assert not refresher.watch[ws].warm_owed
+    assert asyncio.run(refresher.tick()) == []  # nothing owed any more
+    outcomes = asyncio.run(kept.compare_all())
+    assert outcomes and {o.result for o in outcomes} == {"same"}
+
+
+@pytest.mark.db
+def test_a_persons_own_write_owes_no_whole_warm(
+    client_a, kept, refresher, clock, auth_a, fake_warm
+):
+    calls, _ = fake_warm
+    ws = auth_a.workspace_id
+    kept.mark_warmed(ws)
+    ok(client_a.get("/api/owners"))
+    assert asyncio.run(refresher.tick()) == []  # first sighting
+    ok(client_a.post("/api/owners", json={"full_name": "Owner A"}), 201)
+    assert asyncio.run(refresher.tick()) == []
+    assert refresher.watch[ws].writer == auth_a.user_id
+    assert not refresher.watch[ws].warm_owed
+    clock.advance(4.5)
+    kept.person_ended_at = None
+    (run,) = asyncio.run(refresher.tick())  # the recorded paths, 4 s after, as before
+    assert (run.kind, run.result, run.requested) == ("refresh", "done", 1)
+    assert calls == []
+
+
+@pytest.mark.db
+def test_the_whole_warm_waits_until_no_person_asked_for_the_quiet_time(
+    client_a, kept, refresher, clock, app_engine, auth_a, fake_warm
+):
+    import time
+
+    calls, _ = fake_warm
+    ws = auth_a.workspace_id
+    kept.mark_warmed(ws)
+    assert asyncio.run(refresher.tick()) == []
+    _write(app_engine, ws)
+    assert asyncio.run(refresher.tick()) == []
+    clock.advance(31)
+    kept.person_ended_at = time.monotonic()  # a person's request has just ended
+    (run,) = asyncio.run(refresher.tick())
+    assert run.kind == "refresh" and calls == [] and refresher.watch[ws].warm_owed
+    kept.person_ended_at = time.monotonic() - 31  # quiet for the quiet time
+    (run,) = asyncio.run(refresher.tick())
+    assert (run.kind, run.result) == ("warm", "done") and calls == [auth_a.user_id]
+    assert asyncio.run(refresher.tick()) == []
+
+
+@pytest.mark.db
+def test_a_write_during_the_whole_warm_stops_it_and_it_stays_owed(
+    client_a, kept, refresher, clock, app_engine, auth_a, fake_warm
+):
+    """A move during the warm stops it; a person's own write before the next quiet time
+    does not cancel the warm still owed."""
+    calls, hooks = fake_warm
+    ws = auth_a.workspace_id
+    kept.mark_warmed(ws)
+    hooks.append(lambda n: _write(app_engine, ws) if n == 1 else None)
+    assert asyncio.run(refresher.tick()) == []
+    _write(app_engine, ws)
+    assert asyncio.run(refresher.tick()) == []
+    clock.advance(31)
+    kept.person_ended_at = None
+    _, warm = asyncio.run(refresher.tick())
+    assert (warm.kind, warm.result) == ("warm", "moved")
+    ok(client_a.post("/api/owners", json={"full_name": "Owner A"}), 201)
+    assert asyncio.run(refresher.tick()) == []  # the move is seen
+    assert refresher.watch[ws].writer == auth_a.user_id and refresher.watch[ws].warm_owed
+    clock.advance(4.5)
+    kept.person_ended_at = None
+    _, warm = asyncio.run(refresher.tick())
+    assert (warm.kind, warm.result) == ("warm", "done") and len(calls) == 2
+
+
+@pytest.mark.db
+def test_the_command_warms_its_own_workspace_with_the_idle_rule(kept, auth_a, monkeypatch):
+    """§7.20 (c): `hausbuch warm-kept`'s job warms the named workspace's members only, each
+    route after `before`; in a process without a store it does nothing."""
+    import hausbuch.jobs.kept_answers as jobs_module
+    from hausbuch.api.auth_context import AuthContext
+    from hausbuch.api.kept_start_warm import _WarmDeps
+
+    other = AuthContext(uuid.uuid4(), uuid.uuid4(), uuid.uuid4(), None)
+    seen: list = []
+
+    async def warm(_kept, auth, _today, *, before=None, locale=None):
+        assert before is not None
+        await before()
+        seen.append(auth.user_id)
+        return WarmResult(members=1, requests=1)
+
+    monkeypatch.setattr(jobs_module, "warm_member", warm)
+    monkeypatch.setattr(jobs_module, "enrolled_members", lambda _deps: [other, auth_a])
+    kept.person_ended_at = None
+    deps = _WarmDeps(kept.engine, kept.clock, kept)
+    run = asyncio.run(jobs_module.run_warm_now(deps, auth_a.workspace_id))
+    assert (run.members, run.requests, seen) == (1, 1, [auth_a.user_id])
+    nothing = _WarmDeps(kept.engine, kept.clock, None)
+    assert asyncio.run(jobs_module.run_warm_now(nothing, auth_a.workspace_id)).members == 0
+
+
+@pytest.mark.db
+def test_warm_kept_queues_one_job_and_moves_no_version(app_engine, auth_a, dbname, capsys):
+    from db.test_cli_evals_report import _owner_url
+
+    from hausbuch import cli
+    from hausbuch.jobs.enqueue import WARM_NOW_TASK
+    from hausbuch.jobs.kept_answers import WARM_LOCK
+
+    ws = auth_a.workspace_id
+    _write(app_engine, ws)
+    before = read_data_version(app_engine, ws)
+    environ = {"HAUSBUCH_ADMIN_DATABASE_URL": _owner_url(dbname)}
+    query = text("SELECT lock, args FROM procrastinate_jobs WHERE task_name = :t")
+    try:
+        assert cli.main(["warm-kept", "--workspace", str(ws)], environ) == cli.EXIT_OK
+        assert "postgresql" not in capsys.readouterr().out
+        with app_engine.begin() as conn:
+            rows = conn.execute(query, {"t": WARM_NOW_TASK}).all()
+        assert [(r.lock, r.args) for r in rows] == [(WARM_LOCK, {"workspace_id": str(ws)})]
+        assert read_data_version(app_engine, ws) == before
+    finally:
+        with app_engine.begin() as conn:
+            conn.execute(
+                text("DELETE FROM procrastinate_jobs WHERE task_name = :t"), {"t": WARM_NOW_TASK}
+            )
+
+
+def test_the_command_task_is_registered_under_the_morning_warms_lock():
+    import inspect
+
+    import procrastinate
+    from procrastinate import testing
+
+    from hausbuch.jobs import tasks
+    from hausbuch.jobs.enqueue import WARM_NOW_LOCK, WARM_NOW_TASK
+    from hausbuch.jobs.kept_answers import WARM_LOCK
+
+    app = tasks.register_tasks(procrastinate.App(connector=testing.InMemoryConnector()))
+    assert WARM_NOW_LOCK == WARM_LOCK == app.tasks[WARM_NOW_TASK].lock
+    inspect.signature(app.tasks[WARM_NOW_TASK].func).bind(object(), workspace_id="x")

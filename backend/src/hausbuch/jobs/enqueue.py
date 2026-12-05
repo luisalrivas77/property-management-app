@@ -285,6 +285,22 @@ def enqueue_follow_accounts(conn: Connection, *, workspace_id: UUID) -> None:
     _defer(conn, FOLLOW_ACCOUNTS_TASK, follow_lock(workspace_id), workspace_id=str(workspace_id))
 
 
+# --- The kept answers warmed now (phase 10 §7.20 (c), D342) ---------------------------------
+#
+# From `hausbuch warm-kept`: the kept answers live in the API's memory, so the CLI only queues
+# and the API's in-process worker warms. The morning warm's lock (jobs.kept_answers.WARM_LOCK,
+# not imported: that module imports the api package, which imports this one), so the two never
+# run at once.
+
+WARM_NOW_TASK = "kept_answers_warm_now"
+WARM_NOW_LOCK = "kept_answers:warm"
+
+
+def enqueue_kept_warm(conn: Connection, *, workspace_id: UUID) -> None:
+    """Queue `kept_answers_warm_now` for the workspace, in the caller's transaction."""
+    _defer(conn, WARM_NOW_TASK, WARM_NOW_LOCK, workspace_id=str(workspace_id))
+
+
 # --- Lamports sent to an own token account, read again (phase 7 D186 (2) amended 18 Nov 2026) -
 #
 # Once after the deploy, from `hausbuch repair-solana-lamports`: reading the stored chain

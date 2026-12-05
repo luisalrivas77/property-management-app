@@ -389,9 +389,26 @@ def section_query(template: str, today: date) -> dict[str, Any] | None:
         return {"tax_year": year, "result": "1000.00"}
     if template == "/api/household/lines":  # Haushalt › Monat, one category's payments
         return {"month": month, "category": "hh_supermarket"}
+    if template == "/api/household/one-offs":  # Haushalt › Monat, the month's one-offs card
+        return {"month": running_month(today)}
     if template == "/api/tenancies/{tenancy_id}/rent":  # the rent in force today
         return {"at": today.isoformat()}
     return None
+
+
+def running_month(today: date) -> str:
+    return f"{today.year:04d}-{today.month:02d}"
+
+
+def section_variants(template: str, today: date) -> list[dict[str, Any]]:
+    """The further queries a screen sends a kept route with (phase 10 §7.20 (a)): each is its
+    own kept answer, so --check-kept compares each too."""
+    running = running_month(today)
+    if template == "/api/household-budget/fixed":  # Monat; Ziel and Durchspielen send none
+        return [{"month": running}]
+    if template == "/api/household/one-offs":  # Monat's year card
+        return [{"month": running, "span": "year"}]
+    return []
 
 
 @dataclass(frozen=True)
@@ -689,6 +706,8 @@ class PageRun:
                 self.result.skipped.append((request.label, request.missing or ""))
             else:
                 await self.get(request.path, request.label, request.query)
+                for query in section_variants(request.label, self.today):
+                    await self.get(request.path, request.label, query)
         self.result.extra = self.result.timings[page:]
         del self.result.timings[page:]
 

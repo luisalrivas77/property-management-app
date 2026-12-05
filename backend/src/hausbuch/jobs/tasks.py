@@ -33,6 +33,7 @@ from .enqueue import (
     REMATCH_WAITING_TASK,
     REPAIR_SOLANA_LAMPORTS_TASK,
     TAX_EXPORT_TASK,
+    WARM_NOW_TASK,
 )
 from .explain_plan import run_explain_plan
 from .fetch_prices import FETCH_PRICES_CRON, FETCH_PRICES_LOCK, FETCH_PRICES_TASK
@@ -56,6 +57,7 @@ from .kept_answers import (
     WARM_LOCK,
     WARM_TASK,
     run_check,
+    run_warm_now,
 )
 from .lamports_repair import run_repair_solana_lamports
 from .matching import (
@@ -333,6 +335,12 @@ async def warm_kept_answers(context: JobContext, *, timestamp: int) -> None:
     await run_warm_step(deps, job_id=_job_id(context))
 
 
+async def warm_kept_answers_now(context: JobContext, *, workspace_id: str) -> None:
+    """Phase 10 §7.20 (c): `hausbuch warm-kept`, the workspace's whole warm now; no retry."""
+    deps: JobDeps = context.additional_context[DEPS_KEY]
+    await run_warm_now(deps, UUID(workspace_id))
+
+
 async def check_kept_answers(context: JobContext, *, timestamp: int) -> None:
     """Phase 10 §7.4, daily at 15:00: one kept answer recomputed and compared."""
     deps: JobDeps = context.additional_context[DEPS_KEY]
@@ -449,6 +457,7 @@ def register_tasks(app: procrastinate.App) -> procrastinate.App:
     app.task(name=JUDGE_DUE_TASK, pass_context=True, lock=JUDGE_LOCK)(judge_spending_due)
     warm = app.task(name=WARM_TASK, pass_context=True, lock=WARM_LOCK)(warm_kept_answers)
     app.periodic(cron=WARM_CRON, periodic_id=WARM_TASK)(warm)
+    app.task(name=WARM_NOW_TASK, pass_context=True, lock=WARM_LOCK)(warm_kept_answers_now)
     check = app.task(name=CHECK_TASK, pass_context=True, lock=CHECK_LOCK)(check_kept_answers)
     app.periodic(cron=CHECK_CRON, periodic_id=CHECK_TASK)(check)
     # No retry here: the morning run queues its own one retry (sync_wallets_retry). One lock

@@ -12,6 +12,11 @@ refresh (api/kept_refresh.py) asks again only the paths members' own requests re
 after a person's own write and 30 s after the worker's (§7.13 (e) 4), and it runs this warm
 again just after each midnight (`trigger` = `midnight`), when both days in the key turn.
 
+Warm now (§7.20 (c), D342): `hausbuch warm-kept --workspace <id>` queues `kept_answers_warm_now`
+(jobs.enqueue), which runs this warm for that workspace's members with the refresh's idle
+rule, for an operator after a direct database write (the refresh warms after one anyway,
+§7.20 (b); this is for now). Locked with the morning warm, so the two never run at once.
+
 Check, daily at 15:00 UTC: one kept answer still current (its version and day unchanged) is
 computed again with the store bypassed and compared byte for byte, the route rotating by day.
 A difference empties the store and logs an error with the route's template only (no card in
@@ -21,11 +26,13 @@ Both are async tasks: the store and the app live on the API's event loop, where 
 in-process worker runs. In a process without a store (deps.kept_answers None) they do nothing.
 """
 
+import asyncio
 import logging
+import time
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 from sqlalchemy import select
 from starlette.concurrency import run_in_threadpool
@@ -119,6 +126,34 @@ async def run_warm(
     }
     logger.info("kept answers warmed", extra={"fields": fields})
     return run
+
+
+async def run_warm_now(deps: JobDeps, workspace_id: UUID) -> WarmRun:
+    """`hausbuch warm-kept` (§7.20 (c), D342): the whole warm of `workspace_id`'s enrolled
+    members now, each route waiting until no request runs and no person's request has ended
+    for a second (the refresh's idle rule: unlike the morning's, this one may run while people
+    use the app). Nothing in a process without a store."""
+    from hausbuch.api.kept_refresh import IDLE_S, PAUSE_S
+
+    kept: KeptAnswers | None = deps.kept_answers
+    if kept is None or not kept.enabled or kept.app is None:
+        fields = {"event": "kept_answers_not_warmed", "trigger": "command"}
+        logger.info("no kept answers in this process", extra={"fields": fields})
+        return WarmRun()
+
+    def idle() -> bool:
+        if kept.busy:
+            return False
+        ended = kept.person_ended_at
+        return ended is None or time.monotonic() - ended >= IDLE_S
+
+    async def before() -> None:  # nothing awaited after the last check
+        while not idle():
+            await asyncio.sleep(PAUSE_S)
+
+    members = await run_in_threadpool(enrolled_members, deps)
+    own = [m for m in members if m.workspace_id == workspace_id]
+    return await run_warm(deps, own, before=before, trigger="command")
 
 
 async def run_check(deps: JobDeps, *, now: datetime | None = None) -> str | None:
