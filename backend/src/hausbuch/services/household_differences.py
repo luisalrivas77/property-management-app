@@ -44,6 +44,7 @@ from hausbuch.schemas.health import (
     GroupMonth,
     IncomeSource,
     MonthFigures,
+    MonthLines,
     OneOffMonth,
     WindowSaving,
     month_of,
@@ -268,17 +269,52 @@ def category_lines(
     counted under `category` as spending, each signed as spending, with their sum and the sum
     less the payments marked one-off. A code that is no spending has no lines here."""
     _check_month(month, today)
-    group = spending_group(category)
+    payments = _payments(conn, month, today, category).get(category, [])
+    return _category_lines(month, category, payments)
+
+
+def month_lines(conn: Connection, month: str, today: date) -> MonthLines:
+    """GET /household/month-lines?month= (phase 10 §7.21 (d), D347): `category_lines` for
+    every spending code with a payment in the month, from one read of the month's lines, one
+    of the one-off marks and one of the payments, in the codes' order."""
+    _check_month(month, today)
+    payments = _payments(conn, month, today, None)
+    return MonthLines(
+        month=month,
+        lines=[_category_lines(month, c, payments[c]) for c in AllocationCategory if c in payments],
+    )
+
+
+def _category_lines(
+    month: str, category: AllocationCategory, payments: list[CategoryPayment]
+) -> CategoryLines:
+    return CategoryLines(
+        month=month,
+        category=category,
+        group=spending_group(category),
+        total=sum((p.amount for p in payments), _ZERO),
+        regular=sum((p.amount for p in payments if not p.one_off), _ZERO),
+        payments=payments,
+    )
+
+
+def _payments(
+    conn: Connection, month: str, today: date, only: AllocationCategory | None
+) -> dict[AllocationCategory, list[CategoryPayment]]:
+    """The month's confirmed private allocations counted as spending (under `only` when
+    named), per code, oldest booking first, each signed as spending."""
     lines = private_months(conn, month, month)[month].lines
     from .judgements import one_off_ids  # phase 10 D334: the payments counted as one-off
 
     marked = one_off_ids(conn, today)
-    wanted: dict[UUID, tuple[Decimal, bool]] = {}
-    if group is not None:
-        for line, (counted, amount) in zip(lines, cashflow_rows(lines), strict=True):
-            if counted is category:
-                wanted[line.allocation_id] = (-amount, line.allocation_id in marked and amount < 0)
-    payments: list[CategoryPayment] = []
+    wanted: dict[UUID, tuple[AllocationCategory, Decimal, bool]] = {}
+    for line, (counted, amount) in zip(lines, cashflow_rows(lines), strict=True):
+        if counted is None or spending_group(counted) is None:
+            continue
+        if only is None or counted is only:
+            one_off = line.allocation_id in marked and amount < 0
+            wanted[line.allocation_id] = (counted, -amount, one_off)
+    payments: dict[AllocationCategory, list[CategoryPayment]] = {}
     if wanted:
         a, t, acc = allocation_table.c, transaction_table.c, account_table.c
         for r in conn.execute(
@@ -296,8 +332,8 @@ def category_lines(
             .where(a.id.in_(list(wanted)))
             .order_by(t.booking_date, t.id, a.id)
         ):
-            amount, one_off = wanted[r.id]
-            payments.append(
+            category, amount, one_off = wanted[r.id]
+            payments.setdefault(category, []).append(
                 CategoryPayment(
                     allocation_id=r.id,
                     transaction_id=r.transaction_id,
@@ -311,11 +347,4 @@ def category_lines(
                     one_off=one_off,
                 )
             )
-    return CategoryLines(
-        month=month,
-        category=category,
-        group=group,
-        total=sum((p.amount for p in payments), _ZERO),
-        regular=sum((p.amount for p in payments if not p.one_off), _ZERO),
-        payments=payments,
-    )
+    return payments

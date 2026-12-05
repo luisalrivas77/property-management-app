@@ -6835,6 +6835,47 @@
         }
       }
     },
+    "/api/household/month-lines": {
+      "get": {
+        "summary": "Household Month Lines",
+        "description": "Phase 10 §7.21 (d), D347: every code's /household/lines in one read.",
+        "operationId": "household_month_lines_api_household_month_lines_get",
+        "parameters": [
+          {
+            "name": "month",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])$",
+              "title": "Month"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MonthLines"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/household/recurring": {
       "get": {
         "summary": "Household Recurring",
@@ -35772,6 +35813,29 @@
         ],
         "title": "MonthFigures",
         "description": "The chosen month against its baseline (CategoryDifferences): `income` the household's\n(HouseholdMonth.income), `spending` its regular spending (HouseholdMonth.regular_spending:\none-off codes and payments marked one-off left out, refunds lowering it), `one_off` the\nmonth's one-offs. Each mean over `baseline` to the cent half-up and each difference = the\nmonth − its mean, None below three earlier months. `groups`: the regular spending by\ngroup, the largest first; their amounts add up to `spending`."
+      },
+      "MonthLines": {
+        "properties": {
+          "month": {
+            "type": "string",
+            "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])$",
+            "title": "Month"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/CategoryLines"
+            },
+            "type": "array",
+            "title": "Lines"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "month"
+        ],
+        "title": "MonthLines",
+        "description": "GET /household/month-lines?month= (phase 10 §7.21 (d), D347): per spending code with a\npayment in the month, GET /household/lines' answer for it, in the codes' order; a code not\nlisted has no payment (its /household/lines answer: none, total and regular 0)."
       },
       "MonthOneOffs": {
         "properties": {

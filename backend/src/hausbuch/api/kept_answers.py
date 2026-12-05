@@ -217,6 +217,8 @@ KEPT_ROUTES: tuple[str, ...] = (
     # and the default scenario's switches (rows) and the Berlin day only
     "/api/household/differences",
     "/api/household/lines",
+    # Phase 10 §7.21 (d), D347: every code's /household/lines in one read, the same rows
+    "/api/household/month-lines",
     # Phase 10 §7.20 (a), D340: the fixed budget (§7.15), the goal's details (§7.18 (d)) and
     # the one-offs (§7.18 (i), (n) 7): the plan's and the goal's reads, the keeps, the marks,
     # the judgements and the AI switch (rows) and the Berlin day only
@@ -1117,8 +1119,8 @@ NOT_WARMED: dict[str, str] = {
     "/api/imports/{import_id}": _NO_SCREEN,
     "/api/transactions/{transaction_id}/allocations": _PER_LINE,
     "/api/household/lines": (
-        "one per category of Haushalt › Monat, opened by a click (§7.13 (b) 2); the running "
-        "month's would cost 7–38 s per warm at a month's end (§7.20 (a), Q-O211)"
+        "one per category; Haushalt › Monat reads /household/month-lines instead since "
+        "§7.21 (d) (D347), which the warm asks for the running month"
     ),
     "/api/transfers/open": _NO_SCREEN,
     "/api/net-worth": _NO_SCREEN,
@@ -1289,6 +1291,8 @@ async def warm_member(
     await get("/api/household-budget/fixed", {"month": running})
     await get("/api/household/one-offs", {"month": running})
     await get("/api/household/one-offs", {"month": running, "span": "year"})
+    # §7.21 (d): the payments of the running month's categories (householdMonthCards loadLines)
+    await get("/api/household/month-lines", {"month": running})
     await get("/api/household-goal/details")
     window = [m for m in (health.get("window") or {}).get("months") or [] if isinstance(m, str)]
     for each in window:  # the „Ø“ columns' months, when outside the twelve shown
