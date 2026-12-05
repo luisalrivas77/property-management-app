@@ -523,3 +523,62 @@ test("the question about an ended payment at phone width, light and dark", async
     await ask.scrollIntoViewIfNeeded();
   });
 });
+
+test("the AI's subscription: „KI: Abo“ in Wünsche, its panel, „Kein Abo“ and „Doch ein Abo“ (33a v16 frames 7, 11, 12)", async ({
+  page,
+  signedIn,
+}) => {
+  void signedIn;
+  const code = recurringSeries();
+  const ai = series("Videodienst Beispiel", "monthly", "hh_streaming", [{ day: "2026-11-03", amount: "8.99" }], {
+    source: "ai",
+    reason: "Streamingdienst, Monatsbetrag",
+    yearly_total: "107.88",
+  });
+  const all = [...code, ai];
+  const { posted } = await recurringApi(page, all);
+  await budgetApi(page, false);
+  // The server's Budget drops a hidden series from the fixed rows; this mock follows the marks.
+  await serve(page, "/api/household-budget", () => {
+    const fixed = fixedOf(code);
+    const hidden = posted[posted.length - 1]?.answer === "hidden";
+    const aiRow: BudgetFixedPayment = {
+      key: ai.sources?.[0] ?? "",
+      label: ai.label,
+      category: "hh_streaming",
+      interval: "monthly",
+      state: "active",
+      monthly: "8.99",
+      mean: "8.99",
+    };
+    return budget(false, hidden ? fixed : { ...fixed, want: [...fixed.want, aiRow] });
+  });
+
+  // frame 7: the AI's series never folds and carries „erst 1 Zahlung“ and „KI: Abo“
+  await page.goto("/household#d-budget-want");
+  const panel = detail(page, "Wünsche");
+  const row = panel.getByRole("link", { name: /Videodienst Beispiel/ });
+  await expect(row).toContainText("erst 1 Zahlung");
+  await expect(row).toContainText("KI: Abo");
+
+  // frame 11: its panel with the AI's reason and „Kein Abo“
+  await row.click();
+  const abo = detail(page, "Videodienst Beispiel");
+  await expect(abo.getByText("Von der KI als Abo erkannt")).toBeVisible();
+  await expect(abo.getByText("Streamingdienst, Monatsbetrag")).toBeVisible();
+  await abo.getByRole("button", { name: "Kein Abo", exact: true }).click();
+  await expect.poll(() => posted.length).toBe(1);
+  expect(posted[0]).toEqual({ key: "videodienst-beispiel", interval: "monthly", answer: "hidden" });
+
+  // frame 12: under „Kein Abo (1)“, „Doch ein Abo“ posts `shown`
+  await page.goto("/household#d-budget-want");
+  const fold = panel.getByTestId("not-subscriptions");
+  await expect(fold).toBeVisible();
+  await expect(panel.getByRole("link", { name: /Videodienst Beispiel/ })).toHaveCount(0);
+  await fold.locator("summary").click();
+  await fold.getByRole("button", { name: "Doch ein Abo: Videodienst Beispiel" }).click();
+  await expect.poll(() => posted.length).toBe(2);
+  expect(posted[1]).toEqual({ key: "videodienst-beispiel", interval: "monthly", answer: "shown" });
+  await expect(panel.getByTestId("not-subscriptions")).toHaveCount(0);
+  await expect(panel.getByRole("link", { name: /Videodienst Beispiel/ })).toContainText("KI: Abo");
+});
