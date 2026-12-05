@@ -273,6 +273,7 @@ const de = {
   // §7.19 (b) 5, D338: the return of the goal's month, the proposal always shown, an income
   // change's months, why the reserve runs out
   atRate: (rate: string) => `bei ${rate} Rendite im Jahr`,
+  investedAtRate: (monthly: string, rate: string) => `${monthly} angelegt bei ${rate} Rendite`,
   planRate: (rate: string, month: string) => `Plan auf Ziel: ${month} bei ${rate}`,
   proposalSame: "Euer Budget entspricht dem Vorschlag der App",
   plannedSaving: (saving: string) => `geplant gespart ${saving}`,
@@ -287,7 +288,7 @@ const de = {
   runoutFree: "Frei im Monat",
   runoutBuffer: "Puffer",
   runoutPlans: "Sparpläne laufen weiter",
-  runoutLoss: "Die Reserve verliert im Monat",
+  runoutLoss: "Reserve im Monat",
   runoutNote: (target: string, months: string, need: string) =>
     `Das Reserve-Ziel von ${target} reicht ${months} Monate für das Notwendige (${need} im Monat). Ohne Einkommen zahlt die Reserve aber das ganze Budget mit den Wünschen und die Sparpläne, darum reicht sie kürzer.`,
   proposalTitle: "Vorschlag der App",
@@ -576,6 +577,7 @@ const en: Messages = {
   incomeSavedRow: (amount, months) => `Already in the plan: ${amount} · ${months}`,
   incomeSavedRemove: "Remove this change",
   atRate: (rate) => `at a ${rate} yearly return`,
+  investedAtRate: (monthly, rate) => `${monthly} invested at a ${rate} return`,
   planRate: (rate, month) => `Plan on Ziel: ${month} at ${rate}`,
   proposalSame: "Your budget equals the app's proposal",
   plannedSaving: (saving) => `planned saving ${saving}`,
@@ -590,7 +592,7 @@ const en: Messages = {
   runoutFree: "Free a month",
   runoutBuffer: "Buffer",
   runoutPlans: "Savings plans keep running",
-  runoutLoss: "The reserve loses a month",
+  runoutLoss: "Reserve a month",
   runoutNote: (target, months, need) =>
     `The reserve target of ${target} covers ${months} months of needs (${need} a month). Without income the reserve pays the whole budget with the wants and the savings plans, so it lasts shorter.`,
   proposalTitle: "The app's proposal",

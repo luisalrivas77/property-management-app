@@ -32,7 +32,7 @@ from sqlalchemy import Connection
 from hausbuch.rules.budget import fixed_budget as FB
 from hausbuch.rules.errors import HOUSEHOLD_SCENARIO_BUDGET_INVALID
 from hausbuch.rules.plan import spending as SP
-from hausbuch.rules.plan.levers import from_investments
+from hausbuch.rules.plan.levers import add_months, from_investments
 from hausbuch.rules.plan.surplus import ZERO
 from hausbuch.schemas.budget import BudgetLineChange, BudgetSide
 from hausbuch.schemas.goal import HouseholdGoal
@@ -183,18 +183,29 @@ def _income_at(mean: Decimal, levers: HouseholdLevers, month: str) -> Decimal:
 def income_months(
     plan: HouseholdPlan, levers: HouseholdLevers, budget: BudgetSide | None
 ) -> list[IncomeMonths]:
-    """§7.19 (b) 5, D338: per income change of the draft, from its first month, the income in
-    force and, with a budget, the planned saving then (income − the budget's total)."""
+    """§7.19 (b) 5, D338: per stretch of months in which the same income changes are in force
+    (cut at every change's first month and the month after its last), the income then and,
+    with a budget, the planned saving (income − the budget's total)."""
     mean = _mean_income(plan)
-    if mean is None:
+    changes = levers.income_changes
+    if mean is None or not changes:
         return []
+    cuts = sorted(
+        {c.from_month for c in changes}
+        | {add_months(c.to_month, 1) for c in changes if c.to_month is not None}
+    )
     out = []
-    for change in sorted(levers.income_changes, key=lambda c: c.from_month):
-        income = _income_at(mean, levers, change.from_month)
+    for k, start in enumerate(cuts):
+        if not any(
+            c.from_month <= start and (c.to_month is None or start <= c.to_month) for c in changes
+        ):
+            continue
+        end = add_months(cuts[k + 1], -1) if k + 1 < len(cuts) else None
+        income = _income_at(mean, levers, start)
         out.append(
             IncomeMonths(
-                from_month=change.from_month,
-                to_month=change.to_month,
+                from_month=start,
+                to_month=end,
                 income=income,
                 saving=None if budget is None else income - budget.total,
             )

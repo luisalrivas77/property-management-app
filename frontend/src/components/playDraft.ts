@@ -44,6 +44,32 @@ export function incomeRowChange(row: IncomeRow | undefined, meanIncome: string |
   return { monthly_net: difference, from_month: row.from, to_month: row.to, note_code: "other" };
 }
 
+/** The income changes the draft sends: the saved (or edited) ones, cut out of the typed row's
+ * months, then the typed row. The field says what the income IS in its months („Netto im
+ * Monat“), so a change already in the plan for those months must not stack on it (§7.19 (b) 5,
+ * Luis's test of 5 Dec 2026: 0 typed from January on top of a saved cut read as a negative
+ * income, and the reserve ran out months earlier than with no income at all). */
+export function withTypedIncome(changes: readonly IncomeChange[], typed: IncomeChange | null): IncomeChange[] {
+  if (!typed) return [...changes];
+  const from = typed.from_month;
+  const to = typed.to_month ?? null;
+  const out: IncomeChange[] = [];
+  for (const change of changes) {
+    const end = change.to_month ?? null;
+    // the part before the typed months
+    if (change.from_month < from) {
+      const before = monthBefore(from);
+      out.push({ ...change, to_month: end !== null && end < before ? end : before });
+    }
+    // the part after them
+    if (to !== null && (end === null || end > to)) {
+      const after = monthAfter(to);
+      out.push({ ...change, from_month: change.from_month > after ? change.from_month : after });
+    }
+  }
+  return [...out, typed];
+}
+
 /** The saved levers with the tab's changes applied: what the preview and the save send. */
 export function applyPlay(saved: HouseholdLevers, play: PlayChanges, meanIncome: string | null): HouseholdLevers {
   const kept = (saved.spending_changes ?? []).filter((change) => !(change.code in play.spending));
@@ -52,7 +78,7 @@ export function applyPlay(saved: HouseholdLevers, play: PlayChanges, meanIncome:
   return {
     ...saved,
     spending_changes: [...kept, ...set],
-    income_changes: [...(play.income ?? saved.income_changes ?? []), ...(typed ? [typed] : [])],
+    income_changes: withTypedIncome(play.income ?? saved.income_changes ?? [], typed),
     one_offs: play.oneOffs ?? saved.one_offs ?? [],
   };
 }

@@ -540,9 +540,12 @@ function WhenCard({ goal, view, detail }: { goal: HouseholdGoal; view: PathView 
     title = t.whenTitle;
     big = monthYear(reached);
     line = n > 0 ? t.withPlanBefore(n, monthYear(due)) : n < 0 ? t.withPlanAfter(-n, monthYear(due)) : t.withPlanAt(monthYear(due));
-    if (view.state === "doable_return" && view.rate != null) line += ` · ${t.atRateShort(p.ratio(view.rate))}`;
-    // finding 1 of Luis's test (5 Dec 2026): the month with the saved budget at the typed rates
-    if (budget && goal.reached_with_budget !== reached) {
+    // the plan's return: the one it needs (step 2, D311) or the typed rates
+    const planRate = view.state === "doable_return" && view.rate != null ? view.rate : goal.walk_rate;
+    if (planRate != null) line += ` · ${t.atRateShort(p.ratio(planRate))}`;
+    // finding 1 of Luis's test (5 Dec 2026): with a saved budget, always its month at the typed
+    // rates and what it invests a month, even when it is the plan's month
+    if (budget) {
       budgetLine = goal.reached_with_budget
         ? withRate(t.withBudgetAt(monthYear(goal.reached_with_budget), walkMonthly))
         : withRate(t.withBudgetNot(walkMonthly));

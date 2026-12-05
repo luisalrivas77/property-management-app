@@ -11,7 +11,7 @@ import { createContext, type ReactNode, useContext, useMemo, useState } from "re
 
 import type { components } from "@/api/types";
 
-import { incomeRowChange, type IncomeRow, moneyDifference } from "./playDraft";
+import { incomeRowChange, type IncomeRow, moneyDifference, withTypedIncome } from "./playDraft";
 
 type FixedBudgetView = components["schemas"]["FixedBudgetView"];
 export type PlayDraftBody = components["schemas"]["PlayDraft"];
@@ -160,7 +160,7 @@ export function playBody(draft: PlayDraft, start: PlayStart, meanIncome: string 
   const budgetMoved = changedAmounts(draft, start).length > 0 || changedCancelled(draft, start).length > 0;
   const typed = incomeRowChange(draft.incomeRow, meanIncome);
   const body: PlayDraftBody = {
-    income_changes: [...(draft.income ?? start.savedIncome), ...(typed ? [typed] : [])],
+    income_changes: withTypedIncome(draft.income ?? start.savedIncome, typed),
     one_offs: (draft.oneOffs ?? start.savedOneOffs).filter(complete),
   };
   if (budgetMoved) {

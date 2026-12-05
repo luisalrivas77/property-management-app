@@ -398,13 +398,18 @@ function GoalCard({ model }: { model: PlayModel }) {
   // §7.19 (b) 3, 5 (D338): the month's return, the typed rates the walk reads; and, while Ziel's
   // plan counts on a higher return, that plan's month and return, so the two tabs never show a
   // month without its assumption
-  const walkRate = (changed ? shown : base).answer?.goal?.walk_rate ?? null;
+  const walkGoal = (changed ? shown : base).answer?.goal ?? null;
+  const walkRate = walkGoal?.walk_rate ?? null;
+  const walkMonthly = walkGoal?.walk_monthly ?? null;
   const plan = pathView(base.answer?.goal);
   const planRate =
     plan && plan.state === "doable_return" && plan.rate && plan.path.plan_reached && !(plan.adopted?.moved && plan.followed)
       ? t.planRate(f.ratio(plan.rate), monthYear(plan.path.plan_reached))
       : null;
-  const assumption = [walkRate ? t.atRate(f.ratio(walkRate)) : null, planRate].filter((x): x is string => x != null).join(" · ");
+  // what the walk invests a month (after the buffer, with the flat's cash), so the saving on
+  // the card and Ziel's amount read as one figure seen twice
+  const rateText = walkRate ? (walkMonthly ? t.investedAtRate(kf.euro(walkMonthly), f.ratio(walkRate)) : t.atRate(f.ratio(walkRate))) : null;
+  const assumption = [rateText, planRate].filter((x): x is string => x != null).join(" · ");
   let number: string;
   let chip: ReactNode = savedChip;
   let sub: ReactNode;

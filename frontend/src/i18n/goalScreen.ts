@@ -71,7 +71,7 @@ const de = {
   asNowTitle: "So wie jetzt",
   // §7.19 (b) 3, 4 (D338): the month with a saved budget and the return every month assumes
   withBudgetTitle: "Mit eurem Budget",
-  withBudgetAt: (month: string, monthly: string) => `Mit eurem Budget: ${month} · ${monthly} im Monat`,
+  withBudgetAt: (month: string, monthly: string) => `Mit eurem Budget: ${month} · ${monthly} im Monat angelegt`,
   withBudgetNot: (monthly: string) => `Mit eurem Budget (${monthly} im Monat) nicht im Zeitraum`,
   atRateShort: (rate: string) => `bei ${rate} Rendite`,
   asNowLine: (year: string, today: string) => `Ende ${year} mit Ø ${today}`,
@@ -406,7 +406,7 @@ const en: Translation<typeof de> = {
   notWithin: "not within the projection",
   asNowTitle: "As now",
   withBudgetTitle: "With your budget",
-  withBudgetAt: (month, monthly) => `With your budget: ${month} · ${monthly} a month`,
+  withBudgetAt: (month, monthly) => `With your budget: ${month} · ${monthly} invested a month`,
   withBudgetNot: (monthly) => `With your budget (${monthly} a month) not within the projection`,
   atRateShort: (rate) => `at a ${rate} return`,
   asNowLine: (year, today) => `end of ${year} with avg ${today}`,
