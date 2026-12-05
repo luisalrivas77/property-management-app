@@ -11,8 +11,8 @@ figure: a lot item's units and value are sums of the lots' own figures.
   §11 Abs. 2 S. 1 EStG: it counts in the year the bank books its payment.
   The bill also has a paid signal when `paid_for` finds it a payment: a live allocation on its
   property, of its amount to the cent as a payment out, booked from 30 days before the bill's
-  date to 90 days after, carrying no invoice yet; one payment pays one bill (D329 amended
-  5 Dec 2026).
+  date to 90 days after, carrying no invoice yet, one on or after the date before one before it;
+  one payment pays one bill (D329 amended 5 Dec 2026).
 - (2) `lots`: the open lots of a known origin turning free of §23 Abs. 1 S. 1 Nr. 2 EStG after
   `today` and by 31 January of the next year (HORIZON), one item per coin and tax-free day.
 """
@@ -63,12 +63,28 @@ def _payable(bill: YearEndBillFacts) -> bool:
     )
 
 
+def _takes(bill: YearEndBillFacts, free: list[YearEndPaymentFacts]) -> YearEndPaymentFacts | None:
+    """The payment a bill takes: the earliest unused one on or after its date (up to 90 days),
+    else the latest unused one before it (up to 30 days), the closest to the date. Same
+    property and the amount to the cent as a payment out. `free` is sorted by booking day,
+    then payment id."""
+    assert bill.issued_on is not None and bill.amount is not None  # _payable
+    fits = [p for p in free if p.property_id == bill.property_id and p.amount == -bill.amount]
+    after = [p for p in fits if bill.issued_on <= p.booked_on <= bill.issued_on + PAYMENT_AFTER]
+    if after:
+        return after[0]
+    before = [p for p in fits if bill.issued_on - PAYMENT_BEFORE <= p.booked_on < bill.issued_on]
+    return before[-1] if before else None
+
+
 def paid_for(
     facts: Sequence[YearEndBillFacts], payments: Sequence[YearEndPaymentFacts]
 ) -> set[UUID]:
     """The bills a payment that carries no invoice paid. The bills take the payments one by
-    one, the earlier bill (date, document id) the earlier payment (booking day, payment id),
-    each payment once; a bill handled otherwise (a cost row) takes its payment too."""
+    one, the earlier bill (date, document id) first, each payment once; a payment on or after
+    the bill's date comes before one before it (a monthly fee of one amount must not let this
+    month's bill take last month's payment); a bill handled otherwise (a cost row) takes its
+    payment too."""
     free = sorted(
         (p for p in payments if not p.carries_invoice),
         key=lambda p: (p.booked_on, str(p.payment_id)),
@@ -77,17 +93,10 @@ def paid_for(
     for bill in sorted(
         (b for b in facts if _payable(b)), key=lambda b: (b.issued_on, str(b.document_id))
     ):
-        assert bill.issued_on is not None and bill.amount is not None  # _payable
-        for payment in free:
-            if (
-                payment.property_id == bill.property_id
-                and payment.amount == -bill.amount
-                and bill.issued_on - PAYMENT_BEFORE <= payment.booked_on
-                and payment.booked_on <= bill.issued_on + PAYMENT_AFTER
-            ):
-                free.remove(payment)
-                found.add(bill.document_id)
-                break
+        payment = _takes(bill, free)
+        if payment is not None:
+            free.remove(payment)
+            found.add(bill.document_id)
     return found
 
 

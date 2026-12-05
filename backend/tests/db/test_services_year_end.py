@@ -124,6 +124,16 @@ def test_two_equal_invoices_and_one_payment_leave_the_later_one_listed(world):
     assert [b.document_id for b in _listed(world)] == [later]
 
 
+def test_a_monthly_fee_takes_its_own_months_payment(world):
+    """November's payment is on file but November's invoice is not: the December invoice takes
+    the December payment, so the invoice of 15 December is not hidden by the older one."""
+    world.document("invoice", FEE)
+    later = world.document("invoice", FEE | {"document_date": "2026-12-15"})
+    _pay(world, world.line(date(2026, 11, 4), "-35.70"), "-35.70")
+    _pay(world, world.line(date(2026, 12, 3), "-35.70"), "-35.70")
+    assert [b.document_id for b in _listed(world)] == [later]
+
+
 def test_the_property_through_a_loan_and_none_for_two(world):
     loan = world.loan()
     by_loan = world.document("invoice", READ, link_property=False, loan_ids=[loan])
