@@ -13,7 +13,7 @@
 #               AI's of rule 2 (`ai`) → regular;
 #    payee:     a person's `payee_regular` on its payee (and no later `payee_auto`) → regular;
 #    category:  (amended 5 Dec 2026, §7.18 (n) 2) the code recurs by nature (RECURRING_CODES:
-#               eating out, clothing, getting around, travel, subscriptions and contracts, …) → regular,
+#               eating out, clothing, getting around, car upkeep, travel, subscriptions and contracts, …) → regular,
 #               so neither the AI nor the size makes it one-off; a person's mark still wins;
 #    ai:        a judgement at its threshold (high, 0.9): one_off_purchase → one-off, only on
 #               a payment of at least 150.00 (AI_ONE_OFF_MIN, amended 5 Dec 2026, §7.18 (n) 3;
@@ -94,12 +94,24 @@ one_off_cases:
   median_month: '0.00'
   expect: {one_off: false, step: category}
 - id: the_ai_says_running_beats_the_size
-  description: a car's yearly service of 520 € (hh_car_service may be one-off, so the AI decides)
+  description: >-
+    a yearly dental check-up and cleaning of 520 € (hh_dental_optical may be one-off, so the AI
+    decides); amended 5 Dec 2026 (Q-O207 (a)): this case used a car service, which now recurs
+    by nature (step category), so it moved to a code the AI still decides, its point unchanged
   <<: *none
-  payment: {amount: '520.00', code: hh_car_service}
+  payment: {amount: '520.00', code: hh_dental_optical}
   judgement: {kind: running, confidence: high, interval: yearly}
   median_month: '0.00'
   expect: {one_off: false, step: ai}
+- id: a_car_service_by_size
+  description: >-
+    a car service of 900 € with no mark and no judgement, against a median month of 200 (900 ≥
+    250 and ≥ 3 × 200, so the size rule would mark it); the workshop recurs every year (Q-O207
+    (a), Luis 5 Dec 2026: „Yearly, count as normal“), so it stays regular
+  <<: *none
+  payment: {amount: '900.00', code: hh_car_service}
+  median_month: '200.00'
+  expect: {one_off: false, step: category}
 - id: a_dentist_without_the_ai
   description: 33a frame 16, no judgement (the AI gate off), 300 ≥ 250 and ≥ 3 × 20
   <<: *none
