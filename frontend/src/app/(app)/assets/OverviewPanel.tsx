@@ -25,6 +25,7 @@ import { assets } from "@/i18n/assets";
 import { assetsOverview } from "@/i18n/assetsOverview";
 
 import { type AssetsPerformance, GainTodos } from "./Performance";
+import { WeightedCalc } from "./PerformanceParts";
 
 type PropertiesPayback = components["schemas"]["PropertiesPayback"];
 type T = Translation<(typeof assets)["de"]>;
@@ -174,6 +175,14 @@ export function OverviewPanel({
         </PanelStep>
         <PanelStep title={o.stepGain}>
           <Calc lines={gain} label={o.stepGain} />
+          {/* §7.16 (a): the total card's percent, gain ÷ the average money invested. */}
+          <WeightedCalc
+            gainLabel={o.gainSince}
+            gain={invested.gain_eur}
+            average={invested.average_invested_eur}
+            percent={invested.money_weighted_percent}
+            noPercent={invested.no_percent}
+          />
           <GainTodos portfolios={performance.portfolios ?? []} />
           <Footnotes notes={gainNotes} />
         </PanelStep>

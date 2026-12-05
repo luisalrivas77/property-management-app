@@ -91,7 +91,7 @@ import { common } from "@/i18n/common";
 import { propertyPlanning } from "@/i18n/propertyPlanning";
 
 import type { AssetsPerformance } from "./Performance";
-import { WeightedChip } from "./PerformanceParts";
+import { WeightedCalc, WeightedChip } from "./PerformanceParts";
 
 import "./assetsParts.css";
 import "./property.css";
@@ -1414,11 +1414,21 @@ function MoneyBackPanel({
                 </span>
                 <span className="prop-back-fig">
                   <Chip tone={isNegative(sold.profit) ? "warn" : "up"}>{kf.signedEuro(sold.profit)}</Chip>
-                  <WeightedChip percent={row.money_weighted_percent} />
+                  <WeightedChip percent={row.money_weighted_percent} lossTone="warn" />
                 </span>
               </div>
             ) : null}
           </div>
+          {/* §7.16 (a), (b) 2: the gain if sold today ÷ the own money on average. */}
+          {sold ? (
+            <WeightedCalc
+              gainLabel={o.saleProfitToday}
+              gain={sold.profit}
+              average={row.average_invested_eur}
+              percent={row.money_weighted_percent}
+              noPercent={row.no_percent}
+            />
+          ) : null}
           {payback.break_even_year == null && saleYear != null && bySale && !isNegative(bySale.cumulative) && !isZero(bySale.cumulative) ? (
             <PanelNote>{o.rentBringsBy(saleYear, kf.euro(bySale.cumulative))}</PanelNote>
           ) : null}

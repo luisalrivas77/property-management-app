@@ -133,13 +133,42 @@ const overview: AssetsOverview = {
   waiting: [],
 };
 
+// The sale today: its profit is the property's gain, and the money-weighted percent is the
+// server's (§7.16 (b) 2, D327); the screen only shows them.
+const saleToday = {
+  year: 2026,
+  value: "300000.00",
+  selling_costs_rate: "0.05",
+  selling_costs: "15000.00",
+  taxable: true,
+  sale_tax: "1000.00",
+  tax_not_computed: false,
+  loan_balance: "200000.00",
+  net_proceeds: "84000.00",
+  profit: "30000.00",
+};
+
 const payback: PropertiesPayback = {
-  properties: [{ property_id: FLAT, label: "Wohnung Beispiel", paid_in: "60000.00", cash_back: "6000.00" }],
+  properties: [
+    {
+      property_id: FLAT,
+      label: "Wohnung Beispiel",
+      paid_in: "60000.00",
+      cash_back: "6000.00",
+      sale_today: saleToday,
+      money_weighted_percent: "52.1",
+      average_invested_eur: "57580.00",
+      no_percent: null,
+    },
+  ],
   paid_in: "60000.00",
   cash_back: "6000.00",
   arrived: "6000.00",
   expected_tax_refund: "0.00",
-  profit_today: "0.00",
+  profit_today: "30000.00",
+  money_weighted_percent: "52.1",
+  average_invested_eur: "57580.00",
+  no_percent: null,
 };
 
 const etf: EtfToday = {
@@ -251,6 +280,9 @@ test("Übersicht shows the total with its split, a card per kind and no fund", a
   await expect(page.getByRole("link", { name: "ETF öffnen" })).toContainText("+21,4 %");
   await expect(page.getByRole("link", { name: "Immobilie öffnen" })).toContainText("100.000 €");
   await expect(page.getByRole("link", { name: "Immobilie öffnen" })).toContainText("Eigenkapital · Wohnung Beispiel");
+  // §7.16 (c): the property's gain if sold today with its money-weighted percent.
+  await expect(page.getByRole("link", { name: "Immobilie öffnen" })).toContainText("+30.000 € bei Verkauf heute");
+  await expect(page.getByRole("link", { name: "Immobilie öffnen" })).toContainText("+52,1 %");
 
   // The main card's panel: what the household has, then the gain since the start, with the money
   // back from the property among its footnotes (the old Immobilie card's line).

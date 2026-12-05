@@ -112,10 +112,54 @@ export function weightedText(f: Formatter, value: string): string {
 
 /** The money-weighted percent beside a euro gain, in the gain's tone; nothing while the server
  * has none (the panel says why). */
-export function WeightedChip({ percent }: { percent: string | null | undefined }) {
+export function WeightedChip({ percent, lossTone = "down" }: { percent: string | null | undefined; lossTone?: "down" | "warn" }) {
   const f = useFormat();
   if (percent == null) return null;
-  return <Chip tone={isNegative(percent) ? "down" : "up"}>{weightedText(f, percent)}</Chip>;
+  return <Chip tone={isNegative(percent) ? lossTone : "up"}>{weightedText(f, percent)}</Chip>;
+}
+
+/** The panel's §7.16 (a) step: the gain ÷ „Im Schnitt angelegt“ = „Gewinn in Prozent“ and its
+ * note; without a percent, the server's reason in one sentence. Used by the ETF and Krypto
+ * performance panels, the „Eure Anlagen“ panel and the property's „Geld zurück“ panel. */
+export function WeightedCalc({
+  gainLabel,
+  gain,
+  average,
+  percent,
+  noPercent,
+}: {
+  gainLabel: string;
+  gain: string | null | undefined;
+  average: string | null | undefined;
+  percent: string | null | undefined;
+  noPercent: string | null | undefined;
+}) {
+  const t = useT(assets);
+  const f = useFormat();
+  const kf = useKitFormat();
+  if (gain == null) return null;
+  if (average != null && percent != null) {
+    const lines: CalcLine[] = [
+      { key: "w-gain", op: "carry", label: gainLabel, value: kf.signedEuro(gain) },
+      { key: "w-avg", op: "÷", label: t.weightedRow, value: kf.euro(average) },
+      { key: "w-pct", op: "=", label: t.weightedResult, value: weightedText(f, percent) },
+    ];
+    return (
+      <>
+        <Calc lines={lines} label={t.weightedResult} />
+        <p className="k-note">{t.weightedNote}</p>
+      </>
+    );
+  }
+  const why =
+    noPercent === "not_invested"
+      ? t.weightedNotInvested
+      : noPercent === "out_of_range"
+        ? t.weightedOutOfRange
+        : noPercent === "tax_open"
+          ? t.weightedTaxOpen
+          : null;
+  return why ? <p className="k-note">{why}</p> : null;
 }
 
 /** On a portfolio card without a yearly return: why there is none yet („Jahresrendite ab einem
@@ -263,17 +307,6 @@ export function PerformanceSteps({
     parts.push(negate(figures.paid_in_eur));
   }
   if (gain != null && sumsTo(parts, gain)) lines.push({ key: "gain", op: "=", label: e.gainRow, value: kf.signedEuro(gain) });
-  // §7.16 (a): the gain over the average money invested, the card's percent.
-  const weighted: CalcLine[] =
-    gain != null && figures.average_invested_eur != null && figures.money_weighted_percent != null
-      ? [
-          { key: "w-gain", op: "carry", label: e.gainRow, value: kf.signedEuro(gain) },
-          { key: "w-avg", op: "÷", label: t.weightedRow, value: kf.euro(figures.average_invested_eur) },
-          { key: "w-pct", op: "=", label: t.weightedResult, value: weightedText(f, figures.money_weighted_percent) },
-        ]
-      : [];
-  const weightedNone =
-    figures.no_percent === "not_invested" ? t.weightedNotInvested : figures.no_percent === "out_of_range" ? t.weightedOutOfRange : null;
   const reason = noRateText(t, figures);
   const yearly: CalcLine[] =
     gain != null
@@ -293,8 +326,14 @@ export function PerformanceSteps({
       {gain != null || figures.paid_in_eur != null ? (
         <PanelStep title={`${first} · ${e.perfStep1}`}>
           <Calc lines={lines} label={e.perfStep1} />
-          {weighted.length > 0 ? <Calc lines={weighted} label={t.weightedResult} /> : null}
-          {weighted.length > 0 ? <p className="k-note">{t.weightedNote}</p> : weightedNone ? <p className="k-note">{weightedNone}</p> : null}
+          {/* §7.16 (a): the gain over the average money invested, the card's percent. */}
+          <WeightedCalc
+            gainLabel={e.gainRow}
+            gain={gain}
+            average={figures.average_invested_eur}
+            percent={figures.money_weighted_percent}
+            noPercent={figures.no_percent}
+          />
         </PanelStep>
       ) : null}
       {gain != null ? (
