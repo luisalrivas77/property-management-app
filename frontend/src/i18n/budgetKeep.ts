@@ -1,0 +1,93 @@
+// „Behalten“ on a proposed cut and the bridge of the budget to the plan (phase 10 §7.18 (c), (d),
+// D331, D332): Monat's „Vorschlag“ and „Budget prüfen“ panels and Ziel's plan panel. German
+// first, English beside it (glossary.md). Every figure is the server's (GET
+// /household-budget/fixed `kept`, GET /household-goal/details `kept_plan`, `budget_bridge`,
+// `cuts_bridge`); the strings only place them.
+import { defineMessages, type Translation } from "./core";
+
+const de = {
+  keep: "Behalten",
+  keeping: "Wird behalten …",
+  release: "Nicht mehr behalten",
+  keptTitle: (n: number) => `Behalten (${n})`,
+  keptSub: (day: string) => `behalten seit ${day}`,
+  keptNote: "Was ihr behaltet, schlägt die App nicht mehr zum Kürzen vor; sie sucht den Betrag woanders.",
+  // §7.18 (c) 4: not enough elsewhere
+  missingTitle: "Es fehlt noch etwas",
+  missingWithout: (names: string, amount: string) => `Ohne ${names} zu kürzen fehlen noch ${amount} im Monat.`,
+  missingPlain: (amount: string) => `Mit dem, was ihr behaltet, fehlen noch ${amount} im Monat.`,
+  later: (month: string) => `Entweder später: ${month}.`,
+  laterNever: "Entweder später: erst nach über 40 Jahren.",
+  smaller: (amount: string) => `Oder kleiner: ${amount}.`,
+  smallerMonths: (months: string) => `Oder kleiner: ${months} Monate Reserve.`,
+  changeGoal: "Ziel ändern",
+  and: " und ",
+  // §7.18 (d) 1: chain 1, the budget to the plan
+  bridgeTitle: "Vom Budget zum Plan",
+  bridgeSaving: "Geplant gespart",
+  bridgeFlat: "Wohnung",
+  bridgeBuffer: "Puffer",
+  bridgeInvested: "angelegt",
+  bridgePlan: "davon Euer Plan im Monat",
+  bridgeExtra: "extra gespart",
+  bridgeShort: "fehlt dem Plan",
+  bridgeNoteExtra: "Extra gespart ist, was eine ganze Kündigung über das Nötige hinaus frei macht, und das Aufrunden auf ganze Euro.",
+  bridgeNoteShort: "Euer gespeichertes Budget lässt weniger, als der Plan braucht: Budget prüfen.",
+  // Monat's one line under the identity
+  bridgeLine: (flat: string, buffer: string, invested: string) =>
+    `${flat} Wohnung − ${buffer} Puffer = ${invested} angelegt`,
+  bridgeLineNoFlat: (buffer: string, invested: string) => `− ${buffer} Puffer = ${invested} angelegt`,
+  bridgeLine2: (plan: string, extra: string) => `davon Plan ${plan}, extra gespart ${extra}`,
+  bridgeLine2Short: (plan: string, short: string) => `Plan ${plan}, es fehlen ${short} im Monat`,
+  // §7.18 (d) 2: chain 2, the extra to the cuts
+  cutsTitle: "Warum so viel gekürzt wird",
+  cutsExtra: "mehr im Monat für das Ziel",
+  cutsBuffer: "Puffer darauf",
+  cutsRefunds: "Erstattungen zählen nicht",
+  cutsFixedAbove: "feste Zahlungen über ihrem Ø",
+  cutsRounding: "Runden auf ganze Euro",
+  cutsOvershoot: "ganze Kündigung, mehr als nötig",
+  cutsTotal: "gekürzt",
+};
+
+const en: Translation<typeof de> = {
+  keep: "Keep",
+  keeping: "Keeping …",
+  release: "Stop keeping",
+  keptTitle: (n) => `Kept (${n})`,
+  keptSub: (day) => `kept since ${day}`,
+  keptNote: "What you keep, the app no longer proposes to cut; it looks for the amount elsewhere.",
+  missingTitle: "Something is still missing",
+  missingWithout: (names, amount) => `Without cutting ${names}, ${amount} a month is still missing.`,
+  missingPlain: (amount) => `With what you keep, ${amount} a month is still missing.`,
+  later: (month) => `Either later: ${month}.`,
+  laterNever: "Either later: only after more than 40 years.",
+  smaller: (amount) => `Or smaller: ${amount}.`,
+  smallerMonths: (months) => `Or smaller: ${months} months of reserve.`,
+  changeGoal: "Change goal",
+  and: " and ",
+  bridgeTitle: "From the budget to the plan",
+  bridgeSaving: "Planned saving",
+  bridgeFlat: "Flat",
+  bridgeBuffer: "Buffer",
+  bridgeInvested: "invested",
+  bridgePlan: "of which your plan a month",
+  bridgeExtra: "saved on top",
+  bridgeShort: "short of the plan",
+  bridgeNoteExtra: "Saved on top is what a whole cancellation frees beyond what is needed, and the rounding to whole euros.",
+  bridgeNoteShort: "Your saved budget leaves less than the plan needs: check the budget.",
+  bridgeLine: (flat, buffer, invested) => `${flat} flat − ${buffer} buffer = ${invested} invested`,
+  bridgeLineNoFlat: (buffer, invested) => `− ${buffer} buffer = ${invested} invested`,
+  bridgeLine2: (plan, extra) => `of which plan ${plan}, saved on top ${extra}`,
+  bridgeLine2Short: (plan, short) => `plan ${plan}, ${short} a month short`,
+  cutsTitle: "Why this much is cut",
+  cutsExtra: "more a month for the goal",
+  cutsBuffer: "buffer on it",
+  cutsRefunds: "refunds do not count",
+  cutsFixedAbove: "fixed payments above their average",
+  cutsRounding: "rounding to whole euros",
+  cutsOvershoot: "a whole cancellation, more than needed",
+  cutsTotal: "cut",
+};
+
+export const budgetKeep = defineMessages({ de, en });

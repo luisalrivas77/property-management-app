@@ -1,0 +1,23 @@
+/* „Behalten“ and „Nicht mehr behalten“ (phase 10 §7.18 (c), budgetKeep.tsx): a small text button
+   in the accent colour inside a cut row's grey line, as the fold links („Alle N ▾“) are. */
+.kb-keep {
+  display: inline;
+  margin: 0 0 0 6px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.kb-keep:hover {
+  color: var(--accent-strong);
+  text-decoration: underline;
+}
+
+.kb-keep:disabled {
+  cursor: default;
+  opacity: 0.6;
+}

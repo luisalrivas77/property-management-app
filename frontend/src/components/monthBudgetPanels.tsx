@@ -30,6 +30,7 @@ import {
   useMonthWords,
   type MonthState,
 } from "@/components/householdMonthCards";
+import { BudgetBridgeLine } from "@/components/budgetKeep";
 import { budgetLabelOf, identityLines, savedApplies, type FixedBudgetView } from "@/components/fixedBudget";
 import { FixedPaymentsCard, GoalCheckCard, JudgedCard, VariableCard } from "@/components/fixedBudgetLine";
 import { type PlanReady } from "@/components/householdPlan";
@@ -381,6 +382,7 @@ function FixedBudgetPanel({
         <Card label={t.howItAddsUp}>
           <CardHead>{t.howItAddsUp}</CardHead>
           <Calc label={t.howItAddsUp} lines={identityLines(t, kf, identity, saved.total)} />
+          <BudgetBridgeLine source="saved" />
         </Card>
         <Buttons>
           <Button secondary link={goalsLink("eigene")}>

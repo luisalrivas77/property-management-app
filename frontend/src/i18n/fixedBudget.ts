@@ -112,6 +112,12 @@ const de = {
   variableSub: (names: string) => `${names} …`,
   fixedTitle: "Feste Zahlungen",
   variableTitle: "Variabel",
+  // §7.18 (c) 5: „Budget prüfen“ when the saved budget cuts something you keep
+  headKept: "Gekürzt, was ihr behaltet",
+  keptSub: (label: string) => `${label}: euer Budget kürzt es, ihr wollt es behalten`,
+  // §7.18 (b): the subscriptions' rest without a series counts in the fixed part
+  moreSubscriptions: "Weitere Abos & Verträge",
+  moreSubscriptionsSub: "Ø im Monat · fest, bis ihr kündigt",
 };
 
 const en: Translation<typeof de> = {
@@ -210,6 +216,10 @@ const en: Translation<typeof de> = {
   variableSub: (names) => `${names} …`,
   fixedTitle: "Fixed payments",
   variableTitle: "Variable",
+  headKept: "Cut what you keep",
+  keptSub: (label) => `${label}: your budget cuts it, you want to keep it`,
+  moreSubscriptions: "Other subscriptions & contracts",
+  moreSubscriptionsSub: "avg a month · fixed until you cancel",
 };
 
 export const fixedBudget = defineMessages({ de, en });

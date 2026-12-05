@@ -337,7 +337,7 @@ async function mockPlan(page: Page, options: { collide?: boolean } = {}) {
           ? {
               before: side("900.00", "2700.00", "1100.00"),
               after: side("800.00", "2600.00", "1200.00"),
-              changes: [{ key: "hh_restaurant", budget_class: "want", before: "200.00", after: "100.00", difference: "-100.00" }],
+              changes: [{ key: "hh_restaurant", budget_class: "want", before: "200.00", after: "100.00", difference: "-100.00", kept: false }],
             }
           : null,
         reserve_dip: null,
