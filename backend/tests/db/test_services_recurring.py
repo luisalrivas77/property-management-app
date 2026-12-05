@@ -103,7 +103,7 @@ def _booked(world: World, tx, amount: str, category: C):
 def _household(world: World, private: Private) -> dict[str, object]:
     """A year of household lines from April 2026: the flat's rent on the rental account, and
     on the private account the salary, groceries and a streaming plan each month, and one
-    cargo bike of 870 € in March 2027 (Sonstige Mobilität; until Q-O207 (a) a workshop bill, now
+    cargo bike of 870 € in March 2027 (Sonstige Mobilität; until Q-O209 (a) a workshop bill, now
     regular by its code). Returns the allocation ids by name (the streaming
     and groceries ids March 2027's)."""
     ids: dict[str, object] = {}

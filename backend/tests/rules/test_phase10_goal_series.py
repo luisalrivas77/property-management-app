@@ -37,10 +37,10 @@ from hausbuch.services.health import rule_version
 # Moved a third time 5 Dec 2026 by §7.18 (n) 2 (Luis's follow-up: travel, hh_travel,
 # hh_flights and hh_lodging, joins RECURRING_CODES). No stored month is rewritten (D242,
 # Q-O206) (was 8eb68018...).
-# Moved a fourth time 5 Dec 2026 by §7.18 (n) 2 (Q-O207 (a), Luis: the car's workshop,
+# Moved a fourth time 5 Dec 2026 by §7.18 (n) 2 (Q-O209 (a), Luis: the car's workshop,
 # hh_car_service, joins RECURRING_CODES). No stored month is rewritten (D242, Q-O206)
-# (was 6257ac18...).
-WALK_RULE_VERSION = "e48177b032adec44fad524bad31f4578c2fb40b623af4d248b5fa5746580f26d"
+# (was 6257ac18...). 33a320db after renumbering Q-O207/208 to 209/210 in a comment (5 Dec 2026).
+WALK_RULE_VERSION = "33a320db736d6730f7acaffa6ecac47caf6b374e1cef708b4fc9180dbd0235df"
 
 
 def test_rates_are_contiguous_from_1990():

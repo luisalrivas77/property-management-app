@@ -96,7 +96,7 @@ one_off_cases:
 - id: the_ai_says_running_beats_the_size
   description: >-
     a yearly dental check-up and cleaning of 520 € (hh_dental_optical may be one-off, so the AI
-    decides); amended 5 Dec 2026 (Q-O207 (a)): this case used a car service, which now recurs
+    decides); amended 5 Dec 2026 (Q-O209 (a)): this case used a car service, which now recurs
     by nature (step category), so it moved to a code the AI still decides, its point unchanged
   <<: *none
   payment: {amount: '520.00', code: hh_dental_optical}
@@ -106,7 +106,7 @@ one_off_cases:
 - id: a_car_service_by_size
   description: >-
     a car service of 900 € with no mark and no judgement, against a median month of 200 (900 ≥
-    250 and ≥ 3 × 200, so the size rule would mark it); the workshop recurs every year (Q-O207
+    250 and ≥ 3 × 200, so the size rule would mark it); the workshop recurs every year (Q-O209
     (a), Luis 5 Dec 2026: „Yearly, count as normal“), so it stays regular
   <<: *none
   payment: {amount: '900.00', code: hh_car_service}

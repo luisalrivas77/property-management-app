@@ -68,8 +68,8 @@ EVERYDAY_CODES: frozenset[C] = frozenset(
 # to make every year“): the codes whose spending recurs by nature, never one-off by the AI or by
 # the size; unlike EVERYDAY_CODES a person may still mark them, and they are still judged (a
 # subscription there makes the AI's series). Left out on purpose: hh_car_purchase, hh_outings
-# (event tickets, Q-O207 (b)), hh_sport, hh_leisure_travel (the catch-all „Sonstige Freizeit &
-# Hobbys“, Q-O208), and the parent codes hh_housing and hh_mobility.
+# (event tickets, Q-O209 (b)), hh_sport, hh_leisure_travel (the catch-all „Sonstige Freizeit &
+# Hobbys“, Q-O210), and the parent codes hh_housing and hh_mobility.
 RECURRING_CODES: frozenset[C] = frozenset(
     {
         # eating out
@@ -89,7 +89,7 @@ RECURRING_CODES: frozenset[C] = frozenset(
         C.HH_TAXI,
         C.HH_PARKING,
         C.HH_CAR_TAX,
-        # car upkeep (Q-O207 (a), Luis 5 Dec 2026: „Yearly, count as normal“)
+        # car upkeep (Q-O209 (a), Luis 5 Dec 2026: „Yearly, count as normal“)
         C.HH_CAR_SERVICE,
         # travel (Luis's follow-up of 5 Dec 2026: holidays and business trips recur every year)
         C.HH_TRAVEL,
