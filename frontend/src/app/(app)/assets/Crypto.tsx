@@ -478,7 +478,7 @@ function AccountCard({
           {gain != null ? (
             <>
               <Chip tone={isNegative(gain) ? "down" : "up"}>{c.gainChip(kf.signedEuro(gain))}</Chip>
-              <WeightedChip percent={figures.money_weighted_percent} />
+              <WeightedChip percent={figures.money_weighted_percent} noPercent={figures.no_percent} />
               {figures.yearly_return != null ? (
                 <Chip tone={isNegative(figures.yearly_return) ? "down" : "up"}>{c.ratioChip(f.percent((Math.round(Number(figures.yearly_return) * 1000) / 1000).toFixed(3)))}</Chip>
               ) : (

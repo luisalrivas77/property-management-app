@@ -221,7 +221,7 @@ function TotalCard({ overview, performance, hasProperty }: { overview: AssetsOve
             <Chip tone={gain.startsWith("-") ? "down" : "up"}>
               {kf.signedEuro(gain)} {o.sinceStart}
             </Chip>
-            <WeightedChip percent={performance.invested.money_weighted_percent} />
+            <WeightedChip percent={performance.invested.money_weighted_percent} noPercent={performance.invested.no_percent} />
           </>
         ) : (
           <Chip tone="warn">{o.gainOpen}</Chip>
@@ -373,7 +373,7 @@ function KindCard({
           ) : (
             <Chip tone="warn">{o.gainOpen}</Chip>
           )}
-          {gain != null ? <WeightedChip percent={figures.money_weighted_percent} /> : null}
+          {gain != null ? <WeightedChip percent={figures.money_weighted_percent} noPercent={figures.no_percent} /> : null}
         </span>
       ) : null}
       {saleToday ? (

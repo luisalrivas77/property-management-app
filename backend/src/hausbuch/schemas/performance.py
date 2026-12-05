@@ -1110,6 +1110,7 @@ class NoPercentReason(StrEnum):
 
     GAIN_OPEN = "gain_open"  # the gain, or a payment's euros, unknown
     NOT_INVESTED = "not_invested"  # the average money invested is ≤ 0
+    PASS_THROUGH = "pass_through"  # the money only passed through (≥ 90 % out, average < 10 % in)
     OUT_OF_RANGE = "out_of_range"  # the percent too large to show
     TAX_OPEN = "tax_open"  # the property's sale tax today not computed (tax_not_computed)
 

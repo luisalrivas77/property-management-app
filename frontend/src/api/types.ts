@@ -14251,7 +14251,7 @@ export interface components {
          *     rules.performance.money_weighted.NoPercent).
          * @enum {string}
          */
-        NoPercentReason: "gain_open" | "not_invested" | "out_of_range" | "tax_open";
+        NoPercentReason: "gain_open" | "not_invested" | "pass_through" | "out_of_range" | "tax_open";
         /**
          * NoRateReason
          * @description Why a portfolio shows no yearly return (rules.performance.portfolio.NoRate).

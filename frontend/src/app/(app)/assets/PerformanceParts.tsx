@@ -112,8 +112,19 @@ export function weightedText(f: Formatter, value: string): string {
 
 /** The money-weighted percent beside a euro gain, in the gain's tone; nothing while the server
  * has none (the panel says why). */
-export function WeightedChip({ percent, lossTone = "down" }: { percent: string | null | undefined; lossTone?: "down" | "warn" }) {
+export function WeightedChip({
+  percent,
+  noPercent,
+  lossTone = "down",
+}: {
+  percent: string | null | undefined;
+  noPercent?: string | null;
+  lossTone?: "down" | "warn";
+}) {
   const f = useFormat();
+  const t = useT(assets);
+  // §7.16 (a) pass_through: the money only passed through, so a percent would only mislead.
+  if (percent == null && noPercent === "pass_through") return <Chip nb>{t.weightedPassThroughChip}</Chip>;
   if (percent == null) return null;
   return <Chip tone={isNegative(percent) ? lossTone : "up"}>{weightedText(f, percent)}</Chip>;
 }
@@ -154,7 +165,9 @@ export function WeightedCalc({
   const why =
     noPercent === "not_invested"
       ? t.weightedNotInvested
-      : noPercent === "out_of_range"
+      : noPercent === "pass_through"
+        ? t.weightedPassThrough
+        : noPercent === "out_of_range"
         ? t.weightedOutOfRange
         : noPercent === "tax_open"
           ? t.weightedTaxOpen
@@ -226,7 +239,7 @@ export function PerformanceCard({
           {gain != null && (figures.yearly_return != null || figures.money_weighted_percent != null) ? (
             <span className="k-chips">
               {figures.yearly_return != null ? <Chip tone={isNegative(gain) ? "down" : "up"}>{`${kf.signedEuro(gain)} ${e.sinceStart}`}</Chip> : null}
-              <WeightedChip percent={figures.money_weighted_percent} />
+              <WeightedChip percent={figures.money_weighted_percent} noPercent={figures.no_percent} />
             </span>
           ) : null}
         </>
@@ -245,7 +258,7 @@ export function PerformanceCard({
       {lead === "gain" && gain != null ? (
         <span className="k-chips">
           {/* §7.16 (c): the money-weighted percent replaces the simple gain ratio on the card. */}
-          <WeightedChip percent={figures.money_weighted_percent} />
+          <WeightedChip percent={figures.money_weighted_percent} noPercent={figures.no_percent} />
           {figures.start ? <Chip nb>{e.sinceChip(f.date(figures.start))}</Chip> : null}
         </span>
       ) : null}

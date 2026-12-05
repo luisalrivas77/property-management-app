@@ -511,7 +511,7 @@ function DepotCard({
         {gain != null ? (
           <>
             <Chip tone={isLoss(gain) ? "down" : "up"}>{e.gainChip(kf.signedEuro(gain))}</Chip>
-            <WeightedChip percent={figures.money_weighted_percent} />
+            <WeightedChip percent={figures.money_weighted_percent} noPercent={figures.no_percent} />
             {figures.yearly_return != null ? <Chip nb>{`${percent(f, figures.yearly_return)} ${e.perYear}`}</Chip> : <NoRateChip figures={figures} />}
           </>
         ) : (
