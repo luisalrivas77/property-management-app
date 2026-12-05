@@ -79,9 +79,15 @@ def _propose(world: World, tx, amount: str, category: str, *, method=AllocationM
 
 
 def _jobs(world: World):
+    """The queued jobs but the judge's: a confirmed household line also queues
+    judge_spending_due once the AI gate is open (phase 10 §7.18 (e) 1), which these tests do
+    not look at."""
     return world.query(
         lambda c: c.execute(
-            text("SELECT task_name, args FROM procrastinate_jobs ORDER BY id")
+            text(
+                "SELECT task_name, args FROM procrastinate_jobs"
+                " WHERE task_name NOT LIKE 'judge_spending%' ORDER BY id"
+            )
         ).all()
     )
 
