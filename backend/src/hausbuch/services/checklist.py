@@ -43,6 +43,7 @@ from hausbuch.schemas.document import Document
 from hausbuch.schemas.enums import EntityType, LinkTarget
 from hausbuch.schemas.tax import MarketRent, TaxInputKind
 
+from . import plan_inputs
 from .documents import get_document, list_related_documents
 from .errors import NotFoundError
 from .loans import list_loans
@@ -93,7 +94,24 @@ def checklist_facts(
     conn: Connection, property_id: UUID, *, allocation_year: AllocationYear = booking_year
 ) -> tuple[ChecklistFacts, dict[UUID, Document]]:
     """The facts of one property, and every document they mention by id. allocation_year
-    resolves each allocation's §5.1 tax year (default: the booking year)."""
+    resolves each allocation's §5.1 tax year (default: the booking year). One of every page's
+    shared reads (phase 10 §7.23 (a) 4, D350): kept per data version, the property and the
+    allocation year when that is a module's function (its name is the key); each caller gets
+    its own documents mapping."""
+    name = f"{allocation_year.__module__}.{allocation_year.__qualname__}"
+    if "<" in name:  # a lambda or a nested function: no stable name to key it by
+        return _checklist_facts(conn, property_id, allocation_year)
+    facts, documents = plan_inputs.keep(
+        conn,
+        ("checklist_facts", property_id, name),
+        lambda c: _checklist_facts(c, property_id, allocation_year),
+    )
+    return facts, dict(documents)
+
+
+def _checklist_facts(
+    conn: Connection, property_id: UUID, allocation_year: AllocationYear
+) -> tuple[ChecklistFacts, dict[UUID, Document]]:
     prop = get_property(conn, property_id)
     if prop is None:
         raise NotFoundError(EntityType.PROPERTY, property_id)

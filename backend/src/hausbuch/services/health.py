@@ -166,6 +166,7 @@ from .net_worth import (
     shares_on,
     stored_run,
 )
+from .plan_inputs import PlanInputs
 from .reminders import idle_cards
 from .scenarios import estimate_on_day
 from .transfers import _first_days as history_starts
@@ -526,20 +527,45 @@ class MonthInputs:
     facts: Mapping[str, MonthFacts]
 
 
-def read_month_inputs(conn: Connection, months: Sequence[str], today: date) -> MonthInputs:
+def read_month_inputs(
+    conn: Connection,
+    months: Sequence[str],
+    today: date,
+    inputs: PlanInputs | None = None,
+) -> MonthInputs:
     """read_months' reads for `months` (consecutive, oldest first, at least one). `marked`:
     the payments counted as one-off (phase 10 D334, services.judgements), read through the last
-    month's end when that is after `today`, so a line the months count is always decided."""
+    month's end when that is after `today`, so a line the months count is always decided.
+
+    Phase 10 §7.23 (a) 1 (D350): every page's shared read. The private months, the rental
+    blocks and the months' facts are read once over one span, from the bank history's first
+    month (or the first month asked, when earlier) to the running month (or the last month
+    asked, when later), kept per data version (services.plan_inputs, `inputs` when the caller
+    has one), and each call takes its months from it: each month's rows depend on that month
+    alone, so a month read in the span is the month read alone."""
     from .judgements import one_off_ids  # it reads services.recurring, which imports this
 
+    inputs = PlanInputs(conn, today) if inputs is None else inputs
     first, last = months[0], months[-1]
     year, month = int(last[:4]), int(last[5:7])
-    last_day = date(year, month, calendar.monthrange(year, month)[1])
-    marked = one_off_ids(conn, max(today, last_day))
-    private = private_months(conn, first, last)
-    rental = rental_months(conn, first, last)
-    facts = closed_month_facts(conn, months, today)
-    return MonthInputs(marked=marked, private=private, rental=rental, facts=facts)
+    on = max(today, date(year, month, calendar.monthrange(year, month)[1]))
+    span = (min(first, FIRST_MONTH), max(last, month_of(today)))
+    marked = inputs.part(("one_off_ids", on), lambda c: one_off_ids(c, on))
+    private = inputs.part(("private_months", span), lambda c: private_months(c, *span))
+    rental = inputs.part(("rental_months", span), lambda c: rental_months(c, *span))
+    facts = inputs.part(
+        ("month_facts", span), lambda c: closed_month_facts(c, months_between(*span), today)
+    )
+    wanted = set(months)
+    return MonthInputs(
+        marked=marked,
+        private={m: private[m] for m in months},
+        rental=RentalMonths(
+            months={m: rental.months[m] for m in months},
+            unattributed={m: ids for m, ids in rental.unattributed.items() if m in wanted},
+        ),
+        facts={m: facts[m] for m in months},
+    )
 
 
 def read_months(

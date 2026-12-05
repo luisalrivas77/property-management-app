@@ -129,13 +129,14 @@ from hausbuch.schemas.net_worth import (
     SnapshotResult,
 )
 
+from . import plan_inputs
 from .context import CommandContext
 from .depot import MovementReads, report_checks_with
 from .depot import _german_units as german_units
 from .errors import require_valid
 from .events import append_event
 from .loans import list_loans
-from .prices.overview import assets_overview_with
+from .prices.overview import kept_positions
 from .reminders import idle_cards
 from .scenarios import estimate_on_day
 from .transfers import _current_links, _own_account_sets
@@ -474,10 +475,12 @@ class _Reads:
         self._idle: set[UUID] | None = None
         self._history: Any = None
         self._transit: list[_Transit] | None = None
+        # phase 10 §7.23 (a) 3 (D350): the reads every page shares, kept per data version
+        self.kept = plan_inputs.PlanInputs(conn, None)
 
     def transit(self) -> list[_Transit]:
         if self._transit is None:
-            self._transit = _transfers_out(self._conn)
+            self._transit = self.kept.part(("transit",), _transfers_out)
         return self._transit
 
     def idle(self) -> set[UUID]:
@@ -487,11 +490,21 @@ class _Reads:
 
     def history(self) -> Any:
         if self._history is None:
-            self._history = history_ends(self._conn)
+            self._history = self.kept.part(("history_ends",), history_ends)
         return self._history
 
 
 def _balances(conn: Connection, on: date, reads: _Reads) -> tuple[list[_Item], list[NetWorthTodo]]:
+    """The account lines on `on` and their to-dos, one of every page's shared reads (phase 10
+    §7.23 (a) 3, D350): kept per data version and `on`; each caller gets its own lists (a
+    figure appends to its to-dos), the items themselves are shared and never changed."""
+    items, todos = reads.kept.part(("balances", on), lambda c: _read_balances(c, on, reads))
+    return list(items), list(todos)
+
+
+def _read_balances(
+    conn: Connection, on: date, reads: _Reads
+) -> tuple[list[_Item], list[NetWorthTodo]]:
     acc, imp, t = account_table.c, import_table.c, transaction_table.c
     accounts = conn.execute(
         select(acc.id, acc.label, acc.kind, acc.opening_balance, acc.opening_balance_on)
@@ -696,7 +709,7 @@ def _positions(
 ) -> tuple[list[_Item], list[NetWorthTodo], int, int]:
     # `today` (phase 10 D291): only today's live figure passes it, so a coin's price read on
     # demand values today and never a month-end.
-    overview = assets_overview_with(conn, on, reads.movements, today=today)
+    overview = kept_positions(conn, on, reads.movements, today)
     items: list[_Item] = []
     todos: list[NetWorthTodo] = []
     stale = unvalued = 0
@@ -1164,8 +1177,14 @@ def _figure(
 def net_worth(conn: Connection, on: date, today: date | None = None) -> NetWorth:
     """GET /net-worth?on=: NetWorth(on) on read. `today` (phase 10 D291): the route's Berlin
     day, so a coin's price read on demand values today; every other caller (the month-end,
-    the key figures, the plan) passes none and reads the daily closes only."""
-    return _net_worth(conn, on, _Reads(conn), today=today)
+    the key figures, the plan) passes none and reads the daily closes only. One of every
+    page's shared reads (phase 10 §7.23 (a) 3, D350): kept per data version, `on` and
+    `today`."""
+    return plan_inputs.keep(
+        conn,
+        ("net_worth_on", on, today),
+        lambda c: _net_worth(c, on, _Reads(c), today=today),
+    )
 
 
 def _net_worth(conn: Connection, on: date, reads: _Reads, today: date | None = None) -> NetWorth:
@@ -1487,12 +1506,12 @@ def overview(conn: Connection, today: date) -> NetWorthOverview:
     (phase 10 §7.13 (a), rules.net_worth.account_parts)."""
     due = last_month_end(today)
     stored = latest_month_end(conn)
-    reads = _Reads(conn)  # both days read the movements, idle cards and history once
+    # both figures are every page's shared reads (phase 10 §7.23 (a) 3, D350)
     now = None
     if stored is not None and stored.on == due:
-        current = _net_worth(conn, due, reads).total
+        current = net_worth(conn, due).total
         now = current if current != stored.total else None
-    figure = _net_worth(conn, today, reads, today=today)
+    figure = net_worth(conn, today, today=today)
     accounts, tabs = rules.account_parts(figure.lines)  # phase 10 §7.13 (a), D313
     return NetWorthOverview(
         today=figure,

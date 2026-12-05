@@ -25,8 +25,10 @@ When a part is kept, and for how long:
 - a transaction that has written to the workspace (its `app.data_version_queued` is set by
   migration 0050's marks) neither reads nor keeps a part: its own uncommitted rows are not
   the version's; nor does one without a version row or without `app.workspace_id`;
-- one entry per workspace, the least recently used of MAX_WORKSPACES dropped first; an
-  entry under an older version or day is replaced, never served;
+- one entry per workspace, data version and UTC day, the least recently used of
+  MAX_WORKSPACES dropped first; an entry under another version or UTC day is replaced, never
+  served; a part kept for a Berlin day carries that day in its key, so the reads of two days
+  live side by side (§7.23 (a)), and at most MAX_PARTS parts of one kind are kept;
 - the kept answers' checks (api/kept_answers.py `check`, `compare_all`) recompute with
   `bypass()` set, so a check compares with a computation from the database;
 - one computation per key at a time (§7.22 (a) 2, D348): a call that needs a part or a
@@ -47,6 +49,15 @@ Beside the rows, two kinds of computed values are kept under the same key (§7.2
 - a read whose answer depends only on the workspace's rows and the day, a kept route's
   service (§7.4's audit), kept with `part` like a row: the default row's Budget, the
   investments' performance, an overview of the investments on a day.
+
+Every page's shared reads (§7.23 (a), D350) use the same store through `keep`, with no day of
+their own (a read that depends on the day names it in its key): the closed months' inputs
+(services.health.read_month_inputs, one span sliced per caller), the open transfers, the
+current links, the idle cards, the one-off reading, the net worth's balances and figures, the
+investments' overview and performance, the crypto holdings, the tax draft's and checklist's
+facts, and the matching context's line-independent reads (§7.23 (c), D352). Each keeps what
+its service returns; a caller that changes its answer gets its own copy (the lists and sets
+the services hand out are copies of the kept ones).
 """
 
 import asyncio
@@ -60,20 +71,22 @@ from contextvars import ContextVar
 from copy import deepcopy
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime
-from typing import Any, TypeVar
+from typing import TYPE_CHECKING, Any, TypeVar
 from uuid import UUID
 
 from sqlalchemy import Connection, text
 
 from hausbuch.schemas.allocation import AllocationCategory
 
-from .health import MonthInputs, MonthRead, months_from_inputs, read_month_inputs
+if TYPE_CHECKING:  # services.health and the shared reads (§7.23 (a)) import this module
+    from .health import MonthInputs, MonthRead
 
 T = TypeVar("T")
 
 MAX_WORKSPACES = 4
 WAIT_SECONDS = 120.0  # §7.22 (a) 3: above the slowest computation the server log saw
 MAX_COMPUTED = 16  # per kind and key: the previews' changing levers never grow it further
+MAX_PARTS = 32  # per kind (a key's first item) and key: a day in a query never grows it further
 # a default repr names the object's address, which a later object may reuse: never a key
 _ADDRESS = re.compile(r" at 0x[0-9a-fA-F]+>")
 
@@ -101,15 +114,27 @@ def bypass() -> Iterator[None]:
 class Stamp:
     workspace_id: UUID
     version: int
-    today: date
+    today: date | None  # None: a shared read's (keep), whose key names a day it depends on
     utc_day: date
 
 
 @dataclass
 class _Entry:
-    stamp: Stamp
+    """One workspace's kept parts and answers under one data version and UTC day. A part or
+    an answer kept for a day (`today`) carries that day in its key (_keyed), so the reads of
+    several days, and the shared reads, which have no day of their own, live side by side."""
+
+    version: int
+    utc_day: date
     parts: dict[Hashable, Any] = field(default_factory=dict)
-    computed: OrderedDict[tuple[str, str], Any] = field(default_factory=OrderedDict)
+    computed: OrderedDict[Hashable, Any] = field(default_factory=OrderedDict)
+
+
+def _keyed(stamp: Stamp, key: Hashable) -> Hashable:
+    """`key` as kept for `stamp`: with the stamp's day last, its kind (first item) first."""
+    if stamp.today is None:
+        return key
+    return (*key, ("day", stamp.today)) if isinstance(key, tuple) else (key, ("day", stamp.today))
 
 
 class _Store:
@@ -118,49 +143,64 @@ class _Store:
         self._lock = threading.Lock()
         self.enabled = True
 
+    def _entry(self, stamp: Stamp) -> _Entry | None:
+        entry = self._entries.get(stamp.workspace_id)
+        if entry is None or (entry.version, entry.utc_day) != (stamp.version, stamp.utc_day):
+            return None
+        return entry
+
+    def _entry_to_keep(self, stamp: Stamp) -> _Entry:
+        """The stamp's entry; an entry under another version or UTC day is replaced."""
+        entry = self._entry(stamp)
+        if entry is None:
+            entry = _Entry(stamp.version, stamp.utc_day)
+            self._entries[stamp.workspace_id] = entry
+        self._entries.move_to_end(stamp.workspace_id)
+        while len(self._entries) > MAX_WORKSPACES:
+            self._entries.popitem(last=False)
+        return entry
+
     def get(self, stamp: Stamp, key: Hashable) -> tuple[bool, Any]:
+        key = _keyed(stamp, key)
         with self._lock:
-            entry = self._entries.get(stamp.workspace_id)
-            if entry is None or entry.stamp != stamp or key not in entry.parts:
+            entry = self._entry(stamp)
+            if entry is None or key not in entry.parts:
                 return False, None
             self._entries.move_to_end(stamp.workspace_id)
             return True, entry.parts[key]
 
     def put(self, stamp: Stamp, key: Hashable, value: Any) -> None:
+        key = _keyed(stamp, key)
         with self._lock:
-            entry = self._entries.get(stamp.workspace_id)
-            if entry is None or entry.stamp != stamp:
-                entry = _Entry(stamp)
-                self._entries[stamp.workspace_id] = entry
-            entry.parts[key] = value
-            self._entries.move_to_end(stamp.workspace_id)
-            while len(self._entries) > MAX_WORKSPACES:
-                self._entries.popitem(last=False)
+            entry = self._entry_to_keep(stamp)
+            entry.parts.pop(key, None)
+            entry.parts[key] = value  # the newest last: the least recently kept dropped first
+            kind = _kind(key)
+            if kind is not None:
+                same = [k for k in entry.parts if _kind(k) == kind]
+                for old in same[: max(0, len(same) - MAX_PARTS)]:
+                    del entry.parts[old]
 
     def get_computed(self, stamp: Stamp, key: tuple[str, str]) -> tuple[bool, Any]:
+        keyed = _keyed(stamp, key)
         with self._lock:
-            entry = self._entries.get(stamp.workspace_id)
-            if entry is None or entry.stamp != stamp or key not in entry.computed:
+            entry = self._entry(stamp)
+            if entry is None or keyed not in entry.computed:
                 return False, None
-            entry.computed.move_to_end(key)
+            entry.computed.move_to_end(keyed)
             self._entries.move_to_end(stamp.workspace_id)
-            return True, entry.computed[key]
+            return True, entry.computed[keyed]
 
     def put_computed(self, stamp: Stamp, key: tuple[str, str], value: Any) -> None:
+        keyed = _keyed(stamp, key)
         with self._lock:
-            entry = self._entries.get(stamp.workspace_id)
-            if entry is None or entry.stamp != stamp:
-                entry = _Entry(stamp)
-                self._entries[stamp.workspace_id] = entry
-            entry.computed[key] = value
-            entry.computed.move_to_end(key)
+            entry = self._entry_to_keep(stamp)
+            entry.computed[keyed] = value
+            entry.computed.move_to_end(keyed)
             kind = key[0]
             same = [k for k in entry.computed if k[0] == kind]
             for old in same[: max(0, len(same) - MAX_COMPUTED)]:
                 del entry.computed[old]
-            self._entries.move_to_end(stamp.workspace_id)
-            while len(self._entries) > MAX_WORKSPACES:
-                self._entries.popitem(last=False)
 
     def clear(self) -> None:
         with self._lock:
@@ -171,6 +211,10 @@ class _Store:
 
 
 STORE = _Store()
+
+
+def _kind(key: Hashable) -> str | None:
+    return key[0] if isinstance(key, tuple) and key and isinstance(key[0], str) else None
 
 
 class _Flights:
@@ -240,12 +284,20 @@ def _shared[R](
     return value if found else make()
 
 
+def keep[R](conn: Connection, key: Hashable, read: Callable[[Connection], R]) -> R:
+    """`read(conn)` as one of every page's shared reads (§7.23 (a), D350): a kept part under
+    the workspace's data version and UTC day, as `PlanInputs.part` keeps it, but with no day
+    of its own: `key` names the read and every argument it takes besides the connection, the
+    day included when the read depends on it."""
+    return PlanInputs(conn, None).part(key, read)
+
+
 def clear() -> None:
     """Forget every kept part (tests)."""
     STORE.clear()
 
 
-def _stamp(conn: Connection, today: date) -> Stamp | None:
+def _stamp(conn: Connection, today: date | None) -> Stamp | None:
     """The key this transaction may keep under, or None: no workspace set, no version row,
     or the transaction has written to a workspace (its rows are not the version's)."""
     row = conn.execute(_STAMP).one()
@@ -258,9 +310,9 @@ class PlanInputs:
     """The lever-independent reads of one call on `today`, each read once per call and,
     while the data version holds, once per version (the module doc)."""
 
-    def __init__(self, conn: Connection, today: date) -> None:
+    def __init__(self, conn: Connection, today: date | None) -> None:
         self.conn = conn
-        self.today = today
+        self.today = today  # None: only `part` and `computed` (keep), never the plan's parts
         self._stamp = None if _bypass.get() or not STORE.enabled else _stamp(conn, today)
         self._local: dict[Hashable, Any] = {}
 
@@ -325,23 +377,28 @@ class PlanInputs:
 
     # --- The parts the plan reads ---------------------------------------------------------
 
-    def month_inputs(self, months: Sequence[str]) -> MonthInputs | None:
+    def month_inputs(self, months: Sequence[str]) -> "MonthInputs | None":
+        from .health import read_month_inputs
+
         if not months:
             return None
         return self.part(
-            ("months", tuple(months)), lambda c: read_month_inputs(c, months, self.today)
+            ("months", tuple(months)),
+            lambda c: read_month_inputs(c, months, self.today, inputs=self),
         )
 
     def reads(
         self, months: Sequence[str], one_off_codes: frozenset[AllocationCategory]
-    ) -> dict[str, MonthRead]:
+    ) -> "dict[str, MonthRead]":
         """services.health.read_months(conn, months, today, one_off_codes), its rules run on
         every call: the codes counted as one-off (phase 10 D307, the levers' switches) are
         applied by the rules here, never kept."""
+        from .health import months_from_inputs
+
         inputs = self.month_inputs(months)
         return {} if inputs is None else months_from_inputs(months, inputs, one_off_codes)
 
-    def ended_reads(self, one_off_codes: frozenset[AllocationCategory]) -> dict[str, MonthRead]:
+    def ended_reads(self, one_off_codes: frozenset[AllocationCategory]) -> "dict[str, MonthRead]":
         from .health import ended_months
 
         return self.reads(ended_months(self.today), one_off_codes)

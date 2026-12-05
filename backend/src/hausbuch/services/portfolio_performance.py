@@ -96,6 +96,7 @@ from hausbuch.schemas.portfolio import (
     PortfolioPerformance,
 )
 
+from . import plan_inputs
 from .depot import MovementReads, transfer_pair
 from .net_worth import depot_cash_basis, property_net_on
 from .prices.overview import ASSET_ACCOUNT_KINDS, assets_overview, assets_overview_with
@@ -422,7 +423,14 @@ def _depot_start(
 
 
 def assets_performance(conn: Connection, today: date) -> AssetsPerformance:
-    """GET /assets/performance on `today` (Berlin): see the module doc."""
+    """GET /assets/performance on `today` (Berlin): see the module doc. One of every page's
+    shared reads (phase 10 §7.23 (a) 3, D350), under the key §7.21 (b) gave it."""
+    return plan_inputs.keep(
+        conn, ("assets_performance_on", today), lambda c: _assets_performance(c, today)
+    )
+
+
+def _assets_performance(conn: Connection, today: date) -> AssetsPerformance:
     acc = account_table.c
     accounts = conn.execute(
         select(acc.id, acc.label, acc.kind)

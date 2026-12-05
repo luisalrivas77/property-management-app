@@ -47,6 +47,7 @@ from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
+from functools import lru_cache
 from uuid import UUID
 
 from hausbuch.schemas.allocation import (
@@ -1580,6 +1581,7 @@ def payee_words(text: str) -> tuple[str, ...]:
     return tuple(re.findall(r"[A-Z]+", ascii_text))
 
 
+@lru_cache(maxsize=8192)  # phase 10 §7.23 (c), D352: pure, and read once per line and rule
 def payee(name: str | None, purpose: str | None = None) -> Payee:
     """The line's payee (D160 amended (4)). A payment service's line (PAYMENT_SERVICES):
 

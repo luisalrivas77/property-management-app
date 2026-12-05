@@ -86,6 +86,7 @@ from hausbuch.schemas.recurring import (
     SpendingMarkAnswer,
 )
 
+from . import plan_inputs
 from .context import CommandContext
 from .events import append_event
 from .household import first_private_month
@@ -270,7 +271,22 @@ def one_off_reading(
 ) -> OneOffReading:
     """The reading as of `today` (see the module). `lines`: services.recurring.spending_lines
     already read for `today`. `answers_as_of`: only the answers and judgements stored by then
-    (health-check's reading of a stored month; the lines are today's)."""
+    (health-check's reading of a stored month; the lines are today's). Without `lines` and
+    `answers_as_of`, one of every page's shared reads (phase 10 §7.23 (a) 2, D350): kept per
+    data version and day."""
+    if lines is None and answers_as_of is None:
+        return plan_inputs.keep(
+            conn, ("one_off_reading", today), lambda c: _one_off_reading(c, today, None, None)
+        )
+    return _one_off_reading(conn, today, lines, answers_as_of)
+
+
+def _one_off_reading(
+    conn: Connection,
+    today: date,
+    lines: Sequence[SpendingLine] | None,
+    answers_as_of: datetime | None,
+) -> OneOffReading:
     judged = newest_judgements(conn, answers_as_of) if private_ai_allowed(conn) else {}
     return reading_from(
         spending_lines(conn, today) if lines is None else lines,

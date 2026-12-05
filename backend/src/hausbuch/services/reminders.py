@@ -80,6 +80,7 @@ from hausbuch.schemas.reminders import (
 )
 from hausbuch.schemas.tax import GrundsteuerSchedule, TaxInputKind
 
+from . import plan_inputs
 from .allocations import user_id
 from .checklist import checklist_facts
 from .context import CommandContext
@@ -356,10 +357,17 @@ def idle_cards(conn: Connection) -> set[UUID]:
     """The credit cards idle by D122 amended (6), as bank.statement_due reads them: the latest
     reconciled statement closed at exactly 0 and no debit on another own account paid the
     card after the D162 window of the day its statements and history reach
-    (rules.reminders.card_used_again). Phase 9 D231 (a) counts such a card as covered."""
+    (rules.reminders.card_used_again). Phase 9 D231 (a) counts such a card as covered.
+    One of every page's shared reads (phase 10 §7.23 (a) 2, D350): kept per data version;
+    each caller gets its own set."""
+    kept = plan_inputs.keep(conn, ("idle_cards",), _idle_cards)
+    return set(kept)
+
+
+def _idle_cards(conn: Connection) -> frozenset[UUID]:
     zero = _cards_closed_at_zero(conn)
     if not zero:
-        return set()
+        return frozenset()
     s = import_table.c
     reconciled = dict(
         conn.execute(
@@ -375,9 +383,9 @@ def idle_cards(conn: Connection) -> set[UUID]:
         if day is not None
     }
     paid = card_payments_after(conn, covered)
-    return {
+    return frozenset(
         card for card, day in covered.items() if card_used_again(day, paid.get(card, [])) is None
-    }
+    )
 
 
 def _cards_closed_at_zero(conn: Connection) -> set[UUID]:

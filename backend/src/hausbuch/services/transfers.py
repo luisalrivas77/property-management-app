@@ -114,6 +114,7 @@ from hausbuch.schemas.household import (
     TransferMatchedBy,
 )
 
+from . import plan_inputs
 from .context import CommandContext
 from .errors import ConflictError, NotFoundError, RuleViolationError
 from .events import append_event
@@ -217,7 +218,14 @@ def _current_links(conn: Connection) -> list[Row]:
     D162 amended (7), 15 Nov 2026: a returned payment (two lines of one account, written by
     services.returns.book_return) counts like a matcher's link, only while both lines are
     booked as transfers: a person who re-books one of them withdraws the pair, and the
-    „Rücküberweisung erkannt“ card offers it again, so no half of it stays silently linked."""
+    „Rücküberweisung erkannt“ card offers it again, so no half of it stays silently linked.
+
+    One of every page's shared reads (phase 10 §7.23 (a) 2, D350): kept per data version."""
+    kept = plan_inputs.keep(conn, ("current_links",), _read_current_links)
+    return list(kept)
+
+
+def _read_current_links(conn: Connection) -> list[Row]:
     c = link_table.c
     rows = conn.execute(
         select(link_table)
@@ -1714,7 +1722,13 @@ def list_links(conn: Connection, *, start: date, end: date) -> list[TransferLink
 def open_transfers(conn: Connection, today: date) -> list[OpenTransfer]:
     """Every transfer leg that waits for a person, computed now (D162): never a leg inside
     its window without a counterpart. The coin legs' cards (phase 7 step 5, D184) follow the
-    EUR legs'."""
+    EUR legs'. One of every page's shared reads (phase 10 §7.23 (a) 2, D350): kept per data
+    version and day."""
+    kept = plan_inputs.keep(conn, ("open_transfers", today), lambda c: _open_transfers(c, today))
+    return list(kept)
+
+
+def _open_transfers(conn: Connection, today: date) -> list[OpenTransfer]:
     from .chain import transfers as chain_transfers  # it imports this module
 
     # Phase 10 §7.3 (4): the current links read once for both, nothing written in between.

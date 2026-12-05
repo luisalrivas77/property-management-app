@@ -99,6 +99,7 @@ from hausbuch.schemas.tax import (
     UnlinkedProofFact,
 )
 
+from . import plan_inputs
 from .checklist import checklist_facts
 from .documents import current_extraction
 from .loans import list_loans
@@ -254,7 +255,40 @@ def draft_facts(
     checklist_facts' result when the caller has it already; loaded otherwise.
     `private_proofs` (phase 6 D161): also the confirmed private-account lines booked
     hh_property_cost with this property and a bill, which draft() takes as the bill's proof
-    and never sums; off for phase 4's figures, which read the allocations directly."""
+    and never sums; off for phase 4's figures, which read the allocations directly.
+
+    Without `checklist` and `documents`, one of every page's shared reads (phase 10 §7.23 (a)
+    4, D350): kept per data version, the day, the property, the tax year and
+    `private_proofs`."""
+    if checklist is None and documents is None:
+        return plan_inputs.keep(
+            conn,
+            ("draft_facts", property_id, tax_year, today, private_proofs),
+            lambda c: _draft_facts(
+                c, property_id, tax_year=tax_year, today=today, private_proofs=private_proofs
+            ),
+        )
+    return _draft_facts(
+        conn,
+        property_id,
+        tax_year=tax_year,
+        today=today,
+        checklist=checklist,
+        documents=documents,
+        private_proofs=private_proofs,
+    )
+
+
+def _draft_facts(
+    conn: Connection,
+    property_id: UUID,
+    *,
+    tax_year: int,
+    today: date,
+    checklist: ChecklistFacts | None = None,
+    documents: dict[UUID, Document] | None = None,
+    private_proofs: bool = False,
+) -> DraftFacts:
     if checklist is None or documents is None:
         checklist, documents = checklist_facts(conn, property_id)  # 404 for an unknown one
     prop = get_property(conn, property_id)
