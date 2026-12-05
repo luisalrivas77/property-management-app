@@ -1056,6 +1056,7 @@ def plan_parts(
                     ).investable
                 ),
                 one_off_codes=codes,
+                budget_of=basis.planned,
             ),
             "proposed_one_offs": proposed_refund(conn, today, levers, inputs),
             "investment_split": split,

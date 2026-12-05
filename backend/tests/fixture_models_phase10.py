@@ -50,7 +50,7 @@ from hausbuch.schemas.common import _STRING_ONLY, Money, Schema
 from hausbuch.schemas.enums import AccountKind
 from hausbuch.schemas.health import HealthTodoCode, HouseholdMonth, MonthLine, YearMonth
 from hausbuch.schemas.household import BudgetClass
-from hausbuch.schemas.plan import HouseholdLevers, PlanClass, SpendingChange
+from hausbuch.schemas.plan import HouseholdLevers, IncomeChange, PlanClass, SpendingChange
 from hausbuch.schemas.recurring import RecurringInterval, RecurringState, SpendingMarkAnswer
 
 FIXTURES = Path(__file__).parent / "fixtures" / "phase10"
@@ -1372,6 +1372,43 @@ class BridgeFixture(Schema):
     cases: list[BridgeCase]
 
 
+# --- budget_rate.yaml (§7.18 (m), 5 Dec 2026) ---------------------------------------------
+
+
+class RateMonth(Schema):
+    month: YearMonth
+    income: Money
+    regular_spending: Money
+
+
+class RateBudget(Schema):
+    total: Money
+    from_month: YearMonth
+
+
+class RateStretch(Schema):
+    from_month: YearMonth
+    to_month: YearMonth
+    rate: Decimal
+    regular_spending: Money
+
+
+class RateCase(Schema):
+    id: str
+    description: str
+    window: list[RateMonth]
+    horizon_months: int
+    budget: RateBudget | None = None
+    changes: list[SpendingChange] = Field(default_factory=list)
+    income_changes: list[IncomeChange] = Field(default_factory=list)
+    expect: list[RateStretch]
+
+
+class RateFixture(Schema):
+    bases: dict[str, Any] = Field(default_factory=dict)  # YAML anchors only
+    cases: list[RateCase]
+
+
 # --- spending_kind.yaml (§7.18 (f), D334, D335, specced 5 Dec 2026) -----------------------
 
 JudgedKind = Literal["one_off_purchase", "subscription", "running"]
@@ -1455,6 +1492,7 @@ MODELS: dict[str, type[Schema]] = {
     "budget_fixed_wants": FixedWantsFixture,
     "budget_keep": KeepFixture,
     "budget_bridge": BridgeFixture,
+    "budget_rate": RateFixture,
     "spending_kind": SpendingKindFixture,
 }
 

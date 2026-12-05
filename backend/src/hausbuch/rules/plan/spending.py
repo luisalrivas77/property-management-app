@@ -377,9 +377,12 @@ def rate_segments(
     income_changes: Sequence[IncomeChange],
     horizon_months: int,
     investable_of: Callable[[str], Decimal] | None = None,
+    budget_of: Callable[[str], Decimal | None] | None = None,
 ) -> list[RateSegment]:
     """The rate with the changes for each future month 1 … horizon, in stretches that share
-    it (§7.6 (4))."""
+    it (§7.6 (4)). Phase 10 §7.18 (m): from a saved budget's first month the month's regular
+    spending is the budget's total (`budget_of`, rules/plan/levers `MonthBasis.planned`, as the
+    walk counts it), not the window's; None before it and without a budget."""
     n = len(window)
     sum_e = sum((m.income for m in window), ZERO)
     sum_a = sum((m.regular_spending for m in window), ZERO)
@@ -390,8 +393,10 @@ def rate_segments(
         month = _add_months(newest, k)
         e_k = sum_e + n * _income_change(income_changes, month)
         spent = delta(changes, means, month)
-        rate = ratio(e_k - sum_a - n * spent, e_k)
-        regular = mean_regular + spent
+        budget = None if budget_of is None else budget_of(month)
+        base = sum_a if budget is None else n * budget
+        rate = ratio(e_k - base - n * spent, e_k)
+        regular = (mean_regular if budget is None else budget) + spent
         investable = None if investable_of is None else investable_of(month)
         key = (rate, regular, investable)
         if out and (out[-1].rate, out[-1].regular_spending, out[-1].investable) == key:
@@ -423,6 +428,7 @@ def play(
     horizon_months: int,
     investable_of: Callable[[str], Decimal] | None = None,
     one_off_codes: Collection[AllocationCategory] = ONE_OFF,
+    budget_of: Callable[[str], Decimal | None] | None = None,
 ) -> SpendingPlay:
     """§7.6 (5) over the window's household months and their spending per code
     (`month_spending`, one mapping per month, in the same order, built with the same
@@ -492,7 +498,9 @@ def play(
         groups=groups,
         mean_regular_spending=mean_regular,
         rate_regular_now=ratio(sum_e - sum_a, sum_e),
-        rates=rate_segments(window, changes, means, income_changes, horizon_months, investable_of),
+        rates=rate_segments(
+            window, changes, means, income_changes, horizon_months, investable_of, budget_of
+        ),
         addable=addable(means, changes, shown, one_off_codes),
     )
 

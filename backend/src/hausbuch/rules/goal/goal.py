@@ -257,6 +257,15 @@ def household_goal(i: GoalInputs) -> HouseholdGoal:
         with_budget = reached_in(goal, adopted, target, until=goal.year_end)
         if with_budget is None:  # the adopted budget is walked to the due month only
             with_budget = reached_in(goal, walk(p, i.household_changes), target)
+    elif (
+        i.choice is not None
+        and i.choice.spending is not None
+        and p.basis.planned_spending is not None
+    ):
+        # Phase 10 §7.18 (m) (5 Dec 2026): a choice adopted as a fixed budget (§7.15) holds no
+        # spending change on the budget's lines (services.plan `budget_guard`), and the walk
+        # `as_is` already counts the saved budget (D321): reached with the budget is `reached`
+        with_budget = known["reached"]
     known["reached_with_budget"] = with_budget
     on_track = not short or (with_budget is not None and with_budget <= goal.year_end)
     scenarios: list[GoalScenario] = []

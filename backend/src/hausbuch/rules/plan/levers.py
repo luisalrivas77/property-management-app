@@ -51,14 +51,20 @@ class MonthBasis:
     planned_spending: Decimal | None = None
     planned_from: str | None = None
 
-    def regular(self, month: str) -> Decimal:
-        """The regular spending month `month` counts: the saved budget's total from its first
-        month on, else the window's mean."""
+    def planned(self, month: str) -> Decimal | None:
+        """The saved budget's total in month `month`, from its first month on; None before it
+        and without a saved budget."""
         if self.planned_spending is not None and (
             self.planned_from is None or self.planned_from <= month
         ):
             return self.planned_spending
-        return self.mean_regular_spending
+        return None
+
+    def regular(self, month: str) -> Decimal:
+        """The regular spending month `month` counts: the saved budget's total from its first
+        month on, else the window's mean."""
+        planned = self.planned(month)
+        return self.mean_regular_spending if planned is None else planned
 
 
 @dataclass(frozen=True)
