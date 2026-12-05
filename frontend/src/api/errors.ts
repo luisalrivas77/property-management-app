@@ -227,6 +227,8 @@ const RULE_CODE_TEXT_DE: Record<string, string> = {
     "Dieses Budget lässt sich so nicht speichern: es fehlen noch Monate, eine Kategorie passt nicht, oder die Zahlen haben sich inzwischen geändert. Bitte die Seite neu laden.",
   "household_scenario.budget_collision":
     "Für diese Kategorie gibt es schon eine geplante Ausgabenänderung mit einem anderen Betrag. Bitte wählt, welchen Betrag das Budget behält.",
+  "household_scenario.budget_proposal_changed":
+    "Der Vorschlag hat sich inzwischen geändert. Bitte prüft ihn und übernehmt ihn dann noch einmal.",
   "household_scenario.goal_invalid":
     "Der Zielmonat muss nach dem laufenden Monat liegen. Bitte einen späteren Monat wählen.",
   "scenario.not_current":

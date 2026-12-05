@@ -52,7 +52,9 @@ replaces (supersedes_id); services/household_scenarios.py holds the checks.
   one row superseding the default (the server adds the fixed payments, `income_at_save` and
   `saving_at_save`); POST /household-budget/fixed/dismiss {fingerprint} („Nicht jetzt“, D325)
   and POST /household-budget/fixed/adopt-changes („Als Budget übernehmen“ in Durchspielen,
-  no body) the same way. 422 household_scenario.budget_invalid as the service says. Each
+  no body) the same way. 422 household_scenario.budget_invalid as the service says; 409
+  household_scenario.budget_proposal_changed when the save's `proposal_fingerprint` is not
+  today's proposal's (§7.18 (c), D349: a stale proposal is never stored). Each
   answer carries `budget_view`, GET /household-budget/fixed's answer read after the write.
   POST /household-scenarios carries the superseded row's budget and refuses another one.
 - POST /household-budget/keep {kind, key, answer, resolutions?} (phase 10 §7.18 (c), (i),

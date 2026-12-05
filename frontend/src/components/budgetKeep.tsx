@@ -35,14 +35,16 @@ export function keepTarget(c: BudgetLineChange): { kind: KeepKind; key: string }
   return c.fixed_key != null ? { kind: "fixed", key: c.fixed_key } : { kind: "category", key: c.key };
 }
 
-/** POST /household-budget/keep, then `onDone` (the caller reloads what it shows). */
-export function useKeep(onDone: () => void) {
+/** POST /household-budget/keep, then `onDone` (the caller reloads what it shows). `onBusy` hears
+ * when a keep starts and ends, so a save beside it can wait (§7.18 (c), D349). */
+export function useKeep(onDone: () => void, onBusy?: (busy: boolean) => void) {
   const { run, dialog } = useBudgetWrite<unknown>();
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<unknown>(null);
   async function send(kind: KeepKind, key: string, answer: KeepAnswer) {
     if (busy != null) return;
     setBusy(`${kind}:${key}`);
+    onBusy?.(true);
     setError(null);
     try {
       const answered = await run((resolutions?: Resolutions) =>
@@ -53,6 +55,7 @@ export function useKeep(onDone: () => void) {
       setError(caught);
     } finally {
       setBusy(null);
+      onBusy?.(false);
     }
   }
   return { send, busy, error, dialog };

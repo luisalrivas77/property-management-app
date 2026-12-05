@@ -18,13 +18,21 @@ from sqlalchemy import func, select
 from hausbuch.db.session import workspace_transaction
 from hausbuch.db.tables import budget_keep as keep_table
 from hausbuch.db.tables import event as event_table
-from hausbuch.rules.errors import BUDGET_KEEP_TARGET_INVALID
+from hausbuch.db.tables import household_scenario as scenario_table
+from hausbuch.rules.errors import (
+    BUDGET_KEEP_TARGET_INVALID,
+    HOUSEHOLD_SCENARIO_BUDGET_PROPOSAL_CHANGED,
+)
 from hausbuch.schemas.allocation import AllocationCategory as C
 from hausbuch.schemas.budget import BudgetKeepAnswer, BudgetKeepKind, BudgetTriggerKind
 from hausbuch.schemas.plan import BudgetKeepRequest, FixedBudgetSave, GoalPathState
 from hausbuch.services import budget_keep, goal_details, household_scenarios
 from hausbuch.services import fixed_budget as fixed_service
-from hausbuch.services.errors import NotFoundError, RuleViolationError
+from hausbuch.services.errors import (
+    BudgetProposalChangedError,
+    NotFoundError,
+    RuleViolationError,
+)
 
 pytestmark = pytest.mark.db
 
@@ -147,3 +155,69 @@ def test_a_target_that_is_no_budget_item_is_refused(world):
     with pytest.raises(NotFoundError):
         _keep(world, BudgetKeepKind.FIXED, "00000000-0000-4000-8000-000000000000")
     assert _keep(world, BudgetKeepKind.CATEGORY, C.HH_DINING.value)[0].key is C.HH_DINING
+
+
+def _save_of(view, mark: str | None = "shown") -> FixedBudgetSave:
+    """„Budget übernehmen“'s body for the proposal `view` showed (fixedBudget.tsx
+    useSaveProposal): its amounts, its cancelled fixed wants and, unless None, its
+    fingerprint."""
+    p = view.proposal
+    return FixedBudgetSave(
+        amounts={c.key: c.amount for c in p.categories},
+        cancelled=[f.key for f in p.fixed if f.cancelled],
+        proposal_fingerprint=view.proposal_fingerprint if mark == "shown" else mark,
+    )
+
+
+def _rows(world: World) -> int:
+    with workspace_transaction(world.engine, world.ws) as conn:
+        return conn.execute(select(func.count()).select_from(scenario_table)).scalar_one()
+
+
+def test_a_save_of_a_proposal_that_is_no_longer_todays_is_refused(world):
+    """§7.18 (c), D349, the bug of 5 Dec 2026: „Budget übernehmen“ pressed while the reload
+    after „Behalten“ still ran sent the proposal from before the keep; after „Nicht mehr
+    behalten“ the same race sent the kept one. With the fingerprint the screen showed, each is
+    refused household_scenario.budget_proposal_changed and nothing is stored; today's saves;
+    a save without one is not compared (Durchspielen's own amounts)."""
+    _goal_world(world)
+    rest = _restaurant(world)
+    cut = _fixed(world)
+    assert cut.proposal_fingerprint is not None
+    _keep(world, BudgetKeepKind.FIXED, str(rest.key))
+    kept = _fixed(world)
+    assert kept.proposal_fingerprint not in (None, cut.proposal_fingerprint)
+    rows = _rows(world)
+    with pytest.raises(BudgetProposalChangedError) as refused:
+        world.cmd(fixed_service.save_budget, _save_of(cut))
+    assert refused.value.code == HOUSEHOLD_SCENARIO_BUDGET_PROPOSAL_CHANGED
+    assert _rows(world) == rows
+    # released: the proposal cuts the restaurant again, the same proposal as before the keep
+    _keep(world, BudgetKeepKind.FIXED, str(rest.key), BudgetKeepAnswer.RELEASE)
+    released = _fixed(world)
+    assert released.proposal_fingerprint == cut.proposal_fingerprint
+    with pytest.raises(BudgetProposalChangedError):
+        world.cmd(fixed_service.save_budget, _save_of(kept))
+    assert _rows(world) == rows
+    assert world.query(household_scenarios.default_scenario).levers.budget is None
+    # today's proposal with today's fingerprint saves, the restaurant cancelled as shown
+    world.cmd(fixed_service.save_budget, _save_of(released))
+    saved = world.query(household_scenarios.default_scenario).levers.budget
+    assert [f.cancelled for f in saved.fixed] == [True]
+    # without a fingerprint the save is the household's own amounts, not compared
+    world.cmd(fixed_service.save_budget, _save_of(kept, None))
+    saved = world.query(household_scenarios.default_scenario).levers.budget
+    assert [f.cancelled for f in saved.fixed] == [False]
+
+
+def test_the_fingerprint_ignores_a_write_that_leaves_the_proposal(world):
+    """D349: only what the save consumes; a write that moves no amount, no cancelled want and
+    no keep (an own budget saved here: a new default row, a new data version) keeps it."""
+    _goal_world(world)
+    before = _fixed(world)
+    row = world.query(household_scenarios.default_scenario)
+    world.cmd(fixed_service.save_budget, FixedBudgetSave(amounts={}))
+    assert world.query(household_scenarios.default_scenario).id != row.id
+    after = _fixed(world)
+    assert after.proposal == before.proposal
+    assert after.proposal_fingerprint == before.proposal_fingerprint

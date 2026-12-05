@@ -25342,6 +25342,19 @@
             "type": "object",
             "maxProperties": 200,
             "title": "Resolutions"
+          },
+          "proposal_fingerprint": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 64,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Proposal Fingerprint"
           }
         },
         "additionalProperties": false,
@@ -25490,6 +25503,17 @@
             },
             "type": "array",
             "title": "Kept"
+          },
+          "proposal_fingerprint": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Proposal Fingerprint"
           }
         },
         "additionalProperties": false,

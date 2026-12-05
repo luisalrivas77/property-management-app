@@ -14,6 +14,8 @@ const de = {
   adopt: "Budget übernehmen",
   proposalLink: "Vorschlag",
   adopting: "Wird gespeichert …",
+  // §7.18 (c), D349: a save refused because the proposal changed since the screen read it
+  proposalChanged: "Der Vorschlag hat sich inzwischen geändert. Prüft ihn und übernehmt ihn dann noch einmal.",
   // Frame 43: the proposal's panel.
   proposalTitle: "Vorschlag",
   proposalEyebrowGoal: "Budget · für euer Ziel",
@@ -144,6 +146,7 @@ const en: Translation<typeof de> = {
   adopt: "Adopt budget",
   proposalLink: "Proposal",
   adopting: "Saving …",
+  proposalChanged: "The proposal has changed in the meantime. Check it, then adopt it again.",
   proposalTitle: "Proposal",
   proposalEyebrowGoal: "Budget · for your goal",
   proposalEyebrow: "Budget · from your months",

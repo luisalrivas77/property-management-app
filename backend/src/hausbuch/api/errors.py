@@ -40,6 +40,7 @@ from hausbuch.schemas.api import ErrorKind, ErrorResponse, FieldError
 from hausbuch.services.documents import DocumentInUseError, DuplicateLinkError, LinkNotFoundError
 from hausbuch.services.errors import (
     BudgetCollisionError,
+    BudgetProposalChangedError,
     ConflictError,
     NotFoundError,
     RetentionHoldError,
@@ -271,6 +272,11 @@ def _classify(exc: BaseException) -> Rendered:
             return Rendered(404, body)
         case LinkNotFoundError() | EventNotFoundError():
             return Rendered(404, ErrorResponse(error=kind.NOT_FOUND, message=str(exc)))
+        case BudgetProposalChangedError():
+            body = ErrorResponse(
+                error=kind.CONFLICT, codes=[exc.code], code=exc.code, message=str(exc)
+            )
+            return Rendered(409, body)
         case TenancyOverlapError():
             body = ErrorResponse(
                 error=kind.CONFLICT,
