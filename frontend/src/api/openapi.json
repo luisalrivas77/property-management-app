@@ -25134,6 +25134,18 @@
             ],
             "title": "Cost From"
           },
+          "plan_rise_from": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Plan Rise From"
+          },
           "reasons": {
             "items": {
               "$ref": "#/components/schemas/LetterReason"
@@ -25203,7 +25215,7 @@
           "new_total"
         ],
         "title": "FlatRateLetterFigures",
-        "description": "GET /tenancies/{id}/flat-rate-letter (D155 (7)): the figures of the letter for one\ntenancy's rise or fall, from the FlatRateCheck of `as_of` (today); the dialog shows them\nbefore the PDF is made and the PDF prints exactly these.\n\n`reasons`: the BetrKV categories with a cost then or now, in FLAT_RATE_BETRKV order.\n`new_pauschale` = pauschale + rise, to the cent, never below 0.00; `new_total` = the cold\nrent in force on the later of `as_of` and `starts_on`, + new_pauschale. `starts_on`: for a\nraise the first day of the month after next from `sent_on` (§560 Abs. 2 BGB), for a lower\nthe date the cost fell (§560 Abs. 3 BGB). D155 (g5): `cost_from` is the date today's\nlevel applies from when that is after `as_of` (a decided Wirtschaftsplan); a raise then\nstarts on the later of the two dates."
+        "description": "GET /tenancies/{id}/flat-rate-letter (D155 (7)): the figures of the letter for one\ntenancy's rise or fall, from the FlatRateCheck of `as_of` (today); the dialog shows them\nbefore the PDF is made and the PDF prints exactly these.\n\n`reasons`: the BetrKV categories with a cost then or now, in FLAT_RATE_BETRKV order.\n`new_pauschale` = pauschale + rise, to the cent, never below 0.00; `new_total` = the cold\nrent in force on the later of `as_of` and `starts_on`, + new_pauschale. `starts_on`: for a\nraise the first day of the month after next from `sent_on` (§560 Abs. 2 BGB), for a lower\nthe date the cost fell (§560 Abs. 3 BGB). D155 (g5): `cost_from` is the date today's\nlevel applies from when that is after `as_of` (a decided Wirtschaftsplan); a raise then\nstarts on the later of the two dates. `plan_rise_from` (amended after the review, 5 Dec\n2026): cost_from when that plan raised the Hausgeld's passable part against the plan it\nreplaces, else None; only then does the letter say the start is the plan's."
       },
       "FlatRateLetterRequest": {
         "properties": {
@@ -25312,6 +25324,11 @@
               }
             ]
           },
+          "conflicting": {
+            "type": "boolean",
+            "title": "Conflicting",
+            "default": false
+          },
           "blocking": {
             "type": "boolean",
             "title": "Blocking",
@@ -25326,7 +25343,7 @@
           "valid_from"
         ],
         "title": "FlatRatePlan",
-        "description": "A Wirtschaftsplan the check read (D155 (g)), for the card and the to-do: its passable\nmonthly part (None: unknown) and where it came from. `blocking`: unknown, and a level the\ncheck compares (a tenancy's set_on or today) needs it, so a tenancy's verdict is unknown and\nthe to-do asks for the figure."
+        "description": "A Wirtschaftsplan the check read (D155 (g)), for the card and the to-do: its passable\nmonthly part (None: unknown) and where it came from. `blocking`: unknown, and a level the\ncheck compares (a tenancy's set_on or today) needs it, so a tenancy's verdict is unknown and\nthe to-do asks for the figure. `conflicting` (amended after the review, 5 Dec 2026): another\nplan of the same start has a different known part, so the group is unknown; such a plan has\nits own part and still blocks, and the to-do names every plan of the group."
       },
       "FlatRateVerdict": {
         "type": "string",

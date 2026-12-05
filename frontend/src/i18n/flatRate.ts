@@ -48,6 +48,15 @@ export const flatRateText = defineMessages({
     saving: "Speichert …",
     decidedNotDue:
       "Die höheren Kosten sind beschlossen, aber noch nicht fällig. Ob die Erhöhung schon jetzt erklärt werden darf, entscheidet § 560 BGB; das kann der Vermieterverein beurteilen.",
+    joined: (names: string[]) =>
+      names.length < 2 ? (names[0] ?? "") : `${names.slice(0, -1).join(", ")} und ${names[names.length - 1]}`,
+    conflictTodoTitle: (plans: string) => `Umlagefähigen Anteil klären: ${plans}`,
+    conflictTodoText: (date: string, parts: string) =>
+      `Diese Wirtschaftspläne gelten beide ab dem ${date}, nennen aber verschiedene umlagefähige Anteile (${parts}). ` +
+      `Hausbuch wählt keinen davon aus und schlägt deshalb keine Änderung der Pauschale vor. ` +
+      `„Anteil eintragen“ nimmt den richtigen Betrag und trägt ihn in beide ein.`,
+    openNamedPlan: (plan: string) => `${plan} öffnen`,
+    passableIntoEach: "Der Betrag wird in jeden dieser Wirtschaftspläne eingetragen, damit sie übereinstimmen.",
     rentChange: "Mietänderung",
     costsAndSources: "Kosten und Quellen ansehen",
     writeLetter: "Schreiben erstellen",
@@ -122,6 +131,15 @@ export const flatRateText = defineMessages({
     saving: "Saving …",
     decidedNotDue:
       "The higher costs are decided but not yet due. Whether the increase may already be declared is for § 560 BGB to decide; a landlords' association (Vermieterverein) can judge it.",
+    joined: (names: string[]) =>
+      names.length < 2 ? (names[0] ?? "") : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`,
+    conflictTodoTitle: (plans: string) => `Settle the recoverable share: ${plans}`,
+    conflictTodoText: (date: string, parts: string) =>
+      `These Wirtschaftspläne (owners' association budgets) both apply from ${date} but give different recoverable shares (${parts}). ` +
+      `Hausbuch does not pick one and so proposes no change to the flat rate. ` +
+      `“Enter share” takes the right amount and enters it into both.`,
+    openNamedPlan: (plan: string) => `Open ${plan}`,
+    passableIntoEach: "The amount is entered into each of these Wirtschaftspläne, so that they agree.",
     rentChange: "Rent change",
     costsAndSources: "See costs and sources",
     writeLetter: "Write letter",

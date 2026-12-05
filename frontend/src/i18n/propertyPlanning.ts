@@ -69,6 +69,8 @@ export const propertyPlanning = defineMessages({
     verdictLower: (date: string) => `senken ab ${date}`,
     verdictUnchanged: "unverändert",
     verdictUnknown: "offen: der umlagefähige Anteil des Hausgelds fehlt",
+    passableConflict: (plans: string) =>
+      `${plans} gelten ab demselben Tag, nennen aber verschiedene umlagefähige Anteile des Hausgelds. Hausbuch wählt keinen aus und schlägt deshalb keine Änderung der Pauschale vor.`,
     passableMissing: (plans: string) =>
       `Für ${plans} fehlt der umlagefähige Anteil des Hausgelds. Ohne ihn schlägt Hausbuch keine Änderung der Pauschale vor; ` +
       "das ganze Hausgeld zählt nie als umlagefähig, denn es enthält auch Kosten, die Mieter nicht tragen.",
@@ -266,6 +268,8 @@ export const propertyPlanning = defineMessages({
     verdictLower: (date: string) => `lower from ${date}`,
     verdictUnchanged: "unchanged",
     verdictUnknown: "open: the recoverable share of the Hausgeld is missing",
+    passableConflict: (plans: string) =>
+      `${plans} apply from the same day but give different recoverable shares of the Hausgeld (service charge). Hausbuch does not pick one and so proposes no change to the flat rate.`,
     passableMissing: (plans: string) =>
       `The recoverable share of the Hausgeld (service charge) is missing for ${plans}. Without it Hausbuch proposes no change to the flat rate; ` +
       "the whole Hausgeld never counts as recoverable, since it also holds costs tenants do not bear.",

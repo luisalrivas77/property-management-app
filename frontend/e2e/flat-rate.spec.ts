@@ -272,4 +272,34 @@ test("a decided Wirtschaftsplan without its passable part asks for it, then the 
   await page.goto(`/properties/${property.id}`);
   await expect(card.getByRole("row").filter({ hasText: "Zimmer 1" })).toContainText(`kann steigen, frühestens ab ${start.shown}`);
   await expect(card).toContainText(`gilt ab ${start.shown}`);
+
+  // A second plan of the same start gives another part (190 €): the check does not choose,
+  // one to-do names both, and the part typed there goes into both plans.
+  await uploadPlan(page, property.id, me.workspace.id, "Wirtschaftsplan Neufassung", {
+    tax_year: start.iso.slice(0, 4),
+    valid_from: start.iso,
+    hausgeld_total_monthly: "300.00",
+    hausgeld_ruecklage_monthly: "40.00",
+    hausgeld_umlagefaehig_monthly: "190.00",
+  });
+  await page.goto(`/properties/${property.id}`);
+  await expect(card).toContainText("nennen aber verschiedene umlagefähige Anteile");
+  await expect(card.getByRole("row").filter({ hasText: "Zimmer 1" })).toContainText("offen");
+  await page.goto("/");
+  todos = await overviewTodos(page);
+  const settle = todos.getByRole("listitem").filter({ hasText: "Umlagefähigen Anteil klären" });
+  await expect(settle).toContainText("Wirtschaftsplan neu");
+  await expect(settle).toContainText("Wirtschaftsplan Neufassung");
+  const settleWhy = await openTodo(page, settle, "Umlagefähigen Anteil klären");
+  await expect(settleWhy).toContainText("Wirtschaftsplan Neufassung: 190,00 €");
+  await expect(settleWhy).toContainText("Wirtschaftsplan neu: 180,00 €");
+  await settleWhy.getByRole("button", { name: "Anteil eintragen" }).click();
+  const both = page.getByRole("dialog", { name: /^Umlagefähiger Anteil: Wirtschaftsplan/ });
+  await expect(both).toContainText("in jeden dieser Wirtschaftspläne eingetragen");
+  await both.getByLabel("Umlagefähiger Anteil (€ pro Monat)").fill("185,00");
+  await both.getByRole("button", { name: "Speichern" }).click();
+  await expect(both).toBeHidden();
+  await page.goto(`/properties/${property.id}`);
+  await expect(card).not.toContainText("verschiedene umlagefähige Anteile");
+  await expect(card.getByRole("row").filter({ hasText: "Zimmer 1" })).toContainText(`kann steigen, frühestens ab ${start.shown}`);
 });

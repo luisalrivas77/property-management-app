@@ -47,7 +47,7 @@ import { common } from "@/i18n/common";
 import { flatRateText } from "@/i18n/flatRate";
 import { propertyPlanning } from "@/i18n/propertyPlanning";
 
-import { blockingPlans, FLAT_RATE_CARD_ID, FlatRateActions, flatRateCardHref, PassableButton, planName } from "./flatRate";
+import { blockingGroups, FLAT_RATE_CARD_ID, FlatRateActions, flatRateCardHref, groupName, PassableButton } from "./flatRate";
 
 import { Field, FormBanner, Submit, useFormErrors } from "./form";
 import { shiftDecimal, todayIso } from "./format";
@@ -596,7 +596,7 @@ export function FlatRateCard({
   const year = actualYears ? shownYear(actualYears) : undefined;
   const gap = year?.flat_rate_gap_monthly ?? null;
   const settlements = check.settlements ?? [];
-  const blocking = blockingPlans(check);
+  const blocking = blockingGroups(check);
   const title = t.flatRateTitle;
   return (
     <section className="card" id={FLAT_RATE_CARD_ID} aria-label={title}>
@@ -606,10 +606,14 @@ export function FlatRateCard({
       </div>
       {blocking.length > 0 ? (
         <div className="stack">
-          <p>{t.passableMissing(blocking.map(planName).join(", "))}</p>
-          {blocking.map((plan) => (
-            <div key={plan.document_id} className="row todo-actions">
-              <PassableButton plan={plan} />
+          <p>
+            {blocking.some((plans) => plans.some((plan) => plan.conflicting))
+              ? t.passableConflict(blocking.map(groupName).join("; "))
+              : t.passableMissing(blocking.map(groupName).join(", "))}
+          </p>
+          {blocking.map((plans) => (
+            <div key={plans[0]?.valid_from} className="row todo-actions">
+              <PassableButton plans={plans} />
             </div>
           ))}
         </div>

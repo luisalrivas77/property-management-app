@@ -9749,7 +9749,9 @@ export interface components {
          *     raise the first day of the month after next from `sent_on` (§560 Abs. 2 BGB), for a lower
          *     the date the cost fell (§560 Abs. 3 BGB). D155 (g5): `cost_from` is the date today's
          *     level applies from when that is after `as_of` (a decided Wirtschaftsplan); a raise then
-         *     starts on the later of the two dates.
+         *     starts on the later of the two dates. `plan_rise_from` (amended after the review, 5 Dec
+         *     2026): cost_from when that plan raised the Hausgeld's passable part against the plan it
+         *     replaces, else None; only then does the letter say the start is the plan's.
          */
         FlatRateLetterFigures: {
             /**
@@ -9782,6 +9784,8 @@ export interface components {
             set_on: string;
             /** Cost From */
             cost_from?: string | null;
+            /** Plan Rise From */
+            plan_rise_from?: string | null;
             /** Reasons */
             reasons: components["schemas"]["LetterReason"][];
             /** Flat Rise */
@@ -9822,7 +9826,9 @@ export interface components {
          * @description A Wirtschaftsplan the check read (D155 (g)), for the card and the to-do: its passable
          *     monthly part (None: unknown) and where it came from. `blocking`: unknown, and a level the
          *     check compares (a tenancy's set_on or today) needs it, so a tenancy's verdict is unknown and
-         *     the to-do asks for the figure.
+         *     the to-do asks for the figure. `conflicting` (amended after the review, 5 Dec 2026): another
+         *     plan of the same start has a different known part, so the group is unknown; such a plan has
+         *     its own part and still blocks, and the to-do names every plan of the group.
          */
         FlatRatePlan: {
             /**
@@ -9846,6 +9852,11 @@ export interface components {
             /** Passable Monthly */
             passable_monthly?: string | null;
             passable_from?: components["schemas"]["PassableFrom"] | null;
+            /**
+             * Conflicting
+             * @default false
+             */
+            conflicting: boolean;
             /**
              * Blocking
              * @default false
