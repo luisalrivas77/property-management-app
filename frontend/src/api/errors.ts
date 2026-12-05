@@ -209,6 +209,8 @@ const RULE_CODE_TEXT_DE: Record<string, string> = {
     "Zur Reserve zählen nur Giro- und Sparkonten und Kreditkarten. Bitte ein solches Konto wählen.",
   "household_scenario.one_off_outside":
     "Eine einmalige Zahlung liegt nach dem Ende des Planungszeitraums. Bitte einen Monat darin wählen oder den Zeitraum verlängern.",
+  "household_scenario.one_off_invalid":
+    "Eine einmalige Ausgabe kann noch nicht aus den Anlagen bezahlt werden. Bitte „Reserve“ wählen.",
   "household_scenario.withdrawal_invalid":
     "Beim Zurückziehen bleiben die Annahmen des Szenarios unverändert. Bitte die Seite neu laden.",
   "household_scenario.spending_invalid":
@@ -233,6 +235,9 @@ const RULE_CODE_TEXT_DE: Record<string, string> = {
   // the letter to a tenant about the Nebenkostenpauschale (phase-4.md D155 (7))
   "flat_rate.no_letter":
     "Für dieses Mietverhältnis gibt es heute nichts mitzuteilen: die Kosten sind seit der Festlegung der Pauschale nicht um mehr als 10 € im Monat gestiegen und nicht gesunken.",
+  // a Wirtschaftsplan's passable part, typed by hand (phase-4.md D155 (g4))
+  "flat_rate.passable_above_advance":
+    "Der umlagefähige Anteil kann nicht höher sein als das Hausgeld ohne Rücklage. Bitte den Betrag pro Monat aus dem Wirtschaftsplan prüfen.",
   // exports of the draft (phase-3.md §10, §12)
   // the FinTS sync (phase-5.md §4.4)
   "bank.not_configured":

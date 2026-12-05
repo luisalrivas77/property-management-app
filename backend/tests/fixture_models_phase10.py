@@ -30,6 +30,7 @@ import yaml
 from fixture_models import Lenient
 from fixture_models_angaben_topics import AngabenTopicsFixture
 from fixture_models_booked_inputs import BookedInputsFixture
+from fixture_models_money_weighted import MoneyWeightedFixture
 from pydantic import AfterValidator, Field, model_validator
 
 from hausbuch.rules.health.month import cashflow_rows, household_month, rental_month
@@ -1494,6 +1495,7 @@ MODELS: dict[str, type[Schema]] = {
     "budget_bridge": BridgeFixture,
     "budget_rate": RateFixture,
     "spending_kind": SpendingKindFixture,
+    "money_weighted": MoneyWeightedFixture,
 }
 
 

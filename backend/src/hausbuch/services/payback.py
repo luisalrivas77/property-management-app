@@ -31,14 +31,22 @@ sale-year check (Planung's own check is not relaxed).
 
 from datetime import date
 from decimal import Decimal
+from uuid import UUID
 
 from sqlalchemy import Connection
 
 from hausbuch.rules.errors import RuleError
+from hausbuch.rules.performance import money_weighted as MW
 from hausbuch.rules.performance import payback as rules
 from hausbuch.rules.performance.projection import project, sale_today
 from hausbuch.schemas.net_worth import NetWorthLineKind as L
-from hausbuch.schemas.performance import Levers, PropertiesPayback
+from hausbuch.schemas.performance import (
+    Levers,
+    NoPercentReason,
+    PropertiesPayback,
+    PropertyPayback,
+    YearKind,
+)
 from hausbuch.schemas.tax import DraftFacts
 
 from .income_inputs import income_facts, owner_profiles
@@ -132,4 +140,57 @@ def properties_payback(conn: Connection, *, today: date) -> PropertiesPayback:
                 projection_error_code=projection_error,
             )
         )
-    return rules.total(out)
+    dates = {row.property_id: props[row.property_id].purchase_date for row in paid.properties}
+    return _with_percent(rules.total([_one_percent(p, dates, today) for p in out]), dates, today)
+
+
+_ACTUAL = (YearKind.ACTUAL, YearKind.ACTUAL_PARTIAL)
+
+
+def _flows(p: PropertyPayback, bought: date, today: date) -> list[MW.Flow]:
+    """Phase 10 §7.16 (b) 2: the own money put in on the purchase date, then each actual year's
+    net cash with its sign turned (cash back is money out), spread over the part of that year
+    the property was held up to today."""
+    flows = [MW.Flow(day=bought, amount=p.paid_in)]
+    for y in p.years:
+        if y.kind not in _ACTUAL:
+            continue
+        first = max(bought, date(y.year, 1, 1))
+        last = min(date(y.year, 12, 31), today)
+        if last < first:  # cannot happen for an actual year; a guard, never a negative span
+            last = first
+        flows.append(MW.Flow(day=first, until=last, amount=-y.net_cash))
+    return flows
+
+
+def _fields(weighted: MW.MoneyWeighted, tax_open: bool) -> dict[str, object]:
+    if tax_open:
+        return {"no_percent": NoPercentReason.TAX_OPEN, "average_invested_eur": weighted.average}
+    return {
+        "money_weighted_percent": weighted.percent,
+        "average_invested_eur": weighted.average,
+        "no_percent": None if weighted.no_percent is None else NoPercentReason(weighted.no_percent),
+    }
+
+
+def _one_percent(p: PropertyPayback, dates: dict[UUID, date], today: date) -> PropertyPayback:
+    """„Gewinn bei Verkauf heute“ ÷ the average money invested (D327); none with a reason."""
+    if p.reason is not None or p.paid_in is None or p.sale_today is None:
+        return p
+    weighted = MW.money_weighted(_flows(p, dates[p.property_id], today), p.sale_today.profit, today)
+    return p.model_copy(update=_fields(weighted, p.sale_today.tax_not_computed))
+
+
+def _with_percent(
+    total: PropertiesPayback, dates: dict[UUID, date], today: date
+) -> PropertiesPayback:
+    """profit_today ÷ the counted properties' average money invested, their flows together."""
+    counted = [
+        p for p in total.properties if p.reason is None and p.paid_in is not None and p.sale_today
+    ]
+    if not counted:
+        return total
+    flows = [f for p in counted for f in _flows(p, dates[p.property_id], today)]
+    weighted = MW.money_weighted(flows, total.profit_today, today)
+    tax_open = any(p.sale_today is not None and p.sale_today.tax_not_computed for p in counted)
+    return total.model_copy(update=_fields(weighted, tax_open))

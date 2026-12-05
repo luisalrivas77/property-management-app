@@ -11,6 +11,8 @@
 // yet) adds nothing. The Anlage V tab keeps its own list for one property. Per property also
 // the Nebenkostenpauschale rise test (phase-4.md D155 (4)): a Pauschale that can rise or must
 // fall is a to-do with its pre-filled „Mietänderung“ and the letter (components/flatRate.tsx).
+// In December the year-end checklist comes first (phase-3.md D329, components/yearEnd.tsx): what
+// only counts for the year if done by 31 December.
 import Link from "next/link";
 import { useCallback, useState } from "react";
 
@@ -38,6 +40,7 @@ import {
   type TodoEntry,
 } from "./todos";
 import { useLoad, type Loaded } from "./useLoad";
+import { loadYearEnd, yearEndTodos, type YearEndChecklist } from "./yearEnd";
 
 type AnlageNDraft = components["schemas"]["AnlageNDraft"];
 type ReturnEstimate = components["schemas"]["ReturnEstimate"];
@@ -56,6 +59,7 @@ interface OverviewTodosData {
   /** noPay: the owner has no certificate, payslip or expected pay this year (anlage_n.no_pay). */
   owners: { owner: Owner; draft: AnlageNDraft | null; noPay: boolean }[];
   estimate: ReturnEstimate | null;
+  yearEnd: YearEndChecklist | null;
 }
 
 /** A source that cannot be read adds nothing (its own screen says why). */
@@ -68,10 +72,11 @@ function orNull<T>(promise: Promise<T>): Promise<T | null> {
 
 async function loadTodos(): Promise<OverviewTodosData> {
   const year = Number(todayIso().slice(0, 4));
-  const [properties, owners, estimate] = await Promise.all([
+  const [properties, owners, estimate, yearEnd] = await Promise.all([
     ok(api.GET("/api/properties")),
     orNull(ok(api.GET("/api/owners"))),
     orNull(ok(api.GET("/api/tax/return-estimate", { params: { query: { tax_year: year } } }))),
+    orNull(loadYearEnd(todayIso())),
   ]);
   const perProperty = await Promise.all(
     properties.map(async (property): Promise<PropertyTodos> => {
@@ -101,7 +106,7 @@ async function loadTodos(): Promise<OverviewTodosData> {
       }
     }),
   );
-  return { year, properties: perProperty, owners: perOwner, estimate };
+  return { year, properties: perProperty, owners: perOwner, estimate, yearEnd };
 }
 
 // The open Jahresfragen are one entry of their own; these say the same.
@@ -145,6 +150,9 @@ function buildEntries(data: OverviewTodosData, reminders: Reminder[], onChanged:
     seen.add(key);
     return true;
   };
+
+  const label = (id: string) => data.properties.find((p) => p.property.id === id)?.property.label ?? "";
+  entries.push(...yearEndTodos(data.yearEnd, label));
 
   for (const { property, year, items, draft, flatRate } of data.properties) {
     // The rise test needs no tax year, so it is listed even when the checklist is unreadable.

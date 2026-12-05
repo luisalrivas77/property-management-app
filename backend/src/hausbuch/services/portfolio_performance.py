@@ -76,6 +76,7 @@ from hausbuch.db.tables import price as price_table
 from hausbuch.db.tables import transaction as transaction_table
 from hausbuch.rules import valuation
 from hausbuch.rules.matching import TRANSFER_CATEGORIES
+from hausbuch.rules.performance import money_weighted as MW
 from hausbuch.rules.performance import portfolio as R
 from hausbuch.schemas.chain import GroupKind
 from hausbuch.schemas.enums import AccountKind, AllocationStatus
@@ -85,6 +86,7 @@ from hausbuch.schemas.household import (
     PricePoint,
     PriceSourceKind,
 )
+from hausbuch.schemas.performance import NoPercentReason
 from hausbuch.schemas.portfolio import (
     AssetsPerformance,
     NoRateReason,
@@ -352,7 +354,23 @@ class _Flows:
 _RATIO_LIMIT = Decimal(1_000_000)  # GainRatio: twelve digits, six of them places
 
 
-def _figures(p: R.Performance) -> PortfolioFigures:
+def _set_figures(
+    flows: Sequence[R.Flow],
+    values: dict[Hashable, Decimal],
+    members: set[UUID],
+    today: date,
+    unvalued: dict[UUID, int],
+) -> PortfolioFigures:
+    """A portfolio's or a set's figures, with the money-weighted percent of its gain over the same
+    external flows (phase 10 §7.16 (b) 1, D327)."""
+    p = R.combined(flows, values, members, today, unvalued)
+    weighted = MW.money_weighted(
+        [MW.Flow(day=f.on, amount=f.amount) for f in R.external(flows, members)], p.gain, today
+    )
+    return _figures(p, weighted)
+
+
+def _figures(p: R.Performance, weighted: MW.MoneyWeighted) -> PortfolioFigures:
     rate = p.yearly_return
     reason = None if p.no_rate is None else NoRateReason(p.no_rate.value)
     if rate is not None and (rate <= -1 or abs(rate) >= 1000):
@@ -373,6 +391,9 @@ def _figures(p: R.Performance) -> PortfolioFigures:
         no_rate=reason,
         unpriced_flows=p.unpriced,
         unvalued_positions=p.unvalued,
+        money_weighted_percent=weighted.percent,
+        average_invested_eur=weighted.average,
+        no_percent=None if weighted.no_percent is None else NoPercentReason(weighted.no_percent),
     )
 
 
@@ -546,7 +567,7 @@ def assets_performance(conn: Connection, today: date) -> AssetsPerformance:
             account_id=r.id,
             label=r.label,
             kind=kinds[r.id],
-            figures=_figures(R.combined(flows.rule, values, {r.id}, today, unvalued)),
+            figures=_set_figures(flows.rule, values, {r.id}, today, unvalued),
             flows=sorted(by_account.get(r.id, []), key=lambda f: f.on),
             unbooked_lines=unbooked.get(r.id, 0),
             waiting=r.id in waiting,
@@ -556,9 +577,9 @@ def assets_performance(conn: Connection, today: date) -> AssetsPerformance:
     ]
     etf_ids = {i for i in ids if kinds[i] in _ETF_KINDS}
     crypto_ids = {i for i in ids if kinds[i] in _CRYPTO_KINDS}
-    etf = _figures(R.combined(flows.rule, values, etf_ids, today, unvalued))
-    crypto = _figures(R.combined(flows.rule, values, crypto_ids, today, unvalued))
-    invested = _figures(R.combined(flows.rule, values, etf_ids | crypto_ids, today, unvalued))
+    etf = _set_figures(flows.rule, values, etf_ids, today, unvalued)
+    crypto = _set_figures(flows.rule, values, crypto_ids, today, unvalued)
+    invested = _set_figures(flows.rule, values, etf_ids | crypto_ids, today, unvalued)
     estimate, loans = property_net_on(conn, today)
     gross, tax = _distributions(conn, etf_ids, today)
     return AssetsPerformance(

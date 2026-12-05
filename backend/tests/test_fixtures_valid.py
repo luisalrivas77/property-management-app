@@ -198,6 +198,16 @@ PHASE3_CASES = {
         "accepted_counts_and_asks_nothing",
         "claimed_before_handover_not_applied",
     },
+    # D329: the December checklist
+    "year_end": {
+        "november_lists_nothing",
+        "first_of_december_lists_both",
+        "handled_bills_are_not_listed",
+        "lots_inside_the_horizon_only",
+        "one_coin_one_day_is_one_item",
+        "thirty_first_of_december_still_lists",
+        "january_lists_nothing",
+    },
 }
 
 
@@ -287,6 +297,28 @@ PHASE4_CASES = {
         "grundsteuer_from_schedule",
         "grundsteuer_known_later_no_rise",  # D155 (2): the first Bescheid stands for before it
         "grundsteuer_from_twelve_months_of_lines",
+        # D155 (g), 5 Dec 2026: the Wirtschaftsplan counts from the date it applies
+        "plan_decided_rise_before_payment",
+        "plan_month_after_next_wins",
+        "plan_passable_unknown_no_rise",
+        "plan_cost_lines_give_passable",
+        "plan_superseded_by_later",
+        "plan_set_before_first_plan",
+        "plan_whole_advance_line_blocks",
+        "plan_conflicting_parts_of_one_start",
+    },
+    # D155 (g1), (g3): a Wirtschaftsplan's passable part
+    "wirtschaftsplan_passable": {
+        "hand_first",
+        "cost_lines_before_printed",
+        "cost_lines_a_euro_off_refused",
+        "cost_line_unmarked_refused",
+        "printed_above_the_advance_refused",
+        "nothing_known",
+        "cost_line_whole_advance_unknown",
+        "cost_line_whole_advance_then_printed",
+        "printed_equal_to_the_advance_unknown",
+        "typed_equal_to_the_advance_taken",
     },
     # D155 (7): the letter's figures
     "flat_rate_letter": {
@@ -296,6 +328,8 @@ PHASE4_CASES = {
         "fall_from_the_date_the_cost_fell",
         "no_letter_below_the_threshold",
         "no_letter_for_electricity",
+        "rise_from_a_decided_plan",  # D155 (g5): not before the plan's start
+        "no_letter_while_the_passable_part_is_unknown",
     },
 }
 

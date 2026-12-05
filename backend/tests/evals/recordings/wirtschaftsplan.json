@@ -2,13 +2,13 @@
  "format": 1,
  "doc": "wirtschaftsplan",
  "synthetic": false,
- "recorded_on": "2026-11-11",
+ "recorded_on": "2026-12-05",
  "sdk_version": "2.6.0",
  "classify": {
   "prompt_version": "1a1f1775ce7fd623",
   "request_sha256": "cad882158584ac2d012c06ea20c478e9f919254bc438fd9790619926390e52f7",
   "message": {
-   "id": "msg_011CgwikhPdiX2uZvT3Pz4ty",
+   "id": "msg_011ChhjR2oRU1TVhCde44wJ6",
    "container": null,
    "content": [
     {
@@ -46,9 +46,9 @@
  "extract": [
   {
    "prompt_version": "5a4e4a41623c9f1a",
-   "request_sha256": "f5de905f1b6d9a047964bc4cabc91e379bf106400a64816f7e7beaf4e644e8c0",
+   "request_sha256": "2a23054733d869c553b03c790d6825767f346ba97d9368698a9f57a33282dedf",
    "message": {
-    "id": "msg_011CgwikWHeKNzC66garavGS",
+    "id": "msg_011ChhjQmRhcvWxRjE5KSNmo",
     "container": null,
     "content": [
      {
@@ -68,7 +68,7 @@
         "type": "page_location"
        }
       ],
-      "text": "Wirtschaftsplan Einzelplan",
+      "text": "Wirtschaftsplan Einzelplan Hausgeld",
       "type": "text"
      },
      {
@@ -188,7 +188,7 @@
         "type": "page_location"
        }
       ],
-      "text": "310,00 EUR",
+      "text": "310,00 €",
       "type": "text"
      },
      {
@@ -208,7 +208,7 @@
         "type": "page_location"
        }
       ],
-      "text": "190,00 EUR",
+      "text": "190,00 €",
       "type": "text"
      },
      {
@@ -228,7 +228,7 @@
         "type": "page_location"
        }
       ],
-      "text": "45,00 EUR",
+      "text": "45,00 €",
       "type": "text"
      },
      {
@@ -248,7 +248,7 @@
         "type": "page_location"
        }
       ],
-      "text": "75,00 EUR",
+      "text": "75,00 €",
       "type": "text"
      },
      {
@@ -270,6 +270,26 @@
       ],
       "text": "DE02 1203 0000 0000 2020 51",
       "type": "text"
+     },
+     {
+      "citations": null,
+      "text": "\ncost_lines: ",
+      "type": "text"
+     },
+     {
+      "citations": [
+       {
+        "cited_text": "WEG Lindenstraße 7, 10115 Berlin\r\nWirtschaftsplan 2026 - Einzelplan WE 3\r\ngültig ab 01.01.2026\r\nHausgeld gesamt monatlich: 310,00 EUR\r\ndavon umlagefähige Kosten: 190,00 EUR\r\ndavon nicht umlagefähig (Verwaltung): 45,00 EUR\r\ndavon Erhaltungsrücklage: 75,00 EUR\r\nZahlung an das WEG-Konto DE02 1203 0000 0000 2020 51",
+        "document_index": 0,
+        "document_title": null,
+        "end_page_number": 2,
+        "file_id": null,
+        "start_page_number": 1,
+        "type": "page_location"
+       }
+      ],
+      "text": "umlagefähige Kosten | 190,00 € | monat | umlagefaehig; nicht umlagefähig (Verwaltung) | 45,00 € | monat | nicht_umlagefaehig; Erhaltungsrücklage | 75,00 € | monat | ruecklage",
+      "type": "text"
      }
     ],
     "diagnostics": null,
@@ -287,8 +307,8 @@
      "cache_creation_input_tokens": 0,
      "cache_read_input_tokens": 0,
      "inference_geo": "us",
-     "input_tokens": 3800,
-     "output_tokens": 398,
+     "input_tokens": 4345,
+     "output_tokens": 518,
      "output_tokens_details": {
       "thinking_tokens": 0
      },

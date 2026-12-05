@@ -10,6 +10,9 @@ export const assetsOverview = defineMessages({
     mainTitle: "Eure Anlagen",
     sinceStart: "seit Start",
     gainOpen: "Gewinn offen",
+    // phase 10 §7.16, D327: the property's gain today on its card
+    atSaleToday: (amount: string) => `${amount} bei Verkauf heute`,
+    beforeTax: "ohne Steuer",
     priceMissing: (n: number) => (n === 1 ? "1 Kurs fehlt" : `${n} Kurse fehlen`),
     share: (label: string, percent: number) => `${label} ${percent} %`,
     splitLabel: "Aufteilung der Anlagen",
@@ -58,6 +61,8 @@ export const assetsOverview = defineMessages({
     mainTitle: "Your investments",
     sinceStart: "since start",
     gainOpen: "Gain unknown",
+    atSaleToday: (amount: string) => `${amount} if sold today`,
+    beforeTax: "before tax",
     priceMissing: (n: number) => (n === 1 ? "1 price missing" : `${n} prices missing`),
     share: (label: string, percent: number) => `${label} ${percent}%`,
     splitLabel: "Split of the investments",

@@ -15,6 +15,7 @@ from .common import _STRING_ONLY, Money, NonNegativeMoney, ReturnRate, Schema, _
 from .enums import AccountKind
 from .health import YearMonth
 from .household import Quantity
+from .performance import NoPercentReason, SignedPercent
 from .plan import SplitPercent, ValueChangeRate
 
 # A gain as a share of the money paid in, signed, six places (−1 = everything lost). A value
@@ -93,6 +94,12 @@ class PortfolioFigures(Schema):
     no_rate: NoRateReason | None = None
     unpriced_flows: int = Field(default=0, ge=0)
     unvalued_positions: int = Field(default=0, ge=0)
+    # Phase 10 §7.16 (a), D327: gain_eur ÷ the average money invested over the holding (the same
+    # flows, each weighted by its share of the period), one decimal; the average in euros; why
+    # there is none (rules.performance.money_weighted).
+    money_weighted_percent: SignedPercent | None = None
+    average_invested_eur: Money | None = None
+    no_percent: NoPercentReason | None = None
 
 
 class PortfolioPerformance(Schema):

@@ -5,10 +5,10 @@
 // it, and one card per kind; no fund or coin is listed there (Luis, 23 Nov 2026). `?kurs=<asset
 // id>` opens a price form in the detail panel. The tab also holds what Übersicht showed of the
 // net worth over time (components/healthFigures.tsx, AssetsHealthSection): `?month_end=YYYY-MM-DD`
-// opens the card „Monatsabschluss festhalten“ for that month-end, and „Vermögen im Verlauf“
-// follows. Under it since phase 10 wave 3 (a) (§7.9 (a), D288): what was Planung › Vermögen, the
-// net worth in some years on the rates the household typed (`#annahme`), its rates changed in place
-// with „Rendite ändern“ (`#rendite`, §7.10 (a)), components/householdPlan.tsx.
+// opens the card „Monatsabschluss festhalten“ for that month-end. Under it the rates the household
+// typed (`#annahme`), changed in place with „Rendite ändern“ (`#rendite`, §7.10 (a)),
+// components/householdPlan.tsx. „Vermögen im Verlauf“ and the net worth in some years (Planung ›
+// Vermögen, §7.9 (a), D288) left the tab on 5 Dec 2026 (§7.16 (e), D327).
 //
 // Anlagen › ETF (phase 6 step 4, §13; phase 10 §7.6): „ETF gesamt“, the depots' gain since the
 // start (./Performance.tsx, GET /assets/performance), this year's distributions, the savings plans
@@ -36,7 +36,7 @@ import { Suspense } from "react";
 import { api, ok } from "@/api/client";
 import { todayIso } from "@/components/format";
 import { AssetsHealthSection } from "@/components/healthFigures";
-import { HouseholdProjection, PlanProvider, useStaleAssumptionsRedirect } from "@/components/householdPlan";
+import { HouseholdRates, PlanProvider, useStaleAssumptionsRedirect } from "@/components/householdPlan";
 import { useLoad } from "@/components/useLoad";
 import { useFormat, useT } from "@/i18n";
 import { common } from "@/i18n/common";
@@ -114,7 +114,7 @@ function Assets() {
         <PropertyTab />
       ) : (
         <PlanProvider page="/assets" backLabel={t.tabOverview}>
-          <AssetsHealthSection after={<HouseholdProjection />}>
+          <AssetsHealthSection after={<HouseholdRates />}>
             <OverviewTab priceFor={priceFor} priceDay={priceDay} />
           </AssetsHealthSection>
         </PlanProvider>

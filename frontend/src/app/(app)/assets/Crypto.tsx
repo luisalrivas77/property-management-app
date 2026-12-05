@@ -63,6 +63,7 @@ import {
   depotClass,
   FoldedRows,
   negate,
+  NoRateChip,
   PaidInPanel,
   usePaidInTitle,
   PaymentRows,
@@ -71,6 +72,7 @@ import {
   PerformanceSteps,
   productHolds,
   SplitBar,
+  WeightedChip,
 } from "./PerformanceParts";
 import { PriceBox, PriceBoxOr } from "./PriceBox";
 import { accountKindLabel, ownerLabel } from "./words";
@@ -476,7 +478,12 @@ function AccountCard({
           {gain != null ? (
             <>
               <Chip tone={isNegative(gain) ? "down" : "up"}>{c.gainChip(kf.signedEuro(gain))}</Chip>
-              {figures.yearly_return != null ? <Chip tone={isNegative(figures.yearly_return) ? "down" : "up"}>{c.ratioChip(f.percent((Math.round(Number(figures.yearly_return) * 1000) / 1000).toFixed(3)))}</Chip> : null}
+              <WeightedChip percent={figures.money_weighted_percent} />
+              {figures.yearly_return != null ? (
+                <Chip tone={isNegative(figures.yearly_return) ? "down" : "up"}>{c.ratioChip(f.percent((Math.round(Number(figures.yearly_return) * 1000) / 1000).toFixed(3)))}</Chip>
+              ) : (
+                <NoRateChip figures={figures} />
+              )}
             </>
           ) : (
             <Chip tone="warn">{c.gainOpenChip}</Chip>

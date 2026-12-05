@@ -160,6 +160,8 @@ export const RULE_CODE_TEXT_EN: Record<string, string> = {
     "Only current and savings accounts and credit cards count towards the reserve. Please choose such an account.",
   "household_scenario.one_off_outside":
     "A one-off payment lies after the end of the planning period. Please choose a month within it or extend the period.",
+  "household_scenario.one_off_invalid":
+    "A one-off cannot be paid from the investments yet. Please choose „Reserve“.",
   "household_scenario.withdrawal_invalid":
     "When withdrawing, the scenario's assumptions stay unchanged. Please reload the page.",
   "household_scenario.spending_invalid":
@@ -183,6 +185,8 @@ export const RULE_CODE_TEXT_EN: Record<string, string> = {
   "scenario.scope_invalid": "The scenario does not fit this property or its loans.",
   "flat_rate.no_letter":
     "There is nothing to tell this tenancy today: the costs have not risen by more than €10 a month since the flat rate was set, and have not fallen.",
+  "flat_rate.passable_above_advance":
+    "The recoverable share cannot be higher than the Hausgeld (service charge) without the reserve. Please check the monthly amount in the Wirtschaftsplan.",
   "bank.not_configured":
     "Bank sync is not set up: the FinTS product id is missing or can no longer be read. Please enter it under Settings › Access keys (or in the server configuration, runbook step 14).",
   "bank.rate_limited": "At most four manual syncs per hour. Please try again a little later.",
