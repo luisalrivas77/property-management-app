@@ -7868,6 +7868,48 @@
         }
       }
     },
+    "/api/household-budget/keep": {
+      "post": {
+        "summary": "Household Budget Keep",
+        "operationId": "household_budget_keep_api_household_budget_keep_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BudgetKeepRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/BudgetKept"
+                  },
+                  "type": "array",
+                  "title": "Response Household Budget Keep Api Household Budget Keep Post"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/household-goal": {
       "get": {
         "summary": "Household Goal Get",
@@ -16942,6 +16984,119 @@
         ],
         "title": "BudgetJudgementWord"
       },
+      "BudgetKeepAnswer": {
+        "type": "string",
+        "enum": [
+          "keep",
+          "release"
+        ],
+        "title": "BudgetKeepAnswer",
+        "description": "budget_keep.answer (§7.18 (c), D331, migration 0061): „Behalten“ and „Nicht mehr\nbehalten“."
+      },
+      "BudgetKeepKind": {
+        "type": "string",
+        "enum": [
+          "category",
+          "fixed"
+        ],
+        "title": "BudgetKeepKind",
+        "description": "What a „Behalten“ names (§7.18 (c) 2): a category as Monat lists it, or a fixed payment\n(stored by its series' payee key and interval)."
+      },
+      "BudgetKeepRequest": {
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/BudgetKeepKind"
+          },
+          "key": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Key"
+          },
+          "answer": {
+            "$ref": "#/components/schemas/BudgetKeepAnswer"
+          },
+          "resolutions": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/BudgetResolution"
+            },
+            "propertyNames": {
+              "$ref": "#/components/schemas/AllocationCategory"
+            },
+            "type": "object",
+            "maxProperties": 200,
+            "title": "Resolutions"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "kind",
+          "key",
+          "answer"
+        ],
+        "title": "BudgetKeepRequest",
+        "description": "POST /household-budget/keep (phase 10 §7.18 (c), (i), D331): „Behalten“ (`keep`) or\n„Nicht mehr behalten“ (`release`) on a proposed cut: `key` a category code for `category`,\ntoday's BudgetFixedPayment.key for `fixed`. `resolutions` as on POST\n/household-goal/path/adopt, for the plan adopted again with the keep (§7.18 (c) 5)."
+      },
+      "BudgetKept": {
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/BudgetKeepKind"
+          },
+          "key": {
+            "$ref": "#/components/schemas/AllocationCategory"
+          },
+          "fixed_key": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fixed Key"
+          },
+          "label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Label"
+          },
+          "amount": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]+(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Amount"
+          },
+          "kept_on": {
+            "type": "string",
+            "format": "date",
+            "title": "Kept On"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "kind",
+          "key",
+          "kept_on"
+        ],
+        "title": "BudgetKept",
+        "description": "One item a member keeps, as in force today (§7.18 (i)): `key` the category, or the\nfixed payment's code with `fixed_key` today's series key and `label` its payee;\n`amount` the category's usual month or the payment's expected monthly amount (None for a\ncategory with no spending in the window); `kept_on` the day of the answer in force."
+      },
       "BudgetLine": {
         "properties": {
           "key": {
@@ -17036,6 +17191,42 @@
             ],
             "title": "Fixed Monthly"
           },
+          "fixed_rest": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fixed Rest"
+          },
+          "fixed_shown": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fixed Shown"
+          },
+          "variable_shown": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Variable Shown"
+          },
           "group_means": {
             "anyOf": [
               {
@@ -17112,6 +17303,11 @@
             "type": "string",
             "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
             "title": "Difference"
+          },
+          "kept": {
+            "type": "boolean",
+            "title": "Kept",
+            "default": false
           }
         },
         "additionalProperties": false,
@@ -17354,6 +17550,11 @@
           "cancelled": {
             "type": "boolean",
             "title": "Cancelled",
+            "default": false
+          },
+          "kept": {
+            "type": "boolean",
+            "title": "Kept",
             "default": false
           }
         },
@@ -17885,6 +18086,16 @@
             ],
             "title": "Key"
           },
+          "code": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AllocationCategory"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "label": {
             "anyOf": [
               {
@@ -17948,7 +18159,8 @@
           "fixed_ended",
           "fixed_changed",
           "income_moved",
-          "goal_needs_more"
+          "goal_needs_more",
+          "kept_cut"
         ],
         "title": "BudgetTriggerKind",
         "description": "What makes „Budget prüfen“ show (§7.15 (f), D325)."
@@ -23559,7 +23771,8 @@
           "household_scenario.created",
           "household_scenario.withdrawn",
           "plan.explanation_stored",
-          "household.mark_recorded"
+          "household.mark_recorded",
+          "household.budget_keep_recorded"
         ],
         "title": "EventType"
       },
@@ -24660,6 +24873,11 @@
               }
             ],
             "title": "Reference Usable"
+          },
+          "kept": {
+            "type": "boolean",
+            "title": "Kept",
+            "default": false
           }
         },
         "additionalProperties": false,
@@ -24876,6 +25094,13 @@
                 "type": "null"
               }
             ]
+          },
+          "kept": {
+            "items": {
+              "$ref": "#/components/schemas/BudgetKept"
+            },
+            "type": "array",
+            "title": "Kept"
           }
         },
         "additionalProperties": false,
@@ -25421,6 +25646,67 @@
         "title": "GoalBudget",
         "description": "One category of a spending scenario: its measured mean and its budget (D272's class)."
       },
+      "GoalBudgetBridge": {
+        "properties": {
+          "source": {
+            "type": "string",
+            "enum": [
+              "saved",
+              "proposal"
+            ],
+            "title": "Source"
+          },
+          "saving": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Saving"
+          },
+          "rental_cash": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Rental Cash"
+          },
+          "buffer": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Buffer"
+          },
+          "invested": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Invested"
+          },
+          "anlegbar": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Anlegbar"
+          },
+          "plan": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Plan"
+          },
+          "extra_saving": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Extra Saving"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "source",
+          "saving",
+          "rental_cash",
+          "buffer",
+          "invested",
+          "anlegbar",
+          "plan",
+          "extra_saving"
+        ],
+        "title": "GoalBudgetBridge",
+        "description": "§7.18 (d) 1, D332 (Q-O203 „A“, Luis 5 Dec 2026), chain 1, budget → plan: `saving` S the\nincome less the budget as the walk counts it (a steady month: no planned one-off, no\ntemporary spending change); `rental_cash` C the window's mean, signed; `buffer` P the\nwalk's buffer on S + C (0 when S + C ≤ 0); `invested` W = S + C − P, the walk's investable\nmonth under that budget; `anlegbar` the plan's „Anlegbar“; `plan` M = Anlegbar + extra;\n`extra_saving` X = W − M, the overshoot of an all-or-nothing cut and the whole-euro\nrounding (negative only for a saved budget that leaves less than the plan). `source`:\n`saved` while the adopted plan's budget is followed and not moved, else `proposal`.\nCloses to the cent by construction."
+      },
       "GoalChoice": {
         "properties": {
           "spending": {
@@ -25475,6 +25761,64 @@
         "type": "object",
         "title": "GoalChoice",
         "description": "What the household chose for its goal, each with the day chosen (§7.9 (d), (e)). The\nadopted budget itself is the scenario's `spending_changes` („Als Budget übernehmen“\nsupersedes the default scenario with them); `investment` is a placeholder for §7.9 (e)."
+      },
+      "GoalCutsBridge": {
+        "properties": {
+          "extra": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Extra"
+          },
+          "buffer_on_extra": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Buffer On Extra"
+          },
+          "base": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Base"
+          },
+          "refunds": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Refunds"
+          },
+          "fixed_above_mean": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Fixed Above Mean"
+          },
+          "rounding": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Rounding"
+          },
+          "overshoot": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Overshoot"
+          },
+          "cuts": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Cuts"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "extra",
+          "buffer_on_extra",
+          "base",
+          "refunds",
+          "fixed_above_mean",
+          "rounding",
+          "overshoot",
+          "cuts"
+        ],
+        "title": "GoalCutsBridge",
+        "description": "§7.18 (d) 2, D332, chain 2, extra → cuts: `extra` e; `buffer_on_extra` g(e) − e (the\nbuffer's gross-up, rules/budget/fixed_budget `gross`); `base` D = the proposal's base (every\nfixed payment at its monthly amount, every category at its usual month) above the measured\nregular spending, in parts: `refunds` (categories whose window mean is below 0 count 0),\n`fixed_above_mean` (Σ a fixed payment's monthly amount − its window mean, signed) and\n`rounding` (Σ a category's usual month − its mean, signed); `overshoot` O = the proposal's\nsaving − its need; `cuts` = the base − the proposal's total, Σ of the cuts list."
       },
       "GoalDetails": {
         "properties": {
@@ -25718,6 +26062,36 @@
                 "type": "null"
               }
             ]
+          },
+          "budget_bridge": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/GoalBudgetBridge"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "cuts_bridge": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/GoalCutsBridge"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "kept_plan": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/GoalKeptPlan"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "additionalProperties": false,
@@ -25746,6 +26120,64 @@
         ],
         "title": "GoalIssue",
         "description": "Why a set goal has no word yet; the card shows the plan's to-dos or the sentence."
+      },
+      "GoalKeptPlan": {
+        "properties": {
+          "missing": {
+            "type": "string",
+            "pattern": "^[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Missing"
+          },
+          "room": {
+            "type": "string",
+            "pattern": "^[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Room"
+          },
+          "later": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Later"
+          },
+          "smaller": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Smaller"
+          },
+          "smaller_months": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]+(\\.[0-9]{1,1})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Smaller Months"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "missing",
+          "room"
+        ],
+        "title": "GoalKeptPlan",
+        "description": "§7.18 (c) 4, D331: with a keep in force, what the plan still misses a month (`missing`,\nthe extra the goal needs at the typed rates less `room`, the room under the keeps; above\n0) and the two ways out, from the walk with that room at the typed rates: `later` the month\nthe goal is then reached (None beyond 40 years), `smaller` the net worth at the due month\n(a reserve goal in months: `smaller_months`)."
       },
       "GoalKind": {
         "type": "string",
@@ -27219,6 +27651,13 @@
             },
             "type": "array",
             "title": "Cuts"
+          },
+          "kept": {
+            "items": {
+              "$ref": "#/components/schemas/BudgetKept"
+            },
+            "type": "array",
+            "title": "Kept"
           }
         },
         "additionalProperties": false,
@@ -27228,7 +27667,7 @@
           "planned"
         ],
         "title": "GoalPlanWants",
-        "description": "Frames 5, 12, 21 („Wünsche · statt Ø …“, 4 Dec 2026, Luis: „The plan doesn't show what\nis cut from the wants“): where the plan asks for more saving, the wishes are cut inside the\nbudget the plan reads, the fixed budget's proposal (GET /household-budget/fixed, the same\n`propose` call; never a second computation): `usual` the wants of the usual month\n(`sides.usual.want`), `planned` the proposal's (`sides.proposal.want`), `cuts` its want\nlines it lowers, each category old → new and each fixed want it cancels (after 0)."
+        "description": "Frames 5, 12, 21 („Wünsche · statt Ø …“, 4 Dec 2026, Luis: „The plan doesn't show what\nis cut from the wants“): where the plan asks for more saving, the wishes are cut inside the\nbudget the plan reads, the fixed budget's proposal (GET /household-budget/fixed, the same\n`propose` call; never a second computation): `usual` the wants of the usual month\n(`sides.usual.want`), `planned` the proposal's (`sides.proposal.want`), `cuts` its want\nlines it lowers, each category old → new and each fixed want it cancels (after 0), each\nonce (§7.18 (b), D330); `kept` the items a member keeps („Behalten“, D331), never cut."
       },
       "GoalPoint": {
         "properties": {
@@ -46516,7 +46955,10 @@
           "one_off",
           "regular",
           "hidden",
-          "shown"
+          "shown",
+          "auto",
+          "payee_regular",
+          "payee_auto"
         ],
         "title": "SpendingMarkAnswer",
         "description": "A person's answer (§7.9 (f)): `one_off` and `regular` on a single payment (an\nallocation, (c)); `hidden` („kein Abo“) and `shown` („Wieder anzeigen“) on a series (its\npayee key and interval, (b))."

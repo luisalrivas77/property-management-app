@@ -156,6 +156,14 @@ class BudgetLine(Schema):
     # Σ the fixed means, served so the screen's „fest X · schwankend Y“ sums nothing (D269):
     # fixed_monthly + variable = monthly. Present exactly when `fixed` is.
     fixed_monthly: Money | None = None
+    # §7.18 (b), D330, need and want only: the part of `variable` that is Abos & Verträge (no
+    # series), at least 0; the card moves it from „Variabel“ to „Fest“ as one row „Weitere Abos
+    # & Verträge“. Present exactly when `fixed` is. `fixed_shown` = fixed_monthly + fixed_rest
+    # and `variable_shown` = variable − fixed_rest are the card's two figures, served so the
+    # card sums nothing (D269); fixed_shown + variable_shown = monthly.
+    fixed_rest: Money | None = None
+    fixed_shown: Money | None = None
+    variable_shown: Money | None = None
     # Mockup 33a frame 14, need, want and the one-offs only, set by services.budget: the line's
     # codes by spending group, largest mean first (BudgetGroup). None on saving.
     group_means: list[BudgetGroup] | None = None
@@ -714,15 +722,6 @@ class BudgetKeepKind(StrEnum):
 
     CATEGORY = "category"
     FIXED = "fixed"
-
-
-class BudgetKeepRequest(Schema):
-    """POST /household-budget/keep (§7.18 (i)): `key` a category code for `category`, today's
-    BudgetFixedPayment.key for `fixed`."""
-
-    kind: BudgetKeepKind
-    key: str = Field(min_length=1, max_length=64)
-    answer: BudgetKeepAnswer
 
 
 class BudgetKept(Schema):

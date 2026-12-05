@@ -2942,6 +2942,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/household-budget/keep": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Household Budget Keep */
+        post: operations["household_budget_keep_api_household_budget_keep_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/household-goal": {
         parameters: {
             query?: never;
@@ -6570,6 +6587,59 @@ export interface components {
          * @enum {string}
          */
         BudgetJudgementWord: "on_or_under" | "over";
+        /**
+         * BudgetKeepAnswer
+         * @description budget_keep.answer (§7.18 (c), D331, migration 0061): „Behalten“ and „Nicht mehr
+         *     behalten“.
+         * @enum {string}
+         */
+        BudgetKeepAnswer: "keep" | "release";
+        /**
+         * BudgetKeepKind
+         * @description What a „Behalten“ names (§7.18 (c) 2): a category as Monat lists it, or a fixed payment
+         *     (stored by its series' payee key and interval).
+         * @enum {string}
+         */
+        BudgetKeepKind: "category" | "fixed";
+        /**
+         * BudgetKeepRequest
+         * @description POST /household-budget/keep (phase 10 §7.18 (c), (i), D331): „Behalten“ (`keep`) or
+         *     „Nicht mehr behalten“ (`release`) on a proposed cut: `key` a category code for `category`,
+         *     today's BudgetFixedPayment.key for `fixed`. `resolutions` as on POST
+         *     /household-goal/path/adopt, for the plan adopted again with the keep (§7.18 (c) 5).
+         */
+        BudgetKeepRequest: {
+            kind: components["schemas"]["BudgetKeepKind"];
+            /** Key */
+            key: string;
+            answer: components["schemas"]["BudgetKeepAnswer"];
+            /** Resolutions */
+            resolutions?: {
+                [key: string]: components["schemas"]["BudgetResolution"];
+            };
+        };
+        /**
+         * BudgetKept
+         * @description One item a member keeps, as in force today (§7.18 (i)): `key` the category, or the
+         *     fixed payment's code with `fixed_key` today's series key and `label` its payee;
+         *     `amount` the category's usual month or the payment's expected monthly amount (None for a
+         *     category with no spending in the window); `kept_on` the day of the answer in force.
+         */
+        BudgetKept: {
+            kind: components["schemas"]["BudgetKeepKind"];
+            key: components["schemas"]["AllocationCategory"];
+            /** Fixed Key */
+            fixed_key?: string | null;
+            /** Label */
+            label?: string | null;
+            /** Amount */
+            amount?: string | null;
+            /**
+             * Kept On
+             * Format: date
+             */
+            kept_on: string;
+        };
         /** BudgetLine */
         BudgetLine: {
             key: components["schemas"]["BudgetLineKey"];
@@ -6590,6 +6660,12 @@ export interface components {
             variable?: string | null;
             /** Fixed Monthly */
             fixed_monthly?: string | null;
+            /** Fixed Rest */
+            fixed_rest?: string | null;
+            /** Fixed Shown */
+            fixed_shown?: string | null;
+            /** Variable Shown */
+            variable_shown?: string | null;
             /** Group Means */
             group_means?: components["schemas"]["BudgetGroup"][] | null;
         };
@@ -6613,6 +6689,11 @@ export interface components {
             after: string;
             /** Difference */
             difference: string;
+            /**
+             * Kept
+             * @default false
+             */
+            kept: boolean;
         };
         /**
          * BudgetLineKey
@@ -6716,6 +6797,11 @@ export interface components {
              * @default false
              */
             cancelled: boolean;
+            /**
+             * Kept
+             * @default false
+             */
+            kept: boolean;
         };
         /**
          * BudgetReference
@@ -6900,6 +6986,7 @@ export interface components {
             kind: components["schemas"]["BudgetTriggerKind"];
             /** Key */
             key?: string | null;
+            code?: components["schemas"]["AllocationCategory"] | null;
             /** Label */
             label?: string | null;
             /** Saved */
@@ -6914,7 +7001,7 @@ export interface components {
          * @description What makes „Budget prüfen“ show (§7.15 (f), D325).
          * @enum {string}
          */
-        BudgetTriggerKind: "fixed_new" | "fixed_ended" | "fixed_changed" | "income_moved" | "goal_needs_more";
+        BudgetTriggerKind: "fixed_new" | "fixed_ended" | "fixed_changed" | "income_moved" | "goal_needs_more" | "kept_cut";
         /**
          * BudgetView
          * @description GET /household-budget?scenario_id= (§6). Below three closed months, `income`, `months`
@@ -9159,7 +9246,7 @@ export interface components {
          * EventType
          * @enum {string}
          */
-        EventType: "owner.created" | "owner.updated" | "owner.income_input_recorded" | "owner.return_input_recorded" | "owner.anlage_n_exported" | "property.created" | "property.updated" | "property.purchase_notarized" | "property.possession_transferred" | "property.ownership_set" | "property.acquisition_cost_recorded" | "property.acquisition_cost_updated" | "property.acquisition_cost_removed" | "property.price_split_recorded" | "property.price_split_selected" | "property.tax_input_recorded" | "property.anlage_v_exported" | "property.scenario_recorded" | "unit.created" | "unit.updated" | "tenant.created" | "tenant.updated" | "tenant.erased" | "tenancy.created" | "tenancy.updated" | "tenancy.parties_set" | "tenancy.started" | "tenancy.rent_scheduled" | "tenancy.deposit_received" | "tenancy.notice_given" | "tenancy.ended" | "loan.created" | "loan.updated" | "loan.disbursed" | "document.uploaded" | "document.typed" | "document.linked" | "document.unlinked" | "document.deleted" | "document.classified" | "document.extracted" | "document.read_failed" | "document.received_by_email" | "workspace.settings_changed" | "workspace.income_input_recorded" | "workspace.return_input_recorded" | "workspace.questionnaire_answered" | "workspace.reminder_acknowledged" | "workspace.notification_sent" | "workspace.inbox_poll_failed" | "workspace.inbox_poll_recovered" | "workspace.ai_consent_recorded" | "workspace.prices_fetched" | "workspace.valuation_snapshot_written" | "workspace.crypto_refreshed" | "workspace.bank_pin_set" | "workspace.bank_pin_deleted" | "workspace.app_secret_set" | "workspace.app_secret_deleted" | "workspace.advice_mode_changed" | "proposal.created" | "proposal.superseded" | "proposal.rejected" | "proposal.applied" | "user.signed_in" | "user.signed_out" | "user.sessions_revoked" | "user.passkey_enrolled" | "user.passkey_renamed" | "user.passkey_removed" | "user.invited" | "user.enrolled" | "account.created" | "account.updated" | "account.connection_created" | "account.connection_updated" | "account.sync_started" | "account.sync_approval_needed" | "account.sync_completed" | "account.sync_failed" | "account.statement_fetched" | "account.statements_refused" | "account.statements_answered" | "account.bank_parameters_read" | "account.kind_set" | "account.ownership_set" | "account.movements_imported" | "account.movements_reconciled" | "account.movements_unreconciled" | "account.withdrawal_history_checked" | "account.balance_corrected" | "account.movement_times_corrected" | "account.holdings_confirmed" | "account.holdings_reconciled" | "account.holdings_mismatch" | "account.holding_corrected" | "account.holdings_exported" | "account.deposit_address_learned" | "account.deposit_address_forgotten" | "account.withdrawal_pair_learned" | "account.withdrawal_pair_forgotten" | "wallet.address_added" | "wallet.address_updated" | "wallet.address_revealed" | "asset.created" | "asset.updated" | "asset.price_recorded" | "asset.price_source_failed" | "movement.proposed" | "movement.confirmed" | "movement.superseded" | "wallet.sync_completed" | "wallet.sync_failed" | "wallet.payee_answered" | "wallet.deposit_looked_up" | "movement_group.proposed" | "movement_group.confirmed" | "movement_group.trade_recorded" | "transfer.linked" | "transfer.unlinked" | "statement.imported" | "statement.reconciled" | "statement.unreconciled" | "statement.duplicate_resolved" | "transaction.allocated" | "transaction.reallocated" | "transaction.resort_proposed" | "rule.created" | "rule.disabled" | "health.snapshot_stored" | "household_scenario.created" | "household_scenario.withdrawn" | "plan.explanation_stored" | "household.mark_recorded";
+        EventType: "owner.created" | "owner.updated" | "owner.income_input_recorded" | "owner.return_input_recorded" | "owner.anlage_n_exported" | "property.created" | "property.updated" | "property.purchase_notarized" | "property.possession_transferred" | "property.ownership_set" | "property.acquisition_cost_recorded" | "property.acquisition_cost_updated" | "property.acquisition_cost_removed" | "property.price_split_recorded" | "property.price_split_selected" | "property.tax_input_recorded" | "property.anlage_v_exported" | "property.scenario_recorded" | "unit.created" | "unit.updated" | "tenant.created" | "tenant.updated" | "tenant.erased" | "tenancy.created" | "tenancy.updated" | "tenancy.parties_set" | "tenancy.started" | "tenancy.rent_scheduled" | "tenancy.deposit_received" | "tenancy.notice_given" | "tenancy.ended" | "loan.created" | "loan.updated" | "loan.disbursed" | "document.uploaded" | "document.typed" | "document.linked" | "document.unlinked" | "document.deleted" | "document.classified" | "document.extracted" | "document.read_failed" | "document.received_by_email" | "workspace.settings_changed" | "workspace.income_input_recorded" | "workspace.return_input_recorded" | "workspace.questionnaire_answered" | "workspace.reminder_acknowledged" | "workspace.notification_sent" | "workspace.inbox_poll_failed" | "workspace.inbox_poll_recovered" | "workspace.ai_consent_recorded" | "workspace.prices_fetched" | "workspace.valuation_snapshot_written" | "workspace.crypto_refreshed" | "workspace.bank_pin_set" | "workspace.bank_pin_deleted" | "workspace.app_secret_set" | "workspace.app_secret_deleted" | "workspace.advice_mode_changed" | "proposal.created" | "proposal.superseded" | "proposal.rejected" | "proposal.applied" | "user.signed_in" | "user.signed_out" | "user.sessions_revoked" | "user.passkey_enrolled" | "user.passkey_renamed" | "user.passkey_removed" | "user.invited" | "user.enrolled" | "account.created" | "account.updated" | "account.connection_created" | "account.connection_updated" | "account.sync_started" | "account.sync_approval_needed" | "account.sync_completed" | "account.sync_failed" | "account.statement_fetched" | "account.statements_refused" | "account.statements_answered" | "account.bank_parameters_read" | "account.kind_set" | "account.ownership_set" | "account.movements_imported" | "account.movements_reconciled" | "account.movements_unreconciled" | "account.withdrawal_history_checked" | "account.balance_corrected" | "account.movement_times_corrected" | "account.holdings_confirmed" | "account.holdings_reconciled" | "account.holdings_mismatch" | "account.holding_corrected" | "account.holdings_exported" | "account.deposit_address_learned" | "account.deposit_address_forgotten" | "account.withdrawal_pair_learned" | "account.withdrawal_pair_forgotten" | "wallet.address_added" | "wallet.address_updated" | "wallet.address_revealed" | "asset.created" | "asset.updated" | "asset.price_recorded" | "asset.price_source_failed" | "movement.proposed" | "movement.confirmed" | "movement.superseded" | "wallet.sync_completed" | "wallet.sync_failed" | "wallet.payee_answered" | "wallet.deposit_looked_up" | "movement_group.proposed" | "movement_group.confirmed" | "movement_group.trade_recorded" | "transfer.linked" | "transfer.unlinked" | "statement.imported" | "statement.reconciled" | "statement.unreconciled" | "statement.duplicate_resolved" | "transaction.allocated" | "transaction.reallocated" | "transaction.resort_proposed" | "rule.created" | "rule.disabled" | "health.snapshot_stored" | "household_scenario.created" | "household_scenario.withdrawn" | "plan.explanation_stored" | "household.mark_recorded" | "household.budget_keep_recorded";
         /**
          * ExchangeImport
          * @description An import on the exchange account's page, with its balances per asset.
@@ -9576,6 +9663,11 @@ export interface components {
             reference?: string | null;
             /** Reference Usable */
             reference_usable?: boolean | null;
+            /**
+             * Kept
+             * @default false
+             */
+            kept: boolean;
         };
         /**
          * FixedBudgetDismiss
@@ -9646,6 +9738,8 @@ export interface components {
             /** Todos */
             todos?: components["schemas"]["HealthTodo"][];
             sides?: components["schemas"]["BudgetSides"] | null;
+            /** Kept */
+            kept?: components["schemas"]["BudgetKept"][];
         };
         /**
          * FlatChange
@@ -9912,6 +10006,39 @@ export interface components {
             budget: string;
         };
         /**
+         * GoalBudgetBridge
+         * @description §7.18 (d) 1, D332 (Q-O203 „A“, Luis 5 Dec 2026), chain 1, budget → plan: `saving` S the
+         *     income less the budget as the walk counts it (a steady month: no planned one-off, no
+         *     temporary spending change); `rental_cash` C the window's mean, signed; `buffer` P the
+         *     walk's buffer on S + C (0 when S + C ≤ 0); `invested` W = S + C − P, the walk's investable
+         *     month under that budget; `anlegbar` the plan's „Anlegbar“; `plan` M = Anlegbar + extra;
+         *     `extra_saving` X = W − M, the overshoot of an all-or-nothing cut and the whole-euro
+         *     rounding (negative only for a saved budget that leaves less than the plan). `source`:
+         *     `saved` while the adopted plan's budget is followed and not moved, else `proposal`.
+         *     Closes to the cent by construction.
+         */
+        GoalBudgetBridge: {
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "saved" | "proposal";
+            /** Saving */
+            saving: string;
+            /** Rental Cash */
+            rental_cash: string;
+            /** Buffer */
+            buffer: string;
+            /** Invested */
+            invested: string;
+            /** Anlegbar */
+            anlegbar: string;
+            /** Plan */
+            plan: string;
+            /** Extra Saving */
+            extra_saving: string;
+        };
+        /**
          * GoalChoice
          * @description What the household chose for its goal, each with the day chosen (§7.9 (d), (e)). The
          *     adopted budget itself is the scenario's `spending_changes` („Als Budget übernehmen“
@@ -9925,6 +10052,34 @@ export interface components {
             investment?: string | null;
             /** Investment Chosen On */
             investment_chosen_on?: string | null;
+        };
+        /**
+         * GoalCutsBridge
+         * @description §7.18 (d) 2, D332, chain 2, extra → cuts: `extra` e; `buffer_on_extra` g(e) − e (the
+         *     buffer's gross-up, rules/budget/fixed_budget `gross`); `base` D = the proposal's base (every
+         *     fixed payment at its monthly amount, every category at its usual month) above the measured
+         *     regular spending, in parts: `refunds` (categories whose window mean is below 0 count 0),
+         *     `fixed_above_mean` (Σ a fixed payment's monthly amount − its window mean, signed) and
+         *     `rounding` (Σ a category's usual month − its mean, signed); `overshoot` O = the proposal's
+         *     saving − its need; `cuts` = the base − the proposal's total, Σ of the cuts list.
+         */
+        GoalCutsBridge: {
+            /** Extra */
+            extra: string;
+            /** Buffer On Extra */
+            buffer_on_extra: string;
+            /** Base */
+            base: string;
+            /** Refunds */
+            refunds: string;
+            /** Fixed Above Mean */
+            fixed_above_mean: string;
+            /** Rounding */
+            rounding: string;
+            /** Overshoot */
+            overshoot: string;
+            /** Cuts */
+            cuts: string;
         };
         /**
          * GoalDetails
@@ -9971,6 +10126,9 @@ export interface components {
             plan_parts?: components["schemas"]["GoalWalkParts"] | null;
             without_one_offs?: components["schemas"]["GoalWithoutOneOffs"] | null;
             plan_wants?: components["schemas"]["GoalPlanWants"] | null;
+            budget_bridge?: components["schemas"]["GoalBudgetBridge"] | null;
+            cuts_bridge?: components["schemas"]["GoalCutsBridge"] | null;
+            kept_plan?: components["schemas"]["GoalKeptPlan"] | null;
         };
         /**
          * GoalInvestment
@@ -9984,6 +10142,26 @@ export interface components {
          * @enum {string}
          */
         GoalIssue: "no_projection" | "due_passed" | "beyond_projection" | "used_up" | "no_need";
+        /**
+         * GoalKeptPlan
+         * @description §7.18 (c) 4, D331: with a keep in force, what the plan still misses a month (`missing`,
+         *     the extra the goal needs at the typed rates less `room`, the room under the keeps; above
+         *     0) and the two ways out, from the walk with that room at the typed rates: `later` the month
+         *     the goal is then reached (None beyond 40 years), `smaller` the net worth at the due month
+         *     (a reserve goal in months: `smaller_months`).
+         */
+        GoalKeptPlan: {
+            /** Missing */
+            missing: string;
+            /** Room */
+            room: string;
+            /** Later */
+            later?: string | null;
+            /** Smaller */
+            smaller?: string | null;
+            /** Smaller Months */
+            smaller_months?: string | null;
+        };
         /**
          * GoalKind
          * @description What a household goal measures (phase 10 §7.9 (d), D289 (1)).
@@ -10479,7 +10657,8 @@ export interface components {
          *     budget the plan reads, the fixed budget's proposal (GET /household-budget/fixed, the same
          *     `propose` call; never a second computation): `usual` the wants of the usual month
          *     (`sides.usual.want`), `planned` the proposal's (`sides.proposal.want`), `cuts` its want
-         *     lines it lowers, each category old → new and each fixed want it cancels (after 0).
+         *     lines it lowers, each category old → new and each fixed want it cancels (after 0), each
+         *     once (§7.18 (b), D330); `kept` the items a member keeps („Behalten“, D331), never cut.
          */
         GoalPlanWants: {
             /** Usual */
@@ -10488,6 +10667,8 @@ export interface components {
             planned: string;
             /** Cuts */
             cuts?: components["schemas"]["BudgetLineChange"][];
+            /** Kept */
+            kept?: components["schemas"]["BudgetKept"][];
         };
         /**
          * GoalPoint
@@ -17977,7 +18158,7 @@ export interface components {
          *     payee key and interval, (b)).
          * @enum {string}
          */
-        SpendingMarkAnswer: "one_off" | "regular" | "hidden" | "shown";
+        SpendingMarkAnswer: "one_off" | "regular" | "hidden" | "shown" | "auto" | "payee_regular" | "payee_auto";
         /**
          * SpendingMarkRecorded
          * @description The answer as stored: the row's id and when.
@@ -26635,6 +26816,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HouseholdScenarioBudget"];
+                };
+            };
+            /** @description Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5) */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    household_budget_keep_api_household_budget_keep_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BudgetKeepRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BudgetKept"][];
                 };
             };
             /** @description Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5) */

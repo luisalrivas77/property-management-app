@@ -133,3 +133,23 @@ def test_a_kept_cut_in_a_saved_budget_raises_budget_pruefen() -> None:
         for c in got.categories
         if c.budget_class is BudgetClass.WANT and c.key.value == "hh_subscriptions"
     )
+
+
+def test_the_subscriptions_rest_counts_as_fixed() -> None:
+    """§7.18 (b): the group's spending that is no series moves to the fixed part, at least 0
+    and at most the variable rest; another group's spending stays variable (invented)."""
+    from types import SimpleNamespace as N
+
+    from hausbuch.rules.budget.fixed import fixed_rest
+    from hausbuch.schemas.allocation import AllocationCategory as C
+    from hausbuch.schemas.household import HouseholdGroup as G
+
+    codes = [
+        N(group=G.SUBSCRIPTIONS, monthly=Decimal("50.00")),
+        N(group=G.LEISURE_TRAVEL, monthly=Decimal("200.00")),
+    ]
+    fixed = [N(category=C.HH_SUBSCRIPTIONS, mean=Decimal("30.00"))]
+    assert fixed_rest(codes, fixed, Decimal("220.00")) == Decimal("20.00")
+    assert fixed_rest(codes, fixed, Decimal("10.00")) == Decimal("10.00")  # at most the rest
+    over = [N(category=C.HH_SUBSCRIPTIONS, mean=Decimal("60.00"))]
+    assert fixed_rest(codes, over, Decimal("220.00")) == Decimal("0.00")  # at least 0

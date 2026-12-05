@@ -457,6 +457,27 @@ def path_walk(i: GoalInputs, path: GoalPath) -> Walk | None:
     return _path_walk(i, path)
 
 
+def room_ways_out(
+    i: GoalInputs, room: Decimal
+) -> tuple[str | None, Decimal, Decimal | None] | None:
+    """Phase 10 §7.18 (c) 4, D331: with the keeps in force, the two ways out, from the walk of
+    the real months with `room` a month from next month at the typed rates (as the why reads
+    it): the month the goal is then reached (None beyond the walk), the goal's value at the due
+    month, and a reserve goal's months there (`smaller_months`). None without a projection."""
+    p = i.projection
+    if p is None:
+        return None
+    if i.goal.kind is not GoalKind.NET_WORTH:
+        p = replace(p, split=None)
+    real = real_months(p)
+    first = add_months(current_month(i.today), 1)
+    w = walk(real, extra=room, extra_from=first)
+    month = w.at(i.goal.year_end)
+    due_value = ZERO if month is None else value_of(i.goal, month)
+    later = reached_in(i.goal, w, target_of(i.goal, i.need))
+    return later, due_value, smaller_months(i.goal, due_value, i.need)
+
+
 def need_walk(i: GoalInputs, extra: Decimal) -> Walk | None:
     """Phase 10 §7.14 (Ziel's panel 12): the walk „Nötig im Monat“ is read from, the
     household's projection as it is with `extra` a month from next month to the due month
