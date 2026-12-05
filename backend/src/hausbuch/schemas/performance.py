@@ -967,6 +967,17 @@ SignedPercent = Annotated[
     _string_schema(1, signed=True),
 ]
 
+
+class NoPercentReason(StrEnum):
+    """Why a card shows no money-weighted percent (phase 10 §7.16 (a), D327;
+    rules.performance.money_weighted.NoPercent)."""
+
+    GAIN_OPEN = "gain_open"  # the gain, or a payment's euros, unknown
+    NOT_INVESTED = "not_invested"  # the average money invested is ≤ 0
+    OUT_OF_RANGE = "out_of_range"  # the percent too large to show
+    TAX_OPEN = "tax_open"  # the property's sale tax today not computed (tax_not_computed)
+
+
 PaybackReason = Literal[
     "no_purchase_price",  # the property has no price: no own money put in to compare with
     "ownership_ended",  # sold: the net worth leaves it out too
@@ -1057,6 +1068,12 @@ class PropertyPayback(Schema):
     error_code: str | None = None
     loan_id: UUID | None = None  # reason loan_not_valued: the loan whose schedule fails
     projection_error_code: str | None = None
+    # Phase 10 §7.16 (b) 2, D327, read only: „Gewinn bei Verkauf heute“ (sale_today.profit) ÷ the
+    # average money invested, the own money put in on the purchase date and each actual year's
+    # net cash spread over its held part (rules.performance.money_weighted).
+    money_weighted_percent: SignedPercent | None = None
+    average_invested_eur: Money | None = None
+    no_percent: NoPercentReason | None = None
 
 
 class PropertiesPayback(Schema):
@@ -1080,3 +1097,8 @@ class PropertiesPayback(Schema):
     sale_year: TaxYear | None = None
     tax_estimated_years: list[TaxYear] = Field(default_factory=list)
     income_missing_years: list[TaxYear] = Field(default_factory=list)
+    # Phase 10 §7.16 (b) 2, D327, read only: profit_today ÷ the counted properties' average money
+    # invested (their flows together).
+    money_weighted_percent: SignedPercent | None = None
+    average_invested_eur: Money | None = None
+    no_percent: NoPercentReason | None = None

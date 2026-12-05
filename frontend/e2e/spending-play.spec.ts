@@ -838,8 +838,9 @@ for (const scheme of ["light", "dark"] as const) {
     expect(await pageWidth()).toBeLessThanOrEqual(390);
 
     await page.goto("/assets");
-    await expect(page.getByRole("region", { name: "Vermögen in einigen Jahren: eure Annahme" })).toBeVisible();
-    await expect(page.getByTestId("planned-changes").first()).toContainText("mit 1 geplanten Änderung");
+    // §7.16 (e), D327: the net worth in some years (which named the change) left Anlagen; the
+    // rates stay as their own card.
+    await expect(page.getByRole("region", { name: "Eure Renditeannahmen" })).toBeVisible();
     expect(await pageWidth()).toBeLessThanOrEqual(390);
 
     // Each lever's own form, opened by a cold load of its link (§7.10 (a) 7).

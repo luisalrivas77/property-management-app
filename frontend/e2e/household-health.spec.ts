@@ -389,7 +389,7 @@ test("Übersicht's „Grenzen“ keeps the default's budget targets and class mo
   expect(posted[0]?.levers?.budget_class_overrides).toEqual({ hh_groceries: "want" });
 });
 
-test("the rate fields start empty, and the projection appears only after a rate is saved", async ({ page, signedIn }) => {
+test("the rate fields start empty, and the rate shows once it is saved", async ({ page, signedIn }) => {
   void signedIn;
   const window = [monthsBack(4), monthsBack(3), monthsBack(2)];
   const posted = await scenarios(page);
@@ -400,10 +400,11 @@ test("the rate fields start empty, and the projection appears only after a rate 
     return plan(window, last ? `scenario-${posted.length}` : null, last?.levers?.value_change?.depot ?? null);
   });
 
-  // Planung › Vermögen's old link lands on the card on Anlagen › Übersicht (phase 10 §7.9 (a)).
+  // Planung › Vermögen's old link lands on the rates card on Anlagen › Übersicht (phase 10
+  // §7.9 (a); the net worth in some years left the tab, §7.16 (e), D327).
   await page.goto("/planning?section=vermoegen");
   await expect(page).toHaveURL("/assets#annahme");
-  const card = page.getByRole("region", { name: "Vermögen in einigen Jahren: eure Annahme" });
+  const card = page.getByRole("region", { name: "Eure Renditeannahmen" });
   await expect(card.getByText("Annahme fehlt")).toBeVisible();
   // The server's to-do href (`/planning?tab=haushalt`, rules/plan) opens the rates beside the
   // card itself (§7.10 (a) 7, D299: the panel „Annahmen“ is gone).
@@ -437,7 +438,7 @@ test("the rate fields start empty, and the projection appears only after a rate 
   await expect(form).toHaveCount(0);
   await expect(card.getByText(/Gespeichert als neue Fassung eures Plans/)).toBeVisible();
 
-  await expect(card.getByText(/nach eurer Annahme: 51\.000 €/)).toBeVisible();
+  await expect(card.getByText(/^Fonds und Wertpapiere: 5(,0)? % pro Jahr, eingetragen/)).toBeVisible();
   await expect(card.getByText("Annahme fehlt")).toHaveCount(0);
 });
 
@@ -666,10 +667,11 @@ test("the month-end card, the split and the net worth over time are on Anlagen, 
   await card.getByRole("button", { name: "Monatsabschluss festhalten" }).click();
   await expect.poll(() => snapshots).toEqual([{ as_of: "2026-10-31" }]);
 
-  // „Vermögen im Verlauf“ follows the positions and leaves Übersicht (the total card with its
-  // split is covered by assets-tabs.spec.ts).
+  // „Vermögen im Verlauf“ left Übersicht (§7.6) and Anlagen › Übersicht (§7.16 (e), D327); the
+  // start page's net-worth card shows the month-ends.
   await page.goto("/assets");
-  await expect(page.getByRole("region", { name: "Vermögen im Verlauf" })).toContainText("112.000");
+  await expect(page.getByRole("region", { name: /^Monatsabschluss zum / })).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "Vermögen im Verlauf" })).toHaveCount(0);
   await page.goto("/");
   await expect(page.getByRole("region", { name: "Vermögen im Verlauf" })).toHaveCount(0);
   await expect(page.getByRole("region", { name: "Liquiditätsreserve" })).toHaveCount(0);

@@ -4,6 +4,7 @@
 from datetime import date
 from decimal import Decimal
 
+from hausbuch.rules.performance import money_weighted as MW
 from hausbuch.rules.performance.portfolio import Flow, performance
 from hausbuch.services.portfolio_performance import _figures
 
@@ -13,7 +14,9 @@ ON = date(2026, 11, 23)
 
 def _shown(paid_in: str, value: str):
     flows = [Flow("depot", date(2025, 1, 1), D(paid_in), "t1")]
-    return _figures(performance(flows, D(value), ON))
+    p = performance(flows, D(value), ON)
+    weighted = MW.money_weighted([MW.Flow(day=date(2025, 1, 1), amount=D(paid_in))], p.gain, ON)
+    return _figures(p, weighted)
 
 
 def test_a_negative_value_loses_more_than_was_paid_in():

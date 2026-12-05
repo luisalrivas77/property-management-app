@@ -13896,6 +13896,13 @@ export interface components {
          */
         NoPayFact: Record<string, never>;
         /**
+         * NoPercentReason
+         * @description Why a card shows no money-weighted percent (phase 10 §7.16 (a), D327;
+         *     rules.performance.money_weighted.NoPercent).
+         * @enum {string}
+         */
+        NoPercentReason: "gain_open" | "not_invested" | "out_of_range" | "tax_open";
+        /**
          * NoRateReason
          * @description Why a portfolio shows no yearly return (rules.performance.portfolio.NoRate).
          * @enum {string}
@@ -15318,6 +15325,11 @@ export interface components {
              * @default 0
              */
             unvalued_positions: number;
+            /** Money Weighted Percent */
+            money_weighted_percent?: string | null;
+            /** Average Invested Eur */
+            average_invested_eur?: string | null;
+            no_percent?: components["schemas"]["NoPercentReason"] | null;
         };
         /**
          * PortfolioFlow
@@ -15784,6 +15796,11 @@ export interface components {
             tax_estimated_years?: number[];
             /** Income Missing Years */
             income_missing_years?: number[];
+            /** Money Weighted Percent */
+            money_weighted_percent?: string | null;
+            /** Average Invested Eur */
+            average_invested_eur?: string | null;
+            no_percent?: components["schemas"]["NoPercentReason"] | null;
         };
         /** Property */
         Property: {
@@ -16003,6 +16020,11 @@ export interface components {
             loan_id?: string | null;
             /** Projection Error Code */
             projection_error_code?: string | null;
+            /** Money Weighted Percent */
+            money_weighted_percent?: string | null;
+            /** Average Invested Eur */
+            average_invested_eur?: string | null;
+            no_percent?: components["schemas"]["NoPercentReason"] | null;
         };
         /**
          * Proposal
