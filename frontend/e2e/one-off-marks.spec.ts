@@ -149,7 +149,7 @@ test("a part the AI made one-off shows its reason; „Doch normal zählen“ set
   await expect(panel).toContainText("Warum einmalig");
   await expect(panel).toContainText("einmalige Anschaffung (Konzertkarten)");
   await panel.getByRole("button", { name: "Doch normal zählen", exact: true }).click();
-  await expect(panel.getByRole("status")).toContainText("Für diesen Empfänger markiert die App nichts mehr automatisch.");
+  await expect(panel.getByRole("status").filter({ hasText: "Für diesen Empfänger" })).toContainText("Für diesen Empfänger markiert die App nichts mehr automatisch.");
   expect(state.posted).toEqual([{ allocation_id: PART_A, answer: "payee_regular" }]);
   await panel.getByRole("button", { name: "Wieder automatisch erkennen", exact: true }).click();
   expect(state.posted[1]).toEqual({ allocation_id: PART_A, answer: "payee_auto" });

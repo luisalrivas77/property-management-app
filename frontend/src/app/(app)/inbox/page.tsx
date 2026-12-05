@@ -33,6 +33,7 @@ import { documentLabel, storeAsDocument, UPLOAD_ACCEPT, type Uploaded } from "@/
 import { api, ok } from "@/api/client";
 import { InboxList, isLineItem, loadInbox, privateAccount, type InboxItem } from "@/components/inbox";
 import { ALLOCATION_CATEGORY } from "@/components/labels";
+import { OneOffMark } from "@/components/oneOffMark";
 import { Loading, Notice } from "@/components/ui";
 import { useLoad } from "@/components/useLoad";
 import { ErrorNotice } from "@/lib/ErrorNotice";
@@ -212,6 +213,16 @@ function Inbox() {
     <DetailPanel key="umsatz" title={t.selectedPayment} backLabel={t.title} onClose={close}>
       {account ? <p className="muted">{t.privateAccount(account.label)}</p> : null}
       <AllocationPanel key={selected} transactionId={selected} reasoning={item?.reasoning} question={item?.question} onSaved={onSaved} />
+      {/* Phase 10 §7.18 (g), (e) 5: the payment's one-off part and its answers, which also answer
+          Zu prüfen's „Einmalig?“ / „Ein Abo?“; the server lists none for a rental line. */}
+      <OneOffMark
+        key={`one-off-${selected}`}
+        transactionId={selected}
+        onChanged={() => {
+          resetInbox();
+          inbox.reload();
+        }}
+      />
     </DetailPanel>
   ) : null;
 
