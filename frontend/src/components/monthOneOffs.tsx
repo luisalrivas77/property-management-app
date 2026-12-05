@@ -34,6 +34,11 @@ const SHOWN = 3;
 const letter = (label: string) => label.charAt(0).toUpperCase();
 const nonZero = (value: string | null | undefined) => value != null && toCents(value) !== 0n;
 
+/** A display order only: by booking day, oldest first. */
+function byDay<T extends { booked_on: string }>(list: readonly T[]): T[] {
+  return [...list].sort((a, z) => (a.booked_on < z.booked_on ? -1 : a.booked_on > z.booked_on ? 1 : 0));
+}
+
 export function loadMonthOneOffs(month: string): Promise<MonthOneOffs> {
   return ok(api.GET("/api/household/one-offs", { params: { query: { month } } }));
 }
@@ -101,7 +106,8 @@ export function MonthOneOffCard({
   const rows = useLoad(load);
   if (!nonZero(figures.one_off)) return null;
   const title = t.oneOffMonth(kf.shortMonth(month));
-  const all = rows.data?.payments ?? [];
+  // Oldest first, as the mockup lists them (frame 14); the server sends the newest first.
+  const all = byDay(rows.data?.payments ?? []);
   return (
     <Card variant="top" tone="co" label={title} className={className}>
       <CardHead icon="1×" link={link}>
@@ -133,7 +139,7 @@ export function MonthOneOffsFound({ data, onChanged }: { data: MonthOneOffs | nu
   const kf = useKitFormat();
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<unknown>(null);
-  const payments = data?.payments ?? [];
+  const payments = byDay(data?.payments ?? []);
   const back = data?.set_regular ?? [];
 
   async function autoAgain(allocationId: string) {
