@@ -81,6 +81,8 @@ test("in December „Jetzt dran“ lists the unpaid invoice and the coin turning
   await page.setViewportSize({ width: 390, height: 844 });
 
   await page.goto("/");
+  // The page runs on the pinned day (so the case holds in any month), not on the box's clock.
+  expect(await page.evaluate(() => Date.now())).toBe(DAY.getTime());
   // The card itself: the December items come first among its three rows.
   const card = page.getByRole("region", { name: "Jetzt dran" });
   await expect(card.getByRole("listitem").first()).toContainText(BILL_TITLE);
