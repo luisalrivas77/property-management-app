@@ -119,6 +119,7 @@ def test_every_router_is_included_under_api(engine, tmp_path, monkeypatch):
         "wallet_cards",
         "tax",
         "tax_guide",  # phase 10 D290: /tax/{tax_year}/guide
+        "year_end",  # phase 3 D329: /tax/year-end
         "tax_inputs",
         "tax_exports",
         "performance",

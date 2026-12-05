@@ -56,6 +56,7 @@ from hausbuch.schemas.tax import (
     UnitRow,
     WarningCode,
 )
+from hausbuch.schemas.year_end import YearEndBillFacts, YearEndChecklist, YearEndLotFacts
 
 FIXTURES = Path(__file__).parent / "fixtures" / "phase3"
 
@@ -472,6 +473,20 @@ class DraftFixture(_Fixture):
     cases: list[DraftCase]
 
 
+# --- year_end.yaml (D329) ----------------------------------------------------------------
+
+
+class YearEndCase(Lenient):
+    today: date
+    bills: list[YearEndBillFacts]
+    lots: list[YearEndLotFacts]
+    expect: YearEndChecklist
+
+
+class YearEndFixture(_Fixture):
+    cases: list[YearEndCase]
+
+
 MODELS: dict[str, type[Schema]] = {
     "tax_year": TaxYearFixture,
     "afa": AfaFixture,
@@ -487,6 +502,7 @@ MODELS: dict[str, type[Schema]] = {
     "checklist_phase3": ChecklistFixture,
     "anlage_v_2026": DraftFixture,
     "price_renovation": DraftFixture,  # D287
+    "year_end": YearEndFixture,  # D329
 }
 
 

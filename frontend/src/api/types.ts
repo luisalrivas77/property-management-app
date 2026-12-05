@@ -3873,6 +3873,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/tax/year-end": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Tax Year End
+         * @description From 1 to 31 December: the invoices of a property with no payment found (§11 Abs. 2
+         *     EStG) and the crypto purchases turning free of §23 by 31 January, as facts; empty lists in
+         *     every other month.
+         */
+        get: operations["tax_year_end_api_tax_year_end_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/properties/{property_id}/tax-inputs": {
         parameters: {
             query?: never;
@@ -20923,6 +20945,65 @@ export interface components {
             advice_mode?: components["schemas"]["AdviceMode"];
         };
         /**
+         * YearEndBill
+         * @description „Rechnung … : keine Zahlung gefunden“ (D329 (1)).
+         */
+        YearEndBill: {
+            /**
+             * Document Id
+             * Format: uuid
+             */
+            document_id: string;
+            /**
+             * Property Id
+             * Format: uuid
+             */
+            property_id: string;
+            /** Title */
+            title?: string | null;
+            /** Issuer */
+            issuer?: string | null;
+            /**
+             * Issued On
+             * Format: date
+             */
+            issued_on: string;
+            /** Amount */
+            amount: string;
+        };
+        /**
+         * YearEndChecklist
+         * @description GET /tax/year-end?on=: `today` is the day asked for (`on`, else the Berlin day); `shown`
+         *     only from 1 to 31 December of its year, which is the tax year; outside it both lists are
+         *     empty. `deadline` is 31 December of the tax year; `horizon` the last tax-free day a lot may
+         *     have to be listed (31 January of the next year).
+         */
+        YearEndChecklist: {
+            /**
+             * Today
+             * Format: date
+             */
+            today: string;
+            /** Tax Year */
+            tax_year: number;
+            /** Shown */
+            shown: boolean;
+            /**
+             * Deadline
+             * Format: date
+             */
+            deadline: string;
+            /**
+             * Horizon
+             * Format: date
+             */
+            horizon: string;
+            /** Bills */
+            bills?: components["schemas"]["YearEndBill"][];
+            /** Lots */
+            lots?: components["schemas"]["YearEndLot"][];
+        };
+        /**
          * YearEndDifference
          * @description Frame 12 (and 11): one 31 December of the projection, the saved plan less the typed
          *     one, split as the projection's change splits (§7.5 (7)): `paid_in_less` paid into the
@@ -20946,6 +21027,41 @@ export interface components {
             other_less: string;
             /** Total Less */
             total_less: string;
+        };
+        /**
+         * YearEndLot
+         * @description „<Coin>: steuerfrei verkaufbar ab …“ (D329 (2)): the open lots of one coin that turn
+         *     free on one day, over every account holding a part. `value_eur` None when a part has no
+         *     price; `lot_ids` the lots it sums (principle 2).
+         */
+        YearEndLot: {
+            /**
+             * Coin Id
+             * Format: uuid
+             */
+            coin_id: string;
+            /** Symbol */
+            symbol?: string | null;
+            /** Name */
+            name: string;
+            /** Units */
+            units: string;
+            /** Value Eur */
+            value_eur?: string | null;
+            /**
+             * Acquired On
+             * Format: date
+             */
+            acquired_on: string;
+            /**
+             * Tax Free From
+             * Format: date
+             */
+            tax_free_from: string;
+            /** Account Ids */
+            account_ids?: string[];
+            /** Lot Ids */
+            lot_ids?: string[];
         };
         /**
          * YearFigures
@@ -28421,6 +28537,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["FieldHelp"];
+                };
+            };
+            /** @description Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5) */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    tax_year_end_api_tax_year_end_get: {
+        parameters: {
+            query?: {
+                on?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["YearEndChecklist"];
                 };
             };
             /** @description Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5) */

@@ -72,6 +72,7 @@ from .routes import (
     wallet_sync,
     wallets,
     workspace,
+    year_end,
 )
 
 API_PREFIX = "/api"
@@ -106,6 +107,7 @@ ROUTE_MODULES = (
     wallet_cards,
     tax,
     tax_guide,  # phase 10 D290: /tax/{tax_year}/guide
+    year_end,  # phase 3 D329: /tax/year-end
     tax_inputs,
     tax_exports,
     performance,
