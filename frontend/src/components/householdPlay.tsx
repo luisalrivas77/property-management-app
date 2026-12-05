@@ -25,6 +25,7 @@ import { ErrorNotice } from "@/lib/ErrorNotice";
 
 import { type Resolutions, useBudgetWrite } from "./budgetCollision";
 import { DetailLayout, type Detail, useDetail } from "./DetailPanel";
+import { budgetLabelOf } from "./fixedBudget";
 import { todayIso } from "./format";
 import { fillLevers, type HouseholdPlan } from "./healthShared";
 import { goalTargetText } from "./householdGoal";
@@ -182,6 +183,8 @@ export interface PlayModel {
   endYear: string | null;
   goalTarget: string | null;
   monthYear: (month: string | null | undefined) => string;
+  /** A budget category's name, as Monat's budget names it. */
+  nameOf: (key: string) => string;
   invalid: boolean;
   setInvalid: (field: string, invalid: boolean) => void;
   save: () => Promise<void>;
@@ -299,6 +302,7 @@ function usePlayModel(ready: PlanReady, detail: Detail): { model: PlayModel; dia
       endYear,
       goalTarget,
       monthYear,
+      nameOf: budgetLabelOf(loaded ? (fixed ?? undefined) : undefined),
       invalid,
       setInvalid,
       save,
@@ -413,6 +417,11 @@ function GoalCard({ model }: { model: PlayModel }) {
 
 // --- the fields (frames 1, 2, 8) -------------------------------------------------------------
 
+/** A field's text: „520“ for 520.00, „520,50“ with cents (33e writes whole euros). */
+function fieldText(value: string): string {
+  return decimalInput(value).replace(/,00$/, "");
+}
+
 /** A money field with „−“ and „+“ (33e `.srow.ed`): the text as typed, the draft only when it
  * reads as an amount; `changed` frames it in the accent colour. */
 function AmountField({
@@ -436,7 +445,7 @@ function AmountField({
   onChange: (value: string) => void;
   setInvalid: (field: string, invalid: boolean) => void;
 }) {
-  const [text, setText] = useState(decimalInput(value));
+  const [text, setText] = useState(fieldText(value));
   const [error, setError] = useState(false);
   const typed = (next: string) => {
     setText(next);
@@ -448,7 +457,7 @@ function AmountField({
   };
   const stepped = (cents: number) => {
     const next = stepMoney(value, cents);
-    setText(decimalInput(next));
+    setText(fieldText(next));
     setError(false);
     setInvalid(id, false);
     onChange(next);
@@ -466,7 +475,7 @@ function AmountField({
           aria-invalid={error || undefined}
           value={text}
           onChange={(event) => typed(event.target.value)}
-          onBlur={() => !error && setText(decimalInput(value))}
+          onBlur={() => !error && setText(fieldText(value))}
         />
         <span aria-hidden="true">€</span>
       </span>
@@ -630,7 +639,7 @@ function ClassCard({ model, cls }: { model: PlayModel; cls: "need" | "want" }) {
     const startValue = start.amounts[category.key] ?? category.usual;
     const value = draft.amounts[category.key] ?? startValue;
     const changed = !sameMoney(value, startValue);
-    const name = categoryName(category.key);
+    const name = model.nameOf(category.key);
     const sub = changed
       ? t.insteadShort(kf.euro(startValue))
       : count > 0 && savedBudget
@@ -769,7 +778,7 @@ function OneOffRow({
 }) {
   const t = useT(playText);
   const spend = oneOff.amount.startsWith("-") || oneOff.amount === "";
-  const [text, setText] = useState(decimalInput(oneOff.amount.replace(/^-/, "")));
+  const [text, setText] = useState(fieldText(oneOff.amount.replace(/^-/, "")));
   const [error, setError] = useState(false);
   return (
     <div className="play-oo">

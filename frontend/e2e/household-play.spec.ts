@@ -1,16 +1,16 @@
-// Haushalt › Durchspielen (phase 10 §7.10 (a), D299; mockup 33e v23). The reads of the household
-// plan (GET /household-plan, /health, /health/months, /household-budget, /household-goal), both
-// previews and the scenario writes are mocked, since a workspace with three closed months needs a
-// full ledger; every other read is the real API of a fresh workspace. Invented figures only.
+// Haushalt › Durchspielen (phase 10 §7.17, D328; mockup 33e version 24). The reads of the household
+// plan (GET /household-plan, /health, /health/months, /household-budget, /household-budget/fixed,
+// /household-goal), POST /household-play/preview and /save are mocked, since a workspace with three
+// closed months needs a full ledger; every other read is the real API of a fresh workspace.
+// Invented figures only.
 //
-// - A typed income and a typed category (each in its panel, mockup 33e v23) move „Was das
-//   bewirkt“ through both previews, „Eure Änderungen“ counts the changes, and nothing is stored
-//   until „Als Budget übernehmen“, which stores the income as its difference to today's mean and
-//   the category as a spending change, beside the other levers, then folds the lasting change
-//   into the fixed budget (POST /household-budget/fixed/adopt-changes, §7.15 ruling 2).
-// - „Für alle übernehmen“ sets one month on every changed row; „Zurücksetzen“ drops the draft
-//   and stores nothing.
-// - Phone width, light and dark: no sideways scroll; a screenshot of the tab.
+// - Every amount is a field on the page (finding 6): a typed category, need or income moves the
+//   goal's month and „Was das bewirkt“ through the preview; nothing but the preview is sent until
+//   „Als Budget übernehmen“ (findings 1, 2); the draft survives a switch to Monat.
+// - „Zurücksetzen“ stores nothing; „Vorschlag der App“ fills every field in one tap (finding 3).
+// - After a save every field stays changeable (finding 7); a collision is asked before anything
+//   is written; a one-off has a name and is paid from the reserve (finding 8).
+//
 // - „Aufteilung ändern“ in Haushalt › Ziel's „Womit gerechnet wird“: prefilled from the
 //   purchases, one share filling the other, saved with every other lever, held while the levers'
 //   draft is unsaved (§7.11 (i) item 10).
@@ -394,47 +394,287 @@ async function mockPlan(page: Page, options: { collide?: boolean } = {}) {
   return { posted, planPreviews, goalPreviews, adopted };
 }
 
+// --- Durchspielen since §7.17 (D328, 33e version 24) ----------------------------------------
+
+type PlayDraftBody = components["schemas"]["PlayDraft"];
+type PlayPreview = components["schemas"]["PlayPreview"];
+type BudgetSide = components["schemas"]["BudgetSide"];
+
+const SAVED_AMOUNTS = { hh_groceries: "650.00", hh_dining: "120.00" };
+const side = (need: string, want: string, total: string, saving: string): BudgetSide => ({
+  need,
+  want,
+  need_fixed: "1150.00",
+  want_fixed: "15.00",
+  total,
+  saving,
+});
+
+/** GET /household-budget/fixed (invented): groceries a need, eating out a want, the rent a fixed
+ * need and a streaming plan a fixed want the proposal cancels; `saved` a budget saved from the
+ * goal's plan. */
+function fixedView(saved: boolean): FixedBudgetView {
+  return {
+    as_of: "2026-11-20",
+    month: FIRST,
+    income: "5200.00",
+    proposal: {
+      income: "5200.00",
+      categories: [
+        { key: "hh_groceries", group: "groceries", budget_class: "need", usual: "650.00", amount: "600.00" },
+        { key: "hh_dining", group: "dining", budget_class: "want", usual: "200.00", amount: "100.00" },
+      ],
+      fixed: [
+        { key: "00000000-0000-4000-8000-000000000c01", category: "hh_housing", label: "Miete Muster", budget_class: "need", monthly: "1150.00", cancelled: false },
+        {
+          key: "00000000-0000-4000-8000-000000000c02",
+          category: "hh_streaming",
+          label: "Streaming Muster",
+          budget_class: "want",
+          monthly: "15.00",
+          cancelled: true,
+        },
+      ],
+      total: "1850.00",
+      saving: "3350.00",
+    },
+    saved: saved
+      ? {
+          amounts: SAVED_AMOUNTS,
+          fixed: [],
+          from_month: FIRST,
+          income_at_save: "5200.00",
+          saving_at_save: "3265.00",
+          total: "1935.00",
+        }
+      : null,
+    sides: {
+      usual: side("1800.00", "215.00", "2015.00", "3185.00"),
+      proposal: side("1750.00", "100.00", "1850.00", "3350.00"),
+      saved: saved ? side("1800.00", "135.00", "1935.00", "3265.00") : null,
+      proposal_less_usual: side("-50.00", "-115.00", "-165.00", "165.00"),
+      proposal_less_saved: null,
+      proposal_changes: [],
+      saved_changes: [],
+    },
+  };
+}
+
+/** The levers the mocked plan reads for a draft: eating out as the plan's restaurant (figures()
+ * moves the saving by it), the income changes and one-offs as sent. */
+function draftLevers(body: PlayDraftBody, saved: boolean): HouseholdLevers {
+  const dining = body.amounts?.hh_dining ?? (saved ? SAVED_AMOUNTS.hh_dining : null);
+  return {
+    ...LEVERS,
+    income_changes: body.income_changes ?? [],
+    one_offs: body.one_offs ?? [],
+    spending_changes: dining ? [{ code: "hh_restaurant", monthly: dining, percent: null, from_month: FIRST, to_month: null, mean_at_save: null }] : [],
+  };
+}
+
+/** Every read of the tab, POST /household-play/preview (an answer built from the draft) and POST
+ * /household-play/save; `requests` lists every write the page sends, `previews` each preview's
+ * body and `saves` each save's. */
+async function mockPlay(page: Page, options: { saved?: boolean; collide?: boolean } = {}) {
+  const mocks = await mockPlan(page);
+  let saved = options.saved ?? false;
+  const previews: PlayDraftBody[] = [];
+  const saves: (PlayDraftBody & { resolutions?: Record<string, string> })[] = [];
+  const requests: string[] = [];
+  page.on("request", (request) => {
+    if (request.method() !== "GET" && new URL(request.url()).pathname.startsWith("/api/")) requests.push(new URL(request.url()).pathname);
+  });
+  await serve(page, "/api/household-budget/fixed", () => fixedView(saved));
+  const answer = (body: PlayDraftBody): PlayPreview => {
+    const levers = draftLevers(body, saved);
+    const goal = goalFor(levers);
+    const budget = body.amounts
+      ? side(body.amounts.hh_groceries === "650.00" ? "1800.00" : "1700.00", (15 + Number(body.amounts.hh_dining ?? 0)).toFixed(2), "1900.00", "3300.00")
+      : null;
+    return {
+      plan: plan(levers, null),
+      goal,
+      effects: { budget: null, reserve_dip: null, year_ends: [], budget_saved_at: saved ? "2026-11-29T10:00:00Z" : null, kept_lines: [] },
+      budget,
+      budget_before: budget ? (saved ? side("1800.00", "135.00", "1935.00", "3265.00") : side("1800.00", "215.00", "2015.00", "3185.00")) : null,
+      changes: body.amounts?.hh_dining
+        ? [{ key: "hh_dining", budget_class: "want", before: saved ? "120.00" : "200.00", after: body.amounts.hh_dining, difference: "0.00" }]
+        : [],
+      goal_reached: goal.reached,
+    };
+  };
+  await page.route(
+    (url) => url.pathname === "/api/household-play/preview",
+    (route: Route) => {
+      const body = route.request().postDataJSON() as PlayDraftBody;
+      previews.push(body);
+      return route.fulfill({ json: answer(body) });
+    },
+  );
+  await page.route(
+    (url) => url.pathname === "/api/household-play/save",
+    (route: Route) => {
+      const body = route.request().postDataJSON() as PlayDraftBody & { resolutions?: Record<string, string> };
+      saves.push(body);
+      if (options.collide && saves.length === 1) {
+        return route.fulfill({
+          status: 422,
+          json: {
+            error: "rule_violation",
+            message: "collision",
+            code: "household_scenario.budget_collision",
+            codes: ["household_scenario.budget_collision"],
+            collisions: [{ key: "hh_dining", budget: "120.00", change: "100.00" }],
+          },
+        });
+      }
+      saved = true;
+      return route.fulfill({ status: 201, json: { ...savedDefault(LEVERS), budget_view: fixedView(true) } });
+    },
+  );
+  return { ...mocks, previews, saves, requests };
+}
+
 const effect = (page: Page, key: string) => page.locator(`[data-effect="${key}"]`);
-/** A row's lines per stretch of months, in the panel its „Was das bewirkt“ row opens (33e frame 9). */
-const effectLines = (page: Page, key: string) => page.locator(`[data-effect-lines="${key}"]`);
-/** „Eure Änderungen“ (33e frame 1). */
-const changesCard = (page: Page) => page.getByRole("region", { name: "Eure Änderungen" });
+const mainCard = (page: Page) => page.locator(".play-main");
+const saveBar = (page: Page) => page.getByRole("region", { name: "nicht gespeichert" });
+const dining = (page: Page) => page.getByLabel("Essen gehen & bestellen: Betrag im Monat");
 
 /** A Durchspielen panel: beside the page on a computer, a dialog on the phone. */
 function playPanel(page: Page, name: string) {
   return page.getByRole("complementary", { name }).or(page.getByRole("dialog", { name }));
 }
 
-/** Closes the panel a phone shows over the page (a computer keeps the page beside it). */
-async function closeSheet(page: Page) {
-  const sheet = page.getByRole("dialog");
-  if ((await sheet.count()) > 0) {
-    await sheet.getByRole("button", { name: "Schließen" }).first().click();
-    await expect(sheet).toHaveCount(0);
+/** „Mai 2029“ as the cards write a month. */
+function monthYear(month: string): string {
+  const names = ["Jan.", "Feb.", "März", "Apr.", "Mai", "Juni", "Juli", "Aug.", "Sep.", "Okt.", "Nov.", "Dez."];
+  return `${names[Number(month.slice(5, 7)) - 1]} ${month.slice(0, 4)}`;
+}
+
+test("a typed category moves the goal and „Was das bewirkt“, and nothing but the preview is sent until „Als Budget übernehmen“", async ({
+  page,
+  signedIn,
+}) => {
+  void signedIn;
+  const { previews, saves, requests } = await mockPlay(page);
+  await page.goto("/household?tab=durchspielen");
+  await expect(mainCard(page)).toContainText("So wie jetzt");
+  const today = goalFor(draftLevers({ income_changes: [], one_offs: [] }, false)).reached ?? "";
+  await expect(mainCard(page)).toContainText(monthYear(today));
+  await expect(saveBar(page)).toHaveCount(0);
+
+  // finding 6: the amount is typed on the page, no panel opens; the effect follows the preview
+  await dining(page).fill("100");
+  await expect(effect(page, "investable").getByTestId("effect-with")).toHaveText("1.260 €");
+  await expect(effect(page, "investable").getByTestId("effect-today")).toHaveText("1.170 €");
+  const withChanges = goalFor(draftLevers({ amounts: { ...SAVED_AMOUNTS, hh_dining: "100.00" }, income_changes: [], one_offs: [] }, false)).reached ?? "";
+  await expect(mainCard(page)).toContainText(monthYear(withChanges));
+  await expect(mainCard(page)).toContainText("Mit euren Änderungen");
+  await expect(saveBar(page)).toContainText("1 Änderung");
+  expect(previews.at(-1)?.amounts).toEqual({ hh_groceries: "650.00", hh_dining: "100.00" });
+  expect(previews.at(-1)?.cancelled).toEqual([]);
+
+  // finding 5: needs and income are fields too
+  await page.getByLabel("Lebensmittel und Drogerie: Betrag im Monat").fill("600");
+  await page.getByLabel("Netto im Monat").fill("5500");
+  await expect(saveBar(page)).toContainText("3 Änderungen");
+  await expect.poll(() => previews.at(-1)?.income_changes?.[0]?.monthly_net).toBe("300.00");
+
+  // finding 2: the draft survives a switch to Monat, which shows nothing of it
+  await page.getByRole("link", { name: "Monat" }).first().click();
+  await page.getByRole("link", { name: "Durchspielen" }).first().click();
+  await expect(dining(page)).toHaveValue("100");
+  expect(requests.filter((path) => path !== "/api/household-play/preview")).toEqual([]);
+  expect(saves).toHaveLength(0);
+
+  // finding 1: the button is in the bar at the bottom; frame 13 asks once more
+  await saveBar(page).getByRole("button", { name: "Als Budget übernehmen" }).click();
+  const panel = playPanel(page, "Als Budget übernehmen");
+  await expect(panel).toContainText("3 Änderungen");
+  await panel.getByRole("button", { name: "Übernehmen" }).click();
+  await expect(saveBar(page)).toHaveCount(0);
+  expect(saves).toHaveLength(1);
+  expect(saves[0]?.amounts).toEqual({ hh_groceries: "600.00", hh_dining: "100.00" });
+  expect(saves[0]?.income_changes?.[0]?.monthly_net).toBe("300.00");
+  expect(requests.filter((path) => path !== "/api/household-play/preview")).toEqual(["/api/household-play/save"]);
+});
+
+test("„Zurücksetzen“ stores nothing; „Vorschlag der App“ fills every field in one tap, still unsaved", async ({ page, signedIn }) => {
+  void signedIn;
+  const { saves, requests } = await mockPlay(page, { saved: true });
+  await page.goto("/household?tab=durchspielen");
+  // a saved budget: the main card says so, every field starts at the saved amount
+  await expect(mainCard(page)).toContainText("Euer Budget");
+  await expect(dining(page)).toHaveValue("120");
+  await dining(page).fill("90");
+  await expect(saveBar(page)).toContainText("1 Änderung");
+  await saveBar(page).getByRole("button", { name: "Zurücksetzen" }).click();
+  await expect(saveBar(page)).toHaveCount(0);
+  await expect(dining(page)).toHaveValue("120");
+
+  // finding 3: back to the proposal in one tap, nothing written
+  await page.getByRole("button", { name: "Vorschlag übernehmen" }).click();
+  await expect(dining(page)).toHaveValue("100");
+  await expect(page.getByRole("switch", { name: "Streaming Muster: gekündigt" })).toHaveAttribute("aria-checked", "true");
+  await expect(mainCard(page)).toContainText("Mit dem Vorschlag");
+  await expect(saveBar(page)).toContainText("3 Änderungen");
+  await expect(page.getByRole("button", { name: "Vorschlag übernehmen" })).toHaveCount(0);
+  expect(saves).toHaveLength(0);
+  expect(requests.filter((path) => path !== "/api/household-play/preview")).toEqual([]);
+});
+
+test("after a save every field stays changeable, and a collision is asked before anything is written", async ({ page, signedIn }) => {
+  void signedIn;
+  const { saves } = await mockPlay(page, { collide: true });
+  await page.goto("/household?tab=durchspielen");
+  await dining(page).fill("100");
+  await expect(saveBar(page)).toContainText("1 Änderung");
+  await expect(effect(page, "investable").getByTestId("effect-with")).toHaveText("1.260 €");
+  await saveBar(page).getByRole("button", { name: "Als Budget übernehmen" }).click();
+  await playPanel(page, "Als Budget übernehmen").getByRole("button", { name: "Übernehmen" }).click();
+  const dialog = page.getByRole("dialog", { name: /Welcher Betrag gilt/ });
+  await expect(dialog).toBeVisible();
+  expect(saves).toHaveLength(1);
+  await dialog.getByRole("radio").first().check();
+  await dialog.getByRole("button", { name: "Speichern" }).click();
+  await expect(saveBar(page)).toHaveCount(0);
+  expect(saves).toHaveLength(2);
+  expect(saves[1]?.resolutions).toBeTruthy();
+
+  // finding 7: the income, the needs and the one-offs are still fields
+  await expect(page.getByLabel("Netto im Monat")).toBeEditable();
+  await expect(page.getByLabel("Lebensmittel und Drogerie: Betrag im Monat")).toBeEditable();
+  await page.getByRole("button", { name: "+ Einmalige Ausgabe" }).click();
+  await page.getByLabel("Wofür").fill("Küche");
+  await page.getByLabel("Betrag", { exact: true }).fill("8000");
+  await expect(page.getByText("Bezahlt aus der Reserve")).toBeVisible();
+  await expect(saveBar(page)).toContainText("1 Änderung");
+});
+
+test("on the phone, Durchspielen scrolls no page sideways, light and dark", async ({ page, signedIn }) => {
+  void signedIn;
+  await mockPlay(page);
+  await page.setViewportSize({ width: 390, height: 844 });
+  const pageWidth = () => page.evaluate(() => document.documentElement.scrollWidth);
+  for (const scheme of ["light", "dark"] as const) {
+    await page.emulateMedia({ colorScheme: scheme });
+    await page.goto("/household?tab=durchspielen");
+    await dining(page).fill("100");
+    await page.getByLabel("Netto im Monat").fill("5500");
+    await expect(saveBar(page)).toContainText("2 Änderungen");
+    await page.getByRole("button", { name: "+ Einmalige Ausgabe" }).click();
+    await page.getByLabel("Wofür").fill("Küche");
+    expect(await page.evaluate(() => window.scrollX)).toBe(0);
+    expect(await pageWidth()).toBeLessThanOrEqual(390);
+    await page.screenshot({ path: test.info().outputPath(`durchspielen-${scheme}.png`), fullPage: true });
   }
-}
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.emulateMedia({ colorScheme: "light" });
+  await page.goto("/household?tab=durchspielen");
+  await expect(mainCard(page)).toBeVisible();
+  expect(await pageWidth()).toBeLessThanOrEqual(1280);
+});
 
-/** Opens a starting point's panel (33e frame 2): from „Was wollt ihr durchspielen?“ while nothing
- * is changed, else through „+ Etwas ändern“. */
-async function openChange(page: Page, name: "Einkommen" | "Wünsche" | "Notwendiges" | "Einmaliges") {
-  await expect(page.locator(".play-main")).toBeVisible();
-  await closeSheet(page);
-  const start = page.getByRole("region", { name: "Was wollt ihr durchspielen?" });
-  if ((await start.count()) > 0) {
-    await start.getByRole("link", { name: new RegExp(`^${name}`) }).click();
-    return;
-  }
-  await page.getByRole("link", { name: /Etwas ändern/ }).click();
-  await playPanel(page, "Etwas ändern").getByRole("link", { name: new RegExp(`^${name}`) }).click();
-}
-
-/** Opens a row of „Was das bewirkt“ into its panel. */
-async function openEffect(page: Page, key: string) {
-  await closeSheet(page);
-  await effect(page, key).click();
-}
-
-// The stretches „Anlegbar pro Monat“ and „Sparquote“ show (playDraft.ts), as plain functions.
 const change = (from: string, to: string | null = null) => ({
   code: "hh_restaurant" as const,
   monthly: "100.00",
@@ -496,236 +736,6 @@ test("mergePeriods: consecutive equal lines become one, an open end stays open",
   ]);
 });
 
-test("an income change with an end shows its months and the months after it in „Was das bewirkt“", async ({ page, signedIn }) => {
-  void signedIn;
-  await mockPlan(page);
-  await page.goto("/household?tab=durchspielen");
-  const end = HORIZON[2] ?? "";
-  const after = HORIZON[3] ?? "";
-  await openChange(page, "Einkommen");
-  await page.getByLabel("Netto im Monat: angenommen").fill("5500");
-  await page.getByLabel("Netto im Monat: bis").selectOption(end);
-  await openChange(page, "Wünsche");
-  await page.getByLabel("Geplant pro Monat: Restaurant").fill("100");
-
-  // FIRST … end: (5,500 − 3,800) × 0.9 = 1,530 €; from the month after: (5,200 − 3,800) × 0.9 = 1,260 €.
-  // „Gespart/Monat“ opens its lines per stretch of months (33e frame 9).
-  await openEffect(page, "investable");
-  const lines = effectLines(page, "investable").getByRole("row");
-  await expect(lines).toHaveCount(2);
-  await expect(lines.nth(0).getByRole("cell")).toHaveText(["1.170 €", "1.530 €"]);
-  await expect(lines.nth(1).getByRole("cell")).toHaveText(["1.170 €", "1.260 €"]);
-  await expect(effectLines(page, "investable")).toHaveAccessibleName(/^Gespart im Monat/);
-  await expect(lines.nth(0).getByRole("rowheader")).toContainText(" bis ");
-  await expect(lines.nth(1).getByRole("rowheader")).toHaveText(new RegExp(`^ab .*${after.slice(0, 4)}$`));
-  // The savings rate too: 1,700 ÷ 5,500 = 30.9 %, then 1,400 ÷ 5,200 = 26.9 %.
-  await openEffect(page, "rate");
-  const rate = effectLines(page, "rate").getByRole("row");
-  await expect(rate).toHaveCount(2);
-  await expect(rate.nth(0).getByRole("cell").nth(1)).toHaveText("30,9 %");
-  await expect(rate.nth(1).getByRole("cell").nth(1)).toHaveText("26,9 %");
-  // The other rows keep one line.
-  await expect(effect(page, "reserve").getByTestId("effect-with")).toHaveCount(1);
-  await openEffect(page, "reserve");
-  await expect(playPanel(page, "Reserve-Ziel")).toBeVisible();
-  await expect(effectLines(page, "reserve")).toHaveCount(0);
-});
-
-test("a typed income and category move „Was das bewirkt“, and only „Als Budget übernehmen“ stores them", async ({ page, signedIn }) => {
-  void signedIn;
-  const { posted, planPreviews, goalPreviews, adopted } = await mockPlan(page);
-
-  await page.goto("/household?tab=durchspielen");
-  const tabs = page.getByRole("navigation", { name: "Bereiche" });
-  await expect(tabs.getByRole("link", { name: "Durchspielen" })).toHaveAttribute("aria-current", "page");
-  await expect(page.locator(".play-main")).toContainText("So wie jetzt");
-  await expect(page.getByRole("region", { name: "Was wollt ihr durchspielen?" })).toBeVisible();
-  // Today's figures before anything is typed: the main card opens today's saving.
-  await page.locator(".play-main").click();
-  await expect(page.getByTestId("saved-today")).toHaveText("1.170 €");
-  await closeSheet(page);
-  await expect(page.locator(".play-main")).toBeVisible();
-
-  // The income row: an absolute amount against today's mean.
-  await openChange(page, "Einkommen");
-  await page.getByLabel("Netto im Monat: angenommen").fill("5500");
-  // Wünsche opens into its categories; Restaurant to 100 €.
-  await openChange(page, "Wünsche");
-  await page.getByLabel("Geplant pro Monat: Restaurant").fill("100");
-
-  // (5,500 − 3,800) × 0.9 = 1,530 € with the changes; today's column keeps 1,170 €.
-  await expect(effect(page, "investable").getByTestId("effect-with")).toHaveText("1.530 €");
-  await expect(effect(page, "investable").getByTestId("effect-today")).toHaveText("1.170 €");
-  await expect(changesCard(page).locator(".play-count")).toHaveText("2");
-  await expect(changesCard(page).getByRole("link", { name: /^(Einkommen|Restaurant)/ })).toHaveCount(2);
-  // The goal is asked for the same levers, its spending counted as the household's own choice.
-  await expect.poll(() => goalPreviews.length).toBeGreaterThan(0);
-  expect(goalPreviews.at(-1)?.goal_choice?.spending).toBe("own");
-  expect(planPreviews.at(-1)?.income_changes).toEqual([{ monthly_net: "300.00", from_month: FIRST, to_month: null, note_code: "other" }]);
-  expect(posted).toHaveLength(0);
-  expect(adopted).toHaveLength(0);
-
-  // Another tab: Reserve (33d v5) opens with its main card. „Was mit dem Rest passiert“, whose
-  // „Anlegbar“ this step read, left Reserve with the rebuild (1 Dec 2026); in a normal month it
-  // has no place any more, so only the tab switch itself is checked here.
-  await closeSheet(page);
-  await tabs.getByRole("link", { name: "Reserve" }).click();
-  await expect(tabs.getByRole("link", { name: "Reserve" })).toHaveAttribute("aria-current", "page");
-  await expect(page.locator(".reserve-main")).toBeVisible();
-  // The draft is still there on return: it lives in the provider the Haushalt tabs share.
-  await tabs.getByRole("link", { name: "Durchspielen" }).click();
-  await expect(changesCard(page).locator(".play-count")).toHaveText("2");
-  await changesCard(page).getByRole("link", { name: /^Einkommen/ }).click();
-  await expect(page.getByLabel("Netto im Monat: angenommen")).toHaveValue("5500,00");
-
-  // „Als Budget übernehmen“ (§7.15 ruling 2): the changes kept, then folded into the budget.
-  await closeSheet(page);
-  await page.getByRole("button", { name: "Als Budget übernehmen" }).click();
-  // 33e frame 13: the budget before → after, as the server previews the adopt
-  const budgetCard = playPanel(page, "Als Budget übernehmen").getByRole("region", { name: "Haushalt › Monat › Budget" });
-  await expect(budgetCard.getByText("Budget im Monat")).toBeVisible();
-  await expect(budgetCard.getByText("Plan = Geplant gespart")).toBeVisible();
-  await expect(budgetCard.getByText("Wünsche", { exact: true })).toBeVisible();
-  await expect(budgetCard.getByText("Notwendiges", { exact: true })).toHaveCount(0); // it does not move
-  await playPanel(page, "Als Budget übernehmen").getByRole("button", { name: "Übernehmen" }).click();
-  await expect.poll(() => posted.length).toBe(1);
-  await expect.poll(() => adopted.length).toBe(1);
-  // The budget is written after the scenario is stored, from the stored scenario.
-  expect(adopted[0]).toBe(1);
-  const levers = posted[0]?.levers;
-  expect(levers?.income_changes).toEqual([{ monthly_net: "300.00", from_month: FIRST, to_month: null, note_code: "other" }]);
-  expect(levers?.spending_changes).toEqual([
-    { code: "hh_restaurant", monthly: "100.00", percent: null, from_month: FIRST, to_month: null, mean_at_save: null },
-  ]);
-  // The other levers are kept as stored.
-  expect(levers?.value_change?.depot).toBe("0.05");
-  expect(levers?.reserve_target_months).toBe("6");
-  expect(levers?.goal).toEqual(GOAL);
-  // Kept: nothing is left in the draft, and today's figure is the new plan.
-  await expect(page.getByRole("button", { name: "Als Budget übernehmen" })).toHaveCount(0);
-  await expect(effect(page, "investable")).toHaveCount(0);
-  await page.locator(".play-main").click();
-  await expect(page.getByTestId("saved-today")).toHaveText("1.530 €");
-});
-
-test("behind the collision dialog the adopt panel keeps its cards; the answer writes the budget", async ({ page, signedIn }) => {
-  void signedIn;
-  const { posted, adopted } = await mockPlan(page, { collide: true });
-  await page.goto("/household?tab=durchspielen");
-  await openChange(page, "Wünsche");
-  await page.getByLabel("Geplant pro Monat: Restaurant").fill("100");
-  await closeSheet(page);
-  await page.getByRole("button", { name: "Als Budget übernehmen" }).click();
-  const panel = playPanel(page, "Als Budget übernehmen");
-  await expect(panel.getByText("Budget im Monat")).toBeVisible();
-  await panel.getByRole("button", { name: "Übernehmen" }).click();
-  const ask = page.getByRole("dialog", { name: /Welcher Betrag gilt/ });
-  await expect(ask).toBeVisible();
-  expect(posted).toHaveLength(1);
-  // The draft is kept by now; the panel behind still shows what it showed.
-  // (the dialog is modal, so the panel is inert behind it: found by its classes, not its role)
-  await expect(page.locator(".play-where")).toHaveCount(3);
-  await expect(page.locator(".play-where").filter({ hasText: "Budget im Monat" })).toHaveCount(1);
-  await ask.getByLabel(/Änderung/).check();
-  await ask.getByRole("button", { name: "Speichern" }).click();
-  await expect.poll(() => adopted.length).toBe(2);
-});
-
-test("„Für alle übernehmen“ sets one month on every changed row, and „Zurücksetzen“ stores nothing", async ({ page, signedIn }) => {
-  void signedIn;
-  const { posted, planPreviews, adopted } = await mockPlan(page);
-  await page.goto("/household?tab=durchspielen");
-  await openChange(page, "Einkommen");
-  await page.getByLabel("Netto im Monat: angenommen").fill("5400");
-  await openChange(page, "Wünsche");
-  await page.getByLabel("Geplant pro Monat: Restaurant").fill("150");
-  await expect(changesCard(page).locator(".play-count")).toHaveText("2");
-  // A one-off keeps its own month: „Für alle übernehmen“ moves only the changed rows.
-  const oneOffMonth = HORIZON[1] ?? "";
-  await openChange(page, "Einmaliges");
-  await page.getByRole("button", { name: "Betrag eintragen" }).click();
-  const oneOff = page.getByRole("form", { name: "Einmaliger Betrag" });
-  await oneOff.getByLabel("Monat").selectOption(oneOffMonth);
-  await oneOff.getByLabel("Betrag (+ Einnahme, − Ausgabe)").fill("-2400");
-  await oneOff.getByRole("button", { name: "Hinzufügen" }).click();
-  await expect(changesCard(page).locator(".play-count")).toHaveText("3");
-
-  const month = HORIZON[3] ?? "";
-  await openChange(page, "Wünsche");
-  await page.getByLabel("Ab wann gilt das?").selectOption(month);
-  await page.getByRole("button", { name: "Für alle übernehmen" }).click();
-  await openChange(page, "Einkommen");
-  await expect(page.getByLabel("Netto im Monat: ab")).toHaveValue(month);
-  await expect.poll(() => planPreviews.at(-1)?.income_changes?.[0]?.from_month).toBe(month);
-  expect(planPreviews.at(-1)?.spending_changes?.[0]?.from_month).toBe(month);
-  expect(planPreviews.at(-1)?.one_offs?.[0]?.month).toBe(oneOffMonth);
-  // The effect rows read the month the changes start.
-  await expect(effect(page, "investable")).toContainText("ab");
-
-  // A row typed back to today's figure is no change (§7.10 (a) 3).
-  await openChange(page, "Wünsche");
-  await page.getByLabel("Geplant pro Monat: Restaurant").fill("200");
-  await expect(changesCard(page).locator(".play-count")).toHaveText("2");
-  await openChange(page, "Einkommen");
-  await page.getByLabel("Netto im Monat: angenommen").fill("5200");
-  await expect(changesCard(page).locator(".play-count")).toHaveText("1");
-  // Each panel is its own step now, so a preview can be asked between the two rows: wait for the
-  // one with both rows back.
-  await expect.poll(() => planPreviews.at(-1)?.income_changes ?? []).toEqual([]);
-  expect(planPreviews.at(-1)?.spending_changes ?? []).toEqual([]);
-
-  await closeSheet(page);
-  await page.getByRole("button", { name: "Zurücksetzen" }).click();
-  await expect(page.getByRole("region", { name: "Was wollt ihr durchspielen?" })).toBeVisible();
-  await openChange(page, "Einkommen");
-  await expect(page.getByLabel("Netto im Monat: angenommen")).toHaveValue("");
-  expect(posted).toHaveLength(0);
-  expect(adopted).toHaveLength(0);
-});
-
-test("on the phone, Durchspielen scrolls no page sideways, light and dark", async ({ page, signedIn }) => {
-  void signedIn;
-  await mockPlan(page);
-  await page.setViewportSize({ width: 390, height: 844 });
-  const pageWidth = () => page.evaluate(() => document.documentElement.scrollWidth);
-  const fitsTheWidth = async (field: ReturnType<Page["getByLabel"]>) => {
-    await field.scrollIntoViewIfNeeded();
-    const box = await field.boundingBox();
-    expect(box).not.toBeNull();
-    expect((box?.x ?? 0) + (box?.width ?? 999)).toBeLessThanOrEqual(390);
-  };
-  for (const scheme of ["light", "dark"] as const) {
-    await page.emulateMedia({ colorScheme: scheme });
-    await page.goto("/household?tab=durchspielen");
-    await openChange(page, "Einkommen");
-    await page.getByLabel("Netto im Monat: angenommen").fill("5500");
-    // An end on the income, so „Gespart/Monat“ shows two lines on the phone too.
-    await page.getByLabel("Netto im Monat: bis").selectOption(HORIZON[2] ?? "");
-    await fitsTheWidth(page.getByLabel("Netto im Monat: angenommen"));
-    await openChange(page, "Wünsche");
-    await page.getByLabel("Geplant pro Monat: Restaurant").fill("100");
-    await fitsTheWidth(page.getByLabel("Geplant pro Monat: Restaurant"));
-    await closeSheet(page);
-    await expect(effect(page, "investable").getByTestId("effect-with")).toHaveText("1.530 €");
-    await openEffect(page, "investable");
-    await expect(effectLines(page, "investable").getByRole("row")).toHaveCount(2);
-    expect(await page.evaluate(() => window.scrollX)).toBe(0);
-    expect(await pageWidth()).toBeLessThanOrEqual(390);
-    await closeSheet(page);
-    expect(await pageWidth()).toBeLessThanOrEqual(390);
-    await page.screenshot({ path: test.info().outputPath(`durchspielen-${scheme}.png`), fullPage: true });
-  }
-  // The computer width, once, for the record.
-  await page.setViewportSize({ width: 1280, height: 900 });
-  await page.emulateMedia({ colorScheme: "light" });
-  await page.goto("/household?tab=durchspielen");
-  await expect(page.locator(".play-main")).toBeVisible();
-  expect(await pageWidth()).toBeLessThanOrEqual(1280);
-  await page.screenshot({ path: test.info().outputPath("durchspielen-desktop.png"), fullPage: true });
-});
-
-// „Aufteilung ändern“ in „Womit gerechnet wird“ on Haushalt › Ziel (phase 10 §7.11 (i) item 10,
-// (a) 2): GET /household-plan carries the effective split and the prefill from the purchases;
 // the effective split follows the saved lever once one is stored (invented figures).
 const PREFILL = { depot: "80.0", crypto: "20.0" };
 async function mockSplit(page: Page) {

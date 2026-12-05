@@ -17,7 +17,7 @@ import { HOUSEHOLD_GOAL } from "@/lib/planningRoutes";
 
 import { DetailPanel } from "./DetailPanel";
 import { unsigned } from "./householdPlan";
-import { categoryName, FOLD_AT, type PlayModel, pointAt, reserveReached, segmentAt } from "./householdPlay";
+import { FOLD_AT, type PlayModel, pointAt, reserveReached, segmentAt } from "./householdPlay";
 import {
   Button,
   Buttons,
@@ -133,7 +133,7 @@ function useSavingLines(model: PlayModel): CalcLine[] {
       op: opOf(part),
       label: (
         <>
-          {change.label ?? categoryName(change.key)}
+          {change.label ?? model.nameOf(change.key)}
           <span className="k-sub">{t.arrow(kf.euro(change.before), kf.euro(change.after))}</span>
         </>
       ),
