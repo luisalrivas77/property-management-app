@@ -88,6 +88,7 @@ from hausbuch.rules.errors import (
     HOUSEHOLD_SCENARIO_GOAL_INVALID,
     HOUSEHOLD_SCENARIO_NOT_CURRENT,
     HOUSEHOLD_SCENARIO_ONE_OFF_CODE_INVALID,
+    HOUSEHOLD_SCENARIO_ONE_OFF_INVALID,
     HOUSEHOLD_SCENARIO_ONE_OFF_OUTSIDE,
     HOUSEHOLD_SCENARIO_PATH_INVALID,
     HOUSEHOLD_SCENARIO_SPENDING_INVALID,
@@ -109,6 +110,7 @@ from hausbuch.schemas.plan import (
     HouseholdLevers,
     HouseholdScenario,
     HouseholdScenarioCreate,
+    OneOffPaidFrom,
     SpendingChange,
 )
 
@@ -554,6 +556,12 @@ def _newest(reads: dict[str, MonthRead], today: date) -> str:
 def _check_one_offs(levers: HouseholdLevers, today: date, reads: dict[str, MonthRead]) -> None:
     if not levers.one_offs:
         return
+    if any(o.paid_from is OneOffPaidFrom.INVESTMENTS for o in levers.one_offs):
+        # Phase 10 §7.17 (f): never a choice the walk would ignore (Q-O202)
+        raise RuleViolationError(
+            [HOUSEHOLD_SCENARIO_ONE_OFF_INVALID],
+            "a one-off paid from the investments, which the plan does not walk yet",
+        )
     newest = _newest(reads, today)
     outside = one_offs_outside(levers.one_offs, newest, levers.horizon_months)
     if outside:

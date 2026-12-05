@@ -81,6 +81,7 @@ import {
   savedApplies,
 } from "@/components/fixedBudget";
 import { HouseholdPlayTab } from "@/components/householdPlay";
+import { PlayDraftProvider } from "@/components/householdPlayDraft";
 import { ForecastFreePanel, ForecastIncomePanel, monthForecast } from "@/components/monthForecast";
 import {
   budgetPanelKind,
@@ -366,15 +367,19 @@ function Household() {
         goal={tab === "ziel"}
         layout={tab !== "monat" && tab !== "reserve" && tab !== "durchspielen"}
       >
-        {tab === "monat" ? (
-          <HouseholdYear month={month} />
-        ) : tab === "ziel" ? (
-          <HouseholdGoalTab />
-        ) : tab === "durchspielen" ? (
-          <HouseholdPlayTab />
-        ) : (
-          <HouseholdReserveTab />
-        )}
+        {/* Durchspielen's draft (§7.17 (a)) lives here too, so it survives a tab switch and no
+            other tab sees it before „Als Budget übernehmen“. */}
+        <PlayDraftProvider>
+          {tab === "monat" ? (
+            <HouseholdYear month={month} />
+          ) : tab === "ziel" ? (
+            <HouseholdGoalTab />
+          ) : tab === "durchspielen" ? (
+            <HouseholdPlayTab />
+          ) : (
+            <HouseholdReserveTab />
+          )}
+        </PlayDraftProvider>
       </PlanProvider>
     </section>
   );

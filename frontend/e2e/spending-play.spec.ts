@@ -4,12 +4,11 @@
 // closed months needs a full ledger; every other read is the real API of a fresh workspace.
 // Synthetic figures only.
 //
-// - A typed amount on Haushalt › Durchspielen moves „Was das bewirkt“ through the preview
-//   (phase 10 §7.10 (a), D299: the panel „Annahmen“ is gone), and nothing is stored (no POST to
-//   /household-scenarios) until „Als Budget übernehmen“ (33e), which stores the change, as an amount or a
-//   percent, beside the other levers; Budget then counts it and names the planned change.
-// - The levers beside their figures (§7.10 (a) 7) save on their own and leave Durchspielen's
-//   draft and the Budget's targets as they are.
+// - Durchspielen itself (fields on the page, a preview until saved, one save; phase 10 §7.17,
+//   D328) is e2e/household-play.spec.ts. Here: Planung's old link lands on it, and a saved
+//   planned change is counted and named on Monat with the way there.
+// - The levers beside their figures (§7.10 (a) 7) save on their own and leave the Budget's
+//   targets as they are.
 // - Haushalt shows „Geplant“ and „Unterschied“ only for a code the saved plan names, „bisher“
 //   while the month is open, and the lines that still wait in Zu prüfen.
 import type { Page, Route } from "@playwright/test";
@@ -292,84 +291,21 @@ async function planWithScenarios(
   return { posted, previews, previewIds, rows, adopted };
 }
 
-/** „Eure Änderungen“ on Haushalt › Durchspielen (33e frame 1). */
-const changesCard = (page: Page) => page.getByRole("region", { name: "Eure Änderungen" });
-
-/** Opens Wünsche's panel on Durchspielen (33e frame 8): from „Was wollt ihr durchspielen?“ while
- * nothing is changed, else through „+ Etwas ändern“. */
-async function openWants(page: Page) {
-  await expect(page.locator(".play-main")).toBeVisible();
-  const start = page.getByRole("region", { name: "Was wollt ihr durchspielen?" });
-  if ((await start.count()) > 0) {
-    await start.getByRole("link", { name: /^Wünsche/ }).click();
-    return;
-  }
-  await page.getByRole("link", { name: /Etwas ändern/ }).click();
-  await page.getByRole("complementary", { name: "Etwas ändern" }).getByRole("link", { name: /^Wünsche/ }).click();
-}
-
-/** „Als Budget übernehmen“ and its panel's „Übernehmen“ (33e frame 13). */
-async function adopt(page: Page) {
-  await page.getByRole("button", { name: "Als Budget übernehmen" }).click();
-  await page.getByRole("complementary", { name: "Als Budget übernehmen" }).getByRole("button", { name: "Übernehmen" }).click();
-}
-
-test("a typed amount moves the savings rate and „Anlegbar“ through the preview, and nothing is stored until „Als Budget übernehmen“", async ({
+test("Planung's old link lands on Haushalt › Durchspielen, and Monat names a saved planned change with the way there", async ({
   page,
   signedIn,
 }) => {
   void signedIn;
-  const { posted, previews, previewIds, adopted } = await planWithScenarios(page);
-  await serve(page, "/api/household-budget", () => budget({}));
+  const change = { code: "hh_restaurant" as const, monthly: "100.00", percent: null, from_month: FIRST, to_month: null, mean_at_save: "200.00" };
+  await planWithScenarios(page, [savedDefault({ spending_changes: [change] })]);
+  // „Was übrig bleibt“: FALLBACK, not a normal month. Since Reserve was rebuilt as 33d v5 (1 Dec
+  // 2026) the card renders only in the plan's own budget panel, shown when the month's budget has
+  // no income figures, so the budget is served without them.
+  await serve(page, "/api/household-budget", () => ({ ...budget({}), income: null }));
 
-  // Planung's old link to „Ausgaben durchspielen“ lands on Haushalt › Durchspielen (§7.10 (a)).
   await page.goto("/planning?section=anlegen#ausgaben-durchspielen");
   await expect(page).toHaveURL("/household?tab=durchspielen");
-  const investable = page.locator('[data-effect="investable"]');
-  const rate = page.locator('[data-effect="rate"]');
-  // Today's saving, from the main card (33e frame 7; no goal set, so its saving).
-  await page.locator(".play-main").click();
-  await expect(page.getByTestId("saved-today")).toHaveText("1.170 €");
-  // The fields start empty: the mean is shown beside them, never filled in.
-  await openWants(page);
-  const restaurant = page.getByLabel("Geplant pro Monat: Restaurant");
-  await expect(restaurant).toHaveValue("");
 
-  await restaurant.fill("100");
-  await expect(investable.getByTestId("effect-with")).toHaveText("1.260 €");
-  await expect(rate.getByTestId("effect-with")).toHaveText("26,9 %");
-  await expect(page.getByText("100,00 € weniger als der Durchschnitt")).toBeVisible();
-  await expect(changesCard(page).locator(".play-count")).toHaveText("1");
-  // Today's column and Budget keep the saved plan's figures, and nothing was stored.
-  await expect(investable.getByTestId("effect-today")).toHaveText("1.170 €");
-  expect(previews.length).toBeGreaterThan(0);
-  // No default is saved yet, so the preview names no scenario.
-  expect(new Set(previewIds)).toEqual(new Set([null]));
-  expect(posted).toHaveLength(0);
-  expect(adopted).toHaveLength(0);
-
-  await adopt(page);
-  await expect.poll(() => posted.length).toBe(1);
-  // A lasting change is folded into the fixed budget, after the scenario is stored.
-  await expect.poll(() => adopted).toEqual([1]);
-  const levers = posted[0]?.levers;
-  expect(levers?.spending_changes).toEqual([
-    { code: "hh_restaurant", monthly: "100.00", percent: null, from_month: FIRST, to_month: null, mean_at_save: null },
-  ]);
-  // The other levers are kept.
-  expect(levers?.value_change?.depot).toBe("0.05");
-  expect(levers?.reserve_target_months).toBe("6");
-  // Kept: nothing is left in the draft, and today's figure is the stored plan.
-  await expect(page.getByRole("button", { name: "Als Budget übernehmen" })).toHaveCount(0);
-  await expect(investable).toHaveCount(0);
-  await page.locator(".play-main").click();
-  await expect(page.getByTestId("saved-today")).toHaveText("1.260 €");
-
-  // „Was übrig bleibt“ now counts the planned change and says so, with the way back to
-  // Durchspielen. FALLBACK, not a normal month: since Reserve was rebuilt as 33d v5 (1 Dec 2026)
-  // the card renders only in the plan's own budget panel, shown when the month's budget has no
-  // income figures, so the budget is served without them here (the later route wins).
-  await serve(page, "/api/household-budget", () => ({ ...budget({}), income: null }));
   await page.goto("/household#d-monatsbudget-rest");
   const rest = page.getByRole("region", { name: "Was übrig bleibt · im Monat" });
   await expect(rest.getByTestId("rest-with-changes")).toContainText("1.260,00 €");
@@ -377,39 +313,6 @@ test("a typed amount moves the savings rate and „Anlegbar“ through the previ
   await expect(planned).toContainText("mit 1 geplanten Änderung");
   await planned.getByRole("link", { name: /ansehen/ }).click();
   await expect(page).toHaveURL("/household?tab=durchspielen");
-});
-
-test("a change as a percent of the mean, for some months, is saved as a percent", async ({ page, signedIn }) => {
-  void signedIn;
-  const { posted, adopted } = await planWithScenarios(page);
-  await serve(page, "/api/household-budget", () => budget({}));
-
-  await page.goto("/planning?tab=haushalt#ausgaben-durchspielen");
-  await expect(page).toHaveURL("/household?tab=durchspielen");
-  await openWants(page);
-  await page.getByLabel("Geplant pro Monat: Restaurant").fill("-10");
-  await page.getByRole("group", { name: "Betrag oder Prozent: Restaurant" }).getByRole("button", { name: "%" }).click();
-  await page.getByLabel("bis: Restaurant").selectOption(HORIZON[2] ?? "");
-  await expect(page.locator('[data-effect="investable"]').getByTestId("effect-with")).toHaveText("1.188 €");
-  // An entry the field cannot take keeps the draft's old change, so no save until it is fixed.
-  const save = page.getByRole("button", { name: "Als Budget übernehmen" });
-  const restaurant = page.getByLabel("Geplant pro Monat: Restaurant");
-  await restaurant.fill("-10x");
-  await expect(save).toBeDisabled();
-  await restaurant.fill("-10");
-  await expect(save).toBeEnabled();
-
-  await save.click();
-  await page.getByRole("complementary", { name: "Als Budget übernehmen" }).getByRole("button", { name: "Übernehmen" }).click();
-  await expect.poll(() => posted.length).toBe(1);
-  // A change with an end is kept, not folded into the budget (§7.15 ruling 2).
-  expect(adopted).toHaveLength(0);
-  const change = posted[0]?.levers?.spending_changes?.[0];
-  expect(change?.code).toBe("hh_restaurant");
-  expect(change?.monthly ?? null).toBeNull();
-  expect(Number(change?.percent)).toBe(-0.1);
-  expect(change?.from_month).toBe(FIRST);
-  expect(change?.to_month).toBe(HORIZON[2]);
 });
 
 test("Haushalt shows „Geplant“ and „Unterschied“ only for the codes the saved plan names", async ({ page, signedIn }) => {
@@ -546,7 +449,7 @@ function budget(targets: BudgetTargets, overrides: Record<string, "need" | "want
   };
 }
 
-test("a budget target and the reserve target, each saved in its place, keep Durchspielen's draft, and „Als Budget übernehmen“ keeps both", async ({
+test("a budget target and the reserve target, each saved in its place, keep each other", async ({
   page,
   signedIn,
 }) => {
@@ -555,15 +458,9 @@ test("a budget target and the reserve target, each saved in its place, keep Durc
   await serve(page, "/api/household-budget", () => budget(posted[posted.length - 1]?.levers?.budget_targets ?? {}));
   const tabs = page.getByRole("navigation", { name: "Bereiche" });
 
-  // An unsaved spending change in Durchspielen first.
-  await page.goto("/household?tab=durchspielen");
-  await openWants(page);
-  await page.getByLabel("Geplant pro Monat: Restaurant").fill("150");
-  await expect(changesCard(page).locator(".play-count")).toHaveText("1");
-
   // „Ziele ändern“ in „Euer Budget“ stores the targets alone, on the saved levers (33a v12
   // frame 16: a stepper per class; with no published split the first step starts at 0 %).
-  await tabs.getByRole("link", { name: "Monat" }).click();
+  await page.goto("/household");
   await page.locator('a[href="#d-monatsbudget-offen"]').first().click();
   await page.getByRole("complementary", { name: "Euer Budget" }).getByRole("link", { name: "Ziele ändern ›" }).click();
   const more = page.getByRole("button", { name: "Wünsche: 1 Punkt mehr" });
@@ -580,7 +477,7 @@ test("a budget target and the reserve target, each saved in its place, keep Durc
   await expect(panel).toContainText("Ziel ≤ 30 %");
 
   // The reserve target, changed beside its figure on Haushalt › Reserve (§7.10 (a) 7), stores
-  // only itself over the stored default: the target stays and the spending draft stays a draft.
+  // only itself over the stored default: the target stays.
   await tabs.getByRole("link", { name: "Reserve", exact: true }).click();
   await expect(page).toHaveURL("/household?tab=reserve");
   // 33d v5: the main card opens the reserve's panel, whose button opens „Reserve-Ziel ändern“.
@@ -598,15 +495,6 @@ test("a budget target and the reserve target, each saved in its place, keep Durc
   await expect(lever).toHaveCount(0);
   await expect(page.getByRole("complementary", { name: "Eure Reserve" })).toContainText(/15\.600\s€/);
 
-  // Back in Durchspielen the draft is still there, and keeping it keeps both saved levers.
-  await tabs.getByRole("link", { name: "Durchspielen" }).click();
-  await expect(changesCard(page).locator(".play-count")).toHaveText("1");
-  await adopt(page);
-  await expect.poll(() => posted.length).toBe(3);
-  expect(posted[2]?.levers?.budget_targets?.wants_max).toBe("30.0");
-  expect(posted[2]?.levers?.reserve_target_months).toBe("6.5");
-  expect(posted[2]?.levers?.spending_changes?.map((change) => change.code)).toEqual(["hh_restaurant"]);
-  expect(posted[2]?.supersedes_id).toBe("00000000-0000-4000-8000-000000000a12");
 });
 
 // --- Class moves (D272) and a field left invalid in another section ----------------------------
@@ -773,7 +661,7 @@ test("the reserve's own rate is typed in „Reserve-Ziel ändern“: out of rang
 
 // One test per colour scheme, so each stays inside the test timeout.
 for (const scheme of ["light", "dark"] as const) {
-  test(`on the phone (${scheme}), Haushalt › Budget with a planned change, Durchspielen, Reserve, Anlagen and each lever's form scroll no page sideways`, async ({
+  test(`on the phone (${scheme}), Haushalt › Budget with a planned change, Reserve, Anlagen and each lever's form scroll no page sideways`, async ({
     page,
     signedIn,
   }) => {
@@ -798,29 +686,6 @@ for (const scheme of ["light", "dark"] as const) {
     await expect(rest.getByRole("region", { name: "So entsteht die Zahl" })).toBeVisible();
     expect(await pageWidth()).toBeLessThanOrEqual(390);
     await serve(page, "/api/household-budget", () => budget({}));
-
-    // Durchspielen with the saved change's class open: each category is a stacked row on the
-    // phone, and the planned Restaurant's field, its unit and its month are inside the screen
-    // without a sideways scroll (Luis, 18 Nov 2026).
-    await page.goto("/household?tab=durchspielen");
-    // The saved change is a row of „Eure Änderungen“ (33e frame 5) and opens Wünsche's panel.
-    await changesCard(page).getByRole("link", { name: /^Restaurant/ }).click();
-    const wants = page.getByRole("dialog", { name: "Wünsche durchspielen" });
-    await expect(wants).toBeVisible();
-    for (const field of [
-      page.getByLabel("Geplant pro Monat: Restaurant"),
-      page.getByRole("group", { name: "Betrag oder Prozent: Restaurant" }),
-      page.getByLabel("von: Restaurant"),
-    ]) {
-      await field.scrollIntoViewIfNeeded();
-      const box = await field.boundingBox();
-      expect(box).not.toBeNull();
-      expect(box?.x ?? -1).toBeGreaterThanOrEqual(0);
-      expect((box?.x ?? 0) + (box?.width ?? 999)).toBeLessThanOrEqual(390);
-    }
-    expect(await page.evaluate(() => window.scrollX)).toBe(0);
-    expect(await pageWidth()).toBeLessThanOrEqual(390);
-    await page.screenshot({ path: test.info().outputPath(`durchspielen-planned-${scheme}.png`) });
 
     await page.goto("/household?tab=reserve");
     // 33d v5: the reserve's panel from its main card; an old card panel's link opens it too.
