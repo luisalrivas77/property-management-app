@@ -5,6 +5,8 @@ is a tax figure (nothing is deducted or taxed by this list).
 
 - `YearEndBillFacts`: an invoice document as the service read it, with every signal that it was
   paid or that the §11 sentence does not apply to it; `rules.tax.year_end` decides.
+- `YearEndPaymentFacts`: a live allocation that may have paid an invoice without carrying it
+  (same property, same amount to the cent, booked within the window of the invoice's date).
 - `YearEndLotFacts`: one open lot of `services.holdings.crypto_holdings` (phase 7 D188), as the
   Krypto tab shows it; the rule groups them per coin and tax-free day.
 """
@@ -39,6 +41,19 @@ class YearEndBillFacts(Schema):
     paid_by_line: bool = False
     proof_linked: bool = False
     recorded_cost: bool = False
+
+
+class YearEndPaymentFacts(Schema):
+    """One live allocation of a bank line that could be a bill's payment (D329 (1) amended
+    5 Dec 2026): not superseded, on a line that is no duplicate. `property_id`: its own, else its
+    unit's. `amount`: as booked, negative for a payment out. `carries_invoice`: it already
+    carries an invoice document (then it is that invoice's own payment, `paid_by_line`)."""
+
+    payment_id: UUID
+    property_id: UUID | None = None
+    amount: Money
+    booked_on: date
+    carries_invoice: bool = False
 
 
 class YearEndLotFacts(Schema):

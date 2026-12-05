@@ -7,6 +7,8 @@ December nothing is read at all (the crypto ledger is the heavy part).
   its links name (directly, through a unit or a loan, as services.matching.evidence_of_many
   finds a bill's property), and its signals in a fixed number of queries (a linked payment
   proof is read as a fact but ends nothing, D329 amended).
+- The payments: the live allocations of a bill's amount on its property that carry no invoice
+  (D329 (1) amended 5 Dec 2026), which the rule may match to a bill by amount and date.
 - The lots: the open lots of services.holdings.crypto_holdings, the Krypto tab's own (phase 7
   D188), with their coin as the tab merges it (`coin_id`) and today's value per lot.
 """
@@ -16,7 +18,7 @@ from decimal import Decimal, InvalidOperation
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import Connection, and_, exists, func, select
+from sqlalchemy import Connection, and_, exists, func, or_, select
 
 from hausbuch.db.tables import allocation as allocation_table
 from hausbuch.db.tables import document as document_table
@@ -32,7 +34,12 @@ from hausbuch.schemas.chain import LotSource
 from hausbuch.schemas.document import DocumentExtraction
 from hausbuch.schemas.enums import AllocationStatus, DocumentSubtype, DocumentType
 from hausbuch.schemas.tax import TaxInputKind
-from hausbuch.schemas.year_end import YearEndBillFacts, YearEndChecklist, YearEndLotFacts
+from hausbuch.schemas.year_end import (
+    YearEndBillFacts,
+    YearEndChecklist,
+    YearEndLotFacts,
+    YearEndPaymentFacts,
+)
 
 from . import holdings
 
@@ -42,7 +49,8 @@ _CENT = Decimal("0.01")
 def year_end_checklist(conn: Connection, today: date) -> YearEndChecklist:
     if not rule.shown(today):
         return rule.checklist(today, [], [])
-    return rule.checklist(today, bill_facts(conn), lot_facts(conn, today))
+    bills = bill_facts(conn)
+    return rule.checklist(today, bills, lot_facts(conn, today), payment_facts(conn, bills))
 
 
 # --- The invoices ---------------------------------------------------------------------------
@@ -133,6 +141,53 @@ def _paid_by_line(conn: Connection, ids: list[UUID]) -> set[UUID]:
         )
     )
     return set(conn.execute(query).scalars())
+
+
+def payment_facts(conn: Connection, bills: list[YearEndBillFacts]) -> list[YearEndPaymentFacts]:
+    """The live allocations that may have paid a bill without carrying it (D329 (1) amended
+    5 Dec 2026): a payment out of a bill's amount, on a line that is no duplicate, booked in the
+    bill's window; the rule matches them. The property is the allocation's own, else its unit's;
+    `carries_invoice` when its document is an invoice."""
+    wanted = [b for b in bills if b.issued_on is not None and b.amount is not None]
+    if not wanted:
+        return []
+    first = min(b.issued_on for b in wanted if b.issued_on) - rule.PAYMENT_AFTER
+    last = max(b.issued_on for b in wanted if b.issued_on) + rule.PAYMENT_BEFORE
+    amounts = {-b.amount for b in wanted if b.amount is not None and b.amount > 0}
+    a, t = allocation_table.c, transaction_table.c
+    doc = document_table.c
+    rows = conn.execute(
+        select(
+            a.id,
+            func.coalesce(a.property_id, unit_table.c.property_id).label("property_id"),
+            a.amount,
+            t.booking_date,
+            exists()
+            .where(doc.id == a.document_id, doc.type == DocumentType.INVOICE.value)
+            .label("carries_invoice"),
+        )
+        .select_from(allocation_table)
+        .join(transaction_table, t.id == a.transaction_id)
+        .outerjoin(unit_table, unit_table.c.id == a.unit_id)
+        .where(
+            a.status != AllocationStatus.SUPERSEDED.value,
+            t.excluded_as_duplicate_of.is_(None),
+            a.amount.in_(amounts),
+            t.booking_date >= first,
+            t.booking_date <= last,
+            or_(a.property_id.is_not(None), unit_table.c.property_id.is_not(None)),
+        )
+    )
+    return [
+        YearEndPaymentFacts(
+            payment_id=row.id,
+            property_id=row.property_id,
+            amount=row.amount,
+            booked_on=row.booking_date,
+            carries_invoice=row.carries_invoice,
+        )
+        for row in rows
+    ]
 
 
 def _proof_linked(conn: Connection, ids: list[UUID]) -> set[UUID]:

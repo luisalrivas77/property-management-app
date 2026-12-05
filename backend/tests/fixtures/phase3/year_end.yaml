@@ -1,6 +1,7 @@
 # Rule fixture: the December checklist (hausbuch.rules.tax.year_end.checklist)
 #
-# checklist(today: date, bills: list[YearEndBillFacts], lots: list[YearEndLotFacts])
+# checklist(today: date, bills: list[YearEndBillFacts], lots: list[YearEndLotFacts],
+#           payments: list[YearEndPaymentFacts] = [])
 #   -> YearEndChecklist
 # Spec: docs/phases/phase-3.md D329. Every name, amount and coin below is invented.
 #
@@ -12,6 +13,15 @@
 #   joins the AfA basis, the year of payment does not decide it), and none of the paid signals
 #   holds (paid_by_line, recorded_cost). A linked payment proof alone (proof_linked) ends
 #   nothing: it records no cost (D329 amended 5 Dec 2026). Oldest first, then by document id.
+#   A bill also counts as paid when a payment (a live allocation, `payments`) is on the same
+#   property, carries the bill's amount to the cent as a payment out (amount = -bill amount),
+#   is booked from 30 days before the bill's date to 90 days after it (both days inclusive) and
+#   carries no invoice document (carries_invoice false; one that does is that bill's own
+#   payment, paid_by_line). One payment pays one bill: the bills take the matching payments one
+#   by one, the earlier bill (date, then document id) first; each takes the earliest unused
+#   payment booked on or after its date (up to 90 days), only when there is none the latest
+#   unused one before its date (up to 30 days; ties by payment id); a bill already handled by a cost row (recorded_cost)
+#   takes its payment too; a bill with paid_by_line takes none (D329 amended 5 Dec 2026).
 # - (2) the open lots of a known origin whose tax_free_from lies after `today` and on or before
 #   the horizon, grouped per coin (coin_id) and tax-free day: units summed, value summed (None when
 #   one part has no price), acquired_on the earliest, account_ids and lot_ids sorted as strings.
@@ -31,6 +41,7 @@ ids:
   bill_last_year: 0000329b-0000-4000-8000-000000000008
   bill_no_amount: 0000329b-0000-4000-8000-000000000009
   bill_no_date: 0000329b-0000-4000-8000-00000000000a
+  # the payment cases use 0000329b-…-00000000000b to …-00000000001b and payments 0000329f-…-01 to …-0f
   coin_a: 0000329c-0000-4000-8000-000000000001
   coin_b: 0000329c-0000-4000-8000-000000000002
   exchange: 0000329d-0000-4000-8000-000000000001
@@ -44,6 +55,18 @@ bases:
     issuer: Muster Sanitär GmbH
     issued_on: 2026-11-20
     amount: "1250.00"
+  fee_bill: &fee_bill
+    document_id: 0000329b-0000-4000-8000-00000000000b
+    property_id: 0000329a-0000-4000-8000-000000000001
+    title: Rechnung Hausverwaltung 11.2026
+    issuer: Muster Verwaltung GmbH
+    issued_on: 2026-12-01
+    amount: "35.70"
+  fee_payment: &fee_payment
+    payment_id: 0000329f-0000-4000-8000-000000000001
+    property_id: 0000329a-0000-4000-8000-000000000001
+    amount: "-35.70"
+    booked_on: 2026-12-03
   near_lot: &near_lot
     lot_id: 0000329e-0000-4000-8000-000000000001
     coin_id: 0000329c-0000-4000-8000-000000000001
@@ -298,4 +321,226 @@ cases:
       deadline: 2027-12-31
       horizon: 2028-01-31
       bills: []
+      lots: []
+
+  - id: paid_by_amount_and_date
+    description: >-
+      The invoice of 1 Dec and a payment of the same amount on the same property, booked 3 Dec,
+      with no document on its allocation: the invoice is paid (Luis's test, 5 Dec 2026)
+    today: 2026-12-05
+    bills:
+      - *fee_bill
+    lots: []
+    payments:
+      - *fee_payment
+    expect:
+      today: 2026-12-05
+      tax_year: 2026
+      shown: true
+      deadline: 2026-12-31
+      horizon: 2027-01-31
+      bills: []
+      lots: []
+
+  - id: payment_window_edges
+    description: >-
+      30 days before the invoice's date and 90 days after it are both inside the window
+    today: 2026-12-05
+    bills:
+      - {<<: *fee_bill, document_id: 0000329b-0000-4000-8000-00000000000c, issued_on: 2026-12-20, amount: "10.00"}
+      - {<<: *fee_bill, document_id: 0000329b-0000-4000-8000-00000000000d, issued_on: 2026-09-01, amount: "20.00"}
+    lots: []
+    payments:
+      - {<<: *fee_payment, payment_id: 0000329f-0000-4000-8000-000000000002, amount: "-10.00", booked_on: 2026-11-20}
+      - {<<: *fee_payment, payment_id: 0000329f-0000-4000-8000-000000000003, amount: "-20.00", booked_on: 2026-11-30}
+    expect:
+      today: 2026-12-05
+      tax_year: 2026
+      shown: true
+      deadline: 2026-12-31
+      horizon: 2027-01-31
+      bills: []
+      lots: []
+
+  - id: outside_the_window_or_not_the_same_payment
+    description: >-
+      Listed: a payment 31 days before the invoice's date, one 91 days after it, one on another
+      property, one that is a cent off, one that is money in; oldest first, then by document id
+    today: 2026-12-05
+    bills:
+      - {<<: *fee_bill, document_id: 0000329b-0000-4000-8000-00000000000e, issued_on: 2026-12-20, amount: "30.00"}
+      - {<<: *fee_bill, document_id: 0000329b-0000-4000-8000-00000000000f, issued_on: 2026-09-01, amount: "40.00"}
+      - {<<: *fee_bill, document_id: 0000329b-0000-4000-8000-000000000010, issued_on: 2026-11-01, amount: "50.00"}
+      - {<<: *fee_bill, document_id: 0000329b-0000-4000-8000-000000000011, issued_on: 2026-11-01, amount: "60.00"}
+      - {<<: *fee_bill, document_id: 0000329b-0000-4000-8000-000000000012, issued_on: 2026-11-01, amount: "70.00"}
+    lots: []
+    payments:
+      - {<<: *fee_payment, payment_id: 0000329f-0000-4000-8000-000000000004, amount: "-30.00", booked_on: 2026-11-19}
+      - {<<: *fee_payment, payment_id: 0000329f-0000-4000-8000-000000000005, amount: "-40.00", booked_on: 2026-12-01}
+      - {<<: *fee_payment, payment_id: 0000329f-0000-4000-8000-000000000006, amount: "-50.00", booked_on: 2026-11-05, property_id: 0000329a-0000-4000-8000-000000000002}
+      - {<<: *fee_payment, payment_id: 0000329f-0000-4000-8000-000000000007, amount: "-60.01", booked_on: 2026-11-05}
+      - {<<: *fee_payment, payment_id: 0000329f-0000-4000-8000-000000000008, amount: "70.00", booked_on: 2026-11-05}
+    expect:
+      today: 2026-12-05
+      tax_year: 2026
+      shown: true
+      deadline: 2026-12-31
+      horizon: 2027-01-31
+      bills:
+        - document_id: 0000329b-0000-4000-8000-00000000000f
+          property_id: 0000329a-0000-4000-8000-000000000001
+          title: Rechnung Hausverwaltung 11.2026
+          issuer: Muster Verwaltung GmbH
+          issued_on: 2026-09-01
+          amount: "40.00"
+        - document_id: 0000329b-0000-4000-8000-000000000010
+          property_id: 0000329a-0000-4000-8000-000000000001
+          title: Rechnung Hausverwaltung 11.2026
+          issuer: Muster Verwaltung GmbH
+          issued_on: 2026-11-01
+          amount: "50.00"
+        - document_id: 0000329b-0000-4000-8000-000000000011
+          property_id: 0000329a-0000-4000-8000-000000000001
+          title: Rechnung Hausverwaltung 11.2026
+          issuer: Muster Verwaltung GmbH
+          issued_on: 2026-11-01
+          amount: "60.00"
+        - document_id: 0000329b-0000-4000-8000-000000000012
+          property_id: 0000329a-0000-4000-8000-000000000001
+          title: Rechnung Hausverwaltung 11.2026
+          issuer: Muster Verwaltung GmbH
+          issued_on: 2026-11-01
+          amount: "70.00"
+        - document_id: 0000329b-0000-4000-8000-00000000000e
+          property_id: 0000329a-0000-4000-8000-000000000001
+          title: Rechnung Hausverwaltung 11.2026
+          issuer: Muster Verwaltung GmbH
+          issued_on: 2026-12-20
+          amount: "30.00"
+      lots: []
+
+  - id: two_equal_invoices_one_payment
+    description: >-
+      Two invoices of 35.70, one payment: the earlier invoice (10 Nov, though its document id
+      is the higher) takes it, the later one (20 Nov) stays listed
+    today: 2026-12-05
+    bills:
+      - {<<: *fee_bill, document_id: 0000329b-0000-4000-8000-000000000014, issued_on: 2026-11-10, amount: "35.70"}
+      - {<<: *fee_bill, document_id: 0000329b-0000-4000-8000-000000000013, issued_on: 2026-11-20, amount: "35.70"}
+    lots: []
+    payments:
+      - {<<: *fee_payment, payment_id: 0000329f-0000-4000-8000-000000000009, amount: "-35.70", booked_on: 2026-11-25}
+    expect:
+      today: 2026-12-05
+      tax_year: 2026
+      shown: true
+      deadline: 2026-12-31
+      horizon: 2027-01-31
+      bills:
+        - document_id: 0000329b-0000-4000-8000-000000000013
+          property_id: 0000329a-0000-4000-8000-000000000001
+          title: Rechnung Hausverwaltung 11.2026
+          issuer: Muster Verwaltung GmbH
+          issued_on: 2026-11-20
+          amount: "35.70"
+      lots: []
+
+  - id: earlier_invoice_takes_the_earlier_payment
+    description: >-
+      Two invoices of 35.70, two payments: the earlier invoice (1 Sep, window until 30 Nov) takes the
+      payment of 20 Nov, the later one (15 Oct) the payment of 3 Dec; both are paid
+    today: 2026-12-05
+    bills:
+      - {<<: *fee_bill, document_id: 0000329b-0000-4000-8000-000000000015, issued_on: 2026-09-01, amount: "35.70"}
+      - {<<: *fee_bill, document_id: 0000329b-0000-4000-8000-000000000016, issued_on: 2026-10-15, amount: "35.70"}
+    lots: []
+    payments:
+      - {<<: *fee_payment, payment_id: 0000329f-0000-4000-8000-00000000000a, amount: "-35.70", booked_on: 2026-12-03}
+      - {<<: *fee_payment, payment_id: 0000329f-0000-4000-8000-00000000000b, amount: "-35.70", booked_on: 2026-11-20}
+    expect:
+      today: 2026-12-05
+      tax_year: 2026
+      shown: true
+      deadline: 2026-12-31
+      horizon: 2027-01-31
+      bills: []
+      lots: []
+
+  - id: monthly_fee_takes_its_own_month
+    description: >-
+      A monthly fee of one amount: last month's payment (day -27 from the 1 Dec invoice, its
+      invoice is not in the app) and this month's (day +2). The 1 Dec invoice takes the day +2
+      payment, so the invoice of 15 Dec, which only that payment could pay, stays listed
+    today: 2026-12-20
+    bills:
+      - {<<: *fee_bill, document_id: 0000329b-0000-4000-8000-00000000001a, issued_on: 2026-12-01, amount: "35.70"}
+      - {<<: *fee_bill, document_id: 0000329b-0000-4000-8000-00000000001b, issued_on: 2026-12-15, amount: "35.70"}
+    lots: []
+    payments:
+      - {<<: *fee_payment, payment_id: 0000329f-0000-4000-8000-00000000000e, amount: "-35.70", booked_on: 2026-11-04}
+      - {<<: *fee_payment, payment_id: 0000329f-0000-4000-8000-00000000000f, amount: "-35.70", booked_on: 2026-12-03}
+    expect:
+      today: 2026-12-20
+      tax_year: 2026
+      shown: true
+      deadline: 2026-12-31
+      horizon: 2027-01-31
+      bills:
+        - document_id: 0000329b-0000-4000-8000-00000000001b
+          property_id: 0000329a-0000-4000-8000-000000000001
+          title: Rechnung Hausverwaltung 11.2026
+          issuer: Muster Verwaltung GmbH
+          issued_on: 2026-12-15
+          amount: "35.70"
+      lots: []
+
+  - id: payment_carrying_another_invoice
+    description: >-
+      The payment's allocation already carries an invoice document (another one): it pays that
+      invoice only, so this one stays listed
+    today: 2026-12-05
+    bills:
+      - {<<: *fee_bill, document_id: 0000329b-0000-4000-8000-000000000017, issued_on: 2026-12-01, amount: "35.70"}
+    lots: []
+    payments:
+      - {<<: *fee_payment, payment_id: 0000329f-0000-4000-8000-00000000000c, amount: "-35.70", booked_on: 2026-12-03, carries_invoice: true}
+    expect:
+      today: 2026-12-05
+      tax_year: 2026
+      shown: true
+      deadline: 2026-12-31
+      horizon: 2027-01-31
+      bills:
+        - document_id: 0000329b-0000-4000-8000-000000000017
+          property_id: 0000329a-0000-4000-8000-000000000001
+          title: Rechnung Hausverwaltung 11.2026
+          issuer: Muster Verwaltung GmbH
+          issued_on: 2026-12-01
+          amount: "35.70"
+      lots: []
+
+  - id: a_handled_invoice_takes_its_payment_too
+    description: >-
+      An invoice carried by a cost row takes the one payment of its amount, so
+      the later open invoice of the same amount stays listed
+    today: 2026-12-05
+    bills:
+      - {<<: *fee_bill, document_id: 0000329b-0000-4000-8000-000000000018, issued_on: 2026-11-02, amount: "35.70", recorded_cost: true}
+      - {<<: *fee_bill, document_id: 0000329b-0000-4000-8000-000000000019, issued_on: 2026-11-20, amount: "35.70"}
+    lots: []
+    payments:
+      - {<<: *fee_payment, payment_id: 0000329f-0000-4000-8000-00000000000d, amount: "-35.70", booked_on: 2026-11-25}
+    expect:
+      today: 2026-12-05
+      tax_year: 2026
+      shown: true
+      deadline: 2026-12-31
+      horizon: 2027-01-31
+      bills:
+        - document_id: 0000329b-0000-4000-8000-000000000019
+          property_id: 0000329a-0000-4000-8000-000000000001
+          title: Rechnung Hausverwaltung 11.2026
+          issuer: Muster Verwaltung GmbH
+          issued_on: 2026-11-20
+          amount: "35.70"
       lots: []

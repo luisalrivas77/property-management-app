@@ -15,7 +15,7 @@ assert isinstance(YEAR_END, YearEndFixture)
 @pytest.mark.rule
 @pytest.mark.parametrize("case", YEAR_END.cases, ids=lambda c: c.id)
 def test_year_end(case):
-    assert year_end.checklist(case.today, case.bills, case.lots) == case.expect
+    assert year_end.checklist(case.today, case.bills, case.lots, case.payments) == case.expect
 
 
 @pytest.mark.rule

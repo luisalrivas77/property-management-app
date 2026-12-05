@@ -56,7 +56,12 @@ from hausbuch.schemas.tax import (
     UnitRow,
     WarningCode,
 )
-from hausbuch.schemas.year_end import YearEndBillFacts, YearEndChecklist, YearEndLotFacts
+from hausbuch.schemas.year_end import (
+    YearEndBillFacts,
+    YearEndChecklist,
+    YearEndLotFacts,
+    YearEndPaymentFacts,
+)
 
 FIXTURES = Path(__file__).parent / "fixtures" / "phase3"
 
@@ -480,6 +485,7 @@ class YearEndCase(Lenient):
     today: date
     bills: list[YearEndBillFacts]
     lots: list[YearEndLotFacts]
+    payments: list[YearEndPaymentFacts] = []
     expect: YearEndChecklist
 
 
