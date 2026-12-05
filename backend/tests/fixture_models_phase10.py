@@ -1428,7 +1428,8 @@ class KindPayment(Schema):
 
 class KindExpect(Schema):
     one_off: bool
-    step: Literal["mark", "everyday", "series", "payee", "ai", "size", "none"]
+    # `category` amended 5 Dec 2026 (§7.18 (n) 2)
+    step: Literal["mark", "everyday", "series", "payee", "category", "ai", "size", "none"]
 
 
 class OneOffKindCase(Lenient):
@@ -1473,11 +1474,25 @@ class MedianCase(Lenient):
     expect: Money | None
 
 
+class QuestionCase(Lenient):
+    """Zu prüfen's question on a payment (amended 5 Dec 2026, §7.18 (n) 4): the inputs of a
+    one-off case, `expect` the question or null."""
+
+    payment: KindPayment
+    series: Literal["none", "code", "ai"]
+    mark: Literal["one_off", "regular", "auto"] | None
+    payee_mark: Literal["payee_regular", "payee_auto"] | None
+    judgement: Judgement | None
+    median_month: Money | None
+    expect: Literal["one_off", "subscription"] | None
+
+
 class SpendingKindFixture(Schema):
     bases: dict[str, Any] = Field(default_factory=dict)  # YAML anchors only
     one_off_cases: list[OneOffKindCase]
     series_cases: list[AiSeriesCase]
     median_cases: list[MedianCase]
+    question_cases: list[QuestionCase] = Field(default_factory=list)  # §7.18 (n) 4
 
 
 MODELS: dict[str, type[Schema]] = {
