@@ -58,11 +58,36 @@ class SpendingJudgementKind(StrEnum):
     RUNNING = "running"
 
 
-ALLOCATION_ANSWERS = frozenset({SpendingMarkAnswer.ONE_OFF, SpendingMarkAnswer.REGULAR})
+class OneOffStep(StrEnum):
+    """Which step of rules/health/one_offs.is_one_off decided a payment (phase 10 §7.18 (f) 1,
+    D334), first match wins."""
+
+    MARK = "mark"
+    EVERYDAY = "everyday"
+    SERIES = "series"
+    PAYEE = "payee"
+    AI = "ai"
+    SIZE = "size"
+    NONE = "none"
+
+
+# Phase 10 §7.18 (g): `auto` puts a payment back to the app's decision.
+ALLOCATION_ANSWERS = frozenset(
+    {SpendingMarkAnswer.ONE_OFF, SpendingMarkAnswer.REGULAR, SpendingMarkAnswer.AUTO}
+)
+PAYEE_ANSWERS = frozenset({SpendingMarkAnswer.PAYEE_REGULAR, SpendingMarkAnswer.PAYEE_AUTO})
 SERIES_ANSWERS = frozenset({SpendingMarkAnswer.HIDDEN, SpendingMarkAnswer.SHOWN})
 
 # A series' payee key (rules.matching.payee_key): upper-case words, never empty.
 SeriesKey = Annotated[str, Field(min_length=1, max_length=500)]
+
+
+class SeriesSource(StrEnum):
+    """Who found a series (phase 10 §7.18 (f) 3, D335): `code` D296's detection, `ai` a
+    subscription the AI recognised on a payee the code finds no series for („KI: Abo“)."""
+
+    CODE = "code"
+    AI = "ai"
 
 
 class RecurringSeries(Schema):
@@ -80,14 +105,20 @@ class RecurringSeries(Schema):
     yearly_total: NonNegativeMoney
     change: Money | None = None
     since: YearMonth | None = None
-    payments: int = Field(ge=2)
+    payments: int = Field(ge=1)
     sources: list[UUID] = Field(default_factory=list)
     lines: list[GroupPayment] = Field(default_factory=list)
+    # Phase 10 §7.18 (f) 3, D335: an AI series has `source` ai, the AI's reason, and may hold a
+    # single payment („erst 1 Zahlung“); a code series at least two.
+    source: SeriesSource = SeriesSource.CODE
+    reason: str | None = None
 
     @model_validator(mode="after")
     def _change(self) -> Self:
         if (self.change is None) != (self.since is None):
             raise ValueError("a price change carries its month, and only a change does")
+        if self.source is SeriesSource.CODE and self.payments < 2:
+            raise ValueError("a series the code found holds at least two payments")
         return self
 
 
@@ -115,7 +146,7 @@ class OneOffMarkRequest(Schema):
     @model_validator(mode="after")
     def _answer(self) -> Self:
         if self.answer not in ALLOCATION_ANSWERS:
-            raise ValueError("a payment is answered one_off or regular")
+            raise ValueError("a payment is answered one_off, regular or auto")
         return self
 
 

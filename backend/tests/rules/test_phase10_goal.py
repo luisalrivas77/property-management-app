@@ -43,7 +43,7 @@ GOAL = phase10.load("goal").cases
 # Moved 4 Dec 2026 by §7.14 Ziel's panels 12 and 15 (`Walk.parts`, the last walked month's net
 # worth in parts; additive output, every figure of the walk unchanged, so no stored figure
 # moves; was 2be79766...).
-RULE_VERSION = "391f44a767b0342776c899186896dab7b982cf421b6f54281447477e51cc7acc"
+RULE_VERSION = "1b6bd7fc8b93acfa13fa398bc7cd4be91c0f755292c47a7bde2187383fa40c70"
 
 
 def _projection(case) -> Projection:
