@@ -600,7 +600,8 @@ def save_budget(ctx: CommandContext, data: FixedBudgetSave) -> HouseholdScenario
 
     §7.18 (c), D349: with `proposal_fingerprint` (the proposal as the screen read it) that is
     not today's proposal's, BudgetProposalChangedError household_scenario.budget_proposal_changed
-    (409) before any other check; without it the save is not compared with the proposal."""
+    (409) once the default scenario and its reads are there, before the save's other checks;
+    without it the save is not compared with the proposal."""
     scenarios._lock(ctx)
     today = ctx.now.astimezone(LOCAL_TIME_ZONE).date()
     row, r = _default(ctx, today)

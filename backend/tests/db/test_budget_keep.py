@@ -212,7 +212,7 @@ def test_a_save_of_a_proposal_that_is_no_longer_todays_is_refused(world):
 
 def test_the_fingerprint_ignores_a_write_that_leaves_the_proposal(world):
     """D349: only what the save consumes; a write that moves no amount, no cancelled want and
-    no keep (a goal saved again unchanged here: a new row, a new data version) keeps it."""
+    no keep (an own budget saved here: a new default row, a new data version) keeps it."""
     _goal_world(world)
     before = _fixed(world)
     row = world.query(household_scenarios.default_scenario)

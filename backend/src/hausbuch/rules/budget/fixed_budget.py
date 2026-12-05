@@ -996,13 +996,14 @@ def fingerprint(found: Sequence[BudgetTrigger]) -> str | None:
 def proposal_fingerprint(
     proposal: BudgetProposal, kept_categories: Collection[C], kept_fixed: Collection[UUID]
 ) -> str:
-    """The proposal's id as a save sends it back (§7.18 (c), D349): its amounts by category,
-    the keys of its cancelled fixed wants and the keeps in force, each sorted, amounts to the
-    cent. Only what POST /household-budget/fixed consumes: a write elsewhere in the workspace
-    that leaves the proposal as it was keeps it, so it refuses no save of a proposal still
-    today's."""
-    parts = [f"a:{c.key.value}={c.amount.quantize(CENT)}" for c in proposal.categories]
-    parts += [f"x:{f.key}" for f in proposal.fixed if f.cancelled]
+    """The proposal's id as a save sends it back (§7.18 (c), D349): the income, its amounts by
+    category, each fixed payment listed (key, monthly, cancelled) and the keeps in force, each
+    sorted, amounts to the cent. What POST /household-budget/fixed saves or saves beside the
+    amounts, and nothing else: a write elsewhere in the workspace that leaves the proposal as
+    it was keeps it, so it refuses no save of a proposal still today's."""
+    parts = [f"i:{proposal.income.quantize(CENT)}"]
+    parts += [f"a:{c.key.value}={c.amount.quantize(CENT)}" for c in proposal.categories]
+    parts += [f"x:{f.key}={f.monthly.quantize(CENT)}:{int(f.cancelled)}" for f in proposal.fixed]
     parts += [f"k:{code.value}" for code in kept_categories]
     parts += [f"f:{key}" for key in kept_fixed]
     return sha256("\n".join(sorted(parts)).encode()).hexdigest()[:32]
