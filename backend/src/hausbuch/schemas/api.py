@@ -739,6 +739,9 @@ class InboxItemKind(StrEnum):
     APP_SECRET_UNREADABLE = "app_secret_unreadable"
     # Phase 10 §7.15 (f), D325: „Budget prüfen“, something the saved budget relied on moved.
     BUDGET_CHECK = "budget_check"
+    # Phase 10 §7.18 (e) 5 (Q-O204): the AI's kind of a payment below its threshold,
+    # „Einmalig?“ or „Ein Abo?“; `transaction_id` the payment, answered on its panel.
+    SPENDING_KIND = "spending_kind"
 
 
 class InboxItem(Schema):

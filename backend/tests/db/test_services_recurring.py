@@ -27,18 +27,26 @@ from hausbuch.schemas.allocation import (
     AllocationMethod,
     AllocationSet,
 )
-from hausbuch.schemas.budget import BudgetLineKey as L
 from hausbuch.schemas.enums import AcquisitionCostKind
 from hausbuch.schemas.household import HouseholdGroup
 from hausbuch.schemas.property import AcquisitionCostCreate
 from hausbuch.schemas.recurring import (
     OneOffMarkRequest,
+    OneOffStep,
     RecurringInterval,
     RecurringState,
     SeriesMarkRequest,
     SpendingMarkAnswer,
 )
-from hausbuch.services import allocations, health, net_worth, plan, recurring, spending_marks
+from hausbuch.services import (
+    allocations,
+    health,
+    judgements,
+    net_worth,
+    plan,
+    recurring,
+    spending_marks,
+)
 from hausbuch.services.budget import household_budget
 from hausbuch.services.errors import NotFoundError
 from hausbuch.services.properties import add_acquisition_cost
@@ -183,41 +191,44 @@ def test_one_missed_payment_is_maybe_ended_once_the_account_reads_on(world, priv
     assert state() is RecurringState.MAYBE_ENDED
 
 
-def test_a_one_off_mark_moves_the_four_places_and_keeps_the_stored_month(world, private):
+def test_a_regular_mark_moves_the_four_places_and_keeps_the_stored_month(world, private):
+    """Phase 10 D334 (§7.18 (f) 1): the workshop bill of 870 € (at least 250 € and its code's
+    median month 0, no series, the AI gate closed) counts as one-off by the size rule.
+    „Doch normal zählen“ (`regular`) moves it back in the four places that read the one-offs;
+    `auto` returns it to the app's decision. (Before D334 the bill was regular until a person
+    marked it; the places and the stored month are checked the same way.)"""
     ids = _household(world, private)
-    before = world.query(health.health, TODAY)
-    assert HouseholdGroup.MOBILITY in {g.group for g in before.differences.groups}
     world.cmd(net_worth.capture_month_end, date(2027, 3, 31))
     world.cmd(health.store_snapshot, "2027-03")
     with workspace_transaction(world.engine, world.ws) as conn:
         stored = conn.execute(select(health_snapshot_table)).all()
     march = world.query(health.read_months, ["2027-03"], TODAY)["2027-03"].household
-    assert march.one_off_spending == 0
+    assert march.one_off_spending == Decimal("870.00")
+    before = world.query(health.health, TODAY)
+    assert HouseholdGroup.MOBILITY not in {g.group for g in before.differences.groups}
 
     recorded = world.cmd(
         spending_marks.record_one_off,
-        OneOffMarkRequest(allocation_id=ids["workshop"], answer=A.ONE_OFF),
+        OneOffMarkRequest(allocation_id=ids["workshop"], answer=A.REGULAR),
         TODAY,
     )
-    assert recorded.answer is A.ONE_OFF
+    assert recorded.answer is A.REGULAR
 
-    # 1 the household month: the payment is one-off spending, spending itself unchanged
+    # 1 the household month: the payment is regular spending, spending itself unchanged
     reads = world.query(health.read_months, ["2027-03"], TODAY)
     after = reads["2027-03"].household
-    assert after.one_off_spending == Decimal("870.00")
+    assert after.one_off_spending == 0
     assert after.private_spending == march.private_spending
-    assert after.regular_spending == march.regular_spending - Decimal("870.00")
-    # 2 the plan's means: the code is gone from March's regular spending
+    assert after.regular_spending == march.regular_spending + Decimal("870.00")
+    # 2 the plan's means: the code is back in March's regular spending
     (spent,) = plan.window_spending(reads, ["2027-03"])
-    assert spent.get(C.HH_CAR_SERVICE, Decimal("0.00")) == 0
-    # 3 the Budget's „Einmalig im Zeitraum“, beside the partition (D307)
+    assert spent.get(C.HH_CAR_SERVICE) == Decimal("870.00")
+    # 3 the Budget's „Einmalig im Zeitraum“ (D307) has nothing left
     budget = world.query(household_budget, TODAY)
-    assert budget.one_off is not None and budget.one_off.key is L.ONE_OFF
-    assert budget.one_off.total == Decimal("870.00")
-    assert L.ONE_OFF not in {li.key for li in budget.lines}
-    # 4 Haushalt's differences: Mobilität no longer differs
+    assert budget.one_off is None or budget.one_off.total == 0
+    # 4 Haushalt's differences: Mobilität differs now
     differences = world.query(health.health, TODAY).differences
-    assert HouseholdGroup.MOBILITY not in {g.group for g in differences.groups}
+    assert HouseholdGroup.MOBILITY in {g.group for g in differences.groups}
 
     # the stored month stays as stored; a mark changes none of the figures the panel compares
     # (income, spending, saved, the month's own rate), so it shows no stored copy (review of
@@ -225,16 +236,16 @@ def test_a_one_off_mark_moves_the_four_places_and_keeps_the_stored_month(world, 
     with workspace_transaction(world.engine, world.ws) as conn:
         assert conn.execute(select(health_snapshot_table)).all() == stored
     (view,) = world.query(health.health_months, "2027-03", "2027-03", TODAY)
-    assert view.stored is None and view.household.one_off_spending == Decimal("870.00")
+    assert view.stored is None and view.household.one_off_spending == 0
 
-    # the newest answer counts
+    # the newest answer counts: `auto` is the app's decision again
     world.cmd(
         spending_marks.record_one_off,
-        OneOffMarkRequest(allocation_id=ids["workshop"], answer=A.REGULAR),
+        OneOffMarkRequest(allocation_id=ids["workshop"], answer=A.AUTO),
         TODAY,
     )
     again = world.query(health.read_months, ["2027-03"], TODAY)["2027-03"].household
-    assert again.one_off_spending == 0
+    assert again.one_off_spending == Decimal("870.00")
 
 
 def test_only_a_confirmed_private_spending_payment_can_be_marked(world, private, fresh_workspaces):
@@ -314,11 +325,12 @@ def test_a_privately_paid_purchase_cost_is_not_spending_and_cannot_be_marked(wor
 
 def test_a_re_booked_payment_is_asked_again(world, private):
     """§7.9 (c) 4: a correction gives the payment a new allocation; the old one's mark no
-    longer counts, the old id cannot be marked, the new one can."""
+    longer counts, the old id cannot be marked, the new one can. (Since D334 the bill of 870 €
+    is one-off by the size rule: „Doch normal zählen“ on the old allocation stops counting.)"""
     ids = _household(world, private)
     world.cmd(
         spending_marks.record_one_off,
-        OneOffMarkRequest(allocation_id=ids["workshop"], answer=A.ONE_OFF),
+        OneOffMarkRequest(allocation_id=ids["workshop"], answer=A.REGULAR),
         TODAY,
     )
     with workspace_transaction(world.engine, world.ws) as conn:
@@ -330,18 +342,20 @@ def test_a_re_booked_payment_is_asked_again(world, private):
     rebooked = _booked(world, tx, "-870.00", C.HH_CAR_SERVICE)
     assert rebooked != ids["workshop"]
     march = world.query(health.read_months, ["2027-03"], TODAY)["2027-03"].household
-    assert march.one_off_spending == 0
+    assert march.one_off_spending == Decimal("870.00")
     with pytest.raises(NotFoundError):
         world.cmd(
             spending_marks.record_one_off,
-            OneOffMarkRequest(allocation_id=ids["workshop"], answer=A.REGULAR),
+            OneOffMarkRequest(allocation_id=ids["workshop"], answer=A.ONE_OFF),
             TODAY,
         )
     world.cmd(
         spending_marks.record_one_off,
-        OneOffMarkRequest(allocation_id=rebooked, answer=A.ONE_OFF),
+        OneOffMarkRequest(allocation_id=rebooked, answer=A.REGULAR),
         TODAY,
     )
+    march = world.query(health.read_months, ["2027-03"], TODAY)["2027-03"].household
+    assert march.one_off_spending == 0
 
 
 def test_any_counted_spending_payment_up_to_today_can_be_marked(world, private):
@@ -399,12 +413,12 @@ def test_any_counted_spending_payment_up_to_today_can_be_marked(world, private):
     assert marked == {insurance[1], small}
 
 
-def test_a_payment_panel_reads_its_mark_and_the_sheet_its_codes(world, private):
-    """Phase 10 §7.12 (a), (b), D307: GET /household/one-off-marks?transaction_id= lists the
-    parts the POST accepts, each with its mark and whether its code is one-off (then the panel
-    shows no button); any other payment lists nothing. GET /household/one-off-codes lists the
-    one-off codes first, each also at 0, then every other switchable code paid in this year,
-    the largest sum first; a marked payment does not make its code one-off."""
+def test_a_payment_panel_reads_its_mark_and_its_decision(world, private):
+    """Phase 10 §7.12 (b), §7.18 (i): GET /household/one-off-marks?transaction_id= lists the
+    parts the POST accepts, each with its mark and the step of rules/health/one_offs that
+    decided it; any other payment lists nothing. A code alone no longer makes a payment
+    one-off (D334: the gadget of 120 € in hh_electronics, one of D307's one-off codes, is
+    regular), and GET /household/one-off-codes went with the switch."""
     ids = _household(world, private)
     gadget_tx = private.line(date(2027, 3, 24), "-120.00", name="Kabelhandel Beispiel")
     gadget = _booked(world, gadget_tx, "-120.00", C.HH_ELECTRONICS)
@@ -417,35 +431,23 @@ def test_a_payment_panel_reads_its_mark_and_the_sheet_its_codes(world, private):
             )
         ).scalar_one()
 
-    (part,) = world.query(recurring.payment_one_offs, TODAY, workshop_tx)
+    (part,) = world.query(judgements.payment_one_offs, TODAY, workshop_tx)
     assert (part.allocation_id, part.category, part.amount) == (
         ids["workshop"],
         C.HH_CAR_SERVICE,
         Decimal("870.00"),
     )
-    assert (part.marked, part.category_one_off) == (False, False)
+    assert part.marked is False and part.judgement is None
+    assert (part.decision.one_off, part.decision.step) == (True, OneOffStep.SIZE)
     world.cmd(
         spending_marks.record_one_off,
         OneOffMarkRequest(allocation_id=ids["workshop"], answer=A.ONE_OFF),
         TODAY,
     )
-    (part,) = world.query(recurring.payment_one_offs, TODAY, workshop_tx)
+    (part,) = world.query(judgements.payment_one_offs, TODAY, workshop_tx)
     assert part.marked is True
-    (part,) = world.query(recurring.payment_one_offs, TODAY, gadget_tx)
-    assert (part.allocation_id, part.marked, part.category_one_off) == (gadget, False, True)
-    assert world.query(recurring.payment_one_offs, TODAY, salary_tx) == []
-
-    sheet = world.query(recurring.one_off_codes_year, TODAY)
-    assert sheet.year == 2027
-    by = {row.category: row for row in sheet.codes}
-    flags = [row.one_off for row in sheet.codes]
-    assert flags == sorted(flags, reverse=True)  # the one-offs first
-    assert (by[C.HH_ELECTRONICS].default, by[C.HH_ELECTRONICS].one_off) == (True, True)
-    assert by[C.HH_ELECTRONICS].year_total == Decimal("120.00")
-    assert by[C.HH_CAR_PURCHASE].year_total == Decimal("0.00")
-    assert by[C.HH_CAR_SERVICE].one_off is False  # a marked payment leaves its code regular
-    assert by[C.HH_CAR_SERVICE].year_total == Decimal("870.00")
-    assert by[C.HH_GROCERIES].year_total == Decimal("540.00")  # January to March 2027
-    regular = [row.year_total for row in sheet.codes if not row.one_off]
-    assert regular == sorted(regular, reverse=True) and all(t > 0 for t in regular)
-    assert C.HH_SALARY not in by
+    assert (part.decision.step, part.decision.auto_one_off) == (OneOffStep.MARK, True)
+    (part,) = world.query(judgements.payment_one_offs, TODAY, gadget_tx)
+    assert (part.allocation_id, part.marked) == (gadget, False)
+    assert (part.decision.one_off, part.decision.step) == (False, OneOffStep.NONE)
+    assert world.query(judgements.payment_one_offs, TODAY, salary_tx) == []

@@ -20,21 +20,35 @@
   (4)). Each answer writes one row and the event `household.mark_recorded` in the same
   transaction; the event carries the allocation id or the interval and the answer, never the
   series key, which is the payee's words.
+  POST /household/one-off-marks also takes `auto` (phase 10 §7.18 (g): the payment back to
+  the app's decision). POST /household/payee-marks (§7.18 (g)) answers a payment's payee:
+  `payee_regular` („Doch normal zählen“ on a payment the AI or the size rule marked) writes,
+  in one transaction, `regular` on the allocation and `payee_regular` on its payee key;
+  `payee_auto` („wieder automatisch erkennen“) writes `payee_auto` on the key and `auto` on
+  the allocation. The key is the line's payee words (rules.matching.payee), read here from
+  the allocation, never sent by the client and never written into an event; a payment that
+  names no payee gets its allocation answer alone. `payee_auto` also queues the judge job for
+  the payment (asked again, D333) while the AI gate is open.
+- **Payee answers** (0061) have a key and no interval: `series_marks` reads only the answers
+  with an interval, `payee_marks` the others, so a payee answer never reaches a series.
 - `created_at` is the database's clock at the insert (`clock_timestamp()`), so two answers
   are ordered as given even inside one transaction.
 
 Nothing here changes a stored figure: no month is rewritten (§7.9 (c) 3).
 """
 
-from datetime import date
+from datetime import date, datetime
 from uuid import UUID
 
 from sqlalchemy import Connection, func, insert, select
 
 from hausbuch.db.tables import spending_mark as mark_table
+from hausbuch.jobs.enqueue import enqueue_judge
+from hausbuch.rules.matching import payee
 from hausbuch.rules.recurring import SeriesMark, newest_allocation_marks, one_off_ids
 from hausbuch.rules.recurring.series import counted
 from hausbuch.schemas.events import EventType, SpendingMarkRecordedEvent
+from hausbuch.schemas.judgement import PayeeMarkRequest
 from hausbuch.schemas.recurring import (
     OneOffMarkRequest,
     RecurringInterval,
@@ -47,25 +61,30 @@ from .allocations import user_id
 from .context import CommandContext
 from .errors import NotFoundError
 from .events import append_event
+from .workspace_settings import private_ai_allowed
 
 HISTORY_START = date(2026, 1, 1)  # the household's bank history (§7.9 (b) 1)
 
 # --- Reads -------------------------------------------------------------------------------
 
 
-def _ordered():  # noqa: ANN202
+def _ordered(as_of: datetime | None = None):  # noqa: ANN202
+    """The answers in the order stored; `as_of`: only those given by then (health-check)."""
     m = mark_table.c
-    return select(m.allocation_id, m.series_key, m.series_interval, m.answer).order_by(
+    query = select(m.allocation_id, m.series_key, m.series_interval, m.answer).order_by(
         m.created_at, m.id
     )
+    return query if as_of is None else query.where(m.created_at <= as_of)
 
 
-def allocation_answers(conn: Connection) -> dict[UUID, SpendingMarkAnswer]:
+def allocation_answers(
+    conn: Connection, as_of: datetime | None = None
+) -> dict[UUID, SpendingMarkAnswer]:
     """The newest answer per answered allocation."""
     m = mark_table.c
     return newest_allocation_marks(
         (r.allocation_id, SpendingMarkAnswer(r.answer))
-        for r in conn.execute(_ordered().where(m.allocation_id.is_not(None)))
+        for r in conn.execute(_ordered(as_of).where(m.allocation_id.is_not(None)))
     )
 
 
@@ -74,27 +93,53 @@ def one_off_marked(conn: Connection) -> frozenset[UUID]:
     return one_off_ids(allocation_answers(conn))
 
 
-def series_marks(conn: Connection) -> list[SeriesMark]:
-    """The answers on series, in the order stored."""
+def series_marks(conn: Connection, as_of: datetime | None = None) -> list[SeriesMark]:
+    """The answers on series (a key and an interval), in the order stored. A payee answer
+    (a key, no interval, §7.18 (g)) is none."""
     m = mark_table.c
     return [
         SeriesMark(r.series_key, RecurringInterval(r.series_interval), SpendingMarkAnswer(r.answer))
-        for r in conn.execute(_ordered().where(m.series_key.is_not(None)))
+        for r in conn.execute(
+            _ordered(as_of).where(m.series_key.is_not(None), m.series_interval.is_not(None))
+        )
     ]
+
+
+def payee_marks(
+    conn: Connection, as_of: datetime | None = None
+) -> list[tuple[str, SpendingMarkAnswer]]:
+    """The answers on payees (a key, no interval), in the order stored."""
+    m = mark_table.c
+    return [
+        (r.series_key, SpendingMarkAnswer(r.answer))
+        for r in conn.execute(
+            _ordered(as_of).where(m.series_key.is_not(None), m.series_interval.is_(None))
+        )
+    ]
+
+
+def payee_key(name: str | None, purpose: str | None) -> str | None:
+    """A payee answer's key: the line's payee words (rules.matching.payee), None for none."""
+    words = payee(name, purpose).words
+    return " ".join(words) if words else None
 
 
 # --- Writes ------------------------------------------------------------------------------
 
 
-def _markable(conn: Connection, today: date, allocation_id: UUID) -> bool:
-    """Whether `allocation_id` is a payment that may be marked as of `today` (see the
-    module)."""
+def _markable_line(conn: Connection, today: date, allocation_id: UUID):  # noqa: ANN202
+    """The line of `allocation_id` when it is a payment that may be marked as of `today`
+    (see the module), else None."""
     from .recurring import spending_lines  # it imports this module's reads
 
-    return any(
-        line.allocation_id == allocation_id and counted(line)
-        for line in spending_lines(conn, today)
-    )
+    for line in spending_lines(conn, today):
+        if line.allocation_id == allocation_id and counted(line):
+            return line
+    return None
+
+
+def _markable(conn: Connection, today: date, allocation_id: UUID) -> bool:
+    return _markable_line(conn, today, allocation_id) is not None
 
 
 def _insert(ctx: CommandContext, **values: object) -> SpendingMarkRecorded:
@@ -125,6 +170,41 @@ def record_one_off(
         EventType.HOUSEHOLD_MARK_RECORDED,
         recorded.id,
         SpendingMarkRecordedEvent(allocation_id=data.allocation_id, answer=data.answer),
+    )
+    return recorded
+
+
+def record_payee(ctx: CommandContext, data: PayeeMarkRequest, today: date) -> SpendingMarkRecorded:
+    """POST /household/payee-marks (see the module): the allocation's answer and its payee's,
+    one transaction; returns the payee's row (the allocation's when the line names no
+    payee). Each row has its event; the payee's carries only its answer."""
+    line = _markable_line(ctx.conn, today, data.allocation_id)
+    if line is None:
+        raise NotFoundError("allocation", data.allocation_id)
+    on_payment = (
+        SpendingMarkAnswer.REGULAR
+        if data.answer is SpendingMarkAnswer.PAYEE_REGULAR
+        else SpendingMarkAnswer.AUTO
+    )
+    recorded = _insert(ctx, allocation_id=data.allocation_id, answer=on_payment.value)
+    append_event(
+        ctx,
+        EventType.HOUSEHOLD_MARK_RECORDED,
+        recorded.id,
+        SpendingMarkRecordedEvent(allocation_id=data.allocation_id, answer=on_payment),
+    )
+    if data.answer is SpendingMarkAnswer.PAYEE_AUTO and private_ai_allowed(ctx.conn):
+        # „wieder automatisch erkennen“ asks the model about the payment again (jobs.judge)
+        enqueue_judge(ctx.conn, workspace_id=ctx.workspace_id, allocation_id=data.allocation_id)
+    key = payee_key(line.payee, line.purpose)
+    if key is None:
+        return recorded
+    recorded = _insert(ctx, series_key=key[:500], answer=data.answer.value)
+    append_event(
+        ctx,
+        EventType.HOUSEHOLD_MARK_RECORDED,
+        recorded.id,
+        SpendingMarkRecordedEvent(answer=data.answer),
     )
     return recorded
 

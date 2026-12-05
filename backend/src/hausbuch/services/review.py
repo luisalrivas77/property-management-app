@@ -813,12 +813,14 @@ def inbox_timed(
     ]
     if today is not None:
         from .fixed_budget import budget_inbox_items  # it imports the plan services
+        from .judgements import spending_kind_items  # phase 10 §7.18 (e) 5
         from .reminders import reminder_inbox_items  # it imports the checklist services
         from .transfers import transfer_inbox_items
 
         sections += [
             ("questionnaire", lambda: _questionnaire_items(conn, today)),
             ("budget_check", lambda: budget_inbox_items(conn, today)),
+            ("spending_kind", lambda: spending_kind_items(conn, today)),
             ("transfers", lambda: transfer_inbox_items(conn, today)),
             ("reminders", lambda: reminder_inbox_items(conn, today)),
         ]

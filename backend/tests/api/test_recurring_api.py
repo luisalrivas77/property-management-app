@@ -42,24 +42,22 @@ def test_the_reads_of_an_empty_household(client_a, sessions):
 
 
 def test_the_one_off_reads_of_an_empty_household(client_a, sessions):
-    """§7.12 (a), (b): a payment that cannot be marked lists nothing (no button); the sheet
-    lists the six default one-off categories at 0, nothing else."""
+    """§7.12 (b), §7.18 (i): a payment that cannot be marked lists nothing (no button); an empty
+    month has no one-offs; the switch's sheet went (D334); a payee answer on an unknown
+    payment is a 404, a series answer is never a payee answer."""
     assert ok(client_a.get(ONE_OFF, params={"transaction_id": str(uuid4())})) == []
     assert client_a.get(ONE_OFF).status_code == 422
     assert client_a.get(ONE_OFF, params={"transaction_id": "nope"}).status_code == 422
-    got = ok(client_a.get("/api/household/one-off-codes"))
-    assert got["year"] >= 2026
-    assert sorted(row["category"] for row in got["codes"]) == [
-        "hh_car_purchase",
-        "hh_dental_optical",
-        "hh_electronics",
-        "hh_flat_search",
-        "hh_pregnancy_birth",
-        "hh_work_education",
-    ]
-    assert {(r["default"], r["one_off"], r["year_total"]) for r in got["codes"]} == {
-        (True, True, "0.00")
-    }
+    assert client_a.get("/api/household/one-off-codes").status_code == 404
+    got = ok(client_a.get("/api/household/one-offs", params={"month": "2026-11"}))
+    assert got == {"month": "2026-11", "total": "0.00", "payments": [], "set_regular": []}
+    assert client_a.get("/api/household/one-offs", params={"month": "2026-13"}).status_code == 422
+    payee = {"allocation_id": str(uuid4()), "answer": "payee_regular"}
+    assert client_a.post("/api/household/payee-marks", json=payee).status_code == 404
+    payee["answer"] = "hidden"
+    assert client_a.post("/api/household/payee-marks", json=payee).status_code == 422
+    body = {"key": "STREAMDIENST MUSTER", "interval": "monthly", "answer": "payee_regular"}
+    assert client_a.post(SERIES, json=body).status_code == 422
 
 
 def test_a_series_answer_is_stored(client_a, client_b, sessions):

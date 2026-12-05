@@ -173,37 +173,41 @@ class SpendingMarkRecorded(Schema):
     created_at: datetime
 
 
+class PaymentJudgement(Schema):
+    """The AI's newest kind of a payment as a panel shows it: `counts` is whether it is at its
+    threshold (Q-O204: high only)."""
+
+    kind: SpendingJudgementKind
+    interval: RecurringInterval | None
+    reason: str
+    counts: bool
+
+
+class PaymentDecision(Schema):
+    """Why a payment counts as it does (GET /household/one-off-marks, §7.18 (i)): the step of
+    rules/health/one_offs that decided and whether it is one-off; `payee_regular` whether a
+    person set its payee to normal."""
+
+    one_off: bool
+    step: OneOffStep
+    payee_regular: bool = False
+    # What the app decides without the person's answers (on the payment and its payee): the
+    # panel offers „Doch normal zählen“ when it is one-off, „wieder automatisch erkennen“ when
+    # a person's answer overrides it.
+    auto_one_off: bool = False
+
+
 class PaymentOneOff(Schema):
-    """GET /household/one-off-marks?transaction_id= (phase 10 §7.12 (b), D307): one part of a
-    private payment that „Als einmalig markieren“ may mark, as of today (the parts POST
-    /household/one-off-marks accepts; a payment with none gets no button). `marked`: its newest
-    answer is `one_off`; `category_one_off`: its code counts as one-off under the default
-    scenario's switches, so it counts as one-off whatever its own answer and the panel shows
-    no button. What was paid, positive."""
+    """GET /household/one-off-marks?transaction_id= (phase 10 §7.12 (b), D307; §7.18 (i)): one
+    part of a private payment that may be marked, as of today (the parts POST
+    /household/one-off-marks accepts; a payment with none gets no button). `marked`: its
+    newest answer is `one_off`; `decision`: whether it counts as one-off and the step of
+    rules/health/one_offs that decided it; `judgement`: the AI's newest kind under the gate.
+    What was paid, positive."""
 
     allocation_id: UUID
     category: AllocationCategory
     amount: NonNegativeMoney
     marked: bool
-    category_one_off: bool
-
-
-class OneOffCode(Schema):
-    """One row of „Was als einmalig zählt“ (GET /household/one-off-codes, phase 10 §7.12 (a),
-    D307): a code the household may switch, whether the taxonomy counts it as one-off
-    (`default`) and whether it does under the default scenario's switches (`one_off`), and what
-    was paid in it in the calendar year `year` up to today (the confirmed private lines of
-    money out, the household month's codes), positive."""
-
-    category: AllocationCategory
-    default: bool
-    one_off: bool
-    year_total: NonNegativeMoney
-
-
-class OneOffCodes(Schema):
-    """GET /household/one-off-codes: the one-off codes first (each listed, also at 0), then
-    every other switchable code with a payment this year, the largest sum first."""
-
-    year: int
-    codes: list[OneOffCode] = Field(default_factory=list)
+    decision: PaymentDecision
+    judgement: PaymentJudgement | None = None

@@ -15,7 +15,13 @@ from pydantic import Field
 
 from .allocation import AllocationCategory
 from .common import Money, Schema
-from .recurring import OneOffStep, RecurringInterval, SpendingJudgementKind, SpendingMarkAnswer
+from .recurring import (  # noqa: F401 - PaymentDecision and PaymentJudgement re-exported
+    PaymentDecision,
+    PaymentJudgement,
+    RecurringInterval,
+    SpendingJudgementKind,
+    SpendingMarkAnswer,
+)
 
 REASON_MAX = 80  # characters, the household's one short German phrase (§7.18 (e) 3)
 
@@ -42,16 +48,6 @@ class StoredJudgement(Schema):
     reason: str
     ai_call_id: UUID
     created_at: datetime
-
-
-class PaymentJudgement(Schema):
-    """The AI's newest kind of a payment as a panel shows it: `counts` is whether it is at its
-    threshold (Q-O204: high only)."""
-
-    kind: SpendingJudgementKind
-    interval: RecurringInterval | None
-    reason: str
-    counts: bool
 
 
 OneOffSource = Literal["mark", "ai", "size"]
@@ -103,13 +99,3 @@ class PayeeMarkRequest(Schema):
 
     allocation_id: UUID
     answer: Literal[SpendingMarkAnswer.PAYEE_REGULAR, SpendingMarkAnswer.PAYEE_AUTO]
-
-
-class PaymentDecision(Schema):
-    """Why a payment counts as it does (GET /household/one-off-marks, §7.18 (i)): the step of
-    rules/health/one_offs that decided and whether it is one-off; `payee_regular` whether a
-    person set its payee to normal."""
-
-    one_off: bool
-    step: OneOffStep
-    payee_regular: bool = False

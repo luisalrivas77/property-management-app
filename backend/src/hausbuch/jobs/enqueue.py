@@ -340,3 +340,27 @@ def enqueue_explain_plan(
         scenario_id="" if scenario_id is None else str(scenario_id),
         requested_by="" if requested_by is None else str(requested_by),
     )
+
+
+# --- The judge job (phase 10 §7.18 (e), D333) -------------------------------------------------
+#
+# „wieder automatisch erkennen“ (services.spending_marks.record_payee) asks the model about that
+# payment again, in the caller's transaction. Locked per workspace with the daily catch-up's
+# runs (jobs.judge): one run at a time. Ids only: the job reads the line itself.
+
+JUDGE_TASK = "judge_spending"
+
+
+def judge_lock(workspace_id: UUID) -> str:
+    return f"judge:{workspace_id}"
+
+
+def enqueue_judge(conn: Connection, *, workspace_id: UUID, allocation_id: UUID) -> None:
+    """Queue `judge_spending` for one payment, asked again whatever was asked before."""
+    _defer(
+        conn,
+        JUDGE_TASK,
+        judge_lock(workspace_id),
+        workspace_id=str(workspace_id),
+        allocation_id=str(allocation_id),
+    )
