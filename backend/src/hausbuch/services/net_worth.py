@@ -1180,10 +1180,14 @@ def net_worth(conn: Connection, on: date, today: date | None = None) -> NetWorth
     the key figures, the plan) passes none and reads the daily closes only. One of every
     page's shared reads (phase 10 §7.23 (a) 3, D350): kept per data version, `on` and
     `today`."""
+    return _kept_net_worth(conn, on, _Reads(conn), today)
+
+
+def _kept_net_worth(conn: Connection, on: date, reads: _Reads, today: date | None) -> NetWorth:
+    """net_worth's kept read with the caller's reads, so two days of one call (overview) read
+    each depot's movements, the idle cards and the history once."""
     return plan_inputs.keep(
-        conn,
-        ("net_worth_on", on, today),
-        lambda c: _net_worth(c, on, _Reads(c), today=today),
+        conn, ("net_worth_on", on, today), lambda c: _net_worth(c, on, reads, today=today)
     )
 
 
@@ -1506,12 +1510,14 @@ def overview(conn: Connection, today: date) -> NetWorthOverview:
     (phase 10 §7.13 (a), rules.net_worth.account_parts)."""
     due = last_month_end(today)
     stored = latest_month_end(conn)
-    # both figures are every page's shared reads (phase 10 §7.23 (a) 3, D350)
+    # both figures are every page's shared reads (phase 10 §7.23 (a) 3, D350); computed, both
+    # days read the movements, idle cards and history once
+    reads = _Reads(conn)
     now = None
     if stored is not None and stored.on == due:
-        current = net_worth(conn, due).total
+        current = _kept_net_worth(conn, due, reads, None).total
         now = current if current != stored.total else None
-    figure = net_worth(conn, today, today=today)
+    figure = _kept_net_worth(conn, today, reads, today)
     accounts, tabs = rules.account_parts(figure.lines)  # phase 10 §7.13 (a), D313
     return NetWorthOverview(
         today=figure,

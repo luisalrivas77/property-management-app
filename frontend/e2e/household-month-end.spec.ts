@@ -7,6 +7,7 @@ import type { Page, Route } from "@playwright/test";
 
 import type { components } from "../src/api/types";
 import { expect, test } from "./support";
+import { berlinMonth } from "./berlin";
 
 type Health = components["schemas"]["Health"];
 type HealthMonthView = components["schemas"]["HealthMonthView"];
@@ -17,9 +18,7 @@ type Verdict = components["schemas"]["Verdict"];
 
 /** YYYY-MM, `back` months before the current one. */
 function monthsBack(back: number): string {
-  const now = new Date();
-  const day = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - back, 1));
-  return day.toISOString().slice(0, 7);
+  return berlinMonth(-back);
 }
 
 function householdMonth(month: string): HouseholdMonth {
