@@ -240,7 +240,9 @@ function PlanPanel(props: GoalPanelProps) {
   }));
   const cutFold = foldRows(cutRows);
   const cutRow = (one: (typeof cutRows)[number]) => <FigureRow key={one.key} label={one.label} sub={one.sub} figure={one.figure} />;
-  const kept = cuts?.kept ?? [];
+  // the kept items: the plan's own list, else the budget's (a plan with nothing left to cut
+  // serves no plan_wants)
+  const kept = cuts?.kept ?? extras.budget?.kept ?? [];
   const keptPlan = extras.details?.kept_plan ?? null;
   const bridge = extras.details?.budget_bridge ?? null;
   const cutsBridge = extras.details?.cuts_bridge ?? null;
@@ -376,19 +378,23 @@ function PlanPanel(props: GoalPanelProps) {
           ) : null}
           <PanelNote>{t.monthNote}</PanelNote>
         </PanelStep>
-        {cuts ? (
+        {cuts || kept.length > 0 || keptPlan ? (
           <PanelStep title={num(t.stepCuts)}>
-            <Fold
-              openLabel={t.more(cutRows.length)}
-              closeLabel={t.fewer}
-              more={cutFold.folded.length > 0 ? <RowList>{cutFold.folded.map(cutRow)}</RowList> : undefined}
-            >
-              <RowList label={t.stepCuts}>{cutFold.shown.map(cutRow)}</RowList>
-            </Fold>
-            <RowList>
-              <FigureRow label={t.wantsTogether(p.euro(cuts.usual))} figure={p.euro(cuts.planned)} />
-            </RowList>
-            <PanelNote>{t.cutsNote}</PanelNote>
+            {cuts ? (
+              <>
+                <Fold
+                  openLabel={t.more(cutRows.length)}
+                  closeLabel={t.fewer}
+                  more={cutFold.folded.length > 0 ? <RowList>{cutFold.folded.map(cutRow)}</RowList> : undefined}
+                >
+                  <RowList label={t.stepCuts}>{cutFold.shown.map(cutRow)}</RowList>
+                </Fold>
+                <RowList>
+                  <FigureRow label={t.wantsTogether(p.euro(cuts.usual))} figure={p.euro(cuts.planned)} />
+                </RowList>
+                <PanelNote>{t.cutsNote}</PanelNote>
+              </>
+            ) : null}
             {cutsBridge ? (
               <div data-testid="goal-cuts-bridge">
                 <Calc label={tk.cutsTitle} lines={cutsBridgeLines(tk, kf, cutsBridge)} />
