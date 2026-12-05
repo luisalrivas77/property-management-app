@@ -9920,6 +9920,54 @@
         }
       }
     },
+    "/api/tax/year-end": {
+      "get": {
+        "summary": "Tax Year End",
+        "description": "From 1 to 31 December: the invoices of a property with no payment found (§11 Abs. 2\nEStG) and the crypto purchases turning free of §23 by 31 January, as facts; empty lists in\nevery other month.",
+        "operationId": "tax_year_end_api_tax_year_end_get",
+        "parameters": [
+          {
+            "name": "on",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "On"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/YearEndChecklist"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/properties/{property_id}/tax-inputs": {
       "get": {
         "summary": "Tax Inputs List",
@@ -53137,6 +53185,116 @@
         "type": "object",
         "title": "WorkspaceSettingsPatch"
       },
+      "YearEndBill": {
+        "properties": {
+          "document_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Document Id"
+          },
+          "property_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Property Id"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          },
+          "issuer": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Issuer"
+          },
+          "issued_on": {
+            "type": "string",
+            "format": "date",
+            "title": "Issued On"
+          },
+          "amount": {
+            "type": "string",
+            "pattern": "^[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Amount"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "document_id",
+          "property_id",
+          "issued_on",
+          "amount"
+        ],
+        "title": "YearEndBill",
+        "description": "„Rechnung … : keine Zahlung gefunden“ (D329 (1))."
+      },
+      "YearEndChecklist": {
+        "properties": {
+          "today": {
+            "type": "string",
+            "format": "date",
+            "title": "Today"
+          },
+          "tax_year": {
+            "type": "integer",
+            "maximum": 2100.0,
+            "minimum": 2000.0,
+            "title": "Tax Year"
+          },
+          "shown": {
+            "type": "boolean",
+            "title": "Shown"
+          },
+          "deadline": {
+            "type": "string",
+            "format": "date",
+            "title": "Deadline"
+          },
+          "horizon": {
+            "type": "string",
+            "format": "date",
+            "title": "Horizon"
+          },
+          "bills": {
+            "items": {
+              "$ref": "#/components/schemas/YearEndBill"
+            },
+            "type": "array",
+            "title": "Bills"
+          },
+          "lots": {
+            "items": {
+              "$ref": "#/components/schemas/YearEndLot"
+            },
+            "type": "array",
+            "title": "Lots"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "today",
+          "tax_year",
+          "shown",
+          "deadline",
+          "horizon"
+        ],
+        "title": "YearEndChecklist",
+        "description": "GET /tax/year-end?on=: `today` is the day asked for (`on`, else the Berlin day); `shown`\nonly from 1 to 31 December of its year, which is the tax year; outside it both lists are\nempty. `deadline` is 31 December of the tax year; `horizon` the last tax-free day a lot may\nhave to be listed (31 January of the next year)."
+      },
       "YearEndDifference": {
         "properties": {
           "on": {
@@ -53182,6 +53340,84 @@
         ],
         "title": "YearEndDifference",
         "description": "Frame 12 (and 11): one 31 December of the projection, the saved plan less the typed\none, split as the projection's change splits (§7.5 (7)): `paid_in_less` paid into the\nsavings plans („weniger angelegt“), `on_accounts_less` on the accounts, `return_less` the\nreturn („Rendite, die darauf fehlt“), `other_less` the flat's value and the loans; the four\nsum to `total_less`."
+      },
+      "YearEndLot": {
+        "properties": {
+          "coin_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Coin Id"
+          },
+          "symbol": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Symbol"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "units": {
+            "type": "string",
+            "pattern": "^[0-9]+(\\.[0-9]{1,18})?$",
+            "title": "Units"
+          },
+          "value_eur": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value Eur"
+          },
+          "acquired_on": {
+            "type": "string",
+            "format": "date",
+            "title": "Acquired On"
+          },
+          "tax_free_from": {
+            "type": "string",
+            "format": "date",
+            "title": "Tax Free From"
+          },
+          "account_ids": {
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "type": "array",
+            "title": "Account Ids"
+          },
+          "lot_ids": {
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "type": "array",
+            "title": "Lot Ids"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "coin_id",
+          "name",
+          "units",
+          "acquired_on",
+          "tax_free_from"
+        ],
+        "title": "YearEndLot",
+        "description": "„<Coin>: steuerfrei verkaufbar ab …“ (D329 (2)): the open lots of one coin that turn\nfree on one day, over every account holding a part. `value_eur` None when a part has no\nprice; `lot_ids` the lots it sums (principle 2)."
       },
       "YearFigures": {
         "properties": {
