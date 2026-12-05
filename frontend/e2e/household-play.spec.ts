@@ -656,7 +656,11 @@ test("after a save every field stays changeable, and a collision is asked before
   await page.getByRole("button", { name: "+ Einmalige Ausgabe" }).click();
   await page.getByLabel("Wofür").fill("Küche");
   await page.getByLabel("Betrag", { exact: true }).fill("8000");
-  await expect(page.getByText("Bezahlt aus der Reserve")).toBeVisible();
+  // §7.17 (f), Q-O202: where the expense is paid from, the reserve unless chosen otherwise
+  const paidFrom = page.getByRole("radiogroup", { name: "Küche: bezahlt aus" });
+  await expect(paidFrom.getByRole("radio", { name: "Reserve" })).toHaveAttribute("aria-checked", "true");
+  await paidFrom.getByRole("radio", { name: "Anlagen" }).click();
+  await expect(paidFrom.getByRole("radio", { name: "Anlagen" })).toHaveAttribute("aria-checked", "true");
   await expect(saveBar(page)).toContainText("1 Änderung");
 });
 

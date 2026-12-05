@@ -17,7 +17,7 @@ import { HOUSEHOLD_GOAL } from "@/lib/planningRoutes";
 
 import { DetailPanel } from "./DetailPanel";
 import { unsigned } from "./householdPlan";
-import { FOLD_AT, type PlayModel, pointAt, reserveReached, segmentAt } from "./householdPlay";
+import { endFigure, FOLD_AT, type PlayModel, pointAt, reserveReached, segmentAt } from "./householdPlay";
 import {
   Button,
   Buttons,
@@ -397,7 +397,16 @@ function NetWorthPanel({ model }: { model: PlayModel }) {
   }));
   return (
     <>
-      <PanelHead eyebrow={t.eyebrow} number={kf.euro(end?.total)} tone="up" chips={insteadChip(kf.euro(endToday?.total), kf.euro(end?.total), t)} />
+      <PanelHead
+        eyebrow={t.eyebrow}
+        number={endFigure(model.withChanges, end, kf.euro, model.monthYear, t.usedUp)}
+        tone="up"
+        chips={insteadChip(
+          endFigure(model.today, endToday, kf.euro, model.monthYear, t.usedUp),
+          endFigure(model.withChanges, end, kf.euro, model.monthYear, t.usedUp),
+          t,
+        )}
+      />
       <PanelBody>
         <PanelStep title={t.netWorthStep}>
           <YearTable head={[t.colYearEnd, t.colHeute, t.colWith]} rows={rows} label={t.netWorthStep} />
@@ -478,8 +487,10 @@ function OneOffPanel({ model }: { model: PlayModel }) {
   const kf = useKitFormat();
   const dip = model.count > 0 ? (model.shown.answer?.effects?.reserve_dip ?? null) : null;
   const list = model.draft.oneOffs ?? model.start.savedOneOffs;
-  const first =
-    list.filter((o) => o.amount.startsWith("-") && model.futureMonths.includes(o.month)).sort((a, b) => a.month.localeCompare(b.month))[0] ?? null;
+  const expenses = list.filter((o) => o.amount.startsWith("-") && model.futureMonths.includes(o.month)).sort((a, b) => a.month.localeCompare(b.month));
+  // §7.17 (f), Q-O202: one paid from the investments leaves the reserve as it is (no dip)
+  const first = expenses.find((o) => o.paid_from !== "investments") ?? null;
+  const fromInvestments = expenses.filter((o) => o.paid_from === "investments");
   const dipLines: CalcLine[] =
     dip && first
       ? [
@@ -506,6 +517,14 @@ function OneOffPanel({ model }: { model: PlayModel }) {
               <FigureRow label={`↳ ${t.dipFull}`} figure={model.monthYear(dip.full_again)} />
             </>
           ) : null}
+          {fromInvestments.map((o) => (
+            <FigureRow
+              key={`${o.month}-${o.amount}-${o.label ?? ""}`}
+              label={t.fromInvestmentsLine(o.label ?? t.oneOffNoName, model.monthYear(o.month))}
+              figure={kf.euro(unsigned(o.amount))}
+            />
+          ))}
+          {fromInvestments.length > 0 ? <PanelNote>{t.fromInvestmentsNote}</PanelNote> : null}
           <FigureRow
             label={t.reserveFullMonth}
             figure={model.monthYear(reserveReached(model.withChanges))}
