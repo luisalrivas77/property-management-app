@@ -72,6 +72,10 @@ def _valid_from(fields: WirtschaftsplanExtraction) -> date | None:
 
 
 def _lines(value: ExtractedValue) -> list[str]:
+    """The cost lines as read, only with their citation (D155 (g3)): a list the model gave
+    without one, or one a person stored, gives nothing."""
+    if "cited" not in value.checks:
+        return []
     items = value.value
     if not isinstance(items, list):
         return []

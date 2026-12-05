@@ -154,6 +154,11 @@ def test_a_rise_from_a_decided_plan_starts_with_the_plan():
     assert "ab dem 01.01.2028, dem Beginn des Wirtschaftsplans" in text
     assert "Geht es Ihnen erst nach Ende November 2027 zu" in text
     # sent in December the month after next is later than the plan's start: the usual text
+    # a later plan that did not raise the passable part: the same start, not named as the plan's
+    [case] = [c for c in CASES if c.id == "rise_from_a_decided_plan"]
+    f = FlatRateLetterFigures.model_validate(case.expect.model_dump() | {"plan_rise_from": None})
+    text = _flat(_text(render_flat_rate_letter(_content(f))))
+    assert "ab dem 01.01.2028" in text and "Beginn des Wirtschaftsplans" not in text
     text = _letter("rise_from_a_decided_plan_sent_in_december")
     assert "ab dem 01.02.2028. Nach § 560 Abs. 2 BGB" in text
     assert "Geht es Ihnen erst nach Ende Dezember 2027 zu" in text

@@ -16,6 +16,11 @@ The advance is the plan's total − its Rücklage. Candidates, the first accepte
    Σ of the passable lines' monthly amounts (a yearly one ÷ 12, unrounded), half-up to the
    cent;
 3. the printed „davon umlagefähig“ (`passable_printed`), when not above the advance.
+
+A part from the cost lines or the printed figure that equals the advance to the cent is
+refused (amended after the review, 5 Dec 2026): a WEG plan's advance always holds
+non-passable administration, so a part equal to it means the plan did not split it. A
+typed value equal to the advance is the household's and is taken.
 """
 
 import re
@@ -112,7 +117,8 @@ def _from_lines(plan: WirtschaftsplanFact) -> Decimal | None:
     if abs(others - advance) >= BALANCE_BELOW:
         return None
     part = cents(sum(passable, ZERO))
-    return part if ZERO <= part <= advance else None
+    # the whole advance is never a split: the plan did not mark its passable part
+    return part if ZERO <= part < advance else None
 
 
 def plan_passable(plan: WirtschaftsplanFact) -> PlanPassable:
@@ -125,12 +131,16 @@ def plan_passable(plan: WirtschaftsplanFact) -> PlanPassable:
     def within(value: Decimal | None) -> bool:
         return value is not None and (cap is None or value <= cap)
 
+    def split(value: Decimal | None) -> bool:
+        """Within the advance and not the whole of it (a read part, never a typed one)."""
+        return within(value) and value != cap
+
     if within(plan.passable_hand):
         return PlanPassable(monthly=plan.passable_hand, source=PassableFrom.HAND)
     lines = _from_lines(plan)
     if lines is not None:
         return PlanPassable(monthly=lines, source=PassableFrom.COST_LINES)
-    if within(plan.passable_printed):
+    if split(plan.passable_printed):
         return PlanPassable(monthly=plan.passable_printed, source=PassableFrom.PRINTED)
     return PlanPassable()
 
@@ -138,7 +148,10 @@ def plan_passable(plan: WirtschaftsplanFact) -> PlanPassable:
 # --- Reading a stored field (the service's side of D155 (g1)) ------------------------------
 
 _NAMES_PASSABLE = re.compile(r"umlagefaehig|umlegbar")
-_NAMES_NOT_PASSABLE = re.compile(r"nicht[\s_-]*(umlagefaehig|umlegbar)")
+# „nicht“ anywhere before the word on its line (other words between included), or „n.“
+_NOT_BEFORE = re.compile(r"\bnicht\b|(?:^|[\s(])n\.")
+# An amount as a line prints it: „1.234,56“, „190,00“, „190.00“, „190“
+_LINE_AMOUNT = re.compile(r"\d{1,3}(?:[.\s]\d{3})+(?:,\d{1,2})?|\d+(?:[.,]\d{1,2})?")
 
 
 def _money(value: object) -> Decimal | None:
@@ -162,13 +175,37 @@ def typed_passable(value: ExtractedValue) -> Decimal | None:
     return _money(value.value) if value.confidence == "high" else None
 
 
+def _amounts(line: str) -> set[Decimal]:
+    out = set()
+    for token in _LINE_AMOUNT.findall(line):
+        try:
+            out.add(cents(Decimal(normalize_value(token, "money"))))
+        except (ValueError, InvalidOperation):
+            continue
+    return out
+
+
+def _names_passable(line: str) -> bool:
+    """The line names „umlagefähig“ or „umlegbar“ with no „nicht“ (or „n.“) before it."""
+    return any(
+        not _NOT_BEFORE.search(line[: match.start()]) for match in _NAMES_PASSABLE.finditer(line)
+    )
+
+
 def printed_passable(value: ExtractedValue) -> Decimal | None:
     """The plan's printed „davon umlagefähig“ as read: only cited with high confidence (the
-    value is in the quote) and only when the quote names the passable part, never the
-    whole advance („Vorschuss auf Bewirtschaftung“) or the part not passable."""
+    value is in the quote) and only when the value's own line names the passable part. The
+    API cites a whole page, so the quote is split at its line breaks: one line must hold the
+    value's amount and name „umlagefähig“ or „umlegbar“ with no „nicht“ before that word,
+    never the whole advance's line („Vorschuss auf Bewirtschaftung“) or the part not
+    passable (amended after the review, 5 Dec 2026)."""
     if value.value is None or value.confidence != "high" or value.source is None:
         return None
-    quote = value.source.quote.casefold().translate(_UMLAUTS)
-    if not _NAMES_PASSABLE.search(quote) or _NAMES_NOT_PASSABLE.search(quote):
+    amount = _money(value.value)
+    if amount is None:
         return None
-    return _money(value.value)
+    quote = value.source.quote.casefold().translate(_UMLAUTS)
+    for line in quote.splitlines():
+        if amount in _amounts(line) and _names_passable(line):
+            return amount
+    return None

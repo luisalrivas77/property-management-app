@@ -144,3 +144,41 @@ def test_a_lone_insurance_line_is_a_yearly_premium():
     case = _case("hausgeld_rise_three_rooms")
     got = flat_rate_check(case.facts, case.today, plans=case.plans)
     assert got.levels[-1].rates[2].basis is RateBasis.YEARLY_PREMIUM
+
+
+def test_a_later_plan_without_a_rise_does_not_name_its_start():
+    """D155 (g5), amended after the review: the 2028 plan keeps the passable part at 140.00 and
+    only the insurance rises (20.00 → 50.00 a month). The start is computed as before (the
+    later of 1 December and the plan's 1 January), but plan_rise_from is None, so the letter
+    does not say the higher costs come from the plan."""
+    case = _case("plan_decided_rise_before_payment")
+    [old, new] = case.plans
+    plans = [
+        old,
+        new.model_copy(update={"passable_printed": None, "passable_hand": old.passable_hand}),
+    ]
+    insurance = next(
+        a for a in case.facts.allocations if a.category is AllocationCategory.INSURANCE
+    )
+    higher = insurance.model_copy(
+        update={
+            "allocation_id": uuid4(),
+            "booking_date": date(2027, 7, 15),
+            "amount": Decimal("-600.00"),
+        }
+    )
+    facts = case.facts.model_copy(update={"allocations": [*case.facts.allocations, higher]})
+    tenancy_id = case.facts.tenancies[1].id  # Zimmer 2, half of the 30.00
+    got = flat_rate_letter(facts, case.today, tenancy_id, date(2027, 10, 25), plans=plans)
+    assert got is not None
+    assert (got.rise, got.cost_from, got.starts_on) == (
+        Decimal("15.00"),
+        date(2028, 1, 1),
+        date(2028, 1, 1),
+    )
+    assert got.plan_rise_from is None
+    # the fixture's rise from the plan names it
+    rise = flat_rate_letter(
+        case.facts, case.today, tenancy_id, date(2027, 10, 25), plans=case.plans
+    )
+    assert rise is not None and rise.plan_rise_from == date(2028, 1, 1)

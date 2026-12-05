@@ -40,7 +40,7 @@ A raise's earliest start is the later of the month after next and today's applie
 """
 
 from collections.abc import Sequence
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal
 from uuid import UUID
 
@@ -282,21 +282,29 @@ class _Plans:
             )
         return rate, start
 
+    def conflicting(self, start: date) -> bool:
+        """The plans of one start give different known parts (D155 (g1), (g4))."""
+        return len({pp.monthly for _, pp in self.groups[start] if pp.monthly is not None}) > 1
+
     def summary(self, blocking: set[date]) -> list[FlatRatePlan]:
-        return [
-            FlatRatePlan(
-                document_id=p.document_id,
-                title=p.title,
-                document_date=p.document_date,
-                extraction_version=p.extraction_version,
-                valid_from=p.valid_from,
-                total_monthly=p.total_monthly,
-                passable_monthly=pp.monthly,
-                passable_from=pp.source,
-                blocking=p.valid_from in blocking and pp.monthly is None,
+        out = []
+        for p, pp in self.read:
+            conflict = pp.monthly is not None and self.conflicting(p.valid_from)
+            out.append(
+                FlatRatePlan(
+                    document_id=p.document_id,
+                    title=p.title,
+                    document_date=p.document_date,
+                    extraction_version=p.extraction_version,
+                    valid_from=p.valid_from,
+                    total_monthly=p.total_monthly,
+                    passable_monthly=pp.monthly,
+                    passable_from=pp.source,
+                    conflicting=conflict,
+                    blocking=p.valid_from in blocking and (pp.monthly is None or conflict),
+                )
             )
-            for p, pp in self.read
-        ]
+        return out
 
 
 class _Levels:
@@ -522,6 +530,19 @@ def _start(after_next: date, later: date | None) -> date:
     return after_next if later is None else max(after_next, later)
 
 
+def _plan_rise_from(
+    plans: Sequence[WirtschaftsplanFact], hausgeld: CostRate, later: date | None
+) -> date | None:
+    """`later` when the plan that starts then raised the Hausgeld's passable part against the
+    plan in force the day before (D155 (g5), amended after the review), else None."""
+    if later is None or hausgeld.applies_from != later or hausgeld.monthly is None:
+        return None
+    before, _ = _Plans(plans).rate(later - timedelta(days=1), now=False)
+    if before.monthly is None or hausgeld.monthly <= before.monthly:
+        return None
+    return later
+
+
 def flat_rate_letter(
     facts: DraftFacts,
     today: date,
@@ -562,6 +583,7 @@ def flat_rate_letter(
         and (now_monthly := now[c].monthly) is not None
         and (then_monthly or now_monthly)
     ]
+    plan_rise_from = _plan_rise_from(plans, now[C.HAUSGELD_UMLAGEFAEHIG], later)
     if row.verdict is FlatRateVerdict.RAISE:
         starts_on = _start(month_after_next(sent_on), later)
     else:
@@ -580,6 +602,7 @@ def flat_rate_letter(
         starts_on=starts_on,
         set_on=row.set_on,
         cost_from=later,
+        plan_rise_from=plan_rise_from,
         reasons=reasons,
         flat_rise=row.flat_rise,
         pauschale=row.pauschale,

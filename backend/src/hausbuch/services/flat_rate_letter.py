@@ -375,7 +375,7 @@ def render_flat_rate_letter(content: LetterContent) -> bytes:
         # sending month, unless a Wirtschaftsplan's later start decides it, D155 (g5)).
         deadline = add_months(f.starts_on, -2)
         month = f"{_MONTHS[deadline.month - 1]} {deadline.year}"
-        if f.cost_from is not None and f.starts_on == f.cost_from:
+        if f.plan_rise_from is not None and f.starts_on == f.plan_rise_from:
             start = (
                 f"Die neue Pauschale gilt ab dem {_date(f.starts_on)}, dem Beginn des "
                 "Wirtschaftsplans, aus dem die höheren Kosten stammen, und nicht früher. Nach "

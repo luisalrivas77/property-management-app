@@ -42,7 +42,7 @@ def _plan(world: World, fields: dict, **kwargs) -> object:
     )
 
 
-def _cited(value: str, quote: str) -> dict:
+def _cited(value: str | list[str], quote: str) -> dict:
     """A value as the model reads it: cited, the value in the quote."""
     return {
         "value": value,
@@ -76,7 +76,9 @@ def test_the_property_plans_with_their_passable_part(world):
     _plan(world, PLAN | {"valid_from": "2028-01-01"}, link_property=False)  # not the property's
     lines = ["Betriebskosten | 150,00 | monat | umlagefaehig"]
     lines.append("Verwaltung | 60,00 | monat | nicht_umlagefaehig")
-    listed = _plan(world, PLAN | {"valid_from": "2028-01-01", "cost_lines": lines})
+    listed = _plan(world, PLAN | {"valid_from": "2028-01-01"})
+    hand = {name: ev_hand(value) for name, value in (PLAN | {"valid_from": "2028-01-01"}).items()}
+    _version(world, listed, hand | {"cost_lines": _cited(lines, "Einzelwirtschaftsplan WE 3")})
     plans = world.query(property_plans, world.property_id)
     by_id = {p.document_id: p for p in plans}
     assert set(by_id) == {typed, listed}
@@ -107,6 +109,38 @@ def test_the_whole_advance_read_as_passable_is_never_taken(world):
     _version(world, doc, fields | {"hausgeld_umlagefaehig_monthly": printed}, version=3)
     [plan] = world.query(property_plans, world.property_id)
     assert (plan.passable_hand, plan.passable_printed) == (None, Decimal("120.00"))
+    # the API cites the whole page: the value's own line names it (D155 (g1), the review)
+    page = (
+        "Wirtschaftsplan 2027\r\nHausgeld gesamt monatlich: 250,00 EUR\r\n"
+        "davon umlagefähige Kosten: 120,00 EUR\r\n"
+        "davon nicht umlagefähig (Verwaltung): 90,00 EUR\r\ndavon Rücklage: 40,00 EUR"
+    )
+    _version(world, doc, fields | {"hausgeld_umlagefaehig_monthly": _cited("120.00", page)}, 4)
+    [plan] = world.query(property_plans, world.property_id)
+    assert (plan.extraction_version, plan.passable_printed) == (4, Decimal("120.00"))
+    # the same page with the whole advance's line holding the value: refused
+    advance_page = (
+        page.replace("120,00", "210,00").replace(
+            "davon umlagefähige Kosten", "Vorschuss auf Bewirtschaftung"
+        )
+        + "\r\nDie umlagefähigen Kosten entnehmen Sie der Abrechnung."
+    )
+    _version(
+        world, doc, fields | {"hausgeld_umlagefaehig_monthly": _cited("210.00", advance_page)}, 5
+    )
+    [plan] = world.query(property_plans, world.property_id)
+    assert (plan.extraction_version, plan.passable_printed) == (5, None)
+
+
+def test_cost_lines_without_their_citation_give_nothing(world):
+    """D155 (g3), the review: a list of cost lines counts only when the model cited it."""
+    doc = _plan(world, PLAN)
+    hand = {name: ev_hand(value) for name, value in PLAN.items()}
+    lines = ["Betriebskosten | 150,00 | monat | umlagefaehig"]
+    lines.append("Verwaltung | 60,00 | monat | nicht_umlagefaehig")
+    _version(world, doc, hand | {"cost_lines": ev_hand(lines)})
+    [plan] = world.query(property_plans, world.property_id)
+    assert (plan.extraction_version, plan.cost_lines) == (2, [])
 
 
 def test_only_a_saved_version_holds_a_typed_part(world):
