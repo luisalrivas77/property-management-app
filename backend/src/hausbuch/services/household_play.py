@@ -230,6 +230,12 @@ def reserve_runout(plan: HouseholdPlan, levers: HouseholdLevers) -> ReserveRunou
         ZERO,
     )
     plans = sum(plan.plans_monthly.values(), ZERO)
+    # §7.19 (c), D339: the walk's own pause that month, when it ran in „Notfallmodus“
+    pause = next((e for e in plan.projection.emergency if e.month == used_up), None)
+    paused_plans = ZERO if pause is None else pause.paused_plans
+    paused_wants = ZERO if pause is None else pause.paused_wants
+    buffer = ZERO if pause is not None else month.free - month.investable
+    reaches = month.free + paused_wants - buffer
     return ReserveRunout(
         month=used_up,
         target=reserve.target,
@@ -241,10 +247,13 @@ def reserve_runout(plan: HouseholdPlan, levers: HouseholdLevers) -> ReserveRunou
         flat=month.flat,
         one_offs=one_offs,
         free=month.free,
-        buffer=month.free - month.investable,
-        investable=month.investable,
+        buffer=buffer,
+        investable=reaches,
         plans=plans,
-        loss=plans - month.investable,
+        loss=plans - paused_plans - reaches,
+        emergency=pause is not None,
+        paused_plans=paused_plans,
+        paused_wants=paused_wants,
     )
 
 

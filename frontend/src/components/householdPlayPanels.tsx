@@ -399,13 +399,17 @@ function RunoutStep({ model }: { model: PlayModel }) {
       ? [{ key: "oneoffs", op: opOf(out.one_offs), label: t.runoutOneOffs, value: kf.euro(unsigned(out.one_offs)) }]
       : []),
     { key: "free", op: "=", label: t.runoutFree, value: kf.euro(out.free) },
+    // §7.19 (c), D339: in „Notfallmodus“ the wants pause (they come back to the month)
+    ...(isPositive(out.paused_wants) ? [{ key: "wants", op: "+" as const, label: t.runoutWantsPaused, value: kf.euro(out.paused_wants) }] : []),
     ...(isPositive(out.buffer) ? [{ key: "buffer", op: "−" as const, label: t.runoutBuffer, value: kf.euro(out.buffer) }] : []),
-    { key: "plans", op: "−", label: t.runoutPlans, value: kf.euro(out.plans) },
+    { key: "plans", op: "−", label: out.emergency ? t.runoutPlansAll : t.runoutPlans, value: kf.euro(out.plans) },
+    ...(isPositive(out.paused_plans) ? [{ key: "paused", op: "+" as const, label: t.runoutPlansPaused, value: kf.euro(out.paused_plans) }] : []),
     { key: "loss", op: "=", label: t.runoutLoss, value: kf.euro(negated(out.loss)), result: true },
   ];
   return (
     <PanelStep title={t.runoutStep(model.monthYear(out.month))}>
       <Calc lines={lines} label={t.runoutStep(model.monthYear(out.month))} />
+      {out.emergency ? <PanelNote>{t.emergencyNote(kf.euro(out.paused_wants), kf.euro(out.paused_plans))}</PanelNote> : null}
       <PanelNote>{t.runoutNote(kf.euro(out.target), f.short(out.target_months), kf.euro(out.need))}</PanelNote>
     </PanelStep>
   );

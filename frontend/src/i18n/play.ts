@@ -290,7 +290,13 @@ const de = {
   runoutPlans: "Sparpläne laufen weiter",
   runoutLoss: "Reserve im Monat",
   runoutNote: (target: string, months: string, need: string) =>
-    `Das Reserve-Ziel von ${target} reicht ${months} Monate für das Notwendige (${need} im Monat). Ohne Einkommen zahlt die Reserve aber das ganze Budget mit den Wünschen und die Sparpläne, darum reicht sie kürzer.`,
+    `Das Reserve-Ziel von ${target} reicht ${months} Monate für das Notwendige (${need} im Monat); die Reserve zahlt das Notwendige ohne die Einnahmen der Wohnung und Einmaliges, darum kann der Monat davon abweichen.`,
+  // §7.19 (c), D339 („Notfallmodus“, Luis 5 Dec 2026)
+  emergencyNote: (wants: string, plans: string) =>
+    `In Monaten ohne genug Einkommen zählt die App nur eure Grundbedarfe und pausiert die Sparpläne: ${wants} Wünsche und ${plans} Sparpläne im Monat pausiert.`,
+  runoutWantsPaused: "Wünsche pausiert",
+  runoutPlansAll: "Sparpläne",
+  runoutPlansPaused: "Sparpläne pausiert",
   proposalTitle: "Vorschlag der App",
   proposalSub: (total: string, saving: string) => `Budget ${total} · geplant gespart ${saving}`,
   proposalSubInstead: (total: string, saved: string, saving: string) => `Budget ${total} statt ${saved} · geplant gespart ${saving}`,
@@ -594,7 +600,12 @@ const en: Messages = {
   runoutPlans: "Savings plans keep running",
   runoutLoss: "Reserve a month",
   runoutNote: (target, months, need) =>
-    `The reserve target of ${target} covers ${months} months of needs (${need} a month). Without income the reserve pays the whole budget with the wants and the savings plans, so it lasts shorter.`,
+    `The reserve target of ${target} covers ${months} months of needs (${need} a month); the reserve pays the needs without the flat's income and one-offs, so the month can differ.`,
+  emergencyNote: (wants, plans) =>
+    `In months without enough income the app counts only your basic needs and pauses the savings plans: ${wants} of wants and ${plans} of savings plans paused a month.`,
+  runoutWantsPaused: "Wants paused",
+  runoutPlansAll: "Savings plans",
+  runoutPlansPaused: "Savings plans paused",
   proposalTitle: "The app's proposal",
   proposalSub: (total, saving) => `Budget ${total} · planned saving ${saving}`,
   proposalSubInstead: (total, saved, saving) => `Budget ${total} instead of ${saved} · planned saving ${saving}`,

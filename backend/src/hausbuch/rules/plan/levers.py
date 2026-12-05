@@ -52,6 +52,17 @@ class MonthBasis:
     # None without a saved budget, so every walk is the measured one as before.
     planned_spending: Decimal | None = None
     planned_from: str | None = None
+    # Phase 10 §7.19 (c), D339: the saved budget's need part (fixed needs included) within
+    # `planned_spending`; None without a saved budget (no want part, only the plans pause)
+    planned_needs: Decimal | None = None
+
+    def wants(self, month: str) -> Decimal:
+        """The want part of month `month`'s regular spending: the saved budget's total less its
+        needs from its first month on, else 0 (the window's mean has no want part)."""
+        planned = self.planned(month)
+        if planned is None or self.planned_needs is None:
+            return ZERO
+        return max(ZERO, planned - self.planned_needs)
 
     def planned(self, month: str) -> Decimal | None:
         """The saved budget's total in month `month`, from its first month on; None before it

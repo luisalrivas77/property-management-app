@@ -66,6 +66,7 @@ from hausbuch.db.tables import workspace as workspace_table
 from hausbuch.rules import investment_split as X
 from hausbuch.rules import kind_plan as KP
 from hausbuch.rules.budget import fixed_budget as FB
+from hausbuch.rules.budget.budget import class_of
 from hausbuch.rules.budget.fixed import fixed_split
 from hausbuch.rules.categories import CATEGORY_LABEL
 from hausbuch.rules.errors import RuleError
@@ -81,7 +82,7 @@ from hausbuch.rules.plan.paths import flat_change, holds_from, paths
 from hausbuch.rules.plan.surplus import surplus
 from hausbuch.schemas.advice import AdviceMode
 from hausbuch.schemas.allocation import AllocationCategory, TransferLegSource
-from hausbuch.schemas.budget import BudgetLineKey
+from hausbuch.schemas.budget import BudgetCheckKey, BudgetLineKey
 from hausbuch.schemas.enums import (
     AccountKind,
     AccountPurpose,
@@ -97,7 +98,7 @@ from hausbuch.schemas.health import (
     Reserve,
     ReserveBalance,
 )
-from hausbuch.schemas.household import NetWorthClass
+from hausbuch.schemas.household import BudgetClass, NetWorthClass
 from hausbuch.schemas.net_worth import NetWorth, NetWorthLineKind
 from hausbuch.schemas.performance import YearKind
 from hausbuch.schemas.plan import (
@@ -962,6 +963,10 @@ def plan_parts(
         and not any(f.kept for f in with_scenario.values())
         else None
     )
+    budget = levers.budget
+    unlined = (
+        {} if budget is None else FB.unlined(budget, means, levers.budget_class_overrides, codes)
+    )
     basis = L.MonthBasis(
         newest_closed=newest,
         mean_income=sur.amount(SurplusKey.MEAN_INCOME),
@@ -973,13 +978,22 @@ def plan_parts(
         # Phase 10 §7.15 (b), D321: a saved fixed budget's total from its first month
         # (a category with spending and no line counts at its usual month, never 0)
         planned_spending=None
-        if levers.budget is None
-        else levers.budget.total
+        if budget is None
+        else budget.total + sum(unlined.values(), Decimal("0.00")),
+        planned_from=None if budget is None else budget.from_month,
+        # Phase 10 §7.19 (c), D339: the budget's need part, the lines and the unlined
+        # categories by their class, for the months in „Notfallmodus“
+        planned_needs=None
+        if budget is None
+        else FB.class_sums(budget, levers.budget_class_overrides, codes)[BudgetCheckKey.NEEDS]
         + sum(
-            FB.unlined(levers.budget, means, levers.budget_class_overrides, codes).values(),
+            (
+                amount
+                for code, amount in unlined.items()
+                if class_of(code, levers.budget_class_overrides, codes) is BudgetClass.NEED
+            ),
             Decimal("0.00"),
         ),
-        planned_from=None if levers.budget is None else levers.budget.from_month,
     )
     plan_months = L.months(
         basis, levers.horizon_months, flat_years, levers.income_changes, levers.one_offs

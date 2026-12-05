@@ -8921,6 +8921,19 @@ export interface components {
             /** Todos */
             todos?: components["schemas"]["HealthTodo"][];
         };
+        /**
+         * EmergencyMonth
+         * @description Phase 10 §7.19 (c), D339: a walk month in „Notfallmodus“ (its income does not cover the
+         *     budget and the savings plans) and what was paused that month.
+         */
+        EmergencyMonth: {
+            /** Month */
+            month: string;
+            /** Paused Plans */
+            paused_plans: string;
+            /** Paused Wants */
+            paused_wants: string;
+        };
         /** EndTenancyBody */
         EndTenancyBody: {
             /**
@@ -14185,6 +14198,8 @@ export interface components {
             used_up?: string | null;
             /** Todos */
             todos?: components["schemas"]["HealthTodo"][];
+            /** Emergency */
+            emergency?: components["schemas"]["EmergencyMonth"][];
         };
         /**
          * NetWorthRun
@@ -17608,9 +17623,10 @@ export interface components {
          * ReserveRunout
          * @description Phase 10 §7.19 (b) 5, D338, Q-O208: why the walk uses the reserve up in `month` (the
          *     projection's `used_up`): the target it keeps (its months of needs), and that month's flows as
-         *     the walk counts them. income − spending + flat + one_offs = free; free − buffer = investable;
-         *     the reserve loses
-         *     plans − investable that month (the savings plans keep running, D301).
+         *     the walk counts them. income − spending + flat + one_offs = free; free + paused wants −
+         *     buffer = investable (what reaches the reserve); the reserve loses plans − paused plans −
+         *     investable that month. In „Notfallmodus“ (§7.19 (c), D339) the plans pause first, then the
+         *     wants, and no buffer is kept; otherwise both paused amounts are 0.
          */
         ReserveRunout: {
             /** Month */
@@ -17639,6 +17655,21 @@ export interface components {
             plans: string;
             /** Loss */
             loss: string;
+            /**
+             * Emergency
+             * @default false
+             */
+            emergency: boolean;
+            /**
+             * Paused Plans
+             * @default 0.00
+             */
+            paused_plans: string;
+            /**
+             * Paused Wants
+             * @default 0.00
+             */
+            paused_wants: string;
         };
         /**
          * ReserveState

@@ -63,7 +63,11 @@ GOAL = phase10.load("goal").cases
 # Moved a fourth time 5 Dec 2026 by §7.18 (n) 2 (Q-O209 (a), Luis: the car's workshop,
 # hh_car_service, joins RECURRING_CODES). No stored month is rewritten (D242, Q-O206)
 # (was 6257ac18...). 33a320db after renumbering Q-O207/208 to 209/210 in a comment (5 Dec 2026).
-RULE_VERSION = "33a320db736d6730f7acaffa6ecac47caf6b374e1cef708b4fc9180dbd0235df"
+# Moved 5 Dec 2026 by §7.19 (c), D339 („Notfallmodus“, Luis's answer to Q-O208): a walk month
+# whose income does not cover the budget and the plans pauses the plans, then the wants
+# (rules/plan/projection.py EMERGENCY_ORDER); a walk without such a month is unchanged. No stored
+# figure moves: the walk is computed on read (was 33a320db...).
+RULE_VERSION = "fd7c01720d6a5eb3304a2e6edcdbe724f5fa362415d9cb4e747deaf2d7e01398"
 
 
 def _projection(case) -> Projection:

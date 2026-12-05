@@ -63,9 +63,10 @@ class IncomeMonths(Schema):
 class ReserveRunout(Schema):
     """Phase 10 §7.19 (b) 5, D338, Q-O208: why the walk uses the reserve up in `month` (the
     projection's `used_up`): the target it keeps (its months of needs), and that month's flows as
-    the walk counts them. income − spending + flat + one_offs = free; free − buffer = investable;
-    the reserve loses
-    plans − investable that month (the savings plans keep running, D301)."""
+    the walk counts them. income − spending + flat + one_offs = free; free + paused wants −
+    buffer = investable (what reaches the reserve); the reserve loses plans − paused plans −
+    investable that month. In „Notfallmodus“ (§7.19 (c), D339) the plans pause first, then the
+    wants, and no buffer is kept; otherwise both paused amounts are 0."""
 
     month: YearMonth
     target: Money
@@ -80,15 +81,20 @@ class ReserveRunout(Schema):
     investable: Money
     plans: Money
     loss: Money
+    emergency: bool = False
+    paused_plans: Money = Decimal("0.00")
+    paused_wants: Money = Decimal("0.00")
 
     @model_validator(mode="after")
     def _closes(self) -> "ReserveRunout":
         if self.income - self.spending + self.flat + self.one_offs != self.free:
             raise ValueError("income − spending + flat + one-offs must be the free cash")
-        if self.free - self.buffer != self.investable:
-            raise ValueError("the investable month is the free cash less the buffer")
-        if self.plans - self.investable != self.loss:
-            raise ValueError("the loss is the savings plans less the investable month")
+        if self.free + self.paused_wants - self.buffer != self.investable:
+            raise ValueError(
+                "the investable month is the free cash and paused wants less the buffer"
+            )
+        if self.plans - self.paused_plans - self.investable != self.loss:
+            raise ValueError("the loss is the running savings plans less the investable month")
         return self
 
 

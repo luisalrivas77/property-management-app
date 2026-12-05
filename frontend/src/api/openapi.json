@@ -22773,6 +22773,34 @@
         "title": "EffectiveSplit",
         "description": "§7.11 (a) 2: the mix the goal's walk invests the money above the reserve in. A kind\nwithout a typed yearly rate is in `left_out` and the other kind takes its share; when\nevery kind with a share is left out, `shares` is None (nothing moves) and the to-do\n„Rendite eintragen“ names them. Computed by rules/investment_split.py from the levers and the\nstored rows, on every read."
       },
+      "EmergencyMonth": {
+        "properties": {
+          "month": {
+            "type": "string",
+            "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])$",
+            "title": "Month"
+          },
+          "paused_plans": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Paused Plans"
+          },
+          "paused_wants": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Paused Wants"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "month",
+          "paused_plans",
+          "paused_wants"
+        ],
+        "title": "EmergencyMonth",
+        "description": "Phase 10 §7.19 (c), D339: a walk month in „Notfallmodus“ (its income does not cover the\nbudget and the savings plans) and what was paused that month."
+      },
       "EndTenancyBody": {
         "properties": {
           "end_date": {
@@ -36939,6 +36967,13 @@
             },
             "type": "array",
             "title": "Todos"
+          },
+          "emergency": {
+            "items": {
+              "$ref": "#/components/schemas/EmergencyMonth"
+            },
+            "type": "array",
+            "title": "Emergency"
           }
         },
         "additionalProperties": false,
@@ -45512,6 +45547,23 @@
             "type": "string",
             "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
             "title": "Loss"
+          },
+          "emergency": {
+            "type": "boolean",
+            "title": "Emergency",
+            "default": false
+          },
+          "paused_plans": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Paused Plans",
+            "default": "0.00"
+          },
+          "paused_wants": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Paused Wants",
+            "default": "0.00"
           }
         },
         "additionalProperties": false,
@@ -45532,7 +45584,7 @@
           "loss"
         ],
         "title": "ReserveRunout",
-        "description": "Phase 10 §7.19 (b) 5, D338, Q-O208: why the walk uses the reserve up in `month` (the\nprojection's `used_up`): the target it keeps (its months of needs), and that month's flows as\nthe walk counts them. income − spending + flat + one_offs = free; free − buffer = investable;\nthe reserve loses\nplans − investable that month (the savings plans keep running, D301)."
+        "description": "Phase 10 §7.19 (b) 5, D338, Q-O208: why the walk uses the reserve up in `month` (the\nprojection's `used_up`): the target it keeps (its months of needs), and that month's flows as\nthe walk counts them. income − spending + flat + one_offs = free; free + paused wants −\nbuffer = investable (what reaches the reserve); the reserve loses plans − paused plans −\ninvestable that month. In „Notfallmodus“ (§7.19 (c), D339) the plans pause first, then the\nwants, and no buffer is kept; otherwise both paused amounts are 0."
       },
       "ReserveState": {
         "type": "string",
