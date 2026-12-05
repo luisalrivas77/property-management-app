@@ -1107,6 +1107,118 @@ test("Monat (§7.14, mockup 33a): four tabs, an old Budget link opens the budget
   await expect(page.getByRole("complementary")).toBeVisible();
 });
 
+// „Budget übernehmen“ against a stale proposal (phase 10 §7.18 (c), D349; the bug of 5 Dec 2026:
+// pressed while the reload after „Behalten“ still ran, it saved the proposal from before the
+// keep). One want, cut from 250 € to 150 € and kept at 250 €; invented figures.
+function fixedProposal(kept: boolean): components["schemas"]["FixedBudgetView"] {
+  const amount = kept ? "250.00" : "150.00";
+  const saving = kept ? "4950.00" : "5050.00";
+  const side = (want: string, total: string, left: string) => ({
+    need: "0.00",
+    want,
+    need_fixed: "0.00",
+    want_fixed: "0.00",
+    total,
+    saving: left,
+  });
+  const usual = side("250.00", "250.00", "4950.00");
+  return {
+    as_of: "2026-11-18",
+    month: RUNNING,
+    saved: null,
+    income: "5200.00",
+    proposal: {
+      income: "5200.00",
+      fixed: [],
+      categories: [{ key: "hh_dining", group: "dining", budget_class: "want", usual: "250.00", amount, kept }],
+      total: amount,
+      saving,
+    },
+    proposal_identity: { month: RUNNING, income: "5200.00", fixed: "0.00", amounts: amount, one_offs: "0.00", saving },
+    sides: {
+      usual,
+      proposal: side(amount, amount, saving),
+      proposal_less_usual: kept ? side("0.00", "0.00", "0.00") : side("-100.00", "-100.00", "100.00"),
+      proposal_changes: [
+        { key: "hh_dining", budget_class: "want", before: "250.00", after: amount, difference: kept ? "0.00" : "-100.00", kept },
+      ],
+    },
+    kept: kept ? [{ kind: "category", key: "hh_dining", amount: "250.00", kept_on: "2026-11-18" }] : [],
+    proposal_fingerprint: kept ? "b".repeat(32) : "a".repeat(32),
+  };
+}
+
+test("„Budget übernehmen“ waits while a keep and its reload run, and a stale proposal is read again and said in one line", async ({
+  page,
+  signedIn,
+}) => {
+  void signedIn;
+  await mockMonat(page);
+  let kept = false;
+  let reads = 0;
+  const posted: Record<string, unknown>[] = [];
+  // the keep and the read after it each wait until the test lets them through
+  let keepDone = () => {};
+  const keepHeld = new Promise<void>((done) => (keepDone = done));
+  let readDone = () => {};
+  const readHeld = new Promise<void>((done) => (readDone = done));
+  await page.route(
+    (url) => url.pathname === "/api/household-budget/fixed",
+    async (route: Route) => {
+      if (route.request().method() === "POST") {
+        posted.push(route.request().postDataJSON() as Record<string, unknown>);
+        const code = "household_scenario.budget_proposal_changed";
+        return route.fulfill({ status: 409, json: { error: "conflict", message: "changed", code, codes: [code] } });
+      }
+      reads += 1;
+      if (kept) await readHeld;
+      return route.fulfill({ json: fixedProposal(kept) });
+    },
+  );
+  await page.route(
+    (url) => url.pathname === "/api/household-budget/keep",
+    async (route: Route) => {
+      await keepHeld;
+      kept = true;
+      return route.fulfill({ status: 201, json: [] });
+    },
+  );
+
+  await page.goto("/household#d-festbudget-vorschlag");
+  const panel = page.getByRole("complementary");
+  const adopt = panel.getByRole("button", { name: "Budget übernehmen" });
+  const offer = page.getByTestId("budget-offer").getByRole("button", { name: "Budget übernehmen" });
+  await expect(adopt).toBeEnabled();
+  await expect(offer).toBeEnabled();
+
+  // „Behalten“ in flight: both buttons wait, busy
+  await panel.getByTestId("budget-keep").click();
+  await expect(adopt).toBeDisabled();
+  await expect(adopt).toHaveAttribute("aria-busy", "true");
+  await expect(offer).toBeDisabled();
+  // the keep answered, the read after it still runs: they still wait
+  keepDone();
+  await expect.poll(() => reads).toBeGreaterThan(1);
+  await expect(adopt).toBeDisabled();
+  await expect(offer).toBeDisabled();
+  readDone();
+  await expect(panel.getByTestId("budget-kept")).toBeVisible();
+  await expect(adopt).toBeEnabled();
+  await expect(offer).toBeEnabled();
+
+  // the save sends the fingerprint shown; refused as stale, the panel reads again and says so
+  const before = reads;
+  await adopt.click();
+  await expect(panel.getByTestId("budget-proposal-changed")).toHaveText(
+    "Der Vorschlag hat sich inzwischen geändert. Prüft ihn und übernehmt ihn dann noch einmal.",
+  );
+  expect(posted).toHaveLength(1);
+  expect(posted[0]?.proposal_fingerprint).toBe("b".repeat(32));
+  await expect.poll(() => reads).toBeGreaterThan(before);
+  await expect(adopt).toBeEnabled();
+  await expect(panel.getByRole("alert")).toHaveCount(0);
+});
+
 // A closed month against the split (phase 10 §7.14, mockup 33f frames 7 and 11): GET
 // /assets/performance's plan rows for the month replace „X € anlegen ›“ with what each kind is
 // short of, and the panel adds the step „Nach eurer Aufteilung“ (invented figures).
