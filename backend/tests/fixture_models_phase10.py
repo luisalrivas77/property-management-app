@@ -1482,6 +1482,7 @@ MODELS: dict[str, type[Schema]] = {
     "goal_routes": RouteFixture,
     "goal_path": PathFixture,
     "reserve_above": RouteFixture,
+    "one_off_paid_from": RouteFixture,  # §7.17 (f), Q-O202
     "goal_property_sale": RouteFixture,
     "plan_page": PlanFixture,
     "investment_split": InvestmentSplitFixture,
