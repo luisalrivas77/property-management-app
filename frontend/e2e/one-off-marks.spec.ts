@@ -20,7 +20,7 @@ import type { components } from "../src/api/types";
 import { apiCall, expect, test } from "./support";
 
 type PaymentOneOff = components["schemas"]["PaymentOneOff"];
-type Posted = { allocation_id: string; answer: "one_off" | "regular" | "auto" | "payee_regular" | "payee_auto" };
+type Posted = { allocation_id: string; answer: "one_off" | "regular" | "auto" | "payee_regular" | "payee_auto" | "subscription" };
 type Transaction = { id: string; amount: string; booking_date: string };
 
 const SAMPLE_ZIP = path.resolve(import.meta.dirname, "..", "..", "backend", "tests", "fixtures", "phase2", "bank_samples", "camt052.zip");
@@ -63,11 +63,13 @@ async function marks(page: Page, line: Transaction, initial: PaymentOneOff[]): P
         return { ...part, marked: false, decision: { ...part.decision, one_off: false, step: "mark" } };
       case "payee_regular":
         return { ...part, marked: false, decision: { ...part.decision, one_off: false, step: "mark", payee_regular: true } };
+      case "subscription": // „Ja, ein Abo“: the AI's series holds it now
+        return { ...part, decision: { ...part.decision, one_off: false, step: "series" } };
       default: // auto, payee_auto: back to the app's own decision
         return { ...part, marked: false, decision: { ...part.decision, one_off: auto, step: auto ? "size" : "none", payee_regular: false } };
     }
   };
-  for (const path of ["/api/household/one-off-marks", "/api/household/payee-marks"]) {
+  for (const path of ["/api/household/one-off-marks", "/api/household/payee-marks", "/api/household/subscription-marks"]) {
     await page.route(
       (url) => url.pathname === path,
       async (route: Route) => {
@@ -76,7 +78,8 @@ async function marks(page: Page, line: Transaction, initial: PaymentOneOff[]): P
           const asked = new URL(request.url()).searchParams.get("transaction_id");
           return route.fulfill({ json: asked === line.id ? state.parts : [] });
         }
-        const body = request.postDataJSON() as Posted;
+        const sent = request.postDataJSON() as Posted;
+        const body = path.endsWith("subscription-marks") ? { ...sent, answer: "subscription" as const } : sent;
         state.posted.push(body);
         state.parts = state.parts.map((part) => (part.allocation_id === body.allocation_id ? decide(part, body.answer) : part));
         return route.fulfill({ status: 201, json: { allocation_id: body.allocation_id, answer: body.answer } });
@@ -153,6 +156,21 @@ test("a part the AI made one-off shows its reason; „Doch normal zählen“ set
   expect(state.posted).toEqual([{ allocation_id: PART_A, answer: "payee_regular" }]);
   await panel.getByRole("button", { name: "Wieder automatisch erkennen", exact: true }).click();
   expect(state.posted[1]).toEqual({ allocation_id: PART_A, answer: "payee_auto" });
+});
+
+test("„Ein Abo?“: an unsure subscription offers „Ja, ein Abo“, which makes it a fixed payment", async ({ page, signedIn }) => {
+  void signedIn;
+  const { accountId, line } = await privateLine(page);
+  const judgement = { kind: "subscription", interval: "monthly", reason: "Streamingdienst, Monatsbetrag", counts: false } as const;
+  const state = await marks(page, line, [part(PART_A, "hh_streaming", "8.99", {}, { judgement })]);
+
+  await page.goto(linePath(accountId, line));
+  const panel = page.getByRole("complementary");
+  await expect(panel).toContainText("Streamingdienst, Monatsbetrag");
+  await panel.getByRole("button", { name: "Ja, ein Abo", exact: true }).click();
+  await expect(panel).toContainText("feste Zahlung");
+  await expect(panel.getByRole("button", { name: "Ja, ein Abo", exact: true })).toHaveCount(0);
+  expect(state.posted).toEqual([{ allocation_id: PART_A, answer: "subscription" }]);
 });
 
 test("the size rule, an everyday purchase and several parts; no part shows nothing", async ({ page, signedIn }) => {

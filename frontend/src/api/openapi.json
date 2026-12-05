@@ -7021,6 +7021,44 @@
         }
       }
     },
+    "/api/household/subscription-marks": {
+      "post": {
+        "summary": "Household Subscription Mark",
+        "operationId": "household_subscription_mark_api_household_subscription_marks_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SubscriptionMarkRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SpendingMarkRecorded"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/household/recurring-marks": {
       "post": {
         "summary": "Household Recurring Mark",
@@ -47750,6 +47788,22 @@
         ],
         "title": "StatementsRefusal",
         "description": "The bank's latest unresolved refusal of the PDF statement fetch because the access may\nnot fetch statements at all (account.statements_refused, 14 Nov 2026): its answer code,\nthe statement asked and when. Ends once a later run's HKEKP is answered without it."
+      },
+      "SubscriptionMarkRequest": {
+        "properties": {
+          "allocation_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Allocation Id"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "allocation_id"
+        ],
+        "title": "SubscriptionMarkRequest",
+        "description": "POST /household/subscription-marks (§7.18 (f) 3, amended 5 Dec 2026): „Ja, ein Abo“ on\na payment; the server reads the payee key and the judgement's interval from the\nallocation, the client sends neither."
       },
       "SumComponent": {
         "properties": {

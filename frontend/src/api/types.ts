@@ -2636,6 +2636,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/household/subscription-marks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Household Subscription Mark */
+        post: operations["household_subscription_mark_api_household_subscription_marks_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/household/recurring-marks": {
         parameters: {
             query?: never;
@@ -18523,6 +18540,19 @@ export interface components {
              */
             at: string;
         };
+        /**
+         * SubscriptionMarkRequest
+         * @description POST /household/subscription-marks (§7.18 (f) 3, amended 5 Dec 2026): „Ja, ein Abo“ on
+         *     a payment; the server reads the payee key and the judgement's interval from the
+         *     allocation, the client sends neither.
+         */
+        SubscriptionMarkRequest: {
+            /**
+             * Allocation Id
+             * Format: uuid
+             */
+            allocation_id: string;
+        };
         /** SumComponent */
         SumComponent: {
             /** Amount */
@@ -26139,6 +26169,39 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["PayeeMarkRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SpendingMarkRecorded"];
+                };
+            };
+            /** @description Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5) */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    household_subscription_mark_api_household_subscription_marks_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SubscriptionMarkRequest"];
             };
         };
         responses: {

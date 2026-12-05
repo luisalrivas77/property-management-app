@@ -223,6 +223,7 @@ const de = {
   kindRunning: "laufende Ausgabe",
   unsure: "unsicher",
   countRegular: "Doch normal zählen",
+  yesSubscription: "Ja, ein Abo",
   markOneOff: "Als einmalig markieren",
   autoAgainShort: "Wieder automatisch erkennen",
   regularDone: (category: string) =>
@@ -442,6 +443,7 @@ const en: Translation<typeof de> = {
   kindRunning: "running expense",
   unsure: "not sure",
   countRegular: "Count normally",
+  yesSubscription: "Yes, a subscription",
   markOneOff: "Mark as one-off",
   autoAgainShort: "Recognise automatically again",
   regularDone: (category) =>

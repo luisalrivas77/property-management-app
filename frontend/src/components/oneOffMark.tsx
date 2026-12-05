@@ -14,7 +14,9 @@
 // - „Als einmalig markieren“: `one_off`, offered on any part an everyday code does not decide.
 //
 // A part the AI judged below its threshold („Einmalig?“, „Ein Abo?“ in Zu prüfen) shows the AI's
-// reason as unsure and both answers. Nothing here adds money.
+// reason as unsure and both answers; „Ein Abo?“ also „Ja, ein Abo“ (§7.18 (f) 3, amended 5 Dec
+// 2026: POST /household/subscription-marks, `shown` on the payee and the judgement's interval,
+// read by the server), which makes it a fixed payment. Nothing here adds money.
 import { useCallback, useState } from "react";
 
 import { api, ok } from "@/api/client";
@@ -33,7 +35,7 @@ import "./oneOffs.css";
 
 type PaymentOneOff = components["schemas"]["PaymentOneOff"];
 type AllocationCategory = components["schemas"]["AllocationCategory"];
-type Answer = "one_off" | "regular" | "auto" | "payee_regular" | "payee_auto";
+type Answer = "one_off" | "regular" | "auto" | "payee_regular" | "payee_auto" | "subscription";
 
 function categoryName(code: AllocationCategory): string {
   return ALLOCATION_CATEGORY[code] ?? code;
@@ -106,8 +108,13 @@ function Why({ part }: { part: PaymentOneOff }) {
 function answersOf(m: Texts, part: PaymentOneOff): { label: string; answer: Answer }[] {
   const { one_off: oneOff, step, payee_regular: payeeRegular } = part.decision;
   if (step === "everyday") return [];
-  if (oneOff) return [{ label: m.countRegular, answer: step === "mark" ? "regular" : "payee_regular" }];
-  const out: { label: string; answer: Answer }[] = [];
+  // „Ein Abo?“: an unsure subscription the size rule or nothing decided (Zu prüfen's item).
+  const yes =
+    (step === "none" || step === "size") && part.judgement?.kind === "subscription" && !part.judgement.counts
+      ? [{ label: m.yesSubscription, answer: "subscription" as const }]
+      : [];
+  if (oneOff) return [...yes, { label: m.countRegular, answer: step === "mark" ? "regular" : "payee_regular" }];
+  const out: { label: string; answer: Answer }[] = [...yes];
   if (step === "payee" || payeeRegular) out.push({ label: m.autoAgainShort, answer: "payee_auto" });
   else if (step === "mark") out.push({ label: m.autoAgainShort, answer: "auto" });
   out.push({ label: m.markOneOff, answer: "one_off" });
@@ -117,7 +124,9 @@ function answersOf(m: Texts, part: PaymentOneOff): { label: string; answer: Answ
 }
 
 async function post(part: PaymentOneOff, answer: Answer): Promise<void> {
-  if (answer === "payee_regular" || answer === "payee_auto") {
+  if (answer === "subscription") {
+    await ok(api.POST("/api/household/subscription-marks", { body: { allocation_id: part.allocation_id } }));
+  } else if (answer === "payee_regular" || answer === "payee_auto") {
     await ok(api.POST("/api/household/payee-marks", { body: { allocation_id: part.allocation_id, answer } }));
   } else {
     await ok(api.POST("/api/household/one-off-marks", { body: { allocation_id: part.allocation_id, answer } }));
