@@ -1509,6 +1509,55 @@ export function HouseholdProjection() {
   return <ProjectionCard key={ready.epoch} ready={ready} />;
 }
 
+/** The typed rates on Anlagen › Übersicht (phase 10 §7.16 (e), D327): the net worth in some years
+ * left the tab, „Rendite ändern“ (`#rendite`) and the old `#annahme` links stay here. Nothing
+ * while the plan cannot be read or has fewer than three closed months: Haushalt says why. */
+export function HouseholdRates() {
+  const { ready } = usePlan();
+  if (!ready) return null;
+  return <RatesCard key={ready.epoch} ready={ready} />;
+}
+
+function RatesCard({ ready }: { ready: PlanReady }) {
+  const t = useT(planning);
+  const f = usePlanFormat();
+  const p = useT(playText);
+  const { shown, onChanged } = ready;
+  const assumptions = shown.plan.projection?.assumptions ?? [];
+  const rateTodos = (shown.plan.todos ?? []).filter((todo) => todo.code === "rate_missing");
+  const rateLine = (kind: "depot_rate" | "crypto_rate", label: string) => {
+    const assumption = assumptions.find((a) => a.kind === kind);
+    if (!assumption) return null;
+    const by = assumption.created_by ? shown.names.get(assumption.created_by) : undefined;
+    return <li key={kind}>{t.rateLine(label, f.ratio(assumption.value), by ?? null, f.longDate(assumption.created_at))}</li>;
+  };
+  const lines = [rateLine("depot_rate", t.classDepot), rateLine("crypto_rate", t.classCrypto)].filter((line) => line != null);
+  return (
+    <section className="card stack" id={PROJECTION_ANCHOR} aria-labelledby="rates-title">
+      <div className="planning-card-head">
+        <h2 id="rates-title">{t.ratesTitle}</h2>
+        <span className="spacer" />
+        <LeverLink anchor={RATE_LEVER}>
+          {p.changeRate} <span aria-hidden="true">›</span>
+        </LeverLink>
+      </div>
+      <p className="muted">{t.ratesIntro}</p>
+      <InlineLever anchor={RATE_LEVER} title={p.changeRate} keys={RATE_KEYS} ready={ready}>
+        {(levers, setLevers, setInvalid) => (
+          <RateFields data={ready.data} draft={levers} setDraft={setLevers} onValidity={setInvalid} />
+        )}
+      </InlineLever>
+      {lines.length > 0 ? <ul className="muted">{lines}</ul> : null}
+      {rateTodos.length > 0 ? (
+        <>
+          <p className="health-reference-title">{t.rateMissing}</p>
+          <PlanTodos todos={rateTodos} onChanged={onChanged} />
+        </>
+      ) : null}
+    </section>
+  );
+}
+
 function ProjectionCard({ ready }: { ready: PlanReady }) {
   const t = useT(planning);
   const f = usePlanFormat();

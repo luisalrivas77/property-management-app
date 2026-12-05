@@ -8,7 +8,10 @@
 // - Übersicht: the total large with the split of the assets inside it, no card „Aufteilung des
 //   Vermögens“, no fund or coin listed, a card per kind that opens its tab, the Immobilie card
 //   with „X von Y eigenem Geld zurück“ (Luis, 23 Nov 2026).
-// - At phone width (390 × 844) Anlagen, „Vermögen im Verlauf“ included, has no sideways scroll.
+// - At phone width (390 × 844) Anlagen has no sideways scroll; „Vermögen im Verlauf“ and the net
+//   worth in some years left Übersicht (§7.16 (e), D327).
+// - §7.16 (c), D327: the money-weighted percent beside every gain (the server's figure), and a
+//   depot under a year of history says „Jahresrendite ab einem Jahr Verlauf“ (§7.16 (d)).
 // - ETF: „ETF gesamt“, the gain since the start, a card per depot opening its payments; no
 //   Sparer-Pauschbetrag or Vorabpauschale card.
 // - Krypto: the total with the gain since the start, „Heute steuerfrei verkaufbar“ opening the
@@ -36,7 +39,15 @@ const FUND = "00000000-0000-4000-8000-000000000a03";
 const FLAT = "00000000-0000-4000-8000-000000000a04";
 const ON = "2026-11-20";
 
-function figures(value: string, paidIn: string, gain: string, ratio: string, yearly: string, start: string): PortfolioFigures {
+function figures(
+  value: string,
+  paidIn: string,
+  gain: string,
+  ratio: string,
+  yearly: string | null,
+  start: string,
+  weighted: string | null = null,
+): PortfolioFigures {
   return {
     start,
     value_eur: value,
@@ -45,9 +56,12 @@ function figures(value: string, paidIn: string, gain: string, ratio: string, yea
     gain_eur: gain,
     gain_ratio: ratio,
     yearly_return: yearly,
-    no_rate: null,
+    no_rate: yearly == null ? "short_history" : null,
     unpriced_flows: 0,
     unvalued_positions: 0,
+    money_weighted_percent: weighted,
+    average_invested_eur: null,
+    no_percent: weighted == null ? "not_invested" : null,
   };
 }
 
@@ -58,8 +72,8 @@ const performance: AssetsPerformance = {
       account_id: DEPOT,
       label: "Depot Beispiel",
       kind: "depot",
-      figures: figures("24000.00", "20000.00", "4000.00", "0.2", "0.05", "2023-01-16"),
-      flows: [{ on: "2023-01-16", amount_eur: "20000.00", kind: "transfer", internal: true }],
+      figures: figures("24000.00", "20000.00", "4000.00", "0.2", null, "2026-03-16", "21.4"),
+      flows: [{ on: "2026-03-16", amount_eur: "20000.00", kind: "transfer", internal: true }],
       unbooked_lines: 0,
       waiting: false,
     },
@@ -67,15 +81,15 @@ const performance: AssetsPerformance = {
       account_id: EXCHANGE,
       label: "Börse Beispiel",
       kind: "exchange",
-      figures: figures("5000.00", "4000.00", "1000.00", "0.25", "0.08", "2023-03-01"),
+      figures: figures("5000.00", "4000.00", "1000.00", "0.25", "0.08", "2023-03-01", "26.3"),
       flows: [{ on: "2023-03-01", amount_eur: "4000.00", kind: "transfer", internal: true }],
       unbooked_lines: 0,
       waiting: false,
     },
   ],
-  etf: figures("24000.00", "20000.00", "4000.00", "0.2", "0.05", "2023-01-16"),
-  crypto: figures("5000.00", "4000.00", "1000.00", "0.25", "0.08", "2023-03-01"),
-  invested: figures("29000.00", "24000.00", "5000.00", "0.2083", "0.055", "2023-01-16"),
+  etf: figures("24000.00", "20000.00", "4000.00", "0.2", null, "2026-03-16", "21.4"),
+  crypto: figures("5000.00", "4000.00", "1000.00", "0.25", "0.08", "2023-03-01", "26.3"),
+  invested: figures("29000.00", "24000.00", "5000.00", "0.2083", null, "2023-03-01", "22.7"),
   property_estimate_eur: "300000.00",
   property_loans_eur: "200000.00",
   property_equity_eur: "100000.00",
@@ -220,16 +234,21 @@ test("Übersicht shows the total with its split, a card per kind and no fund", a
   const total = page.getByRole("link", { name: "Eure Anlagen öffnen" });
   await expect(total).toContainText("129.000 €");
   await expect(total).toContainText("+5.000 € seit Start");
+  await expect(total).toContainText("+22,7 %");
   await expect(total.getByRole("img", { name: "Aufteilung der Anlagen" })).toBeVisible();
   await expect(total).toContainText("Immobilie 77 %");
   await expect(page.getByRole("region", { name: "Aufteilung des Vermögens" })).toHaveCount(0);
-  await expect(page.getByRole("region", { name: "Vermögen im Verlauf" })).toBeVisible();
+  // §7.16 (e): no net-worth card on the tab.
+  await expect(page.getByRole("region", { name: "Vermögen im Verlauf" })).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "Vermögen in einigen Jahren: eure Annahme" })).toHaveCount(0);
   // No fund and no coin is listed on Übersicht.
   await expect(page.getByText("Testfonds Welt")).toHaveCount(0);
 
   // One card per kind: the value and its gain; the Immobilie card names the flat's equity.
   await expect(page.getByRole("link", { name: "ETF öffnen" })).toContainText("24.000 €");
   await expect(page.getByRole("link", { name: "Krypto öffnen" })).toContainText("+1.000 € seit Start");
+  await expect(page.getByRole("link", { name: "Krypto öffnen" })).toContainText("+26,3 %");
+  await expect(page.getByRole("link", { name: "ETF öffnen" })).toContainText("+21,4 %");
   await expect(page.getByRole("link", { name: "Immobilie öffnen" })).toContainText("100.000 €");
   await expect(page.getByRole("link", { name: "Immobilie öffnen" })).toContainText("Eigenkapital · Wohnung Beispiel");
 
@@ -247,16 +266,11 @@ test("Übersicht shows the total with its split, a card per kind and no fund", a
   await expect(page).toHaveURL("/assets?tab=etf");
 });
 
-test("Anlagen has no sideways scroll on a phone, „Vermögen im Verlauf“ included", async ({ page, signedIn }) => {
+test("Anlagen has no sideways scroll on a phone", async ({ page, signedIn }) => {
   void signedIn;
   await holdings(page);
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/assets");
-  const series = page.getByRole("region", { name: "Vermögen im Verlauf" });
-  await expect(series).toBeVisible();
-  // The months as a list on the phone; the table that scrolled sideways inside its card is hidden.
-  await expect(series.getByRole("list", { name: "Vermögen im Verlauf" })).toBeVisible();
-  await expect(series.getByRole("table")).toBeHidden();
   await expect(page.getByRole("link", { name: "Eure Anlagen öffnen" })).toContainText("129.000 €");
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
 
@@ -275,7 +289,15 @@ test("ETF shows its total, the gain since the start and a card per depot", async
   // 33g: the cards show whole euros; the main card, the performance card and the distributions
   // card are cards of the kit (the first and the last open a panel).
   await expect(page.getByRole("link", { name: "ETF gesamt" })).toContainText("24.000 €");
-  await expect(page.getByRole("region", { name: "Wertentwicklung · ETF" })).toContainText("+4.000 €");
+  const performanceCard = page.getByRole("region", { name: "Wertentwicklung · ETF" });
+  await expect(performanceCard).toContainText("+4.000 €");
+  // §7.16 (c): the money-weighted percent replaces the simple one; (d) under a year, the note.
+  await expect(performanceCard).toContainText("+21,4 %");
+  await expect(performanceCard).not.toContainText("+20,0 %");
+  await expect(performanceCard).toContainText("Jahresrendite ab einem Jahr Verlauf");
+  const depot = page.getByRole("link", { name: "Depot Beispiel" });
+  await expect(depot).toContainText("+21,4 %");
+  await expect(depot).toContainText("Jahresrendite ab einem Jahr Verlauf");
   await expect(page.getByRole("link", { name: "Ausschüttungen 2026" })).toContainText("120 €");
   await expect(page.getByText("Sparer-Pauschbetrag")).toHaveCount(0);
   await expect(page.getByText("Vorabpauschale")).toHaveCount(0);
@@ -298,6 +320,8 @@ test("Krypto keeps its cards, opens the tax-free lots and has the holdings state
   const total = page.getByRole("region", { name: "Krypto gesamt" });
   await expect(total).toContainText("5.000 €");
   await expect(page.getByRole("region", { name: "Wertentwicklung · Krypto" })).toContainText("+1.000 €");
+  await expect(page.getByRole("region", { name: "Wertentwicklung · Krypto" })).toContainText("+26,3 %");
+  await expect(page.getByRole("region", { name: "Börse Beispiel" })).toContainText("+26,3 %");
 
   // 33i frame 1: the tax-free lots open in „Verkaufsplan“ (the old hash #d-steuerfrei-… too);
   // the year-end statement moved into the main card's panel.
@@ -332,7 +356,7 @@ test("Planung's old links land where their part is now, Immobilie with its lever
   await page.goto("/planning?section=budget");
   await expect(page).toHaveURL("/household#d-monatsbudget-offen");
   // Since §7.10 (a) (D299) the spending play is Haushalt › Durchspielen, and the rates sit on
-  // Anlagen's projection card (`#rendite`).
+  // Anlagen › Übersicht (`#rendite`), their own card since §7.16 (e).
   await page.goto("/planning?tab=haushalt#ausgaben-durchspielen");
   await expect(page).toHaveURL("/household?tab=durchspielen");
   await page.goto("/planning?section=vermoegen#annahme");

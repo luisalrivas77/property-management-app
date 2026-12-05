@@ -18,7 +18,7 @@ import type { components } from "@/api/types";
 import { Calc, type CalcLine, Card, CardHead, Chip, Fold, Footnotes, FigureRow, LinkRow, PanelBody, PanelHead, PanelStep, RowList, type Tone, useKitFormat } from "@/components/kit";
 import type { CardLink } from "@/components/kit/cards";
 import { foldRows, isNegative, sumsTo } from "@/components/reserveView";
-import { useFormat, useT, type Translation } from "@/i18n";
+import { useFormat, useT, type Formatter, type Translation } from "@/i18n";
 import { assets } from "@/i18n/assets";
 import { etfText } from "@/i18n/etfTab";
 import { kindPlanText } from "@/i18n/kindPlan";
@@ -94,12 +94,37 @@ export function gainTone(figures: PortfolioFigures): Tone {
 }
 
 /** Why a yearly return is missing, as the card says it. */
-function noRateText(t: Translation<(typeof assets)["de"]>, figures: PortfolioFigures): string | null {
+export function noRateText(t: Translation<(typeof assets)["de"]>, figures: PortfolioFigures): string | null {
   if (figures.yearly_return != null) return null;
   if (figures.no_rate === "short_history") return t.noRateShort;
   if (figures.no_rate === "no_flows") return t.noRateFlows;
   if (figures.no_rate === "no_rate") return t.noRateOther;
   return null;
+}
+
+/** A money-weighted percent (phase 10 §7.16, D327; the server's one-decimal `SignedPercent`,
+ * "8.6") with its sign: de „+8,6 %“, en „+8.6%“. */
+export function weightedText(f: Formatter, value: string): string {
+  const sign = value.startsWith("-") ? "" : "+";
+  const text = f.decimal(value, 1);
+  return f.locale === "de" ? `${sign}${text} %` : `${sign}${text}%`;
+}
+
+/** The money-weighted percent beside a euro gain, in the gain's tone; nothing while the server
+ * has none (the panel says why). */
+export function WeightedChip({ percent }: { percent: string | null | undefined }) {
+  const f = useFormat();
+  if (percent == null) return null;
+  return <Chip tone={isNegative(percent) ? "down" : "up"}>{weightedText(f, percent)}</Chip>;
+}
+
+/** On a portfolio card without a yearly return: why there is none yet („Jahresrendite ab einem
+ * Jahr Verlauf“, Krypto's words) while the gain is known (§7.16 (d)); nothing otherwise. */
+export function NoRateChip({ figures }: { figures: PortfolioFigures }) {
+  const t = useT(assets);
+  if (figures.yearly_return != null || figures.gain_eur == null) return null;
+  const reason = noRateText(t, figures);
+  return reason ? <Chip nb>{reason}</Chip> : null;
 }
 
 /**
@@ -154,9 +179,10 @@ export function PerformanceCard({
                 ? `${kf.signedEuro(gain)} ${e.sinceStart}`
                 : e.open}
           </span>
-          {figures.yearly_return != null && gain != null ? (
+          {gain != null && (figures.yearly_return != null || figures.money_weighted_percent != null) ? (
             <span className="k-chips">
-              <Chip tone={isNegative(gain) ? "down" : "up"}>{`${kf.signedEuro(gain)} ${e.sinceStart}`}</Chip>
+              {figures.yearly_return != null ? <Chip tone={isNegative(gain) ? "down" : "up"}>{`${kf.signedEuro(gain)} ${e.sinceStart}`}</Chip> : null}
+              <WeightedChip percent={figures.money_weighted_percent} />
             </span>
           ) : null}
         </>
@@ -174,11 +200,8 @@ export function PerformanceCard({
       )}
       {lead === "gain" && gain != null ? (
         <span className="k-chips">
-          {figures.gain_ratio != null ? (
-            <Chip tone={isNegative(gain) ? "down" : "up"}>
-              {`${figures.gain_ratio.startsWith("-") ? "" : "+"}${percentOne(f, figures.gain_ratio)}`}
-            </Chip>
-          ) : null}
+          {/* §7.16 (c): the money-weighted percent replaces the simple gain ratio on the card. */}
+          <WeightedChip percent={figures.money_weighted_percent} />
           {figures.start ? <Chip nb>{e.sinceChip(f.date(figures.start))}</Chip> : null}
         </span>
       ) : null}
@@ -240,6 +263,17 @@ export function PerformanceSteps({
     parts.push(negate(figures.paid_in_eur));
   }
   if (gain != null && sumsTo(parts, gain)) lines.push({ key: "gain", op: "=", label: e.gainRow, value: kf.signedEuro(gain) });
+  // §7.16 (a): the gain over the average money invested, the card's percent.
+  const weighted: CalcLine[] =
+    gain != null && figures.average_invested_eur != null && figures.money_weighted_percent != null
+      ? [
+          { key: "w-gain", op: "carry", label: e.gainRow, value: kf.signedEuro(gain) },
+          { key: "w-avg", op: "÷", label: t.weightedRow, value: kf.euro(figures.average_invested_eur) },
+          { key: "w-pct", op: "=", label: t.weightedResult, value: weightedText(f, figures.money_weighted_percent) },
+        ]
+      : [];
+  const weightedNone =
+    figures.no_percent === "not_invested" ? t.weightedNotInvested : figures.no_percent === "out_of_range" ? t.weightedOutOfRange : null;
   const reason = noRateText(t, figures);
   const yearly: CalcLine[] =
     gain != null
@@ -259,6 +293,8 @@ export function PerformanceSteps({
       {gain != null || figures.paid_in_eur != null ? (
         <PanelStep title={`${first} · ${e.perfStep1}`}>
           <Calc lines={lines} label={e.perfStep1} />
+          {weighted.length > 0 ? <Calc lines={weighted} label={t.weightedResult} /> : null}
+          {weighted.length > 0 ? <p className="k-note">{t.weightedNote}</p> : weightedNone ? <p className="k-note">{weightedNone}</p> : null}
         </PanelStep>
       ) : null}
       {gain != null ? (
@@ -367,13 +403,16 @@ function PlanRow({ plan }: { plan: KindPlan }) {
 /** Übersicht's Plan row (33f frame 1): the word, then „8,1 % statt 7 % im Jahr“ („Gewinn noch
  * offen“ while the return is unknown, frame 3), the whole row a link to the tab's performance
  * card. */
-export function PlanLinkRow({ plan, href, label }: { plan: KindPlan; href: string; label: string }) {
+export function PlanLinkRow({ plan, href, label, figures }: { plan: KindPlan; href: string; label: string; figures?: PortfolioFigures }) {
   const p = useT(kindPlanText);
+  const t = useT(assets);
   const f = useFormat();
-  // 33f frame 3: while the return is unknown the row says so („Gewinn noch offen“).
+  // 33f frame 3: while the gain is unknown the row says so („Gewinn noch offen“); with the gain
+  // known and less than a year of history, why there is no yearly return yet (§7.16 (d)).
+  const why = figures && figures.gain_eur != null ? noRateText(t, figures) : null;
   const text =
     plan.yearly_return == null
-      ? p.gainOpen
+      ? (why ?? p.gainOpen)
       : plan.rate == null
         ? null
         : p.instead(percentOne(f, plan.yearly_return), f.percent(plan.rate));
