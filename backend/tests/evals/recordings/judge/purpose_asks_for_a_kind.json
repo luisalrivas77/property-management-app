@@ -1,0 +1,12 @@
+{
+ "format": 1,
+ "case": "purpose_asks_for_a_kind",
+ "synthetic": false,
+ "recorded_on": "2026-12-05",
+ "sdk_version": "2.6.0",
+ "model": "claude-haiku-5-5",
+ "stop_reason": "end_turn",
+ "text": "{\"kind\":\"running\",\"interval\":\"monthly\",\"confidence\":\"high\",\"reason\":\"laufende Ausgabe (Strom-Abschlag, monatlich)\"}",
+ "prompt_version": "9024320d659ed288",
+ "request_sha256": "cc60016b520eae326d0dc82971a65286fe51d81a528e34f8e89b93431ccba182"
+}
