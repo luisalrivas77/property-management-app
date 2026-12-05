@@ -478,6 +478,7 @@ _QUERY: dict[str, dict[str, str]] = {
     "/api/household/cashflow": {"month": "2026-10"},
     "/api/household/differences": {"month": "2026-10"},
     "/api/household/lines": {"month": "2026-10", "category": "hh_groceries"},
+    "/api/household/one-offs": {"month": "2026-10"},
     "/api/accounts/auto-rate": {"month": "2026-10"},
     "/api/accounts/{account_id}/month": {"month": "2026-10"},
     "/api/transfers": {"month": "2026-10"},
