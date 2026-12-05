@@ -88,7 +88,15 @@ function Why({ part }: { part: PaymentOneOff }) {
     );
   } else {
     const words =
-      step === "everyday" ? m.everydayReason : step === "series" ? m.seriesReason : step === "size" ? m.ruleReason : m.sizeNotReason;
+      step === "everyday"
+        ? m.everydayReason
+        : step === "series"
+          ? m.seriesReason
+          : step === "size"
+            ? m.ruleReason
+            : part.decision.size_checked === false
+              ? m.sizeTooEarly
+              : m.sizeNotReason;
     row = (
       <>
         <SourceChip source="rule" />

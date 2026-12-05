@@ -101,7 +101,7 @@ function part(
     category,
     amount,
     marked: false,
-    decision: { one_off: false, step: "none", payee_regular: false, auto_one_off: false, ...decision },
+    decision: { one_off: false, step: "none", payee_regular: false, auto_one_off: false, size_checked: true, ...decision },
     judgement: null,
     ...extra,
   };
@@ -171,6 +171,17 @@ test("„Ein Abo?“: an unsure subscription offers „Ja, ein Abo“, which mak
   await expect(panel).toContainText("feste Zahlung");
   await expect(panel.getByRole("button", { name: "Ja, ein Abo", exact: true })).toHaveCount(0);
   expect(state.posted).toEqual([{ allocation_id: PART_A, answer: "subscription" }]);
+});
+
+test("a payment the size rule could not compare yet says so", async ({ page, signedIn }) => {
+  void signedIn;
+  const { accountId, line } = await privateLine(page);
+  await marks(page, line, [part(PART_A, "hh_electronics", "400.00", { size_checked: false })]);
+
+  await page.goto(linePath(accountId, line));
+  const panel = page.getByRole("complementary");
+  await expect(panel).toContainText("noch zu wenige Monate für den Größenvergleich");
+  await expect(panel).not.toContainText("nicht groß genug");
 });
 
 test("the size rule, an everyday purchase and several parts; no part shows nothing", async ({ page, signedIn }) => {

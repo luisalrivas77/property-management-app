@@ -37757,6 +37757,11 @@
             "type": "boolean",
             "title": "Auto One Off",
             "default": false
+          },
+          "size_checked": {
+            "type": "boolean",
+            "title": "Size Checked",
+            "default": true
           }
         },
         "additionalProperties": false,

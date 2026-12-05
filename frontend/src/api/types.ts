@@ -14627,6 +14627,11 @@ export interface components {
              * @default false
              */
             auto_one_off: boolean;
+            /**
+             * Size Checked
+             * @default true
+             */
+            size_checked: boolean;
         };
         /**
          * PaymentIbanConfirmed
