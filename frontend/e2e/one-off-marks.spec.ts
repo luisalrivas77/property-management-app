@@ -173,6 +173,19 @@ test("„Ein Abo?“: an unsure subscription offers „Ja, ein Abo“, which mak
   expect(state.posted).toEqual([{ allocation_id: PART_A, answer: "subscription" }]);
 });
 
+test("„Ein Abo?“ on a payment its category decided also offers „Doch normal zählen“, which ends the question", async ({ page, signedIn }) => {
+  void signedIn;
+  const { accountId, line } = await privateLine(page);
+  const judgement = { kind: "subscription", interval: "monthly", reason: "Mobilfunkvertrag, monatlich", counts: false, below_minimum: false } as const;
+  const state = await marks(page, line, [part(PART_A, "hh_mobile_phone", "15.00", { step: "category" }, { judgement })]);
+
+  await page.goto(linePath(accountId, line));
+  const panel = page.getByRole("complementary");
+  await expect(panel.getByRole("button", { name: "Ja, ein Abo", exact: true })).toBeVisible();
+  await panel.getByRole("button", { name: "Doch normal zählen", exact: true }).click();
+  await expect.poll(() => state.posted).toEqual([{ allocation_id: PART_A, answer: "regular" }]);
+});
+
 test("a payment the size rule could not compare yet says so", async ({ page, signedIn }) => {
   void signedIn;
   const { accountId, line } = await privateLine(page);

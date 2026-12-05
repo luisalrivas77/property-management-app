@@ -141,8 +141,11 @@ function answersOf(m: Texts, part: PaymentOneOff): { label: string; answer: Answ
   if (step === "payee" || payeeRegular) out.push({ label: m.autoAgainShort, answer: "payee_auto" });
   else if (step === "mark") out.push({ label: m.autoAgainShort, answer: "auto" });
   out.push({ label: m.markOneOff, answer: "one_off" });
-  // An unsure judgement asked in Zu prüfen: „normal“ is an answer too, which ends the question.
-  if (step === "none" && part.judgement && !part.judgement.counts) out.push({ label: m.countRegular, answer: "regular" });
+  // An unsure judgement asked in Zu prüfen: „normal“ is an answer too, which ends the question
+  // (a person's mark decides from then on). Also when the payment's category decided it (§7.18 (n)
+  // 4: „Ein Abo?“ is still asked there), else „Ein Abo?“ on a phone top-up had no „no“.
+  if ((step === "none" || step === "category") && part.judgement && !part.judgement.counts)
+    out.push({ label: m.countRegular, answer: "regular" });
   return out;
 }
 
