@@ -11,9 +11,9 @@ export const yearEndText = defineMessages({
     billText: (who: string, issued: string, year: number) =>
       `${who ? `Zur Rechnung von ${who}` : "Zu dieser Rechnung"} vom ${issued} findet das Hausbuch keine Zahlung. Kosten der Vermietung zählen im Jahr, in dem die Bank sie bucht ` +
       `(§ 11 Abs. 2 EStG): bis 31.12.${year} gebucht, zählt sie für ${year}, später für ${year + 1}. ` +
-      "Ist sie schon bezahlt, die Zahlung in Zu prüfen zuordnen oder den Zahlungsnachweis hochladen.",
+      "Ist sie schon bezahlt, die Zahlung in Zu prüfen zuordnen. Bezahlt von einem Konto, das das Hausbuch nicht kennt: " +
+      "auf der Rechnung im Vorschlag „Von einem anderen Konto bezahlt“ mit „Übernehmen“ speichern.",
     openBill: "Rechnung öffnen",
-    uploadProof: "Zahlungsnachweis hochladen",
     openInbox: "Zu prüfen öffnen",
     lotTitle: (coin: string, free: string) => `${coin}: steuerfrei verkaufbar ab ${free}`,
     lotContext: (units: string, value: string | null) => (value ? `${units} · heute ${value}` : units),
@@ -28,9 +28,9 @@ export const yearEndText = defineMessages({
     billText: (who: string, issued: string, year: number) =>
       `Hausbuch finds no payment for ${who ? `the invoice from ${who}` : "this invoice"} of ${issued}. Rental costs count in the year the bank books them ` +
       `(§ 11 Abs. 2 EStG): booked by 31 Dec ${year}, it counts for ${year}, later for ${year + 1}. ` +
-      "If it is already paid, match the payment in To review or upload the proof of payment.",
+      "If it is already paid, match the payment in To review. Paid from an account Hausbuch does not know: " +
+      "on the invoice, save “Paid from another account” („Von einem anderen Konto bezahlt“) in the proposal with “Apply” („Übernehmen“).",
     openBill: "Open invoice",
-    uploadProof: "Upload proof of payment",
     openInbox: "Open To review",
     lotTitle: (coin: string, free: string) => `${coin}: tax-free to sell from ${free}`,
     lotContext: (units: string, value: string | null) => (value ? `${units} · today ${value}` : units),

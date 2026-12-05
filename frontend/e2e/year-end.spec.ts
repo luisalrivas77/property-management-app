@@ -1,7 +1,7 @@
 // The December checklist on Übersicht (docs/phases/phase-3.md D329): from 1 to 31 December,
 // „Jetzt dran“ lists an invoice of a property with no payment found and a crypto purchase that
-// turns free of §23 by 31 January, each with its panel and buttons; uploading the proof of
-// payment from the to-do ends it. The world is seeded through the real API (a hand-typed
+// turns free of §23 by 31 January, each with its panel and buttons; a linked proof of payment
+// alone does not end the invoice's to-do (it records no cost). The world is seeded through the real API (a hand-typed
 // invoice, an invented BISON export, a typed price); the browser's clock is pinned to 5 Dec
 // 2026, and the page asks GET /tax/year-end for that day. Invented names, amounts and coins.
 //
@@ -11,7 +11,7 @@ import path from "node:path";
 
 import type { Page } from "@playwright/test";
 
-import { openTodo, overviewPanel, overviewTodos } from "./overviewTodos";
+import { openTodo, overviewTodos } from "./overviewTodos";
 import { apiCall, expect, test } from "./support";
 
 const DAY = new Date("2026-12-05T10:00:00+01:00");
@@ -110,20 +110,20 @@ test("in December „Jetzt dran“ lists the unpaid invoice and the coin turning
   await expect(coinPanel.getByRole("link", { name: "Krypto öffnen" })).toHaveAttribute("href", /\/assets\?tab=krypto#d-coin-all~/);
   await shot(page, "03-krypto-panel");
 
-  // „Zahlungsnachweis hochladen“ from the invoice's panel links the proof to it: the to-do ends.
-  await page.goto("/");
-  const third = await overviewTodos(page);
-  const panel = await openTodo(page, third.getByRole("listitem").filter({ hasText: BILL_TITLE }), BILL_TITLE);
-  await panel.getByRole("button", { name: "Zahlungsnachweis hochladen" }).click();
-  await panel.locator('input[type="file"]').setInputFiles({
-    name: "Ueberweisung.pdf",
-    mimeType: "application/pdf",
-    buffer: Buffer.from("%PDF-1.4\n% Ueberweisung D329\n%%EOF\n"),
+  // A payment proof linked to the invoice records no cost, so the to-do stays (D329 amended
+  // 5 Dec 2026); the panel offers no proof upload and names the invoice's own way instead.
+  const proof = await page.request.post("/api/documents", {
+    multipart: {
+      file: { name: "Ueberweisung.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4\n% Ueberweisung D329\n%%EOF\n") },
+      proof_for: bill,
+    },
+    headers: { Origin: new URL(page.url()).origin },
   });
-  await expect(overviewPanel(page, BILL_TITLE)).toBeHidden();
+  expect(proof.status()).toBe(201);
   await page.goto("/");
   const after = await overviewTodos(page);
-  await expect(after.getByRole("listitem").filter({ hasText: BILL_TITLE })).toHaveCount(0);
-  await expect(after.getByRole("listitem").filter({ hasText: COIN_TITLE })).toHaveCount(1);
+  const still = await openTodo(page, after.getByRole("listitem").filter({ hasText: BILL_TITLE }), BILL_TITLE);
+  await expect(still).toContainText("im Vorschlag „Von einem anderen Konto bezahlt“ mit „Übernehmen“ speichern");
+  await expect(still.getByRole("button", { name: "Zahlungsnachweis hochladen" })).toHaveCount(0);
   await shot(page, "04-nach-nachweis");
 });

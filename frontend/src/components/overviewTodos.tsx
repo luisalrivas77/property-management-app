@@ -152,7 +152,7 @@ function buildEntries(data: OverviewTodosData, reminders: Reminder[], onChanged:
   };
 
   const label = (id: string) => data.properties.find((p) => p.property.id === id)?.property.label ?? "";
-  entries.push(...yearEndTodos(data.yearEnd, label, onChanged));
+  entries.push(...yearEndTodos(data.yearEnd, label));
 
   for (const { property, year, items, draft, flatRate } of data.properties) {
     // The rise test needs no tax year, so it is listed even when the checklist is unreadable.

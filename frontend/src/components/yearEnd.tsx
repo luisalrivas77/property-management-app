@@ -14,7 +14,6 @@ import { translate } from "@/i18n";
 import { formatter } from "@/i18n/format";
 import { yearEndText } from "@/i18n/yearEnd";
 
-import { ReadUpload } from "./documents";
 import type { TodoEntry } from "./todos";
 
 export type YearEndChecklist = components["schemas"]["YearEndChecklist"];
@@ -30,7 +29,7 @@ function trimZeros(value: string): string {
 }
 
 /** The checklist's to-dos: the invoices first (oldest first), then the coins (soonest first). */
-export function yearEndTodos(checklist: YearEndChecklist | null, propertyLabel: (propertyId: string) => string, onChanged: () => void): TodoEntry[] {
+export function yearEndTodos(checklist: YearEndChecklist | null, propertyLabel: (propertyId: string) => string): TodoEntry[] {
   if (!checklist?.shown) return [];
   const t = translate(yearEndText);
   const f = formatter();
@@ -44,7 +43,6 @@ export function yearEndTodos(checklist: YearEndChecklist | null, propertyLabel: 
       action: (
         <>
           <Link href={`/documents/${bill.document_id}`}>{t.openBill}</Link>
-          <ReadUpload label={t.uploadProof} proofFor={bill.document_id} onUploaded={onChanged} />
           <Link href="/inbox">{t.openInbox}</Link>
         </>
       ),

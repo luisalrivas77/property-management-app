@@ -5,7 +5,8 @@ December nothing is read at all (the crypto ledger is the heavy part).
 - The invoices: every document typed `invoice` with its current reading (an AI reading's or a
   hand-typed amount_total, sender or counterparty, document date, due date), the one property
   its links name (directly, through a unit or a loan, as services.matching.evidence_of_many
-  finds a bill's property), and the four paid signals in a fixed number of queries.
+  finds a bill's property), and its signals in a fixed number of queries (a linked payment
+  proof is read as a fact but ends nothing, D329 amended).
 - The lots: the open lots of services.holdings.crypto_holdings, the Krypto tab's own (phase 7
   D188), with their coin as the tab merges it (`coin_id`) and today's value per lot.
 """
@@ -135,7 +136,7 @@ def _paid_by_line(conn: Connection, ids: list[UUID]) -> set[UUID]:
 
 
 def _proof_linked(conn: Connection, ids: list[UUID]) -> set[UUID]:
-    """Bills a payment proof is linked to (D143)."""
+    """Bills a payment proof is linked to (D143): a fact only, the rule ends nothing on it."""
     query = select(link_table.c.target_document_id).where(link_table.c.target_document_id.in_(ids))
     return set(conn.execute(query).scalars())
 

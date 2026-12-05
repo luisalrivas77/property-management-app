@@ -1,6 +1,7 @@
 """GET /tax/year-end (docs/phases/phase-3.md D329), through the API: a hand-typed invoice of a
-property with no payment found is listed in December, one carried by a Nebenkosten row and one
-whose payment proof was uploaded from the to-do are not; an exchange purchase turning free of
+property with no payment found is listed in December, one carried by a Nebenkosten row is not,
+and one whose payment proof was uploaded stays listed (a proof records no cost, D329 amended);
+an exchange purchase turning free of
 §23 on 31 December is listed with its value; November lists nothing; another household sees
 nothing. Invented names, amounts and coins only."""
 
@@ -98,10 +99,12 @@ def test_december_lists_the_open_invoice_and_the_coin(client_a, client_b, coin):
     assert (answer["tax_year"], answer["shown"], answer["deadline"]) == (2026, True, "2026-12-31")
     assert [b["document_id"] for b in answer["bills"]] == [proved, open_bill]
 
-    # „Zahlungsnachweis hochladen“ (the D143 upload with proof_for) ends that bill's to-do.
+    # A payment proof linked to a bill (the D143 upload with proof_for) records no cost, so the
+    # bill stays listed (D329 amended 5 Dec 2026).
     ok(upload(client_a, b"%PDF-1.7 Ueberweisung D329", proof_for=proved), 201)
     answer = ok(client_a.get("/api/tax/year-end", params=DECEMBER))
-    [bill] = answer["bills"]
+    assert [b["document_id"] for b in answer["bills"]] == [proved, open_bill]
+    bill = answer["bills"][1]
     assert bill == {
         "document_id": open_bill,
         "property_id": prop["id"],

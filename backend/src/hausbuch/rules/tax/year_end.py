@@ -6,7 +6,8 @@ figure: a lot item's units and value are sums of the lots' own figures.
 - `shown(today)`: from 1 to 31 December only; the tax year is `today`'s year.
 - (1) `bills`: an invoice of one property, dated in the tax year, with an amount above zero,
   not a cost-basis invoice (§11 does not decide its year: it joins the AfA basis), and no paid
-  signal (a live bank line carries it, a payment proof is linked, a cost row carries it).
+  signal (a live bank line carries it, a cost row carries it). A linked payment proof alone
+  ends nothing: it records no cost (D329 amended 5 Dec 2026).
   §11 Abs. 2 S. 1 EStG: it counts in the year the bank books its payment.
 - (2) `lots`: the open lots of a known origin turning free of §23 Abs. 1 S. 1 Nr. 2 EStG after
   `today` and by 31 January of the next year (HORIZON), one item per coin and tax-free day.
@@ -51,7 +52,7 @@ def _open_bill(bill: YearEndBillFacts, tax_year: int) -> bool:
         and bill.amount is not None
         and bill.amount > 0
         and bill.subtype is not DocumentSubtype.COST_BASIS_EVIDENCE
-        and not (bill.paid_by_line or bill.proof_linked or bill.recorded_cost)
+        and not (bill.paid_by_line or bill.recorded_cost)
     )
 
 
