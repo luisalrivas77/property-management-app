@@ -43,7 +43,7 @@
 @media (min-width: 800px) {
   .play-cols {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    grid-template-areas: "main main" "changes effects" "actions effects";
+    grid-template-areas: "main main" "changes effects" "changes actions";
     grid-template-rows: auto auto 1fr;
     align-items: start;
   }
@@ -394,6 +394,8 @@
 
 .play-savebar .k-btns > .k-btn {
   flex: 1 1 0;
+  min-width: 0;
+  white-space: normal;
 }
 
 .play-a-effects {
