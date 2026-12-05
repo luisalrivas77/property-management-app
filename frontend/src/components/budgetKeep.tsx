@@ -11,11 +11,12 @@ import { api, ok } from "@/api/client";
 import type { components } from "@/api/types";
 import { useBudgetWrite, type Resolutions } from "@/components/budgetCollision";
 import { negative, nonZero, unsigned } from "@/components/householdMonthCards";
-import { type CalcLine, Card, CardHead, CategoryRow, Fold, OneLine, PanelNote, useKitFormat } from "@/components/kit";
+import { Button, type CalcLine, Card, CardHead, CategoryRow, Fold, OneLine, PanelNote, useKitFormat } from "@/components/kit";
 import { useLoad } from "@/components/useLoad";
 import { useT } from "@/i18n";
 import { budgetKeep } from "@/i18n/budgetKeep";
 import { ErrorNotice } from "@/lib/ErrorNotice";
+import { HOUSEHOLD_GOAL } from "@/lib/planningRoutes";
 
 import "./budgetKeep.css";
 
@@ -116,15 +117,59 @@ export function KeptCard({
       />
     );
   });
+  // the card's head names them; past five rows the rest folds (rule 10)
   return (
     <Card label={t.keptTitle(kept.length)}>
       <div data-testid="budget-kept">
-        <Fold openLabel={`${t.keptTitle(kept.length)} ▾`} closeLabel={`${t.keptTitle(kept.length)} ▴`} more={rows}>
-          {null}
-        </Fold>
+        <CardHead>{t.keptTitle(kept.length)}</CardHead>
+        {rows.length > 5 ? (
+          <Fold openLabel={t.allKept(rows.length)} closeLabel={t.fewerKept} more={rows.slice(5)}>
+            {rows.slice(0, 5)}
+          </Fold>
+        ) : (
+          rows
+        )}
       </div>
       <PanelNote>{t.keptNote}</PanelNote>
     </Card>
+  );
+}
+
+/** GET /household-goal/details for Monat's panels (the bridge line, what is still missing);
+ * null while it loads or without a goal. */
+export function useGoalDetails() {
+  return useLoad(loadGoalDetails).data ?? null;
+}
+
+type GoalDetails = NonNullable<ReturnType<typeof useGoalDetails>>;
+
+/** §7.18 (c) 4 on Monat: what the plan still misses with the keeps, the goal's ways out and the
+ * way to Ziel (the server's `kept_plan`, as Ziel's plan panel shows it). */
+export function KeptMissingLine({
+  details,
+  kept,
+  label,
+}: {
+  details: GoalDetails | null;
+  kept: BudgetKept[];
+  label: (key: string) => string;
+}) {
+  const t = useT(budgetKeep);
+  const kf = useKitFormat();
+  const keptPlan = details?.kept_plan;
+  if (!keptPlan) return null;
+  return (
+    <KeptMissing
+      keptPlan={keptPlan}
+      kept={kept}
+      label={label}
+      monthYear={(month) => `${kf.monthName(month)} ${month.slice(0, 4)}`}
+      goalLink={
+        <Button secondary link={{ href: `${HOUSEHOLD_GOAL}#d-ziel-festlegen` }}>
+          {t.changeGoal} ›
+        </Button>
+      }
+    />
   );
 }
 
@@ -177,11 +222,10 @@ const loadGoalDetails = () => ok(api.GET("/api/household-goal/details")).catch((
 
 /** §7.18 (d) 3: Monat's line under the identity, chain 1 of the plan (GET /household-goal/details
  * `budget_bridge`), shown only when the bridge is of the budget the identity shows. */
-export function BudgetBridgeLine({ source }: { source: BudgetBridge["source"] }) {
+export function BudgetBridgeLine({ source, details }: { source: BudgetBridge["source"]; details: GoalDetails | null }) {
   const t = useT(budgetKeep);
   const kf = useKitFormat();
-  const details = useLoad(loadGoalDetails);
-  const bridge = details.data?.budget_bridge;
+  const bridge = details?.budget_bridge;
   if (!bridge || bridge.source !== source) return null;
   const flat = nonZero(bridge.rental_cash)
     ? `${negative(bridge.rental_cash) ? "−" : "+"} ${t.bridgeLine(kf.euro(unsigned(bridge.rental_cash)), kf.euro(bridge.buffer), kf.euro(bridge.invested))}`

@@ -30,7 +30,7 @@ import {
   useMonthWords,
   type MonthState,
 } from "@/components/householdMonthCards";
-import { BudgetBridgeLine } from "@/components/budgetKeep";
+import { BudgetBridgeLine, useGoalDetails } from "@/components/budgetKeep";
 import { budgetLabelOf, identityLines, savedApplies, type FixedBudgetView } from "@/components/fixedBudget";
 import { FixedPaymentsCard, GoalCheckCard, JudgedCard, VariableCard } from "@/components/fixedBudgetLine";
 import { type PlanReady } from "@/components/householdPlan";
@@ -322,6 +322,7 @@ function FixedBudgetPanel({
   const classLink = useChildLink(details.budgetClass);
   const goalsLink = useChildLink(details.goals);
   const oneOffLink = useChildLink(details.oneOff);
+  const goalDetails = useGoalDetails();
   const saved = fixed.saved;
   const identity = fixed.identity;
   if (!saved || !identity) return null;
@@ -382,7 +383,7 @@ function FixedBudgetPanel({
         <Card label={t.howItAddsUp}>
           <CardHead>{t.howItAddsUp}</CardHead>
           <Calc label={t.howItAddsUp} lines={identityLines(t, kf, identity, saved.total)} />
-          <BudgetBridgeLine source="saved" />
+          <BudgetBridgeLine source="saved" details={goalDetails} />
         </Card>
         <Buttons>
           <Button secondary link={goalsLink("eigene")}>

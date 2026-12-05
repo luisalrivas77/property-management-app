@@ -395,7 +395,7 @@ function PlanPanel(props: GoalPanelProps) {
                 <PanelNote>{t.cutsNote}</PanelNote>
               </>
             ) : null}
-            {cutsBridge ? (
+            {cutsBridge && isPositive(cutsBridge.cuts) ? (
               <div data-testid="goal-cuts-bridge">
                 <Calc label={tk.cutsTitle} lines={cutsBridgeLines(tk, kf, cutsBridge)} />
               </div>

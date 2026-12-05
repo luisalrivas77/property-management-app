@@ -12,6 +12,8 @@ const de = {
   keptTitle: (n: number) => `Behalten (${n})`,
   keptSub: (day: string) => `behalten seit ${day}`,
   keptNote: "Was ihr behaltet, schlägt die App nicht mehr zum Kürzen vor; sie sucht den Betrag woanders.",
+  allKept: (n: number) => `Alle ${n} ▾`,
+  fewerKept: "Weniger ▴",
   // §7.18 (c) 4: not enough elsewhere
   missingTitle: "Es fehlt noch etwas",
   missingWithout: (names: string, amount: string) => `Ohne ${names} zu kürzen fehlen noch ${amount} im Monat.`,
@@ -57,6 +59,8 @@ const en: Translation<typeof de> = {
   keptTitle: (n) => `Kept (${n})`,
   keptSub: (day) => `kept since ${day}`,
   keptNote: "What you keep, the app no longer proposes to cut; it looks for the amount elsewhere.",
+  allKept: (n) => `All ${n} ▾`,
+  fewerKept: "Fewer ▴",
   missingTitle: "Something is still missing",
   missingWithout: (names, amount) => `Without cutting ${names}, ${amount} a month is still missing.`,
   missingPlain: (amount) => `With what you keep, ${amount} a month is still missing.`,

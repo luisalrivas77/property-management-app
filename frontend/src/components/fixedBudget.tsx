@@ -12,7 +12,15 @@ import { useState, type ReactNode } from "react";
 import { api, ok } from "@/api/client";
 import type { components } from "@/api/types";
 import { useBudgetWrite, type Resolutions } from "@/components/budgetCollision";
-import { BudgetBridgeLine, KeepButton, KeepFeedback, KeptCard, useKeep } from "@/components/budgetKeep";
+import {
+  BudgetBridgeLine,
+  KeepButton,
+  KeepFeedback,
+  KeptCard,
+  KeptMissingLine,
+  useGoalDetails,
+  useKeep,
+} from "@/components/budgetKeep";
 import type { Detail, DetailLinkProps } from "@/components/DetailPanel";
 import { categoryLabel, groupLabel, negative, nonZero, unsigned } from "@/components/householdMonthCards";
 import {
@@ -35,7 +43,6 @@ import {
 } from "@/components/kit";
 import { LoadingLine } from "@/components/ui";
 import { useT } from "@/i18n";
-import { budgetKeep } from "@/i18n/budgetKeep";
 import { fixedBudget } from "@/i18n/fixedBudget";
 import { ErrorNotice } from "@/lib/ErrorNotice";
 import { HOUSEHOLD_GOAL } from "@/lib/planningRoutes";
@@ -279,11 +286,11 @@ function ProposalPanel({
   onChanged: () => void;
 }) {
   const t = useT(fixedBudget);
-  const tk = useT(budgetKeep);
   const kf = useKitFormat();
   const label = budgetLabelOf(fixed);
   const { save, busy, error, dialog } = useSaveProposal(fixed, onSaved);
   const keeper = useKeep(onChanged);
+  const details = useGoalDetails();
   const proposal = fixed.proposal;
   const sides = fixed.sides;
   const identity = fixed.proposal_identity;
@@ -338,7 +345,7 @@ function ProposalPanel({
           <Card label={t.howItAddsUp}>
             <CardHead>{t.howItAddsUp}</CardHead>
             <Calc label={t.howItAddsUp} lines={identityLines(t, kf, identity, sides.proposal.total)} />
-            <BudgetBridgeLine source="proposal" />
+            <BudgetBridgeLine source="proposal" details={details} />
           </Card>
         ) : null}
         <Card label={t.perGroup}>
@@ -375,12 +382,7 @@ function ProposalPanel({
           </Card>
         ) : null}
         <KeptCard kept={fixed.kept ?? []} keeper={keeper} label={label} />
-        {(fixed.kept ?? []).length > 0 && proposal.missing != null && nonZero(proposal.missing) ? (
-          <Card variant="top" tone="warn" label={tk.missingTitle}>
-            <CardHead icon="!">{tk.missingTitle}</CardHead>
-            <OneLine>{tk.missingPlain(kf.euro(proposal.missing))}</OneLine>
-          </Card>
-        ) : null}
+        <KeptMissingLine details={details} kept={fixed.kept ?? []} label={label} />
         {wantsKept.length > 0 ? (
           <Card label={t.wantsStay}>
             <CardHead>{t.wantsStay}</CardHead>
