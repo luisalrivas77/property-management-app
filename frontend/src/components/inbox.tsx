@@ -118,7 +118,8 @@ export type InboxItem = components["schemas"]["InboxItem"];
 type InboxItemKind = components["schemas"]["InboxItemKind"];
 
 /** The kinds whose item is a bank line to allocate in the panel. */
-const LINE_KINDS: readonly InboxItemKind[] = ["allocation_proposed", "unmatched"];
+// Phase 10 §7.18 (e) 5: „Einmalig?“ / „Ein Abo?“ opens the payment, whose panel answers it.
+const LINE_KINDS: readonly InboxItemKind[] = ["allocation_proposed", "unmatched", "spending_kind"];
 
 export function isLineItem(item: InboxItem): boolean {
   return LINE_KINDS.includes(item.kind) && !!item.transaction_id;
@@ -199,6 +200,8 @@ const SECTION_OF: Record<InboxItemKind, SectionKey> = {
   app_secret_unreadable: "automatic",
   // Phase 10 §7.15 (f), D325: „Budget prüfen“, something the saved budget relied on moved.
   budget_check: "other",
+  // Phase 10 §7.18 (e) 5: the AI's kind of a payment below its threshold, a question.
+  spending_kind: "lines",
 };
 
 /** A line kind without a line id cannot open the panel: it is listed under Weitere Punkte,
@@ -251,6 +254,7 @@ const PILL_CLASS: Record<InboxItemKind, string> = {
   wallet_coins_left: "badge badge-danger",
   app_secret_unreadable: "badge badge-danger",
   budget_check: "badge badge-warn",
+  spending_kind: "badge badge-info",
 };
 
 export interface InboxData {

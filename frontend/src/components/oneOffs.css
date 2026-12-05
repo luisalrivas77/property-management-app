@@ -1,0 +1,58 @@
+/* One-offs decided per payment (phase 10 §7.18 (f), (g); mockup 33a v16 frames 14–19). */
+.one-off-chip {
+  display: inline-block;
+  border-radius: 10px;
+  padding: 0 6px;
+  margin-right: 6px;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 18px;
+  white-space: nowrap;
+  vertical-align: 1px;
+}
+
+.one-off-ki {
+  background: var(--accent);
+  color: var(--surface);
+}
+
+.one-off-neu {
+  background: var(--kit-surf2, var(--surface));
+  color: var(--muted);
+  border: 1px dashed var(--muted);
+}
+
+.one-off-src {
+  display: grid;
+  grid-template-columns: 48px minmax(0, 1fr);
+  gap: 8px;
+  align-items: start;
+  padding: 9px 0;
+  border-top: 1px solid var(--border);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.one-off-src:first-of-type {
+  border-top: 0;
+}
+
+.one-off-src > .one-off-chip {
+  justify-self: start;
+}
+
+.one-off-legend {
+  margin: 8px 0 0;
+  padding-left: 18px;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+.one-off-notice {
+  background: var(--warn-bg);
+  color: var(--warn);
+  border-radius: 10px;
+  padding: 6px 10px;
+  font-size: 12.5px;
+  font-weight: 700;
+}

@@ -97,7 +97,6 @@ import {
   RowList,
   useKitFormat,
 } from "@/components/kit";
-import { ONE_OFF_SHEET } from "@/components/planningBudget";
 import {
   ALLOCATION_CATEGORY,
   HOUSEHOLD_GROUP,
@@ -653,8 +652,6 @@ function HouseholdMonth({
         <OneOffPanel
           figures={monthFigures}
           month={month.month}
-          switches={planReady?.oneOffSwitches ?? null}
-          switchesLink={goalsDetail.linkProps(ONE_OFF_SHEET)}
           goalLink={HOUSEHOLD_GOAL}
         />
       </DetailPanel>

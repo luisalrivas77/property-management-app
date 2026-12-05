@@ -2602,17 +2602,34 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/household/one-off-codes": {
+    "/api/household/one-offs": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /** Household One Off Codes */
-        get: operations["household_one_off_codes_api_household_one_off_codes_get"];
+        /** Household Month One Offs */
+        get: operations["household_month_one_offs_api_household_one_offs_get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/household/payee-marks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Household Payee Mark */
+        post: operations["household_payee_mark_api_household_payee_marks_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -9159,7 +9176,7 @@ export interface components {
          * EventType
          * @enum {string}
          */
-        EventType: "owner.created" | "owner.updated" | "owner.income_input_recorded" | "owner.return_input_recorded" | "owner.anlage_n_exported" | "property.created" | "property.updated" | "property.purchase_notarized" | "property.possession_transferred" | "property.ownership_set" | "property.acquisition_cost_recorded" | "property.acquisition_cost_updated" | "property.acquisition_cost_removed" | "property.price_split_recorded" | "property.price_split_selected" | "property.tax_input_recorded" | "property.anlage_v_exported" | "property.scenario_recorded" | "unit.created" | "unit.updated" | "tenant.created" | "tenant.updated" | "tenant.erased" | "tenancy.created" | "tenancy.updated" | "tenancy.parties_set" | "tenancy.started" | "tenancy.rent_scheduled" | "tenancy.deposit_received" | "tenancy.notice_given" | "tenancy.ended" | "loan.created" | "loan.updated" | "loan.disbursed" | "document.uploaded" | "document.typed" | "document.linked" | "document.unlinked" | "document.deleted" | "document.classified" | "document.extracted" | "document.read_failed" | "document.received_by_email" | "workspace.settings_changed" | "workspace.income_input_recorded" | "workspace.return_input_recorded" | "workspace.questionnaire_answered" | "workspace.reminder_acknowledged" | "workspace.notification_sent" | "workspace.inbox_poll_failed" | "workspace.inbox_poll_recovered" | "workspace.ai_consent_recorded" | "workspace.prices_fetched" | "workspace.valuation_snapshot_written" | "workspace.crypto_refreshed" | "workspace.bank_pin_set" | "workspace.bank_pin_deleted" | "workspace.app_secret_set" | "workspace.app_secret_deleted" | "workspace.advice_mode_changed" | "proposal.created" | "proposal.superseded" | "proposal.rejected" | "proposal.applied" | "user.signed_in" | "user.signed_out" | "user.sessions_revoked" | "user.passkey_enrolled" | "user.passkey_renamed" | "user.passkey_removed" | "user.invited" | "user.enrolled" | "account.created" | "account.updated" | "account.connection_created" | "account.connection_updated" | "account.sync_started" | "account.sync_approval_needed" | "account.sync_completed" | "account.sync_failed" | "account.statement_fetched" | "account.statements_refused" | "account.statements_answered" | "account.bank_parameters_read" | "account.kind_set" | "account.ownership_set" | "account.movements_imported" | "account.movements_reconciled" | "account.movements_unreconciled" | "account.withdrawal_history_checked" | "account.balance_corrected" | "account.movement_times_corrected" | "account.holdings_confirmed" | "account.holdings_reconciled" | "account.holdings_mismatch" | "account.holding_corrected" | "account.holdings_exported" | "account.deposit_address_learned" | "account.deposit_address_forgotten" | "account.withdrawal_pair_learned" | "account.withdrawal_pair_forgotten" | "wallet.address_added" | "wallet.address_updated" | "wallet.address_revealed" | "asset.created" | "asset.updated" | "asset.price_recorded" | "asset.price_source_failed" | "movement.proposed" | "movement.confirmed" | "movement.superseded" | "wallet.sync_completed" | "wallet.sync_failed" | "wallet.payee_answered" | "wallet.deposit_looked_up" | "movement_group.proposed" | "movement_group.confirmed" | "movement_group.trade_recorded" | "transfer.linked" | "transfer.unlinked" | "statement.imported" | "statement.reconciled" | "statement.unreconciled" | "statement.duplicate_resolved" | "transaction.allocated" | "transaction.reallocated" | "transaction.resort_proposed" | "rule.created" | "rule.disabled" | "health.snapshot_stored" | "household_scenario.created" | "household_scenario.withdrawn" | "plan.explanation_stored" | "household.mark_recorded";
+        EventType: "owner.created" | "owner.updated" | "owner.income_input_recorded" | "owner.return_input_recorded" | "owner.anlage_n_exported" | "property.created" | "property.updated" | "property.purchase_notarized" | "property.possession_transferred" | "property.ownership_set" | "property.acquisition_cost_recorded" | "property.acquisition_cost_updated" | "property.acquisition_cost_removed" | "property.price_split_recorded" | "property.price_split_selected" | "property.tax_input_recorded" | "property.anlage_v_exported" | "property.scenario_recorded" | "unit.created" | "unit.updated" | "tenant.created" | "tenant.updated" | "tenant.erased" | "tenancy.created" | "tenancy.updated" | "tenancy.parties_set" | "tenancy.started" | "tenancy.rent_scheduled" | "tenancy.deposit_received" | "tenancy.notice_given" | "tenancy.ended" | "loan.created" | "loan.updated" | "loan.disbursed" | "document.uploaded" | "document.typed" | "document.linked" | "document.unlinked" | "document.deleted" | "document.classified" | "document.extracted" | "document.read_failed" | "document.received_by_email" | "workspace.settings_changed" | "workspace.income_input_recorded" | "workspace.return_input_recorded" | "workspace.questionnaire_answered" | "workspace.reminder_acknowledged" | "workspace.notification_sent" | "workspace.inbox_poll_failed" | "workspace.inbox_poll_recovered" | "workspace.ai_consent_recorded" | "workspace.prices_fetched" | "workspace.valuation_snapshot_written" | "workspace.crypto_refreshed" | "workspace.bank_pin_set" | "workspace.bank_pin_deleted" | "workspace.app_secret_set" | "workspace.app_secret_deleted" | "workspace.advice_mode_changed" | "proposal.created" | "proposal.superseded" | "proposal.rejected" | "proposal.applied" | "user.signed_in" | "user.signed_out" | "user.sessions_revoked" | "user.passkey_enrolled" | "user.passkey_renamed" | "user.passkey_removed" | "user.invited" | "user.enrolled" | "account.created" | "account.updated" | "account.connection_created" | "account.connection_updated" | "account.sync_started" | "account.sync_approval_needed" | "account.sync_completed" | "account.sync_failed" | "account.statement_fetched" | "account.statements_refused" | "account.statements_answered" | "account.bank_parameters_read" | "account.kind_set" | "account.ownership_set" | "account.movements_imported" | "account.movements_reconciled" | "account.movements_unreconciled" | "account.withdrawal_history_checked" | "account.balance_corrected" | "account.movement_times_corrected" | "account.holdings_confirmed" | "account.holdings_reconciled" | "account.holdings_mismatch" | "account.holding_corrected" | "account.holdings_exported" | "account.deposit_address_learned" | "account.deposit_address_forgotten" | "account.withdrawal_pair_learned" | "account.withdrawal_pair_forgotten" | "wallet.address_added" | "wallet.address_updated" | "wallet.address_revealed" | "asset.created" | "asset.updated" | "asset.price_recorded" | "asset.price_source_failed" | "movement.proposed" | "movement.confirmed" | "movement.superseded" | "wallet.sync_completed" | "wallet.sync_failed" | "wallet.payee_answered" | "wallet.deposit_looked_up" | "movement_group.proposed" | "movement_group.confirmed" | "movement_group.trade_recorded" | "transfer.linked" | "transfer.unlinked" | "statement.imported" | "statement.reconciled" | "statement.unreconciled" | "statement.duplicate_resolved" | "transaction.allocated" | "transaction.reallocated" | "transaction.resort_proposed" | "rule.created" | "rule.disabled" | "health.snapshot_stored" | "household_scenario.created" | "household_scenario.withdrawn" | "plan.explanation_stored" | "household.mark_recorded" | "household.spending_judged";
         /**
          * ExchangeImport
          * @description An import on the exchange account's page, with its balances per asset.
@@ -12167,7 +12184,7 @@ export interface components {
          * @description GET /inbox (§8.3): one list, newest first.
          * @enum {string}
          */
-        InboxItemKind: "proposal" | "read_failed" | "blocked_tenant_data" | "import_unreconciled" | "import_pending_balance" | "possible_duplicate" | "allocation_proposed" | "unmatched" | "questionnaire_open" | "bank_approval_needed" | "bank_sync_failed" | "bank_balance_drift" | "bank_statements_refused" | "email_received" | "email_failed" | "email_inbox_failed" | "reminder" | "transfer_link" | "transfer_unmatched" | "property_cost_row" | "property_cost_bill" | "property_cost_year" | "property_cost_document" | "holdings_mismatch" | "depot_trade_without_units" | "depot_statement_trade_differs" | "price_source_failed" | "price_no_source" | "price_report_differs" | "exchange_pending_balance" | "exchange_unreconciled" | "exchange_withdrawals" | "exchange_movement" | "returned_payment" | "wallet_groups" | "wallet_change" | "wallet_question" | "wallet_sync" | "wallet_unreconciled" | "wallet_coins_left" | "app_secret_unreadable" | "budget_check";
+        InboxItemKind: "proposal" | "read_failed" | "blocked_tenant_data" | "import_unreconciled" | "import_pending_balance" | "possible_duplicate" | "allocation_proposed" | "unmatched" | "questionnaire_open" | "bank_approval_needed" | "bank_sync_failed" | "bank_balance_drift" | "bank_statements_refused" | "email_received" | "email_failed" | "email_inbox_failed" | "reminder" | "transfer_link" | "transfer_unmatched" | "property_cost_row" | "property_cost_bill" | "property_cost_year" | "property_cost_document" | "holdings_mismatch" | "depot_trade_without_units" | "depot_statement_trade_differs" | "price_source_failed" | "price_no_source" | "price_report_differs" | "exchange_pending_balance" | "exchange_unreconciled" | "exchange_withdrawals" | "exchange_movement" | "returned_payment" | "wallet_groups" | "wallet_change" | "wallet_question" | "wallet_sync" | "wallet_unreconciled" | "wallet_coins_left" | "app_secret_unreadable" | "budget_check" | "spending_kind";
         /**
          * InboxLines
          * @description GET /inbox/lines (phase 10 §7.3 (5)): the bank lines and statement imports Zu prüfen's
@@ -13301,6 +13318,21 @@ export interface components {
             income_sources?: components["schemas"]["IncomeSource"][] | null;
             window_saving?: components["schemas"]["WindowSaving"] | null;
         };
+        /**
+         * MonthOneOffs
+         * @description GET /household/one-offs?month= (§7.18 (i), frame 14): the month's one-off payments,
+         *     newest first, their total, and the payments a person set back to normal (frame 19).
+         */
+        MonthOneOffs: {
+            /** Month */
+            month: string;
+            /** Total */
+            total: string;
+            /** Payments */
+            payments?: components["schemas"]["OneOffPayment"][];
+            /** Set Regular */
+            set_regular?: components["schemas"]["PayeeRegularPayment"][];
+        };
         /** MonthRate */
         MonthRate: {
             /** Month */
@@ -13945,34 +13977,6 @@ export interface components {
             source: components["schemas"]["OneOffSource"] | string;
         };
         /**
-         * OneOffCode
-         * @description One row of „Was als einmalig zählt“ (GET /household/one-off-codes, phase 10 §7.12 (a),
-         *     D307): a code the household may switch, whether the taxonomy counts it as one-off
-         *     (`default`) and whether it does under the default scenario's switches (`one_off`), and what
-         *     was paid in it in the calendar year `year` up to today (the confirmed private lines of
-         *     money out, the household month's codes), positive.
-         */
-        OneOffCode: {
-            category: components["schemas"]["AllocationCategory"];
-            /** Default */
-            default: boolean;
-            /** One Off */
-            one_off: boolean;
-            /** Year Total */
-            year_total: string;
-        };
-        /**
-         * OneOffCodes
-         * @description GET /household/one-off-codes: the one-off codes first (each listed, also at 0), then
-         *     every other switchable code with a payment this year, the largest sum first.
-         */
-        OneOffCodes: {
-            /** Year */
-            year: number;
-            /** Codes */
-            codes?: components["schemas"]["OneOffCode"][];
-        };
-        /**
          * OneOffMarkRequest
          * @description POST /household/one-off-marks: a person's answer on one confirmed private payment.
          */
@@ -13998,10 +14002,54 @@ export interface components {
             amount: string;
         };
         /**
+         * OneOffPayment
+         * @description One row of Monat's „Einmaliges“ (GET /household/one-offs?month=, frame 14): a payment
+         *     the month counts as one-off, what was paid (positive), why (`source`: a person's mark, the
+         *     AI's kind or the size rule; `reason`: the AI's phrase, else None and the screen words the
+         *     rule) and how it is undone (`undo`: `regular` „Doch normal zählen“ writes regular on the
+         *     payment and payee_regular on its payee; a mark is undone by `regular` alone).
+         */
+        OneOffPayment: {
+            /**
+             * Allocation Id
+             * Format: uuid
+             */
+            allocation_id: string;
+            /**
+             * Transaction Id
+             * Format: uuid
+             */
+            transaction_id: string;
+            /** Payee */
+            payee: string | null;
+            /**
+             * Booked On
+             * Format: date
+             */
+            booked_on: string;
+            category: components["schemas"]["AllocationCategory"];
+            /** Amount */
+            amount: string;
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "mark" | "ai" | "size";
+            /** Reason */
+            reason?: string | null;
+        };
+        /**
          * OneOffSource
          * @enum {string}
          */
         OneOffSource: "typed" | "return_estimate";
+        /**
+         * OneOffStep
+         * @description Which step of rules/health/one_offs.is_one_off decided a payment (phase 10 §7.18 (f) 1,
+         *     D334), first match wins.
+         * @enum {string}
+         */
+        OneOffStep: "mark" | "everyday" | "series" | "payee" | "ai" | "size" | "none";
         /** OpenLines */
         OpenLines: {
             /** Count */
@@ -14498,6 +14546,72 @@ export interface components {
             tax_assessed: boolean;
         };
         /**
+         * PayeeMarkRequest
+         * @description POST /household/payee-marks (§7.18 (g)): „Doch normal zählen“ (`payee_regular`) or
+         *     „wieder automatisch erkennen“ (`payee_auto`) on a payment; the server reads the payee key
+         *     from the allocation, the client never sends it.
+         */
+        PayeeMarkRequest: {
+            /**
+             * Allocation Id
+             * Format: uuid
+             */
+            allocation_id: string;
+            /**
+             * Answer
+             * @enum {string}
+             */
+            answer: "payee_regular" | "payee_auto";
+        };
+        /**
+         * PayeeRegularPayment
+         * @description A payment of the month a person set back to normal on its payee („Von euch auf normal
+         *     gesetzt“, frame 19): „wieder automatisch erkennen“ undoes it.
+         */
+        PayeeRegularPayment: {
+            /**
+             * Allocation Id
+             * Format: uuid
+             */
+            allocation_id: string;
+            /**
+             * Transaction Id
+             * Format: uuid
+             */
+            transaction_id: string;
+            /** Payee */
+            payee: string | null;
+            /**
+             * Booked On
+             * Format: date
+             */
+            booked_on: string;
+            category: components["schemas"]["AllocationCategory"];
+            /** Amount */
+            amount: string;
+        };
+        /**
+         * PaymentDecision
+         * @description Why a payment counts as it does (GET /household/one-off-marks, §7.18 (i)): the step of
+         *     rules/health/one_offs that decided and whether it is one-off; `payee_regular` whether a
+         *     person set its payee to normal.
+         */
+        PaymentDecision: {
+            /** One Off */
+            one_off: boolean;
+            step: components["schemas"]["OneOffStep"];
+            /**
+             * Payee Regular
+             * @default false
+             */
+            payee_regular: boolean;
+            /**
+             * Auto One Off
+             * @default false
+             */
+            auto_one_off: boolean;
+        };
+        /**
          * PaymentIbanConfirmed
          * @description POST /accounts/{id}/payment-iban (D176 (4)): the card account, and how many learned
          *     rules on the confirmed IBAN were switched off by it (a payment to the card is a transfer
@@ -14526,13 +14640,26 @@ export interface components {
             payment_iban_masked: string;
         };
         /**
+         * PaymentJudgement
+         * @description The AI's newest kind of a payment as a panel shows it: `counts` is whether it is at its
+         *     threshold (Q-O204: high only).
+         */
+        PaymentJudgement: {
+            kind: components["schemas"]["SpendingJudgementKind"];
+            interval: components["schemas"]["RecurringInterval"] | null;
+            /** Reason */
+            reason: string;
+            /** Counts */
+            counts: boolean;
+        };
+        /**
          * PaymentOneOff
-         * @description GET /household/one-off-marks?transaction_id= (phase 10 §7.12 (b), D307): one part of a
-         *     private payment that „Als einmalig markieren“ may mark, as of today (the parts POST
-         *     /household/one-off-marks accepts; a payment with none gets no button). `marked`: its newest
-         *     answer is `one_off`; `category_one_off`: its code counts as one-off under the default
-         *     scenario's switches, so it counts as one-off whatever its own answer and the panel shows
-         *     no button. What was paid, positive.
+         * @description GET /household/one-off-marks?transaction_id= (phase 10 §7.12 (b), D307; §7.18 (i)): one
+         *     part of a private payment that may be marked, as of today (the parts POST
+         *     /household/one-off-marks accepts; a payment with none gets no button). `marked`: its
+         *     newest answer is `one_off`; `decision`: whether it counts as one-off and the step of
+         *     rules/health/one_offs that decided it; `judgement`: the AI's newest kind under the gate.
+         *     What was paid, positive.
          */
         PaymentOneOff: {
             /**
@@ -14545,8 +14672,8 @@ export interface components {
             amount: string;
             /** Marked */
             marked: boolean;
-            /** Category One Off */
-            category_one_off: boolean;
+            decision: components["schemas"]["PaymentDecision"];
+            judgement?: components["schemas"]["PaymentJudgement"] | null;
         };
         /**
          * PaymentProofBody
@@ -16512,6 +16639,10 @@ export interface components {
             sources?: string[];
             /** Lines */
             lines?: components["schemas"]["GroupPayment"][];
+            /** @default code */
+            source: components["schemas"]["SeriesSource"];
+            /** Reason */
+            reason?: string | null;
         };
         /**
          * RecurringState
@@ -17691,6 +17822,13 @@ export interface components {
             interval: components["schemas"]["RecurringInterval"];
             answer: components["schemas"]["SpendingMarkAnswer"];
         };
+        /**
+         * SeriesSource
+         * @description Who found a series (phase 10 §7.18 (f) 3, D335): `code` D296's detection, `ai` a
+         *     subscription the AI recognised on a payee the code finds no series for („KI: Abo“).
+         * @enum {string}
+         */
+        SeriesSource: "code" | "ai";
         /** ServicePeriod */
         ServicePeriod: {
             /**
@@ -17971,13 +18109,20 @@ export interface components {
             sources?: string[];
         };
         /**
+         * SpendingJudgementKind
+         * @description spending_judgement.kind (phase 10 §7.18 (e), D333, migration 0061): what the AI says a
+         *     household payment is.
+         * @enum {string}
+         */
+        SpendingJudgementKind: "one_off_purchase" | "subscription" | "running";
+        /**
          * SpendingMarkAnswer
          * @description A person's answer (§7.9 (f)): `one_off` and `regular` on a single payment (an
          *     allocation, (c)); `hidden` („kein Abo“) and `shown` („Wieder anzeigen“) on a series (its
          *     payee key and interval, (b)).
          * @enum {string}
          */
-        SpendingMarkAnswer: "one_off" | "regular" | "hidden" | "shown";
+        SpendingMarkAnswer: "one_off" | "regular" | "hidden" | "shown" | "auto" | "payee_regular" | "payee_auto";
         /**
          * SpendingMarkRecorded
          * @description The answer as stored: the row's id and when.
@@ -25953,9 +26098,11 @@ export interface operations {
             };
         };
     };
-    household_one_off_codes_api_household_one_off_codes_get: {
+    household_month_one_offs_api_household_one_offs_get: {
         parameters: {
-            query?: never;
+            query: {
+                month: string;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -25968,7 +26115,40 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["OneOffCodes"];
+                    "application/json": components["schemas"]["MonthOneOffs"];
+                };
+            };
+            /** @description Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5) */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    household_payee_mark_api_household_payee_marks_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PayeeMarkRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SpendingMarkRecorded"];
                 };
             };
             /** @description Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5) */

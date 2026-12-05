@@ -1,12 +1,14 @@
-// A payment's one-off mark in its detail panel on Konten › Umsätze (phase 10 §7.12 (b), D307).
-// The account and its lines are the real API of a fresh workspace (a private account with the
-// sample camt file); GET /household/one-off-marks and its write are mocked, since which parts are
-// markable depends on the household's months of spending. Invented figures only.
+// A payment's one-off part in its detail panel on Konten › Umsätze (phase 10 §7.12 (b), §7.18
+// (f), (g), (i); mockup 33a v16 frames 15–18). The account and its lines are the real API of a
+// fresh workspace (a private account with the sample camt file); GET /household/one-off-marks and
+// the writes are mocked, since the server's decision depends on months of spending and the AI's
+// judgements. Invented figures only.
 //
-// - A part that may be marked shows „Als einmalig markieren“; the POST names the part and the
-//   answer, and the panel reads the parts again: „Als einmalig markiert …“ and „Doch normal zählen“.
-// - A part whose category already counts as one-off says why, with no button.
-// - A payment of several parts names each part on its button.
+// - A part the app counts normally says why and offers „Als einmalig markieren“; a person's mark
+//   is undone by „Doch normal zählen“ (`regular`) and „Wieder automatisch erkennen“ (`auto`).
+// - A part the AI made one-off shows „automatisch erkannt“ and its reason; „Doch normal zählen“
+//   writes `payee_regular` and says the payee is no longer marked; „Wieder …“ `payee_auto`.
+// - The size rule's words; an everyday purchase offers nothing; several parts are named.
 // - A payment with no part (income, a transfer, a rental line) shows nothing.
 // - Phone width, light and dark: no sideways scroll.
 import { readFileSync } from "node:fs";
@@ -18,7 +20,7 @@ import type { components } from "../src/api/types";
 import { apiCall, expect, test } from "./support";
 
 type PaymentOneOff = components["schemas"]["PaymentOneOff"];
-type OneOffMarkRequest = components["schemas"]["OneOffMarkRequest"];
+type Posted = { allocation_id: string; answer: "one_off" | "regular" | "auto" | "payee_regular" | "payee_auto" };
 type Transaction = { id: string; amount: string; booking_date: string };
 
 const SAMPLE_ZIP = path.resolve(import.meta.dirname, "..", "..", "backend", "tests", "fixtures", "phase2", "bank_samples", "camt052.zip");
@@ -49,101 +51,151 @@ async function privateLine(page: Page): Promise<{ accountId: string; line: Trans
   return { accountId: account.id, line };
 }
 
-/** The parts GET serves for `line`; each POST flips the part's `marked` as a real write would. */
-async function marks(page: Page, line: Transaction, initial: PaymentOneOff[]): Promise<{ parts: PaymentOneOff[]; posted: OneOffMarkRequest[] }> {
-  const state = { parts: initial, posted: [] as OneOffMarkRequest[] };
-  await page.route(
-    (url) => url.pathname === "/api/household/one-off-marks",
-    async (route: Route) => {
-      const request = route.request();
-      if (request.method() === "GET") {
-        const asked = new URL(request.url()).searchParams.get("transaction_id");
-        return route.fulfill({ json: asked === line.id ? state.parts : [] });
-      }
-      const body = request.postDataJSON() as OneOffMarkRequest;
-      state.posted.push(body);
-      state.parts = state.parts.map((part) => (part.allocation_id === body.allocation_id ? { ...part, marked: body.answer === "one_off" } : part));
-      return route.fulfill({ status: 201, json: { allocation_id: body.allocation_id, answer: body.answer } });
-    },
-  );
+/** The parts GET serves for `line`; each POST changes the part's decision as the server would. */
+async function marks(page: Page, line: Transaction, initial: PaymentOneOff[]): Promise<{ parts: PaymentOneOff[]; posted: Posted[] }> {
+  const state = { parts: initial, posted: [] as Posted[] };
+  const decide = (part: PaymentOneOff, answer: Posted["answer"]): PaymentOneOff => {
+    const auto = part.decision.auto_one_off ?? false;
+    switch (answer) {
+      case "one_off":
+        return { ...part, marked: true, decision: { ...part.decision, one_off: true, step: "mark" } };
+      case "regular":
+        return { ...part, marked: false, decision: { ...part.decision, one_off: false, step: "mark" } };
+      case "payee_regular":
+        return { ...part, marked: false, decision: { ...part.decision, one_off: false, step: "mark", payee_regular: true } };
+      default: // auto, payee_auto: back to the app's own decision
+        return { ...part, marked: false, decision: { ...part.decision, one_off: auto, step: auto ? "size" : "none", payee_regular: false } };
+    }
+  };
+  for (const path of ["/api/household/one-off-marks", "/api/household/payee-marks"]) {
+    await page.route(
+      (url) => url.pathname === path,
+      async (route: Route) => {
+        const request = route.request();
+        if (request.method() === "GET") {
+          const asked = new URL(request.url()).searchParams.get("transaction_id");
+          return route.fulfill({ json: asked === line.id ? state.parts : [] });
+        }
+        const body = request.postDataJSON() as Posted;
+        state.posted.push(body);
+        state.parts = state.parts.map((part) => (part.allocation_id === body.allocation_id ? decide(part, body.answer) : part));
+        return route.fulfill({ status: 201, json: { allocation_id: body.allocation_id, answer: body.answer } });
+      },
+    );
+  }
   return state;
 }
 
-function part(allocationId: string, category: PaymentOneOff["category"], amount: string, extra: Partial<PaymentOneOff> = {}): PaymentOneOff {
-  return { allocation_id: allocationId, category, amount, marked: false, category_one_off: false, ...extra };
+function part(
+  allocationId: string,
+  category: PaymentOneOff["category"],
+  amount: string,
+  decision: Partial<PaymentOneOff["decision"]> = {},
+  extra: Partial<PaymentOneOff> = {},
+): PaymentOneOff {
+  return {
+    allocation_id: allocationId,
+    category,
+    amount,
+    marked: false,
+    decision: { one_off: false, step: "none", payee_regular: false, auto_one_off: false, ...decision },
+    judgement: null,
+    ...extra,
+  };
 }
 
 function linePath(accountId: string, line: Transaction): string {
   return `/accounts/${accountId}?tab=umsaetze&monat=${line.booking_date.slice(0, 7)}#d-umsatz-${line.id}`;
 }
 
-test("„Als einmalig markieren“ marks the payment's part, and „Doch normal zählen“ puts it back", async ({ page, signedIn }) => {
+test("„Als einmalig markieren“ marks the payment's part, „Doch normal zählen“ and „Wieder automatisch erkennen“ undo it", async ({
+  page,
+  signedIn,
+}) => {
   void signedIn;
   const { accountId, line } = await privateLine(page);
   const state = await marks(page, line, [part(PART_A, "hh_restaurant", "84.20")]);
 
   await page.goto(linePath(accountId, line));
   const panel = page.getByRole("complementary");
+  await expect(panel).toContainText("Warum nicht einmalig");
+  await expect(panel).toContainText("zählt normal");
   const mark = panel.getByRole("button", { name: "Als einmalig markieren", exact: true });
-  await expect(mark).toBeVisible();
   await mark.click();
-  await expect(panel).toContainText("Als einmalig markiert: zählt nicht in Budget, Sparquote und Schnitt.");
+  await expect(panel).toContainText("Warum einmalig");
+  await expect(panel).toContainText("von euch markiert");
   expect(state.posted).toEqual([{ allocation_id: PART_A, answer: "one_off" }]);
 
-  const back = panel.getByRole("button", { name: "Doch normal zählen", exact: true });
-  await back.click();
-  await expect(mark).toBeVisible();
-  await expect(panel).not.toContainText("Als einmalig markiert");
+  await panel.getByRole("button", { name: "Doch normal zählen", exact: true }).click();
+  await expect(panel).toContainText("von euch auf normal gesetzt");
+  await panel.getByRole("button", { name: "Wieder automatisch erkennen", exact: true }).click();
+  await expect(panel).toContainText("zählt normal");
   expect(state.posted).toEqual([
     { allocation_id: PART_A, answer: "one_off" },
     { allocation_id: PART_A, answer: "regular" },
+    { allocation_id: PART_A, answer: "auto" },
   ]);
 });
 
-test("a part whose category counts as one-off says so; several parts are named; no part shows nothing", async ({ page, signedIn }) => {
+test("a part the AI made one-off shows its reason; „Doch normal zählen“ sets its payee to normal", async ({ page, signedIn }) => {
   void signedIn;
   const { accountId, line } = await privateLine(page);
-  const state = await marks(page, line, [part(PART_A, "hh_electronics", "499.00", { category_one_off: true })]);
+  const judgement = { kind: "one_off_purchase", interval: null, reason: "einmalige Anschaffung (Konzertkarten)", counts: true } as const;
+  const state = await marks(page, line, [part(PART_A, "hh_outings", "180.00", { one_off: true, step: "ai", auto_one_off: true }, { judgement })]);
 
   await page.goto(linePath(accountId, line));
   const panel = page.getByRole("complementary");
-  await expect(panel).toContainText("Zählt als einmalig, weil „Elektronik & Technik“ als einmalig zählt.");
+  await expect(panel).toContainText("automatisch erkannt");
+  await expect(panel).toContainText("Warum einmalig");
+  await expect(panel).toContainText("einmalige Anschaffung (Konzertkarten)");
+  await panel.getByRole("button", { name: "Doch normal zählen", exact: true }).click();
+  await expect(panel.getByRole("status")).toContainText("Für diesen Empfänger markiert die App nichts mehr automatisch.");
+  expect(state.posted).toEqual([{ allocation_id: PART_A, answer: "payee_regular" }]);
+  await panel.getByRole("button", { name: "Wieder automatisch erkennen", exact: true }).click();
+  expect(state.posted[1]).toEqual({ allocation_id: PART_A, answer: "payee_auto" });
+});
+
+test("the size rule, an everyday purchase and several parts; no part shows nothing", async ({ page, signedIn }) => {
+  void signedIn;
+  const { accountId, line } = await privateLine(page);
+  const state = await marks(page, line, [part(PART_A, "hh_dental_optical", "300.00", { one_off: true, step: "size", auto_one_off: true })]);
+
+  await page.goto(linePath(accountId, line));
+  const panel = page.getByRole("complementary");
+  await expect(panel).toContainText("einzelne Rechnung über 250 €, keine feste Reihe");
+  await expect(panel.getByRole("button", { name: "Doch normal zählen", exact: true })).toBeVisible();
+
+  // An everyday purchase is never one-off: it says why and offers nothing.
+  state.parts = [part(PART_A, "hh_supermarket", "98.70", { step: "everyday" })];
+  await page.reload();
+  await expect(panel).toContainText("Alltagseinkauf, zählt nie als einmalig");
   await expect(panel.getByRole("button", { name: /einmalig markieren|normal zählen/ })).toHaveCount(0);
 
   // Two parts: each button names its part, and only that part is written.
-  state.parts = [part(PART_A, "hh_restaurant", "40.00"), part(PART_B, "hh_clothing", "60.00", { marked: true })];
+  state.parts = [part(PART_A, "hh_restaurant", "40.00"), part(PART_B, "hh_clothing", "60.00", { one_off: true, step: "mark" }, { marked: true })];
   await page.reload();
-  const first = panel.getByRole("button", { name: /^Als einmalig markieren: Restaurant, 40\s€$/ });
-  const second = panel.getByRole("button", { name: /^Doch normal zählen: Kleidung & Schuhe, 60\s€$/ });
+  const first = panel.getByRole("button", { name: "Als einmalig markieren: Restaurant" });
   await expect(first).toBeVisible();
-  await expect(second).toBeVisible();
-  await expect(panel).toContainText("Kleidung & Schuhe, 60");
+  await expect(panel.getByRole("button", { name: "Doch normal zählen: Kleidung & Schuhe" })).toBeVisible();
   await first.click();
-  await expect(panel.getByRole("button", { name: /^Doch normal zählen: Restaurant, 40\s€$/ })).toBeVisible();
+  await expect(panel.getByRole("button", { name: "Doch normal zählen: Restaurant" })).toBeVisible();
   expect(state.posted).toEqual([{ allocation_id: PART_A, answer: "one_off" }]);
 
-  // An everyday purchase (Luis's phone test of 1 Dec 2026, paymentLists.EVERYDAY_CODES) offers
-  // no mark; one already marked keeps its undo.
-  state.parts = [part(PART_A, "hh_supermarket", "40.00"), part(PART_B, "hh_fuel", "60.00", { marked: true })];
-  await page.reload();
-  await expect(panel.getByRole("button", { name: /^Doch normal zählen: Tanken \(Auto\), 60\s€$/ })).toBeVisible();
-  await expect(panel.getByRole("button", { name: /einmalig markieren/ })).toHaveCount(0);
-
-  // Nothing to mark: no button and no note.
+  // Nothing to decide: no button and no note.
   state.parts = [];
   await page.reload();
   await expect(panel.getByRole("heading").first()).toBeVisible();
   await expect(panel.getByRole("button", { name: /einmalig markieren|normal zählen/ })).toHaveCount(0);
 
   // Phone width, light and dark: the panel fits without a sideways scroll.
-  state.parts = [part(PART_A, "hh_restaurant", "40.00"), part(PART_B, "hh_clothing", "60.00", { marked: true })];
+  state.parts = [part(PART_A, "hh_restaurant", "40.00"), part(PART_B, "hh_clothing", "60.00", { one_off: true, step: "mark" }, { marked: true })];
   await page.setViewportSize({ width: 390, height: 844 });
   const backgrounds: string[] = [];
   for (const scheme of ["light", "dark"] as const) {
     await page.emulateMedia({ colorScheme: scheme });
     await page.goto("about:blank");
     await page.goto(linePath(accountId, line));
-    const shown = page.getByRole("button", { name: /^Doch normal zählen: Kleidung/ });
+    const shown = page.getByRole("button", { name: "Doch normal zählen: Kleidung & Schuhe" });
     await expect(shown).toBeVisible();
     await shown.scrollIntoViewIfNeeded();
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);

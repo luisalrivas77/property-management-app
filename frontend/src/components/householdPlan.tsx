@@ -83,7 +83,7 @@ import { type GoalView, useGoalView } from "./householdGoal";
 import { PlanExplanationPanel } from "./planExplanation";
 import { applyPlay, NO_PLAY, plannedCount, type PlayChanges } from "./playDraft";
 import { type PlanFormat, usePlanFormat } from "./planFormat";
-import { OneOffSheet, OneOffSwitchRows } from "./oneOffSheet";
+import { OneOffSheet } from "./oneOffSheet";
 import { BudgetClassPanel, BudgetSection, type BudgetView, GoalsPanel, ONE_OFF_SHEET, PlanError } from "./planningBudget";
 import { type PlanPreview, stretch, usePlanPreview } from "./spendingPlay";
 import { Loading } from "./ui";
@@ -261,9 +261,6 @@ export interface PlanReady {
   onChanged: () => void;
   play: PlayState;
   saveLevers: SaveLevers;
-  /** „Was als einmalig zählt“'s switches as rows of a card, wired to the same saves as the sheet
-   * (33a v12 frame 21, step 4, on Monat's one-offs panel). */
-  oneOffSwitches: ReactNode;
 }
 
 interface PlanState {
@@ -517,16 +514,6 @@ export function PlanProvider({
       }
     };
 
-    // „Was als einmalig zählt“ (§7.12 (a), 19h frame 3): each switch stores a row; an unsaved
-    // draft takes the new switches, so its own save never puts the old ones back.
-    const oneOffSaved = (row: HouseholdScenario) => {
-      setDraftState((previous) => ({
-        levers: { ...resolveDraft(previous, data.plan), one_off_overrides: row.levers?.one_off_overrides ?? {} },
-        ...(dirty ? {} : { resetOn: row.id }),
-      }));
-      state.reload();
-    };
-
     ready = {
       data,
       shown: dirty ? { ...data, plan: preview.withChanges } : data,
@@ -554,11 +541,11 @@ export function PlanProvider({
         error: playError,
       },
       saveLevers,
-      oneOffSwitches: <OneOffSwitchRows saved={fillLevers(plan.levers)} current={current} onSaved={oneOffSaved} />,
     };
 
     if (goals.id === ONE_OFF_SHEET) {
-      panel = <OneOffSheet saved={fillLevers(plan.levers)} current={current} onClose={goals.close} onSaved={oneOffSaved} />;
+      // §7.18 (f) 2: the switches are gone; the old link opens how the app decides (D334).
+      panel = <OneOffSheet onClose={goals.close} />;
     } else if (goals.id !== null) {
       panel = (
         <GoalsPanel

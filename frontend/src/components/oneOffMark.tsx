@@ -1,35 +1,131 @@
 "use client";
 
-// A payment's one-off mark in its detail panel (phase 10 §7.12 (b), D307): „Als einmalig
-// markieren“ takes one part of a private payment out of the Budget, the savings rate and the
-// averages, „Doch normal zählen“ puts it back. The server names the parts that may be marked (GET
-// /household/one-off-marks?transaction_id=); a payment with none gets no button. A part whose
-// category already counts as one-off (the household's switches under „Was als einmalig zählt“)
-// shows why instead of a button, since its own answer would change nothing. An everyday purchase
-// (groceries, fuel, public transport; paymentLists.EVERYDAY_CODES) gets no button unless it is
-// already marked, so its undo stays.
+// A payment's one-off part in its detail panel (phase 10 §7.12 (b), §7.18 (f), (g), (i); mockup
+// 33a v16 frames 15–18). The server decides every part by itself (D334: a person's answer, an
+// everyday code, a series, the payee set to normal, the AI's kind at its threshold, the size
+// rule) and says which step decided it (GET /household/one-off-marks?transaction_id=); this
+// shows that as „automatisch erkannt“ / „zählt normal“ / „feste Zahlung“ with „Warum einmalig“
+// or „Warum nicht einmalig“ and the AI's reason, and offers the answers of (g):
+//
+// - „Doch normal zählen“ on a part the AI or the size rule made one-off: `payee_regular`
+//   (POST /household/payee-marks), so the app marks nothing from that payee again;
+// - „Doch normal zählen“ on a part a person marked: `regular` on the part alone;
+// - „Wieder automatisch erkennen“ after either: `payee_auto`, or `auto` on the part;
+// - „Als einmalig markieren“: `one_off`, offered on any part an everyday code does not decide.
+//
+// A part the AI judged below its threshold („Einmalig?“, „Ein Abo?“ in Zu prüfen) shows the AI's
+// reason as unsure and both answers. Nothing here adds money.
 import { useCallback, useState } from "react";
 
 import { api, ok } from "@/api/client";
 import type { components } from "@/api/types";
+import { Button, Buttons, Card, CardHead, Chip } from "@/components/kit";
+import { SourceChip } from "@/components/oneOffSheet";
 import { useT } from "@/i18n";
-import { monthBudget } from "@/i18n/monthBudget";
+import { monthText } from "@/i18n/householdMonth";
 import { ErrorNotice } from "@/lib/ErrorNotice";
 
 import { ALLOCATION_CATEGORY } from "./labels";
-import { offersOneOffMark } from "./paymentLists";
 import { usePlanFormat } from "./planFormat";
 import { useLoad } from "./useLoad";
 
+import "./oneOffs.css";
+
 type PaymentOneOff = components["schemas"]["PaymentOneOff"];
 type AllocationCategory = components["schemas"]["AllocationCategory"];
+type Answer = "one_off" | "regular" | "auto" | "payee_regular" | "payee_auto";
 
 function categoryName(code: AllocationCategory): string {
   return ALLOCATION_CATEGORY[code] ?? code;
 }
 
+type Texts = (typeof monthText)["de"];
+
+function kindWord(m: Texts, kind: string): string {
+  return kind === "one_off_purchase" ? m.kindOneOff : kind === "subscription" ? m.kindSubscription : m.kindRunning;
+}
+
+/** The state chip under the amount (frames 15–18). */
+function stateChip(m: Texts, part: PaymentOneOff) {
+  const { one_off: oneOff, step } = part.decision;
+  if (oneOff) return step === "mark" ? <Chip nb>{m.markedByYou}</Chip> : <Chip neutral>{m.autoFound}</Chip>;
+  if (step === "series") return <Chip tone="up">{m.fixedPayment}</Chip>;
+  if (step === "payee" || (step === "mark" && !part.marked)) return <Chip nb>{m.setRegularByYou}</Chip>;
+  return <Chip nb>{m.countsNormal}</Chip>;
+}
+
+/** „Warum einmalig“ / „Warum nicht einmalig“: the step that decided, in words. */
+function Why({ part }: { part: PaymentOneOff }) {
+  const m = useT(monthText);
+  const { one_off: oneOff, step } = part.decision;
+  const judgement = part.judgement ?? null;
+  let row;
+  if (step === "ai" && judgement) {
+    row = (
+      <>
+        <SourceChip source="ai" />
+        <span>{judgement.reason || kindWord(m, judgement.kind)}</span>
+      </>
+    );
+  } else if (step === "mark" || step === "payee") {
+    row = (
+      <>
+        <SourceChip source="mark" />
+        <span>{step === "payee" ? m.payeeReason : oneOff ? m.markedByYou : m.setRegularByYou}</span>
+      </>
+    );
+  } else if (judgement && step === "none") {
+    // Below its threshold the AI's kind decides nothing; it waits as a question (Q-O204).
+    row = (
+      <>
+        <SourceChip source="ai" />
+        <span>
+          {kindWord(m, judgement.kind)}, {m.unsure}: {judgement.reason}
+        </span>
+      </>
+    );
+  } else {
+    const words =
+      step === "everyday" ? m.everydayReason : step === "series" ? m.seriesReason : step === "size" ? m.ruleReason : m.sizeNotReason;
+    row = (
+      <>
+        <SourceChip source="rule" />
+        <span>{words}</span>
+      </>
+    );
+  }
+  return (
+    <Card label={oneOff ? m.whyOneOff : m.whyNotOneOff}>
+      <CardHead>{oneOff ? m.whyOneOff : m.whyNotOneOff}</CardHead>
+      <div className="one-off-src">{row}</div>
+    </Card>
+  );
+}
+
+/** The answers a part offers, each with the write it makes. */
+function answersOf(m: Texts, part: PaymentOneOff): { label: string; answer: Answer }[] {
+  const { one_off: oneOff, step, payee_regular: payeeRegular } = part.decision;
+  if (step === "everyday") return [];
+  if (oneOff) return [{ label: m.countRegular, answer: step === "mark" ? "regular" : "payee_regular" }];
+  const out: { label: string; answer: Answer }[] = [];
+  if (step === "payee" || payeeRegular) out.push({ label: m.autoAgainShort, answer: "payee_auto" });
+  else if (step === "mark") out.push({ label: m.autoAgainShort, answer: "auto" });
+  out.push({ label: m.markOneOff, answer: "one_off" });
+  // An unsure judgement asked in Zu prüfen: „normal“ is an answer too, which ends the question.
+  if (step === "none" && part.judgement && !part.judgement.counts) out.push({ label: m.countRegular, answer: "regular" });
+  return out;
+}
+
+async function post(part: PaymentOneOff, answer: Answer): Promise<void> {
+  if (answer === "payee_regular" || answer === "payee_auto") {
+    await ok(api.POST("/api/household/payee-marks", { body: { allocation_id: part.allocation_id, answer } }));
+  } else {
+    await ok(api.POST("/api/household/one-off-marks", { body: { allocation_id: part.allocation_id, answer } }));
+  }
+}
+
 export function OneOffMark({ transactionId, onChanged }: { transactionId: string; onChanged?: () => void }) {
-  const m = useT(monthBudget);
+  const m = useT(monthText);
   const f = usePlanFormat();
   const load = useCallback(
     () => ok(api.GET("/api/household/one-off-marks", { params: { query: { transaction_id: transactionId } } })),
@@ -38,19 +134,19 @@ export function OneOffMark({ transactionId, onChanged }: { transactionId: string
   const state = useLoad(load);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<unknown>(null);
-  const all: PaymentOneOff[] = state.data ?? [];
-  // A payment's several parts are named even when only some of them are shown.
-  const several = all.length > 1;
-  const parts = all.filter((part) => part.category_one_off || offersOneOffMark(part.category, part.marked));
-  // Nothing to mark (a rental line, a transfer, income, an everyday purchase) or not read yet: no
-  // button and no space.
+  const [done, setDone] = useState<string | null>(null);
+  const parts: PaymentOneOff[] = state.data ?? [];
+  // Nothing to decide (a rental line, a transfer, income) or not read yet: no space.
   if (parts.length === 0) return error != null ? <ErrorNotice error={error} /> : null;
+  const several = parts.length > 1;
 
-  async function mark(part: PaymentOneOff, answer: "one_off" | "regular") {
+  async function answer(part: PaymentOneOff, next: Answer) {
     setBusy(part.allocation_id);
     setError(null);
+    setDone(null);
     try {
-      await ok(api.POST("/api/household/one-off-marks", { body: { allocation_id: part.allocation_id, answer } }));
+      await post(part, next);
+      if (next === "payee_regular") setDone(m.regularDone(categoryName(part.category)));
       state.reload();
       onChanged?.();
     } catch (caught) {
@@ -61,41 +157,42 @@ export function OneOffMark({ transactionId, onChanged }: { transactionId: string
   }
 
   return (
-    <section className="stack one-off-mark" aria-label={m.markOneOff}>
+    <section className="stack one-off-mark" aria-label={m.oneOffs}>
       {error != null ? <ErrorNotice error={error} /> : null}
+      {done ? (
+        <p className="one-off-notice" role="status">
+          {done}
+        </p>
+      ) : null}
       {parts.map((part) => {
         const name = categoryName(part.category);
-        const amount = f.euro(part.amount);
-        if (part.category_one_off) {
-          return (
-            <p key={part.allocation_id} className="muted">
-              {several ? `${name}, ${amount}: ` : ""}
-              {m.categoryOneOff(name)}
-            </p>
-          );
-        }
-        const answer = part.marked ? "regular" : "one_off";
-        const label = part.marked
-          ? several
-            ? m.markRegularPart(name, amount)
-            : m.markRegular
-          : several
-            ? m.markOneOffPart(name, amount)
-            : m.markOneOff;
+        const answers = answersOf(m, part);
         return (
-          <div key={part.allocation_id} className="stack">
-            {part.marked ? <p className="muted">{several ? `${name}, ${amount}: ${m.markedNote}` : m.markedNote}</p> : null}
-            <div className="row">
-              <button
-                type="button"
-                className="secondary"
-                disabled={busy !== null}
-                aria-busy={busy === part.allocation_id}
-                onClick={() => void mark(part, answer)}
-              >
-                {label}
-              </button>
-            </div>
+          <div key={part.allocation_id} className="stack" data-testid="one-off-part">
+            <span className="k-chips">
+              {several ? (
+                <Chip nb>
+                  {name}, {f.euro(part.amount)}
+                </Chip>
+              ) : null}
+              {stateChip(m, part)}
+            </span>
+            <Why part={part} />
+            {answers.length > 0 ? (
+              <Buttons>
+                {answers.map(({ label, answer: next }) => (
+                  <Button
+                    key={next}
+                    secondary
+                    disabled={busy !== null}
+                    aria-busy={busy === part.allocation_id}
+                    onClick={() => void answer(part, next)}
+                  >
+                    {several ? `${label}: ${name}` : label}
+                  </Button>
+                ))}
+              </Buttons>
+            ) : null}
           </div>
         );
       })}

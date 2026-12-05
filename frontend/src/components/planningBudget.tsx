@@ -178,7 +178,6 @@ export function BudgetSection({
           <div className="budget-foot">
             <span className="muted">{m.footNote(f.monthRange(months))}</span>
             <span className="budget-foot-links">
-              <a {...goals(ONE_OFF_SHEET)}>{m.oneOffLink} ›</a>
               <a {...goals("eigene")}>{anyTarget ? m.changeGoals : m.setGoals} ›</a>
             </span>
           </div>
@@ -190,7 +189,8 @@ export function BudgetSection({
   );
 }
 
-/** The goals sheet's id for „Was als einmalig zählt“ (19h frame 3), on the goals panel's prefix. */
+/** The goals sheet's id the Budget panels' link „Was als einmalig zählt“ opens: since §7.18 (f)
+ * (D334) the explanation of how the app finds one-offs, no switches. */
 export const ONE_OFF_SHEET = "einmalig";
 
 /** „Ziel bis 50 %“, with „· 300 € drüber“ (or „darunter“ for Sparen) when the mark is amber. */

@@ -421,6 +421,7 @@ const EVENT_TYPE_DE: Record<EventType, string> = {
   "household_scenario.withdrawn": "Haushaltsszenario zurückgezogen",
   "plan.explanation_stored": "Erklärung des Haushaltsplans gespeichert",
   "household.mark_recorded": "Zahlung oder Dauerzahlung beantwortet (einmalig, normal, kein Abo)",
+  "household.spending_judged": "Art einer Zahlung von der KI eingeschätzt (einmalig, Abo, laufend)",
   "workspace.advice_mode_changed": "Modus des Haushaltsplans geändert",
   "workspace.bank_pin_set": "PIN eines Online-Banking-Zugangs gespeichert (verschlüsselt)",
   "workspace.bank_pin_deleted": "PIN eines Online-Banking-Zugangs gelöscht",
@@ -557,6 +558,7 @@ const EVENT_TYPE_EN: Record<EventType, string> = {
   "household_scenario.withdrawn": "Household scenario withdrawn",
   "plan.explanation_stored": "Household plan explanation stored",
   "household.mark_recorded": "Payment or recurring payment answered (one-off, regular, not a subscription)",
+  "household.spending_judged": "Kind of a payment judged by the AI (one-off, subscription, running)",
   "workspace.advice_mode_changed": "Household plan mode changed",
   "workspace.bank_pin_set": "Online banking PIN saved (encrypted)",
   "workspace.bank_pin_deleted": "Online banking PIN deleted",
@@ -1512,6 +1514,7 @@ const INBOX_ITEM_KIND_DE: Record<InboxItemKind, string> = {
   app_secret_unreadable: "Schlüssel unlesbar",
   // phase 10 §7.15 (f), D325
   budget_check: "Budget prüfen",
+  spending_kind: "Einmalig oder Abo?",
 };
 const INBOX_ITEM_KIND_EN: Record<InboxItemKind, string> = {
   proposal: "Suggestion",
@@ -1556,6 +1559,7 @@ const INBOX_ITEM_KIND_EN: Record<InboxItemKind, string> = {
   wallet_coins_left: "Coins left",
   app_secret_unreadable: "Key unreadable",
   budget_check: "Check budget",
+  spending_kind: "One-off or subscription?",
 };
 export const INBOX_ITEM_KIND: Record<InboxItemKind, string> = localized(INBOX_ITEM_KIND_DE, INBOX_ITEM_KIND_EN);
 
