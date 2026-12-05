@@ -14,7 +14,7 @@ from .allocation import AllocationCategory
 from .budget import BudgetLineChange, BudgetSide
 from .common import Money, NonNegativeMoney, Schema
 from .goal import HouseholdGoal
-from .health import YearMonth
+from .health import TargetMonths, YearMonth
 from .plan import LEVER_INVALID, BudgetResolution, HouseholdPlan, IncomeChange, OneOff
 from .play_effects import PlayEffects
 
@@ -70,7 +70,7 @@ class ReserveRunout(Schema):
 
     month: YearMonth
     target: Money
-    target_months: Decimal
+    target_months: TargetMonths
     need: Money
     income: Money
     spending: Money
