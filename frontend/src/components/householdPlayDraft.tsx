@@ -106,6 +106,8 @@ export function playStart(fixed: FixedBudgetView | null, savedIncome: IncomeChan
   for (const category of fixed?.proposal?.categories ?? []) {
     amounts[category.key] = saved?.amounts?.[category.key] ?? category.usual;
   }
+  // a saved line the proposal no longer lists stays in the budget a save writes
+  for (const [key, value] of Object.entries(saved?.amounts ?? {})) if (!(key in amounts)) amounts[key] = value;
   const cancelled: Record<string, boolean> = {};
   for (const payment of saved?.fixed ?? []) if (payment.cancelled) cancelled[payment.key] = true;
   return { amounts, cancelled, savedIncome, savedOneOffs };
@@ -132,6 +134,11 @@ export function changedCancelled(draft: PlayDraft, start: PlayStart): string[] {
 
 const oneOffKey = (o: OneOff) => JSON.stringify([o.month, o.amount, o.label ?? null, o.paid_from ?? null, o.source ?? null]);
 
+/** A one-off still being typed (no amount yet) is not sent. */
+function complete(oneOff: OneOff): boolean {
+  return /^-?\d+(\.\d{1,2})?$/.test(oneOff.amount) && !/^-?0+(\.0+)?$/.test(oneOff.amount);
+}
+
 /** How many changes the draft holds: each category field, each fixed want, the income row, each
  * saved income change removed, each one-off added, changed or removed. */
 export function draftCount(draft: PlayDraft, start: PlayStart, meanIncome: string | null): number {
@@ -139,16 +146,12 @@ export function draftCount(draft: PlayDraft, start: PlayStart, meanIncome: strin
   if (incomeRowChange(draft.incomeRow, meanIncome)) count += 1;
   if (draft.income) count += start.savedIncome.length - draft.income.length;
   if (draft.oneOffs) {
+    // a one-off still being typed (no amount) is no change yet: it is not sent either
     const was = start.savedOneOffs.map(oneOffKey);
-    const now = draft.oneOffs.map(oneOffKey);
+    const now = draft.oneOffs.filter(complete).map(oneOffKey);
     count += now.filter((key) => !was.includes(key)).length + was.filter((key) => !now.includes(key)).length;
   }
   return count;
-}
-
-/** A one-off still being typed (no amount yet) is not sent. */
-function complete(oneOff: OneOff): boolean {
-  return /^-?\d+(\.\d{1,2})?$/.test(oneOff.amount) && !/^-?0+(\.0+)?$/.test(oneOff.amount);
 }
 
 /** POST /household-play/preview's (and /save's) body for the draft: `amounts` only when a

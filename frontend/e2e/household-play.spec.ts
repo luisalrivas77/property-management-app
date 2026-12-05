@@ -574,6 +574,14 @@ test("a typed category moves the goal and „Was das bewirkt“, and nothing but
   expect(previews.at(-1)?.amounts).toEqual({ hh_groceries: "650.00", hh_dining: "100.00" });
   expect(previews.at(-1)?.cancelled).toEqual([]);
 
+  // a tap on a stepper changes the amount and opens nothing (finding 6)
+  await page.getByRole("button", { name: "Essen gehen & bestellen: 10 € mehr" }).click();
+  await expect(dining(page)).toHaveValue("110");
+  await page.getByRole("button", { name: "Einkommen: 50 € mehr" }).click();
+  await expect(page.getByLabel("Netto im Monat")).toHaveValue("5250");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await dining(page).fill("100");
+
   // finding 5: needs and income are fields too
   await page.getByLabel("Lebensmittel und Drogerie: Betrag im Monat").fill("600");
   await page.getByLabel("Netto im Monat").fill("5500");

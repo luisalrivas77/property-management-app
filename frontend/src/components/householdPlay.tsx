@@ -534,8 +534,9 @@ function IncomeCard({ model }: { model: PlayModel }) {
     });
   const months = futureMonths.length > 0 ? futureMonths : [firstMonth];
   return (
-    <Card variant="top" tone="up" label={t.startIncome} link={model.detail.linkProps("einkommen")}>
-      <CardHead icon="E" more>
+    <Card variant="top" tone="up" label={t.startIncome}>
+      {/* only the head opens the panel: the card holds fields, and a tap on them stays a tap */}
+      <CardHead icon="E" link={model.detail.linkProps("einkommen")}>
         {t.startIncome}
       </CardHead>
       <div className="play-rows">
@@ -877,7 +878,11 @@ function EffectsCard({ model }: { model: PlayModel }) {
       today: kf.euro(segmentAt(today, month)?.investable),
       with: kf.euro(segmentAt(withChanges, month)?.investable),
     },
-    { key: "rate", panel: "quote", label: t.effRate, today: f.ratio(segmentAt(today, month)?.rate), with: f.ratio(segmentAt(withChanges, month)?.rate) },
+    // The rate stretches count spending changes, not the budget lever (rules/plan): with a budget
+    // saved or typed the row would not move, so it is left out (§7.17 as built).
+    ...(model.fixed?.saved || shown.answer?.budget
+      ? []
+      : [{ key: "rate", panel: "quote", label: t.effRate, today: f.ratio(segmentAt(today, month)?.rate), with: f.ratio(segmentAt(withChanges, month)?.rate) }]),
     dip
       ? { key: "reserve", panel: "einmalig", label: `${t.effReserveNow}¹`, today: kf.euro(dip.start), with: kf.euro(dip.low) }
       : {
