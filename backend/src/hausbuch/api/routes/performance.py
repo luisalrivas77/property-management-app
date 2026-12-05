@@ -13,11 +13,13 @@ from uuid import UUID
 from fastapi import Query, Response
 
 from hausbuch.schemas.common import NonNegativeMoney, PositiveMoney, Rate, TaxYear, VacancyMonths
+from hausbuch.schemas.document import Document
 from hausbuch.schemas.performance import (
     Actuals,
     FlatRateCheck,
     FlatRateLetterFigures,
     FlatRateLetterRequest,
+    HausgeldPassableBody,
     Projection,
     Scenario,
     ScenarioCreate,
@@ -28,6 +30,7 @@ from hausbuch.services.flat_rate_letter import (
     flat_rate_letter_figures,
     flat_rate_letter_pdf,
 )
+from hausbuch.services.flat_rate_plans import set_hausgeld_passable
 from hausbuch.services.performance import (
     performance_actuals,
     performance_projection,
@@ -100,6 +103,16 @@ def property_flat_rate(property_id: UUID, cmd: Cmd) -> FlatRateCheck:
     not advice; computed on read, nothing stored."""
     today = datetime.now(LOCAL_TIME_ZONE).date()
     return cmd.read(property_flat_rate_check, property_id, today=today)
+
+
+@router.put("/documents/{document_id}/hausgeld-passable")
+def document_hausgeld_passable(document_id: UUID, body: HausgeldPassableBody, cmd: Cmd) -> Document:
+    """The passable monthly part of a Wirtschaftsplan's Hausgeld, typed by the household
+    (D155 (g4), the to-do „Umlagefähigen Anteil … eintragen“): a new manual version of the
+    plan's reading with only that field changed. 404 document; 422
+    document.extraction_kind_mismatch (not a typed Wirtschaftsplan), document.extraction_stale
+    (read again since it was shown), flat_rate.passable_above_advance."""
+    return cmd.run(set_hausgeld_passable, document_id, body)
 
 
 @router.get("/tenancies/{tenancy_id}/flat-rate-letter")

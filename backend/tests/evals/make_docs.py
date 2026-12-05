@@ -600,6 +600,8 @@ DOCS: list[Doc] = [
             "hausgeld_ruecklage_monthly": "75.00",
             "iban": "DE02120300000000202051",
         },
+        # Phase 4 D155 (g): the plan prints its split, no cost table for the unit.
+        expected_missing=["cost_lines"],
     ),
     # Phase 3 §9: the two certificates whose figures pre-fill proposes as tax inputs.
     Doc(

@@ -138,3 +138,22 @@ def test_a_document_is_named_by_title_and_date_never_its_file_name():
     assert _document_label(untyped, "Kontoauszug, Zahlung vom 01.01.2027") == (
         "Kontoauszug, Zahlung vom 01.01.2027"
     )
+
+
+def _letter(case_id: str) -> str:
+    [case] = [c for c in CASES if c.id == case_id]
+    f = FlatRateLetterFigures.model_validate(case.expect.model_dump())
+    return _flat(_text(render_flat_rate_letter(_content(f))))
+
+
+def test_a_rise_from_a_decided_plan_starts_with_the_plan():
+    """D155 (g5): sent on 25 October, the plan's start (1 January) is the later date; the
+    letter says it is the plan's start and that it holds while the letter arrives by the end
+    of November."""
+    text = _letter("rise_from_a_decided_plan")
+    assert "ab dem 01.01.2028, dem Beginn des Wirtschaftsplans" in text
+    assert "Geht es Ihnen erst nach Ende November 2027 zu" in text
+    # sent in December the month after next is later than the plan's start: the usual text
+    text = _letter("rise_from_a_decided_plan_sent_in_december")
+    assert "ab dem 01.02.2028. Nach § 560 Abs. 2 BGB" in text
+    assert "Geht es Ihnen erst nach Ende Dezember 2027 zu" in text

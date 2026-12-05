@@ -30,6 +30,7 @@ from sqlalchemy import Connection
 from hausbuch.rules.errors import FLAT_RATE_NO_LETTER, RuleError
 from hausbuch.rules.iban import mask_ibans_in_text
 from hausbuch.rules.performance.flat_rate import flat_rate_letter
+from hausbuch.rules.tax._common import add_months
 from hausbuch.schemas.allocation import AllocationCategory
 from hausbuch.schemas.enums import EntityType
 from hausbuch.schemas.performance import (
@@ -42,6 +43,7 @@ from hausbuch.schemas.tax import DraftFacts, SourceRef
 
 from .documents import get_document
 from .errors import NotFoundError
+from .flat_rate_plans import property_plans
 from .tax import draft_facts
 from .tax_export_files import (
     _BODY,
@@ -122,7 +124,8 @@ def _resolve(
     if tenancy is None or unit is None:
         raise NotFoundError(EntityType.TENANCY, tenancy_id)
     facts = draft_facts(conn, unit.property_id, tax_year=today.year, today=today)
-    figures = flat_rate_letter(facts, today, tenancy_id, sent_on)
+    plans = property_plans(conn, unit.property_id)
+    figures = flat_rate_letter(facts, today, tenancy_id, sent_on, plans=plans)
     if figures is None:
         raise RuleError(
             FLAT_RATE_NO_LETTER,
@@ -163,6 +166,10 @@ def _source_labels(
         elif ref.kind == "tax_input" and ref.id in tax_inputs:
             document_id = tax_inputs[ref.id].document_id
             fallback = f"Grundsteuerbescheid {tax_inputs[ref.id].tax_year or ''}".strip()
+        elif ref.kind == "document":
+            # D155 (g): a Wirtschaftsplan's passable part, named by its title and date.
+            document_id = ref.id
+            fallback = "Wirtschaftsplan"
         document = None if document_id is None else get_document(conn, document_id)
         labels[(ref.kind, ref.id)] = _document_label(document, fallback)
         if document is not None and document.typing is not None:
@@ -364,14 +371,27 @@ def render_flat_rate_letter(content: LetterContent) -> bytes:
     story.append(Spacer(1, 3 * mm))
 
     if raise_:
-        month = _MONTHS[req.sent_on.month - 1]
-        story.append(
-            _p(
+        # The last month the letter may reach the tenant for this start: two before it (the
+        # sending month, unless a Wirtschaftsplan's later start decides it, D155 (g5)).
+        deadline = add_months(f.starts_on, -2)
+        month = f"{_MONTHS[deadline.month - 1]} {deadline.year}"
+        if f.cost_from is not None and f.starts_on == f.cost_from:
+            start = (
+                f"Die neue Pauschale gilt ab dem {_date(f.starts_on)}, dem Beginn des "
+                "Wirtschaftsplans, aus dem die höheren Kosten stammen, und nicht früher. Nach "
+                "§ 560 Abs. 2 BGB schulden Sie eine Erhöhung frühestens vom Beginn des "
+                "übernächsten Monats an, der auf den Zugang dieses Schreibens folgt."
+            )
+        else:
+            start = (
                 f"Die neue Pauschale gilt ab dem {_date(f.starts_on)}. Nach § 560 Abs. 2 BGB "
                 "schulden Sie die Erhöhung vom Beginn des übernächsten Monats an, der auf den "
                 "Zugang dieses Schreibens folgt; maßgeblich ist also der Tag, an dem Sie es "
-                f"erhalten. Geht es Ihnen erst nach Ende {month} {req.sent_on.year} zu, verschiebt "
-                "sich der Beginn "
+                "erhalten."
+            )
+        story.append(
+            _p(
+                f"{start} Geht es Ihnen erst nach Ende {month} zu, verschiebt sich der Beginn "
                 "entsprechend."
             )
         )

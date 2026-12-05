@@ -1064,6 +1064,15 @@ class FlatRateLetterFigures(Schema):
         return self
 
 
+class HausgeldPassableBody(Schema):
+    """PUT /documents/{id}/hausgeld-passable (D155 (g4)): the passable monthly part of a
+    Wirtschaftsplan's Hausgeld as the household found it, and the reading it was shown from
+    (D37's stale check)."""
+
+    passable_monthly: NonNegativeMoney
+    shown_version: int = Field(ge=1)
+
+
 class FlatRateLetterRequest(Schema):
     """POST /tenancies/{id}/flat-rate-letter (D155 (7)): what the dialog asks. The sender's
     name and address lines are printed and never stored (the browser may remember them)."""
