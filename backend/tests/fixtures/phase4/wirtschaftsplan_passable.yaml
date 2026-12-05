@@ -1,0 +1,216 @@
+# wirtschaftsplan_passable.yaml: rules/performance/wirtschaftsplan.py, a Wirtschaftsplan's
+# passable monthly part as the Nebenkostenpauschale check reads it (docs/phases/phase-4.md
+# D155 (g1), (g3), amended 5 Dec 2026).
+#
+#   plan_passable(plan: WirtschaftsplanFact) -> PlanPassable
+#
+# Synthetic numbers only (the repo is public). Loaded through tests/fixture_models_phase4.py.
+#
+# The rules, as written for this fixture (the interpretations are marked *):
+# - The advance is total_monthly − the Rücklage: ruecklage_monthly, else (for the cost lines
+#   only) the Rücklage lines' monthly sum, else 0.00*.
+# - Candidates in this order, the first one accepted wins: passable_hand; the cost lines;
+#   passable_printed. A typed or printed value is refused when the total is known and it lies
+#   above the advance*. None accepted: unknown (monthly and source null).
+# - The cost lines (`Kostenart | amount | period | mark`) are accepted only when every line
+#   has four parts, a readable amount (as printed, e.g. „240,00“), a period that is a month
+#   (monat, monatlich, mtl.) or a year (jahr, jährlich)* and a mark umlagefaehig,
+#   nicht_umlagefaehig or ruecklage (casefolded, umlauts and spaces as written in the codes
+#   allowed*; unbekannt or anything else refuses the lines); at least one line is passable;
+#   the total is known; and the lines other than the Rücklage, each a month's amount (a
+#   year's ÷ 12, unrounded), sum to the advance within less than 1.00 € a month. The part is
+#   then Σ of the passable lines' monthly amounts, half-up to the cent.
+
+ids:
+  plan: &WP 0155d0c0-0000-4000-8000-000000009999
+
+bases:
+  lines: &lines
+    - "Wasser und Abwasser | 240,00 | jahr | umlagefaehig"
+    - "Müllabfuhr | 120,00 | jahr | umlagefaehig"
+    - "Allgemeinstrom | 60,00 | jahr | umlagefaehig"
+    - "Hausmeister | 30,00 | monat | umlagefaehig"
+    - "Gebäudeversicherung | 300,00 | jahr | umlagefaehig"
+    - "Verwaltervergütung | 28,00 | monat | nicht_umlagefaehig"
+    - "Kontoführung | 24,00 | jahr | nicht_umlagefaehig"
+    - "Instandhaltung | 120,00 | jahr | nicht_umlagefaehig"
+    - "Zuführung Erhaltungsrücklage | 50,00 | monat | ruecklage"
+
+cases:
+- id: hand_first
+  description: A value the household typed wins over the cost lines and the printed figure.
+  plan: {document_id: *WP, valid_from: 2028-01-01, total_monthly: "180.00", ruecklage_monthly: "50.00",
+         passable_hand: "75.00", passable_printed: "80.00", cost_lines: *lines}
+  expect: {monthly: "75.00", source: hand}
+
+- id: zero_typed_by_hand
+  description: Nothing passable, typed by hand, is a known part of 0.00.
+  plan: {document_id: *WP, valid_from: 2028-01-01, total_monthly: "180.00", ruecklage_monthly: "50.00",
+         passable_hand: "0.00"}
+  expect: {monthly: "0.00", source: hand}
+
+- id: cost_lines_before_printed
+  description: >
+    The lines other than the Rücklage sum to 130.00, the advance 180.00 − 50.00; the
+    passable ones to 20.00 + 10.00 + 5.00 + 30.00 + 25.00 = 90.00, which wins over the
+    printed figure.
+  plan: {document_id: *WP, valid_from: 2028-01-01, total_monthly: "180.00", ruecklage_monthly: "50.00",
+         passable_printed: "100.00", cost_lines: *lines}
+  expect: {monthly: "90.00", source: cost_lines}
+
+- id: cost_lines_marks_as_printed
+  description: The marks and periods in German spelling and capitals are the same codes.
+  plan:
+    document_id: *WP
+    valid_from: 2028-01-01
+    total_monthly: "180.00"
+    ruecklage_monthly: "50.00"
+    cost_lines:
+      - "Wasser und Abwasser | 240,00 | Jahr | Umlagefähig"
+      - "Müllabfuhr | 120,00 | jährlich | umlagefähig"
+      - "Allgemeinstrom | 5,00 | mtl. | umlagefaehig"
+      - "Hausmeister | 30,00 | Monat | umlagefähig"
+      - "Gebäudeversicherung | 25,00 | monatlich | Umlagefaehig"
+      - "Verwaltervergütung | 28,00 | Monat | nicht umlagefähig"
+      - "Kontoführung | 2,00 | Monat | Nicht-umlagefähig"
+      - "Instandhaltung | 120,00 | Jahr | nicht_umlagefaehig"
+      - "Zuführung Erhaltungsrücklage | 50,00 | Monat | Rücklage"
+  expect: {monthly: "90.00", source: cost_lines}
+
+- id: cost_lines_within_a_euro
+  description: >
+    The plan rounds its advance up: the lines give 1000.00 ÷ 12 + 554.40 ÷ 12 = 129.53 a
+    month against 130.00, less than a euro apart; the part is 1000.00 ÷ 12 = 83.33.
+  plan:
+    document_id: *WP
+    valid_from: 2028-01-01
+    total_monthly: "180.00"
+    ruecklage_monthly: "50.00"
+    cost_lines:
+      - "Betriebskosten | 1.000,00 | jahr | umlagefaehig"
+      - "Verwaltung | 554,40 | jahr | nicht_umlagefaehig"
+  expect: {monthly: "83.33", source: cost_lines}
+
+- id: cost_lines_a_euro_off_refused
+  description: >
+    1000.00 ÷ 12 + 548.00 ÷ 12 = 129.00, exactly a euro below the advance: not less than a
+    euro, so the lines are refused, and nothing else is known.
+  plan:
+    document_id: *WP
+    valid_from: 2028-01-01
+    total_monthly: "180.00"
+    ruecklage_monthly: "50.00"
+    cost_lines:
+      - "Betriebskosten | 1.000,00 | jahr | umlagefaehig"
+      - "Verwaltung | 548,00 | jahr | nicht_umlagefaehig"
+  expect: {monthly: null, source: null}
+
+- id: cost_lines_unbalanced_then_printed
+  description: >
+    A line is missing (the lines give 120.00 against 130.00), so the lines are refused and
+    the printed „davon umlagefähig“ is taken.
+  plan:
+    document_id: *WP
+    valid_from: 2028-01-01
+    total_monthly: "180.00"
+    ruecklage_monthly: "50.00"
+    passable_printed: "88.00"
+    cost_lines:
+      - "Wasser und Abwasser | 240,00 | jahr | umlagefaehig"
+      - "Müllabfuhr | 120,00 | jahr | umlagefaehig"
+      - "Allgemeinstrom | 60,00 | jahr | umlagefaehig"
+      - "Hausmeister | 30,00 | monat | umlagefaehig"
+      - "Gebäudeversicherung | 300,00 | jahr | umlagefaehig"
+      - "Verwaltervergütung | 28,00 | monat | nicht_umlagefaehig"
+      - "Kontoführung | 24,00 | jahr | nicht_umlagefaehig"
+  expect: {monthly: "88.00", source: printed}
+
+- id: cost_line_unmarked_refused
+  description: A line the plan marks neither way (unbekannt) refuses the lines.
+  plan:
+    document_id: *WP
+    valid_from: 2028-01-01
+    total_monthly: "180.00"
+    ruecklage_monthly: "50.00"
+    cost_lines:
+      - "Wasser und Abwasser | 240,00 | jahr | umlagefaehig"
+      - "Müllabfuhr | 120,00 | jahr | umlagefaehig"
+      - "Allgemeinstrom | 60,00 | jahr | umlagefaehig"
+      - "Hausmeister | 30,00 | monat | unbekannt"
+      - "Gebäudeversicherung | 300,00 | jahr | umlagefaehig"
+      - "Verwaltervergütung | 28,00 | monat | nicht_umlagefaehig"
+      - "Kontoführung | 24,00 | jahr | nicht_umlagefaehig"
+      - "Instandhaltung | 120,00 | jahr | nicht_umlagefaehig"
+  expect: {monthly: null, source: null}
+
+- id: cost_line_unreadable_refused
+  description: An amount that is not a figure refuses the lines.
+  plan:
+    document_id: *WP
+    valid_from: 2028-01-01
+    total_monthly: "180.00"
+    ruecklage_monthly: "50.00"
+    cost_lines:
+      - "Betriebskosten | ca. 90 | monat | umlagefaehig"
+      - "Verwaltung | 40,00 | monat | nicht_umlagefaehig"
+  expect: {monthly: null, source: null}
+
+- id: ruecklage_from_the_lines
+  description: >
+    The reading has no Rücklage figure; the Rücklage line (50.00 a month) gives the advance
+    180.00 − 50.00 = 130.00, which the other lines match.
+  plan: {document_id: *WP, valid_from: 2028-01-01, total_monthly: "180.00", cost_lines: *lines}
+  expect: {monthly: "90.00", source: cost_lines}
+
+- id: ruecklage_unknown_lines_refused
+  description: >
+    Neither the reading nor the lines name a Rücklage, so the advance is the whole 180.00 and
+    the lines (130.00) do not match it.
+  plan:
+    document_id: *WP
+    valid_from: 2028-01-01
+    total_monthly: "180.00"
+    cost_lines:
+      - "Betriebskosten | 90,00 | monat | umlagefaehig"
+      - "Verwaltung | 40,00 | monat | nicht_umlagefaehig"
+  expect: {monthly: null, source: null}
+
+- id: no_total_lines_refused_printed_taken
+  description: Without a total the lines cannot be checked; a printed figure is taken as read.
+  plan:
+    document_id: *WP
+    valid_from: 2028-01-01
+    passable_printed: "70.00"
+    cost_lines:
+      - "Betriebskosten | 90,00 | monat | umlagefaehig"
+      - "Verwaltung | 40,00 | monat | nicht_umlagefaehig"
+  expect: {monthly: "70.00", source: printed}
+
+- id: no_passable_line_refused
+  description: Lines that mark nothing passable give no part (a reading that marked every line not passable is not trusted).
+  plan:
+    document_id: *WP
+    valid_from: 2028-01-01
+    total_monthly: "180.00"
+    ruecklage_monthly: "50.00"
+    cost_lines:
+      - "Verwaltung | 130,00 | monat | nicht_umlagefaehig"
+      - "Rücklage | 50,00 | monat | ruecklage"
+  expect: {monthly: null, source: null}
+
+- id: printed_above_the_advance_refused
+  description: A printed figure above the advance (180.00 − 50.00 = 130.00) is not a passable part.
+  plan: {document_id: *WP, valid_from: 2028-01-01, total_monthly: "180.00", ruecklage_monthly: "50.00",
+         passable_printed: "140.00"}
+  expect: {monthly: null, source: null}
+
+- id: typed_above_the_advance_falls_through
+  description: A typed value above the advance is refused; the printed figure is next.
+  plan: {document_id: *WP, valid_from: 2028-01-01, total_monthly: "180.00", ruecklage_monthly: "50.00",
+         passable_hand: "131.00", passable_printed: "88.00"}
+  expect: {monthly: "88.00", source: printed}
+
+- id: nothing_known
+  description: The plan shows only the advance (as both live plans read on 5 Dec 2026).
+  plan: {document_id: *WP, valid_from: 2028-01-01, total_monthly: "180.00", ruecklage_monthly: "50.00"}
+  expect: {monthly: null, source: null}

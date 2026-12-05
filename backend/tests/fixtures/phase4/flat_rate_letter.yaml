@@ -21,6 +21,10 @@
 # - starts_on: a raise, the first day of the month after next from the sending date (§560
 #   Abs. 2 BGB; a letter sent on the 1st still waits a whole month); a lower, the date the cost
 #   fell (§560 Abs. 3 BGB), which may lie before the sending date.
+# - D155 (g5), 5 Dec 2026: `cost_from` is the date today's level applies from when that is
+#   after today (a Wirtschaftsplan decided for later), else null; a raise then starts on the
+#   later of the month after next from the sending date and cost_from. No letter while the
+#   rise is unknown (a plan without a known passable part).
 
 ids:
   t1: &T1 0155000e-0000-4000-8000-000000000001
@@ -28,6 +32,8 @@ ids:
   t3: &T3 0155000e-0000-4000-8000-000000000003
   schedule_2027: &S27 0155f100-0000-4000-8000-000000002027
   schedule_2028: &S28 0155f100-0000-4000-8000-000000002028
+  plan_2026: &WP26 0155d0c0-0000-4000-8000-000000002026
+  plan_2028: &WP28 0155d0c0-0000-4000-8000-000000002028
 
 cases:
 - id: rise_sent_on_the_15th
@@ -190,4 +196,95 @@ cases:
   check_case: change_already_recorded
   tenancy_id: *T1
   sent_on: 2027-02-10
+  expect: null
+
+# D155 (g5), 5 Dec 2026: a rise decided by a Wirtschaftsplan that starts after the check's
+# day starts on the later of the month after next from the sending date and the plan's start
+# (`cost_from`); the reason names the plans (the service prints their titles and dates).
+
+- id: rise_from_a_decided_plan
+  description: >
+    Zimmer 2 of plan_decided_rise_before_payment: half of the 36.00 rise, 18.00, so 150.00
+    becomes 168.00 and the rent 450.00 + 168.00 = 618.00. Sent on 25 October 2027, the month
+    after next would be 1 December, but the Wirtschaftsplan 2028 applies from 1 January 2028:
+    the new Pauschale applies from then.
+  check_case: plan_decided_rise_before_payment
+  tenancy_id: *T2
+  sent_on: 2027-10-25
+  expect:
+    tenancy_id: *T2
+    unit_label: Zimmer 2
+    kind: raise
+    as_of: 2027-10-20
+    sent_on: 2027-10-25
+    starts_on: 2028-01-01
+    set_on: 2026-07-01
+    cost_from: 2028-01-01
+    reasons:
+      - category: hausgeld_umlagefaehig
+        then: "140.00"
+        now: "176.00"
+        change: "36.00"
+        then_sources: [{kind: document, id: *WP26, amount: "140.00"}]
+        now_sources: [{kind: document, id: *WP28, amount: "176.00"}]
+      - category: insurance
+        then: "20.00"
+        now: "20.00"
+        change: "0.00"
+        then_sources: [{kind: allocation, id: 0155a200-0000-4000-8000-000000000207, amount: "-240.00"}]
+        now_sources: [{kind: allocation, id: 0155a200-0000-4000-8000-000000000207, amount: "-240.00"}]
+    flat_rise: "36.00"
+    pauschale: "150.00"
+    pauschalen_total: "300.00"
+    share_percent: "50.0"
+    rise: "18.00"
+    new_pauschale: "168.00"
+    cold_rent: "450.00"
+    new_total: "618.00"
+
+- id: rise_from_a_decided_plan_sent_in_december
+  description: >
+    The same rise sent on 10 December 2027 (plan_month_after_next_wins): the month after next,
+    1 February 2028, is later than the plan's start, so the new Pauschale applies from then.
+  check_case: plan_month_after_next_wins
+  tenancy_id: *T1
+  sent_on: 2027-12-10
+  expect:
+    tenancy_id: *T1
+    unit_label: Zimmer 1
+    kind: raise
+    as_of: 2027-12-10
+    sent_on: 2027-12-10
+    starts_on: 2028-02-01
+    set_on: 2026-07-01
+    cost_from: 2028-01-01
+    reasons:
+      - category: hausgeld_umlagefaehig
+        then: "140.00"
+        now: "176.00"
+        change: "36.00"
+        then_sources: [{kind: document, id: *WP26, amount: "140.00"}]
+        now_sources: [{kind: document, id: *WP28, amount: "176.00"}]
+      - category: insurance
+        then: "20.00"
+        now: "20.00"
+        change: "0.00"
+        then_sources: [{kind: allocation, id: 0155a200-0000-4000-8000-000000000207, amount: "-240.00"}]
+        now_sources: [{kind: allocation, id: 0155a200-0000-4000-8000-000000000207, amount: "-240.00"}]
+    flat_rise: "36.00"
+    pauschale: "100.00"
+    pauschalen_total: "300.00"
+    share_percent: "33.3"
+    rise: "12.00"
+    new_pauschale: "112.00"
+    cold_rent: "400.00"
+    new_total: "512.00"
+
+- id: no_letter_while_the_passable_part_is_unknown
+  description: >
+    The Wirtschaftsplan 2028 has no known passable part: the rise is unknown, so there is no
+    letter (the endpoint answers flat_rate.no_letter); the to-do asks for the figure instead.
+  check_case: plan_passable_unknown_no_rise
+  tenancy_id: *T2
+  sent_on: 2027-10-25
   expect: null

@@ -51,6 +51,21 @@
 #   recorded_pauschale name it and the verdict is none (no to-do, letter or pre-fill), whatever
 #   the rise; today's Pauschale stays in the shares until the row takes effect (case
 #   change_already_recorded).
+# - D155 (g), amended 5 Dec 2026: `plans` are the property's Wirtschaftspläne as the check
+#   reads them (flat_rate_check(facts, today, plans=...)); each plan's passable monthly part
+#   is a typed value, else the sum of its passable cost lines, else its printed „davon
+#   umlagefähig“, else unknown (wirtschaftsplan_passable.yaml); plans of one valid_from are
+#   one, their known parts when they agree. With at least one plan the Hausgeld's rate comes
+#   from the plans only, never from payments: on a date the plan in force (latest valid_from
+#   on or before it), else the first later one (from_later); today the plan with the latest
+#   valid_from of all, also one starting after today. Such a rate has basis wirtschaftsplan
+#   (the plan's documents as sources with the part, applies_from its start), or
+#   passable_unknown with no amount when the part is unknown; then the change, flat_rise and
+#   rise are null and the verdict unknown (none when a change is recorded). The earliest
+#   start is the later of the month after next and today's applies_from when after today; a
+#   fall from a plan counts from its start. `plans` in the expectation list every plan read,
+#   by valid_from (then document id), each with its part and `blocking` (unknown and needed
+#   by a level of the check).
 
 ids:
   property: &P 0155000b-0000-4000-8000-000000000001
@@ -63,6 +78,10 @@ ids:
   bescheid: &DB 01550d0c-0000-4000-8000-000000000001
   schedule_2027: &S27 0155f100-0000-4000-8000-000000002027
   schedule_2028: &S28 0155f100-0000-4000-8000-000000002028
+  plan_2026: &WP26 0155d0c0-0000-4000-8000-000000002026
+  plan_2027: &WP27 0155d0c0-0000-4000-8000-000000002027
+  plan_2027_gesamt: &WP27G 0155d0c0-0000-4000-8000-000000012027
+  plan_2028: &WP28 0155d0c0-0000-4000-8000-000000002028
 
 bases:
   property: &property {id: *P, label: Wohnung Beispielweg, kind: etw, build_year: 1998,
@@ -941,3 +960,387 @@ cases:
           - *none_el
         betrkv: "195.00"
     settlements: []
+
+# --- D155 (g), 5 Dec 2026: the Wirtschaftsplan counts from the date it applies -------------
+# With at least one plan of the property, the Hausgeld's passable rate comes from the plans
+# only (the inflated payments below, 200.00 a month, are never read as a rate): on set_on the
+# plan in force, else the first later one (from_later); today the plan with the latest
+# valid_from, also one starting after today. An unknown passable part blocks the verdict.
+
+- id: plan_decided_rise_before_payment
+  description: >
+    The Wirtschaftsplan 2028, decided in October 2027, raises the passable part of the
+    Hausgeld from 140.00 (the 2026 plan, typed in by hand) to 176.00 from 1 January 2028,
+    before any higher payment. The payments, booked at 200.00 (the whole advance less the
+    Rücklage), are never read. The rise of 36.00 splits 12.00 / 18.00 / 6.00 by the
+    Pauschalen; the earliest start is the later of 1 December 2027 (the month after next)
+    and 1 January 2028 (the plan's start).
+  today: 2027-10-20
+  facts: &plan_facts
+    property: *property
+    units: *units
+    tenancies: &three_rooms
+      - {id: *T1, unit_id: *Z1, start_date: 2026-07-01, operating_costs_terms: flat_rate,
+         rents: [{effective_from: 2026-07-01, cold_rent: "400.00", operating_costs_prepayment: "100.00"}]}
+      - {id: *T2, unit_id: *Z2, start_date: 2026-07-01, operating_costs_terms: flat_rate,
+         rents: [{effective_from: 2026-07-01, cold_rent: "450.00", operating_costs_prepayment: "150.00"}]}
+      - {id: *T3, unit_id: *Z3, start_date: 2026-08-01, operating_costs_terms: flat_rate,
+         rents: [{effective_from: 2026-08-01, cold_rent: "300.00", operating_costs_prepayment: "50.00"}]}
+    allocations:
+      - {allocation_id: 0155a200-0000-4000-8000-000000000201, booking_date: 2026-07-01, amount: "-200.00", category: hausgeld_umlagefaehig, recurring: true}
+      - {allocation_id: 0155a200-0000-4000-8000-000000000207, booking_date: 2026-07-15, amount: "-240.00", category: insurance}
+      - {allocation_id: 0155a200-0000-4000-8000-000000000202, booking_date: 2026-08-01, amount: "-200.00", category: hausgeld_umlagefaehig, recurring: true}
+      - {allocation_id: 0155a200-0000-4000-8000-000000000203, booking_date: 2027-10-01, amount: "-200.00", category: hausgeld_umlagefaehig, recurring: true}
+  plans:
+    - &plan_2026_hand {document_id: *WP26, title: Wirtschaftsplan 2026, document_date: 2025-11-15,
+       extraction_version: 2, valid_from: 2026-01-01, total_monthly: "240.00",
+       ruecklage_monthly: "40.00", passable_hand: "140.00"}
+    - &plan_2028_printed {document_id: *WP28, title: Wirtschaftsplan 2028, document_date: 2027-10-02,
+       valid_from: 2028-01-01, total_monthly: "270.00", ruecklage_monthly: "40.00",
+       passable_printed: "176.00"}
+  expect:
+    property_id: *P
+    as_of: 2027-10-20
+    pauschalen_total: "300.00"
+    tenancies:
+      - {tenancy_id: *T1, unit_id: *Z1, unit_label: Zimmer 1, pauschale: "100.00",
+         set_on: 2026-07-01, set_by: start, share_percent: "33.3",
+         changes: &changes_plan_36
+           [{category: hausgeld_umlagefaehig, then: "140.00", now: "176.00", change: "36.00"},
+            *same_gs,
+            {category: insurance, then: "20.00", now: "20.00", change: "0.00"},
+            *same_el],
+         flat_rise: "36.00", rise: "12.00", verdict: raise, earliest_start: 2028-01-01}
+      - {tenancy_id: *T2, unit_id: *Z2, unit_label: Zimmer 2, pauschale: "150.00",
+         set_on: 2026-07-01, set_by: start, share_percent: "50.0", changes: *changes_plan_36,
+         flat_rise: "36.00", rise: "18.00", verdict: raise, earliest_start: 2028-01-01}
+      - {tenancy_id: *T3, unit_id: *Z3, unit_label: Zimmer 3, pauschale: "50.00",
+         set_on: 2026-08-01, set_by: start, share_percent: "16.7", changes: *changes_plan_36,
+         flat_rise: "36.00", rise: "6.00", verdict: none}
+    levels:
+      - as_of: 2026-07-01
+        rates:
+          - &hg_2026_140 {category: hausgeld_umlagefaehig, monthly: "140.00", basis: wirtschaftsplan,
+             applies_from: 2026-01-01, sources: [{kind: document, id: *WP26, amount: "140.00"}]}
+          - *none_gs
+          - {category: insurance, monthly: "20.00", basis: yearly_premium, from_later: true,
+             sources: [{kind: allocation, id: 0155a200-0000-4000-8000-000000000207, amount: "-240.00"}]}
+          - *none_el
+        betrkv: "160.00"
+      - as_of: 2026-08-01
+        rates:
+          - *hg_2026_140
+          - *none_gs
+          - &ins_20 {category: insurance, monthly: "20.00", basis: yearly_premium,
+             sources: [{kind: allocation, id: 0155a200-0000-4000-8000-000000000207, amount: "-240.00"}]}
+          - *none_el
+        betrkv: "160.00"
+      - as_of: 2027-10-20
+        rates:
+          - &hg_2028_176 {category: hausgeld_umlagefaehig, monthly: "176.00", basis: wirtschaftsplan,
+             applies_from: 2028-01-01, sources: [{kind: document, id: *WP28, amount: "176.00"}]}
+          - *none_gs
+          - *ins_20
+          - *none_el
+        betrkv: "196.00"
+    settlements: []
+    plans:
+      - &out_2026_hand {document_id: *WP26, title: Wirtschaftsplan 2026, document_date: 2025-11-15,
+         extraction_version: 2, valid_from: 2026-01-01, total_monthly: "240.00",
+         passable_monthly: "140.00", passable_from: hand, blocking: false}
+      - &out_2028_printed {document_id: *WP28, title: Wirtschaftsplan 2028, document_date: 2027-10-02,
+         extraction_version: 1, valid_from: 2028-01-01, total_monthly: "270.00",
+         passable_monthly: "176.00", passable_from: printed, blocking: false}
+
+- id: plan_month_after_next_wins
+  description: >
+    The same plans seen on 10 December 2027: the month after next, 1 February 2028, is later
+    than the plan's start, so it is the earliest start.
+  today: 2027-12-10
+  facts: *plan_facts
+  plans: [*plan_2026_hand, *plan_2028_printed]
+  expect:
+    property_id: *P
+    as_of: 2027-12-10
+    pauschalen_total: "300.00"
+    tenancies:
+      - {tenancy_id: *T1, unit_id: *Z1, unit_label: Zimmer 1, pauschale: "100.00",
+         set_on: 2026-07-01, set_by: start, share_percent: "33.3", changes: *changes_plan_36,
+         flat_rise: "36.00", rise: "12.00", verdict: raise, earliest_start: 2028-02-01}
+      - {tenancy_id: *T2, unit_id: *Z2, unit_label: Zimmer 2, pauschale: "150.00",
+         set_on: 2026-07-01, set_by: start, share_percent: "50.0", changes: *changes_plan_36,
+         flat_rise: "36.00", rise: "18.00", verdict: raise, earliest_start: 2028-02-01}
+      - {tenancy_id: *T3, unit_id: *Z3, unit_label: Zimmer 3, pauschale: "50.00",
+         set_on: 2026-08-01, set_by: start, share_percent: "16.7", changes: *changes_plan_36,
+         flat_rise: "36.00", rise: "6.00", verdict: none}
+    levels:
+      - as_of: 2026-07-01
+        rates:
+          - *hg_2026_140
+          - *none_gs
+          - {category: insurance, monthly: "20.00", basis: yearly_premium, from_later: true,
+             sources: [{kind: allocation, id: 0155a200-0000-4000-8000-000000000207, amount: "-240.00"}]}
+          - *none_el
+        betrkv: "160.00"
+      - {as_of: 2026-08-01, rates: [*hg_2026_140, *none_gs, *ins_20, *none_el], betrkv: "160.00"}
+      - {as_of: 2027-12-10, rates: [*hg_2028_176, *none_gs, *ins_20, *none_el], betrkv: "196.00"}
+    settlements: []
+    plans: [*out_2026_hand, *out_2028_printed]
+
+- id: plan_passable_unknown_no_rise
+  description: >
+    The Wirtschaftsplan 2028 shows only the new advance: no passable part was typed, read or
+    summed from cost lines. Today's Hausgeld rate is unknown (no amount, never 0.00), so every
+    room's rise is unknown and no rise is proposed; the plan blocks the check and its to-do
+    asks for the one missing figure. The whole advance is never counted as passable.
+  today: 2027-10-20
+  facts: *plan_facts
+  plans:
+    - *plan_2026_hand
+    - {document_id: *WP28, title: Wirtschaftsplan 2028, document_date: 2027-10-02,
+       valid_from: 2028-01-01, total_monthly: "270.00", ruecklage_monthly: "40.00"}
+  expect:
+    property_id: *P
+    as_of: 2027-10-20
+    pauschalen_total: "300.00"
+    tenancies:
+      - {tenancy_id: *T1, unit_id: *Z1, unit_label: Zimmer 1, pauschale: "100.00",
+         set_on: 2026-07-01, set_by: start, share_percent: "33.3",
+         changes: &changes_now_unknown
+           [{category: hausgeld_umlagefaehig, then: "140.00", now: null, change: null},
+            *same_gs,
+            {category: insurance, then: "20.00", now: "20.00", change: "0.00"},
+            *same_el],
+         flat_rise: null, rise: null, verdict: unknown}
+      - {tenancy_id: *T2, unit_id: *Z2, unit_label: Zimmer 2, pauschale: "150.00",
+         set_on: 2026-07-01, set_by: start, share_percent: "50.0", changes: *changes_now_unknown,
+         flat_rise: null, rise: null, verdict: unknown}
+      - {tenancy_id: *T3, unit_id: *Z3, unit_label: Zimmer 3, pauschale: "50.00",
+         set_on: 2026-08-01, set_by: start, share_percent: "16.7", changes: *changes_now_unknown,
+         flat_rise: null, rise: null, verdict: unknown}
+    levels:
+      - as_of: 2026-07-01
+        rates:
+          - *hg_2026_140
+          - *none_gs
+          - {category: insurance, monthly: "20.00", basis: yearly_premium, from_later: true,
+             sources: [{kind: allocation, id: 0155a200-0000-4000-8000-000000000207, amount: "-240.00"}]}
+          - *none_el
+        betrkv: "160.00"
+      - {as_of: 2026-08-01, rates: [*hg_2026_140, *none_gs, *ins_20, *none_el], betrkv: "160.00"}
+      - as_of: 2027-10-20
+        rates:
+          - {category: hausgeld_umlagefaehig, monthly: null, basis: passable_unknown,
+             applies_from: 2028-01-01, sources: [{kind: document, id: *WP28}]}
+          - *none_gs
+          - *ins_20
+          - *none_el
+        betrkv: null
+    settlements: []
+    plans:
+      - *out_2026_hand
+      - {document_id: *WP28, title: Wirtschaftsplan 2028, document_date: 2027-10-02,
+         extraction_version: 1, valid_from: 2028-01-01, total_monthly: "270.00",
+         passable_monthly: null, passable_from: null, blocking: true}
+
+- id: plan_cost_lines_give_passable
+  description: >
+    The Wirtschaftsplan 2028 lists the flat's costs by Kostenart with the mark it prints:
+    passable 240.00 + 120.00 + 60.00 + 300.00 a year and 30.00 a month = 90.00 a month; not
+    passable 28.00 a month, 24.00 and 120.00 a year = 40.00; the Rücklage 50.00. The lines
+    other than the Rücklage (130.00) match the advance, 180.00 − 50.00, so code takes the
+    passable 90.00. Against the 2026 plan's 60.00 the flat's rise is 30.00: Zimmer 1 gets
+    exactly 10.00 (no to-do), Zimmer 2 15.00, Zimmer 3 5.00.
+  today: 2027-10-20
+  facts:
+    property: *property
+    units: *units
+    tenancies: *three_rooms
+    allocations:
+      - {allocation_id: 0155a200-0000-4000-8000-000000000211, booking_date: 2026-07-01, amount: "-80.00", category: hausgeld_umlagefaehig, recurring: true}
+  plans:
+    - {document_id: *WP26, title: Wirtschaftsplan 2026, document_date: 2025-11-15,
+       extraction_version: 2, valid_from: 2026-01-01, total_monthly: "120.00",
+       ruecklage_monthly: "40.00", passable_hand: "60.00"}
+    - {document_id: *WP28, title: Wirtschaftsplan 2028, document_date: 2027-10-02,
+       valid_from: 2028-01-01, total_monthly: "180.00", ruecklage_monthly: "50.00",
+       cost_lines: ["Wasser und Abwasser | 240,00 | jahr | umlagefaehig",
+                    "Müllabfuhr | 120,00 | jahr | umlagefaehig",
+                    "Allgemeinstrom | 60,00 | jahr | umlagefaehig",
+                    "Hausmeister | 30,00 | monat | umlagefaehig",
+                    "Gebäudeversicherung | 300,00 | jahr | umlagefaehig",
+                    "Verwaltervergütung | 28,00 | monat | nicht_umlagefaehig",
+                    "Kontoführung | 24,00 | jahr | nicht_umlagefaehig",
+                    "Instandhaltung | 120,00 | jahr | nicht_umlagefaehig",
+                    "Zuführung Erhaltungsrücklage | 50,00 | monat | ruecklage"]}
+  expect:
+    property_id: *P
+    as_of: 2027-10-20
+    pauschalen_total: "300.00"
+    tenancies:
+      - {tenancy_id: *T1, unit_id: *Z1, unit_label: Zimmer 1, pauschale: "100.00",
+         set_on: 2026-07-01, set_by: start, share_percent: "33.3",
+         changes: &changes_lines_30
+           [{category: hausgeld_umlagefaehig, then: "60.00", now: "90.00", change: "30.00"},
+            *same_gs, *same_ins, *same_el],
+         flat_rise: "30.00", rise: "10.00", verdict: none}
+      - {tenancy_id: *T2, unit_id: *Z2, unit_label: Zimmer 2, pauschale: "150.00",
+         set_on: 2026-07-01, set_by: start, share_percent: "50.0", changes: *changes_lines_30,
+         flat_rise: "30.00", rise: "15.00", verdict: raise, earliest_start: 2028-01-01}
+      - {tenancy_id: *T3, unit_id: *Z3, unit_label: Zimmer 3, pauschale: "50.00",
+         set_on: 2026-08-01, set_by: start, share_percent: "16.7", changes: *changes_lines_30,
+         flat_rise: "30.00", rise: "5.00", verdict: none}
+    levels:
+      - &lines_then {as_of: 2026-07-01, betrkv: "60.00", rates:
+          [&hg_2026_60 {category: hausgeld_umlagefaehig, monthly: "60.00", basis: wirtschaftsplan,
+            applies_from: 2026-01-01, sources: [{kind: document, id: *WP26, amount: "60.00"}]},
+           *none_gs, *none_ins, *none_el]}
+      - {as_of: 2026-08-01, betrkv: "60.00", rates: [*hg_2026_60, *none_gs, *none_ins, *none_el]}
+      - as_of: 2027-10-20
+        betrkv: "90.00"
+        rates:
+          - {category: hausgeld_umlagefaehig, monthly: "90.00", basis: wirtschaftsplan,
+             applies_from: 2028-01-01, sources: [{kind: document, id: *WP28, amount: "90.00"}]}
+          - *none_gs
+          - *none_ins
+          - *none_el
+    settlements: []
+    plans:
+      - {document_id: *WP26, title: Wirtschaftsplan 2026, document_date: 2025-11-15,
+         extraction_version: 2, valid_from: 2026-01-01, total_monthly: "120.00",
+         passable_monthly: "60.00", passable_from: hand}
+      - {document_id: *WP28, title: Wirtschaftsplan 2028, document_date: 2027-10-02,
+         extraction_version: 1, valid_from: 2028-01-01, total_monthly: "180.00",
+         passable_monthly: "90.00", passable_from: cost_lines}
+
+- id: plan_superseded_by_later
+  description: >
+    Four plans. Zimmer 2's Pauschale was set on 1 March 2027 (160.00), when the 2027 plans
+    were in force: the Einzelwirtschaftsplan's typed 150.00 stands for its day, the
+    Gesamtwirtschaftsplan of the same start has no passable part and does not block, and the
+    2026 plan, superseded, is not read. Today's level is the 2028 plan's 180.00: a rise of
+    30.00, Zimmer 2's share 160 / 260 = 18.46. Zimmer 1's Pauschale was set in July 2026
+    under the 2026 plan, whose passable part is unknown: its rise is unknown and that plan
+    blocks.
+  today: 2027-11-20
+  facts:
+    property: *property
+    units: *units
+    tenancies:
+      - {id: *T1, unit_id: *Z1, start_date: 2026-07-01, operating_costs_terms: flat_rate,
+         rents: [{effective_from: 2026-07-01, cold_rent: "400.00", operating_costs_prepayment: "100.00"}]}
+      - {id: *T2, unit_id: *Z2, start_date: 2026-07-01, operating_costs_terms: flat_rate,
+         rents: [{effective_from: 2026-07-01, cold_rent: "450.00", operating_costs_prepayment: "150.00"},
+                 {effective_from: 2027-03-01, cold_rent: "450.00", operating_costs_prepayment: "160.00"}]}
+    allocations:
+      - {allocation_id: 0155a200-0000-4000-8000-000000000221, booking_date: 2027-03-01, amount: "-200.00", category: hausgeld_umlagefaehig, recurring: true}
+  plans:
+    - {document_id: *WP26, title: Wirtschaftsplan 2026, document_date: 2025-11-15,
+       valid_from: 2026-01-01, total_monthly: "240.00", ruecklage_monthly: "40.00"}
+    - {document_id: *WP27, title: Einzelwirtschaftsplan 2027, document_date: 2026-11-10,
+       extraction_version: 3, valid_from: 2027-01-01, total_monthly: "250.00",
+       ruecklage_monthly: "40.00", passable_hand: "150.00"}
+    - {document_id: *WP27G, title: Gesamtwirtschaftsplan 2027, document_date: 2026-11-10,
+       valid_from: 2027-01-01, total_monthly: "250.00", ruecklage_monthly: "40.00"}
+    - {document_id: *WP28, title: Wirtschaftsplan 2028, document_date: 2027-10-02,
+       valid_from: 2028-01-01, total_monthly: "280.00", ruecklage_monthly: "40.00",
+       passable_printed: "180.00"}
+  expect:
+    property_id: *P
+    as_of: 2027-11-20
+    pauschalen_total: "260.00"
+    tenancies:
+      - {tenancy_id: *T1, unit_id: *Z1, unit_label: Zimmer 1, pauschale: "100.00",
+         set_on: 2026-07-01, set_by: start, share_percent: "38.5",
+         changes: [{category: hausgeld_umlagefaehig, then: null, now: "180.00", change: null},
+                   *same_gs, *same_ins, *same_el],
+         flat_rise: null, rise: null, verdict: unknown}
+      - {tenancy_id: *T2, unit_id: *Z2, unit_label: Zimmer 2, pauschale: "160.00",
+         set_on: 2027-03-01, set_by: rent_change, share_percent: "61.5",
+         changes: [{category: hausgeld_umlagefaehig, then: "150.00", now: "180.00", change: "30.00"},
+                   *same_gs, *same_ins, *same_el],
+         flat_rise: "30.00", rise: "18.46", verdict: raise, earliest_start: 2028-01-01}
+    levels:
+      - as_of: 2026-07-01
+        betrkv: null
+        rates:
+          - {category: hausgeld_umlagefaehig, monthly: null, basis: passable_unknown,
+             applies_from: 2026-01-01, sources: [{kind: document, id: *WP26}]}
+          - *none_gs
+          - *none_ins
+          - *none_el
+      - as_of: 2027-03-01
+        betrkv: "150.00"
+        rates:
+          - {category: hausgeld_umlagefaehig, monthly: "150.00", basis: wirtschaftsplan,
+             applies_from: 2027-01-01, sources: [{kind: document, id: *WP27, amount: "150.00"}]}
+          - *none_gs
+          - *none_ins
+          - *none_el
+      - as_of: 2027-11-20
+        betrkv: "180.00"
+        rates:
+          - {category: hausgeld_umlagefaehig, monthly: "180.00", basis: wirtschaftsplan,
+             applies_from: 2028-01-01, sources: [{kind: document, id: *WP28, amount: "180.00"}]}
+          - *none_gs
+          - *none_ins
+          - *none_el
+    settlements: []
+    plans:
+      - {document_id: *WP26, title: Wirtschaftsplan 2026, document_date: 2025-11-15,
+         extraction_version: 1, valid_from: 2026-01-01, total_monthly: "240.00",
+         passable_monthly: null, passable_from: null, blocking: true}
+      - {document_id: *WP27, title: Einzelwirtschaftsplan 2027, document_date: 2026-11-10,
+         extraction_version: 3, valid_from: 2027-01-01, total_monthly: "250.00",
+         passable_monthly: "150.00", passable_from: hand}
+      - {document_id: *WP27G, title: Gesamtwirtschaftsplan 2027, document_date: 2026-11-10,
+         extraction_version: 1, valid_from: 2027-01-01, total_monthly: "250.00",
+         passable_monthly: null, passable_from: null, blocking: false}
+      - {document_id: *WP28, title: Wirtschaftsplan 2028, document_date: 2027-10-02,
+         extraction_version: 1, valid_from: 2028-01-01, total_monthly: "280.00",
+         passable_monthly: "180.00", passable_from: printed}
+
+- id: plan_set_before_first_plan
+  description: >
+    The only plan is the Wirtschaftsplan 2028; the Pauschalen were set in 2026, when only
+    the payments (200.00, the whole advance less the Rücklage) were known. A payment is never
+    compared with a plan: the first later plan stands for the day the Pauschale was set
+    (from_later), so the comparison shows no change and no to-do, never a false fall from
+    200.00 to 176.00.
+  today: 2027-10-20
+  facts: *plan_facts
+  plans: [*plan_2028_printed]
+  expect:
+    property_id: *P
+    as_of: 2027-10-20
+    pauschalen_total: "300.00"
+    tenancies:
+      - {tenancy_id: *T1, unit_id: *Z1, unit_label: Zimmer 1, pauschale: "100.00",
+         set_on: 2026-07-01, set_by: start, share_percent: "33.3",
+         changes: &changes_plan_none
+           [{category: hausgeld_umlagefaehig, then: "176.00", now: "176.00", change: "0.00"},
+            *same_gs,
+            {category: insurance, then: "20.00", now: "20.00", change: "0.00"},
+            *same_el],
+         flat_rise: "0.00", rise: "0.00", verdict: none}
+      - {tenancy_id: *T2, unit_id: *Z2, unit_label: Zimmer 2, pauschale: "150.00",
+         set_on: 2026-07-01, set_by: start, share_percent: "50.0", changes: *changes_plan_none,
+         flat_rise: "0.00", rise: "0.00", verdict: none}
+      - {tenancy_id: *T3, unit_id: *Z3, unit_label: Zimmer 3, pauschale: "50.00",
+         set_on: 2026-08-01, set_by: start, share_percent: "16.7", changes: *changes_plan_none,
+         flat_rise: "0.00", rise: "0.00", verdict: none}
+    levels:
+      - as_of: 2026-07-01
+        betrkv: "196.00"
+        rates:
+          - &hg_2028_later {category: hausgeld_umlagefaehig, monthly: "176.00", basis: wirtschaftsplan,
+             from_later: true, applies_from: 2028-01-01,
+             sources: [{kind: document, id: *WP28, amount: "176.00"}]}
+          - *none_gs
+          - {category: insurance, monthly: "20.00", basis: yearly_premium, from_later: true,
+             sources: [{kind: allocation, id: 0155a200-0000-4000-8000-000000000207, amount: "-240.00"}]}
+          - *none_el
+      - {as_of: 2026-08-01, betrkv: "196.00", rates: [*hg_2028_later, *none_gs, *ins_20, *none_el]}
+      - {as_of: 2027-10-20, betrkv: "196.00", rates: [*hg_2028_176, *none_gs, *ins_20, *none_el]}
+    settlements: []
+    plans: [*out_2028_printed]

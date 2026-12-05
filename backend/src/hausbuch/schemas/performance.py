@@ -704,6 +704,79 @@ class RateBasis(StrEnum):
     SCHEDULE = "schedule"  # the confirmed grundsteuer_schedule's yearly total ÷ 12
     TWELVE_MONTHS = "twelve_months"  # Grundsteuer: Σ lines of 12 months ÷ 12
     NONE = "none"  # nothing known: 0.00
+    # D155 (g): the Hausgeld's passable part from a Wirtschaftsplan of the property.
+    WIRTSCHAFTSPLAN = "wirtschaftsplan"  # the plan's known passable monthly part
+    PASSABLE_UNKNOWN = "passable_unknown"  # the plan's passable part is not known: no amount
+
+
+PLAN_BASES = frozenset({RateBasis.WIRTSCHAFTSPLAN, RateBasis.PASSABLE_UNKNOWN})
+
+
+class PassableFrom(StrEnum):
+    """Where a Wirtschaftsplan's passable monthly part came from (D155 (g1)), in precedence."""
+
+    HAND = "hand"  # typed by the household into a manual version of the plan's reading
+    COST_LINES = "cost_lines"  # Σ of the plan's cost lines it marks passable, by code (g3)
+    PRINTED = "printed"  # the plan's own „davon umlagefähig“, read with high confidence
+
+
+class WirtschaftsplanFact(Schema):
+    """A Wirtschaftsplan of the property as the flat-rate check reads it (D155 (g1)): the
+    document's current reading of kind wirtschaftsplan, linked to the property. `valid_from`
+    the reading's, else 1 January of its tax year. `passable_hand` a value the household typed
+    (no citation); `passable_printed` the reading's „davon umlagefähig“ only when cited with
+    high confidence and its quote names „umlagefähig“; `cost_lines` the reading's cost lines as
+    read (`Kostenart | amount | monat or jahr | mark`). `extraction_version` is the reading the
+    hand entry is shown from (its stale check)."""
+
+    document_id: UUID
+    title: str | None = None
+    document_date: date | None = None
+    extraction_version: int = Field(default=1, ge=1)
+    valid_from: date
+    total_monthly: NonNegativeMoney | None = None
+    ruecklage_monthly: NonNegativeMoney | None = None
+    passable_hand: NonNegativeMoney | None = None
+    passable_printed: NonNegativeMoney | None = None
+    cost_lines: list[str] = Field(default_factory=list)
+
+
+class PlanPassable(Schema):
+    """A plan's passable monthly part (D155 (g1), (g3)): None when unknown."""
+
+    monthly: NonNegativeMoney | None = None
+    source: PassableFrom | None = None
+
+    @model_validator(mode="after")
+    def _both(self) -> Self:
+        if (self.monthly is None) != (self.source is None):
+            raise ValueError("a passable part names where it came from, an unknown one nothing")
+        return self
+
+
+class FlatRatePlan(Schema):
+    """A Wirtschaftsplan the check read (D155 (g)), for the card and the to-do: its passable
+    monthly part (None: unknown) and where it came from. `blocking`: unknown, and a level the
+    check compares (a tenancy's set_on or today) needs it, so a tenancy's verdict is unknown and
+    the to-do asks for the figure."""
+
+    document_id: UUID
+    title: str | None = None
+    document_date: date | None = None
+    extraction_version: int = Field(ge=1)
+    valid_from: date
+    total_monthly: NonNegativeMoney | None = None
+    passable_monthly: NonNegativeMoney | None = None
+    passable_from: PassableFrom | None = None
+    blocking: bool = False
+
+    @model_validator(mode="after")
+    def _known(self) -> Self:
+        if (self.passable_monthly is None) != (self.passable_from is None):
+            raise ValueError("a passable part names where it came from, an unknown one nothing")
+        if self.blocking and self.passable_monthly is not None:
+            raise ValueError("only a plan whose passable part is unknown blocks the check")
+        return self
 
 
 class CostRate(Schema):
@@ -711,12 +784,18 @@ class CostRate(Schema):
     (principle 2): the allocations of the payment or the 12 months, or the schedule's tax
     input. `from_later`: nothing was known on or before the date, so the first payment (or the
     first schedule, or the first 12 months of lines) after it stands for it, as the handover
-    month's payment does for a lease that began before the landlord paid anything."""
+    month's payment does for a lease that began before the landlord paid anything.
+
+    D155 (g): a Hausgeld rate from a Wirtschaftsplan names the plan's document(s) as sources
+    and `applies_from`, the plan's start (after the date for today's level when the plan is a
+    decided change); `monthly` is None exactly when the plan's passable part is unknown
+    (basis passable_unknown), never a 0.00 that would show as a change."""
 
     category: AllocationCategory
-    monthly: Money
+    monthly: Money | None
     basis: RateBasis
     from_later: bool = False
+    applies_from: date | None = None
     sources: list[SourceRef] = Field(default_factory=list)
 
     @model_validator(mode="after")
@@ -725,38 +804,58 @@ class CostRate(Schema):
             raise ValueError("a rate has sources exactly when something was found")
         if self.basis is RateBasis.NONE and (self.monthly != 0 or self.from_later):
             raise ValueError("a rate from nothing is 0.00")
+        if (self.monthly is None) != (self.basis is RateBasis.PASSABLE_UNKNOWN):
+            raise ValueError("a rate has no amount exactly when the passable part is unknown")
+        if (self.applies_from is not None) != (self.basis in PLAN_BASES):
+            raise ValueError("a rate names a start exactly when it is a Wirtschaftsplan's")
+        if self.basis in PLAN_BASES and any(s.kind != "document" for s in self.sources):
+            raise ValueError("a Wirtschaftsplan rate names the plan's documents")
         return self
+
+
+def _sum_known(values: list[Decimal | None]) -> Decimal | None:
+    """Σ of the values, None when any is unknown (D155 (g4): unknown is never 0.00)."""
+    if any(v is None for v in values):
+        return None
+    return sum((v for v in values if v is not None), ZERO_MONEY)
 
 
 class CostLevel(Schema):
     """The flat's costs per month in force on `as_of`: one rate per FLAT_RATE_CATEGORIES, in that
-    order; `betrkv` is the sum of the three BetrKV rates (electricity left out)."""
+    order; `betrkv` is the sum of the three BetrKV rates (electricity left out), None when one
+    of them is unknown (D155 (g4))."""
 
     as_of: date
     rates: list[CostRate]
-    betrkv: Money
+    betrkv: Money | None
 
     @model_validator(mode="after")
     def _shape(self) -> Self:
         if tuple(r.category for r in self.rates) != FLAT_RATE_CATEGORIES:
             raise ValueError("one rate per category, in FLAT_RATE_CATEGORIES order")
-        total = sum((r.monthly for r in self.rates if r.category in FLAT_RATE_BETRKV), ZERO_MONEY)
+        total = _sum_known([r.monthly for r in self.rates if r.category in FLAT_RATE_BETRKV])
         if self.betrkv != total:
             raise ValueError("betrkv = Σ of the BetrKV rates")
+        if any(r.monthly is None for r in self.rates if r.category not in FLAT_RATE_BETRKV):
+            raise ValueError("only a BetrKV rate (the Hausgeld's) can be unknown")
         return self
 
 
 class CategoryChange(Schema):
-    """A category's rate when the Pauschale was set and today, for the whole flat."""
+    """A category's rate when the Pauschale was set and today, for the whole flat; None for an
+    unknown rate, and the change None when either is (D155 (g4))."""
 
     category: AllocationCategory
-    then: Money
-    now: Money
-    change: Money
+    then: Money | None
+    now: Money | None
+    change: Money | None
 
     @model_validator(mode="after")
     def _change(self) -> Self:
-        if self.change != self.now - self.then:
+        if self.then is None or self.now is None:
+            if self.change is not None:
+                raise ValueError("no change from an unknown rate")
+        elif self.change != self.now - self.then:
             raise ValueError("change = now − then")
         return self
 
@@ -765,6 +864,9 @@ class FlatRateVerdict(StrEnum):
     RAISE = "raise"  # „kann steigen“: the BetrKV rise for the tenancy is above 10.00 € a month
     LOWER = "lower"  # „senken“: a fall of at least 0.01 € a month (§560 Abs. 3 BGB)
     NONE = "none"
+    # D155 (g4): a Wirtschaftsplan the comparison needs has no known passable part, so the rise
+    # is unknown: no to-do to raise or lower, no letter; the plan's to-do asks for the figure.
+    UNKNOWN = "unknown"
 
 
 class TenancyFlatRate(Schema):
@@ -784,7 +886,13 @@ class TenancyFlatRate(Schema):
     `recorded_from` and `recorded_pauschale` (both or neither): the first rent row dated after
     `as_of` that changes the Pauschale, a change already recorded (such as the pre-filled
     „Mietänderung“). The verdict is then none (no to-do, no letter, no pre-fill), whatever the
-    rise; today's Pauschale stays in `pauschale` and the shares until the row takes effect."""
+    rise; today's Pauschale stays in `pauschale` and the shares until the row takes effect.
+
+    D155 (g): `flat_rise` and `rise` are None when a BetrKV rate then or now is unknown (a
+    Wirtschaftsplan without a known passable part); the verdict is then unknown (none when a
+    change is already recorded). A raise's `earliest_start` is the later of the first day of the
+    month after next and the date today's level applies from (a Wirtschaftsplan starting after
+    `as_of`); a lower's `fell_on` for a plan's rate is the plan's start."""
 
     tenancy_id: UUID
     unit_id: UUID
@@ -794,8 +902,8 @@ class TenancyFlatRate(Schema):
     set_by: Literal["start", "rent_change"]
     share_percent: Percent | None = None
     changes: list[CategoryChange]
-    flat_rise: Money
-    rise: Money
+    flat_rise: Money | None
+    rise: Money | None
     verdict: FlatRateVerdict
     earliest_start: date | None = None
     fell_on: date | None = None
@@ -806,10 +914,14 @@ class TenancyFlatRate(Schema):
     def _verdict(self) -> Self:
         if tuple(c.category for c in self.changes) != FLAT_RATE_CATEGORIES:
             raise ValueError("one change per category, in FLAT_RATE_CATEGORIES order")
-        betrkv = sum((c.change for c in self.changes if c.category in FLAT_RATE_BETRKV), ZERO_MONEY)
+        betrkv = _sum_known([c.change for c in self.changes if c.category in FLAT_RATE_BETRKV])
         if self.flat_rise != betrkv:
             raise ValueError("flat_rise = Σ of the BetrKV changes (electricity never counts)")
-        if self.rise > FLAT_RATE_RAISE_ABOVE:
+        if (self.rise is None) != (self.flat_rise is None):
+            raise ValueError("the tenancy's rise is unknown exactly when the flat's is")
+        if self.rise is None:
+            verdict = FlatRateVerdict.UNKNOWN  # D155 (g4)
+        elif self.rise > FLAT_RATE_RAISE_ABOVE:
             verdict = FlatRateVerdict.RAISE
         elif self.rise < 0:
             verdict = FlatRateVerdict.LOWER
@@ -844,7 +956,8 @@ class FlatRateCheck(Schema):
 
     `levels` are the cost levels on every tenancy's set_on and on `as_of` (today), distinct and
     ascending; `tenancies` the flat_rate tenancies in force on `as_of`; both empty without one.
-    `settlements` are the hints of the 12 months up to `as_of`."""
+    `settlements` are the hints of the 12 months up to `as_of`. `plans` (D155 (g)) are the
+    property's Wirtschaftspläne the check read, by valid_from, each with its passable part."""
 
     property_id: UUID
     as_of: date
@@ -853,6 +966,7 @@ class FlatRateCheck(Schema):
     tenancies: list[TenancyFlatRate] = Field(default_factory=list)
     levels: list[CostLevel] = Field(default_factory=list)
     settlements: list[SettlementHint] = Field(default_factory=list)
+    plans: list[FlatRatePlan] = Field(default_factory=list)
 
     @model_validator(mode="after")
     def _levels(self) -> Self:
@@ -908,7 +1022,9 @@ class FlatRateLetterFigures(Schema):
     `new_pauschale` = pauschale + rise, to the cent, never below 0.00; `new_total` = the cold
     rent in force on the later of `as_of` and `starts_on`, + new_pauschale. `starts_on`: for a
     raise the first day of the month after next from `sent_on` (§560 Abs. 2 BGB), for a lower
-    the date the cost fell (§560 Abs. 3 BGB)."""
+    the date the cost fell (§560 Abs. 3 BGB). D155 (g5): `cost_from` is the date today's
+    level applies from when that is after `as_of` (a decided Wirtschaftsplan); a raise then
+    starts on the later of the two dates."""
 
     tenancy_id: UUID
     unit_label: str
@@ -917,6 +1033,7 @@ class FlatRateLetterFigures(Schema):
     sent_on: date
     starts_on: date
     set_on: date
+    cost_from: date | None = None
     reasons: list[LetterReason]
     flat_rise: Money
     pauschale: NonNegativeMoney
@@ -929,7 +1046,7 @@ class FlatRateLetterFigures(Schema):
 
     @model_validator(mode="after")
     def _figures(self) -> Self:
-        if self.kind is FlatRateVerdict.NONE:
+        if self.kind not in (FlatRateVerdict.RAISE, FlatRateVerdict.LOWER):
             raise ValueError("a letter is for a raise or a lower only")
         if self.kind is FlatRateVerdict.RAISE and not self.rise > FLAT_RATE_RAISE_ABOVE:
             raise ValueError(f"a raise is a rise above {FLAT_RATE_RAISE_ABOVE}")
