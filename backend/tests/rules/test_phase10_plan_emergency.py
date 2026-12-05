@@ -8,6 +8,7 @@ import pytest
 
 from hausbuch.rules.plan import levers as L
 from hausbuch.rules.plan import projection as N
+from hausbuch.rules.plan.paths import paths
 from hausbuch.rules.plan.projection import EMERGENCY_ORDER, Projection, paused, walk
 from hausbuch.schemas.plan import HouseholdLevers
 
@@ -82,3 +83,30 @@ def test_the_order_is_data_plans_before_wants():
         Decimal("400"),
         Decimal("500"),
     )
+
+
+@pytest.mark.parametrize("case", CASES, ids=[c.id for c in CASES])
+def test_the_reserve_paths_run_the_same_rule(case):
+    """Phase 10 D343 (Luis, 5 Dec 2026: „Go with A“): phase 9's path rows take each month
+    through the walk's own month_money, with their own plans and the budget's wants; where the
+    walk is not used up, the as_is row ends where the walk's reserve ends (§7.5 step 4)."""
+    assert case.paths is not None
+    p = _projection(case)
+    months = L.months(
+        p.basis, L.months_after(case.newest_closed, case.until), None, case.income_changes
+    )
+    got = paths(
+        case.reserve_start,
+        Decimal("1000000.00"),
+        p.plans,
+        months,
+        case.newest_closed,
+        wants=p.basis.wants,
+    )
+    assert {r.key: r.reserve_at_horizon for r in got.rows} == case.paths
+    walked = walk(p, until=case.until)
+    if walked.used_up is None:
+        assert case.paths["as_is"] == walked.months[-1].reserve
+    else:
+        as_is = next(r for r in got.rows if r.key == "as_is")
+        assert as_is.used_up == walked.used_up

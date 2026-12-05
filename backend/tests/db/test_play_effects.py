@@ -156,7 +156,11 @@ def test_the_reserve_dip_from_the_one_offs_month():
         _month("2027-07", "900.00"),
         _month("2027-08", "100.00"),
     ]
-    dip = service.reserve_dip(EUR("1000.00"), EUR("1000.00"), EUR("50.00"), months, "2027-05")
+    # the month's one-off (D343: never a start of „Notfallmodus“, so the plan runs that month)
+    kitchen = [OneOff(month="2027-05", amount=EUR("-1000.00"))]
+    dip = service.reserve_dip(
+        EUR("1000.00"), EUR("1000.00"), EUR("50.00"), months, "2027-05", kitchen
+    )
     assert dip is not None
     assert (dip.month, dip.low, dip.full_again) == ("2027-05", EUR("100.00"), "2027-07")
     # no fall in the one-off's month, or a month outside the walk: none

@@ -282,6 +282,32 @@ def test_the_later_rate_holds_only_without_a_later_change():
     assert P.holds_from(change, L.months(b, 36, flat_years, [before]), [])
 
 
+def test_a_refund_in_the_first_month_starts_no_emergency():
+    """Phase 10 D343: the one-offs never start „Notfallmodus“. „im Monat“ is read from the
+    months without them (`steady`), with no one-off taken off again; the months with them
+    take their own one-offs off before the plans are compared."""
+    b = L.MonthBasis(
+        newest_closed="2027-05",
+        mean_income=Decimal("3000.00"),
+        mean_regular_spending=Decimal("3500.00"),
+        mean_rental_cash=ZERO,
+        buffer_percent=Decimal("10"),
+    )  # free −500 a month: every month is in „Notfallmodus“ on the row with the plan
+    plans = [_Plan("depot", "300.00")]
+    refund = [OneOff(month="2027-06", amount=Decimal("2500.00"))]
+    with_refund = L.months(b, 12, None, (), refund)
+    steady = L.months(b, 12, None, ())
+    got = P.paths(ZERO, Decimal("9000.00"), plans, with_refund, "2027-05", steady=steady,
+                  one_offs=refund)  # fmt: skip
+    as_is = {r.key: r for r in got.rows}["as_is"]
+    # the plan pauses every month, the refund is not cash before the plans
+    assert as_is.to_reserve_first_month == Decimal("-500.00")
+    assert as_is.reserve_at_horizon == Decimal("2500.00") - 12 * Decimal("500.00")
+    # without the one-offs passed, the refund month would count as covering the plan
+    wrong = P.paths(ZERO, Decimal("9000.00"), plans, with_refund, "2027-05", steady=steady)
+    assert {r.key: r for r in wrong.rows}["as_is"].reserve_at_horizon != as_is.reserve_at_horizon
+
+
 def test_paths_need_a_month():
     with pytest.raises(ValueError):
         P.paths(ZERO, ZERO, [], [], "2027-05")
@@ -314,7 +340,9 @@ def test_plan_levers(case):
     for want in case.expect.months:
         got = by_month[want.month]
         assert (got.flat, got.free, got.investable) == (want.flat, want.free, want.investable)
-    got = P.paths(case.reserve, case.target, case.plans, months, case.newest_closed)
+    got = P.paths(
+        case.reserve, case.target, case.plans, months, case.newest_closed, one_offs=case.one_offs
+    )
     compare_rows(got.rows, case.expect.rows, case.id)
     # What stands in for the projection's flat when a property has no default scenario.
     # Phase 10 D301 (a) 5: the property is kept and the plan carries the to-do (flat_todos),
