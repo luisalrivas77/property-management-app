@@ -34,7 +34,10 @@ from hausbuch.services.health import rule_version
 # categories that recur by nature, RECURRING_CODES, never one-off by the AI or the size, and the
 # AI's one-off only from AI_ONE_OFF_MIN = 150 €). No stored month is rewritten (D242, Q-O206)
 # (was 1589c2b3...).
-WALK_RULE_VERSION = "8eb68018b219b2d6264ee0dd210274a9a018d5d747b980baf71e0275ef4eb69b"
+# Moved a third time 5 Dec 2026 by §7.18 (n) 2 (Luis's follow-up: travel, hh_travel,
+# hh_flights and hh_lodging, joins RECURRING_CODES). No stored month is rewritten (D242,
+# Q-O206) (was 8eb68018...).
+WALK_RULE_VERSION = "6257ac1895a9b203b8bb39f7a355155dc7cd809446af142aec12585e10e31407"
 
 
 def test_rates_are_contiguous_from_1990():

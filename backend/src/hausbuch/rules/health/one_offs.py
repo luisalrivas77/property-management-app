@@ -13,7 +13,8 @@ Decided per payment by code, first match wins (`step` names it):
    whatever its state or answer) or the AI's (rules.recurring.series.ai_series) → regular;
 4. `payee`: a person's `payee_regular` on its payee, no later `payee_auto` → regular;
 5. `category` (amended 5 Dec 2026, §7.18 (n) 2): a code whose spending recurs by nature
-   (RECURRING_CODES: eating out, clothing, getting around, subscriptions and contracts) →
+   (RECURRING_CODES: eating out, clothing, getting around, travel, subscriptions and
+   contracts) →
    regular, so neither the AI nor the size makes it one-off (a person's mark, step 1, still
    does);
 6. `ai`: the AI's kind at its threshold (JUDGEMENT_THRESHOLD): `one_off_purchase` → one-off
@@ -68,7 +69,7 @@ EVERYDAY_CODES: frozenset[C] = frozenset(
 # to make every year“): the codes whose spending recurs by nature, never one-off by the AI or by
 # the size; unlike EVERYDAY_CODES a person may still mark them, and they are still judged (a
 # subscription there makes the AI's series). Left out on purpose: hh_car_service (a big repair),
-# hh_car_purchase, the travel codes, hh_sport, and the parent codes hh_housing and hh_mobility.
+# hh_car_purchase, hh_sport, and the parent codes hh_housing and hh_mobility.
 RECURRING_CODES: frozenset[C] = frozenset(
     {
         # eating out
@@ -88,6 +89,10 @@ RECURRING_CODES: frozenset[C] = frozenset(
         C.HH_TAXI,
         C.HH_PARKING,
         C.HH_CAR_TAX,
+        # travel (Luis's follow-up of 5 Dec 2026: holidays and business trips recur every year)
+        C.HH_TRAVEL,
+        C.HH_FLIGHTS,
+        C.HH_LODGING,
         # subscriptions and contracts: Abos & Verträge, telecom, insurance, the home's contracts
         C.HH_SUBSCRIPTIONS,
         C.HH_STREAMING,
