@@ -262,7 +262,7 @@ def _walked(got, target=None):
     return reserve - got.reserve.amount, moved, paid, emergency
 
 
-def test_the_projections_bank_row_is_the_as_is_path(world):
+def test_the_projections_bank_row_is_the_walks_reserve_row(world):
     """Done check of step 2 (§7.5 (4)), while the reserve stays below its target: from the
     stored run at the newest closed month-end, bank(k) − bank(0) equals the as_is path's
     reserve(k) − reserve(0); with a horizon ending on December 2028 the first point's bank row
@@ -297,7 +297,7 @@ def test_the_projections_bank_row_is_the_as_is_path(world):
     [point] = projection.points
     assert point.on == date(2028, 12, 31)
     as_is = next(p for p in got.paths if p.key == "as_is")
-    change, moved, _, emergency = _walked(got)
+    change, moved, _, emergency = _walked(got, got.reserve.target)
     assert moved == 0 and emergency and all(m.startswith("2028") for m in emergency)
     assert [e.month for e in projection.emergency] == emergency
     assert point.bank - projection.start.bank == change

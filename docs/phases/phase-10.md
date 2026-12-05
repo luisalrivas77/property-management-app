@@ -1401,6 +1401,14 @@ Cost: the whole warm computes about 230 routes for the two members in about 2 mi
    saved scenario's plan answer is byte-identical; Ziel's months and the walk's monthly amount are unchanged,
    while „Nötig“ and the return the plan needs move slightly, because the real months' 2027 income dip no
    longer covers the savings plans and pauses them.
+10. **Found when CI ran (5 Dec 2026).** Phase 9's identity „the projection's bank row and the `as_is` path
+   can never disagree“ (D247, §7.5 step 4) is false after the first month in „Notfallmodus“: the walk pauses the
+   plans there, the path (item 7, not changed) keeps them, so the bank row ends above the path by the plans
+   paused. Phase 9's spec is amended to say so; `tests/db/test_household_plan.py`'s two bank-row tests (worlds
+   whose months save less than the plans) now check the walk's own reserve row, and the first is renamed
+   `test_the_projections_bank_row_is_the_walks_reserve_row`. Open for the orchestrator: Reserve's „Alles weiter
+   wie bisher“ row and Durchspielen's reserve month read the path (every plan kept), Ziel and the projection the
+   walk (plans paused); each says its own assumption, but no screen yet names the difference.
 
 ## 8. Edits to other docs (made in the spec PR)
 
