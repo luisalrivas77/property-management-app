@@ -942,12 +942,13 @@ function TodoPanel(props: GoalPanelProps) {
         </PanelStep>
         <PanelStep title={num(t.stepChanges)}>
           <RowList>
-            <FigureRow label={t.tabMonth} sub={side ? t.tabMonthText(p.euro(side.total), p.euro(side.saving)) : undefined} />
+            <FigureRow label={t.tabMonth} sub={side ? t.tabMonthText(p.euro(side.total)) : undefined} />
             <FigureRow label={t.tabGoal} sub={t.tabGoalText} />
             <FigureRow label={t.tabPlay} sub={t.tabPlayText} />
           </RowList>
           <PanelNote>{side ? t.savedNote(p.euro(side.total), p.euro(side.saving)) : t.savedNotePlain}</PanelNote>
         </PanelStep>
+        <BridgeStep props={props} title={num} />
         {path.adoptable && !view.current ? (
           <div className="zgoal-btn">
             <Button onClick={props.adopt} disabled={props.adopting}>
@@ -958,6 +959,24 @@ function TodoPanel(props: GoalPanelProps) {
         {props.adoptError}
       </PanelBody>
     </>
+  );
+}
+
+/** §7.18 (d) 1 on frames 21 and 21c: chain 1, from the budget's planned saving to the plan's
+ * monthly amount, every line the server's (GET /household-goal/details `budget_bridge`). */
+function BridgeStep({ props, title }: { props: GoalPanelProps; title: (text: string) => string }) {
+  const tk = useT(budgetKeep);
+  const kf = useKitFormat();
+  const bridge = props.extras.details?.budget_bridge ?? null;
+  if (!bridge) return null;
+  return (
+    <PanelStep title={title(tk.bridgeTitle)}>
+      <div data-testid="goal-budget-bridge">
+        <Calc label={tk.bridgeTitle} lines={budgetBridgeLines(tk, kf, bridge)} />
+      </div>
+      {isPositive(bridge.extra_saving) ? <PanelNote>{tk.bridgeNoteExtra}</PanelNote> : null}
+      {bridge.extra_saving.startsWith("-") ? <PanelNote>{tk.bridgeNoteShort}</PanelNote> : null}
+    </PanelStep>
   );
 }
 
@@ -983,6 +1002,7 @@ function SavedPanel(props: GoalPanelProps) {
             <Calc label={t.savedTitle} lines={lines} />
           </PanelStep>
         ) : null}
+        <BridgeStep props={props} title={num} />
         <Buttons>
           <Button link={{ href: MONTH_TAB }}>{t.toMonth} ›</Button>
           <Button secondary onClick={props.detail.close}>

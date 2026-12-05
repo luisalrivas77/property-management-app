@@ -65,9 +65,9 @@ D321_RULE_VERSION = "2be79766313295eca12f6e626be167d119bfb12d15f7c90649cb32c1335
 # worth in parts; additive output, every figure of the walk unchanged, so no stored figure
 # moves; was D321_RULE_VERSION).
 PARTS_RULE_VERSION = "391f44a767b0342776c899186896dab7b982cf421b6f54281447477e51cc7acc"
-# Moved 5 Dec 2026 by §7.18 (m) (the rate stretches count a saved budget's total from its
-# first month; `reached_with_budget` from the walk with the budget for a choice adopted as a
-# fixed budget; both read on request, so no stored figure moves; was PARTS_RULE_VERSION).
+# Moved 5 Dec 2026 by §7.18 (m) (rules/plan: the rate stretches count a saved budget's total
+# from its first month, `MonthBasis.planned`; read on request, so no stored figure moves;
+# rules/goal is not hashed; was PARTS_RULE_VERSION).
 BUDGET_RATE_RULE_VERSION = "6c6921f3230a87b8734b6c333619d07d3aef8b299e7087fd5fe3f4d15954d8fe"
 
 

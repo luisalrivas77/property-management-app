@@ -43,9 +43,9 @@ GOAL = phase10.load("goal").cases
 # Moved 4 Dec 2026 by §7.14 Ziel's panels 12 and 15 (`Walk.parts`, the last walked month's net
 # worth in parts; additive output, every figure of the walk unchanged, so no stored figure
 # moves; was 2be79766...).
-# Moved 5 Dec 2026 by §7.18 (m) (the rate stretches count a saved budget's total from its
-# first month; `reached_with_budget` from the walk with the budget for a choice adopted as a
-# fixed budget; both read on request, so no stored figure moves; was 391f44a7...).
+# Moved 5 Dec 2026 by §7.18 (m) (rules/plan: the rate stretches count a saved budget's total
+# from its first month, `MonthBasis.planned`; read on request, so no stored figure moves;
+# rules/goal is not hashed; was 391f44a7...).
 RULE_VERSION = "6c6921f3230a87b8734b6c333619d07d3aef8b299e7087fd5fe3f4d15954d8fe"
 
 
