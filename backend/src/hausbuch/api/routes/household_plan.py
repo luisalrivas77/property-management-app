@@ -22,6 +22,16 @@ replaces (supersedes_id); services/household_scenarios.py holds the checks.
   is (422 household_scenario.account_invalid, .one_off_outside, .spending_invalid,
   .budget_class_invalid; 404 for an unknown account or scenario); stores nothing and writes
   no event, so it runs as a read.
+- POST /household-play/preview {amounts?, cancelled?, income_changes, one_offs} (phase 10
+  §7.17, D328): Durchspielen's draft, the levers built as the save writes them (the budget
+  through services.fixed_budget.saved_from from the running month); the plan, the goal, the
+  effects, the draft budget's side and the goal's month for them (services.household_play).
+  Read only: nothing is stored. 422 as the save refuses.
+- POST /household-play/save (the same body and `resolutions`; „Als Budget übernehmen“): 201,
+  in one transaction the income changes and one-offs into a row superseding the default, then
+  with `amounts` the budget as POST /household-budget/fixed saves it; a refusal or an open
+  collision (422 household_scenario.budget_collision) writes neither. Answers as the budget
+  writes do (`budget_view`).
 - GET /household-plan/comparison?month=YYYY-MM (D263 (d), §7.7): the month's spending beside
   the default scenario in force on its last day, today for the running month.
 - GET /household-plan/explanation?scenario= (§8.6, D257; step 4): the newest stored
@@ -101,6 +111,7 @@ from hausbuch.schemas.goal import (
     ReferenceRefreshQueued,
 )
 from hausbuch.schemas.goal_details import GoalDetails
+from hausbuch.schemas.household_play import PlayDraft, PlayPreview, PlaySave
 from hausbuch.schemas.plan import (
     FixedBudgetDismiss,
     FixedBudgetSave,
@@ -118,7 +129,7 @@ from hausbuch.services import advice as advice_service
 from hausbuch.services import budget as budget_service
 from hausbuch.services import fixed_budget as fixed_budget_service
 from hausbuch.services import goal as goal_service
-from hausbuch.services import goal_details, goal_tracking, reference_returns
+from hausbuch.services import goal_details, goal_tracking, household_play, reference_returns
 from hausbuch.services import household_scenarios as scenarios
 from hausbuch.services import plan as plan_service
 from hausbuch.services import plan_page as plan_page_service
@@ -223,6 +234,16 @@ def household_budget_fixed_dismiss(cmd: Cmd, body: FixedBudgetDismiss) -> Househ
 @router.post("/household-budget/fixed/adopt-changes", status_code=201)
 def household_budget_fixed_adopt_changes(cmd: Cmd) -> HouseholdScenarioBudget:
     return _budget_written(cmd, cmd.run(fixed_budget_service.adopt_changes))
+
+
+@router.post("/household-play/preview")
+def household_play_preview(body: PlayDraft, cmd: Cmd) -> PlayPreview:
+    return english(cmd.read(household_play.preview, _today(), body))
+
+
+@router.post("/household-play/save", status_code=201)
+def household_play_save(body: PlaySave, cmd: Cmd) -> HouseholdScenarioBudget:
+    return _budget_written(cmd, cmd.run(household_play.save, body))
 
 
 @router.get("/household-goal")
