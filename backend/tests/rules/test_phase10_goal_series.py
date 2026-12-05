@@ -46,7 +46,10 @@ from hausbuch.services.health import rule_version
 # figure moves: the walk is computed on read (was 33a320db...). 5 Dec 2026, D343 (Luis: „Go
 # with A“): the reserve paths run the same rule through projection.month_money; computed on
 # read too (was fd7c0172...).
-WALK_RULE_VERSION = "030ee3cb9880270718a3ee6522e7ba75954656ddce3c29a8ea6f5dfe663ed57f"
+# Moved 5 Dec 2026 by §7.23 (c), (e) (D352, D354): rules.matching.payee is cached (pure) and
+# the walk's stretch is computed from running sums, the same fractions; no answer changes,
+# the perf digest is identical (was 030ee3cb...).
+WALK_RULE_VERSION = "5722231ce5ed895db179af97a97b22aad1fe8f2397a39f14aeffd3acf6b4f7f3"
 
 
 def test_rates_are_contiguous_from_1990():
