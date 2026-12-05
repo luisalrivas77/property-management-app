@@ -319,7 +319,7 @@ def _plan_path(
     regular = b.mean_regular_spending
     basis = i.budget_basis
     cats = basis.categories(i.code_means)
-    room = FB.plan_room(regular, cats, basis.fixed, b.buffer_percent)
+    room = FB.basis_room(regular, cats, basis, b.buffer_percent)  # with the keeps (D331)
 
     def cut_for(extra: Decimal) -> FB.BudgetProposal | None:
         return FB.plan_cut(b.mean_income, regular, cats, basis, extra, b.buffer_percent)
