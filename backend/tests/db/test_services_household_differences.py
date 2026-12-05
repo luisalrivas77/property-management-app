@@ -46,10 +46,14 @@ def world(app_engine, fresh_workspaces) -> World:
     return w
 
 
+RENT_PAYEE = "Vermieterin Beispiel"
+
+
 def _book(world: World, on, booked: date, amount: str, category: C):
     """A line of `on` (the rental world or a Private account), booked and confirmed; its
-    allocation's id."""
-    tx = on.line(booked, amount)
+    allocation's id. The rent carries its landlord's name, as a bank line does, so it reads as
+    a regular payment (phase 10 D334: a large payment no series holds is one-off by its size)."""
+    tx = on.line(booked, amount, name=RENT_PAYEE if category is C.HH_RENT else None)
     world.cmd(
         allocations.record_set,
         AllocationSet(

@@ -17,7 +17,6 @@ Rules every event obeys (checked by Event's validator and by the DB):
 
 from dataclasses import dataclass
 from datetime import date, datetime
-from decimal import Decimal
 from enum import StrEnum
 from typing import Any, Literal, Self
 from uuid import UUID
@@ -1456,7 +1455,7 @@ class SpendingJudgedEvent(Schema):
 
     allocation_id: UUID
     kind: SpendingJudgementKind
-    confidence: Decimal
+    confidence: Confidence
 
 
 class AdviceModeChanged(Schema):

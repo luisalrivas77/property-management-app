@@ -532,14 +532,12 @@ def _rate(world: World, month: str) -> Decimal:
     return Decimal(figures["savings_rate"]["rate"])
 
 
-def test_health_check_reads_the_switches_in_force_when_each_month_was_stored(world):
-    """Phase 10 §7.12 (c): a recomputation of a stored month reads the default scenario's
-    one-off switches in force when it was stored. January is stored with Elektronik one-off
-    (the taxonomy's default), February after a default scenario switched it to regular,
-    March after that scenario was withdrawn; each window holds the January purchase, so
-    February's rate is below the others. health-check matches every month, though today's
-    switches are the default ones, and with Elektronik regular again today it still does,
-    while today's own rate moves."""
+def test_health_check_and_the_rate_ignore_the_one_off_switches(world):
+    """Phase 10 D334 (was §7.12 (c)): no month reads the one-off switches any more. January is
+    stored with the taxonomy's switches, February after a default scenario switched Elektronik
+    to regular, March after that scenario was withdrawn; the January purchase (10 €, below the
+    size rule) is regular in each, so the three rates are equal, health-check matches every
+    month, and a switch saved today moves neither today's rate nor the check."""
     _electronics_in_january(world)
     world.cmd(health.store_snapshot, "2027-01")
     world.now = NOW + timedelta(days=1)
@@ -555,7 +553,7 @@ def test_health_check_reads_the_switches_in_force_when_each_month_was_stored(wor
     world.now = NOW + timedelta(days=2)
     world.cmd(household_scenarios.withdraw_scenario, row.id)
     world.cmd(health.store_snapshot, "2027-03")
-    assert _rate(world, "2027-02") < _rate(world, "2027-01") == _rate(world, "2027-03")
+    assert _rate(world, "2027-02") == _rate(world, "2027-01") == _rate(world, "2027-03")
     result = world.query(health.health_check, "2027-01", "2027-03", TODAY)
     assert result.match, [r for r in result.rows if not r.equal]
     today = world.query(health.health, TODAY).savings_rate.rate
@@ -568,7 +566,7 @@ def test_health_check_reads_the_switches_in_force_when_each_month_was_stored(wor
             levers=HouseholdLevers(one_off_overrides={C.HH_ELECTRONICS: False}),
         ),
     )
-    assert world.query(health.health, TODAY).savings_rate.rate < today
+    assert world.query(health.health, TODAY).savings_rate.rate == today
     result = world.query(health.health_check, "2027-01", "2027-03", TODAY)
     assert result.match, [r for r in result.rows if not r.equal]
 
@@ -618,11 +616,12 @@ def test_one_offs_left_out_since_names_the_newest_unbroken_run(world):
 
 
 def test_health_check_over_months_stored_before_d308_names_the_expected_figures(world):
-    """Phase 10 §7.12 (c): a month stored before D308 is recomputed under it and reported
-    unequal where the spec expects it, never refused. Simulated: the months stored while a
-    default scenario counted Elektronik as regular (as every code but the car purchase was
-    before D307) with their savings rate as before D308, stored again after the scenario was
-    withdrawn, so their recomputation reads the taxonomy's switches (Elektronik one-off)."""
+    """Phase 10 §7.12 (c): a month stored before D308 is recomputed under it, never refused.
+    Simulated: the months stored while a default scenario counted Elektronik as regular, with
+    their savings rate as before D308, stored again after the scenario was withdrawn. Since
+    D334 no switch counts and the 10 € purchase is below the size rule, so nothing in their
+    windows is one-off and every figure is recomputed equal (before D334 the taxonomy's
+    switch made the window's rate and the free cash differ)."""
     _electronics_in_january(world)
     world.now = NOW + timedelta(days=1)
     row = world.cmd(
@@ -642,24 +641,17 @@ def test_health_check_over_months_stored_before_d308_names_the_expected_figures(
     assert world.query(health.health, TODAY).one_offs_left_out_since is None
     result = world.query(health.health_check, "2027-01", "2027-03", TODAY)
     moved = {(r.month, r.figure) for r in result.rows if not r.equal}
-    # The reserve's need reads need-class spending only since phase 10 D305; Elektronik is a
-    # want, so the switch no longer moves `reserve_months` (it did while the need was every
-    # regular payment).
-    assert moved == {
-        (month, figure)
-        for month in ("2027-01", "2027-02", "2027-03")
-        for figure in ("savings_rate_window", "free_cash")
-    }
+    assert moved == set()
+    assert result.one_offs == []
     assert all(i.agrees for i in result.inputs)
 
 
 def test_a_one_off_switch_alone_does_not_show_a_stored_month_as_changed(world):
     """GET /health/months (review of phase 10 §7.12): „seit dem Abschluss geändert“ compares
     the month's income, spending, saved and own savings rate only, whose meaning no one-off
-    switch changes. January is stored while Elektronik counted as regular (the code set before
-    D307), read after that scenario is withdrawn with Elektronik one-off: no stored copy. A
-    switch saved after storing (Lebensmittel one-off) shows none either; a line booked later
-    still does."""
+    switch changes (and since D334 no switch counts at all). January is stored while a scenario
+    switched Elektronik to regular, read after that scenario is withdrawn: no stored copy. A
+    switch saved after storing shows none either; a line booked later still does."""
     _electronics_in_january(world)
     world.now = NOW + timedelta(days=1)
     row = world.cmd(
@@ -675,7 +667,7 @@ def test_a_one_off_switch_alone_does_not_show_a_stored_month_as_changed(world):
     world.cmd(household_scenarios.withdraw_scenario, row.id)
     [january] = world.query(health.health_months, "2027-01", "2027-01", TODAY)
     assert january.snapshot_id is not None
-    assert january.household.one_off_spending == Decimal("10.00")  # read: Elektronik one-off
+    assert january.household.one_off_spending == 0  # D334: 10 € is below the size rule
     assert january.stored is None
     # stored again under today's switches (Elektronik one-off), then switched to regular
     world.cmd(health.store_snapshot, "2027-01")

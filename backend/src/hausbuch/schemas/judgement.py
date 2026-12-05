@@ -7,14 +7,13 @@ counts (rules/health/one_offs, rules/recurring/series.ai_series).
 """
 
 from datetime import date, datetime
-from decimal import Decimal
 from typing import Literal
 from uuid import UUID
 
 from pydantic import Field
 
 from .allocation import AllocationCategory
-from .common import Money, Schema
+from .common import Confidence, Money, Schema
 from .recurring import (  # noqa: F401 - PaymentDecision and PaymentJudgement re-exported
     PaymentDecision,
     PaymentJudgement,
@@ -44,7 +43,7 @@ class StoredJudgement(Schema):
     allocation_id: UUID
     kind: SpendingJudgementKind
     interval: RecurringInterval | None
-    confidence: Decimal
+    confidence: Confidence
     reason: str
     ai_call_id: UUID
     created_at: datetime

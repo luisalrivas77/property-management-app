@@ -30,6 +30,7 @@ hands the rules plain facts.
   with the run and the reserve levers it names, figure by figure within the tolerances.
 """
 
+import calendar
 from collections import defaultdict
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
@@ -527,11 +528,14 @@ class MonthInputs:
 
 def read_month_inputs(conn: Connection, months: Sequence[str], today: date) -> MonthInputs:
     """read_months' reads for `months` (consecutive, oldest first, at least one). `marked`:
-    the payments counted as one-off as of `today` (phase 10 D334, services.judgements)."""
+    the payments counted as one-off (phase 10 D334, services.judgements), read through the last
+    month's end when that is after `today`, so a line the months count is always decided."""
     from .judgements import one_off_ids  # it reads services.recurring, which imports this
 
     first, last = months[0], months[-1]
-    marked = one_off_ids(conn, today)
+    year, month = int(last[:4]), int(last[5:7])
+    last_day = date(year, month, calendar.monthrange(year, month)[1])
+    marked = one_off_ids(conn, max(today, last_day))
     private = private_months(conn, first, last)
     rental = rental_months(conn, first, last)
     facts = closed_month_facts(conn, months, today)
