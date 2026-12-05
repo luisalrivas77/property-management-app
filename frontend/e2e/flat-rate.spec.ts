@@ -243,9 +243,12 @@ test("a decided Wirtschaftsplan without its passable part asks for it, then the 
   await dialog.getByRole("button", { name: "Speichern" }).click();
   await expect(dialog).toContainText("nicht höher sein als das Hausgeld ohne Rücklage");
   await field.fill("180,00");
+  // The save reloads the page; wait for that reload before navigating, or the two navigations race.
+  const reloaded = page.waitForEvent("load");
   await dialog.getByRole("button", { name: "Speichern" }).click();
+  await reloaded;
 
-  // Saved (the page reloads): the rise of 30 € starts with the plan, not two months from now.
+  // Saved (the page reloaded): the rise of 30 € starts with the plan, not two months from now.
   await expect(dialog).toBeHidden();
   await page.goto("/");
   todos = await overviewTodos(page);
@@ -297,7 +300,9 @@ test("a decided Wirtschaftsplan without its passable part asks for it, then the 
   const both = page.getByRole("dialog", { name: /^Umlagefähiger Anteil: Wirtschaftsplan/ });
   await expect(both).toContainText("in jeden dieser Wirtschaftspläne eingetragen");
   await both.getByLabel("Umlagefähiger Anteil (€ pro Monat)").fill("185,00");
+  const reloadedBoth = page.waitForEvent("load");
   await both.getByRole("button", { name: "Speichern" }).click();
+  await reloadedBoth;
   await expect(both).toBeHidden();
   await page.goto(`/properties/${property.id}`);
   await expect(card).not.toContainText("verschiedene umlagefähige Anteile");
