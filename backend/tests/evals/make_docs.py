@@ -66,6 +66,11 @@ class Doc:
     # name -> value), the net computed by code from the gross and the printed USt. rate, and
     # leave the day the price was paid to the user.
     expected_price_renovation: dict[str, str] | None = None
+    # A Wirtschaftsplan that prints no passable split (phase 4 D155 (g), the live layout):
+    # the reading, as the flat-rate check reads it (services/flat_rate_plans.plan_fact),
+    # must give no passable part, whatever the model lists as cost lines or „davon
+    # umlagefähig“ (the advance line marked unbekannt, or the whole-advance guard).
+    expected_passable_unknown: bool = False
 
 
 DOCS: list[Doc] = [
@@ -604,6 +609,45 @@ DOCS: list[Doc] = [
         # list the three printed parts as cost lines (recorded 5 Dec 2026); they balance against
         # the advance, so their passable sum equals the printed split (rules/performance/
         # wirtschaftsplan.py), and a doubled subtotal would not balance.
+    ),
+    # Phase 4 D155 (g), amended after the review (5 Dec 2026): the layout of the household's
+    # live plans, with invented figures. A „Neufestsetzung der Beträge“ table (bisher / ab /
+    # Differenz) holds only „Vorschuss auf Bewirtschaftung“ and „Zugang Rücklage“, plus a
+    # Gesamt line; nothing says which part is passable, so the check must not learn one.
+    Doc(
+        name="wirtschaftsplan_neufestsetzung",
+        type="wirtschaftsplan",
+        subtype=None,
+        kind="wirtschaftsplan",
+        pages=[
+            [
+                "Hausverwaltung Musterhaus GmbH, Am Markt 4, 04109 Leipzig",
+                "WEG Ahornstraße 3, 04109 Leipzig",
+                "",
+                "Wirtschaftsplan 2027 - Einzelwirtschaftsplan Wohnung Nr. 5",
+                "Beschlossen in der Eigentümerversammlung vom 18.11.2026",
+                "",
+                "Neufestsetzung der Beträge (monatlich)",
+                "                                  bisher    ab 01.01.2027    Differenz",
+                "Vorschuss auf Bewirtschaftung     198,00 €        214,00 €     16,00 €",
+                "Zugang Rücklage                    36,00 €         42,00 €      6,00 €",
+                "Gesamt                            234,00 €        256,00 €     22,00 €",
+                "",
+                "Bitte zahlen Sie ab dem 01.01.2027 monatlich 256,00 € auf das Konto der",
+                f"Gemeinschaft {IBAN_B}.",
+            ]
+        ],
+        expected={
+            "street": "Ahornstraße",
+            "house_number": "3",
+            "postal_code": "04109",
+            "tax_year": 2027,
+            "valid_from": "2027-01-01",
+            "hausgeld_total_monthly": "256.00",
+            "hausgeld_ruecklage_monthly": "42.00",
+            "iban": "DE02120300000000202051",
+        },
+        expected_passable_unknown=True,
     ),
     # Phase 3 §9: the two certificates whose figures pre-fill proposes as tax inputs.
     Doc(

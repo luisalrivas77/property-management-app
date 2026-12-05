@@ -111,28 +111,48 @@ def property_plans(conn: Connection, property_id: UUID) -> list[WirtschaftsplanF
             continue
         fields = reading.fields
         assert isinstance(fields, WirtschaftsplanExtraction)
-        valid_from = _valid_from(fields)
-        if valid_from is None:
-            continue
-        passable = fields.hausgeld_umlagefaehig_monthly
-        plans.append(
-            WirtschaftsplanFact(
-                document_id=doc_id,
-                title=evidence.row.title,
-                document_date=evidence.row.document_date,
-                extraction_version=reading.version,
-                valid_from=valid_from,
-                total_monthly=_money(fields.hausgeld_total_monthly.value),
-                ruecklage_monthly=_money(fields.hausgeld_ruecklage_monthly.value),
-                # only a version the household saved can hold a typed value (D155 (g1))
-                passable_hand=(
-                    typed_passable(passable) if reading.source is ExtractionSource.MANUAL else None
-                ),
-                passable_printed=printed_passable(passable),
-                cost_lines=_lines(fields.cost_lines),
-            )
+        plan = plan_fact(
+            fields,
+            document_id=doc_id,
+            title=evidence.row.title,
+            document_date=evidence.row.document_date,
+            extraction_version=reading.version,
+            source=reading.source,
         )
+        if plan is not None:
+            plans.append(plan)
     return sorted(plans, key=lambda p: str(p.document_id))
+
+
+def plan_fact(
+    fields: WirtschaftsplanExtraction,
+    *,
+    document_id: UUID,
+    title: str | None,
+    document_date: date | None,
+    extraction_version: int,
+    source: ExtractionSource,
+) -> WirtschaftsplanFact | None:
+    """One reading of a Wirtschaftsplan as the flat-rate check reads it (D155 (g1), (g3));
+    None without a start (no valid_from, no Wirtschaftsjahr). Also what the evals check a
+    real reading with (tests/evals: expected_passable_unknown)."""
+    valid_from = _valid_from(fields)
+    if valid_from is None:
+        return None
+    passable = fields.hausgeld_umlagefaehig_monthly
+    return WirtschaftsplanFact(
+        document_id=document_id,
+        title=title,
+        document_date=document_date,
+        extraction_version=extraction_version,
+        valid_from=valid_from,
+        total_monthly=_money(fields.hausgeld_total_monthly.value),
+        ruecklage_monthly=_money(fields.hausgeld_ruecklage_monthly.value),
+        # only a version the household saved can hold a typed value (D155 (g1))
+        passable_hand=typed_passable(passable) if source is ExtractionSource.MANUAL else None,
+        passable_printed=printed_passable(passable),
+        cost_lines=_lines(fields.cost_lines),
+    )
 
 
 def set_hausgeld_passable(ctx, document_id: UUID, body: HausgeldPassableBody) -> Document:
