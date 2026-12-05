@@ -79,7 +79,7 @@ from .budget import household_budget
 from .budget_keep import Keeps, keeps_today, kept_items
 from .context import CommandContext
 from .documents import LOCAL_TIME_ZONE
-from .errors import BudgetCollisionError, RuleViolationError
+from .errors import BudgetCollisionError, BudgetProposalChangedError, RuleViolationError
 from .goal import budget_basis, goal_inputs, goal_of, measured_levers
 from .health import FIRST_MONTH, MonthRead, levers_one_off_codes
 from .plan import _scenario, plan_parts
@@ -341,7 +341,17 @@ def _view(r: BudgetReads, today: date, shown: str, inputs: PlanInputs) -> FixedB
         }
     update["sides"] = _sides(r, proposed, None if saved is None else counted(r, saved))
     update["kept"] = kept_items(r.keeps, r.proposal, r.fixed)
+    update["proposal_fingerprint"] = proposal_mark(r)
     return out.model_copy(update=update)
+
+
+def proposal_mark(r: BudgetReads) -> str | None:
+    """GET /household-budget/fixed's `proposal_fingerprint` (§7.18 (c), D349); the save
+    compares the one sent with this, from the same reads."""
+    if r.proposal is None:
+        return None
+    keeps = r.keeps
+    return FB.proposal_fingerprint(r.proposal, keeps.kept_categories, keeps.kept_fixed)
 
 
 def _triggers(r: BudgetReads, saved: SavedBudget) -> list[BudgetTrigger]:
@@ -586,10 +596,17 @@ def save_budget(ctx: CommandContext, data: FixedBudgetSave) -> HouseholdScenario
     the save's; else the body's `resolutions` says which to keep, „change“ writing the implied
     amount as the line. The colliding changes are then cut to the months before the budget's
     first month. BudgetCollisionError household_scenario.budget_collision, listing each
-    collision, when one is left unresolved."""
+    collision, when one is left unresolved.
+
+    §7.18 (c), D349: with `proposal_fingerprint` (the proposal as the screen read it) that is
+    not today's proposal's, BudgetProposalChangedError household_scenario.budget_proposal_changed
+    (409) before any other check; without it the save is not compared with the proposal."""
     scenarios._lock(ctx)
     today = ctx.now.astimezone(LOCAL_TIME_ZONE).date()
     row, r = _default(ctx, today)
+    mark = data.proposal_fingerprint
+    if mark is not None and mark != proposal_mark(r):
+        raise BudgetProposalChangedError()
     overrides = r.levers.budget_class_overrides
     wrong = sorted(c.value for c in data.amounts if FB.category_of(c, overrides, r.codes) is not c)
     if wrong:

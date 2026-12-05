@@ -1138,6 +1138,11 @@ class FixedBudgetSave(Schema):
     resolutions: dict[AllocationCategory, BudgetResolution] = Field(
         default_factory=dict, max_length=200
     )
+    # §7.18 (c), D349 (5 Dec 2026): GET /household-budget/fixed's `proposal_fingerprint` of the
+    # proposal these amounts were read from; when given and the proposal today has another,
+    # the save is refused 409 household_scenario.budget_proposal_changed and nothing is stored.
+    # Left out (Durchspielen's own amounts), the save is not checked against the proposal.
+    proposal_fingerprint: str | None = Field(default=None, min_length=1, max_length=64)
 
 
 class BudgetKeepRequest(Schema):

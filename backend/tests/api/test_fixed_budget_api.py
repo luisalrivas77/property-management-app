@@ -75,3 +75,25 @@ def test_a_collision_is_refused_with_its_amounts(app_engine, auth_a, person, cli
     saved = client_a.post(FIXED, json=body)
     assert saved.status_code == 201, saved.text
     assert saved.json()["levers"]["spending_changes"] == []
+
+
+def test_a_stale_proposal_is_refused_409(app_engine, auth_a, person, client_a):  # noqa: F811
+    """§7.18 (c), D349: the proposal's fingerprint as GET served it; a save that sends another
+    is refused 409 household_scenario.budget_proposal_changed with nothing stored; today's
+    saves, and the answer's `budget_view` carries the fingerprint to send next."""
+    _household(app_engine, auth_a.workspace_id)
+    basis = client_a.post(SCENARIOS, json={"name": "Basis", "is_default": True, "levers": {}})
+    assert basis.status_code == 201, basis.text
+    view = client_a.get(FIXED).json()
+    mark = view["proposal_fingerprint"]
+    assert isinstance(mark, str) and len(mark) == 32
+    amounts = {c["key"]: c["amount"] for c in view["proposal"]["categories"]}
+    stale = client_a.post(FIXED, json={"amounts": amounts, "proposal_fingerprint": "0" * 32})
+    assert stale.status_code == 409, stale.text
+    body = stale.json()
+    code = "household_scenario.budget_proposal_changed"
+    assert (body["error"], body["code"], body["codes"]) == ("conflict", code, [code])
+    assert client_a.get(FIXED).json()["saved"] is None
+    saved = client_a.post(FIXED, json={"amounts": amounts, "proposal_fingerprint": mark})
+    assert saved.status_code == 201, saved.text
+    assert saved.json()["budget_view"]["proposal_fingerprint"] == mark

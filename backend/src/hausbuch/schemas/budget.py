@@ -839,6 +839,10 @@ class FixedBudgetView(Schema):
     sides: BudgetSides | None = None
     # §7.18 (c), D331: the items a member keeps („Behalten (n) ▾“), oldest answer first
     kept: list[BudgetKept] = Field(default_factory=list)
+    # §7.18 (c), D349: the proposal's id (its amounts, cancelled fixed wants and the keeps in
+    # force), which „Budget übernehmen“ sends back so a stale proposal is never saved; None
+    # without a proposal
+    proposal_fingerprint: str | None = None
 
 
 class SavedBudgetRead(Schema):

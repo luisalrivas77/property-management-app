@@ -281,6 +281,10 @@ HOUSEHOLD_SCENARIO_BUDGET_INVALID = "household_scenario.budget_invalid"
 # amount, and the body does not say which to keep (`resolutions`); the body ErrorResponse
 # lists each one in `collisions`
 HOUSEHOLD_SCENARIO_BUDGET_COLLISION = "household_scenario.budget_collision"
+# Phase 10 §7.18 (c), D349 (5 Dec 2026): POST /household-budget/fixed sent the proposal's
+# fingerprint (`proposal_fingerprint`) of a proposal that is no longer today's (a keep, its
+# release or another answer moved it after the screen read it); 409, nothing stored
+HOUSEHOLD_SCENARIO_BUDGET_PROPOSAL_CHANGED = "household_scenario.budget_proposal_changed"
 # Phase 10 §7.18 (c), (i), D331: „Behalten“ on a key that is no budget category (`category`) or
 # no fixed payment the Budget lists today (`fixed`, a key of no listed payment answers 404)
 BUDGET_KEEP_TARGET_INVALID = "budget_keep.target_invalid"

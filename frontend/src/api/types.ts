@@ -9854,6 +9854,8 @@ export interface components {
             resolutions?: {
                 [key: string]: components["schemas"]["BudgetResolution"];
             };
+            /** Proposal Fingerprint */
+            proposal_fingerprint?: string | null;
         };
         /**
          * FixedBudgetView
@@ -9896,6 +9898,8 @@ export interface components {
             sides?: components["schemas"]["BudgetSides"] | null;
             /** Kept */
             kept?: components["schemas"]["BudgetKept"][];
+            /** Proposal Fingerprint */
+            proposal_fingerprint?: string | null;
         };
         /**
          * FlatChange

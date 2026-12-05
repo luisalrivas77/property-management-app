@@ -5,7 +5,11 @@ from uuid import UUID
 
 from sqlalchemy.exc import IntegrityError
 
-from hausbuch.rules.errors import HOUSEHOLD_SCENARIO_BUDGET_COLLISION, RuleError
+from hausbuch.rules.errors import (
+    HOUSEHOLD_SCENARIO_BUDGET_COLLISION,
+    HOUSEHOLD_SCENARIO_BUDGET_PROPOSAL_CHANGED,
+    RuleError,
+)
 from hausbuch.schemas.api import BudgetCollision
 from hausbuch.schemas.document import RetentionResult
 from hausbuch.schemas.enums import EntityType
@@ -60,6 +64,17 @@ class ConflictError(ValueError):
     def __init__(self, message: str, *, constraint: str | None = None) -> None:
         super().__init__(message)
         self.constraint = constraint
+
+
+class BudgetProposalChangedError(ConflictError):
+    """household_scenario.budget_proposal_changed (phase 10 §7.18 (c), D349): a save of the
+    proposal as a screen showed it, which is no longer the proposal today (its fingerprint
+    differs). Nothing was written; the screen reads the proposal again."""
+
+    code = HOUSEHOLD_SCENARIO_BUDGET_PROPOSAL_CHANGED
+
+    def __init__(self) -> None:
+        super().__init__("the proposal changed since it was read; read it again and save")
 
 
 class TenancyOverlapError(ConflictError):
