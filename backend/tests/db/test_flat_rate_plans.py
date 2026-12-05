@@ -8,6 +8,7 @@ import pytest
 from db.matching_support import World
 from sqlalchemy import insert, select
 
+from hausbuch.db.tables import ai_call as ai_call_table
 from hausbuch.db.tables import document_extraction as extraction_table
 from hausbuch.db.tables import document_link as link_table
 from hausbuch.rules.errors import FLAT_RATE_PASSABLE_ABOVE_ADVANCE, RuleError
@@ -106,6 +107,49 @@ def test_the_whole_advance_read_as_passable_is_never_taken(world):
     _version(world, doc, fields | {"hausgeld_umlagefaehig_monthly": printed}, version=3)
     [plan] = world.query(property_plans, world.property_id)
     assert (plan.passable_hand, plan.passable_printed) == (None, Decimal("120.00"))
+
+
+def test_only_a_saved_version_holds_a_typed_part(world):
+    """A value without a citation in the model's own reading is never taken as typed by the
+    household (D155 (g1)): the whole advance must not slip in that way."""
+    doc = _plan(world, PLAN)
+    fields = {name: ev_hand(value) for name, value in PLAN.items()}
+    fields["hausgeld_umlagefaehig_monthly"] = ev_hand("210.00")
+
+    def q(conn):
+        call = conn.execute(
+            insert(ai_call_table)
+            .values(
+                workspace_id=world.ws,
+                job="extract",
+                document_id=doc,
+                model="fake",
+                prompt_version="test",
+                input_sha256=b"\x00" * 32,
+                created_at=world.now,
+            )
+            .returning(ai_call_table.c.id)
+        ).scalar_one()
+        conn.execute(
+            insert(extraction_table).values(
+                workspace_id=world.ws,
+                document_id=doc,
+                version=2,
+                source="ai",
+                ai_call_id=call,
+                kind="wirtschaftsplan",
+                fields=fields,
+                created_at=world.now,
+            )
+        )
+
+    world.query(q)
+    [plan] = world.query(property_plans, world.property_id)
+    assert (plan.extraction_version, plan.passable_hand) == (2, None)
+
+
+def ev_hand(value: str) -> dict:
+    return {"value": value, "confidence": "high", "checks": ["validates"]}
 
 
 def test_typing_the_passable_part_is_a_new_manual_version(world):

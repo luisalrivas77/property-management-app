@@ -27,7 +27,7 @@ from hausbuch.rules.performance.wirtschaftsplan import printed_passable, typed_p
 from hausbuch.rules.tax.rounding import cents
 from hausbuch.schemas.ai import ExtractedValue
 from hausbuch.schemas.document import Document
-from hausbuch.schemas.enums import EntityType, ExtractionKind
+from hausbuch.schemas.enums import EntityType, ExtractionKind, ExtractionSource
 from hausbuch.schemas.extraction import WirtschaftsplanExtraction
 from hausbuch.schemas.performance import HausgeldPassableBody, WirtschaftsplanFact
 from hausbuch.services.documents import (
@@ -120,7 +120,10 @@ def property_plans(conn: Connection, property_id: UUID) -> list[WirtschaftsplanF
                 valid_from=valid_from,
                 total_monthly=_money(fields.hausgeld_total_monthly.value),
                 ruecklage_monthly=_money(fields.hausgeld_ruecklage_monthly.value),
-                passable_hand=typed_passable(passable),
+                # only a version the household saved can hold a typed value (D155 (g1))
+                passable_hand=(
+                    typed_passable(passable) if reading.source is ExtractionSource.MANUAL else None
+                ),
                 passable_printed=printed_passable(passable),
                 cost_lines=_lines(fields.cost_lines),
             )
