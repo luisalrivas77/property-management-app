@@ -599,6 +599,8 @@ class PageRun:
         await self.get("/api/properties", "/api/properties")
         owners = await self.get("/api/owners", "/api/owners") or []
         await self.get("/api/tax/return-estimate", "/api/tax/return-estimate", {"tax_year": year})
+        # The December checklist (phase 3 D329): asked with the page's day, empty outside December.
+        await self.get("/api/tax/year-end", "/api/tax/year-end", {"on": self.today.isoformat()})
         await self.get("/api/health", "/api/health")
         await self.get("/api/health/net-worth-series", "/api/health/net-worth-series")
         scenarios = {"include_history": "true"}
