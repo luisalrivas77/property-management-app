@@ -44,6 +44,7 @@ import {
   PaymentRow,
   SubCategory,
   ThreeFigures,
+  type ThreeFigure,
   type CalcLine,
   type CardLink,
   type Tone,
@@ -71,6 +72,7 @@ type MoneyMove = components["schemas"]["MoneyMove"];
 type CategoryDifferences = components["schemas"]["CategoryDifferences"];
 type CategoryDifference = components["schemas"]["CategoryDifference"];
 type MonthFigures = components["schemas"]["MonthFigures"];
+type OneOffMonth = components["schemas"]["OneOffMonth"];
 type OneOffPayment = components["schemas"]["OneOffPayment"];
 type GroupMonth = components["schemas"]["GroupMonth"];
 type BudgetRunning = components["schemas"]["BudgetRunning"];
@@ -1591,9 +1593,39 @@ function YearOneOffRow({ payment }: { payment: OneOffPayment }) {
   );
 }
 
-/** The month's one-offs' panel (33a v16 frame 14): the chosen month's one-offs with why each
- * counts and the payees set back to normal (frame 19); then the year as one row that opens the
- * year's panel, how the app finds them (D334: no switches any more) and the link to the goal. */
+/** Step 1 of the one-offs' panel: the year's one-offs and their sum (the server's total). A long
+ * list shows its three largest and a line „N weitere“ until „Alle N anzeigen ▾“ (Luis's phone
+ * test of 1 Dec 2026); the total is always the server's, never a sum of the lines shown. */
+function OneOffSum({ items, total, year }: { items: OneOffMonth[]; total: string; year: string }) {
+  const m = useT(monthText);
+  const kf = useKitFormat();
+  const [open, setOpen] = useState(false);
+  const many = items.length > COLLAPSED_SHOWN;
+  const shown = many && !open ? collapsedItems(items, (o) => o.amount) : items;
+  const sum: CalcLine[] = shown.map((o, index) => ({
+    key: `${o.month}-${o.category}`,
+    op: index === 0 ? "" : "+",
+    label: m.itemLabel(categoryLabel(o.category), kf.shortMonth(o.month)),
+    value: kf.euro(o.amount),
+  }));
+  if (shown.length < items.length) sum.push({ key: "more", op: "+", label: m.moreItems(items.length - shown.length), value: "…" });
+  sum.push({ op: "=", label: m.oneOffTitle(year), value: total });
+  return (
+    <>
+      <Calc label={m.stepAmount} lines={sum} />
+      {many ? (
+        <button type="button" className="k-showall" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
+          {open ? m.fewer : m.showAll(items.length)}
+        </button>
+      ) : null}
+    </>
+  );
+}
+
+/** The one-offs' panel (33a v16 frame 14, v12 frame 21): the chosen month's one-offs with why
+ * each counts and the payees set back to normal (frame 19); then the year's one-offs, their sum,
+ * their payments and the months of saving they are; the window's saving with and without them;
+ * how the app finds them (D334: no switches any more) and the link to the goal. */
 export function OneOffPanel({
   figures,
   month,
@@ -1610,7 +1642,27 @@ export function OneOffPanel({
   const loadFound = useCallback(() => loadMonthOneOffs(month), [month]);
   const found = useLoad(loadFound);
   const count = found.data?.payments?.length ?? 0;
+  const loadYear = useCallback(() => loadMonthOneOffs(month, "year"), [month]);
+  const yearCount = useLoad(loadYear).data?.payments?.length;
   const year = month.slice(0, 4);
+  const items = figures.one_offs ?? [];
+  const p = usePlanFormat();
+  const money = (value: string) => (negative(value) ? kf.signedEuro(value) : kf.euro(value));
+  const ws = figures.window_saving ?? null;
+  const wsFirst = ws?.months[0];
+  const wsLast = ws?.months[ws.months.length - 1];
+  const wsSpan = wsFirst && wsLast ? (wsFirst === wsLast ? kf.shortMonth(wsFirst) : `${kf.shortMonth(wsFirst)}–${kf.shortMonth(wsLast)}`) : "";
+  // Which of the year's one-offs fall in the window (a display comparison of their months).
+  const inWindow = ws ? items.filter((o) => ws.months.includes(o.month.slice(0, 7))) : [];
+  const outside = ws ? items.filter((o) => !ws.months.includes(o.month.slice(0, 7))) : [];
+  const named = (list: typeof items) => list.map((o) => `${categoryLabel(o.category)} (${kf.shortMonth(o.month)})`).join(", ");
+  const windowNote = ws && items.length > 0 ? m.windowNote(named(inWindow), named(outside)) : null;
+  // The head's three small figures: the two largest items (display order only) and the months of
+  // saving, else the mean saving; none when three cannot be filled.
+  const largest = [...items].sort((a, b) => (toCents(b.amount) > toCents(a.amount) ? 1 : toCents(b.amount) < toCents(a.amount) ? -1 : 0));
+  const tiles: ThreeFigure[] = largest.slice(0, 2).map((o) => ({ label: categoryLabel(o.category), value: kf.euro(o.amount) }));
+  if (figures.one_off_months != null) tiles.push({ label: m.monthsTile, value: `≈ ${halfMonths(figures.one_off_months)}` });
+  if (tiles.length < 3 && figures.saved_mean != null) tiles.push({ label: m.savingMean, value: kf.euro(figures.saved_mean) });
   return (
     <>
       <PanelHead
@@ -1627,11 +1679,70 @@ export function OneOffPanel({
       <PanelBody>
         {found.error != null ? <ErrorNotice error={found.error} /> : null}
         <MonthOneOffsFound data={found.data ?? null} onChanged={found.reload} />
-        {nonZero(figures.one_off_year) ? (
-          <LinkRow link={yearLink} label={m.oneOffTitle(year)} figure={kf.euro(figures.one_off_year)} />
+        <PanelStep title={`1 · ${m.yearTitle(year)}`}>
+          {tiles[0] && tiles[1] && tiles[2] ? <ThreeFigures label={m.oneOffTitle(year)} figures={[tiles[0], tiles[1], tiles[2]]} /> : null}
+          <OneOffSum items={items} total={kf.euro(figures.one_off_year)} year={year} />
+          {/* §7.18 (n) 7: every payment of the year, with how it was decided */}
+          <LinkRow link={yearLink} label={yearCount != null ? m.yearPayments(yearCount) : m.oneOffTitle(year)} />
+        </PanelStep>
+        {items.length > 0 ? (
+          // Each one-off opens its payments, each payment its bank line (Luis's phone test of
+          // 1 Dec 2026: „I should be able to go to the bank line for the one off purchase“).
+          <PanelStep title={`2 · ${m.stepPayments}`}>
+            <CollapsedList items={items} amountOf={(o) => o.amount}>
+              {(o) => (
+                <SubCategory
+                  key={`${o.month}-${o.category}`}
+                  label={m.itemLabel(categoryLabel(o.category), kf.shortMonth(o.month))}
+                  figure={kf.euro(o.amount)}
+                >
+                  <CategoryPayments month={o.month.slice(0, 7)} category={o.category} tone="co" oneOff collapse />
+                </SubCategory>
+              )}
+            </CollapsedList>
+          </PanelStep>
+        ) : null}
+        <PanelStep title={`${items.length > 0 ? 3 : 2} · ${m.stepMonths}`}>
+          {figures.saved_mean != null && figures.one_off_months != null ? (
+            <Calc
+              label={m.stepMonths}
+              lines={[
+                { op: "carry", label: m.oneOffTitle(year), value: kf.euro(figures.one_off_year) },
+                { op: "÷", label: m.savingMean, value: kf.euro(figures.saved_mean) },
+                { op: "=", label: m.monthsLine, value: `≈ ${halfMonths(figures.one_off_months)}` },
+              ]}
+            />
+          ) : (
+            <PanelNote>{m.monthsNone}</PanelNote>
+          )}
+        </PanelStep>
+        {ws && wsSpan ? (
+          // The window's saving without and with the one-offs (MonthFigures.window_saving).
+          <PanelStep
+            title={
+              <>
+                {`${items.length > 0 ? 4 : 3} · ${m.rateOver(wsSpan)}`}
+                {windowNote ? <Fn n={1} /> : null}
+              </>
+            }
+          >
+            <CompareTable
+              head={[m.colFigure, m.colWithout, m.colWith]}
+              rows={[
+                { label: m.savedRow, value: money(ws.saved_regular), mean: money(ws.saved), meanTone: "co" },
+                {
+                  label: m.rateRow,
+                  value: ws.rate_regular != null ? p.wholePercent(ws.rate_regular) : "–",
+                  mean: ws.rate != null ? p.wholePercent(ws.rate) : "–",
+                  meanTone: "co",
+                },
+              ]}
+            />
+          </PanelStep>
         ) : null}
         <OneOffHow />
         <LinkRow link={{ href: goalLink }} label={m.goalLink} />
+        {windowNote ? <Footnotes notes={[{ n: 1, text: windowNote }]} /> : null}
       </PanelBody>
     </>
   );
