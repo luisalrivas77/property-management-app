@@ -7,6 +7,14 @@
 # `used_up`: the first month with reserve < 0. No scenario here: flat(k) is the measured mean
 # every month (plan_levers.yaml has the scenario cases). Step 0 recomputes every row on load.
 #
+# Amended 5 Dec 2026 by phase 10 D343 (Luis: „Go with A“): each row runs D339's „Notfallmodus“
+# as the walk does: a month whose cash before the plans (free less its one-offs) is below the
+# plans that continue on the row pauses them by the shortfall and keeps no buffer, so
+# reserve(k) = reserve(k−1) + free(k) − (the plans − the paused part) in such a month. Recomputed
+# by the reference model, never by hand: only `as_is_never_reaches` moves (free 555.56 under
+# the plan 600.00: as_is now sends 0.00 a month and stays at 1,000.00; before −100.00 a month,
+# used up 2028-04, −5,000.00 at the horizon).
+#
 # Step 0's readings, recorded in docs/phases/phase-9.md §15.1:
 # - rows are sorted by `reached`, the rows never reached last, ties in the order reserve_first,
 #   the pauses in the plans' order (largest first), as_is;
@@ -64,7 +72,9 @@ cases:
       others: []
 
   - id: as_is_never_reaches
-    description: the plan takes more than is left; as_is sends −100.00 a month to the reserve
+    description: >-
+      the plan takes more than is left; since D343 („Go with A“) as_is pauses the plan by the
+      shortfall each month and sends 0.00 to the reserve (before: −100.00 a month)
     newest_closed: "2027-05"
     month: {mean_income: "4000.00", mean_regular_spending: "3444.44", mean_rental_cash: "0.00", buffer_percent: "10"}
     reserve: "1000.00"
@@ -76,7 +86,7 @@ cases:
       rows:
         - {key: reserve_first, paused: [depot], to_reserve_first_month: "500.00", reached: "2028-01", months_needed: 8, used_up: null, reserve_at_horizon: "31000.00"}
         - {key: "pause:depot", paused: [depot], to_reserve_first_month: "500.00", reached: "2028-01", months_needed: 8, used_up: null, reserve_at_horizon: "31000.00"}
-        - {key: as_is, paused: [], to_reserve_first_month: "-100.00", reached: null, months_needed: null, used_up: "2028-04", reserve_at_horizon: "-5000.00"}
+        - {key: as_is, paused: [], to_reserve_first_month: "0.00", reached: null, months_needed: null, used_up: null, reserve_at_horizon: "1000.00"}
       others: []
 
   - id: generic_two_rows
