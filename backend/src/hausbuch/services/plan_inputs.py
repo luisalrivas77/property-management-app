@@ -9,9 +9,10 @@ depend on the levers. `PlanInputs` reads each of those once and keeps it while t
 workspace's data version (migration 0050, phase 10 §7.4) and the day stay the same, so a
 preview with new levers runs the rules only.
 
-What is kept: rows and facts read from the database, never a figure computed with levers
-(no mean, no household month, no reserve, no plan). The household month, the window, the
-codes' means and everything after them are recomputed on each call from the kept inputs
+What is kept: rows and facts read from the database, never a figure computed with a call's
+levers (no mean, no household month, no reserve, no plan; the exceptions, keyed so they never
+meet other inputs, are below). The household month, the window, the codes' means and
+everything after them are recomputed on each call from the kept inputs
 (services.health.months_from_inputs), so a lever that reaches the household month (phase 10
 §7.12's one-off switches, D307: `one_off_codes` below) never meets a stale figure.
 
@@ -31,13 +32,27 @@ When a part is kept, and for how long:
 
 Kept objects are shared between requests and threads: no reader may change one. The pure
 rules build new values; the accessors here hand out new containers where a caller appends.
+
+Beside the rows, two kinds of computed values are kept under the same key (§7.21, D344, D345):
+- a pure rule's answer (`computed`, the goal rule `household_goal`), keyed by the SHA-256 of
+  its argument's `repr`, so it is shared only with a call whose argument reads the same in
+  every field (a Decimal's exponent and a mapping's order included); being pure, its answer
+  is right for that argument whatever the version, and the key only bounds how long it is
+  kept; at most MAX_COMPUTED per kind and key, the least recently used dropped first; each
+  caller gets its own deep copy;
+- a read whose answer depends only on the workspace's rows and the day, a kept route's
+  service (§7.4's audit), kept with `part` like a row: the default row's Budget, the
+  investments' performance, an overview of the investments on a day.
 """
 
+import hashlib
+import re
 import threading
 from collections import OrderedDict
 from collections.abc import Callable, Hashable, Iterator, Sequence
 from contextlib import contextmanager
 from contextvars import ContextVar
+from copy import deepcopy
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime
 from typing import Any, TypeVar
@@ -52,6 +67,9 @@ from .health import MonthInputs, MonthRead, months_from_inputs, read_month_input
 T = TypeVar("T")
 
 MAX_WORKSPACES = 4
+MAX_COMPUTED = 16  # per kind and key: the previews' changing levers never grow it further
+# a default repr names the object's address, which a later object may reuse: never a key
+_ADDRESS = re.compile(r" at 0x[0-9a-fA-F]+>")
 
 _STAMP = text(
     "SELECT current_setting('app.workspace_id', true) AS workspace,"
@@ -85,6 +103,7 @@ class Stamp:
 class _Entry:
     stamp: Stamp
     parts: dict[Hashable, Any] = field(default_factory=dict)
+    computed: OrderedDict[tuple[str, str], Any] = field(default_factory=OrderedDict)
 
 
 class _Store:
@@ -108,6 +127,31 @@ class _Store:
                 entry = _Entry(stamp)
                 self._entries[stamp.workspace_id] = entry
             entry.parts[key] = value
+            self._entries.move_to_end(stamp.workspace_id)
+            while len(self._entries) > MAX_WORKSPACES:
+                self._entries.popitem(last=False)
+
+    def get_computed(self, stamp: Stamp, key: tuple[str, str]) -> tuple[bool, Any]:
+        with self._lock:
+            entry = self._entries.get(stamp.workspace_id)
+            if entry is None or entry.stamp != stamp or key not in entry.computed:
+                return False, None
+            entry.computed.move_to_end(key)
+            self._entries.move_to_end(stamp.workspace_id)
+            return True, entry.computed[key]
+
+    def put_computed(self, stamp: Stamp, key: tuple[str, str], value: Any) -> None:
+        with self._lock:
+            entry = self._entries.get(stamp.workspace_id)
+            if entry is None or entry.stamp != stamp:
+                entry = _Entry(stamp)
+                self._entries[stamp.workspace_id] = entry
+            entry.computed[key] = value
+            entry.computed.move_to_end(key)
+            kind = key[0]
+            same = [k for k in entry.computed if k[0] == kind]
+            for old in same[: max(0, len(same) - MAX_COMPUTED)]:
+                del entry.computed[old]
             self._entries.move_to_end(stamp.workspace_id)
             while len(self._entries) > MAX_WORKSPACES:
                 self._entries.popitem(last=False)
@@ -172,6 +216,27 @@ class PlanInputs:
         if local not in self._local:
             self._local[local] = compute()
         return self._local[local]
+
+    def computed(self, kind: str, argument: object, compute: Callable[[], T]) -> T:
+        """`compute()`, a pure rule's answer for `argument` alone (phase 10 §7.21 (a), D344):
+        from this call, else kept under this call's key, else computed now and kept (the module
+        doc). Each call gets a deep copy, so no reader changes the kept answer. An argument
+        whose repr names an object's address is computed and never kept."""
+        text_ = repr(argument)
+        if _ADDRESS.search(text_):
+            return compute()
+        key = (kind, hashlib.sha256(text_.encode()).hexdigest())
+        local = ("computed", key)
+        if local not in self._local:
+            found, value = (False, None)
+            if self._stamp is not None:
+                found, value = STORE.get_computed(self._stamp, key)
+            if not found:
+                value = compute()
+                if self._stamp is not None:
+                    STORE.put_computed(self._stamp, key, value)
+            self._local[local] = value
+        return deepcopy(self._local[local])
 
     # --- The parts the plan reads ---------------------------------------------------------
 

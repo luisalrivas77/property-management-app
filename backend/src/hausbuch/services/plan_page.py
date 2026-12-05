@@ -18,7 +18,7 @@ from sqlalchemy import Connection, select
 from hausbuch.db.tables import account as account_table
 from hausbuch.db.tables import property_ as property_table
 from hausbuch.rules import investment_split as X
-from hausbuch.rules.goal import current_month, household_goal
+from hausbuch.rules.goal import current_month
 from hausbuch.rules.goal.risks import (
     LIVING_AREA_MISSING,
     PlanCards,
@@ -35,7 +35,7 @@ from hausbuch.schemas.health import HealthTodo, HealthTodoCode, Reserve
 from hausbuch.schemas.plan import AssumptionKind, HouseholdLevers
 from hausbuch.schemas.plan_page import PlanPage
 
-from .goal import _reserve_depots, goal_inputs, reserve_today, with_path
+from .goal import _reserve_depots, goal_inputs, goal_of, reserve_today, with_path
 from .health import levers_one_off_codes
 from .plan import _scenario, flat_scenarios, plan_lines
 from .plan_inputs import PlanInputs
@@ -66,7 +66,7 @@ def plan_page(conn: Connection, today: date) -> PlanPage:
     built = goal_inputs(conn, today, row, levers, reads, inputs)
     if isinstance(built, HouseholdGoal):  # below three closed months
         return _page(word=built.word, issue=built.issue, todos=built.todos)
-    answer = with_path(household_goal(built.goal), built, levers)
+    answer = with_path(goal_of(built, inputs), built, levers)
     reserve = reserve_today(conn, today, levers, reads, inputs, built.now)
     flats, _, flat_assumptions = inputs.part(
         ("flat_scenarios",), lambda c: flat_scenarios(c, today)
