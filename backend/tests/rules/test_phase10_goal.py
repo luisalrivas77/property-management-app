@@ -60,7 +60,10 @@ GOAL = phase10.load("goal").cases
 # Moved a third time 5 Dec 2026 by §7.18 (n) 2 (Luis's follow-up: travel, hh_travel,
 # hh_flights and hh_lodging, joins RECURRING_CODES). No stored month is rewritten (D242,
 # Q-O206) (was 8eb68018...).
-RULE_VERSION = "6257ac1895a9b203b8bb39f7a355155dc7cd809446af142aec12585e10e31407"
+# Moved a fourth time 5 Dec 2026 by §7.18 (n) 2 (Q-O207 (a), Luis: the car's workshop,
+# hh_car_service, joins RECURRING_CODES). No stored month is rewritten (D242, Q-O206)
+# (was 6257ac18...).
+RULE_VERSION = "e48177b032adec44fad524bad31f4578c2fb40b623af4d248b5fa5746580f26d"
 
 
 def _projection(case) -> Projection:
