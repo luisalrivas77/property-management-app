@@ -209,6 +209,8 @@ const RULE_CODE_TEXT_DE: Record<string, string> = {
     "Zur Reserve zählen nur Giro- und Sparkonten und Kreditkarten. Bitte ein solches Konto wählen.",
   "household_scenario.one_off_outside":
     "Eine einmalige Zahlung liegt nach dem Ende des Planungszeitraums. Bitte einen Monat darin wählen oder den Zeitraum verlängern.",
+  "household_scenario.one_off_invalid":
+    "Eine einmalige Ausgabe kann noch nicht aus den Anlagen bezahlt werden. Bitte „Reserve“ wählen.",
   "household_scenario.withdrawal_invalid":
     "Beim Zurückziehen bleiben die Annahmen des Szenarios unverändert. Bitte die Seite neu laden.",
   "household_scenario.spending_invalid":

@@ -160,6 +160,8 @@ export const RULE_CODE_TEXT_EN: Record<string, string> = {
     "Only current and savings accounts and credit cards count towards the reserve. Please choose such an account.",
   "household_scenario.one_off_outside":
     "A one-off payment lies after the end of the planning period. Please choose a month within it or extend the period.",
+  "household_scenario.one_off_invalid":
+    "A one-off cannot be paid from the investments yet. Please choose „Reserve“.",
   "household_scenario.withdrawal_invalid":
     "When withdrawing, the scenario's assumptions stay unchanged. Please reload the page.",
   "household_scenario.spending_invalid":

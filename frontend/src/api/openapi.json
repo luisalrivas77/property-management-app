@@ -7868,6 +7868,82 @@
         }
       }
     },
+    "/api/household-play/preview": {
+      "post": {
+        "summary": "Household Play Preview",
+        "operationId": "household_play_preview_api_household_play_preview_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlayDraft"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlayPreview"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/household-play/save": {
+      "post": {
+        "summary": "Household Play Save",
+        "operationId": "household_play_save_api_household_play_save_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlaySave"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HouseholdScenarioBudget"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/household-goal": {
       "get": {
         "summary": "Household Goal Get",
@@ -36243,6 +36319,29 @@
             ],
             "title": "Source",
             "default": "typed"
+          },
+          "label": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 80,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Label"
+          },
+          "paid_from": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OneOffPaidFrom"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "additionalProperties": false,
@@ -36252,7 +36351,7 @@
           "amount"
         ],
         "title": "OneOff",
-        "description": "A one-off in `month`. §7.3 amended (PR #434 review D): a one-off in a month at or\nbefore the newest closed month may stay in a scenario row; the plan ignores it, since the\nmeasured months already hold it. Only a month after the horizon's end is refused."
+        "description": "A one-off in `month`. §7.3 amended (PR #434 review D): a one-off in a month at or\nbefore the newest closed month may stay in a scenario row; the plan ignores it, since the\nmeasured months already hold it. Only a month after the horizon's end is refused.\nPhase 10 §7.17 (f), D328: `label` its name as typed in Durchspielen („Küche“), `paid_from`\nwhere it is paid from (None: the reserve, as every one-off stored before); both optional,\nso every row stored before still validates (an older image refuses a row holding them)."
       },
       "OneOffCode": {
         "properties": {
@@ -36351,6 +36450,15 @@
         ],
         "title": "OneOffMonth",
         "description": "One one-off code in one month of the chosen month's calendar year (MonthFigures\n.one_offs): what the household month counts as one-off spending in it (a one-off code's\nspending, a payment marked one-off under its own code)."
+      },
+      "OneOffPaidFrom": {
+        "type": "string",
+        "enum": [
+          "reserve",
+          "investments"
+        ],
+        "title": "OneOffPaidFrom",
+        "description": "Phase 10 §7.17 (f), D328: where a one-off expense is paid from. `investments` waits for\nthe walk to read it (Q-O202) and is refused on save and preview until then."
       },
       "OneOffSource": {
         "type": "string",
@@ -39242,6 +39350,58 @@
         "title": "PlanWord",
         "description": "The Plan row's word (phase 10 §7.14, mockups 33f frame 1, 33g frame 1, 33i frame 6)."
       },
+      "PlayDraft": {
+        "properties": {
+          "amounts": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string",
+                  "pattern": "^[0-9]+(\\.[0-9]{1,2})?$"
+                },
+                "propertyNames": {
+                  "$ref": "#/components/schemas/AllocationCategory"
+                },
+                "type": "object",
+                "maxProperties": 200
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Amounts"
+          },
+          "cancelled": {
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "type": "array",
+            "maxItems": 200,
+            "title": "Cancelled"
+          },
+          "income_changes": {
+            "items": {
+              "$ref": "#/components/schemas/IncomeChange"
+            },
+            "type": "array",
+            "maxItems": 100,
+            "title": "Income Changes"
+          },
+          "one_offs": {
+            "items": {
+              "$ref": "#/components/schemas/OneOff"
+            },
+            "type": "array",
+            "maxItems": 100,
+            "title": "One Offs"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "PlayDraft",
+        "description": "POST /household-play/preview: the draft. `amounts` the budget's amount a month per\ncategory (the keys GET /household-budget/fixed's proposal lists, Q-O197), the whole draft\nbudget; None: the budget lever as saved (none stays none). `cancelled` the fixed wants\nlisted today the draft budget cancels whole (only with `amounts`). `income_changes` and\n`one_offs` replace the default scenario's."
+      },
       "PlayEffects": {
         "properties": {
           "budget": {
@@ -39295,6 +39455,136 @@
         "type": "object",
         "title": "PlayEffects",
         "description": "`budget` None without a lasting spending change (nothing to fold), where the adopt\nwould refuse, or below three closed months; `reserve_dip` None without a one-off or when\nthe reserve does not fall in its month; `year_ends` empty without\na projection; `budget_saved_at` when the saved budget was written (the first row of the\ndefault scenario's history that holds it), None without one."
+      },
+      "PlayPreview": {
+        "properties": {
+          "plan": {
+            "$ref": "#/components/schemas/HouseholdPlan"
+          },
+          "goal": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/HouseholdGoal"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "effects": {
+            "$ref": "#/components/schemas/PlayEffects"
+          },
+          "budget": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BudgetSide"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "budget_before": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BudgetSide"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "changes": {
+            "items": {
+              "$ref": "#/components/schemas/BudgetLineChange"
+            },
+            "type": "array",
+            "title": "Changes"
+          },
+          "goal_reached": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Goal Reached"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "plan",
+          "effects"
+        ],
+        "title": "PlayPreview",
+        "description": "POST /household-play/preview's answer, read only (§7.17 (b)): the plan and the goal for\nthe levers the save would write, Durchspielen's effects on them (the reserve's dip, the\nyear ends, when the budget was saved, how often each saved line held; `effects.budget`\nalways None here), the draft budget's side as GET /household-budget/fixed counts a budget\n(None without one), and the month the goal is reached on these levers (`goal_reached`: on\nthe walk with the budget, and with the household's spending changes while any is still in\nplay; None without a goal or when it is not reached within the walk)."
+      },
+      "PlaySave": {
+        "properties": {
+          "amounts": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string",
+                  "pattern": "^[0-9]+(\\.[0-9]{1,2})?$"
+                },
+                "propertyNames": {
+                  "$ref": "#/components/schemas/AllocationCategory"
+                },
+                "type": "object",
+                "maxProperties": 200
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Amounts"
+          },
+          "cancelled": {
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "type": "array",
+            "maxItems": 200,
+            "title": "Cancelled"
+          },
+          "income_changes": {
+            "items": {
+              "$ref": "#/components/schemas/IncomeChange"
+            },
+            "type": "array",
+            "maxItems": 100,
+            "title": "Income Changes"
+          },
+          "one_offs": {
+            "items": {
+              "$ref": "#/components/schemas/OneOff"
+            },
+            "type": "array",
+            "maxItems": 100,
+            "title": "One Offs"
+          },
+          "resolutions": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/BudgetResolution"
+            },
+            "propertyNames": {
+              "$ref": "#/components/schemas/AllocationCategory"
+            },
+            "type": "object",
+            "maxProperties": 200,
+            "title": "Resolutions"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "PlaySave",
+        "description": "POST /household-play/save: the draft as previewed, and per budget category a spending\nchange of the household also plans, the amount kept (as POST /household-budget/fixed's\n`resolutions`; without it such a save is refused household_scenario.budget_collision)."
       },
       "PlayedChange": {
         "properties": {

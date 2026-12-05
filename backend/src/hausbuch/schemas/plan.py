@@ -112,16 +112,29 @@ RETURN_ESTIMATE_PREFIX = f"{OneOffSource.RETURN_ESTIMATE.value}:"
 ReturnEstimateOfYear = Annotated[str, Field(pattern=r"^return_estimate:[0-9]{4}$")]
 
 
+class OneOffPaidFrom(StrEnum):
+    """Phase 10 §7.17 (f), D328: where a one-off expense is paid from. `investments` waits for
+    the walk to read it (Q-O202) and is refused on save and preview until then."""
+
+    RESERVE = "reserve"
+    INVESTMENTS = "investments"
+
+
 class OneOff(Schema):
     """A one-off in `month`. §7.3 amended (PR #434 review D): a one-off in a month at or
     before the newest closed month may stay in a scenario row; the plan ignores it, since the
-    measured months already hold it. Only a month after the horizon's end is refused."""
+    measured months already hold it. Only a month after the horizon's end is refused.
+    Phase 10 §7.17 (f), D328: `label` its name as typed in Durchspielen („Küche“), `paid_from`
+    where it is paid from (None: the reserve, as every one-off stored before); both optional,
+    so every row stored before still validates (an older image refuses a row holding them)."""
 
     month: YearMonth
     amount: Money  # signed: a refund positive, a back-payment negative
     source: OneOffSource | ReturnEstimateOfYear = Field(
         default=OneOffSource.TYPED, union_mode="left_to_right"
     )
+    label: Annotated[str, Field(min_length=1, max_length=80)] | None = None
+    paid_from: OneOffPaidFrom | None = None
 
     @property
     def from_return_estimate(self) -> bool:

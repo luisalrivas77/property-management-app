@@ -249,6 +249,9 @@ HOUSEHOLD_SCENARIO_NOT_CURRENT = "household_scenario.not_current"
 HOUSEHOLD_SCENARIO_ACCOUNT_INVALID = "household_scenario.account_invalid"
 # a one-off outside the months 1 … horizon after the newest closed month
 HOUSEHOLD_SCENARIO_ONE_OFF_OUTSIDE = "household_scenario.one_off_outside"
+# Phase 10 §7.17 (f), D328: a one-off paid from the investments, which the walk does not read
+# yet (Q-O202)
+HOUSEHOLD_SCENARIO_ONE_OFF_INVALID = "household_scenario.one_off_invalid"
 # a withdrawal that does not repeat the withdrawn row's levers
 HOUSEHOLD_SCENARIO_WITHDRAWAL_INVALID = "household_scenario.withdrawal_invalid"
 # D263, §7.6 (1): a percent change of a code with no measured spending in today's window

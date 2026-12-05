@@ -2942,6 +2942,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/household-play/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Household Play Preview */
+        post: operations["household_play_preview_api_household_play_preview_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/household-play/save": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Household Play Save */
+        post: operations["household_play_save_api_household_play_save_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/household-goal": {
         parameters: {
             query?: never;
@@ -13932,6 +13966,9 @@ export interface components {
          * @description A one-off in `month`. §7.3 amended (PR #434 review D): a one-off in a month at or
          *     before the newest closed month may stay in a scenario row; the plan ignores it, since the
          *     measured months already hold it. Only a month after the horizon's end is refused.
+         *     Phase 10 §7.17 (f), D328: `label` its name as typed in Durchspielen („Küche“), `paid_from`
+         *     where it is paid from (None: the reserve, as every one-off stored before); both optional,
+         *     so every row stored before still validates (an older image refuses a row holding them).
          */
         OneOff: {
             /** Month */
@@ -13943,6 +13980,9 @@ export interface components {
              * @default typed
              */
             source: components["schemas"]["OneOffSource"] | string;
+            /** Label */
+            label?: string | null;
+            paid_from?: components["schemas"]["OneOffPaidFrom"] | null;
         };
         /**
          * OneOffCode
@@ -13997,6 +14037,13 @@ export interface components {
             /** Amount */
             amount: string;
         };
+        /**
+         * OneOffPaidFrom
+         * @description Phase 10 §7.17 (f), D328: where a one-off expense is paid from. `investments` waits for
+         *     the walk to read it (Q-O202) and is refused on save and preview until then.
+         * @enum {string}
+         */
+        OneOffPaidFrom: "reserve" | "investments";
         /**
          * OneOffSource
          * @enum {string}
@@ -15145,6 +15192,26 @@ export interface components {
          */
         PlanWord: "on_track" | "behind" | "open";
         /**
+         * PlayDraft
+         * @description POST /household-play/preview: the draft. `amounts` the budget's amount a month per
+         *     category (the keys GET /household-budget/fixed's proposal lists, Q-O197), the whole draft
+         *     budget; None: the budget lever as saved (none stays none). `cancelled` the fixed wants
+         *     listed today the draft budget cancels whole (only with `amounts`). `income_changes` and
+         *     `one_offs` replace the default scenario's.
+         */
+        PlayDraft: {
+            /** Amounts */
+            amounts?: {
+                [key: string]: string;
+            } | null;
+            /** Cancelled */
+            cancelled?: string[];
+            /** Income Changes */
+            income_changes?: components["schemas"]["IncomeChange"][];
+            /** One Offs */
+            one_offs?: components["schemas"]["OneOff"][];
+        };
+        /**
          * PlayEffects
          * @description `budget` None without a lasting spending change (nothing to fold), where the adopt
          *     would refuse, or below three closed months; `reserve_dip` None without a one-off or when
@@ -15161,6 +15228,49 @@ export interface components {
             budget_saved_at?: string | null;
             /** Kept Lines */
             kept_lines?: components["schemas"]["KeptLineMonths"][];
+        };
+        /**
+         * PlayPreview
+         * @description POST /household-play/preview's answer, read only (§7.17 (b)): the plan and the goal for
+         *     the levers the save would write, Durchspielen's effects on them (the reserve's dip, the
+         *     year ends, when the budget was saved, how often each saved line held; `effects.budget`
+         *     always None here), the draft budget's side as GET /household-budget/fixed counts a budget
+         *     (None without one), and the month the goal is reached on these levers (`goal_reached`: on
+         *     the walk with the budget, and with the household's spending changes while any is still in
+         *     play; None without a goal or when it is not reached within the walk).
+         */
+        PlayPreview: {
+            plan: components["schemas"]["HouseholdPlan"];
+            goal?: components["schemas"]["HouseholdGoal"] | null;
+            effects: components["schemas"]["PlayEffects"];
+            budget?: components["schemas"]["BudgetSide"] | null;
+            budget_before?: components["schemas"]["BudgetSide"] | null;
+            /** Changes */
+            changes?: components["schemas"]["BudgetLineChange"][];
+            /** Goal Reached */
+            goal_reached?: string | null;
+        };
+        /**
+         * PlaySave
+         * @description POST /household-play/save: the draft as previewed, and per budget category a spending
+         *     change of the household also plans, the amount kept (as POST /household-budget/fixed's
+         *     `resolutions`; without it such a save is refused household_scenario.budget_collision).
+         */
+        PlaySave: {
+            /** Amounts */
+            amounts?: {
+                [key: string]: string;
+            } | null;
+            /** Cancelled */
+            cancelled?: string[];
+            /** Income Changes */
+            income_changes?: components["schemas"]["IncomeChange"][];
+            /** One Offs */
+            one_offs?: components["schemas"]["OneOff"][];
+            /** Resolutions */
+            resolutions?: {
+                [key: string]: components["schemas"]["BudgetResolution"];
+            };
         };
         /**
          * PlayedChange
@@ -26627,6 +26737,72 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HouseholdScenarioBudget"];
+                };
+            };
+            /** @description Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5) */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    household_play_preview_api_household_play_preview_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlayDraft"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlayPreview"];
+                };
+            };
+            /** @description Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5) */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    household_play_save_api_household_play_save_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlaySave"];
+            };
+        };
         responses: {
             /** @description Successful Response */
             201: {
