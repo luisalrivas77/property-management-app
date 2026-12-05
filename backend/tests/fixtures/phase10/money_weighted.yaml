@@ -6,8 +6,9 @@
 # (today − d) ÷ T, a spread flow ((today − day) + (today − until)) ÷ 2 ÷ T, every flow 1 when T = 0.
 # average = Σ amount × weight (exact); percent = gain ÷ average × 100, half-up to one decimal;
 # the average is served half-up to the cent. No percent (with the reason) when the gain is unknown
-# (gain_open), when the average is ≤ 0 (not_invested), or for a property whose sale tax is not
-# computed (tax_open). The arithmetic is worked by hand on each case, as exact fractions.
+# (gain_open), when the average is ≤ 0 (not_invested), when the money only passed through
+# (pass_through: taken out ≥ 90 % of paid in and the average < 10 % of paid in), or for a property
+# whose sale tax is not computed (tax_open). The arithmetic is worked by hand on each case, as exact fractions.
 cases:
   - id: two_payments_jan_nov
     # Luis's example: 1.000 € in January, 1.000 € in November, gain 100 €. T = 365;
@@ -119,3 +120,28 @@ cases:
       - {day: 2025-01-01, until: 2025-12-31, amount: '-2400.00'}
       - {day: 2026-01-01, until: 2026-12-05, amount: '-2000.00'}
     expect: {percent: '18.9', average: '59285.46', no_percent: null}
+
+  - id: money_passed_through
+    # An exchange the money only passed through (Luis, 5 Dec 2026): 2.000 € in on 1 Nov, 1.950 €
+    # out on 2 Nov, gain −50 € (fees). T = 34; 2 Nov weighs 33/34. average = 2000 − 1950 × 33/34
+    # = 1825/17 = 107.3529 …, 5.4 % of the 2.000 € paid in (< 10 %); taken out 1.950 = 97.5 % of
+    # it (≥ 90 %): no percent (it would be −50 ÷ 107.35 × 100 = −46.6).
+    today: 2026-12-05
+    gain: '-50.00'
+    flows:
+      - {day: 2026-11-01, amount: '2000.00'}
+      - {day: 2026-11-02, amount: '-1950.00'}
+    expect: {percent: null, average: '107.35', no_percent: pass_through}
+
+  - id: sold_after_a_long_hold
+    # Most of the money taken out, but after holding it long: 10.000 € in on 1 Jan 2024, 9.500 €
+    # out on 1 Nov 2026 (95 %), gain 3.000 €. T = 1069; 1 Nov 2026 weighs 34/1069.
+    # average = 10000 − 9500 × 34/1069 = 10367000/1069 = 9697.8484 …, 97 % of the money paid in
+    # (not < 10 %), so the percent stays: 3000 ÷ (10367000/1069) × 100 = 320700000/10367000
+    # = 30.9347 … → 30.9.
+    today: 2026-12-05
+    gain: '3000.00'
+    flows:
+      - {day: 2024-01-01, amount: '10000.00'}
+      - {day: 2026-11-01, amount: '-9500.00'}
+    expect: {percent: '30.9', average: '9697.85', no_percent: null}

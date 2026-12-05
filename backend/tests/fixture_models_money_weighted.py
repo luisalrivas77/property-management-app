@@ -27,7 +27,7 @@ class FlowIn(Schema):
 class Expect(Schema):
     percent: str | None  # one decimal, signed, as the wire carries it
     average: Money | None
-    no_percent: Literal["gain_open", "not_invested", "out_of_range"] | None
+    no_percent: Literal["gain_open", "not_invested", "pass_through", "out_of_range"] | None
 
 
 class Case(Schema):
