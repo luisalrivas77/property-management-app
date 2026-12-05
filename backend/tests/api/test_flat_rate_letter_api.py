@@ -8,7 +8,11 @@ from uuid import uuid4
 import pytest
 from api_support import create, new_property, new_tenancy, new_tenant, new_unit, ok, upload
 from pypdf import PdfReader
+from sqlalchemy import insert
 from test_tax_inputs import sessions as sessions  # noqa: F401 (users exist: recorded_by FK)
+
+from hausbuch.db.session import workspace_transaction
+from hausbuch.db.tables import document_extraction as extraction_table
 
 pytestmark = pytest.mark.db
 
@@ -95,3 +99,70 @@ def test_another_workspace_sees_nothing(client_a, client_b):
     )
     assert response.status_code == 404
     assert client_a.get(f"/api/tenancies/{uuid4()}/flat-rate-letter").status_code == 404
+
+
+def _plan(client, engine, ws, pid: str, title: str, fields: dict) -> str:
+    """A Wirtschaftsplan of the property with its stored reading (the API writes a reading only
+    through the worker's AI read, so the test stores it as the household's own version)."""
+    doc = ok(upload(client, f"%PDF-1.7 {title}".encode(), filename="wp.pdf"), 201)["id"]
+    typing = {"type": "wirtschaftsplan", "title": title, "document_date": "2029-11-10"}
+    ok(client.put(f"/api/documents/{doc}/typing", json={"typing": typing}))
+    stored = {
+        k: {"value": v, "confidence": "high", "checks": ["validates"]} for k, v in fields.items()
+    }
+    with workspace_transaction(engine, ws) as conn:
+        conn.execute(
+            insert(extraction_table).values(
+                workspace_id=ws,
+                document_id=doc,
+                version=1,
+                source="manual",
+                kind="wirtschaftsplan",
+                fields=stored,
+            )
+        )
+    create(client, f"/api/documents/{doc}/links", {"target_type": "property", "target_id": pid})
+    return doc
+
+
+def test_a_rise_from_a_decided_plan_names_the_plan_and_starts_with_it(
+    client_a, app_engine, fresh_workspaces
+):
+    """D155 (g5) through the real services: the plan in force when the Pauschale was set (150 €
+    passable) and one decided for 1 Jan 2030 (180 €); sent on 15 Oct 2029 the letter starts with
+    the plan, not on 1 Dec, and names the plan by its title and date."""
+    tenancy_id = _flat_rate(client_a, schedules=False)
+    unit_id = ok(client_a.get(f"/api/tenancies/{tenancy_id}"))["unit_id"]
+    pid = ok(client_a.get(f"/api/units/{unit_id}"))["property_id"]
+    base = {"hausgeld_total_monthly": "250.00", "hausgeld_ruecklage_monthly": "40.00"}
+    ws = fresh_workspaces[0]
+    _plan(client_a, app_engine, ws, pid, "Wirtschaftsplan 2024", base | {
+        "valid_from": "2024-01-01", "hausgeld_umlagefaehig_monthly": "150.00"
+    })  # fmt: skip
+    decided = _plan(client_a, app_engine, ws, pid, "Wirtschaftsplan 2030", base | {
+        "valid_from": "2030-01-01", "hausgeld_total_monthly": "300.00"
+    })  # fmt: skip
+    path = f"/api/tenancies/{tenancy_id}/flat-rate-letter"
+    # the decided plan's passable part is unknown: no letter, never the whole advance
+    response = client_a.get(path, params={"sent_on": "2029-10-15"})
+    assert (response.status_code, response.json()["code"]) == (422, "flat_rate.no_letter")
+    body = {"passable_monthly": "180.00", "shown_version": 1}
+    ok(client_a.put(f"/api/documents/{decided}/hausgeld-passable", json=body))
+
+    got = ok(client_a.get(path, params={"sent_on": "2029-10-15"}))
+    assert (got["kind"], got["rise"], got["new_pauschale"]) == ("raise", "30.00", "130.00")
+    assert (got["cost_from"], got["starts_on"]) == ("2030-01-01", "2030-01-01")
+    [reason] = got["reasons"]
+    assert reason["category"] == "hausgeld_umlagefaehig"
+    assert [s["kind"] for s in reason["now_sources"]] == ["document"]
+    assert reason["now_sources"][0]["id"] == decided
+
+    letter = {"sent_on": "2029-10-15", "sender_name": "Eigentümer A", "sender_address": ["X 1"]}
+    response = client_a.post(path, json=letter)
+    assert response.status_code == 200
+    pages = PdfReader(io.BytesIO(response.content)).pages
+    text = " ".join(" ".join(p.extract_text().split()) for p in pages)
+    assert "Wirtschaftsplan 2030 vom 10.11.2029" in text  # by title and date, D155 (7)
+    assert "Wirtschaftsplan 2024 vom 10.11.2029" in text
+    assert "ab dem 01.01.2030, dem Beginn des Wirtschaftsplans" in text
+    assert "130,00 €" in text

@@ -27,13 +27,24 @@ inputs of DraftFacts (the interpretations the spec left open are marked *):
   else 0.00.
 
 Every rate is half-up to the cent and names its allocations or tax input (principle 2).
+
+D155 (g), amended 5 Dec 2026: with at least one Wirtschaftsplan of the property (`plans`), the
+hausgeld_umlagefaehig rate comes from the plans only, never from payments (a booked split may
+not be the plan's): on a date the plan in force (the latest valid_from on or before it), else
+the first later plan (from_later); today the plan with the latest valid_from of all, also one
+starting after today (a decided rise or fall, `applies_from` its start). Plans of one
+valid_from are one: their known passable parts when they agree, else unknown. A plan's
+passable part is rules/performance/wirtschaftsplan.py's; unknown, the rate has no amount and
+every figure built on it is unknown (verdict unknown: no to-do to raise or lower, no letter).
+A raise's earliest start is the later of the month after next and today's applies_from.
 """
 
 from collections.abc import Sequence
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal
 from uuid import UUID
 
+from hausbuch.rules.performance.wirtschaftsplan import plan_passable
 from hausbuch.rules.tax._common import add_months, in_force
 from hausbuch.rules.tax.rounding import cents, one_decimal
 from hausbuch.schemas.allocation import AllocationCategory as C
@@ -47,11 +58,14 @@ from hausbuch.schemas.performance import (
     CostRate,
     FlatRateCheck,
     FlatRateLetterFigures,
+    FlatRatePlan,
     FlatRateVerdict,
     LetterReason,
+    PlanPassable,
     RateBasis,
     SettlementHint,
     TenancyFlatRate,
+    WirtschaftsplanFact,
 )
 from hausbuch.schemas.tax import (
     AllocationFact,
@@ -217,21 +231,103 @@ def _grundsteuer(
     return CostRate(category=C.GRUNDSTEUER, monthly=ZERO, basis=RateBasis.NONE), None
 
 
+class _Plans:
+    """The property's Wirtschaftspläne by valid_from (D155 (g)), each with its passable part;
+    plans of one valid_from are one group. `used` records the groups a level read."""
+
+    def __init__(self, plans: Sequence[WirtschaftsplanFact]):
+        self.read: list[tuple[WirtschaftsplanFact, PlanPassable]] = [
+            (p, plan_passable(p))
+            for p in sorted(plans, key=lambda p: (p.valid_from, str(p.document_id)))
+        ]
+        self.groups: dict[date, list[tuple[WirtschaftsplanFact, PlanPassable]]] = {}
+        for plan, passable in self.read:
+            self.groups.setdefault(plan.valid_from, []).append((plan, passable))
+        self.starts = sorted(self.groups)
+        self.used: set[date] = set()
+
+    def __bool__(self) -> bool:
+        return bool(self.starts)
+
+    def rate(self, on: date, *, now: bool) -> tuple[CostRate, date]:
+        """The Hausgeld's passable rate on `on` (today's level: `now`, the latest plan)."""
+        in_force = [d for d in self.starts if d <= on]
+        if now:
+            start, later = self.starts[-1], False
+        elif in_force:
+            start, later = in_force[-1], False
+        else:
+            start, later = self.starts[0], True
+        self.used.add(start)
+        group = self.groups[start]
+        known = [(p, pp.monthly) for p, pp in group if pp.monthly is not None]
+        if len({m for _, m in known}) == 1:
+            monthly = known[0][1]
+            rate = CostRate(
+                category=C.HAUSGELD_UMLAGEFAEHIG,
+                monthly=monthly,
+                basis=RateBasis.WIRTSCHAFTSPLAN,
+                from_later=later,
+                applies_from=start,
+                sources=[SourceRef(kind="document", id=p.document_id, amount=m) for p, m in known],
+            )
+        else:  # nothing known, or the plans of one start disagree
+            rate = CostRate(
+                category=C.HAUSGELD_UMLAGEFAEHIG,
+                monthly=None,
+                basis=RateBasis.PASSABLE_UNKNOWN,
+                from_later=later,
+                applies_from=start,
+                sources=[SourceRef(kind="document", id=p.document_id) for p, _ in group],
+            )
+        return rate, start
+
+    def conflicting(self, start: date) -> bool:
+        """The plans of one start give different known parts (D155 (g1), (g4))."""
+        return len({pp.monthly for _, pp in self.groups[start] if pp.monthly is not None}) > 1
+
+    def summary(self, blocking: set[date]) -> list[FlatRatePlan]:
+        out = []
+        for p, pp in self.read:
+            conflict = pp.monthly is not None and self.conflicting(p.valid_from)
+            out.append(
+                FlatRatePlan(
+                    document_id=p.document_id,
+                    title=p.title,
+                    document_date=p.document_date,
+                    extraction_version=p.extraction_version,
+                    valid_from=p.valid_from,
+                    total_monthly=p.total_monthly,
+                    passable_monthly=pp.monthly,
+                    passable_from=pp.source,
+                    conflicting=conflict,
+                    blocking=p.valid_from in blocking and (pp.monthly is None or conflict),
+                )
+            )
+        return out
+
+
 class _Levels:
-    def __init__(self, facts: DraftFacts):
+    def __init__(self, facts: DraftFacts, plans: Sequence[WirtschaftsplanFact]):
         self.cats = {c: _Category(c, facts.allocations) for c in FLAT_RATE_CATEGORIES}
         self.schedules = _schedules(facts.tax_inputs)
+        self.plans = _Plans(plans)
+        self.unknown: set[date] = set()  # the plan groups a level read without a part
 
-    def at(self, on: date) -> tuple[CostLevel, dict[C, date | None]]:
+    def at(self, on: date, *, now: bool = False) -> tuple[CostLevel, dict[C, date | None]]:
         rates, since = [], {}
         for c in FLAT_RATE_CATEGORIES:
             if c is C.GRUNDSTEUER:
                 rate, start = _grundsteuer(self.cats[c], self.schedules, on)
+            elif c is C.HAUSGELD_UMLAGEFAEHIG and self.plans:
+                rate, start = self.plans.rate(on, now=now)
+                if rate.monthly is None:
+                    self.unknown.add(start)
             else:
                 rate, start = _monthly(self.cats[c], on)
             rates.append(rate)
             since[c] = start
-        betrkv = sum((r.monthly for r in rates if r.category in FLAT_RATE_BETRKV), ZERO)
+        betrkv = _sum_known([r.monthly for r in rates if r.category in FLAT_RATE_BETRKV])
         return CostLevel(as_of=on, rates=rates, betrkv=betrkv), since
 
     def settlements(self, today: date) -> list[SettlementHint]:
@@ -251,6 +347,26 @@ class _Levels:
             )
             for a in sorted(hints, key=_order)
         ]
+
+
+def _sum_known(values: Sequence[Decimal | None]) -> Decimal | None:
+    """Σ, None when any value is unknown (D155 (g4): unknown is never 0.00)."""
+    if any(v is None for v in values):
+        return None
+    return sum((v for v in values if v is not None), ZERO)
+
+
+def cost_from(level: CostLevel) -> date | None:
+    """D155 (g5): the date a level's BetrKV rates apply from when that lies after its as_of
+    (a Wirtschaftsplan decided for later), else None."""
+    later = [
+        r.applies_from
+        for r in level.rates
+        if r.category in FLAT_RATE_BETRKV
+        and r.applies_from is not None
+        and r.applies_from > level.as_of
+    ]
+    return max(later) if later else None
 
 
 def in_force_on(t: TaxTenancy, day: date) -> bool:
@@ -306,8 +422,12 @@ def month_after_next(day: date) -> date:
     return add_months(date(day.year, day.month, 1), 2)
 
 
-def flat_rate_check(facts: DraftFacts, today: date) -> FlatRateCheck:
-    """D155 (3), (4): every flat_rate tenancy in force today with its share of the rise."""
+def flat_rate_check(
+    facts: DraftFacts, today: date, *, plans: Sequence[WirtschaftsplanFact]
+) -> FlatRateCheck:
+    """D155 (3), (4), (g): every flat_rate tenancy in force today with its share of the rise.
+    `plans` are the property's Wirtschaftspläne (keyword and required, so no caller can leave
+    them out and read the Hausgeld from its payments by accident)."""
     flat = [
         t
         for t in facts.tenancies
@@ -318,8 +438,8 @@ def flat_rate_check(facts: DraftFacts, today: date) -> FlatRateCheck:
     if not flat:
         return FlatRateCheck(property_id=property_id, as_of=today, pauschalen_total=ZERO)
 
-    levels = _Levels(facts)
-    now, since = levels.at(today)
+    levels = _Levels(facts, plans)
+    now, since = levels.at(today, now=True)
     set_info = {t.id: pauschale_set(t, today) for t in flat}
     by_date = {today: now}
     for _, set_on, _ in set_info.values():
@@ -327,6 +447,7 @@ def flat_rate_check(facts: DraftFacts, today: date) -> FlatRateCheck:
             by_date[set_on] = levels.at(set_on)[0]
     total = sum((p for p, _, _ in set_info.values()), ZERO)
     now_rates = {r.category: r.monthly for r in now.rates}
+    later = cost_from(now)
 
     tenancies = []
     for t in flat:
@@ -337,15 +458,20 @@ def flat_rate_check(facts: DraftFacts, today: date) -> FlatRateCheck:
                 category=c,
                 then=then_rates[c],
                 now=now_rates[c],
-                change=now_rates[c] - then_rates[c],
+                change=_change(then_rates[c], now_rates[c]),
             )
             for c in FLAT_RATE_CATEGORIES
         ]
-        flat_rise = sum((ch.change for ch in changes if ch.category in FLAT_RATE_BETRKV), ZERO)
-        rise = cents(flat_rise * pauschale / total) if total else ZERO
+        flat_rise = _sum_known([ch.change for ch in changes if ch.category in FLAT_RATE_BETRKV])
+        if flat_rise is None:
+            rise = None
+        else:
+            rise = cents(flat_rise * pauschale / total) if total else ZERO
         recorded = recorded_change(t, today)
         if recorded is not None:
             verdict = FlatRateVerdict.NONE  # already recorded: no to-do, letter or pre-fill
+        elif rise is None:
+            verdict = FlatRateVerdict.UNKNOWN  # D155 (g4): a plan's passable part is unknown
         elif rise > FLAT_RATE_RAISE_ABOVE:
             verdict = FlatRateVerdict.RAISE
         elif rise < 0:
@@ -355,7 +481,10 @@ def flat_rate_check(facts: DraftFacts, today: date) -> FlatRateCheck:
         fell = [
             since[ch.category]
             for ch in changes
-            if ch.category in FLAT_RATE_BETRKV and ch.change < 0 and since[ch.category]
+            if ch.category in FLAT_RATE_BETRKV
+            and ch.change is not None
+            and ch.change < 0
+            and since[ch.category]
         ]
         tenancies.append(
             TenancyFlatRate(
@@ -370,7 +499,7 @@ def flat_rate_check(facts: DraftFacts, today: date) -> FlatRateCheck:
                 flat_rise=flat_rise,
                 rise=rise,
                 verdict=verdict,
-                earliest_start=month_after_next(today)
+                earliest_start=_start(month_after_next(today), later)
                 if verdict is FlatRateVerdict.RAISE
                 else None,
                 # a category whose rate fell to nothing has no date of its own: today
@@ -388,11 +517,39 @@ def flat_rate_check(facts: DraftFacts, today: date) -> FlatRateCheck:
         tenancies=tenancies,
         levels=[by_date[d] for d in sorted(by_date)],
         settlements=levels.settlements(today),
+        plans=levels.plans.summary(levels.unknown),
     )
 
 
+def _change(then: Decimal | None, now: Decimal | None) -> Decimal | None:
+    return None if then is None or now is None else now - then
+
+
+def _start(after_next: date, later: date | None) -> date:
+    """D155 (g5): the later of the month after next and the date the new level applies."""
+    return after_next if later is None else max(after_next, later)
+
+
+def _plan_rise_from(
+    plans: Sequence[WirtschaftsplanFact], hausgeld: CostRate, later: date | None
+) -> date | None:
+    """`later` when the plan that starts then raised the Hausgeld's passable part against the
+    plan in force the day before (D155 (g5), amended after the review), else None."""
+    if later is None or hausgeld.applies_from != later or hausgeld.monthly is None:
+        return None
+    before, _ = _Plans(plans).rate(later - timedelta(days=1), now=False)
+    if before.monthly is None or hausgeld.monthly <= before.monthly:
+        return None
+    return later
+
+
 def flat_rate_letter(
-    facts: DraftFacts, today: date, tenancy_id: UUID, sent_on: date
+    facts: DraftFacts,
+    today: date,
+    tenancy_id: UUID,
+    sent_on: date,
+    *,
+    plans: Sequence[WirtschaftsplanFact],
 ) -> FlatRateLetterFigures | None:
     """D155 (7): the letter's figures for one tenancy, from today's check (fixture
     tests/fixtures/phase4/flat_rate_letter.yaml). None when the tenancy is not a flat_rate
@@ -400,28 +557,35 @@ def flat_rate_letter(
     already recorded from a later date). The reasons are the BetrKV categories with
     a cost then or now, never electricity; the new Pauschale is the old one plus the tenancy's
     rise, never below 0.00; a raise starts on the first day of the month after next from the
-    sending date (§560 Abs. 2 BGB), a lower on the date the cost fell (Abs. 3)."""
-    check = flat_rate_check(facts, today)
+    sending date (§560 Abs. 2 BGB), a lower on the date the cost fell (Abs. 3). D155 (g5): a
+    raise not before the date today's level applies from (`cost_from`, a decided
+    Wirtschaftsplan); no letter while the rise is unknown."""
+    check = flat_rate_check(facts, today, plans=plans)
     row = next((t for t in check.tenancies if t.tenancy_id == tenancy_id), None)
-    if row is None or row.verdict is FlatRateVerdict.NONE:
+    if row is None or row.verdict not in (FlatRateVerdict.RAISE, FlatRateVerdict.LOWER):
         return None
+    assert row.rise is not None and row.flat_rise is not None  # a raise or a lower is known
     levels = {lv.as_of: lv for lv in check.levels}
+    later = cost_from(levels[today])
     then = {r.category: r for r in levels[row.set_on].rates}
     now = {r.category: r for r in levels[today].rates}
     reasons = [
         LetterReason(
             category=c,
-            then=then[c].monthly,
-            now=now[c].monthly,
-            change=now[c].monthly - then[c].monthly,
+            then=then_monthly,
+            now=now_monthly,
+            change=now_monthly - then_monthly,
             then_sources=then[c].sources,
             now_sources=now[c].sources,
         )
         for c in FLAT_RATE_BETRKV
-        if then[c].monthly or now[c].monthly
+        if (then_monthly := then[c].monthly) is not None
+        and (now_monthly := now[c].monthly) is not None
+        and (then_monthly or now_monthly)
     ]
+    plan_rise_from = _plan_rise_from(plans, now[C.HAUSGELD_UMLAGEFAEHIG], later)
     if row.verdict is FlatRateVerdict.RAISE:
-        starts_on = month_after_next(sent_on)
+        starts_on = _start(month_after_next(sent_on), later)
     else:
         assert row.fell_on is not None  # TenancyFlatRate's validator
         starts_on = row.fell_on
@@ -437,6 +601,8 @@ def flat_rate_letter(
         sent_on=sent_on,
         starts_on=starts_on,
         set_on=row.set_on,
+        cost_from=later,
+        plan_rise_from=plan_rise_from,
         reasons=reasons,
         flat_rise=row.flat_rise,
         pauschale=row.pauschale,

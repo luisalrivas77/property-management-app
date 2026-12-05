@@ -82,6 +82,7 @@ export const assetsProperty = defineMessages({
     withoutSale: "Ohne Verkauf",
     backAtAssumptions: "bei euren Annahmen",
     saleToday: "Verkauf heute",
+    saleProfitToday: "Gewinn bei Verkauf heute",
     saleTodayBrings: (proceeds: string) => `brächte ${proceeds}`,
     // Eigenkapital (frame 9)
     equityToday: "heute",
@@ -253,6 +254,7 @@ export const assetsProperty = defineMessages({
     withoutSale: "Without a sale",
     backAtAssumptions: "at your assumptions",
     saleToday: "Sale today",
+    saleProfitToday: "Gain if sold today",
     saleTodayBrings: (proceeds: string) => `would bring ${proceeds}`,
     equityToday: "today",
     stepEquityToday: "1 · Equity today",

@@ -1,0 +1,188 @@
+"""Haushalt › Durchspielen's preview and save (phase 10 §7.17, D328, mockup 33e version 24).
+
+The page holds a draft (schemas.household_play.PlayDraft): the budget's amount per category,
+the fixed wants it cancels, the income changes and the one-offs. Both commands build the levers
+the same way (`draft_levers`): the default scenario in force with `income_changes` and
+`one_offs` replaced and, when `amounts` is sent, the budget lever as services.fixed_budget
+`saved_from` writes it, from the month running today (as POST /household-budget/fixed saves it
+without a `from_month`).
+
+- `preview` (POST /household-play/preview) answers the plan, the goal, Durchspielen's effects,
+  the draft budget's side and the goal's month for those levers. Reads only: the route runs it
+  in a read-only transaction, so nothing is stored (finding 2 of §7.17).
+- `save` (POST /household-play/save, „Als Budget übernehmen“) writes, in the command's one
+  transaction, a scenario row superseding the default with the income changes and one-offs
+  (only when they differ from the default's), then, with `amounts`, the budget through
+  services.fixed_budget `save_budget` (its checks and collision question). A refusal writes
+  neither.
+
+The goal's month (`goal_month`, finding 4): the goal rule fills `reached_with_budget` only from
+the household's spending changes still in play (services.goal `goal_inputs`), and a change on
+a budget line is cut from the budget's months (services.plan `budget_guard`); so the month is
+`reached_with_budget` only while the goal counts spending changes and one is still in play,
+else `reached`, which walks the budget itself (D321).
+"""
+
+from dataclasses import replace
+from datetime import date
+
+from sqlalchemy import Connection
+
+from hausbuch.rules.budget import fixed_budget as FB
+from hausbuch.rules.errors import HOUSEHOLD_SCENARIO_BUDGET_INVALID
+from hausbuch.rules.plan import spending as SP
+from hausbuch.schemas.budget import BudgetLineChange, BudgetSide
+from hausbuch.schemas.goal import HouseholdGoal
+from hausbuch.schemas.health import YearMonth, month_of
+from hausbuch.schemas.household import BudgetClass
+from hausbuch.schemas.household_play import PlayDraft, PlayPreview, PlaySave
+from hausbuch.schemas.plan import (
+    FixedBudgetSave,
+    HouseholdLevers,
+    HouseholdScenario,
+    HouseholdScenarioCreate,
+)
+
+from . import fixed_budget as F
+from . import household_scenarios as scenarios
+from .context import CommandContext
+from .documents import LOCAL_TIME_ZONE
+from .errors import RuleViolationError
+from .goal import preview_goal
+from .health import levers_one_off_codes
+from .plan import budget_guard, preview_plan
+from .plan_inputs import PlanInputs
+from .play_effects import play_effects
+
+DEFAULT_NAME = "Standard"  # the first default's name, as the screens create it
+
+
+def _refused(message: str) -> RuleViolationError:
+    return RuleViolationError([HOUSEHOLD_SCENARIO_BUDGET_INVALID], message)
+
+
+def draft_levers(
+    conn: Connection,
+    today: date,
+    draft: PlayDraft,
+    inputs: PlanInputs,
+) -> tuple[HouseholdScenario | None, HouseholdLevers, F.BudgetReads | None]:
+    """The default scenario in force (None: none saved), the levers the save would write for
+    `draft` and, when the levers hold a budget, the fixed budget's reads on them (for the
+    budget's side). RuleViolationError household_scenario.budget_invalid as POST
+    /household-budget/fixed refuses: amounts below three closed months, an amount on a code
+    that is not a budget category, a cancelled key that is not a fixed want listed today."""
+    row = scenarios.default_scenario(conn)
+    base = HouseholdLevers() if row is None else row.levers
+    levers = base.model_copy(
+        update={"income_changes": list(draft.income_changes), "one_offs": list(draft.one_offs)}
+    )
+    if draft.amounts is None and levers.budget is None:
+        return row, levers, None
+    # the reads on the draft's own levers, as the save's second write reads its first (without
+    # a default scenario the save writes one first, with the default levers and the draft's)
+    if row is None:
+        r = replace(F.budget_reads(conn, today, None, inputs), levers=levers)
+    else:
+        r = F.budget_reads(conn, today, row.model_copy(update={"levers": levers}), inputs)
+    if r.income is None or r.first is None or r.proposal is None:
+        raise _refused("a budget needs three closed months")
+    if draft.amounts is None:
+        return row, levers, r
+    overrides = levers.budget_class_overrides
+    wrong = sorted(c.value for c in draft.amounts if FB.category_of(c, overrides, r.codes) is not c)
+    if wrong:
+        raise _refused(f"not a budget category: {', '.join(wrong)}")
+    wants = {f.key for f in r.fixed if f.budget_class is BudgetClass.WANT}
+    if not set(draft.cancelled) <= wants:
+        raise _refused("only a fixed want listed today can be cancelled")
+    budget = F.saved_from(r, draft.amounts, month_of(today), cancelled=frozenset(draft.cancelled))
+    return row, levers.model_copy(update={"budget": budget}), r
+
+
+def goal_month(goal: HouseholdGoal | None, levers: HouseholdLevers) -> YearMonth | None:
+    """The month the goal is reached on `levers` (the module doc)."""
+    if goal is None or goal.goal is None:
+        return None
+    codes = levers_one_off_codes(levers)
+    in_play = budget_guard(SP.in_play(levers.spending_changes, codes), levers, codes)
+    choice = goal.choice
+    if choice is not None and choice.spending is not None and in_play:
+        return goal.reached_with_budget
+    return goal.reached
+
+
+def _sides(
+    r: F.BudgetReads, base: HouseholdLevers, levers: HouseholdLevers
+) -> tuple[BudgetSide | None, BudgetSide | None, list[BudgetLineChange]]:
+    """The draft budget's side, the side it is compared with (the saved budget, else the usual
+    month as a budget) and each line that differs, as GET /household-budget/fixed counts a
+    budget (its `sides`); none without a budget in the draft."""
+    if levers.budget is None:
+        return None, None, []
+    assert r.proposal is not None and r.first is not None
+    after = F.counted(r, levers.budget)
+    before = F._usual(r.proposal, r.first) if base.budget is None else F.counted(r, base.budget)
+    return (
+        F._side(r, after),
+        F._side(r, before),
+        F._changes(r, before, after, all_lines=False),
+    )
+
+
+def preview(conn: Connection, today: date, draft: PlayDraft) -> PlayPreview:
+    """POST /household-play/preview (the module doc). Reads only: no row, no event."""
+    inputs = PlanInputs(conn, today)
+    row, levers, r = draft_levers(conn, today, draft, inputs)
+    base = HouseholdLevers() if row is None else row.levers
+    plan = preview_plan(conn, today, levers)
+    goal = preview_goal(conn, today, levers) if levers.goal is not None else None
+    effects = play_effects(conn, today, levers).model_copy(update={"budget": None})
+    after, before, changes = (None, None, []) if r is None else _sides(r, base, levers)
+    return PlayPreview(
+        plan=plan,
+        goal=goal,
+        effects=effects,
+        budget=after,
+        budget_before=before,
+        changes=changes,
+        goal_reached=goal_month(goal, levers),
+    )
+
+
+def save(ctx: CommandContext, data: PlaySave) -> HouseholdScenario:
+    """POST /household-play/save (the module doc): the default scenario in force after the
+    writes (the row in force when nothing differs). RuleViolationError as POST
+    /household-scenarios and POST /household-budget/fixed refuse; BudgetCollisionError
+    household_scenario.budget_collision for a collision `resolutions` leaves open. Nothing is
+    written then (one transaction)."""
+    scenarios._lock(ctx)
+    row = scenarios.default_scenario(ctx.conn)
+    base = HouseholdLevers() if row is None else row.levers
+    income = list(data.income_changes)
+    one_offs = list(data.one_offs)
+    if row is None or base.income_changes != income or base.one_offs != one_offs:
+        levers = base.model_copy(update={"income_changes": income, "one_offs": one_offs})
+        scenarios.create_scenario(
+            ctx,
+            HouseholdScenarioCreate(
+                name=DEFAULT_NAME if row is None else row.name,
+                is_default=True,
+                levers=HouseholdLevers.model_validate(levers.model_dump(mode="json")),
+                supersedes_id=None if row is None else row.id,
+            ),
+        )
+    if data.amounts is not None:
+        today = ctx.now.astimezone(LOCAL_TIME_ZONE).date()
+        F.save_budget(
+            ctx,
+            FixedBudgetSave(
+                amounts=data.amounts,
+                from_month=month_of(today),
+                cancelled=list(data.cancelled),
+                resolutions=data.resolutions,
+            ),
+        )
+    saved = scenarios.default_scenario(ctx.conn)
+    assert saved is not None  # written above when none was in force
+    return saved

@@ -12,6 +12,7 @@ import { type ReactNode } from "react";
 
 import type { components } from "@/api/types";
 import { useT } from "@/i18n";
+import { budgetKeep } from "@/i18n/budgetKeep";
 import { goalText } from "@/i18n/goal";
 import { goalPathText } from "@/i18n/goalPath";
 import { goalScreenText } from "@/i18n/goalScreen";
@@ -19,6 +20,15 @@ import { planPageText } from "@/i18n/planPage";
 import { HOUSEHOLD_PLAY, RATE_LEVER } from "@/lib/planningRoutes";
 
 import { type Detail, useChildLink } from "./DetailPanel";
+import {
+  budgetBridgeLines,
+  cutsBridgeLines,
+  KeepButton,
+  KeepFeedback,
+  KeptCard,
+  KeptMissing,
+  useKeep,
+} from "./budgetKeep";
 import { budgetLabelOf } from "./fixedBudget";
 import { type PathView } from "./goalPathWord";
 import { actionOf, diffHolds, hasPlan, largestDelay, monthOf, monthsBetween, wordTone } from "./goalView";
@@ -97,6 +107,8 @@ export interface GoalPanelProps {
   adopt: () => void;
   adopting: boolean;
   adoptError: ReactNode;
+  /** After „Behalten“ (§7.18 (c)): the goal and its extras read again. */
+  reload: () => void;
 }
 
 /** The panel's title for an id of the redesign, or null when the id is not one of them (or has
@@ -211,14 +223,29 @@ function PlanPanel(props: GoalPanelProps) {
   // 33c frames 12, 21: the wants the plan's budget cuts, each line as Monat's proposal lists it
   const cuts = extras.details?.plan_wants ?? null;
   const budgetLabel = budgetLabelOf(extras.budget ?? undefined);
+  // §7.18 (c): every cut carries „Behalten“; a keep reads the goal again
+  const tk = useT(budgetKeep);
+  const kf = useKitFormat();
+  const keeper = useKeep(props.reload);
   const cutRows = (cuts?.cuts ?? []).map((c) => ({
     key: `${c.key}-${c.fixed_key ?? ""}`,
     label: c.fixed_key != null ? (nonZeroAmount(c.after) ? (c.label ?? budgetLabel(c.key)) : t.cutCancelled(c.label ?? budgetLabel(c.key))) : budgetLabel(c.key),
-    sub: t.cutSub(p.euro(c.before)),
+    sub: (
+      <>
+        {t.cutSub(p.euro(c.before))}
+        <KeepButton change={c} keeper={keeper} />
+      </>
+    ),
     figure: p.euro(c.after),
   }));
   const cutFold = foldRows(cutRows);
   const cutRow = (one: (typeof cutRows)[number]) => <FigureRow key={one.key} label={one.label} sub={one.sub} figure={one.figure} />;
+  // the kept items: the plan's own list, else the budget's (a plan with nothing left to cut
+  // serves no plan_wants)
+  const kept = cuts?.kept ?? extras.budget?.kept ?? [];
+  const keptPlan = extras.details?.kept_plan ?? null;
+  const bridge = extras.details?.budget_bridge ?? null;
+  const cutsBridge = extras.details?.cuts_bridge ?? null;
   if (!view) return null;
   const path = view.path;
   const due = goal.goal ? monthYear(goal.goal.due_month) : "";
@@ -339,24 +366,55 @@ function PlanPanel(props: GoalPanelProps) {
             />
           )}
           <PanelNote>{samePlan ? t.planNote : from ? t.planFromNote : t.noBudget}</PanelNote>
+          {bridge ? (
+            <div data-testid="goal-budget-bridge">
+              <Calc label={tk.bridgeTitle} lines={budgetBridgeLines(tk, kf, bridge)} />
+              {isPositive(bridge.extra_saving) ? <PanelNote>{tk.bridgeNoteExtra}</PanelNote> : null}
+              {bridge.extra_saving.startsWith("-") ? <PanelNote>{tk.bridgeNoteShort}</PanelNote> : null}
+            </div>
+          ) : null}
           {aboveNeed != null && !isNil(aboveNeed) ? (
             <PanelNote>{isPositive(aboveNeed) ? t.aboveNeed(p.euro(aboveNeed)) : t.belowNeed(p.euro(neg(aboveNeed)))}</PanelNote>
           ) : null}
           <PanelNote>{t.monthNote}</PanelNote>
         </PanelStep>
-        {cuts ? (
+        {cuts || kept.length > 0 || keptPlan ? (
           <PanelStep title={num(t.stepCuts)}>
-            <Fold
-              openLabel={t.more(cutRows.length)}
-              closeLabel={t.fewer}
-              more={cutFold.folded.length > 0 ? <RowList>{cutFold.folded.map(cutRow)}</RowList> : undefined}
-            >
-              <RowList label={t.stepCuts}>{cutFold.shown.map(cutRow)}</RowList>
-            </Fold>
-            <RowList>
-              <FigureRow label={t.wantsTogether(p.euro(cuts.usual))} figure={p.euro(cuts.planned)} />
-            </RowList>
-            <PanelNote>{t.cutsNote}</PanelNote>
+            {cuts ? (
+              <>
+                <Fold
+                  openLabel={t.more(cutRows.length)}
+                  closeLabel={t.fewer}
+                  more={cutFold.folded.length > 0 ? <RowList>{cutFold.folded.map(cutRow)}</RowList> : undefined}
+                >
+                  <RowList label={t.stepCuts}>{cutFold.shown.map(cutRow)}</RowList>
+                </Fold>
+                <RowList>
+                  <FigureRow label={t.wantsTogether(p.euro(cuts.usual))} figure={p.euro(cuts.planned)} />
+                </RowList>
+                <PanelNote>{t.cutsNote}</PanelNote>
+              </>
+            ) : null}
+            {cutsBridge && isPositive(cutsBridge.cuts) ? (
+              <div data-testid="goal-cuts-bridge">
+                <Calc label={tk.cutsTitle} lines={cutsBridgeLines(tk, kf, cutsBridge)} />
+              </div>
+            ) : null}
+            <KeptCard kept={kept} keeper={keeper} label={budgetLabel} />
+            {keptPlan ? (
+              <KeptMissing
+                keptPlan={keptPlan}
+                kept={kept}
+                label={budgetLabel}
+                monthYear={monthYear}
+                goalLink={
+                  <Button secondary link={props.detail.linkProps(ZIEL_IDS.form)}>
+                    {tk.changeGoal}
+                  </Button>
+                }
+              />
+            ) : null}
+            <KeepFeedback keeper={keeper} />
           </PanelStep>
         ) : null}
         {save?.amount_depot != null && save.amount_crypto != null ? (
@@ -884,12 +942,13 @@ function TodoPanel(props: GoalPanelProps) {
         </PanelStep>
         <PanelStep title={num(t.stepChanges)}>
           <RowList>
-            <FigureRow label={t.tabMonth} sub={side ? t.tabMonthText(p.euro(side.total), p.euro(side.saving)) : undefined} />
+            <FigureRow label={t.tabMonth} sub={side ? t.tabMonthText(p.euro(side.total)) : undefined} />
             <FigureRow label={t.tabGoal} sub={t.tabGoalText} />
             <FigureRow label={t.tabPlay} sub={t.tabPlayText} />
           </RowList>
           <PanelNote>{side ? t.savedNote(p.euro(side.total), p.euro(side.saving)) : t.savedNotePlain}</PanelNote>
         </PanelStep>
+        <BridgeStep props={props} title={num} />
         {path.adoptable && !view.current ? (
           <div className="zgoal-btn">
             <Button onClick={props.adopt} disabled={props.adopting}>
@@ -900,6 +959,24 @@ function TodoPanel(props: GoalPanelProps) {
         {props.adoptError}
       </PanelBody>
     </>
+  );
+}
+
+/** §7.18 (d) 1 on frames 21 and 21c: chain 1, from the budget's planned saving to the plan's
+ * monthly amount, every line the server's (GET /household-goal/details `budget_bridge`). */
+function BridgeStep({ props, title }: { props: GoalPanelProps; title: (text: string) => string }) {
+  const tk = useT(budgetKeep);
+  const kf = useKitFormat();
+  const bridge = props.extras.details?.budget_bridge ?? null;
+  if (!bridge) return null;
+  return (
+    <PanelStep title={title(tk.bridgeTitle)}>
+      <div data-testid="goal-budget-bridge">
+        <Calc label={tk.bridgeTitle} lines={budgetBridgeLines(tk, kf, bridge)} />
+      </div>
+      {isPositive(bridge.extra_saving) ? <PanelNote>{tk.bridgeNoteExtra}</PanelNote> : null}
+      {bridge.extra_saving.startsWith("-") ? <PanelNote>{tk.bridgeNoteShort}</PanelNote> : null}
+    </PanelStep>
   );
 }
 
@@ -925,6 +1002,7 @@ function SavedPanel(props: GoalPanelProps) {
             <Calc label={t.savedTitle} lines={lines} />
           </PanelStep>
         ) : null}
+        <BridgeStep props={props} title={num} />
         <Buttons>
           <Button link={{ href: MONTH_TAB }}>{t.toMonth} ›</Button>
           <Button secondary onClick={props.detail.close}>

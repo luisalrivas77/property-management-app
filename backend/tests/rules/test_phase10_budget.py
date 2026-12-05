@@ -65,10 +65,19 @@ D321_RULE_VERSION = "2be79766313295eca12f6e626be167d119bfb12d15f7c90649cb32c1335
 # worth in parts; additive output, every figure of the walk unchanged, so no stored figure
 # moves; was D321_RULE_VERSION).
 PARTS_RULE_VERSION = "391f44a767b0342776c899186896dab7b982cf421b6f54281447477e51cc7acc"
+# Moved 5 Dec 2026 by §7.18 (m) (rules/plan: the rate stretches count a saved budget's total
+# from its first month, `MonthBasis.planned`; read on request, so no stored figure moves;
+# rules/goal is not hashed; was PARTS_RULE_VERSION).
+BUDGET_RATE_RULE_VERSION = "6c6921f3230a87b8734b6c333619d07d3aef8b299e7087fd5fe3f4d15954d8fe"
+# Moved 5 Dec 2026 by §7.17 (f), Q-O202 (rules/plan: an expense paid from the investments
+# leaves the funds and crypto, not the month's free cash; no stored row could hold it before,
+# the API refused it, so no stored figure moves; was BUDGET_RATE_RULE_VERSION).
+PAID_FROM_RULE_VERSION = "518363fca732c09c9b144e374947f6405df5349e46505eaf8d1475879fb6df23"
 # Moved 5 Dec 2026 by §7.18 (f) 1, D334 (rules/health/one_offs.py: one-off decided per payment
-# by code, the one-off codes no longer counting). No stored month is rewritten (D242, Q-O206):
-# `health-check` lists the months that now read differently (was PARTS_RULE_VERSION).
-ONE_OFFS_RULE_VERSION = "b1120735fa86a941b86611bcd3a2647ac3a4b2a66993e735f07df1ca72a8c7ac"
+# by code, the one-off codes no longer counting, the size rule on months of history only). No
+# stored month is rewritten (D242, Q-O206): `health-check` lists the months that now read
+# differently (was PAID_FROM_RULE_VERSION).
+ONE_OFFS_RULE_VERSION = "1589c2b33c76050cec8977f6bef9e1459a45241c48f606faabd31dfdf6f316e4"
 
 
 def _view(case: phase10.BudgetCase):
@@ -250,10 +259,14 @@ def test_references_do_not_touch_the_rule_version() -> None:
     only with wave 3's one-off marks (§7.9 (c) 2), §7.12's one-offs by category (D307,
     D308), §7.11 (g)'s need from needs (D305), §7.11 (a)'s walk (D301), §7.11 (h)'s draw
     from the invested money, §7.11 (j)'s money a walk invests (D312) and §7.15 (b)'s saved
-    budget in the walk (D321) and §7.14's walk in parts, pinned so any other change shows."""
+    budget in the walk (D321), §7.14's walk in parts and §7.18 (m)'s rate and goal with a saved
+    budget, Q-O202's one-off from the investments and §7.18 (f)'s one-off per payment (D334),
+    pinned so any other change shows."""
     assert rule_version() == ONE_OFFS_RULE_VERSION
     versions = {
         ONE_OFFS_RULE_VERSION,
+        PAID_FROM_RULE_VERSION,
+        BUDGET_RATE_RULE_VERSION,
         PARTS_RULE_VERSION,
         D321_RULE_VERSION,
         D312_RULE_VERSION,
@@ -264,7 +277,7 @@ def test_references_do_not_touch_the_rule_version() -> None:
         WAVE3_RULE_VERSION,
         MAIN_RULE_VERSION,
     }
-    assert len(versions) == 10
+    assert len(versions) == 12
     root = Path(B.__file__).resolve().parents[1]
     assert not list((root / "health").glob("*budget*"))
     assert not list((root / "plan").glob("*budget*"))

@@ -1,21 +1,19 @@
 "use client";
 
-// Haushalt › Durchspielen (phase 10 §7.10 (a), D299; redesign §7.14, mockup 33e version 23; the
-// fixed budget §7.15 (g), D326): a change tried before it is made. The main card is the month the
-// goal is reached with the changes (and how much earlier or later than today); „Eure Änderungen“
-// lists each change as its own row with its own months, each opening its panel; „Was das bewirkt“
-// sets today against the changes (saved a month, savings rate, reserve target, net worth at a
-// year end), each row opening its calculation; „Als Budget übernehmen“ keeps the changes and
-// writes the fixed budget from them (§7.15 ruling 2: this is how a household sets its own
-// budget). With nothing changed, four starting points; once a budget is kept, the main card says
-// so and the kept lines stay listed, each one changed or taken back in its panel.
+// Haushalt › Durchspielen (phase 10 §7.17, D328; mockup 33e version 24): a change tried before
+// it is made. Every amount is a field on the page: the income a month, each category of
+// Notwendiges and Wünsche (the fixed wants with „gekündigt“), the one-offs. While a member
+// types, POST /household-play/preview answers what the draft does, 600 ms after the last
+// keystroke, and stores nothing; the main card (the month the goal is reached) and „Was das
+// bewirkt“ move with it. Only „Als Budget übernehmen“ writes (POST /household-play/save, after
+// frame 13 asks once more); „Vorschlag der App“ fills every field with the proposal, unsaved;
+// „Zurücksetzen“ goes back to what is saved. After a save every field stays changeable.
 //
-// The draft is held as changes on the saved levers (playDraft.ts) in the provider, so it survives
-// a switch to another Haushalt tab. „Was das bewirkt“ reads POST /household-plan/preview and POST
-// /household-goal/preview for the draft, asked 600 ms after the last keystroke. Every figure is
-// the server's (D269); this file formats them and builds the levers from what a member typed. The
-// panels are in householdPlayPanels.tsx.
-import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
+// The draft lives above the tabs (householdPlayDraft.tsx), so nothing on Monat, Ziel or Reserve
+// moves before the save. Every figure is the server's (D269): the class totals, the goal's month
+// today (the empty draft's preview) and with the changes, the effects; this file formats them
+// and turns what a member typed into the draft. The panels are in householdPlayPanels.tsx.
+import { type ReactNode, useEffect, useRef, useState } from "react";
 
 import { api, ok } from "@/api/client";
 import type { components } from "@/api/types";
@@ -27,50 +25,44 @@ import { ErrorNotice } from "@/lib/ErrorNotice";
 
 import { type Resolutions, useBudgetWrite } from "./budgetCollision";
 import { DetailLayout, type Detail, useDetail } from "./DetailPanel";
+import { budgetLabelOf } from "./fixedBudget";
 import { todayIso } from "./format";
-import { fillLevers, type HouseholdLevers, type HouseholdPlan } from "./healthShared";
-import { goalTargetText, type HouseholdGoal, loadGoal } from "./householdGoal";
+import { fillLevers, type HouseholdPlan } from "./healthShared";
+import { goalTargetText } from "./householdGoal";
 import { type PlanReady, surplusRow, TooFewMonths, usePlan } from "./householdPlan";
-import { PlayPanels } from "./householdPlayPanels";
 import {
-  Button,
-  Buttons,
-  Card,
-  CardHead,
-  Chip,
-  Dot,
-  Fold,
-  Footnotes,
-  LinkRow,
-  MainCard,
-  type Tone,
-  useKitFormat,
-} from "./kit";
+  atProposal,
+  changedAmounts,
+  draftCount,
+  type OneOff,
+  playBody,
+  type PlayDraft,
+  type PlayDraftBody,
+  type PlayDraftState,
+  type PlayStart,
+  playStart,
+  sameMoney,
+  savedBody,
+  stepMoney,
+  usePlayDraft,
+  withProposal,
+} from "./householdPlayDraft";
+import { PlayPanels } from "./householdPlayPanels";
+import { decimalInput, toMoneyString } from "./input";
+import { Button, Buttons, Card, CardHead, Chip, Dot, Footnotes, MainCard, SegSwitch, type Tone, Toggle, useKitFormat } from "./kit";
 import { ALLOCATION_CATEGORY } from "./labels";
 import { usePlanFormat } from "./planFormat";
-import {
-  applyPlay,
-  type EffectPeriod,
-  effectPeriods,
-  fromLevers,
-  incomeRowChange,
-  mergePeriods,
-  moneyDifference,
-  monthAfter,
-  monthsBetween,
-  type PlayChanges,
-  playCount,
-} from "./playDraft";
+import { monthAfter, monthsBetween } from "./playDraft";
 import { Loading } from "./ui";
 
 import "./householdPlay.css";
 
 type AllocationCategory = components["schemas"]["AllocationCategory"];
-type BudgetLine = components["schemas"]["BudgetLine"];
 type FixedBudgetView = components["schemas"]["FixedBudgetView"];
-type SpendingChange = components["schemas"]["SpendingChange"];
-type PlayedChange = components["schemas"]["PlayedChange"];
+type BudgetSide = components["schemas"]["BudgetSide"];
+export type PlayAnswer = components["schemas"]["PlayPreview"];
 export type PlayEffects = components["schemas"]["PlayEffects"];
+type HouseholdScenarioBudget = components["schemas"]["HouseholdScenarioBudget"];
 
 /** The kind of panel ids this tab opens (`#d-spiel-…`). */
 export const PLAY_DETAIL = "spiel";
@@ -79,6 +71,8 @@ const DEBOUNCE_MS = 600;
 /** Rule 10 of „Chosen so far“: a list of more than 5 rows shows its first 4. */
 export const FOLD_AT = 5;
 const FOLD_SHOWN = 4;
+const STEP_CATEGORY = 1000; // 10 € a press, in cents
+const STEP_INCOME = 5000; // 50 € a press
 
 /** Haushalt › Durchspielen inside a `PlanProvider` that lays out no panel (page.tsx). */
 export function HouseholdPlayTab() {
@@ -91,90 +85,6 @@ export function HouseholdPlayTab() {
   );
 }
 
-// --- the preview -----------------------------------------------------------------------------
-
-export interface PlayPreview {
-  plan: HouseholdPlan;
-  goal: HouseholdGoal | null;
-  pending: boolean;
-  error: unknown;
-}
-
-/** Both previews for the draft's levers, asked together a moment after the last keystroke; an
- * answer that arrives after a newer request was sent is dropped, and the last good answer stays
- * on screen while the next one is computed („rechnet …“). Nothing is stored. */
-function usePlayPreview(saved: HouseholdPlan, savedGoal: HouseholdGoal | null, levers: HouseholdLevers, idle: boolean): PlayPreview {
-  const key = JSON.stringify(levers);
-  const withGoal = levers.goal != null;
-  const [result, setResult] = useState<{ key: string; plan: HouseholdPlan; goal: HouseholdGoal | null } | null>(null);
-  const [error, setError] = useState<{ key: string; error: unknown } | null>(null);
-  const latest = useRef(0);
-
-  useEffect(() => {
-    if (idle) return;
-    const body = { levers: JSON.parse(key) as HouseholdLevers, scenario_id: saved.scenario_id ?? null };
-    const id = latest.current + 1;
-    latest.current = id;
-    const timer = window.setTimeout(() => {
-      Promise.all([
-        ok(api.POST("/api/household-plan/preview", { body })),
-        withGoal ? ok(api.POST("/api/household-goal/preview", { body })) : Promise.resolve(null),
-      ]).then(
-        ([plan, goal]) => {
-          if (id !== latest.current) return;
-          setResult({ key, plan, goal });
-          setError(null);
-        },
-        (caught: unknown) => {
-          if (id === latest.current) setError({ key, error: caught });
-        },
-      );
-    }, DEBOUNCE_MS);
-    return () => window.clearTimeout(timer);
-  }, [key, idle, saved, withGoal]);
-
-  if (idle) return { plan: saved, goal: savedGoal, pending: false, error: null };
-  const failed = error?.key === key ? error.error : null;
-  return {
-    plan: result?.plan ?? saved,
-    goal: result ? result.goal : savedGoal,
-    pending: result?.key !== key && failed == null,
-    error: failed,
-  };
-}
-
-/** POST /household-plan/play-effects for the draft (the saved levers with nothing changed): the
- * budget after „Als Budget übernehmen“, the reserve's dip, the year ends' split, the save date
- * and the kept lines' months, all the server's (D269). Asked with the previews; while the next
- * answer is computed only the save date and the kept lines stay; a failure shows nothing extra
- * (the previews say it). */
-function usePlayEffects(saved: HouseholdPlan, levers: HouseholdLevers): PlayEffects | null {
-  const key = JSON.stringify(levers);
-  const [result, setResult] = useState<{ key: string; saved: HouseholdPlan; effects: PlayEffects } | null>(null);
-  const latest = useRef(0);
-  useEffect(() => {
-    const body = { levers: JSON.parse(key) as HouseholdLevers, scenario_id: saved.scenario_id ?? null };
-    const id = latest.current + 1;
-    latest.current = id;
-    const timer = window.setTimeout(() => {
-      ok(api.POST("/api/household-plan/play-effects", { body })).then(
-        (effects) => id === latest.current && setResult({ key, saved, effects }),
-        () => id === latest.current && setResult(null),
-      );
-    }, DEBOUNCE_MS);
-    return () => window.clearTimeout(timer);
-  }, [key, saved]);
-  if (result?.saved !== saved) return null;
-  if (result.key === key) return result.effects;
-  // An answer for another draft: the save date and the kept lines hold, the rest waits.
-  return { ...result.effects, budget: null, reserve_dip: null, year_ends: [] };
-}
-
-/** "2026-11-29T10:00:00Z" → the day in Berlin, "2026-11-29". */
-export function berlinDay(moment: string): string {
-  return new Date(moment).toLocaleDateString("sv-SE", { timeZone: "Europe/Berlin" });
-}
-
 // --- reading the server's figures ------------------------------------------------------------
 
 export function segmentAt(plan: HouseholdPlan, month: string) {
@@ -182,17 +92,22 @@ export function segmentAt(plan: HouseholdPlan, month: string) {
   return rates.find((segment) => segment.from_month <= month && month <= segment.to_month) ?? rates.at(-1) ?? null;
 }
 
-function segmentStarts(plan: HouseholdPlan): string[] {
-  return (plan.spending_play?.rates ?? []).map((segment) => segment.from_month);
-}
-
 export function reserveReached(plan: HouseholdPlan) {
   return (plan.paths ?? []).find((path) => path.key === "as_is")?.reached ?? null;
 }
 
-export function goalReached(goal: HouseholdGoal | null) {
-  if (!goal?.goal) return null;
-  return goal.choice?.spending ? (goal.reached_with_budget ?? null) : (goal.reached ?? null);
+/** A year end's figure, or, when the walk stopped before it because the reserve ran out
+ * (D301; `projection.used_up`), that month („Reserve leer März 2028“) instead of „–“. */
+export function endFigure(
+  plan: HouseholdPlan,
+  point: { total: string } | null,
+  euro: (value: string | null | undefined) => string,
+  monthYear: (month: string | null | undefined) => string,
+  usedUp: (month: string) => string,
+): string {
+  if (point) return euro(point.total);
+  const month = plan.projection?.used_up ?? null;
+  return month ? usedUp(monthYear(month)) : euro(null);
 }
 
 /** The projection's 31 December of `year`, else its last point. */
@@ -201,127 +116,96 @@ export function pointAt(plan: HouseholdPlan, year: string | null) {
   return (year ? points.find((point) => point.on.startsWith(year)) : undefined) ?? points.at(-1) ?? null;
 }
 
-/** The change the play holds for a code (a group's own code on the group row). */
-export function playedOf(plan: HouseholdPlan, code: string): PlayedChange | undefined {
-  for (const group of plan.spending_play?.groups ?? []) {
-    if (group.code === code && group.changes?.length) return group.changes[0];
-    for (const row of group.rows) if (row.code === code && row.changes?.length) return row.changes[0];
-  }
-  return undefined;
-}
-
 export function categoryName(code: string): string {
   return ALLOCATION_CATEGORY[code as AllocationCategory] ?? code;
 }
 
-/** The effect month when the draft holds no row with months: the latest start among the draft's
- * rows, else the first month after the newest closed one. */
-function effectMonth(changes: PlayChanges, first: string): string {
-  const starts = [
-    ...Object.values(changes.spending).flatMap((change) => (change ? [change.from_month] : [])),
-    ...(changes.incomeRow ? [changes.incomeRow.from] : []),
-  ];
-  return starts.reduce((latest, month) => (month > latest ? month : latest), first);
+/** "2026-11-29T10:00:00Z" → the day in Berlin, "2026-11-29". */
+export function berlinDay(moment: string): string {
+  return new Date(moment).toLocaleDateString("sv-SE", { timeZone: "Europe/Berlin" });
+}
+
+// --- the previews ----------------------------------------------------------------------------
+
+interface Answer {
+  answer: PlayAnswer | null;
+  pending: boolean;
+  error: unknown;
+  /** The body the answer is for (the save sends exactly it). */
+  body: PlayDraftBody | null;
+}
+
+/** POST /household-play/preview for `body`, `delay` ms after it last changed; an answer that
+ * arrives after a newer request was sent is dropped, and the last good answer stays on screen
+ * while the next one is computed („rechnet …“), within one `round` of the draft. Nothing is stored (§7.17 (b)). */
+function usePreview(body: PlayDraftBody | null, delay: number, again: unknown, round = 0): Answer {
+  const key = body ? JSON.stringify(body) : null;
+  const [result, setResult] = useState<{ key: string; again: unknown; round: number; answer: PlayAnswer } | null>(null);
+  const [failed, setFailed] = useState<{ key: string; error: unknown } | null>(null);
+  const latest = useRef(0);
+  useEffect(() => {
+    if (key === null) return;
+    const id = latest.current + 1;
+    latest.current = id;
+    const timer = window.setTimeout(() => {
+      ok(api.POST("/api/household-play/preview", { body: JSON.parse(key) as PlayDraftBody })).then(
+        (answer) => {
+          if (id !== latest.current) return;
+          setResult({ key, again, round, answer });
+          setFailed(null);
+        },
+        (error: unknown) => {
+          if (id === latest.current) setFailed({ key, error });
+        },
+      );
+    }, delay);
+    return () => window.clearTimeout(timer);
+  }, [key, delay, again, round]);
+  if (key === null) return { answer: null, pending: false, error: null, body: null };
+  const error = failed?.key === key ? failed.error : null;
+  const fresh = result?.key === key && result.again === again;
+  return {
+    // an answer for a draft replaced as a whole (a reset, the proposal) is not shown
+    answer: result && result.round === round ? result.answer : null,
+    pending: !fresh && error == null,
+    error,
+    body: fresh ? (JSON.parse(key) as PlayDraftBody) : null,
+  };
 }
 
 // --- the model the cards and the panels share ------------------------------------------------
 
-/** One row of „Eure Änderungen“ (or of the kept lines): its label, its figure, a grey line and
- * the panel it opens. */
-export interface ChangeRow {
-  key: string;
-  label: string;
-  figure: string;
-  sub: string;
-  panel: string;
-  tone?: Tone;
-  /** A flag (over plan): never folded (rule 10). */
-  flagged?: boolean;
-}
-
-/** One line of an effect: its months (none for a single figure), today's figure and the one
- * with the changes. */
-export interface EffectLine {
-  period: string | null;
-  today: string;
-  with: string;
-}
-
 export interface PlayModel {
   ready: PlanReady;
-  /** The saved plan and its levers; `levers` the saved ones with the draft applied. */
   plan: HouseholdPlan;
-  saved: HouseholdLevers;
-  levers: HouseholdLevers;
-  meanIncome: string | null;
+  fixed: FixedBudgetView | null;
+  start: PlayStart;
+  draft: PlayDraft;
+  play: PlayDraftState;
   count: number;
+  meanIncome: string | null;
   firstMonth: string;
   futureMonths: string[];
-  windowMonths: string[];
-  preview: PlayPreview;
-  /** POST /household-plan/play-effects for the draft; null until it answers. */
-  effects: PlayEffects | null;
-  savedGoal: HouseholdGoal | null;
-  fixed: FixedBudgetView | null;
-  /** The month the effect rows read and the stretches they split into. */
+  /** The empty draft's preview („heute“: the levers as saved). */
+  base: Answer;
+  /** The draft's preview; the base while nothing is changed. */
+  shown: Answer;
+  /** Today's plan and the one with the changes (the saved plan until the answers arrive). */
+  today: HouseholdPlan;
+  withChanges: HouseholdPlan;
+  /** The month the effect rows read: the first coming month, or a typed income's first. */
   month: string;
-  periods: EffectPeriod[];
-  draftRows: ChangeRow[];
-  keptRows: ChangeRow[];
-  setLevers: (update: (previous: HouseholdLevers) => HouseholdLevers) => void;
-  invalid: boolean;
-  setInvalid: (invalid: boolean) => void;
-  lineOf: (key: string) => BudgetLine | null;
-  classOf: (code: string) => "need" | "want";
-  meanOf: (code: string) => string | null;
-  /** The year „Ende …“ reads: the goal's due year, else the projection's last. */
   endYear: string | null;
-  /** „Gespart/Monat“ and „Sparquote“ per stretch of months (one line without stretches). */
-  linesOf: (read: (plan: HouseholdPlan, month: string) => string) => EffectLine[];
-  /** „Apr. 2031“; „nicht im Zeitraum“ without a month. */
-  monthYear: (month: string | null | undefined) => string;
   goalTarget: string | null;
-  adopt: AdoptState;
-  saveLine: (key: string, amount: string) => Promise<boolean>;
-  lineError: unknown;
-  lineBusy: boolean;
+  monthYear: (month: string | null | undefined) => string;
+  /** A budget category's name, as Monat's budget names it. */
+  nameOf: (key: string) => string;
+  invalid: boolean;
+  setInvalid: (field: string, invalid: boolean) => void;
+  save: () => Promise<void>;
+  saving: boolean;
+  saveError: unknown;
   detail: Detail;
-}
-
-export interface AdoptState {
-  confirm: () => Promise<void>;
-  busy: boolean;
-  error: unknown;
-  /** The changes are kept, the budget not yet written (a failed adopt): „Übernehmen“ retries the
-   * budget only. */
-  pending: boolean;
-  /** The kept levers hold a lasting spending change, so the budget is written. */
-  folds: boolean;
-  /** What the panel showed when „Übernehmen“ was pressed, shown on behind the collision dialog
-   * and after a failed budget write (the kept draft is no longer a draft by then). */
-  shown: AdoptView | null;
-}
-
-export interface AdoptView {
-  count: number;
-  plan: HouseholdPlan;
-  savedGoal: HouseholdGoal | null;
-  levers: HouseholdLevers;
-  preview: PlayPreview;
-  effects: PlayEffects | null;
-  changes: PlayChanges;
-  /** The month „Plan ab …“ reads. */
-  month: string;
-}
-
-/** A category's mean from the saved plan's play. */
-function meansOf(plan: HouseholdPlan): Map<string, string> {
-  const means = new Map<string, string>();
-  for (const group of plan.spending_play?.groups ?? []) {
-    if (group.code) means.set(group.code, group.mean);
-    for (const row of group.rows) means.set(row.code, row.mean);
-  }
-  return means;
 }
 
 function usePlayModel(ready: PlanReady, detail: Detail): { model: PlayModel; dialog: ReactNode } {
@@ -329,271 +213,87 @@ function usePlayModel(ready: PlanReady, detail: Detail): { model: PlayModel; dia
   const g = useT(goalText);
   const f = usePlanFormat();
   const kf = useKitFormat();
-  const { data, play } = ready;
-  const plan = data.plan;
+  const play = usePlayDraft();
+  const plan = ready.data.plan;
   const saved = fillLevers(plan.levers);
   const meanIncome = surplusRow(plan, "mean_income")?.amount ?? null;
-  const levers = applyPlay(saved, play.changes, meanIncome);
-  const count = playCount(saved, play.changes, meanIncome);
   const futureMonths = (plan.months ?? []).map((m) => m.month);
   const firstMonth = futureMonths[0] ?? (plan.newest_closed ? monthAfter(plan.newest_closed) : todayIso().slice(0, 7));
-  const windowMonths = data.health.window.months ?? [];
-  const [invalid, setInvalid] = useState(false);
 
-  // The saved goal (GET /household-goal) and the fixed budget (GET /household-budget/fixed),
-  // read again with the plan.
-  const [savedGoal, setSavedGoal] = useState<HouseholdGoal | null>(null);
+  // GET /household-budget/fixed: the categories, the fixed payments, the saved budget and the
+  // proposal (D322), read again with the plan.
   const [fixed, setFixed] = useState<FixedBudgetView | null>(null);
+  const [fixedFor, setFixedFor] = useState<HouseholdPlan | null>(null);
   useEffect(() => {
     let cancelled = false;
-    loadGoal().then(
-      (goal) => !cancelled && setSavedGoal(goal),
-      () => !cancelled && setSavedGoal(null),
-    );
     ok(api.GET("/api/household-budget/fixed")).then(
-      (view) => !cancelled && setFixed(view),
-      () => !cancelled && setFixed(null),
+      (view) => {
+        if (cancelled) return;
+        setFixed(view);
+        setFixedFor(plan);
+      },
+      () => {
+        if (cancelled) return;
+        setFixed(null);
+        setFixedFor(plan);
+      },
     );
     return () => {
       cancelled = true;
     };
   }, [plan]);
 
-  // The goal counts spending changes only with a spending choice (§7.9 (d)); the draft's own
-  // spending is the household's own choice, as keeping it stores it.
-  const spendingMoved = Object.keys(play.changes.spending).length > 0;
-  const choice = saved.goal_choice ?? null;
-  const previewLevers: HouseholdLevers =
-    spendingMoved && choice?.spending !== "own"
-      ? { ...levers, goal_choice: { ...(choice ?? {}), spending: "own", spending_chosen_on: todayIso() } }
-      : levers;
-  const preview = usePlayPreview(plan, savedGoal, previewLevers, count === 0);
-  const effects = usePlayEffects(plan, count === 0 ? saved : previewLevers);
+  const start = playStart(fixed, saved.income_changes ?? [], saved.one_offs ?? []);
+  const loaded = fixedFor === plan;
+  const count = loaded ? draftCount(play.draft, start, meanIncome) : 0;
+  const base = usePreview(loaded ? savedBody(start) : null, 0, plan);
+  const draftPreview = usePreview(loaded && count > 0 ? playBody(play.draft, start, meanIncome) : null, DEBOUNCE_MS, plan, play.round);
+  const shown = count > 0 ? { ...draftPreview, answer: draftPreview.answer ?? base.answer } : base;
+  const today = base.answer?.plan ?? plan;
+  const withChanges = shown.answer?.plan ?? today;
 
-  const setLevers = (update: (previous: HouseholdLevers) => HouseholdLevers) =>
-    play.set((previous) => {
-      const after = update(applyPlay(saved, previous, meanIncome));
-      return fromLevers(saved, previous, { ...after, spending_changes: backToToday(after.spending_changes ?? [], plan) });
+  // A field whose text is no amount holds the save back; the fields read again on a reset or the
+  // proposal (a new round), so the marks of an older round no longer count.
+  const [invalidFields, setInvalidFields] = useState<{ round: number; fields: Record<string, boolean> }>({ round: 0, fields: {} });
+  const setInvalid = (field: string, invalid: boolean) =>
+    setInvalidFields((previous) => {
+      const fields = previous.round === play.round ? previous.fields : {};
+      return Boolean(fields[field]) === invalid && previous.round === play.round
+        ? previous
+        : { round: play.round, fields: { ...fields, [field]: invalid } };
     });
+  const invalid = invalidFields.round === play.round && Object.values(invalidFields.fields).some(Boolean);
 
-  const lineOf = (key: string) => (data.budget.lines ?? []).find((line) => line.key === key) ?? null;
-  const classOf = (code: string): "need" | "want" =>
-    (lineOf("need")?.codes ?? []).some((c) => c.category === code) ? "need" : "want";
-  const means = meansOf(plan);
-  const meanOf = (code: string) => means.get(code) ?? null;
-  const monthYear = (month: string | null | undefined) => (month ? `${kf.shortMonth(month)} ${month.slice(0, 4)}` : t.notReached);
-  const goalTarget = savedGoal?.goal ? goalTargetText(g, f, savedGoal.goal) : null;
-  const endYear = savedGoal?.goal?.due_month?.slice(0, 4) ?? plan.projection?.points?.at(-1)?.on.slice(0, 4) ?? null;
+  const typedFrom = play.draft.incomeRow?.from;
+  const month = typedFrom && typedFrom > firstMonth ? typedFrom : firstMonth;
+  const goal = base.answer?.goal ?? null;
+  const endYear = goal?.goal?.due_month?.slice(0, 4) ?? today.projection?.points?.at(-1)?.on.slice(0, 4) ?? null;
+  const goalTarget = goal?.goal ? goalTargetText(g, f, goal.goal) : null;
+  const monthYear = (m: string | null | undefined) => (m ? `${kf.shortMonth(m)} ${m.slice(0, 4)}` : t.notReached);
 
-  // „Gespart/Monat“ and „Sparquote“ per stretch of months: a line wherever a changed row starts
-  // or ends (or a figure of the server's stretches moves), each read at its first month.
-  const periods = effectPeriods(play.changes, firstMonth, plan.spending_play?.rates?.at(-1)?.to_month ?? null, [
-    ...segmentStarts(plan),
-    ...segmentStarts(preview.plan),
-  ]);
-  const month = effectMonth(play.changes, firstMonth);
-  const periodText = (period: EffectPeriod) =>
-    period.to === null
-      ? t.effectPeriodFrom(f.month(period.from))
-      : period.from === period.to
-        ? f.month(period.from)
-        : f.monthRange([period.from, period.to]);
-  const linesOf = (read: (p: HouseholdPlan, m: string) => string): EffectLine[] => {
-    if (periods.length === 0) return [{ period: null, today: read(plan, month), with: read(preview.plan, month) }];
-    return mergePeriods(periods, (period) => ({ today: read(plan, period.from), with: read(preview.plan, period.from) })).map(
-      ({ period, value }) => ({ period: periodText(period), ...value }),
-    );
-  };
-
-  // The draft's rows (Eure Änderungen).
-  const changeSub = (change: SpendingChange) => {
-    const mean = meanOf(change.code);
-    const months = [t.fromShort(kf.shortMonth(change.from_month)), ...(change.to_month ? [t.untilShort(monthYear(change.to_month))] : [])];
-    return [...(mean ? [t.insteadOf(kf.euro(mean))] : []), ...months].join(" · ");
-  };
-  const changeFigure = (change: SpendingChange) =>
-    change.monthly != null ? kf.euro(change.monthly) : t.percentOfMean(f.percentValue(String(Number(change.percent ?? 0) * 100)));
-  const draftRows: ChangeRow[] = [];
-  for (const [code, change] of Object.entries(play.changes.spending)) {
-    const tone: Tone = classOf(code) === "need" ? "cn" : "cw";
-    if (change === null) {
-      draftRows.push({ key: `s-${code}`, label: categoryName(code), figure: kf.euro(meanOf(code)), sub: t.backToMean, panel: classOf(code), tone });
-    } else {
-      draftRows.push({ key: `s-${code}`, label: categoryName(code), figure: changeFigure(change), sub: changeSub(change), panel: classOf(code), tone });
-    }
-  }
-  const row = play.changes.incomeRow;
-  if (row && incomeRowChange(row, meanIncome)) {
-    const months = [t.fromShort(kf.shortMonth(row.from)), ...(row.to ? [t.untilShort(monthYear(row.to))] : [])];
-    draftRows.push({
-      key: "income",
-      label: t.incomeLabel,
-      figure: kf.euro(row.monthly),
-      sub: [...(meanIncome ? [t.insteadOf(kf.euro(meanIncome))] : []), ...months].join(" · "),
-      panel: "einkommen",
-      tone: "up",
-    });
-  }
-  if (play.changes.income) {
-    draftRows.push({ key: "income-removed", label: t.incomeLabel, figure: "–", sub: t.incomeRemoved, panel: "einkommen", tone: "up" });
-  }
-  if (play.changes.oneOffs) {
-    const was = (saved.one_offs ?? []).map((o) => JSON.stringify(o));
-    const now = play.changes.oneOffs.map((o) => JSON.stringify(o));
-    play.changes.oneOffs.forEach((oneOff, index) => {
-      if (was.includes(now[index] ?? "")) return;
-      draftRows.push({
-        key: `o-${index}`,
-        label: oneOff.amount.startsWith("-") ? t.oneOffSpend : t.oneOffIncome,
-        figure: kf.euro(oneOff.amount.replace(/^-/, "")),
-        sub: monthYear(oneOff.month),
-        panel: "einmalig",
-        tone: "co",
-      });
-    });
-    if (was.some((o) => !now.includes(o))) {
-      draftRows.push({ key: "o-removed", label: t.oneOffRemoved, figure: "–", sub: t.incomeRemoved, panel: "einmalig", tone: "co" });
-    }
-  }
-
-  // The kept rows: the saved budget's lines that differ from the usual month (§7.15 (g)) and
-  // the saved what-ifs (spending changes, income changes, one-offs).
-  const keptRows: ChangeRow[] = [];
-  const budget = fixed?.saved ?? null;
-  if (budget) {
-    const usual = new Map((fixed?.proposal?.categories ?? []).map((c) => [c.key as string, c.usual]));
-    const held = new Map((effects?.kept_lines ?? []).map((line) => [line.key as string, line]));
-    for (const [key, amount] of Object.entries(budget.amounts ?? {})) {
-      const before = usual.get(key);
-      if (before === undefined || moneyDifference(amount, before) === "0.00") continue;
-      // 33e frame 5b: once months have closed since the budget's first month, how often it held
-      const months = held.get(key);
-      const over = months != null && months.months > 0 && months.over > 0;
-      keptRows.push({
-        key: `b-${key}`,
-        label: categoryName(key),
-        figure: kf.euro(amount),
-        sub:
-          months != null && months.months > 0
-            ? over
-              ? t.lineOver(months.over, months.months)
-              : t.lineHeld(months.months, months.months)
-            : [t.insteadOf(kf.euro(before)), t.sinceShort(kf.shortMonth(budget.from_month))].join(" · "),
-        panel: `zeile-${key}`,
-        tone: over ? "warn" : classOf(key) === "need" ? "cn" : "cw",
-        flagged: over,
-      });
-    }
-  }
-  for (const change of saved.spending_changes ?? []) {
-    keptRows.push({
-      key: `ks-${change.code}`,
-      label: categoryName(change.code),
-      figure: changeFigure(change),
-      sub: changeSub(change),
-      panel: classOf(change.code),
-      tone: classOf(change.code) === "need" ? "cn" : "cw",
-    });
-  }
-  (saved.income_changes ?? []).forEach((change, index) => {
-    keptRows.push({
-      key: `ki-${index}`,
-      label: t.incomeLabel,
-      figure: kf.signedEuro(change.monthly_net),
-      sub: [t.fromShort(kf.shortMonth(change.from_month)), ...(change.to_month ? [t.untilShort(monthYear(change.to_month))] : [])].join(" · "),
-      panel: "einkommen",
-      tone: "up",
-    });
-  });
-  (saved.one_offs ?? []).forEach((oneOff, index) => {
-    keptRows.push({
-      key: `ko-${index}`,
-      label: oneOff.amount.startsWith("-") ? t.oneOffSpend : t.oneOffIncome,
-      figure: kf.euro(oneOff.amount.replace(/^-/, "")),
-      sub: monthYear(oneOff.month),
-      panel: "einmalig",
-      tone: "co",
-    });
-  });
-
-  // „Als Budget übernehmen“ (§7.15 (g), ruling 2): the draft kept as the new default scenario
-  // (POST /household-scenarios), then its lasting spending changes folded into the fixed budget
-  // (POST /household-budget/fixed/adopt-changes). A draft with no lasting spending change (a
-  // one-off, an income change, a change with an end) is kept only: the server has nothing to
-  // fold. A collision asks „Welcher Betrag gilt?“ and sends the write again with its answers.
-  const budgetWrite = useBudgetWrite<unknown>();
-  const [adoptBusy, setAdoptBusy] = useState(false);
-  const [adoptError, setAdoptError] = useState<unknown>(null);
-  const [adoptPending, setAdoptPending] = useState(false);
-  const [adoptShown, setAdoptShown] = useState<AdoptView | null>(null);
-  const folds = adoptPending || (levers.spending_changes ?? []).some((change) => change.to_month == null);
-  const reload = ready.onChanged;
-  const confirm = useCallback(async () => {
-    setAdoptBusy(true);
-    setAdoptError(null);
-    if (!adoptPending) setAdoptShown({ count, plan, savedGoal, levers, preview, effects, changes: play.changes, month: periods[0]?.from ?? month });
+  // „Übernehmen“ (frame 13): the body of the preview on screen, in one write; a collision is
+  // asked as on Monat's budget. Then the saved state is read back and the draft is cleared.
+  const budgetWrite = useBudgetWrite<HouseholdScenarioBudget>();
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState<unknown>(null);
+  const save = async () => {
+    const body = draftPreview.body;
+    if (!body || saving) return;
+    setSaving(true);
+    setSaveError(null);
     try {
-      if (!adoptPending) {
-        const kept = await play.keep();
-        if (!kept) {
-          setAdoptShown(null);
-          return;
-        }
-      }
-      if (!folds) {
-        setAdoptShown(null);
-        detail.close();
-        return;
-      }
-      const write = (resolutions?: Resolutions) =>
-        ok(
-          api.POST(
-            "/api/household-budget/fixed/adopt-changes",
-            // The route takes no body today; the answers ride along should it ever ask.
-            (resolutions ? { body: { resolutions } } : {}) as never,
-          ),
-        );
-      try {
-        const answer = await budgetWrite.run(write);
-        if (answer === null) {
-          setAdoptPending(true);
-          return;
-        }
-        setAdoptPending(false);
-        setAdoptShown(null);
-        reload();
-        detail.close();
-      } catch (caught) {
-        setAdoptPending(true);
-        setAdoptError(caught);
-      }
-    } finally {
-      setAdoptBusy(false);
-    }
-  }, [adoptPending, folds, play, budgetWrite, reload, detail, count, plan, savedGoal, levers, preview, effects, periods, month]);
-
-  // A kept budget line changed or taken back in its panel: POST /household-budget/fixed with the
-  // saved amounts and this one line changed, from the running month (the server's default).
-  const [lineBusy, setLineBusy] = useState(false);
-  const [lineError, setLineError] = useState<unknown>(null);
-  const saveLine = async (key: string, amount: string): Promise<boolean> => {
-    if (!budget) return false;
-    setLineBusy(true);
-    setLineError(null);
-    const amounts = { ...(budget.amounts ?? {}), [key]: amount } as Record<AllocationCategory, string>;
-    const cancelled = (budget.fixed ?? []).filter((payment) => payment.cancelled).map((payment) => payment.key);
-    try {
-      const answer = await budgetWrite.run((resolutions) =>
-        ok(api.POST("/api/household-budget/fixed", { body: { amounts, cancelled, ...(resolutions ? { resolutions } : {}) } })),
+      const written = await budgetWrite.run((resolutions?: Resolutions) =>
+        ok(api.POST("/api/household-play/save", { body: { ...body, ...(resolutions ? { resolutions } : {}) } })),
       );
-      if (answer === null) return false;
-      reload();
-      return true;
+      if (written === null) return;
+      setFixed(written.budget_view);
+      play.reset();
+      detail.close();
+      ready.onChanged();
     } catch (caught) {
-      setLineError(caught);
-      return false;
+      setSaveError(caught);
     } finally {
-      setLineBusy(false);
+      setSaving(false);
     }
   };
 
@@ -601,49 +301,32 @@ function usePlayModel(ready: PlanReady, detail: Detail): { model: PlayModel; dia
     model: {
       ready,
       plan,
-      saved,
-      levers,
-      meanIncome,
+      fixed: loaded ? fixed : null,
+      start,
+      draft: play.draft,
+      play,
       count,
+      meanIncome,
       firstMonth,
       futureMonths,
-      windowMonths,
-      preview,
-      effects,
-      savedGoal,
-      fixed,
+      base,
+      shown,
+      today,
+      withChanges,
       month,
-      periods,
-      draftRows,
-      keptRows,
-      setLevers,
+      endYear,
+      goalTarget,
+      monthYear,
+      nameOf: budgetLabelOf(loaded ? (fixed ?? undefined) : undefined),
       invalid,
       setInvalid,
-      lineOf,
-      classOf,
-      meanOf,
-      endYear,
-      linesOf,
-      monthYear,
-      goalTarget,
-      adopt: { confirm, busy: adoptBusy || play.busy, error: adoptError ?? play.error, pending: adoptPending, folds, shown: adoptShown },
-      saveLine,
-      lineError,
-      lineBusy,
+      save,
+      saving,
+      saveError,
       detail,
     },
     dialog: budgetWrite.dialog,
   };
-}
-
-/** A code typed back to its mean, in euros and with no end, is no change (§7.10 (a) 3). */
-function backToToday(changes: SpendingChange[], plan: HouseholdPlan) {
-  const means = meansOf(plan);
-  return changes.filter((change) => {
-    const mean = means.get(change.code);
-    if (mean === undefined || change.monthly == null || change.to_month) return true;
-    return moneyDifference(change.monthly, mean) !== "0.00";
-  });
 }
 
 // --- the tab ---------------------------------------------------------------------------------
@@ -651,10 +334,10 @@ function backToToday(changes: SpendingChange[], plan: HouseholdPlan) {
 function Play({ ready, planPanel }: { ready: PlanReady; planPanel: ReactNode }) {
   const detail = useDetail(PLAY_DETAIL);
   const { model, dialog } = usePlayModel(ready, detail);
-  const panel = detail.id ? <PlayPanels key={`${ready.epoch}-${ready.play.round}`} id={detail.id} model={model} /> : null;
+  const panel = detail.id ? <PlayPanels id={detail.id} model={model} /> : null;
   return (
     <DetailLayout panel={panel ?? planPanel}>
-      <div className="stack planning play" key={`${ready.epoch}-${ready.play.round}`}>
+      <div className="stack planning play">
         <PlayScreen model={model} />
       </div>
       {dialog}
@@ -663,100 +346,81 @@ function Play({ ready, planPanel }: { ready: PlanReady; planPanel: ReactNode }) 
 }
 
 function PlayScreen({ model }: { model: PlayModel }) {
-  const t = useT(playText);
-  const { count, draftRows, keptRows, detail, ready } = model;
-  const kept = count === 0 && keptRows.length > 0;
-  const rows = count > 0 ? draftRows : keptRows;
-  // 33e frame 17: the goal across, the changes and the buttons on the left, what they do beside
-  // them; on the phone one column in the order of frame 1 (the buttons last).
+  if (!model.fixed && model.base.answer === null && model.base.error == null) {
+    return <p role="status">{"…"}</p>;
+  }
+  // 33e frame 17: the goal across, the fields on the left, what they do and the save beside
+  // them; on the phone one column in the order of frame 1 (the save bar last, in view).
+  const key = String(model.play.round);
   return (
     <div className="play-cols">
       <div className="play-a-main">
         <GoalCard model={model} />
       </div>
-      <div className="play-a-changes">
-        {count === 0 && !kept ? <StartCard model={model} /> : <ChangesCard model={model} rows={rows} />}
-        {kept ? (
-          <Card variant="top" tone="accent" link={detail.linkProps("gespeichert")} className="play-saved">
-            <CardHead icon="S" more>
-              {t.savedTitle(keptRows.length)}
-            </CardHead>
-            <span className="k-one">{t.savedSub}</span>
-          </Card>
-        ) : null}
+      <div className="play-a-changes" key={key}>
+        <IncomeCard model={model} />
+        <ClassCard model={model} cls="need" />
+        <ClassCard model={model} cls="want" />
+        <OneOffCard model={model} />
       </div>
-      {count > 0 ? (
-        <div className="play-a-effects">
-          <EffectsCard model={model} />
-        </div>
-      ) : null}
-      {count > 0 ? (
+      <div className="play-a-effects">
+        {model.count > 0 ? <EffectsCard model={model} /> : null}
+        <ProposalCard model={model} />
+        {model.base.error != null ? <ErrorNotice error={model.base.error} /> : null}
+      </div>
+      {model.count > 0 ? (
         <div className="play-a-actions">
-          <Buttons>
-            <Button secondary disabled={ready.play.busy} onClick={ready.play.reset}>
-              {t.reset}
-            </Button>
-            <Button onClick={() => detail.open("uebernehmen")} disabled={model.invalid}>
-              {t.adopt}
-            </Button>
-          </Buttons>
+          <SaveBar model={model} />
         </div>
       ) : null}
-      {ready.play.error != null && detail.id !== "uebernehmen" ? <ErrorNotice error={ready.play.error} /> : null}
     </div>
   );
 }
 
-/** G, the main card (frames 1–5): the month the goal is reached, today or with the changes;
- * once a budget is kept, since when and its total and planned saving. */
+/** G, the main card (frames 1, 2, 5, 5c): the month the goal is reached, as saved or with the
+ * draft, both the server's `goal_reached` (finding 4); without a goal, the saving a month. */
 function GoalCard({ model }: { model: PlayModel }) {
   const t = useT(playText);
   const kf = useKitFormat();
-  const { savedGoal, preview, count, fixed, detail, goalTarget, monthYear, effects } = model;
-  const today = goalReached(savedGoal);
-  const withChanges = goalReached(preview.goal);
-  const budget = fixed?.saved ?? null;
-  const kept = count === 0 && budget != null;
-  const changed = count > 0 || kept;
-  // 33e frame 5: „am 29. Nov.“ the day it was saved, „seit 29. Nov.“ once a month has closed
-  // since (frame 5b); the budget's first month while the date is not read
-  const savedOn = effects?.budget_saved_at ? kf.shortDay(berlinDay(effects.budget_saved_at)) : null;
-  const closed = (effects?.kept_lines ?? []).some((line) => line.months > 0);
-  const when = savedOn ? (closed ? t.sinceShort(savedOn) : t.onDay(savedOn)) : budget ? t.sinceShort(monthYear(budget.from_month)) : "";
-  let chip: ReactNode = null;
-  let later = false;
-  let sub: ReactNode;
+  const { base, shown, count, fixed, detail, goalTarget, monthYear } = model;
+  const savedBudget = fixed?.saved ?? null;
+  const changed = count > 0;
+  const proposalDraft = changed && changedAmounts(model.draft, model.start).length > 0 && atProposal(model.draft, model.start, fixed);
+  const title = changed ? (proposalDraft ? t.mainProposal : t.mainWith) : savedBudget ? t.mainBudget : t.mainAsNow;
+  const savedAt = base.answer?.effects?.budget_saved_at ?? null;
+  const savedChip = !changed && savedBudget && savedAt ? <Chip tone="up">{t.savedOnChip(kf.shortDay(berlinDay(savedAt)))}</Chip> : null;
+  const savedSide = fixed?.sides?.saved ?? null;
+  const budgetSub = savedSide ? t.budgetSub(kf.euro(savedSide.total), kf.euro(savedSide.saving)) : null;
+  const todayMonth = base.answer?.goal_reached ?? null;
+  const withMonth = shown.answer?.goal_reached ?? null;
   let number: string;
-  if (savedGoal?.goal && goalTarget) {
-    number = monthYear(count > 0 ? withChanges : today);
-    if (count > 0) {
-      if (today && withChanges) {
-        const moved = monthsBetween(withChanges, today);
+  let chip: ReactNode = savedChip;
+  let sub: ReactNode;
+  let later = false;
+  if (goalTarget) {
+    number = monthYear(changed ? withMonth : todayMonth);
+    if (changed) {
+      if (todayMonth && withMonth) {
+        const moved = monthsBetween(withMonth, todayMonth);
         later = moved < 0;
-        chip = (
-          <Chip tone={moved < 0 ? "warn" : "up"}>{moved > 0 ? t.monthsEarlier(moved) : moved < 0 ? t.monthsLater(-moved) : t.sameMonth}</Chip>
-        );
+        chip = <Chip tone={moved < 0 ? "warn" : "up"}>{moved > 0 ? t.monthsEarlier(moved) : moved < 0 ? t.monthsLater(-moved) : t.sameMonth}</Chip>;
       }
-      sub = t.goalReachedTodayAt(goalTarget, monthYear(today));
-    } else if (kept) {
-      chip = <Chip tone="up">{t.adopted}</Chip>;
-      sub = t.adoptedSub(when, kf.euro(fixed?.sides?.saved?.total ?? budget.total), kf.euro(fixed?.sides?.saved?.saving ?? budget.saving_at_save));
+      sub = savedBudget ? t.goalWithBudgetAt(goalTarget, monthYear(todayMonth)) : t.goalReachedTodayAt(goalTarget, monthYear(todayMonth));
+    } else if (budgetSub) {
+      sub = budgetSub;
     } else {
-      sub = t.goalReachedWithToday(goalTarget, kf.euro(savedGoal.heute));
+      sub = t.goalReachedWithToday(goalTarget, kf.euro(base.answer?.goal?.heute));
     }
   } else {
-    const first = model.linesOf((plan, month) => kf.euro(segmentAt(plan, month)?.investable))[0];
-    number = count > 0 ? (first?.with ?? "–") : (first?.today ?? "–");
-    sub = kept
-      ? t.adoptedSub(when, kf.euro(fixed?.sides?.saved?.total ?? budget.total), kf.euro(fixed?.sides?.saved?.saving ?? budget.saving_at_save))
-      : t.noGoalSub(first?.today ?? "–");
-    if (kept) chip = <Chip tone="up">{t.adopted}</Chip>;
+    const todaySaving = kf.euro(segmentAt(model.today, model.month)?.investable);
+    number = kf.euro(segmentAt(changed ? model.withChanges : model.today, model.month)?.investable);
+    sub = !changed && budgetSub ? budgetSub : t.noGoalSub(todaySaving);
   }
   return (
     <MainCard
       icon="G"
-      title={changed ? t.mainWith : t.mainAsNow}
-      number={number}
+      title={title}
+      number={<span className={shown.pending && changed ? "play-pending" : undefined}>{number}</span>}
       chips={chip}
       sub={sub}
       tone={later ? "warn" : "accent"}
@@ -766,138 +430,522 @@ function GoalCard({ model }: { model: PlayModel }) {
   );
 }
 
-/** The four starting points (frame 2), on the page with nothing changed and in „Etwas ändern“. */
-export function StartRows({ model, link }: { model: PlayModel; link: (id: string) => { href: string } }) {
+// --- the fields (frames 1, 2, 8) -------------------------------------------------------------
+
+/** A field's text: „520“ for 520.00, „520,50“ with cents (33e writes whole euros). */
+function fieldText(value: string): string {
+  return decimalInput(value).replace(/,00$/, "");
+}
+
+/** A money field with „−“ and „+“ (33e `.srow.ed`): the text as typed, the draft only when it
+ * reads as an amount; `changed` frames it in the accent colour. */
+function AmountField({
+  id,
+  value,
+  label,
+  lessLabel,
+  moreLabel,
+  step,
+  changed,
+  onChange,
+  setInvalid,
+}: {
+  id: string;
+  value: string;
+  label: string;
+  lessLabel: string;
+  moreLabel: string;
+  step: number;
+  changed: boolean;
+  onChange: (value: string) => void;
+  setInvalid: (field: string, invalid: boolean) => void;
+}) {
+  const [text, setText] = useState(fieldText(value));
+  const [error, setError] = useState(false);
+  const typed = (next: string) => {
+    setText(next);
+    const parsed = toMoneyString(next.trim() === "" ? "0" : next);
+    const bad = !parsed.ok || parsed.value.startsWith("-");
+    setError(bad);
+    setInvalid(id, bad);
+    if (!bad && parsed.ok) onChange(parsed.value);
+  };
+  const stepped = (cents: number) => {
+    const next = stepMoney(value, cents);
+    setText(fieldText(next));
+    setError(false);
+    setInvalid(id, false);
+    onChange(next);
+  };
+  return (
+    <span className={`play-field${changed ? " play-mod" : ""}`}>
+      <button type="button" className="play-step" aria-label={lessLabel} onClick={() => stepped(-step)}>
+        −
+      </button>
+      <span className="play-input">
+        <input
+          type="text"
+          inputMode="decimal"
+          aria-label={label}
+          aria-invalid={error || undefined}
+          value={text}
+          onChange={(event) => typed(event.target.value)}
+          onBlur={() => !error && setText(fieldText(value))}
+        />
+        <span aria-hidden="true">€</span>
+      </span>
+      <button type="button" className="play-step" aria-label={moreLabel} onClick={() => stepped(step)}>
+        +
+      </button>
+    </span>
+  );
+}
+
+function FieldRow({ tone, name, sub, control }: { tone: Tone; name: ReactNode; sub?: ReactNode; control: ReactNode }) {
+  return (
+    <div className="play-row">
+      <Dot tone={tone} />
+      <span className="play-name">
+        {name}
+        {sub ? <span className="k-sub">{sub}</span> : null}
+      </span>
+      {control}
+    </div>
+  );
+}
+
+/** Rows folded past five (rule 10): the first four, then „Alle N anzeigen ▾“. */
+function FoldRows({ rows }: { rows: ReactNode[] }) {
+  const t = useT(playText);
+  const [open, setOpen] = useState(false);
+  if (rows.length <= FOLD_AT || open) return <div className="play-rows">{rows}</div>;
+  return (
+    <div className="play-rows">
+      {rows.slice(0, FOLD_SHOWN)}
+      <button type="button" className="play-fold" onClick={() => setOpen(true)}>
+        {t.showAll(rows.length)}
+      </button>
+    </div>
+  );
+}
+
+/** E, the income a month (frame 1, 12): today's mean, typed with its months; the saved income
+ * changes listed under it, each removable. */
+function IncomeCard({ model }: { model: PlayModel }) {
   const t = useT(playText);
   const kf = useKitFormat();
-  const p = useT(planning);
-  const oneOffs = (model.saved.one_offs ?? []).length;
+  const { draft, play, meanIncome, futureMonths, firstMonth, start, monthYear } = model;
+  const row = draft.incomeRow;
+  const value = row?.monthly ?? meanIncome ?? "0.00";
+  const changed = row != null && !sameMoney(row.monthly, meanIncome);
+  const kept = draft.income ?? start.savedIncome;
+  const setRow = (patch: { monthly?: string; from?: string; to?: string | null }) =>
+    play.set((previous) => {
+      const was = previous.incomeRow ?? { monthly: meanIncome ?? "0.00", from: firstMonth, to: null };
+      const next = { ...was, ...patch };
+      if (next.to && next.to < next.from) next.to = null;
+      return { ...previous, incomeRow: next };
+    });
+  const months = futureMonths.length > 0 ? futureMonths : [firstMonth];
   return (
-    <div className="k-rows">
-      <LinkRow link={link("einkommen")} lead={<Dot tone="up" />} label={t.startIncome} sub={t.startIncomeSub} figure={kf.euro(model.meanIncome)} />
-      <LinkRow link={link("need")} lead={<Dot tone="cn" />} label={lineLabel(p, "need")} sub={t.startClassSub} figure={kf.euro(model.lineOf("need")?.monthly)} />
-      <LinkRow link={link("want")} lead={<Dot tone="cw" />} label={lineLabel(p, "want")} sub={t.startClassSub} figure={kf.euro(model.lineOf("want")?.monthly)} />
-      <LinkRow
-        link={link("einmalig")}
-        lead={<Dot tone="co" />}
-        label={t.startOneOff}
-        sub={t.startOneOffSub}
-        figure={oneOffs > 0 ? t.oneOffCount(oneOffs) : kf.euro("0")}
-      />
-    </div>
-  );
-}
-
-function StartCard({ model }: { model: PlayModel }) {
-  const t = useT(playText);
-  return (
-    <Card variant="top" tone="accent" label={t.startTitle}>
-      <CardHead icon="?">{t.startTitle}</CardHead>
-      <StartRows model={model} link={model.detail.linkProps} />
-    </Card>
-  );
-}
-
-/** Rows of „Eure Änderungen“, folded past five (rule 10); flagged rows never fold. */
-export function ChangeRows({ rows, link }: { rows: ChangeRow[]; link: (id: string) => { href: string } }) {
-  const t = useT(playText);
-  const row = (item: ChangeRow) => (
-    <LinkRow key={item.key} link={link(item.panel)} lead={<Dot tone={item.tone} />} label={item.label} sub={item.sub} figure={item.figure} />
-  );
-  if (rows.length <= FOLD_AT) return <div className="k-rows">{rows.map(row)}</div>;
-  const flagged = rows.filter((item) => item.flagged);
-  const plain = rows.filter((item) => !item.flagged);
-  const shown = Math.max(0, FOLD_SHOWN - flagged.length);
-  return (
-    <div className="k-rows">
-      <Fold openLabel={t.allChanges(rows.length)} closeLabel={t.fewer} more={plain.slice(shown).map(row)}>
-        {[...flagged, ...plain.slice(0, shown)].map(row)}
-      </Fold>
-    </div>
-  );
-}
-
-/** Ä, „Eure Änderungen“ (frames 1, 3, 4, 5): each change as its own row, „+ Etwas ändern“. */
-function ChangesCard({ model, rows }: { model: PlayModel; rows: ChangeRow[] }) {
-  const t = useT(playText);
-  const { detail, count } = model;
-  return (
-    <Card variant="top" tone="accent" label={t.changesTitle} className="play-changes">
-      <CardHead icon="Ä" aside={<span className="play-count">{count > 0 ? count : rows.length}</span>}>
-        {t.changesTitle}
+    <Card variant="top" tone="up" label={t.startIncome}>
+      {/* only the head opens the panel: the card holds fields, and a tap on them stays a tap */}
+      <CardHead icon="E" link={model.detail.linkProps("einkommen")}>
+        {t.startIncome}
       </CardHead>
-      <ChangeRows rows={rows} link={detail.linkProps} />
-      {count > 0 ? (
-        <a {...detail.linkProps("etwas")} className="k-row play-more">
-          <span className="k-label">
-            <span>{t.somethingElse}</span>
-          </span>
-          <span className="k-more" aria-hidden="true">
-            ›
-          </span>
-        </a>
-      ) : null}
+      <div className="play-rows">
+        <FieldRow
+          tone="up"
+          name={t.inMonth}
+          sub={meanIncome ? t.meanFrom(kf.euro(meanIncome), monthYear(row?.from ?? firstMonth)) : undefined}
+          control={
+            <AmountField
+              id="income"
+              value={value}
+              label={t.netIncome}
+              lessLabel={t.stepLessIncome}
+              moreLabel={t.stepMoreIncome}
+              step={STEP_INCOME}
+              changed={changed}
+              onChange={(monthly) => setRow({ monthly })}
+              setInvalid={model.setInvalid}
+            />
+          }
+        />
+        {changed && row ? (
+          <div className="play-months">
+            <label>
+              {t.monthsFrom}{" "}
+              <select value={row.from} onChange={(event) => setRow({ from: event.target.value })} aria-label={t.fromLabel(t.startIncome)}>
+                {months.map((m) => (
+                  <option key={m} value={m}>
+                    {monthYear(m)}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              {t.monthsTo}{" "}
+              <select
+                value={row.to ?? ""}
+                onChange={(event) => setRow({ to: event.target.value || null })}
+                aria-label={t.toLabel(t.startIncome)}
+              >
+                <option value="">{t.monthsOpen}</option>
+                {months
+                  .filter((m) => m >= row.from)
+                  .map((m) => (
+                    <option key={m} value={m}>
+                      {monthYear(m)}
+                    </option>
+                  ))}
+              </select>
+            </label>
+          </div>
+        ) : null}
+        {kept.map((change, index) => (
+          <div key={`${change.from_month}-${index}`} className="play-row play-saved-income">
+            <span />
+            <span className="play-name k-sub">
+              {t.incomeSavedRow(
+                kf.signedEuro(change.monthly_net),
+                change.to_month ? `${monthYear(change.from_month)}–${monthYear(change.to_month)}` : t.fromShort(monthYear(change.from_month)),
+              )}
+            </span>
+            <button
+              type="button"
+              className="play-x"
+              aria-label={t.incomeSavedRemove}
+              onClick={() => play.set((previous) => ({ ...previous, income: (previous.income ?? start.savedIncome).filter((_, i) => i !== index) }))}
+            >
+              ✕
+            </button>
+          </div>
+        ))}
+      </div>
     </Card>
   );
 }
 
-/** W, „Was das bewirkt“ (frame 1): today against the changes, each row opening its panel. */
+/** The class totals: the draft budget's side while it differs, else the saved budget's, else
+ * the usual month's (GET /household-budget/fixed's sides); all the server's. */
+function classSides(model: PlayModel): { now: BudgetSide | null; before: BudgetSide | null } {
+  const sides = model.fixed?.sides ?? null;
+  const savedOrUsual = sides?.saved ?? sides?.usual ?? null;
+  const answer = model.count > 0 ? model.shown.answer : null;
+  if (answer?.budget) return { now: answer.budget, before: answer.budget_before ?? savedOrUsual };
+  return { now: savedOrUsual, before: null };
+}
+
+/** N and W (frames 1, 2, 5, 5c, 8): each controllable category a field, the fixed needs listed,
+ * the fixed wants with „gekündigt“; the class total the server's. */
+function ClassCard({ model, cls }: { model: PlayModel; cls: "need" | "want" }) {
+  const t = useT(playText);
+  const p = useT(planning);
+  const kf = useKitFormat();
+  const { fixed, start, draft, play, count, monthYear } = model;
+  const tone: Tone = cls === "need" ? "cn" : "cw";
+  const { now, before } = classSides(model);
+  const total = now ? (cls === "need" ? now.need : now.want) : null;
+  const was = before ? (cls === "need" ? before.need : before.want) : null;
+  const savedBudget = fixed?.saved ?? null;
+  const categories = (fixed?.proposal?.categories ?? []).filter((c) => (cls === "need" ? c.budget_class === "need" : c.budget_class !== "need"));
+  const payments = (fixed?.proposal?.fixed ?? []).filter((p) => p.budget_class === cls);
+  const rows: ReactNode[] = categories.map((category) => {
+    const startValue = start.amounts[category.key] ?? category.usual;
+    const value = draft.amounts[category.key] ?? startValue;
+    const changed = !sameMoney(value, startValue);
+    const name = model.nameOf(category.key);
+    const sub = changed
+      ? t.insteadShort(kf.euro(startValue))
+      : count > 0 && savedBudget
+        ? t.asInBudget
+        : sameMoney(value, category.usual)
+          ? t.meanOnly(kf.euro(category.usual))
+          : t.insteadOf(kf.euro(category.usual));
+    return (
+      <FieldRow
+        key={category.key}
+        tone={tone}
+        name={name}
+        sub={sub}
+        control={
+          <AmountField
+            id={`c-${category.key}`}
+            value={value}
+            label={t.amountOf(name)}
+            lessLabel={t.stepLess(name)}
+            moreLabel={t.stepMore(name)}
+            step={STEP_CATEGORY}
+            changed={changed}
+            onChange={(amount) => play.set((previous) => ({ ...previous, amounts: { ...previous.amounts, [category.key]: amount } }))}
+            setInvalid={model.setInvalid}
+          />
+        }
+      />
+    );
+  });
+  for (const payment of payments) {
+    if (cls === "need") {
+      rows.push(
+        <FieldRow
+          key={payment.key}
+          tone={tone}
+          name={payment.label}
+          sub={t.fixedRuns}
+          control={<b className="play-fixed">{kf.euro(payment.monthly)}</b>}
+        />,
+      );
+      continue;
+    }
+    const on = draft.cancelled[payment.key] ?? start.cancelled[payment.key] ?? false;
+    rows.push(
+      <FieldRow
+        key={payment.key}
+        tone={tone}
+        name={payment.label}
+        sub={on ? t.fixedCancelled : `${kf.euro(payment.monthly)} · ${t.fixedRuns}`}
+        control={
+          <Toggle
+            on={on}
+            tone={tone}
+            label={t.fixedCancelLabel(payment.label)}
+            onChange={(next) => play.set((previous) => ({ ...previous, cancelled: { ...previous.cancelled, [payment.key]: next } }))}
+          />
+        }
+      />,
+    );
+  }
+  if (rows.length === 0) return null;
+  const head = lineLabel(p, cls);
+  const line =
+    was != null && total != null && !sameMoney(was, total)
+      ? savedBudget
+        ? t.insteadInBudget(kf.euro(was))
+        : t.insteadOf(kf.euro(was))
+      : count === 0 && savedBudget && cls === "want"
+        ? t.inBudgetSince(monthYear(savedBudget.from_month))
+        : null;
+  return (
+    <Card variant="top" tone={tone} label={head}>
+      <CardHead icon={cls === "need" ? "N" : "W"} aside={<b className={model.shown.pending && count > 0 ? "play-pending" : undefined}>{kf.euro(total)}</b>}>
+        {head}
+      </CardHead>
+      {line ? <span className="k-one play-class-line">{line}</span> : null}
+      <FoldRows rows={rows} />
+    </Card>
+  );
+}
+
+/** 1, Einmaliges (frames 3, 11): each one-off its name, amount, month and, for an expense, where
+ * it is paid from (§7.17 (f), Q-O202: „Reserve | Anlagen“). An expense is typed as a positive
+ * amount. */
+function OneOffCard({ model }: { model: PlayModel }) {
+  const t = useT(playText);
+  const kf = useKitFormat();
+  const { draft, play, start, futureMonths, firstMonth, monthYear } = model;
+  const list = draft.oneOffs ?? start.savedOneOffs;
+  const months = futureMonths.length > 0 ? futureMonths : [firstMonth];
+  const setList = (update: (list: OneOff[]) => OneOff[]) =>
+    play.set((previous) => ({ ...previous, oneOffs: update(previous.oneOffs ?? start.savedOneOffs) }));
+  const typedOne = list.length === 1 && list[0] ? list[0].amount.replace(/^-/, "") : null;
+  return (
+    <Card variant="top" tone="co" label={t.startOneOff}>
+      <CardHead icon="1" aside={<b>{typedOne ? kf.euro(typedOne) : list.length > 1 ? t.oneOffCount(list.length) : kf.euro("0")}</b>}>
+        {t.startOneOff}
+      </CardHead>
+      {list.map((oneOff, index) => (
+        <OneOffRow
+          key={index}
+          oneOff={oneOff}
+          months={months.includes(oneOff.month) ? months : [oneOff.month, ...months]}
+          monthYear={monthYear}
+          onChange={(next) => setList((all) => all.map((o, i) => (i === index ? next : o)))}
+          onRemove={() => setList((all) => all.filter((_, i) => i !== index))}
+          setInvalid={(bad) => model.setInvalid(`o-${index}`, bad)}
+        />
+      ))}
+      <div className="play-oo-foot">
+        <button type="button" className="play-add" onClick={() => setList((all) => [...all, { month: firstMonth, amount: "", source: "typed", label: null }])}>
+          {list.length > 0 ? t.oneOffAnother : t.oneOffAdd}
+        </button>
+        <a {...model.detail.linkProps("einmalig")} className="play-more-link" aria-label={t.oneOffPanelTitle}>
+          ›
+        </a>
+      </div>
+    </Card>
+  );
+}
+
+function OneOffRow({
+  oneOff,
+  months,
+  monthYear,
+  onChange,
+  onRemove,
+  setInvalid,
+}: {
+  oneOff: OneOff;
+  months: string[];
+  monthYear: (month: string) => string;
+  onChange: (oneOff: OneOff) => void;
+  onRemove: () => void;
+  setInvalid: (bad: boolean) => void;
+}) {
+  const t = useT(playText);
+  const spend = oneOff.amount.startsWith("-") || oneOff.amount === "";
+  const [text, setText] = useState(fieldText(oneOff.amount.replace(/^-/, "")));
+  const [error, setError] = useState(false);
+  const from = oneOff.paid_from === "investments" ? "investments" : "reserve";
+  return (
+    <>
+      <div className="play-oo">
+        <input
+          type="text"
+          aria-label={t.oneOffName}
+          placeholder={t.oneOffName}
+          maxLength={80}
+          value={oneOff.label ?? ""}
+          onChange={(event) => onChange({ ...oneOff, label: event.target.value.trim() === "" ? null : event.target.value })}
+        />
+        <span className="play-input">
+          <input
+            type="text"
+            inputMode="decimal"
+            aria-label={t.oneOffAmount}
+            aria-invalid={error || undefined}
+            value={text}
+            onChange={(event) => {
+              const next = event.target.value;
+              setText(next);
+              if (next.trim() === "") {
+                setError(false);
+                setInvalid(false);
+                onChange({ ...oneOff, amount: "" });
+                return;
+              }
+              const parsed = toMoneyString(next);
+              const bad = !parsed.ok || parsed.value.startsWith("-");
+              setError(bad);
+              setInvalid(bad);
+              if (parsed.ok && !bad) onChange({ ...oneOff, amount: spend ? `-${parsed.value}` : parsed.value });
+            }}
+          />
+          <span aria-hidden="true">€</span>
+        </span>
+        <select aria-label={t.oneOffMonth} value={oneOff.month} onChange={(event) => onChange({ ...oneOff, month: event.target.value })}>
+          {months.map((m) => (
+            <option key={m} value={m}>
+              {monthYear(m)}
+            </option>
+          ))}
+        </select>
+        <button type="button" className="play-x" aria-label={t.oneOffRemove} onClick={onRemove}>
+          ✕
+        </button>
+      </div>
+      {spend ? (
+        <div className="play-oo-from">
+          <span>{t.paidFrom}</span>
+          <SegSwitch
+            options={[
+              { value: "reserve", label: t.paidReserve },
+              { value: "investments", label: t.paidInvestments },
+            ]}
+            value={from}
+            label={t.paidFromLabel(oneOff.label ?? t.oneOffNoName)}
+            onChange={(next) => onChange({ ...oneOff, paid_from: next === "investments" ? "investments" : null })}
+          />
+        </div>
+      ) : null}
+    </>
+  );
+}
+
+/** V, „Vorschlag der App“ (frames 2, 5, 5c; §7.17 (d)): one tap fills every field with the
+ * proposal, unsaved; shown while the fields differ from it. */
+function ProposalCard({ model }: { model: PlayModel }) {
+  const t = useT(playText);
+  const kf = useKitFormat();
+  const { fixed, draft, start, play } = model;
+  const proposal = fixed?.sides?.proposal ?? null;
+  if (!fixed?.proposal || !proposal || atProposal(draft, start, fixed)) return null;
+  const savedSide = fixed.sides?.saved ?? null;
+  const sub =
+    savedSide && !sameMoney(savedSide.total, proposal.total)
+      ? t.proposalSubInstead(kf.euro(proposal.total), kf.euro(savedSide.total), kf.euro(proposal.saving))
+      : t.proposalSub(kf.euro(proposal.total), kf.euro(proposal.saving));
+  return (
+    <Card variant="top" tone="accent" label={t.proposalTitle} className="play-proposal">
+      <button
+        type="button"
+        className="play-proposal-button"
+        aria-label={t.proposalUse}
+        onClick={() => play.replace((previous) => withProposal(previous, fixed))}
+      >
+        <CardHead icon="V" more>
+          {t.proposalTitle}
+        </CardHead>
+        <span className="k-one">{sub}</span>
+      </button>
+    </Card>
+  );
+}
+
+/** „Was das bewirkt“ (frames 1, 3, 4): today against the draft, each row opening its panel. */
 function EffectsCard({ model }: { model: PlayModel }) {
   const t = useT(playText);
   const kf = useKitFormat();
   const f = usePlanFormat();
-  const { plan, preview, detail, endYear, effects } = model;
-  const dip = effects?.reserve_dip ?? null;
-  const saving = model.linesOf((p, m) => kf.euro(segmentAt(p, m)?.investable))[0];
-  const rate = model.linesOf((p, m) => f.ratio(segmentAt(p, m)?.rate))[0];
-  const endToday = pointAt(plan, endYear);
-  // The months only when the changes start later than the coming month or end (frame 1 names none).
-  const first = model.periods[0];
-  const showPeriod = first != null && (first.from !== model.firstMonth || first.to != null);
-  const endWith = pointAt(preview.plan, endYear);
-  const rows: { key: string; panel: string; label: string; line: EffectLine | undefined }[] = [
-    { key: "investable", panel: "gespart", label: t.effSaved, line: saving },
-    { key: "rate", panel: "quote", label: t.effRate, line: rate },
-    // 33e frame 3: with a one-off, how low the reserve goes (¹ when, and when it is full again)
+  const { today, withChanges, shown, detail, endYear, month, monthYear } = model;
+  const dip = shown.answer?.effects?.reserve_dip ?? null;
+  const endToday = pointAt(today, endYear);
+  const endWith = pointAt(withChanges, endYear);
+  const rows: { key: string; panel: string; label: string; today: string; with: string }[] = [
+    {
+      key: "investable",
+      panel: "gespart",
+      label: t.effSaved,
+      today: kf.euro(segmentAt(today, month)?.investable),
+      with: kf.euro(segmentAt(withChanges, month)?.investable),
+    },
+    // The rate stretches count a saved or typed budget since §7.18 (m) 1, so the row shows always
+    { key: "rate", panel: "quote", label: t.effRate, today: f.ratio(segmentAt(today, month)?.rate), with: f.ratio(segmentAt(withChanges, month)?.rate) },
     dip
-      ? {
-          key: "reserve",
-          panel: "einmalig",
-          label: `${t.effReserveNow}¹`,
-          line: { period: null, today: kf.euro(dip.start), with: kf.euro(dip.low) },
-        }
+      ? { key: "reserve", panel: "einmalig", label: `${t.effReserveNow}¹`, today: kf.euro(dip.start), with: kf.euro(dip.low) }
       : {
           key: "reserve",
           panel: "reserve",
           label: t.effReserve,
-          line: { period: null, today: kf.euro(plan.reserve?.target), with: kf.euro(preview.plan.reserve?.target) },
+          today: kf.euro(today.reserve?.target),
+          with: kf.euro(withChanges.reserve?.target),
         },
     {
       key: "net-worth",
       panel: "vermoegen",
       label: t.effEnd(endWith?.on.slice(0, 4) ?? endYear ?? ""),
-      line: { period: null, today: kf.euro(endToday?.total), with: kf.euro(endWith?.total) },
+      today: endFigure(today, endToday, kf.euro, monthYear, t.usedUp),
+      with: endFigure(withChanges, endWith, kf.euro, monthYear, t.usedUp),
     },
   ];
   return (
     <Card variant="top" tone="go" label={t.effectsTitle} className="play-effects">
-      <CardHead icon="W" aside={preview.pending ? <span role="status">{t.pendingNote}</span> : undefined}>
+      <CardHead icon="→" aside={shown.pending ? <span role="status">{t.pendingNote}</span> : undefined}>
         {t.effectsTitle}
       </CardHead>
-      <div className="k-rows" aria-busy={preview.pending}>
+      <div className="k-rows" aria-busy={shown.pending}>
         {rows.map((item) => (
           <a key={item.key} {...detail.linkProps(item.panel)} className="k-row play-effect" data-effect={item.key}>
             <span className="k-label">
               <span>
                 {item.label}
                 <span className="k-sub">
-                  {t.todayIs} <span data-testid="effect-today">{item.line?.today ?? "–"}</span>
-                  {item.line?.period && showPeriod ? <span className="play-period"> · {item.line.period}</span> : null}
+                  {t.todayIs} <span data-testid="effect-today">{item.today}</span>
                 </span>
               </span>
             </span>
-            <span className={`k-fig${preview.pending ? " play-pending" : ""}`} data-testid="effect-with">
-              {item.line?.with ?? "–"}
+            <span className={`k-fig${shown.pending ? " play-pending" : ""}`} data-testid="effect-with">
+              {item.with}
             </span>
             <span className="k-more" aria-hidden="true">
               ›
@@ -905,9 +953,29 @@ function EffectsCard({ model }: { model: PlayModel }) {
           </a>
         ))}
       </div>
-      {dip ? <Footnotes notes={[{ text: t.dipNote(model.monthYear(dip.month), model.monthYear(dip.full_again)) }]} /> : null}
-      {preview.error != null ? <ErrorNotice error={preview.error} /> : null}
+      {dip ? <Footnotes notes={[{ text: t.dipNote(monthYear(dip.month), monthYear(dip.full_again)) }]} /> : null}
+      {shown.error != null ? <ErrorNotice error={shown.error} /> : null}
     </Card>
   );
 }
 
+/** The save bar (frame 1, §7.17 (c)): how many changes, „nicht gespeichert“, „Zurücksetzen“ and
+ * „Als Budget übernehmen“, in view at the bottom while the draft holds a change. */
+function SaveBar({ model }: { model: PlayModel }) {
+  const t = useT(playText);
+  return (
+    <div className="play-savebar" role="region" aria-label={t.unsaved}>
+      <span className="play-savebar-line">
+        <b>{t.draftCount(model.count)}</b> <Chip tone="warn">{t.unsaved}</Chip>
+      </span>
+      <Buttons>
+        <Button secondary disabled={model.saving} onClick={model.play.reset}>
+          {t.reset}
+        </Button>
+        <Button onClick={() => model.detail.open("uebernehmen")} disabled={model.invalid || model.saving}>
+          {t.adopt}
+        </Button>
+      </Buttons>
+    </div>
+  );
+}

@@ -59,11 +59,13 @@ from hausbuch.schemas.performance import (
     IncomeInputFact,
     Levers,
     OwnerTaxProfile,
+    PlanPassable,
     RateBasis,
     SaleResult,
     TariffStamp,
     TaxBreakdown,
     TaxEffect,
+    WirtschaftsplanFact,
     YearFigures,
     YearFlag,
     YearKind,
@@ -521,8 +523,14 @@ class ProjectionFixture(_Fixture):
 
 def _rate_arithmetic(level: CostLevel, what: str) -> None:
     """Each rate from its own sources: a payment is −Σ its lines, a yearly premium and twelve
-    months of lines −Σ ÷ 12, a schedule its yearly total ÷ 12 (half-up to the cent)."""
+    months of lines −Σ ÷ 12, a schedule its yearly total ÷ 12 (half-up to the cent); a
+    Wirtschaftsplan's rate (D155 (g)) names each plan it came from with that passable part, an
+    unknown one names its plans without an amount."""
     for r in level.rates:
+        if r.basis in (RateBasis.WIRTSCHAFTSPLAN, RateBasis.PASSABLE_UNKNOWN):
+            if not r.sources or any(s.amount != r.monthly for s in r.sources):
+                raise ValueError(f"{what} {level.as_of}: a plan's rate names its plans' parts")
+            continue
         paid = -sum((s.amount or Decimal("0") for s in r.sources), Decimal("0"))
         kinds = {s.kind for s in r.sources}
         if r.basis is RateBasis.MONTHLY_PAYMENT:
@@ -544,31 +552,39 @@ def _rate_arithmetic(level: CostLevel, what: str) -> None:
 class FlatRateExpect(FlatRateCheck):
     """FlatRateCheck that checks its own arithmetic: every rate from its sources, every
     tenancy's changes from the levels on its set_on and today, its share of the rise half-up
-    to the cent, its share in percent, and the earliest start from today."""
+    to the cent (unknown when a BetrKV rate then or now is, D155 (g4)), its share in percent,
+    and the earliest start: the later of the month after next from today and the date
+    today's level applies from (D155 (g5))."""
 
     @model_validator(mode="after")
     def _arithmetic(self) -> Self:
         levels = {lv.as_of: lv for lv in self.levels}
         for lv in self.levels:
             _rate_arithmetic(lv, "flat_rate_rise")
-        start = date(self.as_of.year, self.as_of.month, 1)
-        index = start.year * 12 + start.month - 1 + 2
-        after_next = date(index // 12, index % 12 + 1, 1)
+        after_next = _month_after_next(self.as_of)
+        if self.as_of in levels:
+            after_next = max(after_next, _cost_from(levels[self.as_of]) or after_next)
         for t in self.tenancies:
             then = {r.category: r.monthly for r in levels[t.set_on].rates}
             now = {r.category: r.monthly for r in levels[self.as_of].rates}
             for c in t.changes:
                 if (c.then, c.now) != (then[c.category], now[c.category]):
                     raise ValueError(f"{t.unit_label} {c.category}: then/now are the levels'")
-            betrkv = sum((now[c] - then[c] for c in FLAT_RATE_BETRKV), Decimal("0"))
+            parts = [(now[c], then[c]) for c in FLAT_RATE_BETRKV]
+            betrkv = (
+                None
+                if any(a is None or b is None for a, b in parts)
+                else sum((a - b for a, b in parts), Decimal("0"))  # type: ignore[operator]
+            )
             if t.flat_rise != betrkv:
                 raise ValueError(f"{t.unit_label}: flat_rise = Σ BetrKV now − then")
             total = self.pauschalen_total
-            rise = (
-                (t.flat_rise * t.pauschale / total).quantize(CENT, ROUND_HALF_UP) + 0
-                if total
-                else Decimal("0.00")
-            )
+            if t.flat_rise is None:
+                rise = None
+            elif total:
+                rise = (t.flat_rise * t.pauschale / total).quantize(CENT, ROUND_HALF_UP) + 0
+            else:
+                rise = Decimal("0.00")
             if t.rise != rise:
                 raise ValueError(f"{t.unit_label}: rise {t.rise} != {rise}")
             share = (
@@ -590,6 +606,7 @@ class FlatRateExpect(FlatRateCheck):
 class FlatRateCase(Lenient):
     today: date
     facts: DraftFacts
+    plans: list[WirtschaftsplanFact] = Field(default_factory=list)  # D155 (g)
     expect: FlatRateExpect
 
     @model_validator(mode="after")
@@ -608,6 +625,19 @@ def _month_after_next(day: date) -> date:
     return date(index // 12, index % 12 + 1, 1)
 
 
+def _cost_from(level: CostLevel) -> date | None:
+    """D155 (g5): the date a level's BetrKV rates apply from when that lies after its as_of
+    (a Wirtschaftsplan decided for later), else None."""
+    later = [
+        r.applies_from
+        for r in level.rates
+        if r.category in FLAT_RATE_BETRKV
+        and r.applies_from is not None
+        and r.applies_from > level.as_of
+    ]
+    return max(later) if later else None
+
+
 class LetterExpect(FlatRateLetterFigures):
     """FlatRateLetterFigures that checks its own arithmetic: the share of the rise half-up to
     the cent and in percent, and a raise's start from the sending date."""
@@ -624,8 +654,11 @@ class LetterExpect(FlatRateLetterFigures):
         )
         if self.share_percent != share:
             raise ValueError(f"{self.unit_label}: share_percent {self.share_percent} != {share}")
-        if self.kind is FlatRateVerdict.RAISE and self.starts_on != _month_after_next(self.sent_on):
-            raise ValueError(f"{self.unit_label}: a raise starts {_month_after_next(self.sent_on)}")
+        start = _month_after_next(self.sent_on)
+        if self.cost_from is not None:
+            start = max(start, self.cost_from)  # D155 (g5)
+        if self.kind is FlatRateVerdict.RAISE and self.starts_on != start:
+            raise ValueError(f"{self.unit_label}: a raise starts {start}")
         return self
 
 
@@ -648,7 +681,7 @@ class FlatRateLetterCase(Lenient):
         check = rise[self.check_case].expect
         [row] = [t for t in check.tenancies if t.tenancy_id == self.tenancy_id]
         if self.expect is None:
-            if row.verdict is not FlatRateVerdict.NONE:
+            if row.verdict not in (FlatRateVerdict.NONE, FlatRateVerdict.UNKNOWN):
                 raise ValueError(f"{self.id}: a {row.verdict} gets a letter")
             return self
         e = self.expect
@@ -666,6 +699,8 @@ class FlatRateLetterCase(Lenient):
         if e.kind is FlatRateVerdict.LOWER and e.starts_on != row.fell_on:
             raise ValueError(f"{self.id}: a lower starts on the date the cost fell")
         levels = {lv.as_of: lv for lv in check.levels}
+        if e.cost_from != _cost_from(levels[check.as_of]):
+            raise ValueError(f"{self.id}: cost_from is the date today's level applies from")
         then = {r.category: r for r in levels[row.set_on].rates}
         now = {r.category: r for r in levels[check.as_of].rates}
         want = [c for c in FLAT_RATE_BETRKV if then[c].monthly or now[c].monthly]
@@ -683,6 +718,30 @@ class FlatRateLetterFixture(_Fixture):
     cases: list[FlatRateLetterCase]
 
 
+# --- wirtschaftsplan_passable.yaml (D155 (g1), (g3)) -------------------------------------
+
+
+class PassableCase(Lenient):
+    """One Wirtschaftsplan as the check reads it and its passable monthly part. Checked on
+    load: a known part is never above the advance (total − Rücklage) when the total is known."""
+
+    plan: WirtschaftsplanFact
+    expect: PlanPassable
+
+    @model_validator(mode="after")
+    def _within_the_advance(self) -> Self:
+        p, got = self.plan, self.expect.monthly
+        total, ruecklage = p.total_monthly, p.ruecklage_monthly
+        known = got is not None and total is not None and ruecklage is not None
+        if known and got > total - ruecklage:  # type: ignore[operator]
+            raise ValueError(f"{self.id}: a passable part above the advance is unknown")
+        return self
+
+
+class PassableFixture(_Fixture):
+    cases: list[PassableCase]
+
+
 MODELS: dict[str, type[Schema]] = {
     "tariff": TariffFixture,
     "marginal_rate": MarginalFixture,
@@ -692,6 +751,7 @@ MODELS: dict[str, type[Schema]] = {
     "irr": IrrFixture,
     "flat_rate_rise": FlatRateFixture,
     "flat_rate_letter": FlatRateLetterFixture,
+    "wirtschaftsplan_passable": PassableFixture,
 }
 
 

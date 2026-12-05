@@ -22,7 +22,13 @@ from pydantic import (
 )
 
 from .allocation import AllocationCategory
-from .budget import BudgetPercent, BudgetTargets, FixedBudgetView
+from .budget import (
+    BudgetKeepAnswer,
+    BudgetKeepKind,
+    BudgetPercent,
+    BudgetTargets,
+    FixedBudgetView,
+)
 from .common import _STRING_ONLY, Money, NonNegativeMoney, PositiveMoney, Schema, _string_schema
 from .enums import AccountKind
 from .health import BandLimits, HealthTodo, Reserve, TargetMonths, YearMonth, is_month_end
@@ -112,16 +118,29 @@ RETURN_ESTIMATE_PREFIX = f"{OneOffSource.RETURN_ESTIMATE.value}:"
 ReturnEstimateOfYear = Annotated[str, Field(pattern=r"^return_estimate:[0-9]{4}$")]
 
 
+class OneOffPaidFrom(StrEnum):
+    """Phase 10 §7.17 (f), D328: where a one-off expense is paid from. `investments`: the walk
+    takes it out of the funds and crypto (Q-O202, rules.plan.projection); refused on a refund."""
+
+    RESERVE = "reserve"
+    INVESTMENTS = "investments"
+
+
 class OneOff(Schema):
     """A one-off in `month`. §7.3 amended (PR #434 review D): a one-off in a month at or
     before the newest closed month may stay in a scenario row; the plan ignores it, since the
-    measured months already hold it. Only a month after the horizon's end is refused."""
+    measured months already hold it. Only a month after the horizon's end is refused.
+    Phase 10 §7.17 (f), D328: `label` its name as typed in Durchspielen („Küche“), `paid_from`
+    where it is paid from (None: the reserve, as every one-off stored before); both optional,
+    so every row stored before still validates (an older image refuses a row holding them)."""
 
     month: YearMonth
     amount: Money  # signed: a refund positive, a back-payment negative
     source: OneOffSource | ReturnEstimateOfYear = Field(
         default=OneOffSource.TYPED, union_mode="left_to_right"
     )
+    label: Annotated[str, Field(min_length=1, max_length=80)] | None = None
+    paid_from: OneOffPaidFrom | None = None
 
     @property
     def from_return_estimate(self) -> bool:
@@ -1104,6 +1123,22 @@ class FixedBudgetSave(Schema):
     # 3 Dec 2026 (Luis: keep what differs, ask on a collision): per budget category a spending
     # change plans too, the amount kept; the colliding changes are then taken out of the
     # budget's months. Without it such a save is refused household_scenario.budget_collision.
+    resolutions: dict[AllocationCategory, BudgetResolution] = Field(
+        default_factory=dict, max_length=200
+    )
+
+
+class BudgetKeepRequest(Schema):
+    """POST /household-budget/keep (phase 10 §7.18 (c), (i), D331): „Behalten“ (`keep`) or
+    „Nicht mehr behalten“ (`release`) on a proposed cut: `key` a category code for `category`,
+    today's BudgetFixedPayment.key for `fixed`. `resolutions` as on POST
+    /household-goal/path/adopt, for the plan adopted again with the keep (§7.18 (c) 5)."""
+
+    model_config = ConfigDict(frozen=True)
+
+    kind: BudgetKeepKind
+    key: str = Field(min_length=1, max_length=64)
+    answer: BudgetKeepAnswer
     resolutions: dict[AllocationCategory, BudgetResolution] = Field(
         default_factory=dict, max_length=200
     )

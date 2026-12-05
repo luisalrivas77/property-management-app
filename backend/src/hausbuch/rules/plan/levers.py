@@ -15,7 +15,9 @@ For the k-th month after the newest closed one:
    fixed budget applies (phase 10 §7.15 (b), D321: `planned_spending` from `planned_from`),
    the budget's Σ fixed + Σ amounts, so the planned saving is income − budget − one-offs.
    A one-off in the levers counts: a proposed one (phase 4b's refund or back-payment) is in
-   the levers only once a member accepted it (D247). Δ(k) is the spending changes' planned
+   the levers only once a member accepted it (D247); an expense paid from the investments
+   (phase 10 §7.17 (f), Q-O202) is not in free(k): the walk takes it out of the funds and
+   crypto (rules.plan.projection). Δ(k) is the spending changes' planned
    amounts less their codes' means (§7.6 (3), rules.plan.spending), 0 without a change.
 3. investable(k) = free(k) − free(k) × buffer ÷ 100 (to the cent, half-up) when free(k) > 0,
    else free(k).
@@ -28,7 +30,7 @@ from dataclasses import dataclass, field
 from decimal import Decimal
 
 from hausbuch.schemas.allocation import AllocationCategory
-from hausbuch.schemas.plan import IncomeChange, OneOff, PlanMonth, SpendingChange
+from hausbuch.schemas.plan import IncomeChange, OneOff, OneOffPaidFrom, PlanMonth, SpendingChange
 
 from .spending import delta
 from .surplus import ZERO, buffer_of, cent
@@ -51,14 +53,20 @@ class MonthBasis:
     planned_spending: Decimal | None = None
     planned_from: str | None = None
 
-    def regular(self, month: str) -> Decimal:
-        """The regular spending month `month` counts: the saved budget's total from its first
-        month on, else the window's mean."""
+    def planned(self, month: str) -> Decimal | None:
+        """The saved budget's total in month `month`, from its first month on; None before it
+        and without a saved budget."""
         if self.planned_spending is not None and (
             self.planned_from is None or self.planned_from <= month
         ):
             return self.planned_spending
-        return self.mean_regular_spending
+        return None
+
+    def regular(self, month: str) -> Decimal:
+        """The regular spending month `month` counts: the saved budget's total from its first
+        month on, else the window's mean."""
+        planned = self.planned(month)
+        return self.mean_regular_spending if planned is None else planned
 
 
 @dataclass(frozen=True)
@@ -96,6 +104,12 @@ def flat_by_year(flats: Mapping[Hashable, Mapping[int, FlatYear]]) -> dict[int, 
     }
 
 
+def from_investments(one_off: OneOff) -> bool:
+    """Phase 10 §7.17 (f), Q-O202: an expense paid from the investments, which the walk takes
+    out of the funds and crypto instead of the month's free cash. A refund is never one."""
+    return one_off.paid_from is OneOffPaidFrom.INVESTMENTS and one_off.amount < 0
+
+
 def month_at(
     basis: MonthBasis,
     k: int,
@@ -115,7 +129,7 @@ def month_at(
         if change.from_month <= ym and (change.to_month is None or ym <= change.to_month):
             free += change.monthly_net
     for one_off in one_offs:
-        if one_off.month == ym:
+        if one_off.month == ym and not from_investments(one_off):
             free += one_off.amount
     investable = free - buffer_of(free, basis.buffer_percent) if free > 0 else free
     return PlanMonth(month=ym, flat=flat, free=free, investable=investable, spending_delta=spent)

@@ -50,6 +50,7 @@ from uuid import UUID
 from hausbuch.rules.household.taxonomy import ONE_OFF
 from hausbuch.rules.plan.levers import add_months
 from hausbuch.rules.plan.spending import group_code, group_of, mean_of, planned
+from hausbuch.rules.plan.surplus import buffer_of
 from hausbuch.schemas.allocation import AllocationCategory as C
 from hausbuch.schemas.budget import (
     BudgetCheck,
@@ -64,6 +65,7 @@ from hausbuch.schemas.budget import (
     BudgetTriggerKind,
     FixedBudgetCategory,
 )
+from hausbuch.schemas.goal_details import GoalBudgetBridge, GoalCutsBridge
 from hausbuch.schemas.health import ratio
 from hausbuch.schemas.household import BudgetClass, HouseholdGroup
 from hausbuch.schemas.plan import OneOff, SavedBudget, SavedFixedPayment, SpendingChange
@@ -314,9 +316,14 @@ def propose(
     cap_percent: Decimal,
     household_type: str | None = None,
     reference_year: int | None = None,
+    kept_categories: Collection[C] = frozenset(),
+    kept_fixed: Collection[UUID] = frozenset(),
 ) -> BudgetProposal:
     """The proposal (see the module). `goal_need`: the planned saving the goal's plan needs
-    (`saving_needed`), None without a goal."""
+    (`saving_needed`), None without a goal. §7.18 (c) 3, D331: a category in
+    `kept_categories` keeps its usual month (its floor) and a fixed payment in `kept_fixed` is
+    offered to no chooser, so the same amount is looked for in the other wants first; what
+    stays short is `missing`."""
     bounded, shown = units(cats, fixed, references, cap_percent)
     amounts = {c.key: c.usual for c in cats}
     floors: dict[C, int | None] = {}
@@ -324,7 +331,9 @@ def propose(
     for c in cats:
         unit = bounded.get(c.key)
         caps[c.key] = None if unit is None else unit.cap[c.key]
-        if c.budget_class is BudgetClass.WANT:
+        if c.key in kept_categories and c.budget_class is not None:
+            floors[c.key] = c.usual
+        elif c.budget_class is BudgetClass.WANT:
             floors[c.key] = _want_floor(c)
         elif c.budget_class is BudgetClass.NEED and unit is not None:
             floors[c.key] = min(c.usual, unit.floor[c.key])
@@ -347,7 +356,11 @@ def propose(
             if budget_class is BudgetClass.WANT and wanted > 0:
                 # the rest to the cent, as the goal's path frees it (rules/goal/path.py)
                 rest = short - taken
-                wants = [(f.key, f.monthly) for f in fixed if f.budget_class is BudgetClass.WANT]
+                wants = [
+                    (f.key, f.monthly)
+                    for f in fixed
+                    if f.budget_class is BudgetClass.WANT and f.key not in kept_fixed
+                ]
                 cancelled = set(whole_cancels(wants, rest))
                 freed = sum((f.monthly for f in fixed if f.key in cancelled), ZERO)
                 wanted = max(0, math.ceil(rest - freed))
@@ -357,7 +370,8 @@ def propose(
             cap = sum(unit.cap.values())
             if sum(usual.values()) > cap:
                 for k, v in _spread(cap, usual).items():
-                    amounts[k] = min(amounts[k], v)
+                    if k not in kept_categories:  # a kept category is never lowered (D331)
+                        amounts[k] = min(amounts[k], v)
     fixed_total = sum((f.monthly for f in fixed if f.key not in cancelled), ZERO)
     rows = []
     for c in cats:
@@ -374,6 +388,7 @@ def propose(
                 reference_key=None if ref is None else ref.key,
                 reference=None if ref is None else ref.monthly,
                 reference_usable=None if ref is None else ref.usable,
+                kept=c.key in kept_categories,
             )
         )
     total = fixed_total + sum((r.amount for r in rows), ZERO)
@@ -390,6 +405,7 @@ def propose(
                 budget_class=f.budget_class,
                 monthly=f.monthly,
                 cancelled=f.key in cancelled,
+                kept=f.key in kept_fixed,
             )
             for f in fixed
         ],
@@ -405,7 +421,11 @@ def propose(
 
 def _want_floor(c: Category) -> int:
     """How far the proposal cuts a want category: ⌈its mean ÷ 2⌉, never below 0 or above its
-    usual month."""
+    usual month. §7.18 (b), D330: a category of the group Abos & Verträge is never cut by
+    this rule (its floor is its usual month): its subscriptions are cut only as what they are,
+    each fixed want cancelled whole, and its variable rest stays in the budget."""
+    if c.group is HouseholdGroup.SUBSCRIPTIONS:
+        return c.usual
     return min(c.usual, max(0, math.ceil(Fraction(c.mean) / 2)))
 
 
@@ -453,24 +473,46 @@ class Basis:
     cap_percent: Decimal = Decimal("125")  # read without a goal only; the plan passes one
     household_type: str | None = None
     reference_year: int | None = None
+    # §7.18 (c), D331: what a member keeps („Behalten“): never cut, by the proposal or the plan
+    kept_categories: frozenset[C] = frozenset()
+    kept_fixed: frozenset[UUID] = frozenset()
 
     def categories(self, code_means: Mapping[C, Decimal]) -> list[Category]:
         return categories(code_means, self.fixed, self.overrides, self.one_off_codes)
 
 
 def plan_room(
-    regular: Decimal, cats: Sequence[Category], fixed: Sequence[Fixed], buffer_percent: Decimal
+    regular: Decimal,
+    cats: Sequence[Category],
+    fixed: Sequence[Fixed],
+    buffer_percent: Decimal,
+    *,
+    kept_categories: Collection[C] = frozenset(),
+    kept_fixed: Collection[UUID] = frozenset(),
 ) -> Decimal:
     """The goal plan's room: the largest whole euro e ≥ 0 a month whose need (`saving_needed`)
     the wants alone close, every want category at most down to its floor and the fixed wants
     cancelled whole, so `propose` meets it without its needs step: gross(e) ≤ the regular
     spending − M, M the most-cut budget (the base less what the wants give); a refund lowers
-    neither (Luis, 4 Dec 2026: „Don't count on refunds“). 0 when even e = 0 is not closed so."""
+    neither (Luis, 4 Dec 2026: „Don't count on refunds“). 0 when even e = 0 is not closed so.
+    §7.18 (c) 4, D331: a kept category and a kept fixed want give nothing."""
     want = BudgetClass.WANT
     variable = sum(
-        (Decimal(c.usual - _want_floor(c)) for c in cats if c.budget_class is want), ZERO
+        (
+            Decimal(c.usual - _want_floor(c))
+            for c in cats
+            if c.budget_class is want and c.key not in kept_categories
+        ),
+        ZERO,
     )
-    whole = sum((f.monthly for f in fixed if f.budget_class is want and f.monthly > 0), ZERO)
+    whole = sum(
+        (
+            f.monthly
+            for f in fixed
+            if f.budget_class is want and f.monthly > 0 and f.key not in kept_fixed
+        ),
+        ZERO,
+    )
     gives = variable + whole
     limit = regular - (usual_total(cats, fixed) - gives)
     if limit <= 0 or buffer_percent >= 100:
@@ -502,6 +544,161 @@ def plan_cut(
         cap_percent=basis.cap_percent,
         household_type=basis.household_type,
         reference_year=basis.reference_year,
+        kept_categories=basis.kept_categories,
+        kept_fixed=basis.kept_fixed,
+    )
+
+
+def basis_room(
+    regular: Decimal, cats: Sequence[Category], basis: Basis, buffer_percent: Decimal
+) -> Decimal:
+    """`plan_room` under the basis' fixed payments and keeps."""
+    return plan_room(
+        regular,
+        cats,
+        basis.fixed,
+        buffer_percent,
+        kept_categories=basis.kept_categories,
+        kept_fixed=basis.kept_fixed,
+    )
+
+
+# --- §7.18 (b), D330: every cut listed once --------------------------------------------------
+
+
+@dataclass(frozen=True)
+class Cut:
+    """One row of a cuts list: a category's own variable part (`fixed_key` None; `before` its
+    usual month, `after` the proposal's amount, the fixed payments booked on it not folded in)
+    or one cancelled fixed payment (`fixed_key` its series, `key` its code, `label` its payee,
+    `before` its monthly amount, `after` 0)."""
+
+    key: C
+    budget_class: BudgetClass | None
+    before: Decimal
+    after: Decimal
+    fixed_key: UUID | None = None
+    label: str | None = None
+
+
+def cuts(proposal: BudgetProposal) -> list[Cut]:
+    """The proposal's cuts, each once (§7.18 (b)): the categories below their usual month, by
+    key, then the cancelled fixed payments in the proposal's order. A category at its usual
+    month has no row, so „Abos & Verträge“ is never a cut beside its own subscriptions."""
+    out = [
+        Cut(key=c.key, budget_class=c.budget_class, before=c.usual, after=c.amount)
+        for c in sorted(proposal.categories, key=lambda c: c.key.value)
+        if c.amount < c.usual
+    ]
+    out += [
+        Cut(
+            key=f.category,
+            budget_class=f.budget_class,
+            before=f.monthly,
+            after=ZERO,
+            fixed_key=f.key,
+            label=f.label,
+        )
+        for f in proposal.fixed
+        if f.cancelled
+    ]
+    return out
+
+
+# --- §7.18 (c), D331: „Behalten“ ----------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class KeepAnswer:
+    """One stored answer (budget_keep): on a category, or on a series by payee key and
+    interval; `keep` True for „Behalten“, False for „Nicht mehr behalten“."""
+
+    keep: bool
+    category: C | None = None
+    series: tuple[str, str] | None = None
+
+
+def keeps_in_force(
+    answers: Iterable[KeepAnswer],
+) -> tuple[frozenset[C], frozenset[tuple[str, str]]]:
+    """The kept categories and series: per target the newest answer counts (`answers` oldest
+    first); a release, or no answer, keeps nothing."""
+    newest: dict[object, KeepAnswer] = {}
+    for a in answers:
+        newest[a.category if a.category is not None else a.series] = a
+    cats = frozenset(a.category for a in newest.values() if a.keep and a.category is not None)
+    series = frozenset(a.series for a in newest.values() if a.keep and a.series is not None)
+    return cats, series
+
+
+def kept_missing(extra_needed: Decimal, room: Decimal) -> Decimal:
+    """What the plan still misses a month with the keeps (§7.18 (c) 4): the extra the goal
+    needs at the typed rates less the room under the keeps, at least 0."""
+    return max(ZERO, extra_needed - room)
+
+
+# --- §7.18 (d), D332 (Q-O203 „A“): the budget's saving and the plan as one figure ---------------
+
+
+def budget_bridge(
+    saving: Decimal,
+    rental_cash: Decimal,
+    buffer_percent: Decimal,
+    anlegbar: Decimal,
+    extra: Decimal,
+    source: str,
+) -> GoalBudgetBridge:
+    """Chain 1, budget → plan: the budget's saving `saving` (a steady month) plus the rental
+    cash, less the walk's buffer on that free cash (rules/plan/surplus `buffer_of`, as
+    rules/plan/levers `month_at` takes it), is what the walk invests under that budget; the
+    plan is Anlegbar + extra, and the rest is extra saving."""
+    free = saving + rental_cash
+    buffer = buffer_of(free, buffer_percent)
+    invested = free - buffer
+    plan = anlegbar + extra
+    return GoalBudgetBridge(
+        source=source,
+        saving=saving,
+        rental_cash=rental_cash,
+        buffer=buffer,
+        invested=invested,
+        anlegbar=anlegbar,
+        plan=plan,
+        extra_saving=invested - plan,
+    )
+
+
+def cuts_bridge(
+    proposal: BudgetProposal,
+    cats: Sequence[Category],
+    fixed: Sequence[Fixed],
+    regular: Decimal,
+    extra: Decimal,
+    buffer_percent: Decimal,
+) -> GoalCutsBridge | None:
+    """Chain 2, extra → cuts, for the proposal made for the need of `extra` a month (its
+    `goal_need`, `saving_needed`): the extra, the buffer's gross-up, the base above the
+    measured regular spending `regular` in its three parts, and the overshoot add up to the
+    cuts. None without a need, or when the regular spending is not the categories' and the
+    fixed payments' window means (a code outside every category), so the parts cannot name
+    the base."""
+    if proposal.goal_need is None:
+        return None
+    refunds = sum((-c.mean for c in cats if c.mean < 0), ZERO)
+    rounding = sum((Decimal(c.usual) - c.mean for c in cats if c.mean >= 0), ZERO)
+    above = sum((f.monthly - f.mean for f in fixed), ZERO)
+    base = usual_total(cats, fixed) - regular
+    if refunds + rounding + above != base:
+        return None
+    return GoalCutsBridge(
+        extra=extra,
+        buffer_on_extra=gross(extra, buffer_percent) - extra,
+        base=base,
+        refunds=refunds,
+        fixed_above_mean=above,
+        rounding=rounding,
+        overshoot=proposal.saving - proposal.goal_need,
+        cuts=usual_total(cats, fixed) - proposal.total,
     )
 
 
@@ -709,12 +906,17 @@ def triggers(
     fixed: Sequence[Fixed],
     income: Decimal,
     goal_need: Decimal | None,
+    *,
+    kept_categories: Mapping[C, Decimal] | None = None,
+    kept_fixed: Collection[UUID] = frozenset(),
 ) -> list[BudgetTrigger]:
     """What changed since the save (D325): a fixed payment that appeared, ended (no longer
     listed) or whose expected monthly amount moved by more than 5 %; the mean income moved by
     more than 5 % against `income_at_save`; the goal's need above the saving the budget
     leaves (income − total). A fixed payment the budget cancels raises nothing: still paid,
-    the month's judgement shows it over; ended, it went as planned."""
+    the month's judgement shows it over; ended, it went as planned. §7.18 (c) 5, D331
+    (`kept_cut`): the budget holds a kept category below its usual month (`kept_categories`:
+    each kept category's usual month) or cancels a kept fixed payment."""
     out: list[BudgetTrigger] = []
     saved = {f.key: f for f in budget.fixed}
     listed = {f.key: f for f in fixed}
@@ -757,6 +959,24 @@ def triggers(
         out.append(
             BudgetTrigger(kind=BudgetTriggerKind.GOAL_NEEDS_MORE, saved=saving, now=goal_need)
         )
+    for code, usual in sorted((kept_categories or {}).items(), key=lambda kv: kv[0].value):
+        amount = budget.amounts.get(code)
+        if amount is not None and amount < usual:
+            out.append(
+                BudgetTrigger(kind=BudgetTriggerKind.KEPT_CUT, code=code, saved=amount, now=usual)
+            )
+    for key in sorted(saved.keys() & set(kept_fixed), key=str):
+        s = saved[key]
+        if s.cancelled:
+            out.append(
+                BudgetTrigger(
+                    kind=BudgetTriggerKind.KEPT_CUT,
+                    key=key,
+                    label=s.label,
+                    saved=ZERO,
+                    now=s.monthly,
+                )
+            )
     return out
 
 
@@ -769,7 +989,7 @@ def fingerprint(found: Sequence[BudgetTrigger]) -> str | None:
     trigger keeps it), None without a trigger; „Nicht jetzt“ stores it (`dismissed`)."""
     if not found:
         return None
-    parts = sorted(f"{t.kind.value}:{'' if t.key is None else t.key}" for t in found)
+    parts = sorted(f"{t.kind.value}:{t.key or t.code or ''}" for t in found)
     return sha256("\n".join(parts).encode()).hexdigest()[:32]
 
 

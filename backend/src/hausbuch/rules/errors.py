@@ -117,6 +117,8 @@ PROJECTION_NO_RULE_SET = "projection.no_rule_set"  # no rule set file for the ye
 # D155 (7): a letter only for a flat_rate tenancy in force whose verdict today is a rise above
 # 10 € a month or a fall; any other tenancy has nothing to tell.
 FLAT_RATE_NO_LETTER = "flat_rate.no_letter"
+# D155 (g4): a typed passable part of a Wirtschaftsplan above its advance (total − Rücklage).
+FLAT_RATE_PASSABLE_ABOVE_ADVANCE = "flat_rate.passable_above_advance"
 
 
 # --- Phase 4b codes (docs/phases/phase-4b.md §9) ---------------------------------------
@@ -249,6 +251,9 @@ HOUSEHOLD_SCENARIO_NOT_CURRENT = "household_scenario.not_current"
 HOUSEHOLD_SCENARIO_ACCOUNT_INVALID = "household_scenario.account_invalid"
 # a one-off outside the months 1 … horizon after the newest closed month
 HOUSEHOLD_SCENARIO_ONE_OFF_OUTSIDE = "household_scenario.one_off_outside"
+# Phase 10 §7.17 (f), D328: a one-off paid from the investments, which the walk does not read
+# yet (Q-O202)
+HOUSEHOLD_SCENARIO_ONE_OFF_INVALID = "household_scenario.one_off_invalid"
 # a withdrawal that does not repeat the withdrawn row's levers
 HOUSEHOLD_SCENARIO_WITHDRAWAL_INVALID = "household_scenario.withdrawal_invalid"
 # D263, §7.6 (1): a percent change of a code with no measured spending in today's window
@@ -276,6 +281,9 @@ HOUSEHOLD_SCENARIO_BUDGET_INVALID = "household_scenario.budget_invalid"
 # amount, and the body does not say which to keep (`resolutions`); the body ErrorResponse
 # lists each one in `collisions`
 HOUSEHOLD_SCENARIO_BUDGET_COLLISION = "household_scenario.budget_collision"
+# Phase 10 §7.18 (c), (i), D331: „Behalten“ on a key that is no budget category (`category`) or
+# no fixed payment the Budget lists today (`fixed`, a key of no listed payment answers 404)
+BUDGET_KEEP_TARGET_INVALID = "budget_keep.target_invalid"
 # Phase 6 step 5b (PATCH /assets/{id}, POST /assets/{id}/prices)
 ASSET_NOT_CRYPTO = "asset.not_crypto"  # a CoinGecko id or Kraken pair on a fund or cash
 ASSET_IS_EURO = "asset.is_euro"  # a typed price for the euro, which is 1.0

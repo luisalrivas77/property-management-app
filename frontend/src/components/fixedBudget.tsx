@@ -12,6 +12,15 @@ import { useState, type ReactNode } from "react";
 import { api, ok } from "@/api/client";
 import type { components } from "@/api/types";
 import { useBudgetWrite, type Resolutions } from "@/components/budgetCollision";
+import {
+  BudgetBridgeLine,
+  KeepButton,
+  KeepFeedback,
+  KeptCard,
+  KeptMissingLine,
+  useGoalDetails,
+  useKeep,
+} from "@/components/budgetKeep";
 import type { Detail, DetailLinkProps } from "@/components/DetailPanel";
 import { categoryLabel, groupLabel, negative, nonZero, unsigned } from "@/components/householdMonthCards";
 import {
@@ -231,7 +240,7 @@ export function FixedBudgetPanel({
   const kf = useKitFormat();
   const monthLabel = `${kf.shortMonth(month)} ${month.slice(0, 4)}`;
   if (fixed === undefined) return <LoadingLine />;
-  if (id === "vorschlag") return <ProposalPanel fixed={fixed} detail={detail} onSaved={onSaved} />;
+  if (id === "vorschlag") return <ProposalPanel fixed={fixed} detail={detail} onSaved={onSaved} onChanged={onDismissed} />;
   if (id === "pruefen") return <CheckPanel fixed={fixed} monthLabel={monthLabel} detail={detail} onSaved={onSaved} onDismissed={onDismissed} />;
   return <SavedPanel fixed={fixed} detail={detail} />;
 }
@@ -264,11 +273,24 @@ function FoldRows({ rows }: { rows: ReactNode[] }) {
   );
 }
 
-function ProposalPanel({ fixed, detail, onSaved }: { fixed: FixedBudgetView; detail: Detail; onSaved: () => void }) {
+function ProposalPanel({
+  fixed,
+  detail,
+  onSaved,
+  onChanged,
+}: {
+  fixed: FixedBudgetView;
+  detail: Detail;
+  onSaved: () => void;
+  /** After „Behalten“ (§7.18 (c)): reload, the panel stays. */
+  onChanged: () => void;
+}) {
   const t = useT(fixedBudget);
   const kf = useKitFormat();
   const label = budgetLabelOf(fixed);
   const { save, busy, error, dialog } = useSaveProposal(fixed, onSaved);
+  const keeper = useKeep(onChanged);
+  const details = useGoalDetails();
   const proposal = fixed.proposal;
   const sides = fixed.sides;
   const identity = fixed.proposal_identity;
@@ -282,12 +304,23 @@ function ProposalPanel({ fixed, detail, onSaved }: { fixed: FixedBudgetView; det
         : own?.reference != null && own.budget_class === "want"
           ? t.usualReference(kf.euro(c.before), kf.euro(own.reference))
           : t.usual(kf.euro(c.before));
+    // §7.18 (c): every cut carries „Behalten“ (a kept line is never cut, so it has none)
+    const cut = negative(c.difference) && !c.kept;
     return (
       <CategoryRow
         bare
         key={`${c.key}-${c.fixed_key ?? ""}`}
         label={c.fixed_key != null ? `${c.label ?? label(c.key)}${!nonZero(c.after) ? ` · ${t.cancelled}` : ""}` : label(c.key)}
-        sub={sub}
+        sub={
+          cut ? (
+            <>
+              {sub}
+              <KeepButton change={c} keeper={keeper} />
+            </>
+          ) : (
+            sub
+          )
+        }
         chip={<DifferenceChip value={c.difference} />}
         figure={kf.euro(c.after)}
       />
@@ -312,6 +345,7 @@ function ProposalPanel({ fixed, detail, onSaved }: { fixed: FixedBudgetView; det
           <Card label={t.howItAddsUp}>
             <CardHead>{t.howItAddsUp}</CardHead>
             <Calc label={t.howItAddsUp} lines={identityLines(t, kf, identity, sides.proposal.total)} />
+            <BudgetBridgeLine source="proposal" details={details} />
           </Card>
         ) : null}
         <Card label={t.perGroup}>
@@ -347,6 +381,8 @@ function ProposalPanel({ fixed, detail, onSaved }: { fixed: FixedBudgetView; det
             <FoldRows rows={wantsCut.map(row)} />
           </Card>
         ) : null}
+        <KeptCard kept={fixed.kept ?? []} keeper={keeper} label={label} />
+        <KeptMissingLine details={details} kept={fixed.kept ?? []} label={label} />
         {wantsKept.length > 0 ? (
           <Card label={t.wantsStay}>
             <CardHead>{t.wantsStay}</CardHead>
@@ -360,6 +396,7 @@ function ProposalPanel({ fixed, detail, onSaved }: { fixed: FixedBudgetView; det
           </Card>
         ) : null}
         {error != null ? <ErrorNotice error={error} /> : null}
+        <KeepFeedback keeper={keeper} />
         <Buttons>
           <Button onClick={() => void save()} disabled={busy} aria-busy={busy}>
             {busy ? t.adopting : t.adopt}
@@ -374,6 +411,11 @@ function ProposalPanel({ fixed, detail, onSaved }: { fixed: FixedBudgetView; det
   );
 }
 
+/** The proposal's cuts against the usual month, each once (§7.18 (b)); a kept line is never cut. */
+function cutsInProposal(changes: BudgetLineChange[]): BudgetLineChange[] {
+  return changes.filter((c) => negative(c.difference) && !c.kept);
+}
+
 function triggerHead(t: Messages, trigger: BudgetTrigger): string {
   switch (trigger.kind) {
     case "fixed_ended":
@@ -384,12 +426,15 @@ function triggerHead(t: Messages, trigger: BudgetTrigger): string {
       return t.headChanged;
     case "income_moved":
       return t.headIncome;
+    case "kept_cut":
+      return t.headKept;
     default:
       return t.headGoal;
   }
 }
 
-function triggerSub(t: Messages, trigger: BudgetTrigger): string {
+function triggerSub(t: Messages, trigger: BudgetTrigger, label0: (key: string) => string): string {
+  if (trigger.kind === "kept_cut") return t.keptSub(trigger.label ?? (trigger.code != null ? label0(trigger.code) : ""));
   const label = trigger.label ?? "";
   const what =
     trigger.kind === "fixed_ended"
@@ -422,6 +467,7 @@ function CheckPanel({
   const kf = useKitFormat();
   const label = budgetLabelOf(fixed);
   const { save, busy, error, dialog } = useSaveProposal(fixed, onSaved);
+  const keeper = useKeep(onDismissed);
   const [dismissing, setDismissing] = useState(false);
   const [dismissError, setDismissError] = useState<unknown>(null);
   const sides = fixed.sides;
@@ -450,7 +496,7 @@ function CheckPanel({
           <Card key={`${trigger.kind}-${trigger.key ?? index}`} variant="top" tone="warn" label={triggerHead(t, trigger)}>
             <CardHead icon="!">{triggerHead(t, trigger)}</CardHead>
             {trigger.difference != null ? <BigFigure>{kf.euro(unsigned(trigger.difference))}</BigFigure> : null}
-            <OneLine>{triggerSub(t, trigger)}</OneLine>
+            <OneLine>{triggerSub(t, trigger, label)}</OneLine>
           </Card>
         ))}
         {sides && saved ? (
@@ -490,6 +536,29 @@ function CheckPanel({
             <CategoryRow bare label={t.everythingElse} sub={t.staysAsSaved} figure={`±${kf.euro("0.00")}`} />
           </Card>
         ) : null}
+        {sides && cutsInProposal(sides.proposal_changes ?? []).length > 0 ? (
+          <Card label={t.wantsCut}>
+            <CardHead>{t.wantsCut}</CardHead>
+            <FoldRows
+              rows={cutsInProposal(sides.proposal_changes ?? []).map((c) => (
+                <CategoryRow
+                  bare
+                  key={`${c.key}-${c.fixed_key ?? ""}`}
+                  label={c.fixed_key != null ? (c.label ?? label(c.key)) : label(c.key)}
+                  sub={
+                    <>
+                      {`${kf.euro(c.before)} → ${kf.euro(c.after)}`}
+                      <KeepButton change={c} keeper={keeper} />
+                    </>
+                  }
+                  figure={kf.signedEuro(c.difference)}
+                />
+              ))}
+            />
+          </Card>
+        ) : null}
+        <KeptCard kept={fixed.kept ?? []} keeper={keeper} label={label} />
+        <KeepFeedback keeper={keeper} />
         {error != null ? <ErrorNotice error={error} /> : null}
         {dismissError != null ? <ErrorNotice error={dismissError} /> : null}
         <Buttons>

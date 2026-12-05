@@ -200,4 +200,8 @@ def test_payback_is_served_per_property_with_totals(client_a, client_b):
         "sale_year": None,
         "tax_estimated_years": [],
         "income_missing_years": [],
+        # Phase 10 §7.16 (b) 2, D327: no counted property, no money-weighted percent.
+        "money_weighted_percent": None,
+        "average_invested_eur": None,
+        "no_percent": None,
     }

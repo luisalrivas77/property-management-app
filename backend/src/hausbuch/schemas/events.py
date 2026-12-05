@@ -44,6 +44,7 @@ from .bank_sync import (
     SyncStatus,
     SyncTrigger,
 )
+from .budget import BudgetKeepAnswer
 from .chain import AddressKind, Chain, GroupKind
 from .common import (
     Area,
@@ -1426,6 +1427,23 @@ class HouseholdScenarioRecorded(Schema):
     supersedes_id: UUID | None = None
 
 
+class BudgetKeepRecordedEvent(Schema):
+    """household.budget_keep_recorded (phase 10 §7.18 (c), D331; entity_id = budget_keep.id):
+    „Behalten“ or „Nicht mehr behalten“ on a category (its code) or a fixed payment (its
+    interval only). Never the series' payee key: it is the payee's words, kept on the row
+    only."""
+
+    category: AllocationCategory | None = None
+    interval: RecurringInterval | None = None
+    answer: BudgetKeepAnswer
+
+    @model_validator(mode="after")
+    def _target(self) -> Self:
+        if (self.category is None) == (self.interval is None):
+            raise ValueError("a keep targets a category or a fixed payment, not both")
+        return self
+
+
 class SpendingMarkRecordedEvent(Schema):
     """household.mark_recorded (phase 10 §7.9 (f), D295 (2); entity_id = spending_mark.id): a
     person's answer on one payment (its allocation) or on a recurring series (its interval
@@ -1677,6 +1695,7 @@ class EventType(StrEnum):
     PLAN_EXPLANATION_STORED = "plan.explanation_stored"  # phase 9 D257, §11.6
     HOUSEHOLD_MARK_RECORDED = "household.mark_recorded"  # phase 10 §7.9 (f), D295 (2)
     HOUSEHOLD_SPENDING_JUDGED = "household.spending_judged"  # phase 10 §7.18 (e), D333
+    HOUSEHOLD_BUDGET_KEEP_RECORDED = "household.budget_keep_recorded"  # phase 10 §7.18, D331
 
 
 E = EventType
@@ -1983,6 +2002,10 @@ EVENT_CATALOG: dict[EventType, EventSpec] = {
     # Phase 10 §7.18 (e), D333
     E.HOUSEHOLD_SPENDING_JUDGED: EventSpec(
         SpendingJudgedEvent, "forbidden", "The AI said what kind a household payment is (D333)"
+    ),
+    # Phase 10 §7.18
+    E.HOUSEHOLD_BUDGET_KEEP_RECORDED: EventSpec(
+        BudgetKeepRecordedEvent, "forbidden", "A proposed cut kept or released (D331)"
     ),
 }
 del E

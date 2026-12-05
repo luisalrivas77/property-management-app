@@ -47,7 +47,7 @@ import { common } from "@/i18n/common";
 import { flatRateText } from "@/i18n/flatRate";
 import { propertyPlanning } from "@/i18n/propertyPlanning";
 
-import { FLAT_RATE_CARD_ID, FlatRateActions, flatRateCardHref } from "./flatRate";
+import { blockingGroups, FLAT_RATE_CARD_ID, FlatRateActions, flatRateCardHref, groupName, PassableButton } from "./flatRate";
 
 import { Field, FormBanner, Submit, useFormErrors } from "./form";
 import { shiftDecimal, todayIso } from "./format";
@@ -526,6 +526,10 @@ function basisText(t: Texts, basis: CostRate["basis"]): string {
       return t.basisSchedule;
     case "twelve_months":
       return t.basisTwelveMonths;
+    case "wirtschaftsplan":
+      return t.basisPlan;
+    case "passable_unknown":
+      return t.basisUnknown;
     default:
       return t.basisNone;
   }
@@ -539,13 +543,14 @@ function RateCell({ rate, date, propertyId }: { rate: CostRate | undefined; date
   return (
     <td className="num">
       <SourcesDialog
-        label={formatMoney(rate.monthly)}
+        label={rate.monthly != null ? formatMoney(rate.monthly) : t.unknownAmount}
         title={t.rateOn(label, formatDate(date))}
         refs={rate.sources ?? []}
         propertyId={propertyId}
       />
       <span className="tax-line-sub">
         {basisText(t, rate.basis)}
+        {rate.applies_from ? t.planFrom(formatDate(rate.applies_from)) : ""}
         {rate.from_later ? t.firstPaymentAfter : ""}
       </span>
     </td>
@@ -563,6 +568,7 @@ function verdictText(t: Texts, tenancy: TenancyFlatRate, raiseAbove: string): st
   }
   if (tenancy.verdict === "raise") return t.verdictRaise(formatDate(tenancy.earliest_start));
   if (tenancy.verdict === "lower") return t.verdictLower(formatDate(tenancy.fell_on));
+  if (tenancy.verdict === "unknown" || tenancy.rise == null) return t.verdictUnknown;
   return isZero(tenancy.rise) ? t.verdictUnchanged : t.verdictBelow(formatMoney(raiseAbove));
 }
 
@@ -590,6 +596,7 @@ export function FlatRateCard({
   const year = actualYears ? shownYear(actualYears) : undefined;
   const gap = year?.flat_rate_gap_monthly ?? null;
   const settlements = check.settlements ?? [];
+  const blocking = blockingGroups(check);
   const title = t.flatRateTitle;
   return (
     <section className="card" id={FLAT_RATE_CARD_ID} aria-label={title}>
@@ -597,6 +604,20 @@ export function FlatRateCard({
         <h2>{title}</h2>
         <span className="muted">{t.flatRateSub(formatDate(check.as_of))}</span>
       </div>
+      {blocking.length > 0 ? (
+        <div className="stack">
+          <p>
+            {blocking.some((plans) => plans.some((plan) => plan.conflicting))
+              ? t.passableConflict(blocking.map(groupName).join("; "))
+              : t.passableMissing(blocking.map(groupName).join(", "))}
+          </p>
+          {blocking.map((plans) => (
+            <div key={plans[0]?.valid_from} className="row todo-actions">
+              <PassableButton plans={plans} />
+            </div>
+          ))}
+        </div>
+      ) : null}
       {setDates.map((setOn) => {
         const group = tenancies.filter((tenancy) => tenancy.set_on === setOn);
         const first = group[0];
@@ -636,8 +657,8 @@ export function FlatRateCard({
                     ))}
                   <tr className="planning-actual-row">
                     <th scope="row">{t.operatingTotal}</th>
-                    <td className="num">{then ? formatMoney(then.betrkv) : "–"}</td>
-                    <td className="num">{now ? formatMoney(now.betrkv) : "–"}</td>
+                    <td className="num">{then ? (then.betrkv != null ? formatMoney(then.betrkv) : t.unknownAmount) : "–"}</td>
+                    <td className="num">{now ? (now.betrkv != null ? formatMoney(now.betrkv) : t.unknownAmount) : "–"}</td>
                     <td className="num">
                       <strong>{signedMoney(first.flat_rise)}</strong>
                     </td>
@@ -693,7 +714,7 @@ export function FlatRateCard({
                 <td className={["num", tone(tenancy.rise, true)].filter(Boolean).join(" ")}>{signedMoney(tenancy.rise)}</td>
                 <td>
                   {verdictText(t, tenancy, check.raise_above)}
-                  {tenancy.verdict !== "none" ? (
+                  {tenancy.verdict === "raise" || tenancy.verdict === "lower" ? (
                     <div className="row todo-actions">
                       <FlatRateActions tenancyId={tenancy.tenancy_id} propertyId={propertyId} withCard={false} />
                     </div>

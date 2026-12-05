@@ -7956,6 +7956,124 @@
         }
       }
     },
+    "/api/household-budget/keep": {
+      "post": {
+        "summary": "Household Budget Keep",
+        "operationId": "household_budget_keep_api_household_budget_keep_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BudgetKeepRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/BudgetKept"
+                  },
+                  "type": "array",
+                  "title": "Response Household Budget Keep Api Household Budget Keep Post"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/household-play/preview": {
+      "post": {
+        "summary": "Household Play Preview",
+        "operationId": "household_play_preview_api_household_play_preview_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlayDraft"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlayPreview"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/household-play/save": {
+      "post": {
+        "summary": "Household Play Save",
+        "operationId": "household_play_save_api_household_play_save_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlaySave"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HouseholdScenarioBudget"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/household-goal": {
       "get": {
         "summary": "Household Goal Get",
@@ -10008,6 +10126,54 @@
         }
       }
     },
+    "/api/tax/year-end": {
+      "get": {
+        "summary": "Tax Year End",
+        "description": "From 1 to 31 December: the invoices of a property with no payment found (§11 Abs. 2\nEStG) and the crypto purchases turning free of §23 by 31 January, as facts; empty lists in\nevery other month.",
+        "operationId": "tax_year_end_api_tax_year_end_get",
+        "parameters": [
+          {
+            "name": "on",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "On"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/YearEndChecklist"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/properties/{property_id}/tax-inputs": {
       "get": {
         "summary": "Tax Inputs List",
@@ -10728,6 +10894,57 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/FlatRateCheck"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/documents/{document_id}/hausgeld-passable": {
+      "put": {
+        "summary": "Document Hausgeld Passable",
+        "description": "The passable monthly part of a Wirtschaftsplan's Hausgeld, typed by the household\n(D155 (g4), the to-do „Umlagefähigen Anteil … eintragen“): a new manual version of the\nplan's reading with only that field changed. 404 document; 422\ndocument.extraction_kind_mismatch (not a typed Wirtschaftsplan), document.extraction_stale\n(read again since it was shown), flat_rate.passable_above_advance.",
+        "operationId": "document_hausgeld_passable_api_documents__document_id__hausgeld_passable_put",
+        "parameters": [
+          {
+            "name": "document_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Document Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HausgeldPassableBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Document"
                 }
               }
             }
@@ -17030,6 +17247,119 @@
         ],
         "title": "BudgetJudgementWord"
       },
+      "BudgetKeepAnswer": {
+        "type": "string",
+        "enum": [
+          "keep",
+          "release"
+        ],
+        "title": "BudgetKeepAnswer",
+        "description": "budget_keep.answer (§7.18 (c), D331, migration 0061): „Behalten“ and „Nicht mehr\nbehalten“."
+      },
+      "BudgetKeepKind": {
+        "type": "string",
+        "enum": [
+          "category",
+          "fixed"
+        ],
+        "title": "BudgetKeepKind",
+        "description": "What a „Behalten“ names (§7.18 (c) 2): a category as Monat lists it, or a fixed payment\n(stored by its series' payee key and interval)."
+      },
+      "BudgetKeepRequest": {
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/BudgetKeepKind"
+          },
+          "key": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Key"
+          },
+          "answer": {
+            "$ref": "#/components/schemas/BudgetKeepAnswer"
+          },
+          "resolutions": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/BudgetResolution"
+            },
+            "propertyNames": {
+              "$ref": "#/components/schemas/AllocationCategory"
+            },
+            "type": "object",
+            "maxProperties": 200,
+            "title": "Resolutions"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "kind",
+          "key",
+          "answer"
+        ],
+        "title": "BudgetKeepRequest",
+        "description": "POST /household-budget/keep (phase 10 §7.18 (c), (i), D331): „Behalten“ (`keep`) or\n„Nicht mehr behalten“ (`release`) on a proposed cut: `key` a category code for `category`,\ntoday's BudgetFixedPayment.key for `fixed`. `resolutions` as on POST\n/household-goal/path/adopt, for the plan adopted again with the keep (§7.18 (c) 5)."
+      },
+      "BudgetKept": {
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/BudgetKeepKind"
+          },
+          "key": {
+            "$ref": "#/components/schemas/AllocationCategory"
+          },
+          "fixed_key": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fixed Key"
+          },
+          "label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Label"
+          },
+          "amount": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]+(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Amount"
+          },
+          "kept_on": {
+            "type": "string",
+            "format": "date",
+            "title": "Kept On"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "kind",
+          "key",
+          "kept_on"
+        ],
+        "title": "BudgetKept",
+        "description": "One item a member keeps, as in force today (§7.18 (i)): `key` the category, or the\nfixed payment's code with `fixed_key` today's series key and `label` its payee;\n`amount` the category's usual month or the payment's expected monthly amount (None for a\ncategory with no spending in the window); `kept_on` the day of the answer in force."
+      },
       "BudgetLine": {
         "properties": {
           "key": {
@@ -17124,6 +17454,42 @@
             ],
             "title": "Fixed Monthly"
           },
+          "fixed_rest": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fixed Rest"
+          },
+          "fixed_shown": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fixed Shown"
+          },
+          "variable_shown": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Variable Shown"
+          },
           "group_means": {
             "anyOf": [
               {
@@ -17200,6 +17566,11 @@
             "type": "string",
             "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
             "title": "Difference"
+          },
+          "kept": {
+            "type": "boolean",
+            "title": "Kept",
+            "default": false
           }
         },
         "additionalProperties": false,
@@ -17442,6 +17813,11 @@
           "cancelled": {
             "type": "boolean",
             "title": "Cancelled",
+            "default": false
+          },
+          "kept": {
+            "type": "boolean",
+            "title": "Kept",
             "default": false
           }
         },
@@ -17973,6 +18349,16 @@
             ],
             "title": "Key"
           },
+          "code": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AllocationCategory"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "label": {
             "anyOf": [
               {
@@ -18036,7 +18422,8 @@
           "fixed_ended",
           "fixed_changed",
           "income_moved",
-          "goal_needs_more"
+          "goal_needs_more",
+          "kept_cut"
         ],
         "title": "BudgetTriggerKind",
         "description": "What makes „Budget prüfen“ show (§7.15 (f), D325)."
@@ -18209,18 +18596,39 @@
             "$ref": "#/components/schemas/AllocationCategory"
           },
           "then": {
-            "type": "string",
-            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Then"
           },
           "now": {
-            "type": "string",
-            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Now"
           },
           "change": {
-            "type": "string",
-            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Change"
           }
         },
@@ -18233,7 +18641,7 @@
           "change"
         ],
         "title": "CategoryChange",
-        "description": "A category's rate when the Pauschale was set and today, for the whole flat."
+        "description": "A category's rate when the Pauschale was set and today, for the whole flat; None for an\nunknown rate, and the change None when either is (D155 (g4))."
       },
       "CategoryDifference": {
         "properties": {
@@ -19625,8 +20033,15 @@
             "title": "Rates"
           },
           "betrkv": {
-            "type": "string",
-            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Betrkv"
           }
         },
@@ -19638,7 +20053,7 @@
           "betrkv"
         ],
         "title": "CostLevel",
-        "description": "The flat's costs per month in force on `as_of`: one rate per FLAT_RATE_CATEGORIES, in that\norder; `betrkv` is the sum of the three BetrKV rates (electricity left out)."
+        "description": "The flat's costs per month in force on `as_of`: one rate per FLAT_RATE_CATEGORIES, in that\norder; `betrkv` is the sum of the three BetrKV rates (electricity left out), None when one\nof them is unknown (D155 (g4))."
       },
       "CostRate": {
         "properties": {
@@ -19646,8 +20061,15 @@
             "$ref": "#/components/schemas/AllocationCategory"
           },
           "monthly": {
-            "type": "string",
-            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Monthly"
           },
           "basis": {
@@ -19657,6 +20079,18 @@
             "type": "boolean",
             "title": "From Later",
             "default": false
+          },
+          "applies_from": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Applies From"
           },
           "sources": {
             "items": {
@@ -19674,7 +20108,7 @@
           "basis"
         ],
         "title": "CostRate",
-        "description": "One category's monthly rate in force on a date (D155 (2)), with what it came from\n(principle 2): the allocations of the payment or the 12 months, or the schedule's tax\ninput. `from_later`: nothing was known on or before the date, so the first payment (or the\nfirst schedule, or the first 12 months of lines) after it stands for it, as the handover\nmonth's payment does for a lease that began before the landlord paid anything."
+        "description": "One category's monthly rate in force on a date (D155 (2)), with what it came from\n(principle 2): the allocations of the payment or the 12 months, or the schedule's tax\ninput. `from_later`: nothing was known on or before the date, so the first payment (or the\nfirst schedule, or the first 12 months of lines) after it stands for it, as the handover\nmonth's payment does for a lease that began before the landlord paid anything.\n\nD155 (g): a Hausgeld rate from a Wirtschaftsplan names the plan's document(s) as sources\nand `applies_from`, the plan's start (after the date for today's level when the plan is a\ndecided change); `monthly` is None exactly when the plan's passable part is unknown\n(basis passable_unknown), never a 0.00 that would show as a change."
       },
       "CountedCost": {
         "properties": {
@@ -23648,7 +24082,8 @@
           "household_scenario.withdrawn",
           "plan.explanation_stored",
           "household.mark_recorded",
-          "household.spending_judged"
+          "household.spending_judged",
+          "household.budget_keep_recorded"
         ],
         "title": "EventType"
       },
@@ -24749,6 +25184,11 @@
               }
             ],
             "title": "Reference Usable"
+          },
+          "kept": {
+            "type": "boolean",
+            "title": "Kept",
+            "default": false
           }
         },
         "additionalProperties": false,
@@ -24965,6 +25405,13 @@
                 "type": "null"
               }
             ]
+          },
+          "kept": {
+            "items": {
+              "$ref": "#/components/schemas/BudgetKept"
+            },
+            "type": "array",
+            "title": "Kept"
           }
         },
         "additionalProperties": false,
@@ -25060,6 +25507,13 @@
             },
             "type": "array",
             "title": "Settlements"
+          },
+          "plans": {
+            "items": {
+              "$ref": "#/components/schemas/FlatRatePlan"
+            },
+            "type": "array",
+            "title": "Plans"
           }
         },
         "additionalProperties": false,
@@ -25070,7 +25524,7 @@
           "pauschalen_total"
         ],
         "title": "FlatRateCheck",
-        "description": "GET /properties/{id}/flat-rate-check (D155): information, not advice; §560 BGB decides.\n\n`levels` are the cost levels on every tenancy's set_on and on `as_of` (today), distinct and\nascending; `tenancies` the flat_rate tenancies in force on `as_of`; both empty without one.\n`settlements` are the hints of the 12 months up to `as_of`."
+        "description": "GET /properties/{id}/flat-rate-check (D155): information, not advice; §560 BGB decides.\n\n`levels` are the cost levels on every tenancy's set_on and on `as_of` (today), distinct and\nascending; `tenancies` the flat_rate tenancies in force on `as_of`; both empty without one.\n`settlements` are the hints of the 12 months up to `as_of`. `plans` (D155 (g)) are the\nproperty's Wirtschaftspläne the check read, by valid_from, each with its passable part."
       },
       "FlatRateLetterFigures": {
         "properties": {
@@ -25105,6 +25559,30 @@
             "type": "string",
             "format": "date",
             "title": "Set On"
+          },
+          "cost_from": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cost From"
+          },
+          "plan_rise_from": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Plan Rise From"
           },
           "reasons": {
             "items": {
@@ -25175,7 +25653,7 @@
           "new_total"
         ],
         "title": "FlatRateLetterFigures",
-        "description": "GET /tenancies/{id}/flat-rate-letter (D155 (7)): the figures of the letter for one\ntenancy's rise or fall, from the FlatRateCheck of `as_of` (today); the dialog shows them\nbefore the PDF is made and the PDF prints exactly these.\n\n`reasons`: the BetrKV categories with a cost then or now, in FLAT_RATE_BETRKV order.\n`new_pauschale` = pauschale + rise, to the cent, never below 0.00; `new_total` = the cold\nrent in force on the later of `as_of` and `starts_on`, + new_pauschale. `starts_on`: for a\nraise the first day of the month after next from `sent_on` (§560 Abs. 2 BGB), for a lower\nthe date the cost fell (§560 Abs. 3 BGB)."
+        "description": "GET /tenancies/{id}/flat-rate-letter (D155 (7)): the figures of the letter for one\ntenancy's rise or fall, from the FlatRateCheck of `as_of` (today); the dialog shows them\nbefore the PDF is made and the PDF prints exactly these.\n\n`reasons`: the BetrKV categories with a cost then or now, in FLAT_RATE_BETRKV order.\n`new_pauschale` = pauschale + rise, to the cent, never below 0.00; `new_total` = the cold\nrent in force on the later of `as_of` and `starts_on`, + new_pauschale. `starts_on`: for a\nraise the first day of the month after next from `sent_on` (§560 Abs. 2 BGB), for a lower\nthe date the cost fell (§560 Abs. 3 BGB). D155 (g5): `cost_from` is the date today's\nlevel applies from when that is after `as_of` (a decided Wirtschaftsplan); a raise then\nstarts on the later of the two dates. `plan_rise_from` (amended after the review, 5 Dec\n2026): cost_from when that plan raised the Hausgeld's passable part against the plan it\nreplaces, else None; only then does the letter say the start is the plan's."
       },
       "FlatRateLetterRequest": {
         "properties": {
@@ -25210,12 +25688,108 @@
         "title": "FlatRateLetterRequest",
         "description": "POST /tenancies/{id}/flat-rate-letter (D155 (7)): what the dialog asks. The sender's\nname and address lines are printed and never stored (the browser may remember them)."
       },
+      "FlatRatePlan": {
+        "properties": {
+          "document_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Document Id"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          },
+          "document_date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Document Date"
+          },
+          "extraction_version": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Extraction Version"
+          },
+          "valid_from": {
+            "type": "string",
+            "format": "date",
+            "title": "Valid From"
+          },
+          "total_monthly": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]+(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Total Monthly"
+          },
+          "passable_monthly": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]+(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Passable Monthly"
+          },
+          "passable_from": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PassableFrom"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "conflicting": {
+            "type": "boolean",
+            "title": "Conflicting",
+            "default": false
+          },
+          "blocking": {
+            "type": "boolean",
+            "title": "Blocking",
+            "default": false
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "document_id",
+          "extraction_version",
+          "valid_from"
+        ],
+        "title": "FlatRatePlan",
+        "description": "A Wirtschaftsplan the check read (D155 (g)), for the card and the to-do: its passable\nmonthly part (None: unknown) and where it came from. `blocking`: unknown, and a level the\ncheck compares (a tenancy's set_on or today) needs it, so a tenancy's verdict is unknown and\nthe to-do asks for the figure. `conflicting` (amended after the review, 5 Dec 2026): another\nplan of the same start has a different known part, so the group is unknown; such a plan has\nits own part and still blocks, and the to-do names every plan of the group."
+      },
       "FlatRateVerdict": {
         "type": "string",
         "enum": [
           "raise",
           "lower",
-          "none"
+          "none",
+          "unknown"
         ],
         "title": "FlatRateVerdict"
       },
@@ -25510,6 +26084,67 @@
         "title": "GoalBudget",
         "description": "One category of a spending scenario: its measured mean and its budget (D272's class)."
       },
+      "GoalBudgetBridge": {
+        "properties": {
+          "source": {
+            "type": "string",
+            "enum": [
+              "saved",
+              "proposal"
+            ],
+            "title": "Source"
+          },
+          "saving": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Saving"
+          },
+          "rental_cash": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Rental Cash"
+          },
+          "buffer": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Buffer"
+          },
+          "invested": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Invested"
+          },
+          "anlegbar": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Anlegbar"
+          },
+          "plan": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Plan"
+          },
+          "extra_saving": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Extra Saving"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "source",
+          "saving",
+          "rental_cash",
+          "buffer",
+          "invested",
+          "anlegbar",
+          "plan",
+          "extra_saving"
+        ],
+        "title": "GoalBudgetBridge",
+        "description": "§7.18 (d) 1, D332 (Q-O203 „A“, Luis 5 Dec 2026), chain 1, budget → plan: `saving` S the\nincome less the budget as the walk counts it (a steady month: no planned one-off, no\ntemporary spending change); `rental_cash` C the window's mean, signed; `buffer` P the\nwalk's buffer on S + C (0 when S + C ≤ 0); `invested` W = S + C − P, the walk's investable\nmonth under that budget; `anlegbar` the plan's „Anlegbar“; `plan` M = Anlegbar + extra;\n`extra_saving` X = W − M, the overshoot of an all-or-nothing cut and the whole-euro\nrounding (negative only for a saved budget that leaves less than the plan). `source`:\n`saved` while the adopted plan's budget is followed and not moved, else `proposal`.\nCloses to the cent by construction."
+      },
       "GoalChoice": {
         "properties": {
           "spending": {
@@ -25564,6 +26199,64 @@
         "type": "object",
         "title": "GoalChoice",
         "description": "What the household chose for its goal, each with the day chosen (§7.9 (d), (e)). The\nadopted budget itself is the scenario's `spending_changes` („Als Budget übernehmen“\nsupersedes the default scenario with them); `investment` is a placeholder for §7.9 (e)."
+      },
+      "GoalCutsBridge": {
+        "properties": {
+          "extra": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Extra"
+          },
+          "buffer_on_extra": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Buffer On Extra"
+          },
+          "base": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Base"
+          },
+          "refunds": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Refunds"
+          },
+          "fixed_above_mean": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Fixed Above Mean"
+          },
+          "rounding": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Rounding"
+          },
+          "overshoot": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Overshoot"
+          },
+          "cuts": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Cuts"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "extra",
+          "buffer_on_extra",
+          "base",
+          "refunds",
+          "fixed_above_mean",
+          "rounding",
+          "overshoot",
+          "cuts"
+        ],
+        "title": "GoalCutsBridge",
+        "description": "§7.18 (d) 2, D332, chain 2, extra → cuts: `extra` e; `buffer_on_extra` g(e) − e (the\nbuffer's gross-up, rules/budget/fixed_budget `gross`); `base` D = the proposal's base (every\nfixed payment at its monthly amount, every category at its usual month) above the measured\nregular spending, in parts: `refunds` (categories whose window mean is below 0 count 0),\n`fixed_above_mean` (Σ a fixed payment's monthly amount − its window mean, signed) and\n`rounding` (Σ a category's usual month − its mean, signed); `overshoot` O = the proposal's\nsaving − its need; `cuts` = the base − the proposal's total, Σ of the cuts list."
       },
       "GoalDetails": {
         "properties": {
@@ -25807,6 +26500,36 @@
                 "type": "null"
               }
             ]
+          },
+          "budget_bridge": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/GoalBudgetBridge"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "cuts_bridge": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/GoalCutsBridge"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "kept_plan": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/GoalKeptPlan"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "additionalProperties": false,
@@ -25835,6 +26558,64 @@
         ],
         "title": "GoalIssue",
         "description": "Why a set goal has no word yet; the card shows the plan's to-dos or the sentence."
+      },
+      "GoalKeptPlan": {
+        "properties": {
+          "missing": {
+            "type": "string",
+            "pattern": "^[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Missing"
+          },
+          "room": {
+            "type": "string",
+            "pattern": "^[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Room"
+          },
+          "later": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Later"
+          },
+          "smaller": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Smaller"
+          },
+          "smaller_months": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]+(\\.[0-9]{1,1})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Smaller Months"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "missing",
+          "room"
+        ],
+        "title": "GoalKeptPlan",
+        "description": "§7.18 (c) 4, D331: with a keep in force, what the plan still misses a month (`missing`,\nthe extra the goal needs at the typed rates less `room`, the room under the keeps; above\n0) and the two ways out, from the walk with that room at the typed rates: `later` the month\nthe goal is then reached (None beyond 40 years), `smaller` the net worth at the due month\n(a reserve goal in months: `smaller_months`)."
       },
       "GoalKind": {
         "type": "string",
@@ -27308,6 +28089,13 @@
             },
             "type": "array",
             "title": "Cuts"
+          },
+          "kept": {
+            "items": {
+              "$ref": "#/components/schemas/BudgetKept"
+            },
+            "type": "array",
+            "title": "Kept"
           }
         },
         "additionalProperties": false,
@@ -27317,7 +28105,7 @@
           "planned"
         ],
         "title": "GoalPlanWants",
-        "description": "Frames 5, 12, 21 („Wünsche · statt Ø …“, 4 Dec 2026, Luis: „The plan doesn't show what\nis cut from the wants“): where the plan asks for more saving, the wishes are cut inside the\nbudget the plan reads, the fixed budget's proposal (GET /household-budget/fixed, the same\n`propose` call; never a second computation): `usual` the wants of the usual month\n(`sides.usual.want`), `planned` the proposal's (`sides.proposal.want`), `cuts` its want\nlines it lowers, each category old → new and each fixed want it cancels (after 0)."
+        "description": "Frames 5, 12, 21 („Wünsche · statt Ø …“, 4 Dec 2026, Luis: „The plan doesn't show what\nis cut from the wants“): where the plan asks for more saving, the wishes are cut inside the\nbudget the plan reads, the fixed budget's proposal (GET /household-budget/fixed, the same\n`propose` call; never a second computation): `usual` the wants of the usual month\n(`sides.usual.want`), `planned` the proposal's (`sides.proposal.want`), `cuts` its want\nlines it lowers, each category old → new and each fixed want it cancels (after 0), each\nonce (§7.18 (b), D330); `kept` the items a member keeps („Behalten“, D331), never cut."
       },
       "GoalPoint": {
         "properties": {
@@ -29220,6 +30008,28 @@
         "type": "object",
         "title": "HandoverProtocolExtraction",
         "description": "Übergabeprotokoll (letter / handover_protocol). Step 2."
+      },
+      "HausgeldPassableBody": {
+        "properties": {
+          "passable_monthly": {
+            "type": "string",
+            "pattern": "^[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Passable Monthly"
+          },
+          "shown_version": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Shown Version"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "passable_monthly",
+          "shown_version"
+        ],
+        "title": "HausgeldPassableBody",
+        "description": "PUT /documents/{id}/hausgeld-passable (D155 (g4)): the passable monthly part of a\nWirtschaftsplan's Hausgeld as the household found it, and the reading it was shown from\n(D37's stale check)."
       },
       "HausgeldabrechnungExtraction": {
         "properties": {
@@ -36202,6 +37012,17 @@
         "title": "NoPayFact",
         "description": "„Kein Arbeitslohn in <Jahr>“ (D195): the owner had no pay that year (e.g. a whole year of\nparental leave). The row is the statement; its value carries nothing."
       },
+      "NoPercentReason": {
+        "type": "string",
+        "enum": [
+          "gain_open",
+          "not_invested",
+          "out_of_range",
+          "tax_open"
+        ],
+        "title": "NoPercentReason",
+        "description": "Why a card shows no money-weighted percent (phase 10 §7.16 (a), D327;\nrules.performance.money_weighted.NoPercent)."
+      },
       "NoRateReason": {
         "type": "string",
         "enum": [
@@ -36368,6 +37189,29 @@
             ],
             "title": "Source",
             "default": "typed"
+          },
+          "label": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 80,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Label"
+          },
+          "paid_from": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OneOffPaidFrom"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "additionalProperties": false,
@@ -36377,7 +37221,7 @@
           "amount"
         ],
         "title": "OneOff",
-        "description": "A one-off in `month`. §7.3 amended (PR #434 review D): a one-off in a month at or\nbefore the newest closed month may stay in a scenario row; the plan ignores it, since the\nmeasured months already hold it. Only a month after the horizon's end is refused."
+        "description": "A one-off in `month`. §7.3 amended (PR #434 review D): a one-off in a month at or\nbefore the newest closed month may stay in a scenario row; the plan ignores it, since the\nmeasured months already hold it. Only a month after the horizon's end is refused.\nPhase 10 §7.17 (f), D328: `label` its name as typed in Durchspielen („Küche“), `paid_from`\nwhere it is paid from (None: the reserve, as every one-off stored before); both optional,\nso every row stored before still validates (an older image refuses a row holding them)."
       },
       "OneOffMarkRequest": {
         "properties": {
@@ -36424,6 +37268,15 @@
         ],
         "title": "OneOffMonth",
         "description": "One one-off code in one month of the chosen month's calendar year (MonthFigures\n.one_offs): what the household month counts as one-off spending in it (a one-off code's\nspending, a payment marked one-off under its own code)."
+      },
+      "OneOffPaidFrom": {
+        "type": "string",
+        "enum": [
+          "reserve",
+          "investments"
+        ],
+        "title": "OneOffPaidFrom",
+        "description": "Phase 10 §7.17 (f), D328: where a one-off expense is paid from. `investments`: the walk\ntakes it out of the funds and crypto (Q-O202, rules.plan.projection); refused on a refund."
       },
       "OneOffPayment": {
         "properties": {
@@ -37405,6 +38258,16 @@
           "share_denominator"
         ],
         "title": "OwnershipShare"
+      },
+      "PassableFrom": {
+        "type": "string",
+        "enum": [
+          "hand",
+          "cost_lines",
+          "printed"
+        ],
+        "title": "PassableFrom",
+        "description": "Where a Wirtschaftsplan's passable monthly part came from (D155 (g1)), in precedence."
       },
       "Passkey": {
         "properties": {
@@ -39553,6 +40416,58 @@
         "title": "PlanWord",
         "description": "The Plan row's word (phase 10 §7.14, mockups 33f frame 1, 33g frame 1, 33i frame 6)."
       },
+      "PlayDraft": {
+        "properties": {
+          "amounts": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string",
+                  "pattern": "^[0-9]+(\\.[0-9]{1,2})?$"
+                },
+                "propertyNames": {
+                  "$ref": "#/components/schemas/AllocationCategory"
+                },
+                "type": "object",
+                "maxProperties": 200
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Amounts"
+          },
+          "cancelled": {
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "type": "array",
+            "maxItems": 200,
+            "title": "Cancelled"
+          },
+          "income_changes": {
+            "items": {
+              "$ref": "#/components/schemas/IncomeChange"
+            },
+            "type": "array",
+            "maxItems": 100,
+            "title": "Income Changes"
+          },
+          "one_offs": {
+            "items": {
+              "$ref": "#/components/schemas/OneOff"
+            },
+            "type": "array",
+            "maxItems": 100,
+            "title": "One Offs"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "PlayDraft",
+        "description": "POST /household-play/preview: the draft. `amounts` the budget's amount a month per\ncategory (the keys GET /household-budget/fixed's proposal lists, Q-O197), the whole draft\nbudget; None: the budget lever as saved (none stays none). `cancelled` the fixed wants\nlisted today the draft budget cancels whole (only with `amounts`). `income_changes` and\n`one_offs` replace the default scenario's."
+      },
       "PlayEffects": {
         "properties": {
           "budget": {
@@ -39606,6 +40521,136 @@
         "type": "object",
         "title": "PlayEffects",
         "description": "`budget` None without a lasting spending change (nothing to fold), where the adopt\nwould refuse, or below three closed months; `reserve_dip` None without a one-off or when\nthe reserve does not fall in its month; `year_ends` empty without\na projection; `budget_saved_at` when the saved budget was written (the first row of the\ndefault scenario's history that holds it), None without one."
+      },
+      "PlayPreview": {
+        "properties": {
+          "plan": {
+            "$ref": "#/components/schemas/HouseholdPlan"
+          },
+          "goal": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/HouseholdGoal"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "effects": {
+            "$ref": "#/components/schemas/PlayEffects"
+          },
+          "budget": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BudgetSide"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "budget_before": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BudgetSide"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "changes": {
+            "items": {
+              "$ref": "#/components/schemas/BudgetLineChange"
+            },
+            "type": "array",
+            "title": "Changes"
+          },
+          "goal_reached": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Goal Reached"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "plan",
+          "effects"
+        ],
+        "title": "PlayPreview",
+        "description": "POST /household-play/preview's answer, read only (§7.17 (b)): the plan and the goal for\nthe levers the save would write, Durchspielen's effects on them (the reserve's dip, the\nyear ends, when the budget was saved, how often each saved line held; `effects.budget`\nalways None here), the draft budget's side as GET /household-budget/fixed counts a budget\n(None without one), and the month the goal is reached on these levers (`goal_reached`: on\nthe walk with the budget, and with the household's spending changes while any is still in\nplay; None without a goal or when it is not reached within the walk)."
+      },
+      "PlaySave": {
+        "properties": {
+          "amounts": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string",
+                  "pattern": "^[0-9]+(\\.[0-9]{1,2})?$"
+                },
+                "propertyNames": {
+                  "$ref": "#/components/schemas/AllocationCategory"
+                },
+                "type": "object",
+                "maxProperties": 200
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Amounts"
+          },
+          "cancelled": {
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "type": "array",
+            "maxItems": 200,
+            "title": "Cancelled"
+          },
+          "income_changes": {
+            "items": {
+              "$ref": "#/components/schemas/IncomeChange"
+            },
+            "type": "array",
+            "maxItems": 100,
+            "title": "Income Changes"
+          },
+          "one_offs": {
+            "items": {
+              "$ref": "#/components/schemas/OneOff"
+            },
+            "type": "array",
+            "maxItems": 100,
+            "title": "One Offs"
+          },
+          "resolutions": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/BudgetResolution"
+            },
+            "propertyNames": {
+              "$ref": "#/components/schemas/AllocationCategory"
+            },
+            "type": "object",
+            "maxProperties": 200,
+            "title": "Resolutions"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "PlaySave",
+        "description": "POST /household-play/save: the draft as previewed, and per budget category a spending\nchange of the household also plans, the amount kept (as POST /household-budget/fixed's\n`resolutions`; without it such a save is refused household_scenario.budget_collision)."
       },
       "PlayedChange": {
         "properties": {
@@ -39733,6 +40778,40 @@
             "minimum": 0.0,
             "title": "Unvalued Positions",
             "default": 0
+          },
+          "money_weighted_percent": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+(\\.[0-9]{1,1})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Money Weighted Percent"
+          },
+          "average_invested_eur": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Average Invested Eur"
+          },
+          "no_percent": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/NoPercentReason"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "additionalProperties": false,
@@ -40858,6 +41937,40 @@
             },
             "type": "array",
             "title": "Income Missing Years"
+          },
+          "money_weighted_percent": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+(\\.[0-9]{1,1})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Money Weighted Percent"
+          },
+          "average_invested_eur": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Average Invested Eur"
+          },
+          "no_percent": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/NoPercentReason"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "additionalProperties": false,
@@ -41485,6 +42598,40 @@
               }
             ],
             "title": "Projection Error Code"
+          },
+          "money_weighted_percent": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+(\\.[0-9]{1,1})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Money Weighted Percent"
+          },
+          "average_invested_eur": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Average Invested Eur"
+          },
+          "no_percent": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/NoPercentReason"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "additionalProperties": false,
@@ -42765,7 +43912,9 @@
           "yearly_premium",
           "schedule",
           "twelve_months",
-          "none"
+          "none",
+          "wirtschaftsplan",
+          "passable_unknown"
         ],
         "title": "RateBasis",
         "description": "How a category's monthly rate was found (D155 (2))."
@@ -49303,13 +50452,27 @@
             "title": "Changes"
           },
           "flat_rise": {
-            "type": "string",
-            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Flat Rise"
           },
           "rise": {
-            "type": "string",
-            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Rise"
           },
           "verdict": {
@@ -49379,7 +50542,7 @@
           "verdict"
         ],
         "title": "TenancyFlatRate",
-        "description": "One flat_rate tenancy in force on `as_of` (D155 (3), (4)).\n\n`pauschale` is the rent row in force today's operating_costs_prepayment; `set_on` the date\nit was set (the latest rent-schedule row in force that changed it, else the tenancy's\nstart). `changes` per FLAT_RATE_CATEGORIES compare the levels on `set_on` and today;\n`flat_rise` is Σ of the BetrKV changes; `rise` = flat_rise × pauschale ÷ Σ Pauschalen,\nhalf-up to the cent (0.00 when the Pauschalen sum to 0). `share_percent` is that share for\ndisplay only, one decimal; the rise is never computed from it. `earliest_start` (raise\nonly) is the first day of the month after next from `as_of` (§560 Abs. 2 BGB);\n`fell_on` (lower only) the date the cost fell (§560 Abs. 3 BGB): of the BetrKV categories\nwhose rate fell, the earliest date from which its rate today applies (the first line of the\nunbroken run of lines at today's rate; a schedule's 1 January).\n\n`recorded_from` and `recorded_pauschale` (both or neither): the first rent row dated after\n`as_of` that changes the Pauschale, a change already recorded (such as the pre-filled\n„Mietänderung“). The verdict is then none (no to-do, no letter, no pre-fill), whatever the\nrise; today's Pauschale stays in `pauschale` and the shares until the row takes effect."
+        "description": "One flat_rate tenancy in force on `as_of` (D155 (3), (4)).\n\n`pauschale` is the rent row in force today's operating_costs_prepayment; `set_on` the date\nit was set (the latest rent-schedule row in force that changed it, else the tenancy's\nstart). `changes` per FLAT_RATE_CATEGORIES compare the levels on `set_on` and today;\n`flat_rise` is Σ of the BetrKV changes; `rise` = flat_rise × pauschale ÷ Σ Pauschalen,\nhalf-up to the cent (0.00 when the Pauschalen sum to 0). `share_percent` is that share for\ndisplay only, one decimal; the rise is never computed from it. `earliest_start` (raise\nonly) is the first day of the month after next from `as_of` (§560 Abs. 2 BGB);\n`fell_on` (lower only) the date the cost fell (§560 Abs. 3 BGB): of the BetrKV categories\nwhose rate fell, the earliest date from which its rate today applies (the first line of the\nunbroken run of lines at today's rate; a schedule's 1 January).\n\n`recorded_from` and `recorded_pauschale` (both or neither): the first rent row dated after\n`as_of` that changes the Pauschale, a change already recorded (such as the pre-filled\n„Mietänderung“). The verdict is then none (no to-do, no letter, no pre-fill), whatever the\nrise; today's Pauschale stays in `pauschale` and the shares until the row takes effect.\n\nD155 (g): `flat_rise` and `rise` are None when a BetrKV rate then or now is unknown (a\nWirtschaftsplan without a known passable part); the verdict is then unknown (none when a\nchange is already recorded). A raise's `earliest_start` is the later of the first day of the\nmonth after next and the date today's level applies from (a Wirtschaftsplan starting after\n`as_of`); a lower's `fell_on` for a plan's rate is the plan's start."
       },
       "TenancyPartiesBody": {
         "properties": {
@@ -53162,39 +54325,44 @@
           },
           "valid_from": {
             "$ref": "#/components/schemas/ExtractedValue",
-            "description": "first month the plan applies to",
+            "description": "first day the plan's amounts apply from (the „ab“ date of a table bisher / ab / Differenz, else „gültig ab“, else the Wirtschaftsjahr's first day)",
             "value_kind": "date"
           },
           "hausgeld_total_monthly": {
             "$ref": "#/components/schemas/ExtractedValue",
-            "description": "Hausgeld gesamt pro Monat",
+            "description": "Hausgeld gesamt pro Monat for this unit from that date (the new amount, the „ab“ column when the plan shows bisher and ab): the advance for running the building (Vorschuss auf Bewirtschaftung) plus the Rücklage",
             "value_kind": "money"
           },
           "hausgeld_umlagefaehig_monthly": {
             "$ref": "#/components/schemas/ExtractedValue",
-            "description": "davon umlagefähig",
+            "description": "davon umlagefähig: only a monthly amount the plan itself prints as the passable (auf Mieter umlegbar) part; never the whole Vorschuss auf Bewirtschaftung",
             "value_kind": "money"
           },
           "hausgeld_verwaltung_monthly": {
             "$ref": "#/components/schemas/ExtractedValue",
-            "description": "davon nicht umlagefähig",
+            "description": "davon nicht umlagefähig: only a monthly amount the plan itself prints as the part not passable to tenants",
             "value_kind": "money"
           },
           "hausgeld_ruecklage_monthly": {
             "$ref": "#/components/schemas/ExtractedValue",
-            "description": "davon Erhaltungsrücklage",
+            "description": "davon Erhaltungsrücklage pro Monat from that date (Zugang / Zuführung Rücklage)",
             "value_kind": "money"
           },
           "iban": {
             "$ref": "#/components/schemas/ExtractedValue",
             "description": "the WEG account the Hausgeld is paid to",
             "value_kind": "iban"
+          },
+          "cost_lines": {
+            "$ref": "#/components/schemas/ExtractedValue",
+            "description": "every line of the plan's cost table for this unit (Einzelwirtschaftsplan: the costs by Kostenart with this unit's share), each written `Kostenart | amount | period | mark`: the Kostenart as printed; this unit's amount as printed (its share, never the whole building's); the period that amount is for, monat or jahr, as the table says; and the mark the plan itself prints for the line, one of umlagefaehig, nicht_umlagefaehig, ruecklage, unbekannt (umlagefaehig: under a heading or in a column „umlagefähig“ or „auf Mieter umlegbar“; nicht_umlagefaehig: marked „nicht umlagefähig“; ruecklage: a payment into the Erhaltungsrücklage; unbekannt: the plan marks it neither way). Never choose a mark from the Kostenart yourself; never a subtotal or total line; empty when the plan has no cost table for the unit",
+            "value_kind": "text_list"
           }
         },
         "additionalProperties": false,
         "type": "object",
         "title": "WirtschaftsplanExtraction",
-        "description": "Wirtschaftsplan: the monthly Hausgeld split the by_wirtschaftsplan rule reads (§8.1)."
+        "description": "Wirtschaftsplan: the monthly Hausgeld split the by_wirtschaftsplan rule reads (§8.1),\nand since phase 4 D155 (g) its cost lines, from which code sums the passable part the\nNebenkostenpauschale check reads (rules/performance/wirtschaftsplan.py)."
       },
       "WithdrawalsConfirmed": {
         "properties": {
@@ -53501,6 +54669,116 @@
         "type": "object",
         "title": "WorkspaceSettingsPatch"
       },
+      "YearEndBill": {
+        "properties": {
+          "document_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Document Id"
+          },
+          "property_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Property Id"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          },
+          "issuer": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Issuer"
+          },
+          "issued_on": {
+            "type": "string",
+            "format": "date",
+            "title": "Issued On"
+          },
+          "amount": {
+            "type": "string",
+            "pattern": "^[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Amount"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "document_id",
+          "property_id",
+          "issued_on",
+          "amount"
+        ],
+        "title": "YearEndBill",
+        "description": "„Rechnung … : keine Zahlung gefunden“ (D329 (1))."
+      },
+      "YearEndChecklist": {
+        "properties": {
+          "today": {
+            "type": "string",
+            "format": "date",
+            "title": "Today"
+          },
+          "tax_year": {
+            "type": "integer",
+            "maximum": 2100.0,
+            "minimum": 2000.0,
+            "title": "Tax Year"
+          },
+          "shown": {
+            "type": "boolean",
+            "title": "Shown"
+          },
+          "deadline": {
+            "type": "string",
+            "format": "date",
+            "title": "Deadline"
+          },
+          "horizon": {
+            "type": "string",
+            "format": "date",
+            "title": "Horizon"
+          },
+          "bills": {
+            "items": {
+              "$ref": "#/components/schemas/YearEndBill"
+            },
+            "type": "array",
+            "title": "Bills"
+          },
+          "lots": {
+            "items": {
+              "$ref": "#/components/schemas/YearEndLot"
+            },
+            "type": "array",
+            "title": "Lots"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "today",
+          "tax_year",
+          "shown",
+          "deadline",
+          "horizon"
+        ],
+        "title": "YearEndChecklist",
+        "description": "GET /tax/year-end?on=: `today` is the day asked for (`on`, else the Berlin day); `shown`\nonly from 1 to 31 December of its year, which is the tax year; outside it both lists are\nempty. `deadline` is 31 December of the tax year; `horizon` the last tax-free day a lot may\nhave to be listed (31 January of the next year)."
+      },
       "YearEndDifference": {
         "properties": {
           "on": {
@@ -53546,6 +54824,84 @@
         ],
         "title": "YearEndDifference",
         "description": "Frame 12 (and 11): one 31 December of the projection, the saved plan less the typed\none, split as the projection's change splits (§7.5 (7)): `paid_in_less` paid into the\nsavings plans („weniger angelegt“), `on_accounts_less` on the accounts, `return_less` the\nreturn („Rendite, die darauf fehlt“), `other_less` the flat's value and the loans; the four\nsum to `total_less`."
+      },
+      "YearEndLot": {
+        "properties": {
+          "coin_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Coin Id"
+          },
+          "symbol": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Symbol"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "units": {
+            "type": "string",
+            "pattern": "^[0-9]+(\\.[0-9]{1,18})?$",
+            "title": "Units"
+          },
+          "value_eur": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value Eur"
+          },
+          "acquired_on": {
+            "type": "string",
+            "format": "date",
+            "title": "Acquired On"
+          },
+          "tax_free_from": {
+            "type": "string",
+            "format": "date",
+            "title": "Tax Free From"
+          },
+          "account_ids": {
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "type": "array",
+            "title": "Account Ids"
+          },
+          "lot_ids": {
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "type": "array",
+            "title": "Lot Ids"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "coin_id",
+          "name",
+          "units",
+          "acquired_on",
+          "tax_free_from"
+        ],
+        "title": "YearEndLot",
+        "description": "„<Coin>: steuerfrei verkaufbar ab …“ (D329 (2)): the open lots of one coin that turn\nfree on one day, over every account holding a part. `value_eur` None when a part has no\nprice; `lot_ids` the lots it sums (principle 2)."
       },
       "YearFigures": {
         "properties": {

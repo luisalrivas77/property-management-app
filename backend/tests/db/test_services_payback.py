@@ -382,3 +382,50 @@ def test_a_stale_default_scenario_costs_only_the_projection(world):
         None,
         None,
     )
+
+
+def test_the_money_weighted_percent_of_the_gain_today(world):
+    """Phase 10 §7.16 (b) 2, D327, on the loss of test_a_sale_today_with_a_loss_pays_no_tax:
+    „Gewinn bei Verkauf heute“ −8,490.99. Flows: 60,000.00 in on the purchase date 1 Jul 2026;
+    2026's net cash −150.00 (the owners paid in), sign turned to +150.00 and spread over 1 Jul
+    to 21 Nov 2026. T = 143 days; the spread weighs ((143 + 0) ÷ 2) ÷ 143 = 1/2, so the average
+    is 60,000 + 150 × 1/2 = 60,075.00 and the percent −8,490.99 ÷ 60,075 × 100 = −14.134 … →
+    −14.1. One property: the totals carry the same figures."""
+    pid, loan = _flat(world, principal="240000.00")
+    _year_2026(world, pid, loan, "1500.00")
+
+    row, total = _payback(world, pid)
+    assert row.sale_today.profit == Decimal("-8490.99")
+    assert (row.money_weighted_percent, row.average_invested_eur, row.no_percent) == (
+        Decimal("-14.1"),
+        Decimal("60075.00"),
+        None,
+    )
+    assert (total.money_weighted_percent, total.average_invested_eur, total.no_percent) == (
+        Decimal("-14.1"),
+        Decimal("60075.00"),
+        None,
+    )
+
+
+def test_no_money_weighted_percent_while_the_sale_tax_is_not_computed(world):
+    """The taxable sale without any income input (tax_not_computed): its profit is too high by
+    the tax, so there is no percent, with the reason tax_open."""
+    pid, loan = _flat(world, principal="240000.00")
+    _year_2026(world, pid, loan, "1500.00")
+    world.cmd(
+        create_scenario,
+        pid,
+        ScenarioCreate.model_validate(
+            {
+                "property_id": pid,
+                "name": "Basis",
+                "is_default": True,
+                "levers": {"sale_year": 2036, "today_value": "360000.00"},
+            }
+        ),
+    )
+    row, total = _payback(world, pid)
+    assert row.sale_today.tax_not_computed
+    assert (row.money_weighted_percent, row.no_percent) == (None, "tax_open")
+    assert (total.money_weighted_percent, total.no_percent) == (None, "tax_open")

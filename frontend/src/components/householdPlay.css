@@ -43,7 +43,7 @@
 @media (min-width: 800px) {
   .play-cols {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    grid-template-areas: "main main" "changes effects" "actions effects";
+    grid-template-areas: "main main" "changes effects" "changes actions";
     grid-template-rows: auto auto 1fr;
     align-items: start;
   }
@@ -197,4 +197,228 @@
 .play-hint {
   flex-basis: 100%;
   font-size: 12.5px;
+}
+
+/* §7.17 (33e version 24): every amount a field on the page (the mockup's `.srow.ed`), the months
+   of a typed income (`.mrow`), a one-off's row (`.oorow`) and the save bar (`.savebar`). */
+.play-rows {
+  display: flex;
+  flex-direction: column;
+}
+
+.play-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: center;
+  padding: 7px 0;
+  border-top: 1px solid var(--kit-border);
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.play-rows > .play-row:first-child {
+  border-top: 0;
+}
+
+.play-name {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.play-field {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.play-step {
+  width: 30px;
+  height: 28px;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  border: 1.5px solid var(--kit-accent);
+  border-radius: 9px;
+  background: var(--kit-surf);
+  color: var(--kit-accent);
+  font-weight: 800;
+}
+
+.play-input {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px 6px;
+  border: 1.5px solid var(--kit-border);
+  border-radius: 8px;
+  background: var(--kit-surf);
+}
+
+.play-input input {
+  width: 4.2em;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-weight: 800;
+  text-align: right;
+}
+
+.play-mod .play-input {
+  border-color: var(--kit-accent);
+  box-shadow: 0 0 0 1px var(--kit-accent);
+}
+
+.play-input input[aria-invalid] {
+  color: var(--kit-warn);
+}
+
+.play-fixed {
+  padding-right: 36px;
+}
+
+.play-fold,
+.play-add {
+  min-height: 0;
+  margin: 0;
+  padding: 6px 2px;
+  border: 0;
+  background: none;
+  color: var(--kit-accent);
+  font-size: 14px;
+  font-weight: 800;
+  text-align: right;
+  cursor: pointer;
+}
+
+.play-add {
+  text-align: left;
+}
+
+.play-months {
+  display: flex;
+  gap: 10px;
+  padding: 2px 0 6px 18px;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.play-months select,
+.play-oo select,
+.play-oo > input {
+  min-height: 0;
+  margin: 0;
+  padding: 5px 8px;
+  font-size: 13px;
+}
+
+.play-oo {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 96px 104px auto;
+  gap: 6px;
+  align-items: center;
+  padding: 4px 0;
+}
+
+.play-oo .play-input input {
+  width: 100%;
+}
+
+.play-x {
+  min-height: 0;
+  margin: 0;
+  padding: 2px 6px;
+  border: 0;
+  background: none;
+  color: var(--kit-muted);
+  font-weight: 800;
+}
+
+.play-oo-foot {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.play-more-link {
+  color: var(--kit-accent);
+  font-weight: 800;
+  text-decoration: none;
+}
+
+.play-oo-from {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 0 8px;
+  color: var(--kit-muted);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.play-proposal-button {
+  display: block;
+  width: 100%;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.play-savebar {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 9px 11px;
+  border: 1px solid var(--kit-border);
+  border-radius: 14px;
+  background: var(--kit-surf);
+  box-shadow: 0 -6px 16px rgb(0 0 0 / 8%);
+}
+
+.play-savebar-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+}
+
+.play-savebar .k-btns {
+  margin: 0;
+  flex-wrap: nowrap;
+}
+
+.play-savebar .k-btns > .k-btn {
+  flex: 1 1 0;
+  min-width: 0;
+  white-space: normal;
+}
+
+.play-a-effects {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.play-a-actions {
+  position: sticky;
+  bottom: 8px;
+  z-index: 2;
+}
+
+/* On the phone the bar stays above the bottom navigation. */
+@media (max-width: 799px) {
+  .play-a-actions {
+    bottom: calc(var(--bottombar-height) + env(safe-area-inset-bottom) + 6px);
+  }
 }

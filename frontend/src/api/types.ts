@@ -2976,6 +2976,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/household-budget/keep": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Household Budget Keep */
+        post: operations["household_budget_keep_api_household_budget_keep_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/household-play/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Household Play Preview */
+        post: operations["household_play_preview_api_household_play_preview_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/household-play/save": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Household Play Save */
+        post: operations["household_play_save_api_household_play_save_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/household-goal": {
         parameters: {
             query?: never;
@@ -3873,6 +3924,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/tax/year-end": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Tax Year End
+         * @description From 1 to 31 December: the invoices of a property with no payment found (§11 Abs. 2
+         *     EStG) and the crypto purchases turning free of §23 by 31 January, as facts; empty lists in
+         *     every other month.
+         */
+        get: operations["tax_year_end_api_tax_year_end_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/properties/{property_id}/tax-inputs": {
         parameters: {
             query?: never;
@@ -4071,6 +4144,30 @@ export interface paths {
          */
         get: operations["property_flat_rate_api_properties__property_id__flat_rate_check_get"];
         put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/documents/{document_id}/hausgeld-passable": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Document Hausgeld Passable
+         * @description The passable monthly part of a Wirtschaftsplan's Hausgeld, typed by the household
+         *     (D155 (g4), the to-do „Umlagefähigen Anteil … eintragen“): a new manual version of the
+         *     plan's reading with only that field changed. 404 document; 422
+         *     document.extraction_kind_mismatch (not a typed Wirtschaftsplan), document.extraction_stale
+         *     (read again since it was shown), flat_rate.passable_above_advance.
+         */
+        put: operations["document_hausgeld_passable_api_documents__document_id__hausgeld_passable_put"];
         post?: never;
         delete?: never;
         options?: never;
@@ -6604,6 +6701,59 @@ export interface components {
          * @enum {string}
          */
         BudgetJudgementWord: "on_or_under" | "over";
+        /**
+         * BudgetKeepAnswer
+         * @description budget_keep.answer (§7.18 (c), D331, migration 0061): „Behalten“ and „Nicht mehr
+         *     behalten“.
+         * @enum {string}
+         */
+        BudgetKeepAnswer: "keep" | "release";
+        /**
+         * BudgetKeepKind
+         * @description What a „Behalten“ names (§7.18 (c) 2): a category as Monat lists it, or a fixed payment
+         *     (stored by its series' payee key and interval).
+         * @enum {string}
+         */
+        BudgetKeepKind: "category" | "fixed";
+        /**
+         * BudgetKeepRequest
+         * @description POST /household-budget/keep (phase 10 §7.18 (c), (i), D331): „Behalten“ (`keep`) or
+         *     „Nicht mehr behalten“ (`release`) on a proposed cut: `key` a category code for `category`,
+         *     today's BudgetFixedPayment.key for `fixed`. `resolutions` as on POST
+         *     /household-goal/path/adopt, for the plan adopted again with the keep (§7.18 (c) 5).
+         */
+        BudgetKeepRequest: {
+            kind: components["schemas"]["BudgetKeepKind"];
+            /** Key */
+            key: string;
+            answer: components["schemas"]["BudgetKeepAnswer"];
+            /** Resolutions */
+            resolutions?: {
+                [key: string]: components["schemas"]["BudgetResolution"];
+            };
+        };
+        /**
+         * BudgetKept
+         * @description One item a member keeps, as in force today (§7.18 (i)): `key` the category, or the
+         *     fixed payment's code with `fixed_key` today's series key and `label` its payee;
+         *     `amount` the category's usual month or the payment's expected monthly amount (None for a
+         *     category with no spending in the window); `kept_on` the day of the answer in force.
+         */
+        BudgetKept: {
+            kind: components["schemas"]["BudgetKeepKind"];
+            key: components["schemas"]["AllocationCategory"];
+            /** Fixed Key */
+            fixed_key?: string | null;
+            /** Label */
+            label?: string | null;
+            /** Amount */
+            amount?: string | null;
+            /**
+             * Kept On
+             * Format: date
+             */
+            kept_on: string;
+        };
         /** BudgetLine */
         BudgetLine: {
             key: components["schemas"]["BudgetLineKey"];
@@ -6624,6 +6774,12 @@ export interface components {
             variable?: string | null;
             /** Fixed Monthly */
             fixed_monthly?: string | null;
+            /** Fixed Rest */
+            fixed_rest?: string | null;
+            /** Fixed Shown */
+            fixed_shown?: string | null;
+            /** Variable Shown */
+            variable_shown?: string | null;
             /** Group Means */
             group_means?: components["schemas"]["BudgetGroup"][] | null;
         };
@@ -6647,6 +6803,11 @@ export interface components {
             after: string;
             /** Difference */
             difference: string;
+            /**
+             * Kept
+             * @default false
+             */
+            kept: boolean;
         };
         /**
          * BudgetLineKey
@@ -6750,6 +6911,11 @@ export interface components {
              * @default false
              */
             cancelled: boolean;
+            /**
+             * Kept
+             * @default false
+             */
+            kept: boolean;
         };
         /**
          * BudgetReference
@@ -6934,6 +7100,7 @@ export interface components {
             kind: components["schemas"]["BudgetTriggerKind"];
             /** Key */
             key?: string | null;
+            code?: components["schemas"]["AllocationCategory"] | null;
             /** Label */
             label?: string | null;
             /** Saved */
@@ -6948,7 +7115,7 @@ export interface components {
          * @description What makes „Budget prüfen“ show (§7.15 (f), D325).
          * @enum {string}
          */
-        BudgetTriggerKind: "fixed_new" | "fixed_ended" | "fixed_changed" | "income_moved" | "goal_needs_more";
+        BudgetTriggerKind: "fixed_new" | "fixed_ended" | "fixed_changed" | "income_moved" | "goal_needs_more" | "kept_cut";
         /**
          * BudgetView
          * @description GET /household-budget?scenario_id= (§6). Below three closed months, `income`, `months`
@@ -6997,16 +7164,17 @@ export interface components {
         };
         /**
          * CategoryChange
-         * @description A category's rate when the Pauschale was set and today, for the whole flat.
+         * @description A category's rate when the Pauschale was set and today, for the whole flat; None for an
+         *     unknown rate, and the change None when either is (D155 (g4)).
          */
         CategoryChange: {
             category: components["schemas"]["AllocationCategory"];
             /** Then */
-            then: string;
+            then: string | null;
             /** Now */
-            now: string;
+            now: string | null;
             /** Change */
-            change: string;
+            change: string | null;
         };
         /**
          * CategoryDifference
@@ -7642,7 +7810,8 @@ export interface components {
         /**
          * CostLevel
          * @description The flat's costs per month in force on `as_of`: one rate per FLAT_RATE_CATEGORIES, in that
-         *     order; `betrkv` is the sum of the three BetrKV rates (electricity left out).
+         *     order; `betrkv` is the sum of the three BetrKV rates (electricity left out), None when one
+         *     of them is unknown (D155 (g4)).
          */
         CostLevel: {
             /**
@@ -7653,7 +7822,7 @@ export interface components {
             /** Rates */
             rates: components["schemas"]["CostRate"][];
             /** Betrkv */
-            betrkv: string;
+            betrkv: string | null;
         };
         /**
          * CostRate
@@ -7662,17 +7831,24 @@ export interface components {
          *     input. `from_later`: nothing was known on or before the date, so the first payment (or the
          *     first schedule, or the first 12 months of lines) after it stands for it, as the handover
          *     month's payment does for a lease that began before the landlord paid anything.
+         *
+         *     D155 (g): a Hausgeld rate from a Wirtschaftsplan names the plan's document(s) as sources
+         *     and `applies_from`, the plan's start (after the date for today's level when the plan is a
+         *     decided change); `monthly` is None exactly when the plan's passable part is unknown
+         *     (basis passable_unknown), never a 0.00 that would show as a change.
          */
         CostRate: {
             category: components["schemas"]["AllocationCategory"];
             /** Monthly */
-            monthly: string;
+            monthly: string | null;
             basis: components["schemas"]["RateBasis"];
             /**
              * From Later
              * @default false
              */
             from_later: boolean;
+            /** Applies From */
+            applies_from?: string | null;
             /** Sources */
             sources?: components["schemas"]["hausbuch__schemas__tax__SourceRef"][];
         };
@@ -9193,7 +9369,7 @@ export interface components {
          * EventType
          * @enum {string}
          */
-        EventType: "owner.created" | "owner.updated" | "owner.income_input_recorded" | "owner.return_input_recorded" | "owner.anlage_n_exported" | "property.created" | "property.updated" | "property.purchase_notarized" | "property.possession_transferred" | "property.ownership_set" | "property.acquisition_cost_recorded" | "property.acquisition_cost_updated" | "property.acquisition_cost_removed" | "property.price_split_recorded" | "property.price_split_selected" | "property.tax_input_recorded" | "property.anlage_v_exported" | "property.scenario_recorded" | "unit.created" | "unit.updated" | "tenant.created" | "tenant.updated" | "tenant.erased" | "tenancy.created" | "tenancy.updated" | "tenancy.parties_set" | "tenancy.started" | "tenancy.rent_scheduled" | "tenancy.deposit_received" | "tenancy.notice_given" | "tenancy.ended" | "loan.created" | "loan.updated" | "loan.disbursed" | "document.uploaded" | "document.typed" | "document.linked" | "document.unlinked" | "document.deleted" | "document.classified" | "document.extracted" | "document.read_failed" | "document.received_by_email" | "workspace.settings_changed" | "workspace.income_input_recorded" | "workspace.return_input_recorded" | "workspace.questionnaire_answered" | "workspace.reminder_acknowledged" | "workspace.notification_sent" | "workspace.inbox_poll_failed" | "workspace.inbox_poll_recovered" | "workspace.ai_consent_recorded" | "workspace.prices_fetched" | "workspace.valuation_snapshot_written" | "workspace.crypto_refreshed" | "workspace.bank_pin_set" | "workspace.bank_pin_deleted" | "workspace.app_secret_set" | "workspace.app_secret_deleted" | "workspace.advice_mode_changed" | "proposal.created" | "proposal.superseded" | "proposal.rejected" | "proposal.applied" | "user.signed_in" | "user.signed_out" | "user.sessions_revoked" | "user.passkey_enrolled" | "user.passkey_renamed" | "user.passkey_removed" | "user.invited" | "user.enrolled" | "account.created" | "account.updated" | "account.connection_created" | "account.connection_updated" | "account.sync_started" | "account.sync_approval_needed" | "account.sync_completed" | "account.sync_failed" | "account.statement_fetched" | "account.statements_refused" | "account.statements_answered" | "account.bank_parameters_read" | "account.kind_set" | "account.ownership_set" | "account.movements_imported" | "account.movements_reconciled" | "account.movements_unreconciled" | "account.withdrawal_history_checked" | "account.balance_corrected" | "account.movement_times_corrected" | "account.holdings_confirmed" | "account.holdings_reconciled" | "account.holdings_mismatch" | "account.holding_corrected" | "account.holdings_exported" | "account.deposit_address_learned" | "account.deposit_address_forgotten" | "account.withdrawal_pair_learned" | "account.withdrawal_pair_forgotten" | "wallet.address_added" | "wallet.address_updated" | "wallet.address_revealed" | "asset.created" | "asset.updated" | "asset.price_recorded" | "asset.price_source_failed" | "movement.proposed" | "movement.confirmed" | "movement.superseded" | "wallet.sync_completed" | "wallet.sync_failed" | "wallet.payee_answered" | "wallet.deposit_looked_up" | "movement_group.proposed" | "movement_group.confirmed" | "movement_group.trade_recorded" | "transfer.linked" | "transfer.unlinked" | "statement.imported" | "statement.reconciled" | "statement.unreconciled" | "statement.duplicate_resolved" | "transaction.allocated" | "transaction.reallocated" | "transaction.resort_proposed" | "rule.created" | "rule.disabled" | "health.snapshot_stored" | "household_scenario.created" | "household_scenario.withdrawn" | "plan.explanation_stored" | "household.mark_recorded" | "household.spending_judged";
+        EventType: "owner.created" | "owner.updated" | "owner.income_input_recorded" | "owner.return_input_recorded" | "owner.anlage_n_exported" | "property.created" | "property.updated" | "property.purchase_notarized" | "property.possession_transferred" | "property.ownership_set" | "property.acquisition_cost_recorded" | "property.acquisition_cost_updated" | "property.acquisition_cost_removed" | "property.price_split_recorded" | "property.price_split_selected" | "property.tax_input_recorded" | "property.anlage_v_exported" | "property.scenario_recorded" | "unit.created" | "unit.updated" | "tenant.created" | "tenant.updated" | "tenant.erased" | "tenancy.created" | "tenancy.updated" | "tenancy.parties_set" | "tenancy.started" | "tenancy.rent_scheduled" | "tenancy.deposit_received" | "tenancy.notice_given" | "tenancy.ended" | "loan.created" | "loan.updated" | "loan.disbursed" | "document.uploaded" | "document.typed" | "document.linked" | "document.unlinked" | "document.deleted" | "document.classified" | "document.extracted" | "document.read_failed" | "document.received_by_email" | "workspace.settings_changed" | "workspace.income_input_recorded" | "workspace.return_input_recorded" | "workspace.questionnaire_answered" | "workspace.reminder_acknowledged" | "workspace.notification_sent" | "workspace.inbox_poll_failed" | "workspace.inbox_poll_recovered" | "workspace.ai_consent_recorded" | "workspace.prices_fetched" | "workspace.valuation_snapshot_written" | "workspace.crypto_refreshed" | "workspace.bank_pin_set" | "workspace.bank_pin_deleted" | "workspace.app_secret_set" | "workspace.app_secret_deleted" | "workspace.advice_mode_changed" | "proposal.created" | "proposal.superseded" | "proposal.rejected" | "proposal.applied" | "user.signed_in" | "user.signed_out" | "user.sessions_revoked" | "user.passkey_enrolled" | "user.passkey_renamed" | "user.passkey_removed" | "user.invited" | "user.enrolled" | "account.created" | "account.updated" | "account.connection_created" | "account.connection_updated" | "account.sync_started" | "account.sync_approval_needed" | "account.sync_completed" | "account.sync_failed" | "account.statement_fetched" | "account.statements_refused" | "account.statements_answered" | "account.bank_parameters_read" | "account.kind_set" | "account.ownership_set" | "account.movements_imported" | "account.movements_reconciled" | "account.movements_unreconciled" | "account.withdrawal_history_checked" | "account.balance_corrected" | "account.movement_times_corrected" | "account.holdings_confirmed" | "account.holdings_reconciled" | "account.holdings_mismatch" | "account.holding_corrected" | "account.holdings_exported" | "account.deposit_address_learned" | "account.deposit_address_forgotten" | "account.withdrawal_pair_learned" | "account.withdrawal_pair_forgotten" | "wallet.address_added" | "wallet.address_updated" | "wallet.address_revealed" | "asset.created" | "asset.updated" | "asset.price_recorded" | "asset.price_source_failed" | "movement.proposed" | "movement.confirmed" | "movement.superseded" | "wallet.sync_completed" | "wallet.sync_failed" | "wallet.payee_answered" | "wallet.deposit_looked_up" | "movement_group.proposed" | "movement_group.confirmed" | "movement_group.trade_recorded" | "transfer.linked" | "transfer.unlinked" | "statement.imported" | "statement.reconciled" | "statement.unreconciled" | "statement.duplicate_resolved" | "transaction.allocated" | "transaction.reallocated" | "transaction.resort_proposed" | "rule.created" | "rule.disabled" | "health.snapshot_stored" | "household_scenario.created" | "household_scenario.withdrawn" | "plan.explanation_stored" | "household.mark_recorded" | "household.spending_judged" | "household.budget_keep_recorded";
         /**
          * ExchangeImport
          * @description An import on the exchange account's page, with its balances per asset.
@@ -9610,6 +9786,11 @@ export interface components {
             reference?: string | null;
             /** Reference Usable */
             reference_usable?: boolean | null;
+            /**
+             * Kept
+             * @default false
+             */
+            kept: boolean;
         };
         /**
          * FixedBudgetDismiss
@@ -9680,6 +9861,8 @@ export interface components {
             /** Todos */
             todos?: components["schemas"]["HealthTodo"][];
             sides?: components["schemas"]["BudgetSides"] | null;
+            /** Kept */
+            kept?: components["schemas"]["BudgetKept"][];
         };
         /**
          * FlatChange
@@ -9708,7 +9891,8 @@ export interface components {
          *
          *     `levels` are the cost levels on every tenancy's set_on and on `as_of` (today), distinct and
          *     ascending; `tenancies` the flat_rate tenancies in force on `as_of`; both empty without one.
-         *     `settlements` are the hints of the 12 months up to `as_of`.
+         *     `settlements` are the hints of the 12 months up to `as_of`. `plans` (D155 (g)) are the
+         *     property's Wirtschaftspläne the check read, by valid_from, each with its passable part.
          */
         FlatRateCheck: {
             /**
@@ -9734,6 +9918,8 @@ export interface components {
             levels?: components["schemas"]["CostLevel"][];
             /** Settlements */
             settlements?: components["schemas"]["SettlementHint"][];
+            /** Plans */
+            plans?: components["schemas"]["FlatRatePlan"][];
         };
         /**
          * FlatRateLetterFigures
@@ -9745,7 +9931,11 @@ export interface components {
          *     `new_pauschale` = pauschale + rise, to the cent, never below 0.00; `new_total` = the cold
          *     rent in force on the later of `as_of` and `starts_on`, + new_pauschale. `starts_on`: for a
          *     raise the first day of the month after next from `sent_on` (§560 Abs. 2 BGB), for a lower
-         *     the date the cost fell (§560 Abs. 3 BGB).
+         *     the date the cost fell (§560 Abs. 3 BGB). D155 (g5): `cost_from` is the date today's
+         *     level applies from when that is after `as_of` (a decided Wirtschaftsplan); a raise then
+         *     starts on the later of the two dates. `plan_rise_from` (amended after the review, 5 Dec
+         *     2026): cost_from when that plan raised the Hausgeld's passable part against the plan it
+         *     replaces, else None; only then does the letter say the start is the plan's.
          */
         FlatRateLetterFigures: {
             /**
@@ -9776,6 +9966,10 @@ export interface components {
              * Format: date
              */
             set_on: string;
+            /** Cost From */
+            cost_from?: string | null;
+            /** Plan Rise From */
+            plan_rise_from?: string | null;
             /** Reasons */
             reasons: components["schemas"]["LetterReason"][];
             /** Flat Rise */
@@ -9812,10 +10006,52 @@ export interface components {
             sender_address?: string[];
         };
         /**
+         * FlatRatePlan
+         * @description A Wirtschaftsplan the check read (D155 (g)), for the card and the to-do: its passable
+         *     monthly part (None: unknown) and where it came from. `blocking`: unknown, and a level the
+         *     check compares (a tenancy's set_on or today) needs it, so a tenancy's verdict is unknown and
+         *     the to-do asks for the figure. `conflicting` (amended after the review, 5 Dec 2026): another
+         *     plan of the same start has a different known part, so the group is unknown; such a plan has
+         *     its own part and still blocks, and the to-do names every plan of the group.
+         */
+        FlatRatePlan: {
+            /**
+             * Document Id
+             * Format: uuid
+             */
+            document_id: string;
+            /** Title */
+            title?: string | null;
+            /** Document Date */
+            document_date?: string | null;
+            /** Extraction Version */
+            extraction_version: number;
+            /**
+             * Valid From
+             * Format: date
+             */
+            valid_from: string;
+            /** Total Monthly */
+            total_monthly?: string | null;
+            /** Passable Monthly */
+            passable_monthly?: string | null;
+            passable_from?: components["schemas"]["PassableFrom"] | null;
+            /**
+             * Conflicting
+             * @default false
+             */
+            conflicting: boolean;
+            /**
+             * Blocking
+             * @default false
+             */
+            blocking: boolean;
+        };
+        /**
          * FlatRateVerdict
          * @enum {string}
          */
-        FlatRateVerdict: "raise" | "lower" | "none";
+        FlatRateVerdict: "raise" | "lower" | "none" | "unknown";
         /**
          * FormStatus
          * @description Whether a form mapping is the year's published form or a copy of an earlier one (§4.3).
@@ -9946,6 +10182,39 @@ export interface components {
             budget: string;
         };
         /**
+         * GoalBudgetBridge
+         * @description §7.18 (d) 1, D332 (Q-O203 „A“, Luis 5 Dec 2026), chain 1, budget → plan: `saving` S the
+         *     income less the budget as the walk counts it (a steady month: no planned one-off, no
+         *     temporary spending change); `rental_cash` C the window's mean, signed; `buffer` P the
+         *     walk's buffer on S + C (0 when S + C ≤ 0); `invested` W = S + C − P, the walk's investable
+         *     month under that budget; `anlegbar` the plan's „Anlegbar“; `plan` M = Anlegbar + extra;
+         *     `extra_saving` X = W − M, the overshoot of an all-or-nothing cut and the whole-euro
+         *     rounding (negative only for a saved budget that leaves less than the plan). `source`:
+         *     `saved` while the adopted plan's budget is followed and not moved, else `proposal`.
+         *     Closes to the cent by construction.
+         */
+        GoalBudgetBridge: {
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "saved" | "proposal";
+            /** Saving */
+            saving: string;
+            /** Rental Cash */
+            rental_cash: string;
+            /** Buffer */
+            buffer: string;
+            /** Invested */
+            invested: string;
+            /** Anlegbar */
+            anlegbar: string;
+            /** Plan */
+            plan: string;
+            /** Extra Saving */
+            extra_saving: string;
+        };
+        /**
          * GoalChoice
          * @description What the household chose for its goal, each with the day chosen (§7.9 (d), (e)). The
          *     adopted budget itself is the scenario's `spending_changes` („Als Budget übernehmen“
@@ -9959,6 +10228,34 @@ export interface components {
             investment?: string | null;
             /** Investment Chosen On */
             investment_chosen_on?: string | null;
+        };
+        /**
+         * GoalCutsBridge
+         * @description §7.18 (d) 2, D332, chain 2, extra → cuts: `extra` e; `buffer_on_extra` g(e) − e (the
+         *     buffer's gross-up, rules/budget/fixed_budget `gross`); `base` D = the proposal's base (every
+         *     fixed payment at its monthly amount, every category at its usual month) above the measured
+         *     regular spending, in parts: `refunds` (categories whose window mean is below 0 count 0),
+         *     `fixed_above_mean` (Σ a fixed payment's monthly amount − its window mean, signed) and
+         *     `rounding` (Σ a category's usual month − its mean, signed); `overshoot` O = the proposal's
+         *     saving − its need; `cuts` = the base − the proposal's total, Σ of the cuts list.
+         */
+        GoalCutsBridge: {
+            /** Extra */
+            extra: string;
+            /** Buffer On Extra */
+            buffer_on_extra: string;
+            /** Base */
+            base: string;
+            /** Refunds */
+            refunds: string;
+            /** Fixed Above Mean */
+            fixed_above_mean: string;
+            /** Rounding */
+            rounding: string;
+            /** Overshoot */
+            overshoot: string;
+            /** Cuts */
+            cuts: string;
         };
         /**
          * GoalDetails
@@ -10005,6 +10302,9 @@ export interface components {
             plan_parts?: components["schemas"]["GoalWalkParts"] | null;
             without_one_offs?: components["schemas"]["GoalWithoutOneOffs"] | null;
             plan_wants?: components["schemas"]["GoalPlanWants"] | null;
+            budget_bridge?: components["schemas"]["GoalBudgetBridge"] | null;
+            cuts_bridge?: components["schemas"]["GoalCutsBridge"] | null;
+            kept_plan?: components["schemas"]["GoalKeptPlan"] | null;
         };
         /**
          * GoalInvestment
@@ -10018,6 +10318,26 @@ export interface components {
          * @enum {string}
          */
         GoalIssue: "no_projection" | "due_passed" | "beyond_projection" | "used_up" | "no_need";
+        /**
+         * GoalKeptPlan
+         * @description §7.18 (c) 4, D331: with a keep in force, what the plan still misses a month (`missing`,
+         *     the extra the goal needs at the typed rates less `room`, the room under the keeps; above
+         *     0) and the two ways out, from the walk with that room at the typed rates: `later` the month
+         *     the goal is then reached (None beyond 40 years), `smaller` the net worth at the due month
+         *     (a reserve goal in months: `smaller_months`).
+         */
+        GoalKeptPlan: {
+            /** Missing */
+            missing: string;
+            /** Room */
+            room: string;
+            /** Later */
+            later?: string | null;
+            /** Smaller */
+            smaller?: string | null;
+            /** Smaller Months */
+            smaller_months?: string | null;
+        };
         /**
          * GoalKind
          * @description What a household goal measures (phase 10 §7.9 (d), D289 (1)).
@@ -10513,7 +10833,8 @@ export interface components {
          *     budget the plan reads, the fixed budget's proposal (GET /household-budget/fixed, the same
          *     `propose` call; never a second computation): `usual` the wants of the usual month
          *     (`sides.usual.want`), `planned` the proposal's (`sides.proposal.want`), `cuts` its want
-         *     lines it lowers, each category old → new and each fixed want it cancels (after 0).
+         *     lines it lowers, each category old → new and each fixed want it cancels (after 0), each
+         *     once (§7.18 (b), D330); `kept` the items a member keeps („Behalten“, D331), never cut.
          */
         GoalPlanWants: {
             /** Usual */
@@ -10522,6 +10843,8 @@ export interface components {
             planned: string;
             /** Cuts */
             cuts?: components["schemas"]["BudgetLineChange"][];
+            /** Kept */
+            kept?: components["schemas"]["BudgetKept"][];
         };
         /**
          * GoalPoint
@@ -11257,6 +11580,18 @@ export interface components {
             postal_code?: components["schemas"]["ExtractedValue"];
             /** @description Zählerstände; stay in the extraction */
             meter_readings?: components["schemas"]["ExtractedValue"];
+        };
+        /**
+         * HausgeldPassableBody
+         * @description PUT /documents/{id}/hausgeld-passable (D155 (g4)): the passable monthly part of a
+         *     Wirtschaftsplan's Hausgeld as the household found it, and the reading it was shown from
+         *     (D37's stale check).
+         */
+        HausgeldPassableBody: {
+            /** Passable Monthly */
+            passable_monthly: string;
+            /** Shown Version */
+            shown_version: number;
         };
         /**
          * HausgeldabrechnungExtraction
@@ -13911,6 +14246,13 @@ export interface components {
          */
         NoPayFact: Record<string, never>;
         /**
+         * NoPercentReason
+         * @description Why a card shows no money-weighted percent (phase 10 §7.16 (a), D327;
+         *     rules.performance.money_weighted.NoPercent).
+         * @enum {string}
+         */
+        NoPercentReason: "gain_open" | "not_invested" | "out_of_range" | "tax_open";
+        /**
          * NoRateReason
          * @description Why a portfolio shows no yearly return (rules.performance.portfolio.NoRate).
          * @enum {string}
@@ -13981,6 +14323,9 @@ export interface components {
          * @description A one-off in `month`. §7.3 amended (PR #434 review D): a one-off in a month at or
          *     before the newest closed month may stay in a scenario row; the plan ignores it, since the
          *     measured months already hold it. Only a month after the horizon's end is refused.
+         *     Phase 10 §7.17 (f), D328: `label` its name as typed in Durchspielen („Küche“), `paid_from`
+         *     where it is paid from (None: the reserve, as every one-off stored before); both optional,
+         *     so every row stored before still validates (an older image refuses a row holding them).
          */
         OneOff: {
             /** Month */
@@ -13992,6 +14337,9 @@ export interface components {
              * @default typed
              */
             source: components["schemas"]["OneOffSource"] | string;
+            /** Label */
+            label?: string | null;
+            paid_from?: components["schemas"]["OneOffPaidFrom"] | null;
         };
         /**
          * OneOffMarkRequest
@@ -14018,6 +14366,13 @@ export interface components {
             /** Amount */
             amount: string;
         };
+        /**
+         * OneOffPaidFrom
+         * @description Phase 10 §7.17 (f), D328: where a one-off expense is paid from. `investments`: the walk
+         *     takes it out of the funds and crypto (Q-O202, rules.plan.projection); refused on a refund.
+         * @enum {string}
+         */
+        OneOffPaidFrom: "reserve" | "investments";
         /**
          * OneOffPayment
          * @description One row of Monat's „Einmaliges“ (GET /household/one-offs?month=, frame 14): a payment
@@ -14464,6 +14819,12 @@ export interface components {
             /** Reason */
             reason?: string | null;
         };
+        /**
+         * PassableFrom
+         * @description Where a Wirtschaftsplan's passable monthly part came from (D155 (g1)), in precedence.
+         * @enum {string}
+         */
+        PassableFrom: "hand" | "cost_lines" | "printed";
         /**
          * Passkey
          * @description GET /auth/passkeys: one passkey of the signed-in user.
@@ -15294,6 +15655,26 @@ export interface components {
          */
         PlanWord: "on_track" | "behind" | "open";
         /**
+         * PlayDraft
+         * @description POST /household-play/preview: the draft. `amounts` the budget's amount a month per
+         *     category (the keys GET /household-budget/fixed's proposal lists, Q-O197), the whole draft
+         *     budget; None: the budget lever as saved (none stays none). `cancelled` the fixed wants
+         *     listed today the draft budget cancels whole (only with `amounts`). `income_changes` and
+         *     `one_offs` replace the default scenario's.
+         */
+        PlayDraft: {
+            /** Amounts */
+            amounts?: {
+                [key: string]: string;
+            } | null;
+            /** Cancelled */
+            cancelled?: string[];
+            /** Income Changes */
+            income_changes?: components["schemas"]["IncomeChange"][];
+            /** One Offs */
+            one_offs?: components["schemas"]["OneOff"][];
+        };
+        /**
          * PlayEffects
          * @description `budget` None without a lasting spending change (nothing to fold), where the adopt
          *     would refuse, or below three closed months; `reserve_dip` None without a one-off or when
@@ -15310,6 +15691,49 @@ export interface components {
             budget_saved_at?: string | null;
             /** Kept Lines */
             kept_lines?: components["schemas"]["KeptLineMonths"][];
+        };
+        /**
+         * PlayPreview
+         * @description POST /household-play/preview's answer, read only (§7.17 (b)): the plan and the goal for
+         *     the levers the save would write, Durchspielen's effects on them (the reserve's dip, the
+         *     year ends, when the budget was saved, how often each saved line held; `effects.budget`
+         *     always None here), the draft budget's side as GET /household-budget/fixed counts a budget
+         *     (None without one), and the month the goal is reached on these levers (`goal_reached`: on
+         *     the walk with the budget, and with the household's spending changes while any is still in
+         *     play; None without a goal or when it is not reached within the walk).
+         */
+        PlayPreview: {
+            plan: components["schemas"]["HouseholdPlan"];
+            goal?: components["schemas"]["HouseholdGoal"] | null;
+            effects: components["schemas"]["PlayEffects"];
+            budget?: components["schemas"]["BudgetSide"] | null;
+            budget_before?: components["schemas"]["BudgetSide"] | null;
+            /** Changes */
+            changes?: components["schemas"]["BudgetLineChange"][];
+            /** Goal Reached */
+            goal_reached?: string | null;
+        };
+        /**
+         * PlaySave
+         * @description POST /household-play/save: the draft as previewed, and per budget category a spending
+         *     change of the household also plans, the amount kept (as POST /household-budget/fixed's
+         *     `resolutions`; without it such a save is refused household_scenario.budget_collision).
+         */
+        PlaySave: {
+            /** Amounts */
+            amounts?: {
+                [key: string]: string;
+            } | null;
+            /** Cancelled */
+            cancelled?: string[];
+            /** Income Changes */
+            income_changes?: components["schemas"]["IncomeChange"][];
+            /** One Offs */
+            one_offs?: components["schemas"]["OneOff"][];
+            /** Resolutions */
+            resolutions?: {
+                [key: string]: components["schemas"]["BudgetResolution"];
+            };
         };
         /**
          * PlayedChange
@@ -15357,6 +15781,11 @@ export interface components {
              * @default 0
              */
             unvalued_positions: number;
+            /** Money Weighted Percent */
+            money_weighted_percent?: string | null;
+            /** Average Invested Eur */
+            average_invested_eur?: string | null;
+            no_percent?: components["schemas"]["NoPercentReason"] | null;
         };
         /**
          * PortfolioFlow
@@ -15823,6 +16252,11 @@ export interface components {
             tax_estimated_years?: number[];
             /** Income Missing Years */
             income_missing_years?: number[];
+            /** Money Weighted Percent */
+            money_weighted_percent?: string | null;
+            /** Average Invested Eur */
+            average_invested_eur?: string | null;
+            no_percent?: components["schemas"]["NoPercentReason"] | null;
         };
         /** Property */
         Property: {
@@ -16042,6 +16476,11 @@ export interface components {
             loan_id?: string | null;
             /** Projection Error Code */
             projection_error_code?: string | null;
+            /** Money Weighted Percent */
+            money_weighted_percent?: string | null;
+            /** Average Invested Eur */
+            average_invested_eur?: string | null;
+            no_percent?: components["schemas"]["NoPercentReason"] | null;
         };
         /**
          * Proposal
@@ -16532,7 +16971,7 @@ export interface components {
          * @description How a category's monthly rate was found (D155 (2)).
          * @enum {string}
          */
-        RateBasis: "monthly_payment" | "yearly_premium" | "schedule" | "twelve_months" | "none";
+        RateBasis: "monthly_payment" | "yearly_premium" | "schedule" | "twelve_months" | "none" | "wirtschaftsplan" | "passable_unknown";
         /**
          * RateSegment
          * @description The savings rate with the changes over consecutive months that share it and the
@@ -19069,6 +19508,12 @@ export interface components {
          *     `as_of` that changes the Pauschale, a change already recorded (such as the pre-filled
          *     „Mietänderung“). The verdict is then none (no to-do, no letter, no pre-fill), whatever the
          *     rise; today's Pauschale stays in `pauschale` and the shares until the row takes effect.
+         *
+         *     D155 (g): `flat_rise` and `rise` are None when a BetrKV rate then or now is unknown (a
+         *     Wirtschaftsplan without a known passable part); the verdict is then unknown (none when a
+         *     change is already recorded). A raise's `earliest_start` is the later of the first day of the
+         *     month after next and the date today's level applies from (a Wirtschaftsplan starting after
+         *     `as_of`); a lower's `fell_on` for a plan's rate is the plan's start.
          */
         TenancyFlatRate: {
             /**
@@ -19100,9 +19545,9 @@ export interface components {
             /** Changes */
             changes: components["schemas"]["CategoryChange"][];
             /** Flat Rise */
-            flat_rise: string;
+            flat_rise: string | null;
             /** Rise */
-            rise: string;
+            rise: string | null;
             verdict: components["schemas"]["FlatRateVerdict"];
             /** Earliest Start */
             earliest_start?: string | null;
@@ -20661,7 +21106,9 @@ export interface components {
         };
         /**
          * WirtschaftsplanExtraction
-         * @description Wirtschaftsplan: the monthly Hausgeld split the by_wirtschaftsplan rule reads (§8.1).
+         * @description Wirtschaftsplan: the monthly Hausgeld split the by_wirtschaftsplan rule reads (§8.1),
+         *     and since phase 4 D155 (g) its cost lines, from which code sums the passable part the
+         *     Nebenkostenpauschale check reads (rules/performance/wirtschaftsplan.py).
          */
         WirtschaftsplanExtraction: {
             /** @description a short German title, two to six words naming what the document is */
@@ -20676,18 +21123,20 @@ export interface components {
             postal_code?: components["schemas"]["ExtractedValue"];
             /** @description the Wirtschaftsjahr */
             tax_year?: components["schemas"]["ExtractedValue"];
-            /** @description first month the plan applies to */
+            /** @description first day the plan's amounts apply from (the „ab“ date of a table bisher / ab / Differenz, else „gültig ab“, else the Wirtschaftsjahr's first day) */
             valid_from?: components["schemas"]["ExtractedValue"];
-            /** @description Hausgeld gesamt pro Monat */
+            /** @description Hausgeld gesamt pro Monat for this unit from that date (the new amount, the „ab“ column when the plan shows bisher and ab): the advance for running the building (Vorschuss auf Bewirtschaftung) plus the Rücklage */
             hausgeld_total_monthly?: components["schemas"]["ExtractedValue"];
-            /** @description davon umlagefähig */
+            /** @description davon umlagefähig: only a monthly amount the plan itself prints as the passable (auf Mieter umlegbar) part; never the whole Vorschuss auf Bewirtschaftung */
             hausgeld_umlagefaehig_monthly?: components["schemas"]["ExtractedValue"];
-            /** @description davon nicht umlagefähig */
+            /** @description davon nicht umlagefähig: only a monthly amount the plan itself prints as the part not passable to tenants */
             hausgeld_verwaltung_monthly?: components["schemas"]["ExtractedValue"];
-            /** @description davon Erhaltungsrücklage */
+            /** @description davon Erhaltungsrücklage pro Monat from that date (Zugang / Zuführung Rücklage) */
             hausgeld_ruecklage_monthly?: components["schemas"]["ExtractedValue"];
             /** @description the WEG account the Hausgeld is paid to */
             iban?: components["schemas"]["ExtractedValue"];
+            /** @description every line of the plan's cost table for this unit (Einzelwirtschaftsplan: the costs by Kostenart with this unit's share), each written `Kostenart | amount | period | mark`: the Kostenart as printed; this unit's amount as printed (its share, never the whole building's); the period that amount is for, monat or jahr, as the table says; and the mark the plan itself prints for the line, one of umlagefaehig, nicht_umlagefaehig, ruecklage, unbekannt (umlagefaehig: under a heading or in a column „umlagefähig“ or „auf Mieter umlegbar“; nicht_umlagefaehig: marked „nicht umlagefähig“; ruecklage: a payment into the Erhaltungsrücklage; unbekannt: the plan marks it neither way). Never choose a mark from the Kostenart yourself; never a subtotal or total line; empty when the plan has no cost table for the unit */
+            cost_lines?: components["schemas"]["ExtractedValue"];
         };
         /**
          * WithdrawalsConfirmed
@@ -20857,6 +21306,65 @@ export interface components {
             advice_mode?: components["schemas"]["AdviceMode"];
         };
         /**
+         * YearEndBill
+         * @description „Rechnung … : keine Zahlung gefunden“ (D329 (1)).
+         */
+        YearEndBill: {
+            /**
+             * Document Id
+             * Format: uuid
+             */
+            document_id: string;
+            /**
+             * Property Id
+             * Format: uuid
+             */
+            property_id: string;
+            /** Title */
+            title?: string | null;
+            /** Issuer */
+            issuer?: string | null;
+            /**
+             * Issued On
+             * Format: date
+             */
+            issued_on: string;
+            /** Amount */
+            amount: string;
+        };
+        /**
+         * YearEndChecklist
+         * @description GET /tax/year-end?on=: `today` is the day asked for (`on`, else the Berlin day); `shown`
+         *     only from 1 to 31 December of its year, which is the tax year; outside it both lists are
+         *     empty. `deadline` is 31 December of the tax year; `horizon` the last tax-free day a lot may
+         *     have to be listed (31 January of the next year).
+         */
+        YearEndChecklist: {
+            /**
+             * Today
+             * Format: date
+             */
+            today: string;
+            /** Tax Year */
+            tax_year: number;
+            /** Shown */
+            shown: boolean;
+            /**
+             * Deadline
+             * Format: date
+             */
+            deadline: string;
+            /**
+             * Horizon
+             * Format: date
+             */
+            horizon: string;
+            /** Bills */
+            bills?: components["schemas"]["YearEndBill"][];
+            /** Lots */
+            lots?: components["schemas"]["YearEndLot"][];
+        };
+        /**
          * YearEndDifference
          * @description Frame 12 (and 11): one 31 December of the projection, the saved plan less the typed
          *     one, split as the projection's change splits (§7.5 (7)): `paid_in_less` paid into the
@@ -20880,6 +21388,41 @@ export interface components {
             other_less: string;
             /** Total Less */
             total_less: string;
+        };
+        /**
+         * YearEndLot
+         * @description „<Coin>: steuerfrei verkaufbar ab …“ (D329 (2)): the open lots of one coin that turn
+         *     free on one day, over every account holding a part. `value_eur` None when a part has no
+         *     price; `lot_ids` the lots it sums (principle 2).
+         */
+        YearEndLot: {
+            /**
+             * Coin Id
+             * Format: uuid
+             */
+            coin_id: string;
+            /** Symbol */
+            symbol?: string | null;
+            /** Name */
+            name: string;
+            /** Units */
+            units: string;
+            /** Value Eur */
+            value_eur?: string | null;
+            /**
+             * Acquired On
+             * Format: date
+             */
+            acquired_on: string;
+            /**
+             * Tax Free From
+             * Format: date
+             */
+            tax_free_from: string;
+            /** Account Ids */
+            account_ids?: string[];
+            /** Lot Ids */
+            lot_ids?: string[];
         };
         /**
          * YearFigures
@@ -26896,6 +27439,105 @@ export interface operations {
             };
         };
     };
+    household_budget_keep_api_household_budget_keep_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BudgetKeepRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BudgetKept"][];
+                };
+            };
+            /** @description Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5) */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    household_play_preview_api_household_play_preview_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlayDraft"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlayPreview"];
+                };
+            };
+            /** @description Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5) */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    household_play_save_api_household_play_save_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlaySave"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HouseholdScenarioBudget"];
+                };
+            };
+            /** @description Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5) */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     household_goal_get_api_household_goal_get: {
         parameters: {
             query?: never;
@@ -28370,6 +29012,37 @@ export interface operations {
             };
         };
     };
+    tax_year_end_api_tax_year_end_get: {
+        parameters: {
+            query?: {
+                on?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["YearEndChecklist"];
+                };
+            };
+            /** @description Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5) */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     tax_inputs_list_api_properties__property_id__tax_inputs_get: {
         parameters: {
             query?: {
@@ -28732,6 +29405,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["FlatRateCheck"];
+                };
+            };
+            /** @description Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5) */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    document_hausgeld_passable_api_documents__document_id__hausgeld_passable_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                document_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HausgeldPassableBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Document"];
                 };
             };
             /** @description Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5) */
