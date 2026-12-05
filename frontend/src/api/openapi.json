@@ -36077,6 +36077,17 @@
         "title": "NoPayFact",
         "description": "„Kein Arbeitslohn in <Jahr>“ (D195): the owner had no pay that year (e.g. a whole year of\nparental leave). The row is the statement; its value carries nothing."
       },
+      "NoPercentReason": {
+        "type": "string",
+        "enum": [
+          "gain_open",
+          "not_invested",
+          "out_of_range",
+          "tax_open"
+        ],
+        "title": "NoPercentReason",
+        "description": "Why a card shows no money-weighted percent (phase 10 §7.16 (a), D327;\nrules.performance.money_weighted.NoPercent)."
+      },
       "NoRateReason": {
         "type": "string",
         "enum": [
@@ -39422,6 +39433,40 @@
             "minimum": 0.0,
             "title": "Unvalued Positions",
             "default": 0
+          },
+          "money_weighted_percent": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+(\\.[0-9]{1,1})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Money Weighted Percent"
+          },
+          "average_invested_eur": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Average Invested Eur"
+          },
+          "no_percent": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/NoPercentReason"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "additionalProperties": false,
@@ -40547,6 +40592,40 @@
             },
             "type": "array",
             "title": "Income Missing Years"
+          },
+          "money_weighted_percent": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+(\\.[0-9]{1,1})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Money Weighted Percent"
+          },
+          "average_invested_eur": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Average Invested Eur"
+          },
+          "no_percent": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/NoPercentReason"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "additionalProperties": false,
@@ -41174,6 +41253,40 @@
               }
             ],
             "title": "Projection Error Code"
+          },
+          "money_weighted_percent": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+(\\.[0-9]{1,1})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Money Weighted Percent"
+          },
+          "average_invested_eur": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Average Invested Eur"
+          },
+          "no_percent": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/NoPercentReason"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "additionalProperties": false,
