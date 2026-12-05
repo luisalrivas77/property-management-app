@@ -400,3 +400,37 @@ def test_a_coin_withdrawal_answered_as_a_disposal_is_taken_out(run, read, fresh_
     assert (K.UNITS, date(2026, 10, 10), Decimal("-50.00")) in flows
     assert not any(on == date(2026, 10, 12) for _, on, _ in flows)
     assert portfolio.figures.taken_out_eur == Decimal("50.00")
+
+
+def test_the_money_weighted_percent_weighs_each_purchase_by_its_time_in(
+    run, read, fresh_workspaces
+):
+    """Phase 10 §7.16 (a), D327, the fixture's two_payments_jan_nov on a depot without a cash
+    balance: 10 units for 1,000 € on 1 Jan 2026, 10 more for 1,000 € on 1 Nov 2026, one unit
+    worth 105 € on 1 Jan 2027: value 2,100, gain 100. The November purchase weighs 61/365:
+    average 1,000 + 1,000 × 61/365 = 1,167.12; 100 ÷ 1,167.12… = 8.568 … % → 8.6 (simple 5.0).
+    The ETF total and „Eure Anlagen“ hold the same flows, so the same figures."""
+    ws, _ = fresh_workspaces
+    today = date(2027, 1, 1)
+    depot = _account(run, ws, "Depot", AccountKind.DEPOT, iban=DEPOT_IBAN)
+
+    def stored(ctx):
+        fund = _asset(ctx, kind="etf", isin="IE00BEISPL09", name="Fonds Welt")
+        _moved(ctx, depot, fund, "acquisition", "10", date(2026, 1, 1), eur="-1000.00")
+        _moved(ctx, depot, fund, "acquisition", "10", date(2026, 11, 1), eur="-1000.00")
+        _price(ctx, fund, today, "105", "user")
+
+    run(ws, stored)
+    seen = read(ws, assets_performance, today)
+    [portfolio] = seen.portfolios
+    figures = portfolio.figures
+    assert (figures.value_eur, figures.gain_eur) == (Decimal("2100.00"), Decimal("100.00"))
+    assert figures.gain_ratio == Decimal("0.050000")
+    assert (figures.money_weighted_percent, figures.average_invested_eur) == (
+        Decimal("8.6"),
+        Decimal("1167.12"),
+    )
+    assert figures.no_percent is None
+    assert seen.etf == figures and seen.invested.money_weighted_percent == Decimal("8.6")
+    assert seen.crypto.money_weighted_percent is None
+    assert seen.crypto.no_percent == "not_invested"

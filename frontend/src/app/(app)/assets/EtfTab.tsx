@@ -63,6 +63,7 @@ import {
   type BarPart,
   depotClass,
   FoldedRows,
+  NoRateChip,
   PaidInPanel,
   PaymentRows,
   PerformanceCard,
@@ -70,6 +71,7 @@ import {
   PerformanceSteps,
   productHolds,
   SplitBar,
+  WeightedChip,
 } from "./PerformanceParts";
 import { usePriceBox } from "./PriceBox";
 import { priceText, readingLabel, sourceLabel } from "./words";
@@ -509,7 +511,8 @@ function DepotCard({
         {gain != null ? (
           <>
             <Chip tone={isLoss(gain) ? "down" : "up"}>{e.gainChip(kf.signedEuro(gain))}</Chip>
-            {figures.yearly_return != null ? <Chip nb>{`${percent(f, figures.yearly_return)} ${e.perYear}`}</Chip> : null}
+            <WeightedChip percent={figures.money_weighted_percent} />
+            {figures.yearly_return != null ? <Chip nb>{`${percent(f, figures.yearly_return)} ${e.perYear}`}</Chip> : <NoRateChip figures={figures} />}
           </>
         ) : (
           <>

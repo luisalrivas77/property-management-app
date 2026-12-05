@@ -50,7 +50,7 @@ import { type GoalTracking, GoalTrackingCard, GoalTrackingFailedCard, GoalTracki
 import { NOT_INVESTED_ID, NotInvestedCard, NotInvestedPanel, useNotInvested } from "./NotInvested";
 import { MISSING_ID, missingPrices, MissingPricesPanel, OVERVIEW_DETAIL, OVERVIEW_ID, OverviewPanel, priceHref } from "./OverviewPanel";
 import { type AssetsPerformance, loadPerformance } from "./Performance";
-import { type KindPlan, PERFORMANCE_ANCHOR, PlanLinkRow } from "./PerformanceParts";
+import { type KindPlan, PERFORMANCE_ANCHOR, PlanLinkRow, WeightedChip } from "./PerformanceParts";
 import { sourceLabel } from "./words";
 
 import "./assetsParts.css";
@@ -217,9 +217,12 @@ function TotalCard({ overview, performance, hasProperty }: { overview: AssetsOve
       </span>
       <span className="k-chips k-main-chips">
         {gain != null ? (
-          <Chip tone={gain.startsWith("-") ? "down" : "up"}>
-            {kf.signedEuro(gain)} {o.sinceStart}
-          </Chip>
+          <>
+            <Chip tone={gain.startsWith("-") ? "down" : "up"}>
+              {kf.signedEuro(gain)} {o.sinceStart}
+            </Chip>
+            <WeightedChip percent={performance.invested.money_weighted_percent} />
+          </>
         ) : (
           <Chip tone="warn">{o.gainOpen}</Chip>
         )}
@@ -287,6 +290,8 @@ function KindCards({
       .map((p) => p.asset_id),
   ).size;
   const labels = (payback?.properties ?? []).map((p) => p.label);
+  // §7.16 (c): the property's gain today („Gewinn bei Verkauf heute“) over the counted properties.
+  const counted = (payback?.properties ?? []).some((p) => p.reason == null && p.sale_today != null);
   return (
     <>
       <KindCard
@@ -315,6 +320,7 @@ function KindCards({
           href="/assets?tab=immobilie"
           value={performance.property_equity_eur}
           line={o.equityLine(labels.length === 1 ? (labels[0] ?? null) : null)}
+          saleToday={payback && counted ? payback : null}
         />
       ) : null}
     </>
@@ -330,6 +336,7 @@ function KindCard({
   value,
   line,
   plan,
+  saleToday,
 }: {
   title: string;
   icon: string;
@@ -340,6 +347,8 @@ function KindCard({
   line: string | null;
   /** The kind's Plan row (33f frame 1); none: the card has no row. */
   plan?: KindPlan | null;
+  /** Immobilie: the gain if sold today and its money-weighted percent (§7.16 (c)). */
+  saleToday?: PropertiesPayback | null;
 }) {
   const t = useT(assets);
   const o = useT(assetsOverview);
@@ -364,10 +373,20 @@ function KindCard({
           ) : (
             <Chip tone="warn">{o.gainOpen}</Chip>
           )}
+          {gain != null ? <WeightedChip percent={figures.money_weighted_percent} /> : null}
+        </span>
+      ) : null}
+      {saleToday ? (
+        <span className="k-chips">
+          <Chip tone={saleToday.no_percent === "tax_open" ? "warn" : saleToday.profit_today.startsWith("-") ? "down" : "up"}>
+            {o.atSaleToday(kf.signedEuro(saleToday.profit_today))}
+            {saleToday.no_percent === "tax_open" ? ` (${o.beforeTax})` : null}
+          </Chip>
+          <WeightedChip percent={saleToday.money_weighted_percent} />
         </span>
       ) : null}
       {line ? <OneLine>{line}</OneLine> : null}
-      {plan ? <PlanLinkRow plan={plan} href={`${href}#${PERFORMANCE_ANCHOR}`} label={p.toPerformance(title)} /> : null}
+      {plan ? <PlanLinkRow plan={plan} href={`${href}#${PERFORMANCE_ANCHOR}`} label={p.toPerformance(title)} figures={figures} /> : null}
     </Card>
   );
 }
