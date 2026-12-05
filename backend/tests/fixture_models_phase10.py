@@ -1498,6 +1498,53 @@ class SpendingKindFixture(Schema):
     question_cases: list[QuestionCase] = Field(default_factory=list)  # §7.18 (n) 4
 
 
+# --- plan_emergency.yaml (§7.19 (c), D339: „Notfallmodus“) ----------------------------------
+
+
+class EmergencyMonthExpect(Schema):
+    month: YearMonth
+    emergency: bool
+    paused_plans: Money
+    paused_wants: Money
+    reserve: Money
+
+
+class EmergencyExpect(Schema):
+    used_up: YearMonth | None
+    months: list[EmergencyMonthExpect]
+
+
+class EmergencyCase(Schema):
+    id: str
+    description: str
+    newest_closed: YearMonth
+    mean_income: Money
+    mean_regular_spending: Money
+    mean_rental_cash: Money
+    buffer_percent: Decimal
+    planned_spending: Money | None
+    planned_needs: Money | None
+    planned_from: YearMonth | None
+    reserve_start: Money
+    plans: dict[PlanClass, Money]
+    income_changes: list[IncomeChange]
+    until: YearMonth
+    expect: EmergencyExpect
+
+    @model_validator(mode="after")
+    def _needs_within_budget(self) -> Self:
+        if (self.planned_spending is None) != (self.planned_needs is None):
+            raise ValueError("planned_needs comes with planned_spending")
+        if self.planned_needs is not None and self.planned_needs > self.planned_spending:
+            raise ValueError("the needs are part of the budget")
+        return self
+
+
+class EmergencyFixture(Schema):
+    bases: dict[str, Any] = Field(default_factory=dict)  # YAML anchors only
+    cases: list[EmergencyCase]
+
+
 MODELS: dict[str, type[Schema]] = {
     "reference_returns": ReferenceFixture,
     "budget_fixed": FixedFixture,
@@ -1527,6 +1574,7 @@ MODELS: dict[str, type[Schema]] = {
     "budget_rate": RateFixture,
     "spending_kind": SpendingKindFixture,
     "money_weighted": MoneyWeightedFixture,
+    "plan_emergency": EmergencyFixture,
 }
 
 
