@@ -88,6 +88,31 @@ def test_no_iban_shaped_string_reaches_the_letter(case):
     assert "DE89 **** 3000" in _flat(text)  # masked, as everywhere else
 
 
+@pytest.mark.parametrize("case", CASES, ids=lambda c: c.id)
+def test_the_english_translation_follows_the_german_letter(case):
+    """D155 (7) amended 5 Dec 2026: the German text first and unchanged, then the headed
+    English translation with its amounts and dates in English form."""
+    f = FlatRateLetterFigures.model_validate(case.expect.model_dump())
+    text = _flat(_text(render_flat_rate_letter(_content(f))))
+    german, english = text.split(
+        "English translation (for information; the German text is binding)"
+    )
+    assert "Mit freundlichen Grüßen" in german and "Guten Tag Mieterin B," in german
+    assert "Dear Mieterin B," in english and "Kind regards, Eigentümer A" in english
+    assert (
+        f"Your flat rate of €{f.pauschale:,.2f} divided by" not in english
+    )  # sentence wraps below
+    assert f"your flat rate of €{f.pauschale:,.2f} divided by the sum of the flat rates" in english
+    assert f"€{f.new_pauschale:,.2f}" in english and f"€{f.new_total:,.2f}" in english
+    assert f"from {f.starts_on.day} {f.starts_on.strftime('%B %Y')}" in english
+    assert f"{f.share_percent:.1f}%" in english
+    if f.kind is FlatRateVerdict.RAISE:
+        assert "Increase of the flat-rate service charge" in english
+    else:
+        assert "Reduction of the flat-rate service charge" in english
+    assert "Wirtschaftsplan 0 vom 01.12.2026" in english  # an enclosure, its German title kept
+
+
 def test_a_bank_line_is_named_in_the_table_but_not_enclosed():
     f = FlatRateLetterFigures.model_validate(CASES[0].expect.model_dump())
     content = _content(f)
@@ -104,8 +129,8 @@ def test_a_bank_line_is_named_in_the_table_but_not_enclosed():
             enclosed=enclosed,
         )
     )
-    text = _flat(_text(data))
-    table, enclosures = text.split("Kopien dieser Unterlagen bei:")
+    german = _flat(_text(data)).split("English translation")[0]  # the German letter alone
+    table, enclosures = german.split("Kopien dieser Unterlagen bei:")
     assert "Kontoauszug, Zahlung vom 01.07.2026" in table
     assert "Kontoauszug" not in enclosures
 

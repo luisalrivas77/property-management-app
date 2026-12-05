@@ -10,6 +10,10 @@ and nothing is written: the signed letter as sent becomes the Beleg of the „Mi
 records the new Pauschale. The sender's name and address come with the request and are printed
 only.
 
+Below the signature the PDF repeats the letter in English (heading „English translation (for
+information; the German text is binding)“, D155 (7) amended 5 Dec 2026), built by the same code
+from the same figures; the German text is the binding one.
+
 The layout reuses the ELSTER field sheet's styles and formatting helpers
 (services/tax_export_files.py) so both PDFs look alike.
 """
@@ -95,6 +99,41 @@ _MONTHS = (
     "Oktober",
     "November",
     "Dezember",
+)
+
+
+# The English translation below the German letter (D155 (7), amended 5 Dec 2026): the same
+# content, built the same way from the same figures, for information; the German text binds.
+EN_HEADING = "English translation (for information; the German text is binding)"
+REASON_LABEL_EN = {
+    AllocationCategory.HAUSGELD_UMLAGEFAEHIG: (
+        "Costs that can be passed on, from the owners' association's Hausgeld"
+    ),
+    AllocationCategory.GRUNDSTEUER: "Property tax (Grundsteuer)",
+    AllocationCategory.INSURANCE: "Insurance",
+}
+SUBJECT_EN = {
+    FlatRateVerdict.RAISE: (
+        "Increase of the flat-rate service charge (Nebenkostenpauschale; § 560 (1) BGB, "
+        "clause 4.1 of the lease)"
+    ),
+    FlatRateVerdict.LOWER: (
+        "Reduction of the flat-rate service charge (Nebenkostenpauschale; § 560 (3) BGB)"
+    ),
+}
+_MONTHS_EN = (
+    "January",
+    "February",
+    "March",
+    "April",
+    "May",
+    "June",
+    "July",
+    "August",
+    "September",
+    "October",
+    "November",
+    "December",
 )
 
 
@@ -250,6 +289,169 @@ def _enclosures(content: LetterContent) -> list[str]:
             if (ref.kind, ref.id) in content.enclosed and label and label not in seen:
                 seen.append(label)
     return seen
+
+
+def _money_en(value: Decimal) -> str:
+    """1234.5 → "€1,234.50"; below zero "-€5.00"."""
+    return f"{'-' if value < 0 else ''}€{abs(value):,.2f}"
+
+
+def _signed_en(value: Decimal) -> str:
+    return _money_en(value) if value <= 0 else f"+{_money_en(value)}"
+
+
+def _date_en(value: date) -> str:
+    return f"{value.day} {_MONTHS_EN[value.month - 1]} {value.year}"
+
+
+def _percent_en(value: Decimal) -> str:
+    return f"{value:.1f}%"
+
+
+def _english_story(content: LetterContent) -> list:
+    """The translation's flowables: the German letter's content in English, with the amounts
+    and dates in English form. The sender's and recipient's blocks are not repeated."""
+    f = content.figures
+    raise_ = f.kind is FlatRateVerdict.RAISE
+    addressees = " and ".join(content.tenants)
+    story: list = [
+        Spacer(1, 10 * mm),
+        _p(EN_HEADING, _H2),
+        Paragraph(f"<b>{_text(SUBJECT_EN[f.kind])}</b>", _BODY),
+        Spacer(1, 3 * mm),
+        _p(f"Dear {addressees}," if addressees else "Dear tenant,"),
+        Spacer(1, 2 * mm),
+    ]
+    if raise_:
+        story.append(
+            _p(
+                f"the operating costs of the apartment have risen since your flat-rate service "
+                f"charge was set on {_date_en(f.set_on)}. Under § 560 (1) BGB and clause 4.1 of "
+                "your lease, I am passing on to you your share of the increase by raising the "
+                "flat rate. The reasons in detail, per month for the whole apartment:"
+            )
+        )
+    else:
+        story.append(
+            _p(
+                f"the operating costs of the apartment have fallen since your flat-rate service "
+                f"charge was set on {_date_en(f.set_on)}. Under § 560 (3) BGB, I am reducing your "
+                "flat rate by your share. The reasons in detail, per month for the whole "
+                "apartment:"
+            )
+        )
+    story.append(Spacer(1, 2 * mm))
+
+    rows: list[list] = [
+        [
+            _p("Type of cost", _CELL),
+            _p(f"when set ({_date_en(f.set_on)})", _CELL),
+            _p(f"now ({_date_en(f.as_of)})", _CELL),
+            _p("Change", _CELL),
+            _p("Basis", _CELL),
+        ]
+    ]
+    for r in f.reasons:
+        then_labels = _labels(content, r.then_sources)
+        now_labels = _labels(content, r.now_sources)
+        if then_labels == now_labels:
+            basis = "; ".join(now_labels)
+        else:
+            basis = f"previously: {'; '.join(then_labels)}; now: {'; '.join(now_labels)}"
+        rows.append(
+            [
+                _p(REASON_LABEL_EN[r.category], _CELL),
+                _p(_money_en(r.then), _NUM),
+                _p(_money_en(r.now), _NUM),
+                _p(_signed_en(r.change), _NUM),
+                _p(basis, _CELL),
+            ]
+        )
+    rows.append(
+        [
+            Paragraph("<b>Total</b>", _CELL),
+            _p(_money_en(sum((r.then for r in f.reasons), Decimal("0.00"))), _NUM),
+            _p(_money_en(sum((r.now for r in f.reasons), Decimal("0.00"))), _NUM),
+            Paragraph(f"<b>{_text(_signed_en(f.flat_rise))}</b>", _NUM),
+            _p("", _CELL),
+        ]
+    )
+    reasons = Table(rows, colWidths=[46 * mm, 26 * mm, 26 * mm, 22 * mm, 60 * mm], repeatRows=1)
+    reasons.setStyle(_GRID)
+    story += [reasons, Spacer(1, 3 * mm), _p("Your share", _H2)]
+    story.append(
+        _p(
+            f"The change for the whole apartment is {_signed_en(f.flat_rise)} per month. It is "
+            "split in proportion to the flat rates: your flat rate of "
+            f"{_money_en(f.pauschale)} divided by the sum of the flat rates of all tenancies in "
+            f"the apartment, {_money_en(f.pauschalen_total)}, gives a share of "
+            f"{_percent_en(f.share_percent)}. Your share: {_signed_en(f.flat_rise)} × "
+            f"{_money_en(f.pauschale)} ÷ {_money_en(f.pauschalen_total)} = "
+            f"{_signed_en(f.rise)} per month (rounded to the cent)."
+        )
+    )
+    story.append(Spacer(1, 2 * mm))
+    amounts = Table(
+        [
+            [_p("Previous flat-rate service charge", _CELL), _p(_money_en(f.pauschale), _NUM)],
+            [
+                _p("Change", _CELL),
+                _p(_signed_en(f.new_pauschale - f.pauschale), _NUM),
+            ],
+            [
+                Paragraph("<b>New flat-rate service charge</b>", _CELL),
+                Paragraph(f"<b>{_text(_money_en(f.new_pauschale))}</b>", _NUM),
+            ],
+            [_p("Net basic rent (Nettokaltmiete)", _CELL), _p(_money_en(f.cold_rent), _NUM)],
+            [
+                Paragraph("<b>New total monthly rent</b>", _CELL),
+                Paragraph(f"<b>{_text(_money_en(f.new_total))}</b>", _NUM),
+            ],
+        ],
+        colWidths=[80 * mm, 30 * mm],
+    )
+    amounts.setStyle(_GRID)
+    story += [amounts, Spacer(1, 3 * mm)]
+
+    if raise_:
+        deadline = add_months(f.starts_on, -2)
+        month = f"{_MONTHS_EN[deadline.month - 1]} {deadline.year}"
+        if f.plan_rise_from is not None and f.starts_on == f.plan_rise_from:
+            start = (
+                f"The new flat rate applies from {_date_en(f.starts_on)}, the start of the "
+                "Wirtschaftsplan (the owners' association's budget) from which the higher costs "
+                "come, and not earlier. Under § 560 (2) BGB you owe an increase from the "
+                "beginning of the month after next at the earliest, counting from the month in "
+                "which this letter reaches you."
+            )
+        else:
+            start = (
+                f"The new flat rate applies from {_date_en(f.starts_on)}. Under § 560 (2) BGB "
+                "you owe the increase from the beginning of the month after next, counting from "
+                "the month in which this letter reaches you; the day you receive it is therefore "
+                "decisive."
+            )
+        story.append(
+            _p(
+                f"{start} If it reaches you only after the end of {month}, the start moves "
+                "accordingly."
+            )
+        )
+    else:
+        story.append(
+            _p(
+                f"The new flat rate applies from {_date_en(f.starts_on)}, the day the costs fell "
+                "(§ 560 (3) BGB)."
+            )
+        )
+    story.append(Spacer(1, 3 * mm))
+    enclosures = _enclosures(content)
+    if enclosures:
+        story.append(_p("Copies of these documents are enclosed as evidence:"))
+        story += [_p(f"– {label}") for label in enclosures]
+        story.append(Spacer(1, 3 * mm))
+    story.append(KeepTogether([_p("Kind regards,"), _p(content.request.sender_name)]))
+    return story
 
 
 def render_flat_rate_letter(content: LetterContent) -> bytes:
@@ -416,6 +618,7 @@ def render_flat_rate_letter(content: LetterContent) -> bytes:
         _p(req.sender_name),
     ]
     story.append(KeepTogether(closing))
+    story += _english_story(content)
 
     def on_page(canvas, doc) -> None:
         if doc.page > 1:
