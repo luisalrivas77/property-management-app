@@ -20,6 +20,11 @@
 #   the total is known; and the lines other than the Rücklage, each a month's amount (a
 #   year's ÷ 12, unrounded), sum to the advance within less than 1.00 € a month. The part is
 #   then Σ of the passable lines' monthly amounts, half-up to the cent.
+# - The whole-advance guard (amended after the review, 5 Dec 2026): a part from the cost
+#   lines or the printed figure that equals the advance to the cent is refused (a WEG plan's
+#   advance always holds non-passable administration, so a part equal to it means the plan
+#   did not split it); the next candidate is tried. A typed value equal to the advance is
+#   taken.
 
 ids:
   plan: &WP 0155d0c0-0000-4000-8000-000000009999
@@ -214,3 +219,37 @@ cases:
   description: The plan shows only the advance (as both live plans read on 5 Dec 2026).
   plan: {document_id: *WP, valid_from: 2028-01-01, total_monthly: "180.00", ruecklage_monthly: "50.00"}
   expect: {monthly: null, source: null}
+
+- id: cost_line_whole_advance_unknown
+  description: >
+    The plan prints only „Vorschuss auf Bewirtschaftung“ and the Rücklage, and the reading
+    marked the advance line passable: 230.00 is the whole advance, 270.00 − 40.00, so the
+    plan did not split it and the part is unknown.
+  plan: {document_id: *WP, valid_from: 2028-01-01, total_monthly: "270.00", ruecklage_monthly: "40.00",
+         cost_lines: ["Vorschuss auf Bewirtschaftung | 230,00 | monat | umlagefaehig",
+                      "Zugang Rücklage | 40,00 | monat | ruecklage"]}
+  expect: {monthly: null, source: null}
+
+- id: cost_line_whole_advance_then_printed
+  description: >
+    The same lines with a printed „davon umlagefähig“ of 150.00 below the advance: the lines
+    are refused, the printed figure is taken.
+  plan: {document_id: *WP, valid_from: 2028-01-01, total_monthly: "270.00", ruecklage_monthly: "40.00",
+         passable_printed: "150.00",
+         cost_lines: ["Vorschuss auf Bewirtschaftung | 230,00 | monat | umlagefaehig",
+                      "Zugang Rücklage | 40,00 | monat | ruecklage"]}
+  expect: {monthly: "150.00", source: printed}
+
+- id: printed_equal_to_the_advance_unknown
+  description: A printed figure of 130.00, the whole advance 180.00 − 50.00, is unknown.
+  plan: {document_id: *WP, valid_from: 2028-01-01, total_monthly: "180.00", ruecklage_monthly: "50.00",
+         passable_printed: "130.00"}
+  expect: {monthly: null, source: null}
+
+- id: typed_equal_to_the_advance_taken
+  description: >
+    The household typed 130.00, the whole advance: a value the household typed is theirs to
+    know, so it is taken.
+  plan: {document_id: *WP, valid_from: 2028-01-01, total_monthly: "180.00", ruecklage_monthly: "50.00",
+         passable_hand: "130.00", passable_printed: "130.00"}
+  expect: {monthly: "130.00", source: hand}

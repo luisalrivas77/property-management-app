@@ -758,7 +758,9 @@ class FlatRatePlan(Schema):
     """A Wirtschaftsplan the check read (D155 (g)), for the card and the to-do: its passable
     monthly part (None: unknown) and where it came from. `blocking`: unknown, and a level the
     check compares (a tenancy's set_on or today) needs it, so a tenancy's verdict is unknown and
-    the to-do asks for the figure."""
+    the to-do asks for the figure. `conflicting` (amended after the review, 5 Dec 2026): another
+    plan of the same start has a different known part, so the group is unknown; such a plan has
+    its own part and still blocks, and the to-do names every plan of the group."""
 
     document_id: UUID
     title: str | None = None
@@ -768,14 +770,17 @@ class FlatRatePlan(Schema):
     total_monthly: NonNegativeMoney | None = None
     passable_monthly: NonNegativeMoney | None = None
     passable_from: PassableFrom | None = None
+    conflicting: bool = False
     blocking: bool = False
 
     @model_validator(mode="after")
     def _known(self) -> Self:
         if (self.passable_monthly is None) != (self.passable_from is None):
             raise ValueError("a passable part names where it came from, an unknown one nothing")
-        if self.blocking and self.passable_monthly is not None:
-            raise ValueError("only a plan whose passable part is unknown blocks the check")
+        if self.conflicting and self.passable_monthly is None:
+            raise ValueError("only a plan with a known part conflicts with another")
+        if self.blocking and self.passable_monthly is not None and not self.conflicting:
+            raise ValueError("a plan with a known part blocks the check only in a conflict")
         return self
 
 
@@ -1024,7 +1029,9 @@ class FlatRateLetterFigures(Schema):
     raise the first day of the month after next from `sent_on` (§560 Abs. 2 BGB), for a lower
     the date the cost fell (§560 Abs. 3 BGB). D155 (g5): `cost_from` is the date today's
     level applies from when that is after `as_of` (a decided Wirtschaftsplan); a raise then
-    starts on the later of the two dates."""
+    starts on the later of the two dates. `plan_rise_from` (amended after the review, 5 Dec
+    2026): cost_from when that plan raised the Hausgeld's passable part against the plan it
+    replaces, else None; only then does the letter say the start is the plan's."""
 
     tenancy_id: UUID
     unit_label: str
@@ -1034,6 +1041,7 @@ class FlatRateLetterFigures(Schema):
     starts_on: date
     set_on: date
     cost_from: date | None = None
+    plan_rise_from: date | None = None
     reasons: list[LetterReason]
     flat_rise: Money
     pauschale: NonNegativeMoney
@@ -1048,6 +1056,8 @@ class FlatRateLetterFigures(Schema):
     def _figures(self) -> Self:
         if self.kind not in (FlatRateVerdict.RAISE, FlatRateVerdict.LOWER):
             raise ValueError("a letter is for a raise or a lower only")
+        if self.plan_rise_from is not None and self.plan_rise_from != self.cost_from:
+            raise ValueError("plan_rise_from is cost_from or None")
         if self.kind is FlatRateVerdict.RAISE and not self.rise > FLAT_RATE_RAISE_ABOVE:
             raise ValueError(f"a raise is a rise above {FLAT_RATE_RAISE_ABOVE}")
         if self.kind is FlatRateVerdict.LOWER and not self.rise < 0:

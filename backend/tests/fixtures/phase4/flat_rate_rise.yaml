@@ -66,6 +66,10 @@
 #   fall from a plan counts from its start. `plans` in the expectation list every plan read,
 #   by valid_from (then document id), each with its part and `blocking` (unknown and needed
 #   by a level of the check).
+# - Amended after the review, 5 Dec 2026: plans of one start whose known parts differ give
+#   the same unknown rate; each of them is `conflicting` and, when a level needs the group,
+#   `blocking`, so the household can type the one right part (D155 (g4)). A part equal to
+#   the whole advance read from cost lines or printed is unknown (wirtschaftsplan_passable).
 
 ids:
   property: &P 0155000b-0000-4000-8000-000000000001
@@ -82,6 +86,7 @@ ids:
   plan_2027: &WP27 0155d0c0-0000-4000-8000-000000002027
   plan_2027_gesamt: &WP27G 0155d0c0-0000-4000-8000-000000012027
   plan_2028: &WP28 0155d0c0-0000-4000-8000-000000002028
+  plan_2028_second: &WP28B 0155d0c0-0000-4000-8000-000000022028
 
 bases:
   property: &property {id: *P, label: Wohnung Beispielweg, kind: etw, build_year: 1998,
@@ -1099,7 +1104,7 @@ cases:
     - *plan_2026_hand
     - {document_id: *WP28, title: Wirtschaftsplan 2028, document_date: 2027-10-02,
        valid_from: 2028-01-01, total_monthly: "270.00", ruecklage_monthly: "40.00"}
-  expect:
+  expect: &expect_now_unknown
     property_id: *P
     as_of: 2027-10-20
     pauschalen_total: "300.00"
@@ -1344,3 +1349,75 @@ cases:
       - {as_of: 2027-10-20, betrkv: "196.00", rates: [*hg_2028_176, *none_gs, *ins_20, *none_el]}
     settlements: []
     plans: [*out_2028_printed]
+
+- id: plan_whole_advance_line_blocks
+  description: >
+    The Wirtschaftsplan 2028 in the live layout: only „Vorschuss auf Bewirtschaftung“ 230.00
+    and the Rücklage 40.00, and the reading marked the advance line passable. A part equal to
+    the whole advance means the plan did not split it, so the part is unknown and the plan
+    blocks, exactly as plan_passable_unknown_no_rise.
+  today: 2027-10-20
+  facts: *plan_facts
+  plans:
+    - *plan_2026_hand
+    - {document_id: *WP28, title: Wirtschaftsplan 2028, document_date: 2027-10-02,
+       valid_from: 2028-01-01, total_monthly: "270.00", ruecklage_monthly: "40.00",
+       cost_lines: ["Vorschuss auf Bewirtschaftung | 230,00 | monat | umlagefaehig",
+                    "Zugang Rücklage | 40,00 | monat | ruecklage"]}
+  expect: *expect_now_unknown
+
+- id: plan_conflicting_parts_of_one_start
+  description: >
+    Two Wirtschaftspläne of the same start, 1 January 2028, give different passable parts,
+    176.00 printed and 190.00 typed. The check does not choose: today's Hausgeld rate is
+    unknown, every room's rise is unknown, and both plans are marked conflicting and blocking,
+    so one to-do names both and its form writes the right part into each.
+  today: 2027-10-20
+  facts: *plan_facts
+  plans:
+    - *plan_2026_hand
+    - *plan_2028_printed
+    - {document_id: *WP28B, title: Wirtschaftsplan 2028 (Neufassung), document_date: 2027-11-02,
+       valid_from: 2028-01-01, total_monthly: "270.00", ruecklage_monthly: "40.00",
+       passable_hand: "190.00"}
+  expect:
+    property_id: *P
+    as_of: 2027-10-20
+    pauschalen_total: "300.00"
+    tenancies:
+      - {tenancy_id: *T1, unit_id: *Z1, unit_label: Zimmer 1, pauschale: "100.00",
+         set_on: 2026-07-01, set_by: start, share_percent: "33.3", changes: *changes_now_unknown,
+         flat_rise: null, rise: null, verdict: unknown}
+      - {tenancy_id: *T2, unit_id: *Z2, unit_label: Zimmer 2, pauschale: "150.00",
+         set_on: 2026-07-01, set_by: start, share_percent: "50.0", changes: *changes_now_unknown,
+         flat_rise: null, rise: null, verdict: unknown}
+      - {tenancy_id: *T3, unit_id: *Z3, unit_label: Zimmer 3, pauschale: "50.00",
+         set_on: 2026-08-01, set_by: start, share_percent: "16.7", changes: *changes_now_unknown,
+         flat_rise: null, rise: null, verdict: unknown}
+    levels:
+      - as_of: 2026-07-01
+        rates:
+          - *hg_2026_140
+          - *none_gs
+          - {category: insurance, monthly: "20.00", basis: yearly_premium, from_later: true,
+             sources: [{kind: allocation, id: 0155a200-0000-4000-8000-000000000207, amount: "-240.00"}]}
+          - *none_el
+        betrkv: "160.00"
+      - {as_of: 2026-08-01, rates: [*hg_2026_140, *none_gs, *ins_20, *none_el], betrkv: "160.00"}
+      - as_of: 2027-10-20
+        rates:
+          - {category: hausgeld_umlagefaehig, monthly: null, basis: passable_unknown,
+             applies_from: 2028-01-01, sources: [{kind: document, id: *WP28}, {kind: document, id: *WP28B}]}
+          - *none_gs
+          - *ins_20
+          - *none_el
+        betrkv: null
+    settlements: []
+    plans:
+      - *out_2026_hand
+      - {document_id: *WP28, title: Wirtschaftsplan 2028, document_date: 2027-10-02,
+         extraction_version: 1, valid_from: 2028-01-01, total_monthly: "270.00",
+         passable_monthly: "176.00", passable_from: printed, conflicting: true, blocking: true}
+      - {document_id: *WP28B, title: Wirtschaftsplan 2028 (Neufassung), document_date: 2027-11-02,
+         extraction_version: 1, valid_from: 2028-01-01, total_monthly: "270.00",
+         passable_monthly: "190.00", passable_from: hand, conflicting: true, blocking: true}

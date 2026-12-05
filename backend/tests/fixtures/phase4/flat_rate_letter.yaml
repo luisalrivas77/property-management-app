@@ -25,6 +25,10 @@
 #   after today (a Wirtschaftsplan decided for later), else null; a raise then starts on the
 #   later of the month after next from the sending date and cost_from. No letter while the
 #   rise is unknown (a plan without a known passable part).
+# - Amended after the review, 5 Dec 2026: `plan_rise_from` is cost_from when the plan that
+#   starts then raised the Hausgeld's passable part against the plan it replaces, else
+#   null; only then does the letter say the start is the plan's (the start itself is
+#   computed as before).
 
 ids:
   t1: &T1 0155000e-0000-4000-8000-000000000001
@@ -220,6 +224,7 @@ cases:
     starts_on: 2028-01-01
     set_on: 2026-07-01
     cost_from: 2028-01-01
+    plan_rise_from: 2028-01-01
     reasons:
       - category: hausgeld_umlagefaehig
         then: "140.00"
@@ -258,6 +263,7 @@ cases:
     starts_on: 2028-02-01
     set_on: 2026-07-01
     cost_from: 2028-01-01
+    plan_rise_from: 2028-01-01
     reasons:
       - category: hausgeld_umlagefaehig
         then: "140.00"

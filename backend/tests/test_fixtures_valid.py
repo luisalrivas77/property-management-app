@@ -294,6 +294,8 @@ PHASE4_CASES = {
         "plan_cost_lines_give_passable",
         "plan_superseded_by_later",
         "plan_set_before_first_plan",
+        "plan_whole_advance_line_blocks",
+        "plan_conflicting_parts_of_one_start",
     },
     # D155 (g1), (g3): a Wirtschaftsplan's passable part
     "wirtschaftsplan_passable": {
@@ -303,6 +305,10 @@ PHASE4_CASES = {
         "cost_line_unmarked_refused",
         "printed_above_the_advance_refused",
         "nothing_known",
+        "cost_line_whole_advance_unknown",
+        "cost_line_whole_advance_then_printed",
+        "printed_equal_to_the_advance_unknown",
+        "typed_equal_to_the_advance_taken",
     },
     # D155 (7): the letter's figures
     "flat_rate_letter": {
