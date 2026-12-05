@@ -24,9 +24,10 @@
 #    answer on (key, interval), is one series of source ai from its newest such payment:
 #    monthly = the amount (monthly), ÷ 3 (quarterly), ÷ 12 (yearly), to the cent half-up;
 #    `payments` how many of the payee's payments it holds. Anything else: none.
-#    „Ja, ein Abo“ (amended 5 Dec 2026): a payment whose judgement (any kind, any confidence)
-#    has a newest `shown` on its payee key and its judgement's interval (monthly if none)
-#    counts as a `subscription` at its threshold with that interval; a newer `hidden` ends it.
+#    „Ja, ein Abo“ (amended 5 Dec 2026): a payment whose `subscription` judgement (any
+#    confidence) has a newest `shown` on its payee key and the judgement's interval counts as
+#    at its threshold; a newer `hidden` ends it; another kind is never lifted (corrected the
+#    same day: „any kind“ would have pulled a shop's purchases into its membership).
 #    `answers`: the answers on (key, that interval), oldest first (`hidden: true` = [hidden]).
 # 3. `median_month` (rules/health/one_offs.py, amended 5 Dec 2026): the code's monthly sums
 #    over those of the 12 calendar months before the payment's month that are on or after the
@@ -242,12 +243,19 @@ series_cases:
   judgement: {kind: subscription, confidence: low, interval: yearly}
   answers: [shown]
   expect: {interval: yearly, monthly: '9.99', source: ai, payments: 1}
-- id: ja_ein_abo_without_an_interval_is_monthly
+- id: ja_ein_abo_lifts_only_a_subscription_judgement
+  description: a shown answer on (key, monthly) does not make a purchase without an interval a series
   payee_key: SPORTVEREIN
   payments: [{date: '2026-10-05', amount: '25.00'}]
   judgement: {kind: one_off_purchase, confidence: medium, interval: null}
   answers: [shown]
-  expect: {interval: monthly, monthly: '25.00', source: ai, payments: 1}
+  expect: null
+- id: ja_ein_abo_lifts_no_running_cost
+  payee_key: STADTWERKE
+  payments: [{date: '2026-11-15', amount: '95.00'}]
+  judgement: {kind: running, confidence: medium, interval: monthly}
+  answers: [shown]
+  expect: null
 - id: ja_ein_abo_then_kein_abo
   payee_key: STREAMDIENST VIER
   payments: [{date: '2026-11-03', amount: '8.99'}]

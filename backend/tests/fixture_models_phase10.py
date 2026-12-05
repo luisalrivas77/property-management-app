@@ -1421,7 +1421,7 @@ class AiSeriesCase(Lenient):
     judgement: Judgement
     hidden: bool = False
     # „Ja, ein Abo“ (amended 5 Dec 2026): the answers on (key, answer_interval), oldest first;
-    # answer_interval defaults to the judgement's interval, monthly if it names none
+    # answer_interval defaults to the judgement's interval (monthly when it names none)
     answers: list[Literal["hidden", "shown"]] = Field(default_factory=list)
     answer_interval: RecurringInterval | None = None
     code_series: bool = False
