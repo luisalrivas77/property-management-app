@@ -319,7 +319,7 @@
 
 .play-oo {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 84px 96px auto;
+  grid-template-columns: minmax(0, 1fr) 96px 104px auto;
   gap: 6px;
   align-items: center;
   padding: 4px 0;
@@ -404,6 +404,13 @@
 
 .play-a-actions {
   position: sticky;
-  bottom: 0;
+  bottom: 8px;
   z-index: 2;
+}
+
+/* On the phone the bar stays above the bottom navigation. */
+@media (max-width: 799px) {
+  .play-a-actions {
+    bottom: calc(var(--bottombar-height) + env(safe-area-inset-bottom) + 6px);
+  }
 }

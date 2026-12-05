@@ -123,10 +123,10 @@ interface Answer {
 
 /** POST /household-play/preview for `body`, `delay` ms after it last changed; an answer that
  * arrives after a newer request was sent is dropped, and the last good answer stays on screen
- * while the next one is computed („rechnet …“). Nothing is stored (§7.17 (b)). */
-function usePreview(body: PlayDraftBody | null, delay: number, again: unknown): Answer {
+ * while the next one is computed („rechnet …“), within one `round` of the draft. Nothing is stored (§7.17 (b)). */
+function usePreview(body: PlayDraftBody | null, delay: number, again: unknown, round = 0): Answer {
   const key = body ? JSON.stringify(body) : null;
-  const [result, setResult] = useState<{ key: string; again: unknown; answer: PlayAnswer } | null>(null);
+  const [result, setResult] = useState<{ key: string; again: unknown; round: number; answer: PlayAnswer } | null>(null);
   const [failed, setFailed] = useState<{ key: string; error: unknown } | null>(null);
   const latest = useRef(0);
   useEffect(() => {
@@ -137,7 +137,7 @@ function usePreview(body: PlayDraftBody | null, delay: number, again: unknown): 
       ok(api.POST("/api/household-play/preview", { body: JSON.parse(key) as PlayDraftBody })).then(
         (answer) => {
           if (id !== latest.current) return;
-          setResult({ key, again, answer });
+          setResult({ key, again, round, answer });
           setFailed(null);
         },
         (error: unknown) => {
@@ -146,12 +146,13 @@ function usePreview(body: PlayDraftBody | null, delay: number, again: unknown): 
       );
     }, delay);
     return () => window.clearTimeout(timer);
-  }, [key, delay, again]);
+  }, [key, delay, again, round]);
   if (key === null) return { answer: null, pending: false, error: null, body: null };
   const error = failed?.key === key ? failed.error : null;
   const fresh = result?.key === key && result.again === again;
   return {
-    answer: result?.answer ?? null,
+    // an answer for a draft replaced as a whole (a reset, the proposal) is not shown
+    answer: result && result.round === round ? result.answer : null,
     pending: !fresh && error == null,
     error,
     body: fresh ? (JSON.parse(key) as PlayDraftBody) : null,
@@ -232,8 +233,8 @@ function usePlayModel(ready: PlanReady, detail: Detail): { model: PlayModel; dia
   const loaded = fixedFor === plan;
   const count = loaded ? draftCount(play.draft, start, meanIncome) : 0;
   const base = usePreview(loaded ? savedBody(start) : null, 0, plan);
-  const draftPreview = usePreview(loaded && count > 0 ? playBody(play.draft, start, meanIncome) : null, DEBOUNCE_MS, plan);
-  const shown = count > 0 ? draftPreview : base;
+  const draftPreview = usePreview(loaded && count > 0 ? playBody(play.draft, start, meanIncome) : null, DEBOUNCE_MS, plan, play.round);
+  const shown = count > 0 ? { ...draftPreview, answer: draftPreview.answer ?? base.answer } : base;
   const today = base.answer?.plan ?? plan;
   const withChanges = shown.answer?.plan ?? today;
 
