@@ -1,0 +1,12 @@
+{
+ "format": 1,
+ "case": "flat_portal_plan",
+ "synthetic": false,
+ "recorded_on": "2026-12-05",
+ "sdk_version": "2.6.0",
+ "model": "claude-haiku-5-5",
+ "stop_reason": "end_turn",
+ "text": "{\"kind\":\"subscription\",\"interval\":\"monthly\",\"confidence\":\"high\",\"reason\":\"Premium-Tarif eines Wohnportals, Monatsbetrag\"}",
+ "prompt_version": "c204e01b3b4a7744",
+ "request_sha256": "01fcc82a757f3096081b73745672b7170764e22ab90e9a3c13db34540c2cdf34"
+}

@@ -1,0 +1,12 @@
+{
+ "format": 1,
+ "case": "clothing_jacket",
+ "synthetic": false,
+ "recorded_on": "2026-12-05",
+ "sdk_version": "2.6.0",
+ "model": "claude-haiku-5-5",
+ "stop_reason": "end_turn",
+ "text": "{\"kind\":\"running\",\"interval\":null,\"confidence\":\"high\",\"reason\":\"laufende Ausgabe (Bekleidung, Jacke)\"}",
+ "prompt_version": "c204e01b3b4a7744",
+ "request_sha256": "99ca410a0bddefd73bd752718a7804a5dcacfbd9cab2beb32d5a6dff2cabc23b"
+}

@@ -1,0 +1,12 @@
+{
+ "format": 1,
+ "case": "dentist_bill",
+ "synthetic": false,
+ "recorded_on": "2026-12-05",
+ "sdk_version": "2.6.0",
+ "model": "claude-haiku-5-5",
+ "stop_reason": "end_turn",
+ "text": "{\"kind\":\"running\",\"interval\":null,\"confidence\":\"medium\",\"reason\":\"laufende Ausgabe (Zahnbehandlung, Routine)\"}",
+ "prompt_version": "c204e01b3b4a7744",
+ "request_sha256": "007ac055e03c3b83b978f957116318141bc69292c9decc296b5c0dbe8a4a25a1"
+}

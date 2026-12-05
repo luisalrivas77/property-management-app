@@ -1,0 +1,12 @@
+{
+ "format": 1,
+ "case": "car_loan_instalment",
+ "synthetic": false,
+ "recorded_on": "2026-12-05",
+ "sdk_version": "2.6.0",
+ "model": "claude-haiku-5-5",
+ "stop_reason": "end_turn",
+ "text": "{\"kind\":\"running\",\"interval\":\"monthly\",\"confidence\":\"high\",\"reason\":\"laufende Ausgabe (Autofinanzierung, monatliche Rate)\"}",
+ "prompt_version": "c204e01b3b4a7744",
+ "request_sha256": "0f4f44f533d6a65b9019ba2c2e2e4082e300ed1a9c48d5656484739739b3b838"
+}

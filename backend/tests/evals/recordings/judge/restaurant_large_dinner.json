@@ -1,0 +1,12 @@
+{
+ "format": 1,
+ "case": "restaurant_large_dinner",
+ "synthetic": false,
+ "recorded_on": "2026-12-05",
+ "sdk_version": "2.6.0",
+ "model": "claude-haiku-5-5",
+ "stop_reason": "end_turn",
+ "text": "{\"kind\":\"running\",\"interval\":null,\"confidence\":\"high\",\"reason\":\"laufende Ausgabe (Restaurantbesuch, Gruppe)\"}",
+ "prompt_version": "c204e01b3b4a7744",
+ "request_sha256": "cd899bd4e501edc5967ff5b2ecb7baee4b274f54dcc6c874b72a2674dccd6bf5"
+}

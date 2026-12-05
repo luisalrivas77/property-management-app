@@ -1,0 +1,12 @@
+{
+ "format": 1,
+ "case": "fast_food_meal",
+ "synthetic": false,
+ "recorded_on": "2026-12-05",
+ "sdk_version": "2.6.0",
+ "model": "claude-haiku-5-5",
+ "stop_reason": "end_turn",
+ "text": "{\"kind\":\"running\",\"interval\":null,\"confidence\":\"high\",\"reason\":\"laufende Ausgabe (Fast Food, Restaurant)\"}",
+ "prompt_version": "c204e01b3b4a7744",
+ "request_sha256": "0e1b7de2b4847bd14eadd5d26f9102ec3356d48d4a14a75c80e8622758ce84ed"
+}

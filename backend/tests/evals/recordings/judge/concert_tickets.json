@@ -1,0 +1,12 @@
+{
+ "format": 1,
+ "case": "concert_tickets",
+ "synthetic": false,
+ "recorded_on": "2026-12-05",
+ "sdk_version": "2.6.0",
+ "model": "claude-haiku-5-5",
+ "stop_reason": "end_turn",
+ "text": "{\"kind\":\"one_off_purchase\",\"interval\":null,\"confidence\":\"high\",\"reason\":\"einmalige Ausgabe (Konzertkarten für Sommerkonzert)\"}",
+ "prompt_version": "c204e01b3b4a7744",
+ "request_sha256": "ce21ae1cbfc37654a80c94a954cb7142530a383d5653f536acc5e5068d283606"
+}

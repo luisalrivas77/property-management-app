@@ -1,0 +1,12 @@
+{
+ "format": 1,
+ "case": "gym",
+ "synthetic": false,
+ "recorded_on": "2026-12-05",
+ "sdk_version": "2.6.0",
+ "model": "claude-haiku-5-5",
+ "stop_reason": "end_turn",
+ "text": "{\"kind\": \"subscription\", \"interval\": \"monthly\", \"confidence\": \"high\", \"reason\": \"Fitnessstudio-Mitgliedsbeitrag, monatlich abgebucht\"}",
+ "prompt_version": "c204e01b3b4a7744",
+ "request_sha256": "6273fb5eed764fdb2eee185f17fb4f5fc29ee51c090be55f6bf4a660bbff4d0c"
+}

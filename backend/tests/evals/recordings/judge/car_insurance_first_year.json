@@ -1,0 +1,12 @@
+{
+ "format": 1,
+ "case": "car_insurance_first_year",
+ "synthetic": false,
+ "recorded_on": "2026-12-05",
+ "sdk_version": "2.6.0",
+ "model": "claude-haiku-5-5",
+ "stop_reason": "end_turn",
+ "text": "{\"kind\":\"running\",\"interval\":\"yearly\",\"confidence\":\"high\",\"reason\":\"laufende Ausgabe (Kfz-Haftpflicht, jährlich)\"}",
+ "prompt_version": "c204e01b3b4a7744",
+ "request_sha256": "4e399b80213aa0912cb3639dcd409d3fa2ae6d152411853f9e3546c3e951c8dd"
+}

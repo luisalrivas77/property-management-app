@@ -1,0 +1,12 @@
+{
+ "format": 1,
+ "case": "wedding_hall",
+ "synthetic": false,
+ "recorded_on": "2026-12-05",
+ "sdk_version": "2.6.0",
+ "model": "claude-haiku-5-5",
+ "stop_reason": "end_turn",
+ "text": "{\"kind\":\"one_off_purchase\",\"interval\":null,\"confidence\":\"high\",\"reason\":\"einmalige Anschaffung (Anzahlung Hochzeitsfeier)\"}",
+ "prompt_version": "c204e01b3b4a7744",
+ "request_sha256": "5bbd2a031c9bf2cb292bf87d9a647a6766bafc992a359cc00686a3fc5d82bf1a"
+}
