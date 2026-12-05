@@ -25,22 +25,33 @@ else `reached`, which walks the budget itself (D321).
 
 from dataclasses import replace
 from datetime import date
+from decimal import Decimal
 
 from sqlalchemy import Connection
 
 from hausbuch.rules.budget import fixed_budget as FB
 from hausbuch.rules.errors import HOUSEHOLD_SCENARIO_BUDGET_INVALID
 from hausbuch.rules.plan import spending as SP
+from hausbuch.rules.plan.levers import add_months, from_investments
+from hausbuch.rules.plan.surplus import ZERO
 from hausbuch.schemas.budget import BudgetLineChange, BudgetSide
 from hausbuch.schemas.goal import HouseholdGoal
 from hausbuch.schemas.health import YearMonth, month_of
 from hausbuch.schemas.household import BudgetClass
-from hausbuch.schemas.household_play import PlayDraft, PlayPreview, PlaySave
+from hausbuch.schemas.household_play import (
+    IncomeMonths,
+    PlayDraft,
+    PlayPreview,
+    PlaySave,
+    ReserveRunout,
+)
 from hausbuch.schemas.plan import (
     FixedBudgetSave,
     HouseholdLevers,
+    HouseholdPlan,
     HouseholdScenario,
     HouseholdScenarioCreate,
+    SurplusKey,
 )
 
 from . import fixed_budget as F
@@ -135,9 +146,10 @@ def preview(conn: Connection, today: date, draft: PlayDraft) -> PlayPreview:
     inputs = PlanInputs(conn, today)
     row, levers, r = draft_levers(conn, today, draft, inputs)
     base = HouseholdLevers() if row is None else row.levers
-    plan = preview_plan(conn, today, levers)
-    goal = preview_goal(conn, today, levers) if levers.goal is not None else None
-    effects = play_effects(conn, today, levers).model_copy(update={"budget": None})
+    # one call's reads for every part (§7.19 (b) 7); the effects' adopt-preview is not shown
+    plan = preview_plan(conn, today, levers, inputs=inputs)
+    goal = preview_goal(conn, today, levers, inputs=inputs) if levers.goal is not None else None
+    effects = play_effects(conn, today, levers, inputs=inputs, adopt=False)
     after, before, changes = (None, None, []) if r is None else _sides(r, base, levers)
     return PlayPreview(
         plan=plan,
@@ -147,6 +159,101 @@ def preview(conn: Connection, today: date, draft: PlayDraft) -> PlayPreview:
         budget_before=before,
         changes=changes,
         goal_reached=goal_month(goal, levers),
+        income_months=income_months(plan, levers, after),
+        reserve_runout=reserve_runout(plan, levers),
+    )
+
+
+def _mean_income(plan: HouseholdPlan) -> Decimal | None:
+    return None if plan.surplus is None else plan.surplus.amount(SurplusKey.MEAN_INCOME)
+
+
+def _income_at(mean: Decimal, levers: HouseholdLevers, month: str) -> Decimal:
+    """The month's income as the walk counts it (rules/plan/levers.py `month_at`)."""
+    return mean + sum(
+        (
+            c.monthly_net
+            for c in levers.income_changes
+            if c.from_month <= month and (c.to_month is None or month <= c.to_month)
+        ),
+        ZERO,
+    )
+
+
+def income_months(
+    plan: HouseholdPlan, levers: HouseholdLevers, budget: BudgetSide | None
+) -> list[IncomeMonths]:
+    """§7.19 (b) 5, D338: per stretch of months in which the same income changes are in force
+    (cut at every change's first month and the month after its last), the income then and,
+    with a budget, the planned saving (income − the budget's total)."""
+    mean = _mean_income(plan)
+    changes = levers.income_changes
+    if mean is None or not changes:
+        return []
+    cuts = sorted(
+        {c.from_month for c in changes}
+        | {add_months(c.to_month, 1) for c in changes if c.to_month is not None}
+    )
+    out = []
+    for k, start in enumerate(cuts):
+        if not any(
+            c.from_month <= start and (c.to_month is None or start <= c.to_month) for c in changes
+        ):
+            continue
+        end = add_months(cuts[k + 1], -1) if k + 1 < len(cuts) else None
+        income = _income_at(mean, levers, start)
+        out.append(
+            IncomeMonths(
+                from_month=start,
+                to_month=end,
+                income=income,
+                saving=None if budget is None else income - budget.total,
+            )
+        )
+    return out
+
+
+def reserve_runout(plan: HouseholdPlan, levers: HouseholdLevers) -> ReserveRunout | None:
+    """§7.19 (b) 5, Q-O208: the month the walk uses the reserve up and that month's flows, from
+    the plan's own months (None when the reserve lasts, or the month lies past them)."""
+    used_up = None if plan.projection is None else plan.projection.used_up
+    mean = _mean_income(plan)
+    reserve = plan.reserve
+    if used_up is None or mean is None or reserve is None:
+        return None
+    month = next((m for m in plan.months if m.month == used_up), None)
+    if month is None:
+        return None
+    income = _income_at(mean, levers, used_up)
+    one_offs = sum(
+        (o.amount for o in levers.one_offs if o.month == used_up and not from_investments(o)),
+        ZERO,
+    )
+    plans = sum(plan.plans_monthly.values(), ZERO)
+    # §7.19 (c), D339: the walk's own pause that month, when it ran in „Notfallmodus“
+    pause = next((e for e in plan.projection.emergency if e.month == used_up), None)
+    paused_plans = ZERO if pause is None else pause.paused_plans
+    paused_wants = ZERO if pause is None else pause.paused_wants
+    buffer = ZERO if pause is not None else month.free - month.investable
+    reaches = month.free + paused_wants - buffer
+    return ReserveRunout(
+        month=used_up,
+        target=reserve.target,
+        target_months=reserve.target_months,
+        need=reserve.need,
+        income=income,
+        # what the walk spends that month (the budget or the usual month, with its changes)
+        spending=income + month.flat + one_offs - month.free,
+        flat=month.flat,
+        one_offs=one_offs,
+        free=month.free,
+        buffer=buffer,
+        investable=reaches,
+        plans=plans,
+        loss=plans - paused_plans - reaches,
+        emergency=pause is not None,
+        paused_plans=paused_plans,
+        paused_wants=paused_wants,
     )
 
 

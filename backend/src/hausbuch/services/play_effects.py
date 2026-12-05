@@ -54,11 +54,17 @@ ZERO = Decimal("0.00")
 
 
 def play_effects(
-    conn: Connection, today: date, levers: HouseholdLevers, scenario_id: UUID | None = None
+    conn: Connection,
+    today: date,
+    levers: HouseholdLevers,
+    scenario_id: UUID | None = None,
+    inputs: PlanInputs | None = None,
+    adopt: bool = True,
 ) -> PlayEffects:
     """See the module doc. The levers are checked as POST /household-plan/preview checks them
-    (services.plan.previewed). Reads only: no row, no event."""
-    inputs = PlanInputs(conn, today)
+    (services.plan.previewed). Reads only: no row, no event. `inputs`: a caller's reads;
+    `adopt=False` leaves out `budget` (Durchspielen's preview drops it, §7.19 (b) 7)."""
+    inputs = PlanInputs(conn, today) if inputs is None else inputs
     saved_row = _scenario(conn, scenario_id, inputs)
     saved_levers = HouseholdLevers() if saved_row is None else saved_row.levers
     row, reads = previewed(conn, today, levers, scenario_id, inputs)
@@ -77,7 +83,7 @@ def play_effects(
     r = F.budget_reads(conn, today, typed_row, inputs)
     if r.income is None or r.proposal is None or r.first is None:
         return out
-    update: dict = {"budget": adopt_preview(r, today)}
+    update: dict = {"budget": adopt_preview(r, today) if adopt else None}
     if saved is not None:
         update["budget_saved_at"] = saved_at(conn, saved_row)
         update["kept_lines"] = kept_lines(r, inputs, saved, saved.from_month)

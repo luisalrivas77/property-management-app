@@ -30,6 +30,12 @@
 # on track, projected 58,000. reserve_months_behind read 14 months by Mar 2027, which 2027
 # reaches in Apr 2027; it now reads 22 months (66,000) in 2027 to stay behind (its figures
 # worked again below). New: reached_in_the_year_then_below.
+# Amended 5 Dec 2026 by phase 10 §7.19 (b) 1, D336 (Luis's test: „Nötig“ read below what a
+# saved budget frees): the extra is measured on the real months (without a saved budget's
+# total, as the plan and the other routes), and nötig = Anlegbar + extra, the plan's unit
+# (D332), no longer Heute + extra. Anlegbar = (income − regular spending + rental cash) less the
+# buffer = 2,000 here, so only buffer_kept moves (Anlegbar 1,800: 2,528 → 2,328). New:
+# saved_budget_extra_on_real_months (`month.planned_spending` from `planned_from`, D321).
 #
 # Input at rule level: what services.plan already has for phase 9's projection (the month
 # basis, the stored run at the newest closed month-end as `start`, the reserve and its monthly
@@ -165,6 +171,55 @@ cases:
     unreachable:
       later: '2029-09'
       reaches_by_due: '102000.00'
+
+- id: saved_budget_extra_on_real_months
+  description: >-
+    §7.19 (b) 1, D336. behind_closed_by_wants with a saved budget of 2,800 from Dec 2026 (D321:
+    the walk counts 2,800 as the month's regular spending from its first month, so it frees
+    2,200) and the spending choice `own`. The walk without change counts the budget; the extra,
+    the scenarios and nötig read the real months. Under the old rule the extra was measured on
+    the budget's walk (13,000 ÷ 25 = 520) and nötig read 2,000 + 520 = 2,520, though investing
+    the budget's 2,200 + 520 was needed.
+  <<: *household
+  month: {mean_income: '5000.00', mean_regular_spending: '3000.00', mean_rental_cash: '0.00', buffer_percent: '0', planned_spending: '2800.00', planned_from: '2026-12'}
+  levers:
+    goal: {kind: net_worth, target: '120000.00', due_month: '2028-12', set_on: '2026-11-20'}
+    goal_choice: {spending: own, spending_chosen_on: '2026-11-24'}
+  expect:
+    word: hardly                  # the plan reads the real months: as behind_closed_by_wants
+    target: '120000.00'
+    value_today: '51000.00'
+    percent: '42.5'
+    months_left: 25
+    heute: '2000.00'
+    projected: '107000.00'        # 50,000 + 2,000 (Nov, before the budget) + 25 × 2,200
+    noetig: '2720.00'             # extra on the real months 18,000 ÷ 25 = 720; Anlegbar 2,000 + 720
+    reached: '2029-06'            # 52,000 + 2,200 (k − 1) ≥ 120,000 → k − 1 ≥ 30.9 → k = 32
+    reached_with_budget: '2029-06'  # §7.18 (m) 4: the choice holds no change on the budget's lines, so `reached`
+    scenarios:                    # on the real months with the extra 720: as behind_closed_by_wants
+      wants_only:
+        closes: true
+        cut: '720.00'
+        rest: '0.00'
+        saving: '2720.00'
+        budgets: {hh_restaurant: '120.00', hh_streaming: '60.00'}
+        changes:
+        - {code: hh_restaurant, monthly: '120.00', from_month: '2026-12', to_month: '2028-12'}
+        - {code: hh_streaming, monthly: '60.00', from_month: '2026-12', to_month: '2028-12'}
+      all_equal:
+        closes: true
+        cut: '720.00'
+        rest: '0.00'
+        saving: '2720.00'
+        budgets: {hh_rent: '1140.00', hh_supermarket: '456.00', hh_restaurant: '456.00', hh_streaming: '228.00'}
+        changes:
+        - {code: hh_rent, monthly: '1140.00', from_month: '2026-12', to_month: '2028-12'}
+        - {code: hh_restaurant, monthly: '456.00', from_month: '2026-12', to_month: '2028-12'}
+        - {code: hh_streaming, monthly: '228.00', from_month: '2026-12', to_month: '2028-12'}
+        - {code: hh_supermarket, monthly: '456.00', from_month: '2026-12', to_month: '2028-12'}
+    unreachable:
+      later: '2029-06'
+      reaches_by_due: '107000.00'
 
 - id: wants_cannot_close
   description: all wants together are 900 a month, the gap 1,520; „Alles gleich kürzen“ closes it
@@ -333,7 +388,7 @@ cases:
     unreachable: null
 
 - id: buffer_kept
-  description: a 10 % buffer; a cut reaches the projection at 90 %, so the scenario cuts more than nötig − heute
+  description: a 10 % buffer; a cut reaches the projection at 90 %, so the scenario cuts more than the extra
   <<: *household
   month: {mean_income: '5000.00', mean_regular_spending: '3000.00', mean_rental_cash: '0.00', buffer_percent: '10'}
   levers:
@@ -347,7 +402,7 @@ cases:
     months_left: 25
     heute: '2000.00'
     projected: '96800.00'         # investable 2,000 − 200 = 1,800; 50,000 + 1,800 × 26
-    noetig: '2528.00'             # extra 528: 96,800 + 25 × 528 = 110,000 (the extra after the buffer)
+    noetig: '2328.00'             # Anlegbar 1,800 + extra 528 (§7.19, D336; was 2,528 = Heute 2,000 + 528): 96,800 + 25 × 528 = 110,000
     reached: '2029-08'            # 50,000 + 1,800k ≥ 110,000 → k = 34 (33.3 rounded up)
     reached_with_budget: null
     scenarios:

@@ -8921,6 +8921,19 @@ export interface components {
             /** Todos */
             todos?: components["schemas"]["HealthTodo"][];
         };
+        /**
+         * EmergencyMonth
+         * @description Phase 10 §7.19 (c), D339: a walk month in „Notfallmodus“ (its income does not cover the
+         *     budget and the savings plans) and what was paused that month.
+         */
+        EmergencyMonth: {
+            /** Month */
+            month: string;
+            /** Paused Plans */
+            paused_plans: string;
+            /** Paused Wants */
+            paused_wants: string;
+        };
         /** EndTenancyBody */
         EndTenancyBody: {
             /**
@@ -11981,6 +11994,10 @@ export interface components {
             reached?: string | null;
             /** Reached With Budget */
             reached_with_budget?: string | null;
+            /** Walk Monthly */
+            walk_monthly?: string | null;
+            /** Walk Rate */
+            walk_rate?: string | null;
             /** Used Up */
             used_up?: string | null;
             /** Short At Due */
@@ -12641,6 +12658,23 @@ export interface components {
          * @enum {string}
          */
         IncomeInputKind: "expected_gross_pay" | "deductions_override" | "bescheid_zve" | "marginal_rate_override";
+        /**
+         * IncomeMonths
+         * @description Phase 10 §7.19 (b) 5, D338: one stretch of the draft's income changes: the income in force
+         *     a month (the mean income + every change in force at its first month) and, with a budget,
+         *     the planned saving then (that income − the budget's total), so the page says what an income
+         *     change does to the budget's saving although the budget stays as saved.
+         */
+        IncomeMonths: {
+            /** From Month */
+            from_month: string;
+            /** To Month */
+            to_month?: string | null;
+            /** Income */
+            income: string;
+            /** Saving */
+            saving?: string | null;
+        };
         /**
          * IncomeSource
          * @description One source of the chosen month's income (MonthFigures.income_sources, mockup 33a v12
@@ -14164,6 +14198,8 @@ export interface components {
             used_up?: string | null;
             /** Todos */
             todos?: components["schemas"]["HealthTodo"][];
+            /** Emergency */
+            emergency?: components["schemas"]["EmergencyMonth"][];
         };
         /**
          * NetWorthRun
@@ -15727,6 +15763,9 @@ export interface components {
             changes?: components["schemas"]["BudgetLineChange"][];
             /** Goal Reached */
             goal_reached?: string | null;
+            /** Income Months */
+            income_months?: components["schemas"]["IncomeMonths"][];
+            reserve_runout?: components["schemas"]["ReserveRunout"] | null;
         };
         /**
          * PlaySave
@@ -17580,6 +17619,58 @@ export interface components {
          * @enum {string}
          */
         ReserveOrigin: "default" | "added" | "removed";
+        /**
+         * ReserveRunout
+         * @description Phase 10 §7.19 (b) 5, D338, Q-O208: why the walk uses the reserve up in `month` (the
+         *     projection's `used_up`): the target it keeps (its months of needs), and that month's flows as
+         *     the walk counts them. income − spending + flat + one_offs = free; free + paused wants −
+         *     buffer = investable (what reaches the reserve); the reserve loses plans − paused plans −
+         *     investable that month. In „Notfallmodus“ (§7.19 (c), D339) the plans pause first, then the
+         *     wants, and no buffer is kept; otherwise both paused amounts are 0.
+         */
+        ReserveRunout: {
+            /** Month */
+            month: string;
+            /** Target */
+            target: string;
+            /** Target Months */
+            target_months: string;
+            /** Need */
+            need: string;
+            /** Income */
+            income: string;
+            /** Spending */
+            spending: string;
+            /** Flat */
+            flat: string;
+            /** One Offs */
+            one_offs: string;
+            /** Free */
+            free: string;
+            /** Buffer */
+            buffer: string;
+            /** Investable */
+            investable: string;
+            /** Plans */
+            plans: string;
+            /** Loss */
+            loss: string;
+            /**
+             * Emergency
+             * @default false
+             */
+            emergency: boolean;
+            /**
+             * Paused Plans
+             * @default 0.00
+             */
+            paused_plans: string;
+            /**
+             * Paused Wants
+             * @default 0.00
+             */
+            paused_wants: string;
+        };
         /**
          * ReserveState
          * @enum {string}

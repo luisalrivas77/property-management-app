@@ -195,3 +195,58 @@ def test_nothing_changed_writes_nothing(client_a, world):
     got = client_a.post(SAVE, json=_saved_draft(client_a))
     assert got.status_code == 201, got.text
     assert _counts(world) == before
+
+
+def test_an_income_change_says_its_months_and_why_the_reserve_runs_out(client_a, world):
+    """§7.19 (b) 5, D338, Q-O208: an income of 0 from a month on says the income and the
+    budget's planned saving in its months, and why the walk uses the reserve up (its target is
+    needs only; the walk spends the whole budget and keeps the savings plans running)."""
+    _adopted(client_a, world)
+    plan = ok(client_a.get(PLAN))
+    mean = Decimal(next(s["amount"] for s in plan["surplus"]["rows"] if s["key"] == "mean_income"))
+    draft = {
+        **_saved_draft(client_a),
+        "income_changes": [{"monthly_net": str(-mean), "from_month": "2027-06"}],
+    }
+    answer = ok(client_a.post(PREVIEW, json=draft))
+    [months] = answer["income_months"]
+    assert (months["from_month"], months["to_month"]) == ("2027-06", None)
+    assert Decimal(months["income"]) == 0
+    assert Decimal(months["saving"]) == -Decimal(answer["budget"]["total"])
+    out = answer["reserve_runout"]
+    assert out is not None and out["month"] == answer["plan"]["projection"]["used_up"]
+    assert out["month"] >= "2027-06"
+    assert out["target"] == answer["plan"]["reserve"]["target"]
+    assert Decimal(out["income"]) == 0 and Decimal(out["loss"]) > 0
+    walked = next(m for m in answer["plan"]["months"] if m["month"] == out["month"])
+    assert out["free"] == walked["free"]
+    # the goal names what its walk invests a month and at which return (§7.19 (b) 3)
+    goal = answer["goal"]
+    assert goal["walk_monthly"] is not None
+
+
+def test_an_income_change_saved_after_adopting_raises_plan_pruefen(client_a, world):
+    """§7.19 (b) 2, D337: the adopted plan reads as moved once a saved income change moves
+    what the plan needs (Luis's test of 5 Dec 2026), not only its own inputs (Q-O192): half
+    the income for a year turns the adopted „Machbar“ at the typed rates into one at a higher
+    return."""
+    _adopted(client_a, world)
+    goal = ok(client_a.get(GOAL))
+    assert goal["goal_path"]["adopted"]["moved"] is False
+    plan = ok(client_a.get(PLAN))
+    mean = Decimal(next(s["amount"] for s in plan["surplus"]["rows"] if s["key"] == "mean_income"))
+    draft = {
+        **_saved_draft(client_a),
+        "income_changes": [
+            {
+                "monthly_net": str((-mean / 2).quantize(Decimal("0.01"))),
+                "from_month": "2027-01",
+                "to_month": "2027-12",
+            }
+        ],
+    }
+    saved = client_a.post(SAVE, json=draft)
+    assert saved.status_code == 201, saved.text
+    goal = ok(client_a.get(GOAL))
+    assert goal["goal_path"]["adopted"]["moved"] is True
+    assert "plan_check" in [t["code"] for t in goal["todos"]]

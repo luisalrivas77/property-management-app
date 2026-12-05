@@ -58,7 +58,7 @@ from fractions import Fraction
 
 from hausbuch.rules.budget import fixed_budget as FB
 from hausbuch.rules.household.taxonomy import FALLBACK_CODES, fallback_of
-from hausbuch.rules.plan.levers import add_months, months_after
+from hausbuch.rules.plan.levers import add_months, month_at, months_after
 from hausbuch.rules.plan.spending import mean_of, playable
 from hausbuch.rules.plan.surplus import ZERO
 from hausbuch.schemas.advice import AdviceMode
@@ -217,6 +217,8 @@ def household_goal(i: GoalInputs) -> HouseholdGoal:
     if goal.year_end > last_month(p):  # forty years after the newest closed month
         return HouseholdGoal(word=None, issue=GoalIssue.BEYOND_PROJECTION, **known)
     known["assumptions"] = _assumptions(p)
+    known["walk_monthly"] = walk_monthly(p)
+    known["walk_rate"] = PA.typed_rate(p.levers, p.split)
     as_is = walk(p)
     due = as_is.at(goal.year_end)
     if due is None:  # the reserve runs out on the way
@@ -232,14 +234,20 @@ def household_goal(i: GoalInputs) -> HouseholdGoal:
     )
     short = projected < target and not in_year
     first = add_months(current_month(i.today), 1)
-    reaches = _reaches(i, p, target, first)
-    extra = _smallest(lambda e: reaches(e, ()), EXTRA_CEILING, grow=True) if short else ZERO
     # Review 3 Dec 2026 (Luis: „the goal triggers the calculation of the budget“): the plan
     # and the routes always start from the real months, never from a saved budget; the word
     # (on track or not) reads the saved budget's walk (D321)
     real = real_months(p)
     reaches_real = _reaches(i, real, target, first)
-    noetig = None if extra is None or extra > i.mean_income else i.heute + extra
+    # Phase 10 §7.19 (a) 1, D336: route 2's extra on the real months too (it was measured on
+    # the saved budget's walk and then added to the real months' figure), and „Nötig im
+    # Monat“ in the plan's unit (D332): Anlegbar + the extra, what is invested a steady month
+    extra = _smallest(lambda e: reaches_real(e, ()), EXTRA_CEILING, grow=True) if short else ZERO
+    rb = real.basis
+    anlegbar = PA.anlegbar_of(
+        rb.mean_income, rb.mean_regular_spending, rb.mean_rental_cash, rb.buffer_percent
+    )
+    noetig = None if extra is None or extra > i.mean_income else anlegbar + extra
     known |= {
         "projected": projected,
         "short_at_due": target - projected if short else None,
@@ -780,6 +788,17 @@ def _scenarios(
     ):
         out.append(_cut(i, p, target, kind, {c: codes[c] for c in chosen}, wanted, first))
     return out
+
+
+def walk_monthly(p: Projection) -> Decimal:
+    """§7.19 (b) 3, D338: what the walk invests in a steady month, the first walked month (or,
+    with a saved budget, its first month when later), without income changes and one-offs
+    (rules/plan/levers.py `month_at`), with the spending changes in play."""
+    b = p.basis
+    first = add_months(b.newest_closed, 1)
+    if b.planned_spending is not None and b.planned_from is not None and b.planned_from > first:
+        first = b.planned_from
+    return month_at(b, months_after(b.newest_closed, first), None).investable
 
 
 def real_months(p: Projection) -> Projection:

@@ -854,6 +854,15 @@ class ProjectionAssumption(Schema):
     created_by: UUID | None = None
 
 
+class EmergencyMonth(Schema):
+    """Phase 10 §7.19 (c), D339: a walk month in „Notfallmodus“ (its income does not cover the
+    budget and the savings plans) and what was paused that month."""
+
+    month: YearMonth
+    paused_plans: Money
+    paused_wants: Money
+
+
 class NetWorthProjection(Schema):
     """§7.5. Instead of the points, the to-dos when an input is missing (§7.5 (1))."""
 
@@ -865,6 +874,9 @@ class NetWorthProjection(Schema):
     ends_before_sale_year: int | None = None
     used_up: YearMonth | None = None  # the as_is path's reserve falls below 0 (§7.5 (8))
     todos: list[HealthTodo] = Field(default_factory=list)
+    # Phase 10 §7.19 (c), D339: the walked months in „Notfallmodus“, in order (the month the
+    # reserve is used up included), read only
+    emergency: list[EmergencyMonth] = Field(default_factory=list)
 
     @model_validator(mode="after")
     def _either(self) -> Self:

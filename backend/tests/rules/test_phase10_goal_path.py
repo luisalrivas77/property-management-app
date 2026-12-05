@@ -655,3 +655,40 @@ def test_the_plans_steps_on_sample_numbers() -> None:
     # the plans alone above the monthly amount: no parts rather than a negative rest
     plans_above = PA.monthly_split(d("120.00"), figures.split, figures.target, d("100"), d("50"))
     assert plans_above is None
+
+
+def test_moved_when_what_the_plan_needs_moved() -> None:
+    """§7.19 (b) 2, D337: an income change or a one-off saved after adopting moves what the plan
+    needs, which Q-O192's inputs do not hold; the path read today decides. Invented figures."""
+    from hausbuch.schemas.goal import GoalPath
+
+    lever, goal, vc = _lever("450.00")
+    ret = lever.model_copy(
+        update={
+            "state": GoalPathState.DOABLE_RETURN,
+            "rate": Decimal("0.080"),
+            "return_needed": Decimal("0.080"),
+        }
+    )
+
+    def path(state: GoalPathState, needed: str | None = None) -> GoalPath:
+        # only the state and the return needed are read (`needs_moved`)
+        return GoalPath.model_construct(
+            state=state, return_needed=None if needed is None else Decimal(needed)
+        )
+
+    a = lever.anlegbar
+    # an adopted „Machbar“ at the typed rates read „Auf Kurs“: the budget it wrote, at work
+    assert not PA.moved(lever, goal, vc, a, None, path(GoalPathState.ON_TRACK))
+    assert not PA.moved(lever, goal, vc, a, None, path(GoalPathState.DOABLE_RATES))
+    assert PA.moved(lever, goal, vc, a, None, path(GoalPathState.DOABLE_RETURN, "0.070"))
+    assert PA.moved(lever, goal, vc, a, None, path(GoalPathState.HARDLY))
+    # adopted at a higher return: one percentage point of drift is tolerated (Q-O207 (1))
+    assert not PA.moved(ret, goal, vc, a, None, path(GoalPathState.DOABLE_RETURN, "0.090"))
+    assert not PA.moved(ret, goal, vc, a, None, path(GoalPathState.DOABLE_RETURN, "0.070"))
+    assert PA.moved(ret, goal, vc, a, None, path(GoalPathState.DOABLE_RETURN, "0.091"))
+    assert PA.moved(ret, goal, vc, a, None, path(GoalPathState.DOABLE_RETURN, "0.100"))
+    assert PA.moved(ret, goal, vc, a, None, path(GoalPathState.ON_TRACK))
+    assert PA.moved(ret, goal, vc, a, None, path(GoalPathState.AMBITIOUS, "0.120"))
+    # without the path read today, as before
+    assert not PA.moved(ret, goal, vc, a, None)

@@ -153,15 +153,17 @@ class _Plan:
 def test_a_draw_month_adds_nothing_to_the_money_still_to_come() -> None:
     """§7.11 (j), D312: `Walk.invested` counts a month's payments into the classes only in a
     month that draws nothing from them. The income-gap case with a savings plan of 100 into
-    funds: Nov 2026 5,000 − 3,000 − 100 = 1,900 (100 invested), Dec 2026 – Apr 2027 short and
-    drawn (nothing counted), May and Jun 2027 2,000 − 100 a month (100 each): 300 through Jun
-    2027, of the 800 the plan pays in those eight months. Without the draw the walk ends in
-    Dec 2026 after Nov's 100."""
+    funds and no income from Nov 2026 to Apr 2027. Since phase 10 §7.19 (c), D339
+    („Notfallmodus“, Luis's approval 5 Dec 2026) a month whose income does not cover the plan
+    pauses it, so Nov 2026 – Apr 2027 pay nothing into the funds (Dec – Apr also draw from them);
+    May and Jun 2027 run normally, 100 each: 200 through Jun 2027 (was 300, when Nov's plan was
+    counted). Without the draw the walk is used up in Dec 2026 with nothing invested (was Nov's
+    100)."""
     case = next(c for c in FIXTURE.cases if c.id == "income_gap_empties_reserve")
     _, p, _ = _route_inputs(case)
     first = add_months(case.newest_closed, 1)
     changes = gap_changes(p.basis.mean_income, p.levers.income_changes, first, 6)
     gapped = p.levers.model_copy(update={"income_changes": changes})
     q = replace(p, levers=gapped, plans=(_Plan("plan", Decimal("100.00"), PlanClass.DEPOT),))
-    assert walk(q, until="2027-06", draw_invested=True).invested == Decimal("300.00")
-    assert walk(q, until="2027-06").invested == Decimal("100.00")
+    assert walk(q, until="2027-06", draw_invested=True).invested == Decimal("200.00")
+    assert walk(q, until="2027-06").invested == Decimal("0.00")

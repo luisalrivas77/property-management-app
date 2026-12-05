@@ -334,10 +334,11 @@ function PlanPanel(props: GoalPanelProps) {
               label={t.stepNeed}
               lines={[
                 ...(goal.months_left != null ? [{ key: "months", op: "" as const, label: t.monthsUntil(due), value: String(goal.months_left) }] : []),
-                // „Heute“ + the goal's extra = „Nötig“, the "=" only when the server's three hold
-                ...(goal.heute != null && goal.more_saving && sumsTo([goal.heute, goal.more_saving.extra], goal.noetig)
+                // §7.19 (b) 1, D336: „Anlegbar heute“ + the goal's extra = „Nötig“ (the plan's
+                // unit), the "=" only when the server's three hold
+                ...(goal.goal_path?.anlegbar != null && goal.more_saving && sumsTo([goal.goal_path.anlegbar, goal.more_saving.extra], goal.noetig)
                   ? [
-                      { key: "today", op: "" as const, label: t.savedToday, value: p.euro(goal.heute) },
+                      { key: "today", op: "" as const, label: t.anlegbarToday, value: p.euro(goal.goal_path.anlegbar) },
                       { key: "more", op: "+" as const, label: t.moreThanTodayRow, value: p.euro(goal.more_saving.extra) },
                       { key: "need", op: "=" as const, label: t.needMonthly, value: p.euro(goal.noetig) },
                     ]

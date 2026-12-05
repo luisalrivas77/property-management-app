@@ -46,6 +46,7 @@ from typing import Protocol
 
 from hausbuch.schemas.health import HealthTodo, HealthTodoCode
 from hausbuch.schemas.plan import (
+    EmergencyMonth,
     HouseholdLevers,
     InvestmentSplit,
     NetWorthProjection,
@@ -297,11 +298,35 @@ class Projection:
     split: InvestmentSplit | None = None
 
 
+# Phase 10 §7.19 (c), D339 (Q-O208, Luis 5 Dec 2026: „Emergency mode“): what a month in
+# „Notfallmodus“ pauses, in this order, each up to the month's shortfall; the reserve pays the rest
+EMERGENCY_ORDER: tuple[str, ...] = ("plans", "wants")
+
+
+def paused(base: Decimal, plans: Decimal, wants: Decimal) -> tuple[Decimal, Decimal] | None:
+    """D339: None when the month's cash before the plans (`base`: income + flat − the regular
+    spending) covers them; else (paused plans, paused wants), the shortfall plans − base taken
+    from each part of EMERGENCY_ORDER in turn up to its amount."""
+    if base >= plans:
+        return None
+    short = plans - base
+    amounts = {"plans": plans, "wants": wants}
+    taken: dict[str, Decimal] = {}
+    for part in EMERGENCY_ORDER:
+        taken[part] = min(amounts[part], short)
+        short -= taken[part]
+    return taken["plans"], taken["wants"]
+
+
 @dataclass(frozen=True)
 class WalkMonth:
     month: str  # YYYY-MM
     net_worth: Decimal
     reserve: Decimal  # the reserve row at the month's end, after what moved (D301)
+    # D339: the month ran in „Notfallmodus“, and what it paused a month
+    emergency: bool = False
+    paused_plans: Decimal = ZERO
+    paused_wants: Decimal = ZERO
 
 
 @dataclass(frozen=True)
@@ -340,6 +365,8 @@ class Walk:
     invested: Decimal = ZERO
     # Phase 10 §7.14: the last walked month's net worth in parts; None without a walked month
     parts: WalkParts | None = None
+    # D339: the months in „Notfallmodus“ (the used-up month included)
+    emergency: tuple[EmergencyMonth, ...] = ()
 
     def at(self, month: str) -> WalkMonth | None:
         for m in self.months:
@@ -363,6 +390,7 @@ class _Run:
     drawn: Fraction = Fraction(0)
     invested: Fraction = Fraction(0)
     parts: WalkParts | None = None
+    emergency: list[EmergencyMonth] = field(default_factory=list)
 
 
 def last_month(p: Projection) -> str:
@@ -396,6 +424,7 @@ def walk(
         drawn=_cent(run.drawn),
         invested=_cent(run.invested),
         parts=run.parts,
+        emergency=tuple(run.emergency),
     )
 
 
@@ -442,13 +471,30 @@ def _walk(
         k += 1
         month = month_at(basis, k, flat_month, levers.income_changes, levers.one_offs)
         ym = month.month
-        month_took = {"paid_in": Fraction(month.investable), "interest": Fraction(0)}
+        # D339: the budget and the plans against the month's cash; one-offs never start it
+        cash_one_offs = sum(
+            (o.amount for o in levers.one_offs if o.month == ym and not from_investments(o)),
+            ZERO,
+        )
+        pause = paused(month.free - cash_one_offs, continuing, basis.wants(ym))
+        inflow = month.investable if pause is None else month.free + pause[1]
+        month_took = {"paid_in": Fraction(inflow), "interest": Fraction(0)}
         if vc.reserve is not None and reserve > 0:
             # the month's interest to the cent, half-up, as a bank credits it (exact fractions
             # would compound a denominator over up to 480 months)
             month_took["interest"] = Fraction(cent(_dec(reserve) * vc.reserve / 12))
             reserve += month_took["interest"]
-        reserve += Fraction(month.investable - continuing)
+        running = continuing if pause is None else continuing - pause[0]
+        reserve += Fraction(inflow - running)
+        if pause is not None:
+            out.emergency.append(
+                EmergencyMonth(month=ym, paused_plans=pause[0], paused_wants=pause[1])
+            )
+        plan_share = (
+            Fraction(1)
+            if pause is None or not continuing
+            else Fraction(running) / Fraction(continuing)
+        )
         if extra and extra_from is not None and ym >= extra_from:
             reserve += Fraction(extra)
             month_took["paid_in"] += Fraction(extra)
@@ -486,7 +532,7 @@ def _walk(
         out.as_is[ym] = _cent(reserve)
         for c in CLASSES:
             pay = (
-                Fraction(by_class[c])
+                Fraction(by_class[c]) * plan_share
                 + moved * shares.get(c, Fraction(0))
                 - taken.get(c, Fraction(0))
                 - spent.get(c, Fraction(0))
@@ -513,7 +559,16 @@ def _walk(
                 - _cent(loans)
                 - start.other_liabilities
             )
-            out.months.append(WalkMonth(month=ym, net_worth=total, reserve=_cent(reserve)))
+            out.months.append(
+                WalkMonth(
+                    month=ym,
+                    net_worth=total,
+                    reserve=_cent(reserve),
+                    emergency=pause is not None,
+                    paused_plans=ZERO if pause is None else pause[0],
+                    paused_wants=ZERO if pause is None else pause[1],
+                )
+            )
             for key in took:
                 took[key] += month_took[key]
             last = (ym, bank, held, value, loans, total)
@@ -741,7 +796,9 @@ def points_of(p: Projection) -> ProjectionRun:
             )
         )
     return ProjectionRun(
-        projection=NetWorthProjection(start=start.point(), points=points, used_up=run.used_up),
+        projection=NetWorthProjection(
+            start=start.point(), points=points, used_up=run.used_up, emergency=run.emergency
+        ),
         decembers=run.decembers,
         as_is=run.as_is,
         bank=run.bank,

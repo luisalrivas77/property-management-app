@@ -60,10 +60,10 @@ def test_the_figures_match_the_goal_answer(world):
     path = answer.goal_path
     got = _details(world)
     assert got.missing == answer.target - answer.value_today
-    # the plan and the need in one unit: both add the same extra at the typed rates, the
-    # plan to „Anlegbar“ (after the buffer), the need to the mean saved
+    # the plan and the need in one unit (D336, phase 10 §7.19 (b) 1): both add the same extra
+    # at the typed rates to „Anlegbar“ (after the buffer)
     assert (
-        answer.more_saving is not None and answer.noetig == answer.heute + answer.more_saving.extra
+        answer.more_saving is not None and answer.noetig == path.anlegbar + answer.more_saving.extra
     )
     assert got.plan_from is not None
     assert (got.plan_from.anlegbar, got.plan_from.extra) == (path.anlegbar, path.extra)

@@ -1,0 +1,121 @@
+# Phase 10 §7.19 (c), D339 (Luis's answer to Q-O208, 5 Dec 2026: „Emergency mode“):
+# `rules/plan/projection.walk` in „Notfallmodus“. Invented household, no live figure.
+#
+# A walk month is in „Notfallmodus“ when base = income in force + the flat's cash − the regular
+# spending (the saved budget's total from its first month, else the window's mean) − the spending
+# changes is below Σ savings plans. The shortfall Σ plans − base is taken, in EMERGENCY_ORDER =
+# (plans, wants), from each up to its monthly amount; the reserve pays the rest. No buffer in such
+# a month. A month whose base covers the plans runs as before (R += investable − Σ plans).
+#
+# The household: income 4,000, a saved budget of 3,000 a month from March 2027 (needs 2,000, wants
+# 1,000), no flat, a 10 % buffer, one savings plan of 400 into the funds, the reserve at 12,000
+# (6 × the need 2,000), no reserve rate, no split (nothing moves out of the reserve). A normal
+# month: free 1,000, buffer 100, investable 900, R += 900 − 400 = 500.
+bases:
+  household: &household
+    newest_closed: "2027-02"
+    mean_income: "4000.00"
+    mean_regular_spending: "3000.00"
+    mean_rental_cash: "0.00"
+    buffer_percent: "10"
+    planned_spending: "3000.00"
+    planned_needs: "2000.00"
+    planned_from: "2027-03"
+    reserve_start: "12000.00"
+    plans: {depot: "400.00"}
+
+cases:
+  - id: income_zero_eight_months
+    description: >-
+      Income 0 from March to October 2027. Each month base = 0 − 3,000 = −3,000, shortfall
+      400 + 3,000 = 3,400: the plan pauses (400), the wants pause (1,000), the reserve pays the
+      needs, 2,000. 12,000 lasts six months, the target's months; August ends at 0, September
+      would fall below 0. Before D339 the walk paid budget and plan, 3,400 a month, and was
+      used up in June 2027.
+    <<: *household
+    income_changes: [{monthly_net: "-4000.00", from_month: "2027-03", to_month: "2027-10"}]
+    until: "2027-12"
+    expect:
+      used_up: "2027-09"
+      months:
+        - {month: "2027-03", emergency: true, paused_plans: "400.00", paused_wants: "1000.00", reserve: "10000.00"}
+        - {month: "2027-04", emergency: true, paused_plans: "400.00", paused_wants: "1000.00", reserve: "8000.00"}
+        - {month: "2027-05", emergency: true, paused_plans: "400.00", paused_wants: "1000.00", reserve: "6000.00"}
+        - {month: "2027-06", emergency: true, paused_plans: "400.00", paused_wants: "1000.00", reserve: "4000.00"}
+        - {month: "2027-07", emergency: true, paused_plans: "400.00", paused_wants: "1000.00", reserve: "2000.00"}
+        - {month: "2027-08", emergency: true, paused_plans: "400.00", paused_wants: "1000.00", reserve: "0.00"}
+
+  - id: income_covers_needs_only
+    description: >-
+      Income 2,000 (the needs) from March to May 2027: base −1,000, shortfall 1,400; the plan
+      pauses (400), then the wants (1,000); nothing is left for the reserve, which stays at
+      12,000. June runs normally again (+500).
+    <<: *household
+    income_changes: [{monthly_net: "-2000.00", from_month: "2027-03", to_month: "2027-05"}]
+    until: "2027-06"
+    expect:
+      used_up: null
+      months:
+        - {month: "2027-03", emergency: true, paused_plans: "400.00", paused_wants: "1000.00", reserve: "12000.00"}
+        - {month: "2027-04", emergency: true, paused_plans: "400.00", paused_wants: "1000.00", reserve: "12000.00"}
+        - {month: "2027-05", emergency: true, paused_plans: "400.00", paused_wants: "1000.00", reserve: "12000.00"}
+        - {month: "2027-06", emergency: false, paused_plans: "0.00", paused_wants: "0.00", reserve: "12500.00"}
+
+  - id: income_covers_needs_and_wants_not_the_plans
+    description: >-
+      Income 3,200 in March and April 2027: base 200 < the plan 400, shortfall 200; the plan
+      pauses by 200 (pays 200), the wants are untouched, the reserve stays at 12,000. May runs
+      normally (+500).
+    <<: *household
+    income_changes: [{monthly_net: "-800.00", from_month: "2027-03", to_month: "2027-04"}]
+    until: "2027-05"
+    expect:
+      used_up: null
+      months:
+        - {month: "2027-03", emergency: true, paused_plans: "200.00", paused_wants: "0.00", reserve: "12000.00"}
+        - {month: "2027-04", emergency: true, paused_plans: "200.00", paused_wants: "0.00", reserve: "12000.00"}
+        - {month: "2027-05", emergency: false, paused_plans: "0.00", paused_wants: "0.00", reserve: "12500.00"}
+
+  - id: income_back_the_plans_resume
+    description: >-
+      Income 0 in March and April 2027 (the reserve pays 2,000 each), then back to 4,000: May
+      and June run normally, the plan resumes and the reserve grows by 500 again.
+    <<: *household
+    income_changes: [{monthly_net: "-4000.00", from_month: "2027-03", to_month: "2027-04"}]
+    until: "2027-06"
+    expect:
+      used_up: null
+      months:
+        - {month: "2027-03", emergency: true, paused_plans: "400.00", paused_wants: "1000.00", reserve: "10000.00"}
+        - {month: "2027-04", emergency: true, paused_plans: "400.00", paused_wants: "1000.00", reserve: "8000.00"}
+        - {month: "2027-05", emergency: false, paused_plans: "0.00", paused_wants: "0.00", reserve: "8500.00"}
+        - {month: "2027-06", emergency: false, paused_plans: "0.00", paused_wants: "0.00", reserve: "9000.00"}
+
+  - id: without_a_budget_only_the_plans_pause
+    description: >-
+      No saved budget: the window's mean 3,000 has no want part, so at an income of 0 only the
+      plan pauses (400) and the reserve pays the 3,000: four months, used up in July 2027.
+    <<: *household
+    planned_spending: null
+    planned_needs: null
+    planned_from: null
+    income_changes: [{monthly_net: "-4000.00", from_month: "2027-03"}]
+    until: "2027-12"
+    expect:
+      used_up: "2027-07"
+      months:
+        - {month: "2027-03", emergency: true, paused_plans: "400.00", paused_wants: "0.00", reserve: "9000.00"}
+        - {month: "2027-04", emergency: true, paused_plans: "400.00", paused_wants: "0.00", reserve: "6000.00"}
+        - {month: "2027-05", emergency: true, paused_plans: "400.00", paused_wants: "0.00", reserve: "3000.00"}
+        - {month: "2027-06", emergency: true, paused_plans: "400.00", paused_wants: "0.00", reserve: "0.00"}
+
+  - id: no_shortfall_unchanged
+    description: Every month covers budget and plan, so the walk is the one before D339 (+500 a month).
+    <<: *household
+    income_changes: []
+    until: "2027-04"
+    expect:
+      used_up: null
+      months:
+        - {month: "2027-03", emergency: false, paused_plans: "0.00", paused_wants: "0.00", reserve: "12500.00"}
+        - {month: "2027-04", emergency: false, paused_plans: "0.00", paused_wants: "0.00", reserve: "13000.00"}

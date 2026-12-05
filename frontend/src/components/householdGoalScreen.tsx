@@ -523,25 +523,43 @@ function WhenCard({ goal, view, detail }: { goal: HouseholdGoal; view: PathView 
   const year = due.slice(0, 4);
   const moved = view?.adopted != null && view.followed && view.adopted.moved;
   const withPlan = view != null && !moved && (view.state === "on_track" || view.state === "doable_return" || view.current) && view.path.plan_reached != null;
+  // §7.19 (b) 3, 4 (D338): every month names its assumptions. The walk without change counts a
+  // saved budget (D321), so with one it is „Mit eurem Budget“; its monthly amount and return are
+  // the server's `walk_monthly` and `walk_rate`.
+  const budget = goal.choice?.spending != null || goal.reached_with_budget != null;
+  const walkMonthly = p.euro(goal.walk_monthly ?? view?.path.anlegbar ?? goal.heute);
+  const walkRate = goal.walk_rate != null ? t.atRateShort(p.ratio(goal.walk_rate)) : null;
+  const withRate = (text: string) => (walkRate ? `${text} · ${walkRate}` : text);
   let title: string;
   let big: string;
   let line: string;
+  let budgetLine: string | null = null;
   if (withPlan) {
     const reached = view.path.plan_reached!;
     const n = monthsBetween(reached, due);
     title = t.whenTitle;
     big = monthYear(reached);
     line = n > 0 ? t.withPlanBefore(n, monthYear(due)) : n < 0 ? t.withPlanAfter(-n, monthYear(due)) : t.withPlanAt(monthYear(due));
+    // the plan's return: the one it needs (step 2, D311) or the typed rates
+    const planRate = view.state === "doable_return" && view.rate != null ? view.rate : goal.walk_rate;
+    if (planRate != null) line += ` · ${t.atRateShort(p.ratio(planRate))}`;
+    // finding 1 of Luis's test (5 Dec 2026): with a saved budget, always its month at the typed
+    // rates and what it invests a month, even when it is the plan's month
+    if (budget) {
+      budgetLine = goal.reached_with_budget
+        ? withRate(t.withBudgetAt(monthYear(goal.reached_with_budget), walkMonthly))
+        : withRate(t.withBudgetNot(walkMonthly));
+    }
   } else if (moved && goal.reached) {
-    title = t.asNowTitle;
+    title = budget ? t.withBudgetTitle : t.asNowTitle;
     big = monthYear(goal.reached);
-    line = t.asNowMoved(p.euro(view?.path.anlegbar ?? goal.heute), Math.max(0, monthsBetween(due, goal.reached)));
+    line = withRate(t.asNowMoved(walkMonthly, Math.max(0, monthsBetween(due, goal.reached))));
   } else {
-    title = t.asNowTitle;
+    title = budget ? t.withBudgetTitle : t.asNowTitle;
     big = p.euro(goal.projected);
-    const today = view?.path.anlegbar ?? goal.heute;
-    line = t.asNowLine(year, p.euro(today));
+    line = t.asNowLine(year, walkMonthly);
     if (goal.reached && monthsBetween(due, goal.reached) > 0 && goal.target != null) line += ` · ${t.asNowLate(p.euro(goal.target), monthYear(goal.reached))}`;
+    line = withRate(line);
   }
   const short = goal.short_at_due;
   return (
@@ -553,6 +571,11 @@ function WhenCard({ goal, view, detail }: { goal: HouseholdGoal; view: PathView 
         {big}
       </span>
       <OneLine>{line}</OneLine>
+      {budgetLine ? (
+        <span className="k-one zgoal-budget-line" data-testid="goal-when-budget">
+          {budgetLine}
+        </span>
+      ) : null}
       <GoalChart goal={goal} />
       {!withPlan && !moved && short != null ? (
         <FigureTiles

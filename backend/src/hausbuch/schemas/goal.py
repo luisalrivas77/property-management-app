@@ -405,6 +405,12 @@ class HouseholdGoal(Schema):
     projected: Money | None = None  # the value at the due month without change
     reached: YearMonth | None = None  # without change; None when not within the projection
     reached_with_budget: YearMonth | None = None  # with the adopted budget
+    # Phase 10 §7.19 (b) 3, D338: what the walk without change (`reached`, `projected`) invests in
+    # a steady month (with a saved budget from its first month: its saving + rental cash − the
+    # buffer, §7.18 (d)'s `invested`; else Anlegbar) and the return it walks at (the typed rates
+    # weighted by the split; None without a split), so every screen names both with the month
+    walk_monthly: Money | None = None
+    walk_rate: GoalReturn | None = None
     used_up: YearMonth | None = None
     # target − projected when the walk without change misses (mockup 19f „fehlen“), else None
     short_at_due: NonNegativeMoney | None = None
