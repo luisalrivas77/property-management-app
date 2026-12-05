@@ -37,6 +37,7 @@ from hausbuch.rules.plan.surplus import ZERO, buffer_of
 from hausbuch.schemas.allocation import AllocationCategory
 from hausbuch.schemas.goal import (
     GoalBudget,
+    GoalPath,
     GoalPathAction,
     GoalPathActionKind,
     GoalPathCeiling,
@@ -143,22 +144,45 @@ def moved(
     value_change: ValueChange,
     anlegbar: Decimal,
     investment_split: InvestmentSplit | None,
+    path: GoalPath | None = None,
 ) -> bool:
     """Whether what the adopted path was computed from has moved: the goal, the typed rates or
     the investment split lever changed (by value: two splits of the same percentages are equal
     however written, None equals None), or „Anlegbar“ moved by more than the room of that day
     or 5 % of the path's monthly amount, whichever is larger (Q-O192). The wants target is not
     compared: it never sizes the plan (D323, §7.15 „The plan reads the proposal“), so changing
-    it raises no „Plan prüfen“."""
+    it raises no „Plan prüfen“.
+    Phase 10 §7.19 (b) 2, D337: with `path`, the path read today on the levers in force, also
+    when what the plan needs moved (an income change or a one-off saved since, which the
+    inputs above do not hold): `needs_moved`."""
     if lever.goal != goal or lever.value_change != value_change:
         return True
     if _split_key(lever.investment_split) != _split_key(investment_split):
         return True
     tolerance = max(lever.room, lever.monthly * MOVED_SHARE)
-    return abs(anlegbar - lever.anlegbar) > tolerance
+    if abs(anlegbar - lever.anlegbar) > tolerance:
+        return True
+    return path is not None and needs_moved(lever, path)
+
+
+def needs_moved(lever: GoalPathLever, path: GoalPath) -> bool:
+    """D337: the path read today has another state than the adopted one, except an adopted
+    „Machbar“ at the typed rates read „Auf Kurs“ (the budget it wrote, at work); or both are
+    „Machbar“ at a higher return and the return needed today differs from the adopted one by
+    more than RETURN_DRIFT (Q-O207 (1))."""
+    if path.state is not lever.state:
+        return not (
+            lever.state is GoalPathState.DOABLE_RATES and path.state is GoalPathState.ON_TRACK
+        )
+    if lever.state is GoalPathState.DOABLE_RETURN:
+        if lever.return_needed is None or path.return_needed is None:
+            return lever.return_needed != path.return_needed
+        return abs(path.return_needed - lever.return_needed) > RETURN_DRIFT
+    return False
 
 
 MOVED_SHARE = Decimal("0.05")  # Q-O192: 5 % of the path's monthly amount
+RETURN_DRIFT = Decimal("0.010")  # Q-O207 (1): one percentage point of yearly return
 
 
 def _split_key(split: InvestmentSplit | None) -> tuple[Decimal, Decimal] | None:

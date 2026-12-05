@@ -115,7 +115,11 @@ def goal(conn: Connection, today: date) -> HouseholdGoal:
 
 
 def preview_goal(
-    conn: Connection, today: date, levers: HouseholdLevers, scenario_id: UUID | None = None
+    conn: Connection,
+    today: date,
+    levers: HouseholdLevers,
+    scenario_id: UUID | None = None,
+    inputs: PlanInputs | None = None,
 ) -> HouseholdGoal:
     """POST /household-goal/preview (phase 10 §7.10 (a), „Durchspielen“): the goal for typed
     levers, as POST /household-plan/preview gives the plan for them: checked the same way, on
@@ -123,7 +127,7 @@ def preview_goal(
     `none` when the levers hold no goal. Reads only: no row, no event."""
     if levers.goal is None:
         return none_set()
-    inputs = PlanInputs(conn, today)
+    inputs = PlanInputs(conn, today) if inputs is None else inputs
     row, reads = previewed(conn, today, levers, scenario_id, inputs)
     return _goal(conn, today, row, levers, reads, inputs)
 
@@ -196,6 +200,7 @@ def with_path(answer: HouseholdGoal, built: "GoalReads", levers: HouseholdLevers
             levers.value_change,
             path.anlegbar,
             levers.investment_split,
+            path,  # §7.19 (b) 2, D337: what the plan needs today
         )
         update["adopted"] = GoalPathAdopted(
             adopted_on=lever.adopted_on,
@@ -279,6 +284,7 @@ def adopt_path(
             levers.value_change,
             path.anlegbar,
             levers.investment_split,
+            path,
         )
     ):
         # Adopted and followed, its inputs unmoved: the path stays as adopted. The answer read
@@ -406,6 +412,7 @@ def _kept(conn: Connection, today: date, row: HouseholdScenario, inputs: PlanInp
         levers.value_change,
         path.anlegbar,
         levers.investment_split,
+        path,
     )
 
 
@@ -579,7 +586,12 @@ def budget_basis(
     the children under 18), the household's class moves and the codes one-off in force, and
     the items a member keeps („Behalten“, §7.18 (c), D331)."""
     if view is None:
-        view = household_budget(conn, today, None if row is None else row.id, inputs=inputs)
+        row_id = None if row is None else row.id
+        # once per call per stored row (§7.19 (b) 7): it reads the row by its id, not `levers`
+        view = inputs.once(
+            ("household_budget", row_id),
+            lambda: household_budget(conn, today, row_id, inputs=inputs),
+        )
     reference = table()
     kind = household_type(len(list_owners(conn)), _children(conn, today))
     fixed = tuple(fixed_of(view))

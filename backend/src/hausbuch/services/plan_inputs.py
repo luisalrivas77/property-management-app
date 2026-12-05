@@ -165,6 +165,14 @@ class PlanInputs:
         self._local[key] = value
         return value
 
+    def once(self, key: Hashable, compute: Callable[[], T]) -> T:
+        """`compute()`'s value under `key` for this call only, never kept across calls (phase 10
+        §7.19 (b) 7: a figure that depends on levers, read by two parts of one preview)."""
+        local = ("once", key)
+        if local not in self._local:
+            self._local[local] = compute()
+        return self._local[local]
+
     # --- The parts the plan reads ---------------------------------------------------------
 
     def month_inputs(self, months: Sequence[str]) -> MonthInputs | None:

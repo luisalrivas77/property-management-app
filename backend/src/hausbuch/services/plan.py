@@ -710,7 +710,11 @@ def household_plan(conn: Connection, today: date, scenario_id: UUID | None = Non
 
 
 def preview_plan(
-    conn: Connection, today: date, levers: HouseholdLevers, scenario_id: UUID | None = None
+    conn: Connection,
+    today: date,
+    levers: HouseholdLevers,
+    scenario_id: UUID | None = None,
+    inputs: PlanInputs | None = None,
 ) -> HouseholdPlan:
     """POST /household-plan/preview (D263 (c)): the plan for typed levers, checked as a
     scenario row would be (services.household_scenarios.check_levers), on the row previewed
@@ -718,8 +722,9 @@ def preview_plan(
     levers replaced, so the projection keeps its saved row; without a saved row no projection,
     as GET shows. A spending change or a budget class override carried unaltered from that row
     is not refused, as the save superseding it would not refuse it (§7.6 (1) amended, phase 10
-    D272 (2)). NotFoundError for an unknown `scenario_id`. Reads only: no row, no event."""
-    inputs = PlanInputs(conn, today)
+    D272 (2)). NotFoundError for an unknown `scenario_id`. Reads only: no row, no event.
+    `inputs`: the reads of a caller's call (Durchspielen's preview, §7.19 (b) 7)."""
+    inputs = PlanInputs(conn, today) if inputs is None else inputs
     row, reads = previewed(conn, today, levers, scenario_id, inputs)
     return _plan(conn, today, row, levers, reads, inputs)
 

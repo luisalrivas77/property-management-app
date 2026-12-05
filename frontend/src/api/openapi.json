@@ -31162,6 +31162,30 @@
             ],
             "title": "Reached With Budget"
           },
+          "walk_monthly": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Walk Monthly"
+          },
+          "walk_rate": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+(\\.[0-9]{1,3})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Walk Rate"
+          },
           "used_up": {
             "anyOf": [
               {
@@ -33115,6 +33139,52 @@
         ],
         "title": "IncomeInputKind",
         "description": "income_input.kind (migration 0016, phase 4 D83)."
+      },
+      "IncomeMonths": {
+        "properties": {
+          "from_month": {
+            "type": "string",
+            "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])$",
+            "title": "From Month"
+          },
+          "to_month": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "To Month"
+          },
+          "income": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Income"
+          },
+          "saving": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Saving"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "from_month",
+          "income"
+        ],
+        "title": "IncomeMonths",
+        "description": "Phase 10 §7.19 (b) 5, D338: one stretch of the draft's income changes: the income in force\na month (the mean income + every change in force at its first month) and, with a budget,\nthe planned saving then (that income − the budget's total), so the page says what an income\nchange does to the budget's saving although the budget stays as saved."
       },
       "IncomeSource": {
         "properties": {
@@ -40608,6 +40678,23 @@
               }
             ],
             "title": "Goal Reached"
+          },
+          "income_months": {
+            "items": {
+              "$ref": "#/components/schemas/IncomeMonths"
+            },
+            "type": "array",
+            "title": "Income Months"
+          },
+          "reserve_runout": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReserveRunout"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "additionalProperties": false,
@@ -45359,6 +45446,93 @@
           "removed"
         ],
         "title": "ReserveOrigin"
+      },
+      "ReserveRunout": {
+        "properties": {
+          "month": {
+            "type": "string",
+            "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])$",
+            "title": "Month"
+          },
+          "target": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Target"
+          },
+          "target_months": {
+            "type": "string",
+            "title": "Target Months"
+          },
+          "need": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Need"
+          },
+          "income": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Income"
+          },
+          "spending": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Spending"
+          },
+          "flat": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Flat"
+          },
+          "one_offs": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "One Offs"
+          },
+          "free": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Free"
+          },
+          "buffer": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Buffer"
+          },
+          "investable": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Investable"
+          },
+          "plans": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Plans"
+          },
+          "loss": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Loss"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "month",
+          "target",
+          "target_months",
+          "need",
+          "income",
+          "spending",
+          "flat",
+          "one_offs",
+          "free",
+          "buffer",
+          "investable",
+          "plans",
+          "loss"
+        ],
+        "title": "ReserveRunout",
+        "description": "Phase 10 §7.19 (b) 5, D338, Q-O208: why the walk uses the reserve up in `month` (the\nprojection's `used_up`): the target it keeps (its months of needs), and that month's flows as\nthe walk counts them. income − spending + flat + one_offs = free; free − buffer = investable;\nthe reserve loses\nplans − investable that month (the savings plans keep running, D301)."
       },
       "ReserveState": {
         "type": "string",

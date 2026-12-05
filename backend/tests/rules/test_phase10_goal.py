@@ -765,3 +765,17 @@ def test_a_month_over_in_a_year_not_over_is_not_passed() -> None:
     for levers, today in ((passed.levers, date(2026, 11, 24)), (stored.levers, date(2026, 12, 3))):
         with pytest.raises(RuleViolationError):
             _check_goal(levers, today, None)
+
+
+def test_walk_monthly_and_rate_name_what_the_walk_counts() -> None:
+    """§7.19 (b) 3, D338: the walk without change names what it invests a steady month (a saved
+    budget's saving from its first month, else Anlegbar) and its return (none without a split:
+    nothing in goal.yaml is invested)."""
+    cases = {c.id: c for c in GOAL}
+    with_budget = _answer(cases["saved_budget_extra_on_real_months"])
+    assert with_budget.walk_monthly == Decimal("2200.00")  # 5,000 − 2,800
+    assert with_budget.walk_rate is None
+    plain = _answer(cases["behind_closed_by_wants"])
+    assert plain.walk_monthly == Decimal("2000.00")  # Anlegbar
+    buffered = _answer(cases["buffer_kept"])
+    assert buffered.walk_monthly == Decimal("1800.00")  # 2,000 less the 10 % buffer

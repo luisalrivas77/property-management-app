@@ -5,13 +5,14 @@ fixed wants it cancels, the income changes and the one-offs. POST /household-pla
 answers what the draft does without storing anything; POST /household-play/save writes it.
 """
 
+from decimal import Decimal
 from uuid import UUID
 
 from pydantic import Field, model_validator
 
 from .allocation import AllocationCategory
 from .budget import BudgetLineChange, BudgetSide
-from .common import NonNegativeMoney, Schema
+from .common import Money, NonNegativeMoney, Schema
 from .goal import HouseholdGoal
 from .health import YearMonth
 from .plan import LEVER_INVALID, BudgetResolution, HouseholdPlan, IncomeChange, OneOff
@@ -47,6 +48,50 @@ class PlaySave(PlayDraft):
     )
 
 
+class IncomeMonths(Schema):
+    """Phase 10 §7.19 (b) 5, D338: one stretch of the draft's income changes: the income in force
+    a month (the mean income + every change in force at its first month) and, with a budget,
+    the planned saving then (that income − the budget's total), so the page says what an income
+    change does to the budget's saving although the budget stays as saved."""
+
+    from_month: YearMonth
+    to_month: YearMonth | None = None
+    income: Money
+    saving: Money | None = None
+
+
+class ReserveRunout(Schema):
+    """Phase 10 §7.19 (b) 5, D338, Q-O208: why the walk uses the reserve up in `month` (the
+    projection's `used_up`): the target it keeps (its months of needs), and that month's flows as
+    the walk counts them. income − spending + flat + one_offs = free; free − buffer = investable;
+    the reserve loses
+    plans − investable that month (the savings plans keep running, D301)."""
+
+    month: YearMonth
+    target: Money
+    target_months: Decimal
+    need: Money
+    income: Money
+    spending: Money
+    flat: Money
+    one_offs: Money
+    free: Money
+    buffer: Money
+    investable: Money
+    plans: Money
+    loss: Money
+
+    @model_validator(mode="after")
+    def _closes(self) -> "ReserveRunout":
+        if self.income - self.spending + self.flat + self.one_offs != self.free:
+            raise ValueError("income − spending + flat + one-offs must be the free cash")
+        if self.free - self.buffer != self.investable:
+            raise ValueError("the investable month is the free cash less the buffer")
+        if self.plans - self.investable != self.loss:
+            raise ValueError("the loss is the savings plans less the investable month")
+        return self
+
+
 class PlayPreview(Schema):
     """POST /household-play/preview's answer, read only (§7.17 (b)): the plan and the goal for
     the levers the save would write, Durchspielen's effects on them (the reserve's dip, the
@@ -63,3 +108,6 @@ class PlayPreview(Schema):
     budget_before: BudgetSide | None = None
     changes: list[BudgetLineChange] = Field(default_factory=list)
     goal_reached: YearMonth | None = None
+    # §7.19 (b) 5, D338: the draft's income stretches and, when the walk uses the reserve up, why
+    income_months: list[IncomeMonths] = Field(default_factory=list)
+    reserve_runout: ReserveRunout | None = None

@@ -125,15 +125,25 @@ def budget_reads(
     codes = frozenset(levers_one_off_codes(levers))
     reads = inputs.ended_reads(codes)
     measured = measured_levers(levers)
-    view = household_budget(conn, today, None if row is None else row.id, inputs=inputs)
+    row_id = None if row is None else row.id
+    # once per call (§7.19 (b) 7): the household budget reads the stored row by its id, and the
+    # goal below depends only on that row and the measured levers, so Durchspielen's preview,
+    # which reads the budget twice, computes each once
+    view = inputs.once(
+        ("household_budget", row_id),
+        lambda: household_budget(conn, today, row_id, inputs=inputs),
+    )
     goal: HouseholdGoal | None = None
     if measured.goal is not None:
-        built = goal_inputs(conn, today, row, measured, reads, inputs)
-        if isinstance(built, HouseholdGoal):
-            plan, parts = built, None
-        else:
-            plan, parts = built.plan, built.parts
-            goal = household_goal(built.goal)
+
+        def measured_goal() -> tuple:
+            built = goal_inputs(conn, today, row, measured, reads, inputs)
+            if isinstance(built, HouseholdGoal):
+                return built, None, None
+            return built.plan, built.parts, household_goal(built.goal)
+
+        key = ("budget_goal", row_id, tuple(sorted(codes)), measured.model_dump_json())
+        plan, parts, goal = inputs.once(key, measured_goal)
     else:
         plan, parts = plan_parts(conn, today, row, measured, reads, inputs)
     if parts is None or isinstance(plan, HouseholdGoal):

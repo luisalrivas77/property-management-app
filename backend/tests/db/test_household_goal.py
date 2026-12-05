@@ -134,8 +134,12 @@ def test_each_word_on_the_plans_own_projection(world):
     row = _save(world, _goal(str(projected + 100)), supersedes=row.id)
     behind = _read(world)
     assert behind.word is GoalWord.FEASIBLE
-    assert behind.noetig is not None and behind.heute is not None
-    assert behind.heute < behind.noetig <= behind.heute + 100  # the walk invests the extra
+    assert behind.noetig is not None and behind.goal_path is not None
+    # §7.19 (b) 1, D336: „Nötig“ in the plan's unit, Anlegbar + the extra the walk invests
+    anlegbar = behind.goal_path.anlegbar
+    assert anlegbar < behind.noetig <= anlegbar + 100
+    assert behind.more_saving is not None
+    assert behind.noetig == anlegbar + behind.more_saving.extra
     wants = next(s for s in behind.scenarios if s.kind is GoalSpending.WANTS_ONLY)
     assert wants.closes
     assert [b.code for b in wants.budgets] == [C.HH_RESTAURANT]
