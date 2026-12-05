@@ -5,7 +5,7 @@ and workspace isolation. The route reads the real clock."""
 from uuid import uuid4
 
 import pytest
-from api_support import create, new_property, new_tenancy, new_tenant, new_unit, ok
+from api_support import create, new_property, new_tenancy, new_tenant, new_unit, ok, upload
 
 pytestmark = pytest.mark.db
 
@@ -57,3 +57,25 @@ def test_another_workspace_sees_nothing(client_a, client_b):
     assert (response.status_code, response.json()["entity_type"]) == (404, "property")
     response = client_a.get(f"/api/properties/{uuid4()}/flat-rate-check")
     assert response.status_code == 404
+
+
+def test_the_check_lists_no_plan_without_a_wirtschaftsplan(client_a):
+    pid, _ = _flat_rate(client_a)
+    got = ok(client_a.get(f"/api/properties/{pid}/flat-rate-check"))
+    assert got["plans"] == []  # D155 (g): the property's Wirtschaftspläne, none here
+
+
+def test_typing_a_passable_part_needs_a_wirtschaftsplan_reading(client_a, client_b):
+    """PUT /documents/{id}/hausgeld-passable (D155 (g4)): the reading's own checks are the
+    service's (tests/db/test_flat_rate_plans.py); over HTTP the errors and the isolation."""
+    doc = ok(upload(client_a, b"%PDF-1.7 Wirtschaftsplan", filename="wp.pdf"), 201)["id"]
+    body = {"passable_monthly": "120.00", "shown_version": 1}
+    path = f"/api/documents/{doc}/hausgeld-passable"
+    response = client_a.put(path, json=body)
+    assert response.status_code == 422
+    assert response.json()["code"] == "document.extraction_kind_mismatch"
+    assert client_b.put(path, json=body).status_code == 404
+    unknown = client_a.put(f"/api/documents/{uuid4()}/hausgeld-passable", json=body)
+    assert unknown.status_code == 404
+    negative = client_a.put(path, json=body | {"passable_monthly": "-1.00"})
+    assert negative.status_code == 422

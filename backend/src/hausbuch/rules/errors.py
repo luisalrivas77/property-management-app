@@ -117,6 +117,8 @@ PROJECTION_NO_RULE_SET = "projection.no_rule_set"  # no rule set file for the ye
 # D155 (7): a letter only for a flat_rate tenancy in force whose verdict today is a rise above
 # 10 € a month or a fall; any other tenancy has nothing to tell.
 FLAT_RATE_NO_LETTER = "flat_rate.no_letter"
+# D155 (g4): a typed passable part of a Wirtschaftsplan above its advance (total − Rücklage).
+FLAT_RATE_PASSABLE_ABOVE_ADVANCE = "flat_rate.passable_above_advance"
 
 
 # --- Phase 4b codes (docs/phases/phase-4b.md §9) ---------------------------------------
