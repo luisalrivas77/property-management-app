@@ -84,6 +84,7 @@ checks (`check`, `compare_all`) recompute a kept answer with the store bypassed 
 the bytes; a difference empties the store and is logged as an error.
 """
 
+import asyncio
 import json
 import logging
 import re
@@ -378,6 +379,7 @@ class Counters:
     stored: int = 0
     discarded: int = 0  # computed, but the version or the day moved meanwhile
     mismatches: int = 0
+    joined: int = 0  # §7.22 (a) 1: served what another request computed at the same time
 
 
 @dataclass
@@ -385,7 +387,8 @@ class Response:
     status: int
     headers: tuple[tuple[bytes, bytes], ...]
     body: bytes
-    kept: str | None = None  # the middleware's outcome: hit, stored, discarded, miss, bypass
+    # the middleware's outcome: hit, joined, stored, discarded, miss, bypass
+    kept: str | None = None
     # What the route itself sent, as the middleware saw it (inside the request log, which
     # adds its own headers): what a kept answer is compared with.
     inner: tuple[int, tuple[tuple[bytes, bytes], ...], bytes] | None = None
@@ -485,6 +488,39 @@ class KeptAnswers:
         self.person_ended_at: float | None = None
         self.app: ASGIApp | None = None
         self.engine: Engine | None = None
+        # §7.22 (a) 1, D348: the keys a request is computing now, with the loop it runs on and
+        # the event set when it ended (whatever it stored)
+        self._flights: dict[Key, tuple[asyncio.AbstractEventLoop, asyncio.Event]] = {}
+
+    def lead(self, key: Key) -> asyncio.Event | None:
+        """None: the caller computes `key` now and ends it with `land`; else the event of the
+        request computing it on this loop. On another loop (a test's second client) the caller
+        computes its own and leads nothing."""
+        loop = asyncio.get_running_loop()
+        flight = self._flights.get(key)
+        if flight is None:
+            self._flights[key] = (loop, asyncio.Event())
+            return None
+        if flight[0] is loop:
+            return flight[1]
+        ended = asyncio.Event()
+        ended.set()
+        return ended
+
+    def land(self, key: Key) -> None:
+        flight = self._flights.pop(key, None)
+        if flight is not None:
+            flight[1].set()
+
+    async def join(self, key: Key, event: asyncio.Event) -> Entry | None:
+        """What the request computing `key` stored, once it ended (at most WAIT_SECONDS,
+        services.plan_inputs); None when it stored nothing, so the caller computes its own."""
+        if not event.is_set():
+            try:
+                await asyncio.wait_for(event.wait(), plan_inputs.WAIT_SECONDS)
+            except TimeoutError:
+                return None
+        return self.get(key)
 
     def attach(self, app: Any) -> None:
         """Called by create_app: the whole app (for internal requests) and its engine."""
@@ -1013,7 +1049,47 @@ class KeptAnswersMiddleware:
             kept.counters.misses += 1
             if not internal:
                 kept.explain_miss(key, template)
+            # §7.22 (a) 1, D348: the same key computed by another request now is waited for
+            event = kept.lead(key)
+            if event is not None:
+                entry = await kept.join(key, event)
+                if entry is not None:
+                    kept.counters.joined += 1
+                    state["kept_answer"] = "joined"
+                    if not internal:
+                        kept.record(key, template, auth)
+                    await send(
+                        {
+                            "type": "http.response.start",
+                            "status": entry.status,
+                            "headers": list(entry.headers),
+                        }
+                    )
+                    await send({"type": "http.response.body", "body": entry.body})
+                    return
+            else:
+                try:
+                    await self._compute(scope, receive, send, key, before, template, auth)
+                finally:
+                    kept.land(key)
+                return
+        await self._compute(scope, receive, send, key, before, template, auth)
 
+    async def _compute(
+        self,
+        scope: Scope,
+        receive: Receive,
+        send: Send,
+        key: Key,
+        before: Stamp,
+        template: str,
+        auth: AuthContext,
+    ) -> None:
+        """The route's answer, stored under `key` when nothing moved meanwhile."""
+        kept = self.kept
+        state = scope["state"]
+        bypass = bool(scope.get(BYPASS_SCOPE_KEY))
+        internal = bool(scope.get(INTERNAL_SCOPE_KEY))
         status = 0
         headers: tuple[tuple[bytes, bytes], ...] = ()
         body = bytearray()
