@@ -68,7 +68,7 @@ PARTS_RULE_VERSION = "391f44a767b0342776c899186896dab7b982cf421b6f54281447477e51
 # Moved 5 Dec 2026 by §7.18 (f) 1, D334 (rules/health/one_offs.py: one-off decided per payment
 # by code, the one-off codes no longer counting). No stored month is rewritten (D242, Q-O206):
 # `health-check` lists the months that now read differently (was PARTS_RULE_VERSION).
-ONE_OFFS_RULE_VERSION = "1b6bd7fc8b93acfa13fa398bc7cd4be91c0f755292c47a7bde2187383fa40c70"
+ONE_OFFS_RULE_VERSION = "b1120735fa86a941b86611bcd3a2647ac3a4b2a66993e735f07df1ca72a8c7ac"
 
 
 def _view(case: phase10.BudgetCase):

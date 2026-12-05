@@ -20,7 +20,7 @@ from hausbuch.services.health import rule_version
 # Moved 4 Dec 2026 by §7.14 Ziel's panels 12 and 15 (`Walk.parts`, the last walked month's net
 # worth in parts; additive output, every figure of the walk unchanged, so no stored figure
 # moves; was 2be79766...).
-WALK_RULE_VERSION = "1b6bd7fc8b93acfa13fa398bc7cd4be91c0f755292c47a7bde2187383fa40c70"
+WALK_RULE_VERSION = "b1120735fa86a941b86611bcd3a2647ac3a4b2a66993e735f07df1ca72a8c7ac"
 
 
 def test_rates_are_contiguous_from_1990():

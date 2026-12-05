@@ -55,6 +55,10 @@
   (`payee_regular`: regular on the payment and on its payee) or „wieder automatisch
   erkennen“ (`payee_auto`: auto on the payment, payee_auto on its payee); the payee key is
   read by the server from the allocation; 201 with the payee's stored answer; 404 as above.
+- POST /household/subscription-marks {allocation_id} (§7.18 (f) 3, amended 5 Dec 2026): „Ja,
+  ein Abo“ on a payment: `shown` on its payee key and its judgement's interval (monthly if
+  none), both read by the server; 201 with the stored answer; 404 as above or for a payment
+  that names no payee.
 - POST /household/recurring-marks {key, interval, answer}: „kein Abo“ (`hidden`) or „Wieder
   anzeigen“ (`shown`) on a series; 201 with the stored answer.
 """
@@ -77,7 +81,7 @@ from hausbuch.schemas.household import (
     TransferLinkView,
     TransferUnlinkBody,
 )
-from hausbuch.schemas.judgement import MonthOneOffs, PayeeMarkRequest
+from hausbuch.schemas.judgement import MonthOneOffs, PayeeMarkRequest, SubscriptionMarkRequest
 from hausbuch.schemas.recurring import (
     OneOffMarkRequest,
     PaymentOneOff,
@@ -201,6 +205,11 @@ def household_payee_mark(body: PayeeMarkRequest, cmd: Cmd) -> SpendingMarkRecord
 @router.post("/household/one-off-marks", status_code=201)
 def household_one_off_mark(body: OneOffMarkRequest, cmd: Cmd) -> SpendingMarkRecorded:
     return cmd.run(spending_marks.record_one_off, body, datetime.now(LOCAL_TIME_ZONE).date())
+
+
+@router.post("/household/subscription-marks", status_code=201)
+def household_subscription_mark(body: SubscriptionMarkRequest, cmd: Cmd) -> SpendingMarkRecorded:
+    return cmd.run(spending_marks.record_subscription, body, datetime.now(LOCAL_TIME_ZONE).date())
 
 
 @router.post("/household/recurring-marks", status_code=201)

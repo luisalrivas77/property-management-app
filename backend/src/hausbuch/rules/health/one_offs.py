@@ -15,7 +15,8 @@ Decided per payment by code, first match wins (`step` names it):
 5. `ai`: the AI's kind at its threshold (JUDGEMENT_THRESHOLD): `one_off_purchase` → one-off,
    `subscription` or `running` → regular (the AI wins over the size, both ways);
 6. `size`: the amount at least SIZE_MIN and at least SIZE_FACTOR × the code's median month
-   (`median_month`) → one-off;
+   (`median_month`, over the months of the household's history only, at least
+   SIZE_MIN_MONTHS of them, else the step is skipped) → one-off;
 7. `none`: else regular.
 
 A payment's code alone never makes it one-off: D307's one-off codes no longer count (the
@@ -37,6 +38,9 @@ CENT = Decimal("0.01")
 SIZE_MIN = Decimal("250.00")
 SIZE_FACTOR = 3
 MEDIAN_MONTHS = 12  # the calendar months before the payment's month
+# Amended 5 Dec 2026 (§7.18 (f) 1 step 6): the median reads only months of the household's
+# history, and needs this many of them (as D231's three months for a mean), else no size step.
+SIZE_MIN_MONTHS = 3
 # The codes whose payments are never one-off and never sent to the model (§7.18 (e) 1): the
 # frontend's EVERYDAY_CODES until 5 Dec 2026, moved here.
 EVERYDAY_CODES: frozenset[C] = frozenset(
@@ -84,11 +88,11 @@ def is_one_off(
     in_series: bool,
     payee_regular: bool,
     judgement: KindJudged | None,
-    median_month: Decimal,
+    median_month: Decimal | None,
 ) -> OneOffDecision:
     """The decision for one payment (see the module). `amount`: what was paid, positive;
     `mark`: the newest answer on the payment; `payee_regular`: the newest answer on its payee
-    is `payee_regular`."""
+    is `payee_regular`; `median_month` None: too little history, the size step is skipped."""
     if mark is SpendingMarkAnswer.ONE_OFF:
         return OneOffDecision(True, OneOffStep.MARK)
     if mark is SpendingMarkAnswer.REGULAR:
@@ -102,7 +106,7 @@ def is_one_off(
     if judgement is not None and counts(judgement):
         one_off = judgement.kind is SpendingJudgementKind.ONE_OFF_PURCHASE
         return OneOffDecision(one_off, OneOffStep.AI)
-    if amount >= SIZE_MIN and amount >= SIZE_FACTOR * median_month:
+    if median_month is not None and amount >= SIZE_MIN and amount >= SIZE_FACTOR * median_month:
         return OneOffDecision(True, OneOffStep.SIZE)
     return OneOffDecision(False, OneOffStep.NONE)
 
@@ -136,8 +140,18 @@ def code_months(
     return out
 
 
-def median_month(per_month: Mapping[tuple[int, int], Decimal], day: date) -> Decimal:
-    """The code's median month over the MEDIAN_MONTHS calendar months before `day`'s month, a
-    month without a payment counting 0 (D297's figure)."""
-    window: Sequence[tuple[int, int]] = months_before(day)
+def median_month(
+    per_month: Mapping[tuple[int, int], Decimal],
+    day: date,
+    first_month: tuple[int, int] | None,
+) -> Decimal | None:
+    """The code's median month over those of the MEDIAN_MONTHS calendar months before `day`'s
+    month that are on or after `first_month` (the household's first month with private data),
+    a month without a payment counting 0 (D297's figure); None with fewer than SIZE_MIN_MONTHS
+    such months or no first month (amended 5 Dec 2026)."""
+    if first_month is None:
+        return None
+    window: Sequence[tuple[int, int]] = [m for m in months_before(day) if m >= first_month]
+    if len(window) < SIZE_MIN_MONTHS:
+        return None
     return Decimal(median([per_month.get(m, ZERO) for m in window])).quantize(CENT)

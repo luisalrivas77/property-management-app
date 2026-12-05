@@ -29,6 +29,10 @@
   the allocation, never sent by the client and never written into an event; a payment that
   names no payee gets its allocation answer alone. `payee_auto` also queues the judge job for
   the payment (asked again, D333) while the AI gate is open.
+  POST /household/subscription-marks (§7.18 (f) 3, amended 5 Dec 2026) is „Ja, ein Abo“ on
+  a payment: `shown` on its payee key and the interval its newest judgement names (monthly if
+  none), the key and interval read here, never sent; 404 as above, and for a payment that
+  names no payee (it can be in no series).
 - **Payee answers** (0061) have a key and no interval: `series_marks` reads only the answers
   with an interval, `payee_marks` the others, so a payee answer never reaches a series.
 - `created_at` is the database's clock at the insert (`clock_timestamp()`), so two answers
@@ -42,13 +46,14 @@ from uuid import UUID
 
 from sqlalchemy import Connection, func, insert, select
 
+from hausbuch.db.tables import spending_judgement as judgement_table
 from hausbuch.db.tables import spending_mark as mark_table
 from hausbuch.jobs.enqueue import enqueue_judge
 from hausbuch.rules.matching import payee
 from hausbuch.rules.recurring import SeriesMark, newest_allocation_marks, one_off_ids
 from hausbuch.rules.recurring.series import counted
 from hausbuch.schemas.events import EventType, SpendingMarkRecordedEvent
-from hausbuch.schemas.judgement import PayeeMarkRequest
+from hausbuch.schemas.judgement import PayeeMarkRequest, SubscriptionMarkRequest
 from hausbuch.schemas.recurring import (
     OneOffMarkRequest,
     RecurringInterval,
@@ -207,6 +212,27 @@ def record_payee(ctx: CommandContext, data: PayeeMarkRequest, today: date) -> Sp
         SpendingMarkRecordedEvent(answer=data.answer),
     )
     return recorded
+
+
+def record_subscription(
+    ctx: CommandContext, data: SubscriptionMarkRequest, today: date
+) -> SpendingMarkRecorded:
+    """POST /household/subscription-marks (see the module)."""
+    line = _markable_line(ctx.conn, today, data.allocation_id)
+    key = None if line is None else payee_key(line.payee, line.purpose)
+    if key is None:
+        raise NotFoundError("allocation", data.allocation_id)
+    j = judgement_table.c
+    named = ctx.conn.execute(
+        select(j.interval)
+        .where(j.allocation_id == data.allocation_id)
+        .order_by(j.created_at.desc(), j.id.desc())
+        .limit(1)
+    ).scalar()
+    interval = RecurringInterval.MONTHLY if named is None else RecurringInterval(named)
+    return record_series(
+        ctx, SeriesMarkRequest(key=key[:500], interval=interval, answer=SpendingMarkAnswer.SHOWN)
+    )
 
 
 def record_series(ctx: CommandContext, data: SeriesMarkRequest) -> SpendingMarkRecorded:

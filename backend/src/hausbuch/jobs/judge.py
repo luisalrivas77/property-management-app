@@ -11,6 +11,10 @@ line since the allocation was written), oldest booking first, at most CATCH_UP_L
   back to January 2026 is judged at most CATCH_UP_LIMIT a day, oldest first. A refused or
   failed answer is not asked again by the catch-up (it would ask the same oldest payments every
   day); a re-booked payment (a new allocation) is.
+- **Right after confirmation** (services.judgements.after_confirmed, from services.allocations
+  when a set is confirmed): one run for the workspace's payments not asked yet, queued once
+  per workspace while it waits (jobs.enqueue.enqueue_judge_due); the daily run stays the
+  backstop. All judge jobs share JUDGE_LOCK, so one runs at a time.
 - **„wieder automatisch erkennen“** (services.spending_marks.record_payee with `payee_auto`)
   queues one run for that payment, asked again whatever was asked before (`again`).
 
@@ -54,7 +58,6 @@ from .enqueue import JUDGE_TASK
 
 JUDGE_DAILY_TASK = "judge_spending_daily"
 JUDGE_DAILY_CRON = "45 8 * * *"  # after health_daily (08:30), the worker's clock (UTC)
-JUDGE_LOCK = "judge:spending"
 CATCH_UP_LIMIT = 200
 OUTPUT_INVALID = "ai.output_invalid"
 _STOPS = ("refusal", "max_tokens")

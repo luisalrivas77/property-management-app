@@ -87,8 +87,9 @@ def test_ai_series(case: phase10.AiSeriesCase):
         )
         for li in lines
     }
-    interval = j.interval or RecurringInterval.MONTHLY
-    marks = [SeriesMark(case.payee_key, interval, SpendingMarkAnswer.HIDDEN)] if case.hidden else []
+    interval = case.answer_interval or j.interval or RecurringInterval.MONTHLY
+    answers = ["hidden"] if case.hidden else case.answers
+    marks = [SeriesMark(case.payee_key, interval, SpendingMarkAnswer(a)) for a in answers]
     today = max(p.date for p in case.payments)
     view = recurring(lines, marks, today=today, history_start=None, judged=judged)
     ai = [s for s in [*view.series, *view.hidden] if s.source is SeriesSource.AI]
@@ -101,7 +102,7 @@ def test_ai_series(case: phase10.AiSeriesCase):
         else:
             assert held == frozenset()
         return
-    assert len(ai) == 1 and ai[0] in view.series
+    assert len(ai) == 1 and ai[0] in view.series, (view.series, view.hidden)
     series = ai[0]
     assert series.key == case.payee_key
     assert series.interval is case.expect.interval
@@ -174,6 +175,18 @@ def test_everyday_codes_are_the_frontends_six():
     }
 
 
+def _month(text: str) -> tuple[int, int]:
+    year, month = text.split("-")
+    return int(year), int(month)
+
+
+@pytest.mark.parametrize("case", FIXTURE.median_cases, ids=lambda c: c.id)
+def test_median_month(case: phase10.MedianCase):
+    per = {_month(k): v for k, v in case.months.items()}
+    first = None if case.first_month is None else _month(case.first_month)
+    assert median_month(per, case.day, first) == case.expect
+
+
 def test_the_median_month_reads_the_twelve_months_before():
     """D297's figure: monthly sums over the 12 calendar months before, empty months 0."""
     assert months_before(date(2026, 3, 15))[0] == (2025, 3)
@@ -187,7 +200,9 @@ def test_the_median_month_reads_the_twelve_months_before():
     per = code_months(rows)[C.HH_DENTAL_OPTICAL]
     assert per[(2026, 1)] == Decimal("50.00")
     # 2025-03 and 2026-02 empty (0), nine months at 20, one at 50: the median is 20
-    assert median_month(per, date(2026, 3, 1)) == Decimal("20.00")
+    assert median_month(per, date(2026, 3, 1), (2025, 1)) == Decimal("20.00")
+    # the same window read from a history starting in January 2026: two months, no median
+    assert median_month(per, date(2026, 3, 1), (2026, 1)) is None
 
 
 @pytest.mark.parametrize(

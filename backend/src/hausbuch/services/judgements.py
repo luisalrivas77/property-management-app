@@ -34,11 +34,12 @@ from decimal import Decimal
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import Connection, func, insert, select
+from sqlalchemy import Connection, Row, func, insert, select
 
 from hausbuch import i18n
 from hausbuch.db.tables import ai_call as ai_call_table
 from hausbuch.db.tables import spending_judgement as judgement_table
+from hausbuch.jobs.enqueue import enqueue_judge_due
 from hausbuch.rules.budget.budget import is_spending
 from hausbuch.rules.health.one_offs import (
     EVERYDAY_CODES,
@@ -61,8 +62,9 @@ from hausbuch.rules.recurring.series import (
     series_held,
 )
 from hausbuch.schemas.ai import AiJob
-from hausbuch.schemas.allocation import AllocationCategory
+from hausbuch.schemas.allocation import Allocation, AllocationCategory
 from hausbuch.schemas.api import InboxItem, InboxItemKind
+from hausbuch.schemas.enums import AccountPurpose
 from hausbuch.schemas.events import EventType, SpendingJudgedEvent
 from hausbuch.schemas.judgement import (
     MonthOneOffs,
@@ -81,6 +83,7 @@ from hausbuch.schemas.recurring import (
 
 from .context import CommandContext
 from .events import append_event
+from .household import first_private_month
 from .matching import household_categorize_input, load_line
 from .recurring import spending_lines
 from .spending_marks import (
@@ -211,8 +214,10 @@ def reading_from(
     payee_answers: Sequence[tuple[str, SpendingMarkAnswer]],
     judgements: Mapping[UUID, Judgement],
     today: date,
+    first_month: tuple[int, int] | None,
 ) -> OneOffReading:
-    """The reading over the rows read (see the module); `judgements` already under the gate."""
+    """The reading over the rows read (see the module); `judgements` already under the gate;
+    `first_month`: the household's first month with private data (`history_start`)."""
     lines = list(lines)
     spent = [li for li in lines if counted(li)]
     held = series_held(lines, list(marks), series_judged(judgements), today)
@@ -230,7 +235,9 @@ def reading_from(
             "code": line.category,
             "in_series": line.allocation_id in held,
             "judgement": None if j is None else KindJudged(j.kind, j.confidence),
-            "median_month": median_month(per_code.get(line.category, {}), line.booked_on),
+            "median_month": median_month(
+                per_code.get(line.category, {}), line.booked_on, first_month
+            ),
         }
         payee_regular = line.allocation_id in set_regular
         mark = answers.get(line.allocation_id)
@@ -266,7 +273,19 @@ def one_off_reading(
         payee_marks(conn, answers_as_of),
         judged,
         today,
+        history_start(conn),
     )
+
+
+def history_start(conn: Connection) -> tuple[int, int] | None:
+    """The household's first month with private data, as Health's `first_month` reads it (the
+    earliest confirmed private line, not before HISTORY_START), for the size rule's median
+    (§7.18 (f) 1 step 6, amended 5 Dec 2026); None while there is none."""
+    first = first_private_month(conn)
+    if first is None:
+        return None
+    year, month = (int(p) for p in first.split("-"))
+    return max((year, month), (HISTORY_START.year, HISTORY_START.month))
 
 
 def one_off_ids(conn: Connection, today: date) -> frozenset[UUID]:
@@ -395,6 +414,37 @@ def judgeable(line: SpendingLine) -> bool:
         and line.category not in EVERYDAY_CODES
         and line.category not in DEPOT_CODES
         and line.category not in CARD_CODES
+    )
+
+
+def after_confirmed(ctx: CommandContext, tx: Row, rows: Sequence[Allocation]) -> None:
+    """Called by services.allocations when a set is confirmed (by a person, a rule or
+    auto-accept): when a part may be judged and the AI gate is open, the judge job for the
+    workspace's payments not asked yet is queued in this transaction (once per workspace while
+    it waits, jobs.enqueue.enqueue_judge_due). Cheap checks first, from the rows alone; the job
+    reads the lines and asks only the payments due (`due_payments`), so queueing for a part the
+    household month recodes is harmless."""
+    if tx.booking_date < HISTORY_START or not any(_may_judge(a) for a in rows):
+        return
+    from .allocations import account_purpose  # it calls this function
+
+    if account_purpose(ctx.conn, tx.account_id) is not AccountPurpose.PRIVATE:
+        return
+    if not private_ai_allowed(ctx.conn):
+        return
+    enqueue_judge_due(ctx.conn, workspace_id=ctx.workspace_id)
+
+
+def _may_judge(a: Allocation) -> bool:
+    """`judgeable` read from a confirmed row: money out on a spending code, not cash, the
+    everyday codes or the depot's and card's own codes."""
+    return (
+        a.amount < 0
+        and is_spending(a.category)
+        and a.category is not AllocationCategory.HH_CASH
+        and a.category not in EVERYDAY_CODES
+        and a.category not in DEPOT_CODES
+        and a.category not in CARD_CODES
     )
 
 

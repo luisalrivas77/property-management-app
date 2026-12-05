@@ -22,7 +22,7 @@ from hausbuch.db.tables import health_snapshot as health_snapshot_table
 from hausbuch.db.tables import spending_judgement as judgement_table
 from hausbuch.db.tables import spending_mark as mark_table
 from hausbuch.db.tables import statement_import as import_table
-from hausbuch.jobs.enqueue import JUDGE_TASK
+from hausbuch.jobs.enqueue import JUDGE_DUE_TASK, JUDGE_LOCK, JUDGE_TASK
 from hausbuch.jobs.health_daily import run_health_daily
 from hausbuch.jobs.judge import run_judge
 from hausbuch.schemas.allocation import (
@@ -32,10 +32,12 @@ from hausbuch.schemas.allocation import (
     AllocationSet,
 )
 from hausbuch.schemas.api import InboxItemKind
-from hausbuch.schemas.judgement import PayeeMarkRequest
+from hausbuch.schemas.judgement import PayeeMarkRequest, SubscriptionMarkRequest
 from hausbuch.schemas.recurring import (
     OneOffMarkRequest,
     OneOffStep,
+    RecurringInterval,
+    SeriesMarkRequest,
     SeriesSource,
     SpendingMarkAnswer,
 )
@@ -50,6 +52,7 @@ from hausbuch.services import (
     workspace_settings,
 )
 from hausbuch.services.budget import household_budget
+from hausbuch.services.errors import NotFoundError
 
 pytestmark = pytest.mark.db
 
@@ -87,7 +90,10 @@ def private(world) -> Private:
 def _no_jobs_left(app_engine):
     yield
     with app_engine.begin() as conn:
-        conn.execute(text("DELETE FROM procrastinate_jobs WHERE task_name = :t"), {"t": JUDGE_TASK})
+        conn.execute(
+            text("DELETE FROM procrastinate_jobs WHERE task_name IN (:t, :d)"),
+            {"t": JUDGE_TASK, "d": JUDGE_DUE_TASK},
+        )
 
 
 def _booked(world: World, tx, amount: str, category: C):
@@ -370,3 +376,131 @@ def test_no_stored_month_is_rewritten(world, private, app_engine, tmp_path):
     assert [(c.allocation_id, c.stored, c.now, c.step) for c in check.one_offs] == [
         (bill, True, False, "mark")
     ]
+
+
+def _due_jobs(world: World) -> list[str]:
+    """The waiting judge_spending_due jobs of this workspace (the queue is shared)."""
+    return world.query(
+        lambda c: (
+            c.execute(
+                text(
+                    "SELECT lock FROM procrastinate_jobs WHERE task_name = :t AND status = 'todo'"
+                    " AND args->>'workspace_id' = :ws"
+                ),
+                {"t": JUDGE_DUE_TASK, "ws": str(world.ws)},
+            )
+            .scalars()
+            .all()
+        )
+    )
+
+
+def test_the_size_rule_reads_only_months_of_history(world, private):
+    """§7.18 (f) 1 step 6 amended: the household's history starts in April 2026 (_base), so a
+    400 € purchase in May 2026 has one month of history before it and no size step, while the
+    same purchase in March 2027 (eleven months, a median of 0) is one-off by size."""
+    _base(world, private)
+    _, may = _line(world, private, date(2026, 5, 20), "-400.00", "Technikladen", C.HH_ELECTRONICS)
+    _, march = _line(world, private, date(2027, 3, 20), "-400.00", "Technikladen", C.HH_ELECTRONICS)
+    reading = world.query(judgements.one_off_reading, TODAY)
+    assert world.query(judgements.history_start) == (2026, 4)
+    assert reading.decided[may].decision.step is OneOffStep.NONE
+    assert not reading.decided[may].decision.one_off
+    assert reading.decided[march].decision.step is OneOffStep.SIZE
+    assert reading.decided[march].decision.one_off
+    assert world.query(judgements.one_off_ids, TODAY) == {march}
+
+
+def test_a_confirmed_spending_line_queues_one_judge_run(world, private):
+    """§7.18 (e) 1: judged right after confirmation, one waiting job per workspace; never
+    while the gate is closed, and never for a line the job would not ask about."""
+    _line(world, private, date(2027, 3, 2), "-49.00", "Technikladen", C.HH_ELECTRONICS)
+    assert _due_jobs(world) == []  # the gate is closed
+    _consent(world)
+    _line(world, private, date(2027, 3, 3), "-180.00", "Markt Beispiel", C.HH_GROCERIES)
+    _line(world, private, date(2027, 3, 4), "3100.00", "Arbeitgeber", C.HH_SALARY)
+    _line(world, private, date(2025, 12, 4), "-80.00", "Technikladen", C.HH_ELECTRONICS)
+    assert _due_jobs(world) == []  # everyday, income, before the history
+    _line(world, private, date(2027, 3, 5), "-59.00", "Technikladen", C.HH_ELECTRONICS)
+    assert _due_jobs(world) == [JUDGE_LOCK]
+    # a second confirmation while the job waits adds none; a proposed set confirmed later
+    # (allocations.confirm_proposed) reaches the same hook
+    tx = private.line(date(2027, 3, 6), "-25.00", name="Sportverein Beispiel")
+    world.cmd(
+        allocations.record_set,
+        AllocationSet(
+            transaction_id=tx,
+            allocations=[AllocationDraft(amount=Decimal("-25.00"), category=C.HH_SPORT)],
+            method=AllocationMethod.USER,
+            confidence=Decimal("1.000"),
+        ),
+        confirm=False,
+        auto=False,
+    )
+    world.cmd(allocations.confirm_proposed, tx)
+    assert _due_jobs(world) == [JUDGE_LOCK]
+    world.query(lambda c: c.execute(text("UPDATE procrastinate_jobs SET status = 'doing'")))
+    tx2 = private.line(date(2027, 3, 7), "-25.00", name="Sportverein Beispiel")
+    _booked(world, tx2, "-25.00", C.HH_SPORT)
+    assert _due_jobs(world) == [JUDGE_LOCK]  # a running job may have read the lines before
+
+
+def test_ja_ein_abo_makes_an_unsure_subscription_a_fixed_payment(
+    world, private, app_engine, tmp_path
+):
+    """§7.18 (f) 3 amended: „Ein Abo?“ answered „Ja, ein Abo“ records `shown` on the payee key
+    and the judgement's interval; the payment joins the AI's series and the question ends.
+    „Kein Abo“ afterwards takes it out again."""
+    _base(world, private)
+    _, debit = _line(world, private, date(2027, 3, 3), "-8.99", "Streamdienst Vier", C.HH_STREAMING)
+    _consent(world)
+    client = FakeModelClient([_answer("subscription", "medium", "vielleicht ein Abo", "monthly")])
+    assert run_judge(_deps(app_engine, tmp_path, client), workspace_id=world.ws).judged == 1
+    (item,) = world.query(judgements.spending_kind_items, TODAY)
+    assert item.question == "Ein Abo?"
+    assert not [
+        s
+        for s in world.query(recurring.recurring_payments, TODAY).series
+        if s.source is SeriesSource.AI
+    ]
+
+    stored = world.cmd(
+        spending_marks.record_subscription, SubscriptionMarkRequest(allocation_id=debit), TODAY
+    )
+    assert stored.answer is A.SHOWN
+    key, interval = world.query(
+        lambda c: c.execute(
+            select(mark_table.c.series_key, mark_table.c.series_interval).where(
+                mark_table.c.id == stored.id
+            )
+        ).one()
+    )
+    assert (key, interval) == ("STREAMDIENST VIER", "monthly")
+    reading = world.query(judgements.one_off_reading, TODAY)
+    assert reading.decided[debit].decision.step is OneOffStep.SERIES
+    (series,) = [
+        s
+        for s in world.query(recurring.recurring_payments, TODAY).series
+        if s.source is SeriesSource.AI
+    ]
+    assert series.key == key and series.interval is RecurringInterval.MONTHLY
+    assert world.query(judgements.spending_kind_items, TODAY) == []
+
+    world.cmd(
+        spending_marks.record_series,
+        SeriesMarkRequest(key=key, interval=RecurringInterval.MONTHLY, answer=A.HIDDEN),
+    )
+    reading = world.query(judgements.one_off_reading, TODAY)
+    assert reading.decided[debit].decision.step is OneOffStep.NONE
+    assert len(world.query(judgements.spending_kind_items, TODAY)) == 1
+
+
+def test_ja_ein_abo_on_a_line_that_cannot_be_marked_is_404(world, private):
+    tx = private.line(date(2027, 3, 3), "3100.00", name="Arbeitgeber")
+    income = _booked(world, tx, "3100.00", C.HH_SALARY)
+    with pytest.raises(NotFoundError):
+        world.cmd(
+            spending_marks.record_subscription,
+            SubscriptionMarkRequest(allocation_id=income),
+            TODAY,
+        )

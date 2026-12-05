@@ -44,7 +44,11 @@ services.health.rule_version() does not change with it.
   Budget reads it); missed and state as above from its newest payment, left out after three
   missed intervals; `payments` how many it holds, also one („erst 1 Zahlung“). Only the
   judged payments are held, so a payee with a subscription and other purchases (a shop's
-  membership) keeps its purchases out. „Kein Abo“ (`hidden`) is the newest answer on (key,
+  membership) keeps its purchases out. „Ja, ein Abo“ (amended 5 Dec 2026): a payment whose
+  judgement (any kind and confidence) has a newest `shown` on its own payee key and the
+  judgement's interval (monthly if none) counts as a `subscription` at its threshold with that
+  interval, so a person's yes on „Ein Abo?“ makes the series; a newer `hidden` ends that.
+  „Kein Abo“ (`hidden`) is the newest answer on (key,
   interval); a hidden AI series holds no payment (the AI's `subscription` then counts the
   payments regular, rules/health/one_offs step 5).
 """
@@ -384,13 +388,29 @@ def state(found: Found, reached: Mapping[UUID, date]) -> RecurringState:
     return RecurringState.ACTIVE
 
 
+def _said_yes(
+    line: SpendingLine,
+    judged: SeriesJudged,
+    answers: Mapping[tuple[str, RecurringInterval], tuple[int, SpendingMarkAnswer]],
+) -> RecurringInterval | None:
+    """The interval of a person's „Ja, ein Abo“ on the payment (see the module), else None."""
+    words = _payee(line.payee, line.purpose).words
+    if not words:
+        return None
+    interval = judged.interval or RecurringInterval.MONTHLY
+    newest = answers.get((" ".join(words), interval))
+    return interval if newest is not None and newest[1] is SpendingMarkAnswer.SHOWN else None
+
+
 def ai_found(
     lines: Iterable[SpendingLine],
     judged: Mapping[UUID, SeriesJudged],
     found: Sequence[Found],
     today: date,
+    answers: Mapping[tuple[str, RecurringInterval], tuple[int, SpendingMarkAnswer]] | None = None,
 ) -> list[Found]:
-    """The AI's series (see the module), every state, before their answers."""
+    """The AI's series (see the module), every state, before their answers; `answers`
+    (newest_series_marks) only for „Ja, ein Abo“."""
     held = {li.allocation_id for f in found for li in f.lines}
     code_keys = {(f.key, f.rhythm.interval) for f in found}
     code_keys |= {(f.key, RecurringInterval.MONTHLY) for f in found if f.switched}
@@ -399,9 +419,14 @@ def ai_found(
         by_interval: dict[RecurringInterval, list[SpendingLine]] = {}
         for line in group:
             j = judged.get(line.allocation_id)
+            if j is None:
+                continue
+            said_yes = _said_yes(line, j, answers or {})
+            if said_yes is not None:
+                by_interval.setdefault(said_yes, []).append(line)
+                continue
             if (
-                j is None
-                or j.kind is not SpendingJudgementKind.SUBSCRIPTION
+                j.kind is not SpendingJudgementKind.SUBSCRIPTION
                 or j.interval is None
                 or not j.counts()
             ):
@@ -450,7 +475,7 @@ def series_held(
     found = find(lines, today)
     answers = newest_series_marks(marks)
     out = {li.allocation_id for f in found for li in f.lines}
-    for f in ai_found(lines, judged, found, today):
+    for f in ai_found(lines, judged, found, today, answers):
         if _answer(f, answers) is not SpendingMarkAnswer.HIDDEN:
             out |= {li.allocation_id for li in f.lines}
     return frozenset(out)
@@ -500,7 +525,7 @@ def recurring(
     shown: list[RecurringSeries] = []
     hidden: list[RecurringSeries] = []
     code = find(lines, today)
-    for found in [*code, *ai_found(lines, judged or {}, code, today)]:
+    for found in [*code, *ai_found(lines, judged or {}, code, today, answers)]:
         if not found.listed:
             continue
         row = _shown(found, reached, with_lines=with_lines)

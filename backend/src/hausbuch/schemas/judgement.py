@@ -91,6 +91,14 @@ class MonthOneOffs(Schema):
     set_regular: list[PayeeRegularPayment] = Field(default_factory=list)
 
 
+class SubscriptionMarkRequest(Schema):
+    """POST /household/subscription-marks (§7.18 (f) 3, amended 5 Dec 2026): „Ja, ein Abo“ on
+    a payment; the server reads the payee key and the judgement's interval from the
+    allocation, the client sends neither."""
+
+    allocation_id: UUID
+
+
 class PayeeMarkRequest(Schema):
     """POST /household/payee-marks (§7.18 (g)): „Doch normal zählen“ (`payee_regular`) or
     „wieder automatisch erkennen“ (`payee_auto`) on a payment; the server reads the payee key

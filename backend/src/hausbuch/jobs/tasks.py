@@ -24,6 +24,8 @@ from .enqueue import (
     BANK_SYNC_TASK,
     EXPLAIN_PLAN_TASK,
     FOLLOW_ACCOUNTS_TASK,
+    JUDGE_DUE_TASK,
+    JUDGE_LOCK,
     JUDGE_TASK,
     MATCH_IMPORT_TASK,
     MATCH_TRANSACTION_TASK,
@@ -45,7 +47,7 @@ from .fetch_reference_returns import (
 from .follow_accounts import run_follow_accounts
 from .health_daily import HEALTH_DAILY_CRON, HEALTH_DAILY_LOCK, HEALTH_DAILY_TASK
 from .inbound_mail import POLL_CRON, POLL_LOCK, POLL_TASK, run_poll_inbox
-from .judge import JUDGE_DAILY_CRON, JUDGE_DAILY_TASK, JUDGE_LOCK, run_judge, run_judge_daily
+from .judge import JUDGE_DAILY_CRON, JUDGE_DAILY_TASK, run_judge, run_judge_daily
 from .kept_answers import (
     CHECK_CRON,
     CHECK_LOCK,
@@ -303,6 +305,13 @@ def judge_spending(context: JobContext, *, workspace_id: str, allocation_id: str
     run_judge(deps, workspace_id=UUID(workspace_id), only=[UUID(allocation_id)], again=True)
 
 
+def judge_spending_due(context: JobContext, *, workspace_id: str) -> None:
+    """Phase 10 §7.18 (e) 1: queued when a household spending line is confirmed; the
+    workspace's payments not asked yet, at most 200, oldest first (jobs.judge)."""
+    deps: JobDeps = context.additional_context[DEPS_KEY]
+    run_judge(deps, workspace_id=UUID(workspace_id))
+
+
 def judge_spending_daily(context: JobContext, *, timestamp: int) -> None:
     """Phase 10 §7.18 (e), daily at 08:45: the payments not asked yet, at most 200 per
     workspace, oldest first (jobs.judge)."""
@@ -437,6 +446,7 @@ def register_tasks(app: procrastinate.App) -> procrastinate.App:
     )
     app.periodic(cron=JUDGE_DAILY_CRON, periodic_id=JUDGE_DAILY_TASK)(judge)
     app.task(name=JUDGE_TASK, pass_context=True, lock=JUDGE_LOCK)(judge_spending)
+    app.task(name=JUDGE_DUE_TASK, pass_context=True, lock=JUDGE_LOCK)(judge_spending_due)
     warm = app.task(name=WARM_TASK, pass_context=True, lock=WARM_LOCK)(warm_kept_answers)
     app.periodic(cron=WARM_CRON, periodic_id=WARM_TASK)(warm)
     check = app.task(name=CHECK_TASK, pass_context=True, lock=CHECK_LOCK)(check_kept_answers)
