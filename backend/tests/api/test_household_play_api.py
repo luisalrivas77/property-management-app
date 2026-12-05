@@ -162,15 +162,28 @@ def test_a_refused_budget_writes_neither(client_a, world):
     assert row["levers"]["income_changes"] == []
 
 
-def test_a_one_off_from_the_investments_waits_for_the_walk(client_a, world):
+def test_a_one_off_from_the_investments_is_walked_and_a_refund_cannot_be(client_a, world):
+    """§7.17 (f), Q-O202: an expense paid from the investments leaves the month's saving and the
+    reserve as they are and is taken out of the funds (the walk's arithmetic is
+    one_off_paid_from.yaml); a refund paid from the investments is refused, nothing written."""
     _adopted(client_a, world)
+    base = _saved_draft(client_a)
+    kitchen = {"month": "2027-09", "amount": "-5000.00", "label": "Küche"}
+    reserve = ok(client_a.post(PREVIEW, json={**base, "one_offs": [kitchen]}))
+    invested = ok(
+        client_a.post(PREVIEW, json={**base, "one_offs": [{**kitchen, "paid_from": "investments"}]})
+    )
+    today = ok(client_a.post(PREVIEW, json=base))
+    assert _investable(invested["plan"]) == _investable(today["plan"])
+    assert _investable(reserve["plan"]) != _investable(today["plan"])
+    assert invested["effects"]["reserve_dip"] is None
+    assert reserve["effects"]["reserve_dip"] is not None
+    assert invested["plan"]["projection"] != reserve["plan"]["projection"]
+
     before = _counts(world)
-    draft = {
-        **_saved_draft(client_a),
-        "one_offs": [{"month": "2027-09", "amount": "-500.00", "paid_from": "investments"}],
-    }
+    refund = {**base, "one_offs": [{**kitchen, "amount": "5000.00", "paid_from": "investments"}]}
     for path in (PREVIEW, SAVE):
-        got = client_a.post(path, json=draft)
+        got = client_a.post(path, json=refund)
         assert got.status_code == 422, got.text
         assert got.json()["code"] == "household_scenario.one_off_invalid"
     assert _counts(world) == before

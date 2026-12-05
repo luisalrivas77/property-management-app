@@ -14347,8 +14347,8 @@ export interface components {
         };
         /**
          * OneOffPaidFrom
-         * @description Phase 10 §7.17 (f), D328: where a one-off expense is paid from. `investments` waits for
-         *     the walk to read it (Q-O202) and is refused on save and preview until then.
+         * @description Phase 10 §7.17 (f), D328: where a one-off expense is paid from. `investments`: the walk
+         *     takes it out of the funds and crypto (Q-O202, rules.plan.projection); refused on a refund.
          * @enum {string}
          */
         OneOffPaidFrom: "reserve" | "investments";

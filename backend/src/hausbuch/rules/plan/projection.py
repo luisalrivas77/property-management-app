@@ -15,7 +15,9 @@ paths, which it does not change:
 3. Each month k after the newest closed one, in this order: the reserve row R earns the typed
    reserve rate for the month, R × r ÷ 12 to the cent half-up (only while R > 0); R += the
    month's „Anlegbar“ (§7.1, the buffer kept back) − every savings plan; in December of a
-   property's sale year R += its net proceeds (counted once); R < 0 ends the walk (`used_up`);
+   property's sale year R += its net proceeds (counted once); an expense paid from the
+   investments (phase 10 §7.17 (f), Q-O202) leaves the classes with a rate in proportion to
+   their values at the month's end, or R when they hold less; R < 0 ends the walk (`used_up`);
    what lies above the reserve target moves out of R into the classes in the split's shares
    (no split or no target: nothing moves; nothing ever moves back).
 4. Funds and crypto per class with its typed rate r, over a stretch of m months ending on a 31
@@ -53,7 +55,7 @@ from hausbuch.schemas.plan import (
     SpendingChange,
 )
 
-from .levers import FlatYear, MonthBasis, add_months, month_at, months_after
+from .levers import FlatYear, MonthBasis, add_months, from_investments, month_at, months_after
 from .surplus import ZERO, cent
 
 CLASSES = (PlanClass.DEPOT, PlanClass.CRYPTO)
@@ -454,6 +456,19 @@ def _walk(
         month_took["proceeds"] = proceeds.get(int(ym[:4]), Fraction(0)) if december else Fraction(0)
         if december:
             reserve += proceeds.get(int(ym[:4]), Fraction(0))
+        # Phase 10 §7.17 (f), Q-O202: an expense paid from the investments leaves the funds and
+        # crypto in proportion to their values at the month's end; the reserve pays what they
+        # cannot. Either way it is no money paid in, so the parts' growth stays the growth.
+        cost = sum(
+            (Fraction(-o.amount) for o in levers.one_offs if o.month == ym and from_investments(o)),
+            Fraction(0),
+        )
+        spent: dict[PlanClass, Fraction] = {}
+        if cost > 0:
+            spent = _draw(cost, values, pays, by_class, rates)
+            if not spent:
+                reserve -= cost
+            month_took["paid_in"] -= cost
         taken: dict[PlanClass, Fraction] = {}
         if reserve < 0 and draw:
             taken = _draw(-reserve, values, pays, by_class, rates)
@@ -474,11 +489,12 @@ def _walk(
                 Fraction(by_class[c])
                 + moved * shares.get(c, Fraction(0))
                 - taken.get(c, Fraction(0))
+                - spent.get(c, Fraction(0))
             )
             pays[c].append(pay)
             paid[c] += pay
             if not taken:
-                out.invested += pay
+                out.invested += pay + spent.get(c, Fraction(0))
         bank = _cent(Fraction(start.bank) + reserve - r0)
         if monthly:
             now = {
