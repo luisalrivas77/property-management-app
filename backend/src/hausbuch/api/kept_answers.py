@@ -146,6 +146,7 @@ KEPT_ROUTES: tuple[str, ...] = (
     # Übersicht and Zu prüfen (§7.4)
     "/api/inbox",  # until its expiry (§7.5 (b))
     "/api/inbox/lines",  # until its expiry (§7.5 (b))
+    "/api/inbox/budget",  # §7.23 (d): the fixed budget's to-do, rows and the Berlin day
     "/api/properties",
     "/api/properties/equity",
     "/api/properties/payback",
@@ -1365,6 +1366,8 @@ async def warm_member(
     # (monthOneOffs.tsx, householdMonthCards.tsx: the month's and the year's) and the bridge
     # line (budgetKeep.tsx useGoalDetails)
     await get("/api/household-budget/fixed", {"month": running})
+    # §7.23 (d): Zu prüfen's „Budget prüfen“ card, from the view the line above kept
+    await get("/api/inbox/budget")
     await get("/api/household/one-offs", {"month": running})
     await get("/api/household/one-offs", {"month": running, "span": "year"})
     # §7.21 (d): the payments of the running month's categories (householdMonthCards loadLines)

@@ -140,7 +140,8 @@ function Inbox() {
   const shown = useRef("");
   const loading = useRef(true);
   useEffect(() => {
-    if (items) shown.current = listKey(items);
+    // GET /inbox's own cards: the check below reads it alone, without the budget card (§7.23 (d))
+    if (items) shown.current = listKey(items.filter((item) => item.kind !== "budget_check"));
   }, [items]);
   useEffect(() => {
     loading.current = inbox.loading;

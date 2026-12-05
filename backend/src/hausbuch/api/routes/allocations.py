@@ -64,6 +64,16 @@ def inbox_list(cmd: Cmd, settings: SettingsDep, request: Request) -> list[InboxI
     return timed.items
 
 
+@router.get("/inbox/budget")
+def inbox_budget(cmd: Cmd) -> list[InboxItem]:
+    """Zu prüfen's „Budget prüfen“ card (phase 10 §7.15 (f)), its own read since §7.23 (d)
+    (D353): it computes the fixed budget, which GET /inbox, every page's menu count, no longer
+    does. The Berlin day, as GET /household-budget/fixed reads it."""
+    from hausbuch.services.fixed_budget import budget_inbox_items  # it imports the plan
+
+    return cmd.read(budget_inbox_items, datetime.now(LOCAL_TIME_ZONE).date())
+
+
 @router.get("/inbox/lines")
 def inbox_lines_get(cmd: Cmd, settings: SettingsDep, request: Request) -> InboxLines:
     """Phase 10 §7.3 (5): the bank lines and statement imports the cards of GET /inbox look up

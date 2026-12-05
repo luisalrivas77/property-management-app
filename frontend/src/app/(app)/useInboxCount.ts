@@ -4,7 +4,7 @@
 // the old sidebar (Sidebar.tsx).
 import { useEffect, useRef, useState } from "react";
 
-import { INBOX_CHANGED, INBOX_REUSE_MS, fetchInbox } from "@/lib/inboxCount";
+import { INBOX_CHANGED, INBOX_REUSE_MS, fetchBudgetCards, fetchInbox } from "@/lib/inboxCount";
 
 const COUNT_REFRESH_MS = 60_000;
 const ROUTE_REFRESH_MS = INBOX_REUSE_MS;
@@ -21,6 +21,7 @@ export function useInboxCount(pathname: string): number | null {
   const [count, setCount] = useState<number | null>(null);
   const refreshRef = useRef<(() => void) | null>(null);
   const fetchedAt = useRef(0);
+  const budgetCards = useRef(0); // the „Budget prüfen“ card, read on its own (§7.23 (d))
 
   useEffect(() => {
     if (Date.now() - fetchedAt.current >= ROUTE_REFRESH_MS) refreshRef.current?.();
@@ -33,13 +34,22 @@ export function useInboxCount(pathname: string): number | null {
     function refresh() {
       const mine = ++latest;
       fetchedAt.current = Date.now();
+      let listed: number | null = null; // GET /inbox's count, shown at once without the budget's
       fetchInbox().then(
         (items) => {
-          if (!cancelled && mine === latest) setCount(items.length);
+          listed = items.length;
+          if (!cancelled && mine === latest) setCount(listed + budgetCards.current);
         },
         () => {
           if (!cancelled && mine === latest) setCount(null);
         },
+      );
+      fetchBudgetCards().then(
+        (cards) => {
+          budgetCards.current = cards.length;
+          if (!cancelled && mine === latest && listed !== null) setCount(listed + cards.length);
+        },
+        () => undefined, // the count stays the list's
       );
     }
     function refreshIfVisible() {

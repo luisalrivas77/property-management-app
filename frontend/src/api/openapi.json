@@ -6247,6 +6247,39 @@
         }
       }
     },
+    "/api/inbox/budget": {
+      "get": {
+        "summary": "Inbox Budget",
+        "description": "Zu prüfen's „Budget prüfen“ card (phase 10 §7.15 (f)), its own read since §7.23 (d)\n(D353): it computes the fixed budget, which GET /inbox, every page's menu count, no longer\ndoes. The Berlin day, as GET /household-budget/fixed reads it.",
+        "operationId": "inbox_budget_api_inbox_budget_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/InboxItem"
+                  },
+                  "type": "array",
+                  "title": "Response Inbox Budget Api Inbox Budget Get"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/inbox/lines": {
       "get": {
         "summary": "Inbox Lines Get",
@@ -11595,6 +11628,7 @@
     "/api/workspace/settings": {
       "get": {
         "summary": "Workspace Settings Get",
+        "description": "The settings and the mail flag in one transaction (phase 10 §7.23 (b), D351).",
         "operationId": "workspace_settings_get_api_workspace_settings_get",
         "responses": {
           "200": {

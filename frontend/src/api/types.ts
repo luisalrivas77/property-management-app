@@ -2313,6 +2313,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/inbox/budget": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Inbox Budget
+         * @description Zu prüfen's „Budget prüfen“ card (phase 10 §7.15 (f)), its own read since §7.23 (d)
+         *     (D353): it computes the fixed budget, which GET /inbox, every page's menu count, no longer
+         *     does. The Berlin day, as GET /household-budget/fixed reads it.
+         */
+        get: operations["inbox_budget_api_inbox_budget_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/inbox/lines": {
         parameters: {
             query?: never;
@@ -4403,7 +4425,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Workspace Settings Get */
+        /**
+         * Workspace Settings Get
+         * @description The settings and the mail flag in one transaction (phase 10 §7.23 (b), D351).
+         */
         get: operations["workspace_settings_get_api_workspace_settings_get"];
         put?: never;
         post?: never;
@@ -26223,6 +26248,35 @@ export interface operations {
         };
     };
     inbox_list_api_inbox_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InboxItem"][];
+                };
+            };
+            /** @description Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5) */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    inbox_budget_api_inbox_budget_get: {
         parameters: {
             query?: never;
             header?: never;
