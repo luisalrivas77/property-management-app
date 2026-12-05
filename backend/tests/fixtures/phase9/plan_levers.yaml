@@ -6,6 +6,15 @@
 # from their first to their last month (no end: to the horizon); a one-off counts in its month;
 # a one-off phase 4b proposes (source return_estimate) counts only once accepted.
 #
+# Amended 5 Dec 2026 by phase 10 D343 (Luis: „Go with A“): each row runs D339's „Notfallmodus“
+# as the walk does; a month whose cash before the plans (free less its one-offs) does not cover
+# the row's plans pauses them by the shortfall and keeps no buffer. Recomputed by the reference
+# model (tests/fixture_models_phase9.py `path_rows`), never by hand: `income_change_window`'s
+# as_is row (September to December 2027 save 513.33 under the plans' 550.00) and
+# `reserve_used_up`'s three rows with plans (the plans pause from September 2027 on, so no row
+# is used up; before, pause:depot −3,130.70 used up 2031-09, pause:exchange −18,130.70 used up
+# 2030-01, as_is −27,130.70 used up 2029-07). The other cases have no such month.
+#
 # Every case is §15.2's household: newest closed May 2027, reserve 16,830.00, target
 # 23,119.98 (6 × the need 3,853.33 from need-class spending since phase 10 D305, 25 Nov 2026;
 # 26,820.00 until then, so only `reached` and `months_needed` moved), plans depot 400.00 and
@@ -60,20 +69,23 @@ cases:
         - {key: reserve_first, reached: "2028-03", months_needed: 10, used_up: null, reserve_at_horizon: "77735.77"}
         - {key: "pause:depot", reached: "2028-06", months_needed: 13, used_up: null, reserve_at_horizon: "68735.77"}
         - {key: "pause:exchange", reached: "2028-12", months_needed: 19, used_up: null, reserve_at_horizon: "53735.77"}
-        - {key: as_is, reached: "2029-05", months_needed: 24, used_up: null, reserve_at_horizon: "44735.77"}
+        - {key: as_is, reached: "2029-04", months_needed: 23, used_up: null, reserve_at_horizon: "45087.77"}
       todos: []
 
   - id: reserve_used_up
-    description: §15.2, −1,500.00 a month from September 2027 with no end
+    description: >-
+      §15.2, −1,500.00 a month from September 2027 with no end; since D343 („Go with A“) every
+      row pauses its plans from then on, so the reserve pays only the free cash below 0 and no
+      row is used up within the horizon
     <<: *household
     flat_years: *flat_years
     income_changes: [{monthly_net: "-1500.00", from_month: "2027-09"}]
     expect:
       rows:
         - {key: reserve_first, reached: null, months_needed: null, used_up: null, reserve_at_horizon: "5869.30"}
-        - {key: "pause:depot", reached: null, months_needed: null, used_up: "2031-09", reserve_at_horizon: "-3130.70"}
-        - {key: "pause:exchange", reached: null, months_needed: null, used_up: "2030-01", reserve_at_horizon: "-18130.70"}
-        - {key: as_is, reached: null, months_needed: null, used_up: "2029-07", reserve_at_horizon: "-27130.70"}
+        - {key: "pause:depot", reached: null, months_needed: null, used_up: null, reserve_at_horizon: "5419.30"}
+        - {key: "pause:exchange", reached: null, months_needed: null, used_up: null, reserve_at_horizon: "4669.30"}
+        - {key: as_is, reached: null, months_needed: null, used_up: null, reserve_at_horizon: "4219.30"}
       todos: []
 
   - id: one_off_in_month

@@ -236,33 +236,7 @@ def _spending_need(world: World, private: Private, *, groceries: str, salary: st
             _book(world, line, salary, C.HH_SALARY)
 
 
-def _walked(got, target=None):
-    """The walk's reserve row recomputed from the plan's months (§7.1) and the savings plans,
-    phase 10 §7.19 (c), D339 („Notfallmodus“): a month whose free cash does not cover the plans
-    pays the plans only from what it has (none when it is below 0) and keeps no buffer; any
-    other month adds its investable less the plans. These worlds save no budget (no want part)
-    and plan no one-off. Returns (the reserve's change, what moved above `target`, what the
-    plans paid in, the months in „Notfallmodus“)."""
-    plans = got.already_invested or Decimal("0.00")
-    reserve = got.reserve.amount
-    moved = paid = Decimal("0.00")
-    emergency = []
-    for m in got.months:
-        if m.free < plans:
-            emergency.append(m.month)
-            pay = max(Decimal("0.00"), m.free)
-            reserve += m.free - pay
-        else:
-            pay = plans
-            reserve += m.investable - plans
-        paid += pay
-        if target is not None and reserve > target:
-            moved += reserve - target
-            reserve = target
-    return reserve - got.reserve.amount, moved, paid, emergency
-
-
-def test_the_projections_bank_row_is_the_walks_reserve_row(world):
+def test_the_projections_bank_row_is_the_as_is_path(world):
     """Done check of step 2 (§7.5 (4)), while the reserve stays below its target: from the
     stored run at the newest closed month-end, bank(k) − bank(0) equals the as_is path's
     reserve(k) − reserve(0); with a horizon ending on December 2028 the first point's bank row
@@ -270,11 +244,9 @@ def test_the_projections_bank_row_is_the_walks_reserve_row(world):
     above the target, so the world's target (24 months × a need of 600 €) stays above the
     reserve: the pay meets the need, and the reserve grows in 2027 and falls in 2028 (the
     flat's −50 € a month), never reaching 14,400 €.
-    Amended 5 Dec 2026 by phase 10 §7.19 (c), D339 („Notfallmodus“): the 2028 months no longer
-    cover the savings plans, so the walk pauses them there while the phase-9 as_is path (every
-    plan continued, rules/plan/paths.py, unchanged by D339) does not; the bank row now follows
-    the walk's own reserve row, recomputed from the plan's months, and differs from the path by
-    the plans paused."""
+    Phase 10 D339, D343 (Luis, 5 Dec 2026: „Go with A“): the 2028 months no longer cover the
+    savings plans, so the walk pauses them there, and the as_is path does the same through the
+    same function: the identity holds in those months too."""
     private, _ = _savings_history(world)
     _spending_need(world, private, groceries="600.00", salary="600.00")
     _bought_in_2026(world)
@@ -296,12 +268,10 @@ def test_the_projections_bank_row_is_the_walks_reserve_row(world):
     assert projection.points
     [point] = projection.points
     assert point.on == date(2028, 12, 31)
+    emergency = [e.month for e in projection.emergency]
+    assert emergency and all(m.startswith("2028") for m in emergency)
     as_is = next(p for p in got.paths if p.key == "as_is")
-    change, moved, _, emergency = _walked(got, got.reserve.target)
-    assert moved == 0 and emergency and all(m.startswith("2028") for m in emergency)
-    assert [e.month for e in projection.emergency] == emergency
-    assert point.bank - projection.start.bank == change
-    assert change > as_is.reserve_at_horizon - got.reserve.amount  # the plans paused in 2028
+    assert point.bank - projection.start.bank == as_is.reserve_at_horizon - got.reserve.amount
     assert point.bank != projection.start.bank
     kinds = [(a.kind.value, a.value) for a in projection.assumptions]
     assert kinds == [("depot_rate", Decimal("0.030")), ("flat_growth", Decimal("0.02"))]
@@ -313,11 +283,10 @@ def test_money_above_the_target_moves_once_into_the_depot(world):
     month together with that month's saving, and nothing below the target moves. The bank row
     is the as_is path less what moved; the depot's paid-in is what moved plus the savings
     plans, so the moved money is on one row only and the sum of both rows changes as the
-    as_is path plus the plans (rate 3 %, its growth apart).
-    Amended 5 Dec 2026 by phase 10 §7.19 (c), D339 („Notfallmodus“): this world's months save
-    less than the plans, so the walk pauses them by the shortfall and the reserve no longer
-    gives; the bank row and the paid-in follow the walk's reserve row recomputed from the
-    plan's months (`_walked`), not the phase-9 as_is path, which keeps every plan running."""
+    as_is path plus the plans paid (rate 3 %, its growth apart).
+    Phase 10 D339, D343 (Luis, 5 Dec 2026: „Go with A“): this world's months save less than the
+    plans, so the walk and the as_is path alike pause them by the shortfall and the reserve no
+    longer gives; the plans paid are the plans less what `projection.emergency` paused."""
     private, _ = _savings_history(world)
     _spending_need(world, private, groceries="300.00", salary=None)
     _bought_in_2026(world)
@@ -335,19 +304,22 @@ def test_money_above_the_target_moves_once_into_the_depot(world):
     assert (reserve.need, reserve.target) == (Decimal("300.00"), Decimal("7200.00"))
     assert got.above_target == reserve.amount - reserve.target > 0
     as_is = next(p for p in got.paths if p.key == "as_is")
-    assert as_is.to_reserve_first_month < 0  # this month's saving is below the plans
-    change, moved, paid, emergency = _walked(got, reserve.target)
-    assert moved == got.above_target  # all of it moves in month 1, nothing below the target
-    assert emergency and [e.month for e in got.projection.emergency] == emergency
+    first = as_is.to_reserve_first_month
+    plans = got.already_invested  # the savings plans' monthly amount
+    emergency = got.projection.emergency
+    assert emergency and emergency[0].month == got.months[0].month  # saves less than the plans
+    paused = sum((e.paused_plans for e in emergency), Decimal("0.00"))
+    assert plans and paused > 0
+    moved = got.above_target + first  # month 1: R(0) + first − target
     [point] = got.projection.points
     start = got.projection.start
     assert point.on == date(2028, 12, 31) and got.projection.used_up is None
-    assert point.bank - start.bank == change  # the reserve row, net of what moved
+    assert point.bank - start.bank == as_is.reserve_at_horizon - reserve.amount - moved
     assert point.change is not None
-    assert point.change.paid_in == moved + paid
+    assert point.change.paid_in == moved + 21 * plans - paused
     growth = point.change.from_assumptions
     assert (point.bank + point.depot) - (start.bank + start.depot) - growth == (
-        change + moved + paid
+        as_is.reserve_at_horizon - reserve.amount + 21 * plans - paused
     )
 
 

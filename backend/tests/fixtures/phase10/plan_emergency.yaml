@@ -11,6 +11,13 @@
 # 1,000), no flat, a 10 % buffer, one savings plan of 400 into the funds, the reserve at 12,000
 # (6 × the need 2,000), no reserve rate, no split (nothing moves out of the reserve). A normal
 # month: free 1,000, buffer 100, investable 900, R += 900 − 400 = 500.
+#
+# `paths` (added 5 Dec 2026 by D343, Luis: „Go with A“): phase 9's reserve path rows run the
+# same rule, each with its own plans (reserve_first: none, pause:depot: none, as_is: the 400),
+# through the same `paused()` as the walk; the row's reserve at `until`, recomputed on load by
+# tests/fixture_models_phase10.py `emergency_paths`. A path runs over every month (it does not
+# stop at a reserve below 0). Where the walk is not used up, as_is at `until` is the walk's
+# reserve that month (phase 9 §7.5 step 4's identity, whole again).
 bases:
   household: &household
     newest_closed: "2027-02"
@@ -35,6 +42,8 @@ cases:
     <<: *household
     income_changes: [{monthly_net: "-4000.00", from_month: "2027-03", to_month: "2027-10"}]
     until: "2027-12"
+    # D343: as_is −2,000 × 8 + 500 × 2; reserve_first pauses the wants only (−2,000 × 8 + 900 × 2)
+    paths: {reserve_first: "-2200.00", "pause:depot": "-2200.00", as_is: "-3000.00"}
     expect:
       used_up: "2027-09"
       months:
@@ -53,6 +62,8 @@ cases:
     <<: *household
     income_changes: [{monthly_net: "-2000.00", from_month: "2027-03", to_month: "2027-05"}]
     until: "2027-06"
+    # D343: reserve_first, with no plan to pause, pauses 1,000 of wants a month (base −1,000)
+    paths: {reserve_first: "12900.00", "pause:depot": "12900.00", as_is: "12500.00"}
     expect:
       used_up: null
       months:
@@ -69,6 +80,8 @@ cases:
     <<: *household
     income_changes: [{monthly_net: "-800.00", from_month: "2027-03", to_month: "2027-04"}]
     until: "2027-05"
+    # D343: reserve_first has no plan, so base 200 covers it: 180 a month after the buffer
+    paths: {reserve_first: "13260.00", "pause:depot": "13260.00", as_is: "12500.00"}
     expect:
       used_up: null
       months:
@@ -83,6 +96,7 @@ cases:
     <<: *household
     income_changes: [{monthly_net: "-4000.00", from_month: "2027-03", to_month: "2027-04"}]
     until: "2027-06"
+    paths: {reserve_first: "9800.00", "pause:depot": "9800.00", as_is: "9000.00"}
     expect:
       used_up: null
       months:
@@ -101,6 +115,8 @@ cases:
     planned_from: null
     income_changes: [{monthly_net: "-4000.00", from_month: "2027-03"}]
     until: "2027-12"
+    # D343: a path runs past 0 (no row stops); every row pays the 3,000 for ten months
+    paths: {reserve_first: "-18000.00", "pause:depot": "-18000.00", as_is: "-18000.00"}
     expect:
       used_up: "2027-07"
       months:
@@ -114,6 +130,7 @@ cases:
     <<: *household
     income_changes: []
     until: "2027-04"
+    paths: {reserve_first: "13800.00", "pause:depot": "13800.00", as_is: "13000.00"}
     expect:
       used_up: null
       months:

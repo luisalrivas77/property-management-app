@@ -4,7 +4,11 @@ tests/fixtures/phase9/paths.yaml.
 Rows: `reserve_first` (every plan paused), `pause:<plan>` for each of the four largest plans
 (largest first, a tie in the plans' order), `as_is` (every plan continued); under the advice
 mode `generic` only the first and the last. reserve(k) = reserve(k−1) + investable(k) − the
-plans that continue, from the reserve at the end of the newest closed month. `reached`: the
+plans that continue, from the reserve at the end of the newest closed month. Phase 10 D343
+(Luis, 5 Dec 2026: „Go with A“): each month goes through the walk's own
+`projection.month_money` (D339's „Notfallmodus“): a month whose cash before the row's plans
+does not cover them pauses the plans, then the wants, keeps no buffer, and the reserve pays
+the rest; „im Monat“ and „ab <Monat>“ follow the same rule. `reached`: the
 first month with reserve ≥ target; `used_up`: the first month below 0. A reserve already at its
 target gives every row reached = the newest closed month and months_needed 0. Rows sorted by
 `reached`, the rows never reached last, ties in the order above; no row is recommended. The
@@ -15,7 +19,7 @@ month's, with each path's amount from then on, for the screen's „ab Januar 202
 `holds_from` says whether that one month's figure holds from then on, else it is not shown.
 """
 
-from collections.abc import Sequence
+from collections.abc import Callable, Iterator, Sequence
 from dataclasses import dataclass, field
 from decimal import Decimal
 from typing import Protocol
@@ -23,7 +27,16 @@ from typing import Protocol
 from hausbuch.schemas.advice import AdviceMode
 from hausbuch.schemas.plan import FlatChange, OneOff, Path, PathLater, PlanMonth
 
+from .projection import month_money
 from .surplus import ZERO
+
+# the want part of a month (MonthBasis.wants); none without a saved budget
+Wants = Callable[[str], Decimal]
+
+
+def no_wants(_: str) -> Decimal:
+    return ZERO
+
 
 SHOWN_PAUSES = 4
 
@@ -56,6 +69,33 @@ def path_defs(
     return defs, [p.key for p in order[SHOWN_PAUSES:]]
 
 
+def to_reserve(
+    month: PlanMonth,
+    plans: Decimal,
+    one_offs: Sequence[OneOff] = (),
+    wants: Wants = no_wants,
+) -> Decimal:
+    """What one month adds to a row's reserve with `plans` running on it (D343: through the
+    walk's month_money). `one_offs`: the levers' one-offs when `month` carries them, none for
+    a month without them, so a refund never reads as cash before the plans twice."""
+    inflow, running, _ = month_money(month, one_offs, plans, wants(month.month))
+    return inflow - running
+
+
+def reserve_row(
+    start: Decimal,
+    months: Sequence[PlanMonth],
+    plans: Decimal,
+    one_offs: Sequence[OneOff] = (),
+    wants: Wants = no_wants,
+) -> Iterator[tuple[str, Decimal]]:
+    """One row's reserve month by month from `start`, each month's value after it."""
+    value = start
+    for month in months:
+        value += to_reserve(month, plans, one_offs, wants)
+        yield month.month, value
+
+
 def paths(
     start: Decimal,
     target: Decimal,
@@ -64,16 +104,20 @@ def paths(
     newest_closed: str,
     mode: AdviceMode = AdviceMode.OWN_USE,
     steady: Sequence[PlanMonth] | None = None,
+    one_offs: Sequence[OneOff] = (),
+    wants: Wants = no_wants,
 ) -> PathRows:
     """Every path month by month over `months` (§7.1's, k = 1 … horizon); none recommended.
 
     `steady`: the same months without the one-offs. When given, „im Monat“
     (`to_reserve_first_month`) is taken from its first month, so a refund expected in the first
     plan month is not shown as the monthly rate; `reached`, `used_up` and
-    `reserve_at_horizon` still run over `months`, one-offs included (PR #434 review B)."""
+    `reserve_at_horizon` still run over `months`, one-offs included (PR #434 review B).
+    `one_offs`: the one-offs inside `months` (D343: they never start „Notfallmodus“);
+    `wants`: the want part of a month (MonthBasis.wants)."""
     if not months:
         raise ValueError("a path runs over at least one month")
-    first = (steady or months)[0]
+    first, first_one_offs = (steady[0], ()) if steady else (months[0], one_offs)
     defs, others = path_defs(plans, mode)
     rows = []
     for key, paused in defs:
@@ -81,17 +125,17 @@ def paths(
         value = start
         reached = (newest_closed, 0) if start >= target else None
         used = None
-        for k, month in enumerate(months, start=1):
-            value += month.investable - continuing
+        walked = reserve_row(start, months, continuing, one_offs, wants)
+        for k, (ym, value) in enumerate(walked, start=1):
             if reached is None and value >= target:
-                reached = (month.month, k)
+                reached = (ym, k)
             if used is None and value < 0:
-                used = month.month
+                used = ym
         rows.append(
             Path(
                 key=key,
                 paused=paused,
-                to_reserve_first_month=first.investable - continuing,
+                to_reserve_first_month=to_reserve(first, continuing, first_one_offs, wants),
                 reached=reached[0] if reached else None,
                 months_needed=reached[1] if reached else None,
                 used_up=used,
@@ -121,11 +165,12 @@ def flat_change(
     months: Sequence[PlanMonth],
     mean: Decimal,
     mode: AdviceMode = AdviceMode.OWN_USE,
+    wants: Wants = no_wants,
 ) -> FlatChange | None:
     """The first month k > 1 whose flat result differs from month 1's, over `months` as §7.1
-    gives them without one-offs (so a one-off month is never taken for the change), with each
-    path's investable(k) less the plans that continue on it; None when the flat's result
-    never changes over the horizon."""
+    gives them without one-offs (so a one-off month is never taken for the change), with what
+    that month adds to each path's reserve (D343: through the walk's month_money); None when
+    the flat's result never changes over the horizon."""
     if not months:
         return None
     before = months[0].flat
@@ -141,8 +186,12 @@ def flat_change(
         paths=[
             PathLater(
                 key=key,
-                to_reserve=change.investable
-                - sum((p.monthly for p in plans if p.key not in paused), ZERO),
+                to_reserve=to_reserve(
+                    change,
+                    sum((p.monthly for p in plans if p.key not in paused), ZERO),
+                    (),
+                    wants,
+                ),
             )
             for key, paused in defs
         ],

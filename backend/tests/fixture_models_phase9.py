@@ -1253,14 +1253,27 @@ def path_rows(
         month_function(newest, k, month, flat_years, changes, one_offs)
         for k in range(1, horizon + 1)
     ]
+
+    def to_reserve(step: tuple[str, Decimal, Decimal, Decimal], continuing: Decimal) -> Decimal:
+        # phase 10 D343 (Luis, 5 Dec 2026: „Go with A“): each row runs D339's „Notfallmodus“
+        # as the walk does; a month whose cash before the plans (free less its one-offs) does
+        # not cover the row's plans pauses them by the shortfall and keeps no buffer. These
+        # households save no budget, so no want part pauses.
+        ym, _, free, investable = step
+        base = free - sum((o.amount for o in one_offs if o.month == ym), ZERO)
+        if base >= continuing:
+            return investable - continuing
+        return free - (continuing - min(continuing, continuing - base))
+
     rows = []
     for key, paused in defs:
         continuing = sum((p.monthly for p in plans if p.key not in paused), ZERO)
         value = start
         reached = (newest, 0) if start >= target else None
         used = None
-        for k, (ym, _, _, investable) in enumerate(steps, start=1):
-            value += investable - continuing
+        for k, step in enumerate(steps, start=1):
+            ym = step[0]
+            value += to_reserve(step, continuing)
             if reached is None and value >= target:
                 reached = (ym, k)
             if used is None and value < 0:
@@ -1269,7 +1282,7 @@ def path_rows(
             PaRow(
                 key=key,
                 paused=paused,
-                to_reserve_first_month=steps[0][3] - continuing,
+                to_reserve_first_month=to_reserve(steps[0], continuing),
                 reached=reached[0] if reached else None,
                 months_needed=reached[1] if reached else None,
                 used_up=used,

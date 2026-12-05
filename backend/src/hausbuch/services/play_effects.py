@@ -27,12 +27,14 @@ from sqlalchemy import Connection
 from hausbuch.rules.budget import fixed_budget as FB
 from hausbuch.rules.budget.budget import month_codes, placed
 from hausbuch.rules.plan.levers import add_months, from_investments
+from hausbuch.rules.plan.paths import Wants, no_wants, reserve_row
 from hausbuch.schemas.allocation import AllocationCategory as C
 from hausbuch.schemas.budget import BudgetJudgementWord, BudgetLineKey
 from hausbuch.schemas.plan import (
     HouseholdLevers,
     HouseholdPlan,
     HouseholdScenario,
+    OneOff,
     PlanMonth,
     SavedBudget,
 )
@@ -47,7 +49,7 @@ from hausbuch.schemas.play_effects import (
 from . import fixed_budget as F
 from .errors import RuleViolationError
 from .household_scenarios import list_scenarios
-from .plan import _plan, _scenario, plan_parts, previewed
+from .plan import PlanParts, _scenario, plan_parts, previewed
 from .plan_inputs import PlanInputs
 
 ZERO = Decimal("0.00")
@@ -69,9 +71,9 @@ def play_effects(
     saved_levers = HouseholdLevers() if saved_row is None else saved_row.levers
     row, reads = previewed(conn, today, levers, scenario_id, inputs)
     saved_plan = plan_parts(conn, today, saved_row, saved_levers, None, inputs)[0]
-    typed_plan = _plan(conn, today, row, levers, reads, inputs)
+    typed_plan, typed_parts = plan_parts(conn, today, row, levers, reads, inputs)
     out = PlayEffects(
-        reserve_dip=_dip_of(typed_plan, levers),
+        reserve_dip=None if typed_parts is None else _dip_of(typed_plan, levers, typed_parts),
         year_ends=year_ends(saved_plan, typed_plan),
     )
     if saved_row is None:
@@ -123,9 +125,9 @@ def adopted(r: F.BudgetReads, today: date) -> SavedBudget | None:
 # --- frames 3, 11 --------------------------------------------------------------------------------
 
 
-def _dip_of(plan: HouseholdPlan, levers: HouseholdLevers) -> ReserveDip | None:
+def _dip_of(plan: HouseholdPlan, levers: HouseholdLevers, parts: PlanParts) -> ReserveDip | None:
     """From the first expense among the one-offs in the plan's months (a refund or a one-off
-    in a closed month is no dip)."""
+    in a closed month is no dip); the months' wants from the plan's basis (D343)."""
     walked = {m.month for m in plan.months}
     spent = [
         o.month
@@ -136,7 +138,13 @@ def _dip_of(plan: HouseholdPlan, levers: HouseholdLevers) -> ReserveDip | None:
         return None
     continuing = sum((p.monthly for p in plan.plans), ZERO)
     return reserve_dip(
-        plan.reserve.amount, plan.reserve.target, continuing, plan.months, min(spent)
+        plan.reserve.amount,
+        plan.reserve.target,
+        continuing,
+        plan.months,
+        min(spent),
+        levers.one_offs,
+        parts.basis.wants,
     )
 
 
@@ -146,20 +154,22 @@ def reserve_dip(
     continuing: Decimal,
     months: Sequence[PlanMonth],
     one_off: str,
+    one_offs: Sequence[OneOff] = (),
+    wants: Wants = no_wants,
 ) -> ReserveDip | None:
-    """The `as_is` walk of rules.plan.paths (every plan continued): the lowest reserve from
-    the month of the first one-off (`one_off`) on, and the first later month at or above
-    `target`; None when that month is outside `months` or the reserve does not fall in it."""
-    value, before = start, start
+    """The `as_is` row of rules.plan.paths (every plan running, „Notfallmodus“ as the walk
+    runs it, D343): the lowest reserve from the month of the first one-off (`one_off`) on, and
+    the first later month at or above `target`; None when that month is outside `months` or
+    the reserve does not fall in it. `one_offs`: those inside `months`."""
+    before = start
     walk: list[tuple[str, Decimal]] = []
     at: int | None = None
-    for month in months:
-        value += month.investable - continuing
-        if month.month == one_off:
+    for ym, value in reserve_row(start, months, continuing, one_offs, wants):
+        if ym == one_off:
             if value >= before:
                 return None
             at = len(walk)
-        walk.append((month.month, value))
+        walk.append((ym, value))
         before = value
     if at is None:
         return None

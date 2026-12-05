@@ -90,8 +90,10 @@ PAID_FROM_RULE_VERSION = "518363fca732c09c9b144e374947f6405df5349e46505eaf8d1475
 # Moved 5 Dec 2026 by §7.19 (c), D339 („Notfallmodus“, Luis's answer to Q-O208): a walk month
 # whose income does not cover the budget and the plans pauses the plans, then the wants
 # (rules/plan/projection.py EMERGENCY_ORDER); a walk without such a month is unchanged. No stored
-# figure moves: the walk is computed on read (was 33a320db...).
-ONE_OFFS_RULE_VERSION = "fd7c01720d6a5eb3304a2e6edcdbe724f5fa362415d9cb4e747deaf2d7e01398"
+# figure moves: the walk is computed on read (was 33a320db...). 5 Dec 2026, D343 (Luis: „Go
+# with A“): the reserve paths run the same rule through projection.month_money; computed on
+# read too (was fd7c0172...).
+ONE_OFFS_RULE_VERSION = "030ee3cb9880270718a3ee6522e7ba75954656ddce3c29a8ea6f5dfe663ed57f"
 
 
 def _view(case: phase10.BudgetCase):

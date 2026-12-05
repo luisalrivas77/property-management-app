@@ -50,7 +50,9 @@ from hausbuch.schemas.plan import (
     HouseholdLevers,
     InvestmentSplit,
     NetWorthProjection,
+    OneOff,
     PlanClass,
+    PlanMonth,
     ProjectionChange,
     ProjectionPoint,
     SpendingChange,
@@ -318,6 +320,25 @@ def paused(base: Decimal, plans: Decimal, wants: Decimal) -> tuple[Decimal, Deci
     return taken["plans"], taken["wants"]
 
 
+def month_money(
+    month: PlanMonth, one_offs: Sequence[OneOff], plans: Decimal, wants: Decimal
+) -> tuple[Decimal, Decimal, tuple[Decimal, Decimal] | None]:
+    """One month of the walk and of every reserve path row (D339; D343, Luis 5 Dec 2026: „Go
+    with A“): (what reaches the reserve row before the plans, the plans paid, the pause or
+    None). `plans`: the plans that run on this row; `wants`: the month's want part. The
+    month's cash one-offs (`one_offs` in its month, none paid from the investments) never start
+    „Notfallmodus“; the free cash still carries them. In such a month no buffer is kept and the
+    paused wants stay in the row."""
+    cash = sum(
+        (o.amount for o in one_offs if o.month == month.month and not from_investments(o)),
+        ZERO,
+    )
+    pause = paused(month.free - cash, plans, wants)
+    if pause is None:
+        return month.investable, plans, None
+    return month.free + pause[1], plans - pause[0], pause
+
+
 @dataclass(frozen=True)
 class WalkMonth:
     month: str  # YYYY-MM
@@ -472,19 +493,13 @@ def _walk(
         month = month_at(basis, k, flat_month, levers.income_changes, levers.one_offs)
         ym = month.month
         # D339: the budget and the plans against the month's cash; one-offs never start it
-        cash_one_offs = sum(
-            (o.amount for o in levers.one_offs if o.month == ym and not from_investments(o)),
-            ZERO,
-        )
-        pause = paused(month.free - cash_one_offs, continuing, basis.wants(ym))
-        inflow = month.investable if pause is None else month.free + pause[1]
+        inflow, running, pause = month_money(month, levers.one_offs, continuing, basis.wants(ym))
         month_took = {"paid_in": Fraction(inflow), "interest": Fraction(0)}
         if vc.reserve is not None and reserve > 0:
             # the month's interest to the cent, half-up, as a bank credits it (exact fractions
             # would compound a denominator over up to 480 months)
             month_took["interest"] = Fraction(cent(_dec(reserve) * vc.reserve / 12))
             reserve += month_took["interest"]
-        running = continuing if pause is None else continuing - pause[0]
         reserve += Fraction(inflow - running)
         if pause is not None:
             out.emergency.append(

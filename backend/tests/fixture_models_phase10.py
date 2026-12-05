@@ -1514,6 +1514,47 @@ class EmergencyExpect(Schema):
     months: list[EmergencyMonthExpect]
 
 
+def _next_month(ym: str) -> str:
+    year, month = int(ym[:4]), int(ym[5:])
+    return f"{year + month // 12}-{month % 12 + 1:02d}"
+
+
+def emergency_paths(case: EmergencyCase) -> dict[str, Decimal]:
+    """Phase 10 D343 (Luis, 5 Dec 2026: „Go with A“): each reserve path row (phase 9 §7.2:
+    reserve_first pauses every plan, pause:<plan> one, as_is none) runs D339's „Notfallmodus“
+    as the walk does, recomputed here apart from the code: per month the free cash (income in
+    force + the flat − the regular spending, the saved budget's total from its first month),
+    base = free (no one-offs here); base below the row's plans pauses them, then the wants (the
+    budget's total less its needs), each up to the shortfall, no buffer; else the month adds
+    its investable less the plans. The row's reserve at `until`, months past a reserve below
+    0 included (a path runs over every month)."""
+    keys = list(case.plans)
+    defs = [("reserve_first", keys)] + [(f"pause:{k.value}", [k]) for k in keys] + [("as_is", [])]
+    out: dict[str, Decimal] = {}
+    for key, paused in defs:
+        plans = sum((m for c, m in case.plans.items() if c not in paused), Decimal("0.00"))
+        value, ym = case.reserve_start, case.newest_closed
+        while ym < case.until:
+            ym = _next_month(ym)
+            budget = case.planned_from is not None and ym >= case.planned_from
+            regular = case.planned_spending if budget else case.mean_regular_spending
+            wants = case.planned_spending - case.planned_needs if budget else Decimal("0.00")
+            free = case.mean_income - regular + case.mean_rental_cash
+            for change in case.income_changes:
+                if change.from_month <= ym and (change.to_month is None or ym <= change.to_month):
+                    free += change.monthly_net
+            if free >= plans:
+                buffer = (free * case.buffer_percent / 100).quantize(Decimal("0.01"))
+                value += free - (buffer if free > 0 else Decimal("0.00")) - plans
+                continue
+            short = plans - free
+            paused_plans = min(plans, short)
+            paused_wants = min(wants, short - paused_plans)
+            value += free + paused_wants - (plans - paused_plans)
+        out[key] = value
+    return out
+
+
 class EmergencyCase(Schema):
     id: str
     description: str
@@ -1530,6 +1571,8 @@ class EmergencyCase(Schema):
     income_changes: list[IncomeChange]
     until: YearMonth
     expect: EmergencyExpect
+    # Phase 10 D343: each reserve path row's reserve at `until`, recomputed on load
+    paths: dict[str, Money] | None = None
 
     @model_validator(mode="after")
     def _needs_within_budget(self) -> Self:
@@ -1537,6 +1580,10 @@ class EmergencyCase(Schema):
             raise ValueError("planned_needs comes with planned_spending")
         if self.planned_needs is not None and self.planned_needs > self.planned_spending:
             raise ValueError("the needs are part of the budget")
+        if self.paths is not None:
+            got = emergency_paths(self)
+            if got != self.paths:
+                raise ValueError(f"{self.id}: paths recomputed {got}, fixture {self.paths}")
         return self
 
 

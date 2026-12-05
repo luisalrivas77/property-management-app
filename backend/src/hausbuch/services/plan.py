@@ -848,12 +848,14 @@ class PlanParts:
     """What the household goal reads beside the plan (phase 10 §7.9 (d), services.goal): the
     window's household months, the codes' means, the reserve and the projection's inputs, so
     the goal walks phase 9's projection month by month without computing any of it again.
-    `projection` is None while the plan's projection has to-dos."""
+    `projection` is None while the plan's projection has to-dos. `basis`: the month function's
+    basis the plan's months and paths ran on (its `wants`, D343)."""
 
     months: tuple[HouseholdMonth, ...]
     means: Mapping[AllocationCategory, Decimal]
     reserve: Reserve
     projection: N.Projection | None
+    basis: L.MonthBasis
 
 
 def _plan(
@@ -1000,9 +1002,20 @@ def plan_parts(
     )
     mode = inputs.part(("advice_mode",), advice_mode)
     steady = L.months(basis, levers.horizon_months, flat_years, levers.income_changes, ())
-    rows = paths(reserve.amount, reserve.target, plans, plan_months, newest, mode, steady)
+    # Phase 10 D343: each row runs „Notfallmodus“ as the walk does, with the budget's wants
+    rows = paths(
+        reserve.amount,
+        reserve.target,
+        plans,
+        plan_months,
+        newest,
+        mode,
+        steady,
+        levers.one_offs,
+        basis.wants,
+    )
     rental = sur.amount(SurplusKey.MEAN_RENTAL_CASH)
-    later = flat_change(plans, steady, rental, mode)
+    later = flat_change(plans, steady, rental, mode, basis.wants)
     if later is not None and not holds_from(later, steady, levers.one_offs):
         later = None  # one month's figure that does not hold from then on is not shown
     # „… auf dem Mietkonto, das nicht zur Reserve zählt“ is said only while no rental account
@@ -1047,7 +1060,9 @@ def plan_parts(
             projection = projection.model_copy(
                 update={"assumptions": _rate_assumptions(row) + flat_assumptions}
             )
-    parts = PlanParts(months=tuple(months), means=means, reserve=reserve_end, projection=walked)
+    parts = PlanParts(
+        months=tuple(months), means=means, reserve=reserve_end, projection=walked, basis=basis
+    )
     return plan.model_copy(
         update={
             "surplus": sur,
