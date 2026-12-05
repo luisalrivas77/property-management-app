@@ -20,7 +20,6 @@ const de = {
   changeGoals: "Ziele ändern",
   setGoals: "Eigene Ziele festlegen",
   noTargets: "Hausbuch schlägt kein Ziel vor; bis ihr eigene festlegt, bleibt jeder Punkt leer.",
-  oneOffLink: "Was als einmalig zählt",
   // the class panel (19d frame 6, 19h frame 2)
   fixedTitle: "Feste Zahlungen (erwartet)",
   fixedNone: "Keine feste Zahlung in dieser Gruppe.",
@@ -43,17 +42,8 @@ const de = {
   howCalculated: "Wie gerechnet",
   // the class panel: a planned amount is typed on Durchspielen (§7.10 (a), D299)
   playLink: "Ausgaben durchspielen",
-  // „Was als einmalig zählt“ (19h frame 3)
+  // „Was als einmalig zählt“: the explanation's title (its switches went, §7.18 (f) 2, D334)
   oneOffTitle: "Was als einmalig zählt",
-  oneOffIntro:
-    "Einmalig ist nur, was ihr nicht jedes Jahr ausgebt. Es zählt nicht in euer Budget und nicht in den Schnitt. Alles andere, auch Reisen, gehört ins Budget.",
-  yearSum: (year: number, amount: string) => `${year}: ${amount}`,
-  yearNothing: (year: number) => `${year}: nichts`,
-  switchAria: (label: string) => `${label} als einmalig zählen`,
-  defaultOneOff: "Standard: einmalig",
-  defaultBudget: "Standard: im Budget",
-  oneOffFoot: "Eine einzelne Zahlung markiert ihr in ihrem Detail unter Konten › Umsätze.",
-  oneOffEmpty: "Keine Kategorie zum Umschalten.",
   saving: "Wird gespeichert …",
   // a payment's one-off mark (§7.12 (b))
   markOneOff: "Als einmalig markieren",
@@ -62,7 +52,6 @@ const de = {
   markRegularPart: (category: string, amount: string) => `Doch normal zählen: ${category}, ${amount}`,
   markedNote: "Als einmalig markiert: zählt nicht in Budget, Sparquote und Schnitt.",
   markedShort: "Als einmalig markiert",
-  categoryOneOff: (category: string) => `Zählt als einmalig, weil „${category}“ als einmalig zählt.`,
 };
 
 const en: typeof de = {
@@ -80,7 +69,6 @@ const en: typeof de = {
   changeGoals: "Change targets",
   setGoals: "Set your own targets",
   noTargets: "Hausbuch proposes no target; until you set your own, every dot stays empty.",
-  oneOffLink: "What counts as one-off",
   fixedTitle: "Fixed payments (expected)",
   fixedNone: "No fixed payment in this group.",
   variableTitle: "Variable",
@@ -101,15 +89,6 @@ const en: typeof de = {
   howCalculated: "How it is calculated",
   playLink: "Try changes under What if",
   oneOffTitle: "What counts as one-off",
-  oneOffIntro:
-    "One-off is only what you do not spend every year. It does not count in your budget or in the average. Everything else, travel too, belongs in the budget.",
-  yearSum: (year, amount) => `${year}: ${amount}`,
-  yearNothing: (year) => `${year}: nothing`,
-  switchAria: (label) => `Count ${label} as one-off`,
-  defaultOneOff: "Default: one-off",
-  defaultBudget: "Default: in the budget",
-  oneOffFoot: "You mark a single payment in its details under Accounts › Transactions.",
-  oneOffEmpty: "No category to switch.",
   saving: "Saving …",
   markOneOff: "Mark as one-off",
   markRegular: "Count as usual again",
@@ -117,7 +96,6 @@ const en: typeof de = {
   markRegularPart: (category, amount) => `Count as usual again: ${category}, ${amount}`,
   markedNote: "Marked as one-off: not counted in the budget, the savings rate or the average.",
   markedShort: "Marked as one-off",
-  categoryOneOff: (category) => `Counts as one-off because „${category}“ counts as one-off.`,
 };
 
 export const monthBudget = defineMessages({ de, en });
