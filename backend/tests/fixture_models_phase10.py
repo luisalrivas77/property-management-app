@@ -1230,6 +1230,206 @@ class IdentityFixture(Schema):
     goal_cases: list[IdentityGoalCase]
 
 
+# --- budget_keep.yaml (§7.18 (b), (c), D330, D331, specced 5 Dec 2026) ----------------------
+
+
+class KeepCut(Schema):
+    """One row of the cuts list: a category (`key`) or a cancelled fixed payment (`fixed_key`)."""
+
+    key: AllocationCategory | None = None
+    fixed_key: UUID | None = None
+    before: Money
+    after: Money
+
+    @model_validator(mode="after")
+    def _one_target(self) -> Self:
+        if (self.key is None) == (self.fixed_key is None):
+            raise ValueError("a cut is a category or a fixed payment")
+        return self
+
+
+class KeepProposalExpect(ProposalExpect):
+    cuts: list[KeepCut]
+
+
+class KeepProposalCase(ProposalCase):
+    kept_categories: list[AllocationCategory] = Field(default_factory=list)
+    kept_fixed: list[UUID] = Field(default_factory=list)
+    expect: KeepProposalExpect
+
+
+class KeepPlanExpect(Schema):
+    room: Money
+    kept_missing: Money
+
+
+class KeepPlanCase(Lenient):
+    income: Money
+    means: dict[AllocationCategory, Money]
+    fixed: list[ProposalFixedIn] = Field(default_factory=list)
+    references: dict[str, ProposalReferenceIn] = Field(default_factory=dict)
+    buffer_percent: Dec
+    kept_categories: list[AllocationCategory] = Field(default_factory=list)
+    kept_fixed: list[UUID] = Field(default_factory=list)
+    extra_needed: Money
+    expect: KeepPlanExpect
+
+
+class KeepAnswer(Schema):
+    category: AllocationCategory | None = None
+    series_key: str | None = None
+    series_interval: RecurringInterval | None = None
+    answer: Literal["keep", "release"]
+
+    @model_validator(mode="after")
+    def _one_target(self) -> Self:
+        series = self.series_key is not None and self.series_interval is not None
+        partial = (self.series_key is None) != (self.series_interval is None)
+        if partial or (self.category is not None) == series:
+            raise ValueError("an answer is on a category or on a series (key and interval)")
+        return self
+
+
+class KeepAnswerExpect(Schema):
+    categories: list[AllocationCategory]
+    series: list[tuple[str, RecurringInterval]]
+
+
+class KeepAnswerCase(Lenient):
+    answers: list[KeepAnswer]
+    expect: KeepAnswerExpect
+
+
+class KeepFixture(Schema):
+    bases: dict[str, Any] = Field(default_factory=dict)  # YAML anchors only
+    proposal_cases: list[KeepProposalCase]
+    plan_cases: list[KeepPlanCase]
+    answer_cases: list[KeepAnswerCase]
+
+
+# --- budget_bridge.yaml (§7.18 (d), D332, Q-O203 „A“, specced 5 Dec 2026) -----------------
+
+
+class BudgetBridgeExpect(Schema):
+    saving: Money
+    rental_cash: Money
+    buffer: Money
+    invested: Money
+    anlegbar: Money
+    plan: Money
+    extra_saving: Money
+
+    @model_validator(mode="after")
+    def _closes(self) -> Self:
+        if self.saving + self.rental_cash - self.buffer != self.invested:
+            raise ValueError("saving + rental cash − buffer = invested")
+        if self.plan + self.extra_saving != self.invested:
+            raise ValueError("plan + extra saving = invested")
+        return self
+
+
+class CutsBridgeExpect(Schema):
+    extra: Money
+    buffer_on_extra: Money
+    base: Money
+    refunds: Money
+    fixed_above_mean: Money
+    rounding: Money
+    overshoot: Money
+    cuts: Money
+
+    @model_validator(mode="after")
+    def _closes(self) -> Self:
+        if self.refunds + self.fixed_above_mean + self.rounding != self.base:
+            raise ValueError("refunds + fixed above mean + rounding = base")
+        if self.extra + self.buffer_on_extra + self.base + self.overshoot != self.cuts:
+            raise ValueError("extra + buffer on extra + base + overshoot = cuts")
+        return self
+
+
+class BridgeExpect(Schema):
+    need: Money
+    amounts: dict[AllocationCategory, Money]
+    cancelled: list[UUID] = Field(default_factory=list)
+    total: Money
+    budget_bridge: BudgetBridgeExpect
+    cuts_bridge: CutsBridgeExpect
+
+
+class BridgeCase(Lenient):
+    income: Money
+    buffer_percent: Dec
+    means: dict[AllocationCategory, Money]
+    fixed: list[ProposalFixedIn] = Field(default_factory=list)
+    references: dict[str, ProposalReferenceIn] = Field(default_factory=dict)
+    rental_cash: Money
+    extra: Money
+    expect: BridgeExpect
+
+
+class BridgeFixture(Schema):
+    bases: dict[str, Any] = Field(default_factory=dict)  # YAML anchors only
+    cases: list[BridgeCase]
+
+
+# --- spending_kind.yaml (§7.18 (f), D334, D335, specced 5 Dec 2026) -----------------------
+
+JudgedKind = Literal["one_off_purchase", "subscription", "running"]
+
+
+class Judgement(Schema):
+    kind: JudgedKind
+    confidence: Literal["high", "medium", "low"]
+    interval: RecurringInterval | None = None
+
+
+class KindPayment(Schema):
+    amount: Money
+    code: AllocationCategory
+
+
+class KindExpect(Schema):
+    one_off: bool
+    step: Literal["mark", "everyday", "series", "payee", "ai", "size", "none"]
+
+
+class OneOffKindCase(Lenient):
+    payment: KindPayment
+    series: Literal["none", "code", "ai"]
+    mark: Literal["one_off", "regular", "auto"] | None
+    payee_mark: Literal["payee_regular", "payee_auto"] | None
+    judgement: Judgement | None
+    median_month: Money
+    expect: KindExpect
+
+
+class SeriesPayment(Schema):
+    date: date
+    amount: Money
+
+
+class AiSeriesExpect(Schema):
+    interval: RecurringInterval
+    monthly: Money
+    source: Literal["ai"]
+    payments: int
+
+
+class AiSeriesCase(Lenient):
+    payee_key: str
+    payments: list[SeriesPayment]
+    judgement: Judgement
+    hidden: bool = False
+    code_series: bool = False
+    expect: AiSeriesExpect | None
+
+
+class SpendingKindFixture(Schema):
+    bases: dict[str, Any] = Field(default_factory=dict)  # YAML anchors only
+    one_off_cases: list[OneOffKindCase]
+    series_cases: list[AiSeriesCase]
+
+
 MODELS: dict[str, type[Schema]] = {
     "reference_returns": ReferenceFixture,
     "budget_fixed": FixedFixture,
@@ -1253,6 +1453,9 @@ MODELS: dict[str, type[Schema]] = {
     "budget_proposal": ProposalFixture,
     "budget_identity": IdentityFixture,
     "budget_fixed_wants": FixedWantsFixture,
+    "budget_keep": KeepFixture,
+    "budget_bridge": BridgeFixture,
+    "spending_kind": SpendingKindFixture,
 }
 
 

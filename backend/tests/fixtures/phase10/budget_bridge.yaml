@@ -1,0 +1,112 @@
+# Phase 10 §7.18 (d), D332 (specced 5 Dec 2026; Q-O203 answered by Luis the same day: „A“, the
+# goal plan's monthly need rules): the budget's saving and the plan's monthly amount as one
+# figure, two chains of server figures that close to the cent. Invented household; every figure
+# worked by hand and cross-checked once against today's pure functions (fixed_budget `propose`,
+# `gross`, `saving_needed`, goal.path `anlegbar_of`, plan.surplus `buffer_of`), never generated
+# by the rule and never edited to make an implementation pass.
+#
+# Definitions (b the buffer in percent, R the measured regular spending = Σ means, C the rental
+# cash, signed, e the plan's extra a month):
+# - g(e) = e ÷ (1 − b/100), up to the cent, + 0.01 when b > 0 (fixed_budget `gross`); g(0) = 0.
+# - need N = income − R + g(e) (`saving_needed`); the proposal = propose(N) (budget_proposal.yaml,
+#   budget_fixed_wants.yaml); its saving S = income − its total (no planned one-off: a steady
+#   month).
+# - Anlegbar A = F − buffer_of(F), F = income − R + C; the plan M = A + e (`plan_from`).
+# Chain 1 (`budget_bridge`): S + C − P = W with P = buffer_of(S + C) (0 when S + C ≤ 0), the walk's
+#   own buffer on the budget's free cash; X = W − M (extra saving, ≥ 0 for the proposal).
+# Chain 2 (`cuts_bridge`): e + (g(e) − e) + D + O = cuts, where cuts = U − the proposal's total
+#   (U the base: every fixed payment at its monthly amount, every category at its usual month),
+#   D = U − R with D = refunds + fixed_above_mean + rounding (refunds: Σ −mean of the categories
+#   whose window mean is below 0, counted 0; fixed_above_mean: Σ monthly − window mean of the
+#   fixed payments, signed; rounding: Σ usual − mean of the other categories, signed), and
+#   O = S − N the overshoot (a cancel whole, the cut up to a whole euro).
+# PR #912's reverted bridge (S + C − the ceiling's buffer + e) reads, in case one,
+# 2,110 + 120 − 211.50 + 100 = 2,118.50 against M = 2,003.50: e counted twice (S holds g(e)), the
+# buffer of Anlegbar's free cash instead of the budget's (211.50 vs 223.00) and O not shown.
+#
+# The household: income 4,000, buffer 10 %. The rent 1,200 (fixed need, hh_rent → hh_housing,
+# mean 1,200); a car insurance whose monthly amount is 40 since a price rise while its window mean
+# is 30 (fixed need, hh_ins_car → hh_insurance; usual 30 − 30 = 0); the supermarket 500 (a need,
+# hh_groceries, no reference, never cut); the restaurant 300 (a want, hh_dining, floor 150); a
+# refund of −50 a month (hh_refund, a want, usual 0); one streaming subscription 25 (fixed want,
+# hh_streaming → hh_subscriptions, usual 0). R = 1,200 + 30 + 500 + 300 − 50 + 25 = 2,005;
+# U = 1,200 + 40 + 25 + 500 + 300 = 2,065; D = 60 = refunds 50 + fixed_above_mean 10 + rounding 0.
+bases:
+  household: &household
+    income: '4000.00'
+    buffer_percent: '10'
+    means: {hh_rent: '1200.00', hh_ins_car: '30.00', hh_supermarket: '500.00', hh_restaurant: '300.00', hh_refund: '-50.00', hh_streaming: '25.00'}
+    fixed:
+    - {key: cccccccc-0000-4000-8000-000000000001, label: Miete, category: hh_rent, budget_class: need, monthly: '1200.00', mean: '1200.00'}
+    - {key: cccccccc-0000-4000-8000-000000000002, label: Kfz-Versicherung, category: hh_ins_car, budget_class: need, monthly: '40.00', mean: '30.00'}
+    - {key: cccccccc-0000-4000-8000-000000000003, label: Streamdienst, category: hh_streaming, budget_class: want, monthly: '25.00', mean: '25.00'}
+    references: {}
+
+cases:
+- id: a_cancel_overshoots_with_rental_cash
+  description: >-
+    e 100, C +120. g(100) = 111.12 + 0.01 = 111.13; N = 1,995 + 111.13 = 2,106.13; the saving at
+    U is 1,935, short 171.13, ⌈⌉ 172: dining gives 150 (→ 150), the rest 21.13 cancels the
+    subscription whole (25). Total 1,200 + 40 + 500 + 150 = 1,890, S = 2,110, O = 3.87.
+    F = 2,115, A = 2,115 − 211.50 = 1,903.50, M = 2,003.50. S + C = 2,230, P = 223.00,
+    W = 2,007.00, X = 3.50. Cuts 2,065 − 1,890 = 175 = 100 + 11.13 + 60 + 3.87
+  <<: *household
+  rental_cash: '120.00'
+  extra: '100.00'
+  expect:
+    need: '2106.13'
+    amounts: {hh_housing: '0.00', hh_insurance: '0.00', hh_groceries: '500.00', hh_dining: '150.00', hh_refund: '0.00', hh_subscriptions: '0.00'}
+    cancelled: [cccccccc-0000-4000-8000-000000000003]
+    total: '1890.00'
+    budget_bridge: {saving: '2110.00', rental_cash: '120.00', buffer: '223.00', invested: '2007.00', anlegbar: '1903.50', plan: '2003.50', extra_saving: '3.50'}
+    cuts_bridge: {extra: '100.00', buffer_on_extra: '11.13', base: '60.00', refunds: '50.00', fixed_above_mean: '10.00', rounding: '0.00', overshoot: '3.87', cuts: '175.00'}
+- id: a_flat_shortfall_and_no_cancel
+  description: >-
+    e 50, C −150. g(50) = 55.56 + 0.01 = 55.57; N = 2,050.57; short 115.57, ⌈⌉ 116, all from
+    dining (→ 184); nothing cancelled. Total 1,265 + 500 + 184 = 1,949, S = 2,051, O = 0.43.
+    F = 1,845, A = 1,845 − 184.50 = 1,660.50, M = 1,710.50. S + C = 1,901, P = 190.10,
+    W = 1,710.90, X = 0.40. Cuts 116 = 50 + 5.57 + 60 + 0.43
+  <<: *household
+  rental_cash: '-150.00'
+  extra: '50.00'
+  expect:
+    need: '2050.57'
+    amounts: {hh_housing: '0.00', hh_insurance: '0.00', hh_groceries: '500.00', hh_dining: '184.00', hh_refund: '0.00', hh_subscriptions: '0.00'}
+    cancelled: []
+    total: '1949.00'
+    budget_bridge: {saving: '2051.00', rental_cash: '-150.00', buffer: '190.10', invested: '1710.90', anlegbar: '1660.50', plan: '1710.50', extra_saving: '0.40'}
+    cuts_bridge: {extra: '50.00', buffer_on_extra: '5.57', base: '60.00', refunds: '50.00', fixed_above_mean: '10.00', rounding: '0.00', overshoot: '0.43', cuts: '116.00'}
+- id: on_track_the_budget_still_cuts_the_base
+  description: >-
+    e 0 (on track), C +120: N = 1,995; short 60 (the refund and the insurance's rise, Luis
+    4 Dec 2026: „Don't count on refunds“), all from dining (→ 240). Total 2,005, S = 1,995, O 0.
+    A = 1,903.50 = M; S + C = 2,115, P = 211.50, W = 1,903.50, X = 0. Cuts 60 = D
+  <<: *household
+  rental_cash: '120.00'
+  extra: '0.00'
+  expect:
+    need: '1995.00'
+    amounts: {hh_housing: '0.00', hh_insurance: '0.00', hh_groceries: '500.00', hh_dining: '240.00', hh_refund: '0.00', hh_subscriptions: '0.00'}
+    cancelled: []
+    total: '2005.00'
+    budget_bridge: {saving: '1995.00', rental_cash: '120.00', buffer: '211.50', invested: '1903.50', anlegbar: '1903.50', plan: '1903.50', extra_saving: '0.00'}
+    cuts_bridge: {extra: '0.00', buffer_on_extra: '0.00', base: '60.00', refunds: '50.00', fixed_above_mean: '10.00', rounding: '0.00', overshoot: '0.00', cuts: '60.00'}
+- id: the_usual_month_rounds
+  description: >-
+    as the first case with the restaurant at 300.40: R = 2,005.40, dining's usual 300 (half-up)
+    and floor ⌈150.20⌉ = 151, so D = 59.60 (rounding −0.40). N = 4,000 − 2,005.40 + 111.13 =
+    2,105.73; short 170.73: dining gives 149 (→ 151), the rest 21.73 cancels the subscription.
+    Total 1,891, S = 2,109, O = 3.27. F = 2,114.60, A = 2,114.60 − 211.46 = 1,903.14,
+    M = 2,003.14. S + C = 2,229, P = 222.90, W = 2,006.10, X = 2.96. Cuts 174 = 100 + 11.13 +
+    59.60 + 3.27
+  <<: *household
+  means: {hh_rent: '1200.00', hh_ins_car: '30.00', hh_supermarket: '500.00', hh_restaurant: '300.40', hh_refund: '-50.00', hh_streaming: '25.00'}
+  rental_cash: '120.00'
+  extra: '100.00'
+  expect:
+    need: '2105.73'
+    amounts: {hh_housing: '0.00', hh_insurance: '0.00', hh_groceries: '500.00', hh_dining: '151.00', hh_refund: '0.00', hh_subscriptions: '0.00'}
+    cancelled: [cccccccc-0000-4000-8000-000000000003]
+    total: '1891.00'
+    budget_bridge: {saving: '2109.00', rental_cash: '120.00', buffer: '222.90', invested: '2006.10', anlegbar: '1903.14', plan: '2003.14', extra_saving: '2.96'}
+    cuts_bridge: {extra: '100.00', buffer_on_extra: '11.13', base: '59.60', refunds: '50.00', fixed_above_mean: '10.00', rounding: '-0.40', overshoot: '3.27', cuts: '174.00'}
