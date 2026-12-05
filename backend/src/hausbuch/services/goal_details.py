@@ -12,7 +12,7 @@ from fractions import Fraction
 from sqlalchemy import Connection
 
 from hausbuch.rules.budget import fixed_budget as FB
-from hausbuch.rules.goal import GoalInputs, current_month, household_goal
+from hausbuch.rules.goal import GoalInputs, current_month
 from hausbuch.rules.goal import history as H
 from hausbuch.rules.goal.goal import (
     need_walk,
@@ -48,7 +48,7 @@ from hausbuch.schemas.net_worth import NetWorth
 from hausbuch.schemas.plan import GoalKind, HouseholdLevers, SurplusKey
 
 from .fixed_budget import bridges, reads_and_view
-from .goal import GoalReads, goal_inputs, with_path
+from .goal import GoalReads, goal_inputs, goal_of, with_path
 from .goal_tracking import goal_tracking
 from .health import _window, key_figures, levers_one_off_codes
 from .plan import _balances, _scenario
@@ -68,7 +68,7 @@ def goal_details(conn: Connection, today: date) -> GoalDetails:
     built = goal_inputs(conn, today, row, levers, reads, inputs)
     if isinstance(built, HouseholdGoal):  # below three closed months
         return GoalDetails()
-    answer = with_path(household_goal(built.goal), built, levers)
+    answer = with_path(goal_of(built, inputs), built, levers)
     out: dict = {"one_offs": _planned(levers, built), "plans_monthly": _plans(answer)}
     if out["one_offs"]:
         out["one_offs_total"] = sum((o.amount for o in out["one_offs"]), ZERO)

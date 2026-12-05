@@ -669,8 +669,13 @@ export function GroupMonthPanel({
   );
 }
 
-export function loadLines(month: string, category: AllocationCategory): Promise<CategoryLines> {
-  return ok(api.GET("/api/household/lines", { params: { query: { month, category } } }));
+/** One category's payments in the month (phase 10 §7.21 (d), D347): its entry of GET
+ * /household/month-lines, every category's payments in one read, which the client sends once for
+ * the categories a panel opens together (identical requests in flight share one); none when the
+ * category has no payment in the month. */
+export async function loadLines(month: string, category: AllocationCategory): Promise<Pick<CategoryLines, "payments">> {
+  const all = await ok(api.GET("/api/household/month-lines", { params: { query: { month } } }));
+  return (all.lines ?? []).find((lines) => lines.category === category) ?? { payments: [] };
 }
 
 /** A list that shows its `COLLAPSED_SHOWN` largest items first (in the list's own order) and the
@@ -701,7 +706,7 @@ export function CollapsedList<T>({
   );
 }
 
-/** The payments counted under one category in the month (GET /household/lines), oldest first,
+/** The payments counted under one category in the month (`loadLines`), oldest first,
  * as 33a's payment rows: the day, the payee and the amount, a payment marked one-off with
  * „Einmalig“ under its payee, each opening its bank line. `action` adds a control under a
  * payment's row (frame 22's per-row „Als einmalig markieren“); `collapse` shows the three largest

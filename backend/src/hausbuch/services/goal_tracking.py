@@ -37,7 +37,6 @@ from sqlalchemy import Connection
 
 from hausbuch.rules import investment_split as X
 from hausbuch.rules.budget import fixed_budget as FB
-from hausbuch.rules.goal import household_goal
 from hausbuch.rules.goal import path as PA
 from hausbuch.rules.goal import tracker as T
 from hausbuch.rules.plan import spending as SP
@@ -56,7 +55,7 @@ from hausbuch.schemas.plan import GoalPathLever, HouseholdLevers, PlanClass
 from hausbuch.schemas.portfolio import AssetsPerformance
 from hausbuch.schemas.prices import AssetsOverview
 
-from .goal import GoalReads, _reserve_depots, goal_inputs
+from .goal import GoalReads, _reserve_depots, goal_inputs, goal_of
 from .health import MonthRead, levers_one_off_codes, run_totals
 from .plan import _scenario, advice_mode, plan_lines
 from .plan_inputs import PlanInputs
@@ -87,16 +86,16 @@ def goal_tracking(conn: Connection, today: date) -> GoalTracking:
         followed: T.Followed | GoalTrackingReason = GoalTrackingReason.GOAL_ISSUE
         projection = None
     else:
-        followed = T.followed_of(household_goal(built.goal), route, levers.goal_path)
+        followed = T.followed_of(goal_of(built, inputs), route, levers.goal_path)
         projection = built.goal.projection
     chosen = choice.investment_chosen_on
     assert chosen is not None  # GoalChoice requires the day with the route
-    actual = _actual(conn, today, min(chosen, today))
+    actual = _actual(inputs, today, min(chosen, today))
     answer = T.tracking(T.TrackerInputs(today, mode, goal, choice, followed, projection, actual))
     lever = levers.goal_path
     if route is not GoalInvestment.PATH or lever is None or isinstance(built, HouseholdGoal):
         return answer
-    rows, points = _path_rows(conn, today, lever, levers, built, reads)
+    rows, points = _path_rows(conn, today, lever, levers, built, reads, inputs)
     return answer.model_copy(update={"rows": rows, "points": points})
 
 
@@ -107,6 +106,7 @@ def _path_rows(
     levers: HouseholdLevers,
     built: GoalReads,
     reads: dict[str, MonthRead],
+    inputs: PlanInputs,
 ) -> tuple[list[GoalPathRow], list[GoalPathPoint]]:
     """§7.11 (i) items 6, 12: one row and one point per closed month-end since the day the
     path was adopted (the module doc). The chart's first point is the day adopted itself, both
@@ -126,9 +126,9 @@ def _path_rows(
     reserve = _reserve_depots(built.parts.reserve)
     walk = {p.month: p.net_worth for p in lever.months}
     classes = built.goal.classes
-    then = assets_overview(conn, day)
-    performance = assets_performance(conn, today)
-    overviews = {m: assets_overview(conn, ends[m]) for m in months}
+    then = _overview(inputs, day)
+    performance = _performance(inputs)
+    overviews = {m: _overview(inputs, ends[m]) for m in months}
     members = _members([then, *overviews.values()], performance)
     split = levers.investment_split
     out: list[PA.PathMonth] = []
@@ -216,12 +216,23 @@ def _month_end(month: str) -> date:
     return date(year, number, calendar.monthrange(year, number)[1])
 
 
-def _actual(conn: Connection, today: date, chosen: date) -> T.Actual:
-    now = assets_overview(conn, today, today=today)
-    then = assets_overview(conn, chosen)
+def _overview(inputs: PlanInputs, on: date, live: date | None = None) -> AssetsOverview:
+    """GET /assets/overview's service on `on` (`live`: the Berlin day of a live read), kept
+    per data version and day like a row (phase 10 §7.21 (b), D345): rows and the day only."""
+    return inputs.part(("assets_overview", on, live), lambda c: assets_overview(c, on, today=live))
+
+
+def _performance(inputs: PlanInputs) -> AssetsPerformance:
+    """GET /assets/performance's service today, kept like `_overview` (D345)."""
+    return inputs.part(("assets_performance",), lambda c: assets_performance(c, inputs.today))
+
+
+def _actual(inputs: PlanInputs, today: date, chosen: date) -> T.Actual:
+    now = _overview(inputs, today, today)
+    then = _overview(inputs, chosen)
     reserve = {a.account_id for a in now.accounts if a.counts_to_reserve}
     reserve |= {a.account_id for a in then.accounts if a.counts_to_reserve}
-    performance = assets_performance(conn, today)
+    performance = _performance(inputs)
     members = {
         p.account_id
         for p in performance.portfolios

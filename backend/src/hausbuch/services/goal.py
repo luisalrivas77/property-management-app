@@ -143,7 +143,7 @@ def _goal(
     built = goal_inputs(conn, today, row, levers, reads, inputs)
     if isinstance(built, HouseholdGoal):
         return built
-    return with_path(household_goal(built.goal), built, levers)
+    return with_path(goal_of(built, inputs), built, levers)
 
 
 # --- The path's reads (§7.11 (i) items 5, 7) ---------------------------------------------------
@@ -267,7 +267,7 @@ def adopt_path(
     built = goal_inputs(conn, today, row, measured, reads, inputs)
     if isinstance(built, HouseholdGoal):
         raise _refused("the goal has no answer yet")
-    answer = with_path(household_goal(built.goal), built, levers)
+    answer = with_path(goal_of(built, inputs), built, levers)
     path = answer.goal_path
     if path is None:
         raise _refused("the goal has no path that can be adopted")
@@ -378,7 +378,7 @@ def _word_of(
     built = goal_inputs(conn, today, row, levers, reads, inputs)
     if isinstance(built, HouseholdGoal):
         return built.word
-    return household_goal(built.goal).word
+    return goal_of(built, inputs).word
 
 
 def _path_of(
@@ -393,7 +393,7 @@ def _path_of(
     built = goal_inputs(conn, today, row, levers, reads, inputs)
     if isinstance(built, HouseholdGoal):
         return None
-    return household_goal(built.goal).goal_path
+    return goal_of(built, inputs).goal_path
 
 
 def _kept(conn: Connection, today: date, row: HouseholdScenario, inputs: PlanInputs) -> bool:
@@ -483,6 +483,12 @@ class GoalReads:
     plan: HouseholdPlan
     parts: PlanParts
     now: NetWorth
+
+
+def goal_of(built: GoalReads, inputs: PlanInputs) -> HouseholdGoal:
+    """The goal rule's answer for `built.goal`, computed once per argument and data version
+    (phase 10 §7.21 (a), D344: services.plan_inputs `computed`)."""
+    return inputs.computed("household_goal", built.goal, lambda: household_goal(built.goal))
 
 
 def reserve_today(
@@ -587,10 +593,11 @@ def budget_basis(
     the items a member keeps („Behalten“, §7.18 (c), D331)."""
     if view is None:
         row_id = None if row is None else row.id
-        # once per call per stored row (§7.19 (b) 7): it reads the row by its id, not `levers`
-        view = inputs.once(
+        # kept per data version and day per stored row (§7.21 (b), D345): it reads the row by
+        # its id, not `levers`
+        view = inputs.part(
             ("household_budget", row_id),
-            lambda: household_budget(conn, today, row_id, inputs=inputs),
+            lambda c: household_budget(c, today, row_id, inputs=inputs),
         )
     reference = table()
     kind = household_type(len(list_owners(conn)), _children(conn, today))

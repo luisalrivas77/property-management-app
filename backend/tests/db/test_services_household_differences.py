@@ -27,7 +27,11 @@ from hausbuch.schemas.household import HouseholdGroup as G
 from hausbuch.schemas.recurring import OneOffMarkRequest, SpendingMarkAnswer
 from hausbuch.services import allocations, health, spending_marks
 from hausbuch.services.errors import RuleViolationError
-from hausbuch.services.household_differences import category_lines, month_category_differences
+from hausbuch.services.household_differences import (
+    category_lines,
+    month_category_differences,
+    month_lines,
+)
 
 pytestmark = pytest.mark.db
 
@@ -135,6 +139,8 @@ def test_a_month_outside_the_history_or_after_today_is_refused(world, month):
     assert list(caught.value.codes) == [HEALTH_RANGE_INVALID]
     with pytest.raises(RuleViolationError):
         world.query(category_lines, month, C.HH_SUPERMARKET, TODAY)
+    with pytest.raises(RuleViolationError):
+        world.query(month_lines, month, TODAY)
 
 
 def test_the_lines_of_a_code_sum_to_its_month_and_a_one_off_is_left_out_of_regular(world):
@@ -164,6 +170,36 @@ def test_the_lines_of_a_code_sum_to_its_month_and_a_one_off_is_left_out_of_regul
     # The marked payment leaves the comparison: March's regular 300 € equals the mean.
     march = world.query(month_category_differences, "2027-03", TODAY)
     assert march.categories == []
+
+
+def test_the_month_lines_are_each_codes_lines(world):
+    """Phase 10 §7.21 (d), D347: GET /household/month-lines lists, for every code with a
+    payment in the month, exactly GET /household/lines' answer for it, in the codes' order;
+    every code it leaves out has none there. March 2027: the supermarket (one payment marked
+    one-off), a restaurant, a refund at the restaurant and the salary, which is no spending."""
+    private = _private(world)
+    _months(world, private, {})
+    big = _book(world, private, date(2027, 3, 20), "-250.00", C.HH_SUPERMARKET)
+    world.cmd(
+        spending_marks.record_one_off,
+        OneOffMarkRequest(allocation_id=big, answer=SpendingMarkAnswer.ONE_OFF),
+        TODAY,
+    )
+    _book(world, private, date(2027, 3, 12), "-40.00", C.HH_RESTAURANT)
+    _book(world, private, date(2027, 3, 14), "15.00", C.HH_RESTAURANT)
+    got = world.query(month_lines, "2027-03", TODAY)
+    assert got.month == "2027-03"
+    listed = {lines.category: lines for lines in got.lines}
+    assert [lines.category for lines in got.lines] == [c for c in C if c in listed]
+    assert {C.HH_SUPERMARKET, C.HH_RESTAURANT} <= set(listed)
+    for code in C:
+        one = world.query(category_lines, "2027-03", code, TODAY)
+        if code in listed:
+            assert listed[code] == one, code
+            assert one.payments
+        else:
+            assert one.payments == [], code
+    assert listed[C.HH_RESTAURANT].total == Decimal("25.00")
 
 
 def test_a_code_that_is_no_spending_has_no_lines(world):

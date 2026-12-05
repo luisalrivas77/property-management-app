@@ -71,7 +71,7 @@ from uuid import UUID
 from fastapi import Query, Response
 
 from hausbuch.schemas.allocation import AllocationCategory
-from hausbuch.schemas.health import CategoryDifferences, CategoryLines
+from hausbuch.schemas.health import CategoryDifferences, CategoryLines, MonthLines
 from hausbuch.schemas.household import (
     HouseholdCashflow,
     OpenTransfer,
@@ -184,6 +184,12 @@ def household_category_lines(month: Month, category: AllocationCategory, cmd: Cm
         category,
         datetime.now(LOCAL_TIME_ZONE).date(),
     )
+
+
+@router.get("/household/month-lines")
+def household_month_lines(month: Month, cmd: Cmd) -> MonthLines:
+    """Phase 10 §7.21 (d), D347: every code's /household/lines in one read."""
+    return cmd.read(household_differences.month_lines, month, datetime.now(LOCAL_TIME_ZONE).date())
 
 
 @router.get("/household/recurring")

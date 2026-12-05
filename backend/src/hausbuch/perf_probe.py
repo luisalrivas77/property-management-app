@@ -391,6 +391,8 @@ def section_query(template: str, today: date) -> dict[str, Any] | None:
         return {"month": month, "category": "hh_supermarket"}
     if template == "/api/household/one-offs":  # Haushalt › Monat, the month's one-offs card
         return {"month": running_month(today)}
+    if template == "/api/household/month-lines":  # Monat's category payments (§7.21 (d))
+        return {"month": running_month(today)}
     if template == "/api/tenancies/{tenancy_id}/rent":  # the rent in force today
         return {"at": today.isoformat()}
     return None
@@ -691,6 +693,32 @@ class PageRun:
         for name, body in bodies.items():
             label = f"POST /api/household-plan/preview [{name}]"
             await self.post("/api/household-plan/preview", label, {"levers": body})
+        await self.goal_reads(levers, bodies["income"])
+
+    async def goal_reads(self, levers: dict, changed: dict) -> None:
+        """--plan (phase 10 §7.21): every read and preview that computes the goal, so sharing
+        the goal's computation is digest-proven: Ziel's reads (the details, the tracking,
+        „Euer Plan“, the fixed budget with no query and Monat's with the running month), the
+        goal's preview with the saved levers and with one income change, and Durchspielen's
+        preview of the saved budget and of an income of 0 from the next month."""
+        running = running_month(self.today)
+        await self.get("/api/household-goal/details", "/api/household-goal/details")
+        await self.get("/api/household-goal/tracking", "/api/household-goal/tracking")
+        await self.get("/api/household-goal/plan", "/api/household-goal/plan")
+        await self.get("/api/household-budget/fixed", "/api/household-budget/fixed")
+        fixed = "/api/household-budget/fixed"
+        await self.get(fixed, fixed, {"month": running})
+        for name, body in (("unchanged", levers), ("income", changed)):
+            label = f"POST /api/household-goal/preview [{name}]"
+            await self.post("/api/household-goal/preview", label, {"levers": body})
+        start = changed["income_changes"][-1]["from_month"]
+        drafts = {
+            "saved": {},
+            "income 0": {"income_changes": [{"monthly_net": "0.00", "from_month": start}]},
+        }
+        for name, draft in drafts.items():
+            label = f"POST /api/household-play/preview [{name}]"
+            await self.post("/api/household-play/preview", label, draft)
 
     async def sections(self) -> None:
         """--check-kept: every kept route the page does not fire (the other sections' reads,
@@ -991,6 +1019,9 @@ def _module(filename: str) -> str:
     site-packages, the standard library's from its lib folder; `~` for a built-in."""
     if filename == "~":
         return "~"
+    # A frozen standard-library module (e.g. `<frozen abc>`) by its name, without the space.
+    if filename.startswith("<frozen ") and filename.endswith(">"):
+        return filename.removeprefix("<frozen ").removesuffix(">")
     path = filename.replace("\\", "/")
     if "/hausbuch/" in path:
         path = "hausbuch/" + path.rsplit("/hausbuch/", 1)[1]

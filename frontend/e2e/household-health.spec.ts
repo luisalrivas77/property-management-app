@@ -571,8 +571,14 @@ test("„Was übrig bleibt“ (in the plan's budget panel, a fallback since 33d 
     (url) => url.pathname === "/api/household-budget",
     async (route) => {
       if (route.request().method() !== "GET") return route.fallback();
-      const response = await route.fetch();
-      return route.fulfill({ response, json: { ...((await response.json()) as object), income: null } });
+      // A request still in flight when the test ends is disposed with the context: not a failure.
+      try {
+        const response = await route.fetch();
+        return await route.fulfill({ response, json: { ...((await response.json()) as object), income: null } });
+      } catch (error) {
+        if (page.isClosed() || String(error).includes("disposed") || String(error).includes("Test ended")) return;
+        throw error;
+      }
     },
   );
 
@@ -680,7 +686,7 @@ test("the month-end card, the split and the net worth over time are on Anlagen, 
 test("„Anders als sonst“ follows the chosen month, names each group's difference and opens its payments", async ({ page, signedIn }) => {
   void signedIn;
   // Phase 10 §7.13 (b) 2, D314: GET /household/differences?month= per chosen month, a row per
-  // category („Supermarkt +84,00 €“), each opening GET /household/lines?month=&category=.
+  // category („Supermarkt +84,00 €“), each opening its payments (GET /household/month-lines?month=, §7.21 (d)).
   const window = [monthsBack(5), monthsBack(4), monthsBack(3), monthsBack(2)];
   const newest = window[window.length - 1] ?? "";
   const asked: string[] = [];
@@ -738,13 +744,19 @@ test("„Anders als sonst“ follows the chosen month, names each group's differ
     asked.push(month);
     return differenceOf(month);
   });
-  await serve(page, "/api/household/lines", (url) => ({
+  // §7.21 (d), D347: the month's categories in one read
+  await serve(page, "/api/household/month-lines", (url) => ({
     month: url.searchParams.get("month"),
-    category: url.searchParams.get("category"),
-    group: "dining",
-    total: "180.00",
-    regular: "60.00",
-    payments: [payment("1", "10", "Pizzeria Beispiel", "120.00", true), payment("2", "11", "Café Muster", "60.00")],
+    lines: [
+      {
+        month: url.searchParams.get("month"),
+        category: "hh_restaurant",
+        group: "dining",
+        total: "180.00",
+        regular: "60.00",
+        payments: [payment("1", "10", "Pizzeria Beispiel", "120.00", true), payment("2", "11", "Café Muster", "60.00")],
+      },
+    ],
   }));
 
   // Monat opens on the month running today; nothing differs yet, so the card says so (§7.13

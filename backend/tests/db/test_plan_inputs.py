@@ -16,6 +16,7 @@ from db.test_services_health import _book
 from db.test_services_health_snapshots import NOW, TODAY
 from sqlalchemy import event
 
+from hausbuch import i18n
 from hausbuch.db.session import workspace_transaction
 from hausbuch.rules.goal import series
 from hausbuch.schemas.allocation import AllocationCategory
@@ -23,15 +24,19 @@ from hausbuch.schemas.goal import GoalRouteReason
 from hausbuch.schemas.plan import GoalChoice, GoalSpending, HouseholdLevers, HouseholdScenarioCreate
 from hausbuch.services import (
     budget,
+    fixed_budget,
     goal,
+    goal_details,
     household_scenarios,
     net_worth,
     plan,
     plan_inputs,
+    plan_page,
     reference_returns,
 )
 from hausbuch.services.context import new_command
 from hausbuch.services.errors import NotFoundError, RuleViolationError
+from hausbuch.services.todo_texts import english
 
 pytestmark = pytest.mark.db
 
@@ -434,3 +439,86 @@ def test_a_download_of_the_funds_series_is_seen_by_a_kept_goal(world):
     assert after.more_return.reason is not GoalRouteReason.SERIES_MISSING
     assert series.FUNDS_SOURCE in {s.source for s in after.more_return.sources}
     assert after.model_dump_json() == _uncached(world, goal.goal)
+
+
+def test_the_goal_rule_runs_once_per_argument_and_its_kept_answer_is_never_changed(
+    world, monkeypatch
+):
+    """Phase 10 §7.21 (a), D344: the goal's reads (the goal, the details, „Euer Plan“, the
+    fixed budget) run the goal rule once per distinct argument and data version, and again
+    only with the store bypassed. Each answer, read in English (the route's language copy,
+    `english`) and in German, equals the store bypassed in its language, so no reader changed
+    a kept answer."""
+    _projected(world)
+    calls: list = []
+    real = goal.household_goal
+
+    def counted(argument):
+        calls.append(repr(argument))
+        return real(argument)
+
+    monkeypatch.setattr(goal, "household_goal", counted)
+    reads = (goal.goal, goal_details.goal_details, plan_page.plan_page, fixed_budget.fixed_budget)
+    expected = {}
+    for locale in (i18n.EN, i18n.DE):
+        with i18n.use(locale):
+            for read in reads:
+                with plan_inputs.bypass():
+                    expected[locale, read] = english(world.query(read, TODAY)).model_dump_json()
+    assert len(calls) > len(set(calls))  # the reads share an argument
+
+    plan_inputs.clear()
+    calls.clear()
+    for locale in (i18n.EN, i18n.DE, i18n.EN):
+        with i18n.use(locale):
+            for read in reads:
+                got = english(world.query(read, TODAY)).model_dump_json()
+                assert got == expected[locale, read], (locale, read.__name__)
+    assert calls
+    assert len(calls) == len(set(calls))  # each argument computed once
+
+    with plan_inputs.bypass():
+        world.query(goal.goal, TODAY)
+    assert len(calls) == len(set(calls)) + 1  # bypassed: computed afresh
+
+
+def test_a_computed_answer_is_kept_per_argument_bounded_and_never_by_address(world):
+    """§7.21 (a): `PlanInputs.computed` keeps at most MAX_COMPUTED answers per kind and key,
+    the least recently used dropped first; an argument whose repr names an address is
+    computed every time; each call gets its own copy."""
+    _projected(world)
+    runs: list = []
+    count = plan_inputs.MAX_COMPUTED + 4
+
+    def compute(value):
+        def run():
+            runs.append(value)
+            return {"value": [value]}
+
+        return run
+
+    def read(conn, today):
+        inputs = plan_inputs.PlanInputs(conn, today)
+        assert inputs.keeps
+        out = [inputs.computed("test", n, compute(n)) for n in range(count)]
+        first = inputs.computed("test", 0, compute(0))
+        first["value"].append("changed")  # a caller's change never reaches the kept answer
+        out.append(inputs.computed("test", 0, compute(0)))
+        loose = object()
+        inputs.computed("test", loose, compute("address"))
+        inputs.computed("test", loose, compute("address"))
+        return out
+
+    answers = world.query(read, TODAY)
+    assert answers[-1] == {"value": [0]}
+    assert runs.count("address") == 2
+    assert sorted(n for n in runs if n != "address") == list(range(count))
+    runs.clear()
+
+    def again(conn, today):
+        inputs = plan_inputs.PlanInputs(conn, today)
+        for n in [*range(4, count), 0]:
+            inputs.computed("test", n, compute(n))
+
+    world.query(again, TODAY)
+    assert runs == [0]  # the four oldest were dropped when 16 to 19 were kept

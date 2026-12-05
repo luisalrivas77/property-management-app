@@ -2567,6 +2567,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/household/month-lines": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Household Month Lines
+         * @description Phase 10 §7.21 (d), D347: every code's /household/lines in one read.
+         */
+        get: operations["household_month_lines_api_household_month_lines_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/household/recurring": {
         parameters: {
             query?: never;
@@ -13703,6 +13723,18 @@ export interface components {
             /** Income Sources */
             income_sources?: components["schemas"]["IncomeSource"][] | null;
             window_saving?: components["schemas"]["WindowSaving"] | null;
+        };
+        /**
+         * MonthLines
+         * @description GET /household/month-lines?month= (phase 10 §7.21 (d), D347): per spending code with a
+         *     payment in the month, GET /household/lines' answer for it, in the codes' order; a code not
+         *     listed has no payment (its /household/lines answer: none, total and regular 0).
+         */
+        MonthLines: {
+            /** Month */
+            month: string;
+            /** Lines */
+            lines?: components["schemas"]["CategoryLines"][];
         };
         /**
          * MonthOneOffs
@@ -26676,6 +26708,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CategoryLines"];
+                };
+            };
+            /** @description Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5) */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    household_month_lines_api_household_month_lines_get: {
+        parameters: {
+            query: {
+                month: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MonthLines"];
                 };
             };
             /** @description Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5) */

@@ -1,6 +1,7 @@
 """GET /api/household/recurring, POST /api/household/one-off-marks and POST
 /api/household/recurring-marks (docs/phases/phase-10.md §7.9 (b), (c), §7.12 (b); D296, D297,
-D307) over HTTP: status codes, the read shapes, validation and workspace isolation. GET
+D307) and GET /api/household/month-lines (§7.21 (d), D347) over HTTP: status codes, the read
+shapes, validation and workspace isolation. GET
 /api/household/one-off-candidates went with D307. What a mark changes is
 tests/db/test_services_recurring.py; the arithmetic is the phase 10 fixtures."""
 
@@ -65,6 +66,19 @@ def test_the_one_off_reads_of_an_empty_household(client_a, sessions):
     assert client_a.post("/api/household/payee-marks", json=payee).status_code == 422
     body = {"key": "STREAMDIENST MUSTER", "interval": "monthly", "answer": "payee_regular"}
     assert client_a.post(SERIES, json=body).status_code == 422
+
+
+def test_the_month_lines_of_an_empty_household(client_a, sessions):
+    """§7.21 (d), D347: GET /api/household/month-lines lists no code in an empty month; a
+    month outside the history or a malformed one is refused, as /household/lines refuses it."""
+    got = ok(client_a.get("/api/household/month-lines", params={"month": "2026-11"}))
+    assert got == {"month": "2026-11", "lines": []}
+    one = {"month": "2026-11", "category": "hh_supermarket"}
+    assert ok(client_a.get("/api/household/lines", params=one))["payments"] == []
+    for month in ("2025-12", "2026-13"):
+        response = client_a.get("/api/household/month-lines", params={"month": month})
+        assert response.status_code == 422, month
+    assert client_a.get("/api/household/month-lines").status_code == 422
 
 
 def test_a_series_answer_is_stored(client_a, client_b, sessions):

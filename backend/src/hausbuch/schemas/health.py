@@ -1058,6 +1058,15 @@ class CategoryLines(Schema):
         return self
 
 
+class MonthLines(Schema):
+    """GET /household/month-lines?month= (phase 10 §7.21 (d), D347): per spending code with a
+    payment in the month, GET /household/lines' answer for it, in the codes' order; a code not
+    listed has no payment (its /household/lines answer: none, total and regular 0)."""
+
+    month: YearMonth
+    lines: list[CategoryLines] = Field(default_factory=list)
+
+
 # --- GET /health, the stored month, the closing check -----------------------------------
 
 

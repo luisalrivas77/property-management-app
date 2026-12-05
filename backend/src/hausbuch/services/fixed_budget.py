@@ -38,7 +38,6 @@ from sqlalchemy import Connection
 from hausbuch.rules.budget import fixed_budget as FB
 from hausbuch.rules.budget.budget import class_of, month_codes, placed
 from hausbuch.rules.errors import HOUSEHOLD_SCENARIO_BUDGET_INVALID
-from hausbuch.rules.goal import household_goal
 from hausbuch.rules.household.taxonomy import fallback_of
 from hausbuch.rules.plan import spending as SP
 from hausbuch.rules.plan.levers import add_months
@@ -81,7 +80,7 @@ from .budget_keep import Keeps, keeps_today, kept_items
 from .context import CommandContext
 from .documents import LOCAL_TIME_ZONE
 from .errors import BudgetCollisionError, RuleViolationError
-from .goal import budget_basis, goal_inputs, measured_levers
+from .goal import budget_basis, goal_inputs, goal_of, measured_levers
 from .health import FIRST_MONTH, MonthRead, levers_one_off_codes
 from .plan import _scenario, plan_parts
 from .plan_inputs import PlanInputs
@@ -126,12 +125,12 @@ def budget_reads(
     reads = inputs.ended_reads(codes)
     measured = measured_levers(levers)
     row_id = None if row is None else row.id
-    # once per call (§7.19 (b) 7): the household budget reads the stored row by its id, and the
-    # goal below depends only on that row and the measured levers, so Durchspielen's preview,
-    # which reads the budget twice, computes each once
-    view = inputs.once(
+    # the household budget reads the stored row by its id, so it is kept per data version and
+    # day like a row (§7.21 (b), D345); the goal below depends only on that row and the measured
+    # levers, so Durchspielen's preview, which reads the budget twice, computes each once
+    view = inputs.part(
         ("household_budget", row_id),
-        lambda: household_budget(conn, today, row_id, inputs=inputs),
+        lambda c: household_budget(c, today, row_id, inputs=inputs),
     )
     goal: HouseholdGoal | None = None
     if measured.goal is not None:
@@ -140,7 +139,7 @@ def budget_reads(
             built = goal_inputs(conn, today, row, measured, reads, inputs)
             if isinstance(built, HouseholdGoal):
                 return built, None, None
-            return built.plan, built.parts, household_goal(built.goal)
+            return built.plan, built.parts, goal_of(built, inputs)
 
         key = ("budget_goal", row_id, tuple(sorted(codes)), measured.model_dump_json())
         plan, parts, goal = inputs.once(key, measured_goal)
