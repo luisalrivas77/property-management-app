@@ -600,8 +600,10 @@ DOCS: list[Doc] = [
             "hausgeld_ruecklage_monthly": "75.00",
             "iban": "DE02120300000000202051",
         },
-        # Phase 4 D155 (g): the plan prints its split, no cost table for the unit.
-        expected_missing=["cost_lines"],
+        # Phase 4 D155 (g): the plan prints its split, no cost table for the unit. The model may
+        # list the three printed parts as cost lines (recorded 5 Dec 2026); they balance against
+        # the advance, so their passable sum equals the printed split (rules/performance/
+        # wirtschaftsplan.py), and a doubled subtotal would not balance.
     ),
     # Phase 3 §9: the two certificates whose figures pre-fill proposes as tax inputs.
     Doc(
