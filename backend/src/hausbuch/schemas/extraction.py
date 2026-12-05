@@ -259,6 +259,45 @@ COST_LINES_MEANING = (
     "and its land register entry, loan_fees for a Grundschuld or loan, vat for the "
     "Umsatzsteuer line); never a subtotal (Netto, Zwischensumme) or the total"
 )
+# Phase 4 D155 (g) (5 Dec 2026): a Wirtschaftsplan often shows only a „Neufestsetzung der
+# Beträge“ (bisher / ab <Datum> / Differenz) with one line „Vorschuss auf Bewirtschaftung“ and
+# one „Zugang Rücklage“, and the cost table per Kostenart with the unit's share elsewhere. The
+# reading takes the new amounts and their start, never the whole advance as the passable part,
+# and lists the cost lines with the mark the plan prints; code sums the passable part.
+WIRTSCHAFTSPLAN_VALID_FROM_MEANING = (
+    "first day the plan's amounts apply from (the „ab“ date of a table bisher / ab / "
+    "Differenz, else „gültig ab“, else the Wirtschaftsjahr's first day)"
+)
+WIRTSCHAFTSPLAN_TOTAL_MEANING = (
+    "Hausgeld gesamt pro Monat for this unit from that date (the new amount, the „ab“ column "
+    "when the plan shows bisher and ab): the advance for running the building (Vorschuss auf "
+    "Bewirtschaftung) plus the Rücklage"
+)
+WIRTSCHAFTSPLAN_PASSABLE_MEANING = (
+    "davon umlagefähig: only a monthly amount the plan itself prints as the passable (auf "
+    "Mieter umlegbar) part; never the whole Vorschuss auf Bewirtschaftung"
+)
+WIRTSCHAFTSPLAN_NOT_PASSABLE_MEANING = (
+    "davon nicht umlagefähig: only a monthly amount the plan itself prints as the part not "
+    "passable to tenants"
+)
+WIRTSCHAFTSPLAN_RUECKLAGE_MEANING = (
+    "davon Erhaltungsrücklage pro Monat from that date (Zugang / Zuführung Rücklage)"
+)
+WIRTSCHAFTSPLAN_LINE_MARKS = ("umlagefaehig", "nicht_umlagefaehig", "ruecklage", "unbekannt")
+WIRTSCHAFTSPLAN_COST_LINES_MEANING = (
+    "every line of the plan's cost table for this unit (Einzelwirtschaftsplan: the costs by "
+    "Kostenart with this unit's share), each written `Kostenart | amount | period | mark`: the "
+    "Kostenart as printed; this unit's amount as printed (its share, never the whole "
+    "building's); the period that amount is for, monat or jahr, as the table says; and the "
+    "mark the plan itself prints for the line, one of "
+    + ", ".join(WIRTSCHAFTSPLAN_LINE_MARKS)
+    + " (umlagefaehig: under a heading or in a column „umlagefähig“ or „auf Mieter umlegbar“; "
+    "nicht_umlagefaehig: marked „nicht umlagefähig“; ruecklage: a payment into the "
+    "Erhaltungsrücklage; unbekannt: the plan marks it neither way). Never choose a mark from "
+    "the Kostenart yourself; never a subtotal or total line; empty when the plan has no cost "
+    "table for the unit"
+)
 # Phase 2 D145 (11 Nov 2026): one captured PDF can hold several Bescheide, e.g. the
 # Grunderwerbsteuerbescheid the Finanzamt sends each buyer of a joint purchase on that buyer's
 # share. Only the Bescheid request says so, so every other request stays byte-identical.
@@ -324,18 +363,21 @@ class GrundsteuerbescheidExtraction(_Typing):
 
 
 class WirtschaftsplanExtraction(_Typing):
-    """Wirtschaftsplan: the monthly Hausgeld split the by_wirtschaftsplan rule reads (§8.1)."""
+    """Wirtschaftsplan: the monthly Hausgeld split the by_wirtschaftsplan rule reads (§8.1),
+    and since phase 4 D155 (g) its cost lines, from which code sums the passable part the
+    Nebenkostenpauschale check reads (rules/performance/wirtschaftsplan.py)."""
 
     street: ExtractedValue = ev("text", "street of the property")
     house_number: ExtractedValue = ev("text", "house number")
     postal_code: ExtractedValue = ev("text", "five-digit PLZ")
     tax_year: ExtractedValue = ev("year", "the Wirtschaftsjahr")
-    valid_from: ExtractedValue = ev("date", "first month the plan applies to")
-    hausgeld_total_monthly: ExtractedValue = ev("money", "Hausgeld gesamt pro Monat")
-    hausgeld_umlagefaehig_monthly: ExtractedValue = ev("money", "davon umlagefähig")
-    hausgeld_verwaltung_monthly: ExtractedValue = ev("money", "davon nicht umlagefähig")
-    hausgeld_ruecklage_monthly: ExtractedValue = ev("money", "davon Erhaltungsrücklage")
+    valid_from: ExtractedValue = ev("date", WIRTSCHAFTSPLAN_VALID_FROM_MEANING)
+    hausgeld_total_monthly: ExtractedValue = ev("money", WIRTSCHAFTSPLAN_TOTAL_MEANING)
+    hausgeld_umlagefaehig_monthly: ExtractedValue = ev("money", WIRTSCHAFTSPLAN_PASSABLE_MEANING)
+    hausgeld_verwaltung_monthly: ExtractedValue = ev("money", WIRTSCHAFTSPLAN_NOT_PASSABLE_MEANING)
+    hausgeld_ruecklage_monthly: ExtractedValue = ev("money", WIRTSCHAFTSPLAN_RUECKLAGE_MEANING)
     iban: ExtractedValue = ev("iban", "the WEG account the Hausgeld is paid to")
+    cost_lines: ExtractedValue = ev("text_list", WIRTSCHAFTSPLAN_COST_LINES_MEANING)
 
 
 class HausgeldabrechnungExtraction(_Typing):

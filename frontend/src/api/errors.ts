@@ -231,6 +231,9 @@ const RULE_CODE_TEXT_DE: Record<string, string> = {
   // the letter to a tenant about the Nebenkostenpauschale (phase-4.md D155 (7))
   "flat_rate.no_letter":
     "Für dieses Mietverhältnis gibt es heute nichts mitzuteilen: die Kosten sind seit der Festlegung der Pauschale nicht um mehr als 10 € im Monat gestiegen und nicht gesunken.",
+  // a Wirtschaftsplan's passable part, typed by hand (phase-4.md D155 (g4))
+  "flat_rate.passable_above_advance":
+    "Der umlagefähige Anteil kann nicht höher sein als das Hausgeld ohne Rücklage. Bitte den Betrag pro Monat aus dem Wirtschaftsplan prüfen.",
   // exports of the draft (phase-3.md §10, §12)
   // the FinTS sync (phase-5.md §4.4)
   "bank.not_configured":

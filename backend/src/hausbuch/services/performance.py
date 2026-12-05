@@ -42,6 +42,7 @@ from hausbuch.schemas.performance import (
 from hausbuch.schemas.tax import DraftFacts
 
 from .errors import NotFoundError, RuleViolationError
+from .flat_rate_plans import property_plans
 from .income_inputs import income_facts, owner_profiles
 from .loans import list_loans
 from .return_inputs import tax_contexts
@@ -219,5 +220,7 @@ def property_flat_rate_check(conn: Connection, property_id: UUID, *, today: date
     """GET /properties/{id}/flat-rate-check (D155): the Pauschale rise test from the same draft
     facts as the Anlage V (confirmed allocations, tax inputs in force, tenancies with their rent
     rows in force). It needs no rule set and no tariff, so a property the actuals refuse is
-    still checked. NotFoundError for an unknown property."""
-    return flat_rate_check(_facts(conn, property_id, today), today)
+    still checked. NotFoundError for an unknown property. D155 (g): with the property's
+    Wirtschaftspläne (services/flat_rate_plans.py)."""
+    facts = _facts(conn, property_id, today)
+    return flat_rate_check(facts, today, plans=property_plans(conn, property_id))
