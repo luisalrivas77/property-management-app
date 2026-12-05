@@ -28,7 +28,11 @@ When a part is kept, and for how long:
 - one entry per workspace, the least recently used of MAX_WORKSPACES dropped first; an
   entry under an older version or day is replaced, never served;
 - the kept answers' checks (api/kept_answers.py `check`, `compare_all`) recompute with
-  `bypass()` set, so a check compares with a computation from the database.
+  `bypass()` set, so a check compares with a computation from the database;
+- one computation per key at a time (§7.22 (a) 2, D348): a call that needs a part or a
+  computed answer another call is reading under the same key waits for it (`FLIGHTS`) and
+  takes what it kept, else reads its own; a call that is itself reading one never waits, so
+  no wait can close a circle; at most WAIT_SECONDS.
 
 Kept objects are shared between requests and threads: no reader may change one. The pure
 rules build new values; the accessors here hand out new containers where a caller appends.
@@ -45,6 +49,7 @@ Beside the rows, two kinds of computed values are kept under the same key (§7.2
   investments' performance, an overview of the investments on a day.
 """
 
+import asyncio
 import hashlib
 import re
 import threading
@@ -67,6 +72,7 @@ from .health import MonthInputs, MonthRead, months_from_inputs, read_month_input
 T = TypeVar("T")
 
 MAX_WORKSPACES = 4
+WAIT_SECONDS = 120.0  # §7.22 (a) 3: above the slowest computation the server log saw
 MAX_COMPUTED = 16  # per kind and key: the previews' changing levers never grow it further
 # a default repr names the object's address, which a later object may reuse: never a key
 _ADDRESS = re.compile(r" at 0x[0-9a-fA-F]+>")
@@ -167,6 +173,73 @@ class _Store:
 STORE = _Store()
 
 
+class _Flights:
+    """The keys being read or computed now, one leader each (§7.22 (a) 2, D348)."""
+
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self._events: dict[Hashable, threading.Event] = {}
+        self._mine = threading.local()  # how many keys this thread leads now
+
+    def leads(self) -> int:
+        return getattr(self._mine, "count", 0)
+
+    def lead(self, flight: Hashable) -> threading.Event | None:
+        """None: the caller leads `flight` now (end it with `end`); else the leader's event."""
+        with self._lock:
+            event = self._events.get(flight)
+            if event is not None:
+                return event
+            self._events[flight] = threading.Event()
+        self._mine.count = self.leads() + 1
+        return None
+
+    def end(self, flight: Hashable) -> None:
+        with self._lock:
+            event = self._events.pop(flight)
+        self._mine.count = self.leads() - 1
+        event.set()
+
+    def __len__(self) -> int:
+        return len(self._events)
+
+
+FLIGHTS = _Flights()
+
+
+def _on_event_loop() -> bool:
+    try:
+        asyncio.get_running_loop()
+    except RuntimeError:
+        return False
+    return True
+
+
+def _shared[R](
+    flight: Hashable | None, look: Callable[[], tuple[bool, Any]], make: Callable[[], R]
+) -> R:
+    """`look()`'s kept value, else `make()`'s (which keeps it where it may), computed once at a
+    time per `flight` (§7.22 (a) 2): a caller leading no key waits for the leader of `flight`
+    and looks again; a caller already leading one, on the event loop, or without a flight
+    (nothing may be kept) never waits."""
+    found, value = look()
+    if found:
+        return value
+    if flight is None:
+        return make()
+    event = FLIGHTS.lead(flight)
+    if event is None:
+        try:
+            return make()
+        finally:
+            FLIGHTS.end(flight)
+    if FLIGHTS.leads() or _on_event_loop():
+        return make()
+    event.wait(WAIT_SECONDS)
+    found, value = look()
+    return value if found else make()
+
+
 def clear() -> None:
     """Forget every kept part (tests)."""
     STORE.clear()
@@ -201,11 +274,18 @@ class PlanInputs:
         nothing is kept."""
         if key in self._local:
             return self._local[key]
-        found, value = (False, None) if self._stamp is None else STORE.get(self._stamp, key)
-        if not found:
+        stamp = self._stamp
+
+        def look() -> tuple[bool, Any]:
+            return (False, None) if stamp is None else STORE.get(stamp, key)
+
+        def make() -> T:
             value = read(self.conn)
-            if self._stamp is not None and _stamp(self.conn, self.today) == self._stamp:
-                STORE.put(self._stamp, key, value)
+            if stamp is not None and _stamp(self.conn, self.today) == stamp:
+                STORE.put(stamp, key, value)
+            return value
+
+        value = _shared(None if stamp is None else (stamp, "part", key), look, make)
         self._local[key] = value
         return value
 
@@ -228,14 +308,19 @@ class PlanInputs:
         key = (kind, hashlib.sha256(text_.encode()).hexdigest())
         local = ("computed", key)
         if local not in self._local:
-            found, value = (False, None)
-            if self._stamp is not None:
-                found, value = STORE.get_computed(self._stamp, key)
-            if not found:
+            stamp = self._stamp
+
+            def look() -> tuple[bool, Any]:
+                return (False, None) if stamp is None else STORE.get_computed(stamp, key)
+
+            def make() -> T:
                 value = compute()
-                if self._stamp is not None:
-                    STORE.put_computed(self._stamp, key, value)
-            self._local[local] = value
+                if stamp is not None:
+                    STORE.put_computed(stamp, key, value)
+                return value
+
+            flight = None if stamp is None else (stamp, "computed", key)
+            self._local[local] = _shared(flight, look, make)
         return deepcopy(self._local[local])
 
     # --- The parts the plan reads ---------------------------------------------------------

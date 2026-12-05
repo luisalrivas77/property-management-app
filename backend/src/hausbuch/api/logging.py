@@ -141,7 +141,7 @@ def _log_request(scope: Scope, state: dict, status: int | None, started: float) 
         "user_id": None if auth is None else str(auth.user_id),
         "workspace_id": None if auth is None else str(auth.workspace_id),
     }
-    if "kept_answer" in state:  # phase 10 §7.4: hit, stored, discarded, miss or bypass
+    if "kept_answer" in state:  # §7.4, §7.22: hit, joined, stored, discarded, miss, bypass
         fields["kept"] = state["kept_answer"]
     error = state.get("error_log")
     if error:
