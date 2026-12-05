@@ -1019,6 +1019,9 @@ def _module(filename: str) -> str:
     site-packages, the standard library's from its lib folder; `~` for a built-in."""
     if filename == "~":
         return "~"
+    # A frozen standard-library module (e.g. `<frozen abc>`) by its name, without the space.
+    if filename.startswith("<frozen ") and filename.endswith(">"):
+        return filename.removeprefix("<frozen ").removesuffix(">")
     path = filename.replace("\\", "/")
     if "/hausbuch/" in path:
         path = "hausbuch/" + path.rsplit("/hausbuch/", 1)[1]

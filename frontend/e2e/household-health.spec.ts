@@ -571,8 +571,14 @@ test("„Was übrig bleibt“ (in the plan's budget panel, a fallback since 33d 
     (url) => url.pathname === "/api/household-budget",
     async (route) => {
       if (route.request().method() !== "GET") return route.fallback();
-      const response = await route.fetch();
-      return route.fulfill({ response, json: { ...((await response.json()) as object), income: null } });
+      // A request still in flight when the test ends is disposed with the context: not a failure.
+      try {
+        const response = await route.fetch();
+        return await route.fulfill({ response, json: { ...((await response.json()) as object), income: null } });
+      } catch (error) {
+        if (page.isClosed() || String(error).includes("disposed") || String(error).includes("Test ended")) return;
+        throw error;
+      }
     },
   );
 
