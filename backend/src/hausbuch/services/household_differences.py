@@ -54,7 +54,6 @@ from hausbuch.schemas.household import HouseholdGroup
 from .errors import RuleViolationError
 from .health import FIRST_MONTH, MonthRead, household_levers, levers_one_off_codes, read_months
 from .household import month_bounds, months_between, private_months
-from .spending_marks import one_off_marked
 
 _ZERO = Decimal("0.00")
 _CENT = Decimal("0.01")
@@ -271,7 +270,9 @@ def category_lines(
     _check_month(month, today)
     group = spending_group(category)
     lines = private_months(conn, month, month)[month].lines
-    marked = one_off_marked(conn)
+    from .judgements import one_off_ids  # phase 10 D334: the payments counted as one-off
+
+    marked = one_off_ids(conn, today)
     wanted: dict[UUID, tuple[Decimal, bool]] = {}
     if group is not None:
         for line, (counted, amount) in zip(lines, cashflow_rows(lines), strict=True):

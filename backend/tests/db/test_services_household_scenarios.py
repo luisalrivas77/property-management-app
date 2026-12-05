@@ -311,9 +311,9 @@ def test_one_off_switches_are_stored_and_checked(app_engine, fresh_workspaces):
     )
     assert row.levers.one_off_overrides == {C.HH_ELECTRONICS: False, C.HH_CAR_SERVICE: True}
     assert _read(app_engine, ws, svc.default_scenario).levers == row.levers
+    # Phase 10 D334: the switches stay stored and checked, but no month reads them any more.
     codes = health.levers_one_off_codes(_read(app_engine, ws, health.household_levers))
-    assert C.HH_CAR_SERVICE in codes and C.HH_ELECTRONICS not in codes
-    assert C.HH_DENTAL_OPTICAL in codes  # untouched codes keep the taxonomy's default
+    assert codes == frozenset()
 
     with pytest.raises(RuleViolationError) as exc:
         _cmd(

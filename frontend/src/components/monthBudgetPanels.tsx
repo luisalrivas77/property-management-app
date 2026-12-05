@@ -32,7 +32,14 @@ import {
 } from "@/components/householdMonthCards";
 import { BudgetBridgeLine, useGoalDetails } from "@/components/budgetKeep";
 import { budgetLabelOf, identityLines, savedApplies, type FixedBudgetView } from "@/components/fixedBudget";
-import { FixedPaymentsCard, GoalCheckCard, JudgedCard, VariableCard } from "@/components/fixedBudgetLine";
+import {
+  ABO_PREFIX,
+  AiSubscriptionPanel,
+  FixedPaymentsCard,
+  GoalCheckCard,
+  JudgedCard,
+  VariableCard,
+} from "@/components/fixedBudgetLine";
 import { type PlanReady } from "@/components/householdPlan";
 import {
   loadRecurring,
@@ -103,6 +110,7 @@ export type BudgetPanelKind =
   | { frame: "saving" }
   | { frame: "group"; key: LineKey; group: string }
   | { frame: "move"; key: LineKey }
+  | { frame: "abo"; key: string }
   | { frame: "goals" };
 
 /** The panel for the open ids: the budget's (`monatsbudget`), a class's (`budget`) and the
@@ -116,6 +124,8 @@ export function budgetPanelKind(ids: {
     return { frame: "goals" };
   const id = ids.budgetClass;
   if (id === "need" || id === "want") return { frame: "line", key: id };
+  // §7.18 (f) 3, frame 11: an AI series' own panel, opened from Notwendiges or Wünsche
+  if (id !== null && id.startsWith(ABO_PREFIX)) return { frame: "abo", key: id.slice(ABO_PREFIX.length) };
   if (id === "saving") return { frame: "saving" };
   if (id === MOVE_PREFIX || id === `${MOVE_PREFIX}-need`)
     return { frame: "move", key: "need" };
@@ -228,7 +238,9 @@ export function MonthBudgetPanels({
             ? groupLabel(kind.group)
             : kind.frame === "move"
               ? b.moveTitle
-              : b.goalsTitle;
+              : kind.frame === "abo"
+                ? (view && fixedRow(view, kind.key)?.row.label) || b.household
+                : b.goalsTitle;
   if (view === undefined) {
     return (
       <DetailPanel title={title} backLabel={b.household} onClose={close}>
@@ -267,6 +279,14 @@ export function MonthBudgetPanels({
           onChanged={onChanged}
         />
       ) : null}
+      {kind.frame === "abo" ? (
+        <AboPanel
+          seriesKey={kind.key}
+          view={view}
+          onDone={details.budgetClass.back}
+          onChanged={onChanged}
+        />
+      ) : null}
       {kind.frame === "goals" ? (
         <GoalsPanel
           view={view}
@@ -276,6 +296,42 @@ export function MonthBudgetPanels({
         />
       ) : null}
     </DetailPanel>
+  );
+}
+
+/** The Budget's fixed payment with this key and the class it sits in. */
+function fixedRow(view: BudgetView, key: string): { row: BudgetFixedPayment; line: string } | undefined {
+  for (const line of view.lines ?? []) {
+    const row = (line.fixed ?? []).find((p) => p.key === key);
+    if (row) return { row, line: line.key };
+  }
+  return undefined;
+}
+
+/** 33a v16 frame 11: an Abo the AI recognised (fixedBudgetLine.AiSubscriptionPanel). */
+function AboPanel({
+  seriesKey,
+  view,
+  onDone,
+  onChanged,
+}: {
+  seriesKey: string;
+  view: BudgetView;
+  onDone: () => void;
+  onChanged: () => void;
+}) {
+  const b = useT(budgetPanels);
+  const f = useT(fixedBudget);
+  const found = fixedRow(view, seriesKey);
+  if (found === undefined) return <OneLine>{f.aiGone}</OneLine>;
+  return (
+    <AiSubscriptionPanel
+      row={found.row}
+      className={lineName(b, found.line)}
+      tone={LINE_TONE[found.line] ?? "cw"}
+      onDone={onDone}
+      onChanged={onChanged}
+    />
   );
 }
 
@@ -621,7 +677,15 @@ function LinePanel({
         ) : null}
       </PanelHead>
       <PanelBody>
-        {line ? <FixedPaymentsCard line={line} tone={tone ?? "cn"} inBudget={inBudget} onChanged={onChanged} /> : null}
+        {line ? (
+          <FixedPaymentsCard
+            line={line}
+            tone={tone ?? "cn"}
+            inBudget={inBudget}
+            onChanged={onChanged}
+            link={classLink}
+          />
+        ) : null}
         {line ? <VariableCard line={line} /> : null}
         {judged.length > 0 && fixed ? (
           <JudgedCard rows={judged} label={budgetLabelOf(fixed)} link={classLink} />

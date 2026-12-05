@@ -5,6 +5,12 @@
 // is the server's (GET /household-budget's `fixed`, `fixed_shown`, `variable_shown`, `fixed_rest`; GET
 // /household-budget/fixed's `judgement`, `checks`); nothing here adds money (D269). The answers on
 // a fixed payment are the recurring card's (D296): POST /household/recurring-marks.
+//
+// §7.18 (f) 3, D335 (frames 11, 12): a series the AI recognised (GET /household/recurring's
+// `source: "ai"`, matched to the Budget's row by its oldest payment) reads „KI: Abo“ and „erst N
+// Zahlung(en)“, never folds, and opens its own panel (AiSubscriptionPanel) with the AI's reason,
+// its debits and „Kein Abo“ (`hidden`); a hidden AI series sits under „Kein Abo (N)“ with „Doch ein
+// Abo“ (`shown`), a hidden series of the code under „Beendet (N)“ as before.
 "use client";
 
 import { useRef, useState } from "react";
@@ -16,6 +22,8 @@ import { groupLabel, groupTone, letter, negative } from "@/components/householdM
 import { loadRecurring, postSeriesMark, seriesId } from "@/components/householdRecurring";
 import {
   BigFigure,
+  Button,
+  Buttons,
   Card,
   CardHead,
   CategoryBar,
@@ -23,6 +31,10 @@ import {
   Chip,
   Fold,
   OneLine,
+  PanelBody,
+  PanelHead,
+  PanelNote,
+  PaymentRow,
   type Tone,
   useKitFormat,
 } from "@/components/kit";
@@ -49,18 +61,29 @@ function intervalWord(t: (typeof recurringText)["de"], interval: string): string
   return interval === "monthly" ? t.monthly : interval === "quarterly" ? t.quarterly : t.yearly;
 }
 
-/** „Feste Zahlungen“ of one class (frames 6, 7, 10). */
+/** The panel id of an AI series' own panel under `#d-budget-<id>` (frame 11). */
+export const ABO_PREFIX = "abo-";
+
+/** The recurring read's series of a Budget row: the same oldest payment (BudgetFixedPayment.key). */
+function seriesOf(series: readonly RecurringSeries[] | undefined, key: string): RecurringSeries | undefined {
+  return (series ?? []).find((s) => seriesId(s) === key);
+}
+
+/** „Feste Zahlungen“ of one class (frames 6, 7, 10, 12). */
 export function FixedPaymentsCard({
   line,
   tone,
   inBudget,
   onChanged,
+  link,
 }: {
   line: BudgetLine;
   tone: Tone;
   /** A saved budget applies: „fest im Budget“. */
   inBudget: boolean;
   onChanged: () => void;
+  /** Opens an AI series' panel (frame 11) under its `ABO_PREFIX` id. */
+  link?: (id: string) => DetailLinkProps;
 }) {
   const t = useT(fixedBudget);
   const r = useT(recurringText);
@@ -75,9 +98,12 @@ export function FixedPaymentsCard({
   const rows = line.fixed;
   const asked = rows.filter((row) => row.state === "maybe_ended").length;
   const codes = new Set<string>((line.codes ?? []).map((code) => code.category));
-  const ended = (recurring.data?.hidden ?? []).filter(
+  const hiddenHere = (recurring.data?.hidden ?? []).filter(
     (s) => codes.has(s.lines?.[0]?.category ?? "") && !shownNow.has(seriesId(s)),
   );
+  // a hidden series of the code ended („Beendet“); a hidden AI series was „Kein Abo“ (frame 12)
+  const ended = hiddenHere.filter((s) => s.source !== "ai");
+  const notSubscriptions = hiddenHere.filter((s) => s.source === "ai");
 
   async function notEnded(series: RecurringSeries) {
     if (inFlight.current) return;
@@ -104,6 +130,25 @@ export function FixedPaymentsCard({
   }
 
   const row = (payment: BudgetFixedPayment) => {
+    const ai = seriesOf(recurring.data?.series, payment.key);
+    if (ai?.source === "ai") {
+      // frame 7: „erst 1 Zahlung“ and „KI: Abo“, the AI's reason in its panel (frame 11)
+      return (
+        <CategoryRow
+          key={payment.key}
+          icon={letter(payment.label)}
+          tone={tone}
+          label={payment.label}
+          sub={
+            <>
+              {t.firstPayments(ai.payments)} <Chip nb>{t.aiSubscription}</Chip>
+            </>
+          }
+          figure={f.money(payment.monthly)}
+          link={link?.(`${ABO_PREFIX}${payment.key}`)}
+        />
+      );
+    }
     const change =
       payment.change != null && payment.since != null && toCents(payment.change) !== 0n
         ? negative(payment.change)
@@ -134,8 +179,21 @@ export function FixedPaymentsCard({
       figure={f.money(rest)}
     />
   ) : null;
-  const shownRows = [...rows.map(row), ...(restRow ? [restRow] : [])];
-  const endedRows = ended.map((s) => (
+  // v16: a row that flags something (KI: Abo, Fehlt zuletzt) never folds; the fold takes only
+  // the plain rows past the first FIXED_SHOWN.
+  const flagged = (payment: BudgetFixedPayment) =>
+    payment.state === "maybe_ended" || seriesOf(recurring.data?.series, payment.key)?.source === "ai";
+  const allRows = [...rows.map((p) => ({ el: row(p), flag: flagged(p) })), ...(restRow ? [{ el: restRow, flag: false }] : [])];
+  const shownRows = allRows.map((r) => r.el);
+  let plain = 0;
+  const visible: ReturnType<typeof row>[] = [];
+  const folded: ReturnType<typeof row>[] = [];
+  for (const r of allRows) {
+    if (r.flag || plain < FIXED_SHOWN) visible.push(r.el);
+    else folded.push(r.el);
+    if (!r.flag) plain += 1;
+  }
+  const undoRow = (s: RecurringSeries, label: string, aria: string) => (
     <CategoryRow
       key={seriesId(s)}
       icon={letter(s.label)}
@@ -146,15 +204,17 @@ export function FixedPaymentsCard({
           type="button"
           className="k-btn k-sec fixed-line-undo"
           disabled={busy === seriesId(s)}
-          aria-label={mb.showAria(s.label)}
+          aria-label={aria}
           onClick={() => void notEnded(s)}
         >
-          {t.notEnded}
+          {label}
         </button>
       }
       figure={f.money(s.last_amount)}
     />
-  ));
+  );
+  const endedRows = ended.map((s) => undoRow(s, t.notEnded, mb.showAria(s.label)));
+  const notSubscriptionRows = notSubscriptions.map((s) => undoRow(s, t.isSubscription, t.isSubscriptionAria(s.label)));
   return (
     <Card variant="top" tone="muted" label={t.fixedTitle}>
       <CardHead icon="↻">{t.fixedTitle}</CardHead>
@@ -169,9 +229,9 @@ export function FixedPaymentsCard({
       {error != null ? <ErrorNotice error={error} /> : null}
       {shownRows.length === 0 ? (
         <OneLine>{mb.fixedNone}</OneLine>
-      ) : shownRows.length > FIXED_SHOWN + 1 ? (
-        <Fold openLabel={t.allPaymentsFold(shownRows.length)} closeLabel={t.fewer} more={shownRows.slice(FIXED_SHOWN)}>
-          {shownRows.slice(0, FIXED_SHOWN)}
+      ) : folded.length > 1 ? (
+        <Fold openLabel={t.allPaymentsFold(shownRows.length)} closeLabel={t.fewer} more={folded}>
+          {visible}
         </Fold>
       ) : (
         shownRows
@@ -185,7 +245,105 @@ export function FixedPaymentsCard({
           {endedRows}
         </details>
       ) : null}
+      {notSubscriptionRows.length > 0 ? (
+        <details className="k-fold" data-testid="not-subscriptions">
+          <summary className="k-fold-toggle">
+            <span className="k-fold-o">{t.notSubscriptionFold(notSubscriptionRows.length)} ▾</span>
+            <span className="k-fold-c">{t.notSubscriptionFold(notSubscriptionRows.length)} ▴</span>
+          </summary>
+          {notSubscriptionRows}
+        </details>
+      ) : null}
     </Card>
+  );
+}
+
+/** Frame 11: a fixed payment the AI recognised as an Abo, in its own panel: the monthly amount
+ * with „erst N Zahlung(en)“ and „KI: Abo“, the AI's one-line reason, its debits and „Kein Abo“
+ * (`hidden` on its key and interval, then back to the class's panel). „Abo beendet“ of the
+ * mockup is not offered: an ended Abo and „Kein Abo“ are the same stored answer, so an ended AI
+ * series would read „Kein Abo“; an AI series the household stops paying leaves the list by itself
+ * after three missed intervals (D296). */
+export function AiSubscriptionPanel({
+  row,
+  className,
+  tone,
+  onDone,
+  onChanged,
+}: {
+  tone: Tone;
+  /** The Budget's row (its `monthly` the server's figure); its series read by its key. */
+  row: BudgetFixedPayment;
+  /** „Notwendiges“ or „Wünsche“: the class whose panel it opened from. */
+  className: string;
+  onDone: () => void;
+  onChanged: () => void;
+}) {
+  const t = useT(fixedBudget);
+  const f = useFormat();
+  const kf = useKitFormat();
+  const recurring = useLoad(loadRecurring);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<unknown>(null);
+  if (recurring.error != null) return <ErrorNotice error={recurring.error} />;
+  if (recurring.data === undefined) return <OneLine>…</OneLine>;
+  const series = seriesOf(recurring.data.series, row.key);
+  if (series === undefined || series.source !== "ai") return <OneLine>{t.aiGone}</OneLine>;
+  const found = series;
+  async function notSubscription() {
+    setBusy(true);
+    setError(null);
+    try {
+      await postSeriesMark(found, "hidden");
+      onChanged();
+      onDone();
+    } catch (caught) {
+      setError(caught);
+    } finally {
+      setBusy(false);
+    }
+  }
+  const lines = [...(found.lines ?? [])].sort((a, z) => (a.booked_on < z.booked_on ? 1 : a.booked_on > z.booked_on ? -1 : 0));
+  return (
+    <>
+      <PanelHead
+        eyebrow={t.fixedEyebrow(className)}
+        icon={letter(found.label)}
+        tone={tone}
+        label={t.inMonth}
+        number={f.money(row.monthly)}
+        chips={
+          <>
+            <Chip nb>{t.firstPayments(found.payments)}</Chip>
+            <Chip nb>{t.aiSubscription}</Chip>
+          </>
+        }
+      />
+      <PanelBody>
+        <Card variant="top" tone="muted" label={t.aiRecognised}>
+          <CardHead icon="↻">{t.aiRecognised}</CardHead>
+          <OneLine>{found.reason || t.aiNoReason}</OneLine>
+        </Card>
+        <Card label={t.lastDebits}>
+          <CardHead>{t.lastDebits}</CardHead>
+          {lines.map((l) => (
+            <PaymentRow
+              key={l.allocation_id}
+              day={kf.shortDay(l.booked_on)}
+              label={t.debit}
+              figure={f.money(l.amount.replace(/^-/, ""))}
+            />
+          ))}
+        </Card>
+        {error != null ? <ErrorNotice error={error} /> : null}
+        <Buttons>
+          <Button secondary disabled={busy} onClick={() => void notSubscription()}>
+            {t.notSubscription}
+          </Button>
+        </Buttons>
+        <PanelNote>{t.notSubscriptionNote}</PanelNote>
+      </PanelBody>
+    </>
   );
 }
 

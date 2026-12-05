@@ -58,11 +58,36 @@ class SpendingJudgementKind(StrEnum):
     RUNNING = "running"
 
 
-ALLOCATION_ANSWERS = frozenset({SpendingMarkAnswer.ONE_OFF, SpendingMarkAnswer.REGULAR})
+class OneOffStep(StrEnum):
+    """Which step of rules/health/one_offs.is_one_off decided a payment (phase 10 §7.18 (f) 1,
+    D334), first match wins."""
+
+    MARK = "mark"
+    EVERYDAY = "everyday"
+    SERIES = "series"
+    PAYEE = "payee"
+    AI = "ai"
+    SIZE = "size"
+    NONE = "none"
+
+
+# Phase 10 §7.18 (g): `auto` puts a payment back to the app's decision.
+ALLOCATION_ANSWERS = frozenset(
+    {SpendingMarkAnswer.ONE_OFF, SpendingMarkAnswer.REGULAR, SpendingMarkAnswer.AUTO}
+)
+PAYEE_ANSWERS = frozenset({SpendingMarkAnswer.PAYEE_REGULAR, SpendingMarkAnswer.PAYEE_AUTO})
 SERIES_ANSWERS = frozenset({SpendingMarkAnswer.HIDDEN, SpendingMarkAnswer.SHOWN})
 
 # A series' payee key (rules.matching.payee_key): upper-case words, never empty.
 SeriesKey = Annotated[str, Field(min_length=1, max_length=500)]
+
+
+class SeriesSource(StrEnum):
+    """Who found a series (phase 10 §7.18 (f) 3, D335): `code` D296's detection, `ai` a
+    subscription the AI recognised on a payee the code finds no series for („KI: Abo“)."""
+
+    CODE = "code"
+    AI = "ai"
 
 
 class RecurringSeries(Schema):
@@ -80,14 +105,20 @@ class RecurringSeries(Schema):
     yearly_total: NonNegativeMoney
     change: Money | None = None
     since: YearMonth | None = None
-    payments: int = Field(ge=2)
+    payments: int = Field(ge=1)
     sources: list[UUID] = Field(default_factory=list)
     lines: list[GroupPayment] = Field(default_factory=list)
+    # Phase 10 §7.18 (f) 3, D335: an AI series has `source` ai, the AI's reason, and may hold a
+    # single payment („erst 1 Zahlung“); a code series at least two.
+    source: SeriesSource = SeriesSource.CODE
+    reason: str | None = None
 
     @model_validator(mode="after")
     def _change(self) -> Self:
         if (self.change is None) != (self.since is None):
             raise ValueError("a price change carries its month, and only a change does")
+        if self.source is SeriesSource.CODE and self.payments < 2:
+            raise ValueError("a series the code found holds at least two payments")
         return self
 
 
@@ -115,7 +146,7 @@ class OneOffMarkRequest(Schema):
     @model_validator(mode="after")
     def _answer(self) -> Self:
         if self.answer not in ALLOCATION_ANSWERS:
-            raise ValueError("a payment is answered one_off or regular")
+            raise ValueError("a payment is answered one_off, regular or auto")
         return self
 
 
@@ -142,37 +173,44 @@ class SpendingMarkRecorded(Schema):
     created_at: datetime
 
 
+class PaymentJudgement(Schema):
+    """The AI's newest kind of a payment as a panel shows it: `counts` is whether it is at its
+    threshold (Q-O204: high only)."""
+
+    kind: SpendingJudgementKind
+    interval: RecurringInterval | None
+    reason: str
+    counts: bool
+
+
+class PaymentDecision(Schema):
+    """Why a payment counts as it does (GET /household/one-off-marks, §7.18 (i)): the step of
+    rules/health/one_offs that decided and whether it is one-off; `payee_regular` whether a
+    person set its payee to normal."""
+
+    one_off: bool
+    step: OneOffStep
+    payee_regular: bool = False
+    # What the app decides without the person's answers (on the payment and its payee): the
+    # panel offers „Doch normal zählen“ when it is one-off, „wieder automatisch erkennen“ when
+    # a person's answer overrides it.
+    auto_one_off: bool = False
+    # False when the size rule could not compare the payment (fewer than three months of
+    # history, §7.18 (f) 1 step 6 amended): the panel says so instead of „nicht groß genug“.
+    size_checked: bool = True
+
+
 class PaymentOneOff(Schema):
-    """GET /household/one-off-marks?transaction_id= (phase 10 §7.12 (b), D307): one part of a
-    private payment that „Als einmalig markieren“ may mark, as of today (the parts POST
-    /household/one-off-marks accepts; a payment with none gets no button). `marked`: its newest
-    answer is `one_off`; `category_one_off`: its code counts as one-off under the default
-    scenario's switches, so it counts as one-off whatever its own answer and the panel shows
-    no button. What was paid, positive."""
+    """GET /household/one-off-marks?transaction_id= (phase 10 §7.12 (b), D307; §7.18 (i)): one
+    part of a private payment that may be marked, as of today (the parts POST
+    /household/one-off-marks accepts; a payment with none gets no button). `marked`: its
+    newest answer is `one_off`; `decision`: whether it counts as one-off and the step of
+    rules/health/one_offs that decided it; `judgement`: the AI's newest kind under the gate.
+    What was paid, positive."""
 
     allocation_id: UUID
     category: AllocationCategory
     amount: NonNegativeMoney
     marked: bool
-    category_one_off: bool
-
-
-class OneOffCode(Schema):
-    """One row of „Was als einmalig zählt“ (GET /household/one-off-codes, phase 10 §7.12 (a),
-    D307): a code the household may switch, whether the taxonomy counts it as one-off
-    (`default`) and whether it does under the default scenario's switches (`one_off`), and what
-    was paid in it in the calendar year `year` up to today (the confirmed private lines of
-    money out, the household month's codes), positive."""
-
-    category: AllocationCategory
-    default: bool
-    one_off: bool
-    year_total: NonNegativeMoney
-
-
-class OneOffCodes(Schema):
-    """GET /household/one-off-codes: the one-off codes first (each listed, also at 0), then
-    every other switchable code with a payment this year, the largest sum first."""
-
-    year: int
-    codes: list[OneOffCode] = Field(default_factory=list)
+    decision: PaymentDecision
+    judgement: PaymentJudgement | None = None

@@ -638,6 +638,13 @@ def health_check(args: argparse.Namespace, environ: Mapping[str, str]) -> int:
             difference = Decimal(row.recomputed) - Decimal(row.stored)
             verdict = f"Differenz {difference:+} (gespeichert {row.stored})"
         print(f"{row.month} {row.figure}: {verdict}")
+    for change in result.one_offs:  # phase 10 D334: why a month's one-offs read differently
+        was = "einmalig" if change.stored else "normal"
+        now = "einmalig" if change.now else "normal"
+        print(
+            f"{change.month} Zahlung {change.allocation_id}: gespeichert {was}, "
+            f"jetzt {now} ({change.step})"
+        )
     for item in result.inputs:
         if not item.agrees:
             print(f"{item.month} Konto {item.account_id}: {item.reason}")

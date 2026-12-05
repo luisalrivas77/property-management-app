@@ -6943,17 +6943,105 @@
         }
       }
     },
-    "/api/household/one-off-codes": {
+    "/api/household/one-offs": {
       "get": {
-        "summary": "Household One Off Codes",
-        "operationId": "household_one_off_codes_api_household_one_off_codes_get",
+        "summary": "Household Month One Offs",
+        "operationId": "household_month_one_offs_api_household_one_offs_get",
+        "parameters": [
+          {
+            "name": "month",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])$",
+              "title": "Month"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Successful Response",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/OneOffCodes"
+                  "$ref": "#/components/schemas/MonthOneOffs"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/household/payee-marks": {
+      "post": {
+        "summary": "Household Payee Mark",
+        "operationId": "household_payee_mark_api_household_payee_marks_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PayeeMarkRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SpendingMarkRecorded"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/household/subscription-marks": {
+      "post": {
+        "summary": "Household Subscription Mark",
+        "operationId": "household_subscription_mark_api_household_subscription_marks_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SubscriptionMarkRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SpendingMarkRecorded"
                 }
               }
             }
@@ -23994,6 +24082,7 @@
           "household_scenario.withdrawn",
           "plan.explanation_stored",
           "household.mark_recorded",
+          "household.spending_judged",
           "household.budget_keep_recorded"
         ],
         "title": "EventType"
@@ -32713,7 +32802,8 @@
           "wallet_unreconciled",
           "wallet_coins_left",
           "app_secret_unreadable",
-          "budget_check"
+          "budget_check",
+          "spending_kind"
         ],
         "title": "InboxItemKind",
         "description": "GET /inbox (§8.3): one list, newest first."
@@ -35576,6 +35666,41 @@
         "title": "MonthFigures",
         "description": "The chosen month against its baseline (CategoryDifferences): `income` the household's\n(HouseholdMonth.income), `spending` its regular spending (HouseholdMonth.regular_spending:\none-off codes and payments marked one-off left out, refunds lowering it), `one_off` the\nmonth's one-offs. Each mean over `baseline` to the cent half-up and each difference = the\nmonth − its mean, None below three earlier months. `groups`: the regular spending by\ngroup, the largest first; their amounts add up to `spending`."
       },
+      "MonthOneOffs": {
+        "properties": {
+          "month": {
+            "type": "string",
+            "title": "Month"
+          },
+          "total": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Total"
+          },
+          "payments": {
+            "items": {
+              "$ref": "#/components/schemas/OneOffPayment"
+            },
+            "type": "array",
+            "title": "Payments"
+          },
+          "set_regular": {
+            "items": {
+              "$ref": "#/components/schemas/PayeeRegularPayment"
+            },
+            "type": "array",
+            "title": "Set Regular"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "month",
+          "total"
+        ],
+        "title": "MonthOneOffs",
+        "description": "GET /household/one-offs?month= (§7.18 (i), frame 14): the month's one-off payments,\nnewest first, their total, and the payments a person set back to normal (frame 19)."
+      },
       "MonthRate": {
         "properties": {
           "month": {
@@ -37098,58 +37223,6 @@
         "title": "OneOff",
         "description": "A one-off in `month`. §7.3 amended (PR #434 review D): a one-off in a month at or\nbefore the newest closed month may stay in a scenario row; the plan ignores it, since the\nmeasured months already hold it. Only a month after the horizon's end is refused.\nPhase 10 §7.17 (f), D328: `label` its name as typed in Durchspielen („Küche“), `paid_from`\nwhere it is paid from (None: the reserve, as every one-off stored before); both optional,\nso every row stored before still validates (an older image refuses a row holding them)."
       },
-      "OneOffCode": {
-        "properties": {
-          "category": {
-            "$ref": "#/components/schemas/AllocationCategory"
-          },
-          "default": {
-            "type": "boolean",
-            "title": "Default"
-          },
-          "one_off": {
-            "type": "boolean",
-            "title": "One Off"
-          },
-          "year_total": {
-            "type": "string",
-            "pattern": "^[0-9]+(\\.[0-9]{1,2})?$",
-            "title": "Year Total"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "category",
-          "default",
-          "one_off",
-          "year_total"
-        ],
-        "title": "OneOffCode",
-        "description": "One row of „Was als einmalig zählt“ (GET /household/one-off-codes, phase 10 §7.12 (a),\nD307): a code the household may switch, whether the taxonomy counts it as one-off\n(`default`) and whether it does under the default scenario's switches (`one_off`), and what\nwas paid in it in the calendar year `year` up to today (the confirmed private lines of\nmoney out, the household month's codes), positive."
-      },
-      "OneOffCodes": {
-        "properties": {
-          "year": {
-            "type": "integer",
-            "title": "Year"
-          },
-          "codes": {
-            "items": {
-              "$ref": "#/components/schemas/OneOffCode"
-            },
-            "type": "array",
-            "title": "Codes"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "year"
-        ],
-        "title": "OneOffCodes",
-        "description": "GET /household/one-off-codes: the one-off codes first (each listed, also at 0), then\nevery other switchable code with a payment this year, the largest sum first."
-      },
       "OneOffMarkRequest": {
         "properties": {
           "allocation_id": {
@@ -37205,6 +37278,77 @@
         "title": "OneOffPaidFrom",
         "description": "Phase 10 §7.17 (f), D328: where a one-off expense is paid from. `investments`: the walk\ntakes it out of the funds and crypto (Q-O202, rules.plan.projection); refused on a refund."
       },
+      "OneOffPayment": {
+        "properties": {
+          "allocation_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Allocation Id"
+          },
+          "transaction_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Transaction Id"
+          },
+          "payee": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Payee"
+          },
+          "booked_on": {
+            "type": "string",
+            "format": "date",
+            "title": "Booked On"
+          },
+          "category": {
+            "$ref": "#/components/schemas/AllocationCategory"
+          },
+          "amount": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Amount"
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "mark",
+              "ai",
+              "size"
+            ],
+            "title": "Source"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "allocation_id",
+          "transaction_id",
+          "payee",
+          "booked_on",
+          "category",
+          "amount",
+          "source"
+        ],
+        "title": "OneOffPayment",
+        "description": "One row of Monat's „Einmaliges“ (GET /household/one-offs?month=, frame 14): a payment\nthe month counts as one-off, what was paid (positive), why (`source`: a person's mark, the\nAI's kind or the size rule; `reason`: the AI's phrase, else None and the screen words the\nrule) and how it is undone (`undo`: `regular` „Doch normal zählen“ writes regular on the\npayment and payee_regular on its payee; a mark is undone by `regular` alone)."
+      },
       "OneOffSource": {
         "type": "string",
         "enum": [
@@ -37212,6 +37356,20 @@
           "return_estimate"
         ],
         "title": "OneOffSource"
+      },
+      "OneOffStep": {
+        "type": "string",
+        "enum": [
+          "mark",
+          "everyday",
+          "series",
+          "payee",
+          "ai",
+          "size",
+          "none"
+        ],
+        "title": "OneOffStep",
+        "description": "Which step of rules/health/one_offs.is_one_off decided a payment (phase 10 §7.18 (f) 1,\nD334), first match wins."
       },
       "OpenLines": {
         "properties": {
@@ -38369,6 +38527,115 @@
         "title": "PaybackYear",
         "description": "One year of the payback series: phase 4's net cash after tax of an actual year (the\ncurrent one so far) or a projected year of the default scenario, and the running sum from\nthe purchase year."
       },
+      "PayeeMarkRequest": {
+        "properties": {
+          "allocation_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Allocation Id"
+          },
+          "answer": {
+            "type": "string",
+            "enum": [
+              "payee_regular",
+              "payee_auto"
+            ],
+            "title": "Answer"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "allocation_id",
+          "answer"
+        ],
+        "title": "PayeeMarkRequest",
+        "description": "POST /household/payee-marks (§7.18 (g)): „Doch normal zählen“ (`payee_regular`) or\n„wieder automatisch erkennen“ (`payee_auto`) on a payment; the server reads the payee key\nfrom the allocation, the client never sends it."
+      },
+      "PayeeRegularPayment": {
+        "properties": {
+          "allocation_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Allocation Id"
+          },
+          "transaction_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Transaction Id"
+          },
+          "payee": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Payee"
+          },
+          "booked_on": {
+            "type": "string",
+            "format": "date",
+            "title": "Booked On"
+          },
+          "category": {
+            "$ref": "#/components/schemas/AllocationCategory"
+          },
+          "amount": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Amount"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "allocation_id",
+          "transaction_id",
+          "payee",
+          "booked_on",
+          "category",
+          "amount"
+        ],
+        "title": "PayeeRegularPayment",
+        "description": "A payment of the month a person set back to normal on its payee („Von euch auf normal\ngesetzt“, frame 19): „wieder automatisch erkennen“ undoes it."
+      },
+      "PaymentDecision": {
+        "properties": {
+          "one_off": {
+            "type": "boolean",
+            "title": "One Off"
+          },
+          "step": {
+            "$ref": "#/components/schemas/OneOffStep"
+          },
+          "payee_regular": {
+            "type": "boolean",
+            "title": "Payee Regular",
+            "default": false
+          },
+          "auto_one_off": {
+            "type": "boolean",
+            "title": "Auto One Off",
+            "default": false
+          },
+          "size_checked": {
+            "type": "boolean",
+            "title": "Size Checked",
+            "default": true
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "one_off",
+          "step"
+        ],
+        "title": "PaymentDecision",
+        "description": "Why a payment counts as it does (GET /household/one-off-marks, §7.18 (i)): the step of\nrules/health/one_offs that decided and whether it is one-off; `payee_regular` whether a\nperson set its payee to normal."
+      },
       "PaymentIbanConfirmed": {
         "properties": {
           "account": {
@@ -38411,6 +38678,41 @@
         "title": "PaymentIbanProposal",
         "description": "The payment IBAN a card statement prints (D176 (4)), masked; POST\n/accounts/{id}/payment-iban with its import_id confirms it."
       },
+      "PaymentJudgement": {
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/SpendingJudgementKind"
+          },
+          "interval": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RecurringInterval"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "reason": {
+            "type": "string",
+            "title": "Reason"
+          },
+          "counts": {
+            "type": "boolean",
+            "title": "Counts"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "kind",
+          "interval",
+          "reason",
+          "counts"
+        ],
+        "title": "PaymentJudgement",
+        "description": "The AI's newest kind of a payment as a panel shows it: `counts` is whether it is at its\nthreshold (Q-O204: high only)."
+      },
       "PaymentOneOff": {
         "properties": {
           "allocation_id": {
@@ -38430,9 +38732,18 @@
             "type": "boolean",
             "title": "Marked"
           },
-          "category_one_off": {
-            "type": "boolean",
-            "title": "Category One Off"
+          "decision": {
+            "$ref": "#/components/schemas/PaymentDecision"
+          },
+          "judgement": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PaymentJudgement"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "additionalProperties": false,
@@ -38442,10 +38753,10 @@
           "category",
           "amount",
           "marked",
-          "category_one_off"
+          "decision"
         ],
         "title": "PaymentOneOff",
-        "description": "GET /household/one-off-marks?transaction_id= (phase 10 §7.12 (b), D307): one part of a\nprivate payment that „Als einmalig markieren“ may mark, as of today (the parts POST\n/household/one-off-marks accepts; a payment with none gets no button). `marked`: its newest\nanswer is `one_off`; `category_one_off`: its code counts as one-off under the default\nscenario's switches, so it counts as one-off whatever its own answer and the panel shows\nno button. What was paid, positive."
+        "description": "GET /household/one-off-marks?transaction_id= (phase 10 §7.12 (b), D307; §7.18 (i)): one\npart of a private payment that may be marked, as of today (the parts POST\n/household/one-off-marks accepts; a payment with none gets no button). `marked`: its\nnewest answer is `one_off`; `decision`: whether it counts as one-off and the step of\nrules/health/one_offs that decided it; `judgement`: the AI's newest kind under the gate.\nWhat was paid, positive."
       },
       "PaymentProofBody": {
         "properties": {
@@ -43868,7 +44179,7 @@
           },
           "payments": {
             "type": "integer",
-            "minimum": 2.0,
+            "minimum": 1.0,
             "title": "Payments"
           },
           "sources": {
@@ -43885,6 +44196,21 @@
             },
             "type": "array",
             "title": "Lines"
+          },
+          "source": {
+            "$ref": "#/components/schemas/SeriesSource",
+            "default": "code"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
           }
         },
         "additionalProperties": false,
@@ -47002,6 +47328,15 @@
         "title": "SeriesMarkRequest",
         "description": "POST /household/recurring-marks: „kein Abo“ (`hidden`) or „Wieder anzeigen“\n(`shown`) on a series, by its payee key and interval."
       },
+      "SeriesSource": {
+        "type": "string",
+        "enum": [
+          "code",
+          "ai"
+        ],
+        "title": "SeriesSource",
+        "description": "Who found a series (phase 10 §7.18 (f) 3, D335): `code` D296's detection, `ai` a\nsubscription the AI recognised on a payee the code finds no series for („KI: Abo“)."
+      },
       "ServicePeriod": {
         "properties": {
           "start": {
@@ -47658,6 +47993,16 @@
         ],
         "title": "SpendingComparisonRow",
         "description": "One code the scenario plans for the month (§7.7)."
+      },
+      "SpendingJudgementKind": {
+        "type": "string",
+        "enum": [
+          "one_off_purchase",
+          "subscription",
+          "running"
+        ],
+        "title": "SpendingJudgementKind",
+        "description": "spending_judgement.kind (phase 10 §7.18 (e), D333, migration 0061): what the AI says a\nhousehold payment is."
       },
       "SpendingMarkAnswer": {
         "type": "string",
@@ -48597,6 +48942,22 @@
         ],
         "title": "StatementsRefusal",
         "description": "The bank's latest unresolved refusal of the PDF statement fetch because the access may\nnot fetch statements at all (account.statements_refused, 14 Nov 2026): its answer code,\nthe statement asked and when. Ends once a later run's HKEKP is answered without it."
+      },
+      "SubscriptionMarkRequest": {
+        "properties": {
+          "allocation_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Allocation Id"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "allocation_id"
+        ],
+        "title": "SubscriptionMarkRequest",
+        "description": "POST /household/subscription-marks (§7.18 (f) 3, amended 5 Dec 2026): „Ja, ein Abo“ on\na payment; the server reads the payee key and the judgement's interval from the\nallocation, the client sends neither."
       },
       "SumComponent": {
         "properties": {

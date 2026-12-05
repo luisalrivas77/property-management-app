@@ -340,3 +340,48 @@ def enqueue_explain_plan(
         scenario_id="" if scenario_id is None else str(scenario_id),
         requested_by="" if requested_by is None else str(requested_by),
     )
+
+
+# --- The judge job (phase 10 §7.18 (e), D333) -------------------------------------------------
+#
+# „wieder automatisch erkennen“ (services.spending_marks.record_payee) asks the model about that
+# payment again, and a confirmed household spending line (services.judgements.after_confirmed)
+# queues the workspace's payments not asked yet, both in the caller's transaction, so the job
+# is seen only once the command commits. One lock with the daily catch-up (jobs.judge): one
+# judge run at a time, so no payment is asked twice at once. Ids only: the job reads the lines.
+
+JUDGE_TASK = "judge_spending"
+JUDGE_DUE_TASK = "judge_spending_due"
+JUDGE_LOCK = "judge:spending"
+
+
+def enqueue_judge(conn: Connection, *, workspace_id: UUID, allocation_id: UUID) -> None:
+    """Queue `judge_spending` for one payment, asked again whatever was asked before."""
+    _defer(
+        conn,
+        JUDGE_TASK,
+        JUDGE_LOCK,
+        workspace_id=str(workspace_id),
+        allocation_id=str(allocation_id),
+    )
+
+
+def enqueue_judge_due(conn: Connection, *, workspace_id: UUID) -> None:
+    """Queue `judge_spending_due` for the workspace unless one is already waiting to run
+    (phase 10 §7.18 (e) 1, judged right after confirmation): the waiting job reads the lines
+    when it runs, so it covers every line confirmed before it starts, and a statement import
+    confirming many lines queues one job. The lookup and its FOR KEY SHARE as
+    enqueue_rematch_waiting's (the worker cannot start the waiting job before this command
+    commits); filtered on the task, since „wieder automatisch erkennen“ waits on the same
+    lock."""
+    queued = conn.execute(
+        text(
+            "SELECT 1 FROM procrastinate_jobs WHERE lock = :lock AND task_name = :task"
+            " AND status = 'todo' AND args->>'workspace_id' = :workspace_id"
+            " LIMIT 1 FOR KEY SHARE"
+        ),
+        {"lock": JUDGE_LOCK, "task": JUDGE_DUE_TASK, "workspace_id": str(workspace_id)},
+    ).first()
+    if queued is not None:
+        return
+    _defer(conn, JUDGE_DUE_TASK, JUDGE_LOCK, workspace_id=str(workspace_id))

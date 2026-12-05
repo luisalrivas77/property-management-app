@@ -99,7 +99,7 @@ from .household import (
 from .performance import INCOME_INPUT_VALUES, IncomeInputValue, Levers, income_value_by_kind
 from .property import OwnerShare
 from .proposal import FieldDecision, RecordEntity
-from .recurring import RecurringInterval, SpendingMarkAnswer
+from .recurring import RecurringInterval, SpendingJudgementKind, SpendingMarkAnswer
 from .reminders import (
     NotificationChannel,
     ReminderAckAction,
@@ -1456,9 +1456,24 @@ class SpendingMarkRecordedEvent(Schema):
 
     @model_validator(mode="after")
     def _target(self) -> Self:
+        if self.answer in (SpendingMarkAnswer.PAYEE_REGULAR, SpendingMarkAnswer.PAYEE_AUTO):
+            # Phase 10 §7.18 (g): a payee's answer names neither (its key is the payee's words)
+            if self.allocation_id is not None or self.interval is not None:
+                raise ValueError("a payee's answer carries no payment and no interval")
+            return self
         if (self.allocation_id is None) == (self.interval is None):
             raise ValueError("a mark targets a payment or a series, not both")
         return self
+
+
+class SpendingJudgedEvent(Schema):
+    """household.spending_judged (phase 10 §7.18 (e) 4, D333; entity_id =
+    spending_judgement.id): the AI's kind of one household payment, with its confidence.
+    Never the reason (it may name what was bought), a payee or an amount."""
+
+    allocation_id: UUID
+    kind: SpendingJudgementKind
+    confidence: Confidence
 
 
 class AdviceModeChanged(Schema):
@@ -1679,6 +1694,7 @@ class EventType(StrEnum):
     HOUSEHOLD_SCENARIO_WITHDRAWN = "household_scenario.withdrawn"  # phase 9 D248, §11.6
     PLAN_EXPLANATION_STORED = "plan.explanation_stored"  # phase 9 D257, §11.6
     HOUSEHOLD_MARK_RECORDED = "household.mark_recorded"  # phase 10 §7.9 (f), D295 (2)
+    HOUSEHOLD_SPENDING_JUDGED = "household.spending_judged"  # phase 10 §7.18 (e), D333
     HOUSEHOLD_BUDGET_KEEP_RECORDED = "household.budget_keep_recorded"  # phase 10 §7.18, D331
 
 
@@ -1982,6 +1998,10 @@ EVENT_CATALOG: dict[EventType, EventSpec] = {
     # Phase 10 wave 3
     E.HOUSEHOLD_MARK_RECORDED: EventSpec(
         SpendingMarkRecordedEvent, "forbidden", "A payment or recurring series answered (D295)"
+    ),
+    # Phase 10 §7.18 (e), D333
+    E.HOUSEHOLD_SPENDING_JUDGED: EventSpec(
+        SpendingJudgedEvent, "forbidden", "The AI said what kind a household payment is (D333)"
     ),
     # Phase 10 §7.18
     E.HOUSEHOLD_BUDGET_KEEP_RECORDED: EventSpec(

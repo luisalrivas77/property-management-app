@@ -314,6 +314,10 @@ def _confirmed(
         from . import depot  # it imports the asset services
 
         depot.book_statement_trades(ctx, transaction_ids=[tx.id])
+    # Phase 10 §7.18 (e) 1: a confirmed household spending line is judged right away.
+    from . import judgements  # it reads the household lines this module books
+
+    judgements.after_confirmed(ctx, tx, rows)
 
 
 def _part(a: Allocation) -> AllocatedPart:

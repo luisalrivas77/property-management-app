@@ -30,6 +30,7 @@ hands the rules plain facts.
   with the run and the reserve levers it names, figure by figure within the tolerances.
 """
 
+import calendar
 from collections import defaultdict
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
@@ -68,8 +69,6 @@ from hausbuch.rules.health.bands import bands_todos, lights, proposals, with_tex
 from hausbuch.rules.health.figures import debt, reserve, savings_rate, series, split
 from hausbuch.rules.health.month import cashflow_rows, household_month, rental_month
 from hausbuch.rules.health.window import closed, window, window_todos
-from hausbuch.rules.household.taxonomy import ONE_OFF
-from hausbuch.rules.household.taxonomy import one_off_codes as switched_one_off_codes
 from hausbuch.rules.net_worth import FIRST_MONTH_END
 from hausbuch.rules.performance.year_figures import (
     INTEREST,
@@ -103,6 +102,7 @@ from hausbuch.schemas.health import (
     GroupPayment,
     Health,
     HealthCheckInput,
+    HealthCheckOneOff,
     HealthCheckResult,
     HealthCheckRow,
     HealthMonthView,
@@ -140,6 +140,7 @@ from hausbuch.schemas.net_worth import (
     SnapshotOutcome,
 )
 from hausbuch.schemas.plan import HouseholdLevers, ReserveAccounts
+from hausbuch.schemas.recurring import SpendingMarkAnswer
 
 from .allocations import user_id
 from .context import CommandContext
@@ -167,7 +168,6 @@ from .net_worth import (
 )
 from .reminders import idle_cards
 from .scenarios import estimate_on_day
-from .spending_marks import one_off_marked
 from .transfers import _first_days as history_starts
 from .transfers import open_transfers, saving_moves
 
@@ -504,12 +504,13 @@ class MonthRead:
     rental: list[RentalMonth]
     closed: ClosedMonth
     private: PrivateMonth
-    # The allocations a person marked one-off (phase 10 §7.9 (c) 2): the household month
+    # The payments counted as one-off (phase 10 §7.18 (f) 1, D334: decided per payment by
+    # services.judgements; before, the ones a person marked, §7.9 (c) 2): the household month
     # counts them as one-off spending, and every reader of the private lines passes them on.
     one_off_ids: frozenset[UUID] = field(default_factory=frozenset)
-    # The codes counted as one-off (phase 10 D307: the taxonomy's, then the switches of the
-    # scenario read), the household month built with them; every reader passes them on.
-    one_off_codes: frozenset[AllocationCategory] = ONE_OFF
+    # The codes counted as one-off: none since D334 (D307's codes and their switches no
+    # longer count); kept so every reader passes the month's own set on unchanged.
+    one_off_codes: frozenset[AllocationCategory] = frozenset()
 
 
 @dataclass(frozen=True)
@@ -526,9 +527,15 @@ class MonthInputs:
 
 
 def read_month_inputs(conn: Connection, months: Sequence[str], today: date) -> MonthInputs:
-    """read_months' reads for `months` (consecutive, oldest first, at least one)."""
+    """read_months' reads for `months` (consecutive, oldest first, at least one). `marked`:
+    the payments counted as one-off (phase 10 D334, services.judgements), read through the last
+    month's end when that is after `today`, so a line the months count is always decided."""
+    from .judgements import one_off_ids  # it reads services.recurring, which imports this
+
     first, last = months[0], months[-1]
-    marked = one_off_marked(conn)
+    year, month = int(last[:4]), int(last[5:7])
+    last_day = date(year, month, calendar.monthrange(year, month)[1])
+    marked = one_off_ids(conn, max(today, last_day))
     private = private_months(conn, first, last)
     rental = rental_months(conn, first, last)
     facts = closed_month_facts(conn, months, today)
@@ -585,9 +592,11 @@ def months_from_inputs(
 
 
 def levers_one_off_codes(levers: HouseholdLevers) -> frozenset[AllocationCategory]:
-    """Phase 10 D307: the codes counted as one-off under `levers`: the taxonomy's, then the
-    household's switches."""
-    return switched_one_off_codes(levers.one_off_overrides)
+    """The codes counted as one-off under `levers`: none since phase 10 D334 (§7.18 (f) 2:
+    one-off is decided per payment, services.judgements; the switch „Was als einmalig zählt“
+    went). `levers.one_off_overrides` stays readable on stored rows and is no longer read."""
+    del levers
+    return frozenset()
 
 
 def ended_months(today: date) -> list[str]:
@@ -940,7 +949,7 @@ def _group_payments(
     lines: Sequence[MonthLine],
     groups: set[HouseholdGroup],
     one_off_ids: frozenset[UUID] = frozenset(),
-    one_off_codes: frozenset[AllocationCategory] = ONE_OFF,
+    one_off_codes: frozenset[AllocationCategory] = frozenset(),
 ) -> dict[HouseholdGroup, list[GroupPayment]]:
     """The month's private allocations counted under `groups` (D234's recode applied, as
     month_cashflow counts them), oldest booking first, each signed as the group's spending;
@@ -1744,6 +1753,78 @@ UNVALUED_LINE_GAPS = frozenset(
 )
 
 
+# The rule versions of the months stored before phase 10 D334 (§7.18 (f) 1): their one-offs
+# were read by code (D307's codes under the switches in force, and the payments marked), so
+# health-check reads them that way; a month stored since reads D334's decision over the
+# answers and judgements stored by then. The hashes are tests/rules/test_phase10_budget.py's.
+PRE_D334_RULE_VERSIONS = frozenset(
+    {
+        "1a81f62877cf958eca3c22b40e99c3ba14a5862844d95ed1e0fe983fe1cf9784",
+        "3d24e195585146a011f8ec677ef054a8d19cccd92998db4b178c357317f4551d",
+        "19e42b2973de12a8fc88b5186f811b2939d19bab14168566651054e806ddc9b2",
+        "2b975321a70b2f6db315190b54d89f696e96b793c6f4093ac5363cadd26e9ed0",
+        "5f75a9856b0a2a7e0d14cc596036e57a561920b9e08355d5e01eb4cb3c407d0a",
+        "95bb50becb8276c0d43ceb4b819340a35d49ef35a7018fc9c4f140b7b278162e",
+        "4d93304a45a87d60a55580af5a3118b2b004c181472c00a9a0cefc254910a849",
+        "2be79766313295eca12f6e626be167d119bfb12d15f7c90649cb32c1335bb350",
+        "391f44a767b0342776c899186896dab7b982cf421b6f54281447477e51cc7acc",
+        # part (i) of §7.18, live before D334 (PR #929)
+        "6c6921f3230a87b8734b6c333619d07d3aef8b299e7087fd5fe3f4d15954d8fe",
+        "518363fca732c09c9b144e374947f6405df5349e46505eaf8d1475879fb6df23",
+    }
+)
+
+
+def _one_off_changes(
+    conn: Connection,
+    month: str,
+    snapshot: HealthSnapshot,
+    in_force: HouseholdLevers,
+    now,  # noqa: ANN001 - services.judgements.OneOffReading
+    today: date,
+) -> list[HealthCheckOneOff]:
+    """The month's payments whose one-off reading now differs from the reading when it was
+    stored (see PRE_D334_RULE_VERSIONS)."""
+    from hausbuch.rules.household.taxonomy import one_off_codes
+
+    from .judgements import one_off_reading
+    from .spending_marks import allocation_answers
+
+    lines = [d.line for d in now.decided.values()]
+    if snapshot.rule_version in PRE_D334_RULE_VERSIONS:
+        codes = one_off_codes(in_force.one_off_overrides)
+        answers = allocation_answers(conn, snapshot.created_at)
+
+        def then(allocation_id: UUID, category: AllocationCategory) -> bool:
+            return category in codes or answers.get(allocation_id) is SpendingMarkAnswer.ONE_OFF
+
+    else:
+        before = one_off_reading(conn, today, lines, answers_as_of=snapshot.created_at)
+
+        def then(allocation_id: UUID, category: AllocationCategory) -> bool:
+            del category
+            return allocation_id in before.one_off_ids
+
+    out = []
+    for d in now.decided.values():
+        line = d.line
+        if f"{line.booked_on.year:04d}-{line.booked_on.month:02d}" != month:
+            continue
+        stored = then(line.allocation_id, line.category)
+        if stored != d.decision.one_off:
+            out.append(
+                HealthCheckOneOff(
+                    month=month,
+                    allocation_id=line.allocation_id,
+                    stored=stored,
+                    now=d.decision.one_off,
+                    step=d.decision.step.value,
+                )
+            )
+    out.sort(key=lambda r: str(r.allocation_id))
+    return out
+
+
 def health_check(conn: Connection, first: str, last: str, today: date) -> HealthCheckResult:
     """D259 amended: each month from `first` to `last` with a stored snapshot (its newest
     row) is recomputed from the stored rows, with the month-end run the snapshot names and
@@ -1768,10 +1849,14 @@ def health_check(conn: Connection, first: str, last: str, today: date) -> Health
             [HEALTH_MONTH_END_MISSING],
             f"the months between have no snapshot: {', '.join(gaps)} („Kennzahlen festhalten“)",
         )
+    from .judgements import one_off_reading
+
     span = months_between(FIRST_MONTH, checked[-1])
     by_codes: dict[frozenset[AllocationCategory], dict[str, MonthRead]] = {}
     rows: list[HealthCheckRow] = []
     inputs: list[HealthCheckInput] = []
+    one_offs: list[HealthCheckOneOff] = []
+    reading = one_off_reading(conn, today)
     for month in checked:
         snapshot = stored[month]
         run = stored_run(conn, snapshot.net_worth_run_id)
@@ -1802,9 +1887,11 @@ def health_check(conn: Connection, first: str, last: str, today: date) -> Health
                 )
             )
         inputs += _input_checks(month, run, again)
+        one_offs += _one_off_changes(conn, month, snapshot, in_force, reading, today)
     return HealthCheckResult(
         months=checked,
         rows=rows,
         inputs=inputs,
         match=all(r.equal for r in rows) and all(i.agrees for i in inputs),
+        one_offs=one_offs,
     )

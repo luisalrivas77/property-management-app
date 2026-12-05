@@ -35,17 +35,30 @@
 - POST /transactions/{id}/private-costs/year: the bill's private_cost rows moved to the year
   the confirmed private line paid them (D161 (1), D143's rule). 404 as above.
 - GET /household/recurring (phase 10 §7.9 (b), D296): the recurring payments as of today
-  (Berlin), the shown ones and those marked „kein Abo“.
-- GET /household/one-off-marks?transaction_id= (§7.12 (b), D307): the parts of a payment that
-  „Als einmalig markieren“ may mark today, each with its mark and whether its category is
-  one-off; empty for any other payment (the panel then shows no button).
-- GET /household/one-off-codes (§7.12 (a), D307): „Was als einmalig zählt“, the switchable
-  categories with what was paid in each this calendar year, the one-off ones first.
+  (Berlin), the shown ones and those marked „kein Abo“; each series with its `source`
+  (`code`, or `ai` for a subscription the AI recognised, §7.18 (f) 3, D335) and the AI's
+  `reason`.
+- GET /household/one-off-marks?transaction_id= (§7.12 (b), §7.18 (i)): the parts of a payment
+  that may be marked today, each with its mark, the decision (one-off or not and the step of
+  rules/health/one_offs that decided) and the AI's judgement; empty for any other payment
+  (the panel then shows no button).
+- GET /household/one-offs?month= (§7.18 (i), frame 14): the month's one-off payments, each
+  with its source (`mark`, `ai`, `size`) and the AI's reason, their total, and the payments a
+  person set back to normal (frame 19).
+- GET /household/one-off-codes went with the switch „Was als einmalig zählt“ (§7.18 (f) 2).
 - POST /household/one-off-marks {allocation_id, answer}: „Als einmalig markieren“
-  (`one_off`) or „Doch normal zählen“ (`regular`) on a payment's detail panel (phase 10
-  §7.12 (b), D307; the candidate search of D297 and GET /household/one-off-candidates are
-  gone): a confirmed private payment counted as spending, booked up to today; 201 with the
-  stored answer; 404 for any other allocation. The newest answer counts.
+  (`one_off`), „Doch normal zählen“ (`regular`) or back to the app's decision (`auto`,
+  §7.18 (g)) on a payment's detail panel: a confirmed private payment counted as spending,
+  booked up to today; 201 with the stored answer; 404 for any other allocation. The newest
+  answer counts.
+- POST /household/payee-marks {allocation_id, answer} (§7.18 (g)): „Doch normal zählen“
+  (`payee_regular`: regular on the payment and on its payee) or „wieder automatisch
+  erkennen“ (`payee_auto`: auto on the payment, payee_auto on its payee); the payee key is
+  read by the server from the allocation; 201 with the payee's stored answer; 404 as above.
+- POST /household/subscription-marks {allocation_id} (§7.18 (f) 3, amended 5 Dec 2026): „Ja,
+  ein Abo“ on a payment: `shown` on its payee key and its judgement's interval, both read by
+  the server; 201 with the stored answer; 404 as above, for a payment that names no payee or
+  whose newest judgement is not a subscription.
 - POST /household/recurring-marks {key, interval, answer}: „kein Abo“ (`hidden`) or „Wieder
   anzeigen“ (`shown`) on a series; 201 with the stored answer.
 """
@@ -68,8 +81,8 @@ from hausbuch.schemas.household import (
     TransferLinkView,
     TransferUnlinkBody,
 )
+from hausbuch.schemas.judgement import MonthOneOffs, PayeeMarkRequest, SubscriptionMarkRequest
 from hausbuch.schemas.recurring import (
-    OneOffCodes,
     OneOffMarkRequest,
     PaymentOneOff,
     RecurringPayments,
@@ -80,6 +93,7 @@ from hausbuch.schemas.tax import TaxInput
 from hausbuch.services import (
     household,
     household_differences,
+    judgements,
     property_costs,
     recurring,
     returns,
@@ -174,18 +188,28 @@ def household_recurring(cmd: Cmd) -> RecurringPayments:
 @router.get("/household/one-off-marks")
 def household_payment_one_offs(transaction_id: UUID, cmd: Cmd) -> list[PaymentOneOff]:
     return cmd.read(
-        recurring.payment_one_offs, datetime.now(LOCAL_TIME_ZONE).date(), transaction_id
+        judgements.payment_one_offs, datetime.now(LOCAL_TIME_ZONE).date(), transaction_id
     )
 
 
-@router.get("/household/one-off-codes")
-def household_one_off_codes(cmd: Cmd) -> OneOffCodes:
-    return cmd.read(recurring.one_off_codes_year, datetime.now(LOCAL_TIME_ZONE).date())
+@router.get("/household/one-offs")
+def household_month_one_offs(month: Month, cmd: Cmd) -> MonthOneOffs:
+    return cmd.read(judgements.month_one_offs, month, datetime.now(LOCAL_TIME_ZONE).date())
+
+
+@router.post("/household/payee-marks", status_code=201)
+def household_payee_mark(body: PayeeMarkRequest, cmd: Cmd) -> SpendingMarkRecorded:
+    return cmd.run(spending_marks.record_payee, body, datetime.now(LOCAL_TIME_ZONE).date())
 
 
 @router.post("/household/one-off-marks", status_code=201)
 def household_one_off_mark(body: OneOffMarkRequest, cmd: Cmd) -> SpendingMarkRecorded:
     return cmd.run(spending_marks.record_one_off, body, datetime.now(LOCAL_TIME_ZONE).date())
+
+
+@router.post("/household/subscription-marks", status_code=201)
+def household_subscription_mark(body: SubscriptionMarkRequest, cmd: Cmd) -> SpendingMarkRecorded:
+    return cmd.run(spending_marks.record_subscription, body, datetime.now(LOCAL_TIME_ZONE).date())
 
 
 @router.post("/household/recurring-marks", status_code=201)

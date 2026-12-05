@@ -34,17 +34,36 @@ services.health.rule_version() does not change with it.
   newest across monthly and yearly; `hidden` lists the series under `hidden`, `shown` (or
   none) under `series`; an answer matching no series is ignored, so a changed payee key shows
   the series again (a failure that shows, never one that hides).
+- **The AI's subscriptions** (phase 10 §7.18 (f) 3, D335; spending_kind.yaml `series_cases`):
+  a payee's payments whose newest judgement is `subscription` at its threshold (rules/health/
+  one_offs.counts), with an interval, and that no series of the code holds, are one series of
+  source `ai` per interval: its key `_key` of those payments (so the code's series, once found
+  on them, has the same key and replaces it: an AI series whose (key, interval) a code series
+  has, or one of whose payments a code series holds, is dropped); its newest payment's amount,
+  yearly_total that × 12, 4 or 1 (the monthly amount ÷ 1, 3, 12 to the cent half-up, as the
+  Budget reads it); missed and state as above from its newest payment, left out after three
+  missed intervals; `payments` how many it holds, also one („erst 1 Zahlung“). Only the
+  judged payments are held, so a payee with a subscription and other purchases (a shop's
+  membership) keeps its purchases out. „Ja, ein Abo“ (amended 5 Dec 2026): a payment whose
+  `subscription` judgement (any confidence) has a newest `shown` on its own payee key and the
+  judgement's interval counts as at its threshold, so a person's yes on „Ein Abo?“ makes the
+  series; a newer `hidden` ends that. Another kind is never lifted, so a shop's membership
+  answered „Ja, ein Abo“ keeps its purchases out too.
+  „Kein Abo“ (`hidden`) is the newest answer on (key,
+  interval); a hidden AI series holds no payment (the AI's `subscription` then counts the
+  payments regular, rules/health/one_offs step 5).
 """
 
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date, timedelta
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 from functools import lru_cache
 from statistics import median
 from uuid import UUID
 
 from hausbuch.rules.budget.budget import is_spending
+from hausbuch.rules.health.one_offs import KindJudged, counts
 from hausbuch.rules.matching import Payee, payee, same_words
 from hausbuch.schemas.allocation import AllocationCategory
 from hausbuch.schemas.health import GroupPayment
@@ -53,6 +72,8 @@ from hausbuch.schemas.recurring import (
     RecurringPayments,
     RecurringSeries,
     RecurringState,
+    SeriesSource,
+    SpendingJudgementKind,
     SpendingMarkAnswer,
 )
 
@@ -80,6 +101,7 @@ MONTHLY = Rhythm(RecurringInterval.MONTHLY, 3, 25, 35, 12, 2)
 QUARTERLY = Rhythm(RecurringInterval.QUARTERLY, 3, 80, 100, 4, 1)
 YEARLY = Rhythm(RecurringInterval.YEARLY, 2, 350, 380, 1, 1)
 RHYTHMS = (MONTHLY, QUARTERLY, YEARLY)
+RHYTHM_OF = {r.interval: r for r in RHYTHMS}
 
 
 @dataclass(frozen=True)
@@ -122,6 +144,19 @@ class SeriesMark:
 
 
 @dataclass(frozen=True)
+class SeriesJudged:
+    """A payment's newest judgement as an AI series reads it (phase 10 D335)."""
+
+    kind: SpendingJudgementKind
+    confidence: Decimal
+    interval: RecurringInterval | None
+    reason: str
+
+    def counts(self) -> bool:
+        return counts(KindJudged(self.kind, self.confidence))
+
+
+@dataclass(frozen=True)
 class Found:
     """A series before its marks: every state, the left-out ones included."""
 
@@ -133,6 +168,8 @@ class Found:
     change: Decimal | None
     since: str | None
     switched: bool = False  # a monthly series switched to yearly (D296 amended)
+    source: SeriesSource = SeriesSource.CODE
+    reason: str | None = None  # an AI series (D335): its newest payment's reason
 
     @property
     def last(self) -> SpendingLine:
@@ -352,6 +389,102 @@ def state(found: Found, reached: Mapping[UUID, date]) -> RecurringState:
     return RecurringState.ACTIVE
 
 
+def _said_yes(
+    line: SpendingLine,
+    judged: SeriesJudged,
+    answers: Mapping[tuple[str, RecurringInterval], tuple[int, SpendingMarkAnswer]],
+) -> RecurringInterval | None:
+    """The interval of a person's „Ja, ein Abo“ on the payment (see the module), else None."""
+    if judged.kind is not SpendingJudgementKind.SUBSCRIPTION or judged.interval is None:
+        return None
+    words = _payee(line.payee, line.purpose).words
+    if not words:
+        return None
+    newest = answers.get((" ".join(words), judged.interval))
+    if newest is None or newest[1] is not SpendingMarkAnswer.SHOWN:
+        return None
+    return judged.interval
+
+
+def ai_found(
+    lines: Iterable[SpendingLine],
+    judged: Mapping[UUID, SeriesJudged],
+    found: Sequence[Found],
+    today: date,
+    answers: Mapping[tuple[str, RecurringInterval], tuple[int, SpendingMarkAnswer]] | None = None,
+) -> list[Found]:
+    """The AI's series (see the module), every state, before their answers; `answers`
+    (newest_series_marks) only for „Ja, ein Abo“."""
+    held = {li.allocation_id for f in found for li in f.lines}
+    code_keys = {(f.key, f.rhythm.interval) for f in found}
+    code_keys |= {(f.key, RecurringInterval.MONTHLY) for f in found if f.switched}
+    out: list[Found] = []
+    for group in payee_groups(li for li in lines if counted(li)):
+        by_interval: dict[RecurringInterval, list[SpendingLine]] = {}
+        for line in group:
+            j = judged.get(line.allocation_id)
+            if j is None:
+                continue
+            said_yes = _said_yes(line, j, answers or {})
+            if said_yes is not None:
+                by_interval.setdefault(said_yes, []).append(line)
+                continue
+            if (
+                j.kind is not SpendingJudgementKind.SUBSCRIPTION
+                or j.interval is None
+                or not j.counts()
+            ):
+                continue
+            by_interval.setdefault(j.interval, []).append(line)
+        for interval, held_lines in by_interval.items():
+            if any(li.allocation_id in held for li in held_lines):
+                continue
+            key = _key(held_lines)
+            if (key, interval) in code_keys:
+                continue
+            rhythm = RHYTHM_OF[interval]
+            last = held_lines[-1]
+            out.append(
+                Found(
+                    key=key,
+                    label=_label(last),
+                    rhythm=rhythm,
+                    lines=tuple(held_lines),
+                    missed=(today - last.booked_on).days // rhythm.max_gap,
+                    change=None,
+                    since=None,
+                    source=SeriesSource.AI,
+                    reason=judged[last.allocation_id].reason,
+                )
+            )
+    return out
+
+
+def ai_monthly(amount: Decimal, interval: RecurringInterval) -> Decimal:
+    """An AI series' expected monthly amount: its newest payment ÷ 1, 3 or 12, to the cent
+    half-up (D335)."""
+    per = {RecurringInterval.MONTHLY: 1, RecurringInterval.QUARTERLY: 3}.get(interval, 12)
+    return (amount / per).quantize(Decimal("0.01"), ROUND_HALF_UP)
+
+
+def series_held(
+    lines: Iterable[SpendingLine],
+    marks: Iterable[SeriesMark],
+    judged: Mapping[UUID, SeriesJudged],
+    today: date,
+) -> frozenset[UUID]:
+    """The payments a series holds (rules/health/one_offs step 3): every series the code
+    finds, whatever its state or answer, and every AI series not answered „kein Abo“."""
+    lines = list(lines)
+    found = find(lines, today)
+    answers = newest_series_marks(marks)
+    out = {li.allocation_id for f in found for li in f.lines}
+    for f in ai_found(lines, judged, found, today, answers):
+        if _answer(f, answers) is not SpendingMarkAnswer.HIDDEN:
+            out |= {li.allocation_id for li in f.lines}
+    return frozenset(out)
+
+
 def _shown(found: Found, reached: Mapping[UUID, date], *, with_lines: bool) -> RecurringSeries:
     last = -found.last.amount
     return RecurringSeries(
@@ -367,6 +500,8 @@ def _shown(found: Found, reached: Mapping[UUID, date], *, with_lines: bool) -> R
         payments=len(found.lines),
         sources=[li.allocation_id for li in found.lines],
         lines=[li.payment() for li in found.lines] if with_lines else [],
+        source=found.source,
+        reason=found.reason,
     )
 
 
@@ -382,16 +517,19 @@ def recurring(
     history_start: date | None,
     with_lines: bool = True,
     accounts_through: Mapping[UUID, date] | None = None,
+    judged: Mapping[UUID, SeriesJudged] | None = None,
 ) -> RecurringPayments:
     """§7.9 (b): the series shown and hidden as of `today` (see the module).
     `accounts_through`: per account the newest line the caller knows of (any line imported on
-    it), which the state reads beside the lines given."""
+    it), which the state reads beside the lines given. `judged`: each payment's newest
+    judgement (phase 10 D335), the AI's series listed beside the code's."""
     lines = list(lines)
     reached = reach(lines, accounts_through)
     answers = newest_series_marks(marks)
     shown: list[RecurringSeries] = []
     hidden: list[RecurringSeries] = []
-    for found in find(lines, today):
+    code = find(lines, today)
+    for found in [*code, *ai_found(lines, judged or {}, code, today, answers)]:
         if not found.listed:
             continue
         row = _shown(found, reached, with_lines=with_lines)

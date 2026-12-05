@@ -14,7 +14,8 @@
 #    payee:     a person's `payee_regular` on its payee (and no later `payee_auto`) → regular;
 #    ai:        a judgement at its threshold (high, 0.9): one_off_purchase → one-off;
 #               subscription or running → regular (the AI wins over the size, both ways);
-#    size:      amount ≥ 250.00 and amount ≥ 3 × the code's median month → one-off;
+#    size:      amount ≥ 250.00 and amount ≥ 3 × the code's median month → one-off; a median
+#               of null (rule 3: fewer than 3 months of history) skips this step;
 #    none:      else regular.
 #    The payment's code alone never makes it one-off (D307's defaults no longer count): the
 #    ImmoScout case was one-off under D307 by hh_flat_search alone.
@@ -23,6 +24,15 @@
 #    answer on (key, interval), is one series of source ai from its newest such payment:
 #    monthly = the amount (monthly), ÷ 3 (quarterly), ÷ 12 (yearly), to the cent half-up;
 #    `payments` how many of the payee's payments it holds. Anything else: none.
+#    „Ja, ein Abo“ (amended 5 Dec 2026): a payment whose `subscription` judgement (any
+#    confidence) has a newest `shown` on its payee key and the judgement's interval counts as
+#    at its threshold; a newer `hidden` ends it; another kind is never lifted (corrected the
+#    same day: „any kind“ would have pulled a shop's purchases into its membership).
+#    `answers`: the answers on (key, that interval), oldest first (`hidden: true` = [hidden]).
+# 3. `median_month` (rules/health/one_offs.py, amended 5 Dec 2026): the code's monthly sums
+#    over those of the 12 calendar months before the payment's month that are on or after the
+#    household's first month with private data (`first_month`), a month without a payment
+#    counting 0; null with fewer than 3 such months (SIZE_MIN_MONTHS) or no first month.
 bases:
   none: &none {series: none, mark: null, payee_mark: null, judgement: null}
 
@@ -156,6 +166,24 @@ one_off_cases:
   payee_mark: payee_regular
   median_month: '0.00'
   expect: {one_off: false, step: series}
+- id: february_2026_too_little_history_for_the_size
+  description: 400 € in Feb 2026, only January read before it, so no median (rule 3) and no size step
+  <<: *none
+  payment: {amount: '400.00', code: hh_electronics}
+  median_month: null
+  expect: {one_off: false, step: none}
+- id: february_2026_the_ai_still_decides
+  <<: *none
+  payment: {amount: '899.00', code: hh_electronics}
+  judgement: {kind: one_off_purchase, confidence: high, interval: null}
+  median_month: null
+  expect: {one_off: true, step: ai}
+- id: february_2026_a_person_still_marks
+  <<: *none
+  payment: {amount: '400.00', code: hh_electronics}
+  mark: one_off
+  median_month: null
+  expect: {one_off: true, step: mark}
 
 series_cases:
 - id: one_debit_the_ai_says_monthly
@@ -201,4 +229,83 @@ series_cases:
   payee_key: STADTWERKE
   payments: [{date: '2026-11-15', amount: '95.00'}]
   judgement: {kind: running, confidence: high, interval: monthly}
+  expect: null
+- id: ja_ein_abo_below_the_threshold
+  description: „Ein Abo?“ answered „Ja, ein Abo“, the judgement medium
+  payee_key: STREAMDIENST VIER
+  payments: [{date: '2026-11-03', amount: '8.99'}]
+  judgement: {kind: subscription, confidence: medium, interval: monthly}
+  answers: [shown]
+  expect: {interval: monthly, monthly: '8.99', source: ai, payments: 1}
+- id: ja_ein_abo_a_yearly_one
+  payee_key: CLOUDSPEICHER
+  payments: [{date: '2026-06-14', amount: '119.88'}]
+  judgement: {kind: subscription, confidence: low, interval: yearly}
+  answers: [shown]
+  expect: {interval: yearly, monthly: '9.99', source: ai, payments: 1}
+- id: ja_ein_abo_lifts_only_a_subscription_judgement
+  description: a shown answer on (key, monthly) does not make a purchase without an interval a series
+  payee_key: SPORTVEREIN
+  payments: [{date: '2026-10-05', amount: '25.00'}]
+  judgement: {kind: one_off_purchase, confidence: medium, interval: null}
+  answers: [shown]
+  expect: null
+- id: ja_ein_abo_lifts_no_running_cost
+  payee_key: STADTWERKE
+  payments: [{date: '2026-11-15', amount: '95.00'}]
+  judgement: {kind: running, confidence: medium, interval: monthly}
+  answers: [shown]
+  expect: null
+- id: ja_ein_abo_then_kein_abo
+  payee_key: STREAMDIENST VIER
+  payments: [{date: '2026-11-03', amount: '8.99'}]
+  judgement: {kind: subscription, confidence: medium, interval: monthly}
+  answers: [shown, hidden]
+  expect: null
+- id: ja_ein_abo_on_another_interval_does_not_count
+  payee_key: STREAMDIENST VIER
+  payments: [{date: '2026-11-03', amount: '8.99'}]
+  judgement: {kind: subscription, confidence: medium, interval: monthly}
+  answers: [shown]
+  answer_interval: yearly
+  expect: null
+
+median_cases:
+- id: february_2026_one_month_of_history
+  day: '2026-02-10'
+  first_month: '2026-01'
+  months: {'2026-01': '50.00'}
+  expect: null
+- id: march_2026_two_months
+  day: '2026-03-10'
+  first_month: '2026-01'
+  months: {'2026-01': '20.00', '2026-02': '30.00'}
+  expect: null
+- id: april_2026_three_months_an_empty_one_counts_0
+  description: January has no payment of the code and counts 0; median of 0, 100, 40
+  day: '2026-04-10'
+  first_month: '2026-01'
+  months: {'2026-02': '100.00', '2026-03': '40.00'}
+  expect: '40.00'
+- id: a_month_before_the_first_is_not_read
+  description: December 2025 lies before the history (the first month is floored at January 2026)
+  day: '2026-04-05'
+  first_month: '2026-01'
+  months: {'2025-12': '500.00', '2026-01': '10.00', '2026-02': '10.00', '2026-03': '10.00'}
+  expect: '10.00'
+- id: the_history_starts_later
+  day: '2026-05-20'
+  first_month: '2026-03'
+  months: {'2026-03': '10.00', '2026-04': '10.00'}
+  expect: null
+- id: a_full_window_a_year_on
+  description: 2026-03 and 2027-02 empty (0), nine months at 20, one at 50, 2026-01 outside the window
+  day: '2027-03-15'
+  first_month: '2026-01'
+  months: {'2026-01': '999.00', '2026-04': '20.00', '2026-05': '20.00', '2026-06': '20.00', '2026-07': '20.00', '2026-08': '20.00', '2026-09': '20.00', '2026-10': '20.00', '2026-11': '20.00', '2026-12': '20.00', '2027-01': '50.00'}
+  expect: '20.00'
+- id: no_private_data_yet
+  day: '2026-02-10'
+  first_month: null
+  months: {}
   expect: null

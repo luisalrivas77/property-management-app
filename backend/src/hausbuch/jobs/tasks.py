@@ -24,6 +24,9 @@ from .enqueue import (
     BANK_SYNC_TASK,
     EXPLAIN_PLAN_TASK,
     FOLLOW_ACCOUNTS_TASK,
+    JUDGE_DUE_TASK,
+    JUDGE_LOCK,
+    JUDGE_TASK,
     MATCH_IMPORT_TASK,
     MATCH_TRANSACTION_TASK,
     REMATCH_TASK,
@@ -44,6 +47,7 @@ from .fetch_reference_returns import (
 from .follow_accounts import run_follow_accounts
 from .health_daily import HEALTH_DAILY_CRON, HEALTH_DAILY_LOCK, HEALTH_DAILY_TASK
 from .inbound_mail import POLL_CRON, POLL_LOCK, POLL_TASK, run_poll_inbox
+from .judge import JUDGE_DAILY_CRON, JUDGE_DAILY_TASK, run_judge, run_judge_daily
 from .kept_answers import (
     CHECK_CRON,
     CHECK_LOCK,
@@ -294,6 +298,27 @@ def month_end(context: JobContext, *, timestamp: int) -> None:
     run_month_end_step(deps, job_id=_job_id(context))
 
 
+def judge_spending(context: JobContext, *, workspace_id: str, allocation_id: str) -> None:
+    """Phase 10 §7.18 (e): „wieder automatisch erkennen“ asks the model about one payment
+    again (jobs.judge)."""
+    deps: JobDeps = context.additional_context[DEPS_KEY]
+    run_judge(deps, workspace_id=UUID(workspace_id), only=[UUID(allocation_id)], again=True)
+
+
+def judge_spending_due(context: JobContext, *, workspace_id: str) -> None:
+    """Phase 10 §7.18 (e) 1: queued when a household spending line is confirmed; the
+    workspace's payments not asked yet, at most 200, oldest first (jobs.judge)."""
+    deps: JobDeps = context.additional_context[DEPS_KEY]
+    run_judge(deps, workspace_id=UUID(workspace_id))
+
+
+def judge_spending_daily(context: JobContext, *, timestamp: int) -> None:
+    """Phase 10 §7.18 (e), daily at 08:45: the payments not asked yet, at most 200 per
+    workspace, oldest first (jobs.judge)."""
+    deps: JobDeps = context.additional_context[DEPS_KEY]
+    run_judge_daily(deps)
+
+
 def health_daily(context: JobContext, *, timestamp: int) -> None:
     """Phase 9 §11.5: a health_snapshot for every closed month with a month-end run and no
     snapshot yet, per workspace. Queued after month_end; 08:30 the clock's fallback."""
@@ -414,6 +439,14 @@ def register_tasks(app: procrastinate.App) -> procrastinate.App:
         health_daily
     )
     app.periodic(cron=HEALTH_DAILY_CRON, periodic_id=HEALTH_DAILY_TASK)(figures)
+    # No retry for either: a payment not judged today is asked by the next day's run; „wieder
+    # automatisch erkennen“ can be pressed again. One lock, so no payment is asked twice at once.
+    judge = app.task(name=JUDGE_DAILY_TASK, pass_context=True, lock=JUDGE_LOCK)(
+        judge_spending_daily
+    )
+    app.periodic(cron=JUDGE_DAILY_CRON, periodic_id=JUDGE_DAILY_TASK)(judge)
+    app.task(name=JUDGE_TASK, pass_context=True, lock=JUDGE_LOCK)(judge_spending)
+    app.task(name=JUDGE_DUE_TASK, pass_context=True, lock=JUDGE_LOCK)(judge_spending_due)
     warm = app.task(name=WARM_TASK, pass_context=True, lock=WARM_LOCK)(warm_kept_answers)
     app.periodic(cron=WARM_CRON, periodic_id=WARM_TASK)(warm)
     check = app.task(name=CHECK_TASK, pass_context=True, lock=CHECK_LOCK)(check_kept_answers)

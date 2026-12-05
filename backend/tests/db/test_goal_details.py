@@ -26,12 +26,14 @@ from hausbuch.schemas.plan import (
     InvestmentSplit,
     OneOff,
 )
+from hausbuch.schemas.recurring import OneOffMarkRequest, SpendingMarkAnswer
 from hausbuch.services import (
     fixed_budget,
     goal_details,
     goal_tracking,
     household_scenarios,
     net_worth,
+    spending_marks,
 )
 
 pytestmark = pytest.mark.db
@@ -228,12 +230,19 @@ def test_the_need_and_the_plan_walks_in_parts(world):
 
 def test_without_this_years_one_offs(world):
     """Frame 16: a one-off of 2,100 € in February 2027 (a closed month) added back to today's
-    net worth, the goal walked without it: never later than with it."""
+    net worth, the goal walked without it: never later than with it. Marked one-off by a
+    person: the world's history starts in January 2027, too short for the size rule (phase 10
+    §7.18 (f) 1 step 6, amended 5 Dec 2026: three months of history)."""
     _, private = _projected(world)
     _series(world)
     _follow(world, None, goal=_goal(DOABLE))
     line = private.line(date(2027, 2, 20), "-2100.00", name="Elektro Muster")
-    _book(world, line, "-2100.00", C.HH_ELECTRONICS)
+    (part,) = _book(world, line, "-2100.00", C.HH_ELECTRONICS)
+    world.cmd(
+        spending_marks.record_one_off,
+        OneOffMarkRequest(allocation_id=part.id, answer=SpendingMarkAnswer.ONE_OFF),
+        TODAY,
+    )
     answer = _answer(world)
     got = _details(world).without_one_offs
     assert got is not None

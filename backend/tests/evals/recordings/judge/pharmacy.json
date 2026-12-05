@@ -1,0 +1,12 @@
+{
+ "format": 1,
+ "case": "pharmacy",
+ "synthetic": false,
+ "recorded_on": "2026-12-05",
+ "sdk_version": "2.6.0",
+ "model": "claude-haiku-5-5",
+ "stop_reason": "end_turn",
+ "text": "{\"kind\":\"running\",\"interval\":null,\"confidence\":\"high\",\"reason\":\"laufende Ausgabe (Apotheke, unregelmäßig)\"}",
+ "prompt_version": "9024320d659ed288",
+ "request_sha256": "f5545793dfc8017ae8ec16afb62092817af463cacdad3a1c88530e0af369997c"
+}

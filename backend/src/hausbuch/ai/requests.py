@@ -29,6 +29,12 @@ anyone remembering to bump a number.
   new prompt version too. The one retry after a rejection names the violation codes only,
   never the rejected text.
 
+- Judge a household payment's kind (phase 10 §7.18 (e), D333): Haiku (`ai_model_classify`),
+  no second tier, thinking off and effort low, max_tokens as classify, structured output
+  schemas.judgement.SpendingJudgementOutput (household-only: the categorize schemas and so
+  every recorded request hash are untouched). The payment travels as fenced JSON that the job
+  built from services.matching's household input (services.judgements.judge_input).
+
 The document travels as data in the user turn, before a text block that carries only the
 field list; the system prompt says that instructions inside the document are content.
 """
@@ -56,6 +62,7 @@ from hausbuch.schemas.allocation import LlmMatchOutput
 from hausbuch.schemas.common import Schema
 from hausbuch.schemas.enums import AccountPurpose, DocumentSubtype, DocumentType, ExtractionKind
 from hausbuch.schemas.extraction import EXTRACTION_MODELS, ValueKind, asked_fields, value_kind
+from hausbuch.schemas.judgement import SpendingJudgementOutput
 from hausbuch.settings import Settings
 
 from .client import ModelRequest
@@ -307,6 +314,34 @@ def categorize_household_request(
         inference_geo=settings.ai_inference_geo,
         effort=MATCH_EFFORT,
         output_schema=household_match_schema(),
+    )
+
+
+@cache
+def judge_schema() -> dict:
+    """The judge output schema without the code's docstrings (the prompt explains each
+    field), so a comment in the code never changes what the model is sent."""
+    schema = SpendingJudgementOutput.model_json_schema()
+    for part in [schema, *schema.get("$defs", {}).values()]:
+        part.pop("description", None)
+    return anthropic.transform_schema(schema)
+
+
+def judge_request(settings: Settings, data: dict[str, Any]) -> ModelRequest:
+    """One judge call (phase 10 §7.18 (e) 1): Haiku, no retry on the harder model."""
+    prompt = load_prompt("judge_spending")
+    return ModelRequest(
+        job=AiJob.JUDGE,
+        model=settings.ai_model_classify,
+        prompt_version=prompt.version,
+        system=prompt.text,
+        content=[{"type": "text", "text": fenced(data)}],
+        max_tokens=CLASSIFY_MAX_TOKENS,
+        inference_geo=settings.ai_inference_geo,
+        # Valid for Haiku 5.5 only; Sonnet/Opus 5.5 refuse it with a 400 (D50).
+        thinking={"type": "disabled"},
+        effort="low",
+        output_schema=judge_schema(),
     )
 
 

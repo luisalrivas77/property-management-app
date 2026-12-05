@@ -58,8 +58,10 @@ def _private(world: World) -> Private:
 
 
 def _booked(world: World, booked: date, amount: str, category: C, on=None) -> None:
-    """A line of the rental account, or of `on` (a Private account), booked and confirmed."""
-    tx = (on or world).line(booked, amount)
+    """A line of the rental account, or of `on` (a Private account), booked and confirmed. The
+    private rent carries its landlord's name, so it reads as a regular payment (phase 10 D334)."""
+    name = "Vermieterin Beispiel" if category is C.HH_RENT else None
+    tx = (on or world).line(booked, amount, name=name)
     world.cmd(
         allocations.record_set,
         AllocationSet(

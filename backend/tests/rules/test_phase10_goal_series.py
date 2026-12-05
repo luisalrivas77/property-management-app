@@ -26,7 +26,11 @@ from hausbuch.services.health import rule_version
 # Moved 5 Dec 2026 by §7.17 (f), Q-O202 (rules/plan: an expense paid from the investments
 # leaves the funds and crypto, not the month's free cash; no stored row could hold it before,
 # the API refused it, so no stored figure moves; was 6c6921f3...).
-WALK_RULE_VERSION = "518363fca732c09c9b144e374947f6405df5349e46505eaf8d1475879fb6df23"
+# Moved 5 Dec 2026 by §7.18 (f) 1, D334 (rules/health/one_offs.py: one-off decided per payment
+# by code, the one-off codes no longer counting, the size rule on months of history only). No
+# stored month is rewritten (D242, Q-O206): `health-check` lists the months that now read
+# differently (was 518363fc...).
+WALK_RULE_VERSION = "1589c2b33c76050cec8977f6bef9e1459a45241c48f606faabd31dfdf6f316e4"
 
 
 def test_rates_are_contiguous_from_1990():

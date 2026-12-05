@@ -1170,6 +1170,20 @@ class HealthCheckInput(Schema):
     reason: str | None = None  # why not, in plain words
 
 
+class HealthCheckOneOff(Schema):
+    """One payment of a checked month whose one-off reading differs from the reading when the
+    month was stored (phase 10 §7.18 (f) 1, D334): `stored` one-off then, `now` one-off now,
+    `step` the step of rules/health/one_offs that decides it now. So a difference in the
+    month's figures that a later series, judgement or answer explains can be told from a
+    defect. Ids only, never a payee or an amount."""
+
+    month: YearMonth
+    allocation_id: UUID
+    stored: bool
+    now: bool
+    step: str
+
+
 class HealthCheckResult(Schema):
     """`hausbuch health-check` (D259 amended 17 Nov 2026: no spreadsheet): for consecutive
     closed months, each stored figure equals the one recomputed from the stored rows, and each
@@ -1180,6 +1194,9 @@ class HealthCheckResult(Schema):
     rows: list[HealthCheckRow] = Field(default_factory=list)
     inputs: list[HealthCheckInput] = Field(default_factory=list)
     match: bool
+    # Phase 10 D334: the payments whose one-off reading changed since each month was stored
+    # (they explain a difference, they decide nothing: `match` is the rows' and inputs').
+    one_offs: list[HealthCheckOneOff] = Field(default_factory=list)
 
     @model_validator(mode="after")
     def _match(self) -> Self:

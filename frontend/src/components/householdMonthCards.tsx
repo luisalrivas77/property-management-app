@@ -52,6 +52,8 @@ import {
 } from "@/components/kit";
 import { GOAL_BASIS_HREF } from "@/components/householdGoal";
 import { ALLOCATION_CATEGORY, HOUSEHOLD_GROUP, HOUSEHOLD_SPENDING_GROUPS } from "@/components/labels";
+import { loadMonthOneOffs, MonthOneOffsFound } from "@/components/monthOneOffs";
+import { OneOffHow } from "@/components/oneOffSheet";
 import { collapsedItems, COLLAPSED_SHOWN, offersOneOffMark } from "@/components/paymentLists";
 import { Loading } from "@/components/ui";
 import { useLoad } from "@/components/useLoad";
@@ -1559,9 +1561,6 @@ function OneOffRow({ category, month, amount }: { category: AllocationCategory; 
   );
 }
 
-/** The one-offs' panel (33a v12 frame 21): the year's sum in the one-offs' colour with the two
- * largest items and the months of saving it is; each item and their sum; the months of saving;
- * the switches of what counts as one-off, with the link to the goal. */
 /** Step 1 of the one-offs' panel: the year's one-offs and their sum (the server's total). A long
  * list shows its three largest and a line „N weitere“ until „Alle N anzeigen ▾“ (Luis's phone
  * test of 1 Dec 2026); the total is always the server's, never a sum of the lines shown. */
@@ -1591,22 +1590,16 @@ function OneOffSum({ items, total, year }: { items: OneOffMonth[]; total: string
   );
 }
 
-export function OneOffPanel({
-  figures,
-  month,
-  switches,
-  switchesLink,
-  goalLink,
-}: {
-  figures: MonthFigures;
-  month: string;
-  /** The switches as rows (the plan's), or null before the plan is read: then a link to them. */
-  switches: ReactNode | null;
-  switchesLink: DetailLinkProps;
-  goalLink: string;
-}) {
+/** The one-offs' panel (33a v16 frame 14, v12 frame 21): the chosen month's one-offs with why
+ * each counts and the payees set back to normal (frame 19); then the year's one-offs, their sum,
+ * their payments and the months of saving they are; the window's saving with and without them;
+ * how the app finds them (D334: no switches any more) and the link to the goal. */
+export function OneOffPanel({ figures, month, goalLink }: { figures: MonthFigures; month: string; goalLink: string }) {
   const m = useT(monthText);
   const kf = useKitFormat();
+  const loadFound = useCallback(() => loadMonthOneOffs(month), [month]);
+  const found = useLoad(loadFound);
+  const count = found.data?.payments?.length ?? 0;
   const year = month.slice(0, 4);
   const items = figures.one_offs ?? [];
   const p = usePlanFormat();
@@ -1629,15 +1622,21 @@ export function OneOffPanel({
   return (
     <>
       <PanelHead
-        eyebrow={m.eyebrow(year)}
-        number={kf.euro(figures.one_off_year)}
+        eyebrow={m.eyebrow(kf.shortMonth(month))}
+        number={kf.euro(figures.one_off)}
         tone="co"
-        chips={<Chip nb>{m.notInBudgetChip}</Chip>}
-      >
-        {tiles[0] && tiles[1] && tiles[2] ? <ThreeFigures label={m.oneOffTitle(year)} figures={[tiles[0], tiles[1], tiles[2]]} /> : null}
-      </PanelHead>
+        chips={
+          <>
+            {found.data ? <Chip nb>{m.oneOffPayments(count)}</Chip> : null}
+            <Chip nb>{m.notInBudget}</Chip>
+          </>
+        }
+      />
       <PanelBody>
-        <PanelStep title={`1 · ${m.stepAmount}`}>
+        {found.error != null ? <ErrorNotice error={found.error} /> : null}
+        <MonthOneOffsFound data={found.data ?? null} onChanged={found.reload} />
+        <PanelStep title={`1 · ${m.yearTitle(year)}`}>
+          {tiles[0] && tiles[1] && tiles[2] ? <ThreeFigures label={m.oneOffTitle(year)} figures={[tiles[0], tiles[1], tiles[2]]} /> : null}
           <OneOffSum items={items} total={kf.euro(figures.one_off_year)} year={year} />
         </PanelStep>
         {items.length > 0 ? (
@@ -1695,11 +1694,9 @@ export function OneOffPanel({
             />
           </PanelStep>
         ) : null}
-        <PanelStep title={`${(items.length > 0 ? 3 : 2) + (ws && wsSpan ? 2 : 1)} · ${m.switchesLink}`}>
-          {switches ?? <LinkRow link={switchesLink} label={m.switchesLink} sub={m.switchesLinkSub} />}
-          <LinkRow link={{ href: goalLink }} label={m.goalLink} />
-          <Footnotes notes={[...(windowNote ? [{ n: 1, text: windowNote }] : []), { text: m.switchOnNote }]} />
-        </PanelStep>
+        <OneOffHow />
+        <LinkRow link={{ href: goalLink }} label={m.goalLink} />
+        {windowNote ? <Footnotes notes={[{ n: 1, text: windowNote }]} /> : null}
       </PanelBody>
     </>
   );
