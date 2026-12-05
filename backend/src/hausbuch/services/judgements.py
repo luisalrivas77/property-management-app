@@ -59,6 +59,7 @@ from hausbuch.rules.recurring.series import (
     SpendingLine,
     counted,
     find,
+    newest_series_marks,
     series_held,
 )
 from hausbuch.schemas.ai import AiJob
@@ -553,15 +554,27 @@ TEXTS = i18n.Texts(
 )
 
 
+def _series_answered(d: Decided, answered: set[tuple[str, RecurringInterval]]) -> bool:
+    """Whether a person answered the subscription a „Ein Abo?“ would ask about."""
+    j = d.judgement
+    if j is None or j.kind is not SpendingJudgementKind.SUBSCRIPTION or j.interval is None:
+        return False
+    key = payee_key(d.line.payee, d.line.purpose)
+    return key is not None and (key[:500], j.interval) in answered
+
+
 def spending_kind_items(conn: Connection, today: date) -> list[InboxItem]:
     """Zu prüfen's „Einmalig?“ and „Ein Abo?“ (§7.18 (e) 5): one item per payment whose newest
     judgement under the gate is `one_off_purchase` or `subscription` below its threshold,
     while nothing else decides it (no answer on the payment or its payee, no everyday code, no
     series). Dated by the judgement; answered on the payment's panel (`transaction_id`) with
-    the buttons of (g), which end the item. A `running` judgement is never asked."""
+    the buttons of (g), which end the item. A `running` judgement is never asked. „Ein Abo?“
+    also ends for good once the payee key and interval carry any answer (`shown` or `hidden`):
+    „Kein Abo“ after „Ja, ein Abo“ does not ask again (§7.18 (e) 5 amended)."""
     if not private_ai_allowed(conn):
         return []
     reading = one_off_reading(conn, today)
+    answered = set(newest_series_marks(series_marks(conn)))
     asked = {
         i: d
         for i, d in reading.decided.items()
@@ -569,6 +582,7 @@ def spending_kind_items(conn: Connection, today: date) -> list[InboxItem]:
         and d.judgement.kind is not SpendingJudgementKind.RUNNING
         and not counts(KindJudged(d.judgement.kind, d.judgement.confidence))
         and d.decision.step in (OneOffStep.SIZE, OneOffStep.NONE)
+        and not _series_answered(d, answered)
     }
     if not asked:
         return []

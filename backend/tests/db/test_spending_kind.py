@@ -511,7 +511,8 @@ def test_ja_ein_abo_makes_an_unsure_subscription_a_fixed_payment(
     )
     reading = world.query(judgements.one_off_reading, TODAY)
     assert reading.decided[debit].decision.step is OneOffStep.NONE
-    assert len(world.query(judgements.spending_kind_items, TODAY)) == 1
+    # a person's answer is final: „Ein Abo?“ is not asked again (§7.18 (e) 5 amended)
+    assert world.query(judgements.spending_kind_items, TODAY) == []
 
 
 def test_ja_ein_abo_on_a_line_that_cannot_be_marked_is_404(world, private, app_engine, tmp_path):
