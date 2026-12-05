@@ -30,9 +30,10 @@
   names no payee gets its allocation answer alone. `payee_auto` also queues the judge job for
   the payment (asked again, D333) while the AI gate is open.
   POST /household/subscription-marks (§7.18 (f) 3, amended 5 Dec 2026) is „Ja, ein Abo“ on
-  a payment: `shown` on its payee key and the interval its newest judgement names (monthly if
-  none), the key and interval read here, never sent; 404 as above, and for a payment that
-  names no payee (it can be in no series).
+  a payment: `shown` on its payee key and the interval its newest judgement names, the key and
+  interval read here, never sent; 404 as above, and for a payment that names no payee or whose
+  newest judgement is not a `subscription` (the rule would not read the answer, and an
+  append-only row stays).
 - **Payee answers** (0061) have a key and no interval: `series_marks` reads only the answers
   with an interval, `payee_marks` the others, so a payee answer never reaches a series.
 - `created_at` is the database's clock at the insert (`clock_timestamp()`), so two answers
@@ -58,6 +59,7 @@ from hausbuch.schemas.recurring import (
     OneOffMarkRequest,
     RecurringInterval,
     SeriesMarkRequest,
+    SpendingJudgementKind,
     SpendingMarkAnswer,
     SpendingMarkRecorded,
 )
@@ -223,13 +225,19 @@ def record_subscription(
     if key is None:
         raise NotFoundError("allocation", data.allocation_id)
     j = judgement_table.c
-    named = ctx.conn.execute(
-        select(j.interval)
+    newest = ctx.conn.execute(
+        select(j.kind, j.interval)
         .where(j.allocation_id == data.allocation_id)
         .order_by(j.created_at.desc(), j.id.desc())
         .limit(1)
-    ).scalar()
-    interval = RecurringInterval.MONTHLY if named is None else RecurringInterval(named)
+    ).first()
+    if (
+        newest is None
+        or newest.kind != SpendingJudgementKind.SUBSCRIPTION.value
+        or newest.interval is None
+    ):
+        raise NotFoundError("allocation", data.allocation_id)
+    interval = RecurringInterval(newest.interval)
     return record_series(
         ctx, SeriesMarkRequest(key=key[:500], interval=interval, answer=SpendingMarkAnswer.SHOWN)
     )

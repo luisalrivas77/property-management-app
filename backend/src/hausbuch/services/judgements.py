@@ -171,6 +171,7 @@ class Decided:
     auto: OneOffDecision
     judgement: Judgement | None
     payee_regular: bool
+    size_checked: bool = True  # False: too little history for the size rule's median
 
 
 @dataclass(frozen=True)
@@ -230,14 +231,13 @@ def reading_from(
     decided: dict[UUID, Decided] = {}
     for line in spent:
         j = judgements.get(line.allocation_id)
+        median = median_month(per_code.get(line.category, {}), line.booked_on, first_month)
         common = {
             "amount": -line.amount,
             "code": line.category,
             "in_series": line.allocation_id in held,
             "judgement": None if j is None else KindJudged(j.kind, j.confidence),
-            "median_month": median_month(
-                per_code.get(line.category, {}), line.booked_on, first_month
-            ),
+            "median_month": median,
         }
         payee_regular = line.allocation_id in set_regular
         mark = answers.get(line.allocation_id)
@@ -247,6 +247,7 @@ def reading_from(
             auto=is_one_off(mark=None, payee_regular=False, **common),
             judgement=j,
             payee_regular=payee_regular,
+            size_checked=median is not None,
         )
     one_off = {i for i, d in decided.items() if d.decision.one_off}
     one_off |= {
@@ -376,6 +377,7 @@ def payment_one_offs(conn: Connection, today: date, transaction_id: UUID) -> lis
                     step=d.decision.step,
                     payee_regular=d.payee_regular,
                     auto_one_off=d.auto.one_off,
+                    size_checked=d.size_checked,
                 ),
                 judgement=None
                 if j is None

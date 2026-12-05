@@ -45,9 +45,10 @@ services.health.rule_version() does not change with it.
   missed intervals; `payments` how many it holds, also one („erst 1 Zahlung“). Only the
   judged payments are held, so a payee with a subscription and other purchases (a shop's
   membership) keeps its purchases out. „Ja, ein Abo“ (amended 5 Dec 2026): a payment whose
-  judgement (any kind and confidence) has a newest `shown` on its own payee key and the
-  judgement's interval (monthly if none) counts as a `subscription` at its threshold with that
-  interval, so a person's yes on „Ein Abo?“ makes the series; a newer `hidden` ends that.
+  `subscription` judgement (any confidence) has a newest `shown` on its own payee key and the
+  judgement's interval counts as at its threshold, so a person's yes on „Ein Abo?“ makes the
+  series; a newer `hidden` ends that. Another kind is never lifted, so a shop's membership
+  answered „Ja, ein Abo“ keeps its purchases out too.
   „Kein Abo“ (`hidden`) is the newest answer on (key,
   interval); a hidden AI series holds no payment (the AI's `subscription` then counts the
   payments regular, rules/health/one_offs step 5).
@@ -394,12 +395,15 @@ def _said_yes(
     answers: Mapping[tuple[str, RecurringInterval], tuple[int, SpendingMarkAnswer]],
 ) -> RecurringInterval | None:
     """The interval of a person's „Ja, ein Abo“ on the payment (see the module), else None."""
+    if judged.kind is not SpendingJudgementKind.SUBSCRIPTION or judged.interval is None:
+        return None
     words = _payee(line.payee, line.purpose).words
     if not words:
         return None
-    interval = judged.interval or RecurringInterval.MONTHLY
-    newest = answers.get((" ".join(words), interval))
-    return interval if newest is not None and newest[1] is SpendingMarkAnswer.SHOWN else None
+    newest = answers.get((" ".join(words), judged.interval))
+    if newest is None or newest[1] is not SpendingMarkAnswer.SHOWN:
+        return None
+    return judged.interval
 
 
 def ai_found(

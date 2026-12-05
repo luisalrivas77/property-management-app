@@ -56,9 +56,9 @@
   erkennen“ (`payee_auto`: auto on the payment, payee_auto on its payee); the payee key is
   read by the server from the allocation; 201 with the payee's stored answer; 404 as above.
 - POST /household/subscription-marks {allocation_id} (§7.18 (f) 3, amended 5 Dec 2026): „Ja,
-  ein Abo“ on a payment: `shown` on its payee key and its judgement's interval (monthly if
-  none), both read by the server; 201 with the stored answer; 404 as above or for a payment
-  that names no payee.
+  ein Abo“ on a payment: `shown` on its payee key and its judgement's interval, both read by
+  the server; 201 with the stored answer; 404 as above, for a payment that names no payee or
+  whose newest judgement is not a subscription.
 - POST /household/recurring-marks {key, interval, answer}: „kein Abo“ (`hidden`) or „Wieder
   anzeigen“ (`shown`) on a series; 201 with the stored answer.
 """

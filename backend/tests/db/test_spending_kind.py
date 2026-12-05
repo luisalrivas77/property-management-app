@@ -88,12 +88,18 @@ def private(world) -> Private:
 
 @pytest.fixture(autouse=True)
 def _no_jobs_left(app_engine):
+    """The queue is session-wide and every judge job takes one lock: none before, none after."""
+
+    def clear():
+        with app_engine.begin() as conn:
+            conn.execute(
+                text("DELETE FROM procrastinate_jobs WHERE task_name IN (:t, :d)"),
+                {"t": JUDGE_TASK, "d": JUDGE_DUE_TASK},
+            )
+
+    clear()
     yield
-    with app_engine.begin() as conn:
-        conn.execute(
-            text("DELETE FROM procrastinate_jobs WHERE task_name IN (:t, :d)"),
-            {"t": JUDGE_TASK, "d": JUDGE_DUE_TASK},
-        )
+    clear()
 
 
 def _booked(world: World, tx, amount: str, category: C):
@@ -406,6 +412,11 @@ def test_the_size_rule_reads_only_months_of_history(world, private):
     assert world.query(judgements.history_start) == (2026, 4)
     assert reading.decided[may].decision.step is OneOffStep.NONE
     assert not reading.decided[may].decision.one_off
+    assert not reading.decided[may].size_checked and reading.decided[march].size_checked
+    (part,) = world.query(
+        judgements.payment_one_offs, TODAY, reading.decided[may].line.transaction_id
+    )
+    assert part.decision.size_checked is False
     assert reading.decided[march].decision.step is OneOffStep.SIZE
     assert reading.decided[march].decision.one_off
     assert world.query(judgements.one_off_ids, TODAY) == {march}
@@ -439,7 +450,15 @@ def test_a_confirmed_spending_line_queues_one_judge_run(world, private):
     )
     world.cmd(allocations.confirm_proposed, tx)
     assert _due_jobs(world) == [JUDGE_LOCK]
-    world.query(lambda c: c.execute(text("UPDATE procrastinate_jobs SET status = 'doing'")))
+    world.query(
+        lambda c: c.execute(
+            text(
+                "UPDATE procrastinate_jobs SET status = 'doing'"
+                " WHERE task_name = :t AND args->>'workspace_id' = :ws"
+            ),
+            {"t": JUDGE_DUE_TASK, "ws": str(world.ws)},
+        )
+    )
     tx2 = private.line(date(2027, 3, 7), "-25.00", name="Sportverein Beispiel")
     _booked(world, tx2, "-25.00", C.HH_SPORT)
     assert _due_jobs(world) == [JUDGE_LOCK]  # a running job may have read the lines before
@@ -495,12 +514,19 @@ def test_ja_ein_abo_makes_an_unsure_subscription_a_fixed_payment(
     assert len(world.query(judgements.spending_kind_items, TODAY)) == 1
 
 
-def test_ja_ein_abo_on_a_line_that_cannot_be_marked_is_404(world, private):
+def test_ja_ein_abo_on_a_line_that_cannot_be_marked_is_404(world, private, app_engine, tmp_path):
+    """Income, and a payment whose judgement is not a subscription: nothing stored."""
     tx = private.line(date(2027, 3, 3), "3100.00", name="Arbeitgeber")
     income = _booked(world, tx, "3100.00", C.HH_SALARY)
-    with pytest.raises(NotFoundError):
-        world.cmd(
-            spending_marks.record_subscription,
-            SubscriptionMarkRequest(allocation_id=income),
-            TODAY,
-        )
+    _, laptop = _line(world, private, date(2027, 3, 4), "-899.00", "Technikladen", C.HH_ELECTRONICS)
+    _consent(world)
+    client = FakeModelClient([_answer("one_off_purchase", "medium", "vielleicht einmalig")])
+    assert run_judge(_deps(app_engine, tmp_path, client), workspace_id=world.ws).judged == 1
+    for allocation in (income, laptop):
+        with pytest.raises(NotFoundError):
+            world.cmd(
+                spending_marks.record_subscription,
+                SubscriptionMarkRequest(allocation_id=allocation),
+                TODAY,
+            )
+    assert world.query(lambda c: c.execute(select(mark_table.c.id)).all()) == []

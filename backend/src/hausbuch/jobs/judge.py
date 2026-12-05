@@ -7,8 +7,9 @@ the everyday codes and the depot's and card's own codes; no judgement, no judge 
 line since the allocation was written), oldest booking first, at most CATCH_UP_LIMIT a run:
 
 - **The daily catch-up** (JUDGE_DAILY_CRON, every provisioned workspace): a payment confirmed
-  by a person, a rule or auto-accept alike gets its kind by the next morning, and the history
-  back to January 2026 is judged at most CATCH_UP_LIMIT a day, oldest first. A refused or
+  by a person, a rule or auto-accept alike gets its kind by the next morning at the latest,
+  and the history back to January 2026 is judged at most CATCH_UP_LIMIT a run, oldest first
+  (so while a backlog lasts, a just-confirmed line waits behind older ones). A refused or
   failed answer is not asked again by the catch-up (it would ask the same oldest payments every
   day); a re-booked payment (a new allocation) is.
 - **Right after confirmation** (services.judgements.after_confirmed, from services.allocations

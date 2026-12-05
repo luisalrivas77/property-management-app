@@ -134,6 +134,48 @@ def test_the_ai_series_gives_way_once_the_code_finds_it():
     ]
 
 
+def test_ja_ein_abo_on_a_membership_keeps_the_shops_purchases_out():
+    """§7.18 (f) 3 corrected: „Ja, ein Abo“ on a shop's unsure monthly membership lifts that
+    subscription only; the shop's purchase (one_off_purchase, no interval) stays out of it."""
+    lines = [
+        SpendingLine(
+            allocation_id=uuid5(NAMESPACE_URL, f"shop:{i}"),
+            transaction_id=uuid5(NAMESPACE_URL, f"shop:tx:{i}"),
+            account_id=ACCOUNT,
+            account_label="Girokonto",
+            booked_on=day,
+            payee="VERSANDHAUS",
+            purpose=None,
+            category=code,
+            amount=-amount,
+        )
+        for i, (day, amount, code) in enumerate(
+            [
+                (date(2026, 10, 2), Decimal("8.99"), C.HH_STREAMING),
+                (date(2026, 10, 20), Decimal("64.00"), C.HH_ELECTRONICS),
+            ]
+        )
+    ]
+    membership, purchase = lines
+    judged = {
+        membership.allocation_id: SeriesJudged(
+            SpendingJudgementKind.SUBSCRIPTION,
+            CONFIDENCE["medium"],
+            RecurringInterval.MONTHLY,
+            "Abo",
+        ),
+        purchase.allocation_id: SeriesJudged(
+            SpendingJudgementKind.ONE_OFF_PURCHASE, CONFIDENCE["high"], None, "Kauf"
+        ),
+    }
+    marks = [SeriesMark("VERSANDHAUS", RecurringInterval.MONTHLY, SpendingMarkAnswer.SHOWN)]
+    today = date(2026, 10, 25)
+    view = recurring(lines, marks, today=today, history_start=None, judged=judged)
+    (series,) = [s for s in view.series if s.source is SeriesSource.AI]
+    assert series.payments == 1 and series.last_amount == Decimal("8.99")
+    assert series_held(lines, marks, judged, today) == {membership.allocation_id}
+
+
 def test_a_shop_keeps_its_purchases_out_of_its_membership():
     """Only the payments judged subscription are held: a shop's other purchases stay single."""
     base = next(c for c in FIXTURE.series_cases if c.id == "one_debit_the_ai_says_monthly")

@@ -195,6 +195,9 @@ class PaymentDecision(Schema):
     # panel offers „Doch normal zählen“ when it is one-off, „wieder automatisch erkennen“ when
     # a person's answer overrides it.
     auto_one_off: bool = False
+    # False when the size rule could not compare the payment (fewer than three months of
+    # history, §7.18 (f) 1 step 6 amended): the panel says so instead of „nicht groß genug“.
+    size_checked: bool = True
 
 
 class PaymentOneOff(Schema):
