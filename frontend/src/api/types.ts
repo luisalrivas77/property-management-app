@@ -13672,12 +13672,16 @@ export interface components {
         };
         /**
          * MonthOneOffs
-         * @description GET /household/one-offs?month= (§7.18 (i), frame 14): the month's one-off payments,
-         *     newest first, their total, and the payments a person set back to normal (frame 19).
+         * @description GET /household/one-offs?month=&span= (§7.18 (i), frame 14; (n) 7): the one-off payments
+         *     from `first_month` through `month` (the month alone, or January of its year with `span`
+         *     `year`, the months Monat's `one_off_year` sums), newest first, their total, and the payments
+         *     a person set back to normal (frame 19).
          */
         MonthOneOffs: {
             /** Month */
             month: string;
+            /** First Month */
+            first_month: string;
             /** Total */
             total: string;
             /** Payments */
@@ -14416,12 +14420,18 @@ export interface components {
          */
         OneOffSource: "typed" | "return_estimate";
         /**
+         * OneOffSpan
+         * @description GET /household/one-offs' `span` (§7.18 (n) 7): the month alone, or its year through it.
+         * @enum {string}
+         */
+        OneOffSpan: "month" | "year";
+        /**
          * OneOffStep
          * @description Which step of rules/health/one_offs.is_one_off decided a payment (phase 10 §7.18 (f) 1,
          *     D334), first match wins.
          * @enum {string}
          */
-        OneOffStep: "mark" | "everyday" | "series" | "payee" | "ai" | "size" | "none";
+        OneOffStep: "mark" | "everyday" | "series" | "payee" | "category" | "ai" | "size" | "none";
         /** OpenLines */
         OpenLines: {
             /** Count */
@@ -15034,6 +15044,11 @@ export interface components {
             reason: string;
             /** Counts */
             counts: boolean;
+            /**
+             * Below Minimum
+             * @default false
+             */
+            below_minimum: boolean;
         };
         /**
          * PaymentOneOff
@@ -26680,6 +26695,7 @@ export interface operations {
         parameters: {
             query: {
                 month: string;
+                span?: components["schemas"]["OneOffSpan"];
             };
             header?: never;
             path?: never;

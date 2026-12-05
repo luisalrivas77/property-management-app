@@ -7,6 +7,7 @@ counts (rules/health/one_offs, rules/recurring/series.ai_series).
 """
 
 from datetime import date, datetime
+from enum import StrEnum
 from typing import Literal
 from uuid import UUID
 
@@ -81,11 +82,21 @@ class PayeeRegularPayment(Schema):
     amount: Money
 
 
+class OneOffSpan(StrEnum):
+    """GET /household/one-offs' `span` (§7.18 (n) 7): the month alone, or its year through it."""
+
+    MONTH = "month"
+    YEAR = "year"
+
+
 class MonthOneOffs(Schema):
-    """GET /household/one-offs?month= (§7.18 (i), frame 14): the month's one-off payments,
-    newest first, their total, and the payments a person set back to normal (frame 19)."""
+    """GET /household/one-offs?month=&span= (§7.18 (i), frame 14; (n) 7): the one-off payments
+    from `first_month` through `month` (the month alone, or January of its year with `span`
+    `year`, the months Monat's `one_off_year` sums), newest first, their total, and the payments
+    a person set back to normal (frame 19)."""
 
     month: str
+    first_month: str
     total: Money
     payments: list[OneOffPayment] = Field(default_factory=list)
     set_regular: list[PayeeRegularPayment] = Field(default_factory=list)

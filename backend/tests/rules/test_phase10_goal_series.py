@@ -30,7 +30,11 @@ from hausbuch.services.health import rule_version
 # by code, the one-off codes no longer counting, the size rule on months of history only). No
 # stored month is rewritten (D242, Q-O206): `health-check` lists the months that now read
 # differently (was 518363fc...).
-WALK_RULE_VERSION = "1589c2b33c76050cec8977f6bef9e1459a45241c48f606faabd31dfdf6f316e4"
+# Moved again 5 Dec 2026 by §7.18 (n) 2, 3 (rules/health/one_offs.py after Luis's test: the
+# categories that recur by nature, RECURRING_CODES, never one-off by the AI or the size, and the
+# AI's one-off only from AI_ONE_OFF_MIN = 150 €). No stored month is rewritten (D242, Q-O206)
+# (was 1589c2b3...).
+WALK_RULE_VERSION = "8eb68018b219b2d6264ee0dd210274a9a018d5d747b980baf71e0275ef4eb69b"
 
 
 def test_rates_are_contiguous_from_1990():

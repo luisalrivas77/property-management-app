@@ -12,11 +12,13 @@ import pytest
 
 from hausbuch.rules.health.one_offs import (
     EVERYDAY_CODES,
+    RECURRING_CODES,
     KindJudged,
     code_months,
     is_one_off,
     median_month,
     months_before,
+    question,
 )
 from hausbuch.rules.recurring import SeriesMark, recurring
 from hausbuch.rules.recurring.judgement import CONFIDENCE, read_output
@@ -58,6 +60,30 @@ def test_is_one_off(case: phase10.OneOffKindCase):
         median_month=case.median_month,
     )
     assert (decision.one_off, decision.step) == (case.expect.one_off, OneOffStep(case.expect.step))
+
+
+@pytest.mark.parametrize("case", FIXTURE.question_cases, ids=lambda c: c.id)
+def test_question(case: phase10.QuestionCase):
+    """Zu prüfen's question (§7.18 (n) 4): from the decision of is_one_off on the same inputs."""
+    judgement = _judged(case.judgement)
+    decision = is_one_off(
+        amount=case.payment.amount,
+        code=case.payment.code,
+        mark=None if case.mark is None else SpendingMarkAnswer(case.mark),
+        in_series=case.series != "none",
+        payee_regular=case.payee_mark == "payee_regular",
+        judgement=judgement,
+        median_month=case.median_month,
+    )
+    asked = question(decision, judgement, case.payment.amount)
+    assert (None if asked is None else asked.value) == case.expect
+
+
+def test_the_recurring_codes_are_spending_codes_outside_the_everyday_ones():
+    """§7.18 (n) 2: the set holds household spending codes only, none an everyday code (step
+    `everyday` decides those first, without a button)."""
+    assert RECURRING_CODES and not RECURRING_CODES & EVERYDAY_CODES
+    assert all(code.value.startswith("hh_") for code in RECURRING_CODES)
 
 
 def _lines(case: phase10.AiSeriesCase) -> list[SpendingLine]:

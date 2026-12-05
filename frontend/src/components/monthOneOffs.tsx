@@ -6,7 +6,7 @@
 // link opens the one-offs' panel, which lists them all and the payees set back to normal.
 "use client";
 
-import { Fragment, useCallback, useState } from "react";
+import { Fragment, useCallback, useState, type ReactNode } from "react";
 
 import { api, ok } from "@/api/client";
 import type { components } from "@/api/types";
@@ -39,8 +39,10 @@ function byDay<T extends { booked_on: string }>(list: readonly T[]): T[] {
   return [...list].sort((a, z) => (a.booked_on < z.booked_on ? -1 : a.booked_on > z.booked_on ? 1 : 0));
 }
 
-export function loadMonthOneOffs(month: string): Promise<MonthOneOffs> {
-  return ok(api.GET("/api/household/one-offs", { params: { query: { month } } }));
+/** The month's one-offs, or with `span` "year" those of its year through the month (§7.18 (n) 7:
+ * the months the year's figure sums, so their total is `one_off_year`). */
+export function loadMonthOneOffs(month: string, span: "month" | "year" = "month"): Promise<MonthOneOffs> {
+  return ok(api.GET("/api/household/one-offs", { params: { query: span === "year" ? { month, span } : { month } } }));
 }
 
 /** The bank line of a payment (Zu prüfen's line panel, as the month's other rows open it). */
@@ -65,7 +67,13 @@ export function OneOffWhy({ payment }: { payment: OneOffPayment }) {
     );
   }
   if (payment.source === "mark") return <SourceChip source="mark" />;
-  return <>{m.ruleReason}</>;
+  // §7.18 (n) 7: the size rule's one-offs carry their „Regel“ chip too, not only its words.
+  return (
+    <>
+      <SourceChip source="rule" />
+      {m.ruleReason}
+    </>
+  );
 }
 
 /** One one-off row: payee, „04.11. · <why>“, the amount, the bank line. */
@@ -134,7 +142,19 @@ export function MonthOneOffCard({
 /** The one-offs' panel's month part (frames 14, 19): „Erkannte Zahlungen“, and „Von euch auf
  * normal gesetzt“ with „<Empfänger> wieder automatisch erkennen“ (POST /household/payee-marks
  * `payee_auto`, which also puts the payment back to the app's decision, §7.18 (g)). */
-export function MonthOneOffsFound({ data, onChanged }: { data: MonthOneOffs | null; onChanged: () => void }) {
+export function MonthOneOffsFound({
+  data,
+  onChanged,
+  title,
+  list,
+}: {
+  data: MonthOneOffs | null;
+  onChanged: () => void;
+  /** The first card's title; „Erkannte Zahlungen“ when not given. */
+  title?: string;
+  /** How the rows are listed (the year's panel folds them); one row each when not given. */
+  list?: (payments: OneOffPayment[]) => ReactNode;
+}) {
   const m = useT(monthText);
   const kf = useKitFormat();
   const [busy, setBusy] = useState<string | null>(null);
@@ -157,13 +177,13 @@ export function MonthOneOffsFound({ data, onChanged }: { data: MonthOneOffs | nu
 
   return (
     <>
-      <Card label={m.oneOffFound}>
-        <CardHead>{m.oneOffFound}</CardHead>
+      <Card label={title ?? m.oneOffFound}>
+        <CardHead>{title ?? m.oneOffFound}</CardHead>
         <div data-testid="one-offs-found">
           {payments.length === 0 ? <p className="muted">{m.oneOffNoneFound}</p> : null}
-          {payments.map((payment) => (
-            <OneOffRow key={payment.allocation_id} payment={payment} />
-          ))}
+          {list
+            ? list(payments)
+            : payments.map((payment) => <OneOffRow key={payment.allocation_id} payment={payment} />)}
         </div>
       </Card>
       {back.length > 0 ? (

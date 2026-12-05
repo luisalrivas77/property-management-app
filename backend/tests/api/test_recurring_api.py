@@ -50,7 +50,14 @@ def test_the_one_off_reads_of_an_empty_household(client_a, sessions):
     assert client_a.get(ONE_OFF, params={"transaction_id": "nope"}).status_code == 422
     assert client_a.get("/api/household/one-off-codes").status_code == 404
     got = ok(client_a.get("/api/household/one-offs", params={"month": "2026-11"}))
-    assert got == {"month": "2026-11", "total": "0.00", "payments": [], "set_regular": []}
+    empty = {"month": "2026-11", "total": "0.00", "payments": [], "set_regular": []}
+    assert got == {**empty, "first_month": "2026-11"}
+    # §7.18 (n) 7: the year's through the month
+    year = {"month": "2026-11", "span": "year"}
+    got = ok(client_a.get("/api/household/one-offs", params=year))
+    assert got == {**empty, "first_month": "2026-01"}
+    week = {**year, "span": "week"}
+    assert client_a.get("/api/household/one-offs", params=week).status_code == 422
     assert client_a.get("/api/household/one-offs", params={"month": "2026-13"}).status_code == 422
     payee = {"allocation_id": str(uuid4()), "answer": "payee_regular"}
     assert client_a.post("/api/household/payee-marks", json=payee).status_code == 404

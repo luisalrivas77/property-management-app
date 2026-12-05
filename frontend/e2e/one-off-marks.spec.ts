@@ -143,7 +143,7 @@ test("„Als einmalig markieren“ marks the payment's part, „Doch normal zäh
 test("a part the AI made one-off shows its reason; „Doch normal zählen“ sets its payee to normal", async ({ page, signedIn }) => {
   void signedIn;
   const { accountId, line } = await privateLine(page);
-  const judgement = { kind: "one_off_purchase", interval: null, reason: "einmalige Anschaffung (Konzertkarten)", counts: true } as const;
+  const judgement = { kind: "one_off_purchase", interval: null, reason: "einmalige Anschaffung (Konzertkarten)", counts: true, below_minimum: false } as const;
   const state = await marks(page, line, [part(PART_A, "hh_outings", "180.00", { one_off: true, step: "ai", auto_one_off: true }, { judgement })]);
 
   await page.goto(linePath(accountId, line));
@@ -161,7 +161,7 @@ test("a part the AI made one-off shows its reason; „Doch normal zählen“ set
 test("„Ein Abo?“: an unsure subscription offers „Ja, ein Abo“, which makes it a fixed payment", async ({ page, signedIn }) => {
   void signedIn;
   const { accountId, line } = await privateLine(page);
-  const judgement = { kind: "subscription", interval: "monthly", reason: "Streamingdienst, Monatsbetrag", counts: false } as const;
+  const judgement = { kind: "subscription", interval: "monthly", reason: "Streamingdienst, Monatsbetrag", counts: false, below_minimum: false } as const;
   const state = await marks(page, line, [part(PART_A, "hh_streaming", "8.99", {}, { judgement })]);
 
   await page.goto(linePath(accountId, line));

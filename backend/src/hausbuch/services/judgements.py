@@ -45,10 +45,13 @@ from hausbuch.rules.health.one_offs import (
     EVERYDAY_CODES,
     KindJudged,
     OneOffDecision,
+    Question,
+    below_minimum,
     code_months,
     counts,
     is_one_off,
     median_month,
+    question,
 )
 from hausbuch.rules.household.taxonomy import CARD_CODES, DEPOT_CODES
 from hausbuch.rules.matching import payee, same_words
@@ -70,6 +73,7 @@ from hausbuch.schemas.events import EventType, SpendingJudgedEvent
 from hausbuch.schemas.judgement import (
     MonthOneOffs,
     OneOffPayment,
+    OneOffSpan,
     PayeeRegularPayment,
     PaymentDecision,
     PaymentJudgement,
@@ -306,15 +310,20 @@ def _source(step: OneOffStep) -> str:
     return {OneOffStep.MARK: "mark", OneOffStep.AI: "ai"}.get(step, "size")
 
 
-def month_one_offs(conn: Connection, month: str, today: date) -> MonthOneOffs:
-    """GET /household/one-offs?month= (see the module): the month's one-off payments, newest
-    first, and those a person set back to normal although the app would mark them."""
+def month_one_offs(
+    conn: Connection, month: str, today: date, span: OneOffSpan = OneOffSpan.MONTH
+) -> MonthOneOffs:
+    """GET /household/one-offs?month=&span= (see the module): the month's one-off payments,
+    newest first, and those a person set back to normal although the app would mark them.
+    `span` `year` (§7.18 (n) 7): those of the month's year through the month, the months Monat's
+    `one_off_year` sums (services.household_differences), so `total` is that figure."""
+    first = f"{month[:4]}-01" if span is OneOffSpan.YEAR else month
     reading = one_off_reading(conn, today)
     rows: list[OneOffPayment] = []
     back: list[PayeeRegularPayment] = []
     for d in reading.decided.values():
         line = d.line
-        if _month(line.booked_on) != month:
+        if not first <= _month(line.booked_on) <= month:
             continue
         if d.decision.one_off:
             ai = d.decision.step is OneOffStep.AI and d.judgement is not None
@@ -346,6 +355,7 @@ def month_one_offs(conn: Connection, month: str, today: date) -> MonthOneOffs:
     back.sort(key=order, reverse=True)
     return MonthOneOffs(
         month=month,
+        first_month=first,
         total=sum((r.amount for r in rows), ZERO),
         payments=rows,
         set_regular=back,
@@ -387,6 +397,7 @@ def payment_one_offs(conn: Connection, today: date, transaction_id: UUID) -> lis
                     interval=j.interval,
                     reason=j.reason,
                     counts=counts(KindJudged(j.kind, j.confidence)),
+                    below_minimum=below_minimum(KindJudged(j.kind, j.confidence), -line.amount),
                 ),
             )
         )
@@ -563,14 +574,23 @@ def _series_answered(d: Decided, answered: set[tuple[str, RecurringInterval]]) -
     return key is not None and (key[:500], j.interval) in answered
 
 
+def _question(d: Decided) -> Question | None:
+    j = d.judgement
+    judged = None if j is None else KindJudged(j.kind, j.confidence)
+    return question(d.decision, judged, -d.line.amount)
+
+
 def spending_kind_items(conn: Connection, today: date) -> list[InboxItem]:
-    """Zu prüfen's „Einmalig?“ and „Ein Abo?“ (§7.18 (e) 5): one item per payment whose newest
-    judgement under the gate is `one_off_purchase` or `subscription` below its threshold,
-    while nothing else decides it (no answer on the payment or its payee, no everyday code, no
-    series). Dated by the judgement; answered on the payment's panel (`transaction_id`) with
-    the buttons of (g), which end the item. A `running` judgement is never asked. „Ein Abo?“
-    also ends for good once the payee key and interval carry any answer (`shown` or `hidden`):
-    „Kein Abo“ after „Ja, ein Abo“ does not ask again (§7.18 (e) 5 amended)."""
+    """Zu prüfen's „Einmalig?“ and „Ein Abo?“ (§7.18 (e) 5, amended by (n) 4): one item per
+    payment rules/health/one_offs.question asks about: its newest judgement under the gate is
+    `one_off_purchase` below its threshold on a payment of at least AI_ONE_OFF_MIN that the
+    size rule or nothing decides (so never a code that recurs by nature, an everyday code, a
+    series or an answered payment), or `subscription` below its threshold that the size rule,
+    nothing or its category decides. Dated by the judgement; answered on the payment's panel
+    (`transaction_id`) with the buttons of (g), which end the item. A `running` judgement is
+    never asked. „Ein Abo?“ also ends for good once the payee key and interval carry any answer
+    (`shown` or `hidden`): „Kein Abo“ after „Ja, ein Abo“ does not ask again (§7.18 (e) 5
+    amended)."""
     if not private_ai_allowed(conn):
         return []
     reading = one_off_reading(conn, today)
@@ -578,11 +598,7 @@ def spending_kind_items(conn: Connection, today: date) -> list[InboxItem]:
     asked = {
         i: d
         for i, d in reading.decided.items()
-        if d.judgement is not None
-        and d.judgement.kind is not SpendingJudgementKind.RUNNING
-        and not counts(KindJudged(d.judgement.kind, d.judgement.confidence))
-        and d.decision.step in (OneOffStep.SIZE, OneOffStep.NONE)
-        and not _series_answered(d, answered)
+        if _question(d) is not None and not _series_answered(d, answered)
     }
     if not asked:
         return []

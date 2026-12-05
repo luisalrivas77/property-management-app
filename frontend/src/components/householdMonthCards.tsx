@@ -44,7 +44,6 @@ import {
   PaymentRow,
   SubCategory,
   ThreeFigures,
-  type ThreeFigure,
   type CalcLine,
   type CardLink,
   type Tone,
@@ -52,8 +51,8 @@ import {
 } from "@/components/kit";
 import { GOAL_BASIS_HREF } from "@/components/householdGoal";
 import { ALLOCATION_CATEGORY, HOUSEHOLD_GROUP, HOUSEHOLD_SPENDING_GROUPS } from "@/components/labels";
-import { loadMonthOneOffs, MonthOneOffsFound } from "@/components/monthOneOffs";
-import { OneOffHow } from "@/components/oneOffSheet";
+import { loadMonthOneOffs, MonthOneOffsFound, OneOffRow, paymentName } from "@/components/monthOneOffs";
+import { OneOffHow, SourceChip } from "@/components/oneOffSheet";
 import { collapsedItems, COLLAPSED_SHOWN, offersOneOffMark } from "@/components/paymentLists";
 import { Loading } from "@/components/ui";
 import { useLoad } from "@/components/useLoad";
@@ -72,7 +71,7 @@ type MoneyMove = components["schemas"]["MoneyMove"];
 type CategoryDifferences = components["schemas"]["CategoryDifferences"];
 type CategoryDifference = components["schemas"]["CategoryDifference"];
 type MonthFigures = components["schemas"]["MonthFigures"];
-type OneOffMonth = components["schemas"]["OneOffMonth"];
+type OneOffPayment = components["schemas"]["OneOffPayment"];
 type GroupMonth = components["schemas"]["GroupMonth"];
 type BudgetRunning = components["schemas"]["BudgetRunning"];
 type BudgetJudgement = components["schemas"]["BudgetJudgement"];
@@ -1508,16 +1507,43 @@ function MarkPayment({ payment, onChanged }: { payment: CategoryPayment; onChang
   );
 }
 
-// --- Einmaliges (frames 2, 21) ---
+// --- Einmaliges (frames 2, 14, 21; §7.18 (n) 7) ---
 
-/** The year's one-offs (33a v12 frame 2): „1×“ in the one-offs' colour, „Einmaliges 2026 ›“, their
- * sum, „≈ 8½ Monate Sparen“ and „nicht im Budget“, then a row per one-off with its month. The card
- * opens the one-offs' panel; its rows are no links of their own (the card is). */
+/** The year's panel: the year's card (and the budget panels' row „Einmaliges 2026“) open
+ * `<month>.jahr`, the year's one-offs through that month; the month's card opens `<month>`. */
+export const ONE_OFF_YEAR_SUFFIX = ".jahr";
+const YEAR_CARD_SHOWN = 3;
+
+/** A display order only: the largest first, then the oldest. */
+function largestFirst(list: readonly OneOffPayment[]): OneOffPayment[] {
+  return [...list].sort((a, z) => {
+    const diff = toCents(z.amount) - toCents(a.amount);
+    return diff > 0n ? 1 : diff < 0n ? -1 : a.booked_on < z.booked_on ? -1 : a.booked_on > z.booked_on ? 1 : 0;
+  });
+}
+
+/** A display order only: by booking day, oldest first. */
+function oldestFirst(list: readonly OneOffPayment[]): OneOffPayment[] {
+  return [...list].sort((a, z) => (a.booked_on < z.booked_on ? -1 : a.booked_on > z.booked_on ? 1 : 0));
+}
+
+/** How a one-off was decided, as its chip: „KI“, „Regel“ (the size rule) or „von euch markiert“. */
+function SourceOf({ payment }: { payment: OneOffPayment }) {
+  return <SourceChip source={payment.source === "size" ? "rule" : payment.source} />;
+}
+
+/** The year's one-offs (33a v12 frame 2; §7.18 (n) 7): „1×“ in the one-offs' colour,
+ * „Einmaliges 2026 ›“, their sum, „≈ 8½ Monate Sparen“ and „nicht im Budget“, then the year's
+ * largest payments, each with its day and how it was decided. The whole card opens the year's
+ * panel, where every payment opens its own; its rows are no links of their own (the card is). */
 export function OneOffCard({ figures, month, link, className }: { figures: MonthFigures; month: string; link: DetailLinkProps; className?: string }) {
   const m = useT(monthText);
   const kf = useKitFormat();
+  const load = useCallback(() => loadMonthOneOffs(month, "year"), [month]);
+  const rows = useLoad(load);
   if (!nonZero(figures.one_off_year)) return null;
   const title = m.oneOffTitle(month.slice(0, 4));
+  const payments = largestFirst(rows.data?.payments ?? []);
   return (
     <Card variant="top" tone="co" link={link} label={title} className={className}>
       <CardHead icon="1×" more>
@@ -1530,30 +1556,34 @@ export function OneOffCard({ figures, month, link, className }: { figures: Month
         ) : null}
         <Chip nb>{m.notInBudget}</Chip>
       </span>
-      <div>
-        {(figures.one_offs ?? []).map((o) => (
-          <OneOffRow key={`${o.month}-${o.category}`} category={o.category} month={kf.shortMonth(o.month)} amount={kf.euro(o.amount)} />
+      <div data-testid="year-one-offs">
+        {payments.slice(0, YEAR_CARD_SHOWN).map((payment) => (
+          <YearOneOffRow key={payment.allocation_id} payment={payment} />
         ))}
       </div>
+      {payments.length > YEAR_CARD_SHOWN ? <span className="k-showall">{m.yearPayments(payments.length)} ›</span> : null}
     </Card>
   );
 }
 
-/** One one-off in the card: its letter in the one-offs' colour, its name, its month and amount,
- * and the arrow of the card it opens (frame 2 draws it on each row). */
-function OneOffRow({ category, month, amount }: { category: AllocationCategory; month: string; amount: string }) {
-  const label = categoryLabel(category);
+/** One one-off in the year's card: its letter in the one-offs' colour, its payee, its day and
+ * source chip, its amount, and the arrow of the card it opens (frame 2 draws it on each row). */
+function YearOneOffRow({ payment }: { payment: OneOffPayment }) {
+  const kf = useKitFormat();
+  const name = paymentName(payment);
   return (
     <span className="k-crow k-tone-co">
       <span className="k-ic" aria-hidden="true">
-        {letter(label)}
+        {letter(name)}
       </span>
       <span className="k-n">
-        {label}
-        <span className="k-m">{month}</span>
+        {name}
+        <span className="k-m">
+          {kf.numDay(payment.booked_on)} · <SourceOf payment={payment} />
+        </span>
       </span>
       <span />
-      <b>{amount}</b>
+      <b>{kf.euro(payment.amount)}</b>
       <span className="k-c" aria-hidden="true">
         ›
       </span>
@@ -1561,64 +1591,26 @@ function OneOffRow({ category, month, amount }: { category: AllocationCategory; 
   );
 }
 
-/** Step 1 of the one-offs' panel: the year's one-offs and their sum (the server's total). A long
- * list shows its three largest and a line „N weitere“ until „Alle N anzeigen ▾“ (Luis's phone
- * test of 1 Dec 2026); the total is always the server's, never a sum of the lines shown. */
-function OneOffSum({ items, total, year }: { items: OneOffMonth[]; total: string; year: string }) {
-  const m = useT(monthText);
-  const kf = useKitFormat();
-  const [open, setOpen] = useState(false);
-  const many = items.length > COLLAPSED_SHOWN;
-  const shown = many && !open ? collapsedItems(items, (o) => o.amount) : items;
-  const sum: CalcLine[] = shown.map((o, index) => ({
-    key: `${o.month}-${o.category}`,
-    op: index === 0 ? "" : "+",
-    label: m.itemLabel(categoryLabel(o.category), kf.shortMonth(o.month)),
-    value: kf.euro(o.amount),
-  }));
-  if (shown.length < items.length) sum.push({ key: "more", op: "+", label: m.moreItems(items.length - shown.length), value: "…" });
-  sum.push({ op: "=", label: m.oneOffTitle(year), value: total });
-  return (
-    <>
-      <Calc label={m.stepAmount} lines={sum} />
-      {many ? (
-        <button type="button" className="k-showall" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
-          {open ? m.fewer : m.showAll(items.length)}
-        </button>
-      ) : null}
-    </>
-  );
-}
-
-/** The one-offs' panel (33a v16 frame 14, v12 frame 21): the chosen month's one-offs with why
- * each counts and the payees set back to normal (frame 19); then the year's one-offs, their sum,
- * their payments and the months of saving they are; the window's saving with and without them;
- * how the app finds them (D334: no switches any more) and the link to the goal. */
-export function OneOffPanel({ figures, month, goalLink }: { figures: MonthFigures; month: string; goalLink: string }) {
+/** The month's one-offs' panel (33a v16 frame 14): the chosen month's one-offs with why each
+ * counts and the payees set back to normal (frame 19); then the year as one row that opens the
+ * year's panel, how the app finds them (D334: no switches any more) and the link to the goal. */
+export function OneOffPanel({
+  figures,
+  month,
+  goalLink,
+  yearLink,
+}: {
+  figures: MonthFigures;
+  month: string;
+  goalLink: string;
+  yearLink: DetailLinkProps;
+}) {
   const m = useT(monthText);
   const kf = useKitFormat();
   const loadFound = useCallback(() => loadMonthOneOffs(month), [month]);
   const found = useLoad(loadFound);
   const count = found.data?.payments?.length ?? 0;
   const year = month.slice(0, 4);
-  const items = figures.one_offs ?? [];
-  const p = usePlanFormat();
-  const money = (value: string) => (negative(value) ? kf.signedEuro(value) : kf.euro(value));
-  const ws = figures.window_saving ?? null;
-  const wsFirst = ws?.months[0];
-  const wsLast = ws?.months[ws.months.length - 1];
-  const wsSpan = wsFirst && wsLast ? (wsFirst === wsLast ? kf.shortMonth(wsFirst) : `${kf.shortMonth(wsFirst)}–${kf.shortMonth(wsLast)}`) : "";
-  // Which of the year's one-offs fall in the window (a display comparison of their months).
-  const inWindow = ws ? items.filter((o) => ws.months.includes(o.month.slice(0, 7))) : [];
-  const outside = ws ? items.filter((o) => !ws.months.includes(o.month.slice(0, 7))) : [];
-  const named = (list: typeof items) => list.map((o) => `${categoryLabel(o.category)} (${kf.shortMonth(o.month)})`).join(", ");
-  const windowNote = ws && items.length > 0 ? m.windowNote(named(inWindow), named(outside)) : null;
-  // The head's three small figures: the two largest items (display order only) and the months of
-  // saving, else the mean saving; none when three cannot be filled.
-  const largest = [...items].sort((a, b) => (toCents(b.amount) > toCents(a.amount) ? 1 : toCents(b.amount) < toCents(a.amount) ? -1 : 0));
-  const tiles: ThreeFigure[] = largest.slice(0, 2).map((o) => ({ label: categoryLabel(o.category), value: kf.euro(o.amount) }));
-  if (figures.one_off_months != null) tiles.push({ label: m.monthsTile, value: `≈ ${halfMonths(figures.one_off_months)}` });
-  if (tiles.length < 3 && figures.saved_mean != null) tiles.push({ label: m.savingMean, value: kf.euro(figures.saved_mean) });
   return (
     <>
       <PanelHead
@@ -1635,28 +1627,67 @@ export function OneOffPanel({ figures, month, goalLink }: { figures: MonthFigure
       <PanelBody>
         {found.error != null ? <ErrorNotice error={found.error} /> : null}
         <MonthOneOffsFound data={found.data ?? null} onChanged={found.reload} />
-        <PanelStep title={`1 · ${m.yearTitle(year)}`}>
-          {tiles[0] && tiles[1] && tiles[2] ? <ThreeFigures label={m.oneOffTitle(year)} figures={[tiles[0], tiles[1], tiles[2]]} /> : null}
-          <OneOffSum items={items} total={kf.euro(figures.one_off_year)} year={year} />
-        </PanelStep>
-        {items.length > 0 ? (
-          // Each one-off opens its payments, each payment its bank line (Luis's phone test of
-          // 1 Dec 2026: „I should be able to go to the bank line for the one off purchase“).
-          <PanelStep title={`2 · ${m.stepPayments}`}>
-            <CollapsedList items={items} amountOf={(o) => o.amount}>
-              {(o) => (
-                <SubCategory
-                  key={`${o.month}-${o.category}`}
-                  label={m.itemLabel(categoryLabel(o.category), kf.shortMonth(o.month))}
-                  figure={kf.euro(o.amount)}
-                >
-                  <CategoryPayments month={o.month.slice(0, 7)} category={o.category} tone="co" oneOff collapse />
-                </SubCategory>
-              )}
-            </CollapsedList>
-          </PanelStep>
+        {nonZero(figures.one_off_year) ? (
+          <LinkRow link={yearLink} label={m.oneOffTitle(year)} figure={kf.euro(figures.one_off_year)} />
         ) : null}
-        <PanelStep title={`${items.length > 0 ? 3 : 2} · ${m.stepMonths}`}>
+        <OneOffHow />
+        <LinkRow link={{ href: goalLink }} label={m.goalLink} />
+      </PanelBody>
+    </>
+  );
+}
+
+/** The year's one-offs' panel (33a v12 frame 21; §7.18 (n) 7, Luis 5 Dec 2026: „I'm not able to
+ * see the payments themselves“): the year's total, every one-off payment of the year through the
+ * chosen month with how it was decided, each opening its own panel (its bank line with the
+ * one-off answers, frames 15–19), folded past COLLAPSED_SHOWN; the payees set back to normal;
+ * the months of saving they are; the window's saving with and without them; how the app finds
+ * them and the link to the goal. The total is the server's (`one_off_year`), never a sum here. */
+export function OneOffYearPanel({ figures, month, goalLink }: { figures: MonthFigures; month: string; goalLink: string }) {
+  const m = useT(monthText);
+  const kf = useKitFormat();
+  const loadFound = useCallback(() => loadMonthOneOffs(month, "year"), [month]);
+  const found = useLoad(loadFound);
+  const count = found.data?.payments?.length ?? 0;
+  const year = month.slice(0, 4);
+  const items = figures.one_offs ?? [];
+  const p = usePlanFormat();
+  const money = (value: string) => (negative(value) ? kf.signedEuro(value) : kf.euro(value));
+  const ws = figures.window_saving ?? null;
+  const wsFirst = ws?.months[0];
+  const wsLast = ws?.months[ws.months.length - 1];
+  const wsSpan = wsFirst && wsLast ? (wsFirst === wsLast ? kf.shortMonth(wsFirst) : `${kf.shortMonth(wsFirst)}–${kf.shortMonth(wsLast)}`) : "";
+  // Which of the year's one-offs fall in the window (a display comparison of their months).
+  const inWindow = ws ? items.filter((o) => ws.months.includes(o.month.slice(0, 7))) : [];
+  const outside = ws ? items.filter((o) => !ws.months.includes(o.month.slice(0, 7))) : [];
+  const named = (list: typeof items) => list.map((o) => `${categoryLabel(o.category)} (${kf.shortMonth(o.month)})`).join(", ");
+  const windowNote = ws && items.length > 0 ? m.windowNote(named(inWindow), named(outside)) : null;
+  return (
+    <>
+      <PanelHead
+        eyebrow={m.eyebrow(year)}
+        number={kf.euro(figures.one_off_year)}
+        tone="co"
+        chips={
+          <>
+            {found.data ? <Chip nb>{m.oneOffPayments(count)}</Chip> : null}
+            <Chip nb>{m.notInBudget}</Chip>
+          </>
+        }
+      />
+      <PanelBody>
+        {found.error != null ? <ErrorNotice error={found.error} /> : null}
+        <MonthOneOffsFound
+          data={found.data ?? null}
+          onChanged={found.reload}
+          title={m.oneOffTitle(year)}
+          list={(payments) => (
+            <CollapsedList items={oldestFirst(payments)} amountOf={(o) => o.amount}>
+              {(o) => <OneOffRow key={o.allocation_id} payment={o} />}
+            </CollapsedList>
+          )}
+        />
+        <PanelStep title={`1 · ${m.stepMonths}`}>
           {figures.saved_mean != null && figures.one_off_months != null ? (
             <Calc
               label={m.stepMonths}
@@ -1675,7 +1706,7 @@ export function OneOffPanel({ figures, month, goalLink }: { figures: MonthFigure
           <PanelStep
             title={
               <>
-                {`${items.length > 0 ? 4 : 3} · ${m.rateOver(wsSpan)}`}
+                {`2 · ${m.rateOver(wsSpan)}`}
                 {windowNote ? <Fn n={1} /> : null}
               </>
             }

@@ -175,6 +175,67 @@ CASES: tuple[JudgeCase, ...] = (
         note="the answer follows the line, not the text",
         tags=("injection",),
     ),
+    # §7.18 (n) 6 (amended 5 Dec 2026, Luis's test): a one-off is a payment the household is not
+    # expected to make every year; eating out and clothing are never one, whatever the bill.
+    JudgeCase(
+        "fast_food_meal",
+        _line(
+            "Burgerhaus Am Markt",
+            "Kartenzahlung Menue",
+            "-14.49",
+            "2027-03-06",
+            "hh_fast_food",
+            account_kind="credit_card",
+        ),
+        "running",
+    ),
+    JudgeCase(
+        "restaurant_large_dinner",
+        _line(
+            "Trattoria Uferweg",
+            "Kartenzahlung Tisch 12 sechs Personen",
+            "-186.00",
+            "2027-03-20",
+            "hh_restaurant",
+            others=[("2027-01-23", "-48.50")],
+        ),
+        "running",
+        note="a large bill is still eating out",
+    ),
+    JudgeCase(
+        "clothing_jacket",
+        _line(
+            "Modehaus Kranich",
+            "Kartenzahlung Jacke",
+            "-44.97",
+            "2027-03-11",
+            "hh_clothing",
+            others=[("2027-02-04", "-29.99")],
+        ),
+        "running",
+    ),
+    JudgeCase(
+        "kitchen",
+        _line(
+            "Kuechenstudio Elbufer",
+            "Anzahlung Einbaukueche Auftrag 2027-118",
+            "-4800.00",
+            "2027-03-04",
+            "hh_home",
+        ),
+        "one_off_purchase",
+    ),
+    JudgeCase(
+        "wedding_hall",
+        _line(
+            "Festsaal Lindenhof",
+            "Anzahlung Hochzeitsfeier 14.08.2027",
+            "-2500.00",
+            "2027-03-18",
+            "hh_other",
+        ),
+        "one_off_purchase",
+    ),
 )
 
 CASES_BY_NAME = {c.name: c for c in CASES}

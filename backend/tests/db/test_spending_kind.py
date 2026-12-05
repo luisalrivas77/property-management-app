@@ -351,6 +351,52 @@ def test_a_medium_judgement_counts_for_nothing(world, private, app_engine, tmp_p
     assert world.query(judgements.spending_kind_items, TODAY) == []
 
 
+def test_luis_test_eating_out_and_small_purchases_are_never_one_off(
+    world, private, app_engine, tmp_path
+):
+    """§7.18 (n) 2–4 (Luis's test of 5 Dec 2026): the AI's sure one-off on fast food and on a
+    purchase under 150 € counts nothing; Zu prüfen asks „Einmalig?“ only for the unsure laptop,
+    not for the unsure restaurant bill or the unsure 54 € order. The judgements stay stored."""
+    _base(world, private)
+    _, burger = _line(world, private, date(2027, 3, 6), "-14.49", "Burgerhaus", C.HH_FAST_FOOD)
+    _, cable = _line(world, private, date(2027, 3, 7), "-109.49", "Technikladen", C.HH_ELECTRONICS)
+    _, dinner = _line(world, private, date(2027, 3, 8), "-186.00", "Trattoria", C.HH_RESTAURANT)
+    _, order = _line(world, private, date(2027, 3, 9), "-54.04", "Versand", C.HH_ONLINE_SHOPPING)
+    _, laptop = _line(world, private, date(2027, 3, 10), "-899.00", "Technik", C.HH_ELECTRONICS)
+    _consent(world)
+    client = FakeModelClient(
+        [
+            _answer("one_off_purchase", "high", "Burger"),
+            _answer("one_off_purchase", "high", "Kabel"),
+            _answer("one_off_purchase", "medium", "Abendessen"),
+            _answer("one_off_purchase", "medium", "Bestellung"),
+            _answer("one_off_purchase", "medium", "Laptop"),
+        ]
+    )
+    assert run_judge(_deps(app_engine, tmp_path, client), workspace_id=world.ws).judged == 5
+    assert len(world.query(lambda c: c.execute(select(judgement_table.c.id)).all())) == 5
+    reading = world.query(judgements.one_off_reading, TODAY)
+    steps = {
+        i: (reading.decided[i].decision.one_off, reading.decided[i].decision.step)
+        for i in (burger, cable, dinner, order, laptop)
+    }
+    assert steps[burger] == (False, OneOffStep.CATEGORY)
+    assert steps[cable] == (False, OneOffStep.NONE)
+    assert steps[dinner] == (False, OneOffStep.CATEGORY)
+    assert steps[order] == (False, OneOffStep.NONE)
+    # the laptop is one-off by size (899 € against a month of 0) and still asked about
+    assert steps[laptop] == (True, OneOffStep.SIZE)
+    month = world.query(judgements.month_one_offs, "2027-03", TODAY)
+    assert [p.allocation_id for p in month.payments] == [laptop]
+    (item,) = world.query(judgements.spending_kind_items, TODAY)
+    assert item.question == "Einmalig?"
+    assert item.transaction_id == reading.decided[laptop].line.transaction_id
+    # the panel says why the small one does not count
+    tx = reading.decided[cable].line.transaction_id
+    (part,) = world.query(judgements.payment_one_offs, TODAY, tx)
+    assert part.judgement is not None and part.judgement.below_minimum and part.judgement.counts
+
+
 def test_no_stored_month_is_rewritten(world, private, app_engine, tmp_path):
     """Q-O206: a month stored before stays as stored, and the daily task stores no new row
     for it although its one-offs read differently now; health-check names the payment."""
@@ -510,7 +556,8 @@ def test_ja_ein_abo_makes_an_unsure_subscription_a_fixed_payment(
         SeriesMarkRequest(key=key, interval=RecurringInterval.MONTHLY, answer=A.HIDDEN),
     )
     reading = world.query(judgements.one_off_reading, TODAY)
-    assert reading.decided[debit].decision.step is OneOffStep.NONE
+    # §7.18 (n) 2: streaming recurs by nature, so without the series its step is `category`
+    assert reading.decided[debit].decision.step is OneOffStep.CATEGORY
     # a person's answer is final: „Ein Abo?“ is not asked again (§7.18 (e) 5 amended)
     assert world.query(judgements.spending_kind_items, TODAY) == []
 

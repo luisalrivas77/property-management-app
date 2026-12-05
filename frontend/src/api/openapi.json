@@ -6957,6 +6957,15 @@
               "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])$",
               "title": "Month"
             }
+          },
+          {
+            "name": "span",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/OneOffSpan",
+              "default": "month"
+            }
           }
         ],
         "responses": {
@@ -35672,6 +35681,10 @@
             "type": "string",
             "title": "Month"
           },
+          "first_month": {
+            "type": "string",
+            "title": "First Month"
+          },
           "total": {
             "type": "string",
             "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
@@ -35696,10 +35709,11 @@
         "type": "object",
         "required": [
           "month",
+          "first_month",
           "total"
         ],
         "title": "MonthOneOffs",
-        "description": "GET /household/one-offs?month= (§7.18 (i), frame 14): the month's one-off payments,\nnewest first, their total, and the payments a person set back to normal (frame 19)."
+        "description": "GET /household/one-offs?month=&span= (§7.18 (i), frame 14; (n) 7): the one-off payments\nfrom `first_month` through `month` (the month alone, or January of its year with `span`\n`year`, the months Monat's `one_off_year` sums), newest first, their total, and the payments\na person set back to normal (frame 19)."
       },
       "MonthRate": {
         "properties": {
@@ -37358,6 +37372,15 @@
         ],
         "title": "OneOffSource"
       },
+      "OneOffSpan": {
+        "type": "string",
+        "enum": [
+          "month",
+          "year"
+        ],
+        "title": "OneOffSpan",
+        "description": "GET /household/one-offs' `span` (§7.18 (n) 7): the month alone, or its year through it."
+      },
       "OneOffStep": {
         "type": "string",
         "enum": [
@@ -37365,6 +37388,7 @@
           "everyday",
           "series",
           "payee",
+          "category",
           "ai",
           "size",
           "none"
@@ -38701,6 +38725,11 @@
           "counts": {
             "type": "boolean",
             "title": "Counts"
+          },
+          "below_minimum": {
+            "type": "boolean",
+            "title": "Below Minimum",
+            "default": false
           }
         },
         "additionalProperties": false,

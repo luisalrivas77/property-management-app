@@ -50,7 +50,8 @@ def test_the_cases_are_synthetic_and_well_formed():
         "other_payments",
         "series",
     }
-    assert len(CASES) == 10 and len(CASES_BY_NAME) == 10
+    # 10 from the spec, 5 added with §7.18 (n) 6 (amended 5 Dec 2026)
+    assert len(CASES) == 15 and len(CASES_BY_NAME) == 15
     for case in CASES:
         assert set(case.data) == keys, case.name
         assert judge_request(SETTINGS, case.data).output_schema is not None

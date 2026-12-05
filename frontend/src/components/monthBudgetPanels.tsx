@@ -25,6 +25,7 @@ import {
   letter,
   loadLines,
   negative,
+  ONE_OFF_YEAR_SUFFIX,
   paymentLink,
   unsigned,
   useMonthWords,
@@ -429,7 +430,7 @@ function FixedBudgetPanel({
               label={b.oneOffRow(state.month.slice(0, 4))}
               sub={b.notInBudget}
               figure={kf.euro(unsigned(oneOffYear))}
-              link={oneOffLink(state.month)}
+              link={oneOffLink(`${state.month}${ONE_OFF_YEAR_SUFFIX}`)}
             />
           ) : null}
         </RowList>
@@ -556,7 +557,7 @@ function TargetBudgetPanel({
               label={b.oneOffRow(state.month.slice(0, 4))}
               sub={b.notInBudget}
               figure={kf.euro(unsigned(oneOffYear))}
-              link={oneOffLink(state.month)}
+              link={oneOffLink(`${state.month}${ONE_OFF_YEAR_SUFFIX}`)}
             />
           ) : null}
         </RowList>
