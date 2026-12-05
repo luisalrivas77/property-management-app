@@ -76,6 +76,16 @@ function Why({ part }: { part: PaymentOneOff }) {
         <span>{step === "payee" ? m.payeeReason : oneOff ? m.markedByYou : m.setRegularByYou}</span>
       </>
     );
+  } else if (judgement?.below_minimum && step === "none") {
+    // §7.18 (n) 3: the AI's one-off on a payment under 150 € decides nothing and is not asked.
+    row = (
+      <>
+        <SourceChip source="ai" />
+        <span>
+          {kindWord(m, judgement.kind)}, {m.belowMinimum}
+        </span>
+      </>
+    );
   } else if (judgement && step === "none") {
     // Below its threshold the AI's kind decides nothing; it waits as a question (Q-O204).
     row = (
@@ -90,7 +100,9 @@ function Why({ part }: { part: PaymentOneOff }) {
     const words =
       step === "everyday"
         ? m.everydayReason
-        : step === "series"
+        : step === "category"
+          ? m.categoryReason
+          : step === "series"
           ? m.seriesReason
           : step === "size"
             ? m.ruleReason
@@ -116,9 +128,12 @@ function Why({ part }: { part: PaymentOneOff }) {
 function answersOf(m: Texts, part: PaymentOneOff): { label: string; answer: Answer }[] {
   const { one_off: oneOff, step, payee_regular: payeeRegular } = part.decision;
   if (step === "everyday") return [];
-  // „Ein Abo?“: an unsure subscription the size rule or nothing decided (Zu prüfen's item).
+  // „Ein Abo?“: an unsure subscription the size rule, nothing or its category decided (Zu prüfen's
+  // item, §7.18 (n) 4: a phone plan's category recurs by nature, the question stays).
   const yes =
-    (step === "none" || step === "size") && part.judgement?.kind === "subscription" && !part.judgement.counts
+    (step === "none" || step === "size" || step === "category") &&
+    part.judgement?.kind === "subscription" &&
+    !part.judgement.counts
       ? [{ label: m.yesSubscription, answer: "subscription" as const }]
       : [];
   if (oneOff) return [...yes, { label: m.countRegular, answer: step === "mark" ? "regular" : "payee_regular" }];

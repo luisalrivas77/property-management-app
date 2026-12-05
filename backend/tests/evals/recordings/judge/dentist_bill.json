@@ -6,7 +6,7 @@
  "sdk_version": "2.6.0",
  "model": "claude-haiku-5-5",
  "stop_reason": "end_turn",
- "text": "{\"kind\":\"one_off_purchase\",\"interval\":null,\"confidence\":\"high\",\"reason\":\"einmalige Zahnarztrechnung (Zahnreinigung und Füllung)\"}",
- "prompt_version": "9024320d659ed288",
- "request_sha256": "6d29511e454739cda7224fc4ed0dbac36cc5182dc96c40b1aea252256fe85f7f"
+ "text": "{\"kind\":\"running\",\"interval\":null,\"confidence\":\"medium\",\"reason\":\"laufende Ausgabe (Zahnbehandlung, Routine)\"}",
+ "prompt_version": "c204e01b3b4a7744",
+ "request_sha256": "007ac055e03c3b83b978f957116318141bc69292c9decc296b5c0dbe8a4a25a1"
 }

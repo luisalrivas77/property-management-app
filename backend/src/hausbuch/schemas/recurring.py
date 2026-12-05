@@ -66,6 +66,7 @@ class OneOffStep(StrEnum):
     EVERYDAY = "everyday"
     SERIES = "series"
     PAYEE = "payee"
+    CATEGORY = "category"  # amended 5 Dec 2026 (§7.18 (n) 2): a code that recurs by nature
     AI = "ai"
     SIZE = "size"
     NONE = "none"
@@ -181,6 +182,9 @@ class PaymentJudgement(Schema):
     interval: RecurringInterval | None
     reason: str
     counts: bool
+    # §7.18 (n) 3 (amended 5 Dec 2026): a one-off purchase on a payment below AI_ONE_OFF_MIN,
+    # which the AI's one-off never makes one-off whatever its confidence
+    below_minimum: bool = False
 
 
 class PaymentDecision(Schema):

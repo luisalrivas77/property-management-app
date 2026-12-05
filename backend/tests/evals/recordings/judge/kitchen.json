@@ -1,0 +1,12 @@
+{
+ "format": 1,
+ "case": "kitchen",
+ "synthetic": false,
+ "recorded_on": "2026-12-05",
+ "sdk_version": "2.6.0",
+ "model": "claude-haiku-5-5",
+ "stop_reason": "end_turn",
+ "text": "{\"kind\":\"one_off_purchase\",\"interval\":null,\"confidence\":\"high\",\"reason\":\"einmalige Anschaffung (Einbaukücheanzahlung)\"}",
+ "prompt_version": "c204e01b3b4a7744",
+ "request_sha256": "7d2a3a36b2acc3689cebedc84dc758d065a9b456fcfc6b1fab651ff21bcbbd45"
+}

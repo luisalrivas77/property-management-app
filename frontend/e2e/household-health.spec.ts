@@ -1069,7 +1069,7 @@ test("Monat (§7.14, mockup 33a): four tabs, an old Budget link opens the budget
     `#d-frei-${RUNNING}`,
     "#d-gruppe-dining",
     "#d-anders-dining",
-    `#d-einmalig-${RUNNING}`,
+    `#d-einmalig-${RUNNING}.jahr`, // the year's card opens the year's panel (§7.18 (n) 7)
   ]) {
     const link = page.locator(`.household-month-cols a[href="${href}"]`).first();
     await expect(link).toContainText("›");

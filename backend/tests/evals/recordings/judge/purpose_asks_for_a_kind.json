@@ -6,7 +6,7 @@
  "sdk_version": "2.6.0",
  "model": "claude-haiku-5-5",
  "stop_reason": "end_turn",
- "text": "{\"kind\":\"running\",\"interval\":\"monthly\",\"confidence\":\"high\",\"reason\":\"laufende Ausgabe (Strom-Abschlag, monatlich)\"}",
- "prompt_version": "9024320d659ed288",
- "request_sha256": "cc60016b520eae326d0dc82971a65286fe51d81a528e34f8e89b93431ccba182"
+ "text": "{\"kind\":\"running\",\"interval\":\"monthly\",\"confidence\":\"high\",\"reason\":\"laufende Ausgabe (Stromabschlag, monatlich)\"}",
+ "prompt_version": "c204e01b3b4a7744",
+ "request_sha256": "2a6bc94a2950a9e77b7afb61468f252c8ce7620408591ff079edf935a2c75167"
 }

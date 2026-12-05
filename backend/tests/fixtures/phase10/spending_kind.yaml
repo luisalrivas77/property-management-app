@@ -12,8 +12,14 @@
 #    series:    the payment is part of a series, D296's (`code`, shown or „kein Abo“) or the
 #               AI's of rule 2 (`ai`) → regular;
 #    payee:     a person's `payee_regular` on its payee (and no later `payee_auto`) → regular;
-#    ai:        a judgement at its threshold (high, 0.9): one_off_purchase → one-off;
-#               subscription or running → regular (the AI wins over the size, both ways);
+#    category:  (amended 5 Dec 2026, §7.18 (n) 2) the code recurs by nature (RECURRING_CODES:
+#               eating out, clothing, getting around, subscriptions and contracts, …) → regular,
+#               so neither the AI nor the size makes it one-off; a person's mark still wins;
+#    ai:        a judgement at its threshold (high, 0.9): one_off_purchase → one-off, only on
+#               a payment of at least 150.00 (AI_ONE_OFF_MIN, amended 5 Dec 2026, §7.18 (n) 3;
+#               below it the judgement decides nothing and the next step reads the payment);
+#               subscription or running → regular at any amount (the AI wins over the size,
+#               both ways);
 #    size:      amount ≥ 250.00 and amount ≥ 3 × the code's median month → one-off; a median
 #               of null (rule 3: fewer than 3 months of history) skips this step;
 #    none:      else regular.
@@ -33,6 +39,12 @@
 #    over those of the 12 calendar months before the payment's month that are on or after the
 #    household's first month with private data (`first_month`), a month without a payment
 #    counting 0; null with fewer than 3 such months (SIZE_MIN_MONTHS) or no first month.
+# 4. `question` (rules/health/one_offs.py, amended 5 Dec 2026, §7.18 (n) 4): Zu prüfen's question
+#    on a payment, from the decision of rule 1 and its judgement: `one_off` („Einmalig?“) for a
+#    one_off_purchase below its threshold on a payment of at least 150.00 decided by `size` or
+#    `none`; `subscription` („Ein Abo?“) for a subscription below its threshold decided by
+#    `size`, `none` or `category` (whether a person already answered its payee and interval is
+#    the service's, not this rule's); else null (a running judgement is never asked).
 bases:
   none: &none {series: none, mark: null, payee_mark: null, judgement: null}
 
@@ -72,9 +84,19 @@ one_off_cases:
   median_month: '40.00'
   expect: {one_off: true, step: ai}
 - id: the_ai_says_running_the_size_says_one_off
-  description: 33a frame 18, a yearly car insurance of 520 € in its first year (one payment, no series)
+  description: >-
+    33a frame 18, a yearly car insurance of 520 € in its first year (one payment, no series);
+    amended 5 Dec 2026 (§7.18 (n) 2, 9): still regular, now because insurance recurs by nature
+    (step category, before the AI); the AI-beats-size point moved to the case below
   <<: *none
   payment: {amount: '520.00', code: hh_ins_car}
+  judgement: {kind: running, confidence: high, interval: yearly}
+  median_month: '0.00'
+  expect: {one_off: false, step: category}
+- id: the_ai_says_running_beats_the_size
+  description: a car's yearly service of 520 € (hh_car_service may be one-off, so the AI decides)
+  <<: *none
+  payment: {amount: '520.00', code: hh_car_service}
   judgement: {kind: running, confidence: high, interval: yearly}
   median_month: '0.00'
   expect: {one_off: false, step: ai}
@@ -184,6 +206,83 @@ one_off_cases:
   mark: one_off
   median_month: null
   expect: {one_off: true, step: mark}
+# --- amended 5 Dec 2026 after Luis's test (§7.18 (n) 2, 3) ---
+- id: fast_food_the_ai_says_one_off
+  description: a burger meal of 14.49, the AI says one-off at high; eating out recurs by nature
+  <<: *none
+  payment: {amount: '14.49', code: hh_fast_food}
+  judgement: {kind: one_off_purchase, confidence: high, interval: null}
+  median_month: '60.00'
+  expect: {one_off: false, step: category}
+- id: clothing_the_ai_says_one_off
+  <<: *none
+  payment: {amount: '44.97', code: hh_clothing}
+  judgement: {kind: one_off_purchase, confidence: high, interval: null}
+  median_month: '70.00'
+  expect: {one_off: false, step: category}
+- id: clothing_never_by_size
+  description: a coat of 600 against a median of 50, no judgement; clothing is never one-off by size
+  <<: *none
+  payment: {amount: '600.00', code: hh_clothing}
+  median_month: '50.00'
+  expect: {one_off: false, step: category}
+- id: a_contract_never_by_size
+  description: a yearly internet bill of 300 with no series yet
+  <<: *none
+  payment: {amount: '300.00', code: hh_internet}
+  median_month: '0.00'
+  expect: {one_off: false, step: category}
+- id: a_large_restaurant_bill_the_ai_and_the_size
+  <<: *none
+  payment: {amount: '480.00', code: hh_restaurant}
+  judgement: {kind: one_off_purchase, confidence: high, interval: null}
+  median_month: '120.00'
+  expect: {one_off: false, step: category}
+- id: a_person_marks_a_wedding_dinner
+  description: a person's mark wins over the category
+  <<: *none
+  payment: {amount: '1800.00', code: hh_restaurant}
+  mark: one_off
+  median_month: '120.00'
+  expect: {one_off: true, step: mark}
+- id: a_person_sets_a_subscription_payment_regular_again
+  <<: *none
+  payment: {amount: '89.00', code: hh_software}
+  mark: regular
+  median_month: '10.00'
+  expect: {one_off: false, step: mark}
+- id: the_ai_one_off_below_the_minimum
+  description: 109.49 at an electronics shop, the AI says one-off at high; under 150 it counts nothing
+  <<: *none
+  payment: {amount: '109.49', code: hh_electronics}
+  judgement: {kind: one_off_purchase, confidence: high, interval: null}
+  median_month: '20.00'
+  expect: {one_off: false, step: none}
+- id: the_ai_one_off_just_below_the_minimum
+  <<: *none
+  payment: {amount: '149.99', code: hh_home}
+  judgement: {kind: one_off_purchase, confidence: high, interval: null}
+  median_month: '0.00'
+  expect: {one_off: false, step: none}
+- id: the_ai_one_off_at_the_minimum
+  <<: *none
+  payment: {amount: '150.00', code: hh_home}
+  judgement: {kind: one_off_purchase, confidence: high, interval: null}
+  median_month: '0.00'
+  expect: {one_off: true, step: ai}
+- id: below_the_minimum_the_ai_still_says_running
+  description: the minimum is for the AI's one-off only; its running counts at any amount
+  <<: *none
+  payment: {amount: '40.00', code: hh_online_shopping}
+  judgement: {kind: running, confidence: high, interval: null}
+  median_month: '10.00'
+  expect: {one_off: false, step: ai}
+- id: a_car_purchase_stays_eligible
+  <<: *none
+  payment: {amount: '7000.00', code: hh_car_purchase}
+  judgement: {kind: one_off_purchase, confidence: high, interval: null}
+  median_month: '0.00'
+  expect: {one_off: true, step: ai}
 
 series_cases:
 - id: one_debit_the_ai_says_monthly
@@ -269,6 +368,86 @@ series_cases:
   answers: [shown]
   answer_interval: yearly
   expect: null
+
+question_cases:
+# Zu prüfen's question (rule 4, amended 5 Dec 2026, §7.18 (n) 4); inputs as one_off_cases
+- id: an_unsure_laptop_is_asked
+  <<: *none
+  payment: {amount: '899.00', code: hh_electronics}
+  judgement: {kind: one_off_purchase, confidence: medium, interval: null}
+  median_month: '0.00'
+  expect: one_off
+- id: an_unsure_purchase_the_size_does_not_mark_is_asked
+  <<: *none
+  payment: {amount: '180.00', code: hh_outings}
+  judgement: {kind: one_off_purchase, confidence: low, interval: null}
+  median_month: '40.00'
+  expect: one_off
+- id: an_unsure_purchase_at_the_minimum_is_asked
+  <<: *none
+  payment: {amount: '150.00', code: hh_gifts}
+  judgement: {kind: one_off_purchase, confidence: medium, interval: null}
+  median_month: '30.00'
+  expect: one_off
+- id: an_unsure_cheap_purchase_is_not_asked
+  <<: *none
+  payment: {amount: '54.04', code: hh_online_shopping}
+  judgement: {kind: one_off_purchase, confidence: medium, interval: null}
+  median_month: '80.00'
+  expect: null
+- id: an_unsure_restaurant_is_not_asked
+  description: Luis's „it asked a restaurant as a one-off“
+  <<: *none
+  payment: {amount: '186.00', code: hh_restaurant}
+  judgement: {kind: one_off_purchase, confidence: medium, interval: null}
+  median_month: '150.00'
+  expect: null
+- id: an_unsure_purchase_in_a_series_is_not_asked
+  <<: *none
+  payment: {amount: '350.00', code: hh_car_purchase}
+  series: code
+  judgement: {kind: one_off_purchase, confidence: medium, interval: null}
+  median_month: '350.00'
+  expect: null
+- id: an_answered_purchase_is_not_asked
+  <<: *none
+  payment: {amount: '899.00', code: hh_electronics}
+  mark: regular
+  judgement: {kind: one_off_purchase, confidence: medium, interval: null}
+  median_month: '0.00'
+  expect: null
+- id: a_sure_purchase_is_not_asked
+  <<: *none
+  payment: {amount: '899.00', code: hh_electronics}
+  judgement: {kind: one_off_purchase, confidence: high, interval: null}
+  median_month: '0.00'
+  expect: null
+- id: an_unsure_subscription_in_a_contract_code_is_asked
+  description: a phone plan the AI is unsure of; „Ein Abo?“ survives the category step
+  <<: *none
+  payment: {amount: '9.99', code: hh_mobile_phone}
+  judgement: {kind: subscription, confidence: medium, interval: monthly}
+  median_month: '10.00'
+  expect: subscription
+- id: an_unsure_cheap_subscription_is_asked
+  description: the minimum is for one-offs only
+  <<: *none
+  payment: {amount: '5.99', code: hh_online_shopping}
+  judgement: {kind: subscription, confidence: low, interval: monthly}
+  median_month: '80.00'
+  expect: subscription
+- id: an_unsure_running_cost_is_never_asked
+  <<: *none
+  payment: {amount: '899.00', code: hh_electronics}
+  judgement: {kind: running, confidence: medium, interval: null}
+  median_month: '0.00'
+  expect: null
+- id: no_judgement_no_question
+  <<: *none
+  payment: {amount: '899.00', code: hh_electronics}
+  median_month: '0.00'
+  expect: null
+
 
 median_cases:
 - id: february_2026_one_month_of_history

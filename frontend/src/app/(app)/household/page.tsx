@@ -63,8 +63,10 @@ import {
   monthKinds,
   type MonthState,
   ONE_OFF_DETAIL,
+  ONE_OFF_YEAR_SUFFIX,
   OneOffCard,
   OneOffPanel,
+  OneOffYearPanel,
 } from "@/components/householdMonthCards";
 import { HouseholdReserveTab } from "@/components/householdReserve";
 import { MonthOneOffCard } from "@/components/monthOneOffs";
@@ -658,7 +660,19 @@ function HouseholdMonth({
           figures={monthFigures}
           month={month.month}
           goalLink={HOUSEHOLD_GOAL}
+          yearLink={oneOffDetail.linkProps(`${month.month}${ONE_OFF_YEAR_SUFFIX}`)}
         />
+      </DetailPanel>
+    );
+  } else if (oneOffDetail.id === `${month.month}${ONE_OFF_YEAR_SUFFIX}` && monthFigures) {
+    // §7.18 (n) 7: the year's card opens the year's payments, each opening its own panel
+    panel = (
+      <DetailPanel
+        title={m.oneOffTitle(month.month.slice(0, 4))}
+        backLabel={t.title}
+        onClose={oneOffDetail.close}
+      >
+        <OneOffYearPanel figures={monthFigures} month={month.month} goalLink={HOUSEHOLD_GOAL} />
       </DetailPanel>
     );
   } else if (view?.stored && closingDetail.id === month.month) {
@@ -844,7 +858,7 @@ function HouseholdMonth({
                   className="household-month-oneoff"
                   figures={monthFigures}
                   month={month.month}
-                  link={oneOffDetail.linkProps(month.month)}
+                  link={oneOffDetail.linkProps(`${month.month}${ONE_OFF_YEAR_SUFFIX}`)}
                 />
               ) : null}
             </Column>

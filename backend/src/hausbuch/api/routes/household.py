@@ -42,7 +42,8 @@
   that may be marked today, each with its mark, the decision (one-off or not and the step of
   rules/health/one_offs that decided) and the AI's judgement; empty for any other payment
   (the panel then shows no button).
-- GET /household/one-offs?month= (§7.18 (i), frame 14): the month's one-off payments, each
+- GET /household/one-offs?month=&span= (§7.18 (i), frame 14; `span=year`, (n) 7: the year's
+  through the month): the month's one-off payments, each
   with its source (`mark`, `ai`, `size`) and the AI's reason, their total, and the payments a
   person set back to normal (frame 19).
 - GET /household/one-off-codes went with the switch „Was als einmalig zählt“ (§7.18 (f) 2).
@@ -81,7 +82,12 @@ from hausbuch.schemas.household import (
     TransferLinkView,
     TransferUnlinkBody,
 )
-from hausbuch.schemas.judgement import MonthOneOffs, PayeeMarkRequest, SubscriptionMarkRequest
+from hausbuch.schemas.judgement import (
+    MonthOneOffs,
+    OneOffSpan,
+    PayeeMarkRequest,
+    SubscriptionMarkRequest,
+)
 from hausbuch.schemas.recurring import (
     OneOffMarkRequest,
     PaymentOneOff,
@@ -193,8 +199,10 @@ def household_payment_one_offs(transaction_id: UUID, cmd: Cmd) -> list[PaymentOn
 
 
 @router.get("/household/one-offs")
-def household_month_one_offs(month: Month, cmd: Cmd) -> MonthOneOffs:
-    return cmd.read(judgements.month_one_offs, month, datetime.now(LOCAL_TIME_ZONE).date())
+def household_month_one_offs(
+    month: Month, cmd: Cmd, span: OneOffSpan = OneOffSpan.MONTH
+) -> MonthOneOffs:
+    return cmd.read(judgements.month_one_offs, month, datetime.now(LOCAL_TIME_ZONE).date(), span)
 
 
 @router.post("/household/payee-marks", status_code=201)

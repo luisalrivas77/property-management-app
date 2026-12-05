@@ -6,7 +6,7 @@
  "sdk_version": "2.6.0",
  "model": "claude-haiku-5-5",
  "stop_reason": "end_turn",
- "text": "{\"kind\":\"subscription\",\"interval\":\"monthly\",\"confidence\":\"high\",\"reason\":\"Streamingdienst, Monatsbetrag (Abo Standard)\"}",
- "prompt_version": "9024320d659ed288",
- "request_sha256": "d5a5e892f9a228b532496c037ba54b8b25189c1cf2a7c5ce11e4bf4ddc5d3025"
+ "text": "{\"kind\":\"subscription\",\"interval\":\"monthly\",\"confidence\":\"high\",\"reason\":\"Streamingdienst, Monatsbetrag\"}",
+ "prompt_version": "c204e01b3b4a7744",
+ "request_sha256": "5d04f275e3984862a27e85c7dd179418f2ce1fdc0149729edd5cd7b20394532b"
 }

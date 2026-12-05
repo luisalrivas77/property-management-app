@@ -17,6 +17,7 @@ from hausbuch.schemas.budget import BudgetTargets
 from hausbuch.schemas.enums import AccountKind
 from hausbuch.schemas.household import BudgetClass
 from hausbuch.schemas.household import HouseholdGroup as G
+from hausbuch.schemas.judgement import OneOffSpan
 from hausbuch.schemas.plan import (
     Goal,
     GoalKind,
@@ -27,7 +28,7 @@ from hausbuch.schemas.plan import (
     ValueChange,
 )
 from hausbuch.schemas.recurring import OneOffMarkRequest, SpendingMarkAnswer
-from hausbuch.services import health, household_scenarios, spending_marks
+from hausbuch.services import health, household_scenarios, judgements, spending_marks
 from hausbuch.services.budget import household_budget
 from hausbuch.services.household_differences import month_category_differences
 
@@ -260,6 +261,32 @@ def test_the_years_one_offs_by_month_and_code(world):
     assert got.one_off_months is not None
     assert abs(got.one_off_months - exact) <= Decimal("0.25")
     assert got.one_off_months * 2 == (got.one_off_months * 2).to_integral_value()
+
+
+def test_the_years_one_off_payments_add_up_to_the_years_figure(world):
+    """§7.18 (n) 7: the year's panel lists every one-off payment of the year through the
+    chosen month with how it was decided (GET /household/one-offs?span=year), and their total
+    is the year's figure; the month's call lists the month's alone. The one-off of 2026 and a
+    restaurant bill (eating out recurs by nature, never one-off by size) are not in it."""
+    private = _private(world)
+    _months(world, private, {})
+    _book(world, private, date(2026, 12, 10), "-900.00", C.HH_ELECTRONICS)
+    _book(world, private, date(2027, 3, 15), "-14500.00", C.HH_CAR_PURCHASE)
+    _book(world, private, date(2027, 4, 2), "-1800.00", C.HH_RESTAURANT)
+    _book(world, private, date(2027, 5, 3), "-2100.00", C.HH_ELECTRONICS)
+    today = TODAY.replace(month=5, day=20)
+    got = world.query(month_category_differences, "2027-05", today).figures
+    assert got is not None
+    year = world.query(judgements.month_one_offs, "2027-05", today, OneOffSpan.YEAR)
+    assert (year.month, year.first_month) == ("2027-05", "2027-01")
+    assert [(p.booked_on, p.amount, p.source) for p in year.payments] == [
+        (date(2027, 5, 3), Decimal("2100.00"), "size"),
+        (date(2027, 3, 15), Decimal("14500.00"), "size"),
+    ]
+    assert year.total == got.one_off_year == Decimal("16600.00")
+    month = world.query(judgements.month_one_offs, "2027-05", today)
+    assert month.first_month == "2027-05"
+    assert [p.amount for p in month.payments] == [Decimal("2100.00")]
 
 
 def test_the_groups_income_sources_and_the_windows_saving(world):
