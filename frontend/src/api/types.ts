@@ -4044,6 +4044,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/documents/{document_id}/hausgeld-passable": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Document Hausgeld Passable
+         * @description The passable monthly part of a Wirtschaftsplan's Hausgeld, typed by the household
+         *     (D155 (g4), the to-do „Umlagefähigen Anteil … eintragen“): a new manual version of the
+         *     plan's reading with only that field changed. 404 document; 422
+         *     document.extraction_kind_mismatch (not a typed Wirtschaftsplan), document.extraction_stale
+         *     (read again since it was shown), flat_rate.passable_above_advance.
+         */
+        put: operations["document_hausgeld_passable_api_documents__document_id__hausgeld_passable_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/tenancies/{tenancy_id}/flat-rate-letter": {
         parameters: {
             query?: never;
@@ -6963,16 +6987,17 @@ export interface components {
         };
         /**
          * CategoryChange
-         * @description A category's rate when the Pauschale was set and today, for the whole flat.
+         * @description A category's rate when the Pauschale was set and today, for the whole flat; None for an
+         *     unknown rate, and the change None when either is (D155 (g4)).
          */
         CategoryChange: {
             category: components["schemas"]["AllocationCategory"];
             /** Then */
-            then: string;
+            then: string | null;
             /** Now */
-            now: string;
+            now: string | null;
             /** Change */
-            change: string;
+            change: string | null;
         };
         /**
          * CategoryDifference
@@ -7608,7 +7633,8 @@ export interface components {
         /**
          * CostLevel
          * @description The flat's costs per month in force on `as_of`: one rate per FLAT_RATE_CATEGORIES, in that
-         *     order; `betrkv` is the sum of the three BetrKV rates (electricity left out).
+         *     order; `betrkv` is the sum of the three BetrKV rates (electricity left out), None when one
+         *     of them is unknown (D155 (g4)).
          */
         CostLevel: {
             /**
@@ -7619,7 +7645,7 @@ export interface components {
             /** Rates */
             rates: components["schemas"]["CostRate"][];
             /** Betrkv */
-            betrkv: string;
+            betrkv: string | null;
         };
         /**
          * CostRate
@@ -7628,17 +7654,24 @@ export interface components {
          *     input. `from_later`: nothing was known on or before the date, so the first payment (or the
          *     first schedule, or the first 12 months of lines) after it stands for it, as the handover
          *     month's payment does for a lease that began before the landlord paid anything.
+         *
+         *     D155 (g): a Hausgeld rate from a Wirtschaftsplan names the plan's document(s) as sources
+         *     and `applies_from`, the plan's start (after the date for today's level when the plan is a
+         *     decided change); `monthly` is None exactly when the plan's passable part is unknown
+         *     (basis passable_unknown), never a 0.00 that would show as a change.
          */
         CostRate: {
             category: components["schemas"]["AllocationCategory"];
             /** Monthly */
-            monthly: string;
+            monthly: string | null;
             basis: components["schemas"]["RateBasis"];
             /**
              * From Later
              * @default false
              */
             from_later: boolean;
+            /** Applies From */
+            applies_from?: string | null;
             /** Sources */
             sources?: components["schemas"]["hausbuch__schemas__tax__SourceRef"][];
         };
@@ -9674,7 +9707,8 @@ export interface components {
          *
          *     `levels` are the cost levels on every tenancy's set_on and on `as_of` (today), distinct and
          *     ascending; `tenancies` the flat_rate tenancies in force on `as_of`; both empty without one.
-         *     `settlements` are the hints of the 12 months up to `as_of`.
+         *     `settlements` are the hints of the 12 months up to `as_of`. `plans` (D155 (g)) are the
+         *     property's Wirtschaftspläne the check read, by valid_from, each with its passable part.
          */
         FlatRateCheck: {
             /**
@@ -9700,6 +9734,8 @@ export interface components {
             levels?: components["schemas"]["CostLevel"][];
             /** Settlements */
             settlements?: components["schemas"]["SettlementHint"][];
+            /** Plans */
+            plans?: components["schemas"]["FlatRatePlan"][];
         };
         /**
          * FlatRateLetterFigures
@@ -9711,7 +9747,9 @@ export interface components {
          *     `new_pauschale` = pauschale + rise, to the cent, never below 0.00; `new_total` = the cold
          *     rent in force on the later of `as_of` and `starts_on`, + new_pauschale. `starts_on`: for a
          *     raise the first day of the month after next from `sent_on` (§560 Abs. 2 BGB), for a lower
-         *     the date the cost fell (§560 Abs. 3 BGB).
+         *     the date the cost fell (§560 Abs. 3 BGB). D155 (g5): `cost_from` is the date today's
+         *     level applies from when that is after `as_of` (a decided Wirtschaftsplan); a raise then
+         *     starts on the later of the two dates.
          */
         FlatRateLetterFigures: {
             /**
@@ -9742,6 +9780,8 @@ export interface components {
              * Format: date
              */
             set_on: string;
+            /** Cost From */
+            cost_from?: string | null;
             /** Reasons */
             reasons: components["schemas"]["LetterReason"][];
             /** Flat Rise */
@@ -9778,10 +9818,45 @@ export interface components {
             sender_address?: string[];
         };
         /**
+         * FlatRatePlan
+         * @description A Wirtschaftsplan the check read (D155 (g)), for the card and the to-do: its passable
+         *     monthly part (None: unknown) and where it came from. `blocking`: unknown, and a level the
+         *     check compares (a tenancy's set_on or today) needs it, so a tenancy's verdict is unknown and
+         *     the to-do asks for the figure.
+         */
+        FlatRatePlan: {
+            /**
+             * Document Id
+             * Format: uuid
+             */
+            document_id: string;
+            /** Title */
+            title?: string | null;
+            /** Document Date */
+            document_date?: string | null;
+            /** Extraction Version */
+            extraction_version: number;
+            /**
+             * Valid From
+             * Format: date
+             */
+            valid_from: string;
+            /** Total Monthly */
+            total_monthly?: string | null;
+            /** Passable Monthly */
+            passable_monthly?: string | null;
+            passable_from?: components["schemas"]["PassableFrom"] | null;
+            /**
+             * Blocking
+             * @default false
+             */
+            blocking: boolean;
+        };
+        /**
          * FlatRateVerdict
          * @enum {string}
          */
-        FlatRateVerdict: "raise" | "lower" | "none";
+        FlatRateVerdict: "raise" | "lower" | "none" | "unknown";
         /**
          * FormStatus
          * @description Whether a form mapping is the year's published form or a copy of an earlier one (§4.3).
@@ -11223,6 +11298,18 @@ export interface components {
             postal_code?: components["schemas"]["ExtractedValue"];
             /** @description Zählerstände; stay in the extraction */
             meter_readings?: components["schemas"]["ExtractedValue"];
+        };
+        /**
+         * HausgeldPassableBody
+         * @description PUT /documents/{id}/hausgeld-passable (D155 (g4)): the passable monthly part of a
+         *     Wirtschaftsplan's Hausgeld as the household found it, and the reading it was shown from
+         *     (D37's stale check).
+         */
+        HausgeldPassableBody: {
+            /** Passable Monthly */
+            passable_monthly: string;
+            /** Shown Version */
+            shown_version: number;
         };
         /**
          * HausgeldabrechnungExtraction
@@ -14407,6 +14494,12 @@ export interface components {
             reason?: string | null;
         };
         /**
+         * PassableFrom
+         * @description Where a Wirtschaftsplan's passable monthly part came from (D155 (g1)), in precedence.
+         * @enum {string}
+         */
+        PassableFrom: "hand" | "cost_lines" | "printed";
+        /**
          * Passkey
          * @description GET /auth/passkeys: one passkey of the signed-in user.
          */
@@ -16405,7 +16498,7 @@ export interface components {
          * @description How a category's monthly rate was found (D155 (2)).
          * @enum {string}
          */
-        RateBasis: "monthly_payment" | "yearly_premium" | "schedule" | "twelve_months" | "none";
+        RateBasis: "monthly_payment" | "yearly_premium" | "schedule" | "twelve_months" | "none" | "wirtschaftsplan" | "passable_unknown";
         /**
          * RateSegment
          * @description The savings rate with the changes over consecutive months that share it and the
@@ -18911,6 +19004,12 @@ export interface components {
          *     `as_of` that changes the Pauschale, a change already recorded (such as the pre-filled
          *     „Mietänderung“). The verdict is then none (no to-do, no letter, no pre-fill), whatever the
          *     rise; today's Pauschale stays in `pauschale` and the shares until the row takes effect.
+         *
+         *     D155 (g): `flat_rise` and `rise` are None when a BetrKV rate then or now is unknown (a
+         *     Wirtschaftsplan without a known passable part); the verdict is then unknown (none when a
+         *     change is already recorded). A raise's `earliest_start` is the later of the first day of the
+         *     month after next and the date today's level applies from (a Wirtschaftsplan starting after
+         *     `as_of`); a lower's `fell_on` for a plan's rate is the plan's start.
          */
         TenancyFlatRate: {
             /**
@@ -18942,9 +19041,9 @@ export interface components {
             /** Changes */
             changes: components["schemas"]["CategoryChange"][];
             /** Flat Rise */
-            flat_rise: string;
+            flat_rise: string | null;
             /** Rise */
-            rise: string;
+            rise: string | null;
             verdict: components["schemas"]["FlatRateVerdict"];
             /** Earliest Start */
             earliest_start?: string | null;
@@ -20503,7 +20602,9 @@ export interface components {
         };
         /**
          * WirtschaftsplanExtraction
-         * @description Wirtschaftsplan: the monthly Hausgeld split the by_wirtschaftsplan rule reads (§8.1).
+         * @description Wirtschaftsplan: the monthly Hausgeld split the by_wirtschaftsplan rule reads (§8.1),
+         *     and since phase 4 D155 (g) its cost lines, from which code sums the passable part the
+         *     Nebenkostenpauschale check reads (rules/performance/wirtschaftsplan.py).
          */
         WirtschaftsplanExtraction: {
             /** @description a short German title, two to six words naming what the document is */
@@ -20518,18 +20619,20 @@ export interface components {
             postal_code?: components["schemas"]["ExtractedValue"];
             /** @description the Wirtschaftsjahr */
             tax_year?: components["schemas"]["ExtractedValue"];
-            /** @description first month the plan applies to */
+            /** @description first day the plan's amounts apply from (the „ab“ date of a table bisher / ab / Differenz, else „gültig ab“, else the Wirtschaftsjahr's first day) */
             valid_from?: components["schemas"]["ExtractedValue"];
-            /** @description Hausgeld gesamt pro Monat */
+            /** @description Hausgeld gesamt pro Monat for this unit from that date (the new amount, the „ab“ column when the plan shows bisher and ab): the advance for running the building (Vorschuss auf Bewirtschaftung) plus the Rücklage */
             hausgeld_total_monthly?: components["schemas"]["ExtractedValue"];
-            /** @description davon umlagefähig */
+            /** @description davon umlagefähig: only a monthly amount the plan itself prints as the passable (auf Mieter umlegbar) part; never the whole Vorschuss auf Bewirtschaftung */
             hausgeld_umlagefaehig_monthly?: components["schemas"]["ExtractedValue"];
-            /** @description davon nicht umlagefähig */
+            /** @description davon nicht umlagefähig: only a monthly amount the plan itself prints as the part not passable to tenants */
             hausgeld_verwaltung_monthly?: components["schemas"]["ExtractedValue"];
-            /** @description davon Erhaltungsrücklage */
+            /** @description davon Erhaltungsrücklage pro Monat from that date (Zugang / Zuführung Rücklage) */
             hausgeld_ruecklage_monthly?: components["schemas"]["ExtractedValue"];
             /** @description the WEG account the Hausgeld is paid to */
             iban?: components["schemas"]["ExtractedValue"];
+            /** @description every line of the plan's cost table for this unit (Einzelwirtschaftsplan: the costs by Kostenart with this unit's share), each written `Kostenart | amount | period | mark`: the Kostenart as printed; this unit's amount as printed (its share, never the whole building's); the period that amount is for, monat or jahr, as the table says; and the mark the plan itself prints for the line, one of umlagefaehig, nicht_umlagefaehig, ruecklage, unbekannt (umlagefaehig: under a heading or in a column „umlagefähig“ or „auf Mieter umlegbar“; nicht_umlagefaehig: marked „nicht umlagefähig“; ruecklage: a payment into the Erhaltungsrücklage; unbekannt: the plan marks it neither way). Never choose a mark from the Kostenart yourself; never a subtotal or total line; empty when the plan has no cost table for the unit */
+            cost_lines?: components["schemas"]["ExtractedValue"];
         };
         /**
          * WithdrawalsConfirmed
@@ -28506,6 +28609,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["FlatRateCheck"];
+                };
+            };
+            /** @description Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5) */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    document_hausgeld_passable_api_documents__document_id__hausgeld_passable_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                document_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HausgeldPassableBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Document"];
                 };
             };
             /** @description Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5) */

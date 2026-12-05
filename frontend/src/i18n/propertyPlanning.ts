@@ -56,6 +56,10 @@ export const propertyPlanning = defineMessages({
     basisSchedule: "Grundsteuerbescheid ÷ 12",
     basisTwelveMonths: "Zahlungen der letzten 12 Monate ÷ 12",
     basisNone: "nichts gebucht",
+    basisPlan: "Wirtschaftsplan",
+    basisUnknown: "Wirtschaftsplan, umlagefähiger Anteil fehlt",
+    planFrom: (date: string) => `, gilt ab ${date}`,
+    unknownAmount: "unbekannt",
     electricityNote:
       "Strom ist keine Betriebskostenart nach § 2 BetrKV; ob § 560 BGB eine Erhöhung für den mit der Pauschale abgegoltenen Strom erlaubt, ist nicht geklärt. Diese Zeile löst deshalb nichts aus.",
     rateOn: (label: string, date: string) => `${label} am ${date}`,
@@ -64,6 +68,10 @@ export const propertyPlanning = defineMessages({
     verdictRaise: (date: string) => `kann steigen, frühestens ab ${date}`,
     verdictLower: (date: string) => `senken ab ${date}`,
     verdictUnchanged: "unverändert",
+    verdictUnknown: "offen: der umlagefähige Anteil des Hausgelds fehlt",
+    passableMissing: (plans: string) =>
+      `Für ${plans} fehlt der umlagefähige Anteil des Hausgelds. Ohne ihn schlägt Hausbuch keine Änderung der Pauschale vor; ` +
+      "das ganze Hausgeld zählt nie als umlagefähig, denn es enthält auch Kosten, die Mieter nicht tragen.",
     verdictBelow: (amount: string) => `Anstieg bis ${amount} im Monat: keine Erhöhung`,
     flatRateTitle: "Nebenkostenpauschalen",
     flatRateSub: (date: string) => `Kosten bei Festlegung der Pauschale und heute (${date}), pro Monat`,
@@ -245,6 +253,10 @@ export const propertyPlanning = defineMessages({
     basisSchedule: "Grundsteuer (property tax) notice ÷ 12",
     basisTwelveMonths: "Payments of the last 12 months ÷ 12",
     basisNone: "nothing booked",
+    basisPlan: "Wirtschaftsplan (owners' association budget)",
+    basisUnknown: "Wirtschaftsplan, recoverable share missing",
+    planFrom: (date: string) => `, applies from ${date}`,
+    unknownAmount: "unknown",
     electricityNote:
       "Electricity is not an operating cost type under § 2 BetrKV; whether § 560 BGB allows a rise for the electricity covered by the flat rate is not settled. So this line triggers nothing.",
     rateOn: (label: string, date: string) => `${label} on ${date}`,
@@ -253,6 +265,10 @@ export const propertyPlanning = defineMessages({
     verdictRaise: (date: string) => `can rise, from ${date} at the earliest`,
     verdictLower: (date: string) => `lower from ${date}`,
     verdictUnchanged: "unchanged",
+    verdictUnknown: "open: the recoverable share of the Hausgeld is missing",
+    passableMissing: (plans: string) =>
+      `The recoverable share of the Hausgeld (service charge) is missing for ${plans}. Without it Hausbuch proposes no change to the flat rate; ` +
+      "the whole Hausgeld never counts as recoverable, since it also holds costs tenants do not bear.",
     verdictBelow: (amount: string) => `Rise of up to ${amount} a month: no increase`,
     flatRateTitle: "Nebenkostenpauschalen (flat-rate service charges)",
     flatRateSub: (date: string) => `Costs when the flat rate was set and today (${date}), per month`,

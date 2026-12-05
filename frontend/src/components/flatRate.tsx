@@ -12,7 +12,7 @@ import Link from "next/link";
 import { useCallback, useState, type FormEvent } from "react";
 
 import { api, ok } from "@/api/client";
-import type { FlatRateCheck, FlatRateLetterFigures, RentChangeReason, TenancyFlatRate } from "@/api/schemas";
+import type { FlatRateCheck, FlatRateLetterFigures, FlatRatePlan, RentChangeReason, TenancyFlatRate } from "@/api/schemas";
 
 import { useFormat, useT, translate } from "@/i18n";
 import { flatRateText } from "@/i18n/flatRate";
@@ -20,7 +20,7 @@ import { formatter } from "@/i18n/format";
 
 import { collector, Field, FormBanner, Submit, useFormErrors } from "./form";
 import { todayIso } from "./format";
-import { decimalInput } from "./input";
+import { decimalInput, toMoneyString } from "./input";
 import { ALLOCATION_CATEGORY } from "./labels";
 import type { TodoEntry } from "./todos";
 import { ActionDialog, Loading } from "./ui";
@@ -64,13 +64,36 @@ export function rentChangeHref(tenancyId: string): string {
  * for the whole flat since the Pauschale was set (electricity never counts, D155 (3)). */
 function reasonText(tenancy: TenancyFlatRate): string {
   return tenancy.changes
-    .filter((change) => change.category !== "electricity" && !isZero(change.change))
-    .map((change) => `${ALLOCATION_CATEGORY[change.category]} ${signed(change.change)}`)
+    .filter((change) => change.category !== "electricity" && change.change != null && !isZero(change.change))
+    .map((change) => `${ALLOCATION_CATEGORY[change.category]} ${signed(change.change ?? "0")}`)
     .join(", ");
 }
 
-/** The to-dos of one property's check: one per tenancy whose verdict is raise or lower.
- * `onlyTenancyId` keeps the one of a tenancy page. */
+/** The start of today's level when a Wirtschaftsplan decided it for later (D155 (g5)): the
+ * date the check's own level names, never computed here. */
+function laterPlan(check: FlatRateCheck): string | null {
+  const now = (check.levels ?? []).find((level) => level.as_of === check.as_of);
+  const later = (now?.rates ?? [])
+    .map((rate) => rate.applies_from)
+    .filter((date): date is string => !!date && date > check.as_of)
+    .sort();
+  return later.at(-1) ?? null;
+}
+
+/** A plan's name for the screens: its title, else „Wirtschaftsplan ab <date>“. */
+export function planName(plan: FlatRatePlan): string {
+  const t = translate(flatRateText);
+  return plan.title?.trim() || t.planFallback(formatter().date(plan.valid_from));
+}
+
+/** The plans whose passable part is unknown and that a comparison needs (D155 (g4)). */
+export function blockingPlans(check: FlatRateCheck | null): FlatRatePlan[] {
+  return (check?.plans ?? []).filter((plan) => plan.blocking);
+}
+
+/** The to-dos of one property's check: one per tenancy whose verdict is raise or lower, and
+ * one per Wirtschaftsplan whose passable part is missing (D155 (g4)). `onlyTenancyId` keeps the
+ * ones of a tenancy page (a plan's only when it leaves that tenancy's rise unknown). */
 export function flatRateTodos(
   check: FlatRateCheck | null,
   { propertyId, context, onlyTenancyId }: { propertyId: string; context?: string; onlyTenancyId?: string },
@@ -79,15 +102,31 @@ export function flatRateTodos(
   const t = translate(flatRateText);
   const f = formatter();
   const entries: TodoEntry[] = [];
+  const unknownHere = (check.tenancies ?? []).some(
+    (tenancy) => tenancy.verdict === "unknown" && (!onlyTenancyId || tenancy.tenancy_id === onlyTenancyId),
+  );
+  if (unknownHere) {
+    for (const plan of blockingPlans(check)) {
+      entries.push({
+        key: `flat-rate-plan-${plan.document_id}`,
+        title: t.passableTodoTitle(planName(plan)),
+        text: t.passableTodoText(f.date(plan.valid_from)),
+        action: <PassableButton plan={plan} />,
+        context,
+      });
+    }
+  }
   for (const tenancy of check.tenancies ?? []) {
-    if (tenancy.verdict === "none") continue;
+    if (tenancy.verdict !== "raise" && tenancy.verdict !== "lower") continue;
     if (onlyTenancyId && tenancy.tenancy_id !== onlyTenancyId) continue;
     const reasons = reasonText(tenancy);
     const since = t.since(f.date(tenancy.set_on));
+    const rise = tenancy.rise ?? "0";
+    const plan = laterPlan(check);
     const text =
       tenancy.verdict === "raise"
-        ? t.raiseText(since, reasons, signed(tenancy.rise), f.date(tenancy.earliest_start), t.notAdvice)
-        : t.lowerText(since, reasons, unsigned(tenancy.rise), f.date(tenancy.fell_on), t.notAdvice);
+        ? t.raiseText(since, reasons, signed(rise), f.date(tenancy.earliest_start), plan ? t.planStart(f.date(plan)) : "", t.notAdvice)
+        : t.lowerText(since, reasons, unsigned(rise), f.date(tenancy.fell_on), t.notAdvice);
     entries.push({
       key: `flat-rate-${tenancy.tenancy_id}`,
       title: t.todoTitle(tenancy.unit_label, tenancy.verdict === "raise"),
@@ -128,6 +167,87 @@ export function loadPauschaleChange(tenancyId: string): Promise<PauschaleChange 
       reason: figures.kind === "raise" ? "rent_increase" : "agreement",
     }),
     () => null,
+  );
+}
+
+// --- A Wirtschaftsplan's passable part, typed by hand (D155 (g4)) ------------------------------
+
+/** „Umlagefähigen Anteil eintragen“: one field, saved as a new reading of the plan (PUT
+ * /documents/{id}/hausgeld-passable). After saving, `onSaved` (default: the page reloads, so
+ * every to-do and the card read the check again). */
+export function PassableButton({ plan, onSaved }: { plan: FlatRatePlan; onSaved?: () => void }) {
+  const t = useT(flatRateText);
+  return (
+    <>
+      <ActionDialog label={t.passableButton} title={t.passableTitle(planName(plan))} buttonClass="secondary">
+        {(close) => (
+          <PassableForm
+            plan={plan}
+            onSaved={() => {
+              close();
+              if (onSaved) onSaved();
+              else window.location.reload();
+            }}
+          />
+        )}
+      </ActionDialog>
+      <Link href={`/documents/${plan.document_id}`}>{t.openPlan}</Link>
+    </>
+  );
+}
+
+const PASSABLE_KEYS = ["passable_monthly"] as const;
+
+function PassableForm({ plan, onSaved }: { plan: FlatRatePlan; onSaved: () => void }) {
+  const t = useT(flatRateText);
+  const f = useFormat();
+  const [value, setValue] = useState("");
+  const [busy, setBusy] = useState(false);
+  const form = useFormErrors(PASSABLE_KEYS);
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    event.stopPropagation();
+    const parsed = toMoneyString(value);
+    if (!parsed.ok) return form.invalid({ passable_monthly: [parsed.message] });
+    setBusy(true);
+    form.clear();
+    try {
+      await ok(
+        api.PUT("/api/documents/{document_id}/hausgeld-passable", {
+          params: { path: { document_id: plan.document_id } },
+          body: { passable_monthly: parsed.value, shown_version: plan.extraction_version },
+        }),
+      );
+      onSaved();
+    } catch (error) {
+      form.fail(error);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <form className="stack" onSubmit={submit} noValidate>
+      <p>{t.passableIntro(planName(plan), f.date(plan.valid_from), plan.total_monthly ? f.money(plan.total_monthly) : null)}</p>
+      <ul className="muted">
+        <li>{t.passableWhere1}</li>
+        <li>{t.passableWhere2}</li>
+        <li>{t.passableWhere3}</li>
+      </ul>
+      <Field
+        id={`passable-${plan.document_id}`}
+        label={t.passableLabel}
+        description={t.passableDescription}
+        errors={form.of("passable_monthly")}
+      >
+        <input type="text" inputMode="decimal" value={value} onChange={(e) => setValue(e.target.value)} required />
+      </Field>
+      <Submit busy={busy} busyLabel={t.saving}>
+        {t.save}
+      </Submit>
+      <FormBanner errors={form.errors} />
+    </form>
   );
 }
 
