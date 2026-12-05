@@ -198,6 +198,16 @@ PHASE3_CASES = {
         "accepted_counts_and_asks_nothing",
         "claimed_before_handover_not_applied",
     },
+    # D329: the December checklist
+    "year_end": {
+        "november_lists_nothing",
+        "first_of_december_lists_both",
+        "handled_bills_are_not_listed",
+        "lots_inside_the_horizon_only",
+        "one_coin_one_day_is_one_item",
+        "thirty_first_of_december_still_lists",
+        "january_lists_nothing",
+    },
 }
 
 

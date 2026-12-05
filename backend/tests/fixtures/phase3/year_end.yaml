@@ -1,0 +1,293 @@
+# Rule fixture: the December checklist (hausbuch.rules.tax.year_end.checklist)
+#
+# checklist(today: date, bills: list[YearEndBillFacts], lots: list[YearEndLotFacts])
+#   -> YearEndChecklist
+# Spec: docs/phases/phase-3.md D329. Every name, amount and coin below is invented.
+#
+# - shown: only from 1 to 31 December of `today`'s year; the tax year is that year, the
+#   deadline 31 December of it, the horizon 31 January of the next year. Outside December both
+#   lists are empty, whatever the facts. (`today`, not `on`: YAML 1.1 reads a bare `on` as true.)
+# - (1) a bill is listed when it is an invoice of one property (property_id set), dated in the
+#   tax year (issued_on), with an amount above zero, not a cost_basis_evidence invoice (it
+#   joins the AfA basis, the year of payment does not decide it), and none of the paid signals
+#   holds (paid_by_line, proof_linked, recorded_cost). Oldest first, then by document id.
+# - (2) the open lots of a known origin whose tax_free_from lies after `today` and on or before
+#   the horizon, grouped per coin (coin_id) and tax-free day: units summed, value summed (None when
+#   one part has no price), acquired_on the earliest, account_ids and lot_ids sorted as strings.
+#   A lot free on `today` itself is already free (rules.holdings: tax_free_from ≤ today) and is
+#   not listed. Ordered by tax-free day, then symbol, then coin id.
+
+ids:
+  flat: 0000329a-0000-4000-8000-000000000001
+  house: 0000329a-0000-4000-8000-000000000002
+  bill_open: 0000329b-0000-4000-8000-000000000001
+  bill_open_2: 0000329b-0000-4000-8000-000000000002
+  bill_line: 0000329b-0000-4000-8000-000000000003
+  bill_proof: 0000329b-0000-4000-8000-000000000004
+  bill_row: 0000329b-0000-4000-8000-000000000005
+  bill_basis: 0000329b-0000-4000-8000-000000000006
+  bill_nowhere: 0000329b-0000-4000-8000-000000000007
+  bill_last_year: 0000329b-0000-4000-8000-000000000008
+  bill_no_amount: 0000329b-0000-4000-8000-000000000009
+  bill_no_date: 0000329b-0000-4000-8000-00000000000a
+  coin_a: 0000329c-0000-4000-8000-000000000001
+  coin_b: 0000329c-0000-4000-8000-000000000002
+  exchange: 0000329d-0000-4000-8000-000000000001
+  wallet: 0000329d-0000-4000-8000-000000000002
+
+bases:
+  open_bill: &open_bill
+    document_id: 0000329b-0000-4000-8000-000000000001
+    property_id: 0000329a-0000-4000-8000-000000000001
+    title: Rechnung Badreparatur
+    issuer: Muster Sanitär GmbH
+    issued_on: 2026-11-20
+    amount: "1250.00"
+  near_lot: &near_lot
+    lot_id: 0000329e-0000-4000-8000-000000000001
+    coin_id: 0000329c-0000-4000-8000-000000000001
+    symbol: AAA
+    name: Coin A
+    account_id: 0000329d-0000-4000-8000-000000000001
+    units_open: "0.50000000"
+    value_eur: "400.00"
+    acquired_on: 2025-12-19
+    tax_free_from: 2026-12-20
+
+cases:
+  - id: november_lists_nothing
+    description: 30 Nov, an open bill and a lot turning free on 20 Dec; nothing yet
+    today: 2026-11-30
+    bills: [*open_bill]
+    lots: [*near_lot]
+    expect:
+      today: 2026-11-30
+      tax_year: 2026
+      shown: false
+      deadline: 2026-12-31
+      horizon: 2027-01-31
+      bills: []
+      lots: []
+
+  - id: first_of_december_lists_both
+    description: 1 Dec, the same bill and lot are listed
+    today: 2026-12-01
+    bills: [*open_bill]
+    lots: [*near_lot]
+    expect:
+      today: 2026-12-01
+      tax_year: 2026
+      shown: true
+      deadline: 2026-12-31
+      horizon: 2027-01-31
+      bills:
+        - document_id: 0000329b-0000-4000-8000-000000000001
+          property_id: 0000329a-0000-4000-8000-000000000001
+          title: Rechnung Badreparatur
+          issuer: Muster Sanitär GmbH
+          issued_on: 2026-11-20
+          amount: "1250.00"
+      lots:
+        - coin_id: 0000329c-0000-4000-8000-000000000001
+          symbol: AAA
+          name: Coin A
+          units: "0.50000000"
+          value_eur: "400.00"
+          acquired_on: 2025-12-19
+          tax_free_from: 2026-12-20
+          account_ids: [0000329d-0000-4000-8000-000000000001]
+          lot_ids: [0000329e-0000-4000-8000-000000000001]
+
+  - id: handled_bills_are_not_listed
+    description: >-
+      Each paid signal, a cost-basis invoice, a bill of no single property, last year's bill, a
+      bill without an amount and one without a date are left out; two open bills, oldest first
+    today: 2026-12-05
+    bills:
+      - {<<: *open_bill, document_id: 0000329b-0000-4000-8000-000000000003, paid_by_line: true}
+      - {<<: *open_bill, document_id: 0000329b-0000-4000-8000-000000000004, proof_linked: true}
+      - {<<: *open_bill, document_id: 0000329b-0000-4000-8000-000000000005, recorded_cost: true}
+      - {<<: *open_bill, document_id: 0000329b-0000-4000-8000-000000000006, subtype: cost_basis_evidence}
+      - {<<: *open_bill, document_id: 0000329b-0000-4000-8000-000000000007, property_id: null}
+      - {<<: *open_bill, document_id: 0000329b-0000-4000-8000-000000000008, issued_on: 2025-12-15}
+      - {<<: *open_bill, document_id: 0000329b-0000-4000-8000-000000000009, amount: null}
+      - {<<: *open_bill, document_id: 0000329b-0000-4000-8000-00000000000a, issued_on: null}
+      - *open_bill
+      - document_id: 0000329b-0000-4000-8000-000000000002
+        property_id: 0000329a-0000-4000-8000-000000000002
+        title: null
+        issuer: Muster Dach KG
+        issued_on: 2026-03-02
+        amount: "380.50"
+        subtype: financing_invoice
+    lots: []
+    expect:
+      today: 2026-12-05
+      tax_year: 2026
+      shown: true
+      deadline: 2026-12-31
+      horizon: 2027-01-31
+      bills:
+        - document_id: 0000329b-0000-4000-8000-000000000002
+          property_id: 0000329a-0000-4000-8000-000000000002
+          title: null
+          issuer: Muster Dach KG
+          issued_on: 2026-03-02
+          amount: "380.50"
+        - document_id: 0000329b-0000-4000-8000-000000000001
+          property_id: 0000329a-0000-4000-8000-000000000001
+          title: Rechnung Badreparatur
+          issuer: Muster Sanitär GmbH
+          issued_on: 2026-11-20
+          amount: "1250.00"
+      lots: []
+
+  - id: lots_inside_the_horizon_only
+    description: >-
+      5 Dec: a lot free on 5 Dec itself (already free), one free in November, one free on
+      1 Feb 2027 and one of unknown origin are left out; 20 Dec and 31 Jan 2027 are listed
+    today: 2026-12-05
+    bills: []
+    lots:
+      - *near_lot
+      - {<<: *near_lot, lot_id: 0000329e-0000-4000-8000-000000000002, acquired_on: 2025-12-04, tax_free_from: 2026-12-05}
+      - {<<: *near_lot, lot_id: 0000329e-0000-4000-8000-000000000003, acquired_on: 2025-11-01, tax_free_from: 2026-11-02}
+      - {<<: *near_lot, lot_id: 0000329e-0000-4000-8000-000000000004, acquired_on: 2026-01-30, tax_free_from: 2027-01-31, units_open: "0.25000000", value_eur: "200.00"}
+      - {<<: *near_lot, lot_id: 0000329e-0000-4000-8000-000000000005, acquired_on: 2026-01-31, tax_free_from: 2027-02-01}
+      - {<<: *near_lot, lot_id: 0000329e-0000-4000-8000-000000000006, acquired_on: 2025-12-10, tax_free_from: 2026-12-11, known_source: false}
+    expect:
+      today: 2026-12-05
+      tax_year: 2026
+      shown: true
+      deadline: 2026-12-31
+      horizon: 2027-01-31
+      bills: []
+      lots:
+        - coin_id: 0000329c-0000-4000-8000-000000000001
+          symbol: AAA
+          name: Coin A
+          units: "0.50000000"
+          value_eur: "400.00"
+          acquired_on: 2025-12-19
+          tax_free_from: 2026-12-20
+          account_ids: [0000329d-0000-4000-8000-000000000001]
+          lot_ids: [0000329e-0000-4000-8000-000000000001]
+        - coin_id: 0000329c-0000-4000-8000-000000000001
+          symbol: AAA
+          name: Coin A
+          units: "0.25000000"
+          value_eur: "200.00"
+          acquired_on: 2026-01-30
+          tax_free_from: 2027-01-31
+          account_ids: [0000329d-0000-4000-8000-000000000001]
+          lot_ids: [0000329e-0000-4000-8000-000000000004]
+
+  - id: one_coin_one_day_is_one_item
+    description: >-
+      Coin A's lots on the exchange and the wallet turning free the same day are one item
+      with their sums; coin B's two parts, one without a price, have no value; ordered by day
+      and then symbol
+    today: 2026-12-10
+    bills: []
+    lots:
+      - {<<: *near_lot, lot_id: 0000329e-0000-4000-8000-000000000011, acquired_on: 2025-12-30, tax_free_from: 2026-12-31}
+      - {<<: *near_lot, lot_id: 0000329e-0000-4000-8000-000000000012, acquired_on: 2025-12-30, tax_free_from: 2026-12-31, account_id: 0000329d-0000-4000-8000-000000000002, units_open: "0.10000000", value_eur: "80.00"}
+      - lot_id: 0000329e-0000-4000-8000-000000000013
+        coin_id: 0000329c-0000-4000-8000-000000000002
+        symbol: BBB
+        name: Coin B
+        account_id: 0000329d-0000-4000-8000-000000000001
+        units_open: "12"
+        value_eur: "36.00"
+        acquired_on: 2025-12-30
+        tax_free_from: 2026-12-31
+      - lot_id: 0000329e-0000-4000-8000-000000000014
+        coin_id: 0000329c-0000-4000-8000-000000000002
+        symbol: BBB
+        name: Coin B
+        account_id: 0000329d-0000-4000-8000-000000000002
+        units_open: "3"
+        value_eur: null
+        acquired_on: 2025-12-30
+        tax_free_from: 2026-12-31
+      - {<<: *near_lot, lot_id: 0000329e-0000-4000-8000-000000000015}
+    expect:
+      today: 2026-12-10
+      tax_year: 2026
+      shown: true
+      deadline: 2026-12-31
+      horizon: 2027-01-31
+      bills: []
+      lots:
+        - coin_id: 0000329c-0000-4000-8000-000000000001
+          symbol: AAA
+          name: Coin A
+          units: "0.50000000"
+          value_eur: "400.00"
+          acquired_on: 2025-12-19
+          tax_free_from: 2026-12-20
+          account_ids: [0000329d-0000-4000-8000-000000000001]
+          lot_ids: [0000329e-0000-4000-8000-000000000015]
+        - coin_id: 0000329c-0000-4000-8000-000000000001
+          symbol: AAA
+          name: Coin A
+          units: "0.60000000"
+          value_eur: "480.00"
+          acquired_on: 2025-12-30
+          tax_free_from: 2026-12-31
+          account_ids: [0000329d-0000-4000-8000-000000000001, 0000329d-0000-4000-8000-000000000002]
+          lot_ids: [0000329e-0000-4000-8000-000000000011, 0000329e-0000-4000-8000-000000000012]
+        - coin_id: 0000329c-0000-4000-8000-000000000002
+          symbol: BBB
+          name: Coin B
+          units: "15"
+          value_eur: null
+          acquired_on: 2025-12-30
+          tax_free_from: 2026-12-31
+          account_ids: [0000329d-0000-4000-8000-000000000001, 0000329d-0000-4000-8000-000000000002]
+          lot_ids: [0000329e-0000-4000-8000-000000000013, 0000329e-0000-4000-8000-000000000014]
+
+  - id: thirty_first_of_december_still_lists
+    description: 31 Dec, the bill and a lot turning free on 1 Jan are listed
+    today: 2026-12-31
+    bills: [*open_bill]
+    lots:
+      - {<<: *near_lot, acquired_on: 2025-12-31, tax_free_from: 2027-01-01}
+    expect:
+      today: 2026-12-31
+      tax_year: 2026
+      shown: true
+      deadline: 2026-12-31
+      horizon: 2027-01-31
+      bills:
+        - document_id: 0000329b-0000-4000-8000-000000000001
+          property_id: 0000329a-0000-4000-8000-000000000001
+          title: Rechnung Badreparatur
+          issuer: Muster Sanitär GmbH
+          issued_on: 2026-11-20
+          amount: "1250.00"
+      lots:
+        - coin_id: 0000329c-0000-4000-8000-000000000001
+          symbol: AAA
+          name: Coin A
+          units: "0.50000000"
+          value_eur: "400.00"
+          acquired_on: 2025-12-31
+          tax_free_from: 2027-01-01
+          account_ids: [0000329d-0000-4000-8000-000000000001]
+          lot_ids: [0000329e-0000-4000-8000-000000000001]
+
+  - id: january_lists_nothing
+    description: 1 Jan 2027, last year's open bill and a lot turning free on 15 Jan; nothing
+    today: 2027-01-01
+    bills: [*open_bill]
+    lots:
+      - {<<: *near_lot, acquired_on: 2026-01-14, tax_free_from: 2027-01-15}
+    expect:
+      today: 2027-01-01
+      tax_year: 2027
+      shown: false
+      deadline: 2027-12-31
+      horizon: 2028-01-31
+      bills: []
+      lots: []
