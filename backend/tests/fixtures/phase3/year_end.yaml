@@ -18,9 +18,10 @@
 #   is booked from 30 days before the bill's date to 90 days after it (both days inclusive) and
 #   carries no invoice document (carries_invoice false; one that does is that bill's own
 #   payment, paid_by_line). One payment pays one bill: the bills take the matching payments one
-#   by one, the earlier bill (date, then document id) the earlier payment (booking day, then
-#   payment id); a bill already handled by a cost row (recorded_cost) takes its payment too;
-#   a bill with paid_by_line takes none (D329 amended 5 Dec 2026).
+#   by one, the earlier bill (date, then document id) first; each takes the earliest unused
+#   payment booked on or after its date (up to 90 days), only when there is none the latest
+#   unused one before its date (up to 30 days; ties by payment id); a bill already handled by a cost row (recorded_cost)
+#   takes its payment too; a bill with paid_by_line takes none (D329 amended 5 Dec 2026).
 # - (2) the open lots of a known origin whose tax_free_from lies after `today` and on or before
 #   the horizon, grouped per coin (coin_id) and tax-free day: units summed, value summed (None when
 #   one part has no price), acquired_on the earliest, account_ids and lot_ids sorted as strings.
@@ -40,7 +41,7 @@ ids:
   bill_last_year: 0000329b-0000-4000-8000-000000000008
   bill_no_amount: 0000329b-0000-4000-8000-000000000009
   bill_no_date: 0000329b-0000-4000-8000-00000000000a
-  # the payment cases use 0000329b-…-00000000000b to …-000000000019 and payments 0000329f-…-01 to …-0d
+  # the payment cases use 0000329b-…-00000000000b to …-00000000001b and payments 0000329f-…-01 to …-0f
   coin_a: 0000329c-0000-4000-8000-000000000001
   coin_b: 0000329c-0000-4000-8000-000000000002
   exchange: 0000329d-0000-4000-8000-000000000001
@@ -463,6 +464,34 @@ cases:
       deadline: 2026-12-31
       horizon: 2027-01-31
       bills: []
+      lots: []
+
+  - id: monthly_fee_takes_its_own_month
+    description: >-
+      A monthly fee of one amount: last month's payment (day -27 from the 1 Dec invoice, its
+      invoice is not in the app) and this month's (day +2). The 1 Dec invoice takes the day +2
+      payment, so the invoice of 15 Dec, which only that payment could pay, stays listed
+    today: 2026-12-20
+    bills:
+      - {<<: *fee_bill, document_id: 0000329b-0000-4000-8000-00000000001a, issued_on: 2026-12-01, amount: "35.70"}
+      - {<<: *fee_bill, document_id: 0000329b-0000-4000-8000-00000000001b, issued_on: 2026-12-15, amount: "35.70"}
+    lots: []
+    payments:
+      - {<<: *fee_payment, payment_id: 0000329f-0000-4000-8000-00000000000e, amount: "-35.70", booked_on: 2026-11-04}
+      - {<<: *fee_payment, payment_id: 0000329f-0000-4000-8000-00000000000f, amount: "-35.70", booked_on: 2026-12-03}
+    expect:
+      today: 2026-12-20
+      tax_year: 2026
+      shown: true
+      deadline: 2026-12-31
+      horizon: 2027-01-31
+      bills:
+        - document_id: 0000329b-0000-4000-8000-00000000001b
+          property_id: 0000329a-0000-4000-8000-000000000001
+          title: Rechnung Hausverwaltung 11.2026
+          issuer: Muster Verwaltung GmbH
+          issued_on: 2026-12-15
+          amount: "35.70"
       lots: []
 
   - id: payment_carrying_another_invoice
