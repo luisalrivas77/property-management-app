@@ -157,6 +157,12 @@ holds its IBAN or number, and every ready depot suggestion is rebuilt with the d
 pre-selected and its Steuerjahr. The worker runs it because the stored files are read from the
 object store, which this computer does not hold. --dry-run counts and queues nothing.
 
+`warm-kept` (phase 10 §7.20 (c), D342) queues one worker job (jobs.kept_answers.run_warm_now):
+the API's worker asks every kept route the pages read for each enrolled member of the
+workspace, so the next visit finds its answers kept, for an operator after a direct database
+write. The kept answers live in the API's memory, so this computer cannot warm them; it only
+queues (a job row, no workspace table: no data version moves).
+
 `repair-solana-lamports` queues one worker job (jobs.lamports_repair) once after the deploy of
 18 Nov 2026 (phase 7 D186 (2) amended): every active Solana address's stored originals are read
 again with the own token accounts they name, never the provider, and a transaction in which such
@@ -1340,6 +1346,34 @@ def follow_accounts(args: argparse.Namespace, environ: Mapping[str, str]) -> int
     return EXIT_OK
 
 
+# --- warm-kept --------------------------------------------------------------------------
+
+
+def warm_kept(args: argparse.Namespace, environ: Mapping[str, str]) -> int:
+    """Queues one `kept_answers_warm_now` job for the workspace (phase 10 §7.20 (c), D342);
+    the API's in-process worker warms its kept answers."""
+    from hausbuch.db.session import workspace_transaction
+    from hausbuch.jobs.enqueue import enqueue_kept_warm
+
+    engine = owner_engine(environ)
+    try:
+        with workspace_transaction(engine, args.workspace) as conn:
+            enqueue_kept_warm(conn, workspace_id=args.workspace)
+    except SQLAlchemyError as exc:
+        detail = type(getattr(exc, "orig", None) or exc).__name__
+        raise CliError(
+            f"could not reach the database ({detail}); check HAUSBUCH_ADMIN_DATABASE_URL and "
+            "that the database accepts this computer's address"
+        ) from None
+    finally:
+        engine.dispose()
+    print(
+        "queued; the API's worker warms the kept answers within a minute, route by route "
+        "between people's requests (see its log: kept_answers_warmed, trigger command)"
+    )
+    return EXIT_OK
+
+
 # --- repair-solana-lamports -----------------------------------------------------------
 
 
@@ -1763,6 +1797,14 @@ def _parser() -> argparse.ArgumentParser:
     follow.add_argument("--workspace", type=UUID, required=True, help="the workspace id")
     follow.add_argument("--dry-run", action="store_true", help="count only, queue nothing")
     follow.set_defaults(command=follow_accounts, command_name="follow-accounts")
+
+    warm = commands.add_parser(
+        "warm-kept",
+        help="queue a warm of the workspace's kept answers in the API (after a direct "
+        "database write)",
+    )
+    warm.add_argument("--workspace", type=UUID, required=True, help="the workspace id")
+    warm.set_defaults(command=warm_kept, command_name="warm-kept")
 
     lamports = commands.add_parser(
         "repair-solana-lamports",
