@@ -388,6 +388,9 @@ class GoalMonthIn(Schema):
     mean_regular_spending: Money
     mean_rental_cash: Money
     buffer_percent: Dec
+    # phase 10 §7.19 (D321): a saved fixed budget's total from its first month
+    planned_spending: Money | None = None
+    planned_from: str | None = None
 
 
 class GoalStartIn(Schema):

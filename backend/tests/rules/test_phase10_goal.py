@@ -76,6 +76,8 @@ def _projection(case) -> Projection:
         buffer_percent=m.buffer_percent,
         spending_changes=tuple(case.levers.spending_changes),
         code_means=dict(case.means),
+        planned_spending=m.planned_spending,
+        planned_from=m.planned_from,
     )
     s = case.start
     start = N.ProjectionStart(
