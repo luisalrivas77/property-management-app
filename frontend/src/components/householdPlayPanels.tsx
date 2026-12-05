@@ -377,8 +377,37 @@ function ReservePanel({ model }: { model: PlayModel }) {
           />
           <PanelNote>{t.wantsNote}</PanelNote>
         </PanelStep>
+        <RunoutStep model={model} />
       </PanelBody>
     </>
+  );
+}
+
+/** §7.19 (b) 5, D338, Q-O208: why the walk uses the reserve up earlier than its target's months
+ * of needs: the month's flows as the server counts them (`reserve_runout`), formatted only. */
+function RunoutStep({ model }: { model: PlayModel }) {
+  const t = useT(playText);
+  const kf = useKitFormat();
+  const f = usePlanFormat();
+  const out = model.shown.answer?.reserve_runout ?? null;
+  if (!out) return null;
+  const lines: CalcLine[] = [
+    { key: "income", op: "", label: t.runoutIncome, value: kf.euro(out.income) },
+    { key: "spending", op: "−", label: t.runoutSpending, value: kf.euro(out.spending) },
+    ...(isPositive(out.flat) || isNegative(out.flat) ? [{ key: "flat", op: opOf(out.flat), label: t.runoutFlat, value: kf.euro(unsigned(out.flat)) }] : []),
+    ...(isNegative(out.one_offs) || isPositive(out.one_offs)
+      ? [{ key: "oneoffs", op: opOf(out.one_offs), label: t.runoutOneOffs, value: kf.euro(unsigned(out.one_offs)) }]
+      : []),
+    { key: "free", op: "=", label: t.runoutFree, value: kf.euro(out.free) },
+    ...(isPositive(out.buffer) ? [{ key: "buffer", op: "−" as const, label: t.runoutBuffer, value: kf.euro(out.buffer) }] : []),
+    { key: "plans", op: "−", label: t.runoutPlans, value: kf.euro(out.plans) },
+    { key: "loss", op: "=", label: t.runoutLoss, value: kf.euro(negated(out.loss)), result: true },
+  ];
+  return (
+    <PanelStep title={t.runoutStep(model.monthYear(out.month))}>
+      <Calc lines={lines} label={t.runoutStep(model.monthYear(out.month))} />
+      <PanelNote>{t.runoutNote(kf.euro(out.target), f.short(out.target_months), kf.euro(out.need))}</PanelNote>
+    </PanelStep>
   );
 }
 
@@ -621,6 +650,19 @@ function AdoptPanel({ model }: { model: PlayModel }) {
             ))}
             <FigureRow label={t.budgetTotal} figure={arrow(kf.euro(before.total), kf.euro(budget.total))} />
             <FigureRow label={t.budgetSaving} figure={arrow(kf.euro(before.saving), kf.euro(budget.saving))} />
+          </WhereCard>
+        ) : null}
+        {(answer?.income_months ?? []).length > 0 && (answer?.changes ?? []).length === 0 ? (
+          <WhereCard icon="E" tone="up" title={t.startIncome}>
+            {(answer?.income_months ?? []).map((stretch) => (
+              <FigureRow
+                key={stretch.from_month}
+                label={stretch.to_month ? `${monthYear(stretch.from_month)}–${monthYear(stretch.to_month)}` : t.fromShort(monthYear(stretch.from_month))}
+                figure={kf.euro(stretch.income)}
+                figureSub={stretch.saving != null ? t.plannedSaving(kf.euro(stretch.saving)) : undefined}
+              />
+            ))}
+            <PanelNote>{t.budgetStays}</PanelNote>
           </WhereCard>
         ) : null}
         {!ready && count > 0 ? <PanelNote>{t.saveWait}</PanelNote> : null}

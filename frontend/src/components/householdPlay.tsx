@@ -3,7 +3,7 @@
 // Haushalt › Durchspielen (phase 10 §7.17, D328; mockup 33e version 24): a change tried before
 // it is made. Every amount is a field on the page: the income a month, each category of
 // Notwendiges and Wünsche (the fixed wants with „gekündigt“), the one-offs. While a member
-// types, POST /household-play/preview answers what the draft does, 600 ms after the last
+// types, POST /household-play/preview answers what the draft does, 300 ms after the last
 // keystroke, and stores nothing; the main card (the month the goal is reached) and „Was das
 // bewirkt“ move with it. Only „Als Budget übernehmen“ writes (POST /household-play/save, after
 // frame 13 asks once more); „Vorschlag der App“ fills every field with the proposal, unsaved;
@@ -51,6 +51,7 @@ import { PlayPanels } from "./householdPlayPanels";
 import { decimalInput, toMoneyString } from "./input";
 import { Button, Buttons, Card, CardHead, Chip, Dot, Footnotes, MainCard, SegSwitch, type Tone, Toggle, useKitFormat } from "./kit";
 import { ALLOCATION_CATEGORY } from "./labels";
+import { pathView } from "./goalPathWord";
 import { usePlanFormat } from "./planFormat";
 import { monthAfter, monthsBetween } from "./playDraft";
 import { Loading } from "./ui";
@@ -67,7 +68,7 @@ type HouseholdScenarioBudget = components["schemas"]["HouseholdScenarioBudget"];
 /** The kind of panel ids this tab opens (`#d-spiel-…`). */
 export const PLAY_DETAIL = "spiel";
 
-const DEBOUNCE_MS = 600;
+const DEBOUNCE_MS = 300; // §7.19 (b) 5, D338 (was 600 ms)
 /** Rule 10 of „Chosen so far“: a list of more than 5 rows shows its first 4. */
 export const FOLD_AT = 5;
 const FOLD_SHOWN = 4;
@@ -382,6 +383,7 @@ function PlayScreen({ model }: { model: PlayModel }) {
 function GoalCard({ model }: { model: PlayModel }) {
   const t = useT(playText);
   const kf = useKitFormat();
+  const f = usePlanFormat();
   const { base, shown, count, fixed, detail, goalTarget, monthYear } = model;
   const savedBudget = fixed?.saved ?? null;
   const changed = count > 0;
@@ -393,6 +395,16 @@ function GoalCard({ model }: { model: PlayModel }) {
   const budgetSub = savedSide ? t.budgetSub(kf.euro(savedSide.total), kf.euro(savedSide.saving)) : null;
   const todayMonth = base.answer?.goal_reached ?? null;
   const withMonth = shown.answer?.goal_reached ?? null;
+  // §7.19 (b) 3, 5 (D338): the month's return, the typed rates the walk reads; and, while Ziel's
+  // plan counts on a higher return, that plan's month and return, so the two tabs never show a
+  // month without its assumption
+  const walkRate = (changed ? shown : base).answer?.goal?.walk_rate ?? null;
+  const plan = pathView(base.answer?.goal);
+  const planRate =
+    plan && plan.state === "doable_return" && plan.rate && plan.path.plan_reached && !(plan.adopted?.moved && plan.followed)
+      ? t.planRate(f.ratio(plan.rate), monthYear(plan.path.plan_reached))
+      : null;
+  const assumption = [walkRate ? t.atRate(f.ratio(walkRate)) : null, planRate].filter((x): x is string => x != null).join(" · ");
   let number: string;
   let chip: ReactNode = savedChip;
   let sub: ReactNode;
@@ -411,6 +423,7 @@ function GoalCard({ model }: { model: PlayModel }) {
     } else {
       sub = t.goalReachedWithToday(goalTarget, kf.euro(base.answer?.goal?.heute));
     }
+    if (assumption) sub = `${sub} · ${assumption}`;
   } else {
     const todaySaving = kf.euro(segmentAt(model.today, model.month)?.investable);
     number = kf.euro(segmentAt(changed ? model.withChanges : model.today, model.month)?.investable);
@@ -603,6 +616,20 @@ function IncomeCard({ model }: { model: PlayModel }) {
             </label>
           </div>
         ) : null}
+        {(model.shown.answer?.income_months ?? []).map((stretch) => {
+          const months = stretch.to_month ? `${monthYear(stretch.from_month)}–${monthYear(stretch.to_month)}` : t.fromShort(monthYear(stretch.from_month));
+          return (
+            <div key={`months-${stretch.from_month}`} className="play-row play-income-months" data-testid="play-income-months">
+              <span />
+              <span className="play-name k-sub">
+                {stretch.saving != null
+                  ? t.incomeMonthsSaving(months, kf.euro(stretch.income), kf.euro(stretch.saving))
+                  : t.incomeMonths(months, kf.euro(stretch.income))}
+              </span>
+              <span />
+            </div>
+          );
+        })}
         {kept.map((change, index) => (
           <div key={`${change.from_month}-${index}`} className="play-row play-saved-income">
             <span />
@@ -863,13 +890,24 @@ function OneOffRow({
 }
 
 /** V, „Vorschlag der App“ (frames 2, 5, 5c; §7.17 (d)): one tap fills every field with the
- * proposal, unsaved; shown while the fields differ from it. */
+ * proposal, unsaved. Always shown since §7.19 (b) 5 (D338): while every field already equals
+ * the proposal it says so, without the button. */
 function ProposalCard({ model }: { model: PlayModel }) {
   const t = useT(playText);
   const kf = useKitFormat();
   const { fixed, draft, start, play } = model;
   const proposal = fixed?.sides?.proposal ?? null;
-  if (!fixed?.proposal || !proposal || atProposal(draft, start, fixed)) return null;
+  if (!fixed?.proposal || !proposal) return null;
+  if (atProposal(draft, start, fixed)) {
+    return (
+      <Card variant="top" tone="accent" label={t.proposalTitle} className="play-proposal play-proposal-same">
+        <CardHead icon="V">{t.proposalTitle}</CardHead>
+        <span className="k-one" data-testid="play-proposal-same">
+          {t.proposalSame} · {t.proposalSub(kf.euro(proposal.total), kf.euro(proposal.saving))}
+        </span>
+      </Card>
+    );
+  }
   const savedSide = fixed.sides?.saved ?? null;
   const sub =
     savedSide && !sameMoney(savedSide.total, proposal.total)

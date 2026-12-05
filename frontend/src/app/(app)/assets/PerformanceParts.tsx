@@ -443,11 +443,23 @@ export function PlanWordChip({ plan }: { plan: KindPlan }) {
 function PlanRow({ plan }: { plan: KindPlan }) {
   const p = useT(kindPlanText);
   const f = useFormat();
+  const kf = useKitFormat();
+  // §7.19 (b) 6, D338 (Luis's test, 5 Dec 2026: „the performance against the plan shows still
+  // open“): „offen“ says why, no month closed since the plan was adopted, or no yearly return yet
+  const why =
+    plan.word !== "open"
+      ? null
+      : plan.first_month && (plan.months ?? []).length === 0
+        ? p.openFrom(`${kf.shortMonth(plan.first_month)} ${plan.first_month.slice(0, 4)}`)
+        : plan.yearly_return == null
+          ? p.openNoReturn
+          : null;
   return (
     <span className="plan-row">
       <span className="plan-label">{p.plan}</span>
       <PlanWordChip plan={plan} />
       {plan.rate != null ? <Chip nb>{p.perYear(f.percent(plan.rate))}</Chip> : null}
+      {why ? <span className="plan-text" data-testid="plan-open-why">{why}</span> : null}
     </span>
   );
 }
