@@ -10,7 +10,8 @@
 # - (1) a bill is listed when it is an invoice of one property (property_id set), dated in the
 #   tax year (issued_on), with an amount above zero, not a cost_basis_evidence invoice (it
 #   joins the AfA basis, the year of payment does not decide it), and none of the paid signals
-#   holds (paid_by_line, proof_linked, recorded_cost). Oldest first, then by document id.
+#   holds (paid_by_line, recorded_cost). A linked payment proof alone (proof_linked) ends
+#   nothing: it records no cost (D329 amended 5 Dec 2026). Oldest first, then by document id.
 # - (2) the open lots of a known origin whose tax_free_from lies after `today` and on or before
 #   the horizon, grouped per coin (coin_id) and tax-free day: units summed, value summed (None when
 #   one part has no price), acquired_on the earliest, account_ids and lot_ids sorted as strings.
@@ -100,8 +101,9 @@ cases:
 
   - id: handled_bills_are_not_listed
     description: >-
-      Each paid signal, a cost-basis invoice, a bill of no single property, last year's bill, a
-      bill without an amount and one without a date are left out; two open bills, oldest first
+      A bank line and a cost row end a bill, a linked payment proof alone does not; a
+      cost-basis invoice, a bill of no single property, last year's bill, a bill without an
+      amount and one without a date are left out; three open bills, oldest first
     today: 2026-12-05
     bills:
       - {<<: *open_bill, document_id: 0000329b-0000-4000-8000-000000000003, paid_by_line: true}
@@ -135,6 +137,12 @@ cases:
           issued_on: 2026-03-02
           amount: "380.50"
         - document_id: 0000329b-0000-4000-8000-000000000001
+          property_id: 0000329a-0000-4000-8000-000000000001
+          title: Rechnung Badreparatur
+          issuer: Muster Sanitär GmbH
+          issued_on: 2026-11-20
+          amount: "1250.00"
+        - document_id: 0000329b-0000-4000-8000-000000000004
           property_id: 0000329a-0000-4000-8000-000000000001
           title: Rechnung Badreparatur
           issuer: Muster Sanitär GmbH

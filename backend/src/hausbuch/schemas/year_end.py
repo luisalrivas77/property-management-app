@@ -23,10 +23,11 @@ class YearEndBillFacts(Schema):
     """An invoice (document type `invoice`). `property_id`: the one property its links name
     (directly, through a unit or a loan), None for none or more than one. `issued_on`: the
     typing's document date, else its reading's document date, else its due date. `amount`: its
-    reading's (or hand-typed) amount_total. The four signals that it is handled: a live
-    allocation of a bank line carries it (`paid_by_line`, any status but superseded, on a line
-    that is no duplicate), a payment proof is linked to it (`proof_linked`, D143), or a
-    Nebenkosten row or a private_cost input in force carries it (`recorded_cost`)."""
+    reading's (or hand-typed) amount_total. The signals that it is handled: a live allocation
+    of a bank line carries it (`paid_by_line`, any status but superseded, on a line that is no
+    duplicate), or a Nebenkosten row or a private_cost input in force carries it
+    (`recorded_cost`). `proof_linked` (a payment proof linked to it, D143) is read but ends
+    nothing: a proof records no cost (D329 amended 5 Dec 2026)."""
 
     document_id: UUID
     property_id: UUID | None = None
