@@ -11,8 +11,10 @@ flows and the gain (services/portfolio_performance.py, services/payback.py).
 - average = Σ amount × weight, exact; percent = gain ÷ average × 100 half-up to one decimal (from
   the exact average); the average itself is served half-up to the cent.
 - No percent, with the reason: the gain or a flow's euros unknown (`gain_open`), the average ≤ 0
-  (`not_invested`: more was taken out than was in it on average), or a percent too large for
-  the wire's `SignedPercent` (`out_of_range`, |percent| ≥ 10⁸, a tiny average).
+  (`not_invested`: more was taken out than was in it on average), the money only passed through
+  (`pass_through`: taken out ≥ 90 % of paid in and the average < 10 % of paid in), or a
+  percent too large for the wire's `SignedPercent` (`out_of_range`, |percent| ≥ 10⁸, a tiny
+  average).
 """
 
 from collections.abc import Sequence
@@ -26,6 +28,8 @@ from hausbuch.rules.tax.rounding import cents, one_decimal
 
 HUNDRED = 100
 LIMIT = Decimal(10) ** 8  # SignedPercent: nine digits, one of them a place
+PASS_OUT = Fraction(9, 10)  # taken out at least 90 % of the money paid in …
+PASS_AVERAGE = Fraction(1, 10)  # … and on average less than 10 % of it invested: passed through
 
 
 class NoPercent(StrEnum):
@@ -33,6 +37,7 @@ class NoPercent(StrEnum):
 
     GAIN_OPEN = "gain_open"  # the gain, or a flow's euros, unknown
     NOT_INVESTED = "not_invested"  # the average money invested is ≤ 0
+    PASS_THROUGH = "pass_through"  # ≥ 90 % taken out again, the average < 10 % of paid in
     OUT_OF_RANGE = "out_of_range"  # |percent| ≥ 10⁸
     TAX_OPEN = "tax_open"  # a property's sale tax not computed (set by services/payback.py)
 
@@ -78,6 +83,11 @@ def money_weighted(flows: Sequence[Flow], gain: Decimal | None, today: date) -> 
     served = cents(_decimal(average))
     if average <= 0:
         return MoneyWeighted(None, served, NoPercent.NOT_INVESTED)
+    amounts = [Fraction(f.amount) for f in moved if f.amount is not None]
+    paid_in = sum((a for a in amounts if a > 0), Fraction(0))
+    taken_out = sum((-a for a in amounts if a < 0), Fraction(0))
+    if taken_out >= PASS_OUT * paid_in and average < PASS_AVERAGE * paid_in:
+        return MoneyWeighted(None, served, NoPercent.PASS_THROUGH)
     percent = one_decimal(_decimal(Fraction(gain) * HUNDRED / average))
     if abs(percent) >= LIMIT:
         return MoneyWeighted(None, served, NoPercent.OUT_OF_RANGE)

@@ -37017,6 +37017,7 @@
         "enum": [
           "gain_open",
           "not_invested",
+          "pass_through",
           "out_of_range",
           "tax_open"
         ],
