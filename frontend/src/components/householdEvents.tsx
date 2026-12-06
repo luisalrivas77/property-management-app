@@ -628,7 +628,20 @@ function EventForm({ model, event: start, index, incomeIndex }: { model: PlayMod
               <p className="fl">
                 <span>{t.from}</span>
               </p>
-              <MonthSelect label={t.from} value={event.from_month} months={months} onChange={(m) => set({ from_month: m })} />
+              <MonthSelect
+                label={t.from}
+                value={event.from_month}
+                months={months}
+                onChange={(m) =>
+                  // Kindergeld's start follows the leave's until the household picks its own;
+                  // an end before the new start moves to the start's eleventh month after.
+                  set({
+                    from_month: m,
+                    ...(event.kindergeld_from === event.from_month ? { kindergeld_from: m } : {}),
+                    ...(event.to_month != null && event.to_month < m ? { to_month: plus(m, 11) } : {}),
+                  })
+                }
+              />
             </div>
             <div>
               <p className="fl">
