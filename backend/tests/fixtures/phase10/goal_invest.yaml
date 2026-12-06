@@ -372,3 +372,72 @@ cases:
   expect:
     shown: false
     reason: generic_mode
+
+# Phase 10 §7.24 (b) 2, D357 (6 Dec 2026): the word waits for the first month-end after the day
+# chosen (the boundary of the first Plan row, services/goal_tracking `_path_rows`), so a plan
+# adopted yesterday is not „dahinter“ before anything could be paid; every figure is still
+# served, and `tracked_from` names the day the word starts. Worked by hand as the cases above.
+
+- id: too_early
+  description: >-
+    Route 3 chosen the day before (9 Mar 2027), nothing put in: planned by now 24,000 × 1/365 =
+    65.75 and implied 100,000 × 0.1 × 1/365 = 27.40 are served, but no month-end has passed
+    since the day chosen, so no word (too_early) and the word starts on 1 Apr 2027
+  <<: *household
+  levers:
+    goal: *goal
+    value_change: {depot: '0.06'}
+    goal_choice: {investment: more_return, investment_chosen_on: '2027-03-09'}
+  followed: {route: more_return, rate: '0.100'}
+  actual:
+    value_then: '100000.00'
+    flows: []
+    value_now: '100000.00'
+  expect:
+    shown: true
+    reason: too_early
+    route: more_return
+    chosen_on: '2027-03-09'
+    days: 1
+    rate: '0.100'
+    planned_per_year: '24000.00'
+    planned_by_now: '65.75'
+    paid_in: '0.00'
+    value_then: '100000.00'
+    value_now: '100000.00'
+    value_change: '0.00'
+    implied_change: '27.40'
+    no_rate: short_history
+    tracked_from: '2027-04-01'
+
+- id: first_month_end_passed
+  description: >-
+    Route 3 chosen on the month-end 28 Feb 2027, ten days ago: that month-end has passed, so the
+    word is measured as before: 0 < 24,000 × 10/365 = 657.53 planned and 0 < 100,000 × 0.1 ×
+    10/365 = 273.97 implied, „dahinter“ on both
+  <<: *household
+  levers:
+    goal: *goal
+    value_change: {depot: '0.06'}
+    goal_choice: {investment: more_return, investment_chosen_on: '2027-02-28'}
+  followed: {route: more_return, rate: '0.100'}
+  actual:
+    value_then: '100000.00'
+    flows: []
+    value_now: '100000.00'
+  expect:
+    shown: true
+    route: more_return
+    chosen_on: '2027-02-28'
+    days: 10
+    rate: '0.100'
+    planned_per_year: '24000.00'
+    planned_by_now: '657.53'
+    paid_in: '0.00'
+    value_then: '100000.00'
+    value_now: '100000.00'
+    value_change: '0.00'
+    implied_change: '273.97'
+    no_rate: short_history
+    word: behind
+    short: [paid, value]
