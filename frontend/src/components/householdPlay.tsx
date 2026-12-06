@@ -13,7 +13,7 @@
 // moves before the save. Every figure is the server's (D269): the class totals, the goal's month
 // today (the empty draft's preview) and with the changes, the effects; this file formats them
 // and turns what a member typed into the draft. The panels are in householdPlayPanels.tsx.
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 
 import { api, ok } from "@/api/client";
 import type { components } from "@/api/types";
@@ -136,32 +136,55 @@ interface Answer {
   body: PlayDraftBody | null;
 }
 
+interface PreviewAsk {
+  id: number;
+  key: string;
+  again: unknown;
+  round: number;
+}
+
 /** POST /household-play/preview for `body`, `delay` ms after it last changed; an answer that
  * arrives after a newer request was sent is dropped, and the last good answer stays on screen
- * while the next one is computed („rechnet …“), within one `round` of the draft. Nothing is stored (§7.17 (b)). */
+ * while the next one is computed („rechnet …“), within one `round` of the draft. Nothing is stored (§7.17 (b)).
+ * §7.24 (b) 7 (D361): one request at a time; a draft typed meanwhile waits and only the newest
+ * is sent when the running one answers (several at once each took seconds on the server). */
 function usePreview(body: PlayDraftBody | null, delay: number, again: unknown, round = 0): Answer {
   const key = body ? JSON.stringify(body) : null;
   const [result, setResult] = useState<{ key: string; again: unknown; round: number; answer: PlayAnswer } | null>(null);
   const [failed, setFailed] = useState<{ key: string; error: unknown } | null>(null);
   const latest = useRef(0);
+  const flight = useRef<{ busy: boolean; next: PreviewAsk | null }>({ busy: false, next: null });
+  const send = useCallback(function sendAsk(ask: PreviewAsk) {
+    flight.current.busy = true;
+    ok(api.POST("/api/household-play/preview", { body: JSON.parse(ask.key) as PlayDraftBody }))
+      .then(
+        (answer) => {
+          if (ask.id !== latest.current) return;
+          setResult({ key: ask.key, again: ask.again, round: ask.round, answer });
+          setFailed(null);
+        },
+        (error: unknown) => {
+          if (ask.id === latest.current) setFailed({ key: ask.key, error });
+        },
+      )
+      .finally(() => {
+        flight.current.busy = false;
+        const next = flight.current.next;
+        flight.current.next = null;
+        if (next) sendAsk(next);
+      });
+  }, []);
   useEffect(() => {
     if (key === null) return;
     const id = latest.current + 1;
     latest.current = id;
     const timer = window.setTimeout(() => {
-      ok(api.POST("/api/household-play/preview", { body: JSON.parse(key) as PlayDraftBody })).then(
-        (answer) => {
-          if (id !== latest.current) return;
-          setResult({ key, again, round, answer });
-          setFailed(null);
-        },
-        (error: unknown) => {
-          if (id === latest.current) setFailed({ key, error });
-        },
-      );
+      const ask = { id, key, again, round };
+      if (flight.current.busy) flight.current.next = ask;
+      else send(ask);
     }, delay);
     return () => window.clearTimeout(timer);
-  }, [key, delay, again, round]);
+  }, [key, delay, again, round, send]);
   if (key === null) return { answer: null, pending: false, error: null, body: null };
   const error = failed?.key === key ? failed.error : null;
   const fresh = result?.key === key && result.again === again;
@@ -416,6 +439,12 @@ function GoalCard({ model }: { model: PlayModel }) {
   let later = false;
   if (goalTarget) {
     number = monthYear(changed ? withMonth : todayMonth);
+    // §7.24 (b) 5 (D359): the goal's walk stops where the reserve is used up; the head names that
+    // month instead of „nicht im Zeitraum“
+    if (walkGoal?.issue === "used_up" && walkGoal.used_up) {
+      number = t.usedUp(monthYear(walkGoal.used_up));
+      later = changed;
+    }
     if (changed) {
       if (todayMonth && withMonth) {
         const moved = monthsBetween(withMonth, todayMonth);

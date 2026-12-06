@@ -522,7 +522,10 @@ function WhenCard({ goal, view, detail }: { goal: HouseholdGoal; view: PathView 
   const due = set.due_month;
   const year = due.slice(0, 4);
   const moved = view?.adopted != null && view.followed && view.adopted.moved;
-  const withPlan = view != null && !moved && (view.state === "on_track" || view.state === "doable_return" || view.current) && view.path.plan_reached != null;
+  // §7.24 (b) 1 (D356): the adopted plan, followed and not moved, is what is tracked: its month,
+  // monthly amount and return (the server's `tracked`), and nothing at the typed rates
+  const tracked = goal.tracked ?? null;
+  const withPlan = tracked == null && view != null && !moved && (view.state === "on_track" || view.state === "doable_return" || view.current) && view.path.plan_reached != null;
   // §7.19 (b) 3, 4 (D338): every month names its assumptions. The walk without change counts a
   // saved budget (D321), so with one it is „Mit eurem Budget“; its monthly amount and return are
   // the server's `walk_monthly` and `walk_rate`.
@@ -534,7 +537,18 @@ function WhenCard({ goal, view, detail }: { goal: HouseholdGoal; view: PathView 
   let big: string;
   let line: string;
   let budgetLine: string | null = null;
-  if (withPlan) {
+  if (tracked) {
+    title = t.whenTitle;
+    big = tracked.month ? monthYear(tracked.month) : t.notWithin;
+    if (tracked.month) {
+      const n = monthsBetween(tracked.month, due);
+      line = n > 0 ? t.withPlanBefore(n, monthYear(due)) : n < 0 ? t.withPlanAfter(-n, monthYear(due)) : t.withPlanAt(monthYear(due));
+      line += ` · ${t.trackedAt(p.euro(tracked.monthly))}`;
+    } else {
+      line = t.trackedAt(p.euro(tracked.monthly));
+    }
+    if (tracked.rate != null) line += ` · ${t.atRateShort(p.ratio(tracked.rate))}`;
+  } else if (withPlan) {
     const reached = view.path.plan_reached!;
     const n = monthsBetween(reached, due);
     title = t.whenTitle;
@@ -577,7 +591,7 @@ function WhenCard({ goal, view, detail }: { goal: HouseholdGoal; view: PathView 
         </span>
       ) : null}
       <GoalChart goal={goal} />
-      {!withPlan && !moved && short != null ? (
+      {!tracked && !withPlan && !moved && short != null ? (
         <FigureTiles
           tiles={[
             { key: "short", value: p.euro(short), label: t.missingAt(year) },
@@ -597,7 +611,11 @@ const CH = { left: 8, right: 312, top: 16, bottom: 92 };
 function GoalChart({ goal }: { goal: HouseholdGoal }) {
   const t = useT(goalScreenText);
   const p = usePlanFormat();
-  const points = goal.path ?? [];
+  // §7.24 (b) 1 (D356): with the adopted plan tracked, its walk only, no line at the typed rates
+  const tracked = goal.tracked ?? null;
+  const points: { month: string; as_is: string; balanced?: string | null }[] = tracked
+    ? (tracked.points ?? []).map((point) => ({ month: point.month, as_is: point.value }))
+    : (goal.path ?? []);
   if (points.length < 2 || goal.target == null) return null;
   const target = Number(goal.target);
   const values = points.flatMap((point) => [Number(point.as_is), ...(point.balanced != null ? [Number(point.balanced)] : [])]);
@@ -644,7 +662,7 @@ function GoalChart({ goal }: { goal: HouseholdGoal }) {
       <figcaption className="zgoal-legend">
         <span>
           <i className="zgoal-lg-asis" aria-hidden="true" />
-          {t.legendAsNowPlain}
+          {tracked ? t.legendRoute : t.legendAsNowPlain}
         </span>
         {route.split(" ").length >= 2 ? (
           <span>
@@ -811,7 +829,10 @@ export function GoalFormInfo({ goal, view }: { goal: HouseholdGoal; view: PathVi
   const p = usePlanFormat();
   const monthYear = useMonthYear();
   const due = goal.goal?.due_month ?? null;
-  if (!due || goal.heute == null || goal.projected == null) return null;
+  // §7.24 (b) 1 (D356): with the adopted plan tracked, its amount and its value at the due month
+  const tracked = goal.tracked ?? null;
+  if (due && tracked?.due_value != null) return <>{t.orientPlan(p.euro(tracked.monthly), monthYear(due), p.euro(tracked.due_value))}</>;
+  if (!due || tracked || goal.heute == null || goal.projected == null) return null;
   const why = view?.path.why ?? null;
   return (
     <>

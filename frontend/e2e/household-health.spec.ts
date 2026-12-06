@@ -1142,7 +1142,7 @@ function fixedProposal(kept: boolean): components["schemas"]["FixedBudgetView"] 
         { key: "hh_dining", budget_class: "want", before: "250.00", after: amount, difference: kept ? "0.00" : "-100.00", kept },
       ],
     },
-    kept: kept ? [{ kind: "category", key: "hh_dining", amount: "250.00", kept_on: "2026-11-18" }] : [],
+    kept: kept ? [{ kind: "category", key: "hh_dining", amount: "250.00", kept_on: "2026-11-18", covered_by: [{ key: "hh_clothing", fixed_key: null, label: null, more: "40.00" }] }] : [],
     proposal_fingerprint: kept ? "b".repeat(32) : "a".repeat(32),
   };
 }
@@ -1202,6 +1202,8 @@ test("„Budget übernehmen“ waits while a keep and its reload run, and a stal
   await expect(offer).toBeDisabled();
   readDone();
   await expect(panel.getByTestId("budget-kept")).toBeVisible();
+  // §7.24 D358: where the money comes from instead (invented: 40 € more cut at clothing)
+  await expect(panel.getByTestId("budget-kept-covered")).toContainText(/Dafür: \+40\s€ bei /);
   await expect(adopt).toBeEnabled();
   await expect(offer).toBeEnabled();
 

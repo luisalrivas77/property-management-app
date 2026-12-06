@@ -297,3 +297,37 @@ test("a reserve goal that cannot be reached: the adjust card always offers an ac
   await summary.getByTestId("goal-no-way").getByRole("link", { name: "Ziel ändern" }).click();
   await expect(detail(page, "Ziel ändern")).toBeVisible();
 });
+
+test("§7.24 D356: the adopted plan is what Ziel tracks: its month, amount and return, no second month at the typed rate", async ({ page, signedIn }) => {
+  void signedIn;
+  // The adopted plan reaches the goal two months before its due month at the return it needs
+  // (invented: 1.350 € a month at 8,2 %); the typed rate (6,8 %) would reach it later, and the
+  // budget's walk says so in `reached_with_budget`. Neither may show while the plan is tracked.
+  const goal: HouseholdGoal = {
+    ...withPath({ ...stepOne(), adopted: { ...ADOPTED, state: "doable_return", rate: "0.082" } }, FOLLOWED),
+    reached: monthsAhead(70),
+    reached_with_budget: monthsAhead(68),
+    tracked: {
+      adopted_on: TODAY,
+      state: "doable_return",
+      monthly: "1350.00",
+      rate: "0.082",
+      month: monthsAhead(60),
+      due_value: "503100.00",
+      points: [
+        { month: monthsAhead(0), value: "312400.00" },
+        { month: monthsAhead(62), value: "503100.00" },
+      ],
+    },
+  };
+  await pathApi(page, { goal, tracking: tracking([]) }, () => ({ status: 201, json: {} }));
+  await page.goto("/household?tab=ziel");
+  const when = page.locator(".zgoal-when");
+  await expect(when).toContainText("Wann ihr am Ziel seid");
+  await expect(when).toContainText("2 Monate vor");
+  await expect(when).toContainText(/1\.350\s€ im Monat/);
+  await expect(when).toContainText("8,2 %");
+  await expect(when).not.toContainText("6,8 %");
+  await expect(page.getByTestId("goal-when-budget")).toHaveCount(0);
+  await expect(page.getByText("So wie jetzt")).toHaveCount(0);
+});

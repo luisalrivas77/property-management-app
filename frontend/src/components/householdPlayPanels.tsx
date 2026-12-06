@@ -377,9 +377,34 @@ function ReservePanel({ model }: { model: PlayModel }) {
           />
           <PanelNote>{t.wantsNote}</PanelNote>
         </PanelStep>
+        <EmergencyStep model={model} />
         <RunoutStep model={model} />
       </PanelBody>
     </>
+  );
+}
+
+/** §7.24 (b) 5, D359: whenever a month of the draft's walk runs in „Notfallmodus“ (the server's
+ * `projection.emergency`), from which month, in how many, and what its first such month pauses;
+ * not only when the reserve is used up. A run-out month in „Notfallmodus“ without such a list
+ * keeps §7.19 (c)'s sentence from the run-out's own figures. */
+function EmergencyStep({ model }: { model: PlayModel }) {
+  const t = useT(playText);
+  const kf = useKitFormat();
+  const months = model.withChanges.projection?.emergency ?? [];
+  const first = months[0];
+  const out = model.shown.answer?.reserve_runout ?? null;
+  if (!first && !out?.emergency) return null;
+  return (
+    <PanelStep title={t.emergencyTitle}>
+      <PanelNote>
+        <span data-testid="play-emergency">
+          {first
+            ? t.emergencyMonths(model.monthYear(first.month), months.length, kf.euro(first.paused_wants), kf.euro(first.paused_plans))
+            : t.emergencyNote(kf.euro(out?.paused_wants), kf.euro(out?.paused_plans))}
+        </span>
+      </PanelNote>
+    </PanelStep>
   );
 }
 
@@ -409,7 +434,6 @@ function RunoutStep({ model }: { model: PlayModel }) {
   return (
     <PanelStep title={t.runoutStep(model.monthYear(out.month))}>
       <Calc lines={lines} label={t.runoutStep(model.monthYear(out.month))} />
-      {out.emergency ? <PanelNote>{t.emergencyNote(kf.euro(out.paused_wants), kf.euro(out.paused_plans))}</PanelNote> : null}
       <PanelNote>{t.runoutNote(kf.euro(out.target), f.short(out.target_months), kf.euro(out.need))}</PanelNote>
     </PanelStep>
   );

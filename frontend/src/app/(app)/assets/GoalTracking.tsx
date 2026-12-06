@@ -65,10 +65,16 @@ export function GoalTrackingCard({ tracking }: { tracking: GoalTracking }) {
   const f = useFormat();
   const detail = useDetail(TRACKING_DETAIL);
   if (!tracking.shown || !tracking.route) return null;
+  // §7.24 (b) 2, 3 (D357): before the first month-end after adopting, when it starts, not
+  // „0,00 € von … eingezahlt“; a chart only from two points (one is the day adopted at 0 %)
+  const early = tracking.reason === "too_early";
   const line =
-    tracking.paid_in != null && tracking.planned_by_now != null
-      ? t.goalPaidOf(f.money(tracking.paid_in), f.money(tracking.planned_by_now))
-      : t.goalSince(t.goalRoute(tracking.route), f.date(tracking.chosen_on));
+    early && tracking.tracked_from
+      ? t.goalTooEarly(f.date(tracking.tracked_from))
+      : tracking.paid_in != null && tracking.planned_by_now != null
+        ? t.goalPaidOf(f.money(tracking.paid_in), f.money(tracking.planned_by_now))
+        : t.goalSince(t.goalRoute(tracking.route), f.date(tracking.chosen_on));
+  const points = tracking.points ?? [];
   return (
     <Card
       variant="top"
@@ -84,8 +90,10 @@ export function GoalTrackingCard({ tracking }: { tracking: GoalTracking }) {
           <strong>{wordText(t, tracking)}</strong>
         </p>
       )}
-      {tracking.route === "path" && (tracking.points ?? []).length > 0 ? <PathGrowthChart points={tracking.points ?? []} rate={tracking.rate ?? null} compact /> : null}
-      <p className="planning-kpi-sub">{line}</p>
+      {tracking.route === "path" && points.length >= 2 ? <PathGrowthChart points={points} rate={tracking.rate ?? null} compact /> : null}
+      <p className="planning-kpi-sub" data-testid="goal-tracking-line">
+        {line}
+      </p>
     </Card>
   );
 }
@@ -116,7 +124,7 @@ export function GoalTrackingPanel({ tracking, backLabel }: { tracking: GoalTrack
         {sentences.map((sentence) => (
           <p key={sentence}>{sentence}</p>
         ))}
-        {tracking.route === "path" ? (
+        {tracking.route === "path" && (tracking.points ?? []).length >= 2 ? (
           <div className="goal-c">
             <PathGrowthChart points={tracking.points ?? []} rate={tracking.rate ?? null} />
             <PathChartLast points={tracking.points ?? []} />

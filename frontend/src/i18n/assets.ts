@@ -327,10 +327,13 @@ const de = {
         no_plan: "Noch kein Plan",
         unpriced: "Zahlung ohne Kurs",
         unvalued: "Position ohne Wert",
+        too_early: "Noch zu früh",
       } as Record<string, string>
     )[reason] ?? "",
   goalRoute: (route: string) => (({ more_return: "Mehr Rendite", balanced: "Ausgewogener Weg", path: "Euer Plan" }) as Record<string, string>)[route] ?? route,
   goalPaidOf: (paid: string, planned: string) => `${paid} von ${planned} eingezahlt`,
+  // §7.24 (b) 2, 3 (D357): before the first month-end after adopting, no word and no chart
+  goalTooEarly: (day: string) => `Der Vergleich beginnt am ${day}, nach dem ersten Monatsende.`,
   goalSince: (route: string, day: string) => `${route} · seit ${day}`,
   // A failed read of the tracking is a card, never a missing one (§7.13 (d) 3).
   goalReadFailed: "Nicht geladen",
@@ -347,6 +350,7 @@ const de = {
         no_plan: "Die Rechnung des Wegs reicht nicht über die nächsten zwölf Monate; es gibt noch keinen Plan zum Vergleichen.",
         unpriced: "Eine Ein- oder Auszahlung hat keinen Eurobetrag; sobald ihr Kurs da ist, wird verglichen.",
         unvalued: "Eine Position hat keinen Wert; sobald ihr Kurs da ist, wird verglichen.",
+        too_early: "Der Vergleich beginnt mit dem ersten Monatsende nach der Übernahme; bis dahin konnte noch nichts eingezahlt werden.",
       } as Record<string, string>
     )[reason] ?? "",
   goalFollowed: "Gefolgter Weg",
@@ -694,10 +698,12 @@ const en: Messages = {
         no_plan: "No plan yet",
         unpriced: "Payment without a price",
         unvalued: "Position without a value",
+        too_early: "Too early",
       } as Record<string, string>
     )[reason] ?? "",
   goalRoute: (route) => (({ more_return: "More return", balanced: "Balanced route", path: "Your plan" }) as Record<string, string>)[route] ?? route,
   goalPaidOf: (paid, planned) => `${paid} of ${planned} paid in`,
+  goalTooEarly: (day) => `Tracking starts on ${day}, after the first month-end.`,
   goalSince: (route, day) => `${route} · since ${day}`,
   goalReadFailed: "Not loaded",
   goalReadFailedLine: "Load again",
@@ -713,6 +719,7 @@ const en: Messages = {
         no_plan: "The route's calculation does not reach over the next twelve months; there is no plan to compare with yet.",
         unpriced: "A payment in or out has no euro amount; it is compared once its price is there.",
         unvalued: "A position has no value; it is compared once its price is there.",
+        too_early: "Tracking starts with the first month-end after you adopted the plan; until then nothing could be paid in.",
       } as Record<string, string>
     )[reason] ?? "",
   goalFollowed: "Route followed",

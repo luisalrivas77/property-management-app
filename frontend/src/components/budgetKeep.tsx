@@ -97,6 +97,8 @@ export function KeptCard({
   if (kept.length === 0) return null;
   const rows = kept.map((k) => {
     const key = k.fixed_key ?? k.key;
+    // §7.24 (b) 4 (D358): which other cuts grow so the plan still gets its money
+    const covers = (k.covered_by ?? []).map((c) => t.coverItem(kf.euro(c.more), c.label ?? label(c.key)));
     return (
       <CategoryRow
         bare
@@ -114,6 +116,12 @@ export function KeptCard({
             >
               {t.release}
             </button>
+            {covers.length > 0 ? (
+              <span className="kb-covered" data-testid="budget-kept-covered">
+                {" "}
+                {t.coveredBy(covers.join(", "))}
+              </span>
+            ) : null}
           </>
         }
         figure={k.amount != null ? kf.euro(k.amount) : ""}

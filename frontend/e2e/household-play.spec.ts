@@ -475,7 +475,7 @@ function draftLevers(body: PlayDraftBody, saved: boolean): HouseholdLevers {
 /** Every read of the tab, POST /household-play/preview (an answer built from the draft) and POST
  * /household-play/save; `requests` lists every write the page sends, `previews` each preview's
  * body and `saves` each save's. */
-async function mockPlay(page: Page, options: { saved?: boolean; collide?: boolean } = {}) {
+async function mockPlay(page: Page, options: { saved?: boolean; collide?: boolean; emergency?: boolean } = {}) {
   const mocks = await mockPlan(page);
   let saved = options.saved ?? false;
   const previews: PlayDraftBody[] = [];
@@ -491,8 +491,18 @@ async function mockPlay(page: Page, options: { saved?: boolean; collide?: boolea
     const budget = body.amounts
       ? side(body.amounts.hh_groceries === "650.00" ? "1800.00" : "1700.00", (15 + Number(body.amounts.hh_dining ?? 0)).toFixed(2), "1900.00", "3300.00")
       : null;
+    const walk = plan(levers, null);
+    // §7.24 D359: a draft whose income falls short runs months in „Notfallmodus“ without using the
+    // reserve up (invented: two months, 300 € of wants and 1.170 € of plans paused)
+    const short = options.emergency === true && (body.income_changes?.length ?? 0) > 0;
+    if (short && walk.projection) {
+      walk.projection.emergency = [
+        { month: HORIZON[1] ?? FIRST, paused_wants: "300.00", paused_plans: "1170.00" },
+        { month: HORIZON[2] ?? FIRST, paused_wants: "300.00", paused_plans: "1170.00" },
+      ];
+    }
     return {
-      plan: plan(levers, null),
+      plan: walk,
       goal,
       effects: { budget: null, reserve_dip: null, year_ends: [], budget_saved_at: saved ? "2026-11-29T10:00:00Z" : null, kept_lines: [] },
       budget,
@@ -887,4 +897,18 @@ test("Anlagen › Übersicht names what is not yet invested by the saved split, 
   const generic = page.getByTestId("not-invested");
   await expect(generic).toContainText(/Nach eurer Aufteilung noch nicht angelegt: 2\.400\s€/);
   await expect(generic).not.toContainText("Krypto");
+});
+
+test("§7.24 D359: a draft with months in „Notfallmodus“ explains it in the reserve panel, though the reserve never runs out", async ({ page, signedIn }) => {
+  void signedIn;
+  await mockPlay(page, { emergency: true });
+  await page.goto("/household?tab=durchspielen");
+  await expect(mainCard(page)).toContainText("So wie jetzt");
+  await page.getByLabel("Netto im Monat").fill("1000");
+  await expect(saveBar(page)).toContainText("1 Änderung");
+  await effect(page, "reserve").click();
+  const note = page.getByTestId("play-emergency");
+  await expect(note).toContainText(`Ab ${monthYear(HORIZON[1] ?? FIRST)}`);
+  await expect(note).toContainText("in 2 Monaten");
+  await expect(note).toContainText(/300\s€ Wünsche und 1\.170\s€ Sparpläne pausiert/);
 });

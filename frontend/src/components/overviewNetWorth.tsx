@@ -179,7 +179,10 @@ export function NetWorthCard({
   const kf = useKitFormat();
   const today = netWorth.data;
   const target = netWorthGoal(goal.data);
-  const projected = target?.projected ?? null;
+  // §7.24 (b) 1 (D356): with the adopted plan tracked, its value at the due month, never the
+  // walk at the typed rates
+  const tracked = target?.tracked ?? null;
+  const projected = tracked ? (tracked.due_value ?? null) : (target?.projected ?? null);
   const year = target?.goal?.due_month.slice(0, 4) ?? null;
   const chips = changeChips(health, t, kf);
   return (
@@ -191,7 +194,7 @@ export function NetWorthCard({
       link={detail.linkProps(NET_WORTH_ID)}
       number={today ? kf.euro(today.total) : netWorth.error ? "–" : "…"}
       chips={chips.length > 0 ? chips : undefined}
-      foot={projected != null && year ? t.footGoal(year, kf.euro(projected)) : undefined}
+      foot={projected != null && year ? (tracked ? t.footGoalPlan : t.footGoal)(year, kf.euro(projected)) : undefined}
       stand={today ? kf.asOf(kf.shortDay(today.on)) : undefined}
     />
   );
