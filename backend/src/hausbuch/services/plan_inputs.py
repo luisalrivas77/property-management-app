@@ -566,7 +566,7 @@ class PlanInputs:
             if tables is not None and uses:
                 # a value its read took as an argument (read_tables.USES): the tables of the
                 # parts of this call it came from, read before it or inside it
-                used = [t for k, (t, _) in self._local.items() if _kind(k) in uses]
+                used = [v[0] for k, v in self._local.items() if _kind(k) in uses]
                 tables = None if not used or None in used else tables.union(*used)
             if before is not None and tables is not None:
                 outside, unmarked = _outside(self.conn, before, tables, frame.events)

@@ -74,3 +74,30 @@ def test_a_shared_reads_stamp_never_reads_another_version():
     assert STORE.get(_stamp(version=7, today=None), ("idle_cards",)) == (False, None)
     assert STORE.get(_stamp(version=8, today=None), ("idle_cards",)) == (True, "new")
     assert STORE.get(_stamp(version=8), ("idle_cards",)) == (False, None)
+
+
+@pytest.mark.parametrize(
+    "seed",
+    [
+        lambda i: i.once("three", lambda: (1, 2, 3)),
+        lambda i: i.once("two", lambda: ("x", "y")),
+        lambda i: i.computed("household_goal", "arg", lambda: _Answer(1, 2, 3)),
+    ],
+    ids=["once 3-tuple", "once 2-tuple", "computed"],
+)
+def test_a_part_taking_another_parts_value_skips_the_calls_other_values(monkeypatch, seed):
+    """§7.23 (f) read_tables.USES: a part that takes another part's value looks among the
+    call's parts only; a value kept by `once` or `computed` in the same call is not a part
+    (a 3-tuple or a model made the lookup raise)."""
+    monkeypatch.setattr(STORE, "enabled", False)  # no stamp: no SQL, the USES lookup still runs
+    monkeypatch.setattr(plan_inputs, "RECORD", False)
+    inputs = plan_inputs.PlanInputs(None, None)
+    seed(inputs)
+    inputs.part(("run", "2027-03-31"), lambda c: None)
+    got = inputs.part(("reserve_balances", ("run", "2027-03-31")), lambda c: ["rows"])
+    assert got == ["rows"]
+
+
+class _Answer:
+    def __init__(self, *values: int) -> None:
+        self.values = values
