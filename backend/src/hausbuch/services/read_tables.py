@@ -143,6 +143,8 @@ TABLES: dict[str, frozenset[str]] = {
     ),
     "current_links": frozenset({"allocation", "asset_movement", "transaction", "transfer_link"}),
     "default_scenario": frozenset({"household_scenario"}),
+    # §7.24 (b) 7, D361: every scenario row, the withdrawn and superseded too (play_effects)
+    "scenario_history": frozenset({"household_scenario"}),
     "draft_facts": frozenset(
         {
             "account",
@@ -410,6 +412,8 @@ TABLES: dict[str, frozenset[str]] = {
         }
     ),
     "purchase_payees": frozenset({"account", "allocation", "transaction"}),
+    # §7.24 (b) 7, D361: the rule over the part `recurring`, whose tables it joins; no SQL
+    "recurring_found": frozenset(),
     "recurring": frozenset(
         {
             "account",

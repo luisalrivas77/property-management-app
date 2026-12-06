@@ -640,7 +640,12 @@ class PlanInputs:
         from .health import months_from_inputs
 
         inputs = self.month_inputs(months)
-        return {} if inputs is None else months_from_inputs(months, inputs, one_off_codes)
+        if inputs is None:
+            return {}
+        # phase 10 §7.24 (b) 7, D361: the rules once per call for the same months and codes (a
+        # preview asked them six times); a new dict each time, the reads themselves shared
+        key = ("reads", tuple(months), frozenset(one_off_codes))
+        return dict(self.once(key, lambda: months_from_inputs(months, inputs, one_off_codes)))
 
     def ended_reads(self, one_off_codes: frozenset[AllocationCategory]) -> "dict[str, MonthRead]":
         from .health import ended_months

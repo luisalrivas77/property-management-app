@@ -14,6 +14,8 @@ export const overviewNetWorth = defineMessages({
     changeSince: (amount: string, month: string) => `${amount} seit ${month}`,
     /** „2031: 283.900 €“ */
     footGoal: (year: string, amount: string) => `${year}: ${amount}`,
+    // §7.24 (b) 1 (D356): the adopted plan's value at the goal's due month
+    footGoalPlan: (year: string, amount: string) => `${year} mit eurem Plan: ${amount}`,
     // Step 1
     stepHave: "1 · Was ihr habt",
     investments: "Eure Anlagen",
@@ -86,6 +88,7 @@ export const overviewNetWorth = defineMessages({
     changeIn: (amount: string, month: string) => `${amount} in ${month}`,
     changeSince: (amount: string, month: string) => `${amount} since ${month}`,
     footGoal: (year: string, amount: string) => `${year}: ${amount}`,
+    footGoalPlan: (year: string, amount: string) => `${year} with your plan: ${amount}`,
     stepHave: "1 · What you have",
     investments: "Your investments",
     reserve: "Reserve",

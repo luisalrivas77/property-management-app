@@ -431,12 +431,13 @@ export function hasPaidPlan(plan: KindPlan): boolean {
   return plan.monthly != null && (plan.months ?? []).length > 0;
 }
 
-/** The word as a chip: „auf Kurs“ green, „dahinter“ amber, „offen“ grey. */
+/** The word as a chip: „auf Kurs“ green, „dahinter“ amber, and the word `open` grey as what it
+ * is (§7.24 (b) 6, D360): „noch zu früh“, or „keine Annahme“ without a typed return. */
 export function PlanWordChip({ plan }: { plan: KindPlan }) {
   const p = useT(kindPlanText);
   if (plan.word === "on_track") return <Chip tone="up">{p.onTrack}</Chip>;
   if (plan.word === "behind") return <Chip tone="warn">{p.behind}</Chip>;
-  return <Chip neutral>{p.open}</Chip>;
+  return <Chip neutral>{plan.rate == null ? p.openNoRate : p.openEarly}</Chip>;
 }
 
 /** The plan's figure on the tab's card: the rate typed („7 % im Jahr“), as a grey chip. */

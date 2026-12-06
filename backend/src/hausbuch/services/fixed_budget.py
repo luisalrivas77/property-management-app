@@ -45,7 +45,7 @@ from hausbuch.schemas.allocation import AllocationCategory as C
 from hausbuch.schemas.api import BudgetCollision, InboxItem, InboxItemKind
 from hausbuch.schemas.budget import (
     BudgetCheckKey,
-    BudgetKept,
+    BudgetKeepCover,
     BudgetLineChange,
     BudgetLineKey,
     BudgetProposal,
@@ -111,6 +111,7 @@ class BudgetReads:
     keeps: Keeps = field(default_factory=Keeps)
     goal_extra: Decimal | None = None
     cats: tuple[FB.Category, ...] = ()
+    basis: FB.Basis | None = None  # §7.24 (b) 4, D358: what the proposal was made under
 
 
 def budget_reads(
@@ -118,8 +119,12 @@ def budget_reads(
     today: date,
     row: HouseholdScenario | None,
     inputs: PlanInputs,
+    *,
+    goal: bool = True,
 ) -> BudgetReads:
-    """The fixed budget's inputs on `today` for `row`'s levers (the module doc)."""
+    """The fixed budget's inputs on `today` for `row`'s levers (the module doc). `goal` False:
+    without the goal's need, so the proposal's usual months and the fixed payments only
+    („Behalten“'s check, §7.24 (b) 7, D361)."""
     levers = HouseholdLevers() if row is None else row.levers
     codes = frozenset(levers_one_off_codes(levers))
     reads = inputs.ended_reads(codes)
@@ -132,8 +137,8 @@ def budget_reads(
         ("household_budget", row_id),
         lambda c: household_budget(c, today, row_id, inputs=inputs),
     )
-    goal: HouseholdGoal | None = None
-    if measured.goal is not None:
+    answer: HouseholdGoal | None = None
+    if measured.goal is not None and goal:
 
         def measured_goal() -> tuple:
             built = goal_inputs(conn, today, row, measured, reads, inputs)
@@ -142,7 +147,7 @@ def budget_reads(
             return built.plan, built.parts, goal_of(built, inputs)
 
         key = ("budget_goal", row_id, tuple(sorted(codes)), measured.model_dump_json())
-        plan, parts, goal = inputs.once(key, measured_goal)
+        plan, parts, answer = inputs.once(key, measured_goal)
     else:
         plan, parts = plan_parts(conn, today, row, measured, reads, inputs)
     if parts is None or isinstance(plan, HouseholdGoal):
@@ -152,7 +157,7 @@ def budget_reads(
     # the same basis the goal's plan reads (services.goal `budget_basis`): one proposal
     basis = budget_basis(conn, today, row, levers, inputs, view)
     fixed = basis.fixed
-    extra = None if goal is None else _goal_extra(goal)
+    extra = None if answer is None else _goal_extra(answer)
     cats = basis.categories(parts.means)
     # the plan's own need; a refund lowers it not (Luis, 4 Dec 2026: „Don't count on refunds“)
     need = (
@@ -160,18 +165,7 @@ def budget_reads(
         if extra is None or measured.goal is None
         else FB.saving_needed(income, regular, extra, levers.buffer_percent)
     )
-    proposal = FB.propose(
-        income,
-        cats,
-        fixed,
-        goal_need=need,
-        references=basis.references,
-        cap_percent=basis.cap_percent,
-        household_type=basis.household_type,
-        reference_year=basis.reference_year,
-        kept_categories=basis.kept_categories,
-        kept_fixed=basis.kept_fixed,
-    )
+    proposal = FB.basis_proposal(income, cats, basis, need)
     return BudgetReads(
         row=row,
         levers=levers,
@@ -188,6 +182,7 @@ def budget_reads(
         keeps=keeps_today(conn, today, inputs, fixed),
         goal_extra=None if need is None else extra,
         cats=tuple(cats),
+        basis=basis,
     )
 
 
@@ -352,9 +347,29 @@ def _view(r: BudgetReads, today: date, shown: str, inputs: PlanInputs) -> FixedB
             "todos": [] if mark is None or mark == saved.dismissed else [budget_check_todo()],
         }
     update["sides"] = _sides(r, proposed, None if saved is None else counted(r, saved))
-    update["kept"] = kept_items(r.keeps, r.proposal, r.fixed)
+    update["kept"] = kept_items(r.keeps, r.proposal, r.fixed, keep_covers(r))
     update["proposal_fingerprint"] = proposal_mark(r)
     return out.model_copy(update=update)
+
+
+def keep_covers(r: BudgetReads) -> dict[object, list[BudgetKeepCover]]:
+    """§7.24 (b) 4, D358: per kept category and kept fixed payment, what else the proposal cuts
+    because of it: the proposal with every keep against the one with all but this one (one
+    more proposal per kept item, on the reads already made)."""
+    b, p = r.basis, r.proposal
+    if b is None or p is None or r.income is None:
+        return {}
+    out: dict[object, list[BudgetKeepCover]] = {}
+    cats = list(r.cats)
+    for c in b.kept_categories:
+        without = FB.basis_proposal(
+            r.income, cats, b, r.goal_need, kept_categories=b.kept_categories - {c}
+        )
+        out[c] = [x for x in FB.keep_covers(p, without) if x.fixed_key is not None or x.key != c]
+    for k in b.kept_fixed:
+        without = FB.basis_proposal(r.income, cats, b, r.goal_need, kept_fixed=b.kept_fixed - {k})
+        out[k] = [x for x in FB.keep_covers(p, without) if x.fixed_key != k]
+    return out
 
 
 def proposal_mark(r: BudgetReads) -> str | None:
@@ -378,13 +393,6 @@ def _triggers(r: BudgetReads, saved: SavedBudget) -> list[BudgetTrigger]:
         kept_categories={c: usual[c] for c in r.keeps.categories if c in usual},
         kept_fixed=r.keeps.kept_fixed,
     )
-
-
-def kept_view(conn: Connection, today: date) -> list[BudgetKept]:
-    """POST /household-budget/keep's answer: the keeps in force for the default scenario."""
-    inputs = PlanInputs(conn, today)
-    r = budget_reads(conn, today, scenarios.default_scenario(conn), inputs)
-    return kept_items(r.keeps, r.proposal, r.fixed)
 
 
 # --- Side by side, for the screens (§7.15 (g), read only) ---------------------------------------

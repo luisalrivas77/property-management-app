@@ -10,6 +10,10 @@ export const kindPlanText = defineMessages({
     onTrack: "auf Kurs",
     behind: "dahinter",
     open: "offen",
+    // §7.24 (b) 6, D360: the chip of the word `open` says what it is, never „offen“ (read as
+    // „the plan is open“): too early to judge, or no return typed
+    openEarly: "noch zu früh",
+    openNoRate: "keine Annahme",
     // §7.19 (b) 6, D338: why „offen“
     openFrom: (month: string) => `ab ${month}`,
     openNoReturn: "Rendite ab einem Jahr Verlauf",
@@ -62,6 +66,8 @@ export const kindPlanText = defineMessages({
     onTrack: "on track",
     behind: "behind",
     open: "open",
+    openEarly: "too early",
+    openNoRate: "no assumption",
     openFrom: (month) => `from ${month}`,
     openNoReturn: "return after a year of history",
     perYear: (rate: string) => `${rate} a year`,

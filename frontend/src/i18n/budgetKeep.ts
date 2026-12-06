@@ -11,6 +11,9 @@ const de = {
   release: "Nicht mehr behalten",
   keptTitle: (n: number) => `Behalten (${n})`,
   keptSub: (day: string) => `behalten seit ${day}`,
+  // §7.24 (b) 4, D358: the cuts that grow for a kept item
+  coveredBy: (items: string) => `Dafür: ${items}`,
+  coverItem: (more: string, name: string) => `+${more} bei ${name}`,
   keptNote: "Was ihr behaltet, schlägt die App nicht mehr zum Kürzen vor; sie sucht den Betrag woanders.",
   allKept: (n: number) => `Alle ${n} ▾`,
   fewerKept: "Weniger ▴",
@@ -58,6 +61,8 @@ const en: Translation<typeof de> = {
   release: "Stop keeping",
   keptTitle: (n) => `Kept (${n})`,
   keptSub: (day) => `kept since ${day}`,
+  coveredBy: (items) => `Instead: ${items}`,
+  coverItem: (more, name) => `+${more} on ${name}`,
   keptNote: "What you keep, the app no longer proposes to cut; it looks for the amount elsewhere.",
   allKept: (n) => `All ${n} ▾`,
   fewerKept: "Fewer ▴",

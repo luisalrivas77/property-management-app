@@ -47,7 +47,7 @@ from hausbuch.rules.goal import GoalInputs, current_month, household_goal, none_
 from hausbuch.rules.goal import history as H
 from hausbuch.rules.goal import path as PA
 from hausbuch.rules.goal import series as reference_series
-from hausbuch.rules.goal.goal import path_months
+from hausbuch.rules.goal.goal import path_months, tracked_of
 from hausbuch.rules.plan import spending as SP
 from hausbuch.rules.plan.surplus import mean_cent
 from hausbuch.schemas.advice import AdviceMode
@@ -67,6 +67,7 @@ from hausbuch.schemas.household import BudgetClass, NetWorthClass
 from hausbuch.schemas.net_worth import NetWorth
 from hausbuch.schemas.performance import ChildFact
 from hausbuch.schemas.plan import (
+    ADOPTABLE_STATES,
     GoalChoice,
     GoalKind,
     GoalPathAdopt,
@@ -192,6 +193,7 @@ def with_path(answer: HouseholdGoal, built: "GoalReads", levers: HouseholdLevers
         ),
     }
     todos = list(answer.todos)
+    top: dict = {}
     lever = levers.goal_path
     if lever is not None:
         moved = PA.moved(
@@ -202,7 +204,7 @@ def with_path(answer: HouseholdGoal, built: "GoalReads", levers: HouseholdLevers
             levers.investment_split,
             path,  # §7.19 (b) 2, D337: what the plan needs today
         )
-        update["adopted"] = GoalPathAdopted(
+        adopted = GoalPathAdopted(
             adopted_on=lever.adopted_on,
             state=lever.state,
             monthly=lever.monthly,
@@ -214,12 +216,19 @@ def with_path(answer: HouseholdGoal, built: "GoalReads", levers: HouseholdLevers
             wants_budget_total=lever.wants_budget_total,
             moved=moved,
         )
+        update["adopted"] = adopted
         choice = levers.goal_choice
+        followed = choice is not None and choice.investment == GoalInvestment.PATH.value
+        if followed and not moved and lever.state in ADOPTABLE_STATES:
+            # §7.24 (b) 1, D356: the adopted plan is what every screen but Durchspielen tracks
+            top["tracked"] = tracked_of(built.goal, path, adopted)
         if moved and choice is not None and choice.investment == GoalInvestment.PATH.value:
             # „Plan prüfen“ only while the path is the route followed: after another route was
             # chosen the stored path is history, shown but no longer a plan to check
             todos.append(plan_check_todo())
-    return answer.model_copy(update={"goal_path": path.model_copy(update=update), "todos": todos})
+    return answer.model_copy(
+        update={"goal_path": path.model_copy(update=update), "todos": todos, **top}
+    )
 
 
 def adopt_path(

@@ -58,6 +58,7 @@ from hausbuch.schemas.budget import (
     BudgetIdentity,
     BudgetJudgement,
     BudgetJudgementWord,
+    BudgetKeepCover,
     BudgetProposal,
     BudgetProposalFixed,
     BudgetTargets,
@@ -521,6 +522,48 @@ def plan_room(
     while e > 0 and gross(Decimal(e), buffer_percent) > limit:
         e -= 1
     return Decimal(e).quantize(CENT)
+
+
+def basis_proposal(
+    income: Decimal,
+    cats: Sequence[Category],
+    basis: Basis,
+    goal_need: Decimal | None,
+    kept_categories: Collection[C] | None = None,
+    kept_fixed: Collection[UUID] | None = None,
+) -> BudgetProposal:
+    """`propose` under the basis (its fixed payments, references and keeps, unless given)."""
+    return propose(
+        income,
+        cats,
+        basis.fixed,
+        goal_need=goal_need,
+        references=basis.references,
+        cap_percent=basis.cap_percent,
+        household_type=basis.household_type,
+        reference_year=basis.reference_year,
+        kept_categories=basis.kept_categories if kept_categories is None else kept_categories,
+        kept_fixed=basis.kept_fixed if kept_fixed is None else kept_fixed,
+    )
+
+
+def keep_covers(with_keep: BudgetProposal, without_keep: BudgetProposal) -> list[BudgetKeepCover]:
+    """Phase 10 §7.24 (b) 4, D358: what the proposal with a keep cuts more than the one without
+    it, the kept item itself left out by the caller: each category lowered further (`more` the
+    difference) and each fixed payment cancelled only with the keep (`more` its monthly)."""
+    before = {c.key: c.amount for c in without_keep.categories}
+    cancelled = {f.key for f in without_keep.fixed if f.cancelled}
+    out = [
+        BudgetKeepCover(key=c.key, more=before[c.key] - c.amount)
+        for c in with_keep.categories
+        if c.key in before and c.amount < before[c.key]
+    ]
+    out += [
+        BudgetKeepCover(key=f.category, fixed_key=f.key, label=f.label, more=f.monthly)
+        for f in with_keep.fixed
+        if f.cancelled and f.key not in cancelled
+    ]
+    return out
 
 
 def plan_cut(

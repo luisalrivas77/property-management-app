@@ -146,7 +146,7 @@ from .loans import list_loans
 from .net_worth import net_worth
 from .performance import performance_projection
 from .plan_inputs import PlanInputs
-from .recurring import recurring_from, recurring_inputs
+from .recurring import recurring_found
 from .scenarios import default_scenario as property_default_scenario
 from .scenarios import estimate_on_day
 from .transfers import saving_links
@@ -828,7 +828,7 @@ def _need_parts(
     flat's shortfall (the need less its codes, D305). Sums to the need by construction."""
     codes = levers_one_off_codes(levers)
     needs = sum(reserve.need_codes.values(), Decimal("0.00"))
-    found = recurring_from(inputs.part(("recurring",), lambda c: recurring_inputs(c, today)), today)
+    found = recurring_found(inputs, today)
     split = fixed_split(
         needs,
         BudgetLineKey.NEED,
@@ -888,8 +888,41 @@ def plan_parts(
     if inputs is None:
         inputs = PlanInputs(conn, today)
     codes = levers_one_off_codes(levers)  # phase 10 D307
-    if reads is None:
-        reads = inputs.ended_reads(codes)
+    default = inputs.ended_reads(codes)
+    if reads is not None and not _same_reads(reads, default):
+        return _plan_parts(conn, today, row, levers, reads, inputs, codes, need_parts)
+    # phase 10 §7.24 (b) 7, D361: once per call for the same scenario, levers and day on the
+    # usual reads (a preview asked the same plan four times: the plan, the goal, the effects);
+    # the plan and its parts are immutable (frozen schemas, a frozen dataclass)
+    key = (
+        "plan_parts",
+        today,
+        None if row is None else row.model_dump_json(),
+        levers.model_dump_json(),
+        need_parts,
+    )
+    return inputs.once(
+        key, lambda: _plan_parts(conn, today, row, levers, default, inputs, codes, need_parts)
+    )
+
+
+def _same_reads(reads: dict[str, MonthRead], default: dict[str, MonthRead]) -> bool:
+    """`reads` holds exactly the call's own reads for these codes (PlanInputs.reads shares
+    them within a call), so the plan on them is the plan on the default reads."""
+    return reads.keys() == default.keys() and all(reads[m] is default[m] for m in default)
+
+
+def _plan_parts(
+    conn: Connection,
+    today: date,
+    row: HouseholdScenario | None,
+    levers: HouseholdLevers,
+    reads: dict[str, MonthRead],
+    inputs: PlanInputs,
+    codes: frozenset[AllocationCategory],
+    need_parts: bool,
+) -> tuple[HouseholdPlan, PlanParts | None]:
+    """plan_parts on `reads` (its doc)."""
     changes = SP.in_play(levers.spending_changes, codes)
     if levers.budget is not None:  # 3 Dec 2026: never a change on top of a budget line
         changes = budget_guard(changes, levers, codes)

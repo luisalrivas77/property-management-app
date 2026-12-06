@@ -627,7 +627,7 @@ function BalancedPanel({ goal, follow }: { goal: HouseholdGoal; follow: Follow }
   if (!balanced || !goal.goal) return null;
   return (
     <div className="stack goal-panel">
-      {goal.short_at_due != null ? <p>{t.gapLine(dueYear(goal.goal), p.euro(goal.short_at_due))}</p> : null}
+      {goal.short_at_due != null && !goal.tracked ? <p>{t.gapLine(dueYear(goal.goal), p.euro(goal.short_at_due))}</p> : null}
       <p>{balanced.return_rate != null ? t.balancedRate(p.ratio(balanced.return_rate)) : t.balancedTyped}</p>
       <p>{balanced.saving_extra != null ? t.balancedHalf : t.balancedTooMuch}</p>
       {!isZero(balanced.moved_to_saving) ? <p>{t.balancedMoved(p.euro(balanced.moved_to_saving))}</p> : null}
@@ -809,7 +809,7 @@ function LessSpendingPanel({ data, enough, dirty, write }: { data: GoalData; eno
   return (
     <div className="stack goal-panel">
       <p>{t.lessSpendingIntro}</p>
-      {budgetName ? (
+      {budgetName && !goal.tracked ? (
         <p>{goal.reached_with_budget ? t.reachedWithBudget(budgetName, p.month(goal.reached_with_budget)) : t.notReachedWithBudget(budgetName)}</p>
       ) : null}
       <div className="goal-rows">

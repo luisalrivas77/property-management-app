@@ -87,3 +87,13 @@ def test_the_tracking_card_shows_on_the_day_adopted(client_a, world):
     (start,) = got["points"]
     assert start["month_end"] == TODAY.isoformat()
     assert (start["needed"], start["actual"], start["behind"]) == ("0.00", "0.00", False)
+    # §7.24 (b) 2, D357: on the day adopted no payment can have been due, so no word yet: the
+    # reason `too_early` and the day the comparison starts (the first day after the month-end)
+    assert (got["word"], got["reason"]) == (None, "too_early"), got
+    first = TODAY.replace(day=1)
+    starts = first.replace(year=first.year + first.month // 12, month=first.month % 12 + 1)
+    assert got["tracked_from"] == starts.isoformat()
+    # §7.24 (b) 1, D356: the goal the screens read tracks the adopted plan
+    goal = ok(client_a.get(GOAL))
+    assert goal["tracked"] is not None
+    assert goal["tracked"]["monthly"] == goal["goal_path"]["adopted"]["monthly"]

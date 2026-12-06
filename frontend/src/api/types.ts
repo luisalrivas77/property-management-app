@@ -6754,6 +6754,21 @@ export interface components {
          */
         BudgetKeepAnswer: "keep" | "release";
         /**
+         * BudgetKeepCover
+         * @description Phase 10 §7.24 (b) 4, D358: one other cut that grows because an item is kept: a
+         *     category (`key`) lowered by `more` a month, or a fixed payment (`fixed_key`, `label`)
+         *     cancelled only with the keep, `more` its expected monthly amount.
+         */
+        BudgetKeepCover: {
+            key: components["schemas"]["AllocationCategory"];
+            /** Fixed Key */
+            fixed_key?: string | null;
+            /** Label */
+            label?: string | null;
+            /** More */
+            more: string;
+        };
+        /**
          * BudgetKeepKind
          * @description What a „Behalten“ names (§7.18 (c) 2): a category as Monat lists it, or a fixed payment
          *     (stored by its series' payee key and interval).
@@ -6798,6 +6813,8 @@ export interface components {
              * Format: date
              */
             kept_on: string;
+            /** Covered By */
+            covered_by?: components["schemas"]["BudgetKeepCover"][];
         };
         /** BudgetLine */
         BudgetLine: {
@@ -11067,6 +11084,42 @@ export interface components {
          */
         GoalSpending: "wants_only" | "all_equal" | "own";
         /**
+         * GoalTracked
+         * @description Phase 10 §7.24 (b) 1, D356: the adopted plan, while it is followed and not moved, as
+         *     every screen but Durchspielen measures against it. Its stored state, monthly amount and
+         *     return (what the Plan card and the tracking show), and from one walk at those figures the
+         *     month the goal is reached (None: not within the projection), the goal's value at the due
+         *     month and the chart's points (the months of `HouseholdGoal.path`).
+         */
+        GoalTracked: {
+            /**
+             * Adopted On
+             * Format: date
+             */
+            adopted_on: string;
+            state: components["schemas"]["GoalPathState"];
+            /** Monthly */
+            monthly: string;
+            /** Rate */
+            rate?: string | null;
+            /** Month */
+            month?: string | null;
+            /** Due Value */
+            due_value?: string | null;
+            /** Points */
+            points?: components["schemas"]["GoalTrackedPoint"][];
+        };
+        /**
+         * GoalTrackedPoint
+         * @description One point of the tracked plan's chart: the goal's value at a month's end on its walk.
+         */
+        GoalTrackedPoint: {
+            /** Month */
+            month: string;
+            /** Value */
+            value: string;
+        };
+        /**
          * GoalTracking
          * @description `GET /household-goal/tracking`: „Für euer Ziel“ on Anlagen › Übersicht. Since the day
          *     the household chose to follow a return: the money put into its funds and crypto accounts
@@ -11110,6 +11163,8 @@ export interface components {
              * @default 0
              */
             reserve_depots: number;
+            /** Tracked From */
+            tracked_from?: string | null;
             /** Rows */
             rows?: components["schemas"]["GoalPathRow"][];
             /** Points */
@@ -11120,7 +11175,7 @@ export interface components {
          * @description Why the card is not shown (the first three) or shows no word.
          * @enum {string}
          */
-        GoalTrackingReason: "generic_mode" | "no_goal" | "not_following" | "route_gone" | "goal_issue" | "no_plan" | "unpriced" | "unvalued";
+        GoalTrackingReason: "generic_mode" | "no_goal" | "not_following" | "route_gone" | "goal_issue" | "no_plan" | "unpriced" | "unvalued" | "too_early";
         /**
          * GoalTrackingShort
          * @enum {string}
@@ -12062,6 +12117,7 @@ export interface components {
             balanced?: components["schemas"]["GoalBalanced"] | null;
             unreachable?: components["schemas"]["GoalUnreachable"] | null;
             goal_path?: components["schemas"]["GoalPath"] | null;
+            tracked?: components["schemas"]["GoalTracked"] | null;
             /** Assumptions */
             assumptions?: components["schemas"]["GoalAssumption"][];
             /** Todos */

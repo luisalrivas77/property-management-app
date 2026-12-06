@@ -17340,6 +17340,49 @@
         "title": "BudgetKeepAnswer",
         "description": "budget_keep.answer (§7.18 (c), D331, migration 0061): „Behalten“ and „Nicht mehr\nbehalten“."
       },
+      "BudgetKeepCover": {
+        "properties": {
+          "key": {
+            "$ref": "#/components/schemas/AllocationCategory"
+          },
+          "fixed_key": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fixed Key"
+          },
+          "label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Label"
+          },
+          "more": {
+            "type": "string",
+            "pattern": "^[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "More"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "key",
+          "more"
+        ],
+        "title": "BudgetKeepCover",
+        "description": "Phase 10 §7.24 (b) 4, D358: one other cut that grows because an item is kept: a\ncategory (`key`) lowered by `more` a month, or a fixed payment (`fixed_key`, `label`)\ncancelled only with the keep, `more` its expected monthly amount."
+      },
       "BudgetKeepKind": {
         "type": "string",
         "enum": [
@@ -17432,6 +17475,13 @@
             "type": "string",
             "format": "date",
             "title": "Kept On"
+          },
+          "covered_by": {
+            "items": {
+              "$ref": "#/components/schemas/BudgetKeepCover"
+            },
+            "type": "array",
+            "title": "Covered By"
           }
         },
         "additionalProperties": false,
@@ -28586,6 +28636,97 @@
         "title": "GoalSpending",
         "description": "The spending scenario the household adopted for its goal (§7.9 (d))."
       },
+      "GoalTracked": {
+        "properties": {
+          "adopted_on": {
+            "type": "string",
+            "format": "date",
+            "title": "Adopted On"
+          },
+          "state": {
+            "$ref": "#/components/schemas/GoalPathState"
+          },
+          "monthly": {
+            "type": "string",
+            "pattern": "^[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Monthly"
+          },
+          "rate": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+(\\.[0-9]{1,3})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rate"
+          },
+          "month": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Month"
+          },
+          "due_value": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Due Value"
+          },
+          "points": {
+            "items": {
+              "$ref": "#/components/schemas/GoalTrackedPoint"
+            },
+            "type": "array",
+            "title": "Points"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "adopted_on",
+          "state",
+          "monthly"
+        ],
+        "title": "GoalTracked",
+        "description": "Phase 10 §7.24 (b) 1, D356: the adopted plan, while it is followed and not moved, as\nevery screen but Durchspielen measures against it. Its stored state, monthly amount and\nreturn (what the Plan card and the tracking show), and from one walk at those figures the\nmonth the goal is reached (None: not within the projection), the goal's value at the due\nmonth and the chart's points (the months of `HouseholdGoal.path`)."
+      },
+      "GoalTrackedPoint": {
+        "properties": {
+          "month": {
+            "type": "string",
+            "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])$",
+            "title": "Month"
+          },
+          "value": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Value"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "month",
+          "value"
+        ],
+        "title": "GoalTrackedPoint",
+        "description": "One point of the tracked plan's chart: the goal's value at a month's end on its walk."
+      },
       "GoalTracking": {
         "properties": {
           "shown": {
@@ -28775,6 +28916,18 @@
             "title": "Reserve Depots",
             "default": 0
           },
+          "tracked_from": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tracked From"
+          },
           "rows": {
             "items": {
               "$ref": "#/components/schemas/GoalPathRow"
@@ -28808,7 +28961,8 @@
           "goal_issue",
           "no_plan",
           "unpriced",
-          "unvalued"
+          "unvalued",
+          "too_early"
         ],
         "title": "GoalTrackingReason",
         "description": "Why the card is not shown (the first three) or shows no word."
@@ -31402,6 +31556,16 @@
             "anyOf": [
               {
                 "$ref": "#/components/schemas/GoalPath"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "tracked": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/GoalTracked"
               },
               {
                 "type": "null"

@@ -568,6 +568,9 @@ test("the AI's subscription: „KI: Abo“ in Wünsche, its panel, „Kein Abo�
   await abo.getByRole("button", { name: "Kein Abo", exact: true }).click();
   await expect.poll(() => posted.length).toBe(1);
   expect(posted[0]).toEqual({ key: "videodienst-beispiel", interval: "monthly", answer: "hidden" });
+  // the panel steps back by itself once the mark is written (onDone, a history step): wait for
+  // it, or that step lands after the navigation below and undoes it (CI run of 6 Dec 2026)
+  await expect(abo).toBeHidden();
 
   // frame 12: under „Kein Abo (1)“, „Doch ein Abo“ posts `shown`
   await page.goto("/household#d-budget-want");

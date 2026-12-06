@@ -724,6 +724,17 @@ class BudgetKeepKind(StrEnum):
     FIXED = "fixed"
 
 
+class BudgetKeepCover(Schema):
+    """Phase 10 §7.24 (b) 4, D358: one other cut that grows because an item is kept: a
+    category (`key`) lowered by `more` a month, or a fixed payment (`fixed_key`, `label`)
+    cancelled only with the keep, `more` its expected monthly amount."""
+
+    key: AllocationCategory
+    fixed_key: UUID | None = None
+    label: str | None = None
+    more: NonNegativeMoney
+
+
 class BudgetKept(Schema):
     """One item a member keeps, as in force today (§7.18 (i)): `key` the category, or the
     fixed payment's code with `fixed_key` today's series key and `label` its payee;
@@ -736,6 +747,10 @@ class BudgetKept(Schema):
     label: str | None = None
     amount: NonNegativeMoney | None = None
     kept_on: date
+    # §7.24 (b) 4, D358: the proposal with every keep against the one without this keep, what
+    # else it cuts more; empty when nothing else moves (or the rest is `missing`). GET
+    # /household-budget/fixed only: POST /household-budget/keep's answer carries none.
+    covered_by: list[BudgetKeepCover] = Field(default_factory=list)
 
 
 class BudgetTriggerKind(StrEnum):

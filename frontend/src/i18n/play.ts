@@ -294,6 +294,10 @@ const de = {
   // §7.19 (c), D339 („Notfallmodus“, Luis 5 Dec 2026)
   emergencyNote: (wants: string, plans: string) =>
     `In Monaten ohne genug Einkommen zählt die App nur eure Grundbedarfe und pausiert die Sparpläne: ${wants} Wünsche und ${plans} Sparpläne im Monat pausiert.`,
+  // §7.24 (b) 5, D359: whenever a month runs in „Notfallmodus“, not only with a run-out
+  emergencyTitle: "Notfallmodus",
+  emergencyMonths: (first: string, n: number, wants: string, plans: string) =>
+    `Ab ${first} reicht das Einkommen in ${n === 1 ? "1 Monat" : `${n} Monaten`} nicht für Budget und Sparpläne. Dann zählt die App nur eure Grundbedarfe: im ersten dieser Monate ${wants} Wünsche und ${plans} Sparpläne pausiert, den Rest zahlt die Reserve.`,
   runoutWantsPaused: "Wünsche pausiert",
   runoutPlansAll: "Sparpläne",
   runoutPlansPaused: "Sparpläne pausiert",
@@ -603,6 +607,9 @@ const en: Messages = {
     `The reserve target of ${target} covers ${months} months of needs (${need} a month); the reserve pays the needs without the flat's income and one-offs, so the month can differ.`,
   emergencyNote: (wants, plans) =>
     `In months without enough income the app counts only your basic needs and pauses the savings plans: ${wants} of wants and ${plans} of savings plans paused a month.`,
+  emergencyTitle: "Emergency mode",
+  emergencyMonths: (first, n, wants, plans) =>
+    `From ${first} the income does not cover the budget and the savings plans in ${n === 1 ? "1 month" : `${n} months`}. Then the app counts only your basic needs: in the first of these months ${wants} of wants and ${plans} of savings plans paused, the reserve pays the rest.`,
   runoutWantsPaused: "Wants paused",
   runoutPlansAll: "Savings plans",
   runoutPlansPaused: "Savings plans paused",

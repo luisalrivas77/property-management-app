@@ -21,6 +21,7 @@ from hausbuch.rules.goal.goal import (
     reached_in,
     real_months,
     room_ways_out,
+    walked_path,
     without_one_offs,
 )
 from hausbuch.rules.plan.levers import add_months
@@ -154,7 +155,7 @@ def _walk(built: GoalReads, answer: HouseholdGoal) -> dict:
     assert answer.goal_path is not None and answer.target is not None
     if built.goal.goal.kind is not GoalKind.NET_WORTH:
         return {}
-    months = path_months(built.goal, answer.goal_path)
+    months = path_months(built.goal, walked_path(answer))  # §7.24 (b) 1, D356
     if not months:
         return {}
     crossing = next((m for m, v in months if v >= answer.target), None)
@@ -353,8 +354,9 @@ def walks_in_parts(i: GoalInputs, answer: HouseholdGoal) -> dict:
         if parts is not None and parts.month == due and parts.net_worth >= answer.target:
             out["need_parts"] = parts
             out["need_over"] = parts.net_worth - answer.target
-    if answer.goal_path is not None:
-        parts = walk_parts(newest, path_walk(i, answer.goal_path))
+    walked = walked_path(answer)  # §7.24 (b) 1, D356: the adopted plan while tracked
+    if walked is not None:
+        parts = walk_parts(newest, path_walk(i, walked))
         if parts is not None and parts.month == i.goal.year_end:
             out["plan_parts"] = parts
     return out
@@ -378,8 +380,8 @@ def _without(
     if added <= 0:
         return None
     other = without_one_offs(i, added)
-    path = answer.goal_path
-    on_plan = path is not None and path.plan_reached is not None
+    path = walked_path(answer)  # §7.24 (b) 1, D356: the adopted plan while tracked
+    on_plan = path is not None and (answer.tracked is not None or path.plan_reached is not None)
     if on_plan:
         assert path is not None
         with_walk, without_walk = path_walk(i, path), path_walk(other, path)

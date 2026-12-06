@@ -123,7 +123,8 @@ export function useGoalPanelTitle(): (id: string, props: GoalPanelProps) => stri
       case ZIEL_IDS.words:
         return goal.goal ? t.goalTitle : null;
       case ZIEL_IDS.when:
-        return goal.goal && goal.issue == null ? (path?.plan_reached && view && hasPlan(view.state) ? t.whenTitle : t.asNowTitle) : null;
+        // §7.24 (b) 1 (D356): the adopted plan tracked is „Wann ihr am Ziel seid“, never „So wie jetzt“
+        return goal.goal && goal.issue == null ? (goal.tracked || (path?.plan_reached && view && hasPlan(view.state)) ? t.whenTitle : t.asNowTitle) : null;
       case ZIEL_IDS.assumptions:
         return extras.plan || path ? t.assumptionsTitle : null;
       case ZIEL_IDS.risks:
@@ -560,25 +561,30 @@ function WhenPanel(props: GoalPanelProps) {
   const p = usePlanFormat();
   const monthYear = useMonthYear();
   const set = goal.goal;
-  const withPlan = view != null && hasPlan(view.state) && view.path.plan_reached != null && !(view.adopted?.moved && view.followed);
+  // §7.24 (b) 1 (D356): the adopted plan tracked: its month, its value and its walk's points;
+  // the details walk the same plan (their parts and crossing), so nothing at the typed rates
+  const tracked = goal.tracked ?? null;
+  const withPlan = tracked != null || (view != null && hasPlan(view.state) && view.path.plan_reached != null && !(view.adopted?.moved && view.followed));
   const planLines = useWalkLines(withPlan ? (props.extras.details?.plan_parts ?? null) : null, set ? t.netWorthAt(monthYear(set.due_month)) : "");
   if (!set) return null;
   const due = set.due_month;
-  const reached = withPlan ? view.path.plan_reached! : (goal.reached ?? null);
+  const reached = tracked ? (tracked.month ?? null) : withPlan ? view!.path.plan_reached! : (goal.reached ?? null);
   let sub: string | undefined;
   if (reached) {
     const n = monthsBetween(reached, due);
     sub = n > 0 ? t.whenHeadBefore(n, monthYear(due)) : n < 0 ? t.whenHeadAfter(-n, monthYear(due)) : t.whenHeadAt(monthYear(due));
   }
   const d = props.extras.details;
-  const dueValue = withPlan && d?.due_value != null ? d.due_value : goal.projected;
+  const dueValue = tracked ? tracked.due_value : withPlan && d?.due_value != null ? d.due_value : goal.projected;
 
   const walk = d?.walk ?? [];
   const at = withPlan && d?.crossing ? walk.findIndex((m) => m.month === d.crossing) : -1;
   const crossing = at >= 0 ? walk.slice(Math.max(0, at - 2), at + 1) : [];
-  const points = goal.path ?? [];
+  const points: { month: string; as_is: string; balanced?: string | null }[] = tracked
+    ? (tracked.points ?? []).map((point) => ({ month: point.month, as_is: point.value }))
+    : (goal.path ?? []);
   const reachedYear = reached ? reached.slice(0, 4) : null;
-  const hasRoute = points.some((point) => point.balanced != null);
+  const hasRoute = !tracked && points.some((point) => point.balanced != null);
   const rows = points.map((point) => ({
     key: point.month,
     year: (
@@ -596,7 +602,7 @@ function WhenPanel(props: GoalPanelProps) {
     b: hasRoute && point.balanced != null ? p.euro(point.balanced) : "",
   }));
   const { shown, folded } = foldRows(rows);
-  const head: [ReactNode, ReactNode, ReactNode] = [t.colYear, t.colAsNow, hasRoute ? t.colPlan : ""];
+  const head: [ReactNode, ReactNode, ReactNode] = [t.colYear, tracked ? t.colPlan : t.colAsNow, hasRoute ? t.colPlan : ""];
   return (
     <>
       <PanelHead eyebrow={t.eyebrow} number={reached ? monthYear(reached) : t.notWithin} tone="up" sub={sub} />
@@ -616,7 +622,7 @@ function WhenPanel(props: GoalPanelProps) {
               ))}
             </RowList>
           ) : null}
-          <PanelNote>{withPlan && view ? t.planUntilNote(p.euro(view.monthly)) : t.untilNote}</PanelNote>
+          <PanelNote>{tracked ? t.planUntilNote(p.euro(tracked.monthly)) : withPlan && view ? t.planUntilNote(p.euro(view.monthly)) : t.untilNote}</PanelNote>
         </PanelStep>
         {crossing.length > 0 ? (
           <PanelStep title={num(t.stepEnough)}>

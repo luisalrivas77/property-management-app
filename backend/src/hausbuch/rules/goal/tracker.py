@@ -12,8 +12,10 @@ accounts. The readings, pinned by tests/fixtures/phase10/goal_invest.yaml:
    months after the current month, the regular pace without the money already above the
    reserve target that its first month moves at once. The walk's payments do not depend on the
    classes' rates, so they are the difference of two walks of the route, at 0 % and with no
-   rate (the class then kept at its start). Planned by now = per year × days ÷ 365, to the
-   cent.
+   rate (the class then kept at its start). Planned by now = per year × n ÷ 12, to the cent,
+   n the closed months (before today's month) from the first month the plan asks money for
+   (rules/kind_plan `first_month`, as the Plan rows count; phase 10 §7.24 (b) 2, Q-O214: it
+   was per year × days ÷ 365, so a plan paid once a month read „dahinter“ mid-month).
 4. Money in: the external flows of the counted accounts after the day chosen, net, as
    rules/performance counts them; the service leaves a depot counted in the reserve out (D304).
 5. Value change = value now − value at the end of the day chosen − money in; implied change =
@@ -23,6 +25,9 @@ accounts. The readings, pinned by tests/fixtures/phase10/goal_invest.yaml:
    „dahinter“ naming what fell short; a flow without euros or a position without a value
    leaves out what it touches, and the word.
 7. A yearly rate only after 365 days (rules/performance MIN_DAYS), money-weighted.
+8. Phase 10 §7.24 (b) 2, D357: no word until the first month-end after the day chosen has
+   passed (`too_early`, with `tracked_from` the day after it), the boundary of the first Plan
+   row (services/goal_tracking); every figure is still served.
 """
 
 from collections.abc import Sequence
@@ -31,6 +36,7 @@ from datetime import date
 from decimal import Decimal
 from fractions import Fraction
 
+from hausbuch.rules.kind_plan import first_month
 from hausbuch.rules.performance import portfolio as R
 from hausbuch.rules.plan.levers import add_months
 from hausbuch.rules.plan.surplus import ZERO, cent
@@ -202,7 +208,7 @@ def tracking(i: TrackerInputs) -> GoalTracking:
     pace = None if i.projection is None else planned_per_year(i.projection, f, i.today)
     if pace is None:
         return GoalTracking(reason=Reason.NO_PLAN, **out)
-    planned = _cent(Fraction(pace) * Fraction(days, YEAR_DAYS))
+    planned = _cent(Fraction(pace) * Fraction(closed_months(chosen, i.today), 12))
     out |= {"rate": f.rate, "planned_per_year": pace, "planned_by_now": planned}
     if a is None or unpriced:
         return GoalTracking(reason=Reason.UNPRICED if unpriced else Reason.NO_PLAN, **out)
@@ -211,6 +217,11 @@ def tracking(i: TrackerInputs) -> GoalTracking:
     items = [(chosen, a.value_then)]
     items += [(on, amount) for on, amount in a.flows if amount is not None]
     expected = implied(f.rate, items, i.today)
+    starts = tracked_from(chosen)
+    if i.today < starts:
+        return GoalTracking(
+            implied_change=expected, reason=Reason.TOO_EARLY, tracked_from=starts, **out
+        )
     short = []
     if paid < planned:
         short.append(GoalTrackingShort.PAID)
@@ -224,17 +235,31 @@ def tracking(i: TrackerInputs) -> GoalTracking:
     )
 
 
+def closed_months(chosen: date, today: date) -> int:
+    """The months the plan asked money for that have closed by `today` (reading 3)."""
+    first = first_month(chosen)
+    start = int(first[:4]) * 12 + int(first[5:7])
+    return max(0, today.year * 12 + today.month - start)
+
+
+def tracked_from(chosen: date) -> date:
+    """The day the word starts (reading 8): the day after the month-end of the day chosen."""
+    return date(chosen.year + chosen.month // 12, chosen.month % 12 + 1, 1)
+
+
 def _cent(value: Fraction) -> Decimal:
     return cent(Decimal(value.numerator) / Decimal(value.denominator))
 
 
 __all__ = [
     "Actual",
+    "closed_months",
     "Followed",
     "TrackerInputs",
     "followed_of",
     "implied",
     "planned_per_year",
     "route_of",
+    "tracked_from",
     "tracking",
 ]

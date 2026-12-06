@@ -74,6 +74,8 @@ const de = {
   withBudgetAt: (month: string, monthly: string) => `Mit eurem Budget: ${month} · ${monthly} im Monat angelegt`,
   withBudgetNot: (monthly: string) => `Mit eurem Budget (${monthly} im Monat) nicht im Zeitraum`,
   atRateShort: (rate: string) => `bei ${rate} Rendite`,
+  // §7.24 (b) 1 (D356): the adopted plan, tracked: its monthly amount and return
+  trackedAt: (monthly: string) => `${monthly} im Monat`,
   asNowLine: (year: string, today: string) => `Ende ${year} mit Ø ${today}`,
   asNowLate: (target: string, month: string) => `${target} erst im ${month}`,
   asNowMoved: (today: string, n: number) => `am Ziel mit Ø ${today} · ${n} ${n === 1 ? "Monat" : "Monate"} später`,
@@ -169,6 +171,8 @@ const de = {
   orient: (saving: string, due: string, projected: string) =>
     `Zur Orientierung: mit eurem Sparen heute (Ø ${saving} im Monat) erreicht ihr bis ${due} etwa ${projected}.`,
   orientMost: (ceiling: string, value: string) => ` Höchstens drin sind ${ceiling} im Monat, etwa ${value}.`,
+  orientPlan: (monthly: string, due: string, value: string) =>
+    `Zur Orientierung: mit eurem Plan (${monthly} im Monat) habt ihr ${due} etwa ${value}.`,
 
   whenHeadBefore: (n: number, due: string) => `am Ziel, ${n} ${n === 1 ? "Monat" : "Monate"} vor ${due}`,
   whenHeadAfter: (n: number, due: string) => `am Ziel, ${n} ${n === 1 ? "Monat" : "Monate"} nach ${due}`,
@@ -409,6 +413,7 @@ const en: Translation<typeof de> = {
   withBudgetAt: (month, monthly) => `With your budget: ${month} · ${monthly} invested a month`,
   withBudgetNot: (monthly) => `With your budget (${monthly} a month) not within the projection`,
   atRateShort: (rate) => `at a ${rate} return`,
+  trackedAt: (monthly) => `${monthly} a month`,
   asNowLine: (year, today) => `end of ${year} with avg ${today}`,
   asNowLate: (target, month) => `${target} only in ${month}`,
   asNowMoved: (today, n) => `goal reached with avg ${today} · ${n} ${n === 1 ? "month" : "months"} later`,
@@ -497,6 +502,7 @@ const en: Translation<typeof de> = {
 
   orient: (saving, due, projected) => `For orientation: with your saving today (avg ${saving} a month) you reach about ${projected} by ${due}.`,
   orientMost: (ceiling, value) => ` At most there is ${ceiling} a month, about ${value}.`,
+  orientPlan: (monthly, due, value) => `For orientation: with your plan (${monthly} a month) you have about ${value} by ${due}.`,
 
   whenHeadBefore: (n, due) => `goal reached, ${n} ${n === 1 ? "month" : "months"} before ${due}`,
   whenHeadAfter: (n, due) => `goal reached, ${n} ${n === 1 ? "month" : "months"} after ${due}`,

@@ -882,6 +882,7 @@ TrackerReason = Literal[
     "no_plan",
     "unpriced",
     "unvalued",
+    "too_early",  # §7.24 (b) 2, D357
 ]
 
 
@@ -929,6 +930,7 @@ class TrackerExpect(Schema):
     no_rate: Literal["short_history", "unpriced", "unvalued", "no_flows", "no_rate"] | None = None
     word: Literal["on_path", "behind"] | None = None
     short: list[Literal["paid", "value"]] = Field(default_factory=list)
+    tracked_from: date | None = None  # §7.24 (b) 2, D357: served while too early
 
 
 class TrackerCase(RouteCase):
