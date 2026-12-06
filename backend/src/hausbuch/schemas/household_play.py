@@ -8,14 +8,22 @@ answers what the draft does without storing anything; POST /household-play/save 
 from decimal import Decimal
 from uuid import UUID
 
-from pydantic import Field, model_validator
+from pydantic import Field, SerializerFunctionWrapHandler, model_serializer, model_validator
 
 from .allocation import AllocationCategory
 from .budget import BudgetLineChange, BudgetSide
 from .common import Money, NonNegativeMoney, Schema
 from .goal import HouseholdGoal
 from .health import TargetMonths, YearMonth
-from .plan import LEVER_INVALID, BudgetResolution, HouseholdPlan, IncomeChange, OneOff
+from .household_events import HouseholdEvents
+from .plan import (
+    LEVER_INVALID,
+    BudgetResolution,
+    HouseholdPlan,
+    IncomeChange,
+    OneOff,
+    PlannedEvent,
+)
 from .play_effects import PlayEffects
 
 
@@ -30,6 +38,10 @@ class PlayDraft(Schema):
     cancelled: list[UUID] = Field(default_factory=list, max_length=200)
     income_changes: list[IncomeChange] = Field(default_factory=list, max_length=100)
     one_offs: list[OneOff] = Field(default_factory=list, max_length=100)
+    # Phase 10 §7.25 (f), D367: the planned events and the spread above the reserve; None: as
+    # the default scenario holds them
+    events: list[PlannedEvent] | None = Field(default=None, max_length=20)
+    above_target_months: int | None = Field(default=None, ge=1, le=36)
 
     @model_validator(mode="after")
     def _cancelled_with_amounts(self) -> "PlayDraft":
@@ -117,3 +129,13 @@ class PlayPreview(Schema):
     # §7.19 (b) 5, D338: the draft's income stretches and, when the walk uses the reserve up, why
     income_months: list[IncomeMonths] = Field(default_factory=list)
     reserve_runout: ReserveRunout | None = None
+    # Phase 10 §7.25 (g) 3, D368: the draft's planned events (GET /household-events' view on the
+    # draft's levers); left out of the answer when the draft holds no event
+    events: HouseholdEvents | None = None
+
+    @model_serializer(mode="wrap")
+    def _without_no_events(self, handler: SerializerFunctionWrapHandler):
+        data = handler(self)
+        if isinstance(data, dict) and data.get("events") is None:
+            data.pop("events", None)
+        return data

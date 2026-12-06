@@ -23,6 +23,7 @@ from hausbuch.rules.errors import (
     BUDGET_KEEP_TARGET_INVALID,
     HOUSEHOLD_SCENARIO_BUDGET_PROPOSAL_CHANGED,
 )
+from hausbuch.rules.plan import projection as N_SPREAD
 from hausbuch.schemas.allocation import AllocationCategory as C
 from hausbuch.schemas.budget import BudgetKeepAnswer, BudgetKeepKind, BudgetTriggerKind
 from hausbuch.schemas.plan import BudgetKeepRequest, FixedBudgetSave, GoalPathState
@@ -35,6 +36,14 @@ from hausbuch.services.errors import (
 )
 
 pytestmark = pytest.mark.db
+
+
+@pytest.fixture(autouse=True)
+def _above_target_at_once(monkeypatch):
+    """Phase 10 §7.25 (b), D363: these figures were worked for the walk that invests the money
+    above the reserve target in the first month (D301 (a) 3); the default is now 12 months, so
+    the file runs with the at-once spread (the lever's value 1), which D363 keeps."""
+    monkeypatch.setattr(N_SPREAD, "ABOVE_TARGET_MONTHS", 1)
 
 
 @pytest.fixture

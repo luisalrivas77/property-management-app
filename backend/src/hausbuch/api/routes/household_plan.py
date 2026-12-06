@@ -27,6 +27,10 @@ replaces (supersedes_id); services/household_scenarios.py holds the checks.
   through services.fixed_budget.saved_from from the running month); the plan, the goal, the
   effects, the draft budget's side and the goal's month for them (services.household_play).
   Read only: nothing is stored. 422 as the save refuses.
+- GET /household-events, POST /household-events/alone {event} and POST
+  /household-events/invest-months {months} (phase 10 §7.25 (g), D368): the planned events with
+  their preparation, the money above the reserve over months and the plan's months inside an
+  event; „Dieses Ereignis allein“; the spread saved alone (and the followed plan adopted again).
 - POST /household-play/save (the same body and `resolutions`; „Als Budget übernehmen“): 201,
   in one transaction the income changes and one-offs into a row superseding the default, then
   with `amounts` the budget as POST /household-budget/fixed saves it; a refusal or an open
@@ -118,6 +122,12 @@ from hausbuch.schemas.goal import (
     ReferenceRefreshQueued,
 )
 from hausbuch.schemas.goal_details import GoalDetails
+from hausbuch.schemas.household_events import (
+    EventAlone,
+    EventAloneBody,
+    HouseholdEvents,
+    InvestMonthsBody,
+)
 from hausbuch.schemas.household_play import PlayDraft, PlayPreview, PlaySave
 from hausbuch.schemas.plan import (
     BudgetKeepRequest,
@@ -139,6 +149,7 @@ from hausbuch.services import budget_keep as budget_keep_service
 from hausbuch.services import fixed_budget as fixed_budget_service
 from hausbuch.services import goal as goal_service
 from hausbuch.services import goal_details, goal_tracking, household_play, reference_returns
+from hausbuch.services import household_events as events_service
 from hausbuch.services import household_scenarios as scenarios
 from hausbuch.services import plan as plan_service
 from hausbuch.services import plan_page as plan_page_service
@@ -258,6 +269,21 @@ def household_play_preview(body: PlayDraft, cmd: Cmd) -> PlayPreview:
 @router.post("/household-play/save", status_code=201)
 def household_play_save(body: PlaySave, cmd: Cmd) -> HouseholdScenarioBudget:
     return _budget_written(cmd, cmd.run(household_play.save, body))
+
+
+@router.get("/household-events")
+def household_events_get(cmd: Cmd) -> HouseholdEvents:
+    return cmd.read(events_service.household_events, _today())
+
+
+@router.post("/household-events/alone")
+def household_events_alone(body: EventAloneBody, cmd: Cmd) -> EventAlone:
+    return cmd.read(events_service.alone, _today(), body.event)
+
+
+@router.post("/household-events/invest-months", status_code=201)
+def household_events_invest_months(body: InvestMonthsBody, cmd: Cmd) -> HouseholdScenario:
+    return cmd.run(events_service.save_months, body.months)
 
 
 @router.get("/household-goal")

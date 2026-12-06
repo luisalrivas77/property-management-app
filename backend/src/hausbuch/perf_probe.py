@@ -705,6 +705,7 @@ class PageRun:
         await self.get("/api/household-goal/details", "/api/household-goal/details")
         await self.get("/api/household-goal/tracking", "/api/household-goal/tracking")
         await self.get("/api/household-goal/plan", "/api/household-goal/plan")
+        await self.get("/api/household-events", "/api/household-events")  # §7.25
         await self.get("/api/household-budget/fixed", "/api/household-budget/fixed")
         fixed = "/api/household-budget/fixed"
         await self.get(fixed, fixed, {"month": running})

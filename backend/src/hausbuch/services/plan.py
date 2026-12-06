@@ -857,6 +857,10 @@ class PlanParts:
     reserve: Reserve
     projection: N.Projection | None
     basis: L.MonthBasis
+    # Phase 10 §7.25: the levers the month function and the walk read (the stored ones with the
+    # planned events in) and the events' preparation; None without an event
+    walked_levers: HouseholdLevers | None = None
+    prepared: E.Preparation | None = None
 
 
 def _plan(
@@ -1109,7 +1113,13 @@ def _plan_parts(
                 update={"assumptions": _rate_assumptions(row) + flat_assumptions}
             )
     parts = PlanParts(
-        months=tuple(months), means=means, reserve=reserve_end, projection=walked, basis=basis
+        months=tuple(months),
+        means=means,
+        reserve=reserve_end,
+        projection=walked,
+        basis=basis,
+        walked_levers=levers,
+        prepared=prepared,
     )
     return plan.model_copy(
         update={

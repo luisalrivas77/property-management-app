@@ -227,6 +227,9 @@ KEPT_ROUTES: tuple[str, ...] = (
     "/api/household-budget/fixed",
     "/api/household-goal/details",
     "/api/household/one-offs",
+    # Phase 10 §7.25 (g) 1, D368: the planned events, the plan's and the goal's reads plus the
+    # owners and the payslips (rows) and the Berlin day only
+    "/api/household-events",
     "/api/owners/{owner_id}",
     "/api/owners/{owner_id}/anlage-n/exports",
     "/api/income-inputs",
@@ -1373,6 +1376,7 @@ async def warm_member(
     # §7.21 (d): the payments of the running month's categories (householdMonthCards loadLines)
     await get("/api/household/month-lines", {"month": running})
     await get("/api/household-goal/details")
+    await get("/api/household-events")  # §7.25: Ziel, Reserve, Durchspielen and Monat
     window = [m for m in (health.get("window") or {}).get("months") or [] if isinstance(m, str)]
     for each in window:  # the „Ø“ columns' months, when outside the twelve shown
         await get("/api/household/cashflow", {"month": each})
