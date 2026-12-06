@@ -68,5 +68,9 @@ def test_a_shared_reads_stamp_never_reads_another_version():
     STORE.put(_stamp(version=7), ("idle_cards",), "old")
     assert not STORE.get(_stamp(version=8, today=None), ("idle_cards",))[0]
     STORE.put(_stamp(version=8, today=None), ("idle_cards",), "new")
-    assert not STORE.get(_stamp(version=7), ("idle_cards",))[0]
+    # §7.23 (f): a part carries its own version, so a newer one no longer drops the entry; a
+    # stamp of version 7 (a transaction begun before the commit) still reads only 7's part
+    assert STORE.get(_stamp(version=7), ("idle_cards",)) == (True, "old")
+    assert STORE.get(_stamp(version=7, today=None), ("idle_cards",)) == (False, None)
     assert STORE.get(_stamp(version=8, today=None), ("idle_cards",)) == (True, "new")
+    assert STORE.get(_stamp(version=8), ("idle_cards",)) == (False, None)

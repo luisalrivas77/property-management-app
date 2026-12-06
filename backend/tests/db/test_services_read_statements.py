@@ -19,7 +19,7 @@ from hausbuch.db.tables import holding_statement as holding_table
 from hausbuch.schemas.enums import AccountKind
 from hausbuch.schemas.events import EventType, FundSourceNote, PricesFetched
 from hausbuch.schemas.property import OwnerCreate
-from hausbuch.services import health, net_worth, reminders
+from hausbuch.services import health, net_worth, plan_inputs, reminders
 from hausbuch.services.events import append_event
 from hausbuch.services.owners import create_owner
 from hausbuch.services.prices import overview
@@ -56,6 +56,9 @@ def _texts(engine) -> Iterator[list[str]]:
 
 
 def _statements(app_engine, read, ws, query, *args) -> int:
+    # each count is of a computed answer: since phase 10 §7.23 (f) a capture's write leaves
+    # the parts of other tables kept, which would make the later count smaller
+    plan_inputs.clear()
     with _counted(app_engine) as seen:
         read(ws, query, *args)
     return seen[0]
