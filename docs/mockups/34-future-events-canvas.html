@@ -1,0 +1,485 @@
+<title>Geplante Ereignisse · Canvas</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap">
+<style>
+:root{--pg:#e7ebe8;--pgt:#121a16;--pgm:#4b5650;--pgc:#ffffff;--pgb:#d6ddd8;--pga:#1f6f54;--pgw:#fdf0dc;--pgwt:#6b4200}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){--pg:#0c110f;--pgt:#eef4f0;--pgm:#a9b7af;--pgc:#151d19;--pgb:#2a3530;--pga:#6fd0a6;--pgw:#3a2a10;--pgwt:#ffd79a;color-scheme:dark}}
+:root[data-theme="dark"]{--pg:#0c110f;--pgt:#eef4f0;--pgm:#a9b7af;--pgc:#151d19;--pgb:#2a3530;--pga:#6fd0a6;--pgw:#3a2a10;--pgwt:#ffd79a;color-scheme:dark}
+*,*::before,*::after{box-sizing:border-box}
+body{background:var(--pg);color:var(--pgt);font-family:Manrope,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;font-size:15px;line-height:1.5}
+.wrap{max-width:1180px;margin:0 auto;padding-block:28px 60px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+.eyebrow{font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--pgm);margin:0 0 6px}
+h1{font-size:30px;margin:0 0 8px;text-wrap:balance}section>h2{font-size:22px;margin:0 0 4px;text-wrap:balance}
+.lead{color:var(--pgm);margin:0 0 12px;max-width:68ch}
+.jump{display:flex;flex-wrap:wrap;gap:8px}
+.jump a{color:var(--pga);text-decoration:none;font-weight:700;border:1px solid var(--pgb);background:var(--pgc);padding:6px 12px;border-radius:20px}
+section{margin-top:44px;padding-top:8px;border-top:1px solid var(--pgb)}
+.note{background:var(--pgw);color:var(--pgwt);border-radius:12px;padding:10px 14px;max-width:72ch;margin:0 0 14px;font-weight:600}
+.frames{display:flex;flex-wrap:wrap;gap:22px;justify-content:center;align-items:flex-start;margin-top:10px}
+.fr{display:flex;flex-direction:column;gap:6px;max-width:100%}
+.cap{font-weight:800;font-size:14px;margin:0;max-width:370px}
+.capd{color:var(--pgm);font-size:13px;margin:0;max-width:370px}
+.ph{width:370px;max-width:100%;border-radius:28px;padding:10px;background:#2a302d;box-shadow:0 10px 30px rgba(0,0,0,.18)}
+.ph.w360{width:380px}.ph.w360 .scr{width:360px;max-width:100%}
+.inv{border-collapse:collapse;width:100%;font-size:14px;background:var(--pgc);border:1px solid var(--pgb);border-radius:12px;overflow:hidden}
+.inv th,.inv td{text-align:left;padding:7px 10px;border-top:1px solid var(--pgb);vertical-align:top}
+.inv th{font-size:12px;text-transform:uppercase;letter-spacing:.05em;color:var(--pgm)}
+.tw{overflow-x:auto;margin-top:12px}
+.inv td.drop{color:#b3261e;font-weight:700}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]) .inv td.drop{color:#ff8f9c}}
+:root[data-theme="dark"] .inv td.drop{color:#ff8f9c}
+
+/* the app's screens: Summer (26b) tokens, forced light or dark per frame */
+.L{--bg:#eef2ef;--surf:#ffffff;--surf2:#f5f8f6;--border:#dbe2dd;--text:#101914;--text2:#34403a;--muted:#55615a;--hero:#0f4a37;--herot:#ffffff;--heros:#cde8db;--heroup:#8ff0c2;--herodown:#ffb4c0;--up:#0d7349;--down:#b3261e;--uptint:#e3f4ea;--downtint:#fbe7e6;--accent:#1f6f54;--bar:#ffffff;--op:#1f6f54;--rule:#101914;--res:#eef6f1;--warn:#8a5200;--warntint:#fdf0dc;--track:#e2e8e4;--kp:#c8432a;--kf:#1c74d0;--kc:#b98500;--kb:#0b8a78}
+.D{--bg:#0a0f0d;--surf:#141c18;--surf2:#18221d;--border:#2b3731;--text:#f4f9f6;--text2:#d6e1db;--muted:#b1bfb7;--hero:#0e3a2c;--herot:#ffffff;--heros:#bfe3d2;--heroup:#74f2b6;--herodown:#ff9aa9;--up:#6fe6ab;--down:#ff8f9c;--uptint:#14301f;--downtint:#3a1b1e;--accent:#6fd0a6;--bar:#111815;--op:#6fd0a6;--rule:#f4f9f6;--res:#16271f;--warn:#ffc46b;--warntint:#3a2a10;--track:#26322c;--kp:#ff8a70;--kf:#6cb8ff;--kc:#ffd060;--kb:#38c9b0}
+.scr{background:var(--bg);color:var(--text);border-radius:20px;overflow:hidden;padding:14px 14px 0;display:flex;flex-direction:column;gap:10px}
+.scr.pnl{background:var(--surf);padding:14px 18px 18px;gap:0}
+.top{display:flex;justify-content:space-between;align-items:baseline}.ttl{font-size:20px;font-weight:800}
+.mode{font-size:12px;font-weight:700;color:var(--muted);border:1px solid var(--border);padding:2px 8px;border-radius:12px}
+.tabs{display:flex;gap:4px;background:var(--surf);border:1px solid var(--border);border-radius:12px;padding:3px;font-size:12.5px;font-weight:700}
+.tabs span{flex:1;text-align:center;padding:5px 2px;border-radius:9px;color:var(--muted);white-space:nowrap}
+.tabs .on{background:var(--hero);color:var(--herot)}
+.hero{background:var(--hero);color:var(--herot);border-radius:14px;padding:13px 15px}
+.hk{font-size:13px;font-weight:700;color:var(--heros);display:flex;justify-content:space-between}
+.hv{font-size:30px;font-weight:800;letter-spacing:-.01em;white-space:nowrap;line-height:1.2}
+.hs{font-size:13px;font-weight:700;color:var(--heros);white-space:nowrap}
+.hs .p{color:var(--heroup)}.hs .n{color:var(--herodown)}
+.card{background:var(--surf);border:1px solid var(--border);border-radius:14px;padding:12px 14px;display:flex;flex-direction:column;gap:6px}
+.card.main{border:2px solid var(--accent)}
+.ch{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:13px;font-weight:800;color:var(--text2)}
+.ch .cv{color:var(--muted);font-weight:800}
+.big{font-size:24px;font-weight:800;white-space:nowrap;line-height:1.2}
+.big.s{font-size:20px}
+.one{font-size:13px;color:var(--muted);font-weight:600;margin:0}
+.g2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.g3{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.tile{background:var(--surf);border:1px solid var(--border);border-radius:12px;padding:10px 12px;min-width:0;position:relative;overflow:hidden}
+.tile.edge::before{content:"";position:absolute;left:0;top:0;bottom:0;width:4px;background:var(--k)}
+.tk{display:flex;align-items:center;gap:6px;font-size:12.5px;font-weight:700;color:var(--text2);white-space:nowrap}
+.tv{font-size:18px;font-weight:800;white-space:nowrap;margin:2px 0 0;font-variant-numeric:tabular-nums}
+.ts{font-size:12px;font-weight:700;color:var(--muted);white-space:nowrap}
+.dot{width:10px;height:10px;border-radius:50%;flex:none;display:inline-block;background:var(--k)}
+.chip{display:inline-block;font-size:12px;font-weight:800;padding:1px 7px;border-radius:10px;white-space:nowrap}
+.chip.up{background:var(--uptint);color:var(--up)}.chip.dn{background:var(--downtint);color:var(--down)}
+.chip.warn{background:var(--warntint);color:var(--warn)}
+.chip.neu{background:var(--surf2);color:var(--text2);border:1px dashed var(--muted)}
+.pill{display:inline-flex;align-self:flex-start;font-size:12.5px;font-weight:800;padding:2px 10px;border-radius:12px;background:var(--uptint);color:var(--up)}
+.pill.amber{background:var(--warntint);color:var(--warn)}
+.pill.new{background:var(--surf2);color:var(--text2);border:1px dashed var(--muted)}
+.kbar{display:flex;gap:3px;height:12px;border-radius:7px;overflow:hidden}
+.kbar i{display:block;background:var(--k)}
+.pb{height:10px;border-radius:6px;background:var(--track);overflow:hidden}.pb i{display:block;height:100%;background:var(--accent);border-radius:6px}
+.hero .pb{background:rgba(255,255,255,.18)}.hero .pb i{background:var(--heroup)}
+.pbf{display:flex;justify-content:space-between;font-size:12.5px;font-weight:700;color:var(--muted)}
+.hero .pbf{color:var(--heros)}
+.rows{display:flex;flex-direction:column}
+.rw{display:grid;grid-template-columns:auto 1fr auto auto;align-items:center;gap:8px;padding:7px 0;border-top:1px solid var(--border);font-size:14px}
+.rw:first-child{border-top:0}
+.rw .n{font-weight:700;min-width:0}.rw b{white-space:nowrap;font-variant-numeric:tabular-nums}.rw .m{font-size:12px;color:var(--muted);font-weight:700;white-space:nowrap}
+.rw .c{color:var(--muted);font-weight:800}
+.lev{display:grid;grid-template-columns:1fr auto;gap:4px 8px;align-items:center;padding:8px 0;border-top:1px solid var(--border)}
+.lev:first-of-type{border-top:0}
+.lev .ln{font-size:14px;font-weight:700}
+.step{display:flex;align-items:center;border:1px solid var(--border);border-radius:10px;overflow:hidden;font-weight:800}
+.step span{padding:3px 10px;color:var(--accent)}.step b{padding:3px 8px;min-width:58px;text-align:center;background:var(--surf2);white-space:nowrap}
+.step.chg b{background:var(--warntint);color:var(--warn)}
+.lev .mk{grid-column:1/-1}
+.btns{display:flex;gap:8px;flex-wrap:wrap}
+.btn{font:inherit;font-size:14px;font-weight:800;border-radius:10px;padding:7px 14px;border:0;background:var(--accent);color:var(--surf)}
+.btn.sec{background:transparent;color:var(--accent);border:1.5px solid var(--accent)}
+.btn.full{width:100%}
+.lnk{color:var(--accent);font-weight:800;font-size:14px}
+.ntc{background:var(--warntint);color:var(--warn);border-radius:10px;padding:6px 10px;font-size:12.5px;font-weight:700}
+.chart{width:100%;height:auto;display:block}
+.nav{display:flex;justify-content:space-between;background:var(--bar);border-top:1px solid var(--border);margin:0 -14px;padding:9px 14px 13px;font-size:11px;font-weight:700;color:var(--muted)}
+.nav .on{color:var(--accent)}
+/* today: a miniature of the long page as it is now */
+.old{font-size:12px;line-height:1.35;color:var(--text2)}
+.old .card{gap:3px;padding:9px 11px}
+.old h4{margin:0;font-size:13.5px}
+.old p{margin:0}
+.old .grey{color:var(--muted)}
+.old .tbl{display:grid;grid-template-columns:repeat(6,1fr);gap:2px;font-size:10px;color:var(--muted)}
+.old .tbl i{height:7px;background:var(--track);border-radius:2px}
+.fade{position:relative}.fade::after{content:"↓ goes on for about 6 more screens";display:block;text-align:center;font-size:12px;font-weight:800;color:var(--muted);padding:8px 0 12px}
+/* side panel and the calculation template (27, 31) */
+.pn-top{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px}
+.pn-back{color:var(--accent);font-weight:700;font-size:14px}
+.pn-eyebrow{margin:0;font-size:12px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--muted)}
+.pn-title{margin:0;font-size:20px;font-weight:800}
+.pn-main{margin:4px 0 0;font-size:28px;font-weight:800;white-space:nowrap}
+.pn-sub{margin:0 0 4px;color:var(--text2);font-weight:600}
+.pn-sec{border-top:1px solid var(--border);margin-top:14px;padding-top:12px}
+.pn-sec h3{margin:0 0 8px;font-size:15px;font-weight:800}
+.sh{margin:10px 0 2px;font-size:12px;font-weight:800;letter-spacing:.04em;text-transform:uppercase;color:var(--muted)}
+.cr{display:grid;grid-template-columns:22px 1fr auto;align-items:baseline;gap:8px;padding:7px 0;border-top:1px solid var(--border);font-size:14.5px}
+.calc .cr:first-child{border-top:0}
+.op{font-weight:800;color:var(--op);text-align:center;font-size:17px;line-height:1}
+.cl{display:flex;align-items:center;gap:6px;min-width:0;font-weight:600}
+.cv{font-weight:800;white-space:nowrap;font-variant-numeric:tabular-nums}
+.cr.res{border-top:2px solid var(--rule);background:var(--res);margin:0 -8px;padding:9px 8px;border-radius:0 0 8px 8px}
+.cr.res .cl{font-weight:800}.cr.res .cv{font-size:16px}
+.fn{font-size:10px;font-weight:800;color:var(--op);margin-left:2px;vertical-align:super;line-height:0}
+.legend{list-style:none;margin:10px 0 0;padding:0;font-size:12.5px;line-height:1.45;color:var(--muted)}
+.legend li{display:flex;gap:6px;margin-top:3px}.legend li .fn{vertical-align:baseline;line-height:inherit;margin:0;min-width:8px;font-size:11px}
+.legend li.plain{padding-left:14px}
+.yr{display:grid;grid-template-columns:44px 1fr 1fr;gap:8px;padding:6px 0;border-top:1px solid var(--border);font-size:13.5px;font-variant-numeric:tabular-nums}
+.yr b{text-align:right;white-space:nowrap}.yr.h{font-size:11.5px;font-weight:800;color:var(--muted);text-transform:uppercase;border-top:0}
+.yr.sale{background:var(--res);margin:0 -8px;padding:6px 8px;border-radius:6px;font-weight:800}
+.cmp{display:grid;grid-template-columns:1fr auto auto;gap:6px 12px;align-items:baseline;font-size:14px;font-variant-numeric:tabular-nums}
+.cmp .h{font-size:11.5px;font-weight:800;color:var(--muted);text-transform:uppercase;text-align:right}.cmp .h:first-child{text-align:left}
+.cmp .o{color:var(--muted);text-align:right;white-space:nowrap}.cmp .nw{font-weight:800;text-align:right;white-space:nowrap}
+.cmp .nw.up{color:var(--up)}.cmp .nw.dn{color:var(--down)}.cmp .nw.warn{color:var(--warn)}
+.cmp>span{padding-top:6px;border-top:1px solid var(--border)}.cmp>.h{border-top:0;padding-top:0}
+.delta{font-size:14px;font-weight:800;margin-left:6px}.delta.up{color:var(--up)}.delta.dn{color:var(--down)}
+
+.L{--cwo:#2f6fd6;--cle:#2c9a57;--ces:#e06a1f;--cmo:#7653d6;--cre:#0b98ad;--cve:#5a6b85;--ckl:#cf3f86;--cfr:#b88a00;--cdr:#3e9bd6;--surplus:#e6f5ec;--surplusb:#bfe5cf;--difftint:#fff4e2}
+.D{--cwo:#7fb0ff;--cle:#6fdc98;--ces:#ffa66b;--cmo:#b9a3ff;--cre:#5fd8ea;--cve:#a9b8cf;--ckl:#ff8cc2;--cfr:#ffd060;--cdr:#8fd0ff;--surplus:#13291d;--surplusb:#24533a;--difftint:#2d2212}
+.picker{display:flex;justify-content:space-between;align-items:center;font-size:14px;font-weight:800}
+.picker span{border:1px solid var(--border);background:var(--surf);border-radius:10px;padding:4px 10px}
+.hero .hrow{display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin-top:2px}
+.sbar{display:flex;height:10px;border-radius:6px;overflow:hidden;gap:2px;margin:6px 0 2px}
+.sbar i{display:block;height:100%}
+.hero .sbar{background:rgba(255,255,255,.15)}
+.hleg{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:12px;font-weight:700;color:var(--heros)}
+.hleg span{display:inline-flex;align-items:center;gap:5px}.hleg i{width:8px;height:8px;border-radius:50%;display:inline-block}
+.ic{width:26px;height:26px;border-radius:8px;display:inline-flex;align-items:center;justify-content:center;font-size:12px;font-weight:800;color:#fff;background:var(--k);flex:none}
+.D .ic{color:#0a0f0d}
+.crow{display:grid;grid-template-columns:auto 1fr auto auto;align-items:center;gap:10px;padding:7px 0;border-top:1px solid var(--border);font-size:14px}
+.crow:first-child{border-top:0}.crow .n{font-weight:700;min-width:0}.crow b{white-space:nowrap;font-variant-numeric:tabular-nums}.crow .c{color:var(--muted)}
+.crow .m{display:block;font-size:12px;font-weight:600;color:var(--muted)}
+.big2{font-size:26px;font-weight:800;line-height:1.1;white-space:nowrap}
+.card.surplus{background:var(--surplus);border-color:var(--surplusb)}
+.card.diff{background:var(--difftint)}
+
+.sub{border-top:1px solid var(--border)}.sub:first-of-type{border-top:0}
+.subh{display:grid;grid-template-columns:16px 1fr auto auto;gap:10px;align-items:center;padding:10px 0;font-size:14px}
+.subh .n{font-weight:800}.subh .c{color:var(--muted);font-size:13px;white-space:nowrap}.subh .ar{color:var(--accent);font-weight:800}
+.sub.on{background:var(--surf2);border-radius:10px;padding:0 10px;margin:4px -10px}
+.subl{padding:0 0 6px 26px}.subl .pay{grid-template-columns:48px 1fr auto}
+.bp{position:relative;margin-top:8px}
+.bp .bb{display:flex;align-items:flex-end;gap:8px;height:78px}
+.bp .bb i{flex:1;display:block;border-radius:5px 5px 2px 2px;background:var(--surplusb)}
+.bp .bb i.lo{background:var(--warn);opacity:.75}
+.bp .bb i.est{background:repeating-linear-gradient(135deg,var(--surplusb) 0 5px,transparent 5px 9px);border:1.5px dashed var(--up)}
+.bp .pl{position:absolute;left:0;right:0;border-top:2px dashed var(--text2)}
+.bp .pl span{position:absolute;right:0;top:-18px;font-size:11px;font-weight:800;color:var(--text2);background:var(--surplus);padding:0 4px;border-radius:4px}
+.bp .bl{display:flex;gap:8px;margin-top:3px}.bp .bl span{flex:1;text-align:center;font-size:11px;font-weight:700;color:var(--muted)}.bp .bl .on{color:var(--text)}
+.bars{display:flex;align-items:flex-end;gap:8px;height:74px;margin-top:4px}
+.bars div{flex:1;display:flex;flex-direction:column;align-items:center;gap:3px;height:100%;justify-content:flex-end}
+.bars i{display:block;width:100%;border-radius:5px 5px 2px 2px;background:var(--surplusb)}
+.bars .on i{background:var(--up)}
+.bars span{font-size:11px;font-weight:700;color:var(--muted)}.bars .on span{color:var(--text)}
+.split{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:6px}
+.split div{background:var(--surf);border-radius:10px;padding:7px 10px}
+.split .k{font-size:12px;font-weight:700;color:var(--muted)}.split .v{font-size:17px;font-weight:800}
+.badge{display:inline-flex;font-size:12.5px;font-weight:800;padding:3px 10px;border-radius:12px;background:var(--warntint);color:var(--warn);align-self:flex-start}
+.todo{display:grid;grid-template-columns:1fr auto;gap:8px;align-items:center;padding:8px 0;border-top:1px solid var(--border);font-size:14px;font-weight:700}
+.todo .btn{padding:5px 10px;font-size:13px}
+.cmp3{display:grid;grid-template-columns:1fr auto auto;gap:6px 14px;font-size:14px;font-variant-numeric:tabular-nums}
+.cmp3>span{padding-top:8px;border-top:1px solid var(--border)}.cmp3>.h{border-top:0;padding-top:0;font-size:11.5px;font-weight:800;color:var(--muted);text-transform:uppercase}
+.cmp3 .r{text-align:right;white-space:nowrap}.cmp3 .m{color:var(--muted)}
+.pay{display:grid;grid-template-columns:52px 1fr auto;gap:10px;align-items:center;padding:9px 0;border-top:1px solid var(--border);font-size:14px}
+.pay:first-of-type{border-top:0}.pay .d{color:var(--muted);font-weight:700;white-space:nowrap;font-size:13px}.pay b{white-space:nowrap}
+.pay .t{display:block;font-size:12px;font-weight:700;color:var(--k)}
+/* more room in every calculation (Luis: „more spacing to each calculation“) */
+.calc .cr{padding:11px 0;gap:10px}
+.calc .cr.res{padding:12px 8px}
+.calc+.sh,.calc+.calc{margin-top:18px}
+.pnl .sh{margin:18px 0 4px}
+.pnl .legend{margin-top:14px}
+/* computer width */
+.desk{width:1000px;max-width:none;border-radius:16px;padding:10px;background:#2a302d}
+.desk .scr{border-radius:10px;padding:0;gap:0}
+.dtop{display:flex;align-items:center;gap:18px;padding:12px 20px;background:var(--surf);border-bottom:1px solid var(--border);font-size:13.5px;font-weight:700;color:var(--muted)}
+.dtop b{color:var(--text);font-size:17px;margin-right:10px}.dtop .on{color:var(--accent);border-bottom:2px solid var(--accent);padding-bottom:2px}
+.dbody{display:grid;grid-template-columns:1fr 360px;min-height:560px}
+.dmain{padding:16px 20px;display:flex;flex-direction:column;gap:10px}
+.dside{background:var(--surf);border-left:1px solid var(--border);padding:16px 18px}
+.d2{display:grid;grid-template-columns:1fr 1fr;gap:10px;align-items:start}
+.dcol{display:flex;flex-direction:column;gap:10px}
+.op.carry{font-size:15px;color:var(--accent)}
+.L{--cn:#2f6fd6;--cw:#e06a1f;--cs:#2c9a57;--co:#c8432a}
+.D{--cn:#7fb0ff;--cw:#ffa66b;--cs:#6fdc98;--co:#ff8a70}
+.card.cls{background:color-mix(in srgb,var(--k) 8%,var(--surf));border-left:5px solid var(--k)}
+.card.cls .ch{color:var(--text)}
+.card.cls .big2{color:var(--k)}
+.tbar{position:relative;height:10px;border-radius:6px;background:color-mix(in srgb,var(--k) 18%,var(--surf));margin:7px 0 3px}
+.tbar i{display:block;height:100%;border-radius:6px;background:var(--k)}
+.tbar b{position:absolute;top:-5px;bottom:-5px;width:3px;border-radius:2px;background:var(--text)}
+.hbar{display:flex;height:12px;border-radius:7px;overflow:hidden;gap:2px;margin:8px 0 4px;background:rgba(255,255,255,.2)}
+.hbar i{display:block;height:100%}
+.avg{display:inline-block;font-size:12px;font-weight:800;padding:2px 9px;border-radius:10px;background:var(--surf2);color:var(--text2)}
+.hdr{display:flex;justify-content:space-between;align-items:center}
+.tg{display:inline-block;width:38px;height:22px;border-radius:12px;background:var(--surf2);position:relative;border:1px solid var(--border);flex:none}
+.tg::after{content:"";position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:50%;background:var(--muted)}
+.tg.on{background:var(--co);border-color:transparent}.tg.on::after{left:18px;background:#fff}
+.orow{display:grid;grid-template-columns:auto 1fr auto;gap:10px;align-items:center;padding:10px 0;border-top:1px solid var(--border);font-size:14px}
+.orow .m{display:block;font-size:12px;font-weight:700;color:var(--muted)}.orow .n{font-weight:700}
+.step{display:inline-flex;align-items:center;border:1.5px solid var(--border);border-radius:10px;overflow:hidden;font-weight:800;font-size:14px;white-space:nowrap}
+.step span{padding:4px 10px}.step .pm{color:var(--accent);background:var(--surf2)}
+.trow{display:grid;grid-template-columns:auto 1fr auto;gap:10px;align-items:center;padding:11px 0;border-top:1px solid var(--border);font-size:14px;font-weight:700}
+.trow .m{display:block;font-size:12px;font-weight:700;color:var(--muted)}
+.refs{display:flex;flex-wrap:wrap;gap:8px;margin-top:6px}
+.rchip{border:1.5px solid var(--accent);color:var(--accent);border-radius:12px;padding:5px 11px;font-weight:800;font-size:13px;background:var(--surf)}
+.rsrc{display:block;font-size:11px;font-weight:700;color:var(--muted)}
+.seg{display:inline-flex;border:1px solid var(--border);border-radius:9px;overflow:hidden;font-size:12px;font-weight:800}
+.seg span{padding:4px 9px;color:var(--muted)}.seg .on{background:var(--k);color:#fff}.D .seg .on{color:#0a0f0d}
+.task{background:var(--warntint);border-radius:12px;padding:10px 12px;margin-top:12px;font-size:14px;font-weight:700;display:flex;flex-direction:column;gap:8px}
+.task .btn{padding:5px 11px;font-size:13px}
+.three{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-top:10px}
+.three div{background:var(--surf2);border-radius:10px;padding:7px 9px}.three .k{font-size:11.5px;font-weight:800;color:var(--muted)}.three .v{font-size:16px;font-weight:800;white-space:nowrap}
+.lnkrow{display:flex;justify-content:space-between;font-size:14px;font-weight:800;color:var(--accent);padding:4px 2px}
+.ptot{display:grid;grid-template-columns:1fr auto;padding:10px 8px;margin-top:4px;border-radius:9px;background:color-mix(in srgb,var(--k) 10%,var(--surf));font-weight:800;font-size:14px}
+.L{--cha:#0f8a7a;--cab:#c2410c;--cge:#b0306a;--cel:#4d5fb0}.D{--cha:#5fe0cc;--cab:#ff9f6b;--cge:#ff8cc2;--cel:#9fb0ff}.L{--cwo:#2f6fd6}.D{--cwo:#7fb0ff}.op.carry{font-size:15px;color:var(--accent)}.crow .ar,.cmp3 .ar{color:var(--accent);font-weight:800}.hero .hs .p.pill{background:#fff;color:var(--hero);padding:3px 10px;border-radius:999px;font-weight:800}.orow.mv{grid-template-columns:26px minmax(0,1fr) 152px}.orow.mv .n{overflow-wrap:anywhere}.orow.mv .seg{display:flex;width:152px}.orow.mv .seg span{flex:1;text-align:center;padding:5px 0}.opts{display:flex;flex-wrap:wrap;gap:22px;justify-content:center;margin-top:10px}.opt{display:flex;flex-direction:column;gap:6px;width:330px;max-width:100%}.opt .pair{display:grid;grid-template-columns:1fr 1fr;gap:8px}.opt .scr{padding:10px;border-radius:14px;gap:8px}.opt .big2{font-size:22px}.sw{display:flex;gap:6px;align-items:center;font-size:13px;font-weight:700}.sw i{width:14px;height:14px;border-radius:4px;display:inline-block}
+.L{--cwo:#7653d6;--goal:#eef3ff;--goalb:#cbd9f7;--go:#1c6fd0;--gotint:#e4eefc}
+.D{--cwo:#b9a3ff;--goal:#141d2e;--goalb:#2b3d5e;--go:#8fc0ff;--gotint:#182b45}
+.card.goal{background:var(--goal);border-color:var(--goalb)}
+.gh{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+.gpb{margin-top:8px}.gpb i{background:var(--go)}
+.L{--bh:#1f3b66;--bhs:#d5e1f6}.D{--bh:#18304f;--bhs:#c9d8f0}
+.bhero{background:var(--bh)}
+.hchk{margin-top:10px;border-top:1px solid rgba(255,255,255,.18);padding-top:8px}
+.hck{display:flex;justify-content:space-between;font-size:12px;font-weight:800;letter-spacing:.04em;text-transform:uppercase;color:var(--bhs);margin-bottom:2px}
+.hcr{display:flex;align-items:center;gap:9px;padding:5px 0;font-size:14px;font-weight:700}
+.hcr span{flex:1;min-width:0}.hcr b{font-size:15px;white-space:nowrap}
+.hcr i{width:15px;height:15px;border:2px solid var(--bhs);border-radius:4px;flex:none}
+.hcr.done i{background:var(--heroup);border-color:var(--heroup);position:relative}
+.hcr.done i::after{content:"";position:absolute;left:3px;top:0;width:4px;height:8px;border:solid var(--bh);border-width:0 2px 2px 0;transform:rotate(45deg)}.bhero .hk,.bhero .hs,.bhero .hsplit span{color:var(--bhs)}
+.ghero .hrow span{white-space:normal;overflow:visible}.ghero .gh{margin-top:2px}.ghero .hv{font-size:26px}
+.hero .wchip{background:#fff}
+.hero .hbtn{background:#fff;color:var(--hero);margin-top:10px}
+.hopt{display:flex;align-items:center;gap:8px;padding:6px 0;border-top:1px solid rgba(255,255,255,.12)}.hopt:first-of-type{border-top:0}.hopt>span:first-child{flex:1;min-width:0;display:flex;flex-direction:column;font-size:14px}.hopt .m{font-size:12px;font-weight:600;color:var(--bhs)}.hopt .v{font-size:15px;white-space:nowrap}.hopt .cv{color:var(--bhs);font-weight:800}.bhero .btn{color:var(--bh)}
+.wchip{display:inline-flex;font-size:12.5px;font-weight:800;padding:3px 10px;border-radius:12px;white-space:nowrap}
+.wchip.up{background:var(--uptint);color:var(--up)}.wchip.go{background:var(--gotint);color:var(--go)}.wchip.warn{background:var(--warntint);color:var(--warn)}.wchip.dn{background:var(--downtint);color:var(--down)}
+.hsplit{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
+.hsplit div{background:rgba(255,255,255,.12);border-radius:10px;padding:6px 10px;display:flex;flex-direction:column}
+.hsplit span{font-size:12px;font-weight:700;color:var(--heros)}.hsplit b{font-size:17px}
+.hp{background:rgba(255,255,255,.16);border-radius:10px;padding:0 8px;font-weight:800;color:var(--heroup)}.hp.warn{color:#ffd88a}
+.hnote{margin:10px 0 0;font-size:13px;font-weight:700;color:var(--heros)}
+.hbtn{margin-top:10px;background:#fff;color:var(--hero);width:100%}
+.zch{width:100%;height:auto;display:block;margin-top:4px}.zt{font-size:10px;font-weight:700;fill:var(--muted)}
+.zl{color:var(--muted);margin-top:2px}
+.card.oo{background:var(--downtint);border-color:transparent}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:2px}
+.ach{font-size:12.5px;font-weight:800;padding:3px 9px;border-radius:10px;color:var(--k);background:color-mix(in srgb,var(--k) 14%,transparent)}
+.zrow{display:grid;grid-template-columns:1fr auto auto;gap:10px;align-items:center;padding:8px 0;border-top:1px solid var(--border);font-size:14px}
+.zrow:first-child{border-top:0}.zrow .n{font-weight:700;min-width:0;display:flex;align-items:center;gap:7px}.zrow b{white-space:nowrap}
+.dot{width:9px;height:9px;border-radius:50%;background:var(--k);display:inline-block;flex:none}
+.steps{margin:2px 0 0;padding:0;list-style:none;counter-reset:s;display:flex;flex-direction:column;gap:2px}
+.steps li{counter-increment:s;display:grid;grid-template-columns:26px 1fr;column-gap:8px;padding:7px 0;border-top:1px solid var(--border);font-size:14px;font-weight:600}
+.steps li:first-child{border-top:0}
+.steps li::before{content:counter(s);grid-row:span 2;width:22px;height:22px;border-radius:50%;background:var(--uptint);color:var(--up);font-weight:800;font-size:12.5px;display:flex;align-items:center;justify-content:center}
+.steps .m{grid-column:2;font-size:12px;color:var(--muted);font-weight:600}
+.lnkcard{display:flex;justify-content:space-between;align-items:center;background:var(--surf);border:1px solid var(--border);border-radius:14px;padding:12px 14px;font-size:14px;color:var(--accent);font-weight:800}
+.lnkcard .m{display:block;font-size:12px;color:var(--muted);font-weight:600}
+.lnk{color:var(--accent);font-weight:800;font-size:13px}
+.todo .m{display:block;font-size:12px;color:var(--muted);font-weight:600}
+.wlist{display:flex;flex-direction:column;gap:6px}
+.wrow{display:grid;grid-template-columns:120px 1fr;gap:10px;align-items:center;font-size:13.5px;padding:6px 8px;border-radius:10px}
+.wrow.on{background:var(--surf2);outline:1.5px solid var(--up)}
+.form .fl{margin:12px 0 4px;font-size:12.5px;font-weight:800;color:var(--muted)}
+.seg{display:flex;gap:4px;background:var(--surf2);border-radius:10px;padding:3px;font-size:13px;font-weight:700}
+.seg span{flex:1;text-align:center;padding:6px 2px;border-radius:8px;color:var(--muted)}.seg .on{background:var(--surf);color:var(--text);box-shadow:0 0 0 1px var(--border)}
+.inp{border:1.5px solid var(--border);border-radius:10px;padding:8px 11px;font-weight:800;background:var(--surf)}
+.info{margin-top:14px;background:var(--gotint);color:var(--text2);border-radius:10px;padding:9px 11px;font-size:13px;line-height:1.45}
+.shv{margin-top:6px}.shbar{display:flex;justify-content:space-between;font-size:12.5px;font-weight:700;color:var(--muted)}
+.sw{display:flex;justify-content:space-between;align-items:center;padding:11px 0;border-top:1px solid var(--border);font-weight:700;font-size:14px}
+.sw:first-child{border-top:0}.sw .m{display:block;font-size:12px;color:var(--muted);font-weight:600}
+.tg{width:38px;height:22px;border-radius:12px;background:var(--track);position:relative;flex:none}
+.tg::after{content:"";position:absolute;top:3px;left:3px;width:16px;height:16px;border-radius:50%;background:var(--surf)}
+.tg.on{background:var(--accent)}.tg.on::after{left:19px}
+.desk .dside .pn-main{font-size:24px}
+.three{display:flex!important;gap:8px}.three>div{flex:1 1 auto;min-width:0;text-align:center;display:flex;flex-direction:column;justify-content:center;align-items:center}.three>div>div{background:none!important;padding:0!important}.three .v{white-space:nowrap!important;font-size:16px!important;overflow-wrap:normal}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:4px}.two div{background:var(--surf2);border-radius:10px;padding:7px 10px;display:flex;flex-direction:column;min-width:0}
+.card.oo .two div{background:var(--surf)}
+.two span{font-size:12px;font-weight:800;color:var(--muted)}.two b{font-size:16px;white-space:nowrap}
+.hero .hrow{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px}
+.tg{display:block}
+.lrows{display:flex;flex-direction:column}.lrows div{display:grid;grid-template-columns:104px 1fr;gap:10px;padding:8px 0;border-top:1px solid var(--border);font-size:14px}.lrows div:first-child{border-top:0}.lrows span{color:var(--text2)}
+
+.yt{display:grid;grid-template-columns:minmax(0,1fr) auto auto;column-gap:0;margin-top:10px;font-size:14px;font-weight:600}
+.yt>span{padding:7px 0;border-top:1px solid var(--border);white-space:nowrap}
+.yt .yh{border-top:0;font-size:12px;font-weight:800;color:var(--muted);text-transform:uppercase;letter-spacing:.04em;padding-top:0}
+.yt .yhh{color:var(--cn)}.yt .yhm{color:var(--up)}
+.yt .yv{padding-left:16px;text-align:right;font-variant-numeric:tabular-nums}.yt .ym{font-weight:800}
+.yt .yx{background:var(--res);font-weight:800;border-top:2px solid var(--rule);padding:9px 0}
+.yt .yx.ym{color:var(--up)}.yt .yl{white-space:normal;overflow-wrap:anywhere}.yt .yhh,.yt .yhm{text-align:right;padding-left:16px}
+.ymore{margin:8px 0 0;font-weight:800;color:var(--accent);font-size:14px}
+.L{--cnl:#7fa8e6;--cge:#2c9a57}.D{--cnl:#5b7fb8;--cge:#6fdc98}
+.zrow .n .m{display:block;font-size:12px;color:var(--muted);font-weight:600}
+.zrow .n{flex-wrap:nowrap;align-items:flex-start}.zrow .n .dot{flex:none;margin-top:6px}
+.zrow .n>span:last-child{min-width:0}
+.cv2{color:var(--muted);font-weight:700;padding-top:8px;border-top:1px solid var(--border)}.cmp3.c4{grid-template-columns:minmax(0,1fr) auto auto 8px;column-gap:10px}.cmp3.c4>*{min-width:0}.cmp3.c4>.cv2.h,.cmp3.c4>span.h{border-top:0}.cmp3 .nl{white-space:nowrap}
+.dbtns{display:flex;gap:8px;margin:4px 0 12px}.dbtns .btn{flex:1}
+.stp{display:flex;align-items:center;gap:14px}.stp b{font-size:20px;min-width:28px;text-align:center;white-space:nowrap}
+.srow{display:grid;grid-template-columns:auto 1fr auto 64px auto;gap:8px;align-items:center;padding:7px 0;border-top:1px solid var(--border);font-size:14px;font-weight:700}
+.srow:first-child{border-top:0}.srow .m{display:block;font-size:12px;color:var(--muted);font-weight:600}.srow b{text-align:center;white-space:nowrap}.srow .btn{padding:3px 10px}
+.seg{display:flex;border:1.5px solid var(--border);border-radius:10px;overflow:hidden}.seg span{flex:1;text-align:center;padding:7px;font-weight:800;color:var(--muted)}.seg .on{background:var(--accent);color:#fff}
+.crow.cp{grid-template-rows:auto auto;row-gap:6px}.crow.cp .n .m{display:flex;align-items:center;gap:6px;white-space:nowrap;color:var(--muted);font-size:12.5px;font-weight:600;margin-top:2px}.crow.cp .pb{grid-column:2/5;height:6px;border-radius:3px;background:var(--track);overflow:hidden}.crow.cp .pb i{display:block;height:100%;border-radius:3px}
+.prow{padding:8px 0;border-top:1px solid var(--border)}.prow:first-child{border-top:0}.prow .pt{display:grid;grid-template-columns:1fr auto auto;gap:10px;align-items:center}.prow .n{font-weight:700;display:flex;align-items:center;gap:7px;min-width:0;white-space:nowrap}.prow b{white-space:nowrap}.prow .c{color:var(--muted);font-weight:800}.prow .pb{height:6px;border-radius:3px;background:var(--track);margin-top:6px;overflow:hidden}.prow .pb i{display:block;height:100%;border-radius:3px}
+.lnkcard{margin-top:0}.lnkcard>span:last-child{white-space:nowrap;padding-left:10px}
+.ghero .hk span:last-child{white-space:nowrap}
+.sh.st{margin:18px 0 8px;font-size:15px;font-weight:800;letter-spacing:0;text-transform:none;color:var(--text)}.pn-sec h3{color:var(--text)}.calc:has(.chg) .cr{grid-template-columns:22px minmax(0,1fr) 4.6em}.cl.chg>span{white-space:nowrap}.calc .cr .cv{text-align:right;white-space:nowrap}.cl.chg{display:grid;grid-template-columns:1fr auto;gap:10px}.cl.chg .ca{display:grid;grid-template-columns:2.2em 1.6em 3.2em;align-items:baseline}.cl.chg .ca>span{text-align:right}.cl.chg .ca>span:nth-child(2){text-align:center}.cl.chg .ca{font-variant-numeric:tabular-nums;color:var(--muted);font-weight:600;white-space:nowrap}
+/* 33e v19: the card style of 33a v12, 33c v15 and 33d v5 */
+.card.pc{border-top:4px solid var(--k);background:linear-gradient(150deg,color-mix(in srgb,var(--k) 14%,var(--surf)) 0%,var(--surf) 60%);gap:5px;padding:11px 14px 13px}
+.card.pc .ch{color:var(--text2)}
+.tl{display:inline-flex;align-items:center;gap:8px;min-width:0}
+.tic{width:26px;height:26px;border-radius:8px;display:inline-grid;place-items:center;flex:none;font-size:12px;font-weight:800;background:color-mix(in srgb,var(--k) 22%,var(--surf));color:color-mix(in srgb,var(--k) 80%,var(--text))}
+.card.mainpc .hv{font-size:34px;letter-spacing:-.02em;color:var(--text);line-height:1.15}
+.card.pc .hv{color:var(--text)}
+.chips{display:flex;flex-wrap:nowrap;align-items:center;gap:6px;margin-top:2px}.chips.wrapc{flex-wrap:wrap}
+.chip.nb{background:color-mix(in srgb,var(--k) 14%,var(--surf));color:var(--text2)}
+.chip.up{background:var(--uptint);color:var(--up)}
+.chip.go{background:var(--gotint);color:var(--go)}
+.oneline{font-size:13.5px;font-weight:700;color:var(--text2);margin:0}
+.big3{font-size:24px;font-weight:800;line-height:1.15;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.pgrid{display:flex;flex-direction:column;gap:12px;margin-top:12px}
+.pnl .card{gap:5px}
+.chg{max-width:72ch;margin:6px 0 0;padding-left:20px}
+.chg li{margin:3px 0}
+.card.mainpc .hv.sm{font-size:26px}
+.card.mainpc .chip{white-space:normal;line-height:1.25}
+.gpb{margin-top:8px}.gpb i{background:var(--k)}
+.hbtn{margin-top:8px;width:100%}
+.card.lnk2 .oneline{color:var(--muted);font-weight:600;font-size:13px}
+.card.lnk2 .ch .cv{color:var(--accent)}
+.pnl .card .cr{grid-template-columns:16px minmax(0,1fr) auto;gap:8px;font-size:13.5px}
+.pnl .card .cr .cv{white-space:nowrap;font-variant-numeric:tabular-nums}
+.pnl .card .legend{margin-top:8px}
+.card.form .fl:first-child{margin-top:0}
+.card.form .calc{margin-top:12px}
+.zrow,.card .zrow{grid-template-columns:minmax(0,1fr) auto;column-gap:12px;row-gap:4px}
+.zrow>.n{min-width:0}
+.zrow>b{justify-self:end;text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.zrow>span:nth-child(3){grid-column:1/-1;justify-self:end}
+.zrow>span:nth-child(3):empty{display:none}
+.zrow.za2{grid-template-columns:minmax(0,1fr) auto 10px;column-gap:10px;row-gap:1px}
+.zrow.za2>.n{grid-column:1;grid-row:1;font-weight:700;overflow-wrap:break-word}
+.zrow.za2>.m{grid-column:1/3;grid-row:2;min-width:0;font-size:12px;font-weight:600;color:var(--muted)}
+.zrow.za2.dm>.m{padding-left:16px}
+.zrow.za2.cl2>.n{grid-column:1/3}
+.zrow.za2.cl2>.m{grid-column:1/3;grid-row:2}
+.zrow.za2.cl2>b{grid-column:1;grid-row:3;justify-self:start;margin-top:2px}
+.zrow.za2>.m .chip{white-space:normal;line-height:1.25}
+.zrow.za2>b{grid-column:2;grid-row:1;justify-self:end}
+.zrow.za2>.ar{grid-column:3;grid-row:1/3;align-self:center;justify-self:end;color:var(--accent);font-weight:800}
+.zrow.za2>span:nth-child(3){grid-column:3;justify-self:end}
+.pnl .card .zrow{font-size:13.5px}
+.pnl .card .zrow>b{white-space:nowrap}
+.zrow.g13{column-gap:6px;font-size:12.5px}
+.zrow.g13>b{font-size:12px}
+.zrow.g13s{column-gap:3px;font-size:12px}
+.zrow.g13s>b{font-size:11px}
+.zrow.g13>.n{gap:4px}
+.card.mainpc .pbf{flex-wrap:wrap;column-gap:10px}.card.mainpc .pbf span{white-space:nowrap}
+.card.pc .todo{grid-template-columns:1fr;justify-items:start}
+.scr .tabs{gap:2px}.scr .tabs span{padding:5px 1px}
+.hchk{margin-top:6px;border-top:1px solid var(--border);padding-top:4px}
+.hck{display:flex;justify-content:space-between;font-size:11.5px;font-weight:800;letter-spacing:.05em;text-transform:uppercase;color:var(--muted);margin:4px 0 0}
+.hck span:last-child{color:var(--accent);font-size:13px;letter-spacing:0}
+.hcr{display:flex;align-items:center;gap:9px;padding:6px 0;font-size:14px;font-weight:700;border-top:1px solid var(--border)}
+.hck+.hcr{border-top:0}
+.hcr span{flex:1;min-width:0}.hcr b{font-size:15px;white-space:nowrap;font-variant-numeric:tabular-nums}
+.hcr i{width:16px;height:16px;border:2px solid var(--muted);border-radius:4px;flex:none}
+/* every number black: colour only on chips, icons, dots and edges */
+.big2,.pn-main,.cv{color:var(--text)}
+.ch .cv{color:var(--muted)}
+.yt .yhh,.yt .yhm{color:var(--muted)}
+.yt .yx.ym{color:var(--text)}
+.crow .c{color:var(--accent);font-weight:800}
+.card.pc .lnkrow{margin-top:6px}
+.btns.under{margin:12px 0 4px}.btns.under .btn{flex:1}
+.d2 .btns.under{margin:0}
+
+/* narrower cards inside panels */
+.crow{grid-template-columns:auto minmax(0,1fr) auto auto}
+.crow{gap:8px}
+.crow .n{overflow-wrap:break-word;font-size:13.5px}
+.crow.cp .n .m{flex-wrap:wrap;white-space:normal;row-gap:3px}
+.crow.cp .pb{grid-column:2/5}
+.pnl .card .cl.chg{grid-template-columns:1fr;gap:0}
+.pnl .card .cl.chg .ca{grid-template-columns:auto auto auto;justify-content:start;gap:5px;font-size:12px}
+.pnl .card .cl.chg .ca>span{text-align:left}
+.pnl .card .calc:has(.chg) .cr{grid-template-columns:16px minmax(0,1fr) auto}
+.pnl .card .calc .cr{padding:9px 0;gap:8px}
+.pnl .card .calc .cr.res{padding:10px 8px}
+.pnl .card .yt{font-size:12px;grid-template-columns:auto auto auto;justify-content:space-between}
+.pnl .card .yt .yv,.pnl .card .yt .yhh,.pnl .card .yt .yhm{padding-left:2px}
+.pnl .card .yt .yh{font-size:10.5px;letter-spacing:0}
+.pnl .card .yt>span{white-space:nowrap;overflow-wrap:normal}
+.pnl .card .yt .yx.yl{white-space:normal}
+.pnl .card .yt .yv{font-size:12px}
+.pnl .card .yt .yv,.pnl .card .yt .yhh,.pnl .card .yt .yhm{white-space:nowrap}
+.pnl .card .srow{font-size:13px;grid-template-columns:auto minmax(0,1fr) auto 44px auto;gap:5px}
+.pnl .card .srow .btn{padding:3px 7px}
+.pnl .card .srow .btn{padding:3px 8px}
+.pnl .card .calc:has(.chg){margin-top:6px}
+.pnl .card .one{margin:4px 0 0}
+details.more{display:flex;flex-direction:column}
+details.more>summary{list-style:none;cursor:pointer;display:flex;justify-content:flex-end;font-size:13px;font-weight:800;color:var(--accent);margin-top:6px;order:2}
+details.more>summary::-webkit-details-marker{display:none}
+details.more>.rows{order:1}
+details.more:not([open])>.rows{display:none}
+details.more[open] .mo-o,details.more:not([open]) .mo-c{display:none}
+details.more>.rows>.crow:first-child,details.more>.rows>.crow3:first-child,details.more>.rows>.orow:first-child,details.more>.rows>.erow:first-child{border-top:1px solid var(--border)}
+
+/* version 24: fields on the page, the bar that says nothing is saved */
+.srow.ed b.in{border:1.5px solid var(--border);border-radius:8px;padding:3px 2px;background:var(--surf)}
+.srow.ed.mod b.in{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
+.srow.fx b{color:var(--text2)}
+.mrow{display:grid;grid-template-columns:auto 1fr auto 1fr;gap:6px;align-items:center;padding:4px 0 2px}
+.mrow .inp,.oorow .inp{padding:5px 8px;font-size:13px}
+.oorow{display:grid;grid-template-columns:1fr 84px 96px auto;gap:6px;align-items:center}
+.oorow .inp.r{text-align:right}.oorow .x{color:var(--muted);font-weight:800}
+.savebar{position:sticky;bottom:0;display:flex;flex-direction:column;gap:6px;background:var(--surf);border:1px solid var(--border);border-radius:14px;padding:9px 11px;box-shadow:0 -6px 16px rgba(0,0,0,.08)}
+.savebar .sb-l{display:flex;align-items:center;gap:8px;font-size:13px}
+.savebar .dbtns{margin:0}
+
+/* 34 · planned future events (6 Dec 2026): the new frames' own classes, prefix ev; nothing above is changed */
+.L{--evE:#7653d6;--evA:#c8432a;--evG:#2c9a57;--evK:#e06a1f}
+.D{--evE:#b9a3ff;--evA:#ff8a70;--evG:#6fdc98;--evK:#ffa66b}
+[id^="ev-"] .big3{font-size:24px;font-weight:800;line-height:1.15;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.ev-rs{display:flex;flex-direction:column}
+.ev-r{display:grid;grid-template-columns:26px minmax(0,1fr) auto 12px;column-gap:10px;align-items:center;padding:9px 0;border-top:1px solid var(--border);font-size:14px}
+.ev-rs>.ev-r:first-child{border-top:0}
+.ev-r.na{grid-template-columns:26px minmax(0,1fr) auto}
+.ev-r .n{font-weight:700;min-width:0;overflow-wrap:anywhere}
+.ev-r .m{display:block;font-size:12px;font-weight:600;color:var(--muted)}
+.ev-r b{white-space:nowrap;font-variant-numeric:tabular-nums}
+.ev-r .ar{color:var(--accent);font-weight:800}
+.ev-r2{display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:10px;padding:7px 0;border-top:1px solid var(--border);font-size:14px}
+.ev-rs>.ev-r2:first-child{border-top:0}
+.ev-r2 .n{font-weight:700;min-width:0;display:flex;align-items:center;gap:7px}
+.ev-r2 b{white-space:nowrap;font-variant-numeric:tabular-nums}
+.ev-f .fl{margin:12px 0 4px;font-size:12.5px;font-weight:800;color:var(--muted);display:flex;justify-content:space-between;align-items:center;gap:8px}
+.ev-f .fl:first-child{margin-top:0}
+.ev-in{border:1.5px solid var(--border);border-radius:10px;padding:8px 11px;font-weight:800;background:var(--surf);font-size:14.5px;display:flex;justify-content:space-between;align-items:baseline;gap:6px;white-space:nowrap;min-width:0}
+.ev-in small{font-weight:600;color:var(--muted);font-size:12px}
+.ev-2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.ev-seg{display:flex;gap:4px;background:var(--surf2);border-radius:10px;padding:3px;font-size:13px;font-weight:700}
+.ev-seg span{flex:1;text-align:center;padding:6px 3px;border-radius:8px;color:var(--muted);line-height:1.2;display:flex;align-items:center;justify-content:center;min-width:0}
+.ev-seg .on{background:var(--surf);color:var(--text);box-shadow:0 0 0 1px var(--border)}
+.ev-seg4 span{font-size:15px;font-weight:800}
+.ev-prop{font-size:11.5px;font-weight:800;padding:1px 8px;border-radius:9px;background:var(--gotint);color:var(--go);white-space:nowrap}
+.ev-hint{font-size:12.5px;font-weight:600;color:var(--muted);margin:6px 0 0}
+.ev-tl{margin-top:10px;border-top:1px solid color-mix(in srgb,var(--k) 25%,var(--border));padding-top:8px}
+.ev-tlh{display:flex;justify-content:space-between;font-size:11.5px;font-weight:800;letter-spacing:.05em;text-transform:uppercase;color:var(--muted)}
+.ev-tl svg{width:100%;height:auto;display:block;margin-top:4px}
+.ev-tl text{font-size:10px;font-weight:700;fill:var(--muted);font-family:inherit}
+.ev-lg{display:flex;flex-wrap:wrap;gap:3px 12px;font-size:12px;font-weight:700;color:var(--text2);margin-top:6px}
+.ev-lg span{display:inline-flex;align-items:center;gap:5px}
+.ev-lg i{width:8px;height:8px;border-radius:50%;display:inline-block;background:var(--k)}
+.ev-ss{display:flex;flex-direction:column;margin-top:2px}
+.ev-srow{padding:8px 0;border-top:1px solid var(--border)}
+.ev-srow:first-child{border-top:0}
+.ev-srow .t{display:flex;justify-content:space-between;gap:8px;font-size:14px;font-weight:700}
+.ev-srow .t b{white-space:nowrap;font-variant-numeric:tabular-nums}
+.ev-srow .m{display:block;font-size:12px;font-weight:600;color:var(--muted);margin-top:3px}
+.ev-bar{height:8px;border-radius:5px;background:color-mix(in srgb,var(--k) 18%,var(--surf));overflow:hidden;margin-top:6px}
+.ev-bar i{display:block;height:100%;background:var(--k);border-radius:5px}
+.ev-strip{display:flex;gap:22px;overflow-x:auto;padding:6px 4px 16px;align-items:flex-start}
+.ev-strip .fr{flex:none}
+</style>
+<style>.wrap{max-width:none}.ev-strip .fr{width:390px}.ev-strip .ph{width:370px}.ev-strip .capd{font-size:12.5px}.cap .no{color:var(--pgm)}</style>
+<div class="wrap"><header><p class="eyebrow">Hausbuch · mockup 34 · canvas of the planned future events · 6 Dec 2026 · sample data · not approved, nothing built</p><h1>Geplante Ereignisse: Durchspielen, Ziel, Reserve</h1><p class="lead">The new frames of build plan point 6, side by side in the order a person walks them: add an event in Durchspielen (1 to 7), see how the plan prepares in Ziel (8 to 10), see the money and a month inside the leave in Reserve (11 and 12). Each frame is also in its section file (33e version 25, 33c version 18, 33d version 6), where its number is the file's own; here the frames are numbered 1 to 12. Scroll each row sideways.</p><nav class="jump"><a href="#e">Durchspielen · 1 bis 7</a><a href="#c">Ziel · 8 bis 10</a><a href="#d">Reserve · 11 und 12</a><a href="33e-redesign-durchspielen.html#ereignisse">Datei 33e</a><a href="33c-redesign-ziel.html#ereignisse">Datei 33c</a><a href="33d-redesign-reserve.html#ereignisse">Datei 33d</a></nav></header><p class="note"><b>One state for all new frames.</b> The household is the same invented one, but on a day when 60.000 € lie in the accounts above the reserve target (14.600 €): net worth 137.800 € instead of 77.800 €, so „heute“ is Sep. 2029 here, not Apr. 2031 as in the earlier frames. Saved plan 1.960 € a month. Person A earns 2.410 € net, Person B 2.900 €, together the usual 5.310 €. Four planned events: Elternzeit Person B Jan.–Nov. 2027 (Elterngeld 1.800 €, Kindergeld of the new child 259 € from Jan. 2027, so 841 € a month are missing, 11 × 841 € = 9.251 €), Küche 8.000 € in Mai 2027, Gehalt Person A +150 € from Jul. 2027, Kinderbetreuung 650 € a month from Dez. 2027. With all four the goal is reached in Apr. 2030, 7 months later than Sep. 2029.</p><section id="e"><h2>1 · Haushalt › Durchspielen (33e, frames 19 to 25)</h2><div class="ev-strip"><div class="fr" id="ev-canvas-e19"><p class="cap">1 · Geplante Ereignisse</p><p class="capd">Die Karte mit drei Ereignissen. Tap „+ Ereignis hinzufügen“ → Frame 2, eine Zeile → Frame 4 bis 6.</p><div class="ph"><div class="scr L"><div class="top"><span class="ttl">Haushalt</span><span class="mode">Light</span></div><div class="tabs"><span>Monat</span><span>Ziel</span><span>Reserve</span><span class="on">Durchspielen</span></div><div class="card pc mainpc" style="--k:var(--warn);"><div class="ch"><span class="tl"><span class="tic" style="--k:var(--warn)">G</span><span>Mit euren Änderungen</span></span><span class="cv">›</span></div><div class="hv">Mär. 2030</div><div class="chips wrapc"><span class="chip warn">6 Monate später</span></div><p class="oneline">250.000 € erreicht · heute Sep. 2029</p></div><div class="card pc" style="--k:var(--accent);"><div class="ch"><span class="tl"><span class="tic" style="--k:var(--accent)">E</span><span>Geplante Ereignisse</span></span><span class="cv">3</span></div><div class="ev-rs"><div class="ev-r"><span class="tic" style="--k:var(--evA)">A</span><span class="n">Küche<span class="m">Mai 2027 · vorher ansparen</span></span><b>8.000 €</b><span class="ar">›</span></div><div class="ev-r"><span class="tic" style="--k:var(--evG)">G</span><span class="n">Gehalt Person A<span class="m">ab Jul. 2027 · im Monat</span></span><b>+150 €</b><span class="ar">›</span></div><div class="ev-r"><span class="tic" style="--k:var(--evK)">K</span><span class="n">Kinderbetreuung<span class="m">ab Dez. 2027 · im Monat</span></span><b>650 €</b><span class="ar">›</span></div></div><div class="lnkrow"><span>+ Ereignis hinzufügen</span><span>›</span></div></div><p class="one" style="text-align:center">… darunter Einkommen, Notwendiges, Wünsche, Einmaliges</p><div class="savebar"><span class="sb-l"><b>3 Ereignisse</b><span class="chip warn">nicht im Plan</span></span><div class="btns dbtns"><button class="btn sec">Zurücksetzen</button><button class="btn">In den Plan übernehmen</button></div></div><div class="nav"><span>Übersicht</span><span>Zu prüfen</span><span class="on">Haushalt</span><span>Anlagen</span><span>Mehr</span></div></div></div></div><div class="fr" id="ev-canvas-e20"><p class="cap">2 · Ereignis hinzufügen</p><p class="capd">Die vier Arten als Karten. Tap Elternzeit → Frame 3, Anschaffung → 4, Gehalt → 5, Kosten → 6.</p><div class="ph"><div class="scr pnl L"><div class="pn-top"><span class="pn-back">‹ Durchspielen</span><span class="mode">Light</span></div><p class="pn-eyebrow">Haushalt · Durchspielen</p><h2 class="pn-title">Ereignis hinzufügen</h2><p class="pn-sub" style="margin-top:6px">Was kommt auf euch zu?</p><div class="pgrid"><div class="card pc" style="--k:var(--evE);"><div class="ch"><span class="tl"><span class="tic" style="--k:var(--evE)">E</span><span>Elternzeit</span></span><span class="cv">›</span></div><p class="oneline">Ein Elternteil bleibt zu Hause</p></div><div class="card pc" style="--k:var(--evA);"><div class="ch"><span class="tl"><span class="tic" style="--k:var(--evA)">A</span><span>Große Anschaffung</span></span><span class="cv">›</span></div><p class="oneline">Küche, Auto, Umzug</p></div><div class="card pc" style="--k:var(--evG);"><div class="ch"><span class="tl"><span class="tic" style="--k:var(--evG)">G</span><span>Gehaltsänderung</span></span><span class="cv">›</span></div><p class="oneline">Mehr oder weniger Netto ab einem Monat</p></div><div class="card pc" style="--k:var(--evK);"><div class="ch"><span class="tl"><span class="tic" style="--k:var(--evK)">K</span><span>Neue laufende Kosten</span></span><span class="cv">›</span></div><p class="oneline">Zum Beispiel Kinderbetreuung</p></div></div></div></div></div><div class="fr" id="ev-canvas-e21"><p class="cap">3 · Elternzeit</p><p class="capd">Elternzeit mit Vorschlägen der App. Tap „Ereignis speichern“ → Frame 7.</p><div class="ph"><div class="scr pnl L"><div class="pn-top"><span class="pn-back">‹ Durchspielen</span><span class="mode">Light</span></div><p class="pn-eyebrow">Haushalt · Durchspielen</p><h2 class="pn-title">Elternzeit</h2><div class="card pc mainpc" style="--k:var(--warn);"><div class="ch"><span class="tl"><span class="tic" style="--k:var(--warn)">G</span><span>Dieses Ereignis allein</span></span><span class="cv"></span></div><div class="hv">Okt. 2029</div><div class="chips wrapc"><span class="chip warn">1 Monat später</span></div><p class="oneline">9.251 € jetzt zurücklegen</p></div><div class="card ev-f" style="margin-top:12px"><p class="fl"><span>Wer</span></p><div class="ev-seg"><span>Person A</span><span class="on">Person B</span></div><div class="ev-2"><div><p class="fl"><span>Von</span></p><div class="ev-in"><span>Jan. 2027 ▾</span></div></div><div><p class="fl"><span>Bis</span></p><div class="ev-in"><span>Nov. 2027 ▾</span></div></div></div><p class="fl"><span>Nettogehalt fällt weg</span></p><div class="ev-in"><span>2.900 €</span><small>im Monat</small></div><p class="fl"><span>Elterngeld im Monat</span><span class="ev-prop">Vorschlag der App</span></p><div class="ev-in"><span>1.800 €</span><small>im Monat</small></div><p class="fl"><span>Kindergeld ab</span><span class="ev-prop">Vorschlag der App</span></p><div class="ev-2"><div class="ev-in"><span>Jan. 2027 ▾</span></div><div class="ev-in"><span>259 €</span><small>im Monat</small></div></div></div><div class="btns" style="margin-top:14px"><button class="btn">Ereignis speichern</button><button class="btn sec">Entfernen</button></div></div></div></div><div class="fr" id="ev-canvas-e22"><p class="cap">4 · Große Anschaffung</p><p class="capd">Küche, „Vorher ansparen“ vorgewählt. Tap „Ereignis speichern“ → Frame 7.</p><div class="ph"><div class="scr pnl L"><div class="pn-top"><span class="pn-back">‹ Durchspielen</span><span class="mode">Light</span></div><p class="pn-eyebrow">Haushalt · Durchspielen</p><h2 class="pn-title">Große Anschaffung</h2><div class="card pc mainpc" style="--k:var(--warn);"><div class="ch"><span class="tl"><span class="tic" style="--k:var(--warn)">G</span><span>Dieses Ereignis allein</span></span><span class="cv"></span></div><div class="hv">Nov. 2029</div><div class="chips wrapc"><span class="chip warn">2 Monate später</span></div><p class="oneline">1.600 € im Monat zurücklegen bis Apr. 2027</p></div><div class="card ev-f" style="margin-top:12px"><p class="fl"><span>Name</span></p><div class="ev-in"><span>Küche</span></div><p class="fl"><span>Monat</span></p><div class="ev-in"><span>Mai 2027 ▾</span></div><p class="fl"><span>Betrag</span></p><div class="ev-in"><span>8.000 €</span></div><p class="fl"><span>Bezahlt aus</span></p><div class="ev-seg"><span class="on">Vorher ansparen</span><span>Reserve</span><span>Anlagen</span></div></div><div class="btns" style="margin-top:14px"><button class="btn">Ereignis speichern</button><button class="btn sec">Entfernen</button></div></div></div></div><div class="fr" id="ev-canvas-e23"><p class="cap">5 · Gehaltsänderung</p><p class="capd">Gehalt Person A ab Jul. 2027, ohne Ende. Tap „Ereignis speichern“ → Frame 7.</p><div class="ph"><div class="scr pnl L"><div class="pn-top"><span class="pn-back">‹ Durchspielen</span><span class="mode">Light</span></div><p class="pn-eyebrow">Haushalt · Durchspielen</p><h2 class="pn-title">Gehaltsänderung</h2><div class="card pc mainpc" style="--k:var(--up);"><div class="ch"><span class="tl"><span class="tic" style="--k:var(--up)">G</span><span>Dieses Ereignis allein</span></span><span class="cv"></span></div><div class="hv">Aug. 2029</div><div class="chips wrapc"><span class="chip up">1 Monat früher</span></div><p class="oneline">+150 € im Monat ab Jul. 2027</p></div><div class="card ev-f" style="margin-top:12px"><p class="fl"><span>Wer</span></p><div class="ev-seg"><span class="on">Person A</span><span>Person B</span></div><p class="fl"><span>Ab Monat</span></p><div class="ev-in"><span>Jul. 2027 ▾</span></div><p class="fl"><span>Art</span></p><div class="ev-seg"><span class="on">Neues Netto</span><span>± im Monat</span></div><p class="fl"><span>Neues Netto im Monat</span></p><div class="ev-in"><span>2.560 €</span><small>heute 2.410 €</small></div><p class="ev-hint">Gilt ab dann ohne Ende.</p></div><div class="btns" style="margin-top:14px"><button class="btn">Ereignis speichern</button><button class="btn sec">Entfernen</button></div></div></div></div><div class="fr" id="ev-canvas-e24"><p class="cap">6 · Neue laufende Kosten</p><p class="capd">Kinderbetreuung ab Dez. 2027. Tap „Ereignis speichern“ → Frame 7.</p><div class="ph"><div class="scr pnl L"><div class="pn-top"><span class="pn-back">‹ Durchspielen</span><span class="mode">Light</span></div><p class="pn-eyebrow">Haushalt · Durchspielen</p><h2 class="pn-title">Neue laufende Kosten</h2><div class="card pc mainpc" style="--k:var(--warn);"><div class="ch"><span class="tl"><span class="tic" style="--k:var(--warn)">G</span><span>Dieses Ereignis allein</span></span><span class="cv"></span></div><div class="hv">Jan. 2030</div><div class="chips wrapc"><span class="chip warn">4 Monate später</span></div><p class="oneline">650 € mehr im Monat ab Dez. 2027</p></div><div class="card ev-f" style="margin-top:12px"><p class="fl"><span>Kategorie</span></p><div class="ev-in"><span>Kinderbetreuung ▾</span></div><p class="fl"><span>Ab Monat</span></p><div class="ev-in"><span>Dez. 2027 ▾</span></div><p class="fl"><span>€ im Monat</span></p><div class="ev-in"><span>650 €</span></div><p class="ev-hint">Gilt ab dann ohne Ende.</p></div><div class="btns" style="margin-top:14px"><button class="btn">Ereignis speichern</button><button class="btn sec">Entfernen</button></div></div></div></div><div class="fr" id="ev-canvas-e25"><p class="cap">7 · Durchspielen mit der Wirkung</p><p class="capd">Die Wirkung auf einen Blick. Tap „In den Plan übernehmen“ → Frame 8.</p><div class="ph"><div class="scr L"><div class="top"><span class="ttl">Haushalt</span><span class="mode">Light</span></div><div class="tabs"><span>Monat</span><span>Ziel</span><span>Reserve</span><span class="on">Durchspielen</span></div><div class="card pc mainpc" style="--k:var(--warn);"><div class="ch"><span class="tl"><span class="tic" style="--k:var(--warn)">G</span><span>Mit euren Änderungen</span></span><span class="cv">›</span></div><div class="hv">Apr. 2030</div><div class="chips wrapc"><span class="chip warn">7 Monate später</span></div><p class="oneline">250.000 € erreicht · heute Sep. 2029</p></div><div class="card pc" style="--k:var(--accent);"><div class="ch"><span class="tl"><span class="tic" style="--k:var(--accent)">E</span><span>Geplante Ereignisse</span></span><span class="cv">4</span></div><div class="ev-rs"><div class="ev-r"><span class="tic" style="--k:var(--evE)">E</span><span class="n">Elternzeit Person B<span class="m">Jan.–Nov. 2027 · im Monat</span></span><b>−841 €</b><span class="ar">›</span></div><div class="ev-r"><span class="tic" style="--k:var(--evA)">A</span><span class="n">Küche<span class="m">Mai 2027 · vorher ansparen</span></span><b>8.000 €</b><span class="ar">›</span></div><div class="ev-r"><span class="tic" style="--k:var(--evG)">G</span><span class="n">Gehalt Person A<span class="m">ab Jul. 2027 · im Monat</span></span><b>+150 €</b><span class="ar">›</span></div><div class="ev-r"><span class="tic" style="--k:var(--evK)">K</span><span class="n">Kinderbetreuung<span class="m">ab Dez. 2027 · im Monat</span></span><b>650 €</b><span class="ar">›</span></div></div><div class="lnkrow"><span>+ Ereignis hinzufügen</span><span>›</span></div></div><div class="card pc" style="--k:var(--cn);"><div class="ch"><span class="tl"><span class="tic" style="--k:var(--cn)">→</span><span>Was das bewirkt</span></span><span class="cv"></span></div><div class="rows"><div class="zrow za2"><span class="n">Jetzt zurücklegen</span><b>9.251 €</b><span class="ar"></span><span class="m">für die Elternzeit</span></div><div class="zrow za2"><span class="n">Küche zurücklegen</span><b>1.600 €</b><span class="ar"></span><span class="m">im Monat, bis Apr. 2027</span></div><div class="zrow za2"><span class="n">Gespart/Monat ab Dez. 2027</span><b>1.719 €</b><span class="ar"></span><span class="m">heute 1.960 €</span></div></div><p class="one">Gerechnet mit 7,6 % im Jahr, eurer Rendite.</p></div><div class="savebar"><span class="sb-l"><b>4 Ereignisse</b><span class="chip warn">nicht im Plan</span></span><div class="btns dbtns"><button class="btn sec">Zurücksetzen</button><button class="btn">In den Plan übernehmen</button></div></div><div class="nav"><span>Übersicht</span><span>Zu prüfen</span><span class="on">Haushalt</span><span>Anlagen</span><span>Mehr</span></div></div></div></div></div></section><section id="c"><h2>2 · Haushalt › Ziel (33c, frames 28 to 30)</h2><div class="ev-strip"><div class="fr" id="ev-canvas-c28"><p class="cap">8 · Ziel mit den Ereignissen</p><p class="capd">Ziel mit Zeitleiste. Tap Zeitleiste → Frame 9, „Geld über der Reserve“ → Frame 10.</p><div class="ph"><div class="scr L"><div class="top"><span class="ttl">Haushalt</span><span class="mode">Light</span></div><div class="tabs"><span>Monat</span><span class="on">Ziel</span><span>Reserve</span><span>Durchspielen</span></div><div class="card pc mainpc" style="--k:var(--up);"><div class="ch"><span class="tl"><span class="tic" style="--k:var(--up)">Z</span><span>Euer Ziel <span style="font-weight:600;color:var(--muted)">· 2031</span></span></span><span class="cv">ändern ›</span></div><div class="hv">250.000 €</div><div class="chips"><span class="chip up">Auf Kurs</span></div><div class="pb gpb"><i style="width:55%"></i></div><div class="pbf"><span>137.800 € von 250.000 €</span><span>55 %</span></div><div class="ev-tl"><div class="ev-tlh"><span>Ereignisse</span><span>›</span></div><svg viewBox="0 0 300 52" role="img" aria-label="Ereignisse bis Apr. 2030"><rect x="10" y="32" width="280" height="4" rx="2" style="fill:var(--track)"/><rect x="17" y="14" width="70" height="7" rx="3.5" style="fill:var(--evE)"/><circle cx="10" cy="34" r="4.5" style="fill:var(--surf);stroke:var(--text2);stroke-width:2"/><circle cx="45" cy="34" r="5" style="fill:var(--evA);stroke:var(--surf);stroke-width:2"/><circle cx="59" cy="34" r="5" style="fill:var(--evG);stroke:var(--surf);stroke-width:2"/><circle cx="94" cy="34" r="5" style="fill:var(--evK);stroke:var(--surf);stroke-width:2"/><circle cx="290" cy="34" r="6" style="fill:var(--up);stroke:var(--surf);stroke-width:2"/><text x="10" y="50">Heute</text><text x="290" y="50" text-anchor="end">Apr. 2030</text></svg><div class="ev-lg"><span><i style="--k:var(--evE)"></i>Elternzeit</span><span><i style="--k:var(--evA)"></i>Küche</span><span><i style="--k:var(--evG)"></i>Gehalt</span><span><i style="--k:var(--evK)"></i>Kinderbetreuung</span></div></div></div><div class="card pc lnk2" style="--k:var(--up);"><div class="ch"><span class="tl"><span class="tic" style="--k:var(--up)">↗</span><span>Geld über der Reserve</span></span><span class="cv">›</span></div><div class="big3">60.000 €</div><p class="oneline">der Rest wird über 12 Monate angelegt</p></div><div class="nav"><span>Übersicht</span><span>Zu prüfen</span><span class="on">Haushalt</span><span>Anlagen</span><span>Mehr</span></div></div></div></div><div class="fr" id="ev-canvas-c29"><p class="cap">9 · So bereitet ihr euch vor</p><p class="capd">Pro Ereignis, was zurückgelegt wird. Tap „Geld über der Reserve“ → Frame 10.</p><div class="ph"><div class="scr pnl L"><div class="pn-top"><span class="pn-back">‹ Ziel</span><span class="mode">Light</span></div><p class="pn-eyebrow">Haushalt · Ziel</p><h2 class="pn-title">So bereitet ihr euch vor</h2><div class="card pc mainpc" style="--k:var(--accent);margin-top:10px"><div class="hv">9.251 €</div><div class="chips wrapc"><span class="chip nb">jetzt zurücklegen</span><span class="chip nb">+ 1.600 € im Monat bis Apr. 2027</span></div></div><div class="pgrid"><div class="card pc" style="--k:var(--evE);"><div class="ch"><span class="tl"><span class="tic" style="--k:var(--evE)">E</span><span>Für die Elternzeit zurücklegen</span></span><span class="cv"></span></div><div class="big3">9.251 €</div><div class="chips"><span class="chip nb">Start in 1 Monat</span></div><p class="oneline">jetzt aus dem Geld über der Reserve</p></div><div class="card pc" style="--k:var(--evA);"><div class="ch"><span class="tl"><span class="tic" style="--k:var(--evA)">A</span><span>Für die Küche zurücklegen</span></span><span class="cv"></span></div><div class="big3">1.600 € im Monat</div><div class="chips"><span class="chip nb">Küche · Mai 2027</span></div><p class="oneline">Monat für Monat, 5 Monate lang</p></div><div class="card pc" style="--k:var(--muted);"><div class="ch"><span class="tl"><span class="tic" style="--k:var(--muted)">·</span><span>Ohne Vorsorge</span></span><span class="cv"></span></div><div class="ev-rs"><div class="ev-r na"><span class="tic" style="--k:var(--evG)">G</span><span class="n">Gehalt Person A<span class="m">ab Jul. 2027</span></span><b>+150 €</b></div><div class="ev-r na"><span class="tic" style="--k:var(--evK)">K</span><span class="n">Kinderbetreuung<span class="m">ab Dez. 2027</span></span><b>650 €</b></div></div><p class="oneline">beides läuft über euer Budget</p></div><div class="card pc lnk2" style="--k:var(--up);"><div class="ch"><span class="tl"><span class="tic" style="--k:var(--up)">↗</span><span>Geld über der Reserve</span></span><span class="cv">›</span></div><p class="oneline">hier wird der Rest angelegt</p></div></div></div></div></div><div class="fr" id="ev-canvas-c30"><p class="cap">10 · Geld über der Reserve</p><p class="capd">60.000 € über 12 Monate anlegen, der Plan folgt.</p><div class="ph"><div class="scr pnl L"><div class="pn-top"><span class="pn-back">‹ Ziel</span><span class="mode">Light</span></div><p class="pn-eyebrow">Haushalt · Ziel</p><h2 class="pn-title">Geld über der Reserve</h2><div class="card pc mainpc" style="--k:var(--up);margin-top:10px"><div class="hv">60.000 €</div><p class="oneline">über dem Reserve-Ziel von 14.600 €</p></div><div class="pgrid"><div class="card"><div class="ch">1 · Was zum Anlegen bleibt</div><div class="calc"><div class="cr"><span class="op"></span><span class="cl">Geld über der Reserve</span><b class="cv">60.000 €</b></div><div class="cr"><span class="op">−</span><span class="cl">Für die Elternzeit zurückgelegt</span><b class="cv">9.251 €</b></div><div class="cr res"><span class="op">=</span><span class="cl">Zum Anlegen</span><b class="cv">50.749 €</b></div></div></div><div class="card"><div class="ch">2 · Über wie viele Monate</div><div class="ev-seg ev-seg4"><span>6</span><span class="on">12</span><span>18</span><span>24</span></div><div class="calc"><div class="cr"><span class="op carry">↳</span><span class="cl">Zum Anlegen</span><b class="cv">50.749 €</b></div><div class="cr"><span class="op">÷</span><span class="cl">Monate</span><b class="cv">12</b></div><div class="cr res"><span class="op">=</span><span class="cl">Im Monat</span><b class="cv">4.229 €</b></div></div></div><div class="card pc" style="--k:var(--cn);"><div class="ch"><span class="tl"><span class="tic" style="--k:var(--cn)">P</span><span>Euer Plan folgt</span></span><span class="cv"></span></div><div class="rows"><div class="zrow"><span class="n"><span class="dot" style="--k:var(--cn)"></span>Zusätzlich in Fonds · 80 %</span><b>3.383 €</b><span></span></div><div class="zrow"><span class="n"><span class="dot" style="--k:var(--cw)"></span>Zusätzlich in Krypto · 20 %</span><b>846 €</b><span></span></div></div><div class="chips"><span class="chip nb">jeden Monat, Dez. 2026 bis Nov. 2027</span></div><p class="oneline">Das Ziel bleibt Apr. 2030, bei jeder Wahl.</p></div></div><div class="btns" style="margin-top:14px"><button class="btn">Speichern</button></div></div></div></div></div></section><section id="d"><h2>3 · Haushalt › Reserve (33d, frames 14 and 15)</h2><div class="ev-strip"><div class="fr" id="ev-canvas-d14"><p class="cap">11 · Reserve mit dem Geld für Ereignisse</p><p class="capd">Reserve und Ereignis-Geld getrennt. Tap Karte → Frame 9, „Mär. 2027“ → Frame 12.</p><div class="ph"><div class="scr L"><div class="top"><span class="ttl">Haushalt</span><span class="mode">Light</span></div><div class="tabs"><span>Monat</span><span>Ziel</span><span class="on">Reserve</span><span>Durchspielen</span></div><div class="card pc mainpc" style="--k:var(--up);"><div class="ch"><span class="tl"><span class="tic" style="--k:var(--up)">R</span><span>Eure Reserve</span></span><span class="cv">›</span></div><div class="hv">65.349 €</div><div class="chips"><span class="chip up">über dem Ziel</span><span class="chip nb">von 14.600 €</span></div><div class="pb gpb"><i style="width:100%"></i></div><div class="pbf"><span>26,9 Monate Notwendiges</span><span>Ziel 6 Monate</span></div></div><div class="card pc" style="--k:var(--evE);"><div class="ch"><span class="tl"><span class="tic" style="--k:var(--evE)">E</span><span>Für Ereignisse zurückgelegt</span></span><span class="cv">›</span></div><div class="big3">9.251 €</div><p class="oneline">liegt neben der Reserve, nicht darin</p><div class="ev-ss"><div class="ev-srow" style="--k:var(--evE)"><div class="t"><span>Elternzeit Person B</span><b>9.251 €</b></div><div class="ev-bar"><i style="width:100%"></i></div><span class="m">Jan.–Nov. 2027 · voll zurückgelegt</span></div><div class="ev-srow" style="--k:var(--evA)"><div class="t"><span>Küche</span><b>0 € von 8.000 €</b></div><div class="ev-bar"><i style="width:0%"></i></div><span class="m">Mai 2027 · 1.600 € im Monat ab Dez.</span></div></div></div><div class="card pc lnk2" style="--k:var(--up);"><div class="ch"><span class="tl"><span class="tic" style="--k:var(--up)">↗</span><span>Zum Anlegen: 50.749 €</span></span><span class="cv">Ziel ›</span></div><p class="oneline">angelegt über 12 Monate, im Ziel-Plan</p></div><div class="card pc lnk2" style="--k:var(--accent);"><div class="ch"><span class="tl"><span class="tic" style="--k:var(--accent)">→</span><span>Ein Monat in der Elternzeit</span></span><span class="cv">Mär. 2027 ›</span></div><p class="oneline">wie das Zurückgelegte die Lücke füllt</p></div><p class="one" style="text-align:center">… darunter Was zählt und Puffer</p><div class="nav"><span>Übersicht</span><span>Zu prüfen</span><span class="on">Haushalt</span><span>Anlagen</span><span>Mehr</span></div></div></div></div><div class="fr" id="ev-canvas-d15"><p class="cap">12 · Ein Monat in der Elternzeit (Monat-Ansicht)</p><p class="capd">Mär. 2027: Elterngeld, das Zurückgelegte füllt die Lücke. Tap „Aus dem Zurückgelegten“ → Frame 9.</p><div class="ph"><div class="scr L"><div class="top"><span class="ttl">Haushalt</span><span class="mode">Light</span></div><div class="picker"><span>Mär. 2027 · Plan ▾</span></div><div class="tabs"><span class="on">Monat</span><span>Ziel</span><span>Reserve</span><span>Durchspielen</span></div><div class="card pc mainpc" style="--k:var(--up);"><div class="ch"><span class="tl"><span class="tic" style="--k:var(--up)">€</span><span>Einkommen im Mär.</span></span><span class="cv"></span></div><div class="hv">≈ 4.469 €</div><div class="chips wrapc"><span class="chip neu">Prognose</span><span class="chip nb">Elternzeit</span></div><div class="ev-rs"><div class="ev-r2"><span class="n">Gehalt Person A</span><b>2.410 €</b></div><div class="ev-r2"><span class="n">Elterngeld Person B</span><b>1.800 €</b></div><div class="ev-r2"><span class="n">Kindergeld, neues Kind</span><b>259 €</b></div></div></div><div class="card pc" style="--k:var(--evE);"><div class="ch"><span class="tl"><span class="tic" style="--k:var(--evE)">E</span><span>Aus dem Zurückgelegten</span></span><span class="cv">›</span></div><div class="big3">841 €</div><p class="oneline">Elternzeit · noch 6.728 € bis Nov. 2027</p></div><div class="card pc" style="--k:var(--cn);"><div class="ch"><span class="tl"><span class="tic" style="--k:var(--cn)">S</span><span>Gespart im Mär.</span></span><span class="cv"></span></div><div class="big3">1.960 €</div><div class="chips"><span class="chip up">Sparpläne laufen weiter</span></div><div class="ev-rs"><div class="ev-r2"><span class="n"><span class="dot" style="--k:var(--cn)"></span>In Fonds</span><b>288 €</b></div><div class="ev-r2"><span class="n"><span class="dot" style="--k:var(--cw)"></span>In Krypto</span><b>72 €</b></div><div class="ev-r2"><span class="n"><span class="dot" style="--k:var(--evA)"></span>Für die Küche</span><b>1.600 €</b></div></div></div><div class="card pc lnk2" style="--k:var(--up);"><div class="ch"><span class="tl"><span class="tic" style="--k:var(--up)">↗</span><span>Aus dem Geld über der Reserve</span></span><span class="cv"></span></div><div class="big3">4.229 €</div><p class="oneline">angelegt · Monat 4 von 12</p></div><div class="nav"><span>Übersicht</span><span>Zu prüfen</span><span class="on">Haushalt</span><span>Anlagen</span><span>Mehr</span></div></div></div></div></div></section></div>
