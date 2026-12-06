@@ -22,6 +22,7 @@ import {
   namesOf,
   useEventName,
   useMonthYearOf,
+  useSpanOf,
 } from "./householdEvents";
 import type { PlannedEvent } from "./householdPlayDraft";
 import { Bar, Button, Buttons, Calc, Card, CardHead, Chip, MainCard, OneLine, PanelStep, SegSwitch, type Tone, useKitFormat } from "./kit";
@@ -38,7 +39,10 @@ export const EVENT_ZIEL_IDS = { prepare: "vorbereiten", above: "ueber-reserve" }
 const MONTH_TAB = "/household?monat=";
 
 const prepared = (row: EventRow) => row.preparation != null;
-const setAsideOf = (view: HouseholdEvents) => (view.events ?? []).filter(prepared);
+/** The answer's rows in the order of their month, as the card on Durchspielen lists them. */
+const inMonthOrder = (view: HouseholdEvents) =>
+  [...(view.events ?? [])].sort((a, b) => a.event.from_month.localeCompare(b.event.from_month) || a.index - b.index);
+const setAsideOf = (view: HouseholdEvents) => inMonthOrder(view).filter(prepared);
 
 // --- Ziel ------------------------------------------------------------------------------------
 
@@ -51,7 +55,7 @@ export function EventsTimeline({ view, until, link }: { view: HouseholdEvents; u
   const names = namesOf(view.people);
   const start = view.newest_closed;
   if (!start || (view.events ?? []).length === 0) return null;
-  const events = (view.events ?? []).map((r) => r.event);
+  const events = inMonthOrder(view).map((r) => r.event);
   const last = [until, ...events.map((e) => e.to_month ?? e.from_month)].filter((m): m is string => !!m).sort().at(-1) ?? start;
   const span = Math.max(1, monthsFrom(start, last));
   const x = (month: string) => 10 + (280 * Math.min(span, Math.max(0, monthsFrom(start, month)))) / span;
@@ -131,7 +135,7 @@ export function PreparePanel({ view, aboveLink }: { view: HouseholdEvents; above
   const name = useEventName();
   const names = namesOf(view.people);
   const rows = setAsideOf(view);
-  const others = (view.events ?? []).filter((r) => !prepared(r));
+  const others = inMonthOrder(view).filter((r) => !prepared(r));
   const monthly = rows.map((r) => r.preparation!).filter((p) => p.monthly != null && Number(p.saved) > 0);
   const lastSave = monthly.flatMap((p) => (p.saves ?? []).map((s) => s.month)).sort().at(-1);
   return (
@@ -181,7 +185,7 @@ export function PreparePanel({ view, aboveLink }: { view: HouseholdEvents; above
                     {name(row.event, names)}
                     <span className="m">{t.fromMonth(my(row.event.from_month))}</span>
                   </span>
-                  <b>{row.once != null ? kf.euro(row.once.replace(/^-/, "")) : row.monthly != null ? kf.signedEuro(row.monthly) : ""}</b>
+                  <b>{row.once != null ? kf.euro(row.once.replace(/^-/, "")) : row.event.kind === "new_cost" ? kf.euro(row.event.amount) : row.monthly != null ? kf.signedEuro(row.monthly) : ""}</b>
                 </div>
               ))}
             </div>
@@ -245,12 +249,14 @@ export function AbovePanel({ view, onSaved }: { view: HouseholdEvents; onSaved: 
         />
       </PanelStep>
       <PanelStep title={`2 · ${t.aboveStep2}`}>
-        <SegSwitch
-          label={t.aboveMonthsAria}
-          options={options.map((n) => ({ value: String(n), label: String(n) }))}
-          value={String(months)}
-          onChange={(v) => setMonths(Number(v))}
-        />
+        <div className="ev-months">
+          <SegSwitch
+            label={t.aboveMonthsAria}
+            options={options.map((n) => ({ value: String(n), label: String(n) }))}
+            value={String(months)}
+            onChange={(v) => setMonths(Number(v))}
+          />
+        </div>
         {!changed ? (
           <Calc
             lines={[
@@ -300,6 +306,7 @@ export function SetAsideCard({ view, link }: { view: HouseholdEvents; link: { hr
   const t = useT(eventsText);
   const kf = useKitFormat();
   const my = useMonthYearOf();
+  const spanOf = useSpanOf();
   const name = useEventName();
   const names = namesOf(view.people);
   const rows = setAsideOf(view);
@@ -317,7 +324,7 @@ export function SetAsideCard({ view, link }: { view: HouseholdEvents; link: { hr
         {rows.map((row) => {
           const p = row.preparation!;
           const full = Number(p.from_above) >= Number(p.need);
-          const when = row.event.to_month ? t.span(kf.shortMonth(row.event.from_month), my(row.event.to_month)) : my(row.event.from_month);
+          const when = spanOf(row.event.from_month, row.event.to_month);
           const first = (p.saves ?? [])[0]?.month;
           return (
             <div key={row.index} className={`ev-srow k-tone-${EVENT_TONE[row.event.kind]}`}>
@@ -362,7 +369,7 @@ export function LeaveMonthCard({ view }: { view: HouseholdEvents }) {
   const month = (view.months ?? []).find((m) => (view.events ?? [])[m.event_index]?.event.kind === "parental_leave");
   if (!month) return null;
   return (
-    <Card variant="top" tone="accent" link={{ href: `${MONTH_TAB}${month.month}` }}>
+    <Card variant="top" tone="accent" link={{ href: `${MONTH_TAB}${month.month}` }} className="ev-leavemonth">
       <CardHead icon="→" aside={my(month.month)} more>
         {t.leaveMonthTitle}
       </CardHead>
@@ -407,19 +414,14 @@ export function EventPlanMonth({ view, month }: { view: HouseholdEvents; month: 
   };
   return (
     <div className="stack" data-testid="event-plan-month">
-      <MainCard
-        title={t.incomeIn(short)}
-        icon="€"
-        tone="up"
-        number={`≈ ${kf.euro(month.income_total)}`}
-        chips={
-          <>
-            <Chip neutral>{t.forecast}</Chip>
-            {event ? <Chip nb>{event.kind === "parental_leave" ? t.leave : label}</Chip> : null}
-          </>
-        }
-      />
-      <Card variant="top" tone="up" label={t.incomeIn(short)}>
+      {/* 33d frame 15: the month's income with its rows in one card (MainCard's markup) */}
+      <Card variant="top" tone="up" className="k-maincard">
+        <CardHead icon="€">{t.incomeIn(short)}</CardHead>
+        <span className="k-xl">{`≈ ${kf.euro(month.income_total)}`}</span>
+        <span className="k-chips k-main-chips">
+          <Chip neutral>{t.forecast}</Chip>
+          {event ? <Chip nb>{event.kind === "parental_leave" ? t.leave : label}</Chip> : null}
+        </span>
         <div className="ev-rs">
           {(month.income ?? []).map((r) => (
             <div key={r.key} className="ev-r2">

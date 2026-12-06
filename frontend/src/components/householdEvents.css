@@ -110,8 +110,13 @@
   white-space: nowrap;
 }
 .ev-hint { font-size: 12.5px; font-weight: 600; color: var(--kit-muted); margin: 6px 0 0; }
-.ev-f .k-seg { display: flex; }
-.ev-f .k-seg button { flex: 1; }
+.ev-f .k-seg,
+.ev-months .k-seg { display: flex; }
+.ev-f .k-seg button,
+.ev-months .k-seg button { flex: 1; }
+/* 33c frame 30: the months a step of its own, as wide as the card */
+.ev-months .k-seg { font-size: 14px; }
+.ev-months .k-seg button { padding: 8px 7px; }
 
 /* Ziel's timeline */
 .ev-tl { margin-top: 10px; border-top: 1px solid var(--kit-border); padding-top: 8px; display: block; color: inherit; text-decoration: none; }

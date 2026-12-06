@@ -88,15 +88,25 @@ export function namesOf(people: EventPerson[] | null | undefined): Record<string
 }
 
 /** An event's sub-line and figure in a row (33e frame 19). */
+/** „Jan.–Nov. 2027“ within one year, „Sep. 2027–Feb. 2028“ across two. */
+export function useSpanOf(): (from: string, to: string | null | undefined) => string {
+  const t = useT(eventsText);
+  const kf = useKitFormat();
+  const my = useMonthYearOf();
+  return (from, to) =>
+    to == null ? my(from) : from.slice(0, 4) === to.slice(0, 4) ? t.span(kf.shortMonth(from), my(to)) : t.span(my(from), my(to));
+}
+
 export function useEventLine(): (event: PlannedEvent, row: EventRow | undefined) => { sub: string; figure: string } {
   const t = useT(eventsText);
   const kf = useKitFormat();
   const my = useMonthYearOf();
+  const spanOf = useSpanOf();
   return (event, row) => {
     switch (event.kind) {
       case "parental_leave":
         return {
-          sub: `${t.span(kf.shortMonth(event.from_month), my(event.to_month))} · ${t.monthly}`,
+          sub: `${spanOf(event.from_month, event.to_month)} · ${t.monthly}`,
           figure: row?.monthly != null ? kf.signedEuro(row.monthly) : "…",
         };
       case "purchase": {
@@ -121,6 +131,12 @@ export function EventIcon({ kind }: { kind: Kind }) {
 
 // --- Durchspielen: the card ------------------------------------------------------------------
 
+/** The events in the order of their month (the mockup's list), each with its index in the
+ * draft, which names its panel and its row in the server's answer. */
+export function byMonth(events: PlannedEvent[]): { event: PlannedEvent; index: number }[] {
+  return events.map((event, index) => ({ event, index })).sort((a, b) => a.event.from_month.localeCompare(b.event.from_month) || a.index - b.index);
+}
+
 /** The draft's events: as typed, else as saved. */
 export function draftEvents(model: PlayModel): PlannedEvent[] {
   return model.draft.events ?? model.start.savedEvents;
@@ -141,6 +157,7 @@ export function EventsCard({ model }: { model: PlayModel }) {
   const line = useEventLine();
   const events = draftEvents(model);
   const rows = eventRows(model);
+  const spanOf = useSpanOf();
   const names = namesOf(model.events?.people);
   const income: IncomeChange[] = model.draft.income ?? model.start.savedIncome;
   const oneOffs: OneOff[] = (model.draft.oneOffs ?? model.start.savedOneOffs).filter((o) => !String(o.source ?? "").startsWith("return_estimate"));
@@ -152,7 +169,7 @@ export function EventsCard({ model }: { model: PlayModel }) {
         {t.title}
       </CardHead>
       <div className="ev-rs" data-testid="event-rows">
-        {events.map((event, index) => {
+        {byMonth(events).map(({ event, index }) => {
           const { sub, figure } = line(event, rows[index]);
           return (
             <a key={`e${index}`} {...model.detail.linkProps(editPanel(index))} className="ev-r" data-testid="event-row">
@@ -170,7 +187,7 @@ export function EventsCard({ model }: { model: PlayModel }) {
         })}
         {income.map((change, index) => {
           const leave = change.note_code === "parental_leave";
-          const span = change.to_month ? t.span(kf.shortMonth(change.from_month), my(change.to_month)) : t.fromMonth(my(change.from_month));
+          const span = change.to_month ? spanOf(change.from_month, change.to_month) : t.fromMonth(my(change.from_month));
           return (
             <a
               key={`i${index}`}

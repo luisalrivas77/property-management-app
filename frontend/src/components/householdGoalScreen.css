@@ -298,7 +298,9 @@
   .zgoal-cols .zgoal-o-risks {
     order: 6;
   }
-  .zgoal-cols .zgoal-main {
+  /* §7.25, 33c frame 28: the money above the reserve right under the goal */
+  .zgoal-cols .zgoal-main,
+  .zgoal-cols .ev-above {
     order: 1;
   }
   .zgoal-cols .zgoal-plan,
