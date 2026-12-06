@@ -89,7 +89,7 @@ def play_effects(
         return out
     update: dict = {"budget": adopt_preview(r, today) if adopt else None}
     if saved is not None:
-        update["budget_saved_at"] = saved_at(conn, saved_row)
+        update["budget_saved_at"] = saved_at(conn, saved_row, inputs)
         update["kept_lines"] = kept_lines(r, inputs, saved, saved.from_month)
     return out.model_copy(update=update)
 
@@ -218,11 +218,12 @@ def _held(budget: SavedBudget | None) -> SavedBudget | None:
     return None if budget is None else budget.model_copy(update={"dismissed": None})
 
 
-def saved_at(conn: Connection, row: HouseholdScenario) -> datetime | None:
+def saved_at(conn: Connection, row: HouseholdScenario, inputs: PlanInputs) -> datetime | None:
     """When `row`'s budget was written: the created_at of the earliest row in its chain of
-    superseded rows that holds the same budget."""
-    rows = {r.id: r for r in list_scenarios(conn, include_history=True)}
-    return budget_written_at(row, rows)
+    superseded rows that holds the same budget. Every row read once per data version (phase 10
+    §7.24 (b) 7, D361: each preview read and converted the whole history)."""
+    history = inputs.part(("scenario_history",), lambda c: list_scenarios(c, include_history=True))
+    return budget_written_at(row, {r.id: r for r in history})
 
 
 def budget_written_at(

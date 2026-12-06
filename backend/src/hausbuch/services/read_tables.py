@@ -143,6 +143,8 @@ TABLES: dict[str, frozenset[str]] = {
     ),
     "current_links": frozenset({"allocation", "asset_movement", "transaction", "transfer_link"}),
     "default_scenario": frozenset({"household_scenario"}),
+    # §7.24 (b) 7, D361: every scenario row, the withdrawn and superseded too (play_effects)
+    "scenario_history": frozenset({"household_scenario"}),
     "draft_facts": frozenset(
         {
             "account",
