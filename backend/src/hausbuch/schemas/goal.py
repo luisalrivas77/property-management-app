@@ -389,6 +389,29 @@ class GoalPath(Schema):
     adopted: GoalPathAdopted | None = None  # the stored path, when one is adopted
 
 
+class GoalTrackedPoint(Schema):
+    """One point of the tracked plan's chart: the goal's value at a month's end on its walk."""
+
+    month: YearMonth
+    value: Money
+
+
+class GoalTracked(Schema):
+    """Phase 10 §7.24 (b) 1, D356: the adopted plan, while it is followed and not moved, as
+    every screen but Durchspielen measures against it. Its stored state, monthly amount and
+    return (what the Plan card and the tracking show), and from one walk at those figures the
+    month the goal is reached (None: not within the projection), the goal's value at the due
+    month and the chart's points (the months of `HouseholdGoal.path`)."""
+
+    adopted_on: date
+    state: GoalPathState
+    monthly: NonNegativeMoney
+    rate: GoalReturn | None = None
+    month: YearMonth | None = None
+    due_value: Money | None = None
+    points: list[GoalTrackedPoint] = Field(default_factory=list)
+
+
 class HouseholdGoal(Schema):
     """`GET /household-goal`: the card on Übersicht and the Ziel tab read the same answer."""
 
@@ -422,6 +445,9 @@ class HouseholdGoal(Schema):
     balanced: GoalBalanced | None = None  # „Ausgewogener Weg“, while route 1 misses
     unreachable: GoalUnreachable | None = None
     goal_path: GoalPath | None = None  # §7.11 (i), D311
+    # §7.24 (b) 1, D356: the adopted plan the screens measure against (None: none adopted,
+    # moved, or another route followed); Durchspielen keeps the walk at the typed rates
+    tracked: GoalTracked | None = None
     assumptions: list[GoalAssumption] = Field(default_factory=list)
     todos: list[HealthTodo] = Field(default_factory=list)
 
@@ -466,6 +492,8 @@ class GoalTrackingReason(StrEnum):
     NO_PLAN = "no_plan"  # the walk of the route followed ends before a year's pace
     UNPRICED = "unpriced"  # a payment's euros are unknown
     UNVALUED = "unvalued"  # a position then or today has no value
+    # §7.24 (b) 2, D357: no month-end has passed since the day chosen, so nothing could be paid
+    TOO_EARLY = "too_early"
 
 
 class GoalTrackingWord(StrEnum):
@@ -548,6 +576,9 @@ class GoalTracking(Schema):
     word: GoalTrackingWord | None = None
     short: list[GoalTrackingShort] = Field(default_factory=list)
     reserve_depots: int = 0  # depots counted in the reserve, left out
+    # §7.24 (b) 2, D357: while `too_early`, the day the word starts (the day after the first
+    # month-end after the day chosen); None otherwise
+    tracked_from: date | None = None
     # §7.11 (i) item 6: for an adopted path, one row and one point per closed month-end; the
     # points begin with the day adopted at 0 % (§7.13 (d) 3), so the chart has one from that day
     rows: list[GoalPathRow] = Field(default_factory=list)

@@ -47,6 +47,7 @@ from hausbuch.schemas.plan import (
 from hausbuch.services import (
     budget,
     fixed_budget,
+    goal_details,
     goal_tracking,
     household_scenarios,
     net_worth,
@@ -431,6 +432,37 @@ def test_moved_inputs_raise_plan_pruefen_and_keep_the_path(world):
     assert (todo.action, todo.href) == ("Plan prüfen", "/household?tab=ziel#d-ziel-plan")
     page = world.query(plan_page.plan_page, TODAY)
     assert HealthTodoCode.PLAN_CHECK in {t.code for t in page.todos}
+
+
+def test_the_adopted_plan_is_tracked_while_followed_and_unmoved(world):
+    """Phase 10 §7.24 (b) 1, D356: once adopted and followed, the goal serves the adopted
+    plan's figures and its walk's month and value (the walk stored on adopting, the same day);
+    moved, it serves none, and the walk at the typed rates is served as before."""
+    _goal_world(world)
+    before = _answer(world)
+    assert before.tracked is None  # nothing adopted yet
+    lever = _adopt(world).levers.goal_path
+    got = _answer(world)
+    t = got.tracked
+    assert t is not None
+    assert (t.adopted_on, t.state, t.monthly, t.rate) == (
+        lever.adopted_on,
+        lever.state,
+        lever.monthly,
+        lever.rate,
+    )
+    stored = {m.month: m.net_worth for m in lever.months}
+    assert t.due_value == stored[lever.goal.due_month]
+    assert t.month == next(m.month for m in lever.months if m.net_worth >= Decimal(DOABLE))
+    assert t.points and t.points[-1].month == lever.goal.due_month
+    assert {p.month for p in t.points} == {p.month for p in got.path}
+    # the goal's own fields stay served, the walk at the typed rates (Durchspielen reads them)
+    assert got.reached is not None and got.projected is not None and got.walk_rate is not None
+    # the details walk the tracked plan
+    details = world.query(goal_details.goal_details, TODAY)
+    assert details.due_value == t.due_value
+    _save(world, value_change=ValueChange(depot=Decimal("0.040")))
+    assert _answer(world).tracked is None  # moved: „Plan prüfen“, nothing tracked
 
 
 def test_a_changed_wants_target_raises_no_plan_pruefen(world):

@@ -71,12 +71,15 @@ from hausbuch.schemas.goal import (
     GoalMoreReturn,
     GoalMoreSaving,
     GoalPath,
+    GoalPathAdopted,
     GoalPathWhy,
     GoalPoint,
     GoalReferenceSource,
     GoalRouteReason,
     GoalSale,
     GoalScenario,
+    GoalTracked,
+    GoalTrackedPoint,
     GoalUnreachable,
     GoalWord,
     HouseholdGoal,
@@ -472,6 +475,59 @@ def path_walk(i: GoalInputs, path: GoalPath) -> Walk | None:
     """Phase 10 §7.14 (Ziel's panel 15): the path's walk itself, the one `plan_reached` and
     `path_months` are read from, for its parts (`Walk.parts`). None as `_path_walk`."""
     return _path_walk(i, path)
+
+
+def adopted_path(path: GoalPath, adopted: GoalPathAdopted) -> GoalPath:
+    """Phase 10 §7.24 (b) 1, D356: the path as adopted (its stored state, extra, return needed,
+    monthly amount and return) on today's inputs, the path the screens track while it is
+    followed and not moved; `_path_walk` reads its state, extra and return needed."""
+    return path.model_copy(
+        update={
+            "state": adopted.state,
+            "extra": adopted.extra,
+            "monthly": adopted.monthly,
+            "rate": adopted.rate,
+            "return_needed": adopted.return_needed,
+        }
+    )
+
+
+def walked_path(answer: HouseholdGoal) -> GoalPath | None:
+    """The path the goal's details walk (§7.24 (b) 1, D356): the adopted one while the answer
+    tracks it, else the path as read today."""
+    path = answer.goal_path
+    if path is None or answer.tracked is None or path.adopted is None:
+        return path
+    return adopted_path(path, path.adopted)
+
+
+def tracked_of(i: GoalInputs, path: GoalPath, adopted: GoalPathAdopted) -> GoalTracked:
+    """Phase 10 §7.24 (b) 1, D356: the adopted plan's figures and, from one walk at them, its
+    month, its value at the due month and the chart's points (the months `_path` draws)."""
+    head = {
+        "adopted_on": adopted.adopted_on,
+        "state": adopted.state,
+        "monthly": adopted.monthly,
+        "rate": adopted.rate,
+    }
+    w = _path_walk(i, adopted_path(path, adopted))
+    goal = i.goal
+    if w is None:
+        return GoalTracked(**head)
+    target = target_of(goal, i.need)
+    due = goal.year_end
+    at = w.at(due)
+    points = [
+        GoalTrackedPoint(month=m.month, value=value_of(goal, m).quantize(CENT, ROUND_HALF_UP))
+        for k, m in enumerate(w.months)
+        if m.month <= due and (k == 0 or m.month == due or m.month.endswith("-12"))
+    ]
+    return GoalTracked(
+        **head,
+        month=reached_in(goal, w, target),
+        due_value=None if at is None else value_of(goal, at).quantize(CENT, ROUND_HALF_UP),
+        points=points,
+    )
 
 
 def room_ways_out(
