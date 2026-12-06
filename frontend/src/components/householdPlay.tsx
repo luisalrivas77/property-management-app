@@ -20,6 +20,7 @@ import type { components } from "@/api/types";
 import { useT } from "@/i18n";
 import { goalText } from "@/i18n/goal";
 import { lineLabel, planning } from "@/i18n/planning";
+import { eventsText } from "@/i18n/events";
 import { playText } from "@/i18n/play";
 import { ErrorNotice } from "@/lib/ErrorNotice";
 
@@ -47,6 +48,7 @@ import {
   usePlayDraft,
   withProposal,
 } from "./householdPlayDraft";
+import { EventEffectRows, EventsCard, type HouseholdEvents, useHouseholdEvents } from "./householdEvents";
 import { PlayPanels } from "./householdPlayPanels";
 import { decimalInput, toMoneyString } from "./input";
 import { Button, Buttons, Card, CardHead, Chip, Dot, Footnotes, MainCard, SegSwitch, type Tone, Toggle, useKitFormat } from "./kit";
@@ -230,6 +232,10 @@ export interface PlayModel {
   saving: boolean;
   saveError: unknown;
   detail: Detail;
+  /** GET /household-events as saved (the people, their net pay, the Kindergeld; §7.25). */
+  events: HouseholdEvents | null;
+  /** Whether the draft changes the planned events (§7.25: „In den Plan übernehmen“). */
+  eventsChanged: boolean;
 }
 
 function usePlayModel(ready: PlanReady, detail: Detail): { model: PlayModel; dialog: ReactNode } {
@@ -267,7 +273,8 @@ function usePlayModel(ready: PlanReady, detail: Detail): { model: PlayModel; dia
     };
   }, [plan]);
 
-  const start = playStart(fixed, saved.income_changes ?? [], saved.one_offs ?? []);
+  const start = playStart(fixed, saved.income_changes ?? [], saved.one_offs ?? [], saved.events ?? []);
+  const events = useHouseholdEvents(plan);
   const loaded = fixedFor === plan;
   const count = loaded ? draftCount(play.draft, start, meanIncome) : 0;
   const base = usePreview(loaded ? savedBody(start) : null, 0, plan);
@@ -348,6 +355,8 @@ function usePlayModel(ready: PlanReady, detail: Detail): { model: PlayModel; dia
       saving,
       saveError,
       detail,
+      events,
+      eventsChanged: play.draft.events != null && JSON.stringify(play.draft.events) !== JSON.stringify(start.savedEvents),
     },
     dialog: budgetWrite.dialog,
   };
@@ -382,6 +391,7 @@ function PlayScreen({ model }: { model: PlayModel }) {
         <GoalCard model={model} />
       </div>
       <div className="play-a-changes" key={key}>
+        <EventsCard model={model} />
         <IncomeCard model={model} />
         <ClassCard model={model} cls="need" />
         <ClassCard model={model} cls="want" />
@@ -1024,6 +1034,7 @@ function EffectsCard({ model }: { model: PlayModel }) {
             </span>
           </a>
         ))}
+        <EventEffectRows model={model} />
       </div>
       {dip ? <Footnotes notes={[{ text: t.dipNote(monthYear(dip.month), monthYear(dip.full_again)) }]} /> : null}
       {shown.error != null ? <ErrorNotice error={shown.error} /> : null}
@@ -1035,17 +1046,29 @@ function EffectsCard({ model }: { model: PlayModel }) {
  * „Als Budget übernehmen“, in view at the bottom while the draft holds a change. */
 function SaveBar({ model }: { model: PlayModel }) {
   const t = useT(playText);
+  const e = useT(eventsText);
+  // §7.25 (f): with the planned events changed the bar says how many and „In den Plan
+  // übernehmen“; the same save (POST /household-play/save), through the same panel
+  const events = model.eventsChanged ? (model.draft.events ?? []).length : null;
   return (
     <div className="play-savebar" role="region" aria-label={t.unsaved}>
       <span className="play-savebar-line">
-        <b>{t.draftCount(model.count)}</b> <Chip tone="warn">{t.unsaved}</Chip>
+        {events !== null ? (
+          <>
+            <b>{e.eventsCount(events)}</b> <Chip tone="warn">{e.notInPlan}</Chip>
+          </>
+        ) : (
+          <>
+            <b>{t.draftCount(model.count)}</b> <Chip tone="warn">{t.unsaved}</Chip>
+          </>
+        )}
       </span>
       <Buttons>
         <Button secondary disabled={model.saving} onClick={model.play.reset}>
           {t.reset}
         </Button>
         <Button onClick={() => model.detail.open("uebernehmen")} disabled={model.invalid || model.saving}>
-          {t.adopt}
+          {events !== null ? e.adoptPlan : t.adopt}
         </Button>
       </Buttons>
     </div>

@@ -13,6 +13,7 @@ import { type ReactNode } from "react";
 import type { components } from "@/api/types";
 import { useT } from "@/i18n";
 import { budgetKeep } from "@/i18n/budgetKeep";
+import { eventsText } from "@/i18n/events";
 import { goalText } from "@/i18n/goal";
 import { goalPathText } from "@/i18n/goalPath";
 import { goalScreenText } from "@/i18n/goalScreen";
@@ -50,6 +51,7 @@ import {
   useKitFormat,
   YearTable,
 } from "./kit";
+import { AbovePanel, PreparePanel } from "./householdEventsViews";
 import { usePlanFormat } from "./planFormat";
 import { foldRows, isPositive, sumsTo } from "./reserveView";
 
@@ -115,6 +117,7 @@ export interface GoalPanelProps {
  * nothing to show). */
 export function useGoalPanelTitle(): (id: string, props: GoalPanelProps) => string | null {
   const t = useT(goalScreenText);
+  const e = useT(eventsText);
   return (id, { goal, view, extras }) => {
     const path = view?.path ?? null;
     switch (id) {
@@ -139,6 +142,10 @@ export function useGoalPanelTitle(): (id: string, props: GoalPanelProps) => stri
         return lastRow(extras)?.path_net_worth != null ? t.pathTitle : null;
       case ZIEL_IDS.oneOffs:
         return extras.details?.without_one_offs ? t.oneOffsGoalTitle : (extras.details?.one_offs ?? []).length > 0 ? t.oneOffsTitle : null;
+      case ZIEL_IDS.prepare:
+        return extras.events ? e.prepareTitle : null;
+      case ZIEL_IDS.above:
+        return extras.events?.above ? e.aboveTitle : null;
       default:
         return null;
     }
@@ -167,6 +174,10 @@ export function GoalPanelBody({ id, ...props }: GoalPanelProps & { id: string })
       return <PathPanel {...props} />;
     case ZIEL_IDS.oneOffs:
       return <OneOffsPanel {...props} />;
+    case ZIEL_IDS.prepare:
+      return props.extras.events ? <PreparePanel view={props.extras.events} aboveLink={props.detail.linkProps(ZIEL_IDS.above)} /> : null;
+    case ZIEL_IDS.above:
+      return props.extras.events ? <AbovePanel view={props.extras.events} onSaved={props.reload} /> : null;
     default:
       return null;
   }

@@ -15,6 +15,8 @@ import { reserveText } from "@/i18n/reserve";
 import { HOUSEHOLD_GOAL, RESERVE_DETAIL, reserveOldHashTarget } from "@/lib/planningRoutes";
 
 import { DetailLayout, useDetail, type Detail } from "./DetailPanel";
+import { useHouseholdEvents } from "./householdEvents";
+import { EVENT_ZIEL_IDS, LeaveMonthCard, SetAsideCard, ToInvestCard } from "./householdEventsViews";
 import { todayIso } from "./format";
 import {
   DirtyNotice,
@@ -122,6 +124,11 @@ function ReserveScreen({ ready, detail }: { ready: PlanReady; detail: Detail }) 
   const reserve = plan.reserve ?? null;
   const todos = (plan.todos ?? []).filter((todo) => todo.code !== "rate_missing" && todo.code !== "balance_stale");
   const level: ReserveLevel = reserve ? reserveLevel(reserve, plan.above_target) : "none";
+  // §7.25 (h), 33d v6 frame 14: the money set aside for the planned events lies beside the
+  // reserve; the main card reads the reserve without it (GET /household-events, the server's)
+  const events = useHouseholdEvents(ready.data.plan);
+  const aside = events && Number(events.set_aside_now ?? "0") > 0 ? events : null;
+  const toInvest = events?.above && Number(events.above.to_invest) > 0 && (events.events ?? []).length > 0 ? events : null;
   return (
     <>
       <PlannedChanges levers={ready.data.plan.levers} />
@@ -133,9 +140,11 @@ function ReserveScreen({ ready, detail }: { ready: PlanReady; detail: Detail }) 
       <div className="reserve-cols">
         <Columns>
           <Column>
-            <ReserveMainCard reserve={reserve} level={level} detail={detail} />
+            <ReserveMainCard reserve={reserve} level={level} detail={detail} amount={aside?.reserve_without_set_aside ?? null} />
+            {aside ? <SetAsideCard view={aside} link={{ href: `${HOUSEHOLD_GOAL}#d-ziel-${EVENT_ZIEL_IDS.prepare}` }} /> : null}
             {level === "below" ? <WaysCard data={shown} detail={detail} /> : null}
-            {level === "above" ? <AboveCard above={plan.above_target} /> : null}
+            {level === "above" ? toInvest ? <ToInvestCard view={toInvest} /> : <AboveCard above={plan.above_target} /> : null}
+            {events ? <LeaveMonthCard view={events} /> : null}
             {level !== "none" ? <BufferCard data={shown} detail={detail} /> : null}
           </Column>
           {level !== "none" && reserve ? (
@@ -152,7 +161,18 @@ function ReserveScreen({ ready, detail }: { ready: PlanReady; detail: Detail }) 
 /** R, „Eure Reserve“ (frames 1–5): the reserve, its state against the target as chips, the bar,
  * its months of needs against the target's; before any account is chosen, the target and the
  * button that opens the accounts' panel. */
-function ReserveMainCard({ reserve, level, detail }: { reserve: Reserve | null; level: ReserveLevel; detail: Detail }) {
+function ReserveMainCard({
+  reserve,
+  level,
+  detail,
+  amount,
+}: {
+  reserve: Reserve | null;
+  level: ReserveLevel;
+  detail: Detail;
+  /** §7.25: the reserve without the money set aside for events (the server's), when any is. */
+  amount?: string | null;
+}) {
   const r = useT(reserveText);
   const f = usePlanFormat();
   const stale = reserve ? staleTodos(reserve).length > 0 : false;
@@ -184,7 +204,7 @@ function ReserveMainCard({ reserve, level, detail }: { reserve: Reserve | null; 
         {r.reserveTitle}
       </CardHead>
       <span className="k-xl" data-testid="reserve-amount">
-        {f.euro(reserve.amount)}
+        {f.euro(amount ?? reserve.amount)}
       </span>
       <span className="k-chips k-main-chips">
         {state}

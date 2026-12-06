@@ -69,6 +69,8 @@ import {
   OneOffPanel,
   OneOffYearPanel,
 } from "@/components/householdMonthCards";
+import { useHouseholdEvents } from "@/components/householdEvents";
+import { EventPlanMonth } from "@/components/householdEventsViews";
 import { HouseholdReserveTab } from "@/components/householdReserve";
 import { MonthOneOffCard } from "@/components/monthOneOffs";
 import {
@@ -110,6 +112,7 @@ import { Loading } from "@/components/ui";
 import { type Loaded, useLoad } from "@/components/useLoad";
 import { useFormat, useT, type Formatter } from "@/i18n";
 import { common } from "@/i18n/common";
+import { eventsText } from "@/i18n/events";
 import { household } from "@/i18n/household";
 import { fixedBudget } from "@/i18n/fixedBudget";
 import { monthText } from "@/i18n/householdMonth";
@@ -274,6 +277,7 @@ function Fallback() {
 
 function Household() {
   const t = useT(household);
+  const e = useT(eventsText);
   const kf = useKitFormat();
   const ids = useId();
   const search = useSearchParams();
@@ -308,7 +312,11 @@ function Household() {
   const tab = householdTab(search.get("tab"));
   const first = useLoad(tab === "monat" ? loadFirstMonth : noFirstMonth);
   const offered = monthsOffered(current, first.data);
-  const month = chosenMonth(search.get("monat"), current, offered);
+  // §7.25 (h), 33d v6 frame 15: the months inside a planned event, offered as „<Monat> · Plan“
+  const events = useHouseholdEvents(tab, tab === "monat");
+  const planMonths = [...new Set((events?.months ?? []).map((m) => m.month))].filter((m) => m > current);
+  const month = chosenMonth(search.get("monat"), current, [...offered, ...planMonths]);
+  const planMonth = planMonths.includes(month) ? (events?.months ?? []).find((m) => m.month === month) : undefined;
   const setMonth = (next: string) =>
     router.replace(`${pathname}?monat=${next}`, { scroll: false });
   const tabs: { key: HouseholdTab; label: string }[] = [
@@ -337,6 +345,11 @@ function Household() {
               {t.month}
             </label>
             <select id={`${ids}-month`} value={month} onChange={(event) => setMonth(event.target.value)}>
+              {[...planMonths].reverse().map((m) => (
+                <option key={m} value={m}>
+                  {e.planMonth(`${kf.shortMonth(m)} ${m.slice(0, 4)}`)}
+                </option>
+              ))}
               {[...offered].reverse().map((m) => (
                 <option key={m} value={m}>
                   {`${kf.shortMonth(m)} ${m.slice(0, 4)}`}
@@ -373,7 +386,11 @@ function Household() {
             other tab sees it before „Als Budget übernehmen“. */}
         <PlayDraftProvider>
           {tab === "monat" ? (
-            <HouseholdYear month={month} />
+            planMonth && events ? (
+              <EventPlanMonth view={events} month={planMonth} />
+            ) : (
+              <HouseholdYear month={month} />
+            )
           ) : tab === "ziel" ? (
             <HouseholdGoalTab />
           ) : tab === "durchspielen" ? (

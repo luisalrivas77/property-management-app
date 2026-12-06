@@ -23,6 +23,8 @@ import { type Detail } from "./DetailPanel";
 import { hasGap, type PathView, usePathWord } from "./goalPathWord";
 import { actionOf, hasPlan, largestDelay, monthOf, monthsBetween, wordTone } from "./goalView";
 import { Bar, Button, Card, CardHead, Chip, FigureRow, FigureTiles, OneLine, RowList, type Tone, useKitFormat } from "./kit";
+import type { HouseholdEvents } from "./householdEvents";
+import { AboveReserveCard, EVENT_ZIEL_IDS, EventsTimeline } from "./householdEventsViews";
 import { usePlanFormat } from "./planFormat";
 import { barFill, isPositive } from "./reserveView";
 
@@ -44,6 +46,8 @@ export interface GoalExtras {
   budget: FixedBudgetView | null;
   /** GET /household-goal/details: the panels' figures read off the goal answer by the server. */
   details: GoalDetails | null;
+  /** GET /household-events (§7.25): the timeline, the preparation and the money above the reserve. */
+  events: HouseholdEvents | null;
 }
 
 /** The tracking read; the screens show without it. */
@@ -59,13 +63,14 @@ export async function adoptPath(resolutions?: Resolutions): Promise<HouseholdGoa
 
 /** Ziel's extra reads, each left out when it fails (the cards that need it then do not show). */
 export async function loadGoalExtras(): Promise<GoalExtras> {
-  const [tracking, plan, budget, details] = await Promise.all([
+  const [tracking, plan, budget, details, events] = await Promise.all([
     loadPathTracking(),
     ok(api.GET("/api/household-goal/plan")).catch(() => null),
     ok(api.GET("/api/household-budget/fixed")).catch(() => null),
     ok(api.GET("/api/household-goal/details")).catch(() => null),
+    ok(api.GET("/api/household-events")).catch(() => null),
   ]);
-  return { tracking, plan, budget, details };
+  return { tracking, plan, budget, details, events };
 }
 
 /** The panel ids of the redesign (detail kind `ziel`, `#d-ziel-<id>`). The goal's form
@@ -83,6 +88,9 @@ export const ZIEL_IDS = {
   saved: "uebernommen",
   path: "pfad",
   oneOffs: "einmaliges",
+  // §7.25 (h): „So bereitet ihr euch vor“ and „Geld über der Reserve“
+  prepare: EVENT_ZIEL_IDS.prepare,
+  above: EVENT_ZIEL_IDS.above,
 } as const;
 
 export interface GoalScreenProps {
@@ -143,7 +151,7 @@ export function GoalScreen(props: GoalScreenProps) {
     <section className="zgoal" aria-label={t.goalTitle}>
       <div className="zgoal-cols">
         <div className="zgoal-col">
-          <GoalMainCard goal={goal} detail={props.detail} />
+          <GoalMainCard goal={goal} detail={props.detail} events={props.extras.events} />
           {goal.issue != null ? (
             <Card variant="top" tone="warn" className="zgoal-issue">
               {props.issue}
@@ -157,6 +165,7 @@ export function GoalScreen(props: GoalScreenProps) {
           ) : (
             <NoPathCard goal={goal} />
           )}
+          {props.extras.events ? <AboveReserveCard view={props.extras.events} link={props.detail.linkProps(ZIEL_IDS.above)} /> : null}
           {followed && view ? (
             <div className="zgoal-o-path">
               <PathVsCard {...props} view={view} />
@@ -207,7 +216,7 @@ function NoGoalCard({ detail }: { detail: Detail }) {
 
 /** Z, „Euer Ziel · 2031“ (frames 1, 5–9): the target, its word, how far the net worth is. „ändern ›“
  * opens the form; the rest of the card the goal's panel (frame 13). */
-function GoalMainCard({ goal, detail }: { goal: HouseholdGoal; detail: Detail }) {
+function GoalMainCard({ goal, detail, events }: { goal: HouseholdGoal; detail: Detail; events?: HouseholdEvents | null }) {
   const t = useT(goalScreenText);
   const g = useT(goalText);
   const p = usePlanFormat();
@@ -250,6 +259,9 @@ function GoalMainCard({ goal, detail }: { goal: HouseholdGoal; detail: Detail })
           </>
         ) : null}
       </a>
+      {events && (events.events ?? []).length > 0 ? (
+        <EventsTimeline view={events} until={goal.reached ?? set.due_month} link={detail.linkProps(ZIEL_IDS.prepare)} />
+      ) : null}
     </Card>
   );
 }

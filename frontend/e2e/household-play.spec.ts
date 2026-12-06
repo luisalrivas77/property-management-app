@@ -912,3 +912,71 @@ test("§7.24 D359: a draft with months in „Notfallmodus“ explains it in the 
   await expect(note).toContainText("in 2 Monaten");
   await expect(note).toContainText(/300\s€ Wünsche und 1\.170\s€ Sparpläne pausiert/);
 });
+
+// Phase 10 §7.25 (h), mockup 33e v25 frames 19–25: a planned event typed in its form joins the
+// draft, its own effect read from POST /household-events/alone, and „In den Plan übernehmen“ is
+// the same save with the events in its body. The answers below are shapes for the screen, never
+// figures it checks (the server computes them, tests/api/test_household_events_api.py).
+test("§7.25: a planned event is typed in its form, previewed with the draft and taken into the plan", async ({ page, signedIn }) => {
+  void signedIn;
+  const mocks = await mockPlay(page);
+  const alone: { event: Record<string, unknown> }[] = [];
+  await serve(page, "/api/household-events", () => ({
+    newest_closed: monthsBack(1),
+    events: [],
+    legacy: [],
+    people: [{ owner_id: "00000000-0000-4000-8000-0000000000a1", name: "Person A" }],
+    months: [],
+    set_aside_now: "0.00",
+    kindergeld: "259.00",
+    sources: [],
+  }));
+  await page.route(
+    (url) => url.pathname === "/api/household-events/alone",
+    (route: Route) => {
+      const body = route.request().postDataJSON() as { event: Record<string, unknown> };
+      alone.push(body);
+      const month = String(body.event.from_month);
+      return route.fulfill({
+        json: {
+          month: "2031-06",
+          without: "2031-04",
+          months_later: 2,
+          row: {
+            index: 0,
+            event: body.event,
+            once: "-8000.00",
+            preparation: {
+              start: month,
+              need: "8000.00",
+              saves: [{ month: FIRST, amount: "1600.00" }],
+              saved: "8000.00",
+              monthly: "1600.00",
+              from_above: "0.00",
+              from_reserve: "0.00",
+              missing: "0.00",
+            },
+          },
+        },
+      });
+    },
+  );
+  await page.goto("/household?tab=durchspielen");
+  await page.getByRole("link", { name: /Ereignis hinzufügen/ }).click();
+  await playPanel(page, "Ereignis hinzufügen").getByRole("link", { name: /Große Anschaffung/ }).click();
+  const form = playPanel(page, "Große Anschaffung");
+  await form.getByLabel("Name", { exact: true }).fill("Küche");
+  await form.getByLabel("Betrag", { exact: true }).fill("8000");
+  await expect(form.getByTestId("alone-month")).toHaveText(monthYear("2031-06"));
+  await expect(form.getByText("2 Monate später")).toBeVisible();
+  expect(alone.at(-1)?.event).toMatchObject({ kind: "purchase", label: "Küche", amount: "8000.00", paid_from: "prepare" });
+  await form.getByRole("button", { name: "Ereignis speichern" }).click();
+  await expect(page.getByTestId("event-row")).toContainText("Küche");
+  await expect(saveBar(page)).toContainText("1 Ereignis");
+  await expect.poll(() => mocks.previews.at(-1)?.events?.[0]?.amount).toBe("8000.00");
+  expect(mocks.saves).toHaveLength(0);
+  await saveBar(page).getByRole("button", { name: "In den Plan übernehmen" }).click();
+  await playPanel(page, "In den Plan übernehmen").getByRole("button", { name: "Übernehmen" }).click();
+  await expect.poll(() => mocks.saves.length).toBe(1);
+  expect(mocks.saves[0]?.events?.[0]).toMatchObject({ kind: "purchase", label: "Küche", amount: "8000.00" });
+});
