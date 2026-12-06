@@ -244,10 +244,11 @@ def test_with_record_an_event_read_declares_its_types(
 
 
 def test_the_guard_keeps_an_undeclared_read_under_the_whole_version(
-    app_engine, ws, declare, caplog
+    app_engine, ws, declare, caplog, monkeypatch
 ):
     """Without RECORD (production): a declared kind whose read scans a table outside its
     declaration is kept under the whole version, never under its tables, and logs an error."""
+    monkeypatch.setattr(plan_inputs, "RECORD", False)  # CI runs with HAUSBUCH_RECORD_READS=1
     declare(t_wrong=("owner",))
     seen = _Counter()
     with caplog.at_level("ERROR", logger="hausbuch.services.plan_inputs"):
