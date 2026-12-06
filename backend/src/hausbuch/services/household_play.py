@@ -92,10 +92,13 @@ def draft_levers(
         return row, levers, None
     # the reads on the draft's own levers, as the save's second write reads its first (without
     # a default scenario the save writes one first, with the default levers and the draft's)
+    # §7.24 (b) 7, D361: without the goal's need; the preview reads the usual months, the
+    # fixed payments and the keeps, never the proposal's goal cut (its goal is preview_goal's)
     if row is None:
-        r = replace(F.budget_reads(conn, today, None, inputs), levers=levers)
+        r = replace(F.budget_reads(conn, today, None, inputs, goal=False), levers=levers)
     else:
-        r = F.budget_reads(conn, today, row.model_copy(update={"levers": levers}), inputs)
+        typed = row.model_copy(update={"levers": levers})
+        r = F.budget_reads(conn, today, typed, inputs, goal=False)
     if r.income is None or r.first is None or r.proposal is None:
         raise _refused("a budget needs three closed months")
     if draft.amounts is None:

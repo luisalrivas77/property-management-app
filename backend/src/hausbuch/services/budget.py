@@ -80,7 +80,7 @@ from .health import FIRST_MONTH, _window, levers_one_off_codes
 from .household import month_bounds
 from .plan import _scenario
 from .plan_inputs import PlanInputs
-from .recurring import recurring_from, recurring_inputs
+from .recurring import recurring_found
 from .transfers import saving_links
 
 _ZERO = Decimal("0.00")
@@ -128,7 +128,7 @@ def household_budget(
     )
     if not view.lines:  # below three closed months: no figure to split
         return view
-    found = recurring_from(inputs.part(("recurring",), lambda c: recurring_inputs(c, today)), today)
+    found = recurring_found(inputs, today)
     view = with_fixed(
         view,
         found.series,

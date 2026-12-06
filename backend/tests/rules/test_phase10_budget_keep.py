@@ -153,3 +153,36 @@ def test_the_subscriptions_rest_counts_as_fixed() -> None:
     assert fixed_rest(codes, fixed, Decimal("10.00")) == Decimal("10.00")  # at most the rest
     over = [N(category=C.HH_SUBSCRIPTIONS, mean=Decimal("60.00"))]
     assert fixed_rest(codes, over, Decimal("220.00")) == Decimal("0.00")  # at least 0
+
+
+def _proposal(case, kept_categories=frozenset(), kept_fixed=frozenset()):
+    fixed = _fixed(case.fixed)
+    return FB.propose(
+        case.income,
+        _cats(case, fixed),
+        fixed,
+        goal_need=case.goal_need,
+        references={},
+        cap_percent=Decimal("125"),
+        kept_categories=kept_categories,
+        kept_fixed=kept_fixed,
+    )
+
+
+def test_a_keep_names_the_cuts_that_pay_for_it() -> None:
+    """Phase 10 §7.24 (b) 4, D358: the proposal with a keep against the one without it. Drei
+    kept: Eins (25) and Zwei (15) cancelled instead; clothing kept: dining 145 → 118."""
+    cases = {c.id: c for c in KEEP.proposal_cases}
+    case = cases["a_kept_subscription_is_found_in_the_others"]
+    drei = frozenset(case.kept_fixed)
+    covers = FB.keep_covers(_proposal(case, kept_fixed=drei), _proposal(case))
+    assert [(str(c.fixed_key)[-1], c.more) for c in covers] == [
+        ("2", Decimal("25.00")),
+        ("3", Decimal("15.00")),
+    ]
+    case = cases["a_kept_category_is_found_in_the_other_wants"]
+    kept = frozenset(case.kept_categories)
+    covers = FB.keep_covers(_proposal(case, kept_categories=kept), _proposal(case))
+    assert [(c.key.value, c.fixed_key, c.more) for c in covers] == [
+        ("hh_dining", None, Decimal("27.00"))
+    ]

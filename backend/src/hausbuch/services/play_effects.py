@@ -82,7 +82,9 @@ def play_effects(
     # both sides on the typed levers' reads with the saved budget carried, so they differ
     # only by the fold (the identity's saving reads the levers' one-offs)
     typed_row = saved_row.model_copy(update={"levers": levers.model_copy(update={"budget": saved})})
-    r = F.budget_reads(conn, today, typed_row, inputs)
+    # §7.24 (b) 7, D361: the goal's need only for the adopt's preview (its cut); the kept lines
+    # read the usual months and the keeps
+    r = F.budget_reads(conn, today, typed_row, inputs, goal=adopt)
     if r.income is None or r.proposal is None or r.first is None:
         return out
     update: dict = {"budget": adopt_preview(r, today) if adopt else None}

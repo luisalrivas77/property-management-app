@@ -146,7 +146,7 @@ from .loans import list_loans
 from .net_worth import net_worth
 from .performance import performance_projection
 from .plan_inputs import PlanInputs
-from .recurring import recurring_from, recurring_inputs
+from .recurring import recurring_found
 from .scenarios import default_scenario as property_default_scenario
 from .scenarios import estimate_on_day
 from .transfers import saving_links
@@ -828,7 +828,7 @@ def _need_parts(
     flat's shortfall (the need less its codes, D305). Sums to the need by construction."""
     codes = levers_one_off_codes(levers)
     needs = sum(reserve.need_codes.values(), Decimal("0.00"))
-    found = recurring_from(inputs.part(("recurring",), lambda c: recurring_inputs(c, today)), today)
+    found = recurring_found(inputs, today)
     split = fixed_split(
         needs,
         BudgetLineKey.NEED,

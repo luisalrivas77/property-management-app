@@ -22,6 +22,7 @@ the one-offs are categories now, and a single payment is marked from its detail 
 
 from dataclasses import dataclass
 from datetime import date
+from typing import TYPE_CHECKING
 from uuid import UUID
 
 from sqlalchemy import Connection, func, select
@@ -38,6 +39,9 @@ from hausbuch.schemas.health import MonthLine
 from hausbuch.schemas.recurring import RecurringPayments
 
 from .household import _private_lines, _purchase_cost
+
+if TYPE_CHECKING:
+    from .plan_inputs import PlanInputs
 from .spending_marks import HISTORY_START, series_marks
 
 
@@ -124,6 +128,18 @@ def recurring_inputs(conn: Connection, today: date) -> RecurringInputs:
         marks=tuple(series_marks(conn)),
         through=tuple(accounts_through(conn, today).items()),
         judged=tuple(series_judged(counted_judgements(conn)).items()),
+    )
+
+
+def recurring_found(inputs: "PlanInputs", today: date) -> RecurringPayments:
+    """`recurring_from` over the kept inputs, kept itself per data version and day (phase 10
+    §7.24 (b) 7, D361): the Budget, the plan's reserve need and every „Behalten“ read find the
+    same series, which a preview asked six times. Never changed by a reader."""
+    return inputs.part(
+        ("recurring_found",),
+        lambda _c: recurring_from(
+            inputs.part(("recurring",), lambda c: recurring_inputs(c, today)), today
+        ),
     )
 
 

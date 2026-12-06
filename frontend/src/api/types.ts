@@ -6754,6 +6754,21 @@ export interface components {
          */
         BudgetKeepAnswer: "keep" | "release";
         /**
+         * BudgetKeepCover
+         * @description Phase 10 §7.24 (b) 4, D358: one other cut that grows because an item is kept: a
+         *     category (`key`) lowered by `more` a month, or a fixed payment (`fixed_key`, `label`)
+         *     cancelled only with the keep, `more` its expected monthly amount.
+         */
+        BudgetKeepCover: {
+            key: components["schemas"]["AllocationCategory"];
+            /** Fixed Key */
+            fixed_key?: string | null;
+            /** Label */
+            label?: string | null;
+            /** More */
+            more: string;
+        };
+        /**
          * BudgetKeepKind
          * @description What a „Behalten“ names (§7.18 (c) 2): a category as Monat lists it, or a fixed payment
          *     (stored by its series' payee key and interval).
@@ -6798,6 +6813,8 @@ export interface components {
              * Format: date
              */
             kept_on: string;
+            /** Covered By */
+            covered_by?: components["schemas"]["BudgetKeepCover"][];
         };
         /** BudgetLine */
         BudgetLine: {

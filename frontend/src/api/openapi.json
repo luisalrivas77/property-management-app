@@ -17340,6 +17340,49 @@
         "title": "BudgetKeepAnswer",
         "description": "budget_keep.answer (§7.18 (c), D331, migration 0061): „Behalten“ and „Nicht mehr\nbehalten“."
       },
+      "BudgetKeepCover": {
+        "properties": {
+          "key": {
+            "$ref": "#/components/schemas/AllocationCategory"
+          },
+          "fixed_key": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fixed Key"
+          },
+          "label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Label"
+          },
+          "more": {
+            "type": "string",
+            "pattern": "^[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "More"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "key",
+          "more"
+        ],
+        "title": "BudgetKeepCover",
+        "description": "Phase 10 §7.24 (b) 4, D358: one other cut that grows because an item is kept: a\ncategory (`key`) lowered by `more` a month, or a fixed payment (`fixed_key`, `label`)\ncancelled only with the keep, `more` its expected monthly amount."
+      },
       "BudgetKeepKind": {
         "type": "string",
         "enum": [
@@ -17432,6 +17475,13 @@
             "type": "string",
             "format": "date",
             "title": "Kept On"
+          },
+          "covered_by": {
+            "items": {
+              "$ref": "#/components/schemas/BudgetKeepCover"
+            },
+            "type": "array",
+            "title": "Covered By"
           }
         },
         "additionalProperties": false,

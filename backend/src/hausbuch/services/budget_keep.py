@@ -23,7 +23,7 @@
   ordered as given even inside one transaction.
 """
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import date, datetime
 from uuid import UUID
@@ -34,7 +34,13 @@ from hausbuch.db.tables import budget_keep as keep_table
 from hausbuch.rules.budget import fixed_budget as FB
 from hausbuch.rules.errors import BUDGET_KEEP_TARGET_INVALID
 from hausbuch.schemas.allocation import AllocationCategory as C
-from hausbuch.schemas.budget import BudgetKeepAnswer, BudgetKeepKind, BudgetKept, BudgetProposal
+from hausbuch.schemas.budget import (
+    BudgetKeepAnswer,
+    BudgetKeepCover,
+    BudgetKeepKind,
+    BudgetKept,
+    BudgetProposal,
+)
 from hausbuch.schemas.events import BudgetKeepRecordedEvent, EventType
 from hausbuch.schemas.plan import BudgetKeepRequest, GoalPathAdopt, HouseholdScenario
 from hausbuch.schemas.recurring import RecurringInterval, RecurringSeries
@@ -44,7 +50,7 @@ from .context import CommandContext
 from .documents import LOCAL_TIME_ZONE
 from .errors import BudgetCollisionError, NotFoundError, RuleViolationError
 from .plan_inputs import PlanInputs
-from .recurring import recurring_from, recurring_inputs
+from .recurring import recurring_found
 
 SWITCHED = frozenset({RecurringInterval.MONTHLY, RecurringInterval.YEARLY})
 
@@ -110,7 +116,13 @@ def keeps_today(
     conn: Connection, today: date, inputs: PlanInputs, fixed: Sequence[FB.Fixed]
 ) -> Keeps:
     """The keeps in force on `today` (the module); `fixed` the fixed payments the Budget lists."""
-    rows = inputs.part(("budget_keep",), keep_rows)
+    return keeps_of(inputs.part(("budget_keep",), keep_rows), today, inputs, fixed)
+
+
+def keeps_of(
+    rows: Sequence[KeepRow], today: date, inputs: PlanInputs, fixed: Sequence[FB.Fixed]
+) -> Keeps:
+    """The keeps in force among `rows` (`keeps_today`)."""
     if not rows:
         return Keeps()
     answers = [
@@ -129,7 +141,7 @@ def keeps_today(
     if not series:
         return out
     listed = {f.key for f in fixed}
-    for s in _series(conn, today, inputs):
+    for s in _series(today, inputs):
         if not s.sources or s.sources[0] not in listed:
             continue
         for key, interval in series:
@@ -139,20 +151,31 @@ def keeps_today(
     return out
 
 
-def _series(conn: Connection, today: date, inputs: PlanInputs) -> list[RecurringSeries]:
-    found = recurring_from(inputs.part(("recurring",), lambda c: recurring_inputs(c, today)), today)
+def _series(today: date, inputs: PlanInputs) -> list[RecurringSeries]:
+    found = recurring_found(inputs, today)
     return list(found.series)
 
 
 def kept_items(
-    keeps: Keeps, proposal: BudgetProposal | None, fixed: Sequence[FB.Fixed]
+    keeps: Keeps,
+    proposal: BudgetProposal | None,
+    fixed: Sequence[FB.Fixed],
+    covers: Mapping[object, list[BudgetKeepCover]] | None = None,
 ) -> list[BudgetKept]:
     """GET /household-budget/fixed's `kept` (§7.18 (i)): the kept categories by key, then the
     kept fixed payments in the Budget's order; the amount the proposal leaves each (its usual
-    month, its expected monthly amount)."""
+    month, its expected monthly amount); `covers` per category or fixed key what else the
+    proposal cuts for it (§7.24 (b) 4, D358)."""
     usual = {} if proposal is None else {c.key: c.usual for c in proposal.categories}
+    cover = {} if covers is None else covers
     out = [
-        BudgetKept(kind=BudgetKeepKind.CATEGORY, key=c, amount=usual.get(c), kept_on=on)
+        BudgetKept(
+            kind=BudgetKeepKind.CATEGORY,
+            key=c,
+            amount=usual.get(c),
+            kept_on=on,
+            covered_by=cover.get(c, []),
+        )
         for c, on in sorted(keeps.categories.items(), key=lambda kv: kv[0].value)
     ]
     out += [
@@ -163,6 +186,7 @@ def kept_items(
             label=f.label,
             amount=f.monthly,
             kept_on=keeps.fixed[f.key],
+            covered_by=cover.get(f.key, []),
         )
         for f in fixed
         if f.key in keeps.fixed
@@ -180,14 +204,16 @@ def _refused(message: str) -> RuleViolationError:
 def record_keep(ctx: CommandContext, data: BudgetKeepRequest) -> list[BudgetKept]:
     """POST /household-budget/keep (the module): the keeps in force after the answer."""
     from . import household_scenarios as scenarios
-    from .fixed_budget import budget_reads, kept_view
+    from .fixed_budget import budget_reads
 
     conn = ctx.conn
     scenarios._lock(ctx)
     today = ctx.now.astimezone(LOCAL_TIME_ZONE).date()
     row = scenarios.default_scenario(conn)
     inputs = PlanInputs(conn, today)
-    r = budget_reads(conn, today, row, inputs)
+    # §7.24 (b) 7, D361: the key's check and the usual months need no goal; the page reads the
+    # fixed budget with the goal again after the keep
+    r = budget_reads(conn, today, row, inputs, goal=False)
     values: dict[str, object]
     event: BudgetKeepRecordedEvent
     if data.kind is BudgetKeepKind.CATEGORY:
@@ -199,7 +225,7 @@ def record_keep(ctx: CommandContext, data: BudgetKeepRequest) -> list[BudgetKept
         key = _uuid(data.key)
         if key not in {f.key for f in r.fixed}:
             raise NotFoundError("fixed_payment", key)
-        s = next((s for s in _series(conn, today, inputs) if s.sources[:1] == [key]), None)
+        s = next((s for s in _series(today, inputs) if s.sources[:1] == [key]), None)
         if s is None:
             raise NotFoundError("fixed_payment", key)
         values = {"series_key": s.key, "series_interval": s.interval.value}
@@ -232,7 +258,9 @@ def record_keep(ctx: CommandContext, data: BudgetKeepRequest) -> list[BudgetKept
             raise
         except RuleViolationError:
             pass
-    return kept_view(conn, today)
+    # the keeps in force after the write, from a fresh read of the answers (the call's kept
+    # part was read before it); the usual months and the fixed payments do not move with it
+    return kept_items(keeps_of(keep_rows(conn), today, inputs, r.fixed), r.proposal, r.fixed)
 
 
 def _category(key: str, r) -> C:  # noqa: ANN001
