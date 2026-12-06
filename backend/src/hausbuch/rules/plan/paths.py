@@ -38,6 +38,11 @@ def no_wants(_: str) -> Decimal:
     return ZERO
 
 
+# Phase 10 §7.25, D364: what a month moves beside the reserve for planned events (the walk's
+# set-aside row); none without a prepared event
+no_aside = no_wants
+
+
 SHOWN_PAUSES = 4
 
 
@@ -88,11 +93,13 @@ def reserve_row(
     plans: Decimal,
     one_offs: Sequence[OneOff] = (),
     wants: Wants = no_wants,
+    aside: Wants = no_aside,
 ) -> Iterator[tuple[str, Decimal]]:
-    """One row's reserve month by month from `start`, each month's value after it."""
+    """One row's reserve month by month from `start`, each month's value after it; `aside`:
+    what the month sets aside for planned events (§7.25, D364), out of the row."""
     value = start
     for month in months:
-        value += to_reserve(month, plans, one_offs, wants)
+        value += to_reserve(month, plans, one_offs, wants) - aside(month.month)
         yield month.month, value
 
 
@@ -106,6 +113,7 @@ def paths(
     steady: Sequence[PlanMonth] | None = None,
     one_offs: Sequence[OneOff] = (),
     wants: Wants = no_wants,
+    aside: Wants = no_aside,
 ) -> PathRows:
     """Every path month by month over `months` (§7.1's, k = 1 … horizon); none recommended.
 
@@ -125,7 +133,7 @@ def paths(
         value = start
         reached = (newest_closed, 0) if start >= target else None
         used = None
-        walked = reserve_row(start, months, continuing, one_offs, wants)
+        walked = reserve_row(start, months, continuing, one_offs, wants, aside)
         for k, (ym, value) in enumerate(walked, start=1):
             if reached is None and value >= target:
                 reached = (ym, k)

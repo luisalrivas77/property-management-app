@@ -1,0 +1,52 @@
+# Family benefits the app proposes for a planned parental leave (docs/phases/phase-10.md §7.25 (e),
+# D366). Read by rules/plan/benefits.py. Versioned by the year a figure applies from (principle 5):
+# a year without its own row uses the newest earlier one; a year before the first has none.
+# Every figure was read from the statute's current text at gesetze-im-internet.de on the day named
+# under `sources` (the raw page, its figures checked by text search, 6 Dec 2026).
+#
+# Out of scope here (§7.25 (e)): Elterngeld's Progressionsvorbehalt (§32b EStG, phase 8),
+# Elterngeld Plus and the Partnerschaftsbonus (§4a, §4b BEEG), partial income in the leave
+# (§2 Abs. 3 BEEG), the partner months (§4 Abs. 3 Satz 2), the income limit (§1 Abs. 8 BEEG,
+# 175 000 € zu versteuerndes Einkommen: not checked, the household confirms the proposal) and
+# Kindergeld for a child over 18 (§32 Abs. 4 EStG).
+
+elterngeld:
+  # §2 BEEG, Basiselterngeld. Applies from 2026 (the text in force on 6 Dec 2026).
+  2026:
+    rate: '0.67'               # §2 Abs. 1 Satz 1: 67 Prozent des Einkommens vor der Geburt
+    low_below: '1000.00'       # §2 Abs. 2 Satz 1: Einkommen geringer als 1 000 Euro …
+    high_above: '1200.00'      # §2 Abs. 2 Satz 2: … höher als 1 200 Euro
+    step_euros: '2.00'         # „um 0,1 Prozentpunkte für je 2 Euro“
+    step_rate: '0.001'
+    rate_max: '1.00'           # „auf bis zu 100 Prozent“
+    rate_min: '0.65'           # „auf bis zu 65 Prozent“
+    income_cap: '2770.00'      # §2 Abs. 3 Satz 2: höchstens 2 770 Euro anzusetzen
+    minimum: '300.00'          # §2 Abs. 4: mindestens 300 Euro
+    maximum: '1800.00'         # §2 Abs. 1 Satz 2: Höchstbetrag von 1 800 Euro monatlich
+    months_per_parent: 12      # §4 Abs. 4 Satz 1: höchstens zwölf Monatsbeträge Basiselterngeld
+
+kindergeld:
+  # §66 Abs. 1 EStG: „Das Kindergeld beträgt monatlich für jedes Kind 259 Euro.“ Only the text in
+  # force on 6 Dec 2026 was read, so only 2026 is keyed; a later year uses it until a row is added.
+  monthly:
+    2026: '259.00'
+  # §66 Abs. 2 with §32 Abs. 3 EStG: paid from the month of birth and each month at whose start
+  # the child is not yet 18: the birth month and 216 more.
+  months: 217
+
+sources:
+- name: BEEG § 2 Höhe des Elterngeldes
+  url: https://www.gesetze-im-internet.de/beeg/__2.html
+  read_on: '2026-12-06'
+- name: BEEG § 4 Art und Dauer des Bezugs
+  url: https://www.gesetze-im-internet.de/beeg/__4.html
+  read_on: '2026-12-06'
+- name: BEEG § 1 Berechtigte (Abs. 8, the income limit, not modelled)
+  url: https://www.gesetze-im-internet.de/beeg/__1.html
+  read_on: '2026-12-06'
+- name: EStG § 66 Höhe des Kindergeldes, Zahlungszeitraum
+  url: https://www.gesetze-im-internet.de/estg/__66.html
+  read_on: '2026-12-06'
+- name: EStG § 32 Kinder, Freibeträge für Kinder (Abs. 3)
+  url: https://www.gesetze-im-internet.de/estg/__32.html
+  read_on: '2026-12-06'

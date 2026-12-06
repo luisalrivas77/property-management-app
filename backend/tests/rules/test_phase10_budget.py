@@ -97,6 +97,11 @@ PAID_FROM_RULE_VERSION = "518363fca732c09c9b144e374947f6405df5349e46505eaf8d1475
 # the walk's stretch is computed from running sums, the same fractions; no answer changes,
 # the perf digest is identical (was 030ee3cb...).
 ONE_OFFS_RULE_VERSION = "5722231ce5ed895db179af97a97b22aad1fe8f2397a39f14aeffd3acf6b4f7f3"
+# Moved 6 Dec 2026 by §7.25 (D363–D366): the money above the reserve target invested over
+# months, the planned events' set-aside row and the target's rises in the walk, the paths'
+# set-asides and rules/plan/benefits.yaml; computed on read, no stored figure moves
+# (was ONE_OFFS_RULE_VERSION).
+EVENTS_RULE_VERSION = "6e2af54a91e7fa2b3547181c198f74c847e9548061d59559df381bbbcdeb8875"
 
 
 def _view(case: phase10.BudgetCase):
@@ -281,8 +286,9 @@ def test_references_do_not_touch_the_rule_version() -> None:
     budget in the walk (D321), §7.14's walk in parts and §7.18 (m)'s rate and goal with a saved
     budget, Q-O202's one-off from the investments and §7.18 (f)'s one-off per payment (D334),
     pinned so any other change shows."""
-    assert rule_version() == ONE_OFFS_RULE_VERSION
+    assert rule_version() == EVENTS_RULE_VERSION
     versions = {
+        EVENTS_RULE_VERSION,
         ONE_OFFS_RULE_VERSION,
         PAID_FROM_RULE_VERSION,
         BUDGET_RATE_RULE_VERSION,
@@ -296,7 +302,7 @@ def test_references_do_not_touch_the_rule_version() -> None:
         WAVE3_RULE_VERSION,
         MAIN_RULE_VERSION,
     }
-    assert len(versions) == 12
+    assert len(versions) == 13
     root = Path(B.__file__).resolve().parents[1]
     assert not list((root / "health").glob("*budget*"))
     assert not list((root / "plan").glob("*budget*"))

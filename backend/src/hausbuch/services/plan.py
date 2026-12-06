@@ -74,11 +74,12 @@ from hausbuch.rules.health.figures import reserve_set
 from hausbuch.rules.health.window import window_todos
 from hausbuch.rules.loan_schedule import build_schedule
 from hausbuch.rules.net_worth import loan_balance
+from hausbuch.rules.plan import events as E
 from hausbuch.rules.plan import levers as L
 from hausbuch.rules.plan import projection as N
 from hausbuch.rules.plan import savings_plans as S
 from hausbuch.rules.plan import spending as SP
-from hausbuch.rules.plan.paths import flat_change, holds_from, paths
+from hausbuch.rules.plan.paths import flat_change, holds_from, no_aside, paths
 from hausbuch.rules.plan.surplus import surplus
 from hausbuch.schemas.advice import AdviceMode
 from hausbuch.schemas.allocation import AllocationCategory, TransferLegSource
@@ -1030,6 +1031,17 @@ def _plan_parts(
             Decimal("0.00"),
         ),
     )
+    # Phase 10 §7.25, D362–D365: the planned events as income changes and one-offs, with their
+    # preparation; `levers` stays the stored one in the answer, the walk reads `walked_levers`
+    stored = levers
+    levers, prepared = with_events(
+        stored,
+        basis,
+        flat_years,
+        sum((p.monthly for p in plans), Decimal("0.00")),
+        reserve_end,
+        codes,
+    )
     plan_months = L.months(
         basis, levers.horizon_months, flat_years, levers.income_changes, levers.one_offs
     )
@@ -1046,6 +1058,7 @@ def _plan_parts(
         steady,
         levers.one_offs,
         basis.wants,
+        _aside(prepared, newest),
     )
     rental = sur.amount(SurplusKey.MEAN_RENTAL_CASH)
     later = flat_change(plans, steady, rental, mode, basis.wants)
@@ -1077,6 +1090,7 @@ def _plan_parts(
             levers,
             target=reserve_end.target,
             split=split.shares,
+            prepared=prepared,
         ).projection
         if not projection.todos and start is not None:
             walked = N.Projection(
@@ -1088,6 +1102,7 @@ def _plan_parts(
                 levers=levers,
                 target=reserve_end.target,
                 split=split.shares,
+                prepared=prepared,
             )
         if projection.points:
             projection = projection.model_copy(
@@ -1149,8 +1164,45 @@ def _plan_parts(
             ),
             "projection": projection,
             "todos": todos,
+            "levers": stored,
         }
     ), parts
+
+
+# --- Planned events (phase 10 §7.25, D362–D365) ---------------------------------------------
+
+
+def with_events(
+    levers: HouseholdLevers,
+    basis: L.MonthBasis,
+    flat_years: Mapping[int, Decimal] | None,
+    continuing: Decimal,
+    reserve: Reserve,
+    codes: frozenset[AllocationCategory],
+) -> tuple[HouseholdLevers, E.Preparation | None]:
+    """rules.plan.events.walked_levers on the plan's reads: the money above the target and the
+    reserve at the walk's start (the newest closed month-end's), a cost's class as the Budget
+    sorts it (D274's overrides included). The levers unchanged and None without an event."""
+    if not levers.events:
+        return levers, None
+    overrides = levers.budget_class_overrides
+    return E.walked_levers(
+        levers,
+        basis,
+        flat_years,
+        continuing,
+        max(Decimal("0.00"), reserve.amount - reserve.target),
+        min(reserve.amount, reserve.target),
+        lambda code: class_of(code, overrides, codes) is BudgetClass.NEED,
+    )
+
+
+def _aside(prepared: E.Preparation | None, newest: str):
+    """What each month moves beside the reserve for planned events (rules.plan.paths)."""
+    if prepared is None:
+        return no_aside
+    first = L.add_months(newest, 1)
+    return lambda ym: prepared.save(ym) + (prepared.lump if ym == first else Decimal("0.00"))
 
 
 # --- The investment split (phase 10 §7.11 (a) 2, (a) 6, (f) 1) -------------------------------
