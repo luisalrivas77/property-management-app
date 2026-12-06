@@ -7,6 +7,7 @@ from datetime import date
 from decimal import Decimal
 
 import pytest
+from db.db_support import _admin
 from db.matching_support import World
 from db.test_goal_path import DOABLE, HARDLY, _adopt, _answer, _goal_world, _save
 from db.test_goal_tracking import _follow, _series
@@ -33,6 +34,7 @@ from hausbuch.services import (
     goal_tracking,
     household_scenarios,
     net_worth,
+    plan_inputs,
     spending_marks,
 )
 
@@ -305,3 +307,48 @@ def test_a_plan_without_a_cut_lists_no_wants(world):
     path = _answer(world).goal_path
     assert path is not None and path.extra == 0
     assert _details(world).plan_wants is None
+
+
+def test_the_reserve_at_an_earlier_month_end_when_the_newest_is_not_stored(world, dbname):
+    """31 March's month-end not stored (its job runs on the 1st, or failed) while January's and
+    February's are: the reserve is read at February's, from that month-end's run (phase 10
+    §7.23 (f): the reserve's rows take the run's tables, read_tables.USES), next to the goal's
+    other values kept in the same call (they once made that lookup raise)."""
+    _goal_world(world, DOABLE)
+    jan, feb = date(2027, 1, 31), date(2027, 2, 28)
+    for end in (jan, feb):
+        world.cmd(net_worth.capture_month_end, end)
+    lever = _adopt(world).levers.goal_path
+    current = world.query(household_scenarios.default_scenario)
+    stored = {t.month_end: t.total for t in world.query(goal_tracking.run_totals)}
+    walk = [
+        GoalPathMonth(month="2027-01", net_worth=stored[jan] + 100),
+        GoalPathMonth(month="2027-02", net_worth=stored[feb] - 100),
+        *lever.months,
+    ]
+    early = lever.model_copy(update={"adopted_on": date(2027, 1, 2), "months": walk})
+    choice = current.levers.goal_choice.model_copy(
+        update={"investment_chosen_on": date(2027, 1, 2)}
+    )
+    world.cmd(
+        household_scenarios.create_scenario,
+        HouseholdScenarioCreate(
+            name="Basis",
+            is_default=True,
+            supersedes_id=current.id,
+            levers=current.levers.model_copy(update={"goal_path": early, "goal_choice": choice}),
+        ),
+        adopt=True,
+    )
+    # THE THROWAWAY TEST DATABASE ONLY: 31 March's stored month-end taken away (a plan is
+    # adopted only on a stored newest month-end), its triggers off, so the kept parts are emptied
+    with _admin(dbname) as c:
+        c.execute("SET session_replication_role = replica")
+        c.execute(
+            "DELETE FROM valuation_snapshot WHERE workspace_id = %s AND as_of = '2027-03-31'",
+            (world.ws,),
+        )
+    plan_inputs.clear()
+    assert sorted(t.month_end for t in world.query(goal_tracking.run_totals)) == [jan, feb]
+    got = _details(world)
+    assert got.reserve_at is not None and got.reserve_at.month_end == feb

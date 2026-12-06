@@ -317,9 +317,15 @@ def test_every_table_with_workspace_id_carries_the_mark_triggers(dbname):
             "FROM pg_trigger t JOIN pg_class c ON c.oid = t.tgrelid "
             "WHERE t.tgfoid = 'bump_workspace_data_version'::regproc"
         ).fetchall()
-    # Both hold workspace_id but are the counter itself.
-    assert {"workspace_data_version", PENDING} <= tables
-    expected = tables - EXCLUDED - set(EXCLUDED_SINCE) - {"workspace_data_version", PENDING}
+    # They hold workspace_id but are the counters themselves (0062's per table included).
+    counters = {
+        "workspace_data_version",
+        PENDING,
+        "workspace_table_version",
+        "workspace_table_version_pending",
+    }
+    assert counters <= tables
+    expected = tables - EXCLUDED - set(EXCLUDED_SINCE) - counters
     assert len(expected) >= 60
     missing = sorted(expected - set(marks))
     assert missing == [], f"tables with workspace_id but no data-version marks: {missing}"

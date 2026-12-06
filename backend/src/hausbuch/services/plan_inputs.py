@@ -58,12 +58,34 @@ investments' overview and performance, the crypto holdings, the tax draft's and 
 facts, and the matching context's line-independent reads (§7.23 (c), D352). Each keeps what
 its service returns; a caller that changes its answer gets its own copy (the lists and sets
 the services hand out are copies of the kept ones).
+
+A part kept under the versions of its tables (§7.23 (f), D355): where migration 0062 counts the
+writes per workspace and table (`workspace_table_version`), a part whose kind (its key's first
+item) declares the tables it reads (services.read_tables) is kept under those tables' versions
+and the versions of every part it read in turn (a nested part's tables join it, whether that
+part was kept or read), so it survives a write to any other table; a kind that declares
+nothing, or that read a part declaring nothing, is kept under the whole version, as before.
+The stamp reads the whole version and every table's in one statement; a database without 0062
+(`to_regclass`) keeps every part under the whole version. The computed answers and the kept
+answers (api/kept_answers.py) keep the whole version.
+
+The guard: a read about to be kept under its tables is measured by Postgres itself, its scan
+counts (`pg_stat_xact_user_tables`) before and after, and the event types its statements
+filter on; a table or an event type outside its tables (or a table without 0062's marks) keeps
+it under the whole version and logs an error, so a missing declaration is never served stale
+by what the read scanned. With `RECORD` set (tests: HAUSBUCH_RECORD_READS=1) every part's read
+is measured and such a read raises UndeclaredRead instead. What neither sees: a value a caller
+read from another part and handed to the read outside its key; such a kind names the kinds it
+takes values from (read_tables.USES), and adds the tables of those parts its call read.
 """
 
 import asyncio
 import hashlib
+import logging
+import os
 import re
 import threading
+import weakref
 from collections import OrderedDict
 from collections.abc import Callable, Hashable, Iterator, Sequence
 from contextlib import contextmanager
@@ -74,14 +96,18 @@ from datetime import UTC, date, datetime
 from typing import TYPE_CHECKING, Any, TypeVar
 from uuid import UUID
 
-from sqlalchemy import Connection, text
+from sqlalchemy import Connection, Engine, text
+from sqlalchemy import event as sa_event
 
 from hausbuch.schemas.allocation import AllocationCategory
+
+from . import read_tables
 
 if TYPE_CHECKING:  # services.health and the shared reads (§7.23 (a)) import this module
     from .health import MonthInputs, MonthRead
 
 T = TypeVar("T")
+logger = logging.getLogger("hausbuch.services.plan_inputs")
 
 MAX_WORKSPACES = 4
 WAIT_SECONDS = 120.0  # §7.22 (a) 3: above the slowest computation the server log saw
@@ -90,11 +116,41 @@ MAX_PARTS = 32  # per kind (a key's first item) and key: a day in a query never 
 # a default repr names the object's address, which a later object may reuse: never a key
 _ADDRESS = re.compile(r" at 0x[0-9a-fA-F]+>")
 
-_STAMP = text(
+_WHOLE = (
     "SELECT current_setting('app.workspace_id', true) AS workspace,"
     " coalesce(current_setting('app.data_version_queued', true), '') AS queued,"
     " (SELECT v.version FROM workspace_data_version v"
     "  WHERE v.workspace_id::text = current_setting('app.workspace_id', true)) AS version"
+)
+_STAMP_WHOLE = text(_WHOLE + ", NULL::json AS tables")
+# §7.23 (f): the tables' versions in the same statement, so they and the whole version are read
+# from one snapshot; a table without a row is version 0
+_STAMP = text(
+    _WHOLE + ", (SELECT coalesce(json_object_agg(t.table_name, t.version), '{}'::json)"
+    " FROM workspace_table_version t"
+    " WHERE t.workspace_id::text = current_setting('app.workspace_id', true)) AS tables"
+)
+_HAS_TABLES = text("SELECT to_regclass('workspace_table_version') IS NOT NULL")
+# the engines whose database has migration 0062 (only a positive answer is kept, so a database
+# migrated while the process runs is used once seen, never the other way round)
+_PER_TABLE: "weakref.WeakSet[Engine]" = weakref.WeakSet()
+# the counters themselves: read by every stamp, never declared
+_COUNTERS = frozenset(
+    {
+        "workspace_data_version",
+        "workspace_data_version_pending",
+        "workspace_table_version",
+        "workspace_table_version_pending",
+    }
+)
+# §7.23 (f): tests check every part's read against pg_stat_xact_user_tables (module doc)
+RECORD = os.environ.get("HAUSBUCH_RECORD_READS") == "1"
+_SCANS = text(
+    "SELECT relname, seq_scan + coalesce(idx_scan, 0) AS scans FROM pg_stat_xact_user_tables"
+)
+_MARKED = text(
+    "SELECT DISTINCT c.relname FROM pg_trigger t JOIN pg_class c ON c.oid = t.tgrelid"
+    " WHERE t.tgfoid = to_regproc('mark_workspace_table_version')"
 )
 
 _bypass: ContextVar[bool] = ContextVar("hausbuch_plan_inputs_bypass", default=False)
@@ -110,23 +166,58 @@ def bypass() -> Iterator[None]:
         _bypass.reset(token)
 
 
+class UndeclaredRead(RuntimeError):
+    """RECORD: a part's read scanned a table its kind does not declare (services.read_tables)."""
+
+
 @dataclass(frozen=True)
 class Stamp:
     workspace_id: UUID
     version: int
     today: date | None  # None: a shared read's (keep), whose key names a day it depends on
     utc_day: date
+    # §7.23 (f): each written table's version, sorted; None without migration 0062
+    tables: tuple[tuple[str, int], ...] | None = None
+
+    def table_version(self, table: str) -> int:
+        return dict(self.tables or ()).get(table, 0)
+
+
+# What a part is kept under (§7.23 (f)): ("*", whole version), or its tables with their versions
+_Sig = tuple[tuple[str, int], ...]
+
+
+def _sig(stamp: Stamp, tables: frozenset[str] | None) -> _Sig:
+    if tables is None or stamp.tables is None:
+        return (("*", stamp.version),)
+    versions = dict(stamp.tables)
+    return tuple((t, versions.get(t, 0)) for t in sorted(tables))
+
+
+def _sig_tables(sig: _Sig) -> frozenset[str] | None:
+    return None if sig and sig[0][0] == "*" else frozenset(t for t, _ in sig)
+
+
+def _holds(stamp: Stamp, sig: _Sig) -> bool:
+    """A part kept under `sig` is still right under `stamp`."""
+    if sig and sig[0][0] == "*":
+        return sig[0][1] == stamp.version
+    if stamp.tables is None:
+        return False
+    versions = dict(stamp.tables)
+    return all(versions.get(t, 0) == v for t, v in sig)
 
 
 @dataclass
 class _Entry:
-    """One workspace's kept parts and answers under one data version and UTC day. A part or
-    an answer kept for a day (`today`) carries that day in its key (_keyed), so the reads of
-    several days, and the shared reads, which have no day of their own, live side by side."""
+    """One workspace's kept parts and answers under one UTC day. A part or an answer kept for a
+    day (`today`) carries that day in its key (_keyed), so the reads of several days, and the
+    shared reads, which have no day of their own, live side by side. Each part carries the
+    versions it was kept under (§7.23 (f)); the computed answers hold for `version` only."""
 
     version: int
     utc_day: date
-    parts: dict[Hashable, Any] = field(default_factory=dict)
+    parts: dict[Hashable, tuple[_Sig, Any]] = field(default_factory=dict)
     computed: OrderedDict[Hashable, Any] = field(default_factory=OrderedDict)
 
 
@@ -145,36 +236,50 @@ class _Store:
 
     def _entry(self, stamp: Stamp) -> _Entry | None:
         entry = self._entries.get(stamp.workspace_id)
-        if entry is None or (entry.version, entry.utc_day) != (stamp.version, stamp.utc_day):
+        if entry is None or entry.utc_day != stamp.utc_day:
             return None
         return entry
 
     def _entry_to_keep(self, stamp: Stamp) -> _Entry:
-        """The stamp's entry; an entry under another version or UTC day is replaced."""
+        """The stamp's entry; an entry of another UTC day is replaced; under a newer version
+        its computed answers go, its parts stay (each checked against its own versions)."""
         entry = self._entry(stamp)
         if entry is None:
             entry = _Entry(stamp.version, stamp.utc_day)
             self._entries[stamp.workspace_id] = entry
+        elif entry.version != stamp.version:
+            entry.computed.clear()
+            entry.version = stamp.version
         self._entries.move_to_end(stamp.workspace_id)
         while len(self._entries) > MAX_WORKSPACES:
             self._entries.popitem(last=False)
         return entry
 
     def get(self, stamp: Stamp, key: Hashable) -> tuple[bool, Any]:
+        found, _, value = self.get_part(stamp, key)
+        return found, value
+
+    def get_part(self, stamp: Stamp, key: Hashable) -> tuple[bool, frozenset[str] | None, Any]:
+        """(found, the tables it was kept under (None: the whole version), the value)."""
         key = _keyed(stamp, key)
         with self._lock:
             entry = self._entry(stamp)
-            if entry is None or key not in entry.parts:
-                return False, None
+            kept = None if entry is None else entry.parts.get(key)
+            if kept is None or not _holds(stamp, kept[0]):
+                return False, None, None
             self._entries.move_to_end(stamp.workspace_id)
-            return True, entry.parts[key]
+            return True, _sig_tables(kept[0]), kept[1]
 
-    def put(self, stamp: Stamp, key: Hashable, value: Any) -> None:
+    def put(
+        self, stamp: Stamp, key: Hashable, value: Any, tables: frozenset[str] | None = None
+    ) -> None:
+        """Keep `value` under the versions of `tables` (None: the whole version)."""
         key = _keyed(stamp, key)
         with self._lock:
             entry = self._entry_to_keep(stamp)
             entry.parts.pop(key, None)
-            entry.parts[key] = value  # the newest last: the least recently kept dropped first
+            # the newest last: the least recently kept dropped first
+            entry.parts[key] = (_sig(stamp, tables), value)
             kind = _kind(key)
             if kind is not None:
                 same = [k for k in entry.parts if _kind(k) == kind]
@@ -185,7 +290,7 @@ class _Store:
         keyed = _keyed(stamp, key)
         with self._lock:
             entry = self._entry(stamp)
-            if entry is None or keyed not in entry.computed:
+            if entry is None or entry.version != stamp.version or keyed not in entry.computed:
                 return False, None
             entry.computed.move_to_end(keyed)
             self._entries.move_to_end(stamp.workspace_id)
@@ -297,13 +402,111 @@ def clear() -> None:
     STORE.clear()
 
 
+def _per_table(conn: Connection) -> bool:
+    """The database counts the writes per table (migration 0062, §7.23 (f))."""
+    engine = conn.engine
+    if engine not in _PER_TABLE and conn.execute(_HAS_TABLES).scalar_one():
+        _PER_TABLE.add(engine)
+    return engine in _PER_TABLE
+
+
 def _stamp(conn: Connection, today: date | None) -> Stamp | None:
     """The key this transaction may keep under, or None: no workspace set, no version row,
     or the transaction has written to a workspace (its rows are not the version's)."""
-    row = conn.execute(_STAMP).one()
+    row = conn.execute(_STAMP if _per_table(conn) else _STAMP_WHOLE).one()
     if not row.workspace or row.version is None or row.queued:
         return None
-    return Stamp(UUID(row.workspace), row.version, today, datetime.now(UTC).date())
+    tables = None if row.tables is None else tuple(sorted(row.tables.items()))
+    return Stamp(UUID(row.workspace), row.version, today, datetime.now(UTC).date(), tables)
+
+
+@dataclass
+class _Frame:
+    """A part being read: the tables of the parts read inside it (§7.23 (f)); `whole` once
+    one of them is kept under the whole version."""
+
+    tables: set[str] = field(default_factory=set)
+    whole: bool = False
+    # RECORD: what its statements read of the event log, `event:<type>` per type filtered on,
+    # `event` for a read of every type
+    events: set[str] = field(default_factory=set)
+
+
+_frames: ContextVar[tuple[_Frame, ...]] = ContextVar("hausbuch_plan_inputs_frames", default=())
+
+
+def _joins(tables: frozenset[str] | None) -> None:
+    """A part with `tables` was read: every part being read around it depends on them too."""
+    for frame in _frames.get():
+        if tables is None:
+            frame.whole = True
+        else:
+            frame.tables.update(tables)
+
+
+_marked: "weakref.WeakKeyDictionary[Engine, frozenset[str]]" = weakref.WeakKeyDictionary()
+
+
+def _scans(conn: Connection) -> dict[str, int]:
+    return {r.relname: r.scans for r in conn.execute(_SCANS)}
+
+
+_EVENT_READ = re.compile(r"\b(?:FROM|JOIN)\s+event\b")
+_TYPE_FILTER = re.compile(r"\.type\s*(?:IN\b|=)")
+_TYPE_VALUE = re.compile(r"^[a-z_]+\.[a-z_]+$")
+_listening = False
+
+
+def _strings(params: Any) -> Iterator[str]:
+    if isinstance(params, dict):
+        for value in params.values():
+            yield from _strings(value)
+    elif isinstance(params, list | tuple):
+        for value in params:
+            yield from _strings(value)
+    elif isinstance(params, str):
+        yield params
+
+
+def _event_reads(conn, cursor, statement, params, context, executemany) -> None:  # noqa: ANN001
+    """RECORD: a statement of a part's read that reads the event log records, in every part
+    being read, the event types it filters on (`event:<type>`), or `event` without a filter."""
+    frames = _frames.get()
+    if not frames or not _EVENT_READ.search(statement):
+        return
+    types = {v for v in _strings(params) if _TYPE_VALUE.match(v)}
+    read = {f"event:{t}" for t in types} if types and _TYPE_FILTER.search(statement) else {"event"}
+    for frame in frames:
+        frame.events.update(read)
+
+
+def _listen() -> None:
+    global _listening
+    if not _listening:
+        sa_event.listen(Engine, "before_cursor_execute", _event_reads)
+        _listening = True
+
+
+def _outside(
+    conn: Connection, before: dict[str, int], tables: frozenset[str], events: set[str]
+) -> tuple[list[str], list[str]]:
+    """What the read scanned outside `tables` (each scanned table among them, a read of the
+    event log declaring `event` or each type it filters on as `event:<type>`), and the tables
+    it scanned without 0062's marks (never written to a version: only the whole version may
+    keep a read of one)."""
+    after = _scans(conn)
+    scanned = {t for t, n in after.items() if n != before.get(t, 0)} - _COUNTERS
+    if conn.engine not in _marked:
+        _marked[conn.engine] = frozenset(r.relname for r in conn.execute(_MARKED))
+    marked = _marked[conn.engine]
+    covered = set(tables)
+    if "event" in tables:
+        covered |= events  # every type
+    elif "event" in scanned and events and events <= tables:
+        covered.add("event")  # each type it filters on is declared
+    outside = sorted((scanned - covered) | (events - covered))
+    unmarked = sorted(scanned - marked) if marked else []
+    return outside, unmarked
 
 
 class PlanInputs:
@@ -322,24 +525,65 @@ class PlanInputs:
 
     def part(self, key: Hashable, read: Callable[[Connection], T]) -> T:
         """`read(conn)`'s value under `key`: from this call, else kept, else read now (and
-        kept when the version did not move meanwhile). An exception of `read` propagates and
-        nothing is kept."""
-        if key in self._local:
-            return self._local[key]
+        kept when no version moved meanwhile), under the versions of the tables its kind
+        declares and of the parts read inside it (§7.23 (f)). An exception of `read`
+        propagates and nothing is kept."""
+        if key not in self._local:
+            self._local[key] = self._part(key, read)
+        tables, value = self._local[key]
+        _joins(tables)
+        return value
+
+    def _part(
+        self, key: Hashable, read: Callable[[Connection], T]
+    ) -> tuple[frozenset[str] | None, T]:
         stamp = self._stamp
+        kind = _kind(key)
+        declared = read_tables.declared(kind)
+        uses = read_tables.USES.get(kind) if isinstance(kind, str) else None
 
         def look() -> tuple[bool, Any]:
-            return (False, None) if stamp is None else STORE.get(stamp, key)
+            if stamp is None:
+                return False, None
+            found, tables, value = STORE.get_part(stamp, key)
+            return found, (tables, value)
 
-        def make() -> T:
-            value = read(self.conn)
+        def make() -> tuple[frozenset[str] | None, T]:
+            # the guard (§7.23 (f)): a read that may be kept under its tables is measured
+            guard = RECORD or (
+                declared is not None and stamp is not None and stamp.tables is not None
+            )
+            frame = _Frame()
+            token = _frames.set((*_frames.get(), frame))
+            try:
+                if guard:
+                    _listen()
+                before = _scans(self.conn) if guard else None
+                value = read(self.conn)
+            finally:
+                _frames.reset(token)
+            tables = None if declared is None or frame.whole else declared | frozenset(frame.tables)
+            if tables is not None and uses:
+                # a value its read took as an argument (read_tables.USES): the tables of the
+                # parts of this call it came from, read before it or inside it
+                used = [v[0] for k, v in self._local.items() if _kind(k) in uses]
+                tables = None if not used or None in used else tables.union(*used)
+            if before is not None and tables is not None:
+                outside, unmarked = _outside(self.conn, before, tables, frame.events)
+                if outside or unmarked:
+                    message = (
+                        f"part {kind or key!r} read {outside} outside its declared tables"
+                        f" (services/read_tables.py); not counted per table: {unmarked}"
+                    )
+                    if RECORD:
+                        raise UndeclaredRead(message)
+                    logger.error("%s; kept under the whole version", message)
+                    tables = None
             if stamp is not None and _stamp(self.conn, self.today) == stamp:
-                STORE.put(stamp, key, value)
-            return value
+                STORE.put(stamp, key, value, tables)
+            return tables, value
 
-        value = _shared(None if stamp is None else (stamp, "part", key), look, make)
-        self._local[key] = value
-        return value
+        return _shared(None if stamp is None else (stamp, "part", key), look, make)
 
     def once(self, key: Hashable, compute: Callable[[], T]) -> T:
         """`compute()`'s value under `key` for this call only, never kept across calls (phase 10

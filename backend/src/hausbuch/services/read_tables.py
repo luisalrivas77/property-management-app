@@ -1,0 +1,499 @@
+"""The tables each kept part reads (phase 10 §7.23 (f), D355).
+
+services.plan_inputs keeps a part under the versions of the tables its kind (the key's first
+item) declares here, so it survives a write to any other table (migration 0062 counts the
+writes per workspace and table). A kind missing here is kept under the whole data version, as
+before §7.23 (f): a read that is not declared is never served stale, only kept for less long.
+
+A declaration must name every table the read scans, its joins and subqueries included; a part
+read inside another part adds its own tables to the outer one by itself (plan_inputs `_joins`),
+so a declaration names only what its own SQL reads. With HAUSBUCH_RECORD_READS=1 the tests check
+each read against Postgres' own scan counts (pg_stat_xact_user_tables) and fail on a table
+outside its declaration (plan_inputs.UndeclaredRead). The tables were taken from those counts
+over the test suites and the live data's pages (6 Dec 2026). A table without 0062's marks
+(auth_session, auth_passkey, member_locale, the tables without a workspace) never moves a
+version: a read of one stays undeclared.
+
+What no scan count sees: a value read before the part and handed to its read as an argument
+that its key does not carry (the reserve's rows are read from the net worth the caller read).
+`USES` names, per kind, the kinds whose values its read takes that way: the part adds the
+tables of every part of those kinds read earlier in the same call, and is kept under the whole
+version when none was (or one of them was). A new read that takes another part's value must be
+named there.
+"""
+
+from collections.abc import Hashable
+
+# kind -> the tables its read scans
+TABLES: dict[str, frozenset[str]] = {
+    "account_kinds": frozenset({"account"}),
+    "advice_mode": frozenset({"workspace"}),
+    "assessed": frozenset({"income_input"}),
+    "assets_overview": frozenset(
+        {
+            "account",
+            "allocation",
+            "asset",
+            "asset_movement",
+            "bank_connection",
+            "bank_sync",
+            "holding_statement",
+            "household_scenario",
+            "movement_group",
+            "price",
+            "statement_import",
+            "transaction",
+            "transfer_link",
+        }
+    ),
+    "assets_performance": frozenset(
+        {
+            "account",
+            "allocation",
+            "asset",
+            "asset_movement",
+            "bank_connection",
+            "bank_sync",
+            "holding_statement",
+            "household_scenario",
+            "loan",
+            "movement_group",
+            "price",
+            "projection_scenario",
+            "property",
+            "property_ownership",
+            "statement_import",
+            "transaction",
+            "transfer_link",
+        }
+    ),
+    "assets_performance_on": frozenset(
+        {
+            "account",
+            "allocation",
+            "asset",
+            "asset_movement",
+            "bank_connection",
+            "bank_sync",
+            "holding_statement",
+            "household_scenario",
+            "loan",
+            "movement_group",
+            "price",
+            "projection_scenario",
+            "property",
+            "property_ownership",
+            "statement_import",
+            "transaction",
+            "transfer_link",
+        }
+    ),
+    "assets_positions": frozenset(
+        {"account", "asset", "asset_movement", "holding_statement", "movement_group", "price"}
+    ),
+    "balances": frozenset(
+        {
+            "account",
+            "allocation",
+            "asset_movement",
+            "bank_connection",
+            "bank_sync",
+            "statement_import",
+            "transaction",
+            "transfer_link",
+        }
+    ),
+    "budget_keep": frozenset({"budget_keep"}),
+    "checklist_facts": frozenset(
+        {
+            "allocation",
+            "document",
+            "document_link",
+            "loan",
+            "property",
+            "property_acquisition_cost",
+            "property_price_split",
+            "tax_input",
+            "tenancy",
+            "transaction",
+            "unit",
+        }
+    ),
+    "coin_symbols": frozenset({"asset"}),
+    "crypto_holdings": frozenset(
+        {
+            "account",
+            "account_ownership",
+            "allocation",
+            "asset",
+            "asset_movement",
+            "bank_connection",
+            "bank_sync",
+            "event:statement.imported",
+            "holding_statement",
+            "household_scenario",
+            "movement_group",
+            "price",
+            "statement_import",
+            "transaction",
+            "transfer_link",
+            "wallet_address",
+            "wallet_sync",
+        }
+    ),
+    "current_links": frozenset({"allocation", "asset_movement", "transaction", "transfer_link"}),
+    "default_scenario": frozenset({"household_scenario"}),
+    "draft_facts": frozenset(
+        {
+            "account",
+            "allocation",
+            "document",
+            "document_extraction",
+            "document_link",
+            "income_input",
+            "loan",
+            "property",
+            "property_acquisition_cost",
+            "property_ownership",
+            "property_price_split",
+            "rent_schedule",
+            "statement_import",
+            "tax_input",
+            "tenancy",
+            "transaction",
+            "unit",
+        }
+    ),
+    "fixed_budget_view": frozenset(
+        {
+            "account",
+            "account_ownership",
+            "allocation",
+            "asset",
+            "asset_movement",
+            "bank_connection",
+            "bank_sync",
+            "budget_keep",
+            "chain_pair",
+            "document",
+            "document_extraction",
+            "document_link",
+            "event:wallet.deposit_looked_up",
+            "event:workspace.ai_consent_recorded",
+            "event:workspace.settings_changed",
+            "holding_statement",
+            "household_scenario",
+            "income_input",
+            "loan",
+            "movement_group",
+            "owner",
+            "price",
+            "projection_scenario",
+            "property",
+            "property_acquisition_cost",
+            "property_ownership",
+            "property_price_split",
+            "questionnaire_answer",
+            "reference_return",
+            "rent_schedule",
+            "return_input",
+            "spending_judgement",
+            "spending_mark",
+            "statement_import",
+            "tax_input",
+            "tenancy",
+            "transaction",
+            "transfer_link",
+            "unit",
+            "valuation_snapshot",
+            "wallet_address",
+            "workspace",
+        }
+    ),
+    "flat_scenarios": frozenset(
+        {
+            "account",
+            "allocation",
+            "document",
+            "document_extraction",
+            "document_link",
+            "income_input",
+            "loan",
+            "owner",
+            "projection_scenario",
+            "property",
+            "property_acquisition_cost",
+            "property_ownership",
+            "property_price_split",
+            "rent_schedule",
+            "return_input",
+            "statement_import",
+            "tax_input",
+            "tenancy",
+            "transaction",
+            "unit",
+        }
+    ),
+    "history_ends": frozenset({"bank_sync", "statement_import", "transaction"}),
+    "household_budget": frozenset(
+        {
+            "account",
+            "allocation",
+            "asset_movement",
+            "event:workspace.ai_consent_recorded",
+            "event:workspace.settings_changed",
+            "household_scenario",
+            "property_acquisition_cost",
+            "spending_judgement",
+            "spending_mark",
+            "statement_import",
+            "transaction",
+            "transfer_link",
+            "workspace",
+        }
+    ),
+    "idle_cards": frozenset(
+        {"account", "bank_sync", "statement_import", "transaction", "transfer_link"}
+    ),
+    "match_evidence": frozenset({"document", "document_extraction", "document_link", "loan"}),
+    "match_loans": frozenset({"loan"}),
+    "match_tenancies": frozenset({"rent_schedule", "tenancy", "tenancy_tenant", "tenant", "unit"}),
+    "month_facts": frozenset(
+        {
+            "account",
+            "allocation",
+            "asset",
+            "asset_movement",
+            "bank_sync",
+            "chain_pair",
+            "event:wallet.deposit_looked_up",
+            "movement_group",
+            "statement_import",
+            "transaction",
+            "transfer_link",
+            "wallet_address",
+        }
+    ),
+    "months": frozenset(
+        {
+            "account",
+            "allocation",
+            "asset",
+            "asset_movement",
+            "bank_sync",
+            "chain_pair",
+            "event:wallet.deposit_looked_up",
+            "event:workspace.ai_consent_recorded",
+            "event:workspace.settings_changed",
+            "movement_group",
+            "property",
+            "property_acquisition_cost",
+            "spending_judgement",
+            "spending_mark",
+            "statement_import",
+            "transaction",
+            "transfer_link",
+            "wallet_address",
+            "workspace",
+        }
+    ),
+    "name_lines": frozenset({"account", "allocation", "transaction", "transfer_link"}),
+    "net_worth": frozenset(
+        {
+            "account",
+            "account_ownership",
+            "allocation",
+            "asset",
+            "asset_movement",
+            "bank_connection",
+            "bank_sync",
+            "holding_statement",
+            "loan",
+            "movement_group",
+            "owner",
+            "price",
+            "projection_scenario",
+            "property",
+            "property_ownership",
+            "statement_import",
+            "transaction",
+            "transfer_link",
+        }
+    ),
+    "net_worth_on": frozenset(
+        {
+            "account",
+            "account_ownership",
+            "allocation",
+            "asset",
+            "asset_movement",
+            "bank_connection",
+            "bank_sync",
+            "holding_statement",
+            "loan",
+            "movement_group",
+            "owner",
+            "price",
+            "projection_scenario",
+            "property",
+            "property_ownership",
+            "statement_import",
+            "transaction",
+            "transfer_link",
+        }
+    ),
+    "one_off_ids": frozenset(
+        {
+            "account",
+            "allocation",
+            "event:workspace.ai_consent_recorded",
+            "event:workspace.settings_changed",
+            "property_acquisition_cost",
+            "spending_judgement",
+            "spending_mark",
+            "transaction",
+            "workspace",
+        }
+    ),
+    "one_off_reading": frozenset(
+        {
+            "account",
+            "allocation",
+            "event:workspace.ai_consent_recorded",
+            "event:workspace.settings_changed",
+            "property_acquisition_cost",
+            "spending_judgement",
+            "spending_mark",
+            "transaction",
+            "workspace",
+        }
+    ),
+    "open_transfers": frozenset(
+        {
+            "account",
+            "allocation",
+            "asset",
+            "asset_movement",
+            "bank_sync",
+            "chain_pair",
+            "event:transaction.allocated",
+            "event:transaction.reallocated",
+            "event:wallet.deposit_looked_up",
+            "exchange_withdrawal_pair",
+            "movement_group",
+            "statement_import",
+            "transaction",
+            "transfer_link",
+            "wallet_address",
+        }
+    ),
+    "own_account_hmacs": frozenset({"account"}),
+    "plan_lines": frozenset(
+        {
+            "account",
+            "allocation",
+            "asset_movement",
+            "statement_import",
+            "transaction",
+            "transfer_link",
+        }
+    ),
+    "private_months": frozenset(
+        {
+            "account",
+            "allocation",
+            "asset_movement",
+            "property_acquisition_cost",
+            "statement_import",
+            "transaction",
+            "transfer_link",
+        }
+    ),
+    "purchase_payees": frozenset({"account", "allocation", "transaction"}),
+    "recurring": frozenset(
+        {
+            "account",
+            "allocation",
+            "event:workspace.ai_consent_recorded",
+            "event:workspace.settings_changed",
+            "property_acquisition_cost",
+            "spending_judgement",
+            "spending_mark",
+            "transaction",
+            "workspace",
+        }
+    ),
+    "reference_returns": frozenset({"reference_return"}),
+    "rental_ids": frozenset({"account"}),
+    "rental_months": frozenset({"account", "allocation", "property", "transaction"}),
+    "reserve_balances": frozenset({"account", "account_ownership"}),
+    "return_estimate": frozenset(
+        {
+            "account",
+            "allocation",
+            "document",
+            "document_link",
+            "income_input",
+            "loan",
+            "owner",
+            "property",
+            "property_acquisition_cost",
+            "property_ownership",
+            "questionnaire_answer",
+            "return_input",
+            "statement_import",
+            "tax_input",
+            "tenancy",
+            "transaction",
+            "unit",
+        }
+    ),
+    "run": frozenset(
+        {
+            "account",
+            "account_ownership",
+            "asset",
+            "loan",
+            "owner",
+            "property",
+            "property_ownership",
+            "valuation_snapshot",
+        }
+    ),
+    "saving_links": frozenset(
+        {
+            "account",
+            "allocation",
+            "asset_movement",
+            "statement_import",
+            "transaction",
+            "transfer_link",
+        }
+    ),
+    "scenario": frozenset({"household_scenario"}),
+    "transit": frozenset(
+        {
+            "account",
+            "allocation",
+            "asset_movement",
+            "statement_import",
+            "transaction",
+            "transfer_link",
+        }
+    ),
+}
+
+
+# kind -> the kinds whose values its read takes as an argument outside its key (the doc above)
+USES: dict[str, frozenset[str]] = {
+    # services.plan/goal `_reserve_balances(c, balances)`: the run's or today's net worth
+    "reserve_balances": frozenset({"net_worth", "run"}),
+    # services.net_worth `_read_balances(c, on, reads)`: the transfers in transit and the
+    # history's ends the call read before (kept on its `_Reads`)
+    "balances": frozenset({"transit", "history_ends"}),
+}
+
+
+def declared(kind: Hashable) -> frozenset[str] | None:
+    """The tables a kind's read scans; None: undeclared, kept under the whole version."""
+    return TABLES.get(kind) if isinstance(kind, str) else None

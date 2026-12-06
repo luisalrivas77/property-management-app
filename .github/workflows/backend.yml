@@ -44,6 +44,9 @@ jobs:
           --health-retries 10
     env:
       HAUSBUCH_TEST_ADMIN_URL: postgresql://postgres:postgres@localhost:5432/postgres
+      # phase 10 §7.23 (f): every kept part's read checked against its declared tables
+      # (services/read_tables.py); an undeclared one fails the test (plan_inputs.UndeclaredRead)
+      HAUSBUCH_RECORD_READS: "1"
     steps:
       - uses: actions/checkout@v5
       - uses: astral-sh/setup-uv@v6

@@ -1258,6 +1258,26 @@ workspace_data_version_pending = Table(
     _workspace_id(),
 )
 
+# Phase 10 §7.23 (f) (migration 0062): each table's writes per workspace, moved at the commit;
+# the event log also per type (`event:<type>`). Read by services.plan_inputs' stamp (raw SQL).
+workspace_table_version = Table(
+    "workspace_table_version",
+    metadata,
+    Column("workspace_id", UUID(as_uuid=True), primary_key=True),
+    Column("table_name", Text, primary_key=True),
+    Column("version", BigInteger, nullable=False),
+)
+
+# Phase 10 §7.23 (f) (migration 0062): one row per transaction, workspace and table written,
+# deleted by the bump at COMMIT; empty outside a transaction. Never read by the app.
+workspace_table_version_pending = Table(
+    "workspace_table_version_pending",
+    metadata,
+    _id(),
+    _workspace_id(),
+    Column("table_name", Text, nullable=False),
+)
+
 # Phase 10 wave 3 §7.9 (f) (migration 0056): a person's answer on a payment (one_off,
 # regular) or a recurring series (hidden, shown); append-only, the newest per target counts.
 spending_mark = Table(
