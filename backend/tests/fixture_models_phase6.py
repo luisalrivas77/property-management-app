@@ -2123,6 +2123,57 @@ class CoverCase(_Case):
         return self
 
 
+# --- carried_iban.yaml: rules.statements.carry_counterparty (phase 6 §19 (b″), D436) ---------
+
+
+class CarryNewLine(Schema):
+    booking_date: date
+    amount: Money
+    iban: str | None = Field(default=None, pattern=r"^[A-Z]$")  # a label for one IBAN hash
+    held: bool = False  # its hash is stored already (D22 skips it)
+
+
+class CarryStoredLine(Schema):
+    ref: str = Field(pattern=r"^[a-z][a-z0-9]*$")
+    format: StatementFormat
+    booking_date: date
+    amount: Money
+    iban: str | None = Field(default=None, pattern=r"^[A-Z]$")  # its own stated IBAN
+    carries: str | None = Field(default=None, pattern=r"^[A-Z]$")  # carried earlier
+    excluded: bool = False
+
+
+class CarryCase(_Case):
+    new_format: StatementFormat
+    new: list[CarryNewLine] = Field(min_length=1)
+    stored: list[CarryStoredLine] = Field(default_factory=list)
+    carried: dict[int, str] = Field(default_factory=dict)  # new position -> stored ref
+    not_carried: list[int] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def _positions(self) -> Self:
+        refs = [s.ref for s in self.stored]
+        if len(set(refs)) != len(refs):
+            raise ValueError(f"{self.id}: stored refs are unique")
+        if any(r not in refs for r in self.carried.values()):
+            raise ValueError(f"{self.id}: a carried pair names an unknown stored line")
+        positions = [*self.carried, *self.not_carried]
+        if any(i >= len(self.new) for i in positions) or len(set(positions)) != len(positions):
+            raise ValueError(f"{self.id}: positions of `new`, each carried or not, never both")
+        if self.not_carried != sorted(self.not_carried):
+            raise ValueError(f"{self.id}: not_carried is sorted")
+        for i in positions:
+            if self.new[i].iban is None or self.new[i].held:
+                raise ValueError(f"{self.id}: only a skipped line stating an IBAN carries")
+        if len(set(self.carried.values())) != len(self.carried):
+            raise ValueError(f"{self.id}: a stored line gets one IBAN")
+        return self
+
+
+class CarriedIbanFixture(_Fixture):
+    cases: list[CarryCase] = Field(min_length=1)
+
+
 class DkbPdfFixture(_Fixture):
     pages: dict[str, str] = Field(min_length=1)
     cases: list[DkbPdfCase] = Field(min_length=1)
@@ -3099,6 +3150,7 @@ MODELS: dict[str, type[Schema]] = {
     "card_pdf": CardFixture,
     "card_pdf_consors": ConsorsFixture,
     "dkb_pdf": DkbPdfFixture,
+    "carried_iban": CarriedIbanFixture,
     "valuation": ValuationFixture,
     "issuer_nav": IssuerNavFixture,
     "exchange_price": ExchangePriceFixture,
