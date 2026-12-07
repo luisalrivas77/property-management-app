@@ -16,7 +16,6 @@ import { useFormat, useT } from "@/i18n";
 import { businessTrips as messages } from "@/i18n/businessTrips";
 
 import { DetailPanel, useDetail } from "./DetailPanel";
-import { SourcesButton } from "./tax";
 import { useLoad, type Loaded } from "./useLoad";
 
 type Trips = components["schemas"]["BusinessTrips"];
@@ -201,7 +200,7 @@ function TripsList({
                 <li key={v.row.id} className="tax-line">
                   <div className="tax-line-main">
                     <p className="tax-line-label">
-                      <a {...detail.linkProps(`t-${v.row.id}`)} className="tax-line-open">
+                      <a {...detail.childLinkProps(`t-${v.row.id}`, t.title)} className="tax-line-open">
                         {v.detail.label} ›
                       </a>
                     </p>
@@ -211,7 +210,6 @@ function TripsList({
                   </div>
                   <div className="tax-line-amount">
                     <span className="num">{f.money(v.detail.deductible)}</span>
-                    <SourcesButton refs={[{ kind: "return_input", id: v.row.id }]} title={v.detail.label} />
                   </div>
                 </li>
               );
@@ -232,7 +230,7 @@ function TripsList({
                 <li key={index} className="tax-line">
                   <div className="tax-line-main">
                     <p className="tax-line-label">
-                      <a {...detail.linkProps(`p-${index}`)} className="tax-line-open">
+                      <a {...detail.childLinkProps(`p-${index}`, t.title)} className="tax-line-open">
                         {t.proposalLabel(from, to)} ›
                       </a>
                     </p>
@@ -380,7 +378,7 @@ function TripForm({
       }}
     >
       <label htmlFor={`${ids}-label`}>{t.label}</label>
-      <input id={`${ids}-label`} value={label} onChange={(e) => setLabel(e.target.value)} maxLength={120} />
+      <input id={`${ids}-label`} type="text" value={label} onChange={(e) => setLabel(e.target.value)} maxLength={120} />
       {owners.length > 1 ? (
         <>
           <label htmlFor={`${ids}-owner`}>{t.owner}</label>
@@ -420,6 +418,7 @@ function TripForm({
             <label htmlFor={`${ids}-amount`}>{t.reimbursedAmount}</label>
             <input
               id={`${ids}-amount`}
+              type="text"
               inputMode="decimal"
               value={reimbursed}
               onChange={(e) => setReimbursed(e.target.value)}
