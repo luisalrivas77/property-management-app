@@ -72,7 +72,9 @@ from hausbuch.services.proposals import attach_stored_proof, proposal_for_upload
 from hausbuch.services.statements import (
     document_statement_imports,
     import_stored_statement,
+    refused_statement_error,
     statement_offer,
+    statement_without_bookings,
 )
 from hausbuch.storage import BlobStore
 
@@ -242,6 +244,10 @@ def _detail(
     media_type = found(document_media_type(conn, document_id), EntityType.DOCUMENT, document_id)
     extraction = current_extraction(conn, document_id)
     blockers = deletion_blockers(conn, document_id)
+    no_bookings = statement_without_bookings(conn, document_id)  # §19 (D434), read once
+    offer = statement_offer(
+        conn, store, document_id, iban_key=iban_key, without_bookings=no_bookings
+    )
     return DocumentDetail(
         document=document,
         links=list_links(conn, document_id),
@@ -252,8 +258,14 @@ def _detail(
         opens_inline=media_type in INLINE_MEDIA_TYPES,
         explanation=document_explanation(conn, document_id),
         statement_imports=document_statement_imports(conn, document_id),
-        statement_offer=statement_offer(conn, store, document_id, iban_key=iban_key),
+        statement_offer=offer,
+        statement_file_error=(
+            None
+            if offer is not None
+            else refused_statement_error(conn, store, document_id, without_bookings=no_bookings)
+        ),
         exchange_offer=exchange_offer(conn, store, document_id),
+        statement_no_bookings=no_bookings,
         deletable=not blockers,
         delete_blocked_by=blockers,
     )

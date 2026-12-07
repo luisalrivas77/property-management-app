@@ -1181,6 +1181,23 @@ export function ProposalSection({
         {t.suggestion}
         {proposal?.kind ? <span className="tag proposal-kind">{EXTRACTION_KIND[proposal.kind]}</span> : null}
       </h2>
+      {detail.statement_no_bookings ? (
+        // Phase 6 §19 (D434): the reading holds the period and the balances but no booking.
+        <>
+          <div className="notice notice-warn" role="status">
+            <p>{t.noBookings}</p>
+            {detail.statement_offer || detail.statement_file_error ? null : <p>{t.noBookingsCsv}</p>}
+          </div>
+          <ImportStoredStatement
+            documentId={documentId}
+            detail={detail}
+            onImported={() => {
+              reload();
+              onApplied();
+            }}
+          />
+        </>
+      ) : null}
       {error ? (
         <div>
           <ErrorNotice error={error} />

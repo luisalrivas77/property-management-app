@@ -162,6 +162,9 @@ class StatementFormat(StrEnum):
     # Verrechnungskonto or a strategy's Vermögensverwaltungskonto), read by code from its text
     # layer (services/bank/depot_pdf.py); balances from the file (D165 (1) amended).
     DEPOT_PDF = "depot_pdf"
+    # Phase 6 §19 (D431, migration 0067): DKB's PDF Kontoauszug of a current account, read by
+    # code from its text layer (services/bank/dkb_pdf.py); balances from the file.
+    DKB_PDF = "dkb_pdf"
 
 
 class StatementLine(Schema):

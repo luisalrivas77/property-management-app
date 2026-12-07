@@ -20,10 +20,11 @@ addresses). That stop stays; what changes is the answer: the file is read by cod
 Nothing here quotes a cell of the file, and the ZIP member name is never kept (D178 (2)).
 """
 
+import hashlib
 from datetime import date
 from uuid import UUID
 
-from sqlalchemy import Connection, exists, select
+from sqlalchemy import Connection, exists, func, select
 
 from hausbuch.db.tables import account as account_table
 from hausbuch.db.tables import movement_import as import_table
@@ -147,6 +148,17 @@ def import_stored_export(
     )
 
 
+def _lock_exchange_accounts(ctx: CommandContext) -> None:
+    """pg_advisory_xact_lock per workspace for „Konto anlegen und einlesen“ from an exchange
+    export (review of §19, 7 Dec 2026), released at commit or rollback: taken before the
+    offer is read, so of two simultaneous calls (one document twice, or two exports of one
+    exchange) the second waits, then sees the first's account and is refused
+    (exchange.no_account_offer) instead of creating a second one (READ COMMITTED)."""
+    material = b"hausbuch:exchange-account:" + ctx.workspace_id.bytes
+    key = int.from_bytes(hashlib.sha256(material).digest()[:8], "big", signed=True)
+    ctx.conn.execute(select(func.pg_advisory_xact_lock(key)))
+
+
 def create_account_from_export(
     ctx: CommandContext, store: BlobStore, document_id: UUID, body: ExchangeAccountBody
 ) -> ExchangeAccountCreated:
@@ -159,6 +171,7 @@ def create_account_from_export(
     not a transaction export, or its exchange has an account already)."""
     if get_document(ctx.conn, document_id) is None:
         raise NotFoundError(EntityType.DOCUMENT, document_id)
+    _lock_exchange_accounts(ctx)
     offer = exchange_offer(ctx.conn, store, document_id)
     if offer is None or not offer.can_create:
         raise RuleError(E.EXCHANGE_NO_ACCOUNT_OFFER, "no exchange export waiting for an account")

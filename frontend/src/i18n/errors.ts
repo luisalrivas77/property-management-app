@@ -73,6 +73,8 @@ export const RULE_CODE_TEXT_EN: Record<string, string> = {
   "statement.no_payment_iban": "This statement names no IBAN for payments.",
   "statement.unsupported_currency": "Only transactions in euros are supported.",
   "statement.empty": "The file holds no booked transactions.",
+  "statement.pdf_unbalanced":
+    "Hausbuch could not read this statement cleanly: the bookings read do not match its printed balances. Please upload the bank's CSV export for this period (at DKB: Umsätze › Exportieren › CSV).",
   "statement.owner_account": "No statements are imported onto an owner's private account.",
   "statement.balance_from_file": "This statement brings its own balances; no balance is typed.",
   "statement.opening_not_derivable":

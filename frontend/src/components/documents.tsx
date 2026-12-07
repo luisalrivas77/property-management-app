@@ -800,7 +800,16 @@ function StatementImportForm({ detail, onImported }: { detail: DocumentDetail; o
 
   if (imported) return <StatementImportsNotice imports={[imported]} followed={followed} />;
   if (detail.statement_imports?.length) return <StatementImportsNotice imports={detail.statement_imports} />;
-  if (!offer) return null;
+  if (!offer) {
+    // Phase 6 §19 (D431 amended): why no „Auf Konto importieren“ (a DKB PDF that disagrees with
+    // its own balances is refused; the text points to the CSV export).
+    const refused = detail.statement_file_error ? ruleCodeText(detail.statement_file_error) : null;
+    return refused ? (
+      <div className="notice notice-warn" role="status">
+        <p>{refused}</p>
+      </div>
+    ) : null;
+  }
   const words = statementWords(t, offer.account_kind);
   const only = candidates.length === 1 ? candidates[0] : undefined;
   const created = (result: StatementFileImport, others?: FollowedStatements) => {

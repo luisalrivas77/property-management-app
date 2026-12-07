@@ -107,6 +107,8 @@ const RULE_CODE_TEXT_DE: Record<string, string> = {
   "statement.no_payment_iban": "Diese Abrechnung nennt keine IBAN für Einzahlungen.",
   "statement.unsupported_currency": "Es werden nur Umsätze in Euro unterstützt.",
   "statement.empty": "Die Datei enthält keine gebuchten Umsätze.",
+  "statement.pdf_unbalanced":
+    "Hausbuch konnte diesen Kontoauszug nicht sauber lesen: die gelesenen Buchungen passen nicht zu seinen gedruckten Salden. Bitte für diesen Zeitraum den CSV-Export der Bank hochladen (bei DKB: Umsätze › Exportieren › CSV).",
   "statement.owner_account": "Auf ein Privatkonto der Eigentümer werden keine Kontoauszüge importiert.",
   "statement.balance_from_file": "Dieser Auszug bringt seine Salden selbst mit; ein Saldo wird nicht eingegeben.",
   "statement.opening_not_derivable":

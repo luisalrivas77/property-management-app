@@ -598,7 +598,8 @@ def _imported_statements(conn: Connection, accounts: list[UUID], tax_year: int) 
         )
         .where(
             si.account_id.in_(accounts),
-            si.format == StatementFormat.PDF.value,
+            # §19 (D431): DKB's PDF statement, read by code, is a PDF statement too.
+            si.format.in_([StatementFormat.PDF.value, StatementFormat.DKB_PDF.value]),
             f.media_type == PDF_MEDIA_TYPE,
             si.first_booking_on.is_not(None),
             si.last_booking_on.is_not(None),

@@ -22873,6 +22873,22 @@
               }
             ]
           },
+          "statement_no_bookings": {
+            "type": "boolean",
+            "title": "Statement No Bookings",
+            "default": false
+          },
+          "statement_file_error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Statement File Error"
+          },
           "deletable": {
             "type": "boolean",
             "title": "Deletable"
@@ -34948,6 +34964,7 @@
           "property_cost_bill",
           "property_cost_year",
           "property_cost_document",
+          "statement_no_bookings",
           "holdings_mismatch",
           "depot_trade_without_units",
           "depot_statement_trade_differs",
@@ -52124,7 +52141,8 @@
           "pdf",
           "dkb_csv",
           "card_pdf",
-          "depot_pdf"
+          "depot_pdf",
+          "dkb_pdf"
         ],
         "title": "StatementFormat",
         "description": "statement_import.format (migration 0006)."

@@ -16,6 +16,8 @@ hausbuch.rules.errors.RuleError with a statement.* code; messages never quote fi
   plus the printed totals.
 - depot_pdf.py: a depot's cash statement (phase 6 step 4, D165 (1) amended), read by code from
   its text layer; balances from the file.
+- dkb_pdf.py: DKB's PDF Kontoauszug of a current account (phase 6 §19, D431), read by code from
+  its text layer; balances from the file.
 - Any other PDF Kontoauszug: not imported (phase 2 built only the extraction schema), refused
   with statement.unknown_format.
 """
@@ -26,7 +28,7 @@ from hausbuch.rules.errors import RuleError
 from hausbuch.rules.statements import UNKNOWN_FORMAT
 from hausbuch.schemas.bank import BankSource, ParsedStatement, StatementFormat
 
-from . import camt, card_pdf, consors_pdf, csv_camt, depot_pdf, dkb_csv
+from . import camt, card_pdf, consors_pdf, csv_camt, depot_pdf, dkb_csv, dkb_pdf
 
 __all__ = [
     "BANK_EXPORT_FORMATS",
@@ -43,10 +45,16 @@ _ZIP_MAGIC = b"PK\x03\x04"
 _SNIFF_BYTES = 64 * 1024
 _CAMT_ROOTS = (b"BkToCstmrAcctRpt", b"BkToCstmrStmt")
 # A bank's own exports (phase 6, D176 (3) amended 13 Nov 2026): a Sparkasse camt ZIP or XML, the
-# Sparkasse CSV-CAMT and DKB's CSV. Uploaded through Dokumente, they are never sent to the model;
-# they are imported onto their account from the stored original.
+# Sparkasse CSV-CAMT and DKB's CSV, and since §19 (D432) DKB's PDF Kontoauszug. Uploaded through
+# Dokumente, they are never sent to the model; they are imported onto the bank account holding
+# their IBAN from the stored original.
 BANK_EXPORT_FORMATS = frozenset(
-    {StatementFormat.CAMT, StatementFormat.CSV_CAMT, StatementFormat.DKB_CSV}
+    {
+        StatementFormat.CAMT,
+        StatementFormat.CSV_CAMT,
+        StatementFormat.DKB_CSV,
+        StatementFormat.DKB_PDF,
+    }
 )
 
 
@@ -82,6 +90,9 @@ def detect_format(data: bytes, media_type: str | None = None) -> StatementFormat
         # Phase 6 step 4: a depot's cash statement, by its own layout.
         if pages is not None and depot_pdf.looks_like(pages):
             return StatementFormat.DEPOT_PDF
+        # Phase 6 §19 (D431): DKB's PDF Kontoauszug, by its own layout.
+        if pages is not None and dkb_pdf.looks_like(pages):
+            return StatementFormat.DKB_PDF
         return StatementFormat.PDF
     raise RuleError(
         UNKNOWN_FORMAT, "not a camt.052/053 file, camt ZIP, Sparkasse CSV-CAMT or DKB CSV"
@@ -104,6 +115,9 @@ def parse_statement(data: bytes, media_type: str | None = None) -> ParseOutcome:
     if fmt is StatementFormat.DEPOT_PDF:
         depot = depot_pdf.parse_depot_pdf(data)
         return ParseOutcome(depot.statement, depot.balance_error)
+    if fmt is StatementFormat.DKB_PDF:
+        dkb = dkb_pdf.parse_dkb_pdf(data)
+        return ParseOutcome(dkb.statement, dkb.balance_error)
     # Only a card or depot statement is read from a PDF; a bank's PDF statement is not.
     raise RuleError(UNKNOWN_FORMAT, "PDF statements are not imported yet; use camt or CSV-CAMT")
 

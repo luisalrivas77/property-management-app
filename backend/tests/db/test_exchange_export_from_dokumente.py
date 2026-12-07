@@ -5,6 +5,8 @@ importieren“ onto the exchange's account (the only one pre-selected, read at o
 D429), „Konto anlegen und einlesen“ when the exchange has no account yet, and the same dedup as an
 upload on the account page. Invented files only (tests/fixtures/phase6/)."""
 
+import threading
+
 import pytest
 from db.test_exchange_export_not_read import (
     BINANCE,
@@ -27,8 +29,9 @@ from hausbuch.db.tables import movement_import as import_table
 from hausbuch.rules import errors as E
 from hausbuch.rules.errors import RuleError
 from hausbuch.schemas.bank import ExchangeAccountBody, ExchangeFileKind
-from hausbuch.schemas.enums import ProposalStatus
+from hausbuch.schemas.enums import ActorType, ProposalStatus
 from hausbuch.services import proposals
+from hausbuch.services.context import Actor, new_command
 from hausbuch.services.exchange import stored
 
 pytestmark = pytest.mark.db
@@ -176,3 +179,39 @@ def test_a_withdrawal_history_needs_an_account_and_never_creates_one(
     run(ws, stored.import_stored_export, blob_store, doc.id, account.id, now=T0)
     assert _offer(read, blob_store, ws, doc.id) is None  # its stop superseded
     assert BINANCE.never_stored.user_id  # the fixture's User ID, never in an offer
+
+
+def test_two_simultaneous_konto_anlegen_create_one_account(
+    read, app_engine, blob_store, fresh_workspaces, tmp_path
+):
+    """Review of §19: the second call waits for the first's workspace lock, then sees its
+    account and is refused (exchange.no_account_offer); one exchange account, one import."""
+    ws, _ = fresh_workspaces
+    doc, _ = _stopped(app_engine, blob_store, ws, tmp_path, *BISON_FILE)
+    actor = Actor(ActorType.USER, "user:test")
+    second: dict = {}
+
+    def other_call():
+        try:
+            with workspace_transaction(app_engine, ws) as conn:
+                ctx = new_command(conn, ws, actor, now=T0)
+                stored.create_account_from_export(
+                    ctx, blob_store, doc.id, ExchangeAccountBody(label="BISON 2")
+                )
+        except RuleError as refused:
+            second["code"] = refused.code
+
+    with workspace_transaction(app_engine, ws) as conn:
+        ctx = new_command(conn, ws, actor, now=T0)
+        stored.create_account_from_export(
+            ctx, blob_store, doc.id, ExchangeAccountBody(label="BISON")
+        )
+        waiting = threading.Thread(target=other_call)
+        waiting.start()
+        waiting.join(timeout=2)
+        assert waiting.is_alive()  # blocked on the lock until this transaction commits
+    waiting.join(timeout=30)
+    assert not waiting.is_alive()
+    assert second == {"code": E.EXCHANGE_NO_ACCOUNT_OFFER}
+    assert _count(read, ws, account_table, kind="exchange") == 1
+    assert _count(read, ws, import_table) == 1

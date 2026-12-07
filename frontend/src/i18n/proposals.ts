@@ -541,6 +541,10 @@ export const proposalFields = defineMessages({
 /** The suggestion section's own texts: titles, buttons, notices, hints. */
 export const proposalsText = defineMessages({
   de: {
+    noBookings:
+      "Aus diesem Kontoauszug sind keine Buchungen eingelesen: die KI liest bei einem Kontoauszug nur Zeitraum und Salden.",
+    noBookingsCsv:
+      "Hausbuch liest dieses Format nicht selbst. Bitte für diesen Zeitraum den CSV-Export der Bank auf dem Konto hochladen (bei DKB: Umsätze › Exportieren › CSV).",
     countWholeNumber: "Bitte eine ganze Zahl ab 1 eingeben.",
     security: "Wertpapier",
     yes: "Ja",
@@ -693,6 +697,10 @@ export const proposalsText = defineMessages({
     keep: "behalten",
   },
   en: {
+    noBookings:
+      "No bookings were read from this statement: the AI reads only the period and the balances of a statement.",
+    noBookingsCsv:
+      "Hausbuch does not read this format itself. Please upload the bank's CSV export for this period on the account (at DKB: Umsätze › Exportieren › CSV).",
     countWholeNumber: "Please enter a whole number from 1.",
     security: "Security",
     yes: "Yes",

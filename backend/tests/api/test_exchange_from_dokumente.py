@@ -8,6 +8,7 @@ from datetime import UTC, datetime
 import fixture_models_phase6 as fixtures
 import pytest
 from api_support import ok, upload
+from sqlalchemy import text
 
 from hausbuch.db.session import workspace_transaction
 from hausbuch.db.tables import proposal as proposal_table
@@ -90,3 +91,83 @@ def test_unknown_document_404(client_a):
         f"/api/documents/{missing}/import-exchange", json={"account_id": missing}
     )
     assert response.status_code == 404
+
+
+def test_a_statement_read_without_bookings_is_flagged_on_its_page(client_a, app_engine, auth_a):
+    """Phase 6 §19 (D434): GET /documents/{id} says a decided statement reading gave no
+    bookings, and Zu prüfen holds its one card."""
+    document = ok(upload(client_a, b"%PDF-1.7 Kontoauszug", filename="auszug.pdf"), 201)
+    path = f"/api/documents/{document['id']}"
+    assert ok(client_a.get(path))["statement_no_bookings"] is False
+    with workspace_transaction(app_engine, auth_a.workspace_id) as conn:
+        conn.execute(
+            proposal_table.insert().values(
+                workspace_id=auth_a.workspace_id,
+                document_id=document["id"],
+                status=ProposalStatus.REJECTED.value,
+                decided_at=T0,
+                kind="statement",
+                created_at=T0,
+                updated_at=T0,
+            )
+        )
+    detail = ok(client_a.get(path))
+    assert detail["statement_no_bookings"] is True
+    assert detail["statement_offer"] is None  # not a format Hausbuch reads itself
+    cards = [i for i in ok(client_a.get("/api/inbox")) if i["kind"] == "statement_no_bookings"]
+    assert [c["document_id"] for c in cards] == [document["id"]]
+
+
+def _bison_account(client) -> dict:
+    return ok(
+        client.post(
+            "/api/accounts",
+            json={
+                "label": "BISON",
+                "bank": "BISON",
+                "kind": "exchange",
+                "provider": "BISON",
+                "opening_balance": "0.00",
+                "opening_balance_on": "2026-01-01",
+            },
+        ),
+        201,
+    )
+
+
+def _nothing_read(app_engine, workspace_id) -> None:
+    with workspace_transaction(app_engine, workspace_id) as conn:
+        assert conn.execute(text("SELECT count(*) FROM movement_import")).scalar_one() == 0
+        assert conn.execute(text("SELECT count(*) FROM asset_movement")).scalar_one() == 0
+
+
+def test_another_workspace_cannot_read_or_create_from_a_document(
+    client_a, client_b, app_engine, auth_a, fresh_workspaces
+):
+    """Review of §19 (workspace isolation): workspace B posting A's document id is 404 on
+    both routes, and nothing is written in either workspace."""
+    document = _stopped_upload(client_a, app_engine, auth_a.workspace_id)
+    path = f"/api/documents/{document['id']}"
+    b_account = _bison_account(client_b)
+    imported = client_b.post(f"{path}/import-exchange", json={"account_id": b_account["id"]})
+    assert imported.status_code == 404
+    created = client_b.post(f"{path}/exchange-account", json={"label": "BISON"})
+    assert created.status_code == 404
+    _nothing_read(app_engine, auth_a.workspace_id)
+    _nothing_read(app_engine, fresh_workspaces[1])
+    with workspace_transaction(app_engine, fresh_workspaces[1]) as conn:
+        exchanges = "SELECT count(*) FROM account WHERE kind = 'exchange'"
+        assert conn.execute(text(exchanges)).scalar_one() == 1  # B's own, nothing more
+
+
+def test_a_document_cannot_be_read_onto_another_workspaces_account(
+    client_a, client_b, app_engine, auth_a, fresh_workspaces
+):
+    document = _stopped_upload(client_a, app_engine, auth_a.workspace_id)
+    b_account = _bison_account(client_b)
+    response = client_a.post(
+        f"/api/documents/{document['id']}/import-exchange", json={"account_id": b_account["id"]}
+    )
+    assert response.status_code == 404
+    _nothing_read(app_engine, auth_a.workspace_id)
+    _nothing_read(app_engine, fresh_workspaces[1])

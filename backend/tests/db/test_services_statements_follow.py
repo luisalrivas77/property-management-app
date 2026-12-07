@@ -424,6 +424,9 @@ class _Flaky:
 
     def __init__(self, inner):
         self._inner, self._seen = inner, set()
+        # Phase 6 §19: a stored file's reading is kept in process after its first read
+        # (statements._readings); forgotten here, so the search reads the store again first.
+        statements._readings.clear()
 
     def __getattr__(self, name):
         return getattr(self._inner, name)

@@ -172,6 +172,7 @@ const SECTION_OF: Record<InboxItemKind, SectionKey> = {
   property_cost_document: "property_costs",
   // Phase 6 step 4: a depot report that disagrees with the booked trades.
   holdings_mismatch: "other",
+  statement_no_bookings: "unread",
   // Phase 6 D292: a trade line of a depot's cash statement without ISIN or units.
   depot_trade_without_units: "other",
   // D292 amended (b): a statement line whose confirmation or report reads other units.
@@ -236,6 +237,7 @@ const PILL_CLASS: Record<InboxItemKind, string> = {
   property_cost_year: "badge badge-info",
   property_cost_document: "badge badge-warn",
   holdings_mismatch: "badge badge-warn",
+  statement_no_bookings: "badge badge-warn",
   depot_trade_without_units: "badge badge-warn",
   depot_statement_trade_differs: "badge badge-warn",
   price_source_failed: "badge badge-danger",
@@ -1208,6 +1210,15 @@ function EntryAction({ item, data, onChanged }: { item: InboxItem; data: InboxDa
         );
       }
       return item.document_id ? <Link href={`/documents/${item.document_id}`}>{t.openDocument}</Link> : null;
+    case "statement_no_bookings":
+      // Phase 6 §19 (D434): the statement gave no bookings; a file Hausbuch reads itself goes onto its
+      // account from here, any other needs the bank's CSV export (the card's question says so).
+      return item.document_id ? (
+        <>
+          <ImportStoredStatement documentId={item.document_id} onImported={() => notifyInboxChanged()} />
+          <Link href={`/documents/${item.document_id}`}>{t.openDocument}</Link>
+        </>
+      ) : null;
     case "proposal":
     case "blocked_tenant_data":
       return item.document_id ? (

@@ -98,6 +98,7 @@ from .statements import (
     import_inbox_items,
     imports_by_id,
     list_possible_duplicates,
+    no_bookings_inbox_items,
     transaction_select,
     transactions_by_id,
 )
@@ -801,6 +802,7 @@ def inbox_timed(
     sections: list[tuple[str, Callable[[], list[InboxItem] | TimedItems]]] = [
         ("proposals", lambda: _proposal_items(conn)),
         ("imports", lambda: import_inbox_items(conn)),
+        ("no_bookings", lambda: no_bookings_inbox_items(conn)),
         ("allocations", lambda: _allocation_items(conn)),
         ("property_costs", lambda: property_cost_items(conn)),
         ("holdings", lambda: holdings_inbox_items(conn)),
