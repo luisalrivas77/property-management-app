@@ -106,7 +106,7 @@ def test_an_exchange_export_never_reaches_the_model(
     (card,) = _read_failed(read, ws)
     assert card.error_code == proposals.PROPOSAL_EXCHANGE_EXPORT_NOT_READ
     assert "Konto der Börse" in card.reasoning
-    assert "„Export der Börse hochladen“" in card.question
+    assert "Konto der Börse" in card.question  # §19 (D428): read here, never uploaded again
     if name.startswith("binance"):
         user_id = BINANCE.never_stored.user_id
         assert user_id not in card.reasoning + card.question

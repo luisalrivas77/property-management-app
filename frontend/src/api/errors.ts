@@ -77,6 +77,8 @@ const RULE_CODE_TEXT_DE: Record<string, string> = {
     "Der zweite Eintrag passt nur, wenn der Betrag der Grunderwerbsteuer oben auf diesen Bescheid gesenkt wird. Bitte beides übernehmen oder den zweiten Eintrag überspringen.",
   "proposal.bank_file_not_read":
     "Diese Datei wird nicht mit KI ausgelesen: Hausbuch hat sie beim Bankabruf von der Bank geholt, oder sie ist ein Kontoauszug oder Umsatz-Export einer Bank, eine Kreditkartenabrechnung oder ein Kontoauszug des Depot-Verrechnungskontos. Solche Dateien liest Hausbuch selbst, ohne KI, auf ihrem Konto ein; steht sie dort noch nicht, auf der Seite des Dokuments „Auf Konto importieren“ oder „Konto anlegen und einlesen“ wählen.",
+  "exchange.no_account_offer":
+    "Aus dieser Datei lässt sich kein Konto der Börse anlegen: sie ist schon eingelesen, oder die Börse hat schon ein Konto. Bitte die Seite neu laden.",
   "statement.no_account_offer":
     "Aus dieser Datei lässt sich kein neues Konto anlegen: sie ist schon eingelesen, oder sie ist kein Kontoauszug, den Hausbuch selbst liest. Bitte die Seite neu laden.",
   // Review of 15 Nov 2026: a file that followed its account but could not be read just now.
@@ -84,7 +86,7 @@ const RULE_CODE_TEXT_DE: Record<string, string> = {
     "Diese Datei ließ sich gerade nicht lesen; bitte später auf ihrer Seite „Auf Konto importieren“ klicken.",
   // Phase 6 D166, step 5a: an exchange export is never sent to the model.
   "proposal.exchange_export_not_read":
-    "Das ist ein Export einer Börse (BISON, Binance oder Kraken). Hausbuch liest ihn selbst, ohne KI, auf dem Konto der Börse ein: unter Konten das Konto der Börse öffnen und den Export dort mit „Export der Börse hochladen“ hochladen; gibt es noch keins, ein Konto der Art „Börse (Krypto)“ anlegen.",
+    "Das ist ein Export einer Börse (BISON, Binance oder Kraken). Hausbuch liest ihn selbst, ohne KI, auf das Konto der Börse ein: mit „Auf Konto importieren“ auf der Seite dieses Dokuments oder unter Zu prüfen, direkt aus der gespeicherten Datei, ohne sie noch einmal hochzuladen. Gibt es das Konto noch nicht, legt „Konto anlegen und einlesen“ es an.",
   "document.extraction_stale": "Das Dokument wurde inzwischen neu ausgelesen. Bitte die Seite neu laden und die Felder prüfen.",
   "document.extraction_kind_mismatch": "Für diese Dokumentart gibt es eines der Felder von Hand nicht; es kann nicht gespeichert werden.",
   // bank statements (phase-2.md §12 and the step 3 additions, rules/statements.py)
@@ -443,7 +445,7 @@ export const AI_ERROR_TEXT: Record<string, string> = {
     "Das ist ein Kontoauszug oder Umsatz-Export einer Bank, eine Kreditkartenabrechnung oder ein Kontoauszug des Depot-Verrechnungskontos. Hausbuch liest die Datei selbst, ohne KI, auf ihrem Konto ein: mit „Auf Konto importieren“ auf der Seite dieses Dokuments oder unter Zu prüfen, direkt aus der gespeicherten Datei, ohne sie noch einmal hochzuladen. Gibt es das Konto noch nicht, legt „Konto anlegen und einlesen“ es aus der Datei an.",
   // Phase 6 D166, step 5a: a BISON, Binance or Kraken export uploaded through Dokumente.
   "proposal.exchange_export_not_read":
-    "Das ist ein Export einer Börse (BISON, Binance oder Kraken). Hausbuch liest ihn selbst, ohne KI, auf dem Konto der Börse ein: unter Konten das Konto der Börse öffnen und den Export dort mit „Export der Börse hochladen“ hochladen; gibt es noch keins, ein Konto der Art „Börse (Krypto)“ anlegen.",
+    "Das ist ein Export einer Börse (BISON, Binance oder Kraken). Hausbuch liest ihn selbst, ohne KI, auf das Konto der Börse ein: mit „Auf Konto importieren“ auf der Seite dieses Dokuments oder unter Zu prüfen, direkt aus der gespeicherten Datei, ohne sie noch einmal hochzuladen. Gibt es das Konto noch nicht, legt „Konto anlegen und einlesen“ es an.",
 };
 
 /** The German sentence for a proposal's error code; unknown codes get a generic one. */

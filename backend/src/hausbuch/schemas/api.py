@@ -20,7 +20,13 @@ from pydantic import ConfigDict, Field, field_validator, model_validator
 
 from .advice import AdviceMode
 from .allocation import Allocation, AllocationCategory, AllocationSet, MatchingRule
-from .bank import StatementFileImport, StatementFileOffer, StatementImport, Transaction
+from .bank import (
+    ExchangeFileOffer,
+    StatementFileImport,
+    StatementFileOffer,
+    StatementImport,
+    Transaction,
+)
 from .common import (
     Area,
     Fraction,
@@ -380,6 +386,10 @@ class DocumentDetail(Schema):
     # no account holds yet, the accounts „Auf Konto importieren“ offers.
     statement_imports: list[StatementFileImport] = Field(default_factory=list)
     statement_offer: StatementFileOffer | None = None
+    # Phase 6 §19 (D428): for an exchange's export uploaded through Dokumente that no import
+    # holds yet, the exchange read from the file and its accounts „Auf Konto importieren“
+    # offers.
+    exchange_offer: ExchangeFileOffer | None = None
     # D193, „Dokument löschen“: whether DELETE /documents/{id} would delete it, and if not, why
     # (one `document.delete_blocked.<kind>` code per kind of row that depends on it).
     deletable: bool

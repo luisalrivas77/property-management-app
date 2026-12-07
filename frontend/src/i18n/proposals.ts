@@ -603,7 +603,6 @@ export const proposalsText = defineMessages({
     blockedAfter: ", „Mieterdokumente von der KI lesen lassen“. Bis dahin bitte von Hand eingeben.",
     readAgain: "Neu auslesen",
     typingOnly: "Erkannt wurde nur die Art des Dokuments; diese Typisierung lässt sich übernehmen, die Felder von Hand ergänzt.",
-    openAccounts: "Konten öffnen",
     couldNotRead: "Konnte nicht gelesen werden:",
     decided: (status: string, at: string | null): string =>
       `Vorschlag ${status === "applied" ? "übernommen" : status === "rejected" ? "verworfen" : "ersetzt"}${at ? ` am ${at}` : ""}.`,
@@ -751,7 +750,6 @@ export const proposalsText = defineMessages({
     blockedAfter: ", “Let the AI read tenant documents”. Until then, please enter it by hand.",
     readAgain: "Read again",
     typingOnly: "Only the kind of document was recognised; this document type can be applied and the fields added by hand.",
-    openAccounts: "Open accounts",
     couldNotRead: "Could not be read:",
     decided: (status: string, at: string | null): string =>
       `Suggestion ${status === "applied" ? "applied" : status === "rejected" ? "discarded" : "replaced"}${at ? ` on ${at}` : ""}.`,

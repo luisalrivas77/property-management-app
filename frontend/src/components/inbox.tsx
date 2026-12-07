@@ -99,7 +99,7 @@ import { ErrorNotice } from "@/lib/ErrorNotice";
 import { notifyInboxChanged, withBudgetCards } from "@/lib/inboxCount";
 
 import { BalanceForm, DuplicateCard, OpeningFromClosing } from "./accounts";
-import { documentLabel, ImportStoredStatement, UploadControl } from "./documents";
+import { documentLabel, ImportStoredExchangeExport, ImportStoredStatement, UploadControl } from "./documents";
 import { ConfirmWithdrawals, ExchangeUnreconciledActions, formatUnits, MovementAnswers } from "./exchange";
 import { FieldDescription, InfoToggle } from "./form";
 import { ALLOCATION_CATEGORY, APP_SECRETS_ANCHOR, CHAIN, INBOX_ITEM_KIND } from "./labels";
@@ -1197,12 +1197,13 @@ function EntryAction({ item, data, onChanged }: { item: InboxItem; data: InboxDa
           </>
         );
       }
-      // Phase 6 D166, step 5a: an exchange export goes onto its exchange account, never to the model.
-      if (item.error_code === "proposal.exchange_export_not_read") {
+      // Phase 6 D166, step 5a: an exchange export goes onto its exchange account, never to the model;
+      // since §19 (D428) from here, straight from the stored file.
+      if (item.error_code === "proposal.exchange_export_not_read" && item.document_id) {
         return (
           <>
-            <Link href="/accounts">{t.openAccounts}</Link>
-            {item.document_id ? <Link href={`/documents/${item.document_id}`}>{t.openDocument}</Link> : null}
+            <ImportStoredExchangeExport documentId={item.document_id} onImported={() => notifyInboxChanged()} />
+            <Link href={`/documents/${item.document_id}`}>{t.openDocument}</Link>
           </>
         );
       }

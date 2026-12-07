@@ -25,7 +25,7 @@ from .enums import (
     DuplicateStatus,
     ImportStatus,
 )
-from .household import OwnershipShare, SetOwnershipBody
+from .household import ExchangeUpload, OwnershipShare, SetOwnershipBody
 
 # Phase 6 D156: a depot or exchange's own number (a depot or customer number), masked to its
 # last four characters like an IBAN's tail and HMAC'd for the statement routing of D164.
@@ -370,6 +370,74 @@ class StatementAccountCreated(Schema):
     statement_import: StatementImport
     other_imported: int = 0
     other_refused: list[StatementRefusal] = Field(default_factory=list)
+
+
+# --- An exchange's export stored through Dokumente (phase 6 §19, D428–D430) ------------------
+
+
+class ExchangeFileKind(StrEnum):
+    """Which of the exchanges' exports a stored file is (services.exchange.read_export):
+    a transaction export (BISON's, Binance's transaction history, Kraken's ledgers), Binance's
+    withdrawal history (completes the withdrawals of a Binance account, never starts one), or
+    Binance's spot trade history (never imported, D178 (1))."""
+
+    TRANSACTIONS = "transactions"
+    WITHDRAWALS = "withdrawals"
+    SPOT_HISTORY = "spot_history"
+
+
+class ExchangeFileCandidate(Schema):
+    account_id: UUID
+    label: str
+
+
+class ExchangeFileOffer(Schema):
+    """D428: an exchange's export uploaded through Dokumente, whose read stopped with
+    proposal.exchange_export_not_read and which no import holds yet: the exchange read from
+    the file (`provider`), the accounts of that exchange it can be read onto with „Auf Konto
+    importieren“ (the only one pre-selected), and whether „Konto anlegen und einlesen“ may
+    create the exchange's account from it (a transaction export only: a withdrawal history
+    needs the transactions first, a spot trade history is never read)."""
+
+    provider: str
+    kind: ExchangeFileKind
+    candidates: list[ExchangeFileCandidate] = Field(default_factory=list)
+    suggested_account_id: UUID | None = None
+    can_create: bool = False
+
+
+class ImportStoredExportBody(Schema):
+    """POST /documents/{id}/import-exchange: the exchange account to read the file onto."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    account_id: UUID
+
+
+class ExchangeAccountBody(Schema):
+    """POST /documents/{id}/exchange-account, „Konto anlegen und einlesen“ for an exchange's
+    export (D428): what the person sets. The exchange comes from the stored file on the
+    server; `shares` as POST /accounts/{id}/ownership takes them (D157), empty leaves the to-do
+    „Eigentümer festlegen“."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    label: str = Field(min_length=1, max_length=100)
+    shares: list[OwnershipShare] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def _shares(self) -> Self:
+        if self.shares:
+            SetOwnershipBody(shares=self.shares)  # Σ = 1, each owner once
+        return self
+
+
+class ExchangeAccountCreated(Schema):
+    """The exchange account „Konto anlegen und einlesen“ created and the export read onto it,
+    in one transaction."""
+
+    account: Account
+    upload: ExchangeUpload
 
 
 class TransactionAllocationStatus(StrEnum):

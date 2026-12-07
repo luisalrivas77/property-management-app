@@ -1434,6 +1434,56 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/documents/{document_id}/import-exchange": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Document Import Exchange
+         * @description „Auf Konto importieren“ for an exchange's export stored through Dokumente (phase 6 §19,
+         *     D428): the stored original read onto the exchange account `account_id` exactly as
+         *     POST /accounts/{id}/movement-imports reads the same file. 201 with the new import; 200 with
+         *     the stored one for a file imported already, or for Binance's withdrawal history; 404 for an
+         *     unknown document or account; 422 rule_violation with an exchange.* code as the upload gives
+         *     it (exchange.account_mismatch for another exchange's account; nothing is written then).
+         */
+        post: operations["document_import_exchange_api_documents__document_id__import_exchange_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/documents/{document_id}/exchange-account": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Document Exchange Account
+         * @description „Konto anlegen und einlesen“ for an exchange's transaction export stored through
+         *     Dokumente whose exchange has no account yet (phase 6 §19, D428): the exchange account
+         *     created (its exchange read from the stored file on the server) and the file read onto it,
+         *     in one transaction. 201; 404 for an unknown document; 422 rule_violation
+         *     exchange.no_account_offer for a document without that offer, or the import's exchange.*
+         *     code (nothing is written then).
+         */
+        post: operations["document_exchange_account_api_documents__document_id__exchange_account_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/documents/{document_id}/links/{target_type}/{target_id}": {
         parameters: {
             query?: never;
@@ -8971,6 +9021,7 @@ export interface components {
             /** Statement Imports */
             statement_imports?: components["schemas"]["StatementFileImport"][];
             statement_offer?: components["schemas"]["StatementFileOffer"] | null;
+            exchange_offer?: components["schemas"]["ExchangeFileOffer"] | null;
             /** Deletable */
             deletable: boolean;
             /** Delete Blocked By */
@@ -9881,6 +9932,70 @@ export interface components {
          * @enum {string}
          */
         EventType: "owner.created" | "owner.updated" | "owner.income_input_recorded" | "owner.return_input_recorded" | "owner.anlage_n_exported" | "property.created" | "property.updated" | "property.purchase_notarized" | "property.possession_transferred" | "property.ownership_set" | "property.acquisition_cost_recorded" | "property.acquisition_cost_updated" | "property.acquisition_cost_removed" | "property.price_split_recorded" | "property.price_split_selected" | "property.tax_input_recorded" | "property.anlage_v_exported" | "property.scenario_recorded" | "unit.created" | "unit.updated" | "tenant.created" | "tenant.updated" | "tenant.erased" | "tenancy.created" | "tenancy.updated" | "tenancy.parties_set" | "tenancy.started" | "tenancy.rent_scheduled" | "tenancy.deposit_received" | "tenancy.notice_given" | "tenancy.ended" | "loan.created" | "loan.updated" | "loan.disbursed" | "document.uploaded" | "document.typed" | "document.linked" | "document.unlinked" | "document.deleted" | "document.classified" | "document.extracted" | "document.read_failed" | "document.received_by_email" | "workspace.settings_changed" | "workspace.income_input_recorded" | "workspace.return_input_recorded" | "workspace.questionnaire_answered" | "workspace.reminder_acknowledged" | "workspace.notification_sent" | "workspace.inbox_poll_failed" | "workspace.inbox_poll_recovered" | "workspace.ai_consent_recorded" | "workspace.prices_fetched" | "workspace.valuation_snapshot_written" | "workspace.crypto_refreshed" | "workspace.bank_pin_set" | "workspace.bank_pin_deleted" | "workspace.app_secret_set" | "workspace.app_secret_deleted" | "workspace.advice_mode_changed" | "proposal.created" | "proposal.superseded" | "proposal.rejected" | "proposal.applied" | "user.signed_in" | "user.signed_out" | "user.sessions_revoked" | "user.passkey_enrolled" | "user.passkey_renamed" | "user.passkey_removed" | "user.invited" | "user.enrolled" | "account.created" | "account.updated" | "account.connection_created" | "account.connection_updated" | "account.sync_started" | "account.sync_approval_needed" | "account.sync_completed" | "account.sync_failed" | "account.statement_fetched" | "account.statements_refused" | "account.statements_answered" | "account.bank_parameters_read" | "account.kind_set" | "account.ownership_set" | "account.movements_imported" | "account.movements_reconciled" | "account.movements_unreconciled" | "account.withdrawal_history_checked" | "account.balance_corrected" | "account.movement_times_corrected" | "account.holdings_confirmed" | "account.holdings_reconciled" | "account.holdings_mismatch" | "account.holding_corrected" | "account.holdings_exported" | "account.deposit_address_learned" | "account.deposit_address_forgotten" | "account.withdrawal_pair_learned" | "account.withdrawal_pair_forgotten" | "wallet.address_added" | "wallet.address_updated" | "wallet.address_revealed" | "asset.created" | "asset.updated" | "asset.price_recorded" | "asset.price_source_chosen" | "asset.price_source_failed" | "asset.sell_ready" | "asset.sell_unready" | "movement.proposed" | "movement.confirmed" | "movement.superseded" | "wallet.sync_completed" | "wallet.sync_failed" | "wallet.payee_answered" | "wallet.deposit_looked_up" | "movement_group.proposed" | "movement_group.confirmed" | "movement_group.trade_recorded" | "transfer.linked" | "transfer.unlinked" | "statement.imported" | "statement.reconciled" | "statement.unreconciled" | "statement.duplicate_resolved" | "transaction.allocated" | "transaction.reallocated" | "transaction.resort_proposed" | "rule.created" | "rule.disabled" | "health.snapshot_stored" | "household_scenario.created" | "household_scenario.withdrawn" | "plan.explanation_stored" | "household.mark_recorded" | "household.spending_judged" | "household.budget_keep_recorded";
+        /**
+         * ExchangeAccountBody
+         * @description POST /documents/{id}/exchange-account, „Konto anlegen und einlesen“ for an exchange's
+         *     export (D428): what the person sets. The exchange comes from the stored file on the
+         *     server; `shares` as POST /accounts/{id}/ownership takes them (D157), empty leaves the to-do
+         *     „Eigentümer festlegen“.
+         */
+        ExchangeAccountBody: {
+            /** Label */
+            label: string;
+            /** Shares */
+            shares?: components["schemas"]["OwnershipShare"][];
+        };
+        /**
+         * ExchangeAccountCreated
+         * @description The exchange account „Konto anlegen und einlesen“ created and the export read onto it,
+         *     in one transaction.
+         */
+        ExchangeAccountCreated: {
+            account: components["schemas"]["Account"];
+            upload: components["schemas"]["ExchangeUpload"];
+        };
+        /** ExchangeFileCandidate */
+        ExchangeFileCandidate: {
+            /**
+             * Account Id
+             * Format: uuid
+             */
+            account_id: string;
+            /** Label */
+            label: string;
+        };
+        /**
+         * ExchangeFileKind
+         * @description Which of the exchanges' exports a stored file is (services.exchange.read_export):
+         *     a transaction export (BISON's, Binance's transaction history, Kraken's ledgers), Binance's
+         *     withdrawal history (completes the withdrawals of a Binance account, never starts one), or
+         *     Binance's spot trade history (never imported, D178 (1)).
+         * @enum {string}
+         */
+        ExchangeFileKind: "transactions" | "withdrawals" | "spot_history";
+        /**
+         * ExchangeFileOffer
+         * @description D428: an exchange's export uploaded through Dokumente, whose read stopped with
+         *     proposal.exchange_export_not_read and which no import holds yet: the exchange read from
+         *     the file (`provider`), the accounts of that exchange it can be read onto with „Auf Konto
+         *     importieren“ (the only one pre-selected), and whether „Konto anlegen und einlesen“ may
+         *     create the exchange's account from it (a transaction export only: a withdrawal history
+         *     needs the transactions first, a spot trade history is never read).
+         */
+        ExchangeFileOffer: {
+            /** Provider */
+            provider: string;
+            kind: components["schemas"]["ExchangeFileKind"];
+            /** Candidates */
+            candidates?: components["schemas"]["ExchangeFileCandidate"][];
+            /** Suggested Account Id */
+            suggested_account_id?: string | null;
+            /**
+             * Can Create
+             * @default false
+             */
+            can_create: boolean;
+        };
         /**
          * ExchangeImport
          * @description An import on the exchange account's page, with its balances per asset.
@@ -13075,6 +13190,17 @@ export interface components {
          * @enum {string}
          */
         ImportStatus: "imported" | "reconciled" | "unreconciled" | "failed";
+        /**
+         * ImportStoredExportBody
+         * @description POST /documents/{id}/import-exchange: the exchange account to read the file onto.
+         */
+        ImportStoredExportBody: {
+            /**
+             * Account Id
+             * Format: uuid
+             */
+            account_id: string;
+        };
         /**
          * ImportStoredStatementBody
          * @description POST /documents/{id}/import-statement: the account the stored file is a statement of.
@@ -25766,6 +25892,85 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["StatementAccountCreated"];
+                };
+            };
+            /** @description Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5) */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    document_import_exchange_api_documents__document_id__import_exchange_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                document_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ImportStoredExportBody"];
+            };
+        };
+        responses: {
+            /** @description Already imported on this account, or a withdrawal history */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExchangeUpload"];
+                };
+            };
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExchangeUpload"];
+                };
+            };
+            /** @description Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5) */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    document_exchange_account_api_documents__document_id__exchange_account_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                document_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExchangeAccountBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExchangeAccountCreated"];
                 };
             };
             /** @description Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5) */

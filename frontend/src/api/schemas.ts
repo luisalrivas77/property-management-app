@@ -145,6 +145,7 @@ export type MovementImport = Schemas["MovementImport"];
 export type ExchangeImport = Schemas["ExchangeImport"];
 export type ImportBalance = Schemas["ImportBalance"];
 export type ExchangeUpload = Schemas["ExchangeUpload"];
+export type ExchangeFileOffer = Schemas["ExchangeFileOffer"];
 export type ExchangePosition = Schemas["ExchangePosition"];
 export type ExchangeOverview = Schemas["ExchangeOverview"];
 export type ExchangeMovementRow = Schemas["ExchangeMovementRow"];

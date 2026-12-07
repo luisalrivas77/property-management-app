@@ -707,20 +707,17 @@ TEXTS = i18n.Texts(
             "Auf welches Konto soll sie importiert werden?",
             "Which account should it be imported to?",
         ),
-        # Phase 6 D166, step 5a: an exchange export uploaded through Dokumente.
+        # Phase 6 D166, step 5a: an exchange export uploaded through Dokumente; since §19
+        # (D428, 7 Dec 2026) read onto its exchange's account from the stored file, right here.
         "exchange_export": (
             "Ein Export einer Börse (BISON, Binance oder Kraken): Hausbuch liest ihn selbst, "
-            "ohne KI, auf dem Konto der Börse ein, nicht unter Dokumente.",
+            "ohne KI, auf das Konto der Börse ein, direkt aus der gespeicherten Datei.",
             "An exchange export (BISON, Binance or Kraken): Hausbuch reads it itself, without "
-            "AI, on the exchange's account, not under Documents.",
+            "AI, onto the exchange's account, straight from the stored file.",
         ),
         "exchange_export.question": (
-            "Unter Konten das Konto der Börse öffnen und den Export dort mit „Export der Börse "
-            "hochladen“ hochladen; gibt es noch keins, unter Konten ein Konto der Art „Börse "
-            "(Krypto)“ anlegen.",
-            "Open the exchange's account under Accounts and upload the export there with "
-            "“Upload exchange export”; if there is none yet, create an account of the kind "
-            "“Exchange (crypto)” under Accounts.",
+            "Auf welches Konto der Börse soll er eingelesen werden?",
+            "Which of the exchange's accounts should it be read onto?",
         ),
         "unmatched": (
             "Nicht zugeordnet: keine Regel, kein Abgleich und kein Beleg passen.",

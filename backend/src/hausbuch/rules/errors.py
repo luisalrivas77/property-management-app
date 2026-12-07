@@ -221,6 +221,7 @@ EXCHANGE_ACCOUNT_MISMATCH = "exchange.account_mismatch"  # BISON's file on Binan
 EXCHANGE_NOT_AN_EXCHANGE = "exchange.not_an_exchange"  # the account is no exchange account
 EXCHANGE_BALANCE_UNKNOWN_ASSET = "exchange.balance_unknown_asset"  # typed for no asset of it
 EXCHANGE_PROVIDER_UNKNOWN = "exchange.provider_unknown"  # not Binance, BISON or Kraken
+EXCHANGE_NO_ACCOUNT_OFFER = "exchange.no_account_offer"  # no export waits for a new account (§19)
 EXCHANGE_ANSWER_INVALID = "exchange.answer_invalid"  # a kind that does not fit the movement
 EXCHANGE_MOVEMENT_DONE = "exchange.movement_done"  # confirmed or corrected already
 EXCHANGE_BALANCE_MISSING = "exchange.balance_missing"  # an asset held but not typed
