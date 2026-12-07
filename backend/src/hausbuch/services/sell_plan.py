@@ -42,10 +42,12 @@ def sell_plan(conn: Connection, today: date) -> SellPlan:
 
 def record_marks(ctx: CommandContext, today: date) -> int:
     """The ready marks that changed, appended (D372); returns how many. A household holding
-    no coin computes no goal: nothing can be ready."""
+    no tax-free purchase computes no goal (the goal is the costly read, and only a tax-free
+    purchase can be ready)."""
     last = {coin: is_ready for coin, (is_ready, _) in last_sell_marks(ctx.conn).items()}
     held = crypto_holdings(ctx.conn, today, today=today).coins
-    ready = S.ready_coins(sell_plan(ctx.conn, today)) if held else set()
+    free = any(lot.tax_free and lot.units_open > 0 for coin in held for lot in coin.lots)
+    ready = S.ready_coins(sell_plan(ctx.conn, today)) if free else set()
     changes = S.marks(last, ready)
     for coin, is_ready in changes:
         append_event(
