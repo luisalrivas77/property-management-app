@@ -134,6 +134,10 @@ TABLES: dict[str, frozenset[str]] = {
             "unit",
         }
     ),
+    # services.judgements.kept_spending_lines, the month's private lines (§7.30 (d), D407)
+    "spending_lines": frozenset(
+        {"account", "allocation", "property_acquisition_cost", "transaction"}
+    ),
     # services.depot.etf_overview, the ETF tab's funds and documents (§7.30 (b), D405)
     "etf_overview": frozenset(
         {

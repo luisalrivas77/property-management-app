@@ -27,6 +27,7 @@ phase-10.md §7.18 (e), (f), (g), (i); D333–D335).
 Nothing here writes a stored figure; no month is recaptured (Q-O206).
 """
 
+import calendar
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
@@ -289,7 +290,7 @@ def _one_off_reading(
 ) -> OneOffReading:
     judged = newest_judgements(conn, answers_as_of) if private_ai_allowed(conn) else {}
     return reading_from(
-        spending_lines(conn, today) if lines is None else lines,
+        kept_spending_lines(conn, today) if lines is None else lines,
         allocation_answers(conn, answers_as_of),
         series_marks(conn, answers_as_of),
         payee_marks(conn, answers_as_of),
@@ -297,6 +298,17 @@ def _one_off_reading(
         today,
         history_start(conn),
     )
+
+
+def kept_spending_lines(conn: Connection, today: date) -> list[SpendingLine]:
+    """services.recurring.spending_lines(conn, today), read once through the end of `today`'s
+    month and kept under its tables (phase 10 §7.30 (d), D407): the household month reads the
+    one-off reading for today and for the month's end, which read the same lines but for the
+    days after today. The lines through a day are exactly those booked on or before it, in the
+    same order (booking day first), so each call takes them from the kept month."""
+    end = date(today.year, today.month, calendar.monthrange(today.year, today.month)[1])
+    lines = plan_inputs.keep(conn, ("spending_lines", end), lambda c: spending_lines(c, end))
+    return [line for line in lines if line.booked_on <= today]
 
 
 def history_start(conn: Connection) -> tuple[int, int] | None:
