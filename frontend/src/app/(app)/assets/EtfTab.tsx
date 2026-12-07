@@ -1316,10 +1316,11 @@ function DocumentsPanel({ etf }: { etf: EtfOverview }) {
       label={document.title ?? [subtypeText(t, document.subtype), document.document_date ? kf.shortDay(document.document_date) : null].filter(Boolean).join(" ")}
       sub={
         // §7.28 (c), frame 11: the depot the document was read onto as the second line.
+        // An untitled document's label already names its kind and day.
         document.account_label ??
-        [document.document_date ? kf.shortDay(document.document_date) : null, document.title ? subtypeText(t, document.subtype) : null]
-          .filter(Boolean)
-          .join(" · ")
+        (document.title
+          ? [document.document_date ? kf.shortDay(document.document_date) : null, subtypeText(t, document.subtype)].filter(Boolean).join(" · ")
+          : undefined)
       }
       figure={<Chip tone={readingTone(document)}>{readingLabel(t, document.reading)}</Chip>}
     />
