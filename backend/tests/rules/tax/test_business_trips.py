@@ -181,3 +181,30 @@ def test_three_calendar_months(first, last, refused):
     assert all(
         not trip_too_long(c.fact, rules_for(c.tax_year)) for c in _TRIPS
     )  # every accepted case is inside the bound
+
+
+@pytest.mark.rule
+def test_a_released_payback_is_listed_without_a_trip_again():
+    """§16.9 point 3: a trip saved with its cost but without its paired credit (released, or
+    „Nein“) leaves the credit unnamed; it is listed under „Erstattungen ohne Reise“."""
+    debit, credit = uuid4(), uuid4()
+    lines = [
+        TripLine(
+            allocation_id=debit,
+            booking_date=date(2026, 3, 9),
+            amount=Decimal("-600.00"),
+            payee="Hotel",
+            owner_ids=[OWNER],
+        ),
+        TripLine(
+            allocation_id=credit,
+            booking_date=date(2026, 4, 2),
+            amount=Decimal("600.00"),
+            payee="Muster GmbH",
+            owner_ids=[OWNER],
+        ),
+    ]
+    paired = trip_proposals(lines, set())
+    assert paired.unpaired_credits == [] and len(paired.proposals) == 1
+    released = trip_proposals(lines, {debit})
+    assert released.proposals == [] and released.unpaired_credits == [credit]
