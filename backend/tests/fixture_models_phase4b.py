@@ -1656,7 +1656,9 @@ def _trip(fact: BusinessTripFact, year: int, rs: AnlageNRuleSet) -> dict:
             warnings.append(("anlage_n.trip_days_missing", {}))
     elif fact.abroad:
         if not full:
-            warnings.append(("anlage_n.trip_abroad_rate_missing", {}))
+            hotel_cut = cut > 0 and hotel > 0  # the domestic cut, named (§16.9)
+            named = {"breakfast_cut": str(cut)} if hotel_cut else {}
+            warnings.append(("anlage_n.trip_abroad_rate_missing", named))
     else:
         nights = (fact.last_day - fact.first_day).days
         if nights == 0:
@@ -1670,9 +1672,10 @@ def _trip(fact: BusinessTripFact, year: int, rs: AnlageNRuleSet) -> dict:
     if any(c.paid_on is not None and c.paid_on.year != year for c in fact.costs):
         warnings.append(("anlage_n.trip_cost_other_year", {}))
     total = fares + lodging + other + meals
-    reimbursed = (
-        total if full else min(fact.reimbursed, total) if fact.reimbursement == "partial" else ZERO
-    )
+    # §16.9: the payback as received; above the total a to-do, the deduction floored per trip
+    reimbursed = total if full else fact.reimbursed if fact.reimbursement == "partial" else ZERO
+    if fact.reimbursement == "partial" and fact.reimbursed > total:
+        warnings.append(("anlage_n.trip_over_reimbursed", {}))
     return {
         "reimbursement": fact.reimbursement,
         "fares": fares,
@@ -1681,7 +1684,7 @@ def _trip(fact: BusinessTripFact, year: int, rs: AnlageNRuleSet) -> dict:
         "meals": meals,
         "total": total,
         "reimbursed": reimbursed,
-        "deductible": total - reimbursed,
+        "deductible": max(ZERO, total - reimbursed),
         "warnings": warnings,
     }
 
@@ -1712,13 +1715,49 @@ class TripCase(Lenient):
         return self
 
 
+def _three_months_later(day: date) -> date:
+    """The same date three calendar months later (the month's last day when it has none)."""
+    carry, month = divmod(day.month + 2, 12)
+    year = day.year + carry
+    return date(year, month + 1, min(day.day, calendar.monthrange(year, month + 1)[1]))
+
+
+class RefusedExpect(Schema):
+    refused_by: Literal["schema", "rule"]
+    message: str = Field(min_length=1)
+
+
+class RefusedTripCase(Lenient):
+    """§16.9: a fact the write refuses — the schema (BusinessTripFact) or the rule's bound of
+    three calendar months from the first day (S. 6; Luis, 7 Dec 2026: no site tracking)."""
+
+    tax_year: TaxYear
+    fact: dict
+    expect: RefusedExpect
+
+    @model_validator(mode="after")
+    def _refused(self) -> Self:
+        try:
+            fact = BusinessTripFact.model_validate(self.fact)
+        except ValueError as exc:
+            if self.expect.refused_by != "schema" or self.expect.message not in str(exc):
+                raise ValueError(f"{self.id}: refused by the schema: {exc}") from None
+            return self
+        if self.expect.refused_by != "rule":
+            raise ValueError(f"{self.id}: the schema accepts it")
+        if fact.first_day is None or fact.last_day < _three_months_later(fact.first_day):
+            raise ValueError(f"{self.id}: within three months, not refused")
+        return self
+
+
 class BusinessTripsFixture(_Fixture):
     trips: list[TripCase] = Field(min_length=1)
+    refused: list[RefusedTripCase] = Field(min_length=1)
     drafts: list[AnlageNCase] = Field(min_length=1)
 
     @property
     def cases(self) -> list:
-        return [*self.trips, *self.drafts]
+        return [*self.trips, *self.refused, *self.drafts]
 
 
 # --- business_trip_proposals.yaml (§16.4, D401) -----------------------------------------------
@@ -1802,9 +1841,7 @@ def _proposals(lines: list[TripLine], taken: set[UUID]) -> dict:
         if not c["credits"]:
             needs.append("reimbursement")
             kind, amount = None, ZERO
-        elif back >= sum((k["amount"] for k in costs), ZERO):
-            kind, amount = "full", ZERO
-        else:
+        else:  # §16.9: never full, the credits' sum as partial
             kind, amount = "partial", back
         first, last = c["debits"][0].booking_date, c["debits"][-1].booking_date
         out.append(

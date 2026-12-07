@@ -511,6 +511,13 @@ PHASE4B_CASES = {
         "days_missing",
         "breakfast_provided_without_hotel_cost",
         "trips_lift_above_pauschbetrag",
+        # §16.9 (the tax review, 7 Dec 2026)
+        "abroad_with_hotel_breakfast",
+        "three_months_less_a_day",
+        "across_new_year",
+        "three_months",
+        "none_with_paired_credit",
+        "over_reimbursed_not_netted",
     },
     "business_trip_proposals": {
         "chains_and_cost_kinds",

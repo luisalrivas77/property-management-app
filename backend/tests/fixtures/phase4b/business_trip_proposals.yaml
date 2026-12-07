@@ -7,8 +7,8 @@
 # The year's confirmed „Dienstreisen“ lines (amount signed as on the account) that no current
 # trip row names: debits by booking date form chains (a debit joins the chain of the same
 # owners when it is at most 14 days after the chain's latest debit); each credit pairs with the
-# latest chain whose last debit is on or before it and at most 90 days before it (full when the
-# paired credits reach the chain's costs, else partial with their sum), else it is unpaired. A
+# latest chain whose last debit is on or before it and at most 90 days before it (partial with
+# their sum, even when it reaches the costs: `full` is only typed, §16.9), else it is unpaired. A
 # cost's kind is read from its payee and purpose: hotel words, then fare words, else other. The
 # days are proposed as the chain's first and last booking date when they differ; the person
 # always confirms them (`days` is always needed).
@@ -52,8 +52,9 @@ cases:
       needs: [reimbursement, days]
 - id: paybacks_paired
   description: >-
-    500.00 back 42 days after a 500.00 trip → full; 100.00 back 30 days after a 250.00 hotel →
-    partial 100.00; 80.00 back in January with no trip before it → unpaired
+    500.00 back 42 days after a 500.00 trip → partial 500.00 (never full: the receipts may be
+    paid back without the Pauschalen); 100.00 back 30 days after a 250.00 hotel → partial
+    100.00; 80.00 back in January with no trip before it → unpaired
   tax_year: 2026
   lines:
   - {allocation_id: 0000004b-7100-4000-8000-000000000011, booking_date: 2026-01-15, amount: '80.00',
@@ -75,8 +76,8 @@ cases:
       costs:
       - {allocation_id: 0000004b-7100-4000-8000-000000000012, kind: fare, amount: '200.00', paid_on: 2026-06-01}
       - {allocation_id: 0000004b-7100-4000-8000-000000000013, kind: hotel, amount: '300.00', paid_on: 2026-06-03}
-      reimbursement: full
-      reimbursed: '0.00'
+      reimbursement: partial
+      reimbursed: '500.00'
       reimbursement_allocation_ids: [0000004b-7100-4000-8000-000000000014]
       first_day: 2026-06-01
       last_day: 2026-06-03
