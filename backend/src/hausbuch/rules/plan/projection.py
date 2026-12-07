@@ -488,6 +488,22 @@ def walk(
     )
 
 
+def walk_at(
+    p: Projection,
+    month: str,
+    spending_changes: Sequence[SpendingChange] = (),
+    extra: Decimal = ZERO,
+    extra_from: str | None = None,
+) -> WalkMonth | None:
+    """`walk(p, spending_changes, until=month, extra=extra, extra_from=extra_from).at(month)`,
+    with the month's row built for `month` alone (phase 10 §7.31 (b), D410): the goal's
+    searches ask one month of each walk, and every other month's row was built and dropped.
+    The same loop computes it, so the same row."""
+    end = min(month, last_month(p))
+    run = _walk(p, end, spending_changes, extra, extra_from, monthly=True, only=month)
+    return run.months[0] if run.months else None
+
+
 def _walk(
     p: Projection,
     end: str,
@@ -496,6 +512,7 @@ def _walk(
     extra_from: str | None,
     monthly: bool,
     draw: bool = False,
+    only: str | None = None,
 ) -> _Run:
     basis = p.basis
     if spending_changes is not None:
@@ -530,6 +547,15 @@ def _walk(
     )
     part = pending / spread
     values = {c: Fraction(start.invested(c)) for c in CLASSES}
+    # §7.31 (b), D410: what every month reads, converted once (exact fractions, so the same)
+    fraction_rates = {c: Fraction(rate) for c, rate in rates.items() if rate is not None}
+    fraction_plans = {c: Fraction(by_class[c]) for c in CLASSES}
+    fraction_extra = Fraction(extra)
+    bank_from = Fraction(start.bank) - r0
+    costs: dict[str, Fraction] = {}  # §7.17 (f): an expense paid from the investments
+    for o in levers.one_offs:
+        if from_investments(o):
+            costs[o.month] = costs.get(o.month, Fraction(0)) + Fraction(-o.amount)
     pays: dict[PlanClass, _Paid] = {c: _Paid() for c in CLASSES}
     paid = {c: Fraction(0) for c in CLASSES}
     out = _Run()
@@ -566,8 +592,8 @@ def _walk(
             else Fraction(running) / Fraction(continuing)
         )
         if extra and extra_from is not None and ym >= extra_from:
-            reserve += Fraction(extra)
-            month_took["paid_in"] += Fraction(extra)
+            reserve += fraction_extra
+            month_took["paid_in"] += fraction_extra
         december = ym.endswith("-12")
         month_took["proceeds"] = proceeds.get(int(ym[:4]), Fraction(0)) if december else Fraction(0)
         if december:
@@ -575,10 +601,7 @@ def _walk(
         # Phase 10 §7.17 (f), Q-O202: an expense paid from the investments leaves the funds and
         # crypto in proportion to their values at the month's end; the reserve pays what they
         # cannot. Either way it is no money paid in, so the parts' growth stays the growth.
-        cost = sum(
-            (Fraction(-o.amount) for o in levers.one_offs if o.month == ym and from_investments(o)),
-            Fraction(0),
-        )
+        cost = costs.get(ym, Fraction(0))
         spent: dict[PlanClass, Fraction] = {}
         if cost > 0:
             spent = _draw(cost, values, pays, by_class, rates)
@@ -604,21 +627,26 @@ def _walk(
             pending = min(waiting, max(Fraction(0), reserve - tgt))
         out.as_is[ym] = _cent(reserve)
         for c in CLASSES:
-            pay = (
-                Fraction(by_class[c]) * plan_share
-                + moved * shares.get(c, Fraction(0))
-                - taken.get(c, Fraction(0))
-                - spent.get(c, Fraction(0))
-            )
+            # the same sum as plans × share + moved × the class's share − taken − spent, its
+            # terms that are 0 left out
+            pay = fraction_plans[c] if pause is None else fraction_plans[c] * plan_share
+            if moved:
+                pay += moved * shares.get(c, Fraction(0))
+            if taken:
+                pay -= taken.get(c, Fraction(0))
+            if spent:
+                pay -= spent.get(c, Fraction(0))
             pays[c] = pays[c].plus(pay)
             paid[c] += pay
             if not taken:
-                out.invested += pay + spent.get(c, Fraction(0))
-        bank = _cent(Fraction(start.bank) + reserve + pot - r0)
-        if monthly:
+                out.invested += pay + spent.get(c, Fraction(0)) if spent else pay
+        bank = _cent(bank_from + reserve + pot)
+        if monthly and (only is None or ym == only):
             now = {
-                c: values[c] if rate is None else _grown(values[c], Fraction(rate), pays[c])
-                for c, rate in rates.items()
+                c: values[c]
+                if c not in fraction_rates
+                else _grown(values[c], fraction_rates[c], pays[c])
+                for c in rates
             }
             value, loans = _property_at(lines, k)
             held = sum((_cent(v) for v in now.values()), ZERO)
@@ -641,13 +669,14 @@ def _walk(
                     paused_wants=ZERO if pause is None else pause[1],
                 )
             )
-            for key in took:
-                took[key] += month_took[key]
-            last = (ym, bank, held, value, loans, total)
+            if only is None:
+                for key in took:
+                    took[key] += month_took[key]
+                last = (ym, bank, held, value, loans, total)
         if december:
             for c, rate in rates.items():
                 if rate is not None:  # nothing held and nothing paid in (§15.1)
-                    values[c] = _grown(values[c], Fraction(rate), pays[c])
+                    values[c] = _grown(values[c], fraction_rates[c], pays[c])
                 pays[c] = _Paid()
             year = int(ym[:4])
             out.decembers[year] = {

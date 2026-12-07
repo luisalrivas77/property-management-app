@@ -99,7 +99,7 @@ from hausbuch.schemas.plan import (
 
 from . import history as H
 from . import path as PA
-from .walk import Projection, Walk, last_month, walk
+from .walk import Projection, Walk, last_month, walk, walk_at
 
 CENT = Decimal("0.01")
 TENTH = Decimal("0.1")
@@ -195,7 +195,11 @@ def reached_in(goal: Goal, w: Walk, target: Decimal, until: str | None = None) -
     return None
 
 
-def household_goal(i: GoalInputs) -> HouseholdGoal:
+def household_goal(i: GoalInputs, routes: bool = True) -> HouseholdGoal:
+    """The goal's answer for `i`. `routes` False (phase 10 §7.31 (a), D408): without route 3,
+    the scenarios and the balanced route, which nothing else in the answer reads, for a caller
+    that reads only the word, the path and route 2's extra (the fixed budget's measured goal,
+    services.fixed_budget `_goal_extra`); every field it keeps is the full answer's."""
     goal = i.goal
     head = {"goal": goal, "choice": i.choice}
     if goal.kind is GoalKind.RESERVE_MONTHS and i.need <= 0:
@@ -260,8 +264,9 @@ def household_goal(i: GoalInputs) -> HouseholdGoal:
         "used_up": as_is.used_up,
         "more_saving": None if extra is None else GoalMoreSaving(extra=extra, noetig=noetig),
     }
-    more_return, _median = _more_return(i, p, target, left)
-    known["more_return"] = more_return
+    if routes:
+        more_return, _median = _more_return(i, p, target, left)
+        known["more_return"] = more_return
     with_budget = None
     if i.choice is not None and i.choice.spending is not None and i.household_changes:
         adopted = walk(p, i.household_changes, until=goal.year_end)
@@ -281,7 +286,7 @@ def household_goal(i: GoalInputs) -> HouseholdGoal:
     on_track = not short or (with_budget is not None and with_budget <= goal.year_end)
     scenarios: list[GoalScenario] = []
     balanced_walk: Walk | None = None
-    if short:
+    if short and routes:
         scenarios = _scenarios(i, real, target, extra, first)
         # D311: one growth assumption for every goal, the typed rates (route 3 is shown beside)
         bp, balanced = real, _balanced(i, reaches_real, extra, first)
@@ -660,8 +665,8 @@ def _needed_return(
     due = i.goal.year_end
 
     def ok(k: int) -> bool:
-        w = walk(_at_rate(p, Decimal(k) / 1000), until=due, extra=extra, extra_from=first)
-        month = w.at(due)
+        # the due month's row alone (§7.31 (b), D410): walk(...).at(due) without the others
+        month = walk_at(_at_rate(p, Decimal(k) / 1000), due, extra=extra, extra_from=first)
         return month is not None and value_of(i.goal, month) >= target
 
     return smallest_rate(ok)
@@ -795,8 +800,7 @@ def _reaches(i: GoalInputs, p: Projection, target: Decimal, first: str) -> Reach
     due = i.goal.year_end
 
     def reaches(extra: Decimal, changes: Sequence[SpendingChange]) -> bool:
-        w = walk(p, changes, until=due, extra=extra, extra_from=first)
-        month = w.at(due)
+        month = walk_at(p, due, changes, extra=extra, extra_from=first)  # §7.31 (b), D410
         return month is not None and value_of(i.goal, month) >= target
 
     return reaches

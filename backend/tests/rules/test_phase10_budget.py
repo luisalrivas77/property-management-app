@@ -102,6 +102,11 @@ ONE_OFFS_RULE_VERSION = "5722231ce5ed895db179af97a97b22aad1fe8f2397a39f14aeffd3a
 # set-asides and rules/plan/benefits.yaml; computed on read, no stored figure moves
 # (was ONE_OFFS_RULE_VERSION).
 EVENTS_RULE_VERSION = "6e2af54a91e7fa2b3547181c198f74c847e9548061d59559df381bbbcdeb8875"
+# Moved 7 Dec 2026 by §7.31 (b) (D410): `projection.walk_at`, one month of a walk for the goal's
+# searches, and the walk's per-month conversions done once; exact fractions, so every walk is
+# the same (the perf digest and 140 live walks replayed are identical); computed on read, no
+# stored figure moves (was EVENTS_RULE_VERSION).
+SPEED_RULE_VERSION = "3315d2480ad9c21436362e383a67d2bde57bf91176fb8ec83072895ae1dd27d6"
 
 
 def _view(case: phase10.BudgetCase):
@@ -284,10 +289,11 @@ def test_references_do_not_touch_the_rule_version() -> None:
     D308), §7.11 (g)'s need from needs (D305), §7.11 (a)'s walk (D301), §7.11 (h)'s draw
     from the invested money, §7.11 (j)'s money a walk invests (D312) and §7.15 (b)'s saved
     budget in the walk (D321), §7.14's walk in parts and §7.18 (m)'s rate and goal with a saved
-    budget, Q-O202's one-off from the investments and §7.18 (f)'s one-off per payment (D334),
-    pinned so any other change shows."""
-    assert rule_version() == EVENTS_RULE_VERSION
+    budget, Q-O202's one-off from the investments, §7.18 (f)'s one-off per payment (D334) and §7.31
+    (b)'s one month of a walk (D410), pinned so any other change shows."""
+    assert rule_version() == SPEED_RULE_VERSION
     versions = {
+        SPEED_RULE_VERSION,
         EVENTS_RULE_VERSION,
         ONE_OFFS_RULE_VERSION,
         PAID_FROM_RULE_VERSION,
@@ -302,7 +308,7 @@ def test_references_do_not_touch_the_rule_version() -> None:
         WAVE3_RULE_VERSION,
         MAIN_RULE_VERSION,
     }
-    assert len(versions) == 13
+    assert len(versions) == 14
     root = Path(B.__file__).resolve().parents[1]
     assert not list((root / "health").glob("*budget*"))
     assert not list((root / "plan").glob("*budget*"))

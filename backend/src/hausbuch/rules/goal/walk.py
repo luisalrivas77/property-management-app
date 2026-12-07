@@ -8,6 +8,7 @@ from hausbuch.rules.plan.projection import (
     WalkMonth,
     last_month,
     walk,
+    walk_at,
 )
 
-__all__ = ["WALK_YEARS", "Projection", "Walk", "WalkMonth", "last_month", "walk"]
+__all__ = ["WALK_YEARS", "Projection", "Walk", "WalkMonth", "last_month", "walk", "walk_at"]

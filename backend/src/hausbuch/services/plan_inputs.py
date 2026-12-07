@@ -741,6 +741,21 @@ class PlanInputs:
             self._local[local] = _shared(flight, look, make)
         return deepcopy(self._local[local])
 
+    def computed_if_kept(self, kind: str, argument: object) -> tuple[bool, Any]:
+        """(True, a deep copy of `computed(kind, argument)`'s answer) when this call or the
+        store already holds it, else (False, None); never computes (phase 10 §7.31 (a))."""
+        text_ = repr(argument)
+        if _ADDRESS.search(text_):
+            return False, None
+        key = (kind, hashlib.sha256(text_.encode()).hexdigest())
+        local = ("computed", key)
+        if local in self._local:
+            return True, deepcopy(self._local[local])
+        if self._stamp is None:
+            return False, None
+        found, value = STORE.get_computed(self._stamp, key)
+        return (True, deepcopy(value)) if found else (False, None)
+
     # --- The parts the plan reads ---------------------------------------------------------
 
     def month_inputs(self, months: Sequence[str]) -> "MonthInputs | None":

@@ -527,6 +527,19 @@ def goal_of(built: GoalReads, inputs: PlanInputs) -> HouseholdGoal:
     return inputs.computed("household_goal", built.goal, lambda: household_goal(built.goal))
 
 
+def path_goal_of(built: GoalReads, inputs: PlanInputs) -> HouseholdGoal:
+    """The goal's word, path and route 2's extra for `built.goal` (phase 10 §7.31 (a), D408):
+    the full answer when it is already computed, else the rule without route 3, the
+    scenarios and the balanced route (`household_goal(routes=False)`), kept like `goal_of`.
+    Only for a caller that reads nothing else (services.fixed_budget `_goal_extra`)."""
+    found, answer = inputs.computed_if_kept("household_goal", built.goal)
+    if found:
+        return answer
+    return inputs.computed(
+        "household_goal_path", built.goal, lambda: household_goal(built.goal, routes=False)
+    )
+
+
 def reserve_today(
     conn: Connection,
     today: date,
