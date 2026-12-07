@@ -558,7 +558,7 @@ export const WARNING_GUIDE: Partial<Record<WarningCode, Guide>> = {
     todo: true,
     title: () => "Erstattung einer Dienstreise prüfen",
     text: () =>
-      "Mehr erstattet als die Reise gekostet hat: gehört die Erstattung zu mehreren Reisen, oder fehlt eine Zahlung? Die Erstattung auf die Reisen verteilen oder die fehlende Zahlung ergänzen.",
+      "Mehr erstattet als die Reise gekostet hat. Hat der Arbeitgeber auch die Verpflegung bezahlt? Dann bei „Erstattet?“ „Ja, alles (auch Verpflegung)“ wählen. Sonst: gehört die Erstattung zu mehreren Reisen, oder fehlt eine Zahlung?",
     action: anlageN("tax-n-trips", "Dienstreisen prüfen"),
   },
   "anlage_n.trip_cost_other_year": {

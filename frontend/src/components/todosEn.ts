@@ -262,7 +262,7 @@ export const WARNING_EN: Record<string, WarningEn> = {
   "anlage_n.trip_over_reimbursed": {
     title: () => "Check a business trip's payback",
     text: () =>
-      "More was paid back than the trip cost: does the payback cover several trips, or is a payment missing? Split the payback across the trips or add the missing payment.",
+      "More was paid back than the trip cost. Did the employer also pay for meals? Then choose “Ja, alles (auch Verpflegung)” (yes, everything, meals too) under “Erstattet?”. Otherwise: does the payback cover several trips, or is a payment missing?",
   },
   "return.progression_provisional": {
     title: () => "Notice of wage-replacement benefit missing",
