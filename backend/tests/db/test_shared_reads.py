@@ -5,14 +5,17 @@ caller changed, or a read that depends on which came first, would show here); a 
 alone equals the month taken from the span; a committed write is seen; a transaction that has
 written keeps nothing; a caller's own copy may change without reaching the kept read."""
 
+from collections import Counter
 from datetime import date
+from pathlib import Path
 
 import pytest
-from db.db_support import TEST_IBAN_KEY
+from db.db_support import TEST_IBAN_KEY, make_engine
 from db.matching_support import USER, World
 from db.test_plan_inputs import _counted, _projected
 from db.test_services_health import _book
 from db.test_services_health_snapshots import NOW, TODAY
+from sqlalchemy import text
 
 from hausbuch.db.session import workspace_transaction
 from hausbuch.schemas.allocation import AllocationCategory
@@ -205,3 +208,91 @@ def test_a_transactions_answers_equal_the_uncached_ones_and_share_the_line_free_
     with workspace_transaction(world.engine, world.ws) as conn:
         tx = matching.load_line(conn, lines[0]).tx
         assert all(h.transaction_id != lines[0] for h in matching.name_lines(conn, tx))
+
+
+# --- The connection's last stamp (§7.30 (a), D404; the review of 7 Dec 2026) --------------
+# `_stamp` reuses what the connection's last statement read. `conn.info` belongs to the pooled
+# connection, so that entry must count only inside the transaction that wrote it: never on
+# the next checkout of the same physical connection, never after a commit or a rollback.
+
+_OWNERS = text("SELECT count(*) FROM owner")
+
+
+def _owners(conn) -> int:
+    return conn.execute(_OWNERS).scalar_one()
+
+
+def _add_owner(engine, ws) -> None:
+    with workspace_transaction(engine, ws) as conn:
+        conn.execute(
+            text("INSERT INTO owner (workspace_id, full_name) VALUES (:ws, 'X')"), {"ws": ws}
+        )
+
+
+@pytest.fixture
+def one_connection(dbname):
+    engine = make_engine(dbname, pool_size=1, max_overflow=0)
+    yield engine
+    engine.dispose()
+
+
+def test_a_new_checkout_never_stamps_with_the_last_transactions_workspace(
+    one_connection, app_engine, fresh_workspaces
+):
+    w1, w2 = fresh_workspaces
+    _add_owner(app_engine, w1)
+    _add_owner(app_engine, w2)
+    plan_inputs.clear()
+    with workspace_transaction(one_connection, w1) as conn:
+        assert plan_inputs.keep(conn, ("probe",), _owners) == 1
+        pid = conn.connection.driver_connection.info.backend_pid
+    with one_connection.connect() as conn:  # the same physical connection, nothing run yet
+        assert conn.connection.driver_connection.info.backend_pid == pid
+        stamp = plan_inputs._stamp(conn, None)
+        assert stamp is None or stamp.workspace_id != w1
+        conn.rollback()
+    with workspace_transaction(one_connection, w2) as conn:
+        stamp = plan_inputs._stamp(conn, None)
+        assert stamp is not None and stamp.workspace_id == w2
+        assert plan_inputs.keep(conn, ("probe",), _owners) == 1  # W2's own count, not W1's part
+    plan_inputs.clear()
+
+
+@pytest.mark.parametrize("end", ["commit", "rollback"])
+def test_a_kept_read_after_a_commit_or_rollback_sees_a_write_made_meanwhile(
+    one_connection, app_engine, fresh_workspaces, end
+):
+    w1 = fresh_workspaces[0]
+    _add_owner(app_engine, w1)
+    plan_inputs.clear()
+    with one_connection.connect() as conn:
+        conn.execute(text("SELECT set_config('app.workspace_id', :ws, false)"), {"ws": str(w1)})
+        conn.commit()  # a session setting: the rollback below must not undo it
+        assert plan_inputs.keep(conn, ("probe",), _owners) == 1
+        getattr(conn, end)()
+        _add_owner(app_engine, w1)  # another session commits: the version moves
+        assert plan_inputs.keep(conn, ("probe",), _owners) == 2
+        conn.execute(text("RESET app.workspace_id"))
+        conn.commit()
+    plan_inputs.clear()
+
+
+def test_driver_connection_is_used_only_at_the_known_defer_sites():
+    """A statement sent past SQLAlchemy (the raw driver) fires no `before_cursor_execute`, so
+    the connection's remembered stamp would survive it: only Procrastinate's defers do it."""
+    src = Path(plan_inputs.__file__).resolve().parents[1]
+    found = Counter(
+        path.relative_to(src).as_posix()
+        for path in src.rglob("*.py")
+        for line in path.read_text().splitlines()
+        if "driver_connection" in line
+    )
+    assert found == Counter(
+        {
+            "jobs/enqueue.py": 2,
+            "jobs/sync_wallets.py": 1,
+            "jobs/morning.py": 1,
+            "services/reference_returns.py": 1,
+            "services/crypto_refresh.py": 1,
+        }
+    )

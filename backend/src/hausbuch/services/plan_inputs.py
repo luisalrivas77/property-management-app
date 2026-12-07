@@ -96,7 +96,7 @@ from datetime import UTC, date, datetime
 from typing import TYPE_CHECKING, Any, TypeVar
 from uuid import UUID
 
-from sqlalchemy import Connection, Engine, text
+from sqlalchemy import Connection, Engine, Pool, Transaction, text
 from sqlalchemy import event as sa_event
 
 from hausbuch.schemas.allocation import AllocationCategory
@@ -432,7 +432,7 @@ def _stamp(conn: Connection, today: date | None) -> Stamp | None:
     elsewhere meanwhile, which the part's check after its read sees as before); else read
     now, where a part's read may be measured (the guard) with the scan counts in the same
     statement, which the first part read right after it takes as its `before`."""
-    last = conn.info.get(_LAST_READ)
+    last = _last_read(conn)
     if last is not None:
         return _stamped(last.base, today)
     per_table = _per_table(conn)
@@ -445,10 +445,12 @@ _Base = tuple[UUID, int, tuple[tuple[str, int], ...] | None]
 
 @dataclass(frozen=True)
 class _LastRead:
-    """What the connection's last statement read of the stamp and the scan counts."""
+    """What the connection's last statement read of the stamp and the scan counts, and the
+    transaction that statement ran in (weakly: the entry never keeps it alive)."""
 
     base: _Base | None  # None: nothing may be kept (see `_stamp`)
     counts: dict[str, int] | None
+    transaction: "weakref.ref[Transaction]"
 
 
 def _stamped(base: _Base | None, today: date | None) -> Stamp | None:
@@ -471,7 +473,7 @@ def _stamp_scans(
     if row.workspace and row.version is not None and not row.queued:
         tables = None if row.tables is None else tuple(sorted(row.tables.items()))
         base = (UUID(row.workspace), row.version, tables)
-    _keep_last(conn, _LastRead(base, counts))
+    _keep_last(conn, base, counts)
     return _stamped(base, today), counts
 
 
@@ -508,7 +510,11 @@ def _scans(conn: Connection) -> dict[str, int]:
 
 # §7.30 (a), D404: the stamp and the scan counts the connection's last statement read, until it
 # runs another statement or begins a transaction (the counts are the transaction's): a part read
-# right after a stamp or another part's check takes them instead of asking again
+# right after a stamp or another part's check takes them instead of asking again.
+# Review of 7 Dec 2026: `conn.info` belongs to the pooled connection, so it outlives the
+# transaction (a commit, a rollback, the pool's reset on return, the next checkout). An entry
+# counts only inside the root transaction that wrote it, while that transaction is active
+# (`_last_read`); it is also dropped when the connection goes back to the pool or is taken out.
 _LAST_READ = "hausbuch_plan_inputs_last_read"
 _forgetting = False
 
@@ -517,18 +523,42 @@ def _forget_last(conn: Connection, *_args: Any) -> None:
     conn.info.pop(_LAST_READ, None)
 
 
-def _keep_last(conn: Connection, last: _LastRead) -> None:
+def _forget_pooled(_dbapi_connection: Any, record: Any, *_args: Any) -> None:
+    if record is not None:
+        record.info.pop(_LAST_READ, None)
+
+
+def _keep_last(conn: Connection, base: _Base | None, counts: dict[str, int] | None) -> None:
     global _forgetting
     if not _forgetting:
         sa_event.listen(Engine, "before_cursor_execute", _forget_last)
         sa_event.listen(Engine, "begin", _forget_last)
+        sa_event.listen(Pool, "checkin", _forget_pooled)
+        sa_event.listen(Pool, "checkout", _forget_pooled)
         _forgetting = True
-    conn.info[_LAST_READ] = last
+    transaction = conn.get_transaction()
+    if transaction is None:  # a statement ran outside a transaction: nothing to bind it to
+        conn.info.pop(_LAST_READ, None)
+        return
+    conn.info[_LAST_READ] = _LastRead(base, counts, weakref.ref(transaction))
+
+
+def _last_read(conn: Connection) -> _LastRead | None:
+    """The entry `_keep_last` wrote, while the root transaction it was written in is the
+    connection's active one; else None (and the stale entry is dropped)."""
+    last = conn.info.get(_LAST_READ)
+    if last is None:
+        return None
+    transaction = conn.get_transaction()
+    if transaction is None or not transaction.is_active or last.transaction() is not transaction:
+        conn.info.pop(_LAST_READ, None)
+        return None
+    return last
 
 
 def _scans_now(conn: Connection) -> dict[str, int]:
     """The transaction's scan counts now: those its last statement read, else read now."""
-    last = conn.info.get(_LAST_READ)
+    last = _last_read(conn)
     return _scans(conn) if last is None or last.counts is None else last.counts
 
 
