@@ -44,7 +44,21 @@ from datetime import UTC, date, datetime, time, timedelta
 from decimal import Decimal
 from uuid import UUID, uuid4
 
-from sqlalchemy import Connection, Row, Select, and_, func, insert, or_, select, update
+from sqlalchemy import (
+    Connection,
+    Row,
+    Select,
+    and_,
+    any_,
+    func,
+    insert,
+    literal,
+    or_,
+    select,
+    update,
+)
+from sqlalchemy.dialects.postgresql import ARRAY
+from sqlalchemy.dialects.postgresql import UUID as PG_UUID
 
 from hausbuch import i18n
 from hausbuch.db.tables import account as account_table
@@ -132,6 +146,14 @@ _MOVEMENT_KINDS = {
 
 
 # --- Reading legs ---------------------------------------------------------------------------
+
+
+def _among(column, ids):  # noqa: ANN001, ANN202
+    """`column IN ids` as one array parameter (`= ANY`): the same rows. A statement with one
+    placeholder per id is longer than psycopg's cache of parsed statements (4 KB), so it is
+    parsed again on every call: 0.4 s of the cold goal's CPU for a few lists of 100–1,100 ids
+    (phase 10 §7.31 (c), D409)."""
+    return column == any_(literal(list(ids), ARRAY(PG_UUID(as_uuid=True))))
 
 
 class _Leg:
@@ -247,7 +269,7 @@ def _read_current_links(conn: Connection) -> list[Row]:
         booked |= set(
             conn.execute(
                 select(m.id).where(
-                    m.id.in_(mv_ids),
+                    _among(m.id, mv_ids),
                     m.superseded_by.is_(None),
                     m.status.in_([MovementStatus.PROPOSED.value, MovementStatus.CONFIRMED.value]),
                 )
@@ -286,7 +308,7 @@ def _return_link_ids(conn: Connection, rows: Sequence[Row]) -> set[UUID]:
         return set()
     t = transaction_table.c
     ids = {i for r in pairs for i in (r.out_transaction_id, r.in_transaction_id)}
-    account = dict(conn.execute(select(t.id, t.account_id).where(t.id.in_(ids))).tuples().all())
+    account = dict(conn.execute(select(t.id, t.account_id).where(_among(t.id, ids))).tuples().all())
     return {
         r.id for r in pairs if account.get(r.out_transaction_id) == account.get(r.in_transaction_id)
     }
@@ -327,7 +349,7 @@ def _one_category(conn: Connection, ids: Sequence[UUID]) -> dict[UUID, Allocatio
     fees: dict[UUID, Decimal] = {}
     for tx_id, category, amount in conn.execute(
         select(a.transaction_id, a.category, a.amount).where(
-            a.transaction_id.in_(ids), a.status.in_(_LIVE), a.amount != 0
+            _among(a.transaction_id, ids), a.status.in_(_LIVE), a.amount != 0
         )
     ):
         cats.setdefault(tx_id, set()).add(category)
@@ -1684,7 +1706,7 @@ def list_links(conn: Connection, *, start: date, end: date) -> list[TransferLink
     tx_ids = sorted({i for r in rows for i in (r.out_transaction_id, r.in_transaction_id) if i})
     mv_ids = sorted({i for r in rows for i in (r.out_movement_id, r.in_movement_id) if i})
     found = (
-        _line_legs(conn, t.booking_date >= first, t.booking_date <= last, t.id.in_(tx_ids))
+        _line_legs(conn, t.booking_date >= first, t.booking_date <= last, _among(t.id, tx_ids))
         if tx_ids
         else []
     )
@@ -1693,7 +1715,7 @@ def list_links(conn: Connection, *, start: date, end: date) -> list[TransferLink
             conn,
             func.date(m.occurred_at) >= first,
             func.date(m.occurred_at) <= last,
-            m.id.in_(mv_ids),
+            _among(m.id, mv_ids),
         )
     legs = {leg.leg.id: leg for leg in found}
     out = []

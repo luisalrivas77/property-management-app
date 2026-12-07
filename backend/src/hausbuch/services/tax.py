@@ -65,7 +65,7 @@ from hausbuch.rules.tax.draft import draft
 from hausbuch.rules.tax.rounding import cents
 from hausbuch.schemas.allocation import AllocationCategory, ServicePeriod
 from hausbuch.schemas.checklist import ChecklistFacts, ChecklistItem
-from hausbuch.schemas.document import Document
+from hausbuch.schemas.document import Document, DocumentExtraction
 from hausbuch.schemas.enums import (
     AccountPurpose,
     AllocationStatus,
@@ -101,7 +101,7 @@ from hausbuch.schemas.tax import (
 
 from . import plan_inputs
 from .checklist import checklist_facts
-from .documents import current_extraction
+from .documents import current_extraction, current_extractions
 from .loans import list_loans
 from .properties import get_ownership, get_property, list_acquisition_costs
 from .tenancies import list_rent_schedule
@@ -475,11 +475,12 @@ def _payment_proofs(conn: Connection, bills: set[UUID]) -> list[PaymentProofFact
         )
         .order_by(k.target_document_id, k.document_id)
     ).all()
+    readings = current_extractions(conn, (row.document_id for row in rows))
     return [
         PaymentProofFact(
             proof_document_id=row.document_id,
             bill_document_id=row.target_document_id,
-            amount=_proof_amount(conn, row.document_id),
+            amount=_proof_amount_of(readings.get(row.document_id)),
         )
         for row in rows
     ]
@@ -503,8 +504,9 @@ def _unlinked_proofs(conn: Connection, property_id: UUID) -> list[UnlinkedProofF
         )
         .order_by(d.id)
     ).all()
+    readings = current_extractions(conn, (row.id for row in rows))
     return [
-        UnlinkedProofFact(proof_document_id=row.id, amount=_proof_amount(conn, row.id))
+        UnlinkedProofFact(proof_document_id=row.id, amount=_proof_amount_of(readings.get(row.id)))
         for row in rows
     ]
 
@@ -514,8 +516,9 @@ def bill_parts(conn: Connection, bills: set[UUID]) -> dict[UUID, list[Decimal]]:
     (bill_lines); a bill without lines is left out. The draft (DraftFacts.bill_parts) and the
     pre-fill (ExistingProofBill.parts) load them here."""
     out: dict[UUID, list[Decimal]] = {}
+    readings = current_extractions(conn, bills)
     for bill in sorted(bills, key=str):
-        lines = bill_lines(conn, bill)
+        lines = _bill_lines_of(readings.get(bill))
         if lines:
             out[bill] = lines
     return out
@@ -527,7 +530,10 @@ def bill_lines(conn: Connection, document_id: UUID) -> list[Decimal]:
     each signed as read; empty without such a reading, for a reading typed by hand, or when
     a line does not parse. Whether they are the bill's parts (they sum to its total) is
     rules.proof_match.bill_parts's test."""
-    extraction = current_extraction(conn, document_id)
+    return _bill_lines_of(current_extraction(conn, document_id))
+
+
+def _bill_lines_of(extraction: DocumentExtraction | None) -> list[Decimal]:
     if extraction is None or extraction.kind not in (
         ExtractionKind.INVOICE,
         ExtractionKind.BESCHEID,
@@ -538,10 +544,9 @@ def bill_lines(conn: Connection, document_id: UUID) -> list[Decimal]:
     return [] if lines is None else [line.amount.quantize(_CENT) for line in lines]
 
 
-def _proof_amount(conn: Connection, document_id: UUID) -> Decimal | None:
+def _proof_amount_of(extraction: DocumentExtraction | None) -> Decimal | None:
     """A payment proof's amount: the reading's `amount`, or what a person typed as Betrag
     (the hand field over either reading, rules.hand_fields)."""
-    extraction = current_extraction(conn, document_id)
     if extraction is None:
         return None
     if extraction.kind is ExtractionKind.MANUAL:
@@ -696,6 +701,7 @@ def _allocations(
     for r in rows:
         if r.document_id is not None:
             paid[r.document_id] = paid.get(r.document_id, Decimal(0)) + abs(r.amount)
+    readings = current_extractions(conn, paid)  # every invoice's reading, in one statement
     facts = []
     for r in rows:
         category = AllocationCategory(r.category)
@@ -724,10 +730,8 @@ def _allocations(
         invoice_net = None
         if r.document_id is not None:
             if r.document_id not in bills:
-                bills[r.document_id] = (
-                    _invoice_net(conn, r.document_id),
-                    _invoice_gross(conn, r.document_id),
-                )
+                reading = readings.get(r.document_id)
+                bills[r.document_id] = (_invoice_net_of(reading), _invoice_gross_of(reading))
             net, gross = bills[r.document_id]
             invoice_net = _net_share(net, gross or paid[r.document_id], abs(r.amount))
         facts.append(
@@ -835,9 +839,8 @@ def _net_share(net: Decimal | None, gross: Decimal, part: Decimal) -> Decimal | 
     return share if share > 0 else None
 
 
-def _invoice_gross(conn: Connection, document_id: UUID) -> Decimal | None:
+def _invoice_gross_of(extraction: DocumentExtraction | None) -> Decimal | None:
     """The invoice extraction's amount_total (a magnitude), to pro-rate its net (D135)."""
-    extraction = current_extraction(conn, document_id)
     if extraction is None or extraction.kind is not ExtractionKind.INVOICE:
         return None
     item: Any = getattr(extraction.fields, "amount_total", None)
@@ -851,9 +854,8 @@ def _invoice_gross(conn: Connection, document_id: UUID) -> Decimal | None:
     return amount if amount > 0 else None
 
 
-def _invoice_net(conn: Connection, document_id: UUID) -> Decimal | None:
+def _invoice_net_of(extraction: DocumentExtraction | None) -> Decimal | None:
     """The invoice extraction's amount_net (a magnitude), for the 15 % tracker (D56)."""
-    extraction = current_extraction(conn, document_id)
     if extraction is None or extraction.kind is not ExtractionKind.INVOICE:
         return None
     item: Any = getattr(extraction.fields, "amount_net", None)
