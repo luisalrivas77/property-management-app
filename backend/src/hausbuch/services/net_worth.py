@@ -1183,6 +1183,18 @@ def net_worth(conn: Connection, on: date, today: date | None = None) -> NetWorth
     return _kept_net_worth(conn, on, _Reads(conn), today)
 
 
+def shared_reads(conn: Connection) -> "_Reads":
+    """The day-independent reads of one call, for a caller that asks net_worth_with for two
+    days (§7.32 (b), D413: the plan's today and newest closed month-end)."""
+    return _Reads(conn)
+
+
+def net_worth_with(conn: Connection, on: date, reads: "_Reads") -> NetWorth:
+    """net_worth(conn, on) on the call's `reads` (shared_reads): the same figure, the
+    movements, idle cards and history read once for the call's days."""
+    return _kept_net_worth(conn, on, reads, None)
+
+
 def _kept_net_worth(conn: Connection, on: date, reads: _Reads, today: date | None) -> NetWorth:
     """net_worth's kept read with the caller's reads, so two days of one call (overview) read
     each depot's movements, the idle cards and the history once."""

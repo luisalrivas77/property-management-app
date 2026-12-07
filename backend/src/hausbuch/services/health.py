@@ -142,6 +142,7 @@ from hausbuch.schemas.net_worth import (
 from hausbuch.schemas.plan import HouseholdLevers, ReserveAccounts
 from hausbuch.schemas.recurring import SpendingMarkAnswer
 
+from . import plan_inputs
 from .allocations import user_id
 from .context import CommandContext
 from .documents import LOCAL_TIME_ZONE
@@ -840,7 +841,16 @@ def _run_figure(conn: Connection, month_end: date) -> NetWorth | None:
 
 def _newest_run_figures(conn: Connection) -> dict[date, tuple[NetWorthRun, NetWorth]]:
     """Per month-end its newest stored run and that run's figure (as `latest_run` and
-    `month_end_figure` give them), the newest month-end first, read in one batch."""
+    `month_end_figure` give them), the newest month-end first, read in one batch.
+
+    Phase 10 §7.32 (e), D416: one of every page's shared reads, kept per data version
+    (`run_figures`): GET /health, the net worth's parts, the goal's tracking and the net worth
+    series each rebuilt every stored month-end from its rows on every read. The figures are
+    shared by every caller and never changed."""
+    return dict(plan_inputs.keep(conn, ("run_figures",), _read_newest_run_figures))
+
+
+def _read_newest_run_figures(conn: Connection) -> dict[date, tuple[NetWorthRun, NetWorth]]:
     newest: dict[date, NetWorthRun] = {}
     for run in list_runs(conn):  # the newest capture of a month-end first
         newest.setdefault(run.as_of, run)

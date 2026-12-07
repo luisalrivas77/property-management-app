@@ -21,7 +21,7 @@ from hausbuch.rules.recurring import (
     one_off_ids,
     recurring,
 )
-from hausbuch.rules.recurring.series import payee_groups
+from hausbuch.rules.recurring.series import _related, payee_groups
 from hausbuch.schemas.allocation import AllocationCategory
 from hausbuch.schemas.budget import BudgetTargets
 from hausbuch.schemas.health import MonthLine
@@ -186,6 +186,37 @@ def test_payee_groups_equal_same_payee_pairwise():
     lines = phase10.spending_lines(rows, "groups")
     got = {frozenset(li.allocation_id for li in g) for g in payee_groups(lines)}
     assert got == _reference_groups(lines)
+
+
+def test_related_equals_every_first_word_tested():
+    """§7.32 (c), D414: _related by prefixes and a sorted run finds what testing every first
+    word both ways found (its first form), the empty word and non-ASCII words included."""
+    import random
+
+    rng = random.Random(7)
+    alphabet = ["a", "b", "ab", "ä", "ß", "1", ""]
+    for _ in range(200):
+        keys = list(
+            dict.fromkeys(
+                tuple("".join(rng.choice(alphabet) for _ in range(rng.randint(0, 4))) for _ in "xy")
+                for _ in range(rng.randint(1, 30))
+            )
+        )
+        firsts: dict[str, list[int]] = {}
+        for i, words in enumerate(keys):
+            firsts.setdefault(words[0], []).append(i)
+        for i in range(len(keys)):
+            first = keys[i][0]
+            expected = sorted(
+                {
+                    j
+                    for word, indices in firsts.items()
+                    if word.startswith(first) or first.startswith(word)
+                    for j in indices
+                    if j > i
+                }
+            )
+            assert _related(keys, i, firsts) == expected
 
 
 def _window(today: date) -> list[str]:

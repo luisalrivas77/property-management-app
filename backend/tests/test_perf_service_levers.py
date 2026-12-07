@@ -28,7 +28,8 @@ class Reads:
     """Stands in for the database reads the service makes."""
 
     def __init__(self, monkeypatch, *, default=None, scenarios=()):
-        self.by_id = {s.id: s for s in scenarios}
+        # The default is a scenario row too: get_scenario finds it by its id, as the database's.
+        self.by_id = {s.id: s for s in (*scenarios, *(() if default is None else (default,)))}
         monkeypatch.setattr(service, "draft_facts", self.draft_facts)
         monkeypatch.setattr(service, "income_facts", lambda conn: list(CASE.income_inputs))
         monkeypatch.setattr(service, "owner_profiles", lambda conn: list(CASE.owners))
@@ -37,6 +38,9 @@ class Reads:
         monkeypatch.setattr(service, "default_scenario", lambda conn, pid: default)
         # Phase 4b D98: no return_input rows, so no year has an employment or household context.
         monkeypatch.setattr(service, "tax_contexts", lambda conn: lambda year, result: (None, None))
+        # Phase 10 §7.32 (f), D417: no database, so nothing to keep the projection under;
+        # the kept part reads every time.
+        monkeypatch.setattr(service.plan_inputs, "keep", lambda conn, key, read: read(conn))
 
     def draft_facts(self, conn, property_id, *, tax_year, today):
         if property_id != PID:

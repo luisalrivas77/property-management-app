@@ -35,6 +35,8 @@ outside a Rate's range (0 ≤ x < 1). Display only: the schedule never reads it.
 """
 
 import calendar
+import threading
+from collections import OrderedDict
 from collections.abc import Iterator
 from datetime import date, timedelta
 from decimal import ROUND_HALF_UP, Context, Decimal, localcontext
@@ -57,9 +59,31 @@ _CONTEXT = Context(prec=50)
 
 
 def build_schedule(terms: LoanTerms) -> LoanSchedule:
-    with localcontext(_CONTEXT):
-        entries = list(_entries(terms))
-        return LoanSchedule(entries=entries, years=_year_totals(entries))
+    """The schedule of `terms`. Phase 10 §7.32 (b), D413: built once per terms and kept
+    (a pure function of them; the key is the terms' repr, which names every Decimal's
+    exponent, so terms equal in value but written differently are never served one another's
+    schedule); each caller gets its own lists of the shared, frozen entries. A cold goal built
+    the same schedules four times (the net worth on two days, the flat's projection, the tax
+    draft)."""
+    key = repr(terms)
+    with _SCHEDULES_LOCK:
+        kept = _SCHEDULES.get(key)
+        if kept is not None:
+            _SCHEDULES.move_to_end(key)
+    if kept is None:
+        with localcontext(_CONTEXT):
+            entries = list(_entries(terms))
+            kept = LoanSchedule(entries=entries, years=_year_totals(entries))
+        with _SCHEDULES_LOCK:
+            _SCHEDULES[key] = kept
+            while len(_SCHEDULES) > _MAX_SCHEDULES:
+                _SCHEDULES.popitem(last=False)
+    return kept.model_copy(update={"entries": list(kept.entries), "years": list(kept.years)})
+
+
+_MAX_SCHEDULES = 64
+_SCHEDULES: "OrderedDict[str, LoanSchedule]" = OrderedDict()
+_SCHEDULES_LOCK = threading.Lock()
 
 
 def initial_repayment_rate(terms: LoanTerms) -> Decimal | None:

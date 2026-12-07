@@ -51,6 +51,7 @@ from hausbuch.schemas.performance import (
 )
 from hausbuch.schemas.tax import DraftFacts
 
+from . import plan_inputs
 from .errors import NotFoundError, RuleViolationError
 from .flat_rate_plans import property_plans
 from .income_inputs import income_facts, owner_profiles
@@ -246,9 +247,26 @@ def performance_projection(
     NotFoundError for an unknown property or a scenario of another property; RuleViolation
     scenario.sale_year_before_today. With `compare` (the route) and any lever overridden,
     `compared` holds the sale without the overrides against this one (compare_sales); a
-    saved sale year that is no longer after today's year leaves it None."""
-    facts = _facts(conn, property_id, today)
+    saved sale year that is no longer after today's year leaves it None.
+
+    Phase 10 §7.32 (f), D417: without overrides, the projection of the scenario (named, else
+    the property's default in force) is one of every page's shared reads, kept per data
+    version and day (`property_projection`): the goal's flats (services.plan.flat_scenarios)
+    and Immobilien's projection compute it once between writes to what it reads."""
     typed = {k: v for k, v in (overrides or {}).items() if v is not None}
+    if not typed:
+        if scenario_id is None:
+            found = default_scenario(conn, property_id)
+            scenario_id = None if found is None else found.id
+        key = ("property_projection", property_id, scenario_id, today)
+        shown = plan_inputs.keep(
+            conn, key, lambda c: _projection(c, property_id, today, scenario_id)
+        )
+        if compare:  # the route's read (§7.28 (e))
+            house_prices = value_growth_history(conn, shown.scenario, today)
+            shown = shown.model_copy(update={"house_prices": house_prices})
+        return shown
+    facts = _facts(conn, property_id, today)
     levers, used_id = _levers(conn, facts, today, scenario_id, typed)
     loans = {loan.id: loan.terms for loan in list_loans(conn, property_id)}
     owners, inputs, contexts = owner_profiles(conn), income_facts(conn), tax_contexts(conn)
@@ -270,6 +288,19 @@ def performance_projection(
     if saved == levers:
         return shown
     return shown.model_copy(update={"compared": compare_sales(run(saved), shown)})
+
+
+def _projection(
+    conn: Connection, property_id: UUID, today: date, scenario_id: UUID | None
+) -> Projection:
+    """The projection of `scenario_id`'s levers (None: the defaults), nothing overridden."""
+    facts = _facts(conn, property_id, today)
+    levers, used_id = _levers(conn, facts, today, scenario_id, {})
+    loans = {loan.id: loan.terms for loan in list_loans(conn, property_id)}
+    owners, inputs, contexts = owner_profiles(conn), income_facts(conn), tax_contexts(conn)
+    return project(
+        facts, levers, owners, inputs, today, loans, scenario_id=used_id, contexts=contexts
+    )
 
 
 def value_growth_history(
