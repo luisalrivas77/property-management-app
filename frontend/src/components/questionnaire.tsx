@@ -50,7 +50,7 @@ import {
   RETURN_INPUT_KIND,
   WORK_ROOM_PREFER,
 } from "./labels";
-import type { QuestionTarget } from "./taxYear";
+import { taxFormHref, type QuestionTarget } from "./taxYear";
 import { FieldHelpNote, RareFields, useFormHelp } from "./fieldHelp";
 import { type FormField, type HelpForm } from "./returnInputFields";
 import { ErrorNotice } from "@/lib/ErrorNotice";
@@ -851,6 +851,8 @@ function StepScreen({
   const reminders = targets.filter((t) => t.kind === "reminder");
   const formTargets = targets.filter(hasForm);
   const documentsOnly = targets.length > 0 && targets.every((t) => t.input_kind && DOCUMENT_KINDS.has(t.input_kind));
+  // Phase 4b §16 (D110 amended): business trips are typed on the Anlage N tab's trips card.
+  const trips = targets.some((t) => t.input_kind === "business_trip");
   const reconfirm = useMemo(
     () => (question.carry_forward === "reconfirm" ? (slot.reconfirm_rows ?? []) : []),
     [question.carry_forward, slot.reconfirm_rows],
@@ -1070,6 +1072,15 @@ function StepScreen({
           {t.reminderOnOverview(target.reminder_de ?? "")}
         </p>
       ))}
+      {trips ? (
+        <p className="muted">
+          {t.tripsBefore}
+          <Link href={`${taxFormHref("n", { year, propertyId: null, ownerId: slot.owner_id ?? null })}#tax-n-trips`}>
+            {t.tripsLink}
+          </Link>
+          {t.tripsAfter}
+        </p>
+      ) : null}
       {documentsOnly ? (
         <p className="muted">
           {t.documentsBefore}

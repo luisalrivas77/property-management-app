@@ -229,10 +229,15 @@ questions:
     scope: owner
     topic: work_costs
     question_de: "Gab es Dienstreisen, die der Arbeitgeber nicht erstattet hat?"
-    why_de: "Die App berechnet Reisekosten nicht; sie erinnert daran, sie von Hand einzutragen."
+    why_de: >-
+      Die App rechnet nicht erstattete Dienstreisen selbst: Zahlungen in der Kategorie
+      „Dienstreisen“ werden Reisen auf dem Tab Anlage N; dort fragt sie nur nach der Erstattung
+      und den Reisetagen.
     answer_type: yes_no
+    # Phase 4b §16, D110 amended 7 Dec 2026: the trips are computed (Luis, 6–7 Dec 2026), so no
+    # hand-entry reminder; a "yes" leads to the Dienstreisen card and its to-do.
     targets:
-      - {kind: reminder, reminder_de: "Nicht erstattete Reisekosten von Hand in der Anlage N eintragen."}
+      - {kind: return_input, input_kind: business_trip}
     carry_forward: none
 
   # --- Kinder ------------------------------------------------------------------------------

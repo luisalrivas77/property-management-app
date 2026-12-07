@@ -495,6 +495,7 @@ PHASE4B_CASES = {
         "removed_key_not_prefilled",
         "new_key_open",
         "reminder_on_sheet",
+        "trips_question_leaves_no_reminder",
         "extraordinary_threshold_household",
         "default_yes_account_fee",
     },
