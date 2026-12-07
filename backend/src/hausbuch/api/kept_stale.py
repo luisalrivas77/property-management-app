@@ -1,0 +1,412 @@
+"""Stale while updating (phase 10 §7.34 (b), D442–D447): while the household's background jobs
+write, a person's page shows the last figures, marked as updating, instead of waiting for a
+computation that competes with the jobs and is discarded by their next commit.
+
+The kept answers (api/kept_answers.py) are keyed by the workspace's data version, which every
+commit moves. On 7 Dec 2026 a 42-line import's matching jobs moved it every one or two seconds
+for two minutes, so every page computed from scratch (5–28 s on the quarter vCPU) and 27 of the
+30 answers computed in that time were discarded because a job committed meanwhile.
+
+This module holds, apart from the store, the newest answer per kept key less its version (a
+"slot": path, query, workspace, member, both days, language, app and rule version) of the
+routes in STALE_ROUTES, and decides whether a person's request that missed the store may be
+served it. Nothing here ever enters the store: `get`, `join`, the refresh's `is_kept` and the
+checks never see a held answer.
+
+An answer is held (`offer`), one per slot (the newest), at most MAX_HELD_BYTES (the least
+recently served or held dropped first; the bytes are mostly the store's own), when a request
+computed it with status 200, complete, without a cookie, the store not bypassed, and no
+person's write request ended or ran while it computed (the write generation the same at its
+start and end); also when a job's commit moved the version meanwhile (D445), as long as both
+days stayed the same: such an answer is exactly what the person was sent today, and it is only
+ever served flagged, never as current.
+
+A held answer is served (`serve`) only when all of these hold:
+1. the route is in STALE_ROUTES (tax figures, exports and pages polled for a job's progress
+   never are, NEVER_STALE says why for every other kept route);
+2. the request is a person's (never the warm's, the refresh's or a check's), and no person's
+   write request is running anywhere;
+3. a batch of background jobs is running for its workspace (`Batches`): a job of it runs in
+   this process, or the last one ended less than WAITING_GRACE ago while another job of the
+   workspace waited in the queue;
+4. the held answer was computed at or after the batch's start (its data version at least the
+   version read when the batch's first job started), and after the last person's write
+   (its write generation the current one);
+5. it is not expired (`keep_until`, the inbox's cards), and it has been out of date for at
+   most STALE_FOR (3 minutes): from its computation's start, or from the batch's start for an
+   answer computed before the batch;
+6. the request's own key is newer (a held answer is never the current one).
+
+Batches live in this process only: the jobs run in the API's in-process worker, which calls
+`job_started` and `job_ended` around every task that names a workspace (jobs/tasks.py). A job
+run by any other process opens no batch, so its writes are never served stale. Nothing is
+stored in the database.
+"""
+
+import logging
+import threading
+from collections import OrderedDict
+from collections.abc import Callable
+from dataclasses import dataclass
+from datetime import datetime, timedelta
+from typing import Any
+from uuid import UUID
+
+logger = logging.getLogger("hausbuch.api.kept_stale")
+
+UPDATING_HEADER = b"x-hausbuch-updating"
+STALE_FOR = timedelta(minutes=3)
+# After a batch's last running job ended with another job of the workspace waiting (due now or
+# within this long), the batch stays open this long for the worker to start it.
+WAITING_GRACE = timedelta(seconds=30)
+MAX_HELD_BYTES = 16 * 1024 * 1024
+
+# The kept routes whose answer may be served while updating: the household's pages measured
+# slow during the import of 7 Dec 2026 and their siblings on the same pages, none of them a tax
+# figure, an export or a page polled for a job's progress.
+STALE_ROUTES: frozenset[str] = frozenset(
+    {
+        # Übersicht and Zu prüfen
+        "/api/inbox",
+        "/api/inbox/lines",
+        "/api/inbox/budget",
+        "/api/net-worth",
+        "/api/net-worth/overview",
+        "/api/net-worth/parts",
+        "/api/health",
+        "/api/health/months",
+        "/api/health/net-worth-series",
+        "/api/household/cashflow",
+        "/api/properties",
+        "/api/properties/equity",
+        "/api/properties/payback",
+        "/api/owners",
+        # Konten
+        "/api/accounts",
+        "/api/accounts/{account_id}/transactions",
+        "/api/accounts/{account_id}/movements",
+        "/api/accounts/{account_id}/month",
+        # Anlagen
+        "/api/assets",
+        "/api/assets/overview",
+        "/api/assets/performance",
+        "/api/assets/etf",
+        "/api/holdings/crypto",
+        "/api/holdings/crypto/sell-plan",
+        "/api/wallets/holdings",
+        # Haushalt: Monat, Ziel, Euer Plan, Durchspielen
+        "/api/household-scenarios",
+        "/api/household-plan",
+        "/api/household-plan/comparison",
+        "/api/household-budget",
+        "/api/household-budget/fixed",
+        "/api/household-goal",
+        "/api/household-goal/plan",
+        "/api/household-goal/tracking",
+        "/api/household-goal/details",
+        "/api/household/recurring",
+        "/api/household/differences",
+        "/api/household/lines",
+        "/api/household/month-lines",
+        "/api/household/one-offs",
+        "/api/household-events",
+    }
+)
+
+_TAX = "a tax figure, a tax draft's input or an export: never stale (D446)"
+_POLLED = "polled for a job's progress (a document read, the plan's explanation): never stale"
+_ACTED_ON = "a list the person acts on item by item; computed at once"
+_RECORD = "one record's page, opened rarely and computed in well under a second"
+# Every other kept route, with why it is never served stale; a test fails for a kept route in
+# neither or both.
+NEVER_STALE: dict[str, str] = {
+    "/api/properties/{property_id}/checklist": _TAX,
+    "/api/properties/{property_id}/flat-rate-check": _TAX,
+    "/api/properties/{property_id}/anlage-v": _TAX,
+    "/api/properties/{property_id}/anlage-v/sources": _TAX,
+    "/api/properties/{property_id}/anlage-v/exports": _TAX,
+    "/api/properties/{property_id}/tax-inputs": _TAX,
+    "/api/owners/{owner_id}/anlage-n": _TAX,
+    "/api/owners/{owner_id}/anlage-n/exports": _TAX,
+    "/api/tax/return-estimate": _TAX,
+    "/api/tax/anlage-n/years": _TAX,
+    "/api/tax/questionnaire": _TAX,
+    "/api/tax/{tax_year}/guide": _TAX,
+    "/api/income-inputs": _TAX,
+    "/api/tax-rate": _TAX,
+    "/api/return-inputs": _TAX,
+    "/api/return-inputs/{return_input_id}/evidence": _TAX,
+    "/api/documents/{document_id}/proposals": _POLLED,
+    "/api/proposals/{proposal_id}": _POLLED,
+    "/api/household-plan/explanation": _POLLED,
+    "/api/documents": _POLLED,
+    "/api/possible-duplicates": _ACTED_ON,
+    "/api/reminders": _ACTED_ON,
+    "/api/transfers/open": _ACTED_ON,
+    "/api/imports/{import_id}": _POLLED,
+    "/api/accounts/{account_id}/imports": _POLLED,
+    "/api/transactions/{transaction_id}/allocations": _ACTED_ON,
+    "/api/wallets/{account_id}/groups": _ACTED_ON,
+    "/api/wallets/{account_id}/answered": _ACTED_ON,
+    "/api/wallets/{account_id}/hidden-tokens": _ACTED_ON,
+    "/api/properties/{property_id}/units": _RECORD,
+    "/api/properties/{property_id}/loans": _RECORD,
+    "/api/units/{unit_id}/tenancies": _RECORD,
+    "/api/tenants": _RECORD,
+    "/api/accounts/auto-rate": _RECORD,
+    "/api/accounts/{account_id}": _RECORD,
+    "/api/accounts/{account_id}/ownership": _RECORD,
+    "/api/accounts/{account_id}/bank-statements": _RECORD,
+    "/api/accounts/{account_id}/exchange": _RECORD,
+    "/api/transfers": _RECORD,
+    "/api/net-worth/snapshots": _RECORD,
+    "/api/net-worth/snapshots/{run_id}": _RECORD,
+    "/api/wallets/{account_id}": _RECORD,
+    "/api/wallets/{account_id}/lots": _RECORD,
+    "/api/owners/{owner_id}": _RECORD,
+    "/api/properties/{property_id}/ownership": _RECORD,
+    "/api/properties/{property_id}/acquisition-costs": _RECORD,
+    "/api/properties/{property_id}/price-splits": _RECORD,
+    "/api/properties/{property_id}/purchase-summary": _RECORD,
+    "/api/properties/{property_id}/documents": _RECORD,
+    "/api/properties/{property_id}/performance/actuals": _RECORD,
+    "/api/properties/{property_id}/performance/projection": _RECORD,
+    "/api/properties/{property_id}/scenarios": _RECORD,
+    "/api/units/{unit_id}": _RECORD,
+    "/api/units/{unit_id}/documents": _RECORD,
+    "/api/tenants/{tenant_id}/documents": _RECORD,
+    "/api/tenants/{tenant_id}/tenancies": _RECORD,
+    "/api/tenancies/{tenancy_id}": _RECORD,
+    "/api/tenancies/{tenancy_id}/deposits": _RECORD,
+    "/api/tenancies/{tenancy_id}/rent-schedule": _RECORD,
+    "/api/tenancies/{tenancy_id}/rent": _RECORD,
+    "/api/tenancies/{tenancy_id}/documents": _RECORD,
+    "/api/loans/{loan_id}": _RECORD,
+    "/api/loans/{loan_id}/schedule": _RECORD,
+    "/api/loans/{loan_id}/summary": _RECORD,
+    "/api/loans/{loan_id}/documents": _RECORD,
+    "/api/documents/{document_id}/links": _RECORD,
+    "/api/documents/{document_id}/retention": _RECORD,
+}
+
+# Tasks that never open a batch: they write nothing a page reads (the warm and the check run
+# as async tasks and are not wrapped anyway).
+NO_BATCH_TASKS: frozenset[str] = frozenset({"kept_answers_warm_now", "kept_answers_check"})
+
+
+def slot_of(key: Any) -> tuple:
+    """A kept key less its data version (api.kept_answers.Key)."""
+    return (
+        key.path,
+        key.query,
+        key.workspace_id,
+        key.user_id,
+        key.stamp.berlin_day,
+        key.stamp.utc_day,
+        key.locale,
+        key.app_version,
+        key.rule_version,
+    )
+
+
+@dataclass(frozen=True)
+class Held:
+    """One answer held for serving while updating."""
+
+    entry: Any  # api.kept_answers.Entry: the bytes and headers as the route sent them
+    version: int  # the data version read before it was computed
+    computed_at: datetime  # the store's clock when its computation started
+    generation: int  # the person-write generation when its computation started
+
+
+@dataclass
+class Batch:
+    """Background jobs of one workspace running now (§7.34 (b), D443)."""
+
+    start_version: int  # the data version when its first job started
+    opened_at: datetime
+    running: int = 0
+    waiting_until: datetime | None = None  # after the last ended, while jobs wait in the queue
+
+    def active(self, now: datetime) -> bool:
+        return self.running > 0 or (self.waiting_until is not None and now < self.waiting_until)
+
+
+@dataclass(frozen=True)
+class Decision:
+    """Why a held answer was or was not served; `held` set only when served."""
+
+    reason: str
+    held: Held | None = None
+
+
+class StaleWhileUpdating:
+    """The held answers, the batches and the person-write generation. Thread-safe: the job
+    hooks run in the worker's threads, the rest on the event loop."""
+
+    def __init__(self, clock: Callable[[], datetime], *, max_bytes: int = MAX_HELD_BYTES) -> None:
+        self.clock = clock
+        self.max_bytes = max_bytes
+        self._lock = threading.Lock()
+        self._held: OrderedDict[tuple, Held] = OrderedDict()
+        self._bytes = 0
+        self._batches: dict[UUID, Batch] = {}
+        # D444: moves when a person's write request (any method but GET, HEAD, OPTIONS) ends;
+        # while one runs, `writes_running` is above 0 and nothing is served stale.
+        self.generation = 0
+        self.writes_running = 0
+
+    # --- A person's writes (the middleware) -----------------------------------------------
+
+    def write_began(self) -> None:
+        with self._lock:
+            self.writes_running += 1
+
+    def write_ended(self) -> None:
+        """The generation moves before the count drops, so no request between the two finds
+        nothing running and an old generation."""
+        with self._lock:
+            self.generation += 1
+            self.writes_running -= 1
+
+    # --- Batches (the job hooks, jobs/tasks.py) ------------------------------------------
+
+    def job_started(self, workspace_id: UUID, read_version: Callable[[], int | None]) -> None:
+        """A job of the workspace starts: it joins the running batch, or opens one at the data
+        version read now (before the job's first write)."""
+        now = self.clock()
+        with self._lock:
+            batch = self._batches.get(workspace_id)
+            if batch is not None and batch.active(now):
+                batch.running += 1
+                batch.waiting_until = None
+                return
+        version = read_version()  # outside the lock: one short transaction
+        if version is None:
+            return
+        with self._lock:
+            batch = self._batches.get(workspace_id)
+            if batch is not None and batch.active(now):  # another job opened it meanwhile
+                batch.running += 1
+                batch.waiting_until = None
+                return
+            self._batches[workspace_id] = Batch(version, now, running=1)
+
+    def job_ended(self, workspace_id: UUID, jobs_waiting: Callable[[], bool]) -> None:
+        """A job of the workspace ended; when it was the batch's last running one, the batch
+        stays open for WAITING_GRACE only if another job of the workspace waits in the queue."""
+        with self._lock:
+            batch = self._batches.get(workspace_id)
+            if batch is None or batch.running == 0:
+                return
+            batch.running -= 1
+            if batch.running > 0:
+                return
+        waiting = False
+        try:
+            waiting = jobs_waiting()
+        except Exception as exc:  # noqa: BLE001 - the batch then simply closes
+            logger.warning("queue not read", extra={"fields": {"exc_type": type(exc).__name__}})
+        with self._lock:
+            batch = self._batches.get(workspace_id)
+            if batch is None or batch.running > 0:
+                return
+            if waiting:
+                batch.waiting_until = self.clock() + WAITING_GRACE
+            else:
+                del self._batches[workspace_id]
+
+    def batch(self, workspace_id: UUID) -> Batch | None:
+        """The workspace's running batch, if any (a copy)."""
+        now = self.clock()
+        with self._lock:
+            batch = self._batches.get(workspace_id)
+            if batch is None:
+                return None
+            if not batch.active(now):
+                del self._batches[workspace_id]
+                return None
+            return Batch(batch.start_version, batch.opened_at, batch.running, batch.waiting_until)
+
+    # --- Held answers ---------------------------------------------------------------------
+
+    def offer(
+        self,
+        key: Any,
+        entry: Any,
+        *,
+        before: Any,
+        after: Any,
+        computed_at: datetime,
+        generation: int,
+    ) -> bool:
+        """Hold the answer computed under `key` (its `before` stamp) when the rules of the
+        module docstring allow; True when held."""
+        if entry.template not in STALE_ROUTES:
+            return False
+        if before.berlin_day != after.berlin_day or before.utc_day != after.utc_day:
+            return False
+        if entry.expired(self.clock()):
+            return False
+        size = entry.size
+        with self._lock:
+            if generation != self.generation or self.writes_running:
+                return False  # a person's write ran meanwhile: its data may be half in
+            if size > self.max_bytes // 4:
+                return False
+            slot = slot_of(key)
+            previous = self._held.get(slot)
+            if previous is not None and (previous.version, previous.computed_at) > (
+                before.version,
+                computed_at,
+            ):
+                return False  # a newer answer is held already
+            if previous is not None:
+                self._bytes -= previous.entry.size
+                del self._held[slot]
+            self._held[slot] = Held(entry, before.version, computed_at, generation)
+            self._bytes += size
+            while self._bytes > self.max_bytes:
+                _, dropped = self._held.popitem(last=False)
+                self._bytes -= dropped.entry.size
+        return True
+
+    def serve(self, key: Any, template: str) -> Decision:
+        """Whether a person's request for `key` (a miss of the store) is served a held answer:
+        the rules 1 and 3–6 of the module docstring (rule 2's who-asks is the caller's)."""
+        if template not in STALE_ROUTES:
+            return Decision("route")
+        now = self.clock()
+        batch = self.batch(key.workspace_id)
+        with self._lock:
+            if self.writes_running:
+                return Decision("write_running")
+            if batch is None:
+                return Decision("no_batch")
+            held = self._held.get(slot_of(key))
+            if held is None:
+                return Decision("none_held")
+            if held.version >= key.stamp.version:
+                return Decision("not_older")
+            if held.version < batch.start_version:
+                return Decision("before_batch")
+            if held.generation != self.generation:
+                return Decision("person_wrote")
+            if held.entry.expired(now):
+                return Decision("expired")
+            if now - max(held.computed_at, batch.opened_at) > STALE_FOR:
+                return Decision("too_old")
+            self._held.move_to_end(slot_of(key))
+            return Decision("served", held)
+
+    def clear(self) -> None:
+        with self._lock:
+            self._held.clear()
+            self._bytes = 0
+
+    @property
+    def held_bytes(self) -> int:
+        return self._bytes
+
+    def __len__(self) -> int:
+        return len(self._held)

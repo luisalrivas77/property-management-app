@@ -91,7 +91,8 @@ import re
 import threading
 import time
 from collections import OrderedDict
-from collections.abc import Awaitable, Callable, Iterable, Sequence
+from collections.abc import Awaitable, Callable, Iterable, Iterator, Sequence
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
 from importlib.metadata import PackageNotFoundError, version
@@ -109,6 +110,7 @@ from hausbuch.db.session import workspace_transaction
 from hausbuch.services import plan_inputs
 
 from .auth_context import AuthContext, NotAuthenticatedError, current_auth
+from .kept_stale import NO_BATCH_TASKS, UPDATING_HEADER, WAITING_GRACE, StaleWhileUpdating
 
 logger = logging.getLogger("hausbuch.api.kept_answers")
 
@@ -125,6 +127,9 @@ SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})  # no other method is a wri
 LOCALE_STATE_KEY = "kept_locale_changed"  # §7.13 (e) 3: stored after the answer is sent
 # A member's switch to another language: the warm in it starts after the answer is sent.
 LOCALE_SWITCH_STATE_KEY = "kept_locale_switched"
+# §7.34 (b): the person-write generation and the store's clock when a kept GET began.
+GENERATION_STATE_KEY = "kept_generation"
+STARTED_STATE_KEY = "kept_started_at"
 
 MAX_BYTES = 32 * 1024 * 1024
 # §7.5 (c): what a member's own requests found kept, asked again after a change.
@@ -323,6 +328,22 @@ def read_data_version(engine: Engine, workspace_id: UUID) -> int | None:
         ).scalar_one_or_none()
 
 
+def jobs_waiting(engine: Engine, workspace_id: UUID) -> bool:
+    """§7.34 (b), D443: whether a job of the workspace waits in the queue, due now or within
+    the batch's waiting grace (a retry five minutes away does not keep a batch open)."""
+    with engine.connect() as conn:
+        return bool(
+            conn.execute(
+                text(
+                    "SELECT EXISTS (SELECT 1 FROM procrastinate_jobs WHERE status = 'todo'"
+                    " AND args->>'workspace_id' = :ws AND NOT (task_name = ANY(:skip))"
+                    " AND (scheduled_at IS NULL OR scheduled_at <= now() + :grace))"
+                ),
+                {"ws": str(workspace_id), "skip": sorted(NO_BATCH_TASKS), "grace": WAITING_GRACE},
+            ).scalar_one()
+        )
+
+
 @dataclass(frozen=True)
 class Stamp:
     """What a kept answer depends on beyond its request: read before and after computing."""
@@ -387,6 +408,7 @@ class Counters:
     discarded: int = 0  # computed, but the version or the day moved meanwhile
     mismatches: int = 0
     joined: int = 0  # §7.22 (a) 1: served what another request computed at the same time
+    updating: int = 0  # §7.34 (b): served a held answer while background jobs write
 
 
 @dataclass
@@ -394,7 +416,7 @@ class Response:
     status: int
     headers: tuple[tuple[bytes, bytes], ...]
     body: bytes
-    # the middleware's outcome: hit, joined, stored, discarded, miss, bypass
+    # the middleware's outcome: hit, joined, updating, stored, discarded, miss, bypass
     kept: str | None = None
     # What the route itself sent, as the middleware saw it (inside the request log, which
     # adds its own headers): what a kept answer is compared with.
@@ -498,6 +520,9 @@ class KeptAnswers:
         # §7.22 (a) 1, D348: the keys a request is computing now, with the loop it runs on and
         # the event set when it ended (whatever it stored)
         self._flights: dict[Key, tuple[asyncio.AbstractEventLoop, asyncio.Event]] = {}
+        # §7.34 (b), D442–D447: the answers held to be served while background jobs write
+        # its own clock (the store's when given), so it never reads a clock the store's key reads
+        self.stale = StaleWhileUpdating(clock or (lambda: datetime.now(UTC)))
 
     def lead(self, key: Key) -> asyncio.Event | None:
         """None: the caller computes `key` now and ends it with `land`; else the event of the
@@ -640,6 +665,32 @@ class KeptAnswers:
         with self._lock:
             self._entries.clear()
             self._bytes = 0
+        self.stale.clear()
+
+    # --- Background jobs (§7.34 (b), D443) ------------------------------------------------
+
+    @contextmanager
+    def background_job(self, workspace_id: UUID, task_name: str) -> Iterator[None]:
+        """Around one job of the in-process worker that names `workspace_id` (jobs/tasks.py):
+        the workspace's batch is open while it runs. A failure here never fails the job."""
+        engine = self.engine
+        tracked = self.enabled and engine is not None and task_name not in NO_BATCH_TASKS
+        if tracked:
+            assert engine is not None
+            try:
+                self.stale.job_started(
+                    workspace_id, lambda: read_data_version(engine, workspace_id)
+                )
+            except Exception as exc:  # noqa: BLE001 - class name only; no batch then
+                tracked = False
+                fields = {"exc_type": type(exc).__name__}
+                logger.warning("batch not opened", extra={"fields": fields})
+        try:
+            yield
+        finally:
+            if tracked:
+                assert engine is not None
+                self.stale.job_ended(workspace_id, lambda: jobs_waiting(engine, workspace_id))
 
     @property
     def size_bytes(self) -> int:
@@ -987,6 +1038,11 @@ class KeptAnswersMiddleware:
             await self._handle(scope, receive, send)
             return
         self.kept._count("in_flight", 1)
+        # §7.34 (b), D444: while a person's write runs nothing is served stale, and once it
+        # ended no answer computed before it is
+        writes = scope["method"] not in SAFE_METHODS and self.kept.enabled
+        if writes:
+            self.kept.stale.write_began()
         try:
             state = scope.setdefault("state", {})  # shared with the route's request.state
             await self._handle(scope, receive, send)
@@ -1000,6 +1056,8 @@ class KeptAnswersMiddleware:
             if scope["method"] not in SAFE_METHODS and auth is not None and self.kept.enabled:
                 self.kept.person_wrote(auth)  # §7.13 (e) 4, after the write committed
         finally:
+            if writes:
+                self.kept.stale.write_ended()
             self.kept._person_ended()
 
     async def _handle(self, scope: Scope, receive: Receive, send: Send) -> None:
@@ -1023,6 +1081,9 @@ class KeptAnswersMiddleware:
         state["auth"] = auth
         bypass = bool(scope.get(BYPASS_SCOPE_KEY))
         internal = bool(scope.get(INTERNAL_SCOPE_KEY))
+        # §7.34 (b): read before the stamp, so a write ending in between counts against it
+        state[GENERATION_STATE_KEY] = kept.stale.generation
+        state[STARTED_STATE_KEY] = kept.stale.clock()
         before = await run_in_threadpool(kept.stamp, auth.workspace_id)
         if before is None:  # no version row yet: nothing can be kept safely
             state["kept_answer"] = "miss"
@@ -1056,6 +1117,25 @@ class KeptAnswersMiddleware:
             kept.counters.misses += 1
             if not internal:
                 kept.explain_miss(key, template)
+                # §7.34 (b): while background jobs write, the last figures, flagged
+                held = kept.stale.serve(key, template).held
+                if held is not None:
+                    kept.counters.updating += 1
+                    state["kept_answer"] = "updating"
+                    state["kept_updating"] = {
+                        "behind": key.stamp.version - held.version,
+                        "age_s": int((kept.stale.clock() - held.computed_at).total_seconds()),
+                    }
+                    kept.record(key, template, auth)
+                    await send(
+                        {
+                            "type": "http.response.start",
+                            "status": held.entry.status,
+                            "headers": [*held.entry.headers, (UPDATING_HEADER, b"1")],
+                        }
+                    )
+                    await send({"type": "http.response.body", "body": held.entry.body})
+                    return
             # §7.22 (a) 1, D348: the same key computed by another request now is waited for
             event = kept.lead(key)
             if event is not None:
@@ -1127,11 +1207,20 @@ class KeptAnswersMiddleware:
             return
         after = await run_in_threadpool(kept.stamp, auth.workspace_id)
         expires_at = state.get(EXPIRES_STATE_KEY)
+        entry = Entry(template, auth, status, headers, bytes(body), expires_at)
+        if after is not None:  # §7.34 (b): held to be served while background jobs write
+            kept.stale.offer(
+                key,
+                entry,
+                before=before,
+                after=after,
+                computed_at=state[STARTED_STATE_KEY],
+                generation=state[GENERATION_STATE_KEY],
+            )
         if after != before or (expires_at is not None and kept.clock() >= expires_at):
             kept.counters.discarded += 1
             state["kept_answer"] = "discarded"
             return
-        entry = Entry(template, auth, status, headers, bytes(body), expires_at)
         stored = kept.put(key, entry)
         if stored:
             kept.counters.stored += 1

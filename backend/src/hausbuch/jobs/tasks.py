@@ -9,6 +9,10 @@ number from its job (0 on the first run). Retrying is decided by run_document_re
 raises RetryLater; the strategy below only turns that into Procrastinate's retry.
 """
 
+import functools
+import inspect
+from collections.abc import Callable
+from typing import Any
 from uuid import UUID
 
 import procrastinate
@@ -487,4 +491,27 @@ def register_tasks(app: procrastinate.App) -> procrastinate.App:
         sync_wallets_retry
     )
     app.task(name=GATE_TASK, pass_context=True, lock=GATE_LOCK)(morning_gate)
+    for name, task in app.tasks.items():  # phase 10 §7.34 (b), D443
+        if not inspect.iscoroutinefunction(task.func):
+            task.func = in_batch(name, task.func)
     return app
+
+
+def in_batch(name: str, func: Callable[..., Any]) -> Callable[..., Any]:
+    """Phase 10 §7.34 (b), D443: a sync task naming a workspace runs inside that workspace's
+    batch of background jobs (api.kept_answers.KeptAnswers.background_job), so while it runs
+    a person's page may be served its last figures, flagged as updating. A task without a
+    workspace, or a process without the store, runs as before."""
+
+    @functools.wraps(func)
+    def run(*args: Any, **kwargs: Any) -> Any:
+        workspace_id = kwargs.get("workspace_id")
+        context = args[0] if args else None
+        extra = getattr(context, "additional_context", None) or {}
+        kept = getattr(extra.get(DEPS_KEY), "kept_answers", None)
+        if kept is None or not workspace_id:
+            return func(*args, **kwargs)
+        with kept.background_job(UUID(str(workspace_id)), name):
+            return func(*args, **kwargs)
+
+    return run

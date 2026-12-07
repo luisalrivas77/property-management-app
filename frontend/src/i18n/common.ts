@@ -17,6 +17,8 @@ export const common = defineMessages({
     yes: "Ja",
     no: "Nein",
     none: "keine",
+    // Phase 10 §7.34 (b): figures shown while background jobs still write
+    updating: "Wird aktualisiert …",
   },
   en: {
     loading: "Loading …",
@@ -32,5 +34,6 @@ export const common = defineMessages({
     yes: "Yes",
     no: "No",
     none: "none",
+    updating: "Updating …",
   },
 });
