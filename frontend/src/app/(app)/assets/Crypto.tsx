@@ -28,7 +28,13 @@ import { useCallback, useState, type ReactNode } from "react";
 import { api, ok } from "@/api/client";
 import type { components } from "@/api/types";
 import { CryptoRefresh } from "@/components/cryptoRefresh";
-import { type Detail, DetailLayout, DetailPanel, useChildLink, useDetail } from "@/components/DetailPanel";
+import {
+  type Detail,
+  DetailLayout,
+  DetailPanel,
+  useChildLink,
+  useDetail,
+} from "@/components/DetailPanel";
 import {
   Button,
   Buttons,
@@ -59,7 +65,12 @@ import { assets } from "@/i18n/assets";
 import { cryptoText } from "@/i18n/cryptoTab";
 import { ErrorNotice } from "@/lib/ErrorNotice";
 
-import { type AssetsPerformance, InfoNote, loadPerformance, type PortfolioPerformance } from "./Performance";
+import {
+  type AssetsPerformance,
+  InfoNote,
+  loadPerformance,
+  type PortfolioPerformance,
+} from "./Performance";
 import {
   type BarPart,
   depotClass,
@@ -113,7 +124,13 @@ export function CryptoTab() {
   return (
     <Loading state={state}>
       {({ holdings, owners, performance, sell }) => (
-        <Crypto data={holdings} owners={owners} performance={performance} sell={sell} onRefreshed={state.reload} />
+        <Crypto
+          data={holdings}
+          owners={owners}
+          performance={performance}
+          sell={sell}
+          onRefreshed={state.reload}
+        />
       )}
     </Loading>
   );
@@ -128,7 +145,8 @@ const coinKey = (coin: CryptoCoin) => `${coin.account_id}~${coin.asset_id}`;
 /** Whether a position belongs to a by_asset row: the server merges a chain token with the
  * coin it is priced as (`coin_id`), so BTC on the hardware wallet and on the exchange, or ETH on
  * Ethereum and Arbitrum, are one row (phase 10 §7.14, 4 Dec 2026). */
-const inRow = (coin: CryptoCoin, row: CryptoAssetSum) => (coin.coin_id ?? coin.asset_id) === row.asset_id;
+const inRow = (coin: CryptoCoin, row: CryptoAssetSum) =>
+  (coin.coin_id ?? coin.asset_id) === row.asset_id;
 /** A decimal string without the trailing zeros the server's fixed scale adds ("0.0412000000" →
  * "0.0412"), keeping at least `keep` places. */
 function trimZeros(value: string, keep = 0): string {
@@ -137,11 +155,18 @@ function trimZeros(value: string, keep = 0): string {
   if (digits.length < keep) digits = fraction.slice(0, keep).padEnd(keep, "0");
   return digits ? `${whole}.${digits}` : (whole ?? value);
 }
-const units = (f: Formatter, amount: string, symbol?: string | null) => `${f.decimal(trimZeros(amount))} ${symbol ?? ""}`.trim();
+const units = (f: Formatter, amount: string, symbol?: string | null) =>
+  `${f.decimal(trimZeros(amount))} ${symbol ?? ""}`.trim();
 /** A coin's price: whole euros when it has no cents („82.500 €“), else its own places, at least
  * two („0,35 €“, „0,000012 €“). */
-function price(f: Formatter, euro: (value: string) => string, value: string): string {
-  return trimZeros(value).includes(".") ? f.money(trimZeros(value, 2)) : euro(trimZeros(value));
+function price(
+  f: Formatter,
+  euro: (value: string) => string,
+  value: string,
+): string {
+  return trimZeros(value).includes(".")
+    ? f.money(trimZeros(value, 2))
+    : euro(trimZeros(value));
 }
 
 /** The day before an ISO day, as an ISO day. */
@@ -160,11 +185,23 @@ function signedPercent(f: Formatter, ratio: string): string {
 /** Where a coin's price stands (D291): „Stand 14:32“ for a price read on demand today; once one
  * was read today, a coin still at a daily price says so: „Kurs von gestern“ for the last close
  * (yesterday's, or a feed's row of today, which is its midnight snapshot), else its day. */
-function priceMoment(t: T, f: Formatter, coin: CryptoCoin, data: CryptoHoldings): string | null {
-  if (coin.price_source === "spot" && coin.price_read_at) return t.spotAt(f.time(coin.price_read_at));
+function priceMoment(
+  t: T,
+  f: Formatter,
+  coin: CryptoCoin,
+  data: CryptoHoldings,
+): string | null {
+  if (coin.price_source === "spot" && coin.price_read_at)
+    return t.spotAt(f.time(coin.price_read_at));
   if (!data.spot_read_at || !coin.price_on) return null;
-  if (coin.price_source !== "coingecko_daily" && coin.price_source !== "kraken_daily") return null;
-  return coin.price_on >= dayBefore(data.on) ? t.yesterdaysPrice : t.asOf(f.date(coin.price_on));
+  if (
+    coin.price_source !== "coingecko_daily" &&
+    coin.price_source !== "kraken_daily"
+  )
+    return null;
+  return coin.price_on >= dayBefore(data.on)
+    ? t.yesterdaysPrice
+    : t.asOf(f.date(coin.price_on));
 }
 
 /** „steuerfrei“, „ab <Datum>“ or „k von n steuerfrei“ over the coin's open lots. */
@@ -172,7 +209,10 @@ function holdingText(t: T, f: Formatter, coin: CryptoCoin): string {
   const lots = coin.lots ?? [];
   const free = lots.filter((lot) => lot.tax_free).length;
   if (lots.length > 0 && free === lots.length) return t.taxFree;
-  if (free === 0) return coin.next_tax_free_from ? t.taxFreeFrom(f.date(coin.next_tax_free_from)) : "–";
+  if (free === 0)
+    return coin.next_tax_free_from
+      ? t.taxFreeFrom(f.date(coin.next_tax_free_from))
+      : "–";
   return t.taxFreeOf(free, lots.length);
 }
 
@@ -182,13 +222,16 @@ function initial(label: string): string {
 }
 
 /** A lot no person has priced: its origin is open, or a price for its day is missing. */
-const lacksCost = (lot: CryptoLot) => lot.cost_eur == null && (lot.source === "unknown" || (lot.price_needs ?? []).length > 0);
+const lacksCost = (lot: CryptoLot) =>
+  lot.cost_eur == null &&
+  (lot.source === "unknown" || (lot.price_needs ?? []).length > 0);
 
 /** Where „Eintragen“ leads for a lot without a cost: the receipt in Zu prüfen for an open origin,
  * the typed price of the coin and day for a missing price (principle 7). */
 function costHref(lot: CryptoLot): string {
   const need = (lot.price_needs ?? [])[0];
-  if (lot.source !== "unknown" && need) return `/assets?kurs=${encodeURIComponent(need.asset_id)}&tag=${encodeURIComponent(need.on)}`;
+  if (lot.source !== "unknown" && need)
+    return `/assets?kurs=${encodeURIComponent(need.asset_id)}&tag=${encodeURIComponent(need.on)}`;
   return "/inbox";
 }
 
@@ -225,43 +268,99 @@ function Crypto({
   // The wallets first, then the exchanges, each largest first (mockup 33i: „Wallet · Börse“);
   // the colours follow this order.
   const accounts = [...(data.accounts ?? [])].sort(
-    (a, b) => Number(a.kind !== "wallet") - Number(b.kind !== "wallet") || Number(b.total_eur ?? b.value_eur) - Number(a.total_eur ?? a.value_eur),
+    (a, b) =>
+      Number(a.kind !== "wallet") - Number(b.kind !== "wallet") ||
+      Number(b.total_eur ?? b.value_eur) - Number(a.total_eur ?? a.value_eur),
   );
-  const colourOf = (id: string) => depotClass(Math.max(0, accounts.findIndex((a) => a.account_id === id)));
-  const portfolios = (performance?.portfolios ?? []).filter((portfolio) => portfolio.kind !== "depot");
+  const colourOf = (id: string) =>
+    depotClass(
+      Math.max(
+        0,
+        accounts.findIndex((a) => a.account_id === id),
+      ),
+    );
+  const portfolios = (performance?.portfolios ?? []).filter(
+    (portfolio) => portfolio.kind !== "depot",
+  );
   const accountOf = (id: string) => accounts.find((a) => a.account_id === id);
   const owner = (account: CryptoAccount | undefined) =>
-    account && (account.ownership ?? []).length > 0 ? ownerLabel(t, f, account.ownership ?? [], owners) : null;
-  const selectedCoin = coins.find((coin) => coinKey(coin) === coinDetail.id) ?? null;
-  const selectedAsset = coinDetail.id?.startsWith("all~") ? (byAsset.find((row) => `all~${row.asset_id}` === coinDetail.id) ?? null) : null;
-  const selectedAccount = accounts.find((account) => account.account_id === accountDetail.id) ?? null;
+    account && (account.ownership ?? []).length > 0
+      ? ownerLabel(t, f, account.ownership ?? [], owners)
+      : null;
+  const selectedCoin =
+    coins.find((coin) => coinKey(coin) === coinDetail.id) ?? null;
+  const selectedAsset = coinDetail.id?.startsWith("all~")
+    ? (byAsset.find((row) => `all~${row.asset_id}` === coinDetail.id) ?? null)
+    : null;
+  const selectedAccount =
+    accounts.find((account) => account.account_id === accountDetail.id) ?? null;
   let panel = null;
   if (selectedCoin && selectedCoin.value_eur == null) {
     panel = (
-      <DetailPanel title={c.noPriceTitle(coinLabel(selectedCoin))} backLabel={c.back} onClose={coinDetail.close}>
-        <NoPricePanel coin={selectedCoin} account={accountOf(selectedCoin.account_id)} data={data} onChanged={onRefreshed} onHidden={coinDetail.close} />
+      <DetailPanel
+        title={c.noPriceTitle(coinLabel(selectedCoin))}
+        backLabel={c.back}
+        onClose={coinDetail.close}
+      >
+        <NoPricePanel
+          coin={selectedCoin}
+          account={accountOf(selectedCoin.account_id)}
+          data={data}
+          onChanged={onRefreshed}
+          onHidden={coinDetail.close}
+        />
       </DetailPanel>
     );
   } else if (selectedCoin) {
     panel = (
-      <DetailPanel title={coinLabel(selectedCoin)} backLabel={c.back} onClose={coinDetail.close}>
-        <LotsPanel coin={selectedCoin} account={accountOf(selectedCoin.account_id)} owner={owner(accountOf(selectedCoin.account_id))} data={data} />
+      <DetailPanel
+        title={coinLabel(selectedCoin)}
+        backLabel={c.back}
+        onClose={coinDetail.close}
+      >
+        <LotsPanel
+          coin={selectedCoin}
+          account={accountOf(selectedCoin.account_id)}
+          owner={owner(accountOf(selectedCoin.account_id))}
+          data={data}
+        />
       </DetailPanel>
     );
   } else if (selectedAsset) {
     panel = (
-      <DetailPanel title={coinLabel(selectedAsset)} backLabel={c.back} onClose={coinDetail.close}>
-        <AssetPanel row={selectedAsset} coins={coins} accounts={accounts} data={data} coinDetail={coinDetail} />
+      <DetailPanel
+        title={coinLabel(selectedAsset)}
+        backLabel={c.back}
+        onClose={coinDetail.close}
+      >
+        <AssetPanel
+          row={selectedAsset}
+          coins={coins}
+          accounts={accounts}
+          data={data}
+          coinDetail={coinDetail}
+        />
       </DetailPanel>
     );
   } else if (selectedAccount) {
     panel = (
-      <DetailPanel title={selectedAccount.label} backLabel={c.back} onClose={accountDetail.close}>
+      <DetailPanel
+        title={selectedAccount.label}
+        backLabel={c.back}
+        onClose={accountDetail.close}
+      >
         <AccountPanel
           account={selectedAccount}
           owner={owner(selectedAccount)}
-          coins={coins.filter((coin) => coin.account_id === selectedAccount.account_id)}
-          portfolio={portfolios.find((portfolio) => portfolio.account_id === selectedAccount.account_id) ?? null}
+          coins={coins.filter(
+            (coin) => coin.account_id === selectedAccount.account_id,
+          )}
+          portfolio={
+            portfolios.find(
+              (portfolio) =>
+                portfolio.account_id === selectedAccount.account_id,
+            ) ?? null
+          }
           data={data}
           coinDetail={coinDetail}
         />
@@ -269,35 +368,76 @@ function Crypto({
     );
   } else if (accountDetail.id === "gesamt") {
     panel = (
-      <DetailPanel title={c.title} backLabel={c.back} onClose={accountDetail.close}>
-        <TotalPanel data={data} accounts={accounts} statementDetail={statementDetail} />
+      <DetailPanel
+        title={c.title}
+        backLabel={c.back}
+        onClose={accountDetail.close}
+      >
+        <TotalPanel
+          data={data}
+          accounts={accounts}
+          statementDetail={statementDetail}
+        />
       </DetailPanel>
     );
   } else if (accountDetail.id === "coins") {
     panel = (
-      <DetailPanel title={c.allCoinsTitle} backLabel={c.back} onClose={accountDetail.close}>
-        <AllCoinsPanel data={data} rows={byAsset} coins={coins} accounts={accounts} coinDetail={coinDetail} />
+      <DetailPanel
+        title={c.allCoinsTitle}
+        backLabel={c.back}
+        onClose={accountDetail.close}
+      >
+        <AllCoinsPanel
+          data={data}
+          rows={byAsset}
+          coins={coins}
+          accounts={accounts}
+          coinDetail={coinDetail}
+        />
       </DetailPanel>
     );
   } else if (sellDetail.id || oldTaxFreeDetail.id) {
     panel = (
-      <DetailPanel title={c.sellTitle} backLabel={c.back} onClose={sellDetail.id ? sellDetail.close : oldTaxFreeDetail.close}>
+      <DetailPanel
+        title={c.sellTitle}
+        backLabel={c.back}
+        onClose={sellDetail.id ? sellDetail.close : oldTaxFreeDetail.close}
+      >
         {sell?.goal ? (
-          <GoalSellPanel plan={sell} all={byAsset} accounts={accounts} coins={coins} />
+          <GoalSellPanel
+            plan={sell}
+            all={byAsset}
+            accounts={accounts}
+            coins={coins}
+          />
         ) : (
-          <SellPlanPanel data={data} rows={byAsset} coins={coins} accounts={accounts} sell={sell} />
+          <SellPlanPanel
+            data={data}
+            rows={byAsset}
+            coins={coins}
+            accounts={accounts}
+            sell={sell}
+          />
         )}
       </DetailPanel>
     );
   } else if (perfDetail.id === "paid" && performance?.crypto_plan) {
     panel = (
-      <DetailPanel title={paidTitle} backLabel={c.back} onClose={perfDetail.close}>
+      <DetailPanel
+        title={paidTitle}
+        backLabel={c.back}
+        onClose={perfDetail.close}
+      >
         <PaidInPanel plan={performance.crypto_plan} kind={c.title} />
       </DetailPanel>
     );
   } else if (perfDetail.id && performance) {
     panel = (
-      <DetailPanel title={c.perfPanelTitle} backLabel={c.back} onClose={perfDetail.close}>
+      <DetailPanel
+        title={c.perfPanelTitle}
+        backLabel={c.back}
+        onClose={perfDetail.close}
+      >
         <PerformancePanel
           figures={performance.crypto}
           portfolios={portfolios}
@@ -311,7 +451,11 @@ function Crypto({
     );
   } else if (statementDetail.id) {
     panel = (
-      <DetailPanel title={t.statementTitle} backLabel={c.back} onClose={statementDetail.close}>
+      <DetailPanel
+        title={t.statementTitle}
+        backLabel={c.back}
+        onClose={statementDetail.close}
+      >
         <StatementCard />
       </DetailPanel>
     );
@@ -330,7 +474,11 @@ function Crypto({
               </Buttons>
             </div>
           </Card>
-          <Card variant="top" tone="accent" link={{ href: "/documents", "aria-label": c.uploadExport }}>
+          <Card
+            variant="top"
+            tone="accent"
+            link={{ href: "/documents", "aria-label": c.uploadExport }}
+          >
             <CardHead icon="B" more>
               {c.uploadExport}
             </CardHead>
@@ -350,7 +498,12 @@ function Crypto({
     <DetailLayout panel={panel}>
       <div className="etf-cols">
         <CardStack>
-          <MainCard data={data} accounts={accounts} link={accountDetail.linkProps("gesamt")} onRefreshed={onRefreshed} />
+          <MainCard
+            data={data}
+            accounts={accounts}
+            link={accountDetail.linkProps("gesamt")}
+            onRefreshed={onRefreshed}
+          />
           {performance ? (
             <PerformanceCard
               title={c.perfTitle}
@@ -371,7 +524,9 @@ function Crypto({
                 {(data.unfilled_account_ids ?? []).map((id, i) => (
                   <span key={id}>
                     {i > 0 ? " · " : ""}
-                    <Link href={`/accounts/${id}`}>{t.openMovements(accountOf(id)?.label ?? t.ofAccount)}</Link>
+                    <Link href={`/accounts/${id}`}>
+                      {t.openMovements(accountOf(id)?.label ?? t.ofAccount)}
+                    </Link>
                   </span>
                 ))}
               </p>
@@ -383,21 +538,47 @@ function Crypto({
             <AccountCard
               key={account.account_id}
               account={account}
-              coins={coins.filter((coin) => coin.account_id === account.account_id)}
-              portfolio={portfolios.find((row) => row.account_id === account.account_id) ?? null}
-              waiting={(data.waiting ?? []).find((line) => line.account_id === account.account_id)?.groups ?? 0}
+              coins={coins.filter(
+                (coin) => coin.account_id === account.account_id,
+              )}
+              portfolio={
+                portfolios.find(
+                  (row) => row.account_id === account.account_id,
+                ) ?? null
+              }
+              waiting={
+                (data.waiting ?? []).find(
+                  (line) => line.account_id === account.account_id,
+                )?.groups ?? 0
+              }
               colour={colourOf(account.account_id)}
               link={accountDetail.linkProps(account.account_id)}
             />
           ))}
-          {byAsset.length > 0 ? <AllCoinsCard data={data} count={byAsset.length} link={accountDetail.linkProps("coins")} /> : null}
+          {byAsset.length > 0 ? (
+            <AllCoinsCard
+              data={data}
+              count={byAsset.length}
+              link={accountDetail.linkProps("coins")}
+            />
+          ) : null}
           {sell?.goal ? (
-            <GoalSellCard plan={sell} all={byAsset} link={sellDetail.linkProps("plan")} />
+            <GoalSellCard
+              plan={sell}
+              all={byAsset}
+              link={sellDetail.linkProps("plan")}
+            />
           ) : (
-            <SellPlanCard data={data} rows={free} all={byAsset} link={sellDetail.linkProps("plan")} />
+            <SellPlanCard
+              data={data}
+              rows={free}
+              all={byAsset}
+              link={sellDetail.linkProps("plan")}
+            />
           )}
           <p className="muted hint">
-            {t.priceSources} <InfoNote label={t.priceSources}>{t.cryptoAttribution}</InfoNote>
+            {t.priceSources}{" "}
+            <InfoNote label={t.priceSources}>{t.cryptoAttribution}</InfoNote>
           </p>
         </CardStack>
       </div>
@@ -430,7 +611,10 @@ function MainCard({
     label: account.label,
     value: account.total_eur ?? account.value_eur,
     // The account's part of the total, the server's fraction rounded for the legend.
-    figure: account.share != null ? f.percent((Math.round(Number(account.share) * 100) / 100).toFixed(2)) : undefined,
+    figure:
+      account.share != null
+        ? f.percent((Math.round(Number(account.share) * 100) / 100).toFixed(2))
+        : undefined,
     colour: depotClass(index),
   }));
   return (
@@ -444,7 +628,11 @@ function MainCard({
       <SplitBar parts={parts} label={t.inAccounts(accounts.length)} />
       <div className="krypto-foot">
         <CryptoRefresh onRefreshed={onRefreshed} />
-        <span className="krypto-stand">{data.spot_read_at ? t.spotAt(f.time(data.spot_read_at)) : kf.asOf(kf.shortDay(data.on))}</span>
+        <span className="krypto-stand">
+          {data.spot_read_at
+            ? t.spotAt(f.time(data.spot_read_at))
+            : kf.asOf(kf.shortDay(data.on))}
+        </span>
       </div>
     </Card>
   );
@@ -483,22 +671,42 @@ function AccountCard({
   // A coin with no price says „Kurs fehlt“ above; its receipts are not asked for a cost here.
   const noCost = coins
     .filter((coin) => coin.value_eur != null)
-    .flatMap((coin) => (coin.lots ?? []).filter(lacksCost).map((lot) => ({ coin, lot })));
+    .flatMap((coin) =>
+      (coin.lots ?? []).filter(lacksCost).map((lot) => ({ coin, lot })),
+    );
   const firstNoCost = noCost[0];
   return (
     <Card variant="top" className={colour} label={account.label}>
-      <CardHead icon={initial(account.label)} link={{ ...link, "aria-label": account.label }}>
+      <CardHead
+        icon={initial(account.label)}
+        link={{ ...link, "aria-label": account.label }}
+      >
         {account.label}
       </CardHead>
-      <span className="k-big">{kf.euro(account.total_eur ?? account.value_eur)}</span>
+      <span className="k-big">
+        {kf.euro(account.total_eur ?? account.value_eur)}
+      </span>
       {figures ? (
         <span className="k-chips">
           {gain != null ? (
             <>
-              <Chip tone={isNegative(gain) ? "down" : "up"}>{c.gainChip(kf.signedEuro(gain))}</Chip>
-              <WeightedChip percent={figures.money_weighted_percent} noPercent={figures.no_percent} />
+              <Chip tone={isNegative(gain) ? "down" : "up"}>
+                {c.gainChip(kf.signedEuro(gain))}
+              </Chip>
+              <WeightedChip
+                percent={figures.money_weighted_percent}
+                noPercent={figures.no_percent}
+              />
               {figures.yearly_return != null ? (
-                <Chip tone={isNegative(figures.yearly_return) ? "down" : "up"}>{c.ratioChip(f.percent((Math.round(Number(figures.yearly_return) * 1000) / 1000).toFixed(3)))}</Chip>
+                <Chip tone={isNegative(figures.yearly_return) ? "down" : "up"}>
+                  {c.ratioChip(
+                    f.percent(
+                      (
+                        Math.round(Number(figures.yearly_return) * 1000) / 1000
+                      ).toFixed(3),
+                    ),
+                  )}
+                </Chip>
               ) : (
                 <NoRateChip figures={figures} />
               )}
@@ -522,9 +730,17 @@ function AccountCard({
         <div className="krypto-todo">
           <span>
             <b>{c.noCostTitle(noCost.length)}</b>
-            <span className="muted"> {c.noCostLine(units(f, firstNoCost.lot.units_open, firstNoCost.coin.symbol), kf.shortDay(firstNoCost.lot.acquired_on))}</span>
+            <span className="muted">
+              {" "}
+              {c.noCostLine(
+                units(f, firstNoCost.lot.units_open, firstNoCost.coin.symbol),
+                kf.shortDay(firstNoCost.lot.acquired_on),
+              )}
+            </span>
           </span>
-          <Button secondary link={{ href: costHref(firstNoCost.lot) }}>{c.enterCost}</Button>
+          <Button secondary link={{ href: costHref(firstNoCost.lot) }}>
+            {c.enterCost}
+          </Button>
         </div>
       ) : null}
     </Card>
@@ -532,11 +748,23 @@ function AccountCard({
 }
 
 /** „Alle Coins“: the coins' value (the tab's total without the exchanges' euros), and how many. */
-function AllCoinsCard({ data, count, link }: { data: CryptoHoldings; count: number; link: LinkProps }) {
+function AllCoinsCard({
+  data,
+  count,
+  link,
+}: {
+  data: CryptoHoldings;
+  count: number;
+  link: LinkProps;
+}) {
   const c = useT(cryptoText);
   const kf = useKitFormat();
   return (
-    <Card variant="top" tone="kc" link={{ ...link, "aria-label": c.allCoinsTitle }}>
+    <Card
+      variant="top"
+      tone="kc"
+      link={{ ...link, "aria-label": c.allCoinsTitle }}
+    >
       <CardHead icon="A" more>
         {c.allCoinsTitle}
       </CardHead>
@@ -549,7 +777,17 @@ function AllCoinsCard({ data, count, link }: { data: CryptoHoldings; count: numb
 /** „Verkaufsplan“: the euros sellable tax-free today and one row per coin that has a purchase
  * tax-free today (its tax-free amount and how many purchases), or „0 €“ and one line. The
  * server's sums (by_asset); the mockup's goal prices are not built. */
-function SellPlanCard({ data, rows, all, link }: { data: CryptoHoldings; rows: CryptoAssetSum[]; all: CryptoAssetSum[]; link: LinkProps }) {
+function SellPlanCard({
+  data,
+  rows,
+  all,
+  link,
+}: {
+  data: CryptoHoldings;
+  rows: CryptoAssetSum[];
+  all: CryptoAssetSum[];
+  link: LinkProps;
+}) {
   const c = useT(cryptoText);
   const f = useFormat();
   const kf = useKitFormat();
@@ -561,7 +799,9 @@ function SellPlanCard({ data, rows, all, link }: { data: CryptoHoldings; rows: C
       <span className="k-big">{kf.euro(data.tax_free_today_eur)}</span>
       <OneLine>
         {rows.length > 0 ? c.sellLine : c.sellNone}
-        {data.tax_free_today_excluded ? ` · ${c.taxFreeCardExcluded(data.tax_free_today_excluded)}` : ""}
+        {data.tax_free_today_excluded
+          ? ` · ${c.taxFreeCardExcluded(data.tax_free_today_excluded)}`
+          : ""}
       </OneLine>
       {rows.length > 0 ? (
         <div className="krypto-sellrows">
@@ -572,9 +812,18 @@ function SellPlanCard({ data, rows, all, link }: { data: CryptoHoldings; rows: C
                   <Dot index={all.indexOf(row)} />
                   {coinLabel(row)}
                 </b>
-                <span className="muted">{c.sellRowSub(units(f, row.tax_free_units, row.symbol), row.tax_free_lots ?? 0)}</span>
+                <span className="muted">
+                  {c.sellRowSub(
+                    units(f, row.tax_free_units, row.symbol),
+                    row.tax_free_lots ?? 0,
+                  )}
+                </span>
               </span>
-              <b>{row.tax_free_value_eur != null ? kf.euro(row.tax_free_value_eur) : "–"}</b>
+              <b>
+                {row.tax_free_value_eur != null
+                  ? kf.euro(row.tax_free_value_eur)
+                  : "–"}
+              </b>
             </div>
           ))}
         </div>
@@ -587,7 +836,15 @@ function SellPlanCard({ data, rows, all, link }: { data: CryptoHoldings; rows: C
 
 /** The main card's panel: the accounts add up to the main number; where the prices come from;
  * the year-end statement (D190), which left the tab as a card (mockup 33i frame 1c). */
-function TotalPanel({ data, accounts, statementDetail }: { data: CryptoHoldings; accounts: CryptoAccount[]; statementDetail: Detail }) {
+function TotalPanel({
+  data,
+  accounts,
+  statementDetail,
+}: {
+  data: CryptoHoldings;
+  accounts: CryptoAccount[];
+  statementDetail: Detail;
+}) {
   const t = useT(assets);
   const c = useT(cryptoText);
   const f = useFormat();
@@ -605,12 +862,22 @@ function TotalPanel({ data, accounts, statementDetail }: { data: CryptoHoldings;
     ),
     value: kf.euro(account.total_eur ?? account.value_eur),
   }));
-  if (sumsTo(accounts.map((account) => account.total_eur ?? account.value_eur), total)) {
+  if (
+    sumsTo(
+      accounts.map((account) => account.total_eur ?? account.value_eur),
+      total,
+    )
+  ) {
     lines.push({ key: "sum", op: "=", label: c.title, value: kf.euro(total) });
   }
-  const coinsLine = [t.coins((data.coins ?? []).length), t.inAccounts(accounts.length)].join(" ");
+  const coinsLine = [
+    t.coins((data.coins ?? []).length),
+    t.inAccounts(accounts.length),
+  ].join(" ");
   const notes = [
-    ...(data.cash_eur && Number(data.cash_eur) !== 0 ? [{ text: c.cashNote(kf.euro(data.cash_eur)) }] : []),
+    ...(data.cash_eur && Number(data.cash_eur) !== 0
+      ? [{ text: c.cashNote(kf.euro(data.cash_eur)) }]
+      : []),
     { text: c.mainNote },
     { text: t.cryptoAttribution },
   ];
@@ -629,13 +896,21 @@ function TotalPanel({ data, accounts, statementDetail }: { data: CryptoHoldings;
         <PanelStep title={`2 · ${c.mainStep2}`}>
           <RowList>
             <FigureRow label={c.priceMorning} sub={c.priceMorningLine} />
-            <FigureRow label={c.priceNow} sub={c.priceNowLine} figure={data.spot_read_at ? f.time(data.spot_read_at) : undefined} />
+            <FigureRow
+              label={c.priceNow}
+              sub={c.priceNowLine}
+              figure={data.spot_read_at ? f.time(data.spot_read_at) : undefined}
+            />
           </RowList>
           <Footnotes notes={notes} />
         </PanelStep>
         <PanelStep title={`3 · ${c.statementStep}`}>
           <RowList>
-            <LinkRow link={toStatement("jahr")} label={c.statementRow} sub={c.statementRowLine} />
+            <LinkRow
+              link={toStatement("jahr")}
+              label={c.statementRow}
+              sub={c.statementRowLine}
+            />
           </RowList>
         </PanelStep>
       </PanelBody>
@@ -645,7 +920,17 @@ function TotalPanel({ data, accounts, statementDetail }: { data: CryptoHoldings;
 
 /** One coin as a row that opens its panel: its amount and price moment, its value, its tax-free
  * state; a coin without a price says so with „kein Kurs“. */
-function CoinRow({ coin, data, where, link }: { coin: CryptoCoin; data: CryptoHoldings; where?: string; link: LinkProps }) {
+function CoinRow({
+  coin,
+  data,
+  where,
+  link,
+}: {
+  coin: CryptoCoin;
+  data: CryptoHoldings;
+  where?: string;
+  link: LinkProps;
+}) {
   const t = useT(assets);
   const c = useT(cryptoText);
   const f = useFormat();
@@ -671,7 +956,14 @@ function CoinRow({ coin, data, where, link }: { coin: CryptoCoin; data: CryptoHo
           ) : null}
         </>
       }
-      sub={[units(f, coin.units, coin.symbol), where, moment, holdingText(t, f, coin)].filter(Boolean).join(" · ")}
+      sub={[
+        units(f, coin.units, coin.symbol),
+        where,
+        moment,
+        holdingText(t, f, coin),
+      ]
+        .filter(Boolean)
+        .join(" · ")}
       figure={coin.value_eur != null ? kf.euro(coin.value_eur) : "–"}
     />
   );
@@ -700,24 +992,75 @@ function AccountPanel({
   const f = useFormat();
   const kf = useKitFormat();
   const toCoin = useChildLink(coinDetail);
-  const waiting = (data.waiting ?? []).find((line) => line.account_id === account.account_id) ?? null;
+  const waiting =
+    (data.waiting ?? []).find(
+      (line) => line.account_id === account.account_id,
+    ) ?? null;
+  // §7.26 (c) 1, Q-O226: one day; two in one month „10. und 24. Nov.“; two „10. Okt. und 24. Nov.“;
+  // three or more „seit 10. Okt.“.
+  const waitingDays = (days: string[]): string | null => {
+    if (days.length === 0) return null;
+    const [first, last] = [days[0] ?? "", days[1] ?? ""];
+    if (days.length === 2 && first.slice(0, 7) === last.slice(0, 7))
+      return c.waitingSameMonth(
+        String(Number(first.slice(8, 10))),
+        kf.shortDay(last),
+      );
+    return c.waitingDays(days.map((day) => kf.shortDay(day)));
+  };
   const wallet = account.kind === "wallet";
   // The steps are numbered as they are drawn.
   const figures = portfolio?.figures;
-  const perfSteps = figures ? (figures.gain_eur != null ? 2 : figures.paid_in_eur != null ? 1 : 0) : 0;
-  const order = [waiting ? "waiting" : null, "coins", ...Array<string>(perfSteps).fill("perf"), portfolio ? "pay" : null, coins.length > 0 || wallet ? "check" : null].filter(
-    (key): key is string => key != null,
-  );
+  const perfSteps = figures
+    ? figures.gain_eur != null
+      ? 2
+      : figures.paid_in_eur != null
+        ? 1
+        : 0
+    : 0;
+  const order = [
+    waiting ? "waiting" : null,
+    "coins",
+    ...Array<string>(perfSteps).fill("perf"),
+    portfolio ? "pay" : null,
+    coins.length > 0 || wallet ? "check" : null,
+  ].filter((key): key is string => key != null);
   const num = (key: string) => order.indexOf(key) + 1;
   const cash = account.cash_eur ?? "0.00";
   const total = account.total_eur ?? account.value_eur;
   const lines: CalcLine[] = [];
   if (Number(cash) !== 0) {
-    lines.push({ key: "coins", op: "carry", label: c.coinsRow, value: kf.euro(account.value_eur) });
-    lines.push({ key: "cash", op: "+", label: c.cashRow, value: kf.euro(cash) });
-    if (sumsTo([account.value_eur, cash], total)) lines.push({ key: "sum", op: "=", label: account.label, value: kf.euro(total) });
-  } else if (sumsTo(coins.map((coin) => coin.value_eur), account.value_eur)) {
-    lines.push({ key: "sum", op: "=", label: account.label, value: kf.euro(account.value_eur) });
+    lines.push({
+      key: "coins",
+      op: "carry",
+      label: c.coinsRow,
+      value: kf.euro(account.value_eur),
+    });
+    lines.push({
+      key: "cash",
+      op: "+",
+      label: c.cashRow,
+      value: kf.euro(cash),
+    });
+    if (sumsTo([account.value_eur, cash], total))
+      lines.push({
+        key: "sum",
+        op: "=",
+        label: account.label,
+        value: kf.euro(total),
+      });
+  } else if (
+    sumsTo(
+      coins.map((coin) => coin.value_eur),
+      account.value_eur,
+    )
+  ) {
+    lines.push({
+      key: "sum",
+      op: "=",
+      label: account.label,
+      value: kf.euro(account.value_eur),
+    });
   }
   return (
     <>
@@ -725,7 +1068,13 @@ function AccountPanel({
         eyebrow={c.eyebrow}
         number={kf.euro(total)}
         tone="kf"
-        chips={<Chip nb>{[account.provider ?? accountKindLabel(t, account.kind), owner].filter(Boolean).join(" · ")}</Chip>}
+        chips={
+          <Chip nb>
+            {[account.provider ?? accountKindLabel(t, account.kind), owner]
+              .filter(Boolean)
+              .join(" · ")}
+          </Chip>
+        }
       />
       <PanelBody>
         {!owner ? (
@@ -740,8 +1089,14 @@ function AccountPanel({
                 {(waiting.coins ?? []).map((coin) => (
                   <FigureRow
                     key={coin.asset_id}
-                    label={c.waitingOn(coin.groups || waiting.groups, coinLabel(coin))}
-                    sub={(coin.days ?? []).length > 0 ? c.waitingDays((coin.days ?? []).map((day) => kf.shortDay(day))) : t.waitingTx(waiting.groups)}
+                    label={c.waitingOn(
+                      coin.groups || waiting.groups,
+                      coinLabel(coin),
+                    )}
+                    sub={
+                      waitingDays(coin.days ?? []) ??
+                      t.waitingTx(waiting.groups)
+                    }
                     figure={
                       <span className="krypto-lotfig">
                         <Chip tone="warn">{c.waitingCheck}</Chip>
@@ -753,17 +1108,30 @@ function AccountPanel({
               </RowList>
               <PanelNote>{waiting.text}</PanelNote>
             </PanelStep>
-            <LinkCard link={{ href: waiting.href }} label={waiting.action} sub={c.allMovementsWhere(account.label)} />
+            <LinkCard
+              link={{ href: waiting.href }}
+              label={waiting.action}
+              sub={c.allMovementsWhere(account.label)}
+            />
           </>
         ) : null}
-        <PanelStep title={`${num("coins")} · ${c.accountStep1(account.kind === "exchange")}`}>
+        <PanelStep
+          title={`${num("coins")} · ${c.accountStep1(account.kind === "exchange")}`}
+        >
           {coins.length === 0 ? (
             <PanelNote>{t.noCoins(f.date(data.on))}</PanelNote>
           ) : (
             <FoldedRows
               rows={coins}
               flagged={(coin) => coin.value_eur == null || !coin.reconciled}
-              render={(coin) => <CoinRow key={coinKey(coin)} coin={coin} data={data} link={toCoin(coinKey(coin))} />}
+              render={(coin) => (
+                <CoinRow
+                  key={coinKey(coin)}
+                  coin={coin}
+                  data={data}
+                  link={toCoin(coinKey(coin))}
+                />
+              )}
               openLabel={c.allCoinsMore(coins.length)}
               closeLabel={c.less}
               label={t.coinsOfAccount}
@@ -773,7 +1141,12 @@ function AccountPanel({
         </PanelStep>
         {portfolio ? (
           <>
-            <PerformanceSteps figures={portfolio.figures} portfolios={[portfolio]} first={num("coins") + 1} note={c.perfNote} />
+            <PerformanceSteps
+              figures={portfolio.figures}
+              portfolios={[portfolio]}
+              first={num("coins") + 1}
+              note={c.perfNote}
+            />
             <PanelStep title={`${num("pay")} · ${t.paymentsTitle}`}>
               <PaymentRows portfolio={portfolio} label={t.paymentsTitle} />
             </PanelStep>
@@ -791,13 +1164,21 @@ function AccountPanel({
                   key={coinKey(coin)}
                   label={coinLabel(coin)}
                   sub={units(f, coin.units, coin.symbol)}
-                  figure={<Chip tone={coin.reconciled ? "up" : "warn"}>{coin.reconciled ? c.checkAgrees : c.checkDiffers}</Chip>}
+                  figure={
+                    <Chip tone={coin.reconciled ? "up" : "warn"}>
+                      {coin.reconciled ? c.checkAgrees : c.checkDiffers}
+                    </Chip>
+                  }
                 />
               ))}
             </RowList>
           </PanelStep>
         ) : null}
-        <LinkCard link={{ href: `/accounts/${account.account_id}` }} label={c.allMovements(account.label)} sub={c.allMovementsWhere(account.label)} />
+        <LinkCard
+          link={{ href: `/accounts/${account.account_id}` }}
+          label={c.allMovements(account.label)}
+          sub={c.allMovementsWhere(account.label)}
+        />
       </PanelBody>
     </>
   );
@@ -805,16 +1186,34 @@ function AccountPanel({
 
 /** A wallet's check against the blockchain: each address (by its chain, never the address
  * itself, D179) with its last read and whether it held what the app counts (GET /wallets/{id}). */
-function AddressCheck({ account, coins, waiting }: { account: CryptoAccount; coins: CryptoCoin[]; waiting: WalletWaiting | null }) {
+function AddressCheck({
+  account,
+  coins,
+  waiting,
+}: {
+  account: CryptoAccount;
+  coins: CryptoCoin[];
+  waiting: WalletWaiting | null;
+}) {
   const t = useT(assets);
   const c = useT(cryptoText);
   const f = useFormat();
-  const load = useCallback(() => ok(api.GET("/api/wallets/{account_id}", { params: { path: { account_id: account.account_id } } })), [account.account_id]);
+  const load = useCallback(
+    () =>
+      ok(
+        api.GET("/api/wallets/{account_id}", {
+          params: { path: { account_id: account.account_id } },
+        }),
+      ),
+    [account.account_id],
+  );
   const page = useLoad(load);
   return (
     <Loading state={page}>
       {(wallet) => {
-        const addresses: WalletAddress[] = (wallet.addresses ?? []).filter((address) => address.active);
+        const addresses: WalletAddress[] = (wallet.addresses ?? []).filter(
+          (address) => address.active,
+        );
         return (
           <>
             {addresses.length === 0 ? null : (
@@ -825,11 +1224,22 @@ function AddressCheck({ account, coins, waiting }: { account: CryptoAccount; coi
                   // §7.26 (c) 2 (frames 7, 7b): the units the chain holds, then „stimmt“, the
                   // signed difference per coin, or for a run that waits, the waiting units of
                   // its coins on the account.
-                  const held = (sync?.coins ?? []).map((coin) => units(f, coin.units, coin.symbol)).join(" · ");
-                  const signed = (amount: string, symbol?: string | null) => `${amount.startsWith("-") ? "" : "+"}${units(f, amount, symbol)}`;
-                  const differs = (sync?.difference ?? []).map((coin) => signed(coin.units, coin.symbol));
-                  const ids = new Set((sync?.coins ?? []).map((coin) => coin.asset_id));
-                  const waits = sync?.waiting ? (waiting?.coins ?? []).filter((coin) => ids.has(coin.asset_id)).map((coin) => signed(coin.units, coin.symbol)) : [];
+                  const held = (sync?.coins ?? [])
+                    .map((coin) => units(f, coin.units, coin.symbol))
+                    .join(" · ");
+                  const signed = (amount: string, symbol?: string | null) =>
+                    `${amount.startsWith("-") ? "" : "+"}${units(f, amount, symbol)}`;
+                  const differs = (sync?.difference ?? []).map((coin) =>
+                    signed(coin.units, coin.symbol),
+                  );
+                  const ids = new Set(
+                    (sync?.coins ?? []).map((coin) => coin.asset_id),
+                  );
+                  const waits = sync?.waiting
+                    ? (waiting?.coins ?? [])
+                        .filter((coin) => ids.has(coin.asset_id))
+                        .map((coin) => signed(coin.units, coin.symbol))
+                    : [];
                   const chip = !sync?.finished_at ? (
                     <Chip tone="muted">{c.notReadYet}</Chip>
                   ) : differs.length > 0 ? (
@@ -845,7 +1255,11 @@ function AddressCheck({ account, coins, waiting }: { account: CryptoAccount; coi
                     <FigureRow
                       key={address.id}
                       label={address.label ?? c.addressRow(chain)}
-                      sub={sync?.finished_at ? c.readAt(f.dateTime(sync.finished_at)) : undefined}
+                      sub={
+                        sync?.finished_at
+                          ? c.readAt(f.dateTime(sync.finished_at))
+                          : undefined
+                      }
                       figure={
                         <span className="krypto-lotfig">
                           {chip}
@@ -859,7 +1273,10 @@ function AddressCheck({ account, coins, waiting }: { account: CryptoAccount; coi
             )}
             {coins.some((coin) => !coin.reconciled) ? (
               <PanelNote>
-                {t.notReconciled} <Link href={`/accounts/${account.account_id}`}>{t.openWallet}</Link>
+                {t.notReconciled}{" "}
+                <Link href={`/accounts/${account.account_id}`}>
+                  {t.openWallet}
+                </Link>
               </PanelNote>
             ) : null}
             <Footnotes notes={[{ text: c.checkNote }]} />
@@ -891,28 +1308,47 @@ function AllCoinsPanel({
   const f = useFormat();
   const kf = useKitFormat();
   const toCoin = useChildLink(coinDetail);
-  const label = (id: string) => accounts.find((a) => a.account_id === id)?.label ?? "";
+  const label = (id: string) =>
+    accounts.find((a) => a.account_id === id)?.label ?? "";
   const linkOf = (row: CryptoAssetSum) => {
     const positions = coins.filter((coin) => inRow(coin, row));
-    if (positions.length === 1 && positions[0]) return toCoin(coinKey(positions[0]));
+    if (positions.length === 1 && positions[0])
+      return toCoin(coinKey(positions[0]));
     return toCoin(`all~${row.asset_id}`);
   };
   const lines: CalcLine[] = sumsTo(
     rows.map((row) => row.value_eur ?? "0.00"),
     data.total_eur,
   )
-    ? [{ key: "sum", op: "=", label: c.allCoinsTitle, value: kf.euro(data.total_eur) }]
+    ? [
+        {
+          key: "sum",
+          op: "=",
+          label: c.allCoinsTitle,
+          value: kf.euro(data.total_eur),
+        },
+      ]
     : [];
   const cash = data.cash_eur ?? "0.00";
   const total = data.total_with_cash_eur ?? data.total_eur;
   const rest: CalcLine[] = [
-    { key: "coins", op: "carry", label: c.allCoinsTitle, value: kf.euro(data.total_eur) },
+    {
+      key: "coins",
+      op: "carry",
+      label: c.allCoinsTitle,
+      value: kf.euro(data.total_eur),
+    },
     { key: "cash", op: "+", label: c.cashRow, value: kf.euro(cash) },
   ];
-  if (sumsTo([data.total_eur, cash], total)) rest.push({ key: "sum", op: "=", label: c.title, value: kf.euro(total) });
+  if (sumsTo([data.total_eur, cash], total))
+    rest.push({ key: "sum", op: "=", label: c.title, value: kf.euro(total) });
   return (
     <>
-      <PanelHead eyebrow={c.eyebrow} number={kf.euro(data.total_eur)} tone="kc" />
+      <PanelHead
+        eyebrow={c.eyebrow}
+        number={kf.euro(data.total_eur)}
+        tone="kc"
+      />
       <PanelBody>
         <PanelStep title={`1 · ${c.allCoinsStep}`}>
           <FoldedRows
@@ -941,7 +1377,10 @@ function AllCoinsPanel({
                       ) : null}
                     </>
                   }
-                  sub={[units(f, row.units, row.symbol), (row.account_ids ?? []).map(label).join(" + ")].join(" · ")}
+                  sub={[
+                    units(f, row.units, row.symbol),
+                    (row.account_ids ?? []).map(label).join(" + "),
+                  ].join(" · ")}
                   figure={row.value_eur != null ? kf.euro(row.value_eur) : "–"}
                 />
               );
@@ -951,7 +1390,9 @@ function AllCoinsPanel({
             label={c.allCoinsTitle}
           />
           {lines.length > 0 ? <Calc lines={lines} /> : null}
-          <Footnotes notes={[{ text: c.allCoinsWhere }, { text: c.allCoinsNote }]} />
+          <Footnotes
+            notes={[{ text: c.allCoinsWhere }, { text: c.allCoinsNote }]}
+          />
         </PanelStep>
         {Number(cash) !== 0 ? (
           <PanelStep title={`2 · ${c.restStep}`}>
@@ -988,22 +1429,46 @@ function AssetPanel({
     .filter((coin) => inRow(coin, row))
     .sort((a, b) => order.indexOf(a.account_id) - order.indexOf(b.account_id));
   const where = (coin: CryptoCoin) => {
-    const account = accounts.find((a) => a.account_id === coin.account_id)?.label ?? "";
-    const chain = coin.chain ? (CHAIN[coin.chain as Chain] ?? coin.chain) : null;
+    const account =
+      accounts.find((a) => a.account_id === coin.account_id)?.label ?? "";
+    const chain = coin.chain
+      ? (CHAIN[coin.chain as Chain] ?? coin.chain)
+      : null;
     return chain ? `${account} · ${chain}` : account;
   };
   const lines: CalcLine[] =
-    row.value_eur != null && sumsTo(held.map((coin) => coin.value_eur), row.value_eur)
-      ? [{ key: "sum", op: "=", label: coinLabel(row), value: kf.euro(row.value_eur) }]
+    row.value_eur != null &&
+    sumsTo(
+      held.map((coin) => coin.value_eur),
+      row.value_eur,
+    )
+      ? [
+          {
+            key: "sum",
+            op: "=",
+            label: coinLabel(row),
+            value: kf.euro(row.value_eur),
+          },
+        ]
       : [];
   return (
     <>
-      <PanelHead eyebrow={c.eyebrow} number={row.value_eur != null ? kf.euro(row.value_eur) : "–"} tone="kc" />
+      <PanelHead
+        eyebrow={c.eyebrow}
+        number={row.value_eur != null ? kf.euro(row.value_eur) : "–"}
+        tone="kc"
+      />
       <PanelBody>
         <PanelStep title={`1 · ${c.whereStep}`}>
           <RowList>
             {held.map((coin) => (
-              <CoinRow key={coinKey(coin)} coin={coin} data={data} where={where(coin)} link={toCoin(coinKey(coin))} />
+              <CoinRow
+                key={coinKey(coin)}
+                coin={coin}
+                data={data}
+                where={where(coin)}
+                link={toCoin(coinKey(coin))}
+              />
             ))}
           </RowList>
           {lines.length > 0 ? <Calc lines={lines} /> : null}
@@ -1015,11 +1480,30 @@ function AssetPanel({
 
 /** One coin's purchases in the sell plan, folding open (▸ closed, ▾ open): its header shows the
  * euros tax-free today, or „nichts steuerfrei“. */
-function CoinBlock({ index, label, figure, sub, defaultOpen, children }: { index: number; label: string; figure: ReactNode; sub?: string; defaultOpen: boolean; children: ReactNode }) {
+function CoinBlock({
+  index,
+  label,
+  figure,
+  sub,
+  defaultOpen,
+  children,
+}: {
+  index: number;
+  label: string;
+  figure: ReactNode;
+  sub?: string;
+  defaultOpen: boolean;
+  children: ReactNode;
+}) {
   const [open, setOpen] = useState(defaultOpen);
   return (
     <section className={`k-card krypto-block${open ? " krypto-open" : ""}`}>
-      <button type="button" className="krypto-block-head" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
+      <button
+        type="button"
+        className="krypto-block-head"
+        aria-expanded={open}
+        onClick={() => setOpen((o) => !o)}
+      >
         <span className="krypto-ar" aria-hidden="true">
           {open ? "▾" : "▸"}
         </span>
@@ -1042,12 +1526,25 @@ function CoinBlock({ index, label, figure, sub, defaultOpen, children }: { index
  * exact day it turns tax-free (D188 (3), never the month); then what the old sell cards showed:
  * the next purchases to turn tax-free and the gain not yet realised. Every figure is the
  * server's (by_asset and the lots); nothing is summed here. */
-function SellPlanPanel({ data, rows, coins, accounts, sell }: { data: CryptoHoldings; rows: CryptoAssetSum[]; coins: CryptoCoin[]; accounts: CryptoAccount[]; sell: SellPlan | null }) {
+function SellPlanPanel({
+  data,
+  rows,
+  coins,
+  accounts,
+  sell,
+}: {
+  data: CryptoHoldings;
+  rows: CryptoAssetSum[];
+  coins: CryptoCoin[];
+  accounts: CryptoAccount[];
+  sell: SellPlan | null;
+}) {
   const t = useT(assets);
   const c = useT(cryptoText);
   const f = useFormat();
   const kf = useKitFormat();
-  const accountName = (id: string) => accounts.find((a) => a.account_id === id)?.label ?? "";
+  const accountName = (id: string) =>
+    accounts.find((a) => a.account_id === id)?.label ?? "";
   const shown = rows.filter((row) => (row.lots ?? 0) > 0);
   const firstFree = shown.find((row) => (row.tax_free_lots ?? 0) > 0);
   const next = data.next_tranche;
@@ -1058,7 +1555,11 @@ function SellPlanPanel({ data, rows, coins, accounts, sell }: { data: CryptoHold
         number={kf.euro(data.tax_free_today_eur)}
         tone="kb"
         chips={<Chip nb>{firstFree ? c.sellLine : c.sellNone}</Chip>}
-        sub={data.tax_free_today_excluded ? c.taxFreeCardExcluded(data.tax_free_today_excluded) : undefined}
+        sub={
+          data.tax_free_today_excluded
+            ? c.taxFreeCardExcluded(data.tax_free_today_excluded)
+            : undefined
+        }
       />
       <PanelBody>
         {sell ? <NoGoalNote plan={sell} /> : null}
@@ -1074,12 +1575,31 @@ function SellPlanPanel({ data, rows, coins, accounts, sell }: { data: CryptoHold
               key={row.asset_id}
               index={rows.indexOf(row)}
               label={coinLabel(row)}
-              sub={free ? c.sellBlockFree(units(f, row.tax_free_units, row.symbol)) : undefined}
-              figure={free ? <b>{row.tax_free_value_eur != null ? kf.euro(row.tax_free_value_eur) : t.noValue}</b> : <span className="muted">{c.sellBlockNone}</span>}
+              sub={
+                free
+                  ? c.sellBlockFree(units(f, row.tax_free_units, row.symbol))
+                  : undefined
+              }
+              figure={
+                free ? (
+                  <b>
+                    {row.tax_free_value_eur != null
+                      ? kf.euro(row.tax_free_value_eur)
+                      : t.noValue}
+                  </b>
+                ) : (
+                  <span className="muted">{c.sellBlockNone}</span>
+                )
+              }
               defaultOpen={row === firstFree}
             >
               {lots.map(({ coin, lot }) => (
-                <SellLot key={lot.id} coin={coin} lot={lot} where={several ? accountName(coin.account_id) : null} />
+                <SellLot
+                  key={lot.id}
+                  coin={coin}
+                  lot={lot}
+                  where={several ? accountName(coin.account_id) : null}
+                />
               ))}
             </CoinBlock>
           );
@@ -1092,7 +1612,9 @@ function SellPlanPanel({ data, rows, coins, accounts, sell }: { data: CryptoHold
                   key={`${part.account_id}~${part.asset_id}`}
                   label={units(f, part.units, part.symbol)}
                   sub={`${accountName(part.account_id)} · ${t.taxFreeFromLong(f.date(next.on))}`}
-                  figure={part.value_eur != null ? kf.euro(part.value_eur) : "–"}
+                  figure={
+                    part.value_eur != null ? kf.euro(part.value_eur) : "–"
+                  }
                 />
               ))}
             </RowList>
@@ -1104,11 +1626,21 @@ function SellPlanPanel({ data, rows, coins, accounts, sell }: { data: CryptoHold
           <RowList>
             <FigureRow
               label={t.unrealisedGain}
-              sub={data.unrealized_excluded ? t.unrealisedExcluded(data.unrealized_excluded) : c.unrealisedLine}
+              sub={
+                data.unrealized_excluded
+                  ? t.unrealisedExcluded(data.unrealized_excluded)
+                  : c.unrealisedLine
+              }
               figure={kf.signedEuro(data.unrealized_eur)}
             />
           </RowList>
-          <Footnotes notes={[{ text: c.sellNote }, { text: t.holdingYear }, { text: t.fifoHint }]} />
+          <Footnotes
+            notes={[
+              { text: c.sellNote },
+              { text: t.holdingYear },
+              { text: t.fifoHint },
+            ]}
+          />
         </PanelStep>
       </PanelBody>
     </>
@@ -1137,12 +1669,24 @@ function NoGoalNote({ plan }: { plan: SellPlan }) {
 /** The goal's sell card (mockup 33i frames 1, 1d): the euros ready to sell (tax-free and at or
  * above the goal price) and one row per coin that has a ready purchase, or „0 €“ and „Noch nichts
  * bereit“. Every figure is the server's (GET /holdings/crypto/sell-plan). */
-function GoalSellCard({ plan, all, link }: { plan: SellPlan; all: CryptoAssetSum[]; link: LinkProps }) {
+function GoalSellCard({
+  plan,
+  all,
+  link,
+}: {
+  plan: SellPlan;
+  all: CryptoAssetSum[];
+  link: LinkProps;
+}) {
   const c = useT(cryptoText);
   const f = useFormat();
   const kf = useKitFormat();
   const ready = (plan.coins ?? []).filter((coin) => (coin.ready_lots ?? 0) > 0);
-  const colour = (coin: SellPlanCoin) => Math.max(0, all.findIndex((row) => row.asset_id === coin.coin_id));
+  const colour = (coin: SellPlanCoin) =>
+    Math.max(
+      0,
+      all.findIndex((row) => row.asset_id === coin.coin_id),
+    );
   return (
     <Card variant="top" tone="kb" link={{ ...link, "aria-label": c.sellTitle }}>
       <CardHead icon="V" more>
@@ -1159,7 +1703,12 @@ function GoalSellCard({ plan, all, link }: { plan: SellPlan; all: CryptoAssetSum
                   <Dot index={colour(coin)} />
                   {coinLabel(coin)}
                 </b>
-                <span className="muted">{c.sellRowSub(units(f, coin.ready_units, coin.symbol), coin.ready_lots ?? 0)}</span>
+                <span className="muted">
+                  {c.sellRowSub(
+                    units(f, coin.ready_units, coin.symbol),
+                    coin.ready_lots ?? 0,
+                  )}
+                </span>
               </span>
               <b>{kf.euro(coin.ready_eur)}</b>
             </div>
@@ -1174,17 +1723,36 @@ function GoalSellCard({ plan, all, link }: { plan: SellPlan; all: CryptoAssetSum
  * plan's return, then one block per coin (▸/▾) with every purchase: its day, value, „steuerfrei“
  * or the day it turns tax-free, „ab … € · jetzt … €“ and its state; then „So rechnen wir“, folded.
  * Every figure is the server's; the calculation draws its lines, nothing is computed here. */
-function GoalSellPanel({ plan, all, accounts, coins: held }: { plan: SellPlan; all: CryptoAssetSum[]; accounts: CryptoAccount[]; coins: CryptoCoin[] }) {
+function GoalSellPanel({
+  plan,
+  all,
+  accounts,
+  coins: held,
+}: {
+  plan: SellPlan;
+  all: CryptoAssetSum[];
+  accounts: CryptoAccount[];
+  coins: CryptoCoin[];
+}) {
   const c = useT(cryptoText);
   const f = useFormat();
   const kf = useKitFormat();
   const goal = plan.goal;
-  const coins = (plan.coins ?? []).filter((coin) => (coin.lots ?? []).length > 0);
+  const coins = (plan.coins ?? []).filter(
+    (coin) => (coin.lots ?? []).length > 0,
+  );
   const firstReady = coins.find((coin) => (coin.ready_lots ?? 0) > 0) ?? null;
-  const accountName = (id: string) => accounts.find((a) => a.account_id === id)?.label ?? "";
+  const accountName = (id: string) =>
+    accounts.find((a) => a.account_id === id)?.label ?? "";
   // A purchase of open origin is never tax-free (phase 7): it says „Herkunft offen“, as on the
   // tax-free plan, instead of a day.
-  const unknown = new Set(held.flatMap((coin) => (coin.lots ?? []).filter((lot) => lot.source === "unknown").map((lot) => lot.id)));
+  const unknown = new Set(
+    held.flatMap((coin) =>
+      (coin.lots ?? [])
+        .filter((lot) => lot.source === "unknown")
+        .map((lot) => lot.id),
+    ),
+  );
   if (!goal) return null;
   return (
     <>
@@ -1195,25 +1763,47 @@ function GoalSellPanel({ plan, all, accounts, coins: held }: { plan: SellPlan; a
         chips={
           <>
             <Chip nb>{firstReady ? c.sellReadyLine : c.sellReadyNone}</Chip>
-            {goal.rate != null ? <Chip nb>{c.sellRate(f.percent(goal.rate))}</Chip> : null}
+            {goal.rate != null ? (
+              <Chip nb>{c.sellRate(f.percent(goal.rate))}</Chip>
+            ) : null}
           </>
         }
       />
       <PanelBody>
         {coins.map((coin) => {
-          const several = new Set((coin.lots ?? []).map((lot) => lot.account_id)).size > 1;
+          const several =
+            new Set((coin.lots ?? []).map((lot) => lot.account_id)).size > 1;
           const ready = (coin.ready_lots ?? 0) > 0;
           return (
             <CoinBlock
               key={coin.coin_id}
-              index={Math.max(0, all.findIndex((row) => row.asset_id === coin.coin_id))}
+              index={Math.max(
+                0,
+                all.findIndex((row) => row.asset_id === coin.coin_id),
+              )}
               label={coinLabel(coin)}
-              sub={ready ? c.sellBlockReady(units(f, coin.ready_units, coin.symbol)) : undefined}
-              figure={ready ? <b>{kf.euro(coin.ready_eur)}</b> : <span className="muted">{c.sellBlockNothing}</span>}
+              sub={
+                ready
+                  ? c.sellBlockReady(units(f, coin.ready_units, coin.symbol))
+                  : undefined
+              }
+              figure={
+                ready ? (
+                  <b>{kf.euro(coin.ready_eur)}</b>
+                ) : (
+                  <span className="muted">{c.sellBlockNothing}</span>
+                )
+              }
               defaultOpen={coin === (firstReady ?? coins[0])}
             >
               {(coin.lots ?? []).map((lot) => (
-                <GoalSellLot key={lot.lot_id} coin={coin} lot={lot} unknown={unknown.has(lot.lot_id)} where={several ? accountName(lot.account_id) : null} />
+                <GoalSellLot
+                  key={lot.lot_id}
+                  coin={coin}
+                  lot={lot}
+                  unknown={unknown.has(lot.lot_id)}
+                  where={several ? accountName(lot.account_id) : null}
+                />
               ))}
             </CoinBlock>
           );
@@ -1226,7 +1816,17 @@ function GoalSellPanel({ plan, all, accounts, coins: held }: { plan: SellPlan; a
 
 /** One purchase with its goal price (mockup 33i frame 9): units and day, its value; „steuerfrei“
  * or „steuerfrei ab …“ with its state chip; „ab … € · jetzt … €“. */
-function GoalSellLot({ coin, lot, unknown, where }: { coin: SellPlanCoin; lot: SellPlanLot; unknown: boolean; where: string | null }) {
+function GoalSellLot({
+  coin,
+  lot,
+  unknown,
+  where,
+}: {
+  coin: SellPlanCoin;
+  lot: SellPlanLot;
+  unknown: boolean;
+  where: string | null;
+}) {
   const t = useT(assets);
   const c = useT(cryptoText);
   const f = useFormat();
@@ -1244,7 +1844,12 @@ function GoalSellLot({ coin, lot, unknown, where }: { coin: SellPlanCoin; lot: S
               ? { tone: "warn" as const, text: c.stateNoPrice }
               : null;
   const now = coin.price_eur != null ? price(f, kf.euro, coin.price_eur) : null;
-  const from = lot.goal_price != null && now != null ? c.sellFrom(price(f, kf.euro, lot.goal_price), now) : now != null ? c.sellPriceNow(now) : t.noValue;
+  const from =
+    lot.goal_price != null && now != null
+      ? c.sellFrom(price(f, kf.euro, lot.goal_price), now)
+      : now != null
+        ? c.sellPriceNow(now)
+        : t.noValue;
   return (
     <div className="krypto-lot">
       <div className="krypto-lot-line">
@@ -1257,13 +1862,24 @@ function GoalSellLot({ coin, lot, unknown, where }: { coin: SellPlanCoin; lot: S
         {unknown ? (
           <Chip tone="warn">{t.lotUnknown}</Chip>
         ) : lot.tax_free ? (
-          <span className="muted">{t.taxFree}</span>
+          <Chip tone="up">{t.taxFree}</Chip>
         ) : (
-          <span className="muted">{t.taxFreeFromLong(f.date(lot.tax_free_from))}</span>
+          <span className="muted">
+            {t.taxFreeFromLong(f.date(lot.tax_free_from))}
+          </span>
         )}
-        {state && !unknown ? <Chip tone={state.tone}>{state.text}</Chip> : null}
+        {state && !unknown ? (
+          <Chip
+            tone={lot.state === "not_tax_free" ? undefined : state.tone}
+            neutral={lot.state === "not_tax_free"}
+          >
+            {state.text}
+          </Chip>
+        ) : null}
       </div>
-      <div className="krypto-lot-sub muted">{[where, from].filter(Boolean).join(" · ")}</div>
+      <div className="krypto-lot-sub muted">
+        {[where, from].filter(Boolean).join(" · ")}
+      </div>
     </div>
   );
 }
@@ -1280,17 +1896,59 @@ function SellHow({ plan }: { plan: SellPlan }) {
   const counted = Number(goal.uncounted_eur) !== 0;
   const step1: CalcLine[] = counted
     ? [
-        { key: "all", op: "carry", label: c.sellAllCoins, value: kf.euro(goal.total_eur) },
-        { key: "uncounted", op: "−", label: c.sellUncounted, value: kf.euro(goal.uncounted_eur) },
-        { key: "today", op: "=", label: c.sellToday, value: kf.euro(goal.counted_eur), result: false },
+        {
+          key: "all",
+          op: "carry",
+          label: c.sellAllCoins,
+          value: kf.euro(goal.total_eur),
+        },
+        {
+          key: "uncounted",
+          op: "−",
+          label: c.sellUncounted,
+          value: kf.euro(goal.uncounted_eur),
+        },
+        {
+          key: "today",
+          op: "=",
+          label: c.sellToday,
+          value: kf.euro(goal.counted_eur),
+          result: false,
+        },
       ]
-    : [{ key: "today", op: "carry", label: c.sellToday, value: kf.euro(goal.counted_eur) }];
-  step1.push({ key: "lead", op: "−", label: c.sellLead, value: kf.euro(goal.lead_today_eur) });
-  step1.push({ key: "need", op: "=", label: c.sellNeed, value: kf.euro(goal.need_eur) });
+    : [
+        {
+          key: "today",
+          op: "carry",
+          label: c.sellToday,
+          value: kf.euro(goal.counted_eur),
+        },
+      ];
+  step1.push({
+    key: "lead",
+    op: "−",
+    label: c.sellLead,
+    value: kf.euro(goal.lead_today_eur),
+  });
+  step1.push({
+    key: "need",
+    op: "=",
+    label: c.sellNeed,
+    value: kf.euro(goal.need_eur),
+  });
   const shared = (plan.coins ?? []).filter((coin) => coin.need_eur != null);
   // The example: the first coin (the server's order) with a purchase that has a cost and an „ab“.
   const example = shared
-    .map((coin) => ({ coin, lot: (coin.lots ?? []).find((lot) => lot.goal_price != null && lot.need_eur != null && lot.cost_eur != null && Number(lot.cost_eur) > 0) }))
+    .map((coin) => ({
+      coin,
+      lot: (coin.lots ?? []).find(
+        (lot) =>
+          lot.goal_price != null &&
+          lot.need_eur != null &&
+          lot.cost_eur != null &&
+          Number(lot.cost_eur) > 0,
+      ),
+    }))
     .find((pair) => pair.lot != null);
   const rate = goal.rate != null ? f.percent(goal.rate) : f.percent("0");
   return (
@@ -1298,37 +1956,93 @@ function SellHow({ plan }: { plan: SellPlan }) {
       <summary>{c.sellHow} ›</summary>
       <PanelStep title={`1 · ${c.sellHowStep1}`}>
         <Calc lines={step1} label={c.sellHowStep1} />
-        <Footnotes notes={[{ text: c.sellLeadNote(kf.euro(goal.lead_due_eur), f.month(goal.due_month), rate) }]} />
+        <Footnotes
+          notes={[
+            {
+              text: c.sellLeadNote(
+                kf.euro(goal.lead_due_eur),
+                f.month(goal.due_month),
+                rate,
+              ),
+            },
+          ]}
+        />
       </PanelStep>
       <PanelStep title={`2 · ${c.sellHowStep2}`}>
         <RowList>
           {shared.map((coin) => (
-            <FigureRow key={coin.coin_id} label={coinLabel(coin)} sub={c.sellPaidIn(kf.euro(coin.paid_in_eur))} figure={kf.euro(coin.need_eur ?? "0")} />
+            <FigureRow
+              key={coin.coin_id}
+              label={coinLabel(coin)}
+              sub={c.sellPaidIn(kf.euro(coin.paid_in_eur))}
+              figure={kf.euro(coin.need_eur ?? "0")}
+            />
           ))}
         </RowList>
       </PanelStep>
       {example?.lot ? (
-        <PanelStep title={`3 · ${c.sellHowStep3(coinLabel(example.coin), f.date(example.lot.acquired_on))}`}>
+        <PanelStep
+          title={`3 · ${c.sellHowStep3(coinLabel(example.coin), f.date(example.lot.acquired_on))}`}
+        >
           <Calc
             label={c.sellHow}
             lines={[
-              { key: "coin", op: "carry", label: c.sellNeedOf(coinLabel(example.coin)), value: kf.euro(example.coin.need_eur ?? "0") },
-              { key: "share", op: "×", label: c.sellShare, value: c.sellShareOf(kf.euro(example.lot.cost_eur ?? "0"), kf.euro(example.coin.paid_in_eur)) },
-              { key: "lot", op: "=", label: c.sellNeedLot, value: kf.euro(example.lot.need_eur ?? "0") },
+              {
+                key: "coin",
+                op: "carry",
+                label: c.sellNeedOf(coinLabel(example.coin)),
+                value: kf.euro(example.coin.need_eur ?? "0"),
+              },
+              {
+                key: "share",
+                op: "×",
+                label: c.sellShare,
+                value: c.sellShareOf(
+                  kf.euro(example.lot.cost_eur ?? "0"),
+                  kf.euro(example.coin.paid_in_eur),
+                ),
+              },
+              {
+                key: "lot",
+                op: "=",
+                label: c.sellNeedLot,
+                value: kf.euro(example.lot.need_eur ?? "0"),
+              },
             ]}
           />
           <Calc
             label={c.sellFromPrice}
             lines={[
-              { key: "need", op: "carry", label: c.sellNeedShort, value: kf.euro(example.lot.need_eur ?? "0") },
-              { key: "units", op: "÷", label: c.sellUnits, value: units(f, example.lot.units, example.coin.symbol) },
-              { key: "from", op: "=", label: c.sellFromPrice, value: price(f, kf.euro, example.lot.goal_price ?? "0") },
+              {
+                key: "need",
+                op: "carry",
+                label: c.sellNeedShort,
+                value: kf.euro(example.lot.need_eur ?? "0"),
+              },
+              {
+                key: "units",
+                op: "÷",
+                label: c.sellUnits,
+                value: units(f, example.lot.units, example.coin.symbol),
+              },
+              {
+                key: "from",
+                op: "=",
+                label: c.sellFromPrice,
+                value: price(f, kf.euro, example.lot.goal_price ?? "0"),
+              },
             ]}
           />
         </PanelStep>
       ) : null}
       <PanelStep title={c.sellHow}>
-        <Footnotes notes={[{ text: c.sellReadyRule }, { text: c.sellTaxFreeRule }, { text: c.sellPlain }]} />
+        <Footnotes
+          notes={[
+            { text: c.sellReadyRule },
+            { text: c.sellTaxFreeRule },
+            { text: c.sellPlain },
+          ]}
+        />
       </PanelStep>
     </details>
   );
@@ -1337,7 +2051,15 @@ function SellHow({ plan }: { plan: SellPlan }) {
 /** One purchase in the sell plan: units and day, its value today; „steuerfrei“, or the exact day
  * it turns tax-free with „noch nicht steuerfrei“; the coin's price today. A receipt of open origin
  * has no purchase day: „Herkunft offen“. */
-function SellLot({ coin, lot, where }: { coin: CryptoCoin; lot: CryptoLot; where: string | null }) {
+function SellLot({
+  coin,
+  lot,
+  where,
+}: {
+  coin: CryptoCoin;
+  lot: CryptoLot;
+  where: string | null;
+}) {
   const t = useT(assets);
   const c = useT(cryptoText);
   const f = useFormat();
@@ -1357,12 +2079,23 @@ function SellLot({ coin, lot, where }: { coin: CryptoCoin; lot: CryptoLot; where
         ) : lot.tax_free ? (
           <Chip tone="up">{t.taxFree}</Chip>
         ) : (
-          <span className="muted">{t.taxFreeFromLong(f.date(lot.tax_free_from))}</span>
+          <span className="muted">
+            {t.taxFreeFromLong(f.date(lot.tax_free_from))}
+          </span>
         )}
-        {!unknown && !lot.tax_free ? <span className="krypto-dashed">{c.sellNotYet}</span> : null}
+        {!unknown && !lot.tax_free ? (
+          <span className="krypto-dashed">{c.sellNotYet}</span>
+        ) : null}
       </div>
       <div className="krypto-lot-sub muted">
-        {[where, coin.price_eur != null ? c.sellPriceNow(price(f, kf.euro, coin.price_eur)) : t.noValue].filter(Boolean).join(" · ")}
+        {[
+          where,
+          coin.price_eur != null
+            ? c.sellPriceNow(price(f, kf.euro, coin.price_eur))
+            : t.noValue,
+        ]
+          .filter(Boolean)
+          .join(" · ")}
       </div>
     </div>
   );
@@ -1371,7 +2104,17 @@ function SellLot({ coin, lot, where }: { coin: CryptoCoin; lot: CryptoLot; where
 /** A coin's panel (mockup 33i frame 8): its value as amount × price, its gain since bought, the
  * gain in percent (the server's fraction), then each purchase held with its value and the day it
  * turns tax-free. */
-function LotsPanel({ coin, account, owner, data }: { coin: CryptoCoin; account: CryptoAccount | undefined; owner: string | null; data: CryptoHoldings }) {
+function LotsPanel({
+  coin,
+  account,
+  owner,
+  data,
+}: {
+  coin: CryptoCoin;
+  account: CryptoAccount | undefined;
+  owner: string | null;
+  data: CryptoHoldings;
+}) {
   const t = useT(assets);
   const c = useT(cryptoText);
   const f = useFormat();
@@ -1379,34 +2122,94 @@ function LotsPanel({ coin, account, owner, data }: { coin: CryptoCoin; account: 
   const lots = coin.lots ?? [];
   const gain = coin.unrealized_eur;
   const ratio = coin.unrealized_ratio;
-  const moment = priceMoment(t, f, coin, data) ?? (coin.price_on ? f.date(coin.price_on) : "");
-  const valueLines: CalcLine[] = [{ key: "units", op: "", label: c.coinAmount, value: units(f, coin.units, coin.symbol) }];
+  const moment =
+    priceMoment(t, f, coin, data) ??
+    (coin.price_on ? f.date(coin.price_on) : "");
+  const valueLines: CalcLine[] = [
+    {
+      key: "units",
+      op: "",
+      label: c.coinAmount,
+      value: units(f, coin.units, coin.symbol),
+    },
+  ];
   if (coin.price_eur != null) {
-    valueLines.push({ key: "price", op: "×", label: c.coinPriceAt(moment), value: price(f, kf.euro, coin.price_eur) });
+    valueLines.push({
+      key: "price",
+      op: "×",
+      label: c.coinPriceAt(moment),
+      value: price(f, kf.euro, coin.price_eur),
+    });
     if (productHolds(coin.units, coin.price_eur, coin.value_eur ?? "")) {
-      valueLines.push({ key: "value", op: "=", label: coinLabel(coin), value: kf.euro(coin.value_eur) });
+      valueLines.push({
+        key: "value",
+        op: "=",
+        label: coinLabel(coin),
+        value: kf.euro(coin.value_eur),
+      });
     }
   }
   const costLines: CalcLine[] =
     coin.cost_eur != null
       ? [
-          { key: "value", op: "carry", label: c.coinValueToday, value: kf.euro(coin.value_eur) },
-          { key: "cost", op: "−", label: c.coinBoughtFor, value: kf.euro(coin.cost_eur) },
+          {
+            key: "value",
+            op: "carry",
+            label: c.coinValueToday,
+            value: kf.euro(coin.value_eur),
+          },
+          {
+            key: "cost",
+            op: "−",
+            label: c.coinBoughtFor,
+            value: kf.euro(coin.cost_eur),
+          },
         ]
       : [];
-  if (costLines.length > 0 && gain != null && sumsTo([coin.value_eur, negate(coin.cost_eur ?? "0")], gain)) {
-    costLines.push({ key: "gain", op: "=", label: c.coinGain, value: kf.signedEuro(gain) });
+  if (
+    costLines.length > 0 &&
+    gain != null &&
+    sumsTo([coin.value_eur, negate(coin.cost_eur ?? "0")], gain)
+  ) {
+    costLines.push({
+      key: "gain",
+      op: "=",
+      label: c.coinGain,
+      value: kf.signedEuro(gain),
+    });
   }
   const ratioLines: CalcLine[] =
     gain != null && ratio != null && coin.cost_eur != null
       ? [
-          { key: "gain", op: "carry", label: c.coinGain, value: kf.signedEuro(gain) },
-          { key: "cost", op: "÷", label: c.coinBoughtFor, value: kf.euro(coin.cost_eur) },
-          { key: "ratio", op: "=", label: c.coinSinceBought, value: signedPercent(f, ratio) },
+          {
+            key: "gain",
+            op: "carry",
+            label: c.coinGain,
+            value: kf.signedEuro(gain),
+          },
+          {
+            key: "cost",
+            op: "÷",
+            label: c.coinBoughtFor,
+            value: kf.euro(coin.cost_eur),
+          },
+          {
+            key: "ratio",
+            op: "=",
+            label: c.coinSinceBought,
+            value: signedPercent(f, ratio),
+          },
         ]
       : [];
-  const flaggedLot = (lot: CryptoLot) => lot.source === "unknown" || (lot.cost_eur == null && (lot.price_needs ?? []).length > 0);
-  const steps = ["value", "gain", ...(ratioLines.length > 0 ? ["ratio"] : []), "lots"];
+  const flaggedLot = (lot: CryptoLot) =>
+    lot.source === "unknown" ||
+    (lot.cost_eur == null && (lot.price_needs ?? []).length > 0);
+  const steps = [
+    "value",
+    "gain",
+    ...(ratioLines.length > 0 ? ["ratio"] : []),
+    "lots",
+  ];
   const num = (key: string) => steps.indexOf(key) + 1;
   const example = lots.find((lot) => lot.source !== "unknown");
   return (
@@ -1417,8 +2220,16 @@ function LotsPanel({ coin, account, owner, data }: { coin: CryptoCoin; account: 
         tone="up"
         chips={
           <>
-            {gain != null ? <Chip tone={isNegative(gain) ? "down" : "up"}>{kf.signedEuro(gain)}</Chip> : null}
-            {ratio != null ? <Chip tone={isNegative(ratio) ? "down" : "up"}>{c.ratioSinceBought(signedPercent(f, ratio))}</Chip> : null}
+            {gain != null ? (
+              <Chip tone={isNegative(gain) ? "down" : "up"}>
+                {kf.signedEuro(gain)}
+              </Chip>
+            ) : null}
+            {ratio != null ? (
+              <Chip tone={isNegative(ratio) ? "down" : "up"}>
+                {c.ratioSinceBought(signedPercent(f, ratio))}
+              </Chip>
+            ) : null}
             <Chip nb>{holdingText(t, f, coin)}</Chip>
             {owner ? <Chip nb>{owner}</Chip> : null}
           </>
@@ -1434,12 +2245,16 @@ function LotsPanel({ coin, account, owner, data }: { coin: CryptoCoin; account: 
           ) : (
             <RowList>
               <FigureRow label={c.coinBoughtFor} figure="–" />
-              <FigureRow label={c.coinGain} figure={gain != null ? kf.signedEuro(gain) : "–"} />
+              <FigureRow
+                label={c.coinGain}
+                figure={gain != null ? kf.signedEuro(gain) : "–"}
+              />
             </RowList>
           )}
           {!coin.reconciled ? (
             <PanelNote>
-              {t.notReconciled} <Link href={`/accounts/${coin.account_id}`}>{t.openWallet}</Link>
+              {t.notReconciled}{" "}
+              <Link href={`/accounts/${coin.account_id}`}>{t.openWallet}</Link>
             </PanelNote>
           ) : null}
         </PanelStep>
@@ -1451,23 +2266,47 @@ function LotsPanel({ coin, account, owner, data }: { coin: CryptoCoin; account: 
         <PanelStep title={`${num("lots")} · ${c.coinStepWhen}`}>
           <LotList coin={coin} lots={lots} flagged={flaggedLot} />
           <PanelNote>
-            {t.taxFreeSellable(units(f, coin.tax_free_units, coin.symbol), coin.tax_free_value_eur != null ? f.money(coin.tax_free_value_eur) : null)}
+            {t.taxFreeSellable(
+              units(f, coin.tax_free_units, coin.symbol),
+              coin.tax_free_value_eur != null
+                ? f.money(coin.tax_free_value_eur)
+                : null,
+            )}
           </PanelNote>
           <Footnotes
             notes={[
-              { text: example ? c.taxFreeExample(f.date(example.acquired_on), f.date(example.tax_free_from)) : c.taxFreeNote },
+              {
+                text: example
+                  ? c.taxFreeExample(
+                      f.date(example.acquired_on),
+                      f.date(example.tax_free_from),
+                    )
+                  : c.taxFreeNote,
+              },
               { text: c.oldestFirst(account?.label ?? c.back) },
               { text: t.fifoHint },
             ]}
           />
         </PanelStep>
-        <LinkCard link={{ href: `/accounts/${coin.account_id}` }} label={c.movementsOf(coinLabel(coin))} sub={c.allMovementsWhere(account?.label ?? c.back)} />
+        <LinkCard
+          link={{ href: `/accounts/${coin.account_id}` }}
+          label={c.movementsOf(coinLabel(coin))}
+          sub={c.allMovementsWhere(account?.label ?? c.back)}
+        />
       </PanelBody>
     </>
   );
 }
 
-function LotList({ coin, lots, flagged }: { coin: CryptoCoin; lots: CryptoLot[]; flagged: (lot: CryptoLot) => boolean }) {
+function LotList({
+  coin,
+  lots,
+  flagged,
+}: {
+  coin: CryptoCoin;
+  lots: CryptoLot[];
+  flagged: (lot: CryptoLot) => boolean;
+}) {
   const t = useT(assets);
   const c = useT(cryptoText);
   return (
@@ -1512,7 +2351,11 @@ function NoPricePanel({
     setBusy(true);
     setError(null);
     try {
-      await ok(api.POST("/api/assets/{asset_id}/demote", { params: { path: { asset_id: coin.asset_id } } }));
+      await ok(
+        api.POST("/api/assets/{asset_id}/demote", {
+          params: { path: { asset_id: coin.asset_id } },
+        }),
+      );
       onHidden();
       onChanged();
     } catch (caught) {
@@ -1524,11 +2367,18 @@ function NoPricePanel({
 
   return (
     <>
-      <PanelHead eyebrow={`${c.eyebrow.split(" · ")[0]} · ${account?.label ?? ""}`} number={units(f, coin.units, coin.symbol ?? "Token")} tone="warn" />
+      <PanelHead
+        eyebrow={`${c.eyebrow.split(" · ")[0]} · ${account?.label ?? ""}`}
+        number={units(f, coin.units, coin.symbol ?? "Token")}
+        tone="warn"
+      />
       <PanelBody>
         <PanelStep title={`1 · ${c.coinWhyNoPrice}`}>
           <RowList>
-            <FigureRow label={c.noPriceRow} sub={c.noPriceWhere(chain, since, account?.label ?? c.back)} />
+            <FigureRow
+              label={c.noPriceRow}
+              sub={c.noPriceWhere(chain, since, account?.label ?? c.back)}
+            />
           </RowList>
         </PanelStep>
         <PanelStep title={`2 · ${c.boughtStep}`}>
@@ -1542,14 +2392,25 @@ function NoPricePanel({
             onSaved={onChanged}
           />
           <RowList>
-            <LinkRow link={{ href: `/assets?kurs=${encodeURIComponent(coin.asset_id)}` }} label={c.priceSource} sub={c.coinTypePriceWhere} />
+            <LinkRow
+              link={{
+                href: `/assets?kurs=${encodeURIComponent(coin.asset_id)}`,
+              }}
+              label={c.priceSource}
+              sub={c.coinTypePriceWhere}
+            />
           </RowList>
           <Footnotes notes={[{ text: c.coinWarning }]} />
         </PanelStep>
         {coin.hideable ? (
           <>
             <PriceBoxOr />
-            <button type="button" className="k-card k-top krypto-hide" onClick={() => void hide()} disabled={busy}>
+            <button
+              type="button"
+              className="k-card k-top krypto-hide"
+              onClick={() => void hide()}
+              disabled={busy}
+            >
               <CardHead icon="A" more>
                 {busy ? c.hiding : c.hideTitle}
               </CardHead>
@@ -1563,7 +2424,11 @@ function NoPricePanel({
             <LotList coin={coin} lots={lots} flagged={() => false} />
           </PanelStep>
         ) : null}
-        <LinkCard link={{ href: `/accounts/${coin.account_id}` }} label={c.movementsOf(coinLabel(coin))} sub={c.allMovementsWhere(account?.label ?? c.back)} />
+        <LinkCard
+          link={{ href: `/accounts/${coin.account_id}` }}
+          label={c.movementsOf(coinLabel(coin))}
+          sub={c.allMovementsWhere(account?.label ?? c.back)}
+        />
       </PanelBody>
     </>
   );
@@ -1589,7 +2454,10 @@ function LotRow({ lot, coin }: { lot: CryptoLot; coin: CryptoCoin }) {
   const kf = useKitFormat();
   const moved = (lot.moved_through ?? []).length > 0;
   const origin = `${lotSource(t, lot.source)}${moved ? ` · ${t.lotMoved}` : ""}`;
-  const needs = lot.cost_eur == null && lot.source !== "unknown" ? (lot.price_needs ?? []) : [];
+  const needs =
+    lot.cost_eur == null && lot.source !== "unknown"
+      ? (lot.price_needs ?? [])
+      : [];
   return (
     <div className="etf-lot">
       <FigureRow
@@ -1604,7 +2472,9 @@ function LotRow({ lot, coin }: { lot: CryptoLot; coin: CryptoCoin }) {
             ) : lot.tax_free ? (
               <Chip tone="up">{t.taxFree}</Chip>
             ) : (
-              <span className="krypto-dashed">{c.freeFromShort(f.date(lot.tax_free_from))}</span>
+              <span className="krypto-dashed">
+                {c.freeFromShort(f.date(lot.tax_free_from))}
+              </span>
             )}
             <b>{lot.value_eur != null ? kf.euro(lot.value_eur) : "–"}</b>
           </span>
@@ -1618,8 +2488,18 @@ function LotRow({ lot, coin }: { lot: CryptoLot; coin: CryptoCoin }) {
       {needs.length > 0 ? (
         <Buttons>
           {needs.map((need) => (
-            <Button key={`${need.asset_id}:${need.on}`} link={{ href: `/assets?kurs=${encodeURIComponent(need.asset_id)}&tag=${encodeURIComponent(need.on)}` }}>
-              {t.typePriceFor(need.asset_id !== coin.asset_id && need.symbol ? need.symbol : "", f.date(need.on))}
+            <Button
+              key={`${need.asset_id}:${need.on}`}
+              link={{
+                href: `/assets?kurs=${encodeURIComponent(need.asset_id)}&tag=${encodeURIComponent(need.on)}`,
+              }}
+            >
+              {t.typePriceFor(
+                need.asset_id !== coin.asset_id && need.symbol
+                  ? need.symbol
+                  : "",
+                f.date(need.on),
+              )}
             </Button>
           ))}
         </Buttons>
@@ -1663,10 +2543,17 @@ function StatementCard() {
     <section className="card stack" aria-labelledby="statement-title">
       <h2 id="statement-title">{t.statementTitle}</h2>
       <p className="muted">{t.statementText}</p>
-      <div className="row" style={{ gap: 8, flexWrap: "wrap", alignItems: "end" }}>
+      <div
+        className="row"
+        style={{ gap: 8, flexWrap: "wrap", alignItems: "end" }}
+      >
         <div className="field">
           <label htmlFor="statement-year">{t.year}</label>
-          <select id="statement-year" value={year} onChange={(e) => setYear(Number(e.target.value))}>
+          <select
+            id="statement-year"
+            value={year}
+            onChange={(e) => setYear(Number(e.target.value))}
+          >
             {[0, 1, 2].map((back) => (
               <option key={back} value={lastYear - back}>
                 {lastYear - back}
@@ -1679,12 +2566,20 @@ function StatementCard() {
         </button>
       </div>
       <ErrorNotice error={error} />
-      <Loading state={exports}>{(rows) => <ExportList rows={rows} onRefresh={exports.reload} />}</Loading>
+      <Loading state={exports}>
+        {(rows) => <ExportList rows={rows} onRefresh={exports.reload} />}
+      </Loading>
     </section>
   );
 }
 
-function ExportList({ rows, onRefresh }: { rows: HoldingsExport[]; onRefresh: () => void }) {
+function ExportList({
+  rows,
+  onRefresh,
+}: {
+  rows: HoldingsExport[];
+  onRefresh: () => void;
+}) {
   const t = useT(assets);
   const f = useFormat();
   if (rows.length === 0) return <p className="muted">{t.noStatement}</p>;
@@ -1716,4 +2611,3 @@ function ExportList({ rows, onRefresh }: { rows: HoldingsExport[]; onRefresh: ()
     </>
   );
 }
-
