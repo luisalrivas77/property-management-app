@@ -54,6 +54,8 @@ export const businessTrips = defineMessages({
     remove: "Reise entfernen",
     taken: "Eine dieser Zahlungen gehört schon zu einer anderen Reise. Bitte neu laden.",
     failed: "Speichern fehlgeschlagen.",
+    otherYear: (year: number) =>
+      `Diese Reise gehört zu ${year}. Für eine Reise in einem anderen Jahr bitte diese entfernen und dort neu anlegen.`,
     pickOwner: "Bitte wählen",
     figures: "So gerechnet",
     fares: "Fahrt",
@@ -111,6 +113,8 @@ export const businessTrips = defineMessages({
     remove: "Remove trip",
     taken: "One of these payments already belongs to another trip. Please reload.",
     failed: "Saving failed.",
+    otherYear: (year: number) =>
+      `This trip belongs to ${year}. For a trip in another year, remove this one and add it there.`,
     pickOwner: "Please choose",
     figures: "How it is computed",
     fares: "Fares",

@@ -306,3 +306,38 @@ def test_an_owner_who_said_no_pay_gets_no_sheet_and_the_reason_says_so(
     assert "Anlage N Person B: nicht enthalten (kein Arbeitslohn angegeben)." in readme
     total = _pdf_text(archive.read("einkommensteuer/Gesamt_2026_Schaetzung.pdf"))
     assert "kein Arbeitslohn angegeben" in total
+
+
+def test_a_business_trip_reaches_the_sheet(
+    client_a,
+    owners,
+    deps,  # noqa: F811
+    jobs,  # noqa: F811
+    ws_a,
+):
+    """Phase 4b §16 (D399): an unreimbursed trip adds to the itemised Werbungskosten; its lines
+    have no Zeile (Q-O242), and the sheet still builds with them (synthetic figures)."""
+    trip = {
+        "label": "Messe",
+        "reimbursement": "none",
+        "first_day": "2026-03-09",
+        "last_day": "2026-03-12",
+        "breakfasts": 3,
+        "costs": [
+            {"kind": "fare", "amount": "240.00"},
+            {"kind": "hotel", "amount": "360.00"},
+        ],
+    }
+    body = {"owner_id": owners["a"], "kind": "business_trip", "tax_year": 2026, "value": trip}
+    create(client_a, "/api/return-inputs", body)
+    draft = ok(client_a.get(f"/api/owners/{owners['a']}/anlage-n", params={"tax_year": 2026}))
+    lines = {line["key"]: line for line in draft["lines"]}
+    # 240 + (360 - 3 x 5.60) + 2 x 14 + 2 x 28 = 667.20 (fixture three_nights_with_breakfast)
+    assert lines["trips.total"]["amount"] == "667.20"
+    assert lines["trips.total"]["zeile"] is None
+    assert draft["components"]["trips"]["amount"] == "667.20"
+    export_id = ok(_request(client_a, owners["a"]), 202)["export_id"]
+    assert _run_job(deps, _job_args(jobs, ws_a, export_id)) == "written"
+    state = ok(client_a.get(f"/api/tax-exports/{export_id}"))
+    text = _pdf_text(_download(client_a, state))
+    assert "Anlage N 2026" in text

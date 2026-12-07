@@ -2034,12 +2034,12 @@ const WARNING_TEXT_DE: Record<WarningCode, (params: Params) => string> = {
   "anlage_n.first_workplace_check": () =>
     "Bitte prüfen, ob dies die erste Tätigkeitsstätte ist (Festlegung durch den Arbeitgeber).",
   // Phase 4b D402: a business trip without its days, abroad, or paid in another year.
-  "anlage_n.trip_days_missing": () =>
-    "Eine Dienstreise ohne volle Erstattung hat noch keine Reisetage: die Verpflegungspauschalen fehlen.",
-  "anlage_n.trip_abroad_rate_missing": () =>
-    "Eine Dienstreise ins Ausland zählt ohne Verpflegungspauschale: die Auslandspauschalen sind noch nicht eingebaut.",
-  "anlage_n.trip_cost_other_year": () =>
-    "Eine Zahlung dieser Dienstreise fiel in ein anderes Jahr: sie zählt hier mit der Reise.",
+  "anlage_n.trip_days_missing": (p) =>
+    `Dienstreise „${p.label ?? ""}“: nicht ganz erstattet, aber noch ohne Reisetage – die Verpflegungspauschalen fehlen.`,
+  "anlage_n.trip_abroad_rate_missing": (p) =>
+    `Dienstreise „${p.label ?? ""}“ ins Ausland zählt ohne Verpflegungspauschale: die Auslandspauschalen sind noch nicht eingebaut.`,
+  "anlage_n.trip_cost_other_year": (p) =>
+    `Dienstreise „${p.label ?? ""}“: eine Zahlung fiel in ein anderes Jahr; sie zählt hier mit der Reise.`,
   // Phase 4b D195: a pay document of the year beats „Kein Arbeitslohn“.
   "anlage_n.no_pay_overruled": () =>
     "Für dieses Jahr ist „Kein Arbeitslohn“ angegeben, aber eine Lohnsteuerbescheinigung oder Gehaltsabrechnung liegt vor: sie zählt. Die Angabe bitte aufheben.",
@@ -2161,12 +2161,12 @@ const WARNING_TEXT_EN: Record<WarningCode, (params: Params) => string> = {
     `The home study counts for ${p.months ?? "some"} months: enter the daily flat rate only for days in the other months.`,
   "anlage_n.first_workplace_check": () =>
     "Please check whether this is the first place of work (as set by the employer).",
-  "anlage_n.trip_days_missing": () =>
-    "A business trip not fully paid back has no travel days yet: its meal allowances are missing.",
-  "anlage_n.trip_abroad_rate_missing": () =>
-    "A business trip abroad counts without a meal allowance: the foreign rates are not built yet.",
-  "anlage_n.trip_cost_other_year": () =>
-    "A payment of this business trip fell in another year: it counts here with the trip.",
+  "anlage_n.trip_days_missing": (p) =>
+    `Business trip “${p.label ?? ""}”: not fully paid back and no travel days yet – its meal allowances are missing.`,
+  "anlage_n.trip_abroad_rate_missing": (p) =>
+    `Business trip “${p.label ?? ""}” abroad counts without a meal allowance: the foreign rates are not built yet.`,
+  "anlage_n.trip_cost_other_year": (p) =>
+    `Business trip “${p.label ?? ""}”: a payment fell in another year; it counts here with the trip.`,
   "anlage_n.no_pay_overruled": () =>
     "“No pay” is stated for this year, but a Lohnsteuerbescheinigung or payslip exists: it counts. Please withdraw the statement.",
   "return.progression_provisional": () =>

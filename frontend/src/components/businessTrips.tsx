@@ -16,6 +16,7 @@ import { useFormat, useT } from "@/i18n";
 import { businessTrips as messages } from "@/i18n/businessTrips";
 
 import { DetailPanel, useDetail } from "./DetailPanel";
+import { decimalInput, toMoneyString } from "./input";
 import { useLoad, type Loaded } from "./useLoad";
 
 type Trips = components["schemas"]["BusinessTrips"];
@@ -303,7 +304,13 @@ function TripForm({
     (fact?.reimbursement as Reimbursement | undefined) ?? (proposal?.reimbursement as Reimbursement | undefined) ?? "",
   );
   const [reimbursed, setReimbursed] = useState(
-    fact?.reimbursement === "partial" ? fact.reimbursed ?? "" : proposal?.reimbursement === "partial" ? proposal.reimbursed ?? "" : "",
+    decimalInput(
+      fact?.reimbursement === "partial"
+        ? fact.reimbursed
+        : proposal?.reimbursement === "partial"
+          ? proposal.reimbursed
+          : null,
+    ),
   );
   const [firstDay, setFirstDay] = useState(fact?.first_day ?? proposal?.first_day ?? "");
   const [lastDay, setLastDay] = useState(fact?.last_day ?? proposal?.last_day ?? "");
@@ -319,12 +326,12 @@ function TripForm({
   const proposedDays = !view && Boolean(proposal?.first_day);
   const oneDay = firstDay !== "" && firstDay === lastDay;
 
-  function value(): Fact {
+  function value(paidBack: string): Fact {
     const days = firstDay && lastDay ? { first_day: firstDay, last_day: lastDay } : {};
     return {
       label: label.trim(),
       reimbursement: reimbursement as Reimbursement,
-      reimbursed: reimbursement === "partial" ? reimbursed.replace(",", ".") : "0.00",
+      reimbursed: reimbursement === "partial" ? paidBack : "0.00",
       ...days,
       away_over_8h: oneDay && over8h,
       abroad,
@@ -337,10 +344,25 @@ function TripForm({
   }
 
   async function post(withdrawn: boolean) {
+    let paidBack = "0.00";
+    if (!withdrawn && reimbursement === "partial") {
+      const parsed = toMoneyString(reimbursed);
+      if (!parsed.ok) {
+        setError(parsed.message);
+        return;
+      }
+      paidBack = parsed.value;
+    }
+    const v = withdrawn && fact ? fact : value(paidBack);
+    // A saved trip keeps its year and owner (a correction supersedes a row of the same scope);
+    // a new one takes the year of its first day.
+    const taxYear = view ? view.row.tax_year : v.first_day ? Number(v.first_day.slice(0, 4)) : year;
+    if (view && v.first_day && Number(v.first_day.slice(0, 4)) !== view.row.tax_year) {
+      setError(t.otherYear(view.row.tax_year));
+      return;
+    }
     setBusy(true);
     setError(null);
-    const v = withdrawn && fact ? fact : value();
-    const taxYear = !withdrawn && v.first_day ? Number(v.first_day.slice(0, 4)) : (view?.row.tax_year ?? year);
     try {
       await ok(
         api.POST("/api/return-inputs", {
@@ -382,7 +404,12 @@ function TripForm({
       {owners.length > 1 ? (
         <>
           <label htmlFor={`${ids}-owner`}>{t.owner}</label>
-          <select id={`${ids}-owner`} value={ownerId} onChange={(e) => setOwnerId(e.target.value)}>
+          <select
+            id={`${ids}-owner`}
+            value={ownerId}
+            disabled={Boolean(view)}
+            onChange={(e) => setOwnerId(e.target.value)}
+          >
             <option value="">{t.pickOwner}</option>
             {owners.map((o) => (
               <option key={o.id} value={o.id}>

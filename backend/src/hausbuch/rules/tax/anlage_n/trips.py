@@ -58,10 +58,12 @@ def trip_result(row: ReturnInputFact, tax_year: int, rs: AnlageNRuleSet) -> Trip
     full_days = travel_days = day_trip_days = 0
     if nights is None:
         if not paid_back:
-            warnings.append(warning(WarningCode.ANLAGE_N_TRIP_DAYS_MISSING, refs))
+            warnings.append(warning(WarningCode.ANLAGE_N_TRIP_DAYS_MISSING, refs, label=fact.label))
     elif fact.abroad:
         if not paid_back:
-            warnings.append(warning(WarningCode.ANLAGE_N_TRIP_ABROAD_RATE_MISSING, refs))
+            warnings.append(
+                warning(WarningCode.ANLAGE_N_TRIP_ABROAD_RATE_MISSING, refs, label=fact.label)
+            )
     elif nights == 0:
         day_trip_days = 1 if fact.away_over_8h else 0
     else:
@@ -77,7 +79,7 @@ def trip_result(row: ReturnInputFact, tax_year: int, rs: AnlageNRuleSet) -> Trip
         lodging = ZERO
         meals = max(ZERO, meals - cut)
     if any(c.paid_on is not None and c.paid_on.year != tax_year for c in fact.costs):
-        warnings.append(warning(WarningCode.ANLAGE_N_TRIP_COST_OTHER_YEAR, refs))
+        warnings.append(warning(WarningCode.ANLAGE_N_TRIP_COST_OTHER_YEAR, refs, label=fact.label))
     total = fares + lodging + other + meals
     if paid_back:
         reimbursed = total
