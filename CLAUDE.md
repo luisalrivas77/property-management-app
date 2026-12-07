@@ -45,7 +45,8 @@ phase; what shipped when (PRs, images, migrations) is recorded in the phase spec
   step 4 (closing against a hand calculation) not started.
 - Phase 4, performance (projection to sale, §23, IRR): `phase-4.md`, steps 0–3 and 2c live; step 4
   (closing) not started; step 5 (Betriebskostenabrechnung) waits for the first prepayment lease.
-- Phase 4b, Lohn und Einkommensteuer: `phase-4b.md`, steps 0–4 and 6 live; step 5 (closing) in 2027.
+- Phase 4b, Lohn und Einkommensteuer: `phase-4b.md`, steps 0–4 and 6 live; business trips (§16) live 7 Dec 2026;
+  step 5 (closing) in 2027.
 - Phase 5, automation: `phase-5.md`, FinTS daily sync, reminders and digest email live; email-in
   built but parked (no app password on the household's Gmail); the bank's PDF statements built but
   switched off (the bank refuses 9370).
