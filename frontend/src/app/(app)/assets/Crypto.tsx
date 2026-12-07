@@ -283,7 +283,7 @@ function Crypto({
     panel = (
       <DetailPanel title={c.sellTitle} backLabel={c.back} onClose={sellDetail.id ? sellDetail.close : oldTaxFreeDetail.close}>
         {sell?.goal ? (
-          <GoalSellPanel plan={sell} all={byAsset} accounts={accounts} />
+          <GoalSellPanel plan={sell} all={byAsset} accounts={accounts} coins={coins} />
         ) : (
           <SellPlanPanel data={data} rows={byAsset} coins={coins} accounts={accounts} sell={sell} />
         )}
@@ -1169,7 +1169,7 @@ function GoalSellCard({ plan, all, link }: { plan: SellPlan; all: CryptoAssetSum
  * plan's return, then one block per coin (▸/▾) with every purchase: its day, value, „steuerfrei“
  * or the day it turns tax-free, „ab … € · jetzt … €“ and its state; then „So rechnen wir“, folded.
  * Every figure is the server's; the calculation draws its lines, nothing is computed here. */
-function GoalSellPanel({ plan, all, accounts }: { plan: SellPlan; all: CryptoAssetSum[]; accounts: CryptoAccount[] }) {
+function GoalSellPanel({ plan, all, accounts, coins: held }: { plan: SellPlan; all: CryptoAssetSum[]; accounts: CryptoAccount[]; coins: CryptoCoin[] }) {
   const c = useT(cryptoText);
   const f = useFormat();
   const kf = useKitFormat();
@@ -1177,6 +1177,9 @@ function GoalSellPanel({ plan, all, accounts }: { plan: SellPlan; all: CryptoAss
   const coins = (plan.coins ?? []).filter((coin) => (coin.lots ?? []).length > 0);
   const firstReady = coins.find((coin) => (coin.ready_lots ?? 0) > 0) ?? null;
   const accountName = (id: string) => accounts.find((a) => a.account_id === id)?.label ?? "";
+  // A purchase of open origin is never tax-free (phase 7): it says „Herkunft offen“, as on the
+  // tax-free plan, instead of a day.
+  const unknown = new Set(held.flatMap((coin) => (coin.lots ?? []).filter((lot) => lot.source === "unknown").map((lot) => lot.id)));
   if (!goal) return null;
   return (
     <>
@@ -1205,7 +1208,7 @@ function GoalSellPanel({ plan, all, accounts }: { plan: SellPlan; all: CryptoAss
               defaultOpen={coin === (firstReady ?? coins[0])}
             >
               {(coin.lots ?? []).map((lot) => (
-                <GoalSellLot key={lot.lot_id} coin={coin} lot={lot} where={several ? accountName(lot.account_id) : null} />
+                <GoalSellLot key={lot.lot_id} coin={coin} lot={lot} unknown={unknown.has(lot.lot_id)} where={several ? accountName(lot.account_id) : null} />
               ))}
             </CoinBlock>
           );
@@ -1218,7 +1221,7 @@ function GoalSellPanel({ plan, all, accounts }: { plan: SellPlan; all: CryptoAss
 
 /** One purchase with its goal price (mockup 33i frame 9): units and day, its value; „steuerfrei“
  * or „steuerfrei ab …“ with its state chip; „ab … € · jetzt … €“. */
-function GoalSellLot({ coin, lot, where }: { coin: SellPlanCoin; lot: SellPlanLot; where: string | null }) {
+function GoalSellLot({ coin, lot, unknown, where }: { coin: SellPlanCoin; lot: SellPlanLot; unknown: boolean; where: string | null }) {
   const t = useT(assets);
   const c = useT(cryptoText);
   const f = useFormat();
@@ -1246,8 +1249,14 @@ function GoalSellLot({ coin, lot, where }: { coin: SellPlanCoin; lot: SellPlanLo
         <b>{lot.value_eur != null ? kf.euro(lot.value_eur) : "–"}</b>
       </div>
       <div className="krypto-lot-line">
-        {lot.tax_free ? <span className="muted">{t.taxFree}</span> : <span className="muted">{t.taxFreeFromLong(f.date(lot.tax_free_from))}</span>}
-        {state ? <Chip tone={state.tone}>{state.text}</Chip> : null}
+        {unknown ? (
+          <Chip tone="warn">{t.lotUnknown}</Chip>
+        ) : lot.tax_free ? (
+          <span className="muted">{t.taxFree}</span>
+        ) : (
+          <span className="muted">{t.taxFreeFromLong(f.date(lot.tax_free_from))}</span>
+        )}
+        {state && !unknown ? <Chip tone={state.tone}>{state.text}</Chip> : null}
       </div>
       <div className="krypto-lot-sub muted">{[where, from].filter(Boolean).join(" · ")}</div>
     </div>
