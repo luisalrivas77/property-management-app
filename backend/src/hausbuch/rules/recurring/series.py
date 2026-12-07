@@ -209,6 +209,9 @@ def payee_groups(lines: Iterable[SpendingLine]) -> list[list[SpendingLine]]:
         by_words.setdefault(words, []).append(line)
     keys = list(by_words)
     parent = list(range(len(keys)))
+    firsts: dict[str, list[int]] = {}
+    for i, words in enumerate(keys):
+        firsts.setdefault(words[0], []).append(i)
 
     def root(i: int) -> int:
         while parent[i] != i:
@@ -217,7 +220,7 @@ def payee_groups(lines: Iterable[SpendingLine]) -> list[list[SpendingLine]]:
         return i
 
     for i, a in enumerate(keys):
-        for j in range(i + 1, len(keys)):
+        for j in _related(keys, i, firsts):
             if root(i) != root(j) and same_words(a, keys[j]):
                 parent[root(j)] = root(i)
     groups: dict[int, list[SpendingLine]] = {}
@@ -226,6 +229,21 @@ def payee_groups(lines: Iterable[SpendingLine]) -> list[list[SpendingLine]]:
     return [
         sorted(g, key=lambda li: (li.booked_on, str(li.allocation_id))) for g in groups.values()
     ]
+
+
+def _related(keys: Sequence[tuple[str, ...]], i: int, firsts: Mapping[str, list[int]]) -> list[int]:
+    """The spellings after `keys[i]` that same_words may join to it, ascending: those whose
+    first word starts keys[i]'s first word or is started by it. Every case of
+    rules.matching._identity needs that (the same words, a word prefix, the same first two or
+    three words, one first word starting the other, the same first word), so the pairs left
+    out are never one payee and the groups are the ones every pair would give (phase 10
+    §7.29 (d): GET /household/recurring compared every pair of about 300 spellings)."""
+    first = keys[i][0]
+    found: set[int] = set()
+    for word, indices in firsts.items():
+        if word.startswith(first) or first.startswith(word):
+            found.update(j for j in indices if j > i)
+    return sorted(found)
 
 
 def _key(lines: Sequence[SpendingLine]) -> str:
