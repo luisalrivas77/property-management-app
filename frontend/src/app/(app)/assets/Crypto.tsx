@@ -845,8 +845,13 @@ function AddressCheck({ account, coins, waiting }: { account: CryptoAccount; coi
                     <FigureRow
                       key={address.id}
                       label={address.label ?? c.addressRow(chain)}
-                      sub={[held || null, sync?.finished_at ? c.readAt(f.dateTime(sync.finished_at)) : null].filter(Boolean).join(" · ") || undefined}
-                      figure={chip}
+                      sub={sync?.finished_at ? c.readAt(f.dateTime(sync.finished_at)) : undefined}
+                      figure={
+                        <span className="krypto-lotfig">
+                          {chip}
+                          {held ? <b>{held}</b> : null}
+                        </span>
+                      }
                     />
                   );
                 })}
