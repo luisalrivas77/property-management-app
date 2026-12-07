@@ -9,7 +9,7 @@
 //
 // The line under the field shows the typed price. With `previewUnits` (phase 10 §7.28 (b), D384,
 // 33g frame 8d) it also shows „= 1.882 €“: units × price as the server computes it
-// (GET /assets/price-preview), asked 300 ms after the last keystroke, an answer for an older
+// (GET /assets/price-preview), in whole euros as the panel's other values, asked 300 ms after the last keystroke, an answer for an older
 // price dropped. Without it, or until the answer comes, it says „= Wert heute“: the browser never
 // multiplies a euro figure itself (principle 1).
 //
@@ -20,7 +20,7 @@ import { type FormEvent, type ReactNode, useEffect, useId, useState } from "reac
 
 import { api, ok } from "@/api/client";
 import { decimalInput, toDecimalString } from "@/components/input";
-import { Button } from "@/components/kit";
+import { Button, useKitFormat } from "@/components/kit";
 import { Notice } from "@/components/ui";
 import { useFormat, useT } from "@/i18n";
 import { priceBoxText } from "@/i18n/etfTab";
@@ -75,6 +75,7 @@ export function usePriceBox({ assetId, day, dayLabel, unitsText, example, label,
 } {
   const w = useT(priceBoxText);
   const f = useFormat();
+  const kf = useKitFormat();
   const id = useId();
   const formId = `${id}-form`;
   const [price, setPrice] = useState(decimalInput(null));
@@ -141,7 +142,7 @@ export function usePriceBox({ assetId, day, dayLabel, unitsText, example, label,
       ) : null}
       <span className="pb-line">
         <span>{typed ? w.timesPrice(unitsText, f.money(typed)) : w.times(unitsText)}</span>
-        <b>{preview ? w.equals(f.money(preview)) : w.valueToday}</b>
+        <b>{preview ? w.equals(kf.euro(preview)) : w.valueToday}</b>
       </span>
       {saved ? <Notice>{w.saved}</Notice> : null}
       <ErrorNotice error={error} />
