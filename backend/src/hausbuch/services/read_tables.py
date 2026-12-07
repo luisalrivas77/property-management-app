@@ -105,6 +105,53 @@ TABLES: dict[str, frozenset[str]] = {
         }
     ),
     "budget_keep": frozenset({"budget_keep"}),
+    # services.reminders.facts (§7.30 (c), D406)
+    "reminder_facts": frozenset(
+        {
+            "account",
+            "account_ownership",
+            "allocation",
+            "asset",
+            "asset_movement",
+            "bank_connection",
+            "bank_sync",
+            "event:asset.sell_ready",
+            "event:asset.sell_unready",
+            "event:statement.imported",
+            "holdings_export",
+            "income_input",
+            "loan",
+            "owner",
+            "price",
+            "property",
+            "questionnaire_answer",
+            "reminder_ack",
+            "return_input",
+            "statement_import",
+            "tax_input",
+            "tenancy",
+            "transaction",
+            "transfer_link",
+            "unit",
+        }
+    ),
+    # services.judgements.kept_spending_lines, the month's private lines (§7.30 (d), D407)
+    "spending_lines": frozenset(
+        {"account", "allocation", "property_acquisition_cost", "transaction"}
+    ),
+    # services.depot.etf_overview, the ETF tab's funds and documents (§7.30 (b), D405)
+    "etf_overview": frozenset(
+        {
+            "account",
+            "asset",
+            "asset_movement",
+            "document",
+            "holding_statement",
+            "movement_import",
+            "price",
+            "proposal",
+        }
+    ),
     "checklist_facts": frozenset(
         {
             "allocation",

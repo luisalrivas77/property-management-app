@@ -115,7 +115,14 @@ _TAX_YEARS_BACK = 2
 
 
 def facts(conn: Connection, today: date) -> ReminderFacts:
-    """Everything build_reminders reads, from this workspace's rows (RLS)."""
+    """Everything build_reminders reads, from this workspace's rows (RLS). One of every page's
+    shared reads (phase 10 §7.30 (c), D406): kept per day under the versions of the tables it
+    reads, so GET /reminders and Zu prüfen's reminder cards read it once between writes to
+    them; nothing in it reads the clock beyond `today`, and build_reminders never changes it."""
+    return plan_inputs.keep(conn, ("reminder_facts", today), lambda c: _facts(c, today))
+
+
+def _facts(conn: Connection, today: date) -> ReminderFacts:
     properties = [_property(conn, p) for p in list_properties(conn)]
     owners = _owners(conn)
     first_years = [p.purchase_date.year for p in properties] + [

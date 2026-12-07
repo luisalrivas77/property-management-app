@@ -11,6 +11,7 @@ import hashlib
 import logging
 import mimetypes
 import re
+from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import date, datetime
 from decimal import Decimal
@@ -1069,6 +1070,24 @@ def current_extraction(conn: Connection, document_id: UUID) -> DocumentExtractio
         .limit(1)
     ).one_or_none()
     return None if row is None else DocumentExtraction.model_validate(dict(row._mapping))
+
+
+def current_extractions(
+    conn: Connection, document_ids: Iterable[UUID]
+) -> dict[UUID, DocumentExtraction]:
+    """`current_extraction` for each of `document_ids` in one statement: per document its
+    highest extraction version; a document without fields is left out (phase 10 §7.31 (c))."""
+    ids = sorted(set(document_ids), key=str)
+    if not ids:
+        return {}
+    c = extraction_table.c
+    rows = conn.execute(
+        select(extraction_table)
+        .where(c.document_id.in_(ids))
+        .order_by(c.document_id, c.version.desc())
+        .distinct(c.document_id)
+    )
+    return {r.document_id: DocumentExtraction.model_validate(dict(r._mapping)) for r in rows}
 
 
 def extraction_by_id(conn: Connection, extraction_id: UUID) -> DocumentExtraction | None:

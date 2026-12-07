@@ -80,7 +80,7 @@ from .budget_keep import Keeps, keeps_today, kept_items
 from .context import CommandContext
 from .documents import LOCAL_TIME_ZONE
 from .errors import BudgetCollisionError, BudgetProposalChangedError, RuleViolationError
-from .goal import budget_basis, goal_inputs, goal_of, measured_levers
+from .goal import budget_basis, goal_inputs, measured_levers, path_goal_of
 from .health import FIRST_MONTH, MonthRead, levers_one_off_codes
 from .plan import _scenario, plan_parts
 from .plan_inputs import PlanInputs
@@ -144,7 +144,7 @@ def budget_reads(
             built = goal_inputs(conn, today, row, measured, reads, inputs)
             if isinstance(built, HouseholdGoal):
                 return built, None, None
-            return built.plan, built.parts, goal_of(built, inputs)
+            return built.plan, built.parts, path_goal_of(built, inputs)
 
         key = ("budget_goal", row_id, tuple(sorted(codes)), measured.model_dump_json())
         plan, parts, answer = inputs.once(key, measured_goal)

@@ -11,6 +11,7 @@ applied twice is refused (record_movement). Every read of holdings ignores super
 """
 
 import hmac
+from collections import defaultdict
 from collections.abc import Collection, Iterable, Sequence
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, time, timedelta
@@ -670,30 +671,46 @@ def _movements(
     )
     if asset_id is not None:
         query = query.where(m.asset_id == asset_id)
-    return [
-        rules.UnitsMovement(
-            asset=r.asset_id,
-            quantity=r.quantity,
-            occurred_on=r.occurred_at.date(),
-            status=MovementStatus(r.status),
-            external_ref=r.external_ref,
-        )
-        for r in conn.execute(query).all()
-    ]
+    return [_units_movement(r) for r in conn.execute(query).all()]
+
+
+def _units_movement(r: Any) -> rules.UnitsMovement:
+    return rules.UnitsMovement(
+        asset=r.asset_id,
+        quantity=r.quantity,
+        occurred_on=r.occurred_at.date(),
+        status=MovementStatus(r.status),
+        external_ref=r.external_ref,
+    )
 
 
 class MovementReads:
     """Each depot account's movements as `_movements(conn, account_id)` reads them, read once
-    per account within one read call (the Anlagen overview's guard and the latest report
-    check both read them, and the net worth reads both for two days). Lives only as long as
-    the call that made it; nothing is kept between requests."""
+    within one read call (the Anlagen overview's guard and the latest report check both read
+    them, and the net worth reads both for two days). The first account asked reads every
+    depot account's at once (phase 10 §7.30 (b), D405: one statement, not one per depot).
+    Lives only as long as the call that made it; nothing is kept between requests."""
 
     def __init__(self, conn: Connection) -> None:
         self._conn = conn
-        self._found: dict[UUID, list[rules.UnitsMovement]] = {}
+        self._found: dict[UUID, list[rules.UnitsMovement]] | None = None
 
     def __call__(self, account_id: UUID) -> list[rules.UnitsMovement]:
-        if account_id not in self._found:
+        if self._found is None:
+            m, a = movement_table.c, account_table.c
+            rows = self._conn.execute(
+                select(a.id, m.asset_id, m.quantity, m.occurred_at, m.status, m.external_ref)
+                .select_from(account_table)
+                .outerjoin(movement_table, and_(m.account_id == a.id, m.superseded_by.is_(None)))
+                .where(a.kind == AccountKind.DEPOT.value)
+            )
+            found: dict[UUID, list[rules.UnitsMovement]] = {}
+            for r in rows:
+                mine = found.setdefault(r.id, [])
+                if r.asset_id is not None:  # a depot without movements has one empty row
+                    mine.append(_units_movement(r))
+            self._found = found
+        if account_id not in self._found:  # no depot: read alone, as before
             self._found[account_id] = _movements(self._conn, account_id)
         return self._found[account_id]
 
@@ -2031,8 +2048,9 @@ def etf_overview(conn: Connection) -> EtfOverview:
 
     accounts = []
     depots = depot_accounts(conn)
+    held = _positions(conn, [account.id for account in depots])
     for account in depots:
-        positions = _positions(conn, account.id)
+        positions = held.get(account.id)
         if positions:
             accounts.append(
                 DepotAccountPositions(
@@ -2100,24 +2118,70 @@ class _Omitted:
     created_at: datetime | None = None
 
 
-def _positions(conn: Connection, account_id: UUID) -> list[DepotPosition]:
+def _positions(conn: Connection, account_ids: Sequence[UUID]) -> dict[UUID, list[DepotPosition]]:
+    """Each depot account's funds (`_account_positions`), every table read once for all of
+    them (phase 10 §7.30 (b), D405: the ETF tab read them per account and each report's price
+    per fund)."""
+    if not account_ids:
+        return {}
     m, h, a, pr = movement_table.c, holding_table.c, asset_table.c, price_table.c
-    moves = conn.execute(
-        select(m.asset_id, m.kind, m.quantity, m.eur_amount, m.occurred_at).where(
-            m.account_id == account_id,
+    moves: dict[UUID, list[Any]] = defaultdict(list)
+    for r in conn.execute(
+        select(m.account_id, m.asset_id, m.kind, m.quantity, m.eur_amount, m.occurred_at).where(
+            m.account_id.in_(account_ids),
             m.superseded_by.is_(None),
             m.status == MovementStatus.CONFIRMED.value,
         )
-    ).all()
-    reports = conn.execute(
-        select(h.asset_id, h.as_of, h.declared_units, h.declared_value_eur, h.created_at)
+    ):
+        moves[r.account_id].append(r)
+    reports: dict[UUID, list[Any]] = defaultdict(list)
+    for r in conn.execute(
+        select(
+            h.account_id, h.asset_id, h.as_of, h.declared_units, h.declared_value_eur, h.created_at
+        )
         .where(
-            h.account_id == account_id,
+            h.account_id.in_(account_ids),
             h.source == HoldingSource.REPORT.value,
             h.superseded_by.is_(None),
         )
         .order_by(h.as_of.desc(), h.created_at.desc())
-    ).all()
+    ):
+        reports[r.account_id].append(r)
+    asset_ids = {r.asset_id for rows in (*moves.values(), *reports.values()) for r in rows}
+    assets = (
+        {r.id: r for r in conn.execute(select(a.id, a.isin, a.name).where(a.id.in_(asset_ids)))}
+        if asset_ids
+        else {}
+    )
+    # every report price of these funds on a report's day, newest first; _account_positions
+    # takes per position the newest stored at or after its row (as one query each did)
+    days = {r.as_of for rows in reports.values() for r in rows}
+    prices: dict[tuple[UUID, date], list[Any]] = defaultdict(list)
+    if days:
+        for r in conn.execute(
+            select(pr.asset_id, pr.on, pr.price_eur, pr.fetched_at)
+            .where(
+                pr.asset_id.in_(asset_ids),
+                pr.on.in_(days),
+                pr.source == PriceSourceKind.STATEMENT.value,
+            )
+            .order_by(pr.fetched_at.desc())
+        ):
+            prices[(r.asset_id, r.on)].append(r)
+    return {
+        account_id: _account_positions(
+            moves.get(account_id, []), reports.get(account_id, []), assets, prices
+        )
+        for account_id in account_ids
+    }
+
+
+def _account_positions(
+    moves: list[Any],
+    reports: list[Any],
+    assets: dict[UUID, Any],
+    prices: dict[tuple[UUID, date], list[Any]],
+) -> list[DepotPosition]:
     latest: dict[UUID, Any] = {}
     for row in reports:
         latest.setdefault(row.asset_id, row)
@@ -2132,7 +2196,6 @@ def _positions(conn: Connection, account_id: UUID) -> list[DepotPosition]:
             latest[asset_id] = _Omitted(as_of=last_on)
     if not ids:
         return []
-    assets = {r.id: r for r in conn.execute(select(a.id, a.isin, a.name).where(a.id.in_(ids)))}
     positions = []
     for asset_id in sorted(ids, key=lambda i: (assets[i].name, str(i))):
         mine = [r for r in moves if r.asset_id == asset_id]
@@ -2154,17 +2217,14 @@ def _positions(conn: Connection, account_id: UUID) -> list[DepotPosition]:
             # The price is stored with its position (one ctx.now): one stored before the
             # current row is a superseded reading's, which a corrected position that stored
             # none (it no longer reconciles) must not show. The newest wins.
-            price = conn.execute(
-                select(pr.price_eur)
-                .where(
-                    pr.asset_id == asset_id,
-                    pr.on == report.as_of,
-                    pr.source == PriceSourceKind.STATEMENT.value,
-                    pr.fetched_at >= report.created_at,
-                )
-                .order_by(pr.fetched_at.desc())
-                .limit(1)
-            ).scalar_one_or_none()
+            price = next(
+                (
+                    r.price_eur
+                    for r in prices.get((asset_id, report.as_of), [])
+                    if r.fetched_at >= report.created_at
+                ),
+                None,
+            )
         # A sale or a transfer of units needs the lots (phase 7); a purchase without its
         # amount leaves the sum unknown.
         bought = [r for r in mine if r.kind == MovementKind.ACQUISITION.value]

@@ -86,7 +86,11 @@ GOAL = phase10.load("goal").cases
 # months, the planned events' set-aside row and the target's rises in the walk, the paths'
 # set-asides and rules/plan/benefits.yaml; computed on read, no stored figure moves
 # (was 5722231c...).
-RULE_VERSION = "6e2af54a91e7fa2b3547181c198f74c847e9548061d59559df381bbbcdeb8875"
+# Moved 7 Dec 2026 by §7.31 (b) (D410): `projection.walk_at`, one month of a walk for the goal's
+# searches, and the walk's per-month conversions done once; exact fractions, so every walk is
+# the same (the perf digest and 140 live walks replayed are identical); computed on read, no
+# stored figure moves (was 6e2af54a...).
+RULE_VERSION = "3315d2480ad9c21436362e383a67d2bde57bf91176fb8ec83072895ae1dd27d6"
 
 
 def _projection(case) -> Projection:

@@ -43,6 +43,7 @@ accounts once their imports (5a) state their reconciliation.
 """
 
 from collections import defaultdict
+from collections.abc import Sequence
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from types import SimpleNamespace
@@ -228,21 +229,34 @@ def _is_euro(row: Any) -> bool:
 NEVER_RECONCILED = date.min
 
 
-def _depot_bounds(
-    conn: Connection, account_id: UUID, on: date, depot_movements: MovementReads
-) -> dict[UUID, date]:
-    """The depot's funds that its latest current report on or before `on` contradicts, each
-    with the newest earlier report date at which it agreed (else NEVER_RECONCILED). Re-run
-    on read against today's movements, as the holdings card does (services.depot)."""
+def _depot_reports(
+    conn: Connection, account_ids: Sequence[UUID], on: date
+) -> dict[UUID, list[Any]]:
+    """The current report positions on or before `on` of these depot accounts, per account,
+    in one statement (phase 10 §7.30 (b), D405: it was one per depot)."""
+    if not account_ids:
+        return {}
     h = holding_table.c
-    rows = conn.execute(
-        select(h.asset_id, h.as_of, h.declared_units).where(
-            h.account_id == account_id,
+    out: dict[UUID, list[Any]] = defaultdict(list)
+    for r in conn.execute(
+        select(h.account_id, h.asset_id, h.as_of, h.declared_units).where(
+            h.account_id.in_(account_ids),
             h.source == HoldingSource.REPORT.value,
             h.superseded_by.is_(None),
             h.as_of <= on,
         )
-    ).all()
+    ):
+        out[r.account_id].append(r)
+    return out
+
+
+def _depot_bounds(
+    account_id: UUID, rows: Sequence[Any], depot_movements: MovementReads
+) -> dict[UUID, date]:
+    """The depot's funds that its latest current report on or before `on` contradicts, each
+    with the newest earlier report date at which it agreed (else NEVER_RECONCILED). Re-run
+    on read against today's movements, as the holdings card does (services.depot). `rows`:
+    its current report positions on or before `on` (`_depot_reports`)."""
     if not rows:
         return {}
     declared: dict[date, dict[UUID, Decimal]] = defaultdict(dict)
@@ -434,9 +448,12 @@ def assets_overview_with(
     out_accounts: list[OverviewAccount] = []
     by_kind: dict[str, Decimal] = defaultdict(Decimal)
     stale = unvalued = 0
+    reports = _depot_reports(
+        conn, [r.id for r in accounts if r.kind == AccountKind.DEPOT.value], on
+    )
     for account in accounts:
         bounds = (
-            _depot_bounds(conn, account.id, on, movements)
+            _depot_bounds(account.id, reports.get(account.id, []), movements)
             if account.kind == AccountKind.DEPOT.value
             else {}
         )
@@ -531,9 +548,10 @@ def etf_today(conn: Connection, on: date) -> EtfToday:
     from hausbuch.services.etf_tab import distribution_years, document_counts, shares
     from hausbuch.services.net_worth import depot_cash  # net_worth reads this module
 
-    seen = assets_overview_with(conn, on, MovementReads(conn))  # positions only
+    # positions only: the net worth's own shared read on `on` (§7.30 (b), D405)
+    seen = kept_positions(conn, on, MovementReads(conn), None)
     today = {(acc.account_id, p.asset_id): p for acc in seen.accounts for p in acc.positions}
-    tab = etf_overview(conn)
+    tab = plan_inputs.keep(conn, ("etf_overview",), etf_overview)  # §7.30 (b), D405
     cash = depot_cash(conn, on)
     # §7.28 (a): the funds' chosen sources and offers, each table read once for all of them
     fund_ids = {p.asset_id for account in tab.accounts for p in account.positions}

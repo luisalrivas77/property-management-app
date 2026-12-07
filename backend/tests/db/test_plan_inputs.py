@@ -453,9 +453,9 @@ def test_the_goal_rule_runs_once_per_argument_and_its_kept_answer_is_never_chang
     calls: list = []
     real = goal.household_goal
 
-    def counted(argument):
+    def counted(argument, **kwargs):  # routes=False: the fixed budget's path (§7.31 (a))
         calls.append(repr(argument))
-        return real(argument)
+        return real(argument, **kwargs)
 
     monkeypatch.setattr(goal, "household_goal", counted)
     reads = (goal.goal, goal_details.goal_details, plan_page.plan_page, fixed_budget.fixed_budget)
