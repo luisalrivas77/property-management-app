@@ -37,6 +37,8 @@ from hausbuch.schemas.holdings import (
 )
 from hausbuch.schemas.prices import PricePoint, PriceSourceKind
 
+from .coin_average import HeldLot
+from .coin_average import average as coin_average
 from .lots import cost_total, exact
 
 CENT = Decimal("0.01")
@@ -131,6 +133,11 @@ def coin(
         chain=chain,
         hideable=hideable,
         coin_id=coin_id or asset_id,
+        # phase 10 §7.33 (a), D420
+        average=coin_average(
+            (HeldLot(lot.units_open, lot.cost_eur) for lot in lots),
+            None if price is None else price.price_eur,
+        ),
         tax_free_units=free_units,
         tax_free_value_eur=_value(free_units, price),
         next_tax_free_from=next_on,
@@ -204,6 +211,11 @@ def by_asset(coins: Iterable[CryptoCoin]) -> list[CryptoAssetSum]:
                         for lot in c.lots
                         if lot.source is not LotSource.UNKNOWN
                     }
+                ),
+                # phase 10 §7.33 (a), (b), D420, D421: over all its accounts' open lots
+                average=coin_average(
+                    (HeldLot(lot.units_open, lot.cost_eur) for c in held for lot in c.lots),
+                    next((c.price_eur for c in ordered if c.price_eur is not None), None),
                 ),
             )
         )

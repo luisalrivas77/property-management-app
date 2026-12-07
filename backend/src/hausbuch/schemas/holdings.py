@@ -34,6 +34,20 @@ class LotPriceNeed(Schema):
     on: date
 
 
+class CoinAverage(Schema):
+    """„Ø Kaufpreis“ (phase 10 §7.33 (a), (b), D420, D421; rules/coin_average.py): the cost of
+    the units still held ÷ those units, both of the open lots; `versus` today's price against
+    it (price × units ÷ cost − 1, signed; None without a price) and `below` when the price is
+    more than 10 % below it (the chip „N % unter eurem Schnitt“). Computed on read, never
+    stored. A coin with a purchase price missing, a cost of 0 or nothing held has none."""
+
+    cost_eur: Money  # Σ of the open lots' cost
+    units: Quantity  # Σ of the open lots' units („Menge, die ihr noch haltet“)
+    average_eur: PriceEur
+    versus: HoldingsRatio | None = None
+    below: bool = False
+
+
 class CryptoLot(Lot):
     """An open lot as the tab shows it: tax-free today or from `tax_free_from`, its value at
     the coin's price, and what resolves a missing cost. A lot of source `unknown` (an in-leg
@@ -80,6 +94,8 @@ class CryptoCoin(Schema):
     # `priced_as_asset_id` when set (BTC on the hardware wallet is the exchange's BTC), else
     # its own asset id (phase 10 §7.14, 4 Dec 2026).
     coin_id: UUID | None = None
+    # Phase 10 §7.33 (a), D420: this position's average purchase price; None: none (see CoinAverage)
+    average: CoinAverage | None = None
 
 
 class CryptoAccount(Schema):
@@ -123,6 +139,8 @@ class CryptoAssetSum(Schema):
     tax_free_value_eur: Money | None = None  # None: no price
     tax_free_lots: int = Field(default=0, ge=0)  # the purchases tax-free today
     lots: int = Field(default=0, ge=0)  # every purchase held (lots of known origin)
+    # Phase 10 §7.33 (a), (b), D420, D421: the coin's average over all its accounts and the chip
+    average: CoinAverage | None = None
 
 
 class TranchePart(Schema):

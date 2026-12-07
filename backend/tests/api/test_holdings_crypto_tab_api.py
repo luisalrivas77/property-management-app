@@ -132,6 +132,25 @@ def test_the_tab_counts_the_exchanges_euros_and_each_coin_once(client_a, client_
     assert coins[(held["exchange"], held["btc"])]["coin_id"] == held["btc"]
     assert Decimal(bought["unrealized_ratio"]) == Decimal("0.6")  # 600 ÷ 1000
 
+    # Phase 10 §7.33 (a), (b), D420, D421, D424: „Ø Kaufpreis“ per position and per coin over
+    # its accounts (1 600 € ÷ 0.03 BTC), as strings; the price above it, so no chip. The token
+    # has no purchase price, so no average.
+    assert Decimal(bought["average"].pop("units")) == Decimal("0.02")
+    assert Decimal(btc["average"].pop("units")) == Decimal("0.03")
+    assert bought["average"] == {
+        "cost_eur": "1000.00",
+        "average_eur": "50000.00000000",
+        "versus": "0.600000",
+        "below": False,
+    }
+    assert btc["average"] == {
+        "cost_eur": "1600.00",
+        "average_eur": "53333.33333333",
+        "versus": "0.500000",
+        "below": False,
+    }
+    assert token["average"] is None and z["average"] is None
+
     # Another household sees nothing of it.
     other = ok(client_b.get("/api/holdings/crypto", params=ON))
     assert other["by_asset"] == [] and Decimal(other["total_with_cash_eur"]) == 0

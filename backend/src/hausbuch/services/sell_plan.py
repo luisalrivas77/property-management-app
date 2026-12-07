@@ -2,8 +2,9 @@
 (docs/phases/phase-10.md §7.26 (a), (b); D369–D373).
 
 `sell_plan` is GET /holdings/crypto/sell-plan: the crypto holdings (the kept part every page
-shares, phase 10 D350) and the household goal, each read once, handed to `rules.sell_plan`.
-Read only.
+shares, phase 10 D350) and the household goal, each read once, handed to `rules.sell_plan`;
+with „Nachkaufen senkt den Schnitt“ (phase 10 §7.33 (c), D422–D425, `rules.coin_average`) from
+the same two: the adopted plan's monthly crypto amount and each coin's average. Read only.
 
 `record_marks` appends a coin's `asset.sell_ready` / `asset.sell_unready` event when its state
 changed since its last mark (D372). It writes, so only the jobs call it: after the daily
@@ -17,12 +18,13 @@ from datetime import date
 
 from sqlalchemy import Connection, func, select
 
+from hausbuch.rules import coin_average as A
 from hausbuch.rules import sell_plan as S
 from hausbuch.schemas.events import EventType, SellReadyMarked
 from hausbuch.schemas.goal import HouseholdGoal
 from hausbuch.schemas.holdings import CryptoHoldings
 from hausbuch.schemas.plan import GoalKind
-from hausbuch.schemas.sell_plan import SellNoGoal, SellPlan
+from hausbuch.schemas.sell_plan import CoinRebuy, SellNoGoal, SellPlan, SellRebuy
 
 from .context import CommandContext
 from .events import append_event
@@ -32,12 +34,47 @@ from .reminders import last_sell_marks
 
 
 def sell_plan(conn: Connection, today: date) -> SellPlan:
-    """GET /holdings/crypto/sell-plan on the Berlin day `today`."""
+    """GET /holdings/crypto/sell-plan on the Berlin day `today`, with „Nachkaufen senkt den
+    Schnitt“ (phase 10 §7.33 (c)) from the same holdings and goal."""
     holdings = crypto_holdings(conn, today, today=today)
-    plan, reason, check = _plan_of(household_goal(conn, today))
-    return S.sell_plan(
+    goal = household_goal(conn, today)
+    plan, reason, check = _plan_of(goal)
+    answer = S.sell_plan(
         today, plan, _coins(holdings), holdings.total_eur, no_goal=reason, plan_check=check
     )
+    return answer.model_copy(update={"rebuy": _rebuy(holdings, goal)})
+
+
+def _rebuy(holdings: CryptoHoldings, answer: HouseholdGoal) -> SellRebuy:
+    """Each coin with the chip (its average over all its accounts more than 10 % above today's
+    price) with the rule of thumb and the plan's crypto money × 1, 2, 3, 6 months (D422–D425)."""
+    path = answer.goal_path
+    monthly, none = A.plan_amount(
+        path is not None and path.adopted is not None, [] if path is None else path.actions
+    )
+    prices: dict = {}
+    for coin in holdings.coins:  # the coin's price, from any account that has one (as `_coins`)
+        key = coin.coin_id or coin.asset_id
+        if prices.get(key) is None:
+            prices[key] = coin.price_eur
+    coins = []
+    for row in holdings.by_asset:
+        price = prices.get(row.asset_id)
+        table = A.rebuy(row.average, price, monthly)
+        if table is None or row.average is None or price is None:
+            continue
+        coins.append(
+            CoinRebuy(
+                coin_id=row.asset_id,
+                symbol=row.symbol,
+                name=row.name,
+                price_eur=price,
+                average=row.average,
+                half_gap=table.half_gap,
+                rows=table.rows,
+            )
+        )
+    return SellRebuy(monthly_eur=monthly, none=none, coins=coins)
 
 
 def record_marks(ctx: CommandContext, today: date) -> int:

@@ -221,6 +221,63 @@ const de = {
     n === 1
       ? "Ohne 1 Coin ohne Kurs oder Kaufpreis."
       : `Ohne ${n} Coins ohne Kurs oder Kaufpreis.`,
+  // §7.33 (D420–D427, mockup 33i v19 frames 14–20): the average purchase price, its chip and
+  // „Nachkaufen senkt den Schnitt“
+  avgChip: (percent: string) => `${percent} unter eurem Schnitt`,
+  avgChipShort: (coin: string, percent: string) => `${coin} · ${percent} unter Schnitt`,
+  avgShort: (average: string) => `Ø ${average}`,
+  avgStep: "Ø Kaufpreis",
+  avgUnits: "Menge, die ihr noch haltet",
+  avgBelow: (price: string, percent: string) =>
+    `Der Kurs heute, ${price}, liegt ${percent} unter diesem Schnitt.`,
+  avgAbove: (price: string, percent: string) =>
+    `Der Kurs heute, ${price}, liegt ${percent} über diesem Schnitt.`,
+  avgAt: (price: string) => `Der Kurs heute, ${price}, liegt auf diesem Schnitt.`,
+  avgHeld:
+    "Es zählen nur Coins, die ihr noch haltet; was verkauft ist, ist nicht mehr dabei.",
+  avgAllCoins:
+    "Ø ist der Schnitt, den ihr je Coin bezahlt habt, für die Coins, die ihr noch haltet.",
+  avgChipRule: "Der Chip erscheint, sobald der Kurs mehr als 10 % darunter liegt.",
+  rebuyTitle: "Nachkaufen senkt den Schnitt",
+  rebuyCardRows: "1 bis 6 Monate Krypto-Sparen",
+  rebuyCardNone: "Was ein Kauf am Schnitt ändert",
+  rebuyEyebrow: (coin: string) => `Anlagen · ${coin}`,
+  rebuyPriceToday: (price: string) => `Kurs heute ${price}`,
+  rebuyStep1: "Was ein Kauf am Schnitt ändert",
+  rebuyRow: (months: number, amount: string) =>
+    months === 1
+      ? `1 Monat Krypto-Sparen (${amount})`
+      : `${months} Monate Krypto-Sparen (${amount})`,
+  rebuyRowSub: (bought: string, price: string) => `+${bought} zum Kurs von ${price}`,
+  rebuyPlanMoney: (monthly: string, coin: string) =>
+    `Das ist das Geld, das euer Plan jeden Monat für Krypto vorsieht (${monthly}). Kauft ihr ${coin} damit, verschiebt sich euer Ziel nicht.`,
+  rebuyNoPlan: "Ihr habt noch keinen Plan übernommen.",
+  rebuyReserveFirst: "Euer Plan füllt zuerst die Reserve; Krypto-Sparen kommt danach.",
+  rebuyNoCrypto: "Euer Plan sieht kein Krypto-Sparen vor.",
+  rebuyThumb: (held: string, price: string, amount: string) =>
+    `Faustregel: Um die halbe Lücke zwischen eurem Schnitt und dem Kurs zu schließen, kauft ihr so viele Coins, wie ihr schon habt. Das sind ${held}, zum Kurs von ${price} also ${amount}.`,
+  rebuyNever: "Ganz schließt sich die Lücke nie; der Schnitt nähert sich dem Kurs nur an.",
+  rebuyNoAdvice: "Nur gerechnet, kein Rat zu kaufen.",
+  rebuyHowRow: (months: number, amount: string) =>
+    months === 1
+      ? `So rechnen wir, am Beispiel 1 Monat (${amount})`
+      : `So rechnen wir, am Beispiel ${months} Monate (${amount})`,
+  rebuyHowThumb: (amount: string) => `So rechnen wir, am Beispiel der Faustregel (${amount})`,
+  rebuySoFar: "Bisher gekauft für",
+  rebuyNew: "Neuer Kauf",
+  rebuyPaid: "Zusammen bezahlt",
+  rebuyAfter: (held: string, bought: string) => `Menge danach (${held} + ${bought})`,
+  rebuyNewAverage: "Neuer Ø Kaufpreis",
+  rebuyGood: (n: number) => `Gut zu wissen · ${n} Hinweise`,
+  rebuyHintTitle: "Ein Hinweis, keine Empfehlung",
+  rebuyHint:
+    "Ein niedrigerer Schnitt heißt nicht, dass sich der Coin erholt. Fällt der Kurs weiter, steckt mehr von eurem Geld in einem Coin, der verliert.",
+  rebuyTaxTitle: "Steuer",
+  rebuyTax:
+    "Was ihr jetzt kauft, startet seine eigene Einjahresfrist. Beim Verkauf zählt der älteste Kauf zuerst; ein niedrigerer Schnitt senkt den steuerpflichtigen Gewinn also nicht.",
+  rebuyOnlyTitle: "Nur bei Krypto",
+  rebuyOnly:
+    "ETFs in verwalteten Portfolios kauft ihr nicht von Hand; dort gibt es diese Tabelle nicht.",
 };
 
 type Messages = typeof de;
@@ -434,6 +491,58 @@ const en: Messages = {
     n === 1
       ? "Without 1 coin lacking a price or a purchase price."
       : `Without ${n} coins lacking a price or a purchase price.`,
+  // §7.33 (D420–D427, mockup 33i v19 frames 14–20)
+  avgChip: (percent) => `${percent} below your average`,
+  avgChipShort: (coin, percent) => `${coin} · ${percent} below average`,
+  avgShort: (average) => `avg ${average}`,
+  avgStep: "Average purchase price",
+  avgUnits: "Amount you still hold",
+  avgBelow: (price, percent) => `Today's price, ${price}, is ${percent} below this average.`,
+  avgAbove: (price, percent) => `Today's price, ${price}, is ${percent} above this average.`,
+  avgAt: (price) => `Today's price, ${price}, is at this average.`,
+  avgHeld: "Only coins you still hold count; what was sold is no longer in it.",
+  avgAllCoins: "avg is the average you paid per coin, for the coins you still hold.",
+  avgChipRule: "The chip appears once the price is more than 10% below it.",
+  rebuyTitle: "Buying more lowers the average",
+  rebuyCardRows: "1 to 6 months of crypto saving",
+  rebuyCardNone: "What a purchase does to the average",
+  rebuyEyebrow: (coin) => `Investments · ${coin}`,
+  rebuyPriceToday: (price) => `Price today ${price}`,
+  rebuyStep1: "What a purchase does to the average",
+  rebuyRow: (months, amount) =>
+    months === 1
+      ? `1 month of crypto saving (${amount})`
+      : `${months} months of crypto saving (${amount})`,
+  rebuyRowSub: (bought, price) => `+${bought} at a price of ${price}`,
+  rebuyPlanMoney: (monthly, coin) =>
+    `This is the money your plan puts into crypto each month (${monthly}). Buying ${coin} with it does not move your goal.`,
+  rebuyNoPlan: "You have not adopted a plan yet.",
+  rebuyReserveFirst: "Your plan fills the reserve first; crypto saving comes after.",
+  rebuyNoCrypto: "Your plan includes no crypto saving.",
+  rebuyThumb: (held, price, amount) =>
+    `Rule of thumb: to close half the gap between your average and the price, buy as many coins as you already hold. That is ${held}, at a price of ${price} so ${amount}.`,
+  rebuyNever: "The gap never closes fully; the average only approaches the price.",
+  rebuyNoAdvice: "Just arithmetic, no advice to buy.",
+  rebuyHowRow: (months, amount) =>
+    months === 1
+      ? `How we calculate, for 1 month (${amount})`
+      : `How we calculate, for ${months} months (${amount})`,
+  rebuyHowThumb: (amount) => `How we calculate, for the rule of thumb (${amount})`,
+  rebuySoFar: "Bought so far for",
+  rebuyNew: "New purchase",
+  rebuyPaid: "Paid in total",
+  rebuyAfter: (held, bought) => `Amount after (${held} + ${bought})`,
+  rebuyNewAverage: "New average purchase price",
+  rebuyGood: (n) => `Good to know · ${n} notes`,
+  rebuyHintTitle: "A hint, not a recommendation",
+  rebuyHint:
+    "A lower average does not mean the coin will recover. If the price keeps falling, more of your money sits in a coin that loses.",
+  rebuyTaxTitle: "Tax",
+  rebuyTax:
+    "What you buy now starts its own one-year period. When you sell, the oldest purchase counts first, so a lower average does not lower the taxable gain.",
+  rebuyOnlyTitle: "Crypto only",
+  rebuyOnly:
+    "ETFs in managed portfolios are not bought by hand; there is no such table there.",
 };
 
 export const cryptoText = defineMessages({ de, en });

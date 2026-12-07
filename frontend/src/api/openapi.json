@@ -20259,6 +20259,104 @@
         "title": "CodeMonth",
         "description": "One spending code of the chosen month's regular spending (MonthFigures.groups): its\namount and its mean over `baseline`, the mean „Was diesen Monat anders ist“ uses (from the\nfirst earlier month with any spending of it); None below three earlier months."
       },
+      "CoinAverage": {
+        "properties": {
+          "cost_eur": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Cost Eur"
+          },
+          "units": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,18})?$",
+            "title": "Units"
+          },
+          "average_eur": {
+            "type": "string",
+            "pattern": "^[0-9]+(\\.[0-9]{1,8})?$",
+            "title": "Average Eur"
+          },
+          "versus": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+(\\.[0-9]{1,6})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Versus"
+          },
+          "below": {
+            "type": "boolean",
+            "title": "Below",
+            "default": false
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "cost_eur",
+          "units",
+          "average_eur"
+        ],
+        "title": "CoinAverage",
+        "description": "„Ø Kaufpreis“ (phase 10 §7.33 (a), (b), D420, D421; rules/coin_average.py): the cost of\nthe units still held ÷ those units, both of the open lots; `versus` today's price against\nit (price × units ÷ cost − 1, signed; None without a price) and `below` when the price is\nmore than 10 % below it (the chip „N % unter eurem Schnitt“). Computed on read, never\nstored. A coin with a purchase price missing, a cost of 0 or nothing held has none."
+      },
+      "CoinRebuy": {
+        "properties": {
+          "coin_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Coin Id"
+          },
+          "symbol": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Symbol"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name",
+            "default": ""
+          },
+          "price_eur": {
+            "type": "string",
+            "pattern": "^[0-9]+(\\.[0-9]{1,8})?$",
+            "title": "Price Eur"
+          },
+          "average": {
+            "$ref": "#/components/schemas/CoinAverage"
+          },
+          "half_gap": {
+            "$ref": "#/components/schemas/RebuyRow"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/RebuyRow"
+            },
+            "type": "array",
+            "title": "Rows"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "coin_id",
+          "price_eur",
+          "average",
+          "half_gap"
+        ],
+        "title": "CoinRebuy",
+        "description": "„Nachkaufen senkt den Schnitt“ for one coin with the chip, over all its accounts\n(§7.33 (c), (d), D424): its average, today's price, the rule of thumb and the rows."
+      },
       "CommuteComponent": {
         "properties": {
           "amount": {
@@ -21092,6 +21190,16 @@
             "minimum": 0.0,
             "title": "Lots",
             "default": 0
+          },
+          "average": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CoinAverage"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "additionalProperties": false,
@@ -21321,6 +21429,16 @@
               }
             ],
             "title": "Coin Id"
+          },
+          "average": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CoinAverage"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "additionalProperties": false,
@@ -46486,6 +46604,68 @@
         "title": "RebookBlocker",
         "description": "An earlier confirmed line of the payee that „Diese auch auf … umbuchen“ would refuse\nto re-book (phase 6 D160): it must be changed by hand first. category: its one row's\ncategory, or None for a split; a line already in the chosen category is not re-booked,\nso it blocks nothing for that answer."
       },
+      "RebuyNone": {
+        "type": "string",
+        "enum": [
+          "no_plan",
+          "reserve_first",
+          "no_crypto"
+        ],
+        "title": "RebuyNone",
+        "description": "Why „Nachkaufen senkt den Schnitt“ has no amount rows (phase 10 §7.33 (c) 5, D425)."
+      },
+      "RebuyRow": {
+        "properties": {
+          "months": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Months"
+          },
+          "amount_eur": {
+            "type": "string",
+            "pattern": "^[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Amount Eur"
+          },
+          "units": {
+            "type": "string",
+            "pattern": "^[0-9]+(\\.[0-9]{1,18})?$",
+            "title": "Units"
+          },
+          "units_after": {
+            "type": "string",
+            "pattern": "^[0-9]+(\\.[0-9]{1,18})?$",
+            "title": "Units After"
+          },
+          "paid_after_eur": {
+            "type": "string",
+            "pattern": "^[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Paid After Eur"
+          },
+          "average_eur": {
+            "type": "string",
+            "pattern": "^[0-9]+(\\.[0-9]{1,8})?$",
+            "title": "Average Eur"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "amount_eur",
+          "units",
+          "units_after",
+          "paid_after_eur",
+          "average_eur"
+        ],
+        "title": "RebuyRow",
+        "description": "One purchase and the average it gives (§7.33 (c) 2, 3, D423): `months` of the plan's\ncrypto money, or None for the rule of thumb's purchase (as many units as held). Units\nbought = amount ÷ price (8 places); the new average = (cost + amount) ÷ (units + bought);\nthe purchase's fee is not counted."
+      },
       "ReceiptProof": {
         "type": "string",
         "enum": [
@@ -50112,6 +50292,16 @@
             },
             "type": "array",
             "title": "Coins"
+          },
+          "rebuy": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SellRebuy"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "additionalProperties": false,
@@ -50387,6 +50577,43 @@
           "state"
         ],
         "title": "SellPlanLot"
+      },
+      "SellRebuy": {
+        "properties": {
+          "monthly_eur": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]+(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Monthly Eur"
+          },
+          "none": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RebuyNone"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "coins": {
+            "items": {
+              "$ref": "#/components/schemas/CoinRebuy"
+            },
+            "type": "array",
+            "title": "Coins"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "SellRebuy",
+        "description": "The tab's „Nachkaufen“ tables (§7.33 (c)): the adopted plan's monthly crypto amount\n(`amount_crypto` of Ziel's checklist, D422) or why there is none, and each coin with the\nchip."
       },
       "SellState": {
         "type": "string",

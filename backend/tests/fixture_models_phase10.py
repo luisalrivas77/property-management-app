@@ -30,6 +30,7 @@ import yaml
 from fixture_models import Lenient
 from fixture_models_angaben_topics import AngabenTopicsFixture
 from fixture_models_booked_inputs import BookedInputsFixture
+from fixture_models_coin_average import CoinAverageFixture
 from fixture_models_goal_moved import GoalMovedFixture, KindPlanPartsFixture
 from fixture_models_money_weighted import MoneyWeightedFixture
 from fixture_models_point7_etf import FundSourcesFixture, RestOfYearFixture
@@ -1918,6 +1919,7 @@ MODELS: dict[str, type[Schema]] = {
     "rest_of_year_sale": RestOfYearSaleFixture,  # §7.29 (f), D395
     "fund_price_sources": FundSourcesFixture,  # §7.28 (a)
     "sell_plan": SellPlanFixture,  # §7.26 (a), (b)
+    "coin_average": CoinAverageFixture,  # §7.33
 }
 
 
