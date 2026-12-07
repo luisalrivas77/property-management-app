@@ -25,6 +25,8 @@ kept_both queues `match_transaction` for the later line, which waited for the de
 
 import hmac
 import logging
+import threading
+from collections import OrderedDict
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
@@ -53,6 +55,7 @@ from hausbuch import i18n
 from hausbuch.db.tables import account as account_table
 from hausbuch.db.tables import allocation as allocation_table
 from hausbuch.db.tables import document as document_table
+from hausbuch.db.tables import document_file as file_table
 from hausbuch.db.tables import event as event_table
 from hausbuch.db.tables import possible_duplicate as duplicate_table
 from hausbuch.db.tables import proposal as proposal_table
@@ -93,6 +96,7 @@ from hausbuch.schemas.enums import (
     DocumentType,
     DuplicateStatus,
     EntityType,
+    ExtractionKind,
     ImportStatus,
     ProposalStatus,
 )
@@ -214,6 +218,7 @@ def import_statement(
 
     ibans = [_protect(line.counterparty_iban, iban_key) for line in statement.lines]
     hashes = _line_hashes(account_id, statement, iban_key)
+    covered = _covered_by_other_format(ctx.conn, account_id, statement, hashes, first, last)
     from_file = statement.closing_balance is not None
     imported = ctx.conn.execute(
         insert(import_table)
@@ -235,17 +240,23 @@ def import_statement(
         .returning(import_table.c.id)
     ).scalar_one()
 
-    inserted = ctx.conn.execute(
-        pg_insert(transaction_table)
-        .values(
-            [
-                _transaction_values(ctx, account_id, imported, line, iban, line_hash)
-                for line, iban, line_hash in zip(statement.lines, ibans, hashes, strict=True)
-            ]
+    rows = [
+        _transaction_values(ctx, account_id, imported, line, iban, line_hash)
+        for index, (line, iban, line_hash) in enumerate(
+            zip(statement.lines, ibans, hashes, strict=True)
         )
-        .on_conflict_do_nothing(index_elements=["workspace_id", "account_id", "line_hash"])
-        .returning(transaction_table.c.id, transaction_table.c.line_hash)
-    ).all()
+        if index not in covered  # D433: the account holds it from another format already
+    ]
+    inserted = (
+        ctx.conn.execute(
+            pg_insert(transaction_table)
+            .values(rows)
+            .on_conflict_do_nothing(index_elements=["workspace_id", "account_id", "line_hash"])
+            .returning(transaction_table.c.id, transaction_table.c.line_hash)
+        ).all()
+        if rows
+        else []
+    )
     id_by_hash = {row.line_hash.hex(): row.id for row in inserted}
     new_ids = [id_by_hash[h] for h in dict.fromkeys(hashes) if h in id_by_hash]
     _record_duplicates(ctx, account_id, first, last, new_ids)
@@ -376,6 +387,7 @@ _NEW_ACCOUNT_WORDS: dict[StatementFormat, tuple[str, str | None, str | None]] = 
     StatementFormat.CAMT: ("Girokonto", None, None),
     StatementFormat.CSV_CAMT: ("Girokonto Sparkasse", "Sparkasse", "Sparkasse"),
     StatementFormat.DKB_CSV: ("Girokonto DKB", "DKB", "DKB"),
+    StatementFormat.DKB_PDF: ("Girokonto DKB", "DKB", "DKB"),
     # The card statement names no issuer the reader keeps, so the person types the bank: an
     # institution's name is never guessed (13 Nov 2026).
     StatementFormat.CARD_PDF: ("Kreditkarte", None, None),
@@ -383,15 +395,61 @@ _NEW_ACCOUNT_WORDS: dict[StatementFormat, tuple[str, str | None, str | None]] = 
 }
 
 
-def refused_statement_file(
+# A stored original never changes (content-addressed, principle 6), so its reading as a
+# statement file is kept in process, per workspace and SHA-256 (phase 6 §19, 7 Dec 2026): a
+# PDF costs about 0.2 s of CPU to read, and the document page and the Zu prüfen card read it
+# on every load while the offer stands. The reading or the refusal's code; an original the
+# store cannot give back is not kept. The least recently used is dropped first.
+_READINGS_MAX = 32
+_readings: OrderedDict[tuple[UUID, bytes, str], ParsedStatement | str] = OrderedDict()
+_readings_lock = threading.Lock()
+
+
+def stored_statement_reading(
     conn: Connection, store: BlobStore, document_id: UUID
-) -> ParsedStatement | None:
-    """The statement a document stored through Dokumente holds, for „Auf Konto importieren“
-    and „Konto anlegen und einlesen“: only for a document whose read failed with
-    proposal.bank_file_not_read (still failed, not superseded) and that no import holds yet,
-    so only such a document's original is read and parsed here. None for any other document,
-    for a file the import would refuse and for an original the store cannot give back (the
-    import itself then reports the reason)."""
+) -> ParsedStatement | str | None:
+    """The stored original read as a statement file (services.bank.parse_statement): the
+    statement, or the RuleError code the import would refuse it with; None when the document
+    or its original cannot be read. Read once per workspace and file (_readings)."""
+    d, f = document_table.c, file_table.c
+    row = conn.execute(
+        select(d.workspace_id, d.file_sha256, f.media_type)
+        .join(file_table, (f.workspace_id == d.workspace_id) & (f.sha256 == d.file_sha256))
+        .where(d.id == document_id)
+    ).one_or_none()
+    if row is None:
+        return None
+    key = (row.workspace_id, bytes(row.file_sha256), row.media_type)
+    with _readings_lock:
+        if key in _readings:
+            _readings.move_to_end(key)
+            return _readings[key]
+    try:
+        data = read_original(conn, store, document_id)
+    except Exception:  # noqa: BLE001 - an offer is never worth an unreachable document page
+        return None
+    reading: ParsedStatement | str
+    try:
+        reading = parse_statement(data, row.media_type).statement
+    except RuleError as refused:
+        reading = refused.code
+    except Exception:  # noqa: BLE001 - a file the parsers cannot take is no offer either
+        return None
+    with _readings_lock:
+        _readings[key] = reading
+        _readings.move_to_end(key)
+        while len(_readings) > _READINGS_MAX:
+            _readings.popitem(last=False)
+    return reading
+
+
+def _waits_for_an_import(
+    conn: Connection, document_id: UUID, without_bookings: bool | None
+) -> bool:
+    """A document stored through Dokumente whose read failed with proposal.bank_file_not_read
+    (still failed, not superseded) or, since §19 (D434), a statement whose AI reading gave no
+    bookings (statement_without_bookings; `without_bookings` when the caller knows it
+    already), and that no import holds yet."""
     from .proposals import PROPOSAL_BANK_FILE_NOT_READ  # proposals imports matching
 
     p = proposal_table.c
@@ -401,15 +459,45 @@ def refused_statement_file(
         p.error_code == PROPOSAL_BANK_FILE_NOT_READ,
     )
     imported = exists().where(import_table.c.document_id == document_id)
-    if not conn.execute(select(refused & ~imported)).scalar_one():
+    if conn.execute(select(refused & ~imported)).scalar_one():
+        return True
+    if without_bookings is None:
+        return statement_without_bookings(conn, document_id)
+    return without_bookings
+
+
+def refused_statement_file(
+    conn: Connection,
+    store: BlobStore,
+    document_id: UUID,
+    *,
+    without_bookings: bool | None = None,
+) -> ParsedStatement | None:
+    """The statement a document stored through Dokumente holds, for „Auf Konto importieren“
+    and „Konto anlegen und einlesen“: only for a document waiting for an import
+    (_waits_for_an_import), so only such a document's original is read and parsed here. None
+    for any other document, for a file the import would refuse and for an original the store
+    cannot give back (the import itself then reports the reason)."""
+    if not _waits_for_an_import(conn, document_id, without_bookings):
         return None
-    media_type = document_media_type(conn, document_id)
-    if media_type is None:
+    reading = stored_statement_reading(conn, store, document_id)
+    return reading if isinstance(reading, ParsedStatement) else None
+
+
+def refused_statement_error(
+    conn: Connection,
+    store: BlobStore,
+    document_id: UUID,
+    *,
+    without_bookings: bool | None = None,
+) -> str | None:
+    """Phase 6 §19 (D431 amended): the code the import refuses a waiting document's file with
+    (statement.pdf_unbalanced for a DKB PDF that disagrees with its own balances), so its page
+    and its Zu prüfen card say why no „Auf Konto importieren“ is offered. None otherwise."""
+    if not _waits_for_an_import(conn, document_id, without_bookings):
         return None
-    try:
-        return parse_statement(read_original(conn, store, document_id), media_type).statement
-    except Exception:  # noqa: BLE001 - an offer is never worth an unreachable document page
-        return None
+    reading = stored_statement_reading(conn, store, document_id)
+    return reading if isinstance(reading, str) else None
 
 
 def statement_file_kind(statement: ParsedStatement) -> AccountKind | None:
@@ -454,7 +542,12 @@ def statement_file_held(conn: Connection, statement: ParsedStatement, digest: by
 
 
 def statement_offer(
-    conn: Connection, store: BlobStore, document_id: UUID, *, iban_key: bytes
+    conn: Connection,
+    store: BlobStore,
+    document_id: UUID,
+    *,
+    iban_key: bytes,
+    without_bookings: bool | None = None,
 ) -> StatementFileOffer | None:
     """For „Auf Konto importieren“ (phase 6 D176 (3), step 4): the accounts a statement file
     stored as a document can be imported onto (refused_statement_file says which documents).
@@ -470,7 +563,7 @@ def statement_offer(
     number and the file holds a booked line: „Konto anlegen und einlesen“, with the starting
     balance the account gets (statement_file_anchor). None when the file is no longer one of
     these statements."""
-    statement = refused_statement_file(conn, store, document_id)
+    statement = refused_statement_file(conn, store, document_id, without_bookings=without_bookings)
     if statement is None:
         return None
     kind = statement_file_kind(statement)
@@ -876,7 +969,8 @@ def preview_import(
     _route(conn, account, statement, iban_key)
     if not statement.lines:
         raise RuleError(rules.EMPTY, "the file holds no booked line")
-    hashes = list(dict.fromkeys(_line_hashes(account_id, statement, iban_key)))
+    positions = _line_hashes(account_id, statement, iban_key)
+    hashes = list(dict.fromkeys(positions))
     known = {
         row.line_hash.hex()
         for row in conn.execute(
@@ -886,9 +980,16 @@ def preview_import(
             )
         )
     }
+    # Phase 6 §19, D433: the lines the account holds already from another format count as
+    # import_statement counts them, so a sync over a period a DKB PDF holds stores nothing.
+    dates = [line.booking_date for line in statement.lines]
+    covered = _covered_by_other_format(
+        conn, account_id, statement, positions, min(dates), max(dates)
+    )
+    new = {h for i, h in enumerate(positions) if i not in covered and h not in known}
     return SyncPreview(
         lines_total=len(statement.lines),
-        lines_new=sum(1 for h in hashes if h not in known),
+        lines_new=len(new),
         closing_balance=statement.closing_balance,
         last_booking_on=max(line.booking_date for line in statement.lines),
     )
@@ -1127,6 +1228,40 @@ def resolve_duplicate(
             ctx.conn, workspace_id=ctx.workspace_id, transaction_id=later.id
         )
     return _to_duplicate(row)
+
+
+def _covered_by_other_format(
+    conn: Connection,
+    account_id: UUID,
+    statement: ParsedStatement,
+    hashes: Sequence[str],
+    first: date,
+    last: date,
+) -> set[int]:
+    """D433 (phase 6 §19): the file's lines the account holds already from another format when
+    one side is DKB's PDF (rules.covered_by_other_format). One read of the account's lines in
+    the file's days, only when a DKB PDF is imported or the account holds one. A stored DKB
+    PDF always agrees with its own balances: an unbalanced one is refused whole (D431
+    amended), so its lines never block the CSV or the sync of that period."""
+    if statement.format is not StatementFormat.DKB_PDF:
+        holds_pdf = conn.execute(
+            select(import_table.c.id)
+            .where(
+                import_table.c.account_id == account_id,
+                import_table.c.format == StatementFormat.DKB_PDF.value,
+            )
+            .limit(1)
+        ).first()
+        if holds_pdf is None:
+            return set()
+    stored = _stored_lines(conn, account_id, since=first, through=last)
+    known = {line.line_hash for line in stored}
+    return rules.covered_by_other_format(
+        statement.format,
+        [(line.booking_date, line.amount) for line in statement.lines],
+        stored,
+        held={index for index, digest in enumerate(hashes) if digest in known},
+    )
 
 
 def _record_duplicates(
@@ -1493,8 +1628,83 @@ TEXTS = i18n.Texts(
             "Same day, amount and payee in two different file formats.",
         ),
         "duplicate.question": ("Ist das dieselbe Buchung?", "Is this the same transaction?"),
+        # Phase 6 §19 (b′), D434: a statement read by the model, which reads no bookings.
+        "no_bookings": (
+            "Aus diesem Kontoauszug sind keine Buchungen eingelesen: die KI liest bei einem "
+            "Kontoauszug nur Zeitraum und Salden.",
+            "No bookings were read from this statement: the AI reads only the period and the "
+            "balances of a statement.",
+        ),
+        "no_bookings.question": (
+            "Steht hier „Auf Konto importieren“, liest Hausbuch die Datei selbst ein; sonst für "
+            "diesen Zeitraum den CSV-Export der Bank auf dem Konto hochladen (bei DKB: Umsätze › "
+            "Exportieren › CSV).",
+            "If “Import to account” („Auf Konto importieren“) shows here, Hausbuch reads the "
+            "file itself; otherwise upload the bank's CSV export for this period on the account "
+            "(at DKB: Umsätze › Exportieren › CSV).",
+        ),
     },
 )
+
+
+# --- A statement that gave no bookings (phase 6 §19 (b′), D434) -----------------------------
+
+
+def _without_bookings(document_id: UUID | None = None, *, decided_only: bool = False) -> Select:
+    """The documents whose newest reading is an account statement's (kind `statement`; ready,
+    applied or rejected, or with `decided_only` applied or rejected only), uploaded by a
+    person (never the bank sync's own PDFs), not typed as another kind of statement (a
+    subtype), and that no statement import holds: the model read their
+    period and balances but no booking, and no import was made (7 Dec 2026). With the
+    reading's last change, for the card's time. One query; derived on read, nothing stored."""
+    p, d = proposal_table.c, document_table.c
+    newest = (
+        select(p.document_id, p.kind, p.status, p.updated_at)
+        .distinct(p.document_id)
+        .where(p.document_id.in_(select(p.document_id).where(p.kind == ExtractionKind.STATEMENT)))
+        .order_by(p.document_id, p.created_at.desc(), p.id.desc())
+    )
+    if document_id is not None:
+        newest = newest.where(p.document_id == document_id)
+    newest = newest.subquery()
+    return (
+        select(newest.c.document_id, newest.c.updated_at)
+        .join(document_table, d.id == newest.c.document_id)
+        .where(
+            newest.c.kind == ExtractionKind.STATEMENT.value,
+            newest.c.status.in_(
+                [ProposalStatus.APPLIED.value, ProposalStatus.REJECTED.value]
+                + ([] if decided_only else [ProposalStatus.READY.value])
+            ),
+            d.source != DocumentSource.BANK_SYNC.value,
+            d.subtype.is_(None),
+            ~exists().where(import_table.c.document_id == newest.c.document_id),
+        )
+    )
+
+
+def statement_without_bookings(conn: Connection, document_id: UUID) -> bool:
+    """D434: whether this document is a statement that gave no bookings (its page says so)."""
+    return conn.execute(_without_bookings(document_id)).first() is not None
+
+
+def no_bookings_inbox_items(conn: Connection) -> list[InboxItem]:
+    """D434: one Zu prüfen card per statement that gave no bookings, with what to do: „Auf
+    Konto importieren“ when Hausbuch reads the stored file itself (the card loads the offer),
+    else the bank's CSV export for the period. Only once the reading is applied or rejected:
+    while it is still ready, its own proposal card stands for the document (one card per
+    document, 7 Dec 2026). It goes when the file is imported, the reading is replaced by
+    another kind, or the document is deleted."""
+    return [
+        InboxItem(
+            kind=InboxItemKind.STATEMENT_NO_BOOKINGS,
+            created_at=row.updated_at,
+            reasoning=TEXTS("no_bookings"),
+            question=TEXTS("no_bookings.question"),
+            document_id=row.document_id,
+        )
+        for row in conn.execute(_without_bookings(decided_only=True)).all()
+    ]
 
 
 def import_inbox_items(conn: Connection) -> list[InboxItem]:

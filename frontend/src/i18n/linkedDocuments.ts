@@ -138,6 +138,21 @@ export const linkedDocumentsText = defineMessages({
       `Inzwischen gibt es schon ein Konto mit dieser ${number}. Bitte die Seite neu laden und die Datei mit „Auf Konto importieren“ darauf ` +
       "einlesen.",
     creating: "Legt an und liest ein …",
+    // An exchange's export stored through Dokumente (phase-6.md §19, D428–D430)
+    exchangeIntro: (exchange: string) =>
+      `Das ist ein Export von ${exchange}. Hausbuch liest ihn selbst, ohne KI, auf das Konto der Börse ein, direkt aus der gespeicherten ` +
+      "Datei; ein zweites Hochladen ist nicht nötig.",
+    exchangeNoAccount: (exchange: string) =>
+      `Das ist ein Export von ${exchange}. Hausbuch liest ihn selbst, ohne KI, auf das Konto der Börse ein; dieses Konto gibt es in ` +
+      "Hausbuch noch nicht. Hausbuch legt es an und liest den Export gleich ein.",
+    exchangeWithdrawalsFirst:
+      "Das ist der Auszahlungsverlauf von Binance. Er ergänzt die Auszahlungen eines Binance-Kontos: zuerst den Transaktionsverlauf " +
+      "einlesen, dann hier „Auf Konto importieren“ wählen.",
+    exchangeSpotHistory:
+      "Das ist die Spot-Handelshistorie von Binance. Hausbuch braucht sie nicht: der Transaktionsverlauf und der Auszahlungsverlauf " +
+      "enthalten alles.",
+    exchangeReadOnto: "Eingelesen auf ",
+    exchangeName: "Börse",
   },
   en: {
     storedExisted: "The file is already under Documents.",
@@ -240,5 +255,20 @@ export const linkedDocumentsText = defineMessages({
     taken: (number: string) =>
       `An account with this ${number} exists by now. Please reload the page and import the file onto it with “Import to account”.`,
     creating: "Creating and importing …",
+    // An exchange's export stored through Documents (phase-6.md §19, D428–D430)
+    exchangeIntro: (exchange: string) =>
+      `This is an export from ${exchange}. Hausbuch reads it itself, without AI, onto the exchange's account, straight from the stored ` +
+      "file; there is no need to upload it again.",
+    exchangeNoAccount: (exchange: string) =>
+      `This is an export from ${exchange}. Hausbuch reads it itself, without AI, onto the exchange's account; that account does not ` +
+      "exist in Hausbuch yet. Hausbuch creates it and reads the export right away.",
+    exchangeWithdrawalsFirst:
+      "This is Binance's withdrawal history. It completes the withdrawals of a Binance account: read the transaction history first, " +
+      "then choose “Import to account” („Auf Konto importieren“) here.",
+    exchangeSpotHistory:
+      "This is Binance's spot trade history. Hausbuch does not need it: the transaction history and the withdrawal history hold " +
+      "everything.",
+    exchangeReadOnto: "Read onto ",
+    exchangeName: "Exchange",
   },
 });

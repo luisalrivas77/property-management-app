@@ -13,7 +13,7 @@ Fixtures: tests/fixtures/phase2/line_hash.yaml, duplicates.yaml, reconcile.yaml,
 """
 
 import hashlib
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
@@ -23,6 +23,7 @@ from hausbuch.schemas.bank import (
     LineForHash,
     ReconcileResult,
     ReconcileStatus,
+    StatementFormat,
     StoredLine,
     WindowSums,
 )
@@ -47,6 +48,9 @@ ACCOUNT_MISMATCH = "statement.account_mismatch"  # the file is another account's
 NO_PAYMENT_IBAN = "statement.no_payment_iban"
 UNSUPPORTED_CURRENCY = "statement.unsupported_currency"  # v1 is EUR only
 EMPTY = "statement.empty"  # no booked line in the file
+# Phase 6 §19 (D431 amended 7 Dec 2026): a DKB PDF whose lines disagree with its own
+# printed balances or Gesamtumsatzsummen is refused whole (no import, no line).
+PDF_UNBALANCED = "statement.pdf_unbalanced"
 OWNER_ACCOUNT = "statement.owner_account"  # owner accounts never hold transactions
 BALANCE_FROM_FILE = "statement.balance_from_file"  # the file declares its own balances
 DUPLICATE_ACCOUNTS_DIFFER = "statement.duplicate_accounts_differ"
@@ -171,6 +175,43 @@ def likely_duplicates(new_line: StoredLine, existing: Sequence[StoredLine]) -> l
         and other.format != new_line.format
         and _same_counterparty(new_line, other)
     )
+
+
+def covered_by_other_format(
+    new_format: StatementFormat,
+    new_lines: Sequence[tuple[date, Decimal]],
+    stored: Sequence[StoredLine],
+    held: Collection[int] = (),
+) -> set[int]:
+    """Phase 6 §19, D433: the positions of a file's lines that its account holds already from
+    another format, when one side is DKB's PDF statement. DKB's PDF prints merchant strings
+    and no IBAN where its CSV and the bank sync carry clean names and IBANs, so D22's hash and
+    likely_duplicates cannot see that they are the same booking: a line of a DKB PDF and a
+    stored line of another format (or a line of another format and a stored DKB PDF line) on
+    the same account, booking day and amount are one booking, matched by count (two equal
+    lines in the file match at most two stored ones, first come first matched). Excluded
+    lines match nothing. `held`: the positions of new lines whose hash the account stores
+    already; D22 skips them, so they spend no match (else a stored line would be spent on a
+    line skipped anyway and its twin booked twice). Every other pair of formats keeps D22
+    unchanged (empty set)."""
+    pdf = new_format is StatementFormat.DKB_PDF
+    counts: dict[tuple[date, Decimal], int] = {}
+    for line in stored:
+        if line.excluded_as_duplicate_of is not None:
+            continue
+        if (line.format is StatementFormat.DKB_PDF) == pdf:
+            continue  # the same side: D22's hash decides
+        key = (line.booking_date, line.amount)
+        counts[key] = counts.get(key, 0) + 1
+    covered = set()
+    for index, (booked, amount) in enumerate(new_lines):
+        if index in held:
+            continue
+        key = (booked, amount)
+        if counts.get(key, 0) > 0:
+            counts[key] -= 1
+            covered.add(index)
+    return covered
 
 
 @dataclass(frozen=True)

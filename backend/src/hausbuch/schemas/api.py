@@ -20,7 +20,13 @@ from pydantic import ConfigDict, Field, field_validator, model_validator
 
 from .advice import AdviceMode
 from .allocation import Allocation, AllocationCategory, AllocationSet, MatchingRule
-from .bank import StatementFileImport, StatementFileOffer, StatementImport, Transaction
+from .bank import (
+    ExchangeFileOffer,
+    StatementFileImport,
+    StatementFileOffer,
+    StatementImport,
+    Transaction,
+)
 from .common import (
     Area,
     Fraction,
@@ -380,6 +386,16 @@ class DocumentDetail(Schema):
     # no account holds yet, the accounts „Auf Konto importieren“ offers.
     statement_imports: list[StatementFileImport] = Field(default_factory=list)
     statement_offer: StatementFileOffer | None = None
+    # Phase 6 §19 (D428): for an exchange's export uploaded through Dokumente that no import
+    # holds yet, the exchange read from the file and its accounts „Auf Konto importieren“
+    # offers.
+    exchange_offer: ExchangeFileOffer | None = None
+    # Phase 6 §19 (D434): a statement whose reading gave no bookings and that no import
+    # holds; the page says so and what to do.
+    statement_no_bookings: bool = False
+    # Phase 6 §19 (D431 amended): why a waiting statement file gets no „Auf Konto
+    # importieren“: the code its import refuses it with (statement.pdf_unbalanced, …).
+    statement_file_error: str | None = None
     # D193, „Dokument löschen“: whether DELETE /documents/{id} would delete it, and if not, why
     # (one `document.delete_blocked.<kind>` code per kind of row that depends on it).
     deletable: bool
@@ -692,6 +708,9 @@ class InboxItemKind(StrEnum):
     # Phase 6 step 4 (principle 7): a depot's latest report disagrees with the confirmed
     # movements to its date, re-checked on every read; `account_id` is the depot,
     # `document_id` the report.
+    # Phase 6 §19 (D434): a statement whose reading gave no bookings and that no import holds;
+    # `document_id` is the statement.
+    STATEMENT_NO_BOOKINGS = "statement_no_bookings"
     HOLDINGS_MISMATCH = "holdings_mismatch"
     # D292 (1): a trade line of a depot's cash statement whose ISIN or units cannot be read
     # and whose trade no movement carries („Kauf ohne Stückzahl“).

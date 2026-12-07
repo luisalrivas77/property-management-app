@@ -47,6 +47,8 @@ from hausbuch.db.tables import event as event_table
 from hausbuch.db.tables import holding_statement as holding_table
 from hausbuch.db.tables import movement_group as group_table
 from hausbuch.db.tables import movement_import as import_table
+from hausbuch.db.tables import wallet_address as address_table
+from hausbuch.db.tables import wallet_sync as sync_table
 from hausbuch.rules import errors as E
 from hausbuch.rules import exchange as rules
 from hausbuch.rules.errors import RuleError
@@ -656,6 +658,7 @@ def import_export(
         effective_date=last.date(),
     )
     _relink_after_import(ctx, account_id)
+    _read_wallets_after(ctx, new)
     return ExchangeUpload(
         movement_import=_to_import(imported),
         withdrawals_open=len(_open_withdrawals(_current(ctx.conn, account_id))),
@@ -734,6 +737,37 @@ def _relink_after_import(ctx: CommandContext, account_id: UUID) -> None:
     relink(ctx, account_id)  # an EUR deposit or withdrawal finds its bank leg (D162)
     chain_transfers.relink(ctx)  # a coin withdrawal or deposit finds its chain leg (D184)
     queue_deposit_lookups(ctx)  # D181 (c) amended: a BSC withdrawal's deposit, read by hash
+
+
+def _read_wallets_after(ctx: CommandContext, new: Sequence[ExchangeMovement]) -> None:
+    """Phase 6 §19 (c), D435: a new coin withdrawal newer than the last successful reading of any
+    active own wallet address (one never read counts as older) queues the refresh_crypto job
+    „Jetzt aktualisieren“ queues (its lock and two-minute rule apply), so the arrivals are read
+    and linked now instead of at the next morning's sync. No query without a coin withdrawal."""
+    newest = max(
+        (
+            mv.occurred_at
+            for mv in new
+            if mv.kind is MovementKind.INTERNAL_TRANSFER_OUT and mv.asset != rules.EUR
+        ),
+        default=None,
+    )
+    if newest is None:
+        return
+    a, s = address_table.c, sync_table.c
+    last_read = (
+        select(func.max(s.finished_at))
+        .where(s.address_id == a.id, s.status == "succeeded")
+        .scalar_subquery()
+    )
+    stale = ctx.conn.execute(
+        select(a.id).where(a.active.is_(True), func.coalesce(last_read < newest, True)).limit(1)
+    ).first()
+    if stale is None:
+        return
+    from ..crypto_refresh import queue_refresh  # it imports the jobs
+
+    queue_refresh(ctx)
 
 
 def _zone_fields(kind: ExportKind, offset: timedelta | None) -> dict:

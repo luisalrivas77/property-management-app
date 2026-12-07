@@ -81,9 +81,16 @@ from hausbuch.schemas.extraction import EXTRACTION_MODELS, asked_fields
 from hausbuch.services import documents as document_service
 from hausbuch.services import proposals
 from hausbuch.services import statements as statement_service
-from hausbuch.services.bank import card_pdf, depot_pdf, is_bank_export, is_card_statement
+from hausbuch.services.bank import (
+    card_pdf,
+    depot_pdf,
+    dkb_pdf,
+    is_bank_export,
+    is_card_statement,
+)
 from hausbuch.services.context import Actor, new_command
 from hausbuch.services.exchange import is_exchange_export
+from hausbuch.services.exchange.stored import import_onto_only_exchange
 from hausbuch.services.workspace_settings import private_ai_allowed
 from hausbuch.settings import Settings
 from hausbuch.storage import BlobStore
@@ -274,6 +281,8 @@ def _fail(
             )
             if code == CARD_STATEMENT and document_id is not None:
                 fields = fields | _follow_account(ctx, deps, document_id)
+            elif code == EXCHANGE_EXPORT and document_id is not None:
+                fields = fields | _follow_exchange(ctx, deps, document_id)
     except Exception as exc:
         fields = fields | {"record_exc_type": type(exc).__name__}
         logger.error("document read failure not recorded", extra={"fields": fields})
@@ -296,6 +305,18 @@ def _follow_account(ctx, deps: JobDeps, document_id: UUID) -> dict:
     except Exception as exc:  # noqa: BLE001 - the offer waits; the failure stays recorded
         return {"follow": "refused", "follow_exc_type": type(exc).__name__}
     return {"follow": "imported" if imported is not None else "waiting"}
+
+
+def _follow_exchange(ctx, deps: JobDeps, document_id: UUID) -> dict:
+    """Phase 6 §19 (D429): an exchange's export read at once onto the one account of its
+    exchange (services.exchange.stored.import_onto_only_exchange) under a savepoint; the log
+    fields it adds (the outcome only)."""
+    try:
+        with ctx.conn.begin_nested():
+            upload = import_onto_only_exchange(ctx, deps.blob_store, document_id)
+    except Exception as exc:  # noqa: BLE001 - the offer waits; the stop stays recorded
+        return {"follow": "refused", "follow_exc_type": type(exc).__name__}
+    return {"follow": "imported" if upload is not None else "waiting"}
 
 
 class JobFailed(Exception):
@@ -434,7 +455,9 @@ def _is_card_statement(pages: list[str]) -> bool:
     """A card statement (services.bank.card_pdf, consors_pdf) or, since phase 6 step 4, a
     depot's cash statement (services.bank.depot_pdf) by its printed layout: both are read by
     code on their account only."""
-    return bool(pages) and (is_card_statement(pages) or depot_pdf.looks_like(pages))
+    return bool(pages) and (
+        is_card_statement(pages) or depot_pdf.looks_like(pages) or dkb_pdf.looks_like(pages)
+    )
 
 
 def _is_exchange_export(original: _Original) -> bool:

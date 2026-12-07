@@ -1,0 +1,293 @@
+# Parser fixture: DKB's PDF Kontoauszug of a current account (services.bank.dkb_pdf through
+# services.bank.parse_statement; docs/phases/phase-6.md §19 (b), D431), and the rule that keeps
+# its overlap with another format from being booked twice (rules.statements.
+# covered_by_other_format, D433).
+#
+# The input is the statement's text layer as pypdf's LAYOUT mode extracts it, one string per
+# page (`pages`, named; a case lists the names in order and may replace one text on a page,
+# `edits`). The tests also draw each page into a PDF in a fixed-width font and check the bytes
+# path (the format sniff on the plain text, the reader on the layout text) gives the same. The
+# statements are INVENTED in the layout of one real statement read on the dev box on
+# 7 Dec 2026 (never committed): nothing here is from it, its period and days included.
+#
+# The layout the cases pin:
+#   - page 1: „Deutsche Kreditbank AG“, the address block, „Kontoauszug MM/YYYY … Seite n von m“,
+#     the account line „DKB-Cash <number>, <IBAN in groups>“, the column header „Datum
+#     Erläuterung Betrag Soll EUR Betrag Haben EUR“, „Kontostand am DD.MM.YYYY, Auszug Nr. n“
+#     with the opening balance, the rows, the bank's footer at the left margin
+#   - later pages: the page head, the account line (with a trailing comma), the holders' line,
+#     the column header, the rows; after the last row „Kontostand am DD.MM.YYYY um HH:MM Uhr“
+#     with the closing balance and, at the margin, „Gesamtumsatzsummen Summe Soll EUR<debits>
+#     Anzahl<n> Summe Haben EUR<credits> Anzahl<m>“; a Rechnungsabschluss page may follow
+#   - a row: the booking date (one date), the Erläuterung, the amount in the Soll column
+#     („-“ printed) or the Haben column (unsigned); the lines under it at the Erläuterung
+#     column describe it; a notice row (Pflichtinformation … / Wert: DD.MM.YYYY) prints 0,00
+#
+# Reading rules the cases pin (D431):
+#   - format dkb_pdf; account_iban the printed one, spaces dropped; no account_ref
+#   - each line: booking_date the printed date; value_date only from „/ Wert: …“ in the
+#     Erläuterung; amount signed; booking_text the Erläuterung; purpose the lines under it
+#     joined by one space; counterparty_name the first of them (a card payment's merchant up to
+#     its first „/“ with dots as spaces; any other's up to „ DATUM “); no counterparty IBAN, no
+#     reference; a 0,00 notice row is no line
+#   - opening + lines = closing and the lines = Gesamtumsatzsummen (count and sum per column),
+#     else statement.pdf_unbalanced: refused whole, no import, no line (D431 amended 7 Dec
+#     2026); an amount in the wrong column, a missing balance or no single IBAN is
+#     statement.unparsable
+#
+# Cover rule (D433): with one side DKB's PDF, a new line and a stored line of the other side
+# on the same booking day and amount are one booking, matched by count, first come first
+# matched; excluded stored lines match nothing; a new line whose hash is stored already
+# (`held`, D22 skips it) spends no match; two files of the same side are left to D22's hash
+# (nothing covered).
+#
+# Invented names, numbers and amounts; the IBAN is a checksum-valid synthetic IBAN under the
+# Bundesbank test BLZ 10000000. Owner A and Owner B stand for the account holders.
+
+pages:
+  balanced_p1: |2
+    Deutsche Kreditbank AG
+
+           Herrn u.Frau                                                                   Internes Zeichen:
+           Owner A und Owner B                                                            100 00 00
+           Beispielstraße 1
+           10000 Beispielstadt
+
+                                                                                                                     15. April 2025
+           Kontoauszug 4/2025                                                                                     Seite 1 von 3
+           DKB-Cash 0123456789, DE91 1000 0000 0123 4567 89
+
+            Datum          Erläuterung                                                                    Betrag Soll EUR            Betrag Haben EUR
+                           Kontostand am 14.03.2025, Auszug Nr.    4                                                                          2.500,00
+            17.03.2025     Kartenzahlung                                                                           -12,34
+                           BEISPIEL.MARKT.12/BEISPIELSTADT/../DE
+                           2025-03-15T18:21 Debitk.7 2031-01 Zahl.System VISA
+                           Debit
+            20.03.2025     Basislastschrift                                                                        -87,50
+                           MUSTER VERSICHERUNG AG Vertrag
+                           V-0000001 Beitrag Hausrat 03/2025
+                           Gläubiger-ID: DE00ZZZ00000000001
+            20.03.2025     Zahlungseingang                                                                                                       31,20
+                           BEISPIEL HANDEL GMBH
+                           R-0000-0001 Erstattung
+
+
+           Deutsche Kreditbank AG       Vorsitzender des Aufsichtsrats              Telefon 000 000 000 00
+           Beispielallee 1              Beispiel Person                             info@beispiel.invalid
+  balanced_p2: |2
+    Kontoauszug 4/2025                                                                                     Seite 2 von 3
+    DKB-Cash 0123456789, DE91 1000 0000 0123 4567 89,
+    Owner A und Owner B
+
+    Datum           Erläuterung                                                                    Betrag Soll EUR            Betrag Haben EUR
+    24.03.2025      Echtzeitüberweisung                                                                    -750,00
+                    Owner A Krypto-App DATUM 24.03.2025,
+                    09.12 UHR
+    08.04.2025      Kartenzahlung onl                                                                        -7,49
+                    STREAMING.BEISPIEL/Online/../NL
+                    2025-04-06T06:06 Debitk.7 2031-01 Zahl.System VISA
+    09.04.2025      Pflichtinformation / Wert: 08.04.2025                                                                                  0,00
+                    siehe Anlage Nr. 1
+    11.04.2025      Basislastschrift                                                                       -250,00
+                    Owner A und Owner B
+                    Sparplan Beispieldepot AG
+    11.04.2025      Basislastschrift                                                                       -250,00
+                    Owner A und Owner B
+                    Sparplan Beispieldepot AG
+    11.04.2025      Zahlungseingang                                                                                                    3.000,00
+                    Owner B Rücklage
+                    Kontostand am 14.04.2025 um 16:40 Uhr                                                                              4.173,87
+    Anzahl Anlagen                                          1
+    Ihr Dispositionskredit EUR:                             500,00
+
+    Gesamtumsatzsummen                                  Summe Soll EUR-1.357,33     Anzahl6               Summe Haben EUR3.031,20        Anzahl2
+  abschluss_p3: |2
+    Kontoauszug 4/2025                                                                                     Seite 3 von 3
+    DKB-Cash 0123456789, DE91 1000 0000 0123 4567 89,
+
+    Rechnungsabschluss:                                                                                Anlage     1
+
+          Kontostand in EUR am 08.04.2025                                 4.173,87 +
+          Abrechnung 08.04.2025                                                0,00+
+
+cases:
+  - id: two_pages_and_the_rechnungsabschluss
+    description: >-
+      card payments, a direct debit, credits, an instant transfer whose first line carries the
+      DATUM stamp, two equal debits on one day, a 0,00 notice row with its Wert date, and the
+      Rechnungsabschluss page after the totals (never read)
+    pending: phase 6 §19 (b)
+    pages: [balanced_p1, balanced_p2, abschluss_p3]
+    expect:
+      account_iban: DE91100000000123456789
+      opening_balance: "2500.00"
+      closing_balance: "4173.87"
+      line_count: 8
+      total: "1673.87"
+      first_booking_on: 2025-03-17
+      last_booking_on: 2025-04-11
+      lines:
+        - index: 0
+          description: a card payment's merchant up to its first slash, dots as spaces
+          line:
+            booking_date: 2025-03-17
+            amount: "-12.34"
+            counterparty_name: BEISPIEL MARKT 12
+            purpose: BEISPIEL.MARKT.12/BEISPIELSTADT/../DE 2025-03-15T18:21 Debitk.7 2031-01 Zahl.System VISA Debit
+            booking_text: Kartenzahlung
+        - index: 1
+          description: a direct debit's first line is its counterparty, the rest its purpose
+          line:
+            booking_date: 2025-03-20
+            amount: "-87.50"
+            counterparty_name: MUSTER VERSICHERUNG AG Vertrag
+            purpose: "MUSTER VERSICHERUNG AG Vertrag V-0000001 Beitrag Hausrat 03/2025 Gläubiger-ID: DE00ZZZ00000000001"
+            booking_text: Basislastschrift
+        - index: 2
+          description: a credit in the Haben column is positive
+          line:
+            booking_date: 2025-03-20
+            amount: "31.20"
+            counterparty_name: BEISPIEL HANDEL GMBH
+            purpose: BEISPIEL HANDEL GMBH R-0000-0001 Erstattung
+            booking_text: Zahlungseingang
+        - index: 3
+          description: the DATUM stamp is cut from the counterparty, kept in the purpose
+          line:
+            booking_date: 2025-03-24
+            amount: "-750.00"
+            counterparty_name: Owner A Krypto-App
+            purpose: Owner A Krypto-App DATUM 24.03.2025, 09.12 UHR
+            booking_text: Echtzeitüberweisung
+        - index: 5
+          description: the first of two equal debits on one day (D22's position path keeps both)
+          line:
+            booking_date: 2025-04-11
+            amount: "-250.00"
+            counterparty_name: Owner A und Owner B
+            purpose: Owner A und Owner B Sparplan Beispieldepot AG
+            booking_text: Basislastschrift
+
+  - id: totals_count_disagrees
+    description: one line more counted than read; the file is refused whole (D431 amended)
+    pending: phase 6 §19 (b)
+    pages: [balanced_p1, balanced_p2]
+    edits:
+      - {page: 1, old: Anzahl6, new: Anzahl7}
+    error: {code: statement.pdf_unbalanced}
+
+  - id: closing_disagrees
+    description: the printed closing is not the opening plus the lines; refused whole
+    pending: phase 6 §19 (b)
+    pages: [balanced_p1, balanced_p2]
+    edits:
+      - {page: 1, old: "  4.173,87", new: "  4.173,78"}
+    error: {code: statement.pdf_unbalanced}
+
+  - id: a_credit_printed_with_a_minus
+    description: a signed amount in the Haben column is no reading to book
+    pending: phase 6 §19 (b)
+    pages: [balanced_p1, balanced_p2]
+    edits:
+      - {page: 0, old: "  31,20", new: " -31,20"}
+    error: {code: statement.unparsable}
+
+  - id: no_closing_balance
+    description: the last page lost its closing row
+    pending: phase 6 §19 (b)
+    pages: [balanced_p1, balanced_p2]
+    edits:
+      - {page: 1, old: "Kontostand am 14.04.2025 um 16:40 Uhr", new: "Kontostand vom 14.04.2025"}
+    error: {code: statement.unparsable}
+
+  - id: two_ibans
+    description: a page naming another account is no single statement
+    pending: phase 6 §19 (b)
+    pages: [balanced_p1, balanced_p2]
+    edits:
+      - {page: 1, old: "DKB-Cash 0123456789, DE91 1000 0000 0123 4567 89,", new: "DKB-Cash 0123456780, DE43 1000 0000 0123 4567 80,"}
+    error: {code: statement.unparsable}
+
+cover_cases:
+  - id: pdf_after_the_csv
+    description: the CSV holds the first two days; the PDF's lines there are not booked again
+    pending: phase 6 §19 (b)
+    new_format: dkb_pdf
+    new:
+      - [2025-03-17, "-12.34"]
+      - [2025-03-20, "-87.50"]
+      - [2025-03-24, "-750.00"]
+    stored:
+      - {format: dkb_csv, booking_date: 2025-03-17, amount: "-12.34"}
+      - {format: dkb_csv, booking_date: 2025-03-20, amount: "-87.50"}
+    covered: [0, 1]
+
+  - id: counted_not_collapsed
+    description: two equal debits in the PDF, one stored from the CSV; one stays new
+    pending: phase 6 §19 (b)
+    new_format: dkb_pdf
+    new:
+      - [2025-04-11, "-250.00"]
+      - [2025-04-11, "-250.00"]
+    stored:
+      - {format: dkb_csv, booking_date: 2025-04-11, amount: "-250.00"}
+    covered: [0]
+
+  - id: csv_after_the_pdf
+    description: the reverse order; the bank sync's camt is the same as the CSV here
+    pending: phase 6 §19 (b)
+    new_format: camt
+    new:
+      - [2025-03-17, "-12.34"]
+      - [2025-03-18, "-5.00"]
+    stored:
+      - {format: dkb_pdf, booking_date: 2025-03-17, amount: "-12.34"}
+    covered: [0]
+
+  - id: same_side_left_to_the_hash
+    description: two CSVs, or two PDFs, never cover each other (D22's hash decides)
+    pending: phase 6 §19 (b)
+    new_format: dkb_csv
+    new:
+      - [2025-03-17, "-12.34"]
+    stored:
+      - {format: dkb_csv, booking_date: 2025-03-17, amount: "-12.34"}
+      - {format: camt, booking_date: 2025-03-17, amount: "-12.34"}
+    covered: []
+
+  - id: a_line_stored_by_its_hash_spends_no_match
+    description: >-
+      the CSV again with a second equal line: its first line is stored by its hash (D22 skips
+      it), so the stored PDF line covers the second, and the day keeps two bookings, not three
+    pending: phase 6 §19 (b)
+    new_format: dkb_csv
+    new:
+      - [2025-04-11, "-250.00"]
+      - [2025-04-11, "-250.00"]
+    stored:
+      - {format: dkb_csv, booking_date: 2025-04-11, amount: "-250.00"}
+      - {format: dkb_pdf, booking_date: 2025-04-11, amount: "-250.00"}
+    held: [0]
+    covered: [1]
+
+  - id: excluded_lines_match_nothing
+    description: a stored line merged away as a duplicate covers nothing
+    pending: phase 6 §19 (b)
+    new_format: dkb_pdf
+    new:
+      - [2025-03-17, "-12.34"]
+    stored:
+      - {format: dkb_csv, booking_date: 2025-03-17, amount: "-12.34", excluded: true}
+    covered: []
+
+  - id: another_day_or_amount_is_another_booking
+    description: one day off or one cent off is not the same booking
+    pending: phase 6 §19 (b)
+    new_format: dkb_pdf
+    new:
+      - [2025-03-17, "-12.34"]
+      - [2025-03-18, "-12.35"]
+    stored:
+      - {format: dkb_csv, booking_date: 2025-03-18, amount: "-12.34"}
+      - {format: dkb_csv, booking_date: 2025-03-17, amount: "-12.35"}
+    covered: []

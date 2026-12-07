@@ -46,12 +46,14 @@ export const RULE_CODE_TEXT_EN: Record<string, string> = {
     "The second entry only fits if the Grunderwerbsteuer amount above is lowered to this notice. Please apply both or skip the second entry.",
   "proposal.bank_file_not_read":
     "This file is not read with AI: Hausbuch fetched it from the bank during a bank sync, or it is a bank statement or transaction export, a credit card statement or a statement of the depot's cash account. Hausbuch reads such files itself, without AI, onto their account; if it is not there yet, choose “Import to account” („Auf Konto importieren“) or “Create account and import” („Konto anlegen und einlesen“) on the document's page.",
+  "exchange.no_account_offer":
+    "No exchange account can be created from this file: it has already been read, or the exchange has an account already. Please reload the page.",
   "statement.no_account_offer":
     "No new account can be created from this file: it has already been imported, or it is not a statement Hausbuch reads itself. Please reload the page.",
   "statement.follow_unreadable":
     "This file could not be read just now; please click “Import to account” („Auf Konto importieren“) on its page later.",
   "proposal.exchange_export_not_read":
-    "This is an export from an exchange (BISON, Binance or Kraken). Hausbuch reads it itself, without AI, onto the exchange's account: open the exchange's account under Accounts and upload the export there with “Upload the exchange's export” („Export der Börse hochladen“); if there is none yet, create an account of the kind “Exchange (crypto)” („Börse (Krypto)“).",
+    "This is an export from an exchange (BISON, Binance or Kraken). Hausbuch reads it itself, without AI, onto the exchange's account: with “Import to account” („Auf Konto importieren“) on this document's page or under To review, straight from the stored file, without uploading it again. If the account does not exist yet, “Create account and import” („Konto anlegen und einlesen“) creates it.",
   "document.extraction_stale": "The document has been read again in the meantime. Please reload the page and check the fields.",
   "document.extraction_kind_mismatch": "One of the hand-typed fields does not exist for this kind of document; it cannot be saved.",
   "statement.unreconciled": "The computed closing balance does not match the bank's balance.",
@@ -71,6 +73,8 @@ export const RULE_CODE_TEXT_EN: Record<string, string> = {
   "statement.no_payment_iban": "This statement names no IBAN for payments.",
   "statement.unsupported_currency": "Only transactions in euros are supported.",
   "statement.empty": "The file holds no booked transactions.",
+  "statement.pdf_unbalanced":
+    "Hausbuch could not read this statement cleanly: the bookings read do not match its printed balances. Please upload the bank's CSV export for this period (at DKB: Umsätze › Exportieren › CSV).",
   "statement.owner_account": "No statements are imported onto an owner's private account.",
   "statement.balance_from_file": "This statement brings its own balances; no balance is typed.",
   "statement.opening_not_derivable":
@@ -357,5 +361,5 @@ export const AI_ERROR_TEXT_EN: Record<string, string> = {
   "proposal.bank_file_not_read":
     "This is a bank statement or transaction export, a credit card statement or a statement of the depot's cash account. Hausbuch reads the file itself, without AI, onto its account: with “Import to account” („Auf Konto importieren“) on this document's page or under To review, straight from the stored file, without uploading it again. If the account does not exist yet, “Create account and import” („Konto anlegen und einlesen“) creates it from the file.",
   "proposal.exchange_export_not_read":
-    "This is an export from an exchange (BISON, Binance or Kraken). Hausbuch reads it itself, without AI, onto the exchange's account: open the exchange's account under Accounts and upload the export there with “Upload the exchange's export” („Export der Börse hochladen“); if there is none yet, create an account of the kind “Exchange (crypto)” („Börse (Krypto)“).",
+    "This is an export from an exchange (BISON, Binance or Kraken). Hausbuch reads it itself, without AI, onto the exchange's account: with “Import to account” („Auf Konto importieren“) on this document's page or under To review, straight from the stored file, without uploading it again. If the account does not exist yet, “Create account and import” („Konto anlegen und einlesen“) creates it.",
 };

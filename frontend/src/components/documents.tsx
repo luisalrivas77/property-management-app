@@ -800,7 +800,16 @@ function StatementImportForm({ detail, onImported }: { detail: DocumentDetail; o
 
   if (imported) return <StatementImportsNotice imports={[imported]} followed={followed} />;
   if (detail.statement_imports?.length) return <StatementImportsNotice imports={detail.statement_imports} />;
-  if (!offer) return null;
+  if (!offer) {
+    // Phase 6 §19 (D431 amended): why no „Auf Konto importieren“ (a DKB PDF that disagrees with
+    // its own balances is refused; the text points to the CSV export).
+    const refused = detail.statement_file_error ? ruleCodeText(detail.statement_file_error) : null;
+    return refused ? (
+      <div className="notice notice-warn" role="status">
+        <p>{refused}</p>
+      </div>
+    ) : null;
+  }
   const words = statementWords(t, offer.account_kind);
   const only = candidates.length === 1 ? candidates[0] : undefined;
   const created = (result: StatementFileImport, others?: FollowedStatements) => {
@@ -1073,6 +1082,218 @@ function CreateStatementAccountForm({
           <p>{t.taken(words.number)}</p>
         </div>
       ) : null}
+      <div className="row">
+        <Submit busy={busy} busyLabel={t.creating}>
+          {t.createAndImport}
+        </Submit>
+      </div>
+      <FormBanner errors={form.errors} />
+    </form>
+  );
+}
+
+/** „Auf Konto importieren“ for an exchange's export stored through Dokumente (phase-6.md §19,
+ * D428–D430): Hausbuch reads it itself, without AI, onto the exchange's account, straight from the
+ * stored file; never "upload it again on the account page". The exchange and its accounts come
+ * from GET /documents/{id} (`exchange_offer`): the only account is pre-selected, several are a
+ * choice, none gives „Konto anlegen und einlesen“ for a transaction export. Pass `detail` when the
+ * page has it already; without it the detail is loaded. */
+export function ImportStoredExchangeExport({
+  documentId,
+  detail,
+  onImported,
+}: {
+  documentId: string;
+  detail?: DocumentDetail;
+  onImported?: () => void;
+}) {
+  const load = useCallback(
+    async () => detail ?? ok(api.GET("/api/documents/{document_id}", { params: { path: { document_id: documentId } } })),
+    [detail, documentId],
+  );
+  const state = useLoad(load);
+  return <Loading state={state}>{(data) => <ExchangeImportForm key={documentId} detail={data} onImported={onImported} />}</Loading>;
+}
+
+function ExchangeImportForm({ detail, onImported }: { detail: DocumentDetail; onImported?: () => void }) {
+  const t = useT(linkedDocumentsText);
+  const offer = detail.exchange_offer ?? null;
+  const candidates = offer?.candidates ?? [];
+  const [accountId, setAccountId] = useState(offer?.suggested_account_id ?? "");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<unknown>(null);
+  const [done, setDone] = useState<{ id: string; label: string } | null>(null);
+  const selectId = useId();
+
+  if (done) {
+    return (
+      <div className="notice notice-ok" role="status">
+        <p>
+          {t.exchangeReadOnto}
+          <Link href={`/accounts/${done.id}`}>{done.label}</Link>.
+        </p>
+      </div>
+    );
+  }
+  if (!offer) return null;
+  const read = (id: string, label: string) => {
+    setDone({ id, label });
+    onImported?.();
+  };
+  if (offer.kind === "spot_history") {
+    return (
+      <div className="notice notice-info" role="status">
+        <p>{t.exchangeSpotHistory}</p>
+      </div>
+    );
+  }
+  if (candidates.length === 0) {
+    if (offer.can_create) {
+      return (
+        <div className="stack">
+          <p>{t.exchangeNoAccount(offer.provider)}</p>
+          <CreateExchangeAccount documentId={detail.document.id} provider={offer.provider} onCreated={read} />
+        </div>
+      );
+    }
+    return (
+      <div className="notice notice-info" role="status">
+        <p>{offer.kind === "withdrawals" ? t.exchangeWithdrawalsFirst : t.exchangeNoAccount(offer.provider)}</p>
+      </div>
+    );
+  }
+
+  async function submit() {
+    if (!accountId) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await ok(
+        api.POST("/api/documents/{document_id}/import-exchange", {
+          params: { path: { document_id: detail.document.id } },
+          body: { account_id: accountId },
+        }),
+      );
+      read(accountId, candidates.find((c) => c.account_id === accountId)?.label ?? t.account);
+    } catch (caught) {
+      setError(caught);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const only = candidates.length === 1 ? candidates[0] : undefined;
+  return (
+    <div className="stack">
+      <p>{t.exchangeIntro(offer.provider)}</p>
+      <div className="row">
+        {only ? (
+          <span>
+            {t.accountColon}
+            <strong>{only.label}</strong>
+          </span>
+        ) : (
+          <label htmlFor={selectId}>
+            {t.account}{" "}
+            <select id={selectId} value={accountId} onChange={(e) => setAccountId(e.target.value)} disabled={busy}>
+              {offer.suggested_account_id ? null : <option value="">{t.chooseAccount}</option>}
+              {candidates.map((c) => (
+                <option key={c.account_id} value={c.account_id}>
+                  {c.label}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+        <button type="button" onClick={() => void submit()} disabled={busy || !accountId}>
+          {busy ? t.importing : t.importToAccount}
+        </button>
+      </div>
+      <ErrorNotice error={error} />
+    </div>
+  );
+}
+
+const EXCHANGE_CREATE_KEYS = ["label", "shares"] as const;
+
+/** „Konto anlegen und einlesen“ for an exchange's export (D428): the exchange comes from the stored
+ * file on the server and is shown read-only; the person checks the name and says whose it is. */
+function CreateExchangeAccount({
+  documentId,
+  provider,
+  onCreated,
+}: {
+  documentId: string;
+  provider: string;
+  onCreated: (id: string, label: string) => void;
+}) {
+  const owners = useLoad(loadOwners);
+  return (
+    <Loading state={owners}>
+      {(list) => <CreateExchangeAccountForm documentId={documentId} provider={provider} owners={list} onCreated={onCreated} />}
+    </Loading>
+  );
+}
+
+function CreateExchangeAccountForm({
+  documentId,
+  provider,
+  owners,
+  onCreated,
+}: {
+  documentId: string;
+  provider: string;
+  owners: Owner[];
+  onCreated: (id: string, label: string) => void;
+}) {
+  const t = useT(linkedDocumentsText);
+  const [label, setLabel] = useState(provider);
+  const [shares, setShares] = useState<Record<string, string>>(() => initialShares(null, owners));
+  const [busy, setBusy] = useState(false);
+  const form = useFormErrors(EXCHANGE_CREATE_KEYS, CREATE_CODE_FIELDS);
+  const id = useId();
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const values = collector();
+    const body = collectShares(values, owners, shares, { required: false });
+    if (!label.trim()) values.messages.label = [t.labelRequired];
+    if (!values.ok) return form.invalid(values.messages);
+    setBusy(true);
+    form.clear();
+    try {
+      const result = await ok(
+        api.POST("/api/documents/{document_id}/exchange-account", {
+          params: { path: { document_id: documentId } },
+          body: { label: label.trim(), shares: body },
+        }),
+      );
+      onCreated(result.account.id, result.account.label);
+    } catch (caught) {
+      form.fail(caught);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <form className="stack card" onSubmit={submit} noValidate>
+      <h3>{t.createAndImport}</h3>
+      <p>
+        {t.kindColon}
+        <strong>{ACCOUNT_KIND.exchange}</strong> · {t.exchangeName}: <strong>{provider}</strong>
+        {t.fromFile}
+      </p>
+      <div className="grid">
+        <Field id={`${id}-label`} label={t.label} description={t.labelDescription} errors={form.of("label")}>
+          <input type="text" value={label} onChange={(e) => setLabel(e.target.value)} required maxLength={100} autoComplete="off" />
+        </Field>
+      </div>
+      {owners.length > 0 ? (
+        <OwnerShareInputs owners={owners} shares={shares} onChange={setShares} form={form} errorId={`${id}-shares-error`} idPrefix={`${id}-`} />
+      ) : (
+        <p className="muted">{t.noOwners}</p>
+      )}
       <div className="row">
         <Submit busy={busy} busyLabel={t.creating}>
           {t.createAndImport}

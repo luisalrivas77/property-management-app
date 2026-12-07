@@ -3930,6 +3930,118 @@
         }
       }
     },
+    "/api/documents/{document_id}/import-exchange": {
+      "post": {
+        "summary": "Document Import Exchange",
+        "description": "„Auf Konto importieren“ for an exchange's export stored through Dokumente (phase 6 §19,\nD428): the stored original read onto the exchange account `account_id` exactly as\nPOST /accounts/{id}/movement-imports reads the same file. 201 with the new import; 200 with\nthe stored one for a file imported already, or for Binance's withdrawal history; 404 for an\nunknown document or account; 422 rule_violation with an exchange.* code as the upload gives\nit (exchange.account_mismatch for another exchange's account; nothing is written then).",
+        "operationId": "document_import_exchange_api_documents__document_id__import_exchange_post",
+        "parameters": [
+          {
+            "name": "document_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Document Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ImportStoredExportBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExchangeUpload"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Already imported on this account, or a withdrawal history",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExchangeUpload"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/documents/{document_id}/exchange-account": {
+      "post": {
+        "summary": "Document Exchange Account",
+        "description": "„Konto anlegen und einlesen“ for an exchange's transaction export stored through\nDokumente whose exchange has no account yet (phase 6 §19, D428): the exchange account\ncreated (its exchange read from the stored file on the server) and the file read onto it,\nin one transaction. 201; 404 for an unknown document; 422 rule_violation\nexchange.no_account_offer for a document without that offer, or the import's exchange.*\ncode (nothing is written then).",
+        "operationId": "document_exchange_account_api_documents__document_id__exchange_account_post",
+        "parameters": [
+          {
+            "name": "document_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Document Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExchangeAccountBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExchangeAccountCreated"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/documents/{document_id}/links/{target_type}/{target_id}": {
       "delete": {
         "summary": "Document Unlink",
@@ -22751,6 +22863,32 @@
               }
             ]
           },
+          "exchange_offer": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ExchangeFileOffer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "statement_no_bookings": {
+            "type": "boolean",
+            "title": "Statement No Bookings",
+            "default": false
+          },
+          "statement_file_error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Statement File Error"
+          },
           "deletable": {
             "type": "boolean",
             "title": "Deletable"
@@ -25462,6 +25600,121 @@
           "household.budget_keep_recorded"
         ],
         "title": "EventType"
+      },
+      "ExchangeAccountBody": {
+        "properties": {
+          "label": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Label"
+          },
+          "shares": {
+            "items": {
+              "$ref": "#/components/schemas/OwnershipShare"
+            },
+            "type": "array",
+            "title": "Shares"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "label"
+        ],
+        "title": "ExchangeAccountBody",
+        "description": "POST /documents/{id}/exchange-account, „Konto anlegen und einlesen“ for an exchange's\nexport (D428): what the person sets. The exchange comes from the stored file on the\nserver; `shares` as POST /accounts/{id}/ownership takes them (D157), empty leaves the to-do\n„Eigentümer festlegen“."
+      },
+      "ExchangeAccountCreated": {
+        "properties": {
+          "account": {
+            "$ref": "#/components/schemas/Account"
+          },
+          "upload": {
+            "$ref": "#/components/schemas/ExchangeUpload"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "account",
+          "upload"
+        ],
+        "title": "ExchangeAccountCreated",
+        "description": "The exchange account „Konto anlegen und einlesen“ created and the export read onto it,\nin one transaction."
+      },
+      "ExchangeFileCandidate": {
+        "properties": {
+          "account_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Account Id"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "account_id",
+          "label"
+        ],
+        "title": "ExchangeFileCandidate"
+      },
+      "ExchangeFileKind": {
+        "type": "string",
+        "enum": [
+          "transactions",
+          "withdrawals",
+          "spot_history"
+        ],
+        "title": "ExchangeFileKind",
+        "description": "Which of the exchanges' exports a stored file is (services.exchange.read_export):\na transaction export (BISON's, Binance's transaction history, Kraken's ledgers), Binance's\nwithdrawal history (completes the withdrawals of a Binance account, never starts one), or\nBinance's spot trade history (never imported, D178 (1))."
+      },
+      "ExchangeFileOffer": {
+        "properties": {
+          "provider": {
+            "type": "string",
+            "title": "Provider"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/ExchangeFileKind"
+          },
+          "candidates": {
+            "items": {
+              "$ref": "#/components/schemas/ExchangeFileCandidate"
+            },
+            "type": "array",
+            "title": "Candidates"
+          },
+          "suggested_account_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Suggested Account Id"
+          },
+          "can_create": {
+            "type": "boolean",
+            "title": "Can Create",
+            "default": false
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "provider",
+          "kind"
+        ],
+        "title": "ExchangeFileOffer",
+        "description": "D428: an exchange's export uploaded through Dokumente, whose read stopped with\nproposal.exchange_export_not_read and which no import holds yet: the exchange read from\nthe file (`provider`), the accounts of that exchange it can be read onto with „Auf Konto\nimportieren“ (the only one pre-selected), and whether „Konto anlegen und einlesen“ may\ncreate the exchange's account from it (a transaction export only: a withdrawal history\nneeds the transactions first, a spot trade history is never read)."
       },
       "ExchangeImport": {
         "properties": {
@@ -34242,6 +34495,22 @@
         "title": "ImportStatus",
         "description": "statement_import.status. `imported` with no declared closing balance is what the\ninbox shows as \"pending balance\" (reconcile's pending_balance)."
       },
+      "ImportStoredExportBody": {
+        "properties": {
+          "account_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Account Id"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "account_id"
+        ],
+        "title": "ImportStoredExportBody",
+        "description": "POST /documents/{id}/import-exchange: the exchange account to read the file onto."
+      },
       "ImportStoredStatementBody": {
         "properties": {
           "account_id": {
@@ -34695,6 +34964,7 @@
           "property_cost_bill",
           "property_cost_year",
           "property_cost_document",
+          "statement_no_bookings",
           "holdings_mismatch",
           "depot_trade_without_units",
           "depot_statement_trade_differs",
@@ -51871,7 +52141,8 @@
           "pdf",
           "dkb_csv",
           "card_pdf",
-          "depot_pdf"
+          "depot_pdf",
+          "dkb_pdf"
         ],
         "title": "StatementFormat",
         "description": "statement_import.format (migration 0006)."

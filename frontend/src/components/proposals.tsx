@@ -62,7 +62,7 @@ import {
   TAX_INPUT_TITLE_EN,
 } from "@/i18n/proposals";
 
-import { DocumentExplanationBox, ImportStoredStatement, NO_TAX_YEAR } from "./documents";
+import { DocumentExplanationBox, ImportStoredExchangeExport, ImportStoredStatement, NO_TAX_YEAR } from "./documents";
 import { FieldHelpNote } from "./fieldHelp";
 import { isHelpForm } from "./returnInputFields";
 import type { Directory } from "./entities";
@@ -1129,15 +1129,23 @@ export function ProposalSection({
     );
   } else if (proposal.status === "failed" && proposal.error_code === "proposal.exchange_export_not_read") {
     // Phase 6 D166, step 5a: an exchange export is read by code on its exchange account; a new
-    // read would stop the same way, and nothing is typed by hand here.
+    // read would stop the same way, and nothing is typed by hand here. Since §19 (D428) it is read
+    // onto that account from here, straight from the stored file.
     body = (
       <div className="stack">
-        <div className="notice notice-info" role="status">
-          <p>{aiErrorText(proposal.error_code)}</p>
-        </div>
-        <div className="row">
-          <Link href="/accounts">{t.openAccounts}</Link>
-        </div>
+        {detail.exchange_offer ? null : (
+          <div className="notice notice-info" role="status">
+            <p>{aiErrorText(proposal.error_code)}</p>
+          </div>
+        )}
+        <ImportStoredExchangeExport
+          documentId={documentId}
+          detail={detail}
+          onImported={() => {
+            reload();
+            onApplied();
+          }}
+        />
       </div>
     );
   } else if (proposal.status === "failed") {
@@ -1173,6 +1181,23 @@ export function ProposalSection({
         {t.suggestion}
         {proposal?.kind ? <span className="tag proposal-kind">{EXTRACTION_KIND[proposal.kind]}</span> : null}
       </h2>
+      {detail.statement_no_bookings ? (
+        // Phase 6 §19 (D434): the reading holds the period and the balances but no booking.
+        <>
+          <div className="notice notice-warn" role="status">
+            <p>{t.noBookings}</p>
+            {detail.statement_offer || detail.statement_file_error ? null : <p>{t.noBookingsCsv}</p>}
+          </div>
+          <ImportStoredStatement
+            documentId={documentId}
+            detail={detail}
+            onImported={() => {
+              reload();
+              onApplied();
+            }}
+          />
+        </>
+      ) : null}
       {error ? (
         <div>
           <ErrorNotice error={error} />

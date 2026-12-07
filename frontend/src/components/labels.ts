@@ -888,6 +888,7 @@ const STATEMENT_FORMAT_DE: Record<StatementFormat, string> = {
   dkb_csv: "DKB-CSV",
   card_pdf: "Kreditkartenabrechnung (PDF)",
   depot_pdf: "Depot-Kontoauszug (PDF)",
+  dkb_pdf: "DKB-Kontoauszug (PDF)",
 };
 const STATEMENT_FORMAT_EN: Record<StatementFormat, string> = {
   camt: "camt (XML)",
@@ -896,6 +897,7 @@ const STATEMENT_FORMAT_EN: Record<StatementFormat, string> = {
   dkb_csv: "DKB CSV",
   card_pdf: "Credit card statement (PDF)",
   depot_pdf: "Depot cash statement (PDF)",
+  dkb_pdf: "DKB statement (PDF)",
 };
 export const STATEMENT_FORMAT: Record<StatementFormat, string> = localized(STATEMENT_FORMAT_DE, STATEMENT_FORMAT_EN);
 
@@ -1499,6 +1501,7 @@ const INBOX_ITEM_KIND_DE: Record<InboxItemKind, string> = {
   property_cost_document: "Beleg prüfen",
   // phase 6 step 4
   holdings_mismatch: "Bestand weicht ab",
+  statement_no_bookings: "Keine Buchungen gelesen",
   // phase 6 D292
   depot_trade_without_units: "Kauf ohne Stückzahl",
   // phase 6 D292 amended (b)
@@ -1553,6 +1556,7 @@ const INBOX_ITEM_KIND_EN: Record<InboxItemKind, string> = {
   property_cost_year: "Year of payment",
   property_cost_document: "Check receipt",
   holdings_mismatch: "Holding differs",
+  statement_no_bookings: "No bookings read",
   depot_trade_without_units: "Purchase without units",
   depot_statement_trade_differs: "Statement and confirmation differ",
   price_source_failed: "Price source disrupted",

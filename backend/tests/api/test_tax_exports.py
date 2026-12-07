@@ -352,7 +352,7 @@ def test_an_archive_over_the_limit_is_refused(client_a, booked, jobs, ws_a, monk
     assert _request(client_a, pid).status_code == 202
 
 
-def _pdf_statement(client, dbname, ws, data: bytes, first: str, last: str) -> str:
+def _pdf_statement(client, dbname, ws, data: bytes, first: str, last: str, fmt: str = "pdf") -> str:
     """A PDF statement of the rental account: the file uploaded as a document and its import
     row written directly (reading a PDF statement takes the model, which this test skips)."""
     document = ok(upload(client, data, filename="kontoauszug.pdf"), 201)
@@ -362,8 +362,8 @@ def _pdf_statement(client, dbname, ws, data: bytes, first: str, last: str) -> st
         ).fetchone()
         conn.execute(
             "INSERT INTO statement_import (workspace_id, account_id, document_id, format,"
-            " first_booking_on, last_booking_on) VALUES (%s, %s, %s, 'pdf', %s, %s)",
-            (ws, account_id, document["id"], first, last),
+            " first_booking_on, last_booking_on) VALUES (%s, %s, %s, %s, %s, %s)",
+            (ws, account_id, document["id"], fmt, first, last),
         )
     return document["id"]
 
@@ -395,6 +395,20 @@ def test_the_archive_carries_payment_proofs_and_the_bank_statements(
     readme = archive.read("README.txt").decode("utf-8")
     assert "kontoauszuege/  1 Kontoauszüge der Bank, unverändert" in readme
     assert hashlib.sha256(STATEMENT).hexdigest() in readme
+
+
+def test_a_dkb_pdf_statement_is_one_of_the_years_bank_statements(
+    client_a, booked, deps, jobs, ws_a, dbname
+):
+    """Phase 6 §19 (D431, Q-O276): DKB's PDF, read by code, is a PDF statement for D144."""
+    _pdf_statement(client_a, dbname, ws_a, STATEMENT, "2026-04-01", "2026-04-30", "dkb_pdf")
+    archive = zipfile.ZipFile(
+        io.BytesIO(
+            _download(client_a, _export(client_a, deps, jobs, ws_a, booked["pid"], "archive"))
+        )
+    )
+    statements = [n for n in archive.namelist() if n.startswith("kontoauszuege/")]
+    assert statements == ["kontoauszuege/01 Kontoauszug 2026-04-01 bis 2026-04-30.pdf"]
 
 
 def _fetched_statements(client, dbname, ws, numbers: list[tuple[int, int]]) -> None:

@@ -27,6 +27,9 @@ from hausbuch.schemas.api import (
     RelatedDocument,
 )
 from hausbuch.schemas.bank import (
+    ExchangeAccountBody,
+    ExchangeAccountCreated,
+    ImportStoredExportBody,
     ImportStoredStatementBody,
     StatementAccountBody,
     StatementAccountCreated,
@@ -34,6 +37,7 @@ from hausbuch.schemas.bank import (
 )
 from hausbuch.schemas.document import Document, DocumentLink, DocumentListItem, RetentionResult
 from hausbuch.schemas.enums import DocumentSection, DocumentSource, EntityType, LinkTarget
+from hausbuch.schemas.household import ExchangeUpload
 from hausbuch.schemas.proposal import Proposal
 from hausbuch.services.accounts import create_account_from_statement
 from hausbuch.services.context import CommandContext
@@ -59,11 +63,18 @@ from hausbuch.services.documents import (
     unlink_document,
     upload_document,
 )
+from hausbuch.services.exchange.stored import (
+    create_account_from_export,
+    exchange_offer,
+    import_stored_export,
+)
 from hausbuch.services.proposals import attach_stored_proof, proposal_for_upload
 from hausbuch.services.statements import (
     document_statement_imports,
     import_stored_statement,
+    refused_statement_error,
     statement_offer,
+    statement_without_bookings,
 )
 from hausbuch.storage import BlobStore
 
@@ -233,6 +244,10 @@ def _detail(
     media_type = found(document_media_type(conn, document_id), EntityType.DOCUMENT, document_id)
     extraction = current_extraction(conn, document_id)
     blockers = deletion_blockers(conn, document_id)
+    no_bookings = statement_without_bookings(conn, document_id)  # §19 (D434), read once
+    offer = statement_offer(
+        conn, store, document_id, iban_key=iban_key, without_bookings=no_bookings
+    )
     return DocumentDetail(
         document=document,
         links=list_links(conn, document_id),
@@ -243,7 +258,14 @@ def _detail(
         opens_inline=media_type in INLINE_MEDIA_TYPES,
         explanation=document_explanation(conn, document_id),
         statement_imports=document_statement_imports(conn, document_id),
-        statement_offer=statement_offer(conn, store, document_id, iban_key=iban_key),
+        statement_offer=offer,
+        statement_file_error=(
+            None
+            if offer is not None
+            else refused_statement_error(conn, store, document_id, without_bookings=no_bookings)
+        ),
+        exchange_offer=exchange_offer(conn, store, document_id),
+        statement_no_bookings=no_bookings,
         deletable=not blockers,
         delete_blocked_by=blockers,
     )
@@ -360,6 +382,59 @@ async def document_statement_account(
         body,
         iban_key=settings.iban_hmac_key,
     )
+
+
+def _import_export(
+    ctx: CommandContext, store: BlobStore, document_id: UUID, account_id: UUID
+) -> tuple[ExchangeUpload, bool]:
+    """import_stored_export, and whether it created an import."""
+    upload = import_stored_export(ctx, store, document_id, account_id)
+    created = upload.movement_import is not None and upload.movement_import.created_at == ctx.now
+    return upload, created
+
+
+@router.post(
+    "/documents/{document_id}/import-exchange",
+    status_code=201,
+    responses={
+        200: {
+            "model": ExchangeUpload,
+            "description": "Already imported on this account, or a withdrawal history",
+        }
+    },
+)
+async def document_import_exchange(
+    document_id: UUID,
+    body: ImportStoredExportBody,
+    cmd: Cmd,
+    store: StoreDep,
+    response: Response,
+) -> ExchangeUpload:
+    """„Auf Konto importieren“ for an exchange's export stored through Dokumente (phase 6 §19,
+    D428): the stored original read onto the exchange account `account_id` exactly as
+    POST /accounts/{id}/movement-imports reads the same file. 201 with the new import; 200 with
+    the stored one for a file imported already, or for Binance's withdrawal history; 404 for an
+    unknown document or account; 422 rule_violation with an exchange.* code as the upload gives
+    it (exchange.account_mismatch for another exchange's account; nothing is written then)."""
+    upload, created = await run_in_threadpool(
+        cmd.run, _import_export, store, document_id, body.account_id
+    )
+    if not created:
+        response.status_code = 200
+    return upload
+
+
+@router.post("/documents/{document_id}/exchange-account", status_code=201)
+async def document_exchange_account(
+    document_id: UUID, body: ExchangeAccountBody, cmd: Cmd, store: StoreDep
+) -> ExchangeAccountCreated:
+    """„Konto anlegen und einlesen“ for an exchange's transaction export stored through
+    Dokumente whose exchange has no account yet (phase 6 §19, D428): the exchange account
+    created (its exchange read from the stored file on the server) and the file read onto it,
+    in one transaction. 201; 404 for an unknown document; 422 rule_violation
+    exchange.no_account_offer for a document without that offer, or the import's exchange.*
+    code (nothing is written then)."""
+    return await run_in_threadpool(cmd.run, create_account_from_export, store, document_id, body)
 
 
 @router.delete("/documents/{document_id}", status_code=204)

@@ -2047,6 +2047,108 @@ class ConsorsFixture(CardFixture):
     cases: list[ConsorsCase] = Field(min_length=1)  # type: ignore[assignment]
 
 
+# --- dkb_pdf.yaml: services.bank.dkb_pdf and rules.statements.covered_by_other_format --------
+# (phase 6 §19 (b), D431, D433)
+
+
+class PageEdit(Schema):
+    """A case's page differs from the named page by one replaced text."""
+
+    page: int = Field(ge=0)
+    old: str = Field(min_length=1)
+    new: str
+
+
+class DkbPdfExpect(Schema):
+    account_iban: str
+    opening_balance: Money
+    closing_balance: Money
+    line_count: int = Field(ge=1)
+    total: Money
+    first_booking_on: date
+    last_booking_on: date
+    lines: list[phase2.PinnedLine] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def _consistent(self) -> Self:
+        normalize_iban(self.account_iban)  # a checksum-valid IBAN
+        if self.opening_balance + self.total != self.closing_balance:
+            raise ValueError("opening + total must equal closing (else statement.pdf_unbalanced)")
+        for pinned in self.lines:
+            line = pinned.line
+            if pinned.index >= self.line_count:
+                raise ValueError("a pinned line index is past line_count")
+            if line.counterparty_iban is not None or line.bank_reference is not None:
+                raise ValueError("a DKB PDF line names no counterparty IBAN and no reference")
+            if line.amount == 0:
+                raise ValueError("a 0,00 notice row is no booking")
+        return self
+
+
+class DkbPdfCase(_Case):
+    pages: list[str] = Field(min_length=1)  # names of `pages` entries, in order
+    edits: list[PageEdit] = Field(default_factory=list)
+    expect: DkbPdfExpect | None = None
+    error: RuleErrorExpect | None = None
+
+    @model_validator(mode="after")
+    def _one_outcome(self) -> Self:
+        if (self.expect is None) == (self.error is None):
+            raise ValueError(f"{self.id}: expect or error, exactly one")
+        return self
+
+
+class CoverLine(Schema):
+    format: StatementFormat
+    booking_date: date
+    amount: Money
+    excluded: bool = False
+
+
+class CoverCase(_Case):
+    new_format: StatementFormat
+    new: list[tuple[date, Money]]
+    stored: list[CoverLine] = Field(default_factory=list)
+    held: list[int] = Field(default_factory=list)  # new lines whose hash is stored already
+    covered: list[int]
+
+    @model_validator(mode="after")
+    def _indexes(self) -> Self:
+        if any(i >= len(self.new) for i in self.covered) or self.covered != sorted(
+            set(self.covered)
+        ):
+            raise ValueError(f"{self.id}: covered lists positions of `new`, sorted, once each")
+        if set(self.held) & set(self.covered) or any(i >= len(self.new) for i in self.held):
+            raise ValueError(f"{self.id}: a held line is skipped by its hash, never covered")
+        return self
+
+
+class DkbPdfFixture(_Fixture):
+    pages: dict[str, str] = Field(min_length=1)
+    cases: list[DkbPdfCase] = Field(min_length=1)
+    cover_cases: list[CoverCase] = Field(min_length=1)
+
+    @model_validator(mode="after")
+    def _known_pages(self) -> Self:
+        for case in self.cases:
+            missing = [name for name in case.pages if name not in self.pages]
+            if missing:
+                raise ValueError(f"{case.id}: unknown pages {missing}")
+            for edit in case.edits:
+                if edit.page >= len(case.pages):
+                    raise ValueError(f"{case.id}: an edit names no page of the case")
+                if edit.old not in self.pages[case.pages[edit.page]]:
+                    raise ValueError(f"{case.id}: an edit's text is not on its page")
+        return self
+
+    def case_pages(self, case_id: str) -> list[str]:
+        case = next(c for c in self.cases if c.id == case_id)
+        pages = [self.pages[name] for name in case.pages]
+        for edit in case.edits:
+            pages[edit.page] = pages[edit.page].replace(edit.old, edit.new, 1)
+        return pages
+
+
 # --- valuation.yaml: rules.valuation.price_on / value (D167 revised) ------------------------
 
 _CENT, _PRICE_PLACES = Decimal("0.01"), Decimal("0.00000001")
@@ -2996,6 +3098,7 @@ MODELS: dict[str, type[Schema]] = {
     "dkb_csv": DkbFixture,
     "card_pdf": CardFixture,
     "card_pdf_consors": ConsorsFixture,
+    "dkb_pdf": DkbPdfFixture,
     "valuation": ValuationFixture,
     "issuer_nav": IssuerNavFixture,
     "exchange_price": ExchangePriceFixture,
