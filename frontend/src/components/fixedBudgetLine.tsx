@@ -494,7 +494,7 @@ export function FixedPaymentPanel({
         {error != null ? <ErrorNotice error={error} /> : null}
         {running ? <PanelNote>{t.stillRunsNoted}</PanelNote> : null}
         {asked ? null : (
-          <>
+          <div className="fixed-payment-foot">
             <Buttons>
               <Button secondary disabled={busy} onClick={() => void answer("hidden")}>
                 {t.subscriptionEnded}
@@ -505,7 +505,7 @@ export function FixedPaymentPanel({
             </Buttons>
             <PanelNote>{t.subscriptionEndedNote}</PanelNote>
             <PanelNote>{t.notSubscriptionPanelNote}</PanelNote>
-          </>
+          </div>
         )}
       </PanelBody>
     </>

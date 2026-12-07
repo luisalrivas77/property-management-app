@@ -45,6 +45,7 @@ import {
   CardStack,
   Chip,
   FigureRow,
+  Fn,
   Footnotes,
   LinkCard,
   LinkRow,
@@ -1155,38 +1156,26 @@ function AccountPanel({
             <Calc
               label={c.coinStep2}
               lines={[
-                {
-                  key: "value",
-                  op: "carry",
-                  label: c.coinValueToday,
-                  value: kf.euro(account.bought_value_eur!),
-                },
+                { key: "value", op: "carry", label: c.coinValueToday, value: kf.euro(account.bought_value_eur!) },
                 {
                   key: "cost",
                   op: "−",
-                  label: c.coinBoughtFor,
+                  label: wallet ? (
+                    <>
+                      {c.coinBoughtFor} <Fn n={1} />
+                    </>
+                  ) : (
+                    c.coinBoughtFor
+                  ),
                   value: kf.euro(account.bought_eur!),
                 },
-                {
-                  key: "gain",
-                  op: "=",
-                  label: c.coinGain,
-                  value: kf.signedEuro(account.unrealized_eur!),
-                },
+                { key: "gain", op: "=", label: c.coinGain, value: kf.signedEuro(account.unrealized_eur!) },
               ]}
             />
             <Footnotes
               notes={[
-                ...(account.unrealized_excluded
-                  ? [
-                      {
-                        text: c.accountGainExcluded(
-                          account.unrealized_excluded,
-                        ),
-                      },
-                    ]
-                  : []),
-                ...(wallet ? [{ text: c.accountGainNote }] : []),
+                ...(wallet ? [{ n: 1, text: c.accountGainNote }] : []),
+                ...(account.unrealized_excluded ? [{ text: c.accountGainExcluded(account.unrealized_excluded) }] : []),
               ]}
             />
           </PanelStep>

@@ -17,3 +17,21 @@
   text-align: center;
   justify-content: center;
 }
+
+/* A fixed payment's foot (33a v16 frame 8, §7.29 (b)): „Abo beendet“ and „Kein Abo“ side by side,
+   each half the panel, the two short notes centred under them. */
+.fixed-payment-foot .k-btns {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.fixed-payment-foot .k-btn {
+  justify-content: center;
+  text-align: center;
+}
+
+.fixed-payment-foot .k-note {
+  text-align: center;
+  margin-top: 4px;
+}
