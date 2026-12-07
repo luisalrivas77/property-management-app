@@ -1,21 +1,43 @@
-# Phase 10 §7.28 (f), (g), D388, D389: the rest of the running year as a forecast and the
-# months of „bisher“, by rules/performance/rest_of_year. Every figure is INVENTED, never the
-# household's.
+# Phase 10 §7.28 (f), (g), D388, D389, amended by §7.29 (f) 1 (D395, the review of 7 Dec 2026): the
+# rest of the running year as a forecast and the months of „bisher“, by
+# rules/performance/rest_of_year. Every figure is INVENTED, never the household's.
 #
-# The regular payments of a month: each tenancy's cold rent while it is let that month (started by
-# the month's end, not ended before its first day) and each loan's schedule entries due that month.
-# `booked` lists, per category and tenancy or loan, the months of the year a confirmed recurring
-# line covers. through_month = the latest month m ≤ today's month, from first_month on, whose
-# regular payments are all booked; a month without any counts as booked once it is over (m < today's
-# month), today's month only with at least one, all booked; null when none qualifies. The forecast
-# months run from max(through_month + 1, first_month) to 12.
+# The forecast counts per BASIS: a tenancy's cold rent, its Nebenkosten prepayment (none when the
+# costs are `included`), a loan's interest, its principal, and each cost line (one per recurring
+# cost category). `from` = booked_from (the first month a line counted in the year belongs to), or
+# first_month when none is counted (null); a tenancy's months start no earlier than first_month.
 #
-# A forecast month's rows: per tenancy let that month, its cold rent and (terms not `included`) its
-# Nebenkosten prepayment from the rent row in force on the month's first day (or the tenancy's
-# start), unless `booked` covers that category, tenancy and month; per loan, each entry due that
-# month, its interest and its principal, unless covered; per cost line, its amount on each date
-# last + k × cadence months (k = 1, 2 …, the day clamped to the month's end) that falls in a
-# forecast month of the year. Amounts signed: income +, costs −. No vacancy, upkeep or tax effect.
+# EXPECTED months of a basis, from `from` to 12: a tenancy's rent (NK): the months it is let
+# (started by the month's end, not ended before its first day) whose rent row in force on the
+# month's first day (or the start) has a cold rent (prepayment) not 0; a loan's interest
+# (principal): the months of its schedule entries due in the year whose part is not 0; a cost
+# line's: the months i from max(`from`, the month of `first` when that is in the year) to 12 with
+# i − last's month a multiple of the cadence (counted across years).
+#
+# PAID: `paid` lists every line the running year counts (§11, as the year's figures do), flagged
+# recurring or not, with a service period or not; one payment per listed month (its booking month,
+# January for a line of an earlier year; a month listed twice is two payments). A line pays only
+# with its basis's sign (rent and NK +, loans and costs −): a refund or a reversal is no payment.
+# Its basis: a rent or NK line of a tenancy → that tenancy's; a loan line of a loan → that loan's;
+# a cost line → its category's line; a rent, NK or loan line naming neither → the one basis of
+# its category with expected months, or, with several, the one whose amount in force in the
+# line's month is nearest the line's (the first listed on a tie); none when none has. A rent line
+# of a tenancy equal to its cold rent + NK in force that month (NK not 0, not included) is the warm
+# rent booked whole: it pays the rent and the NK.
+#
+# FORECAST of a basis: n = max(0, expected − paid) rows, on its last n expected months, each with
+# the amount in force that month (the rent row on the month's first day, the entry's part as −,
+# the cost line's amount). Rows by month, then tenancies (rent, NK), loans (interest, principal),
+# cost lines, in the order given. months = the rows' months, ascending. A payment booked is never
+# forecast again (no month twice); a payment missing anywhere since `from` is forecast (none
+# missing). Amounts signed: income +, costs −. No vacancy, upkeep or tax effect here (the sale
+# adds those: rest_of_year_sale.yaml `running_cash`).
+#
+# through_month (shown only, „Was geflossen ist, … bis …“; it no longer chooses the forecast): the
+# latest month m from first_month to today's month whose regular bases (each tenancy's rent, each
+# loan's interest and principal) are each paid at least as often as they expect months up to m;
+# today's month only when one of them expects it; null when none qualifies.
+#
 # Sums as magnitudes: rent_in (rent_cold), umlagen_in (operating_costs_prepayment), loan_payments
 # (interest + principal), other_costs (the cost lines); net_cash = rent_in + umlagen_in −
 # loan_payments − other_costs.
@@ -24,9 +46,9 @@
 # months with a payment; rate = the one monthly magnitude when every month's is the same, else null.
 cases:
   - id: december_forecast
-    # The mockup's case (33j frames 6, 7): Jan–Nov booked, December forecast. Dec rows: rent 1100,
-    # NK 150, interest 400, principal 508, Hausgeld 250 on 2 Dec (2 Nov + 1 month); the quarterly
-    # Grundsteuer of 15 Nov comes next on 15 Feb 2027, outside the year.
+    # The mockup's case (33j frames 6, 7): Jan–Nov paid, December forecast. Dec rows: rent 1100,
+    # NK 150, interest 400, principal 508 (3 entries Oct–Dec, 2 paid), Hausgeld 250 (12 expected,
+    # 11 paid); the quarterly Grundsteuer expects Feb, May, Aug, Nov and all four are paid.
     # net = 1100 + 150 − 908 − 250 = 92.00.
     today: 2026-12-07
     first_month: 1
@@ -42,11 +64,13 @@ cases:
           - {due_on: 2026-11-30, interest: '401.00', principal: '507.00'}
           - {due_on: 2026-12-30, interest: '400.00', principal: '508.00'}
           - {due_on: 2027-01-30, interest: '399.00', principal: '509.00'}
-    booked:
-      - {category: rent_cold, of: t1, months: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]}
-      - {category: operating_costs_prepayment, of: t1, months: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]}
-      - {category: loan_interest, of: l1, months: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]}
-      - {category: loan_principal, of: l1, months: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]}
+    paid:
+      - {category: rent_cold, of: t1, amount: '1100.00', months: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]}
+      - {category: operating_costs_prepayment, of: t1, amount: '150.00', months: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]}
+      - {category: loan_interest, of: l1, amount: '-401.00', months: [10, 11]}
+      - {category: loan_principal, of: l1, amount: '-507.00', months: [10, 11]}
+      - {category: hausgeld_umlagefaehig, amount: '-250.00', months: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]}
+      - {category: grundsteuer, amount: '-90.00', months: [2, 5, 8, 11]}
     costs:
       - {category: hausgeld_umlagefaehig, last: 2026-11-02, amount: '-250.00', cadence: 1}
       - {category: grundsteuer, last: 2026-11-15, amount: '-90.00', cadence: 3}
@@ -66,9 +90,8 @@ cases:
       net_cash: '92.00'
 
   - id: rent_booked_rate_not
-    # December's rent came on 3 Dec, the rate (due 30 Dec) not yet: December is not booked, so
-    # „bisher“ ends in November and December is the forecast month; its rent is actual already
-    # and not forecast again. net = −908 − 250 = −1158.00.
+    # December's rent came on 3 Dec, the rate (due 30 Dec) not yet: „bisher“ ends in November;
+    # December's rent is paid (12 of 12) and not forecast again. net = −908 − 250 = −1158.00.
     today: 2026-12-07
     first_month: 1
     tenancies:
@@ -81,11 +104,12 @@ cases:
         entries:
           - {due_on: 2026-11-30, interest: '401.00', principal: '507.00'}
           - {due_on: 2026-12-30, interest: '400.00', principal: '508.00'}
-    booked:
-      - {category: rent_cold, of: t1, months: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]}
-      - {category: operating_costs_prepayment, of: t1, months: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]}
-      - {category: loan_interest, of: l1, months: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]}
-      - {category: loan_principal, of: l1, months: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]}
+    paid:
+      - {category: rent_cold, of: t1, amount: '1100.00', months: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]}
+      - {category: operating_costs_prepayment, of: t1, amount: '150.00', months: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]}
+      - {category: loan_interest, of: l1, amount: '-401.00', months: [11]}
+      - {category: loan_principal, of: l1, amount: '-507.00', months: [11]}
+      - {category: hausgeld_umlagefaehig, amount: '-250.00', months: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]}
     costs:
       - {category: hausgeld_umlagefaehig, last: 2026-11-02, amount: '-250.00', cadence: 1}
     expect:
@@ -102,7 +126,7 @@ cases:
       net_cash: '-1158.00'
 
   - id: all_booked
-    # Everything of December is in (the rate due on 1 Dec, Hausgeld on 2 Dec): no forecast month.
+    # Everything of December is in (the rate due on 1 Dec, Hausgeld on 2 Dec): no forecast.
     today: 2026-12-07
     first_month: 1
     tenancies:
@@ -114,11 +138,12 @@ cases:
       - id: l1
         entries:
           - {due_on: 2026-12-01, interest: '400.00', principal: '508.00'}
-    booked:
-      - {category: rent_cold, of: t1, months: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]}
-      - {category: operating_costs_prepayment, of: t1, months: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]}
-      - {category: loan_interest, of: l1, months: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]}
-      - {category: loan_principal, of: l1, months: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]}
+    paid:
+      - {category: rent_cold, of: t1, amount: '1100.00', months: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]}
+      - {category: operating_costs_prepayment, of: t1, amount: '150.00', months: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]}
+      - {category: loan_interest, of: l1, amount: '-400.00', months: [12]}
+      - {category: loan_principal, of: l1, amount: '-508.00', months: [12]}
+      - {category: hausgeld_umlagefaehig, amount: '-250.00', months: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]}
     costs:
       - {category: hausgeld_umlagefaehig, last: 2026-12-02, amount: '-250.00', cadence: 1}
     expect:
@@ -132,8 +157,8 @@ cases:
       net_cash: '0.00'
 
   - id: bank_lag_two_months
-    # November and December not yet read from the bank: both are forecast, Hausgeld twice (2 Nov,
-    # 2 Dec after the last line of 2 Oct). rent 2 × 1100, NK 2 × 150, loan 908 + 908, costs 2 × 250;
+    # November and December not yet read from the bank: two of each basis are forecast, Hausgeld
+    # twice (12 expected, 10 paid). rent 2 × 1100, NK 2 × 150, loan 908 + 908, costs 2 × 250;
     # net = 2200 + 300 − 1816 − 500 = 184.00.
     today: 2026-12-07
     first_month: 1
@@ -148,11 +173,12 @@ cases:
           - {due_on: 2026-10-30, interest: '402.00', principal: '506.00'}
           - {due_on: 2026-11-30, interest: '401.00', principal: '507.00'}
           - {due_on: 2026-12-30, interest: '400.00', principal: '508.00'}
-    booked:
-      - {category: rent_cold, of: t1, months: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]}
-      - {category: operating_costs_prepayment, of: t1, months: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]}
-      - {category: loan_interest, of: l1, months: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]}
-      - {category: loan_principal, of: l1, months: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]}
+    paid:
+      - {category: rent_cold, of: t1, amount: '1100.00', months: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]}
+      - {category: operating_costs_prepayment, of: t1, amount: '150.00', months: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]}
+      - {category: loan_interest, of: l1, amount: '-402.00', months: [10]}
+      - {category: loan_principal, of: l1, amount: '-506.00', months: [10]}
+      - {category: hausgeld_umlagefaehig, amount: '-250.00', months: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]}
     costs:
       - {category: hausgeld_umlagefaehig, last: 2026-10-02, amount: '-250.00', cadence: 1}
     expect:
@@ -177,9 +203,8 @@ cases:
 
   - id: purchase_year_rent_late
     # Bought with handover in September (first_month 9), let from 1 Oct, the first rate on 30 Oct.
-    # September has no regular payment and is over: booked. October booked. November's rent is
-    # missing (the rate is in): November is not booked, so „bisher“ ends in October; November's
-    # rent and NK and all of December are forecast, November's rate is actual.
+    # The rent expects Oct–Dec and is paid once (October): November and December are forecast.
+    # The rate expects Oct–Dec and is paid twice: December is forecast. „Bisher“ ends in October.
     # rent 2 × 1100, NK 2 × 150, loan 908; net = 2500 − 908 = 1592.00.
     today: 2026-12-07
     first_month: 9
@@ -194,11 +219,11 @@ cases:
           - {due_on: 2026-10-30, interest: '402.00', principal: '506.00'}
           - {due_on: 2026-11-30, interest: '401.00', principal: '507.00'}
           - {due_on: 2026-12-30, interest: '400.00', principal: '508.00'}
-    booked:
-      - {category: rent_cold, of: t1, months: [10]}
-      - {category: operating_costs_prepayment, of: t1, months: [10]}
-      - {category: loan_interest, of: l1, months: [10, 11]}
-      - {category: loan_principal, of: l1, months: [10, 11]}
+    paid:
+      - {category: rent_cold, of: t1, amount: '1100.00', months: [10]}
+      - {category: operating_costs_prepayment, of: t1, amount: '150.00', months: [10]}
+      - {category: loan_interest, of: l1, amount: '-402.00', months: [10, 11]}
+      - {category: loan_principal, of: l1, amount: '-506.00', months: [10, 11]}
     costs: []
     expect:
       through_month: 10
@@ -218,7 +243,7 @@ cases:
 
   - id: rent_change_in_december
     # The rent rises from 1 Dec: November is forecast at the old row, December at the new one.
-    # today 20 Nov, rent booked to October. rent 1100 + 1150, NK 150 + 160; net = 2560.00.
+    # today 20 Nov, rent paid to October. rent 1100 + 1150, NK 150 + 160; net = 2560.00.
     today: 2026-11-20
     first_month: 1
     tenancies:
@@ -229,9 +254,9 @@ cases:
           - {from: 2025-04-01, cold: '1100.00', nk: '150.00'}
           - {from: 2026-12-01, cold: '1150.00', nk: '160.00'}
     loans: []
-    booked:
-      - {category: rent_cold, of: t1, months: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]}
-      - {category: operating_costs_prepayment, of: t1, months: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]}
+    paid:
+      - {category: rent_cold, of: t1, amount: '1100.00', months: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]}
+      - {category: operating_costs_prepayment, of: t1, amount: '150.00', months: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]}
     costs: []
     expect:
       through_month: 10
@@ -248,14 +273,16 @@ cases:
       net_cash: '2560.00'
 
   - id: no_regular_payment
-    # No tenancy and no loan: every month before December is over and booked, December has no
-    # regular payment, so „bisher“ ends in November. The electricity of 20 Nov comes again on
-    # 20 Dec; the yearly insurance of 10 Jan next on 10 Jan 2027. net = −40.00.
+    # No tenancy and no loan: „bisher“ ends in November (December, today's month, has no regular
+    # payment). The monthly electricity is paid 11 times: December is forecast; the yearly
+    # insurance expects January only and is paid. net = −40.00.
     today: 2026-12-07
     first_month: 1
     tenancies: []
     loans: []
-    booked: []
+    paid:
+      - {category: insurance, amount: '-300.00', months: [1]}
+      - {category: electricity, amount: '-40.00', months: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]}
     costs:
       - {category: insurance, last: 2026-01-10, amount: '-300.00', cadence: 12}
       - {category: electricity, last: 2026-11-20, amount: '-40.00', cadence: 1}
@@ -271,8 +298,8 @@ cases:
       net_cash: '-40.00'
 
   - id: included_terms_and_ended_tenancy
-    # t1's NK are included in the rent (no NK row); t2 ended on 30 Nov, so December has no rent
-    # of it. Rent booked to November for both. net = 1100.00.
+    # t1's NK are included in the rent (no NK basis); t2 ended on 30 Nov, so it expects 11 months
+    # and all are paid. net = 1100.00.
     today: 2026-12-07
     first_month: 1
     tenancies:
@@ -287,10 +314,10 @@ cases:
         rent_due_day: 3
         rents: [{from: 2025-04-01, cold: '600.00', nk: '80.00'}]
     loans: []
-    booked:
-      - {category: rent_cold, of: t1, months: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]}
-      - {category: rent_cold, of: t2, months: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]}
-      - {category: operating_costs_prepayment, of: t2, months: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]}
+    paid:
+      - {category: rent_cold, of: t1, amount: '1100.00', months: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]}
+      - {category: rent_cold, of: t2, amount: '600.00', months: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]}
+      - {category: operating_costs_prepayment, of: t2, amount: '80.00', months: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]}
     costs: []
     expect:
       through_month: 11
@@ -304,8 +331,8 @@ cases:
       net_cash: '1100.00'
 
   - id: nothing_booked_this_year
-    # A tenancy and nothing booked in the year: no month qualifies, the whole year is forecast
-    # (12 × 1000). net = 12000.00.
+    # A tenancy and nothing counted in the year: the whole year is forecast (12 × 1000).
+    # net = 12000.00.
     today: 2026-03-10
     first_month: 1
     tenancies:
@@ -315,7 +342,7 @@ cases:
         included: true
         rents: [{from: 2025-04-01, cold: '1000.00', nk: '0.00'}]
     loans: []
-    booked: []
+    paid: []
     costs: []
     expect:
       through_month: null
@@ -338,6 +365,298 @@ cases:
       loan_payments: '0.00'
       other_costs: '0.00'
       net_cash: '12000.00'
+
+  # --- §7.29 (f) 1, the review of 7 Dec 2026: the ways a month was counted twice or nowhere ---
+
+  - id: early_payment
+    # December's rent came early, on 29 Nov (booked in November, a second November line): the
+    # rent is paid 12 times and December's is not forecast again (by booked months it was). The
+    # rate due 30 Dec is still to come. net = −908.00.
+    today: 2026-12-07
+    first_month: 1
+    tenancies:
+      - id: t1
+        start: 2025-04-01
+        rent_due_day: 3
+        rents: [{from: 2025-04-01, cold: '1100.00', nk: '150.00'}]
+    loans:
+      - id: l1
+        entries:
+          - {due_on: 2026-10-30, interest: '402.00', principal: '506.00'}
+          - {due_on: 2026-11-30, interest: '401.00', principal: '507.00'}
+          - {due_on: 2026-12-30, interest: '400.00', principal: '508.00'}
+    paid:
+      - {category: rent_cold, of: t1, amount: '1100.00', months: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 11]}
+      - {category: operating_costs_prepayment, of: t1, amount: '150.00', months: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 11]}
+      - {category: loan_interest, of: l1, amount: '-401.00', months: [10, 11]}
+      - {category: loan_principal, of: l1, amount: '-507.00', months: [10, 11]}
+    costs: []
+    expect:
+      through_month: 11
+      months: [12]
+      rows:
+        - {month: 12, category: loan_interest, amount: '-400.00', basis: l1}
+        - {month: 12, category: loan_principal, amount: '-508.00', basis: l1}
+      rent_in: '0.00'
+      umlagen_in: '0.00'
+      loan_payments: '908.00'
+      other_costs: '0.00'
+      net_cash: '-908.00'
+
+  - id: unbooked_earlier_month
+    # September's rent never came; October to December's did. The rent expects 12 and is paid 11:
+    # one is forecast, on the last month (by booked months September counted nowhere). The rate
+    # due 30 Dec is still to come. net = 1100 + 150 − 908 = 342.00.
+    today: 2026-12-07
+    first_month: 1
+    tenancies:
+      - id: t1
+        start: 2025-04-01
+        rent_due_day: 3
+        rents: [{from: 2025-04-01, cold: '1100.00', nk: '150.00'}]
+    loans:
+      - id: l1
+        entries:
+          - {due_on: 2026-10-30, interest: '402.00', principal: '506.00'}
+          - {due_on: 2026-11-30, interest: '401.00', principal: '507.00'}
+          - {due_on: 2026-12-30, interest: '400.00', principal: '508.00'}
+    paid:
+      - {category: rent_cold, of: t1, amount: '1100.00', months: [1, 2, 3, 4, 5, 6, 7, 8, 10, 11, 12]}
+      - {category: operating_costs_prepayment, of: t1, amount: '150.00', months: [1, 2, 3, 4, 5, 6, 7, 8, 10, 11, 12]}
+      - {category: loan_interest, of: l1, amount: '-401.00', months: [10, 11]}
+      - {category: loan_principal, of: l1, amount: '-507.00', months: [10, 11]}
+    costs: []
+    expect:
+      through_month: 11
+      months: [12]
+      rows:
+        - {month: 12, category: rent_cold, amount: '1100.00', basis: t1}
+        - {month: 12, category: operating_costs_prepayment, amount: '150.00', basis: t1}
+        - {month: 12, category: loan_interest, amount: '-400.00', basis: l1}
+        - {month: 12, category: loan_principal, amount: '-508.00', basis: l1}
+      rent_in: '1100.00'
+      umlagen_in: '150.00'
+      loan_payments: '908.00'
+      other_costs: '0.00'
+      net_cash: '342.00'
+
+  - id: todays_month_cost
+    # December's rent and rate are in (the rate due 1 Dec), so „bisher“ runs to December; the
+    # monthly Hausgeld of the 15th is paid 11 times: December's is forecast (by booked months it
+    # counted nowhere). net = −250.00.
+    today: 2026-12-07
+    first_month: 1
+    tenancies:
+      - id: t1
+        start: 2025-04-01
+        rent_due_day: 1
+        rents: [{from: 2025-04-01, cold: '1100.00', nk: '150.00'}]
+    loans:
+      - id: l1
+        entries:
+          - {due_on: 2026-12-01, interest: '400.00', principal: '508.00'}
+    paid:
+      - {category: rent_cold, of: t1, amount: '1100.00', months: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]}
+      - {category: operating_costs_prepayment, of: t1, amount: '150.00', months: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]}
+      - {category: loan_interest, of: l1, amount: '-400.00', months: [12]}
+      - {category: loan_principal, of: l1, amount: '-508.00', months: [12]}
+      - {category: hausgeld_umlagefaehig, amount: '-250.00', months: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]}
+    costs:
+      - {category: hausgeld_umlagefaehig, last: 2026-11-15, amount: '-250.00', cadence: 1}
+    expect:
+      through_month: 12
+      months: [12]
+      rows:
+        - {month: 12, category: hausgeld_umlagefaehig, amount: '-250.00', basis: hausgeld_umlagefaehig}
+      rent_in: '0.00'
+      umlagen_in: '0.00'
+      loan_payments: '0.00'
+      other_costs: '250.00'
+      net_cash: '-250.00'
+
+  - id: row_without_tenancy
+    # November's rent and NK of t2 and November's rate were booked without naming the tenancy or
+    # the loan. The rent and NK go to t2 (600 is nearer t2's 600 than t1's 1100; 80 nearer 80 than
+    # 150), the rate to the one loan. Only December is forecast (by booked months, November's
+    # would have been forecast again). net = 1100 + 150 + 600 + 80 − 908 = 1022.00.
+    today: 2026-12-07
+    first_month: 1
+    tenancies:
+      - id: t1
+        start: 2025-04-01
+        rent_due_day: 3
+        rents: [{from: 2025-04-01, cold: '1100.00', nk: '150.00'}]
+      - id: t2
+        start: 2025-04-01
+        rent_due_day: 3
+        rents: [{from: 2025-04-01, cold: '600.00', nk: '80.00'}]
+    loans:
+      - id: l1
+        entries:
+          - {due_on: 2026-10-30, interest: '402.00', principal: '506.00'}
+          - {due_on: 2026-11-30, interest: '401.00', principal: '507.00'}
+          - {due_on: 2026-12-30, interest: '400.00', principal: '508.00'}
+    paid:
+      - {category: rent_cold, of: t1, amount: '1100.00', months: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]}
+      - {category: operating_costs_prepayment, of: t1, amount: '150.00', months: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]}
+      - {category: rent_cold, of: t2, amount: '600.00', months: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]}
+      - {category: operating_costs_prepayment, of: t2, amount: '80.00', months: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]}
+      - {category: rent_cold, amount: '600.00', months: [11]}
+      - {category: operating_costs_prepayment, amount: '80.00', months: [11]}
+      - {category: loan_interest, of: l1, amount: '-402.00', months: [10]}
+      - {category: loan_principal, of: l1, amount: '-506.00', months: [10]}
+      - {category: loan_interest, amount: '-401.00', months: [11]}
+      - {category: loan_principal, amount: '-507.00', months: [11]}
+    costs: []
+    expect:
+      through_month: 11
+      months: [12]
+      rows:
+        - {month: 12, category: rent_cold, amount: '1100.00', basis: t1}
+        - {month: 12, category: operating_costs_prepayment, amount: '150.00', basis: t1}
+        - {month: 12, category: rent_cold, amount: '600.00', basis: t2}
+        - {month: 12, category: operating_costs_prepayment, amount: '80.00', basis: t2}
+        - {month: 12, category: loan_interest, amount: '-400.00', basis: l1}
+        - {month: 12, category: loan_principal, amount: '-508.00', basis: l1}
+      rent_in: '1700.00'
+      umlagen_in: '230.00'
+      loan_payments: '908.00'
+      other_costs: '0.00'
+      net_cash: '1022.00'
+
+  - id: warm_rent_booked_whole
+    # November's warm rent was booked whole as rent (1250 = 1100 + 150), no NK line: it pays the
+    # rent and the NK, so only December's are forecast (by booked months November's NK would have
+    # been forecast and the actual year would count it twice). net = 1100 + 150 − 908 = 342.00.
+    today: 2026-12-07
+    first_month: 1
+    tenancies:
+      - id: t1
+        start: 2025-04-01
+        rent_due_day: 3
+        rents: [{from: 2025-04-01, cold: '1100.00', nk: '150.00'}]
+    loans:
+      - id: l1
+        entries:
+          - {due_on: 2026-10-30, interest: '402.00', principal: '506.00'}
+          - {due_on: 2026-11-30, interest: '401.00', principal: '507.00'}
+          - {due_on: 2026-12-30, interest: '400.00', principal: '508.00'}
+    paid:
+      - {category: rent_cold, of: t1, amount: '1100.00', months: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]}
+      - {category: rent_cold, of: t1, amount: '1250.00', months: [11]}
+      - {category: operating_costs_prepayment, of: t1, amount: '150.00', months: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]}
+      - {category: loan_interest, of: l1, amount: '-401.00', months: [10, 11]}
+      - {category: loan_principal, of: l1, amount: '-507.00', months: [10, 11]}
+    costs: []
+    expect:
+      through_month: 11
+      months: [12]
+      rows:
+        - {month: 12, category: rent_cold, amount: '1100.00', basis: t1}
+        - {month: 12, category: operating_costs_prepayment, amount: '150.00', basis: t1}
+        - {month: 12, category: loan_interest, amount: '-400.00', basis: l1}
+        - {month: 12, category: loan_principal, amount: '-508.00', basis: l1}
+      rent_in: '1100.00'
+      umlagen_in: '150.00'
+      loan_payments: '908.00'
+      other_costs: '0.00'
+      net_cash: '342.00'
+
+  - id: refund_is_not_a_payment
+    # The monthly Hausgeld is paid 11 times; the year's settlement refunded 180 in June, booked in
+    # the same category. A refund is no payment, so December's Hausgeld is still forecast.
+    # net = −250.00.
+    today: 2026-12-07
+    first_month: 1
+    tenancies: []
+    loans: []
+    paid:
+      - {category: hausgeld_umlagefaehig, amount: '-250.00', months: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]}
+      - {category: hausgeld_umlagefaehig, amount: '180.00', months: [6]}
+    costs:
+      - {category: hausgeld_umlagefaehig, last: 2026-11-02, amount: '-250.00', cadence: 1}
+    expect:
+      through_month: 11
+      months: [12]
+      rows:
+        - {month: 12, category: hausgeld_umlagefaehig, amount: '-250.00', basis: hausgeld_umlagefaehig}
+      rent_in: '0.00'
+      umlagen_in: '0.00'
+      loan_payments: '0.00'
+      other_costs: '250.00'
+      net_cash: '-250.00'
+
+  - id: counted_from_booked_from
+    # The bank is read from March on (booked_from 3): the rent expects March–December (10) and is
+    # paid 9 times, so December is forecast; January and February, never read, are not.
+    # net = 1000.00.
+    today: 2026-12-07
+    first_month: 1
+    booked_from: 3
+    tenancies:
+      - id: t1
+        start: 2025-04-01
+        rent_due_day: 3
+        included: true
+        rents: [{from: 2025-04-01, cold: '1000.00', nk: '0.00'}]
+    loans: []
+    paid:
+      - {category: rent_cold, of: t1, amount: '1000.00', months: [3, 4, 5, 6, 7, 8, 9, 10, 11]}
+    costs: []
+    expect:
+      through_month: 11
+      months: [12]
+      rows:
+        - {month: 12, category: rent_cold, amount: '1000.00', basis: t1}
+      rent_in: '1000.00'
+      umlagen_in: '0.00'
+      loan_payments: '0.00'
+      other_costs: '0.00'
+      net_cash: '1000.00'
+
+  - id: new_year
+    # 1 Jan 2027: January's rent was paid on 29 Dec and §11 counts it in 2027 (its month: January).
+    # The rent expects 12 and is paid once: February–December are forecast; the quarterly
+    # Grundsteuer (last 15 Nov 2026) expects Feb, May, Aug, Nov, none paid. The same rows the
+    # projection's 2027 had on 31 Dec. net = 11 × 1000 − 4 × 90 = 10640.00.
+    today: 2027-01-01
+    first_month: 1
+    booked_from: 1
+    tenancies:
+      - id: t1
+        start: 2025-04-01
+        rent_due_day: 1
+        included: true
+        rents: [{from: 2025-04-01, cold: '1000.00', nk: '0.00'}]
+    loans: []
+    paid:
+      - {category: rent_cold, of: t1, amount: '1000.00', months: [1]}
+    costs:
+      - {category: grundsteuer, last: 2026-11-15, amount: '-90.00', cadence: 3}
+    expect:
+      through_month: 1
+      months: [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
+      rows:
+        - {month: 2, category: rent_cold, amount: '1000.00', basis: t1}
+        - {month: 2, category: grundsteuer, amount: '-90.00', basis: grundsteuer}
+        - {month: 3, category: rent_cold, amount: '1000.00', basis: t1}
+        - {month: 4, category: rent_cold, amount: '1000.00', basis: t1}
+        - {month: 5, category: rent_cold, amount: '1000.00', basis: t1}
+        - {month: 5, category: grundsteuer, amount: '-90.00', basis: grundsteuer}
+        - {month: 6, category: rent_cold, amount: '1000.00', basis: t1}
+        - {month: 7, category: rent_cold, amount: '1000.00', basis: t1}
+        - {month: 8, category: rent_cold, amount: '1000.00', basis: t1}
+        - {month: 8, category: grundsteuer, amount: '-90.00', basis: grundsteuer}
+        - {month: 9, category: rent_cold, amount: '1000.00', basis: t1}
+        - {month: 10, category: rent_cold, amount: '1000.00', basis: t1}
+        - {month: 11, category: rent_cold, amount: '1000.00', basis: t1}
+        - {month: 11, category: grundsteuer, amount: '-90.00', basis: grundsteuer}
+        - {month: 12, category: rent_cold, amount: '1000.00', basis: t1}
+      rent_in: '11000.00'
+      umlagen_in: '0.00'
+      loan_payments: '0.00'
+      other_costs: '360.00'
+      net_cash: '10640.00'
 
 loan_rates:
   - id: equal_rate

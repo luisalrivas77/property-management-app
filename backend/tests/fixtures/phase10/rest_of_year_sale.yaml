@@ -3,9 +3,10 @@
 # payback. Every figure is INVENTED, never the household's.
 #
 # `years`: phase 4's years of a property, actual then projected (kind actual, actual_partial: the
-# running year so far, projected: next January on). `forecast`: the net cash of the running
-# year's forecast months (the months after the newest fully booked one to December; a booked
-# month is never forecast), null when none is (31 Dec, a later handover, ownership ended).
+# running year so far, projected: next January on). `forecast`: the running year's forecast as
+# the sale counts it (`running_cash` below: the forecast rows' net cash per basis, rest_of_year.yaml,
+# less the upkeep and the tax a projected year carries, for the months left), null when none is
+# (31 Dec, a later handover, ownership ended).
 #
 # Rules checked (rules/performance/payback.series, break_even; projection.year_cash_flows):
 # - cumulative = the running sum of net_cash, plus the forecast at the actual_partial year
@@ -99,3 +100,67 @@ cases:
       break_even_year: 2026
       cash_back: '6000.00'
       cash_flows: ['3000.00', '3000.00']
+
+# running_cash (§7.29 (f) 2, amending Q-O233 and Q-O234 after the review of 7 Dec 2026: no step at
+# New Year). What the running year's forecast adds to the sale and the payback (`forecast` above):
+#   months       = 13 − max(today's month, first_month): the months left, today's included
+#                  (12 on 1 Jan, 1 in December; none on 31 Dec, when there is no forecast)
+#   upkeep       = upkeep_per_year × months ÷ 12, half-up to cents (the lever at next year's
+#                  level, as the first projected year carries it)
+#   tax          = effect_with − effect_actual: the running year's tax effect on its result with
+#                  the forecast rows and the upkeep row (drafted as a projected year is), less
+#                  the effect its own figures already carry; 0 when either is null
+#   running_cash = cash − upkeep − tax   (cash: the forecast rows' net cash, rest_of_year.yaml)
+# Continuity: on 1 Jan the actual year so far plus running_cash equals the year the projection
+# had on 31 Dec (`projected_net_cash`: the same rows, upkeep and tax), within a cent.
+running_cash:
+  - id: new_year_continuity
+    # 31 Dec 2026: 2027 is projected: rent 12 × 1000 − loan 12 × 900 − costs 12 × 200 − upkeep 600,
+    # tax effect −1500 → 12000 − 10800 − 2400 − 600 + 1500 = −300.00.
+    # 1 Jan 2027: January's rent (paid 29 Dec) is the year so far: 1000, its tax effect −1200
+    # (the year's AfA is in it) → actual net 1000 + 1200 = 2200.00. The forecast: rent 11 × 1000,
+    # loan 12 × 900, costs 12 × 200 → cash −2200.00; upkeep 600 × 12 ÷ 12 = 600.00; tax −1500 −
+    # (−1200) = −300.00; running_cash = −2200 − 600 + 300 = −2500.00; 2200 − 2500 = −300.00.
+    today: 2027-01-01
+    first_month: 1
+    cash: '-2200.00'
+    upkeep_per_year: '600.00'
+    effect_actual: '-1200.00'
+    effect_with: '-1500.00'
+    actual_net_cash: '2200.00'
+    projected_net_cash: '-300.00'
+    expect: {months: 12, upkeep: '600.00', tax: '-300.00', running_cash: '-2500.00'}
+
+  - id: november
+    # 20 Nov: two months left; upkeep 600 × 2 ÷ 12 = 100.00; tax −2050 − (−2000) = −50.00;
+    # running_cash = 92 − 100 + 50 = 42.00.
+    today: 2026-11-20
+    first_month: 1
+    cash: '92.00'
+    upkeep_per_year: '600.00'
+    effect_actual: '-2000.00'
+    effect_with: '-2050.00'
+    expect: {months: 2, upkeep: '100.00', tax: '-50.00', running_cash: '42.00'}
+
+  - id: handover_after_today
+    # Bought this year with handover in September, today 10 Jun: the months left count from the
+    # handover, 13 − 9 = 4; upkeep 500 × 4 ÷ 12 = 166.666… → 166.67; tax 300 − 250 = 50.00 (a
+    # positive result costs tax); running_cash = 1800 − 166.67 − 50 = 1583.33.
+    today: 2026-06-10
+    first_month: 9
+    cash: '1800.00'
+    upkeep_per_year: '500.00'
+    effect_actual: '250.00'
+    effect_with: '300.00'
+    expect: {months: 4, upkeep: '166.67', tax: '50.00', running_cash: '1583.33'}
+
+  - id: no_income_entered
+    # No income entered for the year (no tax effect, as on every year): tax 0; 7 Dec, one month
+    # left: upkeep 600 ÷ 12 = 50.00; running_cash = −500 − 50 = −550.00.
+    today: 2026-12-07
+    first_month: 1
+    cash: '-500.00'
+    upkeep_per_year: '600.00'
+    effect_actual: null
+    effect_with: null
+    expect: {months: 1, upkeep: '50.00', tax: '0.00', running_cash: '-550.00'}

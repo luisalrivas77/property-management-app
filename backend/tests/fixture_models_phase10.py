@@ -1839,8 +1839,45 @@ class FoldCase(Schema):
         return self
 
 
+class RunningCashExpect(Schema):
+    months: int = Field(ge=1, le=12)
+    upkeep: Money
+    tax: Money
+    running_cash: Money
+
+
+class RunningCashCase(Schema):
+    """§7.29 (f) 2: the forecast as the sale counts it (no step at New Year)."""
+
+    id: str
+    today: date
+    first_month: int = Field(ge=1, le=12)
+    cash: Money
+    upkeep_per_year: Money
+    effect_actual: Money | None
+    effect_with: Money | None
+    # continuity on 1 Jan: the year so far, and the year the projection had on 31 Dec
+    actual_net_cash: Money | None = None
+    projected_net_cash: Money | None = None
+    expect: RunningCashExpect
+
+    @model_validator(mode="after")
+    def _arithmetic(self) -> Self:
+        want = self.expect
+        if want.running_cash != self.cash - want.upkeep - want.tax:
+            raise ValueError(f"{self.id}: running_cash ≠ cash − upkeep − tax")
+        if (self.actual_net_cash is None) != (self.projected_net_cash is None):
+            raise ValueError(f"{self.id}: give both continuity figures or neither")
+        if self.actual_net_cash is not None and self.projected_net_cash is not None:
+            gap = self.actual_net_cash + want.running_cash - self.projected_net_cash
+            if abs(gap) > Decimal("0.01"):
+                raise ValueError(f"{self.id}: a step of {gap} at New Year")
+        return self
+
+
 class RestOfYearSaleFixture(Schema):
     cases: list[FoldCase]
+    running_cash: list[RunningCashCase]
 
 
 MODELS: dict[str, type[Schema]] = {
