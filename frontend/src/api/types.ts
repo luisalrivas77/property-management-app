@@ -16962,6 +16962,7 @@ export interface components {
             house_prices?: components["schemas"]["ValueGrowthHistory"] | null;
             /** Rest Of Year Cash */
             rest_of_year_cash?: string | null;
+            rest_of_year_split?: components["schemas"]["RestOfYearSplit"] | null;
         };
         /**
          * ProjectionAssumption
@@ -18488,6 +18489,32 @@ export interface components {
             other_costs: string;
             /** Net Cash */
             net_cash: string;
+            /** Year Net Cash */
+            year_net_cash: string;
+        };
+        /**
+         * RestOfYearSplit
+         * @description Phase 10 §7.29 (f) 2, 3: the running year's forecast as the sale counts it, in parts:
+         *     the forecast rows' net cash (GET …/performance/actuals' `rest_of_year.net_cash`), the
+         *     scenario's upkeep and the tax difference of the months `from_month` (today's, or the
+         *     handover's) to December; the sale counts cash − upkeep − tax (Projection.rest_of_year_cash).
+         *     `tax` is the change of the year's tax effect: + more tax, − a refund. `forecast` = cash −
+         *     upkeep − tax; `year_net_cash` = the actual year so far's net_cash + forecast (the running
+         *     year's cash flow in the sale).
+         */
+        RestOfYearSplit: {
+            /** Year */
+            year: number;
+            /** From Month */
+            from_month: number;
+            /** Cash */
+            cash: string;
+            /** Upkeep */
+            upkeep: string;
+            /** Tax */
+            tax: string;
+            /** Forecast */
+            forecast: string;
             /** Year Net Cash */
             year_net_cash: string;
         };

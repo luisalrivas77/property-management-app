@@ -47,6 +47,7 @@ from hausbuch.schemas.performance import (
     MarginalRateOverride,
     OwnerTaxProfile,
     Projection,
+    RestOfYearSplit,
     SaleResult,
     Tariff,
     TariffStamp,
@@ -271,9 +272,9 @@ def project(
     ]
 
     found = running_forecast(facts, loans, today, actual)
-    rest = None
+    split = None
     if found is not None:
-        rest = _running_cash(
+        split = _running_cash(
             facts,
             found,
             levers,
@@ -286,6 +287,7 @@ def project(
             drafts,
             contexts,
         )
+    rest = None if split is None else split.forecast
     synthesis = synthesize(
         facts, levers, loans, today, scenario_id=scenario_id, rule_sets=rule_sets
     )
@@ -401,6 +403,7 @@ def project(
         sale=result,
         assumptions=assumptions,
         rest_of_year_cash=rest,
+        rest_of_year_split=split,
     )
 
 
@@ -517,8 +520,9 @@ def _running_cash(
     tariffs: Tariffs,
     drafts: "_Drafts",
     contexts: Contexts | None,
-) -> Decimal:
-    """§7.29 (f) 2: the forecast with the upkeep and the tax difference of the months left."""
+) -> RestOfYearSplit:
+    """§7.29 (f) 2, 3: the forecast's cash, the upkeep and the tax difference of the months
+    left (today's month, or the handover's, to December)."""
     year = today.year
     months = months_left(today, found.first_month)
     upkeep = pro_rata_upkeep(levers.upkeep_per_year, months)
@@ -540,9 +544,18 @@ def _running_cash(
             household=household,
         )
         effect_with = effect.effect if effect is not None else None
-    return running_cash(
+    upkeep, tax, forecast = running_cash(
         found.rest.net_cash, levers.upkeep_per_year, months, effect_with, effect_actual
-    )[2]
+    )
+    return RestOfYearSplit(
+        year=year,
+        from_month=13 - months,
+        cash=found.rest.net_cash,
+        upkeep=upkeep,
+        tax=tax,
+        forecast=forecast,
+        year_net_cash=so_far.net_cash + forecast,
+    )
 
 
 def year_cash_flows(

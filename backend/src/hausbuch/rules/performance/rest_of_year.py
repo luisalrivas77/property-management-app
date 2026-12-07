@@ -16,9 +16,12 @@ the window's; a first rent paid the month before its tenancy starts does pay; a 
 several months or tenancies in one line is one payment). A line naming no tenancy
 or loan goes to the one basis of its category with expected months, or with several to the one
 whose amount in force is nearest; a rent line equal to the cold rent + Nebenkosten in force is
-the warm rent booked whole and pays both. The forecast is `expected − paid` rows per basis
-(never below 0), on its last months, at the amount in force that month: a payment booked is
-never forecast again, one missing since `booked_from` is (review of 7 Dec 2026).
+the warm rent booked whole and pays both. Only today's month to December is forecast (a past
+month's shortfall is arrears or a data gap, never forecast; the coordinator, 7 Dec 2026): per
+basis `remaining` (its expected months from today's on) less `prepaid` (the larger of its
+payments whose month is today's or later and its payments beyond its past months), never below
+0, on its last remaining months, at the amount in force that month: a payment booked is never
+forecast again.
 
 `through_month` is shown only („Was geflossen ist, … bis …“): the latest month from `first_month`
 to today's whose regular bases (the tenancies' rents, the loans' interest and principal) are paid
@@ -150,7 +153,7 @@ class _Basis:
     key: Hashable
     slots: list[tuple[int, Decimal]]  # the expected months and their signed amounts, ascending
     regular: bool  # a tenancy's rent or a loan's part: decides through_month
-    paid: set[Hashable] = field(default_factory=set)
+    paid: dict[Hashable, int] = field(default_factory=dict)  # payment -> its month
 
     def amount_near(self, month: int) -> Decimal:
         """The amount in force at the expected month nearest `month` (the earlier on a tie)."""
@@ -257,13 +260,13 @@ def _attribute(bases: Sequence[_Basis], paid: Iterable[Paid], rent_from: int) ->
             continue
         if basis.category in LOAN and basis.slots and p.month < basis.slots[0][0]:
             continue  # interest before the first rate is no rate
-        basis.paid.add(p.payment)
+        basis.paid.setdefault(p.payment, p.month)
         if basis.category is C.RENT_COLD and basis.slots:
             nk = named.get((C.OPERATING_COSTS_PREPAYMENT, basis.key))
             if nk is not None and nk.slots:
                 warm = basis.amount_near(p.month) + nk.amount_near(p.month)
                 if p.amount == warm:
-                    nk.paid.add(p.payment)
+                    nk.paid.setdefault(p.payment, p.month)
 
 
 def rest_of_year(
@@ -291,8 +294,12 @@ def rest_of_year(
 
     placed: list[tuple[int, int, Row]] = []
     for order, b in enumerate(bases):
-        n = max(0, len(b.slots) - len(b.paid))
-        for month, amount in b.slots[len(b.slots) - n :]:
+        remaining = [s for s in b.slots if s[0] >= today.month]
+        past = len(b.slots) - len(remaining)
+        ahead = sum(1 for month in b.paid.values() if month >= today.month)
+        prepaid = max(ahead, len(b.paid) - past, 0)
+        n = max(0, len(remaining) - prepaid)
+        for month, amount in remaining[len(remaining) - n :]:
             placed.append((month, order, Row(month, b.category, amount, b.key)))
     rows = tuple(row for _, _, row in sorted(placed, key=lambda p: (p[0], p[1])))
     return RestOfYear(

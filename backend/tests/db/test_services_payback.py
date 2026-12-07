@@ -145,11 +145,12 @@ def test_break_even_already_in_an_actual_year(world):
     1,850 ÷ 1,000 = 185.0 %.
 
     On 21 Nov 2026 (phase 10 §7.29 (f), D395) the running year's forecast counts too: the first
-    line counted is August's (booked_from 8), so the rate expects August to December (5) and is
-    paid once: four rates of 1,400.00 = −5,600.00 are forecast; the upkeep of the two months
-    left, 600.00 × 2 ÷ 12 = 100.00 (no income entered, so no tax difference): −5,700.00. The
-    running sum is 1,850.00 − 5,700.00 = −3,850.00 and no later year brings income, so no
-    break-even. The cash back and the percent stay the money that arrived."""
+    line counted is August's (booked_from 8), so the rate expects August to December and is
+    paid once; September and October are past (not forecast, §7.29 (f) 1), November and December
+    are forecast: two rates of 1,400.00 = −2,800.00; the upkeep of the two months left, 600.00 ×
+    2 ÷ 12 = 100.00 (no income entered, so no tax difference): −2,900.00. The running sum is
+    1,850.00 − 2,900.00 = −1,050.00 and no later year brings income, so no break-even. The cash
+    back and the percent stay the money that arrived."""
     pid, loan = _flat(world, principal="299000.00")
     _year_2026(world, pid, loan, "3500.00")
 
@@ -173,8 +174,8 @@ def test_break_even_already_in_an_actual_year(world):
     assert (running.year, running.net_cash, running.forecast, running.cumulative) == (
         2026,
         Decimal("1850.00"),
-        Decimal("-5700.00"),
-        Decimal("-3850.00"),
+        Decimal("-2900.00"),
+        Decimal("-1050.00"),
     )
 
 

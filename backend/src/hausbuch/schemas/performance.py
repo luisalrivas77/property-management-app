@@ -682,6 +682,30 @@ class RestOfYear(Schema):
         return self
 
 
+class RestOfYearSplit(Schema):
+    """Phase 10 §7.29 (f) 2, 3: the running year's forecast as the sale counts it, in parts:
+    the forecast rows' net cash (GET …/performance/actuals' `rest_of_year.net_cash`), the
+    scenario's upkeep and the tax difference of the months `from_month` (today's, or the
+    handover's) to December; the sale counts cash − upkeep − tax (Projection.rest_of_year_cash).
+    `tax` is the change of the year's tax effect: + more tax, − a refund. `forecast` = cash −
+    upkeep − tax; `year_net_cash` = the actual year so far's net_cash + forecast (the running
+    year's cash flow in the sale)."""
+
+    year: TaxYear
+    from_month: int = Field(ge=1, le=12)
+    cash: Money
+    upkeep: Money
+    tax: Money
+    forecast: Money
+    year_net_cash: Money
+
+    @model_validator(mode="after")
+    def _adds_up(self) -> Self:
+        if self.forecast != self.cash - self.upkeep - self.tax:
+            raise ValueError("forecast = cash − upkeep − tax")
+        return self
+
+
 class Actuals(Schema):
     property_id: UUID
     years: list[YearFigures]
@@ -754,6 +778,9 @@ class Projection(Schema):
     # New Year), added to that year's cash flow in the sale; None when there is no forecast
     # (31 Dec, a later handover, the ownership ended). Never in the year's own figures.
     rest_of_year_cash: Money | None = None
+    # §7.29 (f) 3 (one figure on both screens): rest_of_year_cash's parts, for the flat's
+    # „Jahr für Jahr“; None exactly when rest_of_year_cash is.
+    rest_of_year_split: RestOfYearSplit | None = None
 
 
 # --- The Nebenkostenpauschale rise test (D155) -------------------------------------------

@@ -160,6 +160,25 @@
   font-size: 12px;
   font-weight: 800;
 }
+/* §7.29 (f) 3: the running year's forecast and its three parts, under its row. */
+.prop-ysub {
+  border-top: 0;
+  padding-top: 2px;
+  padding-left: 14px;
+  color: var(--kit-muted);
+  font-size: 12.5px;
+  font-weight: 700;
+}
+.prop-ysub > b {
+  color: var(--kit-text);
+}
+.prop-ypart {
+  border-top: 0;
+  padding-top: 0;
+  padding-left: 28px;
+  color: var(--kit-muted);
+  font-size: 12px;
+}
 .prop-ysale {
   border-radius: 8px;
   background: var(--kit-uptint);

@@ -263,14 +263,21 @@ def test_the_running_year_s_forecast_months_count_in_the_sale():
     upkeep = Decimal("100.00")  # 600.00 × 2 ÷ 12
     tax = cash - upkeep - got.rest_of_year_cash
     assert tax != 0  # the forecast's rows and the upkeep move the year's tax
+    split = got.rest_of_year_split  # §7.29 (f) 3: the parts the flat's „Jahr für Jahr“ shows
+    assert split is not None
+    assert (split.year, split.from_month) == (2026, 11)
+    assert (split.cash, split.upkeep, split.tax) == (cash, upkeep, tax)
     actual = actual_year(facts, 2026, today, case.owners, case.income_inputs)
     flows = {f.on: f.amount for f in got.sale.flows if f.kind == "cash_flow"}
     assert flows[date(2026, 12, 31)] == actual.net_cash + got.rest_of_year_cash
+    assert split.forecast == got.rest_of_year_cash
+    assert split.year_net_cash == flows[date(2026, 12, 31)]
     assert flows[date(2027, 12, 31)] == got.years[0].net_cash
     on_31_december = project(
         facts, case.levers, case.owners, case.income_inputs, date(2026, 12, 31), loans
     )
     assert on_31_december.rest_of_year_cash is None
+    assert on_31_december.rest_of_year_split is None
 
 
 def test_no_step_at_new_year():
