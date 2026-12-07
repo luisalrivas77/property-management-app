@@ -955,6 +955,7 @@ function SourcePanel({ position, onSaved }: { position: EtfPosition; onSaved: ()
   const [error, setError] = useState<unknown>(null);
   const [saved, setSaved] = useState(false);
   const changed = picked !== (position.price_source ?? null);
+  const current = offers.find((offer) => offer.key === position.price_source)?.name ?? e.sourceAuto;
 
   async function save() {
     setBusy(true);
@@ -987,7 +988,7 @@ function SourcePanel({ position, onSaved }: { position: EtfPosition; onSaved: ()
     row(offer.key, offer.name, offer.key === "ls_tc" ? e.sourceExchangeSub : e.sourceIssuerSub, offer.proposed ? e.sourceProposed : undefined);
   return (
     <>
-      <PanelHead eyebrow={position.name} number={t.chooseSource} tone="kf" />
+      <PanelHead eyebrow={e.dailySource} number={current} tone="kf" />
       <PanelBody>
         <PanelStep title={`1 · ${e.sourceStep}`}>
           <FoldedRows
@@ -1312,14 +1313,14 @@ function DocumentsPanel({ etf }: { etf: EtfOverview }) {
     <LinkRow
       key={document.document_id}
       link={{ href: `/documents/${document.document_id}` }}
-      label={document.title ?? subtypeText(t, document.subtype)}
-      sub={[
-        document.account_label ?? null,
-        document.document_date ? kf.shortDay(document.document_date) : null,
-        document.title ? subtypeText(t, document.subtype) : null,
-      ]
-        .filter(Boolean)
-        .join(" · ")}
+      label={document.title ?? [subtypeText(t, document.subtype), document.document_date ? kf.shortDay(document.document_date) : null].filter(Boolean).join(" ")}
+      sub={
+        // §7.28 (c), frame 11: the depot the document was read onto as the second line.
+        document.account_label ??
+        [document.document_date ? kf.shortDay(document.document_date) : null, document.title ? subtypeText(t, document.subtype) : null]
+          .filter(Boolean)
+          .join(" · ")
+      }
       figure={<Chip tone={readingTone(document)}>{readingLabel(t, document.reading)}</Chip>}
     />
   );
