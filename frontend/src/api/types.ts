@@ -18323,6 +18323,8 @@ export interface components {
             year: number;
             /** First Month */
             first_month: number;
+            /** Booked From */
+            booked_from?: number | null;
             /** Through Month */
             through_month?: number | null;
             /** Months */

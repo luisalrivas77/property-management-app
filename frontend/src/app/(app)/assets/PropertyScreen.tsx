@@ -1763,8 +1763,11 @@ function YearPanel({
   const sources: TaxSourceRef[] = year.sources ?? [];
   // §7.28 (g): the months „bisher“ covers, the year's first to its last fully booked one.
   const covered = soFar && restOfYear && restOfYear.year === year.year && restOfYear.through_month != null ? restOfYear : null;
+  // The range starts at the first month a counted line belongs to, so a loan paid before the
+  // handover is inside it (§7.28 (g), `booked_from`).
+  const fromMonth = covered ? Math.min(covered.first_month, covered.booked_from ?? covered.first_month) : 1;
   const flowedTitle = covered
-    ? o.stepFlowedMonths(kf.shortMonth(monthIso(year.year, covered.first_month)), kf.shortMonth(monthIso(year.year, covered.through_month ?? 12)))
+    ? o.stepFlowedMonths(kf.shortMonth(monthIso(year.year, fromMonth)), kf.shortMonth(monthIso(year.year, covered.through_month ?? 12)))
     : o.stepFlowedPlain;
   const loanMonths = parts?.loan_months ?? 0;
   return (

@@ -47586,6 +47586,19 @@
             "minimum": 1.0,
             "title": "First Month"
           },
+          "booked_from": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 12.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Booked From"
+          },
           "through_month": {
             "anyOf": [
               {

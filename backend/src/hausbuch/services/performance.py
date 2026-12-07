@@ -86,6 +86,8 @@ def performance_actuals(conn: Connection, property_id: UUID, *, today: date) -> 
     rest = None
     if current is not None and current.kind is YearKind.ACTUAL_PARTIAL:
         rest = forecast_rest_of_year(conn, facts, today, current.net_cash)
+        if rest is not None:
+            rest = rest.model_copy(update={"booked_from": _booked_from(facts, current.year)})
     return Actuals(
         property_id=property_id,
         years=years,
@@ -111,6 +113,18 @@ def paid_out(year: YearFigures, rate: LoanRate | None = None) -> YearPaidOut:
         loan_months=rate.months if rate is not None else 0,
         loan_rate=one,
     )
+
+
+def _booked_from(facts: DraftFacts, year: int) -> int | None:
+    """§7.28 (g): the first month a line counted in `year` belongs to (its service month,
+    else its booking month; January for a line of an earlier year counted in this one)."""
+    rule_set = registry.rule_set_or_latest(year)
+    rows = of_year(facts.allocations, year, rule_set, RunYears(facts.allocations)(rule_set))
+    months = []
+    for a in rows:
+        day = a.service_period.start if a.service_period else a.booking_date
+        months.append(day.month if day.year == year else (1 if day.year < year else 12))
+    return min(months, default=None)
 
 
 def _loan_rates(facts: DraftFacts, years: list[int]) -> dict[int, LoanRate]:

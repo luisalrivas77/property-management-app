@@ -116,6 +116,7 @@ def test_the_rest_of_the_year_is_forecast_from_the_rent_and_the_schedule(world):
     assert rest is not None
     # July to October booked; November's rent and rate are not yet in.
     assert (rest.first_month, rest.through_month, rest.months) == (7, 10, [11, 12])
+    assert rest.booked_from == 7
     assert rest.rent_in == Decimal("1800.00")
     assert rest.umlagen_in == Decimal("300.00")
     assert rest.loan_payments == Decimal("1600.00")  # two annuity entries of 800
@@ -128,6 +129,27 @@ def test_the_rest_of_the_year_is_forecast_from_the_rent_and_the_schedule(world):
     (paid,) = got.paid_out
     assert (paid.loan_months, paid.loan_rate) == (4, Decimal("800.00"))
     assert paid.loan_payments == Decimal("3200.00")
+
+
+def test_the_months_so_far_start_with_a_loan_paid_before_the_handover(world):
+    """§7.28 (g): interest paid in June for a flat handed over in July is in the year's
+    figures, so „Was geflossen ist“ starts in June (`booked_from`), the handover's month
+    stays `first_month`."""
+    pid, _, loan = _flat(world)
+    period = {
+        "service_period_start": date(2026, 6, 15),
+        "service_period_end": date(2026, 6, 30),
+        "recurring": False,
+        "property_id": pid,
+    }
+    _book(
+        world,
+        world.line(date(2026, 6, 30), "-250.00"),
+        dict(period, amount=Decimal("-250.00"), category=C.LOAN_INTEREST, loan_id=loan),
+    )
+    rest = world.query(performance_actuals, pid, today=TODAY).rest_of_year
+    assert rest is not None
+    assert (rest.first_month, rest.booked_from, rest.through_month) == (7, 6, 10)
 
 
 def test_no_forecast_once_the_year_is_over(world):

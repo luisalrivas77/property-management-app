@@ -658,6 +658,10 @@ class RestOfYear(Schema):
 
     year: TaxYear
     first_month: int = Field(ge=1, le=12)
+    # The first month a line counted in the year so far belongs to (its service month, else its
+    # booking month; January for one of an earlier year): before `first_month` when the loan was
+    # paid before the handover. „Was geflossen ist, <booked_from> bis <through_month>“.
+    booked_from: int | None = Field(default=None, ge=1, le=12)
     through_month: int | None = Field(default=None, ge=1, le=12)
     months: list[int] = Field(default_factory=list)
     rows: list[ForecastRow] = Field(default_factory=list)
