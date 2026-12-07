@@ -61,6 +61,7 @@ services.health.rule_version() does not change with it.
   rounded down), a `maybe_ended` series reads `active`: the panel asks again at the next miss.
 """
 
+from bisect import bisect_left
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date, timedelta
@@ -222,6 +223,7 @@ def payee_groups(lines: Iterable[SpendingLine]) -> list[list[SpendingLine]]:
     firsts: dict[str, list[int]] = {}
     for i, words in enumerate(keys):
         firsts.setdefault(words[0], []).append(i)
+    ordered = sorted(firsts)
 
     def root(i: int) -> int:
         while parent[i] != i:
@@ -230,7 +232,7 @@ def payee_groups(lines: Iterable[SpendingLine]) -> list[list[SpendingLine]]:
         return i
 
     for i, a in enumerate(keys):
-        for j in _related(keys, i, firsts):
+        for j in _related(keys, i, firsts, ordered):
             if root(i) != root(j) and same_words(a, keys[j]):
                 parent[root(j)] = root(i)
     groups: dict[int, list[SpendingLine]] = {}
@@ -241,18 +243,35 @@ def payee_groups(lines: Iterable[SpendingLine]) -> list[list[SpendingLine]]:
     ]
 
 
-def _related(keys: Sequence[tuple[str, ...]], i: int, firsts: Mapping[str, list[int]]) -> list[int]:
+def _related(
+    keys: Sequence[tuple[str, ...]],
+    i: int,
+    firsts: Mapping[str, list[int]],
+    ordered: Sequence[str] | None = None,
+) -> list[int]:
     """The spellings after `keys[i]` that same_words may join to it, ascending: those whose
     first word starts keys[i]'s first word or is started by it. Every case of
     rules.matching._identity needs that (the same words, a word prefix, the same first two or
     three words, one first word starting the other, the same first word), so the pairs left
     out are never one payee and the groups are the ones every pair would give (phase 10
-    §7.29 (d): GET /household/recurring compared every pair of about 300 spellings)."""
+    §7.29 (d): GET /household/recurring compared every pair of about 300 spellings).
+
+    Phase 10 §7.32 (c), D414: found without testing every first word (`ordered`: `firsts`'
+    words sorted): a word that keys[i]'s first word starts with is one of its prefixes (the
+    empty one included), and the words that start with it are one run of the sorted words
+    from it on, so the same set as testing each word both ways."""
     first = keys[i][0]
+    if ordered is None:
+        ordered = sorted(firsts)
     found: set[int] = set()
-    for word, indices in firsts.items():
-        if word.startswith(first) or first.startswith(word):
+    for n in range(len(first) + 1):
+        indices = firsts.get(first[:n])
+        if indices:
             found.update(j for j in indices if j > i)
+    at = bisect_left(ordered, first)
+    while at < len(ordered) and ordered[at].startswith(first):
+        found.update(j for j in firsts[ordered[at]] if j > i)
+        at += 1
     return sorted(found)
 
 

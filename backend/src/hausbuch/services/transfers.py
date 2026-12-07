@@ -42,6 +42,7 @@ and writes run under the workspace's row-level security."""
 from collections.abc import Iterable, Sequence
 from datetime import UTC, date, datetime, time, timedelta
 from decimal import Decimal
+from typing import NamedTuple
 from uuid import UUID, uuid4
 
 from sqlalchemy import (
@@ -1696,27 +1697,49 @@ def list_links(conn: Connection, *, start: date, end: date) -> list[TransferLink
     """The current links with a leg booked between `start` and `end`, by the out leg's date.
     D162 amended (7): never a returned payment (two lines of one account): it moved nothing
     between accounts, so the Haushalt's „Gespart, nicht ausgegeben“ (and saved_in) never lists
-    it; Konten › Umsätze names each half's partner instead (services.returns)."""
+    it; Konten › Umsätze names each half's partner instead (services.returns).
+
+    Phase 10 §7.32 (a), D412: every current link's view is read once per data version
+    (`_link_views`) and each call takes those of its dates: a link counts when both its legs
+    are booked within `_AROUND` of the dates (the legs the read once found in that window)
+    and one of them between them, as before; a goal read asked four windows."""
+    first, last = start - _AROUND, end + _AROUND
+    out = [
+        v.view
+        for v in _link_views(conn)
+        if first <= v.out_on <= last
+        and first <= v.in_on <= last
+        and (start <= v.out_on <= end or start <= v.in_on <= end)
+    ]
+    return sorted(out, key=lambda v: (v.out_leg.booked_on, str(v.id)))
+
+
+class _LinkView(NamedTuple):
+    out_on: date
+    in_on: date
+    view: TransferLinkView
+
+
+def _link_views(conn: Connection) -> list[_LinkView]:
+    """Every current link with both legs found, never a returned payment, with its legs' days
+    (§7.32 (a), D412): one of every page's shared reads, kept per data version (`link_views`).
+    The views are shared by every caller and never changed."""
+    return plan_inputs.keep(conn, ("link_views",), _read_link_views)
+
+
+def _read_link_views(conn: Connection) -> list[_LinkView]:
     rows = _current_links(conn)
     # Only the links' own legs are read (21 Nov 2026: every line of the range and its rows
     # were read to look up a few, 12 months of every private account for GET /health). A
-    # leg's reading does not depend on the other legs read with it (_line_legs, _one_category).
+    # leg's reading does not depend on the other legs read with it (_line_legs, _one_category),
+    # and a movement's booked_on is its occurred_at date as the database's func.date gives it
+    # (_Window), so the legs of every date, filtered by booked_on, are those a date window read.
     t, m = transaction_table.c, movement_table.c
-    first, last = start - _AROUND, end + _AROUND
     tx_ids = sorted({i for r in rows for i in (r.out_transaction_id, r.in_transaction_id) if i})
     mv_ids = sorted({i for r in rows for i in (r.out_movement_id, r.in_movement_id) if i})
-    found = (
-        _line_legs(conn, t.booking_date >= first, t.booking_date <= last, _among(t.id, tx_ids))
-        if tx_ids
-        else []
-    )
+    found = _line_legs(conn, _among(t.id, tx_ids)) if tx_ids else []
     if mv_ids:
-        found += _movement_legs(
-            conn,
-            func.date(m.occurred_at) >= first,
-            func.date(m.occurred_at) <= last,
-            _among(m.id, mv_ids),
-        )
+        found += _movement_legs(conn, _among(m.id, mv_ids))
     legs = {leg.leg.id: leg for leg in found}
     out = []
     for r in rows:
@@ -1724,21 +1747,19 @@ def list_links(conn: Connection, *, start: date, end: date) -> list[TransferLink
         b = legs.get(r.in_transaction_id or r.in_movement_id)
         if a is None or b is None:
             continue
-        if is_return_link(a.view(), b.view()):
+        out_leg, in_leg = a.view(), b.view()
+        if is_return_link(out_leg, in_leg):
             continue
-        if not (start <= a.leg.booked_on <= end or start <= b.leg.booked_on <= end):
-            continue
-        out.append(
-            TransferLinkView(
-                id=r.id,
-                kind=TransferLinkKind(r.kind),
-                matched_by=TransferMatchedBy(r.matched_by),
-                created_at=r.created_at,
-                out_leg=a.view(),
-                in_leg=b.view(),
-            )
+        view = TransferLinkView(
+            id=r.id,
+            kind=TransferLinkKind(r.kind),
+            matched_by=TransferMatchedBy(r.matched_by),
+            created_at=r.created_at,
+            out_leg=out_leg,
+            in_leg=in_leg,
         )
-    return sorted(out, key=lambda v: (v.out_leg.booked_on, str(v.id)))
+        out.append(_LinkView(a.leg.booked_on, b.leg.booked_on, view))
+    return out
 
 
 def open_transfers(conn: Connection, today: date) -> list[OpenTransfer]:
