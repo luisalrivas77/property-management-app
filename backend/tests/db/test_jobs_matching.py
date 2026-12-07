@@ -558,20 +558,20 @@ def test_the_prompt_carries_no_tenant_name_and_no_plaintext_iban(world, app_engi
 # --- match_import, the hooks and rematch_on_evidence ------------------------------------
 
 
-def test_match_import_refuses_an_unreconciled_import_and_fans_out_a_reconciled_one(
+def test_match_import_refuses_an_unreconciled_import_and_matches_a_reconciled_one(
     world, app_engine, tmp_path
 ):
+    """Phase 10 §7.34 (a), D440: the import's lines are matched in the one job, in booking
+    order; no job per line is queued."""
     deps = _deps(app_engine, tmp_path, FakeModelClient(), ai_enabled=False)
-    lines = [world.line(date(2026, 3, d), "-10.00", name="X") for d in (3, 4)]
+    lines = [world.line(date(2026, 3, d), "-10.00", name="X") for d in (4, 3)]
     world.set_import_status(ImportStatus.UNRECONCILED)
     assert run_match_import(deps, workspace_id=world.ws, import_id=world.import_id, attempt=0) == 0
     assert _jobs(world) == []
     world.set_import_status(ImportStatus.RECONCILED)
     assert run_match_import(deps, workspace_id=world.ws, import_id=world.import_id, attempt=0) == 2
-    jobs = _jobs(world)
-    assert [(j.task_name, j.lock) for j in jobs] == [
-        ("match_transaction", transaction_lock(tx)) for tx in lines
-    ]
+    assert _jobs(world) == []
+    assert [i.kind for i in world.query(review.inbox)] == [InboxItemKind.UNMATCHED] * len(lines)
 
 
 def _account(world: World):
@@ -615,9 +615,7 @@ def test_a_reconciled_statement_is_matched_end_to_end(
     deps = _deps(app_engine, tmp_path, FakeModelClient(), ai_enabled=False)
     count = run_match_import(deps, workspace_id=world.ws, import_id=imported.id, attempt=0)
     assert count == imported.lines_total
-    queued = [j for j in _jobs(world) if j.task_name == "match_transaction"]
-    for job in queued:
-        _run(deps, world, job.args["transaction_id"])
+    assert [j.task_name for j in _jobs(world)] == ["match_import"]  # no job per line
     kinds = [i.kind for i in world.query(review.inbox)]
     assert kinds == [InboxItemKind.UNMATCHED] * imported.lines_total
 

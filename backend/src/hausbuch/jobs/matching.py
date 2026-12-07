@@ -4,8 +4,10 @@
 Plain synchronous code over the engine like jobs.document_read (jobs/tasks.py wraps it), so it
 is tested with a fake model client and no queue.
 
-- match_import: refuses an import that is not reconciled (§3.4), else queues one
-  match_transaction per line, in one transaction.
+- match_import: refuses an import that is not reconciled (§3.4), else matches every line
+  itself, in booking order, each exactly as its own match_transaction would (phase 10
+  §7.34 (a), D440, D441: one job per import instead of one per line; a line that needs a
+  retry is handed to its own match_transaction job).
 - match_transaction: services.matching.match_line runs the deterministic order (rules,
   matchers, documents) and writes what it can. When nothing matched and the AI layer is on,
   the line is categorized by the model (Sonnet, a private line Haiku; one retry on the next
@@ -126,10 +128,19 @@ def _retry_or_log(log: dict, attempt: int, kind: str) -> None:
 
 
 def run_match_import(deps: JobDeps, *, workspace_id: UUID, import_id: UUID, attempt: int) -> int:
-    """Queue match_transaction for every line of a reconciled import; returns how many. An
-    import that is not reconciled is refused (nothing queued, §3.4)."""
+    """Match every line of a reconciled import, one after another in booking order, in this
+    one job (phase 10 §7.34 (a), D440); returns how many lines it ran. An import that is not
+    reconciled is refused (nothing matched, §3.4).
+
+    Each line runs exactly as its own `match_transaction` job ran: the same order, the same
+    model calls, its own transactions (none held across a model call, each ai_call row
+    committed at once), as its first attempt. A line that fails in a way its job would have
+    retried (RetryLater) is handed to its own job, queued to run after the same wait as that
+    line's second attempt (D441), and the next line runs. A re-run of this job (a retry, or
+    the stalled sweep after a restart) finds the lines already booked closed and skips them."""
     log = {"event": MATCH_IMPORT_TASK, "import_id": str(import_id), "attempt": attempt}
     kind = None
+    count = handed_over = 0
     try:
         with workspace_transaction(deps.engine, workspace_id) as conn:
             status = conn.execute(
@@ -139,23 +150,35 @@ def run_match_import(deps: JobDeps, *, workspace_id: UUID, import_id: UUID, atte
                 logger.info("import not matched", extra={"fields": log | {"status": status}})
                 return 0
             t = transaction_table.c
-            ids = conn.execute(
-                select(t.id)
-                .where(t.import_id == import_id, t.excluded_as_duplicate_of.is_(None))
-                .order_by(t.booking_date, t.id)
-            ).scalars()
-            count = 0
-            for transaction_id in ids:
-                enqueue_match_transaction(
-                    conn, workspace_id=workspace_id, transaction_id=transaction_id
+            ids = list(
+                conn.execute(
+                    select(t.id)
+                    .where(t.import_id == import_id, t.excluded_as_duplicate_of.is_(None))
+                    .order_by(t.booking_date, t.id)
+                ).scalars()
+            )
+        for transaction_id in ids:
+            try:
+                run_match_transaction(
+                    deps, workspace_id=workspace_id, transaction_id=transaction_id, attempt=0
                 )
-                count += 1
+            except RetryLater as later:
+                with workspace_transaction(deps.engine, workspace_id) as conn:
+                    enqueue_match_transaction(
+                        conn,
+                        workspace_id=workspace_id,
+                        transaction_id=transaction_id,
+                        retry_in_s=later.wait_s,
+                    )
+                handed_over += 1
+            count += 1
     except Exception as exc:
         kind = type(exc).__name__
     if kind is not None:
-        _retry_or_log(log, attempt, kind)
-        return 0
-    logger.info("import queued for matching", extra={"fields": log | {"lines": count}})
+        _retry_or_log(log | {"lines_done": count}, attempt, kind)
+        return count
+    fields = log | {"lines": count, "handed_over": handed_over}
+    logger.info("import matched", extra={"fields": fields})
     return count
 
 

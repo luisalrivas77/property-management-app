@@ -73,15 +73,25 @@ def transaction_lock(transaction_id: UUID) -> str:
     return f"tx:{transaction_id}"
 
 
-def _defer(conn: Connection, task: str, lock: str, **kwargs: str) -> None:
+def _defer(
+    conn: Connection, task: str, lock: str, *, schedule_in_s: int | None = None, **kwargs: str
+) -> None:
+    options: dict = {}
+    if schedule_in_s is not None:
+        options["schedule_in"] = {"seconds": schedule_in_s}
     _DEFER_APP.configure_task(
-        task, allow_unknown=True, lock=lock, connection=conn.connection.driver_connection
+        task,
+        allow_unknown=True,
+        lock=lock,
+        connection=conn.connection.driver_connection,
+        **options,
     ).defer(**kwargs)
 
 
 def enqueue_match_import(conn: Connection, *, workspace_id: UUID, import_id: UUID) -> None:
-    """Queue `match_import` for a reconciled import (it fans out one match_transaction per
-    line). Locked by `import:{id}`, like statement_parse, so it never runs beside a parse."""
+    """Queue `match_import` for a reconciled import (it matches every line itself, in order,
+    phase 10 §7.34 (a), D440). Locked by `import:{id}`, like statement_parse, so it never runs
+    beside a parse."""
     _defer(
         conn,
         MATCH_IMPORT_TASK,
@@ -98,18 +108,24 @@ def enqueue_match_transaction(
     transaction_id: UUID,
     reask: bool = False,
     resort: bool = False,
+    retry_in_s: int | None = None,
 ) -> None:
     """Queue `match_transaction` for one line. Locked by `tx:{id}`. `reask`: ask the model
     again for a line whose rows are all proposed (services.matching.reask_household).
     `resort`: re-sort a line booked in a group's fallback into the subcategories
-    (services.household_resort)."""
+    (services.household_resort). `retry_in_s`: the retry of a line `match_import` could not
+    finish (a retryable failure, phase 10 §7.34 (a), D441): run in that many seconds as the
+    line's second attempt, as its own job's retry would have run."""
     extra = {"reask": "1"} if reask else {}
     if resort:
         extra["resort"] = "1"
+    if retry_in_s is not None:
+        extra["retried"] = "1"
     _defer(
         conn,
         MATCH_TRANSACTION_TASK,
         transaction_lock(transaction_id),
+        schedule_in_s=retry_in_s,
         workspace_id=str(workspace_id),
         transaction_id=str(transaction_id),
         **extra,
