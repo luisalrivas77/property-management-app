@@ -368,6 +368,89 @@ def test_the_job_runs_every_workspace_and_logs_counts_only(
     assert KEY not in caplog.text and "invented-coin" not in caplog.text
 
 
+def ready_by_hand(monkeypatch, coin) -> None:
+    """Phase 10 §7.26 (b): the sell plan reads `coin` as „bereit“ (one tax-free purchase, the
+    goal met), so the ready-mark step appends its mark; the goal's own arithmetic is
+    tests/db/test_sell_plan.py's."""
+    from types import SimpleNamespace
+
+    from hausbuch.services import sell_plan
+
+    lot = SimpleNamespace(tax_free=True, units_open=Decimal("1"))
+    held = SimpleNamespace(coins=[SimpleNamespace(lots=[lot])])
+    monkeypatch.setattr(sell_plan, "crypto_holdings", lambda *a, **k: held)
+    monkeypatch.setattr(sell_plan, "sell_plan", lambda conn, today: None)
+    monkeypatch.setattr(sell_plan.S, "ready_coins", lambda plan: {coin})
+
+
+def sell_marks(read, ws) -> list[tuple[str, object]]:
+    def query(conn):
+        e = event_table.c
+        rows = conn.execute(
+            select(e.type, e.entity_id)
+            .where(e.type.in_(("asset.sell_ready", "asset.sell_unready")))
+            .order_by(e.seq)
+        )
+        return [(r.type, r.entity_id) for r in rows]
+
+    return read(ws, query)
+
+
+def _job_deps(app_engine) -> JobDeps:
+    settings = Settings(
+        database_url="postgresql+psycopg://unused",
+        iban_hmac_key=bytes(range(32)),
+        session_key=bytes(range(1, 33)),
+        rp_id="testserver",
+        origin="https://testserver",
+        blob_store="local",
+        blob_root="/tmp/unused",
+        coingecko_key=SecretStr(KEY),
+    )
+    return JobDeps(
+        engine=app_engine, settings=settings, blob_store=None, model_client=None, clock=lambda: NOW
+    )
+
+
+def test_the_job_appends_a_coins_ready_mark(
+    run, read, app_engine, fresh_workspaces, funds, monkeypatch
+):
+    """Phase 10 §7.26 (b), D372: after a workspace's prices, its ready marks."""
+    a, _ = fresh_workspaces
+    held = _setup(run, a)
+    ready_by_hand(monkeypatch, held["coin"])
+    result = run_fetch_prices(
+        _job_deps(app_engine), fetch=Fake(), sleep=lambda s: None, workspace_ids=[a]
+    )
+    assert (result.sell_marks, result.failed_sell_marks) == (1, 0)
+    assert sell_marks(read, a) == [("asset.sell_ready", held["coin"])]
+
+
+def test_a_failed_ready_mark_keeps_the_prices_and_warns(
+    run, read, app_engine, fresh_workspaces, funds, monkeypatch, caplog
+):
+    """The ready-mark step's failure never undoes a price and is counted, not hidden as 0."""
+    from hausbuch.jobs import sell_marks as marks_job
+
+    a, _ = fresh_workspaces
+    _setup(run, a)
+
+    def broken(ctx, today):
+        raise RuntimeError("a coin that says something private")
+
+    monkeypatch.setattr(marks_job, "record_marks", broken)
+    with caplog.at_level(logging.INFO, logger="hausbuch.jobs.fetch_prices"):
+        result = run_fetch_prices(
+            _job_deps(app_engine), fetch=Fake(), sleep=lambda s: None, workspace_ids=[a]
+        )
+    assert (result.workspaces, result.failed_workspaces) == (1, 0)
+    assert (result.sell_marks, result.failed_sell_marks) == (0, 1)
+    assert result.rows_new > 0 and len(_prices(read, a)) == result.rows_new
+    [record] = [r for r in caplog.records if r.name == "hausbuch.jobs.fetch_prices"]
+    assert record.levelno == logging.WARNING and record.fields["failed_sell_marks"] == 1
+    assert "private" not in caplog.text
+
+
 def test_many_chunks_of_one_write_are_all_stored(run, fresh_workspaces):
     # psycopg prepares a statement after five executions; the partial index's predicate must
     # still match a prepared chunk, so a first run with thousands of rows stores them all.

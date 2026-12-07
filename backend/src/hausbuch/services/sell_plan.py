@@ -15,7 +15,7 @@ a GET. The reminder `crypto.sell_ready` is computed on read from those marks
 from collections import defaultdict
 from datetime import date
 
-from sqlalchemy import Connection
+from sqlalchemy import Connection, func, select
 
 from hausbuch.rules import sell_plan as S
 from hausbuch.schemas.events import EventType, SellReadyMarked
@@ -43,7 +43,12 @@ def sell_plan(conn: Connection, today: date) -> SellPlan:
 def record_marks(ctx: CommandContext, today: date) -> int:
     """The ready marks that changed, appended (D372); returns how many. A household holding
     no tax-free purchase computes no goal (the goal is the costly read, and only a tax-free
-    purchase can be ready)."""
+    purchase can be ready).
+
+    One recorder at a time per workspace (released at commit or rollback): the daily fetch and
+    „Jetzt aktualisieren“ hold different job locks and may overlap, and two recorders reading
+    the same last marks would both append the same change."""
+    _lock(ctx)
     last = {coin: is_ready for coin, (is_ready, _) in last_sell_marks(ctx.conn).items()}
     held = crypto_holdings(ctx.conn, today, today=today).coins
     free = any(lot.tax_free and lot.units_open > 0 for coin in held for lot in coin.lots)
@@ -58,6 +63,13 @@ def record_marks(ctx: CommandContext, today: date) -> int:
             effective_date=today,
         )
     return len(changes)
+
+
+def _lock(ctx: CommandContext) -> None:
+    """The workspace's ready-mark lock, a transaction-level advisory lock (services.transfers
+    `_lock`'s pattern, its own key)."""
+    key = func.hashtextextended(f"sell_marks:{ctx.workspace_id}", 0)
+    ctx.conn.execute(select(func.pg_advisory_xact_lock(key)))
 
 
 def _plan_of(answer: HouseholdGoal) -> tuple[S.Plan | None, SellNoGoal | None, bool]:

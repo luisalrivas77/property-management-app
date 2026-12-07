@@ -63,6 +63,7 @@ class FetchResult:
     rows_new: int = 0
     assets_failed: int = 0
     sell_marks: int = 0  # phase 10 D372: ready marks appended
+    failed_sell_marks: int = 0  # workspaces whose ready-mark step failed (prices kept)
     coingecko: bool = False  # a key is set (the container's, or one a workspace typed)
     errors: dict[str, int] = field(default_factory=dict)
     # D174 amended (d), (k): lookups that found no such fund; no failure, no warning
@@ -150,7 +151,11 @@ def run_fetch_prices(
         if out.sources:
             result.workspaces += 1
         # Phase 10 §7.26 (b), D372: the coins that entered or left „bereit“ with these prices
-        result.sell_marks += record_sell_marks(deps.engine, ws, SYSTEM_ACTOR, now) or 0
+        marks = record_sell_marks(deps.engine, ws, SYSTEM_ACTOR, now)
+        if marks is None:
+            result.failed_sell_marks += 1
+        else:
+            result.sell_marks += marks
         result.assets += out.assets
         result.rows_new += new
         result.assets_failed += len(out.failed)
@@ -171,10 +176,12 @@ def run_fetch_prices(
         "rows_new": result.rows_new,
         "assets_failed": result.assets_failed,
         "sell_marks": result.sell_marks,
+        "failed_sell_marks": result.failed_sell_marks,
         "coingecko": result.coingecko,
         "errors": result.errors,
         "lookup_misses": result.lookup_misses,
     }
-    level = logging.WARNING if result.errors or result.failed_workspaces else logging.INFO
+    failed = result.errors or result.failed_workspaces or result.failed_sell_marks
+    level = logging.WARNING if failed else logging.INFO
     logger.log(level, "price fetch run", extra={"fields": fields})
     return result

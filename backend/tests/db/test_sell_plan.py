@@ -6,6 +6,7 @@ coin's scope (migration 0063). The arithmetic is tests/fixtures/phase10/sell_pla
 (tests/db/test_goal_path.py), so the goal is given here as GET /household-goal answers it.
 One exchange with two invented Bitcoin purchases: one tax-free on the day, one not yet."""
 
+import threading
 from decimal import Decimal
 
 import pytest
@@ -174,3 +175,40 @@ def test_goal_prices_marks_and_the_reminder(world, dbname, monkeypatch):
     assert world.cmd(sell_plan.record_marks, TODAY) == 1
     assert _marks(world)[-1] == ("asset.sell_unready", btc, TODAY)
     assert _sell_reminders(world) == []
+
+
+def test_one_recorder_at_a_time(world, dbname, monkeypatch):
+    """§7.26 (b): the daily fetch and „Jetzt aktualisieren“ may record at once; the second waits
+    on the workspace's ready-mark lock and then reads the first one's mark, so the change is
+    appended once. No barrier: with the lock held, a barrier would never fill."""
+    _coins(world, dbname)
+    entered, release = threading.Event(), threading.Event()
+    calls: list[int] = []
+
+    def blocking_goal(conn, today):
+        calls.append(1)
+        if len(calls) == 1:
+            entered.set()
+            assert release.wait(30)
+        return _goal("250600.00")
+
+    monkeypatch.setattr(sell_plan, "household_goal", blocking_goal)
+    results: list[int] = []
+
+    def record() -> None:
+        results.append(world.cmd(sell_plan.record_marks, TODAY))
+
+    first = threading.Thread(target=record)
+    first.start()
+    assert entered.wait(30)
+    second = threading.Thread(target=record)
+    second.start()
+    second.join(1.5)
+    # Still waiting on the lock, before its own goal read.
+    assert second.is_alive() and len(calls) == 1
+    release.set()
+    first.join(30)
+    second.join(30)
+    assert not first.is_alive() and not second.is_alive()
+    assert sorted(results) == [0, 1]
+    assert [mark[0] for mark in _marks(world)] == ["asset.sell_ready"]
