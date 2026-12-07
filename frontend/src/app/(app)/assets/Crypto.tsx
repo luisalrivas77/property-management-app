@@ -92,6 +92,7 @@ type SellPlanCoin = components["schemas"]["SellPlanCoin"];
 type SellPlanLot = components["schemas"]["SellPlanLot"];
 type HoldingsExport = components["schemas"]["HoldingsExport"];
 type WalletAddress = components["schemas"]["WalletAddress"];
+type WalletWaiting = components["schemas"]["WalletWaiting"];
 type Chain = components["schemas"]["Chain"];
 type Owner = components["schemas"]["Owner"];
 type LinkProps = ReturnType<Detail["linkProps"]>;
@@ -739,8 +740,8 @@ function AccountPanel({
                 {(waiting.coins ?? []).map((coin) => (
                   <FigureRow
                     key={coin.asset_id}
-                    label={c.waitingOn(waiting.groups, coinLabel(coin))}
-                    sub={t.waitingTx(waiting.groups)}
+                    label={c.waitingOn(coin.groups || waiting.groups, coinLabel(coin))}
+                    sub={(coin.days ?? []).length > 0 ? c.waitingDays((coin.days ?? []).map((day) => kf.shortDay(day))) : t.waitingTx(waiting.groups)}
                     figure={
                       <span className="krypto-lotfig">
                         <Chip tone="warn">{c.waitingCheck}</Chip>
@@ -780,7 +781,7 @@ function AccountPanel({
         ) : null}
         {wallet ? (
           <PanelStep title={`${num("check")} · ${c.checkStep}`}>
-            <AddressCheck account={account} coins={coins} />
+            <AddressCheck account={account} coins={coins} waiting={waiting} />
           </PanelStep>
         ) : coins.length > 0 ? (
           <PanelStep title={`${num("check")} · ${c.checkExchange}`}>
@@ -804,7 +805,7 @@ function AccountPanel({
 
 /** A wallet's check against the blockchain: each address (by its chain, never the address
  * itself, D179) with its last read and whether it held what the app counts (GET /wallets/{id}). */
-function AddressCheck({ account, coins }: { account: CryptoAccount; coins: CryptoCoin[] }) {
+function AddressCheck({ account, coins, waiting }: { account: CryptoAccount; coins: CryptoCoin[]; waiting: WalletWaiting | null }) {
   const t = useT(assets);
   const c = useT(cryptoText);
   const f = useFormat();
@@ -821,18 +822,31 @@ function AddressCheck({ account, coins }: { account: CryptoAccount; coins: Crypt
                 {addresses.map((address) => {
                   const sync = address.last_sync;
                   const chain = CHAIN[address.chain as Chain] ?? address.chain;
+                  // §7.26 (c) 2 (frames 7, 7b): the units the chain holds, then „stimmt“, the
+                  // signed difference per coin, or for a run that waits, the waiting units of
+                  // its coins on the account.
+                  const held = (sync?.coins ?? []).map((coin) => units(f, coin.units, coin.symbol)).join(" · ");
+                  const signed = (amount: string, symbol?: string | null) => `${amount.startsWith("-") ? "" : "+"}${units(f, amount, symbol)}`;
+                  const differs = (sync?.difference ?? []).map((coin) => signed(coin.units, coin.symbol));
+                  const ids = new Set((sync?.coins ?? []).map((coin) => coin.asset_id));
+                  const waits = sync?.waiting ? (waiting?.coins ?? []).filter((coin) => ids.has(coin.asset_id)).map((coin) => signed(coin.units, coin.symbol)) : [];
+                  const chip = !sync?.finished_at ? (
+                    <Chip tone="muted">{c.notReadYet}</Chip>
+                  ) : differs.length > 0 ? (
+                    <Chip tone="warn">{differs.join(" · ")}</Chip>
+                  ) : waits.length > 0 ? (
+                    <Chip tone="warn">{waits.join(" · ")}</Chip>
+                  ) : sync.reconciled === false ? (
+                    <Chip tone="warn">{c.checkDiffers}</Chip>
+                  ) : (
+                    <Chip tone="up">{c.checkAgrees}</Chip>
+                  );
                   return (
                     <FigureRow
                       key={address.id}
                       label={address.label ?? c.addressRow(chain)}
-                      sub={sync?.finished_at ? c.readAt(f.dateTime(sync.finished_at)) : undefined}
-                      figure={
-                        sync?.finished_at ? (
-                          <Chip tone={sync.reconciled === false ? "warn" : "up"}>{sync.reconciled === false ? c.checkDiffers : c.checkAgrees}</Chip>
-                        ) : (
-                          <Chip tone="muted">{c.notReadYet}</Chip>
-                        )
-                      }
+                      sub={[held || null, sync?.finished_at ? c.readAt(f.dateTime(sync.finished_at)) : null].filter(Boolean).join(" · ") || undefined}
+                      figure={chip}
                     />
                   );
                 })}

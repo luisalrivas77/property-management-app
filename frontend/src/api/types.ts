@@ -8370,6 +8370,10 @@ export interface components {
          *     price source (a Kraken pair or a CoinGecko id) that kept their daily close;
          *     `wallets_failed`, the wallet addresses that could not be read; `wallets_aborted`, the
          *     wallet read stopped as a whole, so no address count is known.
+         *
+         *     Phase 10 §7.26 (c) 3 (D375), while a run is `running`, else null: `addresses_read`, the
+         *     active wallet addresses whose read finished since the run started, and `addresses`, the
+         *     active addresses („Wird gelesen · 1 von 2“).
          */
         CryptoRefreshState: {
             /** Job Id */
@@ -8401,6 +8405,10 @@ export interface components {
             wallets_failed?: number | null;
             /** Wallets Aborted */
             wallets_aborted?: boolean | null;
+            /** Addresses Read */
+            addresses_read?: number | null;
+            /** Addresses */
+            addresses?: number | null;
         };
         /**
          * Currency
@@ -19963,6 +19971,26 @@ export interface components {
             sources?: string[];
         };
         /**
+         * SyncCoin
+         * @description One coin of a run's stored balances or difference (phase 10 §7.26 (c) 2, D374), in
+         *     units of the coin: a balance is what the chain holds, a difference the chain balance less
+         *     what the app counts (signed). A coin the catalogue does not hold is left out (its
+         *     decimals are unknown).
+         */
+        SyncCoin: {
+            /**
+             * Asset Id
+             * Format: uuid
+             */
+            asset_id: string;
+            /** Symbol */
+            symbol?: string | null;
+            /** Name */
+            name?: string | null;
+            /** Units */
+            units: string;
+        };
+        /**
          * SyncStatus
          * @description bank_sync.status (migration 0019, D118). done, nothing_new and failed are final.
          * @enum {string}
@@ -21577,6 +21605,13 @@ export interface components {
             name: string;
             /** Units */
             units: string;
+            /**
+             * Groups
+             * @default 0
+             */
+            groups: number;
+            /** Days */
+            days?: string[];
         };
         /** WalletAddress */
         WalletAddress: {
@@ -21962,7 +21997,14 @@ export interface components {
          * @enum {string}
          */
         WalletSyncStatus: "running" | "succeeded" | "failed" | "throttled" | "refused";
-        /** WalletSyncSummary */
+        /**
+         * WalletSyncSummary
+         * @description An address's last finished run. Phase 10 §7.26 (c) 2 (D374): `coins`, the units its
+         *     chain balance held per coin (the stored `balances`, spam left out; empty when the run read
+         *     no balance), `difference`, the stored difference per coin (empty when none), and
+         *     `waiting`, the balance was read and every difference was a receipt that waits for a person
+         *     (stored `reconciled` null with balances).
+         */
         WalletSyncSummary: {
             /** Finished At */
             finished_at?: string | null;
@@ -21977,6 +22019,15 @@ export interface components {
              * @default 0
              */
             movements_new: number;
+            /** Coins */
+            coins?: components["schemas"]["SyncCoin"][];
+            /** Difference */
+            difference?: components["schemas"]["SyncCoin"][];
+            /**
+             * Waiting
+             * @default false
+             */
+            waiting: boolean;
         };
         /**
          * WalletWaiting

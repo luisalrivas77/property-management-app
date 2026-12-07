@@ -267,12 +267,33 @@ class DecoderRow(Schema):
 # --- Addresses (D179, D185) --------------------------------------------------------------
 
 
+class SyncCoin(Schema):
+    """One coin of a run's stored balances or difference (phase 10 §7.26 (c) 2, D374), in
+    units of the coin: a balance is what the chain holds, a difference the chain balance less
+    what the app counts (signed). A coin the catalogue does not hold is left out (its
+    decimals are unknown)."""
+
+    asset_id: UUID
+    symbol: str | None = None
+    name: str | None = None
+    units: Quantity
+
+
 class WalletSyncSummary(Schema):
+    """An address's last finished run. Phase 10 §7.26 (c) 2 (D374): `coins`, the units its
+    chain balance held per coin (the stored `balances`, spam left out; empty when the run read
+    no balance), `difference`, the stored difference per coin (empty when none), and
+    `waiting`, the balance was read and every difference was a receipt that waits for a person
+    (stored `reconciled` null with balances)."""
+
     finished_at: datetime | None = None
     block: int | None = None
     reconciled: bool | None = None
     error_code: str | None = None
     movements_new: int = Field(default=0, ge=0)
+    coins: list[SyncCoin] = Field(default_factory=list)
+    difference: list[SyncCoin] = Field(default_factory=list)
+    waiting: bool = False
 
 
 class WalletAddressCreate(Schema):
@@ -549,6 +570,10 @@ class WaitingCoin(Schema):
     symbol: str | None = None
     name: str
     units: Quantity
+    # Phase 10 §7.26 (c) 1 (D374): the open transactions holding the coin and the Berlin days
+    # of its waiting receipts, oldest first, at most 10.
+    groups: int = Field(default=0, ge=0)
+    days: list[date] = Field(default_factory=list, max_length=10)
 
 
 class WalletWaiting(Schema):

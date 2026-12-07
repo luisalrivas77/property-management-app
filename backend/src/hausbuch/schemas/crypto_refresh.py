@@ -5,6 +5,8 @@ id, its state, two moments and, once it succeeded, its counts."""
 from datetime import datetime
 from typing import Literal
 
+from pydantic import Field
+
 from hausbuch.schemas.common import Schema
 
 CryptoRefreshStatus = Literal["idle", "running", "succeeded", "failed"]
@@ -26,7 +28,11 @@ class CryptoRefreshState(Schema):
     else null: `stored`, the held coins that got a current price; `unpriced`, those with a
     price source (a Kraken pair or a CoinGecko id) that kept their daily close;
     `wallets_failed`, the wallet addresses that could not be read; `wallets_aborted`, the
-    wallet read stopped as a whole, so no address count is known."""
+    wallet read stopped as a whole, so no address count is known.
+
+    Phase 10 §7.26 (c) 3 (D375), while a run is `running`, else null: `addresses_read`, the
+    active wallet addresses whose read finished since the run started, and `addresses`, the
+    active addresses („Wird gelesen · 1 von 2“)."""
 
     job_id: int | None = None
     status: CryptoRefreshStatus
@@ -38,3 +44,5 @@ class CryptoRefreshState(Schema):
     unpriced: int | None = None
     wallets_failed: int | None = None
     wallets_aborted: bool | None = None
+    addresses_read: int | None = Field(default=None, ge=0)
+    addresses: int | None = Field(default=None, ge=0)

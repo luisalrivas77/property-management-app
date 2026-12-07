@@ -54,7 +54,8 @@ from datetime import date, datetime, time, timedelta
 from decimal import Decimal, localcontext
 from uuid import UUID
 
-from sqlalchemy import Connection, func, insert, or_, select, update
+from sqlalchemy import Connection, Date, cast, func, insert, or_, select, update
+from sqlalchemy.dialects.postgresql import aggregate_order_by
 
 from hausbuch import i18n
 from hausbuch.db.tables import account as account_table
@@ -733,7 +734,7 @@ def waiting(conn: Connection, on: date) -> list[WalletWaiting]:
     m, g, a, acc = movement_table.c, group_table.c, asset_table.c, account_table.c
     end = datetime.combine(on + timedelta(days=1), time(), BERLIN)
     live = (
-        select(m.account_id, m.asset_id, m.group_id, m.quantity)
+        select(m.account_id, m.asset_id, m.group_id, m.quantity, m.occurred_at)
         .join(group_table, g.id == m.group_id)
         .join(account_table, acc.id == m.account_id)
         .join(asset_table, a.id == m.asset_id)
@@ -757,8 +758,15 @@ def waiting(conn: Connection, on: date) -> list[WalletWaiting]:
     )
     if not groups:
         return []
+    day = cast(func.timezone(BERLIN.key, live.c.occurred_at), Date)
     sums = conn.execute(
-        select(live.c.account_id, live.c.asset_id, func.sum(live.c.quantity).label("units"))
+        select(
+            live.c.account_id,
+            live.c.asset_id,
+            func.sum(live.c.quantity).label("units"),
+            func.count(live.c.group_id.distinct()).label("groups"),
+            func.array_agg(aggregate_order_by(day.distinct(), day)).label("days"),
+        )
         .group_by(live.c.account_id, live.c.asset_id)
         .having(func.sum(live.c.quantity) != 0)
     ).all()
@@ -780,6 +788,8 @@ def waiting(conn: Connection, on: date) -> list[WalletWaiting]:
                 symbol=asset.symbol,
                 name=asset.name,
                 units=s.units,
+                groups=s.groups,
+                days=list(s.days)[:10],
             )
         )
     out = []

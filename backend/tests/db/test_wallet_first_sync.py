@@ -5,6 +5,7 @@ connection, so it commits with the address and a rolled-back add queues nothing.
 page shows each address's newest finished run. Every address is a published test vector.
 """
 
+import json
 from datetime import UTC, datetime
 from decimal import Decimal
 
@@ -162,3 +163,66 @@ def test_the_wallet_page_shows_each_address_newest_finished_run(
         0,
     )
     assert page.balances == [] and page.syncs == []
+
+
+def test_the_last_run_names_its_coins_its_difference_and_a_wait(
+    app_engine, dbname, fresh_workspaces
+):
+    """Phase 10 §7.26 (c) 2 (D374): the last run's stored balances and difference per coin in
+    the coin's units (a coin the catalogue does not hold, or spam, left out), and `waiting`
+    for a run whose difference was only receipts that wait (reconciled null with balances).
+    Invented rows."""
+    ws, _ = fresh_workspaces
+    wallet = _wallet(app_engine, ws)
+    with workspace_transaction(app_engine, ws) as conn:
+        [sol] = svc.add_address(
+            new_command(conn, ws, ACTOR, now=NOW),
+            wallet,
+            WalletAddressBody(chain=Chain.SOLANA, address=SOL),
+            key=TEST_IBAN_KEY,
+        )
+        [evm] = svc.add_address(
+            new_command(conn, ws, ACTOR, now=NOW),
+            wallet,
+            WalletAddressBody(chain=Chain.ETHEREUM, address=EVM),
+            key=TEST_IBAN_KEY,
+        )
+    token, junk, unknown = "Tok1nMint" + "X" * 35, "Junk1Mint" + "X" * 35, "Unkn1Mint" + "X" * 35
+    asset = (
+        "INSERT INTO asset (workspace_id, kind, symbol, name, chain, contract_address,"
+        " decimals, spam) VALUES (%s, 'crypto', %s, %s, %s, %s, %s, %s) RETURNING id"
+    )
+    run = (
+        "INSERT INTO wallet_sync (workspace_id, account_id, address_id, started_at,"
+        " finished_at, status, source_host, balances, reconciled, difference)"
+        " VALUES (%s, %s, %s, %s, %s, 'succeeded', 'rpc.example', %s, %s, %s)"
+    )
+    day = datetime(2026, 11, 16, 6, 30, tzinfo=UTC)
+    with _admin(dbname) as conn:
+        ids = {
+            name: conn.execute(asset, (ws, *row)).fetchone()[0]
+            for name, row in {
+                "sol": ("SOL", "Solana", "solana", None, 9, False),
+                "tok": ("TOK", "Token", "solana", token, 6, False),
+                "junk": (None, "Junk", "solana", junk, 0, True),
+                "eth": ("ETH", "Ether", "ethereum", None, 18, False),
+            }.items()
+        }
+        balances = json.dumps({"native": "1200000000", token: "500000", junk: "7", unknown: "3"})
+        short = json.dumps({"native": "-200000000"})
+        conn.execute(run, (ws, wallet, sol.id, day, day, balances, False, short))
+        conn.execute(run, (ws, wallet, evm.id, day, day, '{"native": "10"}', None, None))
+    with workspace_transaction(app_engine, ws) as conn:
+        page = svc.wallet_page(conn, wallet)
+    assert page is not None
+    by_chain = {a.chain: a.last_sync for a in page.addresses}
+    last = by_chain[Chain.SOLANA]
+    assert last is not None and not last.waiting
+    assert [(c.asset_id, c.symbol, c.units) for c in last.coins] == [
+        (ids["sol"], "SOL", Decimal("1.2")),
+        (ids["tok"], "TOK", Decimal("0.5")),
+    ]
+    assert [(c.asset_id, c.units) for c in last.difference] == [(ids["sol"], Decimal("-0.2"))]
+    waits = by_chain[Chain.ETHEREUM]
+    assert waits is not None and waits.waiting and waits.difference == []
+    assert [(c.asset_id, c.units) for c in waits.coins] == [(ids["eth"], Decimal("1E-17"))]

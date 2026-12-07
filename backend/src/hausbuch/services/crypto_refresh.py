@@ -22,9 +22,11 @@ writes no workspace table.
 from datetime import date, datetime
 from uuid import UUID
 
-from sqlalchemy import Connection, func, select, text
+from sqlalchemy import Connection, func, literal, select, text
 
 from hausbuch.db.tables import event as event_table
+from hausbuch.db.tables import wallet_address as address_table
+from hausbuch.db.tables import wallet_sync as sync_table
 from hausbuch.jobs.enqueue import _DEFER_APP
 from hausbuch.jobs.refresh_crypto import REFRESH_CRYPTO_LOCK, REFRESH_CRYPTO_TASK
 from hausbuch.schemas.crypto_refresh import CryptoRefreshState
@@ -82,9 +84,15 @@ def _state(conn: Connection, workspace_id: UUID, now: datetime) -> tuple[CryptoR
         # The job prices the held coins before it reads the wallets (jobs.refresh_crypto): a
         # price read on demand since the job started means that step is done.
         done = spot is not None and job.started_at is not None and spot >= job.started_at
+        read, active = _addresses(conn, job.started_at)
         return (
             CryptoRefreshState(
-                job_id=job.id, status="running", spot_read_at=spot, prices_done=done
+                job_id=job.id,
+                status="running",
+                spot_read_at=spot,
+                prices_done=done,
+                addresses_read=read,
+                addresses=active,
             ),
             True,
         )
@@ -101,6 +109,23 @@ def _state(conn: Connection, workspace_id: UUID, now: datetime) -> tuple[CryptoR
         wallets_aborted=None if counts is None else counts.wallets_aborted,
     )
     return state, bool(job.recent)
+
+
+def _addresses(conn: Connection, started_at: datetime | None) -> tuple[int, int]:
+    """Phase 10 §7.26 (c) 3 (D375): the active addresses whose read finished since the run
+    started (none before it starts), and the active addresses; one query."""
+    a, s = address_table.c, sync_table.c
+    read = (
+        select(func.count(s.address_id.distinct()))
+        .select_from(sync_table.join(address_table, a.id == s.address_id))
+        .where(a.active.is_(True), s.finished_at.is_not(None), s.started_at >= started_at)
+        .scalar_subquery()
+        if started_at is not None
+        else literal(0)
+    )
+    active = select(func.count()).select_from(address_table).where(a.active.is_(True))
+    row = conn.execute(select(read, active.scalar_subquery())).one()
+    return int(row[0]), int(row[1])
 
 
 def refresh_state(conn: Connection, workspace_id: UUID, now: datetime) -> CryptoRefreshState:

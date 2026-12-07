@@ -122,6 +122,8 @@ const de = {
   waitingCheck: "prüfen",
   addressRow: (chain: string) => `${chain}-Adresse`,
   readAt: (when: string) => `gelesen ${when}`,
+  // §7.26 (c) (Q-O226): the days receipts have waited; the difference per address (frame 7b)
+  waitingDays: (days: string[]) => (days.length >= 3 ? `seit ${days[0]}` : days.join(" und ")),
   notReadYet: "noch nicht gelesen",
   coinsRow: "Coins",
   checkExchange: "Abgleich mit dem Kontostand",
@@ -293,6 +295,7 @@ const en: Messages = {
   waitingCheck: "review",
   addressRow: (chain) => `${chain} address`,
   readAt: (when) => `read ${when}`,
+  waitingDays: (days) => (days.length >= 3 ? `since ${days[0]}` : days.join(" and ")),
   notReadYet: "not read yet",
   coinsRow: "Coins",
   checkExchange: "Check against the balance",

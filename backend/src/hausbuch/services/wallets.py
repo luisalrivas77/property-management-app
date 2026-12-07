@@ -19,12 +19,14 @@ message here repeats the input. The model never sees a wallet row (D179 (3)).
 """
 
 import hashlib
+from decimal import Decimal
 from uuid import UUID
 
 from sqlalchemy import Connection, Row, func, insert, select, update
 from sqlalchemy.exc import IntegrityError
 
 from hausbuch.db.tables import account as account_table
+from hausbuch.db.tables import asset as asset_table
 from hausbuch.db.tables import asset_movement as movement_table
 from hausbuch.db.tables import wallet_address as address_table
 from hausbuch.db.tables import wallet_sync as sync_table
@@ -32,7 +34,13 @@ from hausbuch.jobs.sync_wallets import enqueue_sync_wallet
 from hausbuch.rules import errors as E
 from hausbuch.rules.chain.address import EVM_CHAINS, address_hmac, mask, validate
 from hausbuch.rules.errors import WALLET_ADDRESS_INVALID, WALLET_ADDRESS_TAKEN, RuleError
-from hausbuch.schemas.chain import AddressKind, Chain, WalletAddress, WalletSyncSummary
+from hausbuch.schemas.chain import (
+    AddressKind,
+    Chain,
+    SyncCoin,
+    WalletAddress,
+    WalletSyncSummary,
+)
 from hausbuch.schemas.enums import AccountKind, EntityType
 from hausbuch.schemas.events import (
     EventType,
@@ -83,6 +91,10 @@ def wallet_page(conn: Connection, account_id: UUID) -> WalletPage | None:
 
 
 def _last_syncs(conn: Connection, account_id: UUID) -> dict[UUID, WalletSyncSummary]:
+    """Each address's last finished run; phase 10 §7.26 (c) 2 (D374): with its stored
+    balances and difference per coin in the coin's units (one asset read for all addresses)
+    and whether the run's difference was only receipts that wait (`reconciled` null with
+    balances)."""
     rows = conn.execute(
         select(
             sync_table.c.address_id,
@@ -91,7 +103,11 @@ def _last_syncs(conn: Connection, account_id: UUID) -> dict[UUID, WalletSyncSumm
             sync_table.c.reconciled,
             sync_table.c.error_code,
             sync_table.c.movements_new,
+            sync_table.c.balances,
+            sync_table.c.difference,
+            address_table.c.chain,
         )
+        .join(address_table, address_table.c.id == sync_table.c.address_id)
         .distinct(sync_table.c.address_id)
         .where(sync_table.c.account_id == account_id, sync_table.c.finished_at.is_not(None))
         .order_by(
@@ -100,6 +116,37 @@ def _last_syncs(conn: Connection, account_id: UUID) -> dict[UUID, WalletSyncSumm
             sync_table.c.created_at.desc(),
         )
     ).all()
+    chains = {r.chain for r in rows if r.balances or r.difference}
+    assets: dict[tuple[str, str], Row] = {}
+    if chains:
+        for a in conn.execute(
+            select(
+                asset_table.c.id,
+                asset_table.c.symbol,
+                asset_table.c.name,
+                asset_table.c.decimals,
+                asset_table.c.chain,
+                asset_table.c.contract_address,
+            ).where(asset_table.c.chain.in_(chains), asset_table.c.spam.is_(False))
+        ):
+            assets[(a.chain, a.contract_address or "native")] = a
+
+    def coins(chain: str, stored: dict[str, str] | None) -> list[SyncCoin]:
+        out = []
+        for key, units in sorted((stored or {}).items()):
+            a = assets.get((chain, key))
+            if a is None:
+                continue
+            out.append(
+                SyncCoin(
+                    asset_id=a.id,
+                    symbol=a.symbol,
+                    name=a.name,
+                    units=Decimal(f"{int(units)}E-{a.decimals}"),
+                )
+            )
+        return sorted(out, key=lambda c: (c.symbol or c.name, str(c.asset_id)))
+
     return {
         r.address_id: WalletSyncSummary(
             finished_at=r.finished_at,
@@ -107,6 +154,9 @@ def _last_syncs(conn: Connection, account_id: UUID) -> dict[UUID, WalletSyncSumm
             reconciled=r.reconciled,
             error_code=r.error_code,
             movements_new=r.movements_new,
+            coins=coins(r.chain, r.balances),
+            difference=coins(r.chain, r.difference),
+            waiting=r.balances is not None and r.reconciled is None,
         )
         for r in rows
     }
