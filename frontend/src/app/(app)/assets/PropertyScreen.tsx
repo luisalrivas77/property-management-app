@@ -88,6 +88,7 @@ import { assets } from "@/i18n/assets";
 import { assetsOverview } from "@/i18n/assetsOverview";
 import { assetsProperty } from "@/i18n/assetsProperty";
 import { common } from "@/i18n/common";
+import { planPageText as planPage } from "@/i18n/planPage";
 import { propertyPlanning } from "@/i18n/propertyPlanning";
 
 import type { AssetsPerformance } from "./Performance";
@@ -100,6 +101,7 @@ type PropertyPayback = components["schemas"]["PropertyPayback"];
 type Payback = Pick<PropertyPayback, "cash_back" | "paid_in"> & Partial<PropertyPayback>;
 type SaleCompared = components["schemas"]["SaleCompared"];
 type YearPaidOut = components["schemas"]["YearPaidOut"];
+type RestOfYear = components["schemas"]["RestOfYear"];
 type TaxRateResult = components["schemas"]["TaxRateResult"];
 
 /** The panels' state in the URL hash, like every panel (D267). */
@@ -226,6 +228,7 @@ export function PropertyScreen({
     property,
     projection: projected,
     actualYears,
+    restOfYear: actualData?.rest_of_year ?? null,
     scenarios,
     overridden,
     detail,
@@ -278,6 +281,7 @@ export function PropertyScreen({
       <YearPanel
         years={actualYears}
         paidOut={actualData?.paid_out ?? []}
+        restOfYear={actualData?.rest_of_year ?? null}
         property={property}
         label={property.label}
         backLabel={back}
@@ -522,20 +526,40 @@ function changedLevers(projection: Projection): { growth: boolean; rent: boolean
 
 /** „Eure Annahmen“ (frames 1, 13): the three levers, a typed one marked „geändert“ under its
  * name, and the scenario they come from. */
+/** §7.28 (e), D387: the value growth no run of as many years of German house prices ever reached
+ * (the goal's history check, D316); a mark, never a block, and none on too few runs. */
+function neverReached(projection: Projection): boolean {
+  const history = projection.house_prices;
+  return history != null && history.never && !history.thin;
+}
+
 function AssumptionsCard({ projection, scenarios, detail }: { projection: Projection; scenarios: Loaded<Scenario[]>; detail: Detail }) {
   const o = useT(assetsProperty);
   const t = useT(propertyPlanning);
+  const p = useT(planPage);
   const levers = projection.scenario;
   const changed = changedLevers(projection);
   const shown = scenarios.data?.find((s) => s.id === projection.scenario_id);
   const mark = (on: boolean) => (on ? <Chip tone="warn">{o.assumptionsChanged}</Chip> : undefined);
+  const never = neverReached(projection);
   return (
     <Card variant="top" tone="kb" link={detail.linkProps(ASSUMPTIONS)} className="prop-assumptions">
       <CardHead icon="A" more>
         {o.assumptions}
       </CardHead>
       <RowList>
-        <FigureRow label={t.valueGrowth} sub={mark(changed.growth)} figure={ratePercent(levers.value_growth, 1)} />
+        <FigureRow
+          label={t.valueGrowth}
+          sub={
+            never || changed.growth ? (
+              <>
+                {mark(changed.growth)}
+                {never ? <Chip tone="warn">{p.neverReached}</Chip> : null}
+              </>
+            ) : undefined
+          }
+          figure={ratePercent(levers.value_growth, 1)}
+        />
         <FigureRow label={t.rentGrowth} sub={mark(changed.rent)} figure={ratePercent(levers.rent_growth, 1)} />
         <FigureRow label={o.sale} sub={mark(changed.year)} figure={levers.sale_year} />
       </RowList>
@@ -590,6 +614,7 @@ interface PanelProps {
   property: Property;
   projection: Projection;
   actualYears: YearFigures[] | undefined;
+  restOfYear: RestOfYear | null;
   scenarios: Loaded<Scenario[]>;
   overridden: boolean;
   detail: Detail;
@@ -630,6 +655,7 @@ function SalePanel({
   property,
   projection,
   actualYears,
+  restOfYear,
   detail,
   label,
   backLabel,
@@ -706,7 +732,7 @@ function SalePanel({
             <FullYearTable actualYears={actualYears ?? []} projection={projection} propertyId={property.id} />
           ) : (
             <>
-              <SaleYears actualYears={actualYears ?? []} projection={projection} equityToday={equityToday} />
+              <SaleYears actualYears={actualYears ?? []} restOfYear={restOfYear} projection={projection} equityToday={equityToday} />
               <details className="prop-fold">
                 <summary>{o.allColumns}</summary>
                 <FullYearTable actualYears={actualYears ?? []} projection={projection} propertyId={property.id} />
@@ -741,7 +767,17 @@ function SalePanel({
  * Eigenkapital, the sale year marked. The actual years first (this one „bisher“, with today's
  * equity, the figure of the Eigenkapital card), then the projected ones. Over five rows the
  * middle folds behind „Alle N Jahre“; the first years and the sale year stay (rule 10). */
-function SaleYears({ actualYears, projection, equityToday }: { actualYears: YearFigures[]; projection: Projection; equityToday: string | null }) {
+function SaleYears({
+  actualYears,
+  restOfYear,
+  projection,
+  equityToday,
+}: {
+  actualYears: YearFigures[];
+  restOfYear: RestOfYear | null;
+  projection: Projection;
+  equityToday: string | null;
+}) {
   const o = useT(assetsProperty);
   const kf = useKitFormat();
   const [all, setAll] = useState(false);
@@ -754,7 +790,9 @@ function SaleYears({ actualYears, projection, equityToday }: { actualYears: Year
   ].map((y) => {
     const soFar = (y.flags ?? []).includes("so_far");
     const equity = y.kind === "projected" ? y.equity : soFar ? equityToday : null;
-    return { y, soFar, equity, sale: y.kind === "projected" && y.year === saleYear };
+    // §7.28 (f): the year so far plus the server's forecast of its remaining months.
+    const rest = soFar && restOfYear && restOfYear.year === y.year && (restOfYear.months ?? []).length > 0 ? restOfYear : null;
+    return { y, soFar, rest, net: rest ? rest.year_net_cash : y.net_cash, equity, sale: y.kind === "projected" && y.year === saleYear };
   });
   const folds = rows.length > 5;
   const shown = all || !folds ? rows : [...rows.slice(0, 2), ...rows.filter((r) => r.sale)];
@@ -775,8 +813,8 @@ function SaleYears({ actualYears, projection, equityToday }: { actualYears: Year
           <div className={r.sale ? "prop-yrow prop-ysale" : "prop-yrow"} role="row">
             <span role="rowheader">{r.y.year}</span>
             <b role="cell">
-              {kf.signedEuro(r.y.net_cash)}
-              {r.soFar ? <small>{o.soFarShort}</small> : null}
+              {kf.signedEuro(r.net)}
+              {r.rest ? <small>{o.forecastMonths((r.rest.months ?? []).length)}</small> : r.soFar ? <small>{o.soFarShort}</small> : null}
             </b>
             <b role="cell">{r.equity != null ? kf.euro(r.equity) : "–"}</b>
           </div>
@@ -921,6 +959,7 @@ function AssumptionsPanel({
 }: PanelProps) {
   const o = useT(assetsProperty);
   const t = useT(propertyPlanning);
+  const p = useT(planPage);
   const kf = useKitFormat();
   const childLink = useChildLink(detail);
   const levers = projection.scenario;
@@ -970,6 +1009,14 @@ function AssumptionsPanel({
               onRaise={() => higherGrowth && onLevers({ valueGrowth: higherGrowth })}
               onTyped={(rate) => onLevers({ valueGrowth: rate })}
               changed={changed.growth}
+              note={
+                projection.house_prices && !projection.house_prices.thin ? (
+                  <>
+                    {projection.house_prices.never ? <Chip tone="warn">{p.neverReached}</Chip> : null}{" "}
+                    {p.housePricesReached(projection.house_prices.reached, projection.house_prices.windows, projection.house_prices.window_years)}
+                  </>
+                ) : null
+              }
             />
             <Lever
               group={t.rentGrowthLabel}
@@ -1634,6 +1681,7 @@ function EstimatePanel({
 function YearPanel({
   years,
   paidOut,
+  restOfYear,
   property,
   label,
   backLabel,
@@ -1641,6 +1689,7 @@ function YearPanel({
 }: {
   years: YearFigures[];
   paidOut: YearPaidOut[];
+  restOfYear: RestOfYear | null;
   property: Property;
   label: string;
   backLabel: string;
@@ -1662,7 +1711,12 @@ function YearPanel({
   let mark = 0;
   const costsMark = parts ? ++mark : 0;
   if (parts) {
-    flowed.push({ op: "−", label: o.loanRate, value: kf.euro(parts.loan_payments), key: "rate" });
+    flowed.push({
+      op: "−",
+      label: parts.loan_rate != null && parts.loan_months > 0 ? o.loanRateTimes(parts.loan_months, kf.euro(parts.loan_rate)) : o.loanRate,
+      value: kf.euro(parts.loan_payments),
+      key: "rate",
+    });
     flowed.push({
       op: "−",
       label: (
@@ -1707,12 +1761,18 @@ function YearPanel({
     { text: t.umlagen(formatMoney(year.umlagen_in), formatMoney(year.umlagen_out), formatMoney(year.umlagen_net)) + (isZero(year.other_income) ? "" : t.otherIncome(formatMoney(year.other_income))) },
   ];
   const sources: TaxSourceRef[] = year.sources ?? [];
+  // §7.28 (g): the months „bisher“ covers, the year's first to its last fully booked one.
+  const covered = soFar && restOfYear && restOfYear.year === year.year && restOfYear.through_month != null ? restOfYear : null;
+  const flowedTitle = covered
+    ? o.stepFlowedMonths(kf.shortMonth(monthIso(year.year, covered.first_month)), kf.shortMonth(monthIso(year.year, covered.through_month ?? 12)))
+    : o.stepFlowedPlain;
+  const loanMonths = parts?.loan_months ?? 0;
   return (
     <DetailPanel title={title} backLabel={backLabel} onClose={detail.close}>
       <PanelHead eyebrow={o.yearEyebrow(label, year.year)} tone="up" number={kf.signedEuro(year.net_cash)} sub={o.netCashLine(kf.euro(year.principal_repaid))} />
       <PanelBody>
-        <PanelStep title={o.stepFlowedPlain}>
-          <Calc lines={flowed} label={o.stepFlowedPlain} />
+        <PanelStep title={flowedTitle}>
+          <Calc lines={flowed} label={flowedTitle} />
           {!effect ? (
             <PanelNote>
               <Link href={payInputsLink(year.year)}>{t.enterIncome}</Link>
@@ -1724,7 +1784,17 @@ function YearPanel({
           ) : null}
         </PanelStep>
         <PanelStep title={o.stepBelongs}>
-          <Calc lines={[{ op: "=", label: o.repaidInPayment, value: kf.euro(year.principal_repaid), key: "principal" }]} label={o.stepBelongs} />
+          <Calc
+            lines={[
+              {
+                op: "=",
+                label: loanMonths > 0 ? o.repaidInMonths(loanMonths) : o.repaidInPayment,
+                value: kf.euro(year.principal_repaid),
+                key: "principal",
+              },
+            ]}
+            label={o.stepBelongs}
+          />
           <Footnotes notes={[{ text: t.principalSub }]} />
         </PanelStep>
         {sources.length > 0 ? (
@@ -1735,6 +1805,11 @@ function YearPanel({
       </PanelBody>
     </DetailPanel>
   );
+}
+
+/** „2026-11“ for kf.shortMonth. */
+function monthIso(year: number, month: number): string {
+  return `${year}-${String(month).padStart(2, "0")}`;
 }
 
 function payInputsLink(year: number): string {

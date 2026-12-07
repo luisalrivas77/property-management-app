@@ -7,14 +7,16 @@
 // endpoint as Overview's `PriceForms` (POST /assets/{id}/prices, a price typed by a person, D167
 // amended 13 Nov 2026), on the server's day, so the asset counts at that price from that day.
 //
-// The line under the field shows the typed price, never units × price: that product is a euro
-// figure, and every euro figure is the server's (principle 1). Once saved, the panel's own
-// calculation shows the value the server computed with it.
+// The line under the field shows the typed price. With `previewUnits` (phase 10 §7.28 (b), D384,
+// 33g frame 8d) it also shows „= 1.882 €“: units × price as the server computes it
+// (GET /assets/price-preview), asked 300 ms after the last keystroke, an answer for an older
+// price dropped. Without it, or until the answer comes, it says „= Wert heute“: the browser never
+// multiplies a euro figure itself (principle 1).
 //
 // `usePriceBox` hands back the field and the button apart, so a panel can put the field inside
 // its „So behebt ihr es“ step and the button under the step, as the mockup draws it; `PriceBox`
 // draws both together.
-import { type FormEvent, type ReactNode, useId, useState } from "react";
+import { type FormEvent, type ReactNode, useEffect, useId, useState } from "react";
 
 import { api, ok } from "@/api/client";
 import { decimalInput, toDecimalString } from "@/components/input";
@@ -38,11 +40,36 @@ export type PriceBoxProps = {
   example?: string | null;
   /** The label over the field; by default „Kurs je Anteil am <day>“. */
   label?: string;
+  /** The units as a decimal string („42“): turns on the server's „= … €“ preview (§7.28 (b)). */
+  previewUnits?: string | null;
   onSaved: () => void;
 };
 
+/** §7.28 (b): units × price from the server, 300 ms after the last change; null meanwhile. */
+function usePricePreview(units: string | null | undefined, price: string | null): string | null {
+  const [answer, setAnswer] = useState<{ key: string; value: string } | null>(null);
+  const key = units && price ? `${units}×${price}` : null;
+  useEffect(() => {
+    if (!units || !price) return;
+    let current = true;
+    const timer = setTimeout(() => {
+      void api
+        .GET("/api/assets/price-preview", { params: { query: { units, price } } })
+        .then(({ data }) => {
+          if (current && data) setAnswer({ key: `${units}×${price}`, value: data.value_eur });
+        })
+        .catch(() => undefined); // no preview is fine: the line keeps „= Wert heute“
+    }, 300);
+    return () => {
+      current = false;
+      clearTimeout(timer);
+    };
+  }, [units, price]);
+  return key && answer?.key === key ? answer.value : null;
+}
+
 /** The field and the button, apart (see the file header). */
-export function usePriceBox({ assetId, day, dayLabel, unitsText, example, label, onSaved }: PriceBoxProps): {
+export function usePriceBox({ assetId, day, dayLabel, unitsText, example, label, previewUnits, onSaved }: PriceBoxProps): {
   field: ReactNode;
   button: ReactNode;
 } {
@@ -81,6 +108,7 @@ export function usePriceBox({ assetId, day, dayLabel, unitsText, example, label,
   }
 
   const typed = parsed?.ok ? parsed.value : null;
+  const preview = usePricePreview(previewUnits, typed && Number(typed) > 0 ? typed : null);
   const field = (
     <form id={formId} className="pb-box" onSubmit={(event) => void submit(event)} noValidate>
       <p className="pb-title">{w.title}</p>
@@ -113,7 +141,7 @@ export function usePriceBox({ assetId, day, dayLabel, unitsText, example, label,
       ) : null}
       <span className="pb-line">
         <span>{typed ? w.timesPrice(unitsText, f.money(typed)) : w.times(unitsText)}</span>
-        <b>{w.valueToday}</b>
+        <b>{preview ? w.equals(f.money(preview)) : w.valueToday}</b>
       </span>
       {saved ? <Notice>{w.saved}</Notice> : null}
       <ErrorNotice error={error} />
