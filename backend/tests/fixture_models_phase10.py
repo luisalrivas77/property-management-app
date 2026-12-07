@@ -1732,6 +1732,8 @@ class SellPlanExpectLot(Schema):
 
 
 class SellPlanExpect(Schema):
+    # §7.29 (a), D390: a plan given but without a lead answers as without one, with this reason
+    no_goal: Literal["no_lead"] | None = None
     lead_due: Money | None = None
     lead_today: Money | None = None
     uncounted: Money | None = None

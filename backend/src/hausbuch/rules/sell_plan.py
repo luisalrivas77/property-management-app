@@ -13,6 +13,10 @@ tests/fixtures/phase10/sell_plan.yaml.
 4. „ab“ = a purchase's need ÷ its open units, rounded up to the cent (8 places below 1 €), so
    that a price at or above the „ab“ shown is ready; bereit = tax-free and price ≥ „ab“.
 
+Only while the plan is ahead (§7.29 (a), D390, amending D369/D370): a plan whose value at the
+due month is not above the target has no lead, and then no purchase has a goal price and none
+is „bereit“ (`no_goal` `no_lead`), so no coin is marked ready and no reminder fires.
+
 `marks` says which coins' ready marks change (§7.26 (b) 1).
 """
 
@@ -100,8 +104,12 @@ def sell_plan(
     no_goal: SellNoGoal | None = None,
     plan_check: bool = False,
 ) -> SellPlan:
-    """The sell plan on `on`. `plan` None: no goal prices (`no_goal` says why); `total` is
-    „Alle Coins“ (the valued coins' sum the tab shows)."""
+    """The sell plan on `on`. `plan` None, or a plan without a lead (D390): no goal prices
+    (`no_goal` says why); `total` is „Alle Coins“ (the valued coins' sum the tab shows)."""
+    if plan is not None and plan.due_value <= plan.target:
+        # §7.29 (a), D390 (Luis, 7 Dec 2026, „Only while ahead“): without a lead the plan
+        # needs all of crypto, so nothing is ready, whichever coin did better than the rest
+        plan, no_goal, plan_check = None, SellNoGoal.NO_LEAD, False
     goal = None
     coin_need: dict[UUID, Decimal] = {}
     lot_need: dict[UUID, Decimal] = {}

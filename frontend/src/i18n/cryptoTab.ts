@@ -209,6 +209,10 @@ const de = {
   sellReserveGoal:
     "Euer Ziel zählt die Rücklage, nicht Krypto: darum kein Ab-Kurs.",
   sellNoWalk: "Euer Plan reicht nicht bis zum Zielmonat: darum kein Ab-Kurs.",
+  // §7.29 (a), D390: the plan has no lead at the goal's month
+  sellNoLead:
+    "Kein Vorsprung: euer Plan braucht alles, Krypto eingeschlossen, um das Ziel zu erreichen. Darum ist nichts bereit zum Verkauf, bis der Plan wieder über dem Ziel liegt.",
+  sellNoLeadLine: "Kein Vorsprung: euer Plan braucht alles",
   sellToGoal: "Zum Ziel",
 };
 
@@ -413,6 +417,9 @@ const en: Messages = {
     "Your goal counts the reserve, not crypto: so no „ab“ (from) price.",
   sellNoWalk:
     "Your plan does not reach the goal's month: so no „ab“ (from) price.",
+  sellNoLead:
+    "No lead: your plan needs everything, crypto included, to reach the goal. So nothing is ready to sell until the plan is above the goal again.",
+  sellNoLeadLine: "No lead: your plan needs everything",
   sellToGoal: "To the goal",
 };
 

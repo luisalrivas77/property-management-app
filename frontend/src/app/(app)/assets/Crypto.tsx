@@ -574,6 +574,7 @@ function Crypto({
               rows={free}
               all={byAsset}
               link={sellDetail.linkProps("plan")}
+              noLead={sell?.no_goal === "no_lead"}
             />
           )}
           <p className="muted hint">
@@ -782,11 +783,14 @@ function SellPlanCard({
   rows,
   all,
   link,
+  noLead = false,
 }: {
   data: CryptoHoldings;
   rows: CryptoAssetSum[];
   all: CryptoAssetSum[];
   link: LinkProps;
+  /** §7.29 (a), D390: the plan has no lead, so nothing is ready; the line says so */
+  noLead?: boolean;
 }) {
   const c = useT(cryptoText);
   const f = useFormat();
@@ -798,7 +802,7 @@ function SellPlanCard({
       </CardHead>
       <span className="k-big">{kf.euro(data.tax_free_today_eur)}</span>
       <OneLine>
-        {rows.length > 0 ? c.sellLine : c.sellNone}
+        {noLead ? c.sellNoLeadLine : rows.length > 0 ? c.sellLine : c.sellNone}
         {data.tax_free_today_excluded
           ? ` · ${c.taxFreeCardExcluded(data.tax_free_today_excluded)}`
           : ""}
@@ -1658,7 +1662,9 @@ function NoGoalNote({ plan }: { plan: SellPlan }) {
         ? c.sellReserveGoal
         : plan.no_goal === "no_walk"
           ? c.sellNoWalk
-          : c.sellNotTracked;
+          : plan.no_goal === "no_lead"
+            ? c.sellNoLead
+            : c.sellNotTracked;
   return (
     <PanelNote>
       {reason} <Link href="/household?tab=ziel">{c.sellToGoal} ›</Link>

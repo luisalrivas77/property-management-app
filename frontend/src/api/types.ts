@@ -19178,7 +19178,7 @@ export interface components {
          * @description Why no purchase has a goal price (§7.26 (a) 1).
          * @enum {string}
          */
-        SellNoGoal: "no_goal" | "not_tracked" | "reserve_goal" | "no_walk";
+        SellNoGoal: "no_goal" | "not_tracked" | "reserve_goal" | "no_walk" | "no_lead";
         /**
          * SellPlan
          * @description GET /holdings/crypto/sell-plan (§7.26 (a) 7).

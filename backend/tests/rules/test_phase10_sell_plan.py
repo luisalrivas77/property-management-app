@@ -75,10 +75,12 @@ def test_sell_plan(case):
     e = case.expect
     assert got.ready_eur == e.ready
     assert [c.symbol for c in got.coins] == e.order
-    if plan is None:
+    reason = e.no_goal or case.no_goal
+    if reason is not None:  # no tracked plan, or one without a lead (§7.29 (a), D390)
         assert got.goal is None
-        assert got.no_goal == SellNoGoal(case.no_goal)
+        assert got.no_goal == SellNoGoal(reason)
         assert got.plan_check == case.plan_check
+        assert all(c.need_eur is None for c in got.coins)
     else:
         g = got.goal
         assert g is not None
