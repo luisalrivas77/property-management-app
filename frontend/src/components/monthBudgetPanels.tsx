@@ -36,6 +36,7 @@ import { budgetLabelOf, identityLines, savedApplies, type FixedBudgetView } from
 import {
   ABO_PREFIX,
   AiSubscriptionPanel,
+  FixedPaymentPanel,
   FixedPaymentsCard,
   GoalCheckCard,
   JudgedCard,
@@ -284,6 +285,7 @@ export function MonthBudgetPanels({
         <AboPanel
           seriesKey={kind.key}
           view={view}
+          fixed={fixed}
           onDone={details.budgetClass.back}
           onChanged={onChanged}
         />
@@ -309,27 +311,43 @@ function fixedRow(view: BudgetView, key: string): { row: BudgetFixedPayment; lin
   return undefined;
 }
 
-/** 33a v16 frame 11: an Abo the AI recognised (fixedBudgetLine.AiSubscriptionPanel). */
+/** 33a v16 frames 8, 9, 11: a fixed payment's own panel: an Abo the AI recognised
+ * (fixedBudgetLine.AiSubscriptionPanel), else a series the code found (FixedPaymentPanel, §7.27
+ * (c), D380) with what the saved budget plans for it. */
 function AboPanel({
   seriesKey,
   view,
+  fixed,
   onDone,
   onChanged,
 }: {
   seriesKey: string;
   view: BudgetView;
+  fixed?: FixedBudgetView;
   onDone: () => void;
   onChanged: () => void;
 }) {
   const b = useT(budgetPanels);
   const f = useT(fixedBudget);
+  const recurring = useLoad(loadRecurring);
   const found = fixedRow(view, seriesKey);
-  if (found === undefined) return <OneLine>{f.aiGone}</OneLine>;
+  if (found === undefined) return <OneLine>{f.paymentGone}</OneLine>;
+  if (recurring.data === undefined && recurring.error == null) return <LoadingLine />;
+  const series = (recurring.data?.series ?? []).find((s) => seriesId(s) === seriesKey);
+  const className = lineName(b, found.line);
+  const tone = LINE_TONE[found.line] ?? "cw";
+  if (series?.source === "ai")
+    return (
+      <AiSubscriptionPanel row={found.row} className={className} tone={tone} onDone={onDone} onChanged={onChanged} />
+    );
+  // undefined without a saved budget; null when the saved budget does not hold this payment
+  const saved = fixed?.saved ? (fixed.saved.fixed ?? []).find((x) => x.key === seriesKey) ?? null : undefined;
   return (
-    <AiSubscriptionPanel
+    <FixedPaymentPanel
       row={found.row}
-      className={lineName(b, found.line)}
-      tone={LINE_TONE[found.line] ?? "cw"}
+      className={className}
+      tone={tone}
+      saved={saved}
       onDone={onDone}
       onChanged={onChanged}
     />

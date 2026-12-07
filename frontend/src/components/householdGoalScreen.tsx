@@ -15,11 +15,13 @@ import { api, ok } from "@/api/client";
 import type { components } from "@/api/types";
 import { useT } from "@/i18n";
 import { goalText } from "@/i18n/goal";
+import { eventsText } from "@/i18n/events";
 import { goalScreenText } from "@/i18n/goalScreen";
 import { planPageText } from "@/i18n/planPage";
 
 import { type Resolutions } from "./budgetCollision";
 import { type Detail } from "./DetailPanel";
+import { negative, unsigned } from "./householdMonthCards";
 import { hasGap, type PathView, usePathWord } from "./goalPathWord";
 import { actionOf, hasPlan, largestDelay, monthOf, monthsBetween, wordTone } from "./goalView";
 import { Bar, Button, Card, CardHead, Chip, FigureRow, FigureTiles, OneLine, RowList, type Tone, useKitFormat } from "./kit";
@@ -368,6 +370,7 @@ function PlanCard({ goal, extras, detail, view, adopt, adopting, adoptError }: G
             />
           ) : null}
         </ul>
+        {moved && adopted ? <ReasonLine reasons={adopted.reasons ?? []} /> : null}
         {path.adoptable && !view.current ? (
           <div className="zgoal-btn">
             <Button onClick={adopt} disabled={adopting}>
@@ -378,6 +381,69 @@ function PlanCard({ goal, extras, detail, view, adopt, adopting, adoptError }: G
         {adoptError}
       </div>
     </Card>
+  );
+}
+
+type GoalPathReason = components["schemas"]["GoalPathReason"];
+
+/** Frame 9 (§7.27 (a), D377): what moved the plan, one line: the first of the server's reasons
+ * (GET /household-goal's `goal_path.adopted.reasons`) and „+ N weitere“. Every figure is the
+ * server's; a one-off's sign only picks its word (Ausgabe or Einnahme) and is dropped. */
+function ReasonLine({ reasons }: { reasons: readonly GoalPathReason[] }) {
+  const t = useT(goalScreenText);
+  const e = useT(eventsText);
+  const kf = useKitFormat();
+  const monthYear = useMonthYear();
+  const [first] = reasons;
+  if (!first) return null;
+  const month = monthYear(first.month);
+  const item = (): string => {
+    const amount = first.amount ?? null;
+    if (first.item === "one_off") {
+      const label = first.label || (amount && negative(amount) ? t.reasonOneOff : t.reasonRefund);
+      return amount ? t.reasonOnce(label, kf.euro(unsigned(amount)), month) : t.reasonFrom(label, month);
+    }
+    if (first.item === "income_change") return t.reasonMonthly(t.reasonIncome, kf.signedEuro(amount ?? "0"), month);
+    const kind = first.event_kind;
+    const label =
+      first.label ||
+      (kind === "parental_leave" ? e.leave : kind === "purchase" ? e.purchase : kind === "pay_change" ? e.payChange : e.newCost);
+    if (amount == null) return t.reasonFrom(label, month);
+    if (kind === "purchase") return t.reasonOnce(label, kf.euro(amount), month);
+    return t.reasonMonthly(label, kind === "pay_change" ? kf.signedEuro(amount) : kf.euro(amount), month);
+  };
+  let text: string;
+  switch (first.kind) {
+    case "goal":
+      text = t.reasonGoal(kf.euro(first.amount), month);
+      break;
+    case "rates":
+      text = t.reasonRates;
+      break;
+    case "split":
+      text = t.reasonSplit;
+      break;
+    case "added":
+      text = t.reasonAdded(item());
+      break;
+    case "removed":
+      text = t.reasonRemoved(item());
+      break;
+    case "anlegbar":
+      text = t.reasonAnlegbar(kf.euro(first.now_amount), kf.euro(first.then_amount));
+      break;
+    default:
+      text =
+        first.now_rate != null && first.then_rate != null && first.now_state === first.then_state
+          ? t.reasonReturn(kf.rate(first.now_rate), kf.rate(first.then_rate))
+          : t.reasonNeeds;
+  }
+  const more = reasons.length - 1;
+  return (
+    <p className="k-oneline zgoal-reason" data-testid="goal-plan-reason">
+      {text}
+      {more > 0 ? ` · ${t.moreReasons(more)}` : null}
+    </p>
   );
 }
 

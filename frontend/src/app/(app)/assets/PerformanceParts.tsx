@@ -622,8 +622,12 @@ export function PaidInPanel({ plan, kind }: { plan: KindPlan; kind: string }) {
       figureSub={isZeroMoney(m.difference) ? undefined : kf.signedEuro(m.difference)}
     />
   );
+  // §7.27 (b), D379 (33f frame 10c): the long view split at each plan change, the server's parts
+  const planParts = plan.parts ?? [];
+  const earlierParts = planParts.filter((part) => part.since !== plan.since).length;
   const notes = [
     { text: plan.since ? p.noteStart(longDay(plan.since)) : "" },
+    ...(planParts.length > 0 ? [{ text: p.noteParts }] : []),
     ...(plan.first_month && plan.since && plan.first_month !== plan.since.slice(0, 7) ? [{ text: p.noteFirstMonth(`${kf.shortMonth(plan.first_month)} ${plan.first_month.slice(0, 4)}`) }] : []),
     ...(plan.complete && under.length > 0 ? [{ text: p.noteMadeUp }] : []),
     ...(plan.complete === false ? [{ text: p.notePayLater }] : []),
@@ -651,7 +655,31 @@ export function PaidInPanel({ plan, kind }: { plan: KindPlan; kind: string }) {
             </Fold>
           </PanelStep>
         )}
-        {plan.total_months != null && plan.since ? (
+        {planParts.length > 0 && plan.started ? (
+          <PanelStep title={`3 · ${p.sinceStart(longDay(plan.started))}`}>
+            <RowList>
+              {planParts.map((part, n) => {
+                // the next plan's day: the next part's, else the plan in force's when this part
+                // is an earlier one (the plan in force may count no closed month yet)
+                const next = planParts[n + 1]?.since ?? (part.since !== plan.since ? plan.since : null);
+                const label = !next
+                  ? p.sinceDay(longDay(part.since))
+                  : earlierParts === 1
+                    ? p.untilChange
+                    : p.untilDay(longDay(next));
+                return (
+                  <FigureRow
+                    key={part.since}
+                    label={label}
+                    sub={p.monthsTimes(part.months, kf.euro(part.monthly))}
+                    figure={p.ofPlanned(kf.euro(part.paid), kf.euro(part.planned))}
+                  />
+                );
+              })}
+              <FigureRow label={p.together} figure={p.ofPlanned(kf.euro(plan.total_paid), kf.euro(plan.total_planned))} />
+            </RowList>
+          </PanelStep>
+        ) : plan.total_months != null && plan.since ? (
           <PanelStep title={`3 · ${p.sinceStart(longDay(plan.since))}`}>
             <RowList>
               <FigureRow
