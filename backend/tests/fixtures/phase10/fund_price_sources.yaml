@@ -1,0 +1,40 @@
+# Phase 10 §7.28 (a), D383: the price sources a fund is offered on „Kursquelle wählen“, by
+# rules/fund_sources. Names and ISINs are INVENTED samples, never the household's funds.
+#
+# `issuers` is the adapters' order (the app passes its own); `ls_tc` is Lang & Schwarz. A fund
+# without an ISIN is offered nothing (every source is asked by ISIN). Otherwise every issuer and
+# ls_tc. The proposal is the first of: the household's choice; the registry's issuer; the issuer
+# of the stored NAV reference; ls_tc when an exchange price is stored; the first issuer in
+# `issuers` order whose brand the name names (`branded`, found by the app from the name); ls_tc
+# when the name names none. The offers: the proposal first, then the issuers in order, ls_tc last.
+issuers: [spdr, ishares, amundi, xtrackers]
+cases:
+  - id: registry_fund
+    fund: {name: iShares Sample World, isin: IE0000000001, registry_issuer: ishares, branded: [ishares]}
+    expect: {proposed: ishares, offers: [ishares, spdr, amundi, xtrackers, ls_tc]}
+  - id: stored_reference
+    fund: {name: Amundi Sample Europe, isin: LU0000000002, stored_issuer: amundi, branded: [amundi]}
+    expect: {proposed: amundi, offers: [amundi, spdr, ishares, xtrackers, ls_tc]}
+  - id: exchange_priced
+    fund: {name: Sample Global Equity, isin: IE0000000003, exchange_stored: true, branded: []}
+    expect: {proposed: ls_tc, offers: [ls_tc, spdr, ishares, amundi, xtrackers]}
+  - id: branded_lookup_missed
+    # Nothing stored: the catalogue of the issuer the name names did not list the ISIN.
+    fund: {name: Xtrackers Sample Bond, isin: LU0000000004, branded: [xtrackers]}
+    expect: {proposed: xtrackers, offers: [xtrackers, spdr, ishares, amundi, ls_tc]}
+  - id: no_brand_nothing_stored
+    fund: {name: Sample Small Caps, isin: IE0000000005, branded: []}
+    expect: {proposed: ls_tc, offers: [ls_tc, spdr, ishares, amundi, xtrackers]}
+  - id: choice_wins
+    # The household chose the exchange for a registry fund.
+    fund: {name: iShares Sample World, isin: IE0000000001, chosen: ls_tc, registry_issuer: ishares, branded: [ishares]}
+    expect: {proposed: ls_tc, offers: [ls_tc, spdr, ishares, amundi, xtrackers]}
+  - id: chosen_issuer_not_named
+    fund: {name: Sample Small Caps, isin: IE0000000005, chosen: amundi, exchange_stored: true, branded: []}
+    expect: {proposed: amundi, offers: [amundi, spdr, ishares, xtrackers, ls_tc]}
+  - id: two_brands_first_in_order
+    fund: {name: SPDR Amundi Sample, isin: IE0000000006, branded: [amundi, spdr]}
+    expect: {proposed: spdr, offers: [spdr, ishares, amundi, xtrackers, ls_tc]}
+  - id: no_isin
+    fund: {name: Sample Fund Without ISIN, isin: null, branded: [ishares]}
+    expect: {proposed: null, offers: []}
