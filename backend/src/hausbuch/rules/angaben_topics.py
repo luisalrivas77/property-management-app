@@ -80,6 +80,7 @@ TOPIC_KINDS: dict[GuideTopicKind, frozenset[ReturnInputKind]] = {
             K.PROFESSIONAL_ASSOCIATION,
             K.TRAINING,
             K.OTHER_EXPENSE,
+            K.BUSINESS_TRIP,  # phase 4b D398
         }
     ),
     "insurance": frozenset({K.OTHER_INSURANCE, K.VORSORGE_OVERRIDE}),
@@ -114,11 +115,14 @@ POINT_TOPIC: dict[str, GuideTopicKind] = {
     "return.childcare_booked": "children",
     "anlage_n.church_mismatch": "couple",
     "anlage_n.days_implausible": "work_costs",
+    "anlage_n.trip_days_missing": "work_costs",  # phase 4b D402
     "return.kindergeld_apply": "children",
     # notes (never blocking, listed only)
     "anlage_n.work_room_centre": "work_costs",
     "anlage_n.work_room_partial": "work_costs",
     "anlage_n.first_workplace_check": "work_costs",
+    "anlage_n.trip_abroad_rate_missing": "work_costs",
+    "anlage_n.trip_cost_other_year": "work_costs",
     "return.children_mismatch": "children",
     "return.child_over_18": "children",
     "return.childcare_until_14": "children",

@@ -498,6 +498,25 @@ PHASE4B_CASES = {
         "extraordinary_threshold_household",
         "default_yes_account_fee",
     },
+    # §16 (D399–D401, 7 Dec 2026)
+    "business_trips": {
+        "three_nights_with_breakfast",
+        "day_trip_over_8_hours",
+        "day_trip_under_8_hours",
+        "partly_reimbursed",
+        "reimbursed_above_costs",
+        "fully_reimbursed",
+        "abroad_without_rate",
+        "days_missing",
+        "breakfast_provided_without_hotel_cost",
+        "trips_lift_above_pauschbetrag",
+    },
+    "business_trip_proposals": {
+        "chains_and_cost_kinds",
+        "paybacks_paired",
+        "named_lines_left_out",
+        "joint_account_and_owners_apart",
+    },
 }
 
 

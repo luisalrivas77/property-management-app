@@ -513,6 +513,9 @@ class ReturnInputKind(StrEnum):
     # „Kein Arbeitslohn in <Jahr>“: the owner had no pay that year (parental leave); one per
     # owner and year, never carried, no document, an empty value (D195)
     NO_PAY = "no_pay"
+    # Phase 4b D398 (7 Dec 2026, amends D107): one business trip not or partly reimbursed;
+    # owner-scoped, yearly, never carried (migration 0065)
+    BUSINESS_TRIP = "business_trip"
 
 
 # The household-scoped kinds (owner_id NULL); every other kind names its owner. Migration
@@ -537,6 +540,7 @@ NOT_CARRIED_KINDS = frozenset(
         ReturnInputKind.REPLACEMENT_INCOME,
         ReturnInputKind.TRAINING,
         ReturnInputKind.NO_PAY,
+        ReturnInputKind.BUSINESS_TRIP,
     }
 )
 # One current row per owner and year (the "one current answer" rule; payslip: per owner,

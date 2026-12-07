@@ -271,6 +271,7 @@ form:
     hh_hobbies: null
     hh_lodging: null
     hh_flights: null
+    hh_business_travel: null
     hh_kids_gear: null
     hh_toys: null
     hh_pregnancy_birth: null

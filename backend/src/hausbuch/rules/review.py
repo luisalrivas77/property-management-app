@@ -203,6 +203,8 @@ THRESHOLDS = MappingProxyType(
         C.HH_HOBBIES: _RECURRING,
         C.HH_LODGING: _RECURRING,
         C.HH_FLIGHTS: _RECURRING,
+        # phase 4b D397 (0065): a business trip proposes a return input; a person confirms
+        C.HH_BUSINESS_TRAVEL: None,
         C.HH_KIDS_GEAR: _RECURRING,
         C.HH_TOYS: _RECURRING,
         C.HH_PREGNANCY_BIRTH: _RECURRING,
@@ -254,6 +256,8 @@ ZERO_EXCLUDED = frozenset(
         C.HH_TAX_PAYMENT,
         # D159 amended (8) (migration 0037): proposes the year's replacement_income input
         C.HH_WAGE_REPLACEMENT,
+        # phase 4b D397 (migration 0065): proposes a business_trip input
+        C.HH_BUSINESS_TRAVEL,
     }
 )
 

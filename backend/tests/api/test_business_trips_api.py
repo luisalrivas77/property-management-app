@@ -1,0 +1,153 @@
+"""Phase 4b §16 (D397–D403): „Dienstreisen“ bookings propose trips, a trip is saved through
+POST /return-inputs, a booking belongs to one trip, and GET /business-trips shows the figures.
+Synthetic statement lines only (tests/fixtures bank CAMT)."""
+
+from decimal import Decimal
+
+import pytest
+from api_support import TOKEN_A, TOKEN_B, auth_for, create, ok
+from db.db_support import _admin
+
+pytestmark = pytest.mark.db
+
+
+@pytest.fixture
+def sessions(fresh_workspaces, dbname):
+    """Sessions whose users exist, so a confirmed booking's and a row's user is real."""
+    a, b = fresh_workspaces
+    auths = {TOKEN_A: auth_for(a), TOKEN_B: auth_for(b)}
+    with _admin(dbname) as conn:
+        for auth in auths.values():
+            conn.execute(
+                "INSERT INTO app_user (id, workspace_id, email, display_name)"
+                " VALUES (%s, %s, %s, 'Test')",
+                (auth.user_id, auth.workspace_id, f"{auth.user_id}@example.test"),
+            )
+    return auths
+
+
+def _book(client, line, category="hh_business_travel"):
+    body = {
+        "allocation_set": {
+            "transaction_id": line["id"],
+            "allocations": [{"amount": line["amount"], "category": category}],
+            "method": "user",
+            "confidence": "1.000",
+        },
+        "learn_rule": False,
+    }
+    ok(client.put(f"/api/transactions/{line['id']}/allocations", json=body))
+
+
+def _trips(client, year=2026) -> dict:
+    return ok(client.get("/api/business-trips", params={"tax_year": year}))
+
+
+def _setup(client):
+    from test_bank_parsers import CAMT, build
+
+    case = next(c for c in CAMT.cases if c.id == "sparkasse_zip_of_daily_reports")
+    owner = create(client, "/api/owners", {"full_name": "Person A"})["id"]
+    account = create(
+        client,
+        "/api/accounts",
+        {
+            "label": "Girokonto",
+            "bank": "Testbank",
+            "iban": "DE50100000000000000001",  # the fixture file's own
+            "purpose": "private",
+            "opening_balance": "0.00",
+            "opening_balance_on": "2026-03-31",
+        },
+    )
+    files = {"file": ("umsaetze.zip", build(case.input), "application/zip")}
+    ok(client.post(f"/api/accounts/{account['id']}/imports", files=files), 201)
+    sole = {"shares": [{"owner_id": owner, "share_numerator": 1, "share_denominator": 1}]}
+    ok(client.post(f"/api/accounts/{account['id']}/ownership", json=sole))
+    lines = ok(client.get(f"/api/accounts/{account['id']}/transactions"))
+    debits = [t for t in lines if t["amount"].startswith("-")]
+    return owner, debits
+
+
+def test_a_booking_proposes_a_trip_that_is_saved_once(client_a, client_b):
+    owner, debits = _setup(client_a)
+    assert debits, "the fixture statement has a payment"
+    line = debits[0]
+    assert _trips(client_a)["proposals"] == []
+    _book(client_a, line)
+
+    got = _trips(client_a)
+    (proposal,) = got["proposals"]
+    assert proposal["owner_id"] == owner
+    assert [c["allocation_id"] for c in proposal["costs"]]
+    assert proposal["needs"][-1] == "days"
+    cost = proposal["costs"][0]
+    assert cost["amount"] == line["amount"].lstrip("-")
+    (payment,) = got["payments"]
+    assert set(payment) == {"allocation_id", "booking_date", "amount", "payee"}  # no purpose
+    assert _trips(client_b)["proposals"] == []  # another workspace sees nothing (RLS)
+
+    trip = {
+        "owner_id": owner,
+        "kind": "business_trip",
+        "tax_year": 2026,
+        "value": {"label": "Dienstreise", "reimbursement": "none", "costs": [cost]},
+    }
+    row = create(client_a, "/api/return-inputs", trip)
+    got = _trips(client_a)
+    assert got["proposals"] == []
+    (view,) = got["trips"]
+    assert view["row"]["id"] == row["id"]
+    assert view["detail"]["deductible"] == cost["amount"]
+    assert Decimal(got["deductible"]) == Decimal(cost["amount"])
+    assert [w["code"] for w in view["warnings"]] == ["anlage_n.trip_days_missing"]
+
+    # the same booking in a second trip: 409, nothing written
+    again = client_a.post("/api/return-inputs", json=trip)
+    assert again.status_code == 409, again.text
+    assert "return_input.trip_booking_taken" in again.text
+    # a correction of the same trip may name it (supersedes_id), with the days typed
+    fixed = trip | {
+        "supersedes_id": row["id"],
+        "value": trip["value"] | {"first_day": "2026-04-01", "last_day": "2026-04-02"},
+    }
+    create(client_a, "/api/return-inputs", fixed)
+    (view,) = _trips(client_a)["trips"]
+    assert view["detail"]["meals"] == "28.00" and view["warnings"] == []
+
+
+def test_a_trip_names_only_dienstreisen_bookings(client_a):
+    owner, debits = _setup(client_a)
+    line = debits[0]
+    _book(client_a, line, "hh_groceries")
+    alloc = ok(client_a.get(f"/api/transactions/{line['id']}/allocations"))
+    alloc_id = alloc["allocations"][0]["id"] if isinstance(alloc, dict) else alloc[0]["id"]
+    body = {
+        "owner_id": owner,
+        "kind": "business_trip",
+        "tax_year": 2026,
+        "value": {
+            "label": "Dienstreise",
+            "reimbursement": "none",
+            "costs": [
+                {"kind": "fare", "amount": line["amount"].lstrip("-"), "allocation_id": alloc_id}
+            ],
+        },
+    }
+    refused = client_a.post("/api/return-inputs", json=body)
+    assert refused.status_code == 422, refused.text
+    assert "return_input.scope_invalid" in refused.text
+
+
+def test_business_trips_are_out_of_the_household_month(client_a):
+    """D397: a Dienstreisen payment is neither spending nor income in the month."""
+    _, debits = _setup(client_a)
+    line = debits[0]
+    month = line["booking_date"][:7]
+    _book(client_a, line, "hh_lodging")
+    spent = ok(client_a.get("/api/household/cashflow", params={"month": month}))
+    assert spent["spending_by_group"].get("travel") == line["amount"].lstrip("-")
+    _book(client_a, line)
+    after = ok(client_a.get("/api/household/cashflow", params={"month": month}))
+    assert "travel" not in after["spending_by_group"]
+    assert after["income"] == spent["income"]

@@ -306,3 +306,46 @@ def test_filing_deadline_and_threshold():
     )
     q = expect("questionnaire", "extraordinary_threshold_household")
     assert cent(threshold) == D("2537.12") == D(q["threshold"])
+
+
+def test_business_trips_from_the_statute():
+    """§16.3 (D399): each trip's figures from §9 Abs. 4a S. 3 EStG written out (28 € a full
+    day, 14 € an arrival or departure day, 14 € a one-day trip of more than 8 hours) and the
+    breakfast's 20 % of 28 € = 5.60 (S. 8; R 9.7 Abs. 1 S. 4 LStR, Q-O243), case by case."""
+    trips = {c["id"]: c["expect"] for c in phase4b.raw("business_trips")["trips"]}
+
+    def trip(fares, hotel, other, nights, breakfasts, over_8h=False):
+        if nights is None:
+            meals = D("0")
+        elif nights == 0:
+            meals = D("14") if over_8h else D("0")
+        else:
+            meals = 2 * D("14") + (nights - 1) * D("28")
+        cut = breakfasts * D("5.60")
+        if hotel:
+            lodging = max(D("0"), hotel - cut)
+        else:
+            lodging, meals = D("0"), max(D("0"), meals - cut)
+        return fares + lodging + other + meals
+
+    three = trip(D("240.00"), D("360.00"), D("0"), 3, 3)
+    assert three == D("667.20") == D(trips["three_nights_with_breakfast"]["total"])
+    assert trip(D("89.90"), 0, 0, 0, 0, True) == D(trips["day_trip_over_8_hours"]["total"])
+    assert trip(D("45.00"), 0, 0, 0, 0) == D(trips["day_trip_under_8_hours"]["total"])
+    assert trip(D("120.00"), D("95.00"), 0, 1, 0) == D(trips["one_night"]["total"])
+    assert three - D("400.00") == D(trips["partly_reimbursed"]["deductible"])
+    assert D(trips["reimbursed_above_costs"]["deductible"]) == 0
+    assert D(trips["fully_reimbursed"]["deductible"]) == 0
+    assert D("310.00") + D("220.00") == D(trips["abroad_without_rate"]["total"])
+    days_missing = D("120.00") + D("150.00") + D("18.50")
+    assert days_missing == D(trips["days_missing"]["total"])
+    provided = trips["breakfast_provided_without_hotel_cost"]["total"]
+    assert trip(D("60.00"), 0, 0, 1, 1) == D(provided)
+    assert trip(0, D("10.00"), 0, 2, 2) == D(trips["breakfasts_above_hotel_cost"]["total"])
+    assert trip(D("180.00"), D("90.00"), 0, 1, 0) == D(trips["cost_paid_the_year_before"]["total"])
+    # the draft: B's 16.00 Kontoführung + 667.20 + 288.50 + (667.20 − 400.00) + 0 (paid back)
+    drafts = phase4b.raw("business_trips")["drafts"]
+    draft = next(c for c in drafts if c["id"] == "trips_lift_above_pauschbetrag")["expect"]
+    itemised = D("16.00") + three + days_missing + (three - D("400.00"))
+    assert itemised == D(draft["wk_itemised"]) == D("1238.90")
+    assert D(draft["result"]) == D("32000.00") - max(D("1230"), itemised)

@@ -86,6 +86,7 @@ from hausbuch.schemas.employment import (
     HOUSEHOLD_KINDS,
     AnlageNDraft,
     BookedBenefit,
+    BusinessTripFact,
     ChildcareFact,
     ChildFact,
     EquipmentFact,
@@ -631,9 +632,55 @@ def _check_work_room(conn: Connection, data: ReturnInputCreate) -> None:
             )
 
 
+TRIP_BOOKING_TAKEN = "return_input.trip_booking_taken"
+
+
+def _check_trip(conn: Connection, data: ReturnInputCreate) -> None:
+    """Phase 4b D398: a trip no longer than the year's rule data allows; every booking it names
+    a confirmed Dienstreisen line on a private account (a cost a payment, at most its amount;
+    a payback a credit); and no booking named by another current trip (409)."""
+    from .business_trips import trip_lines  # business_trips reads this module's rows
+
+    v = data.value
+    assert isinstance(v, BusinessTripFact)
+    limit = rules_for(data.tax_year).business_trip.max_trip_days
+    if v.nights is not None and v.nights > limit:
+        raise _violation(
+            RETURN_INPUT_SCOPE_INVALID,
+            f"a trip of more than {limit} days is not modelled (§9 Abs. 4a S. 6)",
+        )
+    ids = v.booking_ids()
+    if not ids:
+        return
+    lines = {x.allocation_id: x for x in trip_lines(conn, ids=set(ids))}
+    for cost in v.costs:
+        line = lines.get(cost.allocation_id) if cost.allocation_id else None
+        if cost.allocation_id is not None and (
+            line is None or line.amount >= 0 or cost.amount > -line.amount
+        ):
+            raise _violation(
+                RETURN_INPUT_SCOPE_INVALID,
+                f"booking {cost.allocation_id} is no Dienstreisen payment of at least the cost",
+            )
+    for i in v.reimbursement_allocation_ids:
+        if i not in lines or lines[i].amount <= 0:
+            raise _violation(RETURN_INPUT_SCOPE_INVALID, f"booking {i} is no Dienstreisen payback")
+    for row in list_return_inputs(conn, kind=K.BUSINESS_TRIP):
+        if row.id == data.supersedes_id or not isinstance(row.value, BusinessTripFact):
+            continue
+        both = set(ids) & set(row.value.booking_ids())
+        if both:
+            raise ConflictError(
+                f"booking {sorted(both, key=str)[0]} belongs to trip {row.id} already",
+                constraint=TRIP_BOOKING_TAKEN,
+            )
+
+
 def _check_value(conn: Connection, data: ReturnInputCreate) -> None:
     """What the year's rules would refuse, refused at write (module doc)."""
     v = data.value
+    if isinstance(v, BusinessTripFact):
+        _check_trip(conn, data)
     if isinstance(v, HouseholdServicesFact) and not v.paid_to_account:
         raise _violation(
             RETURN_HOUSEHOLD_SERVICES_CASH,

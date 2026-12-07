@@ -166,6 +166,7 @@ CATEGORY_LINES = {
     C.HH_HOBBIES: None,
     C.HH_LODGING: None,
     C.HH_FLIGHTS: None,
+    C.HH_BUSINESS_TRAVEL: None,  # phase 4b D397: Anlage N, never Anlage V
     C.HH_KIDS_GEAR: None,
     C.HH_TOYS: None,
     C.HH_PREGNANCY_BIRTH: None,

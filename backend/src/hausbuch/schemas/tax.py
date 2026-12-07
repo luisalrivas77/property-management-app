@@ -735,6 +735,11 @@ class WarningCode(StrEnum):
     ANLAGE_N_FIRST_WORKPLACE_CHECK = "anlage_n.first_workplace_check"
     # D195: a confirmed certificate or payslip of a year the owner marked „Kein Arbeitslohn“
     ANLAGE_N_NO_PAY_OVERRULED = "anlage_n.no_pay_overruled"
+    # Phase 4b D402 (7 Dec 2026): a business trip not paid back in full without its days; a
+    # trip abroad (no foreign Pauschale built, Q-O244); a cost paid in another year (Q-O245)
+    ANLAGE_N_TRIP_DAYS_MISSING = "anlage_n.trip_days_missing"
+    ANLAGE_N_TRIP_ABROAD_RATE_MISSING = "anlage_n.trip_abroad_rate_missing"
+    ANLAGE_N_TRIP_COST_OTHER_YEAR = "anlage_n.trip_cost_other_year"
     RETURN_PROGRESSION_PROVISIONAL = "return.progression_provisional"
     RETURN_BENEFIT_POSSIBLE_DOUBLE = "return.benefit_possible_double"
     # Phase 6 D159 amended (8) 15 Nov 2026: confirmed wage-replacement payments on the
@@ -805,6 +810,9 @@ WARNING_SEVERITY: dict[WarningCode, Severity] = {
     W.ANLAGE_N_WORK_ROOM_PARTIAL: "info",
     W.ANLAGE_N_FIRST_WORKPLACE_CHECK: "info",
     W.ANLAGE_N_NO_PAY_OVERRULED: "warning",
+    W.ANLAGE_N_TRIP_DAYS_MISSING: "warning",
+    W.ANLAGE_N_TRIP_ABROAD_RATE_MISSING: "info",
+    W.ANLAGE_N_TRIP_COST_OTHER_YEAR: "info",
     W.RETURN_PROGRESSION_PROVISIONAL: "info",
     W.RETURN_BENEFIT_POSSIBLE_DOUBLE: "warning",
     W.RETURN_BENEFIT_BOOKED: "warning",

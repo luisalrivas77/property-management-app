@@ -161,6 +161,9 @@ TAXONOMY = MappingProxyType(
             _code(C.HH_HOBBIES, G.LEISURE_TRAVEL, R.SPENDING, budget_class=W),
             _code(C.HH_LODGING, G.TRAVEL, R.SPENDING, budget_class=W),
             _code(C.HH_FLIGHTS, G.TRAVEL, R.SPENDING, budget_class=W),
+            # Phase 4b D397 (7 Dec 2026, migration 0065): a trip for work and its payback,
+            # money that passes through: no income, no spending, no budget class
+            _code(C.HH_BUSINESS_TRAVEL, G.TRAVEL, R.PASS_THROUGH, P.RETURN_BUSINESS_TRIP),
             _code(C.HH_KIDS_GEAR, G.FAMILY_CHILD, R.SPENDING, budget_class=N),
             _code(C.HH_TOYS, G.FAMILY_CHILD, R.SPENDING, budget_class=W),
             _code(C.HH_PREGNANCY_BIRTH, G.FAMILY_CHILD, R.SPENDING, one_off=True, budget_class=N),
@@ -212,7 +215,9 @@ SHARED = frozenset({C.BANK_FEES, C.UNCATEGORIZED})
 # Tax-relevant codes: never auto-confirmed (D159). Since D160 amended (5) (15 Nov 2026) a
 # person's answer for one may become a learned rule all the same (a monthly donation, a Kita
 # fee: rules.matching.learnable_household); the line keeps its code.
-TAX_RELEVANT = frozenset(c for c, row in TAXONOMY.items() if row.relevance is R.TAX)
+TAX_RELEVANT = frozenset(c for c, row in TAXONOMY.items() if row.relevance is R.TAX) | {
+    C.HH_BUSINESS_TRAVEL  # D397: a business trip proposes an Anlage N input
+}
 
 if set(TAXONOMY) != PRIVATE_ONLY:  # pragma: no cover - a code without its row
     raise RuntimeError("every household, transfer and depot code needs a taxonomy row")

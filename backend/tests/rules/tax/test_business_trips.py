@@ -1,0 +1,147 @@
+"""Phase 4b §16 (D399–D402): the trip rule, the trips block of the Anlage N draft and the trips
+proposed from the bookings, against business_trips.yaml and business_trip_proposals.yaml."""
+
+from datetime import date
+from decimal import Decimal
+from uuid import UUID, uuid4
+
+import anlage_n_compare as cmp
+import pytest
+from fixture_models_phase4b import load
+
+from hausbuch.rules.tax import registry
+from hausbuch.rules.tax.anlage_n._base import rules_for
+from hausbuch.rules.tax.anlage_n.draft import draft_n, itemise
+from hausbuch.rules.tax.anlage_n.trips import trip_result
+from hausbuch.rules.tax.business_trips import cost_kind, trip_proposals
+from hausbuch.schemas.business_trips import TripLine
+from hausbuch.schemas.employment import BusinessTripFact, ReturnInputFact
+from hausbuch.schemas.enums import ReturnInputKind
+
+OWNER = UUID("0000000a-0000-4000-8000-000000000002")
+
+
+def _row(fact: BusinessTripFact, year: int) -> ReturnInputFact:
+    return ReturnInputFact(
+        id=uuid4(), owner_id=OWNER, kind=ReturnInputKind.BUSINESS_TRIP, tax_year=year, value=fact
+    )
+
+
+_TRIPS = load("business_trips").trips
+_DRAFTS = load("business_trips").drafts
+_PROPOSALS = load("business_trip_proposals").cases
+
+
+@pytest.mark.rule
+@pytest.mark.parametrize("case", _TRIPS, ids=[c.id for c in _TRIPS])
+def test_trip(case):
+    got = trip_result(_row(case.fact, case.tax_year), case.tax_year, rules_for(case.tax_year))
+    d, e = got.detail, case.expect
+    for name in ("fares", "lodging", "other", "meals", "total", "reimbursed", "deductible"):
+        assert getattr(d, name) == getattr(e, name), f"{case.id}: {name}"
+    cmp.warnings(got.warnings, e.warnings, case.id)
+
+
+@pytest.mark.rule
+@pytest.mark.parametrize("case", _DRAFTS, ids=[c.id for c in _DRAFTS])
+def test_draft_with_trips(case):
+    e = case.expect
+    rs, tariff = rules_for(case.tax_year), registry.tariff(case.tax_year)
+    got = draft_n(case.facts, case.tax_year, rs, tariff)
+    for name in ("gross", "wk_itemised", "wk_allowance", "wk_applied", "result"):
+        want = getattr(e, name)
+        if want is not None:
+            assert getattr(got, name) == want, f"{case.id}: {name}"
+    components = vars(itemise(case.facts, case.tax_year, rs, tariff).components)
+    assert components == e.components.model_dump(), case.id
+    lines = {x.key: x.amount for x in got.lines}
+    assert lines == {x.key: x.amount for x in e.lines}, case.id
+    cmp.warnings(got.warnings, e.warnings, case.id)
+    trips = got.components.trips
+    assert trips is not None and trips.amount == e.components.trips
+    assert len(trips.trips) == sum(1 for r in case.facts.inputs if r.kind == "business_trip")
+    # every trips.* line opens its trip rows; none has a Kennzahl yet (Q-O242)
+    for line in got.lines:
+        if line.key.startswith("trips."):
+            assert line.sources and line.kennzahl is None and line.zeile is None
+
+
+@pytest.mark.rule
+@pytest.mark.parametrize("case", _PROPOSALS, ids=[c.id for c in _PROPOSALS])
+def test_proposals(case):
+    taken = {i for t in case.trips for i in (*t.cost_ids, *t.reimbursement_ids)}
+    got = trip_proposals(case.lines, taken)
+    want = case.expect
+    assert got.unpaired_credits == want.unpaired_credits, case.id
+    assert len(got.proposals) == len(want.proposals), case.id
+    for p, w in zip(got.proposals, want.proposals, strict=True):
+        assert p.owner_id == w.owner_id and p.tax_year == w.tax_year, case.id
+        assert [
+            (c.allocation_id, c.kind, c.amount, c.paid_on) for c in p.costs
+        ] == [
+            (UUID(str(c["allocation_id"])), c["kind"], Decimal(str(c["amount"])),
+             date.fromisoformat(str(c["paid_on"])))
+            for c in w.costs
+        ], case.id  # fmt: skip
+        assert (p.reimbursement, p.reimbursed) == (w.reimbursement, w.reimbursed), case.id
+        assert p.reimbursement_allocation_ids == w.reimbursement_allocation_ids, case.id
+        assert (p.first_day, p.last_day) == (w.first_day, w.last_day), case.id
+        assert p.needs == w.needs, case.id
+
+
+@pytest.mark.rule
+@pytest.mark.parametrize(
+    ("payee", "purpose", "kind"),
+    [
+        ("Kiosk am Bahnhof", None, "other"),  # „Bahnhof“ is no fare word
+        ("Deutsche Bahn", "Ticket", "fare"),
+        ("HOTELS.COM", None, "hotel"),
+        ("FlixBus", None, "fare"),
+        (None, "Übernachtung 2 Nächte", "hotel"),
+        ("Muster Pension Fund", None, "other"),
+    ],
+)
+def test_cost_kind_words(payee, purpose, kind):
+    line = TripLine(
+        allocation_id=uuid4(), booking_date=date(2026, 3, 1), amount=Decimal("-1.00"),
+        payee=payee, purpose=purpose,
+    )  # fmt: skip
+    assert cost_kind(line) == kind
+
+
+@pytest.mark.rule
+@pytest.mark.parametrize(
+    ("change", "problem"),
+    [
+        ({"last_day": None}, "typed together"),
+        ({"last_day": date(2026, 3, 8)}, "on or after"),
+        ({"last_day": date(2026, 6, 30)}, "three months"),
+        ({"breakfasts": 4}, "one breakfast per night"),
+        ({"reimbursement": "partial"}, "names the amount"),
+        ({"reimbursed": Decimal("1.00")}, "only a partial"),
+        ({"away_over_8h": True}, "one-day trip only"),
+    ],
+)
+def test_fact_refuses(change, problem):
+    base = {
+        "label": "Dienstreise",
+        "reimbursement": "none",
+        "first_day": date(2026, 3, 9),
+        "last_day": date(2026, 3, 12),
+    }
+    with pytest.raises(ValueError, match=problem):
+        BusinessTripFact.model_validate(base | change)
+
+
+@pytest.mark.rule
+def test_one_booking_named_once():
+    a = uuid4()
+    with pytest.raises(ValueError, match="named once"):
+        BusinessTripFact.model_validate(
+            {
+                "label": "x",
+                "reimbursement": "none",
+                "costs": [{"kind": "fare", "amount": "1.00", "allocation_id": a}],
+                "reimbursement_allocation_ids": [a],
+            }
+        )

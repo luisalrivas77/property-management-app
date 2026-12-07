@@ -541,6 +541,24 @@ export const WARNING_GUIDE: Partial<Record<WarningCode, Guide>> = {
     text: () => "Bei den Homeoffice-Tagen nur Tage aus den Monaten ohne Arbeitszimmer eintragen.",
     action: anlageN("eingabe-home_office", "Homeoffice-Tage prüfen"),
   },
+  // Phase 4b D402: the trips of the Anlage N tab (components/businessTrips.tsx)
+  "anlage_n.trip_days_missing": {
+    todo: true,
+    title: () => "Dienstreisen ohne Erstattung prüfen",
+    text: () =>
+      "Bei jeder Dienstreise, die der Arbeitgeber nicht ganz erstattet hat, den ersten und letzten Reisetag eintragen; dann rechnet die App die Verpflegungspauschalen.",
+    action: anlageN("tax-n-trips", "Dienstreisen prüfen"),
+  },
+  "anlage_n.trip_abroad_rate_missing": {
+    todo: false,
+    text: () => "Fahrt und Hotel zählen; die Auslandspauschale kommt später. Prüfen, ob die Reise wirklich ins Ausland ging.",
+    action: anlageN("tax-n-trips", "Dienstreisen ansehen"),
+  },
+  "anlage_n.trip_cost_other_year": {
+    todo: false,
+    text: () => "Die Zahlung zählt mit der Reise; prüfen, ob sie zu dieser Reise gehört.",
+    action: anlageN("tax-n-trips", "Dienstreisen ansehen"),
+  },
   "anlage_n.first_workplace_check": {
     todo: false,
     text: () =>

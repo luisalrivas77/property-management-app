@@ -141,6 +141,7 @@ thresholds:
   - {category: hh_hobbies, threshold: "0.900"}
   - {category: hh_lodging, threshold: "0.900"}
   - {category: hh_flights, threshold: "0.900"}
+  - {category: hh_business_travel, threshold: null}  # phase 4b D397 7 Dec 2026 (0065), a return input
   - {category: hh_kids_gear, threshold: "0.900"}
   - {category: hh_toys, threshold: "0.900"}
   - {category: hh_pregnancy_birth, threshold: "0.900"}

@@ -139,6 +139,10 @@ codes:
   - {category: hh_hobbies, label: "Hobbys", group: leisure_travel, relevance: spending, treatment: private, threshold: "0.900"}
   - {category: hh_lodging, label: "Unterkunft", group: travel, relevance: spending, treatment: private, threshold: "0.900"}
   - {category: hh_flights, label: "Flüge", group: travel, relevance: spending, treatment: private, threshold: "0.900"}
+  # Phase 4b D397 (7 Dec 2026, migration 0065, Luis: „This way we can separate business travel
+  # from holiday's“): a trip for work and its payback, money that passes through (neither
+  # income nor spending), no threshold (a person confirms), proposes a business_trip input.
+  - {category: hh_business_travel, label: "Dienstreisen", group: travel, relevance: pass_through, treatment: private, threshold: null, proposes: "return_input:business_trip"}
   - {category: hh_kids_gear, label: "Baby- & Kinderausstattung", group: family_child, relevance: spending, treatment: private, threshold: "0.900"}
   - {category: hh_toys, label: "Spielzeug", group: family_child, relevance: spending, treatment: private, threshold: "0.900"}
   - {category: hh_pregnancy_birth, label: "Schwangerschaft & Geburt", group: family_child, relevance: spending, treatment: private, threshold: "0.900", one_off: true}

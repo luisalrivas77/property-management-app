@@ -83,6 +83,7 @@ leisure.
 - Travel (Reisen):
   - `hh_lodging`: hotels and holiday rentals (Booking, Airbnb)
   - `hh_flights`: flights
+  - `hh_business_travel`: a trip for work (Dienstreise): a flight, hotel, train or other trip cost the purpose or payee shows was for the employer (a business booking, a company travel portal), or a payback of travel costs from the employer (Reisekostenerstattung); a holiday stays in the codes above
   - `hh_travel`: (fallback) other holiday and trip costs (a package holiday, a train for a journey)
 - Family and children (Familie und Kind):
   - `hh_kids_gear`: baby and children's equipment and clothing (pram, cot, car seat)

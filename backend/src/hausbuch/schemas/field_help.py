@@ -32,6 +32,7 @@ FieldHelpForm = Literal[
     "childcare_cost",
     "household_services",
     "special_expense",
+    "business_trip",  # phase 4b D398
     "expected_gross_pay",
     "owner",
 ]

@@ -141,6 +141,7 @@ TAX_TREATMENT = MappingProxyType(
         C.HH_HOBBIES: T.PRIVATE,
         C.HH_LODGING: T.PRIVATE,
         C.HH_FLIGHTS: T.PRIVATE,
+        C.HH_BUSINESS_TRAVEL: T.PRIVATE,  # phase 4b D397 (0065): Anlage N, not V
         C.HH_KIDS_GEAR: T.PRIVATE,
         C.HH_TOYS: T.PRIVATE,
         C.HH_PREGNANCY_BIRTH: T.PRIVATE,
@@ -285,6 +286,7 @@ CATEGORY_LABEL = MappingProxyType(
         C.HH_HOBBIES: "Hobbys",
         C.HH_LODGING: "Unterkunft",
         C.HH_FLIGHTS: "Flüge",
+        C.HH_BUSINESS_TRAVEL: "Dienstreisen",  # phase 4b D397 (0065)
         C.HH_KIDS_GEAR: "Baby- & Kinderausstattung",
         C.HH_TOYS: "Spielzeug",
         C.HH_PREGNANCY_BIRTH: "Schwangerschaft & Geburt",

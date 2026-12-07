@@ -57,6 +57,7 @@ Interpretations written down in step 0 (each a place to push back in the step 1 
 from __future__ import annotations
 
 import calendar
+import re
 from collections import defaultdict
 from datetime import date
 from decimal import ROUND_DOWN, ROUND_FLOOR, ROUND_HALF_UP, Decimal
@@ -72,10 +73,12 @@ from pydantic import Field, model_validator
 
 from hausbuch.rules.tax import registry
 from hausbuch.rules.tax.tariff import church_tax, income_tax, soli
+from hausbuch.schemas.business_trips import TripLine
 from hausbuch.schemas.common import Money, NonNegativeMoney, Schema, TaxYear
 from hausbuch.schemas.employment import (
     AnlageNRuleSet,
     AssessedTax,
+    BusinessTripFact,
     ChildFact,
     ChildrenResult,
     CommuteFact,
@@ -453,6 +456,10 @@ def _draft_n(facts: OwnerReturnFacts, year: int) -> dict:
         ),
         ZERO,
     )
+    trips = [_trip(v, year, rs) for v in _values(this_year, K.BUSINESS_TRIP)]
+    for t in trips:
+        warnings += t["warnings"]
+    open_trips = [t for t in trips if t["reimbursement"] != "full"]
     components = {
         "commute": commute["deductible"],
         "home_office": office_amount,
@@ -462,6 +469,7 @@ def _draft_n(facts: OwnerReturnFacts, year: int) -> dict:
         "dues": dues,
         "training": training,
         "other": other,
+        "trips": sum((t["deductible"] for t in trips), ZERO),
     }
     itemised = sum(components.values(), ZERO)
     allowance = min(tariff.employee_allowance, gross)
@@ -514,6 +522,10 @@ def _draft_n(facts: OwnerReturnFacts, year: int) -> dict:
         ),
         "training.total": training,
         "other.total": telecom + other,
+        "trips.costs": sum((t["fares"] + t["lodging"] + t["other"] for t in open_trips), ZERO),
+        "trips.meals": sum((t["meals"] for t in open_trips), ZERO),
+        "trips.reimbursed": sum((t["reimbursed"] for t in open_trips), ZERO),
+        "trips.total": sum((t["deductible"] for t in open_trips), ZERO),
     }
     lines |= {k: v for k, v in optional.items() if v != 0}
     lines |= {"wk.itemised": itemised, "wk.allowance": allowance, "wk.applied": applied}
@@ -1332,6 +1344,7 @@ class Components(Schema):
     dues: NonNegativeMoney = _NOT_ZERO
     training: NonNegativeMoney = _NOT_ZERO
     other: NonNegativeMoney = _NOT_ZERO
+    trips: NonNegativeMoney = _NOT_ZERO  # D399
 
 
 class DraftExpect(Schema):
@@ -1623,6 +1636,218 @@ class QuestionnaireFixture(_Fixture):
     cases: list[QuestionnaireCase] = Field(min_length=1)
 
 
+# --- business_trips.yaml (§16.3, D399, D400) -----------------------------------------------
+
+
+def _trip(fact: BusinessTripFact, year: int, rs: AnlageNRuleSet) -> dict:
+    """One trip: the costs by kind, the Pauschalen by the days, the breakfast out of a paid
+    hotel or out of the Pauschalen, less what was paid back (§16.3)."""
+    r = rs.business_trip
+    full = fact.reimbursement == "full"
+    warnings: list[Warn] = []
+    fares, hotel, other = (
+        sum((c.amount for c in fact.costs if c.kind == k), ZERO) for k in ("fare", "hotel", "other")
+    )
+    breakfast = (r.breakfast_share * r.meal_rate_full_day).quantize(CENT, ROUND_HALF_UP)
+    cut = fact.breakfasts * breakfast
+    meals = ZERO
+    if fact.first_day is None:
+        if not full:
+            warnings.append(("anlage_n.trip_days_missing", {}))
+    elif fact.abroad:
+        if not full:
+            warnings.append(("anlage_n.trip_abroad_rate_missing", {}))
+    else:
+        nights = (fact.last_day - fact.first_day).days
+        if nights == 0:
+            meals = r.meal_rate_day_trip if fact.away_over_8h else ZERO
+        else:
+            meals = 2 * r.meal_rate_travel_day + (nights - 1) * r.meal_rate_full_day
+    if hotel > 0:
+        lodging = max(ZERO, hotel - cut)
+    else:
+        lodging, meals = ZERO, max(ZERO, meals - cut)
+    if any(c.paid_on is not None and c.paid_on.year != year for c in fact.costs):
+        warnings.append(("anlage_n.trip_cost_other_year", {}))
+    total = fares + lodging + other + meals
+    reimbursed = (
+        total if full else min(fact.reimbursed, total) if fact.reimbursement == "partial" else ZERO
+    )
+    return {
+        "reimbursement": fact.reimbursement,
+        "fares": fares,
+        "lodging": lodging,
+        "other": other,
+        "meals": meals,
+        "total": total,
+        "reimbursed": reimbursed,
+        "deductible": total - reimbursed,
+        "warnings": warnings,
+    }
+
+
+class TripExpect(Schema):
+    fares: NonNegativeMoney
+    lodging: NonNegativeMoney
+    other: NonNegativeMoney
+    meals: NonNegativeMoney
+    total: NonNegativeMoney
+    reimbursed: NonNegativeMoney
+    deductible: NonNegativeMoney
+    warnings: list[WarningExpect] = Field(default_factory=list)
+
+
+class TripCase(Lenient):
+    tax_year: TaxYear
+    fact: BusinessTripFact
+    expect: TripExpect
+
+    @model_validator(mode="after")
+    def _arithmetic(self) -> Self:
+        got = _trip(self.fact, self.tax_year, anlage_n_rules(self.tax_year))
+        e = self.expect
+        for name in ("fares", "lodging", "other", "meals", "total", "reimbursed", "deductible"):
+            _check(f"{self.id}: {name}", getattr(e, name), got[name])
+        _check_warnings(e.warnings, got["warnings"], self.id)
+        return self
+
+
+class BusinessTripsFixture(_Fixture):
+    trips: list[TripCase] = Field(min_length=1)
+    drafts: list[AnlageNCase] = Field(min_length=1)
+
+    @property
+    def cases(self) -> list:
+        return [*self.trips, *self.drafts]
+
+
+# --- business_trip_proposals.yaml (§16.4, D401) -----------------------------------------------
+
+_HOTEL = {"hotel", "hotels", "booking.com", "airbnb", "hostel", "motel"}
+_FARE = {
+    "bahn", "db", "lufthansa", "eurowings", "ryanair", "easyjet", "condor", "airline",
+    "airlines", "airways", "flug", "taxi", "uber",
+}  # fmt: skip
+
+
+def _kind(line: TripLine) -> str:
+    text = " ".join(x for x in (line.payee, line.purpose) if x).lower()
+    tokens = set(re.findall(r"[a-zäöüß0-9.]+", text))
+    tokens |= {t.rstrip(".") for t in tokens}
+    if tokens & _HOTEL or "übernachtung" in text or "uebernachtung" in text:
+        return "hotel"
+    if tokens & _FARE or "fernverkehr" in text or any(t.startswith("flix") for t in tokens):
+        return "fare"
+    return "other"
+
+
+class TripTaken(Schema):
+    owner_id: UUID
+    cost_ids: list[UUID] = Field(default_factory=list)
+    reimbursement_ids: list[UUID] = Field(default_factory=list)
+
+
+class ProposalExpect(Schema):
+    owner_id: UUID | None = None
+    tax_year: TaxYear
+    costs: list[dict]
+    reimbursement: Literal["full", "partial"] | None = None
+    reimbursed: NonNegativeMoney = _NOT_ZERO
+    reimbursement_allocation_ids: list[UUID] = Field(default_factory=list)
+    first_day: date | None = None
+    last_day: date | None = None
+    needs: list[str]
+
+
+class ProposalsExpect(Schema):
+    proposals: list[ProposalExpect]
+    unpaired_credits: list[UUID] = Field(default_factory=list)
+
+
+def _proposals(lines: list[TripLine], taken: set[UUID]) -> dict:
+    """Chains of debits (≤ 14 days, same owners), credits to the newest chain ended ≤ 90 days
+    before, kinds by words, days from the booking dates when they differ."""
+    rest = sorted(
+        (x for x in lines if x.allocation_id not in taken),
+        key=lambda x: (x.booking_date, str(x.allocation_id)),
+    )
+    chains: list[dict] = []
+    for x in (x for x in rest if x.amount < 0):
+        owners = sorted(map(str, x.owner_ids))
+        for c in reversed(chains):
+            if c["owners"] == owners and (x.booking_date - c["debits"][-1].booking_date).days <= 14:
+                c["debits"].append(x)
+                break
+        else:
+            chains.append({"owners": owners, "debits": [x], "credits": []})
+    unpaired = []
+    for x in (x for x in rest if x.amount > 0):
+        fits = [
+            c for c in chains if 0 <= (x.booking_date - c["debits"][-1].booking_date).days <= 90
+        ]
+        if fits:
+            fits.sort(key=lambda c: c["debits"][-1].booking_date)
+            fits[-1]["credits"].append(x)
+        else:
+            unpaired.append(x.allocation_id)
+    out = []
+    for c in chains:
+        costs = [
+            {"allocation_id": d.allocation_id, "kind": _kind(d), "amount": -d.amount,
+             "paid_on": d.booking_date}
+            for d in c["debits"]
+        ]  # fmt: skip
+        back = sum((x.amount for x in c["credits"]), ZERO)
+        needs = [] if len(c["owners"]) == 1 else ["owner"]
+        if not c["credits"]:
+            needs.append("reimbursement")
+            kind, amount = None, ZERO
+        elif back >= sum((k["amount"] for k in costs), ZERO):
+            kind, amount = "full", ZERO
+        else:
+            kind, amount = "partial", back
+        first, last = c["debits"][0].booking_date, c["debits"][-1].booking_date
+        out.append(
+            {
+                "owner_id": UUID(c["owners"][0]) if len(c["owners"]) == 1 else None,
+                "tax_year": first.year,
+                "costs": costs,
+                "reimbursement": kind,
+                "reimbursed": amount,
+                "reimbursement_allocation_ids": [x.allocation_id for x in c["credits"]],
+                "first_day": first if first != last else None,
+                "last_day": last if first != last else None,
+                "needs": [*needs, "days"],
+            }
+        )
+    return {"proposals": out, "unpaired_credits": unpaired}
+
+
+class ProposalCase(Lenient):
+    tax_year: TaxYear
+    lines: list[TripLine] = Field(min_length=1)
+    trips: list[TripTaken] = Field(default_factory=list)
+    expect: ProposalsExpect
+
+    @model_validator(mode="after")
+    def _arithmetic(self) -> Self:
+        taken = {i for t in self.trips for i in (*t.cost_ids, *t.reimbursement_ids)}
+        got = _proposals(self.lines, taken)
+        want = self.expect.model_dump()
+        for p in want["proposals"]:
+            for c in p["costs"]:
+                c["allocation_id"] = UUID(str(c["allocation_id"]))
+                c["amount"] = Decimal(str(c["amount"]))
+                c["paid_on"] = date.fromisoformat(str(c["paid_on"]))
+        _check(f"{self.id}: proposals", want["proposals"], got["proposals"])
+        _check(f"{self.id}: unpaired", want["unpaired_credits"], got["unpaired_credits"])
+        return self
+
+
+class ProposalsFixture(_Fixture):
+    cases: list[ProposalCase] = Field(min_length=1)
+
+
 MODELS: dict[str, type[Schema]] = {
     "payslip": PayslipFixture,
     "commute": CommuteFixture,
@@ -1635,6 +1860,8 @@ MODELS: dict[str, type[Schema]] = {
     "children": ChildrenFixture,
     "return_estimate": EstimateFixture,
     "questionnaire": QuestionnaireFixture,
+    "business_trips": BusinessTripsFixture,
+    "business_trip_proposals": ProposalsFixture,
 }
 
 
