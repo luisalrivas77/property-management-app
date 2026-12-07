@@ -370,6 +370,17 @@ TABLES: dict[str, frozenset[str]] = {
             "transfer_link",
         }
     ),
+    # services.transfers `_link_views` (§7.32 (a), D412): every current link's legs
+    "link_views": frozenset(
+        {
+            "account",
+            "allocation",
+            "asset_movement",
+            "statement_import",
+            "transaction",
+            "transfer_link",
+        }
+    ),
     "net_worth_on": frozenset(
         {
             "account",
@@ -501,6 +512,45 @@ TABLES: dict[str, frozenset[str]] = {
         }
     ),
     "run": frozenset(
+        {
+            "account",
+            "account_ownership",
+            "asset",
+            "loan",
+            "owner",
+            "property",
+            "property_ownership",
+            "valuation_snapshot",
+        }
+    ),
+    # services.performance `_projection` (§7.32 (f), D417): one property's projection, nothing
+    # overridden; what flat_scenarios reads for one property
+    "property_projection": frozenset(
+        {
+            "account",
+            "allocation",
+            "document",
+            "document_extraction",
+            "document_link",
+            "income_input",
+            "loan",
+            "owner",
+            "projection_scenario",
+            "property",
+            "property_acquisition_cost",
+            "property_ownership",
+            "property_price_split",
+            "rent_schedule",
+            "return_input",
+            "statement_import",
+            "tax_input",
+            "tenancy",
+            "transaction",
+            "unit",
+        }
+    ),
+    # services.health `_newest_run_figures` (§7.32 (e), D416): every stored month-end, as "run"
+    "run_figures": frozenset(
         {
             "account",
             "account_ownership",

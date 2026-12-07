@@ -144,7 +144,7 @@ from .household_scenarios import (
 )
 from .income_inputs import list_income_inputs
 from .loans import list_loans
-from .net_worth import net_worth
+from .net_worth import net_worth_with, shared_reads
 from .performance import performance_projection
 from .plan_inputs import PlanInputs
 from .recurring import recurring_found
@@ -209,7 +209,13 @@ def _kinds(inputs: PlanInputs) -> dict[UUID, AccountKind]:
 
 
 def _net_worth(inputs: PlanInputs, on: date) -> NetWorth:
-    return inputs.part(("net_worth", on), lambda c: net_worth(c, on))
+    # §7.32 (b), D413: the call's days (today, the newest closed month-end) share one read of
+    # the depots' movements, as net_worth's overview does for its two days
+    def read(c: Connection) -> NetWorth:
+        reads = inputs.once(("net_worth_reads",), lambda: shared_reads(c))
+        return net_worth_with(c, on, reads)
+
+    return inputs.part(("net_worth", on), read)
 
 
 def _balances(inputs: PlanInputs, month_end: date) -> tuple[NetWorth | None, NetWorth, list]:
