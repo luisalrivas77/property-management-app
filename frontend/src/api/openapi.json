@@ -12487,7 +12487,8 @@
           },
           "shares": {
             "additionalProperties": {
-              "type": "string"
+              "type": "string",
+              "pattern": "^[0-9]+(\\.[0-9]{1,1})?$"
             },
             "propertyNames": {
               "$ref": "#/components/schemas/PlanClass"

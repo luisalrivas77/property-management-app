@@ -11,7 +11,7 @@ from pydantic import Field
 
 from .common import Money, NonNegativeMoney, Schema
 from .health import YearMonth
-from .plan import PlanClass, PlannedEvent
+from .plan import PlanClass, PlannedEvent, SplitPercent
 
 
 class NetSource(StrEnum):
@@ -104,7 +104,7 @@ class AboveTarget(Schema):
     first_month: YearMonth | None = None
     last_month: YearMonth | None = None
     by_class: dict[PlanClass, NonNegativeMoney] = Field(default_factory=dict)
-    shares: dict[PlanClass, Decimal] = Field(default_factory=dict)  # percent of the split
+    shares: dict[PlanClass, SplitPercent] = Field(default_factory=dict)  # percent of the split
 
 
 class MonthRowKey(StrEnum):
