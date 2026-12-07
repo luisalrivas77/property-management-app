@@ -2,7 +2,7 @@
 per load on a 0.25 vCPU container). The tests assert that the month-end series does not grow
 with the number of stored month-ends, that the price cards do not grow with the number of
 held funds, and that the net worth card reads each depot's movements once however many days
-and checks read them (one query per depot remains, unchanged); the answers themselves are
+and checks read them (one query for all depots since D405); the answers themselves are
 the other test files'."""
 
 from collections.abc import Iterator
@@ -135,6 +135,11 @@ def test_the_price_cards_read_the_runs_and_prices_once_for_every_fund(
     _failing_funds(run, small, 1, now)
     _failing_funds(run, large, 6, now)
     assert len(read(large, overview.price_inbox_items, now)) == 7
+    # Since phase 10 §7.30 (c), D406, reminders.facts is a kept part: the engine's first kept
+    # read asks twice, once per process, whether per-table versions exist (_per_table) and
+    # which tables carry the version triggers. Read it once first, so those two statements
+    # land in neither count and the counts compare the reads themselves.
+    read(small, reminders.facts, now.date())
     counts = {
         ws: (
             _statements(app_engine, read, ws, overview.price_inbox_items, now),
@@ -172,12 +177,10 @@ def _depots(run, ws, count: int) -> None:
 
 
 def _movement_reads(statements: list[str]) -> int:
-    """The statements that read one depot's movements (services.depot._movements)."""
-    return sum(
-        1
-        for s in statements
-        if "FROM asset_movement" in s and "asset_movement.external_ref" in s and "sum(" not in s
-    )
+    """The statements that read the depots' movements. Since phase 10 §7.30 (b), D405,
+    services.depot.MovementReads reads every depot's movements in one statement (the depot
+    accounts joined to their movements), no longer one per depot (`_movements`)."""
+    return sum(1 for s in statements if "asset_movement.external_ref" in s and "sum(" not in s)
 
 
 def test_the_net_worth_card_reads_each_depots_movements_once(
@@ -185,8 +188,9 @@ def test_the_net_worth_card_reads_each_depots_movements_once(
 ):
     """net_worth.overview (the Übersicht's net worth card) computes two days when the stored
     month-end is the last one, today's and that month-end's, which are different figures and
-    so two computations; each depot's movements, which the Anlagen overview's report guard
-    and the report check both read on each day, are read once for the whole call."""
+    so two computations; the depots' movements, which the Anlagen overview's report guard
+    and the report check both read on each day, are read once for the whole call: one
+    statement for all three depots since D405 (it was one per depot, 3)."""
     ws, _ = fresh_workspaces
     _depots(run, ws, 3)
     run(ws, net_worth.capture_month_end, date(2026, 10, 31), now=NOW)
@@ -194,7 +198,7 @@ def test_the_net_worth_card_reads_each_depots_movements_once(
     with _texts(app_engine) as seen:
         card = read(ws, net_worth.overview, today)
     assert card.month_end is not None and card.month_end.on == date(2026, 10, 31)
-    assert _movement_reads(seen) == 3
+    assert _movement_reads(seen) == 1
     with _texts(app_engine) as seen:
         read(ws, net_worth.net_worth, today)
-    assert _movement_reads(seen) == 3
+    assert _movement_reads(seen) == 1
