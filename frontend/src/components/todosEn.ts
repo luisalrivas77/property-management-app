@@ -246,6 +246,24 @@ export const WARNING_EN: Record<string, WarningEn> = {
   "anlage_n.first_workplace_check": {
     text: () => "Ask the employer which workplace it set as the first one, and enter the route there under the inputs.",
   },
+  // Phase 4b D402, §16.9: the trips of the Anlage N tab (components/businessTrips.tsx)
+  "anlage_n.trip_days_missing": {
+    title: () => "Check business trips without a payback",
+    text: () =>
+      "For every business trip the employer did not pay back in full, enter the first and last travel day; the app then works out the meal allowances (Verpflegungspauschalen).",
+  },
+  "anlage_n.trip_abroad_rate_missing": {
+    text: () =>
+      "Fares and hotel count; the foreign meal allowance comes later. Check that the trip really went abroad.",
+  },
+  "anlage_n.trip_cost_other_year": {
+    text: () => "The payment counts with the trip; check that it belongs to this trip.",
+  },
+  "anlage_n.trip_over_reimbursed": {
+    title: () => "Check a business trip's payback",
+    text: () =>
+      "More was paid back than the trip cost: does the payback cover several trips, or is a payment missing? Split the payback across the trips or add the missing payment.",
+  },
   "return.progression_provisional": {
     title: () => "Notice of wage-replacement benefit missing",
     text: () =>

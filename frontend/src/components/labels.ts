@@ -2037,7 +2037,10 @@ const WARNING_TEXT_DE: Record<WarningCode, (params: Params) => string> = {
   "anlage_n.trip_days_missing": (p) =>
     `Dienstreise „${p.label ?? ""}“: nicht ganz erstattet, aber noch ohne Reisetage – die Verpflegungspauschalen fehlen.`,
   "anlage_n.trip_abroad_rate_missing": (p) =>
-    `Dienstreise „${p.label ?? ""}“ ins Ausland zählt ohne Verpflegungspauschale: die Auslandspauschalen sind noch nicht eingebaut.`,
+    `Dienstreise „${p.label ?? ""}“ ins Ausland zählt ohne Verpflegungspauschale: die Auslandspauschalen sind noch nicht eingebaut.` +
+    (p.breakfast_cut ? ` Das Frühstück im Hotelpreis ist mit dem Inlandsbetrag abgezogen (${p.breakfast_cut} €).` : ""),
+  "anlage_n.trip_over_reimbursed": (p) =>
+    `Dienstreise „${p.label ?? ""}“: mehr erstattet als die Reise gekostet hat – gehört die Erstattung zu mehreren Reisen, oder fehlt eine Zahlung?`,
   "anlage_n.trip_cost_other_year": (p) =>
     `Dienstreise „${p.label ?? ""}“: eine Zahlung fiel in ein anderes Jahr; sie zählt hier mit der Reise.`,
   // Phase 4b D195: a pay document of the year beats „Kein Arbeitslohn“.
@@ -2164,7 +2167,10 @@ const WARNING_TEXT_EN: Record<WarningCode, (params: Params) => string> = {
   "anlage_n.trip_days_missing": (p) =>
     `Business trip “${p.label ?? ""}”: not fully paid back and no travel days yet – its meal allowances are missing.`,
   "anlage_n.trip_abroad_rate_missing": (p) =>
-    `Business trip “${p.label ?? ""}” abroad counts without a meal allowance: the foreign rates are not built yet.`,
+    `Business trip “${p.label ?? ""}” abroad counts without a meal allowance: the foreign rates are not built yet.` +
+    (p.breakfast_cut ? ` The hotel breakfast was taken off at the domestic rate (${p.breakfast_cut} €).` : ""),
+  "anlage_n.trip_over_reimbursed": (p) =>
+    `Business trip “${p.label ?? ""}”: more was paid back than the trip cost – does the payback cover several trips, or is a payment missing?`,
   "anlage_n.trip_cost_other_year": (p) =>
     `Business trip “${p.label ?? ""}”: a payment fell in another year; it counts here with the trip.`,
   "anlage_n.no_pay_overruled": () =>

@@ -554,6 +554,13 @@ export const WARNING_GUIDE: Partial<Record<WarningCode, Guide>> = {
     text: () => "Fahrt und Hotel zählen; die Auslandspauschale kommt später. Prüfen, ob die Reise wirklich ins Ausland ging.",
     action: anlageN("tax-n-trips", "Dienstreisen ansehen"),
   },
+  "anlage_n.trip_over_reimbursed": {
+    todo: true,
+    title: () => "Erstattung einer Dienstreise prüfen",
+    text: () =>
+      "Mehr erstattet als die Reise gekostet hat: gehört die Erstattung zu mehreren Reisen, oder fehlt eine Zahlung? Die Erstattung auf die Reisen verteilen oder die fehlende Zahlung ergänzen.",
+    action: anlageN("tax-n-trips", "Dienstreisen prüfen"),
+  },
   "anlage_n.trip_cost_other_year": {
     todo: false,
     text: () => "Die Zahlung zählt mit der Reise; prüfen, ob sie zu dieser Reise gehört.",

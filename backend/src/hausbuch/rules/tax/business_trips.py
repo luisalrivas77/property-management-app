@@ -7,8 +7,9 @@ is written here: a proposal is a suggestion the person confirms through POST /re
   whose latest debit is at most CHAIN_DAYS before it, else it starts a chain.
 - Each credit, by booking date, pairs with the chain whose latest debit is the newest on or
   before the credit and at most PAIR_DAYS before it (any owners); else it is unpaired. A chain
-  whose paired credits reach its costs is `full` (nothing deductible), else `partial` with
-  their sum; a chain without a credit asks „Erstattet?“ (`needs: reimbursement`). A payback
+  with paired credits is `partial` with their sum, even when it reaches the costs (§16.9: the
+  receipts may be paid back without the Pauschalen; `full` is only typed); a chain without a
+  credit asks „Erstattet?“ (`needs: reimbursement`). A payback
   that came with the salary is no Dienstreisen line and cannot be paired.
 - A cost's kind is read from its payee and purpose, whole words: HOTEL_WORDS, then FARE_WORDS,
   else other.
@@ -113,10 +114,9 @@ def _proposal(chain: _Chain) -> TripProposal:
     reimbursement = None
     reimbursed = ZERO
     if chain.credits:
-        if paid_back >= total:
-            reimbursement = "full"
-        else:
-            reimbursement, reimbursed = "partial", paid_back
+        # §16.9: always partial with the credits' sum, never full: the employer may have paid
+        # back the receipts without the Pauschalen; „Ja, alles“ is only typed
+        reimbursement, reimbursed = "partial", paid_back
     else:
         needs.append("reimbursement")
     needs.append("days")

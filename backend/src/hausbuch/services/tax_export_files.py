@@ -435,6 +435,16 @@ WARNING_TEXT: dict[WarningCode, Callable[[dict[str, str]], str]] = {
     WarningCode.ANLAGE_N_TRIP_ABROAD_RATE_MISSING: lambda p: (
         "Eine Dienstreise ins Ausland zählt ohne Verpflegungspauschale: die "
         "Auslandspauschalen sind noch nicht eingebaut."
+        + (
+            " Das Frühstück im Hotelpreis ist mit dem Inlandsbetrag abgezogen "
+            f"({p['breakfast_cut']} €)."
+            if p.get("breakfast_cut")
+            else ""
+        )
+    ),
+    WarningCode.ANLAGE_N_TRIP_OVER_REIMBURSED: lambda p: (
+        "Mehr erstattet als die Reise gekostet hat: gehört die Erstattung zu mehreren Reisen, "
+        "oder fehlt eine Zahlung?"
     ),
     WarningCode.ANLAGE_N_TRIP_COST_OTHER_YEAR: lambda p: (
         "Eine Zahlung dieser Dienstreise fiel in ein anderes Jahr: sie zählt hier mit der Reise."

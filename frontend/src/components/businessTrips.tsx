@@ -91,6 +91,27 @@ type Texts = (typeof messages)["en"];
 const kindText = (t: Texts, kind: string): string =>
   kind === "fare" ? t.kind_fare : kind === "hotel" ? t.kind_hotel : t.kind_other;
 
+/** Whole cents of a money string ("12.30"), to compare paybacks without floats. */
+function cents(amount: string | null | undefined): number {
+  if (!amount) return 0;
+  const [whole, part = ""] = amount.replace("-", "").split(".");
+  return Number(whole) * 100 + Number((part + "00").slice(0, 2));
+}
+
+function fromCents(value: number): string {
+  return `${Math.floor(value / 100)}.${String(value % 100).padStart(2, "0")}`;
+}
+
+/** The same date three calendar months later (the month's last day when it has none), §16.9. */
+function threeMonthsLater(day: string): string {
+  const [y = 0, m = 1, d = 1] = day.split("-").map(Number);
+  const index = m - 1 + 3;
+  const year = y + Math.floor(index / 12);
+  const month = (index % 12) + 1;
+  const last = new Date(Date.UTC(year, month, 0)).getUTCDate();
+  return `${year}-${String(month).padStart(2, "0")}-${String(Math.min(d, last)).padStart(2, "0")}`;
+}
+
 function reimbursementText(value: string | null | undefined, t: Texts): string {
   if (value === "full") return t.full;
   if (value === "partial") return t.partial;
@@ -320,7 +341,25 @@ function TripForm({
   const [costs, setCosts] = useState<CostState[]>(
     (fact?.costs ?? proposal?.costs ?? []).map((c) => ({ ...c, included: true })),
   );
-  const paybacks = fact?.reimbursement_allocation_ids ?? proposal?.reimbursement_allocation_ids ?? [];
+  // §16.9: a paired payback can be released; „Nein“ names none
+  const [paybacks, setPaybacks] = useState(
+    (fact?.reimbursement_allocation_ids ?? proposal?.reimbursement_allocation_ids ?? []).map((id) => ({
+      id,
+      included: true,
+    })),
+  );
+  const pairedIds = reimbursement === "none" ? [] : paybacks.filter((p) => p.included).map((p) => p.id);
+  const pairedCents = pairedIds.reduce((sum, id) => sum + cents(payments.get(id)?.amount), 0);
+  const typed = reimbursement === "partial" ? toMoneyString(reimbursed) : null;
+  const belowPaybacks = typed != null && typed.ok && cents(typed.value) < pairedCents;
+  const daysProblem =
+    firstDay && lastDay
+      ? firstDay.slice(0, 4) !== lastDay.slice(0, 4)
+        ? t.newYear
+        : lastDay >= threeMonthsLater(firstDay)
+          ? t.tooLong
+          : null
+      : null;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const proposedDays = !view && Boolean(proposal?.first_day);
@@ -339,7 +378,7 @@ function TripForm({
       costs: costs
         .filter((c) => c.included)
         .map((c) => ({ kind: c.kind, amount: c.amount, allocation_id: c.allocation_id, paid_on: c.paid_on })),
-      reimbursement_allocation_ids: paybacks,
+      reimbursement_allocation_ids: pairedIds,
     } as Fact;
   }
 
@@ -389,7 +428,12 @@ function TripForm({
     }
   }
 
-  const ready = label.trim() !== "" && ownerId !== "" && reimbursement !== "" && (reimbursement !== "partial" || reimbursed !== "");
+  const ready =
+    label.trim() !== "" &&
+    ownerId !== "" &&
+    reimbursement !== "" &&
+    (reimbursement !== "partial" || reimbursed !== "") &&
+    daysProblem == null;
   const d = view?.detail;
   return (
     <form
@@ -450,8 +494,10 @@ function TripForm({
               value={reimbursed}
               onChange={(e) => setReimbursed(e.target.value)}
             />
+            {belowPaybacks ? <p className="muted">{t.belowPaybacks(f.money(fromCents(pairedCents)))}</p> : null}
           </>
         ) : null}
+        {reimbursement === "none" && paybacks.length > 0 ? <p className="muted">{t.paybacksReleased}</p> : null}
       </fieldset>
       <div className="row">
         <span className="stack">
@@ -463,6 +509,7 @@ function TripForm({
           <input id={`${ids}-last`} type="date" value={lastDay} onChange={(e) => setLastDay(e.target.value)} />
         </span>
       </div>
+      {daysProblem ? <p className="notice notice-error">{daysProblem}</p> : null}
       {proposedDays ? <p className="muted">{t.daysProposed}</p> : null}
       {oneDay ? (
         <label className="inline">
@@ -484,7 +531,7 @@ function TripForm({
         value={breakfasts}
         onChange={(e) => setBreakfasts(e.target.value)}
       />
-      {costs.length > 0 ? (
+      {costs.length > 0 || paybacks.length > 0 ? (
         <fieldset className="stack">
           <legend>{t.payments}</legend>
           <p className="muted">{t.paymentsHint}</p>
@@ -519,17 +566,26 @@ function TripForm({
               </div>
             );
           })}
-          {paybacks.map((id) => {
-            const p = payments.get(id);
-            return p ? (
-              <div key={id} className="row">
-                <span>
-                  {t.payback}: {p.payee ?? ""} · {f.date(p.booking_date)}
-                </span>
-                <span className="num">{f.money(p.amount)}</span>
-              </div>
-            ) : null;
-          })}
+          {reimbursement === "none"
+            ? null
+            : paybacks.map((pb, index) => {
+                const p = payments.get(pb.id);
+                return p ? (
+                  <div key={pb.id} className="row">
+                    <label className="inline">
+                      <input
+                        type="checkbox"
+                        checked={pb.included}
+                        onChange={(e) =>
+                          setPaybacks(paybacks.map((x, i) => (i === index ? { ...x, included: e.target.checked } : x)))
+                        }
+                      />
+                      {t.payback}: {p.payee ?? ""} · {f.date(p.booking_date)}
+                    </label>
+                    <span className="num">{f.money(p.amount)}</span>
+                  </div>
+                ) : null;
+              })}
         </fieldset>
       ) : null}
       {d ? (

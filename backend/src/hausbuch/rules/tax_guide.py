@@ -54,6 +54,8 @@ STEP_OF_WARNING: dict[str, GuideStepKind] = {
     "anlage_n.no_pay_overruled": "angaben",
     # phase 4b D402: a business trip not paid back in full without its days
     "anlage_n.trip_days_missing": "angaben",
+    # §16.9: a trip paid back above its total
+    "anlage_n.trip_over_reimbursed": "angaben",
     "return.progression_provisional": "angaben",
     "return.benefit_possible_double": "angaben",
     "return.benefit_booked": "angaben",

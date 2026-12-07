@@ -9,17 +9,26 @@ Per trip, with `r` the year's `business_trip` rule data (§9 Abs. 4a EStG, read 
   Q-O244); a one-day trip the day-trip rate when more than 8 hours, else 0; a trip over n ≥ 1
   nights 2 × the travel-day rate + (n − 1) × the full-day rate (S. 3 Nr. 1, 2).
 - A breakfast in a hotel price the household paid is no Übernachtungskosten (§9 Abs. 1 S. 3
-  Nr. 5a S. 2): with a hotel cost, lodging = max(0, hotel − cut); with none the breakfast was
-  provided and cuts the Pauschalen, meals = max(0, meals − cut) (S. 8 Nr. 1).
-- total = fares + lodging + other + meals; reimbursed = total (full), min(the amount, total)
-  (partial) or 0; deductible = total − reimbursed (§3c Abs. 1, S. 11).
+  Nr. 5a S. 2; the 20 % share: BMF-Schreiben vom 25.11.2020, Rz. 118): with a hotel cost,
+  lodging = max(0, hotel − cut); with none the breakfast was provided and cuts the Pauschalen,
+  meals = max(0, meals − cut) (S. 8 Nr. 1). A trip abroad keeps the domestic cut (§16.9).
+- total = fares + lodging + other + meals; reimbursed = total (full), the amount as paid back
+  (partial, not capped) or 0; deductible = max(0, total − reimbursed) per trip, never netted
+  across trips (§3c Abs. 1, S. 11; §16.9).
 
 Warnings: anlage_n.trip_days_missing (not paid back in full, no days), the to-do of D402;
-anlage_n.trip_abroad_rate_missing (not paid back in full, abroad); anlage_n.trip_cost_other_year
-(a cost paid in another year than the row's, counted with the trip, Q-O245).
+anlage_n.trip_abroad_rate_missing (not paid back in full, abroad; `breakfast_cut` when a hotel
+breakfast was cut at the domestic rate); anlage_n.trip_cost_other_year (a cost paid in another
+year than the row's, counted with the trip, Q-O245); anlage_n.trip_over_reimbursed (partial,
+paid back above the total: several trips, or a payment missing?).
+
+trip_too_long: the write's bound of S. 6, a last day on or after the same date
+`max_trip_months` calendar months after the first day (1 Feb → 30 Apr is the longest; §16.9).
 """
 
+import calendar
 from dataclasses import dataclass, field
+from datetime import date
 from decimal import Decimal
 
 from hausbuch.rules.tax._common import warning
@@ -32,6 +41,22 @@ from hausbuch.schemas.employment import (
 from hausbuch.schemas.tax import DraftWarning, SourceRef, WarningCode
 
 from ._base import ZERO, cents
+
+TRIP_TOO_LONG = "Eine Dienstreise dauert höchstens drei Monate (§9 Abs. 4a S. 6): bitte teilen"
+
+
+def _months_later(day: date, months: int) -> date:
+    """The same date `months` calendar months later, the month's last day when it has none."""
+    index = day.month - 1 + months
+    year, month = day.year + index // 12, index % 12 + 1
+    return date(year, month, min(day.day, calendar.monthrange(year, month)[1]))
+
+
+def trip_too_long(fact: BusinessTripFact, rs: AnlageNRuleSet) -> bool:
+    """S. 6 (§16.9): the last day on or after the same date max_trip_months months later."""
+    if fact.first_day is None or fact.last_day is None:
+        return False
+    return fact.last_day >= _months_later(fact.first_day, rs.business_trip.max_trip_months)
 
 
 @dataclass
@@ -61,8 +86,12 @@ def trip_result(row: ReturnInputFact, tax_year: int, rs: AnlageNRuleSet) -> Trip
             warnings.append(warning(WarningCode.ANLAGE_N_TRIP_DAYS_MISSING, refs, label=fact.label))
     elif fact.abroad:
         if not paid_back:
+            # §16.9: a hotel breakfast is cut at the domestic rate; the note says so
+            named = {"breakfast_cut": str(cut)} if cut > 0 and hotel > 0 else {}
             warnings.append(
-                warning(WarningCode.ANLAGE_N_TRIP_ABROAD_RATE_MISSING, refs, label=fact.label)
+                warning(
+                    WarningCode.ANLAGE_N_TRIP_ABROAD_RATE_MISSING, refs, label=fact.label, **named
+                )
             )
     elif nights == 0:
         day_trip_days = 1 if fact.away_over_8h else 0
@@ -84,7 +113,11 @@ def trip_result(row: ReturnInputFact, tax_year: int, rs: AnlageNRuleSet) -> Trip
     if paid_back:
         reimbursed = total
     elif fact.reimbursement == "partial":
-        reimbursed = min(fact.reimbursed, total)
+        reimbursed = fact.reimbursed  # as received (§16.9), the deduction floored below
+        if reimbursed > total:
+            warnings.append(
+                warning(WarningCode.ANLAGE_N_TRIP_OVER_REIMBURSED, refs, label=fact.label)
+            )
     else:
         reimbursed = ZERO
     detail = TripDetail(
@@ -105,14 +138,15 @@ def trip_result(row: ReturnInputFact, tax_year: int, rs: AnlageNRuleSet) -> Trip
         meals=meals,
         total=total,
         reimbursed=reimbursed,
-        deductible=total - reimbursed,
+        deductible=max(ZERO, total - reimbursed),
     )
     return TripResult(detail=detail, warnings=warnings)
 
 
 @dataclass
 class Trips:
-    """The year's trips of one owner: their details, Σ deductible and the four line sums."""
+    """The year's trips of one owner: their details, Σ deductible and the four line sums;
+    `trips.reimbursed` is what was paid back, `trips.total` Σ deductible (§16.9)."""
 
     results: list[TripResult]
 

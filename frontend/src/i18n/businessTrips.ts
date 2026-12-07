@@ -31,7 +31,7 @@ export const businessTrips = defineMessages({
     defaultLabel: (month: string) => `Dienstreise ${month}`,
     owner: "Wer ist gereist?",
     reimbursed: "Erstattet?",
-    yes: "Ja, ganz",
+    yes: "Ja, alles (auch Verpflegung)",
     partly: "Teilweise",
     no: "Nein",
     reimbursedAmount: "Erstatteter Betrag (steuerfrei)",
@@ -49,6 +49,12 @@ export const businessTrips = defineMessages({
     kind_hotel: "Hotel",
     kind_other: "Sonstiges",
     payback: "Erstattung",
+    paybacksReleased:
+      "Bei „Nein“ gehören die Erstattungen nicht zu dieser Reise; sie stehen dann wieder unter „Erstattungen ohne Reise“.",
+    belowPaybacks: (sum: string) =>
+      `Weniger als die zugeordneten Erstattungen (${sum}): gehört eine davon nicht zu dieser Reise?`,
+    newYear: "Bitte am 31.12. in zwei Reisen teilen: jedes Jahr zählt seine eigenen Reisetage.",
+    tooLong: "Eine Dienstreise dauert höchstens drei Monate: bitte in zwei Reisen teilen.",
     save: "Speichern",
     saving: "Speichert …",
     remove: "Reise entfernen",
@@ -91,7 +97,7 @@ export const businessTrips = defineMessages({
     defaultLabel: (month: string) => `Business trip ${month}`,
     owner: "Who travelled?",
     reimbursed: "Paid back?",
-    yes: "Yes, fully",
+    yes: "Yes, everything (meals too)",
     partly: "Partly",
     no: "No",
     reimbursedAmount: "Amount paid back (tax-free)",
@@ -108,6 +114,12 @@ export const businessTrips = defineMessages({
     kind_hotel: "Hotel",
     kind_other: "Other",
     payback: "Payback",
+    paybacksReleased:
+      "With “No”, the paybacks do not belong to this trip; they are listed under “Paybacks without a trip” again.",
+    belowPaybacks: (sum: string) =>
+      `Less than the paybacks paired with this trip (${sum}): does one of them belong elsewhere?`,
+    newYear: "Please split the trip on 31 Dec into two trips: each year counts its own travel days.",
+    tooLong: "A business trip lasts at most three months: please split it into two trips.",
     save: "Save",
     saving: "Saving …",
     remove: "Remove trip",

@@ -12,7 +12,7 @@ from fixture_models_phase4b import load
 from hausbuch.rules.tax import registry
 from hausbuch.rules.tax.anlage_n._base import rules_for
 from hausbuch.rules.tax.anlage_n.draft import draft_n, itemise
-from hausbuch.rules.tax.anlage_n.trips import trip_result
+from hausbuch.rules.tax.anlage_n.trips import trip_result, trip_too_long
 from hausbuch.rules.tax.business_trips import cost_kind, trip_proposals
 from hausbuch.schemas.business_trips import TripLine
 from hausbuch.schemas.employment import BusinessTripFact, ReturnInputFact
@@ -28,6 +28,7 @@ def _row(fact: BusinessTripFact, year: int) -> ReturnInputFact:
 
 
 _TRIPS = load("business_trips").trips
+_REFUSED = load("business_trips").refused
 _DRAFTS = load("business_trips").drafts
 _PROPOSALS = load("business_trip_proposals").cases
 
@@ -145,3 +146,38 @@ def test_one_booking_named_once():
                 "reimbursement_allocation_ids": [a],
             }
         )
+
+
+@pytest.mark.rule
+@pytest.mark.parametrize("case", _REFUSED, ids=[c.id for c in _REFUSED])
+def test_refused(case):
+    """§16.9: the schema refuses a trip across 31 Dec and „Nein“ with a paired payback; the rule's
+    trip_too_long refuses a trip reaching three calendar months, which the write checks."""
+    if case.expect.refused_by == "schema":
+        with pytest.raises(ValueError, match=case.expect.message):
+            BusinessTripFact.model_validate(case.fact)
+        return
+    fact = BusinessTripFact.model_validate(case.fact)
+    assert trip_too_long(fact, rules_for(case.tax_year)), case.id
+
+
+@pytest.mark.rule
+@pytest.mark.parametrize(
+    ("first", "last", "refused"),
+    [
+        (date(2026, 2, 1), date(2026, 4, 30), False),
+        (date(2026, 2, 1), date(2026, 5, 1), True),
+        (date(2026, 11, 30), date(2026, 12, 31), False),  # within the year, a month
+        (date(2026, 1, 31), date(2026, 4, 29), False),  # 31 Jan + 3 months = 30 Apr
+        (date(2026, 1, 31), date(2026, 4, 30), True),
+        (date(2026, 9, 1), date(2026, 11, 30), False),
+    ],
+)
+def test_three_calendar_months(first, last, refused):
+    fact = BusinessTripFact(
+        label="x", reimbursement="none", first_day=first, last_day=last, costs=[]
+    )
+    assert trip_too_long(fact, rules_for(2026)) is refused
+    assert all(
+        not trip_too_long(c.fact, rules_for(c.tax_year)) for c in _TRIPS
+    )  # every accepted case is inside the bound

@@ -184,8 +184,12 @@ class BusinessTripRates(Schema):
     meal_rate_travel_day: PositiveMoney  # S. 3 Nr. 2: the arrival and the departure day
     meal_rate_day_trip: PositiveMoney  # S. 3 Nr. 3: one day, more than day_trip_min_hours
     day_trip_min_hours: int = Field(ge=1, le=24)
-    breakfast_share: Rate  # S. 8 Nr. 1, of the full-day rate (R 9.7 Abs. 1 S. 4 LStR, Q-O243)
-    max_trip_days: int = Field(ge=1, le=366)  # S. 6: the Dreimonatsfrist is not modelled
+    # S. 8 Nr. 1, of the full-day rate; in a self-paid hotel price: BMF-Schreiben vom
+    # 25.11.2020, Rz. 118 (Q-O243 closed)
+    breakfast_share: Rate
+    # S. 6: a trip ends before the same date this many calendar months after its first day
+    # (§16.9; no work site is tracked, Luis 7 Dec 2026)
+    max_trip_months: int = Field(ge=1, le=12)
     source_url: str = Field(min_length=1)
     read_on: date
 
@@ -548,7 +552,9 @@ class SpecialExpenseFact(Schema):
 
 
 TripCostKind = Literal["fare", "hotel", "other"]
-TRIP_MAX_DAYS = 92  # the schema's bound; the year's rule data may be stricter (D400)
+TRIP_MAX_DAYS = 92  # the schema's bound; the year's max_trip_months is stricter (D400)
+TRIP_NEW_YEAR = "Bitte am 31.12. in zwei Reisen teilen: jedes Jahr zählt seine eigenen Reisetage"
+TRIP_NONE_WITH_PAYBACK = "a trip not reimbursed names no payback"
 
 
 class TripCost(Schema):
@@ -586,6 +592,10 @@ class BusinessTripFact(Schema):
             problems.append("the last day is on or after the first")
         if nights is not None and nights > TRIP_MAX_DAYS:
             problems.append("a trip of more than three months is not modelled (§9 Abs. 4a S. 6)")
+        if self.first_day and self.last_day and self.first_day.year != self.last_day.year:
+            problems.append(TRIP_NEW_YEAR)  # §16.9: each year's return counts its own days
+        if self.reimbursement == "none" and self.reimbursement_allocation_ids:
+            problems.append(TRIP_NONE_WITH_PAYBACK)  # §16.9, D398
         if nights is not None and 0 <= nights < self.breakfasts:
             problems.append("at most one breakfast per night")
         if self.reimbursement == "partial" and self.reimbursed <= 0:
@@ -1153,15 +1163,15 @@ class TripDetail(Schema):
     day_trip_days: int = Field(ge=0, le=1)  # one day of more than 8 hours
     meals: NonNegativeMoney  # the Pauschalen, after a provided breakfast's cut
     total: NonNegativeMoney  # fares + lodging + other + meals
-    reimbursed: NonNegativeMoney  # what lowers the deduction, at most total
-    deductible: NonNegativeMoney  # total − reimbursed
+    reimbursed: NonNegativeMoney  # what was paid back, as received (§16.9: not capped)
+    deductible: NonNegativeMoney  # max(0, total − reimbursed), never netted across trips
 
     @model_validator(mode="after")
     def _arithmetic(self) -> Self:
         if self.total != self.fares + self.lodging + self.other + self.meals:
             raise ValueError("total = fares + lodging + other + meals")
-        if self.deductible != self.total - self.reimbursed:
-            raise ValueError("deductible = total − reimbursed")
+        if self.deductible != max(Decimal("0"), self.total - self.reimbursed):
+            raise ValueError("deductible = max(0, total − reimbursed)")
         return self
 
 

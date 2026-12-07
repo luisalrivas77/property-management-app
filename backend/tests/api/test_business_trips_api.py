@@ -3,6 +3,7 @@ POST /return-inputs, a booking belongs to one trip, and GET /business-trips show
 Synthetic statement lines only (tests/fixtures bank CAMT)."""
 
 from decimal import Decimal
+from uuid import uuid4
 
 import pytest
 from api_support import TOKEN_A, TOKEN_B, auth_for, create, ok
@@ -151,3 +152,25 @@ def test_business_trips_are_out_of_the_household_month(client_a):
     after = ok(client_a.get("/api/household/cashflow", params={"month": month}))
     assert "travel" not in after["spending_by_group"]
     assert after["income"] == spent["income"]
+
+
+def test_the_write_refuses_long_cross_year_and_released_paybacks(client_a):
+    """§16.9: three calendar months, a trip across 31 Dec and „Nein“ naming a payback are
+    refused at write; nothing is stored."""
+    owner = create(client_a, "/api/owners", {"full_name": "Person A"})["id"]
+
+    def post(value: dict):
+        body = {"owner_id": owner, "kind": "business_trip", "tax_year": 2026}
+        base = {"label": "Dienstreise", "reimbursement": "none", "costs": []}
+        return client_a.post("/api/return-inputs", json=body | {"value": base | value})
+
+    long = post({"first_day": "2026-02-01", "last_day": "2026-05-01"})
+    assert long.status_code == 422, long.text
+    assert "return_input.scope_invalid" in long.text and "drei Monate" in long.text
+    longest = post({"first_day": "2026-02-01", "last_day": "2026-04-30"})
+    assert longest.status_code == 201, longest.text
+    across = post({"first_day": "2026-12-30", "last_day": "2027-01-02"})
+    assert across.status_code == 422 and "31.12." in across.text, across.text
+    released = post({"reimbursement_allocation_ids": [str(uuid4())]})
+    assert released.status_code == 422, released.text
+    assert len(_trips(client_a)["trips"]) == 1

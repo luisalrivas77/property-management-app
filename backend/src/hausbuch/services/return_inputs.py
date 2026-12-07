@@ -639,16 +639,14 @@ def _check_trip(conn: Connection, data: ReturnInputCreate) -> None:
     """Phase 4b D398: a trip no longer than the year's rule data allows; every booking it names
     a confirmed Dienstreisen line on a private account (a cost a payment, at most its amount;
     a payback a credit); and no booking named by another current trip (409)."""
+    from hausbuch.rules.tax.anlage_n.trips import TRIP_TOO_LONG, trip_too_long
+
     from .business_trips import trip_lines  # business_trips reads this module's rows
 
     v = data.value
     assert isinstance(v, BusinessTripFact)
-    limit = rules_for(data.tax_year).business_trip.max_trip_days
-    if v.nights is not None and v.nights > limit:
-        raise _violation(
-            RETURN_INPUT_SCOPE_INVALID,
-            f"a trip of more than {limit} days is not modelled (§9 Abs. 4a S. 6)",
-        )
+    if trip_too_long(v, rules_for(data.tax_year)):
+        raise _violation(RETURN_INPUT_SCOPE_INVALID, TRIP_TOO_LONG)
     ids = v.booking_ids()
     if not ids:
         return
