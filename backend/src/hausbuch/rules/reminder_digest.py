@@ -113,6 +113,8 @@ def reminder_label(reminder: Reminder) -> str:
             return f"Kontoauszug fällig: {arg('account')}"
         case "crypto.holdings_statement":  # phase 7 D190: never an address or an amount
             return f"Bestandsnachweis 31.12.{arg('year')} erstellen"
+        case "crypto.sell_ready":  # phase 10 D373: the kind only, never the coin (D123)
+            return "Ein Coin ist bereit zum Verkauf"
     return FALLBACK_LABEL
 
 

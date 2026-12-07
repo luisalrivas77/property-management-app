@@ -1,0 +1,120 @@
+"""The „Verkaufsplan“ with a goal price per purchase, and its ready marks
+(docs/phases/phase-10.md §7.26 (a), (b); D369–D373).
+
+`sell_plan` is GET /holdings/crypto/sell-plan: the crypto holdings (the kept part every page
+shares, phase 10 D350) and the household goal, each read once, handed to `rules.sell_plan`.
+Read only.
+
+`record_marks` appends a coin's `asset.sell_ready` / `asset.sell_unready` event when its state
+changed since its last mark (D372). It writes, so only the jobs call it: after the daily
+price fetch (jobs.fetch_prices) and after „Jetzt aktualisieren“ (jobs.refresh_crypto); never
+a GET. The reminder `crypto.sell_ready` is computed on read from those marks
+(services.reminders.sell_ready_coins).
+"""
+
+from collections import defaultdict
+from datetime import date
+
+from sqlalchemy import Connection
+
+from hausbuch.rules import sell_plan as S
+from hausbuch.schemas.events import EventType, SellReadyMarked
+from hausbuch.schemas.goal import HouseholdGoal
+from hausbuch.schemas.holdings import CryptoHoldings
+from hausbuch.schemas.plan import GoalKind
+from hausbuch.schemas.sell_plan import SellNoGoal, SellPlan
+
+from .context import CommandContext
+from .events import append_event
+from .goal import goal as household_goal
+from .holdings import crypto_holdings
+from .reminders import last_sell_marks
+
+
+def sell_plan(conn: Connection, today: date) -> SellPlan:
+    """GET /holdings/crypto/sell-plan on the Berlin day `today`."""
+    holdings = crypto_holdings(conn, today, today=today)
+    plan, reason, check = _plan_of(household_goal(conn, today))
+    return S.sell_plan(
+        today, plan, _coins(holdings), holdings.total_eur, no_goal=reason, plan_check=check
+    )
+
+
+def record_marks(ctx: CommandContext, today: date) -> int:
+    """The ready marks that changed, appended (D372); returns how many. A household holding
+    no coin computes no goal: nothing can be ready."""
+    last = {coin: is_ready for coin, (is_ready, _) in last_sell_marks(ctx.conn).items()}
+    held = crypto_holdings(ctx.conn, today, today=today).coins
+    ready = S.ready_coins(sell_plan(ctx.conn, today)) if held else set()
+    changes = S.marks(last, ready)
+    for coin, is_ready in changes:
+        append_event(
+            ctx,
+            EventType.ASSET_SELL_READY if is_ready else EventType.ASSET_SELL_UNREADY,
+            coin,
+            SellReadyMarked(on=today),
+            effective_date=today,
+        )
+    return len(changes)
+
+
+def _plan_of(answer: HouseholdGoal) -> tuple[S.Plan | None, SellNoGoal | None, bool]:
+    """The tracked plan's figures, or why there are none and whether „Plan prüfen“ applies."""
+    if answer.goal is None:
+        return None, SellNoGoal.NO_GOAL, False
+    if answer.goal.kind is not GoalKind.NET_WORTH:
+        return None, SellNoGoal.RESERVE_GOAL, False
+    tracked = answer.tracked
+    if tracked is None:
+        path = answer.goal_path
+        moved = path is not None and path.adopted is not None and path.adopted.moved
+        return None, SellNoGoal.NOT_TRACKED, moved
+    if tracked.due_value is None or answer.target is None or not answer.months_left:
+        return None, SellNoGoal.NO_WALK, False
+    plan = S.Plan(
+        rate=tracked.rate,
+        due_month=answer.goal.year_end,
+        months_left=answer.months_left,
+        due_value=tracked.due_value,
+        target=answer.target,
+    )
+    return plan, None, False
+
+
+def _coins(holdings: CryptoHoldings) -> list[S.Coin]:
+    """Each coin once over its accounts (`coin_id`, as „Alle Coins“), with every open lot."""
+    names = {row.asset_id: row for row in holdings.by_asset}
+    lots: dict = defaultdict(list)
+    prices: dict = {}
+    for coin in holdings.coins:
+        key = coin.coin_id or coin.asset_id
+        if prices.get(key) is None:  # the coin's price, from any account that has one
+            prices[key] = coin.price_eur
+        for lot in coin.lots:
+            if lot.units_open <= 0:
+                continue
+            lots[key].append(
+                S.Lot(
+                    id=lot.id,
+                    account_id=lot.account_id,
+                    acquired_on=lot.acquired_on,
+                    tax_free=lot.tax_free,
+                    tax_free_from=lot.tax_free_from,
+                    units=lot.units_open,
+                    cost=lot.cost_eur,
+                    value=lot.value_eur,
+                )
+            )
+    out = []
+    for key, price in prices.items():
+        row = names.get(key)
+        out.append(
+            S.Coin(
+                coin_id=key,
+                price=price,
+                symbol=None if row is None else row.symbol,
+                name="" if row is None else row.name,
+                lots=tuple(lots[key]),
+            )
+        )
+    return out

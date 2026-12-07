@@ -193,6 +193,9 @@ KEPT_ROUTES: tuple[str, ...] = (
     "/api/assets/performance",
     "/api/assets/etf",
     "/api/holdings/crypto",
+    # Phase 10 §7.26 (a), D371: the crypto holdings (kept above) and the goal's reads (rows and
+    # the Berlin day only)
+    "/api/holdings/crypto/sell-plan",
     "/api/wallets/holdings",
     "/api/wallets/{account_id}",
     "/api/wallets/{account_id}/lots",
@@ -1396,6 +1399,7 @@ async def warm_member(
     await get("/api/assets/etf")
     await get("/api/assets/performance")
     await get("/api/holdings/crypto")
+    await get("/api/holdings/crypto/sell-plan")
     # Konten (accounts/page.tsx): each account's row, the loans; then each account's page
     for prop in properties:
         base = f"/api/properties/{prop['id']}"

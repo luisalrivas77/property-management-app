@@ -9056,6 +9056,35 @@
         }
       }
     },
+    "/api/holdings/crypto/sell-plan": {
+      "get": {
+        "summary": "Crypto Sell Plan",
+        "description": "The „Verkaufsplan“ (phase 10 §7.26 (a)): every coin's purchases with their goal price\n(„ab … €“) from the adopted plan, their state („bereit“, „Kurs zu tief“, „noch nicht\nsteuerfrei“) and the euros ready to sell; without a tracked plan the tax-free part only,\nwith the reason.",
+        "operationId": "crypto_sell_plan_api_holdings_crypto_sell_plan_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SellPlan"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/wallets/holdings": {
       "get": {
         "summary": "Wallets Holdings",
@@ -25006,6 +25035,8 @@
           "asset.price_recorded",
           "asset.price_source_chosen",
           "asset.price_source_failed",
+          "asset.sell_ready",
+          "asset.sell_unready",
           "movement.proposed",
           "movement.confirmed",
           "movement.superseded",
@@ -46788,10 +46819,11 @@
           "tenancy.rent_missing",
           "bank.sync_stale",
           "bank.statement_due",
-          "crypto.holdings_statement"
+          "crypto.holdings_statement",
+          "crypto.sell_ready"
         ],
         "title": "ReminderKind",
-        "description": "The catalogue's thirteen kinds (§6.2); the value is the reminder key."
+        "description": "The catalogue's kinds (§6.2; the fourteenth, `crypto.sell_ready`: phase 10 D373); the\nvalue is the reminder key."
       },
       "ReminderScope": {
         "type": "string",
@@ -46801,7 +46833,8 @@
           "loan",
           "tenancy",
           "owner",
-          "account"
+          "account",
+          "asset"
         ],
         "title": "ReminderScope",
         "description": "reminder_ack.scope_type (migration 0019). WORKSPACE is §6.2's \"household\"."
@@ -49636,6 +49669,349 @@
         "type": "object",
         "title": "SecuritiesTransferExtraction",
         "description": "Einbuchung / Ausbuchung von Wertpapieren (securities_transfer, step 4, §14.1): units\nmoved into or out of the depot without a trade. Both sides of one transfer carry the same\nreference; the other depot named in the Hinweistext is scrubbed and never asked."
+      },
+      "SellNoGoal": {
+        "type": "string",
+        "enum": [
+          "no_goal",
+          "not_tracked",
+          "reserve_goal",
+          "no_walk"
+        ],
+        "title": "SellNoGoal",
+        "description": "Why no purchase has a goal price (§7.26 (a) 1)."
+      },
+      "SellPlan": {
+        "properties": {
+          "on": {
+            "type": "string",
+            "format": "date",
+            "title": "On"
+          },
+          "goal": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SellPlanGoal"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "no_goal": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SellNoGoal"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "plan_check": {
+            "type": "boolean",
+            "title": "Plan Check",
+            "default": false
+          },
+          "ready_eur": {
+            "type": "string",
+            "pattern": "^[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Ready Eur"
+          },
+          "coins": {
+            "items": {
+              "$ref": "#/components/schemas/SellPlanCoin"
+            },
+            "type": "array",
+            "title": "Coins"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "on",
+          "ready_eur"
+        ],
+        "title": "SellPlan",
+        "description": "GET /holdings/crypto/sell-plan (§7.26 (a) 7)."
+      },
+      "SellPlanCoin": {
+        "properties": {
+          "coin_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Coin Id"
+          },
+          "symbol": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Symbol"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name",
+            "default": ""
+          },
+          "price_eur": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]+(\\.[0-9]{1,8})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Price Eur"
+          },
+          "paid_in_eur": {
+            "type": "string",
+            "pattern": "^[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Paid In Eur"
+          },
+          "need_eur": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Need Eur"
+          },
+          "ready_units": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,18})?$",
+            "title": "Ready Units"
+          },
+          "ready_eur": {
+            "type": "string",
+            "pattern": "^[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Ready Eur"
+          },
+          "ready_lots": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Ready Lots",
+            "default": 0
+          },
+          "lots": {
+            "items": {
+              "$ref": "#/components/schemas/SellPlanLot"
+            },
+            "type": "array",
+            "title": "Lots"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "coin_id",
+          "paid_in_eur",
+          "ready_units",
+          "ready_eur"
+        ],
+        "title": "SellPlanCoin",
+        "description": "One coin over every account that holds it (`coin_id`, as „Alle Coins“)."
+      },
+      "SellPlanGoal": {
+        "properties": {
+          "rate": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+(\\.[0-9]{1,3})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rate"
+          },
+          "due_month": {
+            "type": "string",
+            "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])$",
+            "title": "Due Month"
+          },
+          "months_left": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Months Left"
+          },
+          "due_value": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Due Value"
+          },
+          "target": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Target"
+          },
+          "lead_due_eur": {
+            "type": "string",
+            "pattern": "^[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Lead Due Eur"
+          },
+          "lead_today_eur": {
+            "type": "string",
+            "pattern": "^[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Lead Today Eur"
+          },
+          "total_eur": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Total Eur"
+          },
+          "uncounted_eur": {
+            "type": "string",
+            "pattern": "^[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Uncounted Eur"
+          },
+          "counted_eur": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Counted Eur"
+          },
+          "need_eur": {
+            "type": "string",
+            "pattern": "^[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Need Eur"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "due_month",
+          "months_left",
+          "due_value",
+          "target",
+          "lead_due_eur",
+          "lead_today_eur",
+          "total_eur",
+          "uncounted_eur",
+          "counted_eur",
+          "need_eur"
+        ],
+        "title": "SellPlanGoal",
+        "description": "„So rechnen wir“ step 1: what the goal needs from crypto today. total − uncounted =\ncounted; counted − lead_today = need (0 when the lead is larger)."
+      },
+      "SellPlanLot": {
+        "properties": {
+          "lot_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Lot Id"
+          },
+          "account_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Account Id"
+          },
+          "acquired_on": {
+            "type": "string",
+            "format": "date",
+            "title": "Acquired On"
+          },
+          "tax_free": {
+            "type": "boolean",
+            "title": "Tax Free"
+          },
+          "tax_free_from": {
+            "type": "string",
+            "format": "date",
+            "title": "Tax Free From"
+          },
+          "units": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,18})?$",
+            "title": "Units"
+          },
+          "cost_eur": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cost Eur"
+          },
+          "value_eur": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value Eur"
+          },
+          "need_eur": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Need Eur"
+          },
+          "goal_price": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]+(\\.[0-9]{1,8})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Goal Price"
+          },
+          "state": {
+            "$ref": "#/components/schemas/SellState"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "lot_id",
+          "account_id",
+          "acquired_on",
+          "tax_free",
+          "tax_free_from",
+          "units",
+          "state"
+        ],
+        "title": "SellPlanLot"
+      },
+      "SellState": {
+        "type": "string",
+        "enum": [
+          "ready",
+          "price_low",
+          "not_tax_free",
+          "tax_free",
+          "no_cost",
+          "no_price"
+        ],
+        "title": "SellState",
+        "description": "One purchase's state (§7.26 (a) 5)."
       },
       "SeriesMarkRequest": {
         "properties": {
