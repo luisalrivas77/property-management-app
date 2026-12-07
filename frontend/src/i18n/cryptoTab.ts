@@ -128,7 +128,7 @@ const de = {
   coinsRow: "Coins",
   checkExchange: "Abgleich mit dem Kontostand",
 
-  // the sell plan (mockup „Verkaufsplan“; tax-free only, the goal prices are not built)
+  // the sell plan without a goal price (mockup „Verkaufsplan“; the tax-free part, §7.26 (a) 1)
   sellTitle: "Verkaufsplan",
   sellLine: "heute steuerfrei verkaufbar",
   sellNone: "Noch nichts steuerfrei",
