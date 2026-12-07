@@ -257,6 +257,29 @@ test("the adopted path on Haushalt › Ziel", async ({ page, signedIn }) => {
   await expect(page.locator('a[href^="/household/plan"]')).toHaveCount(0);
 });
 
+test("§7.27 (a): a moved plan says in one line what moved it, the first reason and „+ N weitere“", async ({ page, signedIn }) => {
+  void signedIn;
+  // 33c frame 9: the server's reasons (D376, D377); the card shows the first one (Q-O231).
+  const adopted: NonNullable<GoalPath["adopted"]> = {
+    ...ADOPTED,
+    moved: true,
+    reasons: [
+      { kind: "added", item: "one_off", label: "Dachsanierung", amount: "-3000.00", month: "2028-06" },
+      { kind: "rates" },
+    ],
+  };
+  const state = { goal: withPath({ ...stepOne(), adopted }, FOLLOWED), tracking: tracking([ROW]) };
+  await pathApi(page, state, () => ({ status: 201, json: {} }));
+  await page.goto("/household?tab=ziel");
+  await expect(page.getByTestId("goal-plan-reason")).toHaveText(/^Neu geplant: Dachsanierung 3\.000\s€ im Juni 2028 · \+ 1 weitere$/);
+
+  // Not moved: no line.
+  state.goal = withPath({ ...stepOne(), adopted: ADOPTED }, FOLLOWED);
+  await page.reload();
+  await expect(page.getByTestId("goal-path-summary")).toBeVisible();
+  await expect(page.getByTestId("goal-plan-reason")).toHaveCount(0);
+});
+
 test("a reserve goal that cannot be reached: the adjust card always offers an action", async ({ page, signedIn }) => {
   void signedIn;
   // The review of PR #907: a reserve goal, hardly, never reached at the due month (why.reached
