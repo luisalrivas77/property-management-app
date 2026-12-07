@@ -1,0 +1,191 @@
+# Phase 10 §7.27 (a), D376: what moved the adopted plan („Neuer Plan“'s reason line, mockup 33c
+# frame 9). `rules/goal/path.py` `moved_reasons`. Invented household, no live figure.
+#
+# The adopted path: 1.960 € a month (Anlegbar 1.800 + an extra of 160 within a room of 300) at
+# the typed rates (Machbar), for 250.000 € by Dec. 2031, funds 6 %, crypto 10 %, split 80/20.
+# „Anlegbar“'s tolerance (Q-O192): max(room 300, 5 % of 1.960 = 98) = 300.
+#
+# Each case changes what it names against `base`: `today` (the goal, the rates, the split,
+# Anlegbar, and the path read today: its state and return needed), `then_items` (the one-offs,
+# events and income changes of the row that adopted the path; null: unknown) and `now_items`
+# (today's levers'). The reasons come in this order: goal, rates, split, added, removed (each by
+# month), anlegbar, and `needs` only when nothing else is listed. `moved` is the existing
+# `moved()`'s answer, which the reasons never change: empty exactly when it is false.
+base:
+  adopted:
+    state: doable_rates
+    monthly: "1960.00"
+    extra: "160.00"
+    anlegbar: "1800.00"
+    room: "300.00"
+    rate: "0.068"
+    return_needed: null
+  goal: &goal
+    kind: net_worth
+    target: "250000.00"
+    due_month: "2031-12"
+    set_on: "2026-11-01"
+  value_change: &rates
+    depot: "0.06"
+    crypto: "0.10"
+  investment_split: &split
+    depot: "80"
+    crypto: "20"
+cases:
+  - id: nothing_moved
+    expect:
+      moved: false
+      reasons: []
+
+  - id: small_kitchen_moves_nothing
+    # 33c frame 9: a kitchen of 8.000 € leaves the need under the plan: the path read today
+    # is still Machbar, so nothing is listed although a one-off was added
+    now_items:
+      one_offs:
+        - {month: "2027-03", amount: "-8000.00", label: "Küche"}
+    expect:
+      moved: false
+      reasons: []
+
+  - id: roof_added
+    # 33c frame 9: the roof lifts what the goal needs past the room; the path read today needs
+    # a higher return, so the plan moved, and the one-off added since is the reason
+    today:
+      state: doable_return
+      return_needed: "0.081"
+    now_items:
+      one_offs:
+        - {month: "2027-05", amount: "-30000.00", label: "Dachsanierung"}
+    expect:
+      moved: true
+      reasons:
+        - {kind: added, item: one_off, label: "Dachsanierung", amount: "-30000.00", month: "2027-05"}
+
+  - id: goal_changed
+    today:
+      goal: {kind: net_worth, target: "300000.00", due_month: "2031-12", set_on: "2026-12-01"}
+    expect:
+      moved: true
+      reasons:
+        - {kind: goal, amount: "300000.00", month: "2031-12"}
+
+  - id: rates_changed
+    today:
+      value_change: {depot: "0.07", crypto: "0.10"}
+    expect:
+      moved: true
+      reasons:
+        - {kind: rates}
+
+  - id: split_changed
+    today:
+      investment_split: {depot: "70", crypto: "30"}
+    expect:
+      moved: true
+      reasons:
+        - {kind: split}
+
+  - id: same_split_written_otherwise
+    today:
+      investment_split: {depot: "80.0", crypto: "20.0"}
+    expect:
+      moved: false
+      reasons: []
+
+  - id: anlegbar_fell
+    # 1.800 − 1.400 = 400 > 300
+    today:
+      anlegbar: "1400.00"
+    expect:
+      moved: true
+      reasons:
+        - {kind: anlegbar, then_amount: "1800.00", now_amount: "1400.00"}
+
+  - id: anlegbar_within_the_room
+    # 1.800 − 1.500 = 300, not above the tolerance
+    today:
+      anlegbar: "1500.00"
+    expect:
+      moved: false
+      reasons: []
+
+  - id: needs_moved_with_nothing_typed
+    # adopted at a return of 18,1 %, read today at 19,3 % (more than one point, Q-O207 (1)):
+    # nothing the household typed changed, so the reason is what the plan needs
+    adopted:
+      state: doable_return
+      monthly: "2100.00"
+      extra: "300.00"
+      anlegbar: "1800.00"
+      room: "300.00"
+      rate: "0.181"
+      return_needed: "0.181"
+    today:
+      state: doable_return
+      return_needed: "0.193"
+    expect:
+      moved: true
+      reasons:
+        - {kind: needs, then_state: doable_return, now_state: doable_return, then_rate: "0.181", now_rate: "0.193"}
+
+  - id: needs_moved_history_unknown
+    # the adopting row is not found: the items are not compared, the need is the reason
+    today:
+      state: hardly
+      return_needed: null
+    then_items: null
+    now_items:
+      one_offs:
+        - {month: "2027-05", amount: "-30000.00", label: "Dachsanierung"}
+    expect:
+      moved: true
+      reasons:
+        - {kind: needs, then_state: doable_rates, now_state: hardly, then_rate: null, now_rate: null}
+
+  - id: event_removed_income_added
+    # a purchase planned when adopting was removed and a pay change added: the added one first,
+    # then the removed one, each with its month
+    today:
+      state: doable_return
+      return_needed: "0.075"
+    then_items:
+      events:
+        - {kind: purchase, from_month: "2027-09", label: "Auto", amount: "25000.00", paid_from: reserve}
+    now_items:
+      income_changes:
+        - {monthly_net: "-600.00", from_month: "2027-04"}
+    expect:
+      moved: true
+      reasons:
+        - {kind: added, item: income_change, amount: "-600.00", month: "2027-04"}
+        - {kind: removed, item: event, event_kind: purchase, label: "Auto", amount: "25000.00", month: "2027-09"}
+
+  - id: goal_and_event_added
+    # the goal moved and a leave was added: the goal first, then the leave (no amount)
+    today:
+      goal: {kind: net_worth, target: "250000.00", due_month: "2032-12", set_on: "2026-12-01"}
+    now_items:
+      events:
+        - {kind: parental_leave, from_month: "2027-06", to_month: "2027-11", lost_net: "2400.00", elterngeld: "1500.00"}
+    expect:
+      moved: true
+      reasons:
+        - {kind: goal, amount: "250000.00", month: "2032-12"}
+        - {kind: added, item: event, event_kind: parental_leave, month: "2027-06"}
+
+  - id: edited_one_off
+    # an edited one-off is one removed and one added; the added comes first
+    today:
+      state: doable_return
+      return_needed: "0.072"
+    then_items:
+      one_offs:
+        - {month: "2027-05", amount: "-20000.00", label: "Dachsanierung"}
+    now_items:
+      one_offs:
+        - {month: "2027-05", amount: "-30000.00", label: "Dachsanierung"}
+    expect:
+      moved: true
+      reasons:
+        - {kind: added, item: one_off, label: "Dachsanierung", amount: "-30000.00", month: "2027-05"}
+        - {kind: removed, item: one_off, label: "Dachsanierung", amount: "-20000.00", month: "2027-05"}
