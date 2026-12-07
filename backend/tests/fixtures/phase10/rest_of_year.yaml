@@ -18,6 +18,9 @@
 # recurring or not, with a service period or not; one payment per listed month (its booking month,
 # January for a line of an earlier year; a month listed twice is two payments). A line pays only
 # with its basis's sign (rent and NK +, loans and costs −): a refund or a reversal is no payment.
+# A loan line pays only from the loan's first expected month on (interest paid before the first
+# rate is no rate); a rent or cost line paid before its first expected month does pay (a first
+# rent paid in the month before the tenancy starts, a quarterly cost paid off its grid).
 # Its basis: a rent or NK line of a tenancy → that tenancy's; a loan line of a loan → that loan's;
 # a cost line → its category's line; a rent, NK or loan line naming neither → the one basis of
 # its category with expected months, or, with several, the one whose amount in force in the
@@ -657,6 +660,43 @@ cases:
       loan_payments: '0.00'
       other_costs: '360.00'
       net_cash: '10640.00'
+
+  - id: interest_before_the_first_rate
+    # Handed over in July; interest for the second half of June (−250, before the first rate of
+    # 30 Jul) is in the year (booked_from 6) but is no rate: the interest expects July–December
+    # and is paid 4 times, so November and December are forecast, as the principal's.
+    # net = −4 × 400 = −1600.00.
+    today: 2026-11-07
+    first_month: 7
+    booked_from: 6
+    tenancies: []
+    loans:
+      - id: l1
+        entries:
+          - {due_on: 2026-07-30, interest: '400.00', principal: '400.00'}
+          - {due_on: 2026-08-30, interest: '400.00', principal: '400.00'}
+          - {due_on: 2026-09-30, interest: '400.00', principal: '400.00'}
+          - {due_on: 2026-10-30, interest: '400.00', principal: '400.00'}
+          - {due_on: 2026-11-30, interest: '400.00', principal: '400.00'}
+          - {due_on: 2026-12-30, interest: '400.00', principal: '400.00'}
+    paid:
+      - {category: loan_interest, of: l1, amount: '-250.00', months: [6]}
+      - {category: loan_interest, of: l1, amount: '-400.00', months: [7, 8, 9, 10]}
+      - {category: loan_principal, of: l1, amount: '-400.00', months: [7, 8, 9, 10]}
+    costs: []
+    expect:
+      through_month: 10
+      months: [11, 12]
+      rows:
+        - {month: 11, category: loan_interest, amount: '-400.00', basis: l1}
+        - {month: 11, category: loan_principal, amount: '-400.00', basis: l1}
+        - {month: 12, category: loan_interest, amount: '-400.00', basis: l1}
+        - {month: 12, category: loan_principal, amount: '-400.00', basis: l1}
+      rent_in: '0.00'
+      umlagen_in: '0.00'
+      loan_payments: '1600.00'
+      other_costs: '0.00'
+      net_cash: '-1600.00'
 
 loan_rates:
   - id: equal_rate
