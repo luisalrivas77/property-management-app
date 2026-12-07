@@ -88,6 +88,8 @@ import {
   SplitBar,
   WeightedChip,
 } from "./PerformanceParts";
+import { AverageChip, AverageStep, RebuyCard, RebuyPanel, useAverageShort } from "./CoinAverage";
+import { coinLabel, price, units, wholePercent } from "./cryptoFormat";
 import { PriceBox, PriceBoxOr } from "./PriceBox";
 import { accountKindLabel, ownerLabel } from "./words";
 
@@ -100,6 +102,7 @@ type CryptoCoin = components["schemas"]["CryptoCoin"];
 type CryptoLot = components["schemas"]["CryptoLot"];
 type CryptoAssetSum = components["schemas"]["CryptoAssetSum"];
 type SellPlan = components["schemas"]["SellPlan"];
+type SellRebuy = components["schemas"]["SellRebuy"];
 type SellPlanCoin = components["schemas"]["SellPlanCoin"];
 type SellPlanLot = components["schemas"]["SellPlanLot"];
 type HoldingsExport = components["schemas"]["HoldingsExport"];
@@ -137,39 +140,12 @@ export function CryptoTab() {
   );
 }
 
-function coinLabel(coin: { symbol?: string | null; name?: string }): string {
-  if (coin.name) return coin.name;
-  return coin.symbol ?? "Coin";
-}
-
 const coinKey = (coin: CryptoCoin) => `${coin.account_id}~${coin.asset_id}`;
 /** Whether a position belongs to a by_asset row: the server merges a chain token with the
  * coin it is priced as (`coin_id`), so BTC on the hardware wallet and on the exchange, or ETH on
  * Ethereum and Arbitrum, are one row (phase 10 §7.14, 4 Dec 2026). */
 const inRow = (coin: CryptoCoin, row: CryptoAssetSum) =>
   (coin.coin_id ?? coin.asset_id) === row.asset_id;
-/** A decimal string without the trailing zeros the server's fixed scale adds ("0.0412000000" →
- * "0.0412"), keeping at least `keep` places. */
-function trimZeros(value: string, keep = 0): string {
-  const [whole, fraction = ""] = value.split(".");
-  let digits = fraction.replace(/0+$/, "");
-  if (digits.length < keep) digits = fraction.slice(0, keep).padEnd(keep, "0");
-  return digits ? `${whole}.${digits}` : (whole ?? value);
-}
-const units = (f: Formatter, amount: string, symbol?: string | null) =>
-  `${f.decimal(trimZeros(amount))} ${symbol ?? ""}`.trim();
-/** A coin's price: whole euros when it has no cents („82.500 €“), else its own places, at least
- * two („0,35 €“, „0,000012 €“). */
-function price(
-  f: Formatter,
-  euro: (value: string) => string,
-  value: string,
-): string {
-  return trimZeros(value).includes(".")
-    ? f.money(trimZeros(value, 2))
-    : euro(trimZeros(value));
-}
-
 /** The day before an ISO day, as an ISO day. */
 function dayBefore(day: string): string {
   const d = new Date(`${day}T00:00:00Z`);
@@ -295,8 +271,24 @@ function Crypto({
     : null;
   const selectedAccount =
     accounts.find((account) => account.account_id === accountDetail.id) ?? null;
+  // §7.33 (c): „Nachkaufen senkt den Schnitt“, one per coin (`coin-nachkauf~<coin>`)
+  const rebuy = sell?.rebuy ?? null;
+  const selectedRebuy = coinDetail.id?.startsWith("nachkauf~")
+    ? ((rebuy?.coins ?? []).find((row) => `nachkauf~${row.coin_id}` === coinDetail.id) ?? null)
+    : null;
+  const rowOf = (coin: CryptoCoin) => byAsset.find((row) => inRow(coin, row));
   let panel = null;
-  if (selectedCoin && selectedCoin.value_eur == null) {
+  if (selectedRebuy && rebuy) {
+    panel = (
+      <DetailPanel
+        title={c.rebuyTitle}
+        backLabel={coinLabel(selectedRebuy)}
+        onClose={coinDetail.close}
+      >
+        <RebuyPanel coin={selectedRebuy} plan={rebuy} />
+      </DetailPanel>
+    );
+  } else if (selectedCoin && selectedCoin.value_eur == null) {
     panel = (
       <DetailPanel
         title={c.noPriceTitle(coinLabel(selectedCoin))}
@@ -324,6 +316,9 @@ function Crypto({
           account={accountOf(selectedCoin.account_id)}
           owner={owner(accountOf(selectedCoin.account_id))}
           data={data}
+          row={rowOf(selectedCoin)}
+          rebuy={rebuy}
+          coinDetail={coinDetail}
         />
       </DetailPanel>
     );
@@ -340,6 +335,7 @@ function Crypto({
           accounts={accounts}
           data={data}
           coinDetail={coinDetail}
+          rebuy={rebuy}
         />
       </DetailPanel>
     );
@@ -559,7 +555,7 @@ function Crypto({
           {byAsset.length > 0 ? (
             <AllCoinsCard
               data={data}
-              count={byAsset.length}
+              rows={byAsset}
               link={accountDetail.linkProps("coins")}
             />
           ) : null}
@@ -752,15 +748,18 @@ function AccountCard({
 /** „Alle Coins“: the coins' value (the tab's total without the exchanges' euros), and how many. */
 function AllCoinsCard({
   data,
-  count,
+  rows,
   link,
 }: {
   data: CryptoHoldings;
-  count: number;
+  rows: CryptoAssetSum[];
   link: LinkProps;
 }) {
   const c = useT(cryptoText);
+  const f = useFormat();
   const kf = useKitFormat();
+  // §7.33 (b), frame 14: a chip per coin more than 10 % below its average
+  const below = rows.filter((row) => row.average?.below && row.average.versus != null);
   return (
     <Card
       variant="top"
@@ -771,7 +770,19 @@ function AllCoinsCard({
         {c.allCoinsTitle}
       </CardHead>
       <span className="k-big">{kf.euro(data.total_eur)}</span>
-      <OneLine>{c.coinsCount(count)}</OneLine>
+      <OneLine>{c.coinsCount(rows.length)}</OneLine>
+      {below.length > 0 ? (
+        <span className="k-chips">
+          {below.map((row) => (
+            <Chip key={row.asset_id} tone="warn">
+              {c.avgChipShort(
+                coinLabel(row),
+                wholePercent(f, row.average?.versus ?? "0"),
+              )}
+            </Chip>
+          ))}
+        </span>
+      ) : null}
     </Card>
   );
 }
@@ -1344,6 +1355,7 @@ function AllCoinsPanel({
   const f = useFormat();
   const kf = useKitFormat();
   const toCoin = useChildLink(coinDetail);
+  const avgShort = useAverageShort();
   const label = (id: string) =>
     accounts.find((a) => a.account_id === id)?.label ?? "";
   const linkOf = (row: CryptoAssetSum) => {
@@ -1411,12 +1423,21 @@ function AllCoinsPanel({
                           <Chip tone="warn">{c.checkDiffers}</Chip>
                         </>
                       ) : null}
+                      {row.average?.below ? (
+                        <>
+                          {" "}
+                          <AverageChip average={row.average} />
+                        </>
+                      ) : null}
                     </>
                   }
                   sub={[
                     units(f, row.units, row.symbol),
+                    avgShort(row.average),
                     (row.account_ids ?? []).map(label).join(" + "),
-                  ].join(" · ")}
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")}
                   figure={row.value_eur != null ? kf.euro(row.value_eur) : "–"}
                 />
               );
@@ -1427,7 +1448,12 @@ function AllCoinsPanel({
           />
           {lines.length > 0 ? <Calc lines={lines} /> : null}
           <Footnotes
-            notes={[{ text: c.allCoinsWhere }, { text: c.allCoinsNote }]}
+            notes={[
+              { text: c.allCoinsWhere },
+              { text: c.allCoinsNote },
+              { text: c.avgAllCoins },
+              { text: c.avgChipRule },
+            ]}
           />
         </PanelStep>
         {Number(cash) !== 0 ? (
@@ -1448,12 +1474,14 @@ function AssetPanel({
   accounts,
   data,
   coinDetail,
+  rebuy,
 }: {
   row: CryptoAssetSum;
   coins: CryptoCoin[];
   accounts: CryptoAccount[];
   data: CryptoHoldings;
   coinDetail: Detail;
+  rebuy: SellRebuy | null;
 }) {
   const c = useT(cryptoText);
   const kf = useKitFormat();
@@ -1493,6 +1521,7 @@ function AssetPanel({
         eyebrow={c.eyebrow}
         number={row.value_eur != null ? kf.euro(row.value_eur) : "–"}
         tone="kc"
+        chips={row.average?.below ? <AverageChip average={row.average} /> : undefined}
       />
       <PanelBody>
         <PanelStep title={`1 · ${c.whereStep}`}>
@@ -1509,9 +1538,35 @@ function AssetPanel({
           </RowList>
           {lines.length > 0 ? <Calc lines={lines} /> : null}
         </PanelStep>
+        {row.average ? (
+          <AverageStep
+            n={2}
+            average={row.average}
+            priceEur={held.find((coin) => coin.price_eur != null)?.price_eur}
+            symbol={row.symbol}
+          />
+        ) : null}
+        <RebuyLink coinId={row.asset_id} rebuy={rebuy} coinDetail={coinDetail} />
       </PanelBody>
     </>
   );
+}
+
+/** „Nachkaufen senkt den Schnitt ›“ (§7.33 (c), frame 16) when the coin has the chip: its table
+ * is the sell plan's answer's, per coin over all its accounts (D424). */
+function RebuyLink({
+  coinId,
+  rebuy,
+  coinDetail,
+}: {
+  coinId: string;
+  rebuy: SellRebuy | null;
+  coinDetail: Detail;
+}) {
+  const toCoin = useChildLink(coinDetail);
+  if (!rebuy || !(rebuy.coins ?? []).some((row) => row.coin_id === coinId))
+    return null;
+  return <RebuyCard link={toCoin(`nachkauf~${coinId}`)} plan={rebuy} />;
 }
 
 /** One coin's purchases in the sell plan, folding open (▸ closed, ▾ open): its header shows the
@@ -2157,11 +2212,17 @@ function LotsPanel({
   account,
   owner,
   data,
+  row,
+  rebuy,
+  coinDetail,
 }: {
   coin: CryptoCoin;
   account: CryptoAccount | undefined;
   owner: string | null;
   data: CryptoHoldings;
+  row: CryptoAssetSum | undefined;
+  rebuy: SellRebuy | null;
+  coinDetail: Detail;
 }) {
   const t = useT(assets);
   const c = useT(cryptoText);
@@ -2256,6 +2317,7 @@ function LotsPanel({
     "value",
     "gain",
     ...(ratioLines.length > 0 ? ["ratio"] : []),
+    ...(coin.average ? ["average"] : []),
     "lots",
   ];
   const num = (key: string) => steps.indexOf(key) + 1;
@@ -2277,6 +2339,9 @@ function LotsPanel({
               <Chip tone={isNegative(ratio) ? "down" : "up"}>
                 {c.ratioSinceBought(signedPercent(f, ratio))}
               </Chip>
+            ) : null}
+            {row?.average?.below ? (
+              <AverageChip average={row.average} />
             ) : null}
             <Chip nb>{holdingText(t, f, coin)}</Chip>
             {owner ? <Chip nb>{owner}</Chip> : null}
@@ -2310,6 +2375,17 @@ function LotsPanel({
           <PanelStep title={`${num("ratio")} · ${c.coinStep3Ratio}`}>
             <Calc lines={ratioLines} label={c.coinStep3Ratio} />
           </PanelStep>
+        ) : null}
+        {coin.average ? (
+          <AverageStep
+            n={num("average")}
+            average={coin.average}
+            priceEur={coin.price_eur}
+            symbol={coin.symbol}
+          />
+        ) : null}
+        {row ? (
+          <RebuyLink coinId={row.asset_id} rebuy={rebuy} coinDetail={coinDetail} />
         ) : null}
         <PanelStep title={`${num("lots")} · ${c.coinStepWhen}`}>
           <LotList coin={coin} lots={lots} flagged={flaggedLot} />
