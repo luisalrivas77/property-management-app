@@ -19,8 +19,13 @@
 # January for a line of an earlier year; a month listed twice is two payments). A line pays only
 # with its basis's sign (rent and NK +, loans and costs −): a refund or a reversal is no payment.
 # A loan line pays only from the loan's first expected month on (interest paid before the first
-# rate is no rate); a rent or cost line paid before its first expected month does pay (a first
-# rent paid in the month before the tenancy starts, a quarterly cost paid off its grid).
+# rate is no rate); a rent or NK line only from max(`from`, first_month) on (a line before the
+# handover is the seller's month, never one of the window's), but before its tenancy's first
+# expected month it does pay (a first rent paid in the month before the tenancy starts); a cost
+# line pays whenever it is counted (a quarterly cost paid off its grid).
+# A line paying several months or tenancies at once without saying so (a lump booked as one rent
+# naming no tenancy and no service period) is one payment of one basis: the months it paid
+# beyond that one are forecast again. Booking it per tenancy and month avoids that.
 # Its basis: a rent or NK line of a tenancy → that tenancy's; a loan line of a loan → that loan's;
 # a cost line → its category's line; a rent, NK or loan line naming neither → the one basis of
 # its category with expected months, or, with several, the one whose amount in force in the
@@ -697,6 +702,65 @@ cases:
       loan_payments: '1600.00'
       other_costs: '0.00'
       net_cash: '-1600.00'
+
+  - id: rent_before_the_handover
+    # Handed over in October (first_month 10) with the tenancy taken over from the seller (let
+    # since May). July's and August's rent lines are in the year (booked_from 7) but are the
+    # seller's months, no payment of October–December: the rent expects 3 and is paid twice
+    # (October, November), so December is forecast; counted as payments they would have left
+    # December nowhere. net = 450 + 50 = 500.00.
+    today: 2026-12-07
+    first_month: 10
+    booked_from: 7
+    tenancies:
+      - id: t1
+        start: 2026-05-01
+        rent_due_day: 3
+        rents: [{from: 2026-05-01, cold: '450.00', nk: '50.00'}]
+    loans: []
+    paid:
+      - {category: rent_cold, of: t1, amount: '450.00', months: [7, 8, 10, 11]}
+      - {category: operating_costs_prepayment, of: t1, amount: '50.00', months: [10, 11]}
+    costs: []
+    expect:
+      through_month: 11
+      months: [12]
+      rows:
+        - {month: 12, category: rent_cold, amount: '450.00', basis: t1}
+        - {month: 12, category: operating_costs_prepayment, amount: '50.00', basis: t1}
+      rent_in: '450.00'
+      umlagen_in: '50.00'
+      loan_payments: '0.00'
+      other_costs: '0.00'
+      net_cash: '500.00'
+
+  - id: first_rent_paid_early
+    # Let from 1 Oct; October's rent came on 29 Sep, November's in November: the rent expects
+    # October–December and is paid twice (the September line pays: it is inside the window, only
+    # before the tenancy's first month), so only December is forecast. net = 1000.00.
+    today: 2026-12-07
+    first_month: 1
+    booked_from: 1
+    tenancies:
+      - id: t1
+        start: 2026-10-01
+        rent_due_day: 1
+        included: true
+        rents: [{from: 2026-10-01, cold: '1000.00', nk: '0.00'}]
+    loans: []
+    paid:
+      - {category: rent_cold, of: t1, amount: '1000.00', months: [9, 11]}
+    costs: []
+    expect:
+      through_month: 11
+      months: [12]
+      rows:
+        - {month: 12, category: rent_cold, amount: '1000.00', basis: t1}
+      rent_in: '1000.00'
+      umlagen_in: '0.00'
+      loan_payments: '0.00'
+      other_costs: '0.00'
+      net_cash: '1000.00'
 
 loan_rates:
   - id: equal_rate
