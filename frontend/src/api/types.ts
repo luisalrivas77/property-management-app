@@ -7876,6 +7876,54 @@ export interface components {
             mean?: string | null;
         };
         /**
+         * CoinAverage
+         * @description „Ø Kaufpreis“ (phase 10 §7.33 (a), (b), D420, D421; rules/coin_average.py): the cost of
+         *     the units still held ÷ those units, both of the open lots; `versus` today's price against
+         *     it (price × units ÷ cost − 1, signed; None without a price) and `below` when the price is
+         *     more than 10 % below it (the chip „N % unter eurem Schnitt“). Computed on read, never
+         *     stored. A coin with a purchase price missing, a cost of 0 or nothing held has none.
+         */
+        CoinAverage: {
+            /** Cost Eur */
+            cost_eur: string;
+            /** Units */
+            units: string;
+            /** Average Eur */
+            average_eur: string;
+            /** Versus */
+            versus?: string | null;
+            /**
+             * Below
+             * @default false
+             */
+            below: boolean;
+        };
+        /**
+         * CoinRebuy
+         * @description „Nachkaufen senkt den Schnitt“ for one coin with the chip, over all its accounts
+         *     (§7.33 (c), (d), D424): its average, today's price, the rule of thumb and the rows.
+         */
+        CoinRebuy: {
+            /**
+             * Coin Id
+             * Format: uuid
+             */
+            coin_id: string;
+            /** Symbol */
+            symbol?: string | null;
+            /**
+             * Name
+             * @default
+             */
+            name: string;
+            /** Price Eur */
+            price_eur: string;
+            average: components["schemas"]["CoinAverage"];
+            half_gap: components["schemas"]["RebuyRow"];
+            /** Rows */
+            rows?: components["schemas"]["RebuyRow"][];
+        };
+        /**
          * CommuteComponent
          * @description §5.2: the routes' Pauschale (the non-car part capped), the tickets when higher, minus
          *     the employer's tax-free and flat-taxed commute benefits, floored at 0.
@@ -8268,6 +8316,7 @@ export interface components {
              * @default 0
              */
             lots: number;
+            average?: components["schemas"]["CoinAverage"] | null;
         };
         /**
          * CryptoCoin
@@ -8336,6 +8385,7 @@ export interface components {
             hideable: boolean;
             /** Coin Id */
             coin_id?: string | null;
+            average?: components["schemas"]["CoinAverage"] | null;
         };
         /**
          * CryptoHoldings
@@ -17849,6 +17899,33 @@ export interface components {
             category?: components["schemas"]["AllocationCategory"] | null;
         };
         /**
+         * RebuyNone
+         * @description Why „Nachkaufen senkt den Schnitt“ has no amount rows (phase 10 §7.33 (c) 5, D425).
+         * @enum {string}
+         */
+        RebuyNone: "no_plan" | "reserve_first" | "no_crypto";
+        /**
+         * RebuyRow
+         * @description One purchase and the average it gives (§7.33 (c) 2, 3, D423): `months` of the plan's
+         *     crypto money, or None for the rule of thumb's purchase (as many units as held). Units
+         *     bought = amount ÷ price (8 places); the new average = (cost + amount) ÷ (units + bought);
+         *     the purchase's fee is not counted.
+         */
+        RebuyRow: {
+            /** Months */
+            months?: number | null;
+            /** Amount Eur */
+            amount_eur: string;
+            /** Units */
+            units: string;
+            /** Units After */
+            units_after: string;
+            /** Paid After Eur */
+            paid_after_eur: string;
+            /** Average Eur */
+            average_eur: string;
+        };
+        /**
          * ReceiptProof
          * @description The kind of document that proves a payment (rules/receipt_proof.py PROOF_BY_CATEGORY).
          * @enum {string}
@@ -19247,6 +19324,7 @@ export interface components {
             ready_eur: string;
             /** Coins */
             coins?: components["schemas"]["SellPlanCoin"][];
+            rebuy?: components["schemas"]["SellRebuy"] | null;
         };
         /**
          * SellPlanCoin
@@ -19347,6 +19425,19 @@ export interface components {
             /** Goal Price */
             goal_price?: string | null;
             state: components["schemas"]["SellState"];
+        };
+        /**
+         * SellRebuy
+         * @description The tab's „Nachkaufen“ tables (§7.33 (c)): the adopted plan's monthly crypto amount
+         *     (`amount_crypto` of Ziel's checklist, D422) or why there is none, and each coin with the
+         *     chip.
+         */
+        SellRebuy: {
+            /** Monthly Eur */
+            monthly_eur?: string | null;
+            none?: components["schemas"]["RebuyNone"] | null;
+            /** Coins */
+            coins?: components["schemas"]["CoinRebuy"][];
         };
         /**
          * SellState

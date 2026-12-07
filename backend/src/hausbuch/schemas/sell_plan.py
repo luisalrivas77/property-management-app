@@ -19,7 +19,8 @@ from pydantic import Field
 from .common import _STRING_ONLY, Money, NonNegativeMoney, Schema, _string_schema
 from .goal import GoalReturn
 from .health import YearMonth
-from .household import PriceEur, Quantity
+from .holdings import CoinAverage
+from .household import NonNegativeQuantity, PriceEur, Quantity
 
 # „ab … €“: a purchase's goal price, rounded up to the cent (8 places below 1 €), 0 allowed.
 GoalPrice = Annotated[
@@ -96,6 +97,51 @@ class SellPlanGoal(Schema):
     need_eur: NonNegativeMoney  # „Ziel braucht heute“
 
 
+class RebuyNone(StrEnum):
+    """Why „Nachkaufen senkt den Schnitt“ has no amount rows (phase 10 §7.33 (c) 5, D425)."""
+
+    NO_PLAN = "no_plan"  # „Ihr habt noch keinen Plan übernommen.“
+    RESERVE_FIRST = "reserve_first"  # „Euer Plan füllt zuerst die Reserve; …“
+    NO_CRYPTO = "no_crypto"  # „Euer Plan sieht kein Krypto-Sparen vor.“
+
+
+class RebuyRow(Schema):
+    """One purchase and the average it gives (§7.33 (c) 2, 3, D423): `months` of the plan's
+    crypto money, or None for the rule of thumb's purchase (as many units as held). Units
+    bought = amount ÷ price (8 places); the new average = (cost + amount) ÷ (units + bought);
+    the purchase's fee is not counted."""
+
+    months: int | None = Field(default=None, ge=1)
+    amount_eur: NonNegativeMoney
+    units: NonNegativeQuantity  # bought
+    units_after: NonNegativeQuantity
+    paid_after_eur: NonNegativeMoney  # „Zusammen bezahlt“
+    average_eur: PriceEur  # „Neuer Ø Kaufpreis“
+
+
+class CoinRebuy(Schema):
+    """„Nachkaufen senkt den Schnitt“ for one coin with the chip, over all its accounts
+    (§7.33 (c), (d), D424): its average, today's price, the rule of thumb and the rows."""
+
+    coin_id: UUID
+    symbol: str | None = None
+    name: str = ""
+    price_eur: PriceEur
+    average: CoinAverage
+    half_gap: RebuyRow
+    rows: list[RebuyRow] = Field(default_factory=list)  # 1, 2, 3 and 6 months; empty: none
+
+
+class SellRebuy(Schema):
+    """The tab's „Nachkaufen“ tables (§7.33 (c)): the adopted plan's monthly crypto amount
+    (`amount_crypto` of Ziel's checklist, D422) or why there is none, and each coin with the
+    chip."""
+
+    monthly_eur: NonNegativeMoney | None = None
+    none: RebuyNone | None = None
+    coins: list[CoinRebuy] = Field(default_factory=list)
+
+
 class SellPlan(Schema):
     """GET /holdings/crypto/sell-plan (§7.26 (a) 7)."""
 
@@ -105,3 +151,5 @@ class SellPlan(Schema):
     plan_check: bool = False  # not tracked because the adopted plan moved: „Plan prüfen“
     ready_eur: NonNegativeMoney  # Σ of the ready purchases' value
     coins: list[SellPlanCoin] = Field(default_factory=list)  # ready first, then by value
+    # Phase 10 §7.33 (c): „Nachkaufen senkt den Schnitt“, set by services/sell_plan.py
+    rebuy: SellRebuy | None = None
