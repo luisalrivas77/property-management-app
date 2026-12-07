@@ -1682,6 +1682,13 @@ export const REMINDER_GUIDE: Record<ReminderKind, ReminderGuide> = {
     text: (r) =>
       `Die Kontoauszüge in Hausbuch reichen bis ${formatDate(String(r.label_args?.covered_until ?? ""))}; der nächste fehlt. Ihn mit „Kontoauszug hochladen“ auf der Seite des Kontos hochladen; danach verschwindet der Termin von selbst.`,
   },
+  // Phase 10 §7.26 (b), D373: a purchase of the coin is tax-free and at or above its goal
+  // price; a calculation from the household's own goal, never an instruction.
+  "crypto.sell_ready": {
+    todo: true,
+    text: (r) =>
+      `Ein Kauf von ${String(r.label_args?.coin ?? "diesem Coin")} ist steuerfrei, und der Kurs steht mindestens bei dem Kurs, ab dem euer Ziel ihn nicht mehr braucht. Was ihr verkaufen könnt, steht unter Anlagen › Krypto im „Verkaufsplan“. „Erledigt“ blendet den Hinweis aus; fällt der Kurs darunter und steigt wieder, kommt er neu.`,
+  },
   // Phase 7 D190: never an address or an amount, only the year.
   "crypto.holdings_statement": {
     todo: true,

@@ -5,9 +5,11 @@
 // wallet and exchange and „Jetzt aktualisieren“ in its foot, „Wertentwicklung · Krypto“, one card
 // per wallet and exchange (what needs a person as a line that opens its panel, a receipt without
 // a purchase price with „Eintragen“), „Alle Coins“ and the „Verkaufsplan“: the euros sellable
-// tax-free today and one row per coin that has such a purchase. The mockup's goal prices („bereit“
-// = tax-free and at or above a goal price, „Kurs zu tief“, „So rechnen wir“) have no rule and no
-// figure on the server, so the plan shows the tax-free part only and says so in its words.
+// tax-free today and one row per coin that has such a purchase; with a plan the goal tracks
+// (phase 10 §7.26 (a), GET /holdings/crypto/sell-plan) the euros ready to sell instead: each
+// purchase with its goal price („ab … €“), „bereit“ (tax-free and at or above it), „Kurs zu
+// tief“ or „noch nicht steuerfrei“, and „So rechnen wir“. Without such a plan, the tax-free part
+// and one line why.
 // Every euro figure is the backend's (principle 1, GET /holdings/crypto and /assets/performance):
 // nothing is summed here, and a „=“ row is drawn only when the server's parts add up (sumsTo).
 //
@@ -85,6 +87,9 @@ type CryptoAccount = components["schemas"]["CryptoAccount"];
 type CryptoCoin = components["schemas"]["CryptoCoin"];
 type CryptoLot = components["schemas"]["CryptoLot"];
 type CryptoAssetSum = components["schemas"]["CryptoAssetSum"];
+type SellPlan = components["schemas"]["SellPlan"];
+type SellPlanCoin = components["schemas"]["SellPlanCoin"];
+type SellPlanLot = components["schemas"]["SellPlanLot"];
 type HoldingsExport = components["schemas"]["HoldingsExport"];
 type WalletAddress = components["schemas"]["WalletAddress"];
 type Chain = components["schemas"]["Chain"];
@@ -93,19 +98,21 @@ type LinkProps = ReturnType<Detail["linkProps"]>;
 
 export function CryptoTab() {
   const load = useCallback(async () => {
-    const [holdings, owners, performance] = await Promise.all([
+    const [holdings, owners, performance, sell] = await Promise.all([
       ok(api.GET("/api/holdings/crypto")),
       ok(api.GET("/api/owners")),
       // The gain since the start; the tab shows its coins without it.
       loadPerformance().catch(() => null),
+      // §7.26 (a): the goal prices; without them the sell plan shows the tax-free part.
+      ok(api.GET("/api/holdings/crypto/sell-plan")).catch(() => null),
     ]);
-    return { holdings, owners, performance };
+    return { holdings, owners, performance, sell };
   }, []);
   const state = useLoad(load);
   return (
     <Loading state={state}>
-      {({ holdings, owners, performance }) => (
-        <Crypto data={holdings} owners={owners} performance={performance} onRefreshed={state.reload} />
+      {({ holdings, owners, performance, sell }) => (
+        <Crypto data={holdings} owners={owners} performance={performance} sell={sell} onRefreshed={state.reload} />
       )}
     </Loading>
   );
@@ -192,11 +199,13 @@ function Crypto({
   data,
   owners,
   performance,
+  sell,
   onRefreshed,
 }: {
   data: CryptoHoldings;
   owners: Owner[];
   performance: AssetsPerformance | null;
+  sell: SellPlan | null;
   onRefreshed: () => void;
 }) {
   const t = useT(assets);
@@ -272,7 +281,11 @@ function Crypto({
   } else if (sellDetail.id || oldTaxFreeDetail.id) {
     panel = (
       <DetailPanel title={c.sellTitle} backLabel={c.back} onClose={sellDetail.id ? sellDetail.close : oldTaxFreeDetail.close}>
-        <SellPlanPanel data={data} rows={byAsset} coins={coins} accounts={accounts} />
+        {sell?.goal ? (
+          <GoalSellPanel plan={sell} all={byAsset} accounts={accounts} />
+        ) : (
+          <SellPlanPanel data={data} rows={byAsset} coins={coins} accounts={accounts} sell={sell} />
+        )}
       </DetailPanel>
     );
   } else if (perfDetail.id === "paid" && performance?.crypto_plan) {
@@ -377,7 +390,11 @@ function Crypto({
             />
           ))}
           {byAsset.length > 0 ? <AllCoinsCard data={data} count={byAsset.length} link={accountDetail.linkProps("coins")} /> : null}
-          <SellPlanCard data={data} rows={free} all={byAsset} link={sellDetail.linkProps("plan")} />
+          {sell?.goal ? (
+            <GoalSellCard plan={sell} all={byAsset} link={sellDetail.linkProps("plan")} />
+          ) : (
+            <SellPlanCard data={data} rows={free} all={byAsset} link={sellDetail.linkProps("plan")} />
+          )}
           <p className="muted hint">
             {t.priceSources} <InfoNote label={t.priceSources}>{t.cryptoAttribution}</InfoNote>
           </p>
@@ -1006,7 +1023,7 @@ function CoinBlock({ index, label, figure, sub, defaultOpen, children }: { index
  * exact day it turns tax-free (D188 (3), never the month); then what the old sell cards showed:
  * the next purchases to turn tax-free and the gain not yet realised. Every figure is the
  * server's (by_asset and the lots); nothing is summed here. */
-function SellPlanPanel({ data, rows, coins, accounts }: { data: CryptoHoldings; rows: CryptoAssetSum[]; coins: CryptoCoin[]; accounts: CryptoAccount[] }) {
+function SellPlanPanel({ data, rows, coins, accounts, sell }: { data: CryptoHoldings; rows: CryptoAssetSum[]; coins: CryptoCoin[]; accounts: CryptoAccount[]; sell: SellPlan | null }) {
   const t = useT(assets);
   const c = useT(cryptoText);
   const f = useFormat();
@@ -1025,6 +1042,7 @@ function SellPlanPanel({ data, rows, coins, accounts }: { data: CryptoHoldings; 
         sub={data.tax_free_today_excluded ? c.taxFreeCardExcluded(data.tax_free_today_excluded) : undefined}
       />
       <PanelBody>
+        {sell ? <NoGoalNote plan={sell} /> : null}
         {shown.map((row) => {
           const held = coins.filter((coin) => inRow(coin, row));
           const several = held.length > 1;
@@ -1075,6 +1093,216 @@ function SellPlanPanel({ data, rows, coins, accounts }: { data: CryptoHoldings; 
         </PanelStep>
       </PanelBody>
     </>
+  );
+}
+
+/** Why the sell plan has no goal price (§7.26 (a) 1), with the way to Haushalt › Ziel. */
+function NoGoalNote({ plan }: { plan: SellPlan }) {
+  const c = useT(cryptoText);
+  const reason = plan.plan_check
+    ? c.sellPlanCheck
+    : plan.no_goal === "no_goal"
+      ? c.sellNoGoal
+      : plan.no_goal === "reserve_goal"
+        ? c.sellReserveGoal
+        : plan.no_goal === "no_walk"
+          ? c.sellNoWalk
+          : c.sellNotTracked;
+  return (
+    <PanelNote>
+      {reason} <Link href="/household?tab=ziel">{c.sellToGoal} ›</Link>
+    </PanelNote>
+  );
+}
+
+/** The goal's sell card (mockup 33i frames 1, 1d): the euros ready to sell (tax-free and at or
+ * above the goal price) and one row per coin that has a ready purchase, or „0 €“ and „Noch nichts
+ * bereit“. Every figure is the server's (GET /holdings/crypto/sell-plan). */
+function GoalSellCard({ plan, all, link }: { plan: SellPlan; all: CryptoAssetSum[]; link: LinkProps }) {
+  const c = useT(cryptoText);
+  const f = useFormat();
+  const kf = useKitFormat();
+  const ready = (plan.coins ?? []).filter((coin) => (coin.ready_lots ?? 0) > 0);
+  const colour = (coin: SellPlanCoin) => Math.max(0, all.findIndex((row) => row.asset_id === coin.coin_id));
+  return (
+    <Card variant="top" tone="kb" link={{ ...link, "aria-label": c.sellTitle }}>
+      <CardHead icon="V" more>
+        {c.sellTitle}
+      </CardHead>
+      <span className="k-big">{kf.euro(plan.ready_eur)}</span>
+      <OneLine>{ready.length > 0 ? c.sellReadyLine : c.sellReadyNone}</OneLine>
+      {ready.length > 0 ? (
+        <div className="krypto-sellrows">
+          {ready.map((coin) => (
+            <div key={coin.coin_id} className="krypto-sellrow">
+              <span>
+                <b>
+                  <Dot index={colour(coin)} />
+                  {coinLabel(coin)}
+                </b>
+                <span className="muted">{c.sellRowSub(units(f, coin.ready_units, coin.symbol), coin.ready_lots ?? 0)}</span>
+              </span>
+              <b>{kf.euro(coin.ready_eur)}</b>
+            </div>
+          ))}
+        </div>
+      ) : null}
+    </Card>
+  );
+}
+
+/** The sell plan with goal prices (mockup 33i frames 9, 9b, 9c): the euros ready to sell and the
+ * plan's return, then one block per coin (▸/▾) with every purchase: its day, value, „steuerfrei“
+ * or the day it turns tax-free, „ab … € · jetzt … €“ and its state; then „So rechnen wir“, folded.
+ * Every figure is the server's; the calculation draws its lines, nothing is computed here. */
+function GoalSellPanel({ plan, all, accounts }: { plan: SellPlan; all: CryptoAssetSum[]; accounts: CryptoAccount[] }) {
+  const c = useT(cryptoText);
+  const f = useFormat();
+  const kf = useKitFormat();
+  const goal = plan.goal;
+  const coins = (plan.coins ?? []).filter((coin) => (coin.lots ?? []).length > 0);
+  const firstReady = coins.find((coin) => (coin.ready_lots ?? 0) > 0) ?? null;
+  const accountName = (id: string) => accounts.find((a) => a.account_id === id)?.label ?? "";
+  if (!goal) return null;
+  return (
+    <>
+      <PanelHead
+        eyebrow={c.eyebrow}
+        number={kf.euro(plan.ready_eur)}
+        tone="kb"
+        chips={
+          <>
+            <Chip nb>{firstReady ? c.sellReadyLine : c.sellReadyNone}</Chip>
+            {goal.rate != null ? <Chip nb>{c.sellRate(f.percent(goal.rate))}</Chip> : null}
+          </>
+        }
+      />
+      <PanelBody>
+        {coins.map((coin) => {
+          const several = new Set((coin.lots ?? []).map((lot) => lot.account_id)).size > 1;
+          const ready = (coin.ready_lots ?? 0) > 0;
+          return (
+            <CoinBlock
+              key={coin.coin_id}
+              index={Math.max(0, all.findIndex((row) => row.asset_id === coin.coin_id))}
+              label={coinLabel(coin)}
+              sub={ready ? c.sellBlockReady(units(f, coin.ready_units, coin.symbol)) : undefined}
+              figure={ready ? <b>{kf.euro(coin.ready_eur)}</b> : <span className="muted">{c.sellBlockNothing}</span>}
+              defaultOpen={coin === (firstReady ?? coins[0])}
+            >
+              {(coin.lots ?? []).map((lot) => (
+                <GoalSellLot key={lot.lot_id} coin={coin} lot={lot} where={several ? accountName(lot.account_id) : null} />
+              ))}
+            </CoinBlock>
+          );
+        })}
+        <SellHow plan={plan} />
+      </PanelBody>
+    </>
+  );
+}
+
+/** One purchase with its goal price (mockup 33i frame 9): units and day, its value; „steuerfrei“
+ * or „steuerfrei ab …“ with its state chip; „ab … € · jetzt … €“. */
+function GoalSellLot({ coin, lot, where }: { coin: SellPlanCoin; lot: SellPlanLot; where: string | null }) {
+  const t = useT(assets);
+  const c = useT(cryptoText);
+  const f = useFormat();
+  const kf = useKitFormat();
+  const state =
+    lot.state === "ready"
+      ? { tone: "up" as const, text: c.stateReady }
+      : lot.state === "price_low"
+        ? { tone: "warn" as const, text: c.statePriceLow }
+        : lot.state === "not_tax_free"
+          ? { tone: "muted" as const, text: c.stateNotTaxFree }
+          : lot.state === "no_cost"
+            ? { tone: "warn" as const, text: c.stateNoCost }
+            : lot.state === "no_price"
+              ? { tone: "warn" as const, text: c.stateNoPrice }
+              : null;
+  const now = coin.price_eur != null ? price(f, kf.euro, coin.price_eur) : null;
+  const from = lot.goal_price != null && now != null ? c.sellFrom(price(f, kf.euro, lot.goal_price), now) : now != null ? c.sellPriceNow(now) : t.noValue;
+  return (
+    <div className="krypto-lot">
+      <div className="krypto-lot-line">
+        <b>
+          {units(f, lot.units, coin.symbol)} · {f.date(lot.acquired_on)}
+        </b>
+        <b>{lot.value_eur != null ? kf.euro(lot.value_eur) : "–"}</b>
+      </div>
+      <div className="krypto-lot-line">
+        {lot.tax_free ? <span className="muted">{t.taxFree}</span> : <span className="muted">{t.taxFreeFromLong(f.date(lot.tax_free_from))}</span>}
+        {state ? <Chip tone={state.tone}>{state.text}</Chip> : null}
+      </div>
+      <div className="krypto-lot-sub muted">{[where, from].filter(Boolean).join(" · ")}</div>
+    </div>
+  );
+}
+
+/** „So rechnen wir“ (mockup 33i frame 9b), folded: (1) what the goal needs from crypto today, (2)
+ * that need per coin by the money paid in, (3) for one purchase how its „ab“ follows. The lines
+ * are the server's figures; „=“ rows are drawn only where the parts add up (sumsTo). */
+function SellHow({ plan }: { plan: SellPlan }) {
+  const c = useT(cryptoText);
+  const f = useFormat();
+  const kf = useKitFormat();
+  const goal = plan.goal;
+  if (!goal) return null;
+  const counted = Number(goal.uncounted_eur) !== 0;
+  const step1: CalcLine[] = counted
+    ? [
+        { key: "all", op: "carry", label: c.sellAllCoins, value: kf.euro(goal.total_eur) },
+        { key: "uncounted", op: "−", label: c.sellUncounted, value: kf.euro(goal.uncounted_eur) },
+        { key: "today", op: "=", label: c.sellToday, value: kf.euro(goal.counted_eur), result: false },
+      ]
+    : [{ key: "today", op: "carry", label: c.sellToday, value: kf.euro(goal.counted_eur) }];
+  step1.push({ key: "lead", op: "−", label: c.sellLead, value: kf.euro(goal.lead_today_eur) });
+  step1.push({ key: "need", op: "=", label: c.sellNeed, value: kf.euro(goal.need_eur) });
+  const shared = (plan.coins ?? []).filter((coin) => coin.need_eur != null);
+  // The example: the first coin (the server's order) with a purchase that has a cost and an „ab“.
+  const example = shared
+    .map((coin) => ({ coin, lot: (coin.lots ?? []).find((lot) => lot.goal_price != null && lot.need_eur != null && lot.cost_eur != null && Number(lot.cost_eur) > 0) }))
+    .find((pair) => pair.lot != null);
+  const rate = goal.rate != null ? f.percent(goal.rate) : f.percent("0");
+  return (
+    <details className="prop-howc">
+      <summary>{c.sellHow} ›</summary>
+      <PanelStep title={`1 · ${c.sellHowStep1}`}>
+        <Calc lines={step1} label={c.sellHowStep1} />
+        <Footnotes notes={[{ text: c.sellLeadNote(kf.euro(goal.lead_due_eur), f.month(goal.due_month), rate) }]} />
+      </PanelStep>
+      <PanelStep title={`2 · ${c.sellHowStep2}`}>
+        <RowList>
+          {shared.map((coin) => (
+            <FigureRow key={coin.coin_id} label={coinLabel(coin)} sub={c.sellPaidIn(kf.euro(coin.paid_in_eur))} figure={kf.euro(coin.need_eur ?? "0")} />
+          ))}
+        </RowList>
+      </PanelStep>
+      {example?.lot ? (
+        <PanelStep title={`3 · ${c.sellHowStep3(coinLabel(example.coin), f.date(example.lot.acquired_on))}`}>
+          <Calc
+            label={c.sellHow}
+            lines={[
+              { key: "coin", op: "carry", label: c.sellNeedOf(coinLabel(example.coin)), value: kf.euro(example.coin.need_eur ?? "0") },
+              { key: "share", op: "×", label: c.sellShare, value: c.sellShareOf(kf.euro(example.lot.cost_eur ?? "0"), kf.euro(example.coin.paid_in_eur)) },
+              { key: "lot", op: "=", label: c.sellNeedLot, value: kf.euro(example.lot.need_eur ?? "0") },
+            ]}
+          />
+          <Calc
+            label={c.sellFromPrice}
+            lines={[
+              { key: "need", op: "carry", label: c.sellNeedShort, value: kf.euro(example.lot.need_eur ?? "0") },
+              { key: "units", op: "÷", label: c.sellUnits, value: units(f, example.lot.units, example.coin.symbol) },
+              { key: "from", op: "=", label: c.sellFromPrice, value: price(f, kf.euro, example.lot.goal_price ?? "0") },
+            ]}
+          />
+        </PanelStep>
+      ) : null}
+      <PanelStep title={c.sellHow}>
+        <Footnotes notes={[{ text: c.sellReadyRule }, { text: c.sellTaxFreeRule }, { text: c.sellPlain }]} />
+      </PanelStep>
+    </details>
   );
 }
 
