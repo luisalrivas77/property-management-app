@@ -32,6 +32,7 @@ type EtfToday = components["schemas"]["EtfToday"];
 type CryptoHoldings = components["schemas"]["CryptoHoldings"];
 type NetWorthPoint = components["schemas"]["NetWorthPoint"];
 type GoalTracking = components["schemas"]["GoalTracking"];
+type SellPlan = components["schemas"]["SellPlan"];
 
 const DEPOT = "00000000-0000-4000-8000-000000000a01";
 const EXCHANGE = "00000000-0000-4000-8000-000000000a02";
@@ -366,6 +367,96 @@ test("Krypto keeps its cards, opens the tax-free lots and has the holdings state
 
   await page.getByRole("link", { name: "Börse Beispiel" }).click();
   await expect(page.getByRole("complementary", { name: "Börse Beispiel" })).toBeVisible();
+});
+
+/** Phase 10 §7.26 (a): GET /holdings/crypto/sell-plan under a tracked plan (the DB test's
+ * figures, tests/db/test_sell_plan.py): one Bitcoin purchase tax-free above its goal price, one
+ * not yet tax-free. */
+const BTC = "00000000-0000-4000-8000-000000000b01";
+const sellPlan: SellPlan = {
+  on: ON,
+  goal: {
+    rate: "0.060",
+    due_month: "2029-12",
+    months_left: 32,
+    due_value: "250600.00",
+    target: "250000.00",
+    lead_due_eur: "600.00",
+    lead_today_eur: "513.46",
+    total_eur: "1200.00",
+    uncounted_eur: "0.00",
+    counted_eur: "1200.00",
+    need_eur: "686.54",
+  },
+  no_goal: null,
+  plan_check: false,
+  ready_eur: "800.00",
+  coins: [
+    {
+      coin_id: BTC,
+      symbol: "BTC",
+      name: "Bitcoin",
+      price_eur: "80000.00000000",
+      paid_in_eur: "700.00",
+      need_eur: "686.54",
+      ready_units: "0.0100000000",
+      ready_eur: "800.00",
+      ready_lots: 1,
+      lots: [
+        {
+          lot_id: "00000000-0000-4000-8000-000000000c01",
+          account_id: EXCHANGE,
+          acquired_on: "2025-04-05",
+          tax_free: true,
+          tax_free_from: "2026-04-06",
+          units: "0.0100000000",
+          cost_eur: "300.00",
+          value_eur: "800.00",
+          need_eur: "294.23",
+          goal_price: "29423.00",
+          state: "ready",
+        },
+        {
+          lot_id: "00000000-0000-4000-8000-000000000c02",
+          account_id: EXCHANGE,
+          acquired_on: "2026-02-01",
+          tax_free: false,
+          tax_free_from: "2027-02-02",
+          units: "0.0050000000",
+          cost_eur: "400.00",
+          value_eur: "400.00",
+          need_eur: "392.31",
+          goal_price: "78462.00",
+          state: "not_tax_free",
+        },
+      ],
+    },
+  ],
+};
+
+test("Krypto's sell plan with goal prices: the ready euros on the card, each purchase's state and „So rechnen wir“", async ({
+  page,
+  signedIn,
+}) => {
+  void signedIn;
+  await holdings(page);
+  await serve(page, "/api/holdings/crypto/sell-plan", () => sellPlan);
+  await page.goto("/assets?tab=krypto");
+
+  const card = page.getByRole("link", { name: "Verkaufsplan" });
+  await expect(card).toContainText("800 €");
+  await expect(card).toContainText("bereit zum Verkauf");
+  await expect(card).toContainText("Bitcoin");
+
+  await card.click();
+  const panel = page.getByRole("complementary", { name: "Verkaufsplan" });
+  await expect(panel).toContainText(/bei 6(,0)? % im Jahr/);
+  await expect(panel).toContainText("bereit");
+  await expect(panel).toContainText("ab 29.423 € · jetzt 80.000 €");
+  await expect(panel).toContainText("noch nicht steuerfrei");
+  await panel.getByText("So rechnen wir ›").click();
+  await expect(panel).toContainText("Vorsprung eures Ziels, auf heute gerechnet");
+  await expect(panel).toContainText("687 €");
 });
 
 test("Planung's old links land where their part is now, Immobilie with its levers", async ({ page, signedIn }) => {
