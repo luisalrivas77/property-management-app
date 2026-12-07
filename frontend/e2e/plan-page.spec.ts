@@ -271,7 +271,7 @@ test("§7.27 (a): a moved plan says in one line what moved it, the first reason 
   const state = { goal: withPath({ ...stepOne(), adopted }, FOLLOWED), tracking: tracking([ROW]) };
   await pathApi(page, state, () => ({ status: 201, json: {} }));
   await page.goto("/household?tab=ziel");
-  await expect(page.getByTestId("goal-plan-reason")).toHaveText(/^Neu geplant: Dachsanierung 3\.000\s€ im Juni 2028 · \+ 1 weitere$/);
+  await expect(page.getByTestId("goal-plan-reason")).toHaveText(/^Neu geplant: Dachsanierung 3\.000\s€ im Juni 2028 · \+ 1 weitere ›$/);
 
   // Not moved: no line.
   state.goal = withPath({ ...stepOne(), adopted: ADOPTED }, FOLLOWED);

@@ -1023,12 +1023,9 @@ function AccountPanel({
         ? 1
         : 0
     : 0;
-  // §7.29 (e), D394 (frames 7, 7b): „Gewinn seit Kauf“, the server's sums over the coins whose
-  // gain is known
-  const gainKnown =
-    account.unrealized_eur != null &&
-    account.bought_eur != null &&
-    account.bought_value_eur != null;
+  // §7.29 (e), D394 (frames 7, 7b): a wallet's „Gewinn seit Kauf“, the server's sums over the
+  // coins whose gain is known; an exchange keeps its performance steps only (no frame draws both)
+  const gainKnown = wallet && account.unrealized_eur != null && account.bought_eur != null && account.bought_value_eur != null;
   const order = [
     waiting ? "waiting" : null,
     "coins",
@@ -1160,12 +1157,10 @@ function AccountPanel({
                 {
                   key: "cost",
                   op: "−",
-                  label: wallet ? (
+                  label: (
                     <>
                       {c.coinBoughtFor} <Fn n={1} />
                     </>
-                  ) : (
-                    c.coinBoughtFor
                   ),
                   value: kf.euro(account.bought_eur!),
                 },
@@ -1174,7 +1169,7 @@ function AccountPanel({
             />
             <Footnotes
               notes={[
-                ...(wallet ? [{ n: 1, text: c.accountGainNote }] : []),
+                { n: 1, text: c.accountGainNote },
                 ...(account.unrealized_excluded ? [{ text: c.accountGainExcluded(account.unrealized_excluded) }] : []),
               ]}
             />

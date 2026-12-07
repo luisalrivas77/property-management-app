@@ -79,6 +79,8 @@ export const overview = defineMessages({
     leftOutTile: (count: number) => (count === 1 ? "1 Immobilie nicht mitgezählt" : `${count} Immobilien nicht mitgezählt`),
     yearsKicker: "Jahr für Jahr",
     yearSoFar: (year: number) => `${year} (bis heute)`,
+    // §7.29 (f), D395: the running year's forecast months, counted in the running sum below
+    yearRest: (year: number) => `Rest ${year} (Prognose)`,
     yearSplit: (before: string, tax: string, expected: boolean) => `${before} vor Steuern · Steuer ${tax}${expected ? " erwartet" : ""}`,
     yearNoTax: (money: string) => `${money} · ohne Steuerwirkung`,
     plannedYears: "Die Jahre laut Planung",
@@ -197,6 +199,7 @@ export const overview = defineMessages({
     leftOutTile: (count: number) => (count === 1 ? "1 property not counted" : `${count} properties not counted`),
     yearsKicker: "Year by year",
     yearSoFar: (year: number) => `${year} (so far)`,
+    yearRest: (year: number) => `Rest of ${year} (forecast)`,
     yearSplit: (before: string, tax: string, expected: boolean) => `${before} before tax · tax ${tax}${expected ? " expected" : ""}`,
     yearNoTax: (money: string) => `${money} · without tax effect`,
     plannedYears: "The years by your plan",

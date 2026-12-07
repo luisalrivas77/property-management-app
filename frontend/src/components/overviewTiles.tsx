@@ -269,7 +269,13 @@ function YearRows({ p, t, f }: { p: PropertyPayback; t: T; f: Formatter }) {
       {actual.length > 0 ? (
         <>
           <p className="tile-panel-kicker">{t.yearsKicker}</p>
-          <Rows rows={actual.map((y) => [y.kind === "actual_partial" ? t.yearSoFar(y.year) : String(y.year), value(y)] as [ReactNode, ReactNode])} />
+          <Rows
+            rows={actual.flatMap((y) => {
+              const row = [y.kind === "actual_partial" ? t.yearSoFar(y.year) : String(y.year), value(y)] as [ReactNode, ReactNode];
+              // §7.29 (f), D395: the forecast months the running sum below counts, named on their own
+              return y.forecast != null ? [row, [t.yearRest(y.year), signed(f, y.forecast)] as [ReactNode, ReactNode]] : [row];
+            })}
+          />
         </>
       ) : null}
       {planned.length > 0 ? (
