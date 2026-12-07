@@ -29,12 +29,14 @@ import {
   CategoryBar,
   CategoryRow,
   Chip,
+  FigureRow,
   Fold,
   OneLine,
   PanelBody,
   PanelHead,
   PanelNote,
   PaymentRow,
+  RowList,
   type Tone,
   useKitFormat,
 } from "@/components/kit";
@@ -61,7 +63,7 @@ function intervalWord(t: (typeof recurringText)["de"], interval: string): string
   return interval === "monthly" ? t.monthly : interval === "quarterly" ? t.quarterly : t.yearly;
 }
 
-/** The panel id of an AI series' own panel under `#d-budget-<id>` (frame 11). */
+/** The panel id of a fixed payment's own panel under `#d-budget-<id>` (frames 8, 9, 11). */
 export const ABO_PREFIX = "abo-";
 
 /** The recurring read's series of a Budget row: the same oldest payment (BudgetFixedPayment.key). */
@@ -82,7 +84,7 @@ export function FixedPaymentsCard({
   /** A saved budget applies: „fest im Budget“. */
   inBudget: boolean;
   onChanged: () => void;
-  /** Opens an AI series' panel (frame 11) under its `ABO_PREFIX` id. */
+  /** Opens a fixed payment's own panel (frames 8, 9, 11) under its `ABO_PREFIX` id. */
   link?: (id: string) => DetailLinkProps;
 }) {
   const t = useT(fixedBudget);
@@ -164,6 +166,7 @@ export function FixedPaymentsCard({
         sub={change ? `${intervalWord(r, payment.interval)} · ${change}` : intervalWord(r, payment.interval)}
         chip={payment.state === "maybe_ended" ? <Chip tone="warn">{t.maybeEnded}</Chip> : undefined}
         figure={f.money(payment.monthly)}
+        link={link?.(`${ABO_PREFIX}${payment.key}`)}
       />
     );
   };
@@ -342,6 +345,158 @@ export function AiSubscriptionPanel({
           </Button>
         </Buttons>
         <PanelNote>{t.notSubscriptionNote}</PanelNote>
+      </PanelBody>
+    </>
+  );
+}
+
+type SavedFixed = components["schemas"]["BudgetProposalFixed"];
+
+/** "2026-05" → "2026-04": the month before (a label's month, never money). */
+function monthBefore(month: string): string {
+  const [y, m] = month.split("-").map(Number);
+  if (!y || !m) return month;
+  return m === 1 ? `${y - 1}-12` : `${y}-${String(m - 1).padStart(2, "0")}`;
+}
+
+/** Frames 8, 9 (phase 10 §7.27 (c), D380): a fixed payment the code found, in its own panel:
+ * „Im Monat“ (the Budget's figure) with its rhythm and price change; for one that may have ended
+ * „Läuft das noch?“ with „Ja, beendet“ (`hidden`) and „Läuft noch“ (closes the question here,
+ * stored nowhere, Q-O230); „Als Abo gezählt“ (how it comes, its payments); with a saved budget
+ * what it plans for it („Im Budget“, or cancelled by the plan); „Letzte Abbuchungen“ (folded
+ * past five); „Preis“ from the server's `before` and last amount; „Abo beendet“ (`hidden`,
+ * Q-O229). Reads GET /household/recurring (shared with the card) and the saved budget the
+ * Monat page already holds; every figure is the server's. */
+export function FixedPaymentPanel({
+  row,
+  className,
+  tone,
+  saved,
+  onDone,
+  onChanged,
+}: {
+  row: BudgetFixedPayment;
+  className: string;
+  tone: Tone;
+  /** The saved budget's line for this payment (GET /household-budget/fixed `saved.fixed`);
+   * undefined without a saved budget, null when the saved budget does not hold it. */
+  saved: SavedFixed | null | undefined;
+  onDone: () => void;
+  onChanged: () => void;
+}) {
+  const t = useT(fixedBudget);
+  const r = useT(recurringText);
+  const mb = useT(monthBudget);
+  const f = useFormat();
+  const kf = useKitFormat();
+  const recurring = useLoad(loadRecurring);
+  const [busy, setBusy] = useState(false);
+  const [running, setRunning] = useState(false);
+  const [error, setError] = useState<unknown>(null);
+  if (recurring.error != null) return <ErrorNotice error={recurring.error} />;
+  if (recurring.data === undefined) return <OneLine>…</OneLine>;
+  const series = seriesOf(recurring.data.series, row.key);
+  if (series === undefined) return <OneLine>{t.paymentGone}</OneLine>;
+  const found = series;
+  async function ended() {
+    setBusy(true);
+    setError(null);
+    try {
+      await postSeriesMark(found, "hidden");
+      onChanged();
+      onDone();
+    } catch (caught) {
+      setError(caught);
+    } finally {
+      setBusy(false);
+    }
+  }
+  const asked = row.state === "maybe_ended" && !running;
+  const change =
+    row.change != null && row.since != null && toCents(row.change) !== 0n
+      ? negative(row.change)
+        ? r.changeDown(f.money(row.change.replace(/^-/, "")), f.month(row.since))
+        : r.changeUp(f.money(row.change), f.month(row.since))
+      : null;
+  const lines = [...(found.lines ?? [])].sort((a, z) => (a.booked_on < z.booked_on ? 1 : a.booked_on > z.booked_on ? -1 : 0));
+  const debit = (l: (typeof lines)[number]) => (
+    <PaymentRow key={l.allocation_id} day={kf.shortDay(l.booked_on)} label={t.debit} figure={f.money(l.amount.replace(/^-/, ""))} />
+  );
+  const shown = lines.slice(0, FOLD_AFTER);
+  const more = lines.slice(FOLD_AFTER);
+  const comes = row.state === "maybe_ended" ? t.came(row.interval, found.payments) : t.comes(row.interval, found.payments);
+  return (
+    <>
+      <PanelHead
+        eyebrow={t.fixedEyebrow(className)}
+        icon={letter(found.label)}
+        tone={tone}
+        label={t.inMonth}
+        number={f.money(row.monthly)}
+        chips={
+          <>
+            <Chip nb>{intervalWord(r, row.interval)}</Chip>
+            {change ? <Chip nb>{change}</Chip> : null}
+            {row.state === "maybe_ended" ? <Chip tone="warn">{t.maybeEnded}</Chip> : null}
+          </>
+        }
+      />
+      <PanelBody>
+        {asked ? (
+          <Card variant="top" tone="warn" label={t.stillRunningAsk}>
+            <CardHead icon="?">{t.stillRunningAsk}</CardHead>
+            <OneLine>{mb.lastDebited(f.date(found.last_on))}</OneLine>
+            <Buttons>
+              <Button disabled={busy} onClick={() => void ended()}>
+                {mb.yesEnded}
+              </Button>
+              <Button secondary disabled={busy} onClick={() => setRunning(true)}>
+                {t.stillRuns}
+              </Button>
+            </Buttons>
+          </Card>
+        ) : null}
+        <Card variant="top" tone="muted" label={t.countedFixed}>
+          <CardHead icon="↻">{t.countedFixed}</CardHead>
+          <OneLine>{comes}</OneLine>
+        </Card>
+        {saved !== undefined ? (
+          <Card label={t.inBudget}>
+            <CardHead>{t.inBudget}</CardHead>
+            <BigFigure>{saved == null ? "–" : saved.cancelled ? f.money("0.00") : f.money(saved.monthly)}</BigFigure>
+            <OneLine>{saved == null ? t.notInBudget : saved.cancelled ? t.cancelledInBudget : t.fixedInBudget}</OneLine>
+          </Card>
+        ) : null}
+        <Card label={t.lastDebits}>
+          <CardHead>{t.lastDebits}</CardHead>
+          {more.length > 0 ? (
+            <Fold openLabel={t.allPaymentsFold(lines.length)} closeLabel={t.fewer} more={more.map(debit)}>
+              {shown.map(debit)}
+            </Fold>
+          ) : (
+            shown.map(debit)
+          )}
+        </Card>
+        {found.before != null && found.since != null ? (
+          <Card label={t.price}>
+            <CardHead>{t.price}</CardHead>
+            <RowList>
+              <FigureRow label={t.priceFrom(f.month(found.since))} figure={f.money(found.last_amount)} />
+              <FigureRow label={t.priceUntil(f.month(monthBefore(found.since)))} figure={f.money(found.before)} />
+            </RowList>
+          </Card>
+        ) : null}
+        {error != null ? <ErrorNotice error={error} /> : null}
+        {asked ? null : (
+          <>
+            <Buttons>
+              <Button secondary disabled={busy} onClick={() => void ended()}>
+                {t.subscriptionEnded}
+              </Button>
+            </Buttons>
+            <PanelNote>{t.subscriptionEndedNote}</PanelNote>
+          </>
+        )}
       </PanelBody>
     </>
   );

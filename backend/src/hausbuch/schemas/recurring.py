@@ -11,7 +11,7 @@ from enum import StrEnum
 from typing import Annotated, Self
 from uuid import UUID
 
-from pydantic import Field, model_validator
+from pydantic import Field, SerializerFunctionWrapHandler, model_serializer, model_validator
 
 from .allocation import AllocationCategory
 from .common import Money, NonNegativeMoney, Schema
@@ -106,6 +106,9 @@ class RecurringSeries(Schema):
     yearly_total: NonNegativeMoney
     change: Money | None = None
     since: YearMonth | None = None
+    # Phase 10 §7.27 (c), D380: the amount before the change (the panel's „Bis <Monat>“), set
+    # exactly with `change`; left out of the answer when None
+    before: NonNegativeMoney | None = None
     payments: int = Field(ge=1)
     sources: list[UUID] = Field(default_factory=list)
     lines: list[GroupPayment] = Field(default_factory=list)
@@ -114,10 +117,20 @@ class RecurringSeries(Schema):
     source: SeriesSource = SeriesSource.CODE
     reason: str | None = None
 
+    @model_serializer(mode="wrap")
+    def _without_no_before(self, handler: SerializerFunctionWrapHandler):
+        # No return annotation: pydantic then keeps the fields' JSON schema for the answer.
+        data = handler(self)
+        if isinstance(data, dict) and data.get("before") is None:
+            data.pop("before", None)
+        return data
+
     @model_validator(mode="after")
     def _change(self) -> Self:
         if (self.change is None) != (self.since is None):
             raise ValueError("a price change carries its month, and only a change does")
+        if self.before is not None and self.change is None:
+            raise ValueError("the amount before a change comes only with a change")
         if self.source is SeriesSource.CODE and self.payments < 2:
             raise ValueError("a series the code found holds at least two payments")
         return self

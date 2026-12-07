@@ -30,6 +30,7 @@ import yaml
 from fixture_models import Lenient
 from fixture_models_angaben_topics import AngabenTopicsFixture
 from fixture_models_booked_inputs import BookedInputsFixture
+from fixture_models_goal_moved import GoalMovedFixture, KindPlanPartsFixture
 from fixture_models_money_weighted import MoneyWeightedFixture
 from pydantic import AfterValidator, Field, model_validator
 
@@ -1719,6 +1720,8 @@ MODELS: dict[str, type[Schema]] = {
     "plan_emergency": EmergencyFixture,
     "future_events": FutureEventsFixture,  # §7.25
     "family_benefits": FamilyBenefitsFixture,  # §7.25 (e)
+    "goal_moved": GoalMovedFixture,  # §7.27 (a)
+    "kind_plan_parts": KindPlanPartsFixture,  # §7.27 (b)
 }
 
 

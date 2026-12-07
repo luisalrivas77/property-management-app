@@ -8,6 +8,8 @@ and the word are rules/kind_plan.py; this module reads:
   adopted) and the saved split (`investment_split`, else the split the path stored that day);
 - which ended months are closed (D231, services.health.closed_month_facts), from the plan's
   first month on;
+- the history of adopted paths (services.adopted_paths, §7.27 (b), D379): the paths before
+  the one in force, whose months the paid-in long view splits at each change;
 - the purchases per kind in those months (services.plan.plan_lines,
   rules/investment_split.bought), a reserve account left out as GET /household-plan's
   „noch nicht angelegt“ leaves it out.
@@ -28,6 +30,7 @@ from hausbuch.rules.kind_shares import whole_percents
 from hausbuch.schemas.plan import HouseholdLevers, InvestmentSplit, PlanClass
 from hausbuch.schemas.portfolio import AssetsPerformance, KindPlan
 
+from .adopted_paths import AdoptedPath, adopted_paths
 from .health import closed_month_facts, ended_months, household_levers
 from .plan import account_kinds, plan_lines, rental_account_ids
 from .portfolio_performance import assets_performance
@@ -74,8 +77,13 @@ def kind_plans(
     }
     closed_months: list[str] = []
     bought: dict[str, dict[PlanClass, Decimal]] = {}
+    earlier: list[AdoptedPath] = []
     if path is not None and split is not None:
-        start = K.first_month(path.adopted_on)
+        # §7.27 (b), D379: the paths adopted before this one, for the long view's parts
+        history = adopted_paths(conn)
+        if history and history[-1].same(path):
+            earlier = history[:-1]
+        start = K.first_month(earlier[0].adopted_on if earlier else path.adopted_on)
         months = [m for m in ended_months(today) if m >= start]
         facts = closed_month_facts(conn, months, today) if months else {}
         closed_months = [m for m in months if closed(facts[m]).closed]
@@ -89,9 +97,7 @@ def kind_plans(
             bought = {m: X.bought(lines, [m], reserve) for m in closed_months}
     out: dict[PlanClass, KindPlan | None] = {}
     for kind in (PlanClass.DEPOT, PlanClass.CRYPTO):
-        share = None
-        if split is not None:
-            share = split.depot if kind is PlanClass.DEPOT else split.crypto
+        share = None if split is None else _share(split, kind)
         out[kind] = K.kind_plan(
             K.KindPlanInputs(
                 yearly_return=returns[kind],
@@ -101,6 +107,18 @@ def kind_plans(
                 since=None if path is None or split is None else path.adopted_on,
                 closed=closed_months,
                 bought={m: b.get(kind, Decimal("0.00")) for m, b in bought.items()},
+                earlier=tuple(
+                    K.EarlierPlan(
+                        since=e.adopted_on,
+                        monthly=e.monthly,
+                        share=None if e.split is None else _share(e.split, kind),
+                    )
+                    for e in earlier
+                ),
             )
         )
     return out
+
+
+def _share(split: InvestmentSplit, kind: PlanClass) -> Decimal:
+    return split.depot if kind is PlanClass.DEPOT else split.crypto

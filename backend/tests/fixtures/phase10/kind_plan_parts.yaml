@@ -1,0 +1,130 @@
+# Phase 10 §7.27 (b), D379: the paid-in long view split at each plan change („Bis
+# Planänderung“, mockup 33f frame 10c). `rules/kind_plan.py` `kind_plan` with earlier adopted
+# paths. Invented household, no live figure.
+#
+# `plans`: the adopted paths oldest first, the last the one in force; each its day adopted, its
+# monthly amount and the kind's percent of its split (null: no split). A path counts the closed
+# months from its first month (the month adopted when adopted on the 1st, else the next) up to
+# the next path's first month; a path counting no closed month is left out. `bought`: the kind's
+# purchases per month; with `else_planned` every closed month not listed was paid exactly as its
+# path planned. `expect.parts` is null when the long view reads as before (no earlier path
+# counts a month, or one that does has no split); then `total_*` are as before (the newest
+# path's months, only when longer than the window of 12).
+cases:
+  - id: one_change
+    # 33f frame 10c: 300 € a month from 1 May 2026, 350 € from 1 Jan 2028; March 2027 and
+    # October 2029 missing. The card's window: the newest path's last 12 months.
+    plans:
+      - {since: "2026-05-01", monthly: "1500.00", share: "20"}
+      - {since: "2028-01-01", monthly: "1750.00", share: "20"}
+    closed_from: "2026-05"
+    closed_to: "2029-10"
+    else_planned: true
+    bought:
+      "2027-03": "0.00"
+      "2029-10": "0.00"
+    expect:
+      window: {months: 12, planned: "4200.00", paid: "3850.00", missing: ["2029-10"]}
+      started: "2026-05-01"
+      parts:
+        - {since: "2026-05-01", first_month: "2026-05", months: 20, monthly: "300.00", planned: "6000.00", paid: "5700.00"}
+        - {since: "2028-01-01", first_month: "2028-01", months: 22, monthly: "350.00", planned: "7700.00", paid: "7350.00"}
+      total_months: 42
+      total_planned: "13700.00"
+      total_paid: "13050.00"
+
+  - id: three_plans
+    # adopted mid-month twice: each counts from the next month
+    plans:
+      - {since: "2026-03-10", monthly: "1000.00", share: "50"}
+      - {since: "2026-06-01", monthly: "1200.00", share: "50"}
+      - {since: "2026-09-15", monthly: "1500.00", share: "50"}
+    closed_from: "2026-01"
+    closed_to: "2026-11"
+    else_planned: true
+    bought:
+      "2026-01": "999.00"  # before the first plan: not counted
+      "2026-07": "700.00"
+    expect:
+      window: {months: 2, planned: "1500.00", paid: "1500.00", missing: []}
+      started: "2026-03-10"
+      parts:
+        - {since: "2026-03-10", first_month: "2026-04", months: 2, monthly: "500.00", planned: "1000.00", paid: "1000.00"}
+        - {since: "2026-06-01", first_month: "2026-06", months: 4, monthly: "600.00", planned: "2400.00", paid: "2500.00"}
+        - {since: "2026-09-15", first_month: "2026-10", months: 2, monthly: "750.00", planned: "1500.00", paid: "1500.00"}
+      total_months: 8
+      total_planned: "4900.00"
+      total_paid: "5000.00"
+
+  - id: replaced_in_the_month_adopted
+    # adopted on 4 and 5 Dec: both count from January, so the earlier counts no month
+    plans:
+      - {since: "2026-12-04", monthly: "1900.00", share: "80"}
+      - {since: "2026-12-05", monthly: "2000.00", share: "80"}
+    closed_from: "2026-10"
+    closed_to: "2027-03"
+    else_planned: true
+    bought: {}
+    expect:
+      window: {months: 3, planned: "4800.00", paid: "4800.00", missing: []}
+      started: null
+      parts: null
+      total_months: null
+      total_planned: null
+      total_paid: null
+
+  - id: no_closed_month_yet
+    # the earlier path counts from December, not closed yet: as before
+    plans:
+      - {since: "2026-11-28", monthly: "1900.00", share: "80"}
+      - {since: "2026-12-05", monthly: "2000.00", share: "80"}
+    closed_from: "2026-06"
+    closed_to: "2026-11"
+    else_planned: true
+    bought: {}
+    expect:
+      window: {months: 0, planned: "0.00", paid: "0.00", missing: []}
+      started: null
+      parts: null
+      total_months: null
+      total_planned: null
+      total_paid: null
+
+  - id: newest_not_counted_yet
+    # re-adopted on 5 Dec: December is the earlier path's (adopted 28 Nov), the newest counts
+    # from January, not closed yet; the long view holds the earlier path alone
+    plans:
+      - {since: "2026-11-28", monthly: "1900.00", share: "80"}
+      - {since: "2026-12-05", monthly: "2000.00", share: "80"}
+    closed_from: "2026-10"
+    closed_to: "2026-12"
+    else_planned: true
+    bought: {}
+    expect:
+      window: {months: 0, planned: "0.00", paid: "0.00", missing: []}
+      started: "2026-11-28"
+      parts:
+        - {since: "2026-11-28", first_month: "2026-12", months: 1, monthly: "1520.00", planned: "1520.00", paid: "1520.00"}
+      total_months: 1
+      total_planned: "1520.00"
+      total_paid: "1520.00"
+
+  - id: earlier_without_split
+    # an earlier path counting months has no split: the long view reads as before
+    plans:
+      - {since: "2026-01-01", monthly: "1000.00", share: null}
+      - {since: "2026-04-01", monthly: "1200.00", share: "50"}
+    closed_from: "2026-01"
+    closed_to: "2026-06"
+    else_planned: false
+    bought:
+      "2026-04": "600.00"
+      "2026-05": "600.00"
+      "2026-06": "500.00"
+    expect:
+      window: {months: 3, planned: "1800.00", paid: "1700.00", missing: ["2026-06"]}
+      started: null
+      parts: null
+      total_months: null
+      total_planned: null
+      total_paid: null

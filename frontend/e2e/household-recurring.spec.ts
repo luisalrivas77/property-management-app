@@ -495,6 +495,35 @@ test("Wünsche asks about a fixed payment that may have ended: „Läuft weiter�
   await expect(need.getByText(/beendet\?$/)).toHaveCount(0);
 });
 
+test("§7.27 (c): a fixed payment the code found opens its own panel: amount, rhythm, debits, the price before and after", async ({
+  page,
+  signedIn,
+}) => {
+  void signedIn;
+  // 33a v16 frames 8, 9: every fixed payment on the class panel is a link to its own panel;
+  // the price card reads GET /household/recurring's `before` (D380).
+  const all = recurringSeries().map((s) => (s.label === "Streamingdienst Beispiel" ? { ...s, before: "13.99" } : s));
+  await recurringApi(page, all);
+  await budgetApi(page, false, fixedOf(all));
+  await page.goto("/household#d-budget-want");
+  await detail(page, "Wünsche").getByRole("link", { name: /Streamingdienst Beispiel/ }).first().click();
+  const panel = detail(page, "Streamingdienst Beispiel");
+  await expect(panel.getByText("Als Abo gezählt")).toBeVisible();
+  await expect(panel.getByText("Kommt jeden Monat (10 Zahlungen)")).toBeVisible();
+  await expect(panel.getByText("Letzte Abbuchungen")).toBeVisible();
+  await expect(panel).toContainText(/Ab März 2026\s*15,99\s€/);
+  await expect(panel).toContainText(/Bis Februar 2026\s*13,99\s€/);
+  await expect(panel.getByRole("button", { name: "Abo beendet" })).toBeVisible();
+
+  // The one that may have ended asks first; „Läuft noch“ only closes the question.
+  await page.goto("about:blank");
+  await page.goto(`/household#d-budget-abo-${all[3]?.sources?.[0] ?? ""}`);
+  const ended = detail(page, "Zeitschrift Muster");
+  await expect(ended.getByText("Läuft das noch?")).toBeVisible();
+  await ended.getByRole("button", { name: "Läuft noch" }).click();
+  await expect(ended.getByText("Läuft das noch?")).toHaveCount(0);
+});
+
 test("no question without the server's split, and no recurring card on Haushalt › Monat", async ({ page, signedIn }) => {
   void signedIn;
   await recurringApi(page);

@@ -108,6 +108,8 @@ def test_a_rise_beyond_the_band_stays_a_price_change():
     (series,) = view.series
     assert series.interval is RecurringInterval.MONTHLY
     assert (series.change, series.since, series.payments) == (Decimal("10.00"), "2026-09", 11)
+    # §7.27 (c), D380: the amount before the change, for the fixed payment's panel
+    assert (series.before, series.last_amount) == (Decimal("20.00"), Decimal("30.00"))
     assert view.yearly_detectable is False
 
 

@@ -9,7 +9,7 @@ from enum import StrEnum
 from typing import Annotated
 from uuid import UUID
 
-from pydantic import Field
+from pydantic import Field, SerializerFunctionWrapHandler, model_serializer
 
 from .common import _STRING_ONLY, Money, NonNegativeMoney, ReturnRate, Schema, _string_schema
 from .enums import AccountKind
@@ -133,6 +133,19 @@ class KindPlanMonth(Schema):
     difference: Money  # paid − planned
 
 
+class KindPlanPart(Schema):
+    """One adopted path's part of the paid-in long view (phase 10 §7.27 (b), D379; 33f frame
+    10c): the closed months it counts (from its first month up to the next path's), the kind's
+    monthly amount at its split, planned = monthly × months and paid = Σ the months' purchases."""
+
+    since: date  # the path's day adopted
+    first_month: YearMonth
+    months: int = Field(ge=1)
+    monthly: NonNegativeMoney
+    planned: NonNegativeMoney
+    paid: NonNegativeMoney
+
+
 class KindPlan(Schema):
     """One kind (ETF or Krypto) against the household's plan (phase 10 §7.14: mockup 33f
     frames 1, 6–6c, 10c, 10d; 33g frames 1, 6, 6b; 33i frames 6, 6b): its yearly return
@@ -161,6 +174,20 @@ class KindPlan(Schema):
     total_months: int | None = Field(default=None, ge=0)
     total_planned: NonNegativeMoney | None = None
     total_paid: NonNegativeMoney | None = None
+    # §7.27 (b), D379: the long view split at each plan change, from `started` (the first
+    # part's day); the totals above are then the parts' sums. Left out of the answer when None.
+    parts: list[KindPlanPart] | None = None
+    started: date | None = None
+
+    @model_serializer(mode="wrap")
+    def _without_no_parts(self, handler: SerializerFunctionWrapHandler):
+        # No return annotation: pydantic then keeps the fields' JSON schema for the answer.
+        data = handler(self)
+        if isinstance(data, dict):
+            for key in ("parts", "started"):
+                if data.get(key) is None:
+                    data.pop(key, None)
+        return data
 
 
 class AssetsPerformance(Schema):

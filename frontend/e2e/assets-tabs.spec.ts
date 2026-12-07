@@ -589,3 +589,39 @@ test("§7.24 D357: before the first month-end after adopting, „Für euer Ziel�
   await expect(card.getByTestId("path-chart")).toHaveCount(0);
   await expect(card.getByTestId("goal-tracking-line")).toContainText("Der Vergleich beginnt am");
 });
+
+test("§7.27 (b): the paid-in panel splits the long view at the plan change, with what each plan expected", async ({ page, signedIn }) => {
+  void signedIn;
+  // 33f frame 10c's figures (invented): 20 months of 300 € under the first plan, 22 of 350 € since.
+  const months = [{ month: "2029-10", planned: "350.00", paid: "0.00", difference: "-350.00" }];
+  const plan = {
+    word: "behind",
+    monthly: "1750.00",
+    share: "20.0",
+    since: "2028-01-01",
+    first_month: "2028-01",
+    months,
+    planned: "350.00",
+    paid: "0.00",
+    under: "350.00",
+    complete: false,
+    missing: ["2029-10"],
+    total_months: 42,
+    total_planned: "13700.00",
+    total_paid: "13050.00",
+    started: "2026-05-01",
+    parts: [
+      { since: "2026-05-01", first_month: "2026-05", months: 20, monthly: "300.00", planned: "6000.00", paid: "5700.00" },
+      { since: "2028-01-01", first_month: "2028-01", months: 22, monthly: "350.00", planned: "7700.00", paid: "7350.00" },
+    ],
+  } as AssetsPerformance["crypto_plan"];
+  await holdings(page);
+  await serve(page, "/api/assets/performance", () => ({ ...performance, crypto_plan: plan }));
+  await page.goto("/assets?tab=krypto#d-rendite-paid");
+  const panel = page.getByRole("complementary").or(page.getByRole("dialog"));
+  await expect(panel).toContainText("Seit Planstart am 1. Mai 2026");
+  await expect(panel).toContainText(/Bis Planänderung\s*20 × 300\s€\s*5\.700\s€ von 6\.000\s€/);
+  await expect(panel).toContainText(/Seit 1\. Jan\. 2028\s*22 × 350\s€\s*7\.350\s€ von 7\.700\s€/);
+  await expect(panel).toContainText(/Zusammen\s*13\.050\s€ von 13\.700\s€/);
+  await expect(panel).toContainText("Nach einer Planänderung zählt die Karte nur die Monate seitdem.");
+});

@@ -28253,6 +28253,13 @@
           "moved": {
             "type": "boolean",
             "title": "Moved"
+          },
+          "reasons": {
+            "items": {
+              "$ref": "#/components/schemas/GoalPathReason"
+            },
+            "type": "array",
+            "title": "Reasons"
           }
         },
         "additionalProperties": false,
@@ -28621,6 +28628,166 @@
         ],
         "title": "GoalPathPoint",
         "description": "The chart on Anlagen: the change needed and the change made, cumulative, per row; the\nfirst point is the day adopted (`month_end` that day, both 0), §7.13 (d) 3."
+      },
+      "GoalPathReason": {
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/GoalPathReasonKind"
+          },
+          "item": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/GoalPathReasonItem"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "event_kind": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PlannedEventKind"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Label"
+          },
+          "amount": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Amount"
+          },
+          "month": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Month"
+          },
+          "then_amount": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Then Amount"
+          },
+          "now_amount": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Now Amount"
+          },
+          "then_state": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/GoalPathState"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "now_state": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/GoalPathState"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "then_rate": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+(\\.[0-9]{1,3})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Then Rate"
+          },
+          "now_rate": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+(\\.[0-9]{1,3})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Now Rate"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "kind"
+        ],
+        "title": "GoalPathReason",
+        "description": "One reason the adopted path moved (§7.27 (a), D376). `added`/`removed`: `item`, its\n`label`, signed `amount` (a one-off's, an income change's monthly net, a purchase's or new\ncost's amount, a pay change's monthly net, a leave none) and `month` (its first);\n`event_kind` for an event. Every figure from the stored levers or the path read today."
+      },
+      "GoalPathReasonItem": {
+        "type": "string",
+        "enum": [
+          "one_off",
+          "event",
+          "income_change"
+        ],
+        "title": "GoalPathReasonItem"
+      },
+      "GoalPathReasonKind": {
+        "type": "string",
+        "enum": [
+          "goal",
+          "rates",
+          "split",
+          "added",
+          "removed",
+          "anlegbar",
+          "needs"
+        ],
+        "title": "GoalPathReasonKind",
+        "description": "What moved the adopted path (phase 10 §7.27 (a), D376), in the order listed."
       },
       "GoalPathRow": {
         "properties": {
@@ -34785,6 +34952,32 @@
               }
             ],
             "title": "Total Paid"
+          },
+          "parts": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/KindPlanPart"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parts"
+          },
+          "started": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Started"
           }
         },
         "additionalProperties": false,
@@ -34828,6 +35021,52 @@
         ],
         "title": "KindPlanMonth",
         "description": "One closed month of the plan's window: what the plan asked of this kind and what was\nbought in it (rules/investment_split.bought, a reserve account left out)."
+      },
+      "KindPlanPart": {
+        "properties": {
+          "since": {
+            "type": "string",
+            "format": "date",
+            "title": "Since"
+          },
+          "first_month": {
+            "type": "string",
+            "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])$",
+            "title": "First Month"
+          },
+          "months": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Months"
+          },
+          "monthly": {
+            "type": "string",
+            "pattern": "^[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Monthly"
+          },
+          "planned": {
+            "type": "string",
+            "pattern": "^[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Planned"
+          },
+          "paid": {
+            "type": "string",
+            "pattern": "^[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Paid"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "since",
+          "first_month",
+          "months",
+          "monthly",
+          "planned",
+          "paid"
+        ],
+        "title": "KindPlanPart",
+        "description": "One adopted path's part of the paid-in long view (phase 10 §7.27 (b), D379; 33f frame\n10c): the closed months it counts (from its first month up to the next path's), the kind's\nmonthly amount at its split, planned = monthly × months and paid = Σ the months' purchases."
       },
       "LateBooking": {
         "properties": {
@@ -45815,6 +46054,18 @@
               }
             ],
             "title": "Since"
+          },
+          "before": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]+(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Before"
           },
           "payments": {
             "type": "integer",

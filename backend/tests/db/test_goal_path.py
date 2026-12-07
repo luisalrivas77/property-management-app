@@ -745,3 +745,45 @@ def test_nothing_waits_when_the_repayment_took_the_crypto_share(world):
     assert [r.invested for r in rows] == [Decimal("75.00"), Decimal("85.00"), Decimal("75.00")]
     assert [r.waiting for r in rows] == [Decimal("0.00")] * 3
     assert all(r.invested_gap == Decimal("531.00") - r.invested for r in rows)
+
+
+def test_the_reason_line_names_what_moved(world):
+    """§7.27 (a), D376, D377: while the adopted path has moved, GET /household-goal names what
+    moved it; unmoved, its answer has no `reasons` at all. A rate typed after adopting moves
+    it; a one-off saved since is named beside it with its label, amount and month, read from
+    the row that adopted the path (33c frame 9). Durchspielen's preview carries no reasons."""
+    from hausbuch.schemas.goal import GoalPathReasonItem, GoalPathReasonKind
+    from hausbuch.schemas.plan import OneOff
+
+    _goal_world(world)
+    _adopt(world)
+    got = _answer(world)
+    assert not got.goal_path.adopted.moved and got.goal_path.adopted.reasons == []
+    assert "reasons" not in got.goal_path.adopted.model_dump(mode="json")
+
+    _save(world, value_change=ValueChange(depot=Decimal("0.040")))
+    got = _answer(world)
+    assert got.goal_path.adopted.moved
+    assert [r.kind for r in got.goal_path.adopted.reasons] == [GoalPathReasonKind.RATES]
+
+    gift = OneOff(month="2027-09", amount=Decimal("-100.00"), label="Geschenk")
+    row = _save(world, one_offs=[gift])
+    got = _answer(world)
+    reasons = got.goal_path.adopted.reasons
+    assert [(r.kind, r.item, r.label, r.amount, r.month) for r in reasons] == [
+        (GoalPathReasonKind.RATES, None, None, None, None),
+        (
+            GoalPathReasonKind.ADDED,
+            GoalPathReasonItem.ONE_OFF,
+            "Geschenk",
+            Decimal("-100.00"),
+            "2027-09",
+        ),
+    ]
+    preview = world.query(goal_service.preview_goal, TODAY, row.levers)
+    assert preview.goal_path.adopted.moved and preview.goal_path.adopted.reasons == []
+
+    # adopted again: unmoved, the reasons gone
+    _adopt(world)
+    got = _answer(world)
+    assert not got.goal_path.adopted.moved and got.goal_path.adopted.reasons == []
