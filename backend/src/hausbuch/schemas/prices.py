@@ -239,6 +239,9 @@ class EtfToday(Schema):
     documents_by_kind: list[EtfDocumentKind] = Field(default_factory=list)
     documents_new_since: date | None = None
     documents_new: int = Field(default=0, ge=0)
+    # Phase 10 §7.28 (d), D386 (33g frame 5, „zusammen 400 €“): Σ of the depots' valued cash
+    # lines not in transit, the lines their cards show; None without one. Read only.
+    cash_total_eur: Money | None = None
 
 
 class AssetRow(Schema):
@@ -265,6 +268,13 @@ class AssetRow(Schema):
     has_source: bool  # a fetched source can price it; False: „Kursquelle wählen“
     latest_price: PriceLabel | None = None
     updated_at: datetime
+
+
+class PricePreview(Schema):
+    """GET /assets/price-preview (phase 10 §7.28 (b), D384): units × the typed price, half-up
+    to the cent, for the price box's line „42 Anteile × 44,80 € = 1.882 €“; nothing stored."""
+
+    value_eur: Money
 
 
 class TypedPriceBody(Schema):

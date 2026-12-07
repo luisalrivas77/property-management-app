@@ -582,6 +582,12 @@ def etf_today(conn: Connection, on: date) -> EtfToday:
         )
     each, others = shares({a.account_id: a.total_eur for a in accounts})
     all_docs, unread, kinds, since, new = document_counts(conn, on)
+    held_cash = [
+        x.value_eur
+        for a in accounts
+        for x in a.cash
+        if x.value_eur is not None and not x.in_transit
+    ]
     return EtfToday(
         on=on,
         accounts=[a.model_copy(update={"share": each[a.account_id]}) for a in accounts],
@@ -594,6 +600,7 @@ def etf_today(conn: Connection, on: date) -> EtfToday:
         documents_by_kind=kinds,
         documents_new_since=since,
         documents_new=new,
+        cash_total_eur=sum(held_cash, Decimal("0.00")) if held_cash else None,
     )
 
 

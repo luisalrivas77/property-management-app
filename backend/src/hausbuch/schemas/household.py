@@ -1170,6 +1170,10 @@ class DepotDocumentStatus(Schema):
     document_date: date | None = None
     created_at: datetime
     reading: str | None = None  # ProposalStatus of the latest reading
+    # Phase 10 §7.28 (c), D385 (33g frame 11): the depot whose movements, reports or imports
+    # were read from the document; None when it names none or more than one. Read only.
+    account_id: UUID | None = None
+    account_label: str | None = None
 
 
 class EtfOverview(Schema):

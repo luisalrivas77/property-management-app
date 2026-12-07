@@ -161,6 +161,12 @@ def to_eur(amount: Decimal, on: date, rates: Sequence[FxRate]) -> tuple[date, De
     return rate.on, (amount / rate.per_eur).quantize(PRICE_PLACES, ROUND_HALF_UP)
 
 
+def units_value(units: Decimal, price_eur: Decimal) -> Decimal:
+    """Units × price, half-up to the cent: a position's value, and the price box's preview
+    (phase 10 §7.28 (b), D384)."""
+    return (units * price_eur).quantize(CENT, ROUND_HALF_UP)
+
+
 def value(
     position: Position, price: PricePoint | None, on: date, *, cash: bool = False
 ) -> Valuation:
@@ -186,7 +192,7 @@ def value(
         position=position,
         on=on,
         price=price,
-        value_eur=(position.units * price.price_eur).quantize(CENT, ROUND_HALF_UP),
+        value_eur=units_value(position.units, price.price_eur),
         stale=is_stale(price, on),
     )
 

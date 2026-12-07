@@ -335,3 +335,79 @@ def test_the_plans_monthly_sum_per_class_and_each_plans_last_payment_day():
     )
     assert plans_last_paid(lines, broker) == {"broker-ag": date(2026, 11, 3)}
     assert plans_monthly(broker + plans) == {PlanClass.DEPOT: Decimal("1000")}
+
+
+def test_each_document_names_its_one_depot_and_the_cash_is_summed(run, read, fresh_workspaces):
+    """§7.28 (c), (d): a document read onto one depot names it, one read onto two depots or
+    none names none; `cash_total_eur` is Σ of the depots' cash lines not in transit."""
+    ws, _ = fresh_workspaces
+    main = _depot(run, ws, "Depot A")
+    second = _depot(run, ws, "Depot B")
+    at = datetime(2026, 6, 20, 9, tzinfo=UTC)
+
+    def document(ctx, name):
+        sha = hashlib.sha256(name.encode()).digest()
+        ctx.conn.execute(
+            insert(file_table).values(
+                workspace_id=ctx.workspace_id,
+                sha256=sha,
+                size_bytes=1,
+                media_type="application/pdf",
+                storage_key=f"test/{sha.hex()}",
+                created_at=at,
+            )
+        )
+        return ctx.conn.execute(
+            insert(document_table)
+            .values(
+                workspace_id=ctx.workspace_id,
+                file_sha256=sha,
+                source="upload",
+                type="other",
+                subtype="trade_confirmation",
+                title=name,
+                received_at=at,
+                created_at=at,
+                updated_at=at,
+            )
+            .returning(document_table.c.id)
+        ).scalar_one()
+
+    def moved(ctx, account_id, asset_id, document_id):
+        ctx.conn.execute(
+            insert(movement_table).values(
+                workspace_id=ctx.workspace_id,
+                account_id=account_id,
+                asset_id=asset_id,
+                kind="acquisition",
+                quantity=Decimal(1),
+                eur_amount=Decimal("-10.00"),
+                occurred_at=at,
+                source="user",
+                status="confirmed",
+                document_id=document_id,
+                created_at=ctx.now,
+            )
+        )
+
+    def seed(ctx):
+        fund = _asset(ctx, kind="etf", isin="IE000INVDOC1", name="Fonds A")
+        one, both, none = document(ctx, "one"), document(ctx, "both"), document(ctx, "none")
+        moved(ctx, main, fund, one)
+        moved(ctx, main, fund, both)
+        moved(ctx, second, fund, both)
+        return one, both, none
+
+    one, both, none = run(ws, seed, now=NOW)
+    tab = read(ws, overview.etf_today, ON)
+    named = {d.document_id: (d.account_id, d.account_label) for d in tab.documents}
+    assert named[one] == (main, "Depot A")
+    assert named[both] == (None, None)
+    assert named[none] == (None, None)
+    cash = [
+        x.value_eur
+        for a in tab.accounts
+        for x in a.cash
+        if x.value_eur is not None and not x.in_transit
+    ]
+    assert tab.cash_total_eur == (sum(cash, Decimal("0.00")) if cash else None)

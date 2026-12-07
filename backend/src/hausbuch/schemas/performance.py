@@ -628,6 +628,51 @@ class YearPaidOut(Schema):
     year: TaxYear
     loan_payments: Money
     other_costs: Money
+    # Phase 10 §7.28 (g), D389 (33j frame 7, „11 × 908 €“): the months with a booked loan payment
+    # (its service month, else its booking month) and the one monthly rate when every such
+    # month's interest + principal is the same (rules/performance/rest_of_year.loan_rate).
+    loan_months: int = Field(default=0, ge=0)
+    loan_rate: Money | None = None
+
+
+class ForecastRow(Schema):
+    """One row of the rest of the year's forecast (§7.28 (f) 2): its month, category and signed
+    amount (income +, costs −), and its basis: the tenancy's rent row, the loan's schedule or the
+    cost line (an allocation) it repeats."""
+
+    month: int = Field(ge=1, le=12)
+    category: AllocationCategory
+    amount: Money
+    basis: Literal["tenancy", "loan", "allocation"]
+    basis_id: UUID
+
+
+class RestOfYear(Schema):
+    """Phase 10 §7.28 (f), D388 (33j frame 6, „davon 1 Monat Prognose“): the running year's
+    months after `through_month` as a forecast from the rent rows, the loan schedules and the
+    cost lines; never stored, never booked, never in the projection, the sale or the goal.
+    `first_month` is January, or the handover's month in the purchase year; `through_month` the
+    last month whose regular payments are all booked (None: none); the sums are magnitudes,
+    net_cash = rent_in + umlagen_in − loan_payments − other_costs; year_net_cash = the actual
+    year so far's net_cash + net_cash."""
+
+    year: TaxYear
+    first_month: int = Field(ge=1, le=12)
+    through_month: int | None = Field(default=None, ge=1, le=12)
+    months: list[int] = Field(default_factory=list)
+    rows: list[ForecastRow] = Field(default_factory=list)
+    rent_in: Money
+    umlagen_in: Money
+    loan_payments: Money
+    other_costs: Money
+    net_cash: Money
+    year_net_cash: Money
+
+    @model_validator(mode="after")
+    def _sums(self) -> Self:
+        if self.net_cash != self.rent_in + self.umlagen_in - self.loan_payments - self.other_costs:
+            raise ValueError("net_cash = rent + NK − loan − costs")
+        return self
 
 
 class Actuals(Schema):
@@ -636,6 +681,8 @@ class Actuals(Schema):
     # Phase 10 §7.14: per year of `years`, its cash paid out split into the loan's rate and the
     # other costs (services/performance.paid_out); read only.
     paid_out: list[YearPaidOut] = Field(default_factory=list)
+    # Phase 10 §7.28 (f): the running year's forecast while it is owned and not over; read only.
+    rest_of_year: RestOfYear | None = None
 
 
 class BridgeChange(Schema):
@@ -666,6 +713,18 @@ class SaleCompared(Schema):
     bridge: list[BridgeChange] = Field(default_factory=list)
 
 
+class ValueGrowthHistory(Schema):
+    """§7.28 (e), as `PlanHousePrices` (§7.13 (d) 5, D316): every run of `window_years` of the
+    German house price index, Q4 to Q4; `reached` of `windows` grew at least as fast as the
+    value growth; `never` when none did (the mark); `thin` under five windows (no mark)."""
+
+    window_years: int = Field(ge=1)
+    windows: int = Field(ge=0)
+    reached: int = Field(ge=0)
+    never: bool
+    thin: bool
+
+
 class Projection(Schema):
     property_id: UUID
     scenario: Levers
@@ -678,6 +737,10 @@ class Projection(Schema):
     # Phase 10 §7.14: the GET route's answer when a lever is overridden (the screen's „Bisher /
     # Neu“), None otherwise (services/performance.compare_sales).
     compared: SaleCompared | None = None
+    # Phase 10 §7.28 (e), D387 (33j frame 1c, „Noch nie erreicht“): the shown value growth
+    # against the German house price index over the years to the sale (D316's check); None in
+    # the generic advice mode or without a window. Read only.
+    house_prices: ValueGrowthHistory | None = None
 
 
 # --- The Nebenkostenpauschale rise test (D155) -------------------------------------------

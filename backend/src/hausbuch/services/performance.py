@@ -25,18 +25,32 @@ from uuid import UUID
 from sqlalchemy import Connection
 
 from hausbuch.rules.errors import SCENARIO_SALE_YEAR_BEFORE_TODAY
+from hausbuch.rules.goal import risks
+from hausbuch.rules.goal.series import house_price_series
+from hausbuch.rules.loan_schedule import build_schedule
+from hausbuch.rules.performance import rest_of_year as R
 from hausbuch.rules.performance.flat_rate import flat_rate_check
 from hausbuch.rules.performance.projection import actual_years, project
+from hausbuch.rules.performance.rest_of_year import LoanRate, loan_rate
+from hausbuch.rules.performance.synthesize import _covered as covered_months
+from hausbuch.rules.performance.synthesize import cost_templates
 from hausbuch.rules.tax import registry
+from hausbuch.rules.tax._common import RunYears, of_year
 from hausbuch.rules.tax.spekulation import tax_free_from
+from hausbuch.schemas.allocation import AllocationCategory as C
+from hausbuch.schemas.enums import OperatingCostsTerms
 from hausbuch.schemas.performance import (
     Actuals,
     BridgeChange,
     FlatRateCheck,
+    ForecastRow,
     Levers,
     Projection,
+    RestOfYear,
     SaleCompared,
+    ValueGrowthHistory,
     YearFigures,
+    YearKind,
     YearPaidOut,
 )
 from hausbuch.schemas.tax import DraftFacts
@@ -48,6 +62,8 @@ from .loans import list_loans
 from .return_inputs import tax_contexts
 from .scenarios import SCENARIO, default_scenario, get_scenario
 from .tax import draft_facts
+
+LOAN_CATEGORIES = frozenset({C.LOAN_INTEREST, C.LOAN_PRINCIPAL})
 
 
 def _facts(conn: Connection, property_id: UUID, today: date) -> DraftFacts:
@@ -65,17 +81,118 @@ def performance_actuals(conn: Connection, property_id: UUID, *, today: date) -> 
     years = actual_years(
         facts, today, owner_profiles(conn), income_facts(conn), contexts=tax_contexts(conn)
     )
-    return Actuals(property_id=property_id, years=years, paid_out=[paid_out(y) for y in years])
+    rates = _loan_rates(facts, [y.year for y in years])
+    current = years[-1] if years else None
+    rest = None
+    if current is not None and current.kind is YearKind.ACTUAL_PARTIAL:
+        rest = forecast_rest_of_year(conn, facts, today, current.net_cash)
+    return Actuals(
+        property_id=property_id,
+        years=years,
+        paid_out=[paid_out(y, rates.get(y.year)) for y in years],
+        rest_of_year=rest,
+    )
 
 
-def paid_out(year: YearFigures) -> YearPaidOut:
+def paid_out(year: YearFigures, rate: LoanRate | None = None) -> YearPaidOut:
     """Phase 10 §7.14 (mockup 33j frame 7): the year's cash paid out as the loan's rate
     (interest + principal) and the other costs (running costs + Umlagen paid out); the two
-    add to cash_out exactly (rules/performance/year_figures sums the same four)."""
+    add to cash_out exactly (rules/performance/year_figures sums the same four). §7.28 (g):
+    the months with a loan payment and the one monthly rate, when `rate` is given and its
+    months × rate is the year's loan payments."""
+    loan_payments = year.interest + year.principal_repaid
+    one = None
+    if rate is not None and rate.rate is not None and rate.rate * rate.months == loan_payments:
+        one = rate.rate
     return YearPaidOut(
         year=year.year,
-        loan_payments=year.interest + year.principal_repaid,
+        loan_payments=loan_payments,
         other_costs=year.running_costs + year.umlagen_out,
+        loan_months=rate.months if rate is not None else 0,
+        loan_rate=one,
+    )
+
+
+def _loan_rates(facts: DraftFacts, years: list[int]) -> dict[int, LoanRate]:
+    """§7.28 (g): per year the loan payments §5.1 counts in it (as the year's figures do), by
+    their service month, else their booking month."""
+    run_years = RunYears(facts.allocations)
+    out = {}
+    for year in years:
+        rule_set = registry.rule_set_or_latest(year)
+        rows = of_year(facts.allocations, year, rule_set, run_years(rule_set))
+        out[year] = loan_rate(
+            (
+                (a.service_period.start.month if a.service_period else a.booking_date.month),
+                a.amount,
+            )
+            for a in rows
+            if a.category in LOAN_CATEGORIES
+        )
+    return out
+
+
+def forecast_rest_of_year(
+    conn: Connection, facts: DraftFacts, today: date, so_far: Decimal
+) -> RestOfYear | None:
+    """§7.28 (f), D388: the running year's forecast (rules/performance/rest_of_year) from the
+    tenancies' rent rows, the loans' schedules (their own terms) and the cost lines; `so_far`
+    is the actual year's net cash. None when the year is over or the handover is after it."""
+    prop = facts.property
+    year = today.year
+    if today >= date(year, 12, 31) or prop.purchase_date.year > year:
+        return None
+    first = prop.purchase_date.month if prop.purchase_date.year == year else 1
+    tenancies = [
+        R.Tenancy(
+            key=t.id,
+            start=t.start_date,
+            end=t.end_date,
+            included=t.operating_costs_terms is OperatingCostsTerms.INCLUDED,
+            rents=[
+                R.RentRow(r.effective_from, r.cold_rent, r.operating_costs_prepayment)
+                for r in t.rents
+            ],
+        )
+        for t in facts.tenancies
+    ]
+    loans = {
+        loan.id: [
+            R.Entry(e.due_on, e.interest, e.principal)
+            for e in build_schedule(loan.terms).entries
+            if e.due_on.year == year
+        ]
+        for loan in list_loans(conn, prop.id)
+        if loan.terms is not None
+    }
+    booked = {key: months for key, (months, _) in covered_months(facts.allocations, year).items()}
+    costs = [
+        R.CostLine(t.category, t.line.booking_date, t.line.amount, t.cadence, t.line.allocation_id)
+        for t in cost_templates(facts.allocations, today)
+    ]
+    got = R.rest_of_year(today, first, tenancies, loans, booked, costs)
+    kinds = {t.key: "tenancy" for t in tenancies} | {key: "loan" for key in loans}
+    return RestOfYear(
+        year=year,
+        first_month=first,
+        through_month=got.through_month,
+        months=list(got.months),
+        rows=[
+            ForecastRow(
+                month=r.month,
+                category=r.category,
+                amount=r.amount,
+                basis=kinds.get(r.basis, "allocation"),
+                basis_id=r.basis,
+            )
+            for r in got.rows
+        ],
+        rent_in=got.rent_in,
+        umlagen_in=got.umlagen_in,
+        loan_payments=got.loan_payments,
+        other_costs=got.other_costs,
+        net_cash=got.net_cash,
+        year_net_cash=so_far + got.net_cash,
     )
 
 
@@ -172,6 +289,8 @@ def performance_projection(
         )
 
     shown = run(levers)
+    if compare:  # the route's read (§7.28 (e)); the other callers want the figures only
+        shown = shown.model_copy(update={"house_prices": value_growth_history(conn, levers, today)})
     if not (compare and typed):
         return shown
     try:
@@ -181,6 +300,28 @@ def performance_projection(
     if saved == levers:
         return shown
     return shown.model_copy(update={"compared": compare_sales(run(saved), shown)})
+
+
+def value_growth_history(
+    conn: Connection, levers: Levers, today: date
+) -> ValueGrowthHistory | None:
+    """§7.28 (e), D387: D316's check of the value growth against the German house price index,
+    over the years from today's month to the sale's 31 Dec (at least 1)."""
+    from .plan import advice_mode  # services.plan reads this module
+
+    months_left = (levers.sale_year - today.year) * 12 + 12 - today.month
+    found = risks.house_prices(
+        levers.value_growth, house_price_series(), months_left, advice_mode(conn)
+    )
+    if found is None:
+        return None
+    return ValueGrowthHistory(
+        window_years=found.window_years,
+        windows=found.windows,
+        reached=found.reached,
+        never=found.never,
+        thin=found.thin,
+    )
 
 
 def growth_projector(
