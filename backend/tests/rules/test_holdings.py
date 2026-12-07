@@ -111,6 +111,30 @@ def test_the_cards_leave_out_what_has_no_number():
     assert seen.next_tranche.value_eur is None  # its coin has no price
     assert seen.accounts[0].value_eur == Decimal("150.00")
     assert seen.accounts[0].unvalued_coins == 1
+    # §7.29 (e), D394: the wallet's „Gewinn seit Kauf“ over the coin whose gain is known
+    a = seen.accounts[0]
+    assert (a.bought_value_eur, a.bought_eur, a.unrealized_eur) == (
+        Decimal("150.00"),
+        Decimal("100.00"),
+        Decimal("50.00"),
+    )
+    assert a.unrealized_excluded == 1
+
+
+def test_an_account_without_a_known_gain_has_none():
+    """§7.29 (e), D394: no coin with a price and a cost: no „Gewinn seit Kauf“, the coins
+    counted as left out; an account without coins leaves nothing out."""
+    no_price = _coin([_lot("1", "10.00", date(2025, 1, 10))], None)
+    wallet = CryptoAccount(account_id=ACCOUNT, label="W", kind="wallet", value_eur=Decimal("0"))
+    empty = CryptoAccount(account_id=uuid.uuid4(), label="E", kind="wallet", value_eur=Decimal("0"))
+    seen = H.summary(ON, [no_price], [wallet, empty])
+    for account, excluded in zip(seen.accounts, (1, 0), strict=True):
+        assert (account.bought_value_eur, account.bought_eur, account.unrealized_eur) == (
+            None,
+            None,
+            None,
+        )
+        assert account.unrealized_excluded == excluded
 
 
 def test_nothing_held_has_no_tranche():

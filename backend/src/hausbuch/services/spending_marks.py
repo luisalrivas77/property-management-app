@@ -66,6 +66,7 @@ from hausbuch.schemas.recurring import (
 
 from .allocations import user_id
 from .context import CommandContext
+from .documents import LOCAL_TIME_ZONE
 from .errors import NotFoundError
 from .events import append_event
 from .workspace_settings import private_ai_allowed
@@ -78,9 +79,9 @@ HISTORY_START = date(2026, 1, 1)  # the household's bank history (§7.9 (b) 1)
 def _ordered(as_of: datetime | None = None):  # noqa: ANN202
     """The answers in the order stored; `as_of`: only those given by then (health-check)."""
     m = mark_table.c
-    query = select(m.allocation_id, m.series_key, m.series_interval, m.answer).order_by(
-        m.created_at, m.id
-    )
+    query = select(
+        m.allocation_id, m.series_key, m.series_interval, m.answer, m.created_at
+    ).order_by(m.created_at, m.id)
     return query if as_of is None else query.where(m.created_at <= as_of)
 
 
@@ -105,7 +106,12 @@ def series_marks(conn: Connection, as_of: datetime | None = None) -> list[Series
     (a key, no interval, §7.18 (g)) is none."""
     m = mark_table.c
     return [
-        SeriesMark(r.series_key, RecurringInterval(r.series_interval), SpendingMarkAnswer(r.answer))
+        SeriesMark(
+            r.series_key,
+            RecurringInterval(r.series_interval),
+            SpendingMarkAnswer(r.answer),
+            r.created_at.astimezone(LOCAL_TIME_ZONE).date(),  # „Läuft noch“'s day (§7.29 (b))
+        )
         for r in conn.execute(
             _ordered(as_of).where(m.series_key.is_not(None), m.series_interval.is_not(None))
         )

@@ -103,9 +103,10 @@ export function FixedPaymentsCard({
   const hiddenHere = (recurring.data?.hidden ?? []).filter(
     (s) => codes.has(s.lines?.[0]?.category ?? "") && !shownNow.has(seriesId(s)),
   );
-  // a hidden series of the code ended („Beendet“); a hidden AI series was „Kein Abo“ (frame 12)
-  const ended = hiddenHere.filter((s) => s.source !== "ai");
-  const notSubscriptions = hiddenHere.filter((s) => s.source === "ai");
+  // a hidden series of the code ended („Beendet“); a hidden AI series was „Kein Abo“ (frame 12),
+  // and so was a series of the code answered „Kein Abo“ (§7.29 (b), D391: `not_subscription`)
+  const ended = hiddenHere.filter((s) => s.source !== "ai" && !s.not_subscription);
+  const notSubscriptions = hiddenHere.filter((s) => s.source === "ai" || s.not_subscription);
 
   async function notEnded(series: RecurringSeries) {
     if (inFlight.current) return;
@@ -361,12 +362,13 @@ function monthBefore(month: string): string {
 
 /** Frames 8, 9 (phase 10 §7.27 (c), D380): a fixed payment the code found, in its own panel:
  * „Im Monat“ (the Budget's figure) with its rhythm and price change; for one that may have ended
- * „Läuft das noch?“ with „Ja, beendet“ (`hidden`) and „Läuft noch“ (closes the question here,
- * stored nowhere, Q-O230); „Als Abo gezählt“ (how it comes, its payments); with a saved budget
- * what it plans for it („Im Budget“, or cancelled by the plan); „Letzte Abbuchungen“ (folded
- * past five); „Preis“ from the server's `before` and last amount; „Abo beendet“ (`hidden`,
- * Q-O229). Reads GET /household/recurring (shared with the card) and the saved budget the
- * Monat page already holds; every figure is the server's. */
+ * „Läuft das noch?“ with „Ja, beendet“ (`hidden`) and „Läuft noch“ (`running`, §7.29 (b), D392:
+ * stored, so the question comes back only at the next missed debit); „Als Abo gezählt“ (how it
+ * comes, its payments); with a saved budget what it plans for it („Im Budget“, or cancelled by
+ * the plan); „Letzte Abbuchungen“ (folded past five); „Preis“ from the server's `before` and last
+ * amount; „Abo beendet“ (`hidden`) and „Kein Abo“ (`not_subscription`, §7.29 (b), D391). Reads
+ * GET /household/recurring (shared with the card) and the saved budget the Monat page already
+ * holds; every figure is the server's. */
 export function FixedPaymentPanel({
   row,
   className,
@@ -398,13 +400,16 @@ export function FixedPaymentPanel({
   const series = seriesOf(recurring.data.series, row.key);
   if (series === undefined) return <OneLine>{t.paymentGone}</OneLine>;
   const found = series;
-  async function ended() {
+  async function answer(given: "hidden" | "not_subscription" | "running") {
     setBusy(true);
     setError(null);
     try {
-      await postSeriesMark(found, "hidden");
+      await postSeriesMark(found, given);
       onChanged();
-      onDone();
+      if (given === "running") {
+        setRunning(true); // stays open: the question is answered, the panel reads on
+        recurring.reload();
+      } else onDone();
     } catch (caught) {
       setError(caught);
     } finally {
@@ -447,10 +452,10 @@ export function FixedPaymentPanel({
             <CardHead icon="?">{t.stillRunningAsk}</CardHead>
             <OneLine>{mb.lastDebited(f.date(found.last_on))}</OneLine>
             <Buttons>
-              <Button disabled={busy} onClick={() => void ended()}>
+              <Button disabled={busy} onClick={() => void answer("hidden")}>
                 {mb.yesEnded}
               </Button>
-              <Button secondary disabled={busy} onClick={() => setRunning(true)}>
+              <Button secondary disabled={busy} onClick={() => void answer("running")}>
                 {t.stillRuns}
               </Button>
             </Buttons>
@@ -487,15 +492,20 @@ export function FixedPaymentPanel({
           </Card>
         ) : null}
         {error != null ? <ErrorNotice error={error} /> : null}
+        {running ? <PanelNote>{t.stillRunsNoted}</PanelNote> : null}
         {asked ? null : (
-          <>
+          <div className="fixed-payment-foot">
             <Buttons>
-              <Button secondary disabled={busy} onClick={() => void ended()}>
+              <Button secondary disabled={busy} onClick={() => void answer("hidden")}>
                 {t.subscriptionEnded}
+              </Button>
+              <Button secondary disabled={busy} onClick={() => void answer("not_subscription")}>
+                {t.notSubscription}
               </Button>
             </Buttons>
             <PanelNote>{t.subscriptionEndedNote}</PanelNote>
-          </>
+            <PanelNote>{t.notSubscriptionPanelNote}</PanelNote>
+          </div>
         )}
       </PanelBody>
     </>

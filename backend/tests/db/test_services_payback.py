@@ -141,16 +141,41 @@ def test_cash_back_is_the_actual_net_cash_and_break_even_is_not_reached(world):
 
 def test_break_even_already_in_an_actual_year(world):
     """Paid in 300,000.00 − 299,000.00 = 1,000.00; 2026 brings 3,500.00 − 1,400.00 − 250.00
-    = 1,850.00, so the money is back in 2026; 1,850 ÷ 1,000 = 185.0 %."""
+    = 1,850.00, so on 31 Dec 2026 (nothing left to forecast) the money is back in 2026;
+    1,850 ÷ 1,000 = 185.0 %.
+
+    On 21 Nov 2026 (phase 10 §7.29 (f), D395) the running year's forecast counts too: the first
+    line counted is August's (booked_from 8), so the rate expects August to December and is
+    paid once; September and October are past (not forecast, §7.29 (f) 1), November and December
+    are forecast: two rates of 1,400.00 = −2,800.00; the upkeep of the two months left, 600.00 ×
+    2 ÷ 12 = 100.00 (no income entered, so no tax difference): −2,900.00. The running sum is
+    1,850.00 − 2,900.00 = −1,050.00 and no later year brings income, so no break-even. The cash
+    back and the percent stay the money that arrived."""
     pid, loan = _flat(world, principal="299000.00")
     _year_2026(world, pid, loan, "3500.00")
 
-    row, _ = _payback(world, pid)
+    result = world.query(properties_payback, today=date(2026, 12, 31))
+    (row,) = [p for p in result.properties if p.property_id == pid]
     assert (row.paid_in, row.cash_back, row.percent, row.break_even_year) == (
         Decimal("1000.00"),
         Decimal("1850.00"),
         Decimal("185.0"),
         2026,
+    )
+    assert row.years[0].forecast is None
+
+    row, _ = _payback(world, pid)
+    assert (row.cash_back, row.percent, row.break_even_year) == (
+        Decimal("1850.00"),
+        Decimal("185.0"),
+        None,
+    )
+    running = row.years[0]
+    assert (running.year, running.net_cash, running.forecast, running.cumulative) == (
+        2026,
+        Decimal("1850.00"),
+        Decimal("-2900.00"),
+        Decimal("-1050.00"),
     )
 
 

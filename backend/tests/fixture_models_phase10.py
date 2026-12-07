@@ -320,6 +320,7 @@ class SeriesMarkIn(Schema):
     key: str
     interval: RecurringInterval
     answer: SpendingMarkAnswer
+    given_on: date | None = None  # §7.29 (b): the day it was given („Läuft noch“ reads it)
 
 
 class SeriesExpect(Schema):
@@ -331,6 +332,7 @@ class SeriesExpect(Schema):
     change: Money | None
     since: YearMonth | None
     payments: int
+    not_subscription: bool = False  # §7.29 (b), D391: hidden as „Kein Abo“
 
 
 class RecurringExpect(Schema):
@@ -1732,6 +1734,8 @@ class SellPlanExpectLot(Schema):
 
 
 class SellPlanExpect(Schema):
+    # §7.29 (a), D390: a plan given but without a lead answers as without one, with this reason
+    no_goal: Literal["no_lead"] | None = None
     lead_due: Money | None = None
     lead_today: Money | None = None
     uncounted: Money | None = None
@@ -1794,6 +1798,88 @@ class SellPlanFixture(Schema):
     reminders: list[SellReminderCase]
 
 
+# --- rest_of_year_sale (§7.29 (f), D395) ------------------------------------------------------
+
+
+class FoldYearIn(Schema):
+    year: int
+    kind: Literal["actual", "actual_partial", "projected"]
+    net_cash: Money
+
+
+class FoldYearOut(Schema):
+    year: int
+    cumulative: Money
+    forecast: Money | None = None
+
+
+class FoldExpect(Schema):
+    years: list[FoldYearOut]
+    break_even_year: int | None
+    cash_back: Money
+    # the sale's cash flow per owned year on 31 Dec (actual and projected years)
+    cash_flows: list[Money]
+
+
+class FoldCase(Schema):
+    id: str
+    paid_in: Money
+    years: list[FoldYearIn]
+    forecast: Money | None
+    expect: FoldExpect
+
+    @model_validator(mode="after")
+    def _arithmetic(self) -> Self:
+        running = Decimal("0.00")
+        for given, want in zip(self.years, self.expect.years, strict=True):
+            ahead = self.forecast if given.kind == "actual_partial" else None
+            running += given.net_cash + (ahead or Decimal("0.00"))
+            if want.year != given.year or want.cumulative != running or want.forecast != ahead:
+                raise ValueError(f"{self.id}: {want.year} does not add up")
+        return self
+
+
+class RunningCashExpect(Schema):
+    months: int = Field(ge=1, le=12)
+    upkeep: Money
+    tax: Money
+    running_cash: Money
+
+
+class RunningCashCase(Schema):
+    """§7.29 (f) 2: the forecast as the sale counts it (no step at New Year)."""
+
+    id: str
+    today: date
+    first_month: int = Field(ge=1, le=12)
+    cash: Money
+    upkeep_per_year: Money
+    effect_actual: Money | None
+    effect_with: Money | None
+    # continuity on 1 Jan: the year so far, and the year the projection had on 31 Dec
+    actual_net_cash: Money | None = None
+    projected_net_cash: Money | None = None
+    expect: RunningCashExpect
+
+    @model_validator(mode="after")
+    def _arithmetic(self) -> Self:
+        want = self.expect
+        if want.running_cash != self.cash - want.upkeep - want.tax:
+            raise ValueError(f"{self.id}: running_cash ≠ cash − upkeep − tax")
+        if (self.actual_net_cash is None) != (self.projected_net_cash is None):
+            raise ValueError(f"{self.id}: give both continuity figures or neither")
+        if self.actual_net_cash is not None and self.projected_net_cash is not None:
+            gap = self.actual_net_cash + want.running_cash - self.projected_net_cash
+            if abs(gap) > Decimal("0.01"):
+                raise ValueError(f"{self.id}: a step of {gap} at New Year")
+        return self
+
+
+class RestOfYearSaleFixture(Schema):
+    cases: list[FoldCase]
+    running_cash: list[RunningCashCase]
+
+
 MODELS: dict[str, type[Schema]] = {
     "reference_returns": ReferenceFixture,
     "budget_fixed": FixedFixture,
@@ -1829,6 +1915,7 @@ MODELS: dict[str, type[Schema]] = {
     "goal_moved": GoalMovedFixture,  # §7.27 (a)
     "kind_plan_parts": KindPlanPartsFixture,  # §7.27 (b)
     "rest_of_year": RestOfYearFixture,  # §7.28 (f), (g)
+    "rest_of_year_sale": RestOfYearSaleFixture,  # §7.29 (f), D395
     "fund_price_sources": FundSourcesFixture,  # §7.28 (a)
     "sell_plan": SellPlanFixture,  # §7.26 (a), (b)
 }

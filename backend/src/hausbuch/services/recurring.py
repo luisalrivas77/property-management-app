@@ -72,7 +72,8 @@ def spending_lines(conn: Connection, today: date) -> list[SpendingLine]:
         )
         .order_by(t.booking_date, t.id, a.id)
     ):
-        line = MonthLine(
+        # the database's own values, so not validated again (phase 10 §7.29 (d): 1 200 lines)
+        line = MonthLine.model_construct(
             allocation_id=r.id,
             category=AllocationCategory(r.category),
             amount=r.amount,
@@ -156,5 +157,10 @@ def recurring_from(inputs: RecurringInputs, today: date) -> RecurringPayments:
 
 
 def recurring_payments(conn: Connection, today: date) -> RecurringPayments:
-    """GET /household/recurring (see the module)."""
-    return recurring_from(recurring_inputs(conn, today), today)
+    """GET /household/recurring (see the module): the kept series the Budget, the plan and
+    „Behalten“ read (`recurring_found`), so the route computes them at most once per data
+    version and day, and not again after a write to a table they do not read (phase 10
+    §7.29 (d)); the same answer as `recurring_from(recurring_inputs(conn, today), today)`."""
+    from .plan_inputs import PlanInputs  # services.plan_inputs reads this module
+
+    return recurring_found(PlanInputs(conn, today), today)

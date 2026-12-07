@@ -47,6 +47,11 @@ class SpendingMarkAnswer(StrEnum):
     AUTO = "auto"
     PAYEE_REGULAR = "payee_regular"
     PAYEE_AUTO = "payee_auto"
+    # Phase 10 §7.29 (b), D391, D392 (migration 0066), on a series: „Kein Abo“ on a series the
+    # code found (`hidden` stays „Abo beendet“ there, and „Kein Abo“ on an AI series), and
+    # „Läuft noch“ (the series runs; its missed payment asked no more until the next one)
+    NOT_SUBSCRIPTION = "not_subscription"
+    RUNNING = "running"
 
 
 class SpendingJudgementKind(StrEnum):
@@ -77,7 +82,16 @@ ALLOCATION_ANSWERS = frozenset(
     {SpendingMarkAnswer.ONE_OFF, SpendingMarkAnswer.REGULAR, SpendingMarkAnswer.AUTO}
 )
 PAYEE_ANSWERS = frozenset({SpendingMarkAnswer.PAYEE_REGULAR, SpendingMarkAnswer.PAYEE_AUTO})
-SERIES_ANSWERS = frozenset({SpendingMarkAnswer.HIDDEN, SpendingMarkAnswer.SHOWN})
+SERIES_ANSWERS = frozenset(
+    {
+        SpendingMarkAnswer.HIDDEN,
+        SpendingMarkAnswer.SHOWN,
+        SpendingMarkAnswer.NOT_SUBSCRIPTION,
+        SpendingMarkAnswer.RUNNING,
+    }
+)
+# §7.29 (b), D391: the answers that take a series off the lists and the Budget (under `hidden`)
+HIDING_ANSWERS = frozenset({SpendingMarkAnswer.HIDDEN, SpendingMarkAnswer.NOT_SUBSCRIPTION})
 
 # A series' payee key (rules.matching.payee_key): upper-case words, never empty.
 SeriesKey = Annotated[str, Field(min_length=1, max_length=500)]
@@ -116,13 +130,19 @@ class RecurringSeries(Schema):
     # single payment („erst 1 Zahlung“); a code series at least two.
     source: SeriesSource = SeriesSource.CODE
     reason: str | None = None
+    # Phase 10 §7.29 (b), D391: True on a hidden series answered „Kein Abo“
+    # (`not_subscription`), not „Abo beendet“; left out of the answer otherwise
+    not_subscription: bool | None = None
 
     @model_serializer(mode="wrap")
     def _without_no_before(self, handler: SerializerFunctionWrapHandler):
         # No return annotation: pydantic then keeps the fields' JSON schema for the answer.
         data = handler(self)
-        if isinstance(data, dict) and data.get("before") is None:
-            data.pop("before", None)
+        if isinstance(data, dict):
+            if data.get("before") is None:
+                data.pop("before", None)
+            if not data.get("not_subscription"):
+                data.pop("not_subscription", None)
         return data
 
     @model_validator(mode="after")
@@ -165,8 +185,9 @@ class OneOffMarkRequest(Schema):
 
 
 class SeriesMarkRequest(Schema):
-    """POST /household/recurring-marks: „kein Abo“ (`hidden`) or „Wieder anzeigen“
-    (`shown`) on a series, by its payee key and interval."""
+    """POST /household/recurring-marks: „Abo beendet“ / „kein Abo“ (`hidden`), „Wieder
+    anzeigen“ (`shown`), „Kein Abo“ on a series the code found (`not_subscription`) or „Läuft
+    noch“ (`running`, §7.29 (b)) on a series, by its payee key and interval."""
 
     key: SeriesKey
     interval: RecurringInterval
@@ -175,7 +196,7 @@ class SeriesMarkRequest(Schema):
     @model_validator(mode="after")
     def _answer(self) -> Self:
         if self.answer not in SERIES_ANSWERS:
-            raise ValueError("a series is answered hidden or shown")
+            raise ValueError("a series is answered hidden, shown, not_subscription or running")
         return self
 
 

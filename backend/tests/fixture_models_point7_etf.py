@@ -41,13 +41,18 @@ class LoanIn(Schema):
     entries: list[EntryIn]
 
 
-class BookedIn(Schema):
+class PaidIn(Schema):
+    """Lines the running year counts (§11, as its figures do), flagged recurring or not, with a
+    service period or not: one payment per listed month (a month listed twice is two payments).
+    `months` are the lines' booking months (January for a line of an earlier year)."""
+
     category: AllocationCategory
-    of: str  # a tenancy's or a loan's id
+    of: str | None = None  # a tenancy's or a loan's id; None when the line names neither
+    amount: Money  # signed, as booked
     months: list[int]
 
     @model_validator(mode="after")
-    def _months(self) -> BookedIn:
+    def _months(self) -> PaidIn:
         if any(not 1 <= m <= 12 for m in self.months):
             raise ValueError("a month outside 1–12")
         return self
@@ -58,6 +63,7 @@ class CostIn(Schema):
     last: date
     amount: Money  # signed, as booked (a cost −)
     cadence: int = Field(ge=1, le=12)
+    first: date | None = None  # the category's first booking; None: before the year
 
 
 class RowOut(Schema):
@@ -78,9 +84,9 @@ class RestExpect(Schema):
     net_cash: Money
 
     @model_validator(mode="after")
-    def _rows_in_months(self) -> RestExpect:
-        if any(r.month not in self.months for r in self.rows):
-            raise ValueError("a row outside the forecast months")
+    def _months_are_the_rows(self) -> RestExpect:
+        if self.months != sorted({r.month for r in self.rows}):
+            raise ValueError("months are the rows' months, ascending")
         return self
 
 
@@ -88,9 +94,11 @@ class RestCase(Schema):
     id: str
     today: date
     first_month: int = Field(ge=1, le=12)
+    # the first month a line counted in the year belongs to (§7.28 (g)); None: none is counted
+    booked_from: int | None = Field(default=None, ge=1, le=12)
     tenancies: list[TenancyIn]
     loans: list[LoanIn]
-    booked: list[BookedIn]
+    paid: list[PaidIn]
     costs: list[CostIn]
     expect: RestExpect
 

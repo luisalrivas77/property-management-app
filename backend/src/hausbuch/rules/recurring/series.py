@@ -52,6 +52,13 @@ services.health.rule_version() does not change with it.
   „Kein Abo“ (`hidden`) is the newest answer on (key,
   interval); a hidden AI series holds no payment (the AI's `subscription` then counts the
   payments regular, rules/health/one_offs step 5).
+- **„Kein Abo“ and „Läuft noch“ on a series the code found** (phase 10 §7.29 (b), D391,
+  D392; fixture recurring.yaml): `not_subscription` hides a series as `hidden` does (it is
+  listed under `hidden`, flagged `not_subscription`, and counts as hidden wherever `hidden`
+  does), while `hidden` there stays „Abo beendet“. `running` lists the series as `shown` does;
+  while it is the newest answer, given on day A on or after the newest payment, and the series
+  has missed no more intervals today than on A ((A − last payment) in days ÷ the upper gap,
+  rounded down), a `maybe_ended` series reads `active`: the panel asks again at the next miss.
 """
 
 from collections.abc import Iterable, Mapping, Sequence
@@ -68,6 +75,7 @@ from hausbuch.rules.matching import Payee, payee, same_words
 from hausbuch.schemas.allocation import AllocationCategory
 from hausbuch.schemas.health import GroupPayment
 from hausbuch.schemas.recurring import (
+    HIDING_ANSWERS,
     RecurringInterval,
     RecurringPayments,
     RecurringSeries,
@@ -136,11 +144,13 @@ class SpendingLine:
 
 @dataclass(frozen=True)
 class SeriesMark:
-    """A stored answer on a series, in the order stored."""
+    """A stored answer on a series, in the order stored; `on` the Berlin day it was given
+    (read for `running` only, §7.29 (b))."""
 
     key: str
     interval: RecurringInterval
     answer: SpendingMarkAnswer
+    on: date | None = None
 
 
 @dataclass(frozen=True)
@@ -209,6 +219,9 @@ def payee_groups(lines: Iterable[SpendingLine]) -> list[list[SpendingLine]]:
         by_words.setdefault(words, []).append(line)
     keys = list(by_words)
     parent = list(range(len(keys)))
+    firsts: dict[str, list[int]] = {}
+    for i, words in enumerate(keys):
+        firsts.setdefault(words[0], []).append(i)
 
     def root(i: int) -> int:
         while parent[i] != i:
@@ -217,7 +230,7 @@ def payee_groups(lines: Iterable[SpendingLine]) -> list[list[SpendingLine]]:
         return i
 
     for i, a in enumerate(keys):
-        for j in range(i + 1, len(keys)):
+        for j in _related(keys, i, firsts):
             if root(i) != root(j) and same_words(a, keys[j]):
                 parent[root(j)] = root(i)
     groups: dict[int, list[SpendingLine]] = {}
@@ -226,6 +239,21 @@ def payee_groups(lines: Iterable[SpendingLine]) -> list[list[SpendingLine]]:
     return [
         sorted(g, key=lambda li: (li.booked_on, str(li.allocation_id))) for g in groups.values()
     ]
+
+
+def _related(keys: Sequence[tuple[str, ...]], i: int, firsts: Mapping[str, list[int]]) -> list[int]:
+    """The spellings after `keys[i]` that same_words may join to it, ascending: those whose
+    first word starts keys[i]'s first word or is started by it. Every case of
+    rules.matching._identity needs that (the same words, a word prefix, the same first two or
+    three words, one first word starting the other, the same first word), so the pairs left
+    out are never one payee and the groups are the ones every pair would give (phase 10
+    §7.29 (d): GET /household/recurring compared every pair of about 300 spellings)."""
+    first = keys[i][0]
+    found: set[int] = set()
+    for word, indices in firsts.items():
+        if word.startswith(first) or first.startswith(word):
+            found.update(j for j in indices if j > i)
+    return sorted(found)
 
 
 def _key(lines: Sequence[SpendingLine]) -> str:
@@ -343,28 +371,47 @@ def find(lines: Iterable[SpendingLine], today: date) -> list[Found]:
     return out
 
 
+Answers = Mapping[tuple[str, RecurringInterval], tuple[int, SpendingMarkAnswer, date | None]]
+
+
 def newest_series_marks(
     marks: Iterable[SeriesMark],
-) -> dict[tuple[str, RecurringInterval], tuple[int, SpendingMarkAnswer]]:
-    """The newest answer per (key, interval), with its place in the stored order."""
-    out: dict[tuple[str, RecurringInterval], tuple[int, SpendingMarkAnswer]] = {}
+) -> dict[tuple[str, RecurringInterval], tuple[int, SpendingMarkAnswer, date | None]]:
+    """The newest answer per (key, interval), with its place in the stored order and its
+    day."""
+    out: dict[tuple[str, RecurringInterval], tuple[int, SpendingMarkAnswer, date | None]] = {}
     for i, mark in enumerate(marks):
-        out[(mark.key, mark.interval)] = (i, mark.answer)
+        out[(mark.key, mark.interval)] = (i, mark.answer, mark.on)
     return out
 
 
-def _answer(
-    found: Found, answers: Mapping[tuple[str, RecurringInterval], tuple[int, SpendingMarkAnswer]]
-) -> SpendingMarkAnswer | None:
-    """The answer that counts for a series: per its interval, for a switched series the newest
-    across monthly and yearly."""
+def _newest(found: Found, answers: Answers) -> tuple[int, SpendingMarkAnswer, date | None] | None:
+    """The answer that counts for a series with its day: per its interval, for a switched
+    series the newest across monthly and yearly."""
     intervals = (
         (RecurringInterval.MONTHLY, RecurringInterval.YEARLY)
         if found.switched
         else (found.rhythm.interval,)
     )
     given = [answers[(found.key, i)] for i in intervals if (found.key, i) in answers]
-    return max(given, key=lambda g: g[0])[1] if given else None
+    return max(given, key=lambda g: g[0]) if given else None
+
+
+def _answer(found: Found, answers: Answers) -> SpendingMarkAnswer | None:
+    """The answer that counts for a series (_newest's)."""
+    newest = _newest(found, answers)
+    return None if newest is None else newest[1]
+
+
+def _still_running(found: Found, answers: Answers) -> bool:
+    """§7.29 (b), D392: „Läuft noch“ is the newest answer, given on or after the newest
+    payment, and the series has missed no interval since it was given."""
+    newest = _newest(found, answers)
+    if newest is None or newest[1] is not SpendingMarkAnswer.RUNNING or newest[2] is None:
+        return False
+    given = newest[2]
+    last = found.last.booked_on
+    return given >= last and (given - last).days // found.rhythm.max_gap >= found.missed
 
 
 def reach(
@@ -392,7 +439,7 @@ def state(found: Found, reached: Mapping[UUID, date]) -> RecurringState:
 def _said_yes(
     line: SpendingLine,
     judged: SeriesJudged,
-    answers: Mapping[tuple[str, RecurringInterval], tuple[int, SpendingMarkAnswer]],
+    answers: Answers,
 ) -> RecurringInterval | None:
     """The interval of a person's „Ja, ein Abo“ on the payment (see the module), else None."""
     if judged.kind is not SpendingJudgementKind.SUBSCRIPTION or judged.interval is None:
@@ -401,7 +448,7 @@ def _said_yes(
     if not words:
         return None
     newest = answers.get((" ".join(words), judged.interval))
-    if newest is None or newest[1] is not SpendingMarkAnswer.SHOWN:
+    if newest is None or newest[1] not in (SpendingMarkAnswer.SHOWN, SpendingMarkAnswer.RUNNING):
         return None
     return judged.interval
 
@@ -411,7 +458,7 @@ def ai_found(
     judged: Mapping[UUID, SeriesJudged],
     found: Sequence[Found],
     today: date,
-    answers: Mapping[tuple[str, RecurringInterval], tuple[int, SpendingMarkAnswer]] | None = None,
+    answers: Answers | None = None,
 ) -> list[Found]:
     """The AI's series (see the module), every state, before their answers; `answers`
     (newest_series_marks) only for „Ja, ein Abo“."""
@@ -480,7 +527,7 @@ def series_held(
     answers = newest_series_marks(marks)
     out = {li.allocation_id for f in found for li in f.lines}
     for f in ai_found(lines, judged, found, today, answers):
-        if _answer(f, answers) is not SpendingMarkAnswer.HIDDEN:
+        if _answer(f, answers) not in HIDING_ANSWERS:
             out |= {li.allocation_id for li in f.lines}
     return frozenset(out)
 
@@ -536,7 +583,11 @@ def recurring(
             continue
         row = _shown(found, reached, with_lines=with_lines)
         answer = _answer(found, answers)
-        (hidden if answer is SpendingMarkAnswer.HIDDEN else shown).append(row)
+        if answer is SpendingMarkAnswer.NOT_SUBSCRIPTION:
+            row = row.model_copy(update={"not_subscription": True})
+        elif row.state is RecurringState.MAYBE_ENDED and _still_running(found, answers):
+            row = row.model_copy(update={"state": RecurringState.ACTIVE})
+        (hidden if answer in HIDING_ANSWERS else shown).append(row)
     shown.sort(key=_order)
     hidden.sort(key=_order)
     active = [s for s in shown if s.state is RecurringState.ACTIVE]

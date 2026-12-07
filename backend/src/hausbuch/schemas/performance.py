@@ -648,13 +648,16 @@ class ForecastRow(Schema):
 
 
 class RestOfYear(Schema):
-    """Phase 10 §7.28 (f), D388 (33j frame 6, „davon 1 Monat Prognose“): the running year's
-    months after `through_month` as a forecast from the rent rows, the loan schedules and the
-    cost lines; never stored, never booked, never in the projection, the sale or the goal.
-    `first_month` is January, or the handover's month in the purchase year; `through_month` the
-    last month whose regular payments are all booked (None: none); the sums are magnitudes,
+    """Phase 10 §7.28 (f), D388 (33j frame 6, „davon 1 Monat Prognose“), amended by §7.29 (f) 1:
+    the running year's forecast, counted per basis (each tenancy's rent and NK, each loan's
+    interest and principal, each cost line: its expected months less the lines the year counts)
+    from the rent rows, the loan schedules and the cost lines; never stored, never booked.
+    `months` are the rows' months; `first_month` is January, or the handover's month in the
+    purchase year; `through_month` (shown only) the last month whose rents and rates are paid as
+    often as they expect to it (None: none); the sums are magnitudes,
     net_cash = rent_in + umlagen_in − loan_payments − other_costs; year_net_cash = the actual
-    year so far's net_cash + net_cash."""
+    year so far's net_cash + net_cash. The sale and the payback count it with the upkeep and the
+    tax difference of the months left (Projection.rest_of_year_cash)."""
 
     year: TaxYear
     first_month: int = Field(ge=1, le=12)
@@ -676,6 +679,30 @@ class RestOfYear(Schema):
     def _sums(self) -> Self:
         if self.net_cash != self.rent_in + self.umlagen_in - self.loan_payments - self.other_costs:
             raise ValueError("net_cash = rent + NK − loan − costs")
+        return self
+
+
+class RestOfYearSplit(Schema):
+    """Phase 10 §7.29 (f) 2, 3: the running year's forecast as the sale counts it, in parts:
+    the forecast rows' net cash (GET …/performance/actuals' `rest_of_year.net_cash`), the
+    scenario's upkeep and the tax difference of the months `from_month` (today's, or the
+    handover's) to December; the sale counts cash − upkeep − tax (Projection.rest_of_year_cash).
+    `tax` is the change of the year's tax effect: + more tax, − a refund. `forecast` = cash −
+    upkeep − tax; `year_net_cash` = the actual year so far's net_cash + forecast (the running
+    year's cash flow in the sale)."""
+
+    year: TaxYear
+    from_month: int = Field(ge=1, le=12)
+    cash: Money
+    upkeep: Money
+    tax: Money
+    forecast: Money
+    year_net_cash: Money
+
+    @model_validator(mode="after")
+    def _adds_up(self) -> Self:
+        if self.forecast != self.cash - self.upkeep - self.tax:
+            raise ValueError("forecast = cash − upkeep − tax")
         return self
 
 
@@ -745,6 +772,15 @@ class Projection(Schema):
     # against the German house price index over the years to the sale (D316's check); None in
     # the generic advice mode or without a window. Read only.
     house_prices: ValueGrowthHistory | None = None
+    # Phase 10 §7.29 (f), D395 (Q-O235, Luis 7 Dec 2026: „count it“): the running year's
+    # forecast as the sale counts it: GET …/performance/actuals' `rest_of_year.net_cash` less
+    # the scenario's upkeep and the tax difference of the months left (§7.29 (f) 2, no step at
+    # New Year), added to that year's cash flow in the sale; None when there is no forecast
+    # (31 Dec, a later handover, the ownership ended). Never in the year's own figures.
+    rest_of_year_cash: Money | None = None
+    # §7.29 (f) 3 (one figure on both screens): rest_of_year_cash's parts, for the flat's
+    # „Jahr für Jahr“; None exactly when rest_of_year_cash is.
+    rest_of_year_split: RestOfYearSplit | None = None
 
 
 # --- The Nebenkostenpauschale rise test (D155) -------------------------------------------
@@ -1207,6 +1243,10 @@ class PaybackYear(Schema):
     cash_before_tax: Money | None = None
     tax_refund: Money | None = None
     tax_assessed: bool = False
+    # Phase 10 §7.29 (f), D395: on the running year only, the forecast months' net cash
+    # (Projection.rest_of_year_cash), counted in `cumulative` beside net_cash (so cumulative −
+    # the year before = net_cash + forecast); None otherwise.
+    forecast: Money | None = None
 
 
 class SaleToday(Schema):

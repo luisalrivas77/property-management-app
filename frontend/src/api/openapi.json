@@ -20962,6 +20962,48 @@
               }
             ],
             "title": "Share"
+          },
+          "bought_value_eur": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bought Value Eur"
+          },
+          "bought_eur": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bought Eur"
+          },
+          "unrealized_eur": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unrealized Eur"
+          },
+          "unrealized_excluded": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Unrealized Excluded",
+            "default": 0
           }
         },
         "additionalProperties": false,
@@ -40624,6 +40666,18 @@
             "type": "boolean",
             "title": "Tax Assessed",
             "default": false
+          },
+          "forecast": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Forecast"
           }
         },
         "additionalProperties": false,
@@ -44013,6 +44067,28 @@
                 "type": "null"
               }
             ]
+          },
+          "rest_of_year_cash": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rest Of Year Cash"
+          },
+          "rest_of_year_split": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RestOfYearSplit"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "additionalProperties": false,
@@ -46607,6 +46683,17 @@
               }
             ],
             "title": "Reason"
+          },
+          "not_subscription": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Not Subscription"
           }
         },
         "additionalProperties": false,
@@ -47939,7 +48026,61 @@
           "year_net_cash"
         ],
         "title": "RestOfYear",
-        "description": "Phase 10 §7.28 (f), D388 (33j frame 6, „davon 1 Monat Prognose“): the running year's\nmonths after `through_month` as a forecast from the rent rows, the loan schedules and the\ncost lines; never stored, never booked, never in the projection, the sale or the goal.\n`first_month` is January, or the handover's month in the purchase year; `through_month` the\nlast month whose regular payments are all booked (None: none); the sums are magnitudes,\nnet_cash = rent_in + umlagen_in − loan_payments − other_costs; year_net_cash = the actual\nyear so far's net_cash + net_cash."
+        "description": "Phase 10 §7.28 (f), D388 (33j frame 6, „davon 1 Monat Prognose“), amended by §7.29 (f) 1:\nthe running year's forecast, counted per basis (each tenancy's rent and NK, each loan's\ninterest and principal, each cost line: its expected months less the lines the year counts)\nfrom the rent rows, the loan schedules and the cost lines; never stored, never booked.\n`months` are the rows' months; `first_month` is January, or the handover's month in the\npurchase year; `through_month` (shown only) the last month whose rents and rates are paid as\noften as they expect to it (None: none); the sums are magnitudes,\nnet_cash = rent_in + umlagen_in − loan_payments − other_costs; year_net_cash = the actual\nyear so far's net_cash + net_cash. The sale and the payback count it with the upkeep and the\ntax difference of the months left (Projection.rest_of_year_cash)."
+      },
+      "RestOfYearSplit": {
+        "properties": {
+          "year": {
+            "type": "integer",
+            "maximum": 2100.0,
+            "minimum": 2000.0,
+            "title": "Year"
+          },
+          "from_month": {
+            "type": "integer",
+            "maximum": 12.0,
+            "minimum": 1.0,
+            "title": "From Month"
+          },
+          "cash": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Cash"
+          },
+          "upkeep": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Upkeep"
+          },
+          "tax": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Tax"
+          },
+          "forecast": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Forecast"
+          },
+          "year_net_cash": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Year Net Cash"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "year",
+          "from_month",
+          "cash",
+          "upkeep",
+          "tax",
+          "forecast",
+          "year_net_cash"
+        ],
+        "title": "RestOfYearSplit",
+        "description": "Phase 10 §7.29 (f) 2, 3: the running year's forecast as the sale counts it, in parts:\nthe forecast rows' net cash (GET …/performance/actuals' `rest_of_year.net_cash`), the\nscenario's upkeep and the tax difference of the months `from_month` (today's, or the\nhandover's) to December; the sale counts cash − upkeep − tax (Projection.rest_of_year_cash).\n`tax` is the change of the year's tax effect: + more tax, − a refund. `forecast` = cash −\nupkeep − tax; `year_net_cash` = the actual year so far's net_cash + forecast (the running\nyear's cash flow in the sale)."
       },
       "RetentionClass": {
         "type": "string",
@@ -49922,7 +50063,8 @@
           "no_goal",
           "not_tracked",
           "reserve_goal",
-          "no_walk"
+          "no_walk",
+          "no_lead"
         ],
         "title": "SellNoGoal",
         "description": "Why no purchase has a goal price (§7.26 (a) 1)."
@@ -50282,7 +50424,7 @@
           "answer"
         ],
         "title": "SeriesMarkRequest",
-        "description": "POST /household/recurring-marks: „kein Abo“ (`hidden`) or „Wieder anzeigen“\n(`shown`) on a series, by its payee key and interval."
+        "description": "POST /household/recurring-marks: „Abo beendet“ / „kein Abo“ (`hidden`), „Wieder\nanzeigen“ (`shown`), „Kein Abo“ on a series the code found (`not_subscription`) or „Läuft\nnoch“ (`running`, §7.29 (b)) on a series, by its payee key and interval."
       },
       "SeriesSource": {
         "type": "string",
@@ -50969,7 +51111,9 @@
           "shown",
           "auto",
           "payee_regular",
-          "payee_auto"
+          "payee_auto",
+          "not_subscription",
+          "running"
         ],
         "title": "SpendingMarkAnswer",
         "description": "A person's answer (§7.9 (f)): `one_off` and `regular` on a single payment (an\nallocation, (c)); `hidden` („kein Abo“) and `shown` („Wieder anzeigen“) on a series (its\npayee key and interval, (b))."

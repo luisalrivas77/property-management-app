@@ -62,6 +62,9 @@ const de = {
   reasonReturn: (now: string, then: string) => `Nötige Rendite jetzt ${now} statt ${then}`,
   reasonNeeds: "Was das Ziel braucht, hat sich geändert",
   moreReasons: (n: number) => `+ ${n} weitere`,
+  // §7.29 (c), D393: the panel listing every reason
+  reasonsTitle: "Was den Plan bewegt hat",
+  reasonsSub: "Seit ihr den Plan übernommen habt",
 
   // !, a goal out of reach (frames 6, 7)
   adjustTitle: "Erst das Ziel anpassen",
@@ -419,6 +422,8 @@ const en: Translation<typeof de> = {
   reasonReturn: (now, then) => `Return needed now ${now} instead of ${then}`,
   reasonNeeds: "What the goal needs has changed",
   moreReasons: (n) => `+ ${n} more`,
+  reasonsTitle: "What moved the plan",
+  reasonsSub: "Since you adopted the plan",
 
   adjustTitle: "Adjust the goal first",
   atMost: (year, ceiling) => `at most by ${year} · with ${ceiling} a month`,

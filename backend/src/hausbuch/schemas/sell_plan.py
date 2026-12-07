@@ -45,6 +45,9 @@ class SellNoGoal(StrEnum):
     NOT_TRACKED = "not_tracked"  # no plan adopted, the plan moved, or another route followed
     RESERVE_GOAL = "reserve_goal"  # the goal counts the reserve, not crypto
     NO_WALK = "no_walk"  # the plan's walk has no value at the due month
+    # §7.29 (a), D390 (Luis, 7 Dec 2026): the plan reaches the target with no lead (on it or
+    # behind), so it needs all of crypto: no goal price, nothing ready, no reminder
+    NO_LEAD = "no_lead"
 
 
 class SellPlanLot(Schema):

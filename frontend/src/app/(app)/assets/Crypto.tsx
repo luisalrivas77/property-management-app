@@ -45,6 +45,7 @@ import {
   CardStack,
   Chip,
   FigureRow,
+  Fn,
   Footnotes,
   LinkCard,
   LinkRow,
@@ -574,6 +575,7 @@ function Crypto({
               rows={free}
               all={byAsset}
               link={sellDetail.linkProps("plan")}
+              noLead={sell?.no_goal === "no_lead"}
             />
           )}
           <p className="muted hint">
@@ -782,11 +784,14 @@ function SellPlanCard({
   rows,
   all,
   link,
+  noLead = false,
 }: {
   data: CryptoHoldings;
   rows: CryptoAssetSum[];
   all: CryptoAssetSum[];
   link: LinkProps;
+  /** §7.29 (a), D390: the plan has no lead, so nothing is ready; the line says so */
+  noLead?: boolean;
 }) {
   const c = useT(cryptoText);
   const f = useFormat();
@@ -798,7 +803,7 @@ function SellPlanCard({
       </CardHead>
       <span className="k-big">{kf.euro(data.tax_free_today_eur)}</span>
       <OneLine>
-        {rows.length > 0 ? c.sellLine : c.sellNone}
+        {noLead ? c.sellNoLeadLine : rows.length > 0 ? c.sellLine : c.sellNone}
         {data.tax_free_today_excluded
           ? ` · ${c.taxFreeCardExcluded(data.tax_free_today_excluded)}`
           : ""}
@@ -1018,9 +1023,13 @@ function AccountPanel({
         ? 1
         : 0
     : 0;
+  // §7.29 (e), D394 (frames 7, 7b): a wallet's „Gewinn seit Kauf“, the server's sums over the
+  // coins whose gain is known; an exchange keeps its performance steps only (no frame draws both)
+  const gainKnown = wallet && account.unrealized_eur != null && account.bought_eur != null && account.bought_value_eur != null;
   const order = [
     waiting ? "waiting" : null,
     "coins",
+    gainKnown ? "gain" : null,
     ...Array<string>(perfSteps).fill("perf"),
     portfolio ? "pay" : null,
     coins.length > 0 || wallet ? "check" : null,
@@ -1139,12 +1148,39 @@ function AccountPanel({
           )}
           {lines.length > 0 ? <Calc lines={lines} /> : null}
         </PanelStep>
+        {gainKnown ? (
+          <PanelStep title={`${num("gain")} · ${c.coinStep2}`}>
+            <Calc
+              label={c.coinStep2}
+              lines={[
+                { key: "value", op: "carry", label: c.coinValueToday, value: kf.euro(account.bought_value_eur!) },
+                {
+                  key: "cost",
+                  op: "−",
+                  label: (
+                    <>
+                      {c.coinBoughtFor} <Fn n={1} />
+                    </>
+                  ),
+                  value: kf.euro(account.bought_eur!),
+                },
+                { key: "gain", op: "=", label: c.coinGain, value: kf.signedEuro(account.unrealized_eur!) },
+              ]}
+            />
+            <Footnotes
+              notes={[
+                { n: 1, text: c.accountGainNote },
+                ...(account.unrealized_excluded ? [{ text: c.accountGainExcluded(account.unrealized_excluded) }] : []),
+              ]}
+            />
+          </PanelStep>
+        ) : null}
         {portfolio ? (
           <>
             <PerformanceSteps
               figures={portfolio.figures}
               portfolios={[portfolio]}
-              first={num("coins") + 1}
+              first={num(gainKnown ? "gain" : "coins") + 1}
               note={c.perfNote}
             />
             <PanelStep title={`${num("pay")} · ${t.paymentsTitle}`}>
@@ -1658,7 +1694,9 @@ function NoGoalNote({ plan }: { plan: SellPlan }) {
         ? c.sellReserveGoal
         : plan.no_goal === "no_walk"
           ? c.sellNoWalk
-          : c.sellNotTracked;
+          : plan.no_goal === "no_lead"
+            ? c.sellNoLead
+            : c.sellNotTracked;
   return (
     <PanelNote>
       {reason} <Link href="/household?tab=ziel">{c.sellToGoal} ›</Link>

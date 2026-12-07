@@ -8216,6 +8216,17 @@ export interface components {
             total_eur: string;
             /** Share */
             share?: string | null;
+            /** Bought Value Eur */
+            bought_value_eur?: string | null;
+            /** Bought Eur */
+            bought_eur?: string | null;
+            /** Unrealized Eur */
+            unrealized_eur?: string | null;
+            /**
+             * Unrealized Excluded
+             * @default 0
+             */
+            unrealized_excluded: number;
         };
         /**
          * CryptoAssetSum
@@ -15661,6 +15672,8 @@ export interface components {
              * @default false
              */
             tax_assessed: boolean;
+            /** Forecast */
+            forecast?: string | null;
         };
         /**
          * PayeeMarkRequest
@@ -16947,6 +16960,9 @@ export interface components {
             assumptions?: components["schemas"]["Assumption"][];
             compared?: components["schemas"]["SaleCompared"] | null;
             house_prices?: components["schemas"]["ValueGrowthHistory"] | null;
+            /** Rest Of Year Cash */
+            rest_of_year_cash?: string | null;
+            rest_of_year_split?: components["schemas"]["RestOfYearSplit"] | null;
         };
         /**
          * ProjectionAssumption
@@ -17916,6 +17932,8 @@ export interface components {
             source: components["schemas"]["SeriesSource"];
             /** Reason */
             reason?: string | null;
+            /** Not Subscription */
+            not_subscription?: boolean | null;
         };
         /**
          * RecurringState
@@ -18437,13 +18455,16 @@ export interface components {
         ReserveState: "below" | "reached";
         /**
          * RestOfYear
-         * @description Phase 10 §7.28 (f), D388 (33j frame 6, „davon 1 Monat Prognose“): the running year's
-         *     months after `through_month` as a forecast from the rent rows, the loan schedules and the
-         *     cost lines; never stored, never booked, never in the projection, the sale or the goal.
-         *     `first_month` is January, or the handover's month in the purchase year; `through_month` the
-         *     last month whose regular payments are all booked (None: none); the sums are magnitudes,
+         * @description Phase 10 §7.28 (f), D388 (33j frame 6, „davon 1 Monat Prognose“), amended by §7.29 (f) 1:
+         *     the running year's forecast, counted per basis (each tenancy's rent and NK, each loan's
+         *     interest and principal, each cost line: its expected months less the lines the year counts)
+         *     from the rent rows, the loan schedules and the cost lines; never stored, never booked.
+         *     `months` are the rows' months; `first_month` is January, or the handover's month in the
+         *     purchase year; `through_month` (shown only) the last month whose rents and rates are paid as
+         *     often as they expect to it (None: none); the sums are magnitudes,
          *     net_cash = rent_in + umlagen_in − loan_payments − other_costs; year_net_cash = the actual
-         *     year so far's net_cash + net_cash.
+         *     year so far's net_cash + net_cash. The sale and the payback count it with the upkeep and the
+         *     tax difference of the months left (Projection.rest_of_year_cash).
          */
         RestOfYear: {
             /** Year */
@@ -18468,6 +18489,32 @@ export interface components {
             other_costs: string;
             /** Net Cash */
             net_cash: string;
+            /** Year Net Cash */
+            year_net_cash: string;
+        };
+        /**
+         * RestOfYearSplit
+         * @description Phase 10 §7.29 (f) 2, 3: the running year's forecast as the sale counts it, in parts:
+         *     the forecast rows' net cash (GET …/performance/actuals' `rest_of_year.net_cash`), the
+         *     scenario's upkeep and the tax difference of the months `from_month` (today's, or the
+         *     handover's) to December; the sale counts cash − upkeep − tax (Projection.rest_of_year_cash).
+         *     `tax` is the change of the year's tax effect: + more tax, − a refund. `forecast` = cash −
+         *     upkeep − tax; `year_net_cash` = the actual year so far's net_cash + forecast (the running
+         *     year's cash flow in the sale).
+         */
+        RestOfYearSplit: {
+            /** Year */
+            year: number;
+            /** From Month */
+            from_month: number;
+            /** Cash */
+            cash: string;
+            /** Upkeep */
+            upkeep: string;
+            /** Tax */
+            tax: string;
+            /** Forecast */
+            forecast: string;
             /** Year Net Cash */
             year_net_cash: string;
         };
@@ -19178,7 +19225,7 @@ export interface components {
          * @description Why no purchase has a goal price (§7.26 (a) 1).
          * @enum {string}
          */
-        SellNoGoal: "no_goal" | "not_tracked" | "reserve_goal" | "no_walk";
+        SellNoGoal: "no_goal" | "not_tracked" | "reserve_goal" | "no_walk" | "no_lead";
         /**
          * SellPlan
          * @description GET /holdings/crypto/sell-plan (§7.26 (a) 7).
@@ -19309,8 +19356,9 @@ export interface components {
         SellState: "ready" | "price_low" | "not_tax_free" | "tax_free" | "no_cost" | "no_price";
         /**
          * SeriesMarkRequest
-         * @description POST /household/recurring-marks: „kein Abo“ (`hidden`) or „Wieder anzeigen“
-         *     (`shown`) on a series, by its payee key and interval.
+         * @description POST /household/recurring-marks: „Abo beendet“ / „kein Abo“ (`hidden`), „Wieder
+         *     anzeigen“ (`shown`), „Kein Abo“ on a series the code found (`not_subscription`) or „Läuft
+         *     noch“ (`running`, §7.29 (b)) on a series, by its payee key and interval.
          */
         SeriesMarkRequest: {
             /** Key */
@@ -19618,7 +19666,7 @@ export interface components {
          *     payee key and interval, (b)).
          * @enum {string}
          */
-        SpendingMarkAnswer: "one_off" | "regular" | "hidden" | "shown" | "auto" | "payee_regular" | "payee_auto";
+        SpendingMarkAnswer: "one_off" | "regular" | "hidden" | "shown" | "auto" | "payee_regular" | "payee_auto" | "not_subscription" | "running";
         /**
          * SpendingMarkRecorded
          * @description The answer as stored: the row's id and when.

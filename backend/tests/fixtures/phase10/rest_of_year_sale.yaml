@@ -1,0 +1,166 @@
+# Phase 10 §7.29 (f), D395 (Q-O235 answered by Luis on 7 Dec 2026: „count it“): the running
+# year's forecast months (rest_of_year.yaml, §7.28 (f), D388) count in the flat's sale and
+# payback. Every figure is INVENTED, never the household's.
+#
+# `years`: phase 4's years of a property, actual then projected (kind actual, actual_partial: the
+# running year so far, projected: next January on). `forecast`: the running year's forecast as
+# the sale counts it (`running_cash` below: the forecast rows' net cash per basis, rest_of_year.yaml,
+# less the upkeep and the tax a projected year carries, for the months left), null when none is
+# (31 Dec, a later handover, ownership ended).
+#
+# Rules checked (rules/performance/payback.series, break_even; projection.year_cash_flows):
+# - cumulative = the running sum of net_cash, plus the forecast at the actual_partial year
+#   (named there as `forecast`; null on every other year). A forecast with no actual_partial
+#   year counts nowhere.
+# - break_even_year = the first year whose cumulative reaches paid_in (none when none does).
+# - cash_back = Σ net_cash of the actual years: money that arrived, so the forecast is not in it.
+# - cash_flows = each year's flow on 31 Dec in the sale (profit, IRR): net_cash, plus the
+#   forecast on the actual_partial year. The year's own figures (net_cash) never change.
+cases:
+  - id: forecast_brings_break_even_a_year_earlier
+    # 6,000 + 11,000 = 17,000 < 20,000 without the forecast (break-even 2027); with December's
+    # 3,500.00 the running year reaches 20,500.00.
+    paid_in: '20000.00'
+    forecast: '3500.00'
+    years:
+      - {year: 2025, kind: actual, net_cash: '6000.00'}
+      - {year: 2026, kind: actual_partial, net_cash: '11000.00'}
+      - {year: 2027, kind: projected, net_cash: '7000.00'}
+    expect:
+      years:
+        - {year: 2025, cumulative: '6000.00'}
+        - {year: 2026, cumulative: '20500.00', forecast: '3500.00'}
+        - {year: 2027, cumulative: '27500.00'}
+      break_even_year: 2026
+      cash_back: '17000.00'
+      cash_flows: ['6000.00', '14500.00', '7000.00']
+
+  - id: negative_forecast_delays_break_even
+    # Without the forecast 20,200 ≥ 20,000 in 2026; the forecast months cost 400.00 net (a loan
+    # rate and Hausgeld, no rent left to come), so 2026 ends at 19,800.00 and 2027 reaches it.
+    paid_in: '20000.00'
+    forecast: '-400.00'
+    years:
+      - {year: 2025, kind: actual, net_cash: '6000.00'}
+      - {year: 2026, kind: actual_partial, net_cash: '14200.00'}
+      - {year: 2027, kind: projected, net_cash: '5000.00'}
+    expect:
+      years:
+        - {year: 2025, cumulative: '6000.00'}
+        - {year: 2026, cumulative: '19800.00', forecast: '-400.00'}
+        - {year: 2027, cumulative: '24800.00'}
+      break_even_year: 2027
+      cash_back: '20200.00'
+      cash_flows: ['6000.00', '13800.00', '5000.00']
+
+  - id: purchase_year_is_the_running_year
+    # Bought this year: the running year is the first; its forecast months fill it up to
+    # December, the projection starts next January. Never reached by the sale year.
+    paid_in: '9000.00'
+    forecast: '1800.50'
+    years:
+      - {year: 2026, kind: actual_partial, net_cash: '-2500.00'}
+      - {year: 2027, kind: projected, net_cash: '4000.00'}
+      - {year: 2028, kind: projected, net_cash: '4100.00'}
+    expect:
+      years:
+        - {year: 2026, cumulative: '-699.50', forecast: '1800.50'}
+        - {year: 2027, cumulative: '3300.50'}
+        - {year: 2028, cumulative: '7400.50'}
+      break_even_year: null
+      cash_back: '-2500.00'
+      cash_flows: ['-699.50', '4000.00', '4100.00']
+
+  - id: no_forecast_on_31_december
+    # 31 Dec: every month of the year is over, nothing is forecast; as before §7.29.
+    paid_in: '8000.00'
+    forecast: null
+    years:
+      - {year: 2026, kind: actual_partial, net_cash: '5000.00'}
+      - {year: 2027, kind: projected, net_cash: '5000.00'}
+    expect:
+      years:
+        - {year: 2026, cumulative: '5000.00'}
+        - {year: 2027, cumulative: '10000.00'}
+      break_even_year: 2027
+      cash_back: '5000.00'
+      cash_flows: ['5000.00', '5000.00']
+
+  - id: forecast_without_a_running_year_counts_nowhere
+    # Only closed years: a forecast has no year to fill and is not counted.
+    paid_in: '5000.00'
+    forecast: '999.00'
+    years:
+      - {year: 2025, kind: actual, net_cash: '3000.00'}
+      - {year: 2026, kind: actual, net_cash: '3000.00'}
+    expect:
+      years:
+        - {year: 2025, cumulative: '3000.00'}
+        - {year: 2026, cumulative: '6000.00'}
+      break_even_year: 2026
+      cash_back: '6000.00'
+      cash_flows: ['3000.00', '3000.00']
+
+# running_cash (§7.29 (f) 2, amending Q-O233 and Q-O234 after the review of 7 Dec 2026: no step at
+# New Year). What the running year's forecast adds to the sale and the payback (`forecast` above):
+#   months       = 13 − max(today's month, first_month): the months left, today's included
+#                  (12 on 1 Jan, 1 in December; none on 31 Dec, when there is no forecast)
+#   upkeep       = upkeep_per_year × months ÷ 12, half-up to cents (the lever at next year's
+#                  level, as the first projected year carries it)
+#   tax          = effect_with − effect_actual: the running year's tax effect on its result with
+#                  the forecast rows and the upkeep row (drafted as a projected year is), less
+#                  the effect its own figures already carry; 0 when either is null
+#   running_cash = cash − upkeep − tax   (cash: the forecast rows' net cash, rest_of_year.yaml)
+# Continuity: on 1 Jan the actual year so far plus running_cash equals the year the projection
+# had on 31 Dec (`projected_net_cash`: the same rows, upkeep and tax), within a cent.
+running_cash:
+  - id: new_year_continuity
+    # 31 Dec 2026: 2027 is projected: rent 12 × 1000 − loan 12 × 900 − costs 12 × 200 − upkeep 600,
+    # tax effect −1500 → 12000 − 10800 − 2400 − 600 + 1500 = −300.00.
+    # 1 Jan 2027: January's rent (paid 29 Dec) is the year so far: 1000, its tax effect −1200
+    # (the year's AfA is in it) → actual net 1000 + 1200 = 2200.00. The forecast: rent 11 × 1000,
+    # loan 12 × 900, costs 12 × 200 → cash −2200.00; upkeep 600 × 12 ÷ 12 = 600.00; tax −1500 −
+    # (−1200) = −300.00; running_cash = −2200 − 600 + 300 = −2500.00; 2200 − 2500 = −300.00.
+    today: 2027-01-01
+    first_month: 1
+    cash: '-2200.00'
+    upkeep_per_year: '600.00'
+    effect_actual: '-1200.00'
+    effect_with: '-1500.00'
+    actual_net_cash: '2200.00'
+    projected_net_cash: '-300.00'
+    expect: {months: 12, upkeep: '600.00', tax: '-300.00', running_cash: '-2500.00'}
+
+  - id: november
+    # 20 Nov: two months left; upkeep 600 × 2 ÷ 12 = 100.00; tax −2050 − (−2000) = −50.00;
+    # running_cash = 92 − 100 + 50 = 42.00.
+    today: 2026-11-20
+    first_month: 1
+    cash: '92.00'
+    upkeep_per_year: '600.00'
+    effect_actual: '-2000.00'
+    effect_with: '-2050.00'
+    expect: {months: 2, upkeep: '100.00', tax: '-50.00', running_cash: '42.00'}
+
+  - id: handover_after_today
+    # Bought this year with handover in September, today 10 Jun: the months left count from the
+    # handover, 13 − 9 = 4; upkeep 500 × 4 ÷ 12 = 166.666… → 166.67; tax 300 − 250 = 50.00 (a
+    # positive result costs tax); running_cash = 1800 − 166.67 − 50 = 1583.33.
+    today: 2026-06-10
+    first_month: 9
+    cash: '1800.00'
+    upkeep_per_year: '500.00'
+    effect_actual: '250.00'
+    effect_with: '300.00'
+    expect: {months: 4, upkeep: '166.67', tax: '50.00', running_cash: '1583.33'}
+
+  - id: no_income_entered
+    # No income entered for the year (no tax effect, as on every year): tax 0; 7 Dec, one month
+    # left: upkeep 600 ÷ 12 = 50.00; running_cash = −500 − 50 = −550.00.
+    today: 2026-12-07
+    first_month: 1
+    cash: '-500.00'
+    upkeep_per_year: '600.00'
+    effect_actual: null
+    effect_with: null
+    expect: {months: 1, upkeep: '50.00', tax: '0.00', running_cash: '-550.00'}

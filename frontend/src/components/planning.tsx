@@ -20,7 +20,7 @@
 //   above the actuals here; the actuals' Pauschale coverage links to it there.
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useCallback, useEffect, useId, useState, type FormEvent, type ReactNode } from "react";
+import { Fragment, useCallback, useEffect, useId, useState, type FormEvent, type ReactNode } from "react";
 
 import { api, ok } from "@/api/client";
 import { ApiError, ruleCodes } from "@/api/errors";
@@ -42,6 +42,7 @@ import type {
   TenancyFlatRate,
   YearFigures,
 } from "@/api/schemas";
+import { useKitFormat } from "@/components/kit/format";
 import { formatter, getLocale, useT } from "@/i18n";
 import { common } from "@/i18n/common";
 import { flatRateText } from "@/i18n/flatRate";
@@ -1113,7 +1114,16 @@ interface TableRow {
 
 export function YearTable({ actualYears, projection, propertyId }: { actualYears: YearFigures[]; projection: Projection; propertyId: string }) {
   const t = useT(propertyPlanning);
+  const kf = useKitFormat();
   const saleYear = projection.scenario.sale_year;
+  // §7.29 (f) 3: the running year's forecast the sale counts, its own row under the year so far
+  // (the figure of Übersicht's „Rest 2026 (Prognose)“): its tax in the tax column, the cash
+  // after tax in the cash column, the payments and the upkeep named under its label.
+  const split = projection.rest_of_year_split ?? null;
+  const splitMonths = (r: NonNullable<typeof split>) => {
+    const iso = (m: number) => `${r.year}-${String(m).padStart(2, "0")}-01`;
+    return r.from_month === 12 ? kf.shortMonth(iso(12)) : `${kf.shortMonth(iso(r.from_month))}–${kf.shortMonth(iso(12))}`;
+  };
   const rows: TableRow[] = [
     ...actualYears.map((figures) => ({
       figures,
@@ -1173,8 +1183,10 @@ export function YearTable({ actualYears, projection, propertyId }: { actualYears
                 )}
               </td>
             );
+            const rest = (y.flags ?? []).includes("so_far") && split && split.year === y.year ? split : null;
             return (
-              <tr key={`${y.kind}-${y.year}`} className={y.kind === "projected" ? undefined : "planning-actual-row"}>
+              <Fragment key={`${y.kind}-${y.year}`}>
+                <tr className={y.kind === "projected" ? undefined : "planning-actual-row"}>
                 <td>
                   <strong>{y.year}</strong>
                   {badge ? <span className={sale ? "badge" : "badge badge-muted"}>{badge}</span> : null}
@@ -1191,7 +1203,26 @@ export function YearTable({ actualYears, projection, propertyId }: { actualYears
                 {cell(t.cashAfterTax, signedMoney(y.net_cash), `planning-strong ${tone(y.net_cash) ?? ""}`)}
                 {cell(t.colValue, y.value == null ? "–" : formatMoney(y.value))}
                 {cell(t.colLoan, y.loan_balance == null ? "–" : formatMoney(y.loan_balance))}
-              </tr>
+                </tr>
+                {rest ? (
+                  <tr className="planning-forecast-row" data-testid="planning-year-forecast">
+                    <td>
+                      <strong>{t.forecastRow(splitMonths(rest))}</strong>
+                      <small className="planning-forecast-parts">{t.forecastCash(signedMoney(rest.cash))}</small>
+                      <small className="planning-forecast-parts">
+                        {t.forecastUpkeep(signedMoney(rest.upkeep.startsWith("-") ? rest.upkeep.slice(1) : `-${rest.upkeep}`))}
+                      </small>
+                    </td>
+                    <td className="num">–</td>
+                    <td className="num">–</td>
+                    <td className="num">–</td>
+                    <td className={`num ${tone(rest.tax, true) ?? ""}`}>{signedMoney(rest.tax)}</td>
+                    <td className={`num planning-strong ${tone(rest.forecast) ?? ""}`}>{signedMoney(rest.forecast)}</td>
+                    <td className="num">–</td>
+                    <td className="num">–</td>
+                  </tr>
+                ) : null}
+              </Fragment>
             );
           })}
         </tbody>

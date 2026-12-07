@@ -61,7 +61,11 @@ export async function loadRecurring(): Promise<RecurringPayments> {
   return ok(api.GET("/api/household/recurring"));
 }
 
-export async function postSeriesMark(series: RecurringSeries, answer: "hidden" | "shown"): Promise<void> {
+/** §7.29 (b), D391, D392: also „Kein Abo“ (`not_subscription`) and „Läuft noch“ (`running`) on a series the code found. */
+export async function postSeriesMark(
+  series: RecurringSeries,
+  answer: "hidden" | "shown" | "not_subscription" | "running",
+): Promise<void> {
   await ok(api.POST("/api/household/recurring-marks", { body: { key: series.key, interval: series.interval, answer } }));
 }
 

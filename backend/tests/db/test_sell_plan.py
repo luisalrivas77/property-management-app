@@ -177,6 +177,33 @@ def test_goal_prices_marks_and_the_reminder(world, dbname, monkeypatch):
     assert _sell_reminders(world) == []
 
 
+def test_no_lead_unmarks_and_clears_the_reminder(world, dbname, monkeypatch):
+    """§7.29 (a), D390 (Luis, 7 Dec 2026, „Only while ahead“): a coin marked ready leaves
+    „bereit“ once the plan has no lead at its due month (on the target or behind), and its
+    reminder goes; ahead again, it is marked anew."""
+    btc = _coins(world, dbname)
+    answer = {"goal": _goal("250600.00")}
+    monkeypatch.setattr(sell_plan, "household_goal", lambda conn, today: answer["goal"])
+    assert world.cmd(sell_plan.record_marks, TODAY) == 1
+    assert len(_sell_reminders(world)) == 1
+
+    for due_value in ("250000.00", "240000.00"):  # on the target, then behind
+        answer["goal"] = _goal(due_value)
+        plan = world.query(sell_plan.sell_plan, TODAY)
+        assert plan.goal is None and plan.no_goal is SellNoGoal.NO_LEAD
+        assert plan.ready_eur == Decimal("0.00") and not plan.plan_check
+        [coin] = plan.coins
+        assert [lot.state for lot in coin.lots] == [SellState.TAX_FREE, SellState.NOT_TAX_FREE]
+        assert all(lot.goal_price is None for lot in coin.lots)
+    assert world.cmd(sell_plan.record_marks, TODAY) == 1
+    assert _marks(world)[-1] == ("asset.sell_unready", btc, TODAY)
+    assert _sell_reminders(world) == []
+
+    answer["goal"] = _goal("250600.00")
+    assert world.cmd(sell_plan.record_marks, TODAY) == 1
+    assert _marks(world)[-1] == ("asset.sell_ready", btc, TODAY)
+
+
 def test_one_recorder_at_a_time(world, dbname, monkeypatch):
     """§7.26 (b): the daily fetch and „Jetzt aktualisieren“ may record at once; the second waits
     on the workspace's ready-mark lock and then reads the first one's mark, so the change is

@@ -216,7 +216,7 @@ const crypto: CryptoHoldings = {
   tax_free_today_eur: "0.00",
   tax_free_today_excluded: 0,
   next_tranche: null,
-  accounts: [{ account_id: EXCHANGE, label: "Börse Beispiel", kind: "exchange", value_eur: "5000.00", cash_eur: "0.00", total_eur: "5000.00", unvalued_coins: 0 }],
+  accounts: [{ account_id: EXCHANGE, label: "Börse Beispiel", kind: "exchange", value_eur: "5000.00", cash_eur: "0.00", total_eur: "5000.00", unvalued_coins: 0, unrealized_excluded: 0 }],
   coins: [],
   unfilled_movements: 0,
   waiting: [],

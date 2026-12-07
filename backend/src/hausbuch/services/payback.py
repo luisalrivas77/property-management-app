@@ -112,7 +112,7 @@ def properties_payback(conn: Connection, *, today: date) -> PropertiesPayback:
         except RuleError as exc:  # RuleViolationError is one too
             out.append(rules.left_out(row, "not_computable", exc.code))
             continue
-        projected, sale_year, projection_error = [], None, None
+        projected, sale_year, projection_error, forecast = [], None, None, None
         try:
             levers, scenario_id = _levers(conn, facts, today, None, {})
             projection = project(
@@ -126,6 +126,7 @@ def properties_payback(conn: Connection, *, today: date) -> PropertiesPayback:
                 contexts=contexts,
             )
             projected, sale_year = projection.years, levers.sale_year
+            forecast = projection.rest_of_year_cash  # §7.29 (f), D395
         except RuleError as exc:
             projection_error = exc.code
         out.append(
@@ -138,6 +139,7 @@ def properties_payback(conn: Connection, *, today: date) -> PropertiesPayback:
                 rate,
                 sale_assumptions=assumptions,
                 projection_error_code=projection_error,
+                forecast=forecast,
             )
         )
     dates = {row.property_id: props[row.property_id].purchase_date for row in paid.properties}

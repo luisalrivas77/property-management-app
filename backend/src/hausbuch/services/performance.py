@@ -27,18 +27,14 @@ from sqlalchemy import Connection
 from hausbuch.rules.errors import SCENARIO_SALE_YEAR_BEFORE_TODAY
 from hausbuch.rules.goal import risks
 from hausbuch.rules.goal.series import house_price_series
-from hausbuch.rules.loan_schedule import build_schedule
 from hausbuch.rules.performance import rest_of_year as R
 from hausbuch.rules.performance.flat_rate import flat_rate_check
 from hausbuch.rules.performance.projection import actual_years, project
 from hausbuch.rules.performance.rest_of_year import LoanRate, loan_rate
-from hausbuch.rules.performance.synthesize import _covered as covered_months
-from hausbuch.rules.performance.synthesize import cost_templates
 from hausbuch.rules.tax import registry
 from hausbuch.rules.tax._common import RunYears, of_year
 from hausbuch.rules.tax.spekulation import tax_free_from
 from hausbuch.schemas.allocation import AllocationCategory as C
-from hausbuch.schemas.enums import OperatingCostsTerms
 from hausbuch.schemas.performance import (
     Actuals,
     BridgeChange,
@@ -86,8 +82,6 @@ def performance_actuals(conn: Connection, property_id: UUID, *, today: date) -> 
     rest = None
     if current is not None and current.kind is YearKind.ACTUAL_PARTIAL:
         rest = forecast_rest_of_year(conn, facts, today, current.net_cash)
-        if rest is not None:
-            rest = rest.model_copy(update={"booked_from": _booked_from(facts, current.year)})
     return Actuals(
         property_id=property_id,
         years=years,
@@ -115,18 +109,6 @@ def paid_out(year: YearFigures, rate: LoanRate | None = None) -> YearPaidOut:
     )
 
 
-def _booked_from(facts: DraftFacts, year: int) -> int | None:
-    """§7.28 (g): the first month a line counted in `year` belongs to (its service month,
-    else its booking month; January for a line of an earlier year counted in this one)."""
-    rule_set = registry.rule_set_or_latest(year)
-    rows = of_year(facts.allocations, year, rule_set, RunYears(facts.allocations)(rule_set))
-    months = []
-    for a in rows:
-        day = a.service_period.start if a.service_period else a.booking_date
-        months.append(day.month if day.year == year else (1 if day.year < year else 12))
-    return min(months, default=None)
-
-
 def _loan_rates(facts: DraftFacts, years: list[int]) -> dict[int, LoanRate]:
     """§7.28 (g): per year the loan payments §5.1 counts in it (as the year's figures do), by
     their service month, else their booking month."""
@@ -152,43 +134,17 @@ def forecast_rest_of_year(
     """§7.28 (f), D388: the running year's forecast (rules/performance/rest_of_year) from the
     tenancies' rent rows, the loans' schedules (their own terms) and the cost lines; `so_far`
     is the actual year's net cash. None when the year is over or the handover is after it."""
-    prop = facts.property
-    year = today.year
-    if today >= date(year, 12, 31) or prop.purchase_date.year > year:
+    loans = {loan.id: loan.terms for loan in list_loans(conn, facts.property.id)}
+    found = R.forecast_of(facts, loans, today)
+    if found is None:
         return None
-    first = prop.purchase_date.month if prop.purchase_date.year == year else 1
-    tenancies = [
-        R.Tenancy(
-            key=t.id,
-            start=t.start_date,
-            end=t.end_date,
-            included=t.operating_costs_terms is OperatingCostsTerms.INCLUDED,
-            rents=[
-                R.RentRow(r.effective_from, r.cold_rent, r.operating_costs_prepayment)
-                for r in t.rents
-            ],
-        )
-        for t in facts.tenancies
-    ]
-    loans = {
-        loan.id: [
-            R.Entry(e.due_on, e.interest, e.principal)
-            for e in build_schedule(loan.terms).entries
-            if e.due_on.year == year
-        ]
-        for loan in list_loans(conn, prop.id)
-        if loan.terms is not None
-    }
-    booked = {key: months for key, (months, _) in covered_months(facts.allocations, year).items()}
-    costs = [
-        R.CostLine(t.category, t.line.booking_date, t.line.amount, t.cadence, t.line.allocation_id)
-        for t in cost_templates(facts.allocations, today)
-    ]
-    got = R.rest_of_year(today, first, tenancies, loans, booked, costs)
-    kinds = {t.key: "tenancy" for t in tenancies} | {key: "loan" for key in loans}
+    got = found.rest
+    kinds = {key: "tenancy" for key in found.tenancy_keys}
+    kinds |= {key: "loan" for key in found.loan_keys}
     return RestOfYear(
-        year=year,
-        first_month=first,
+        year=today.year,
+        first_month=found.first_month,
+        booked_from=found.booked_from,
         through_month=got.through_month,
         months=list(got.months),
         rows=[

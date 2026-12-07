@@ -10,6 +10,7 @@ import pytest
 from hausbuch.rules.performance.rest_of_year import (
     CostLine,
     Entry,
+    Paid,
     RentRow,
     Tenancy,
     loan_rate,
@@ -35,11 +36,18 @@ def test_fixture(case):
         loan.id: [Entry(e.due_on, e.interest, e.principal) for e in loan.entries]
         for loan in case.loans
     }
-    booked = {(b.category, b.of): set(b.months) for b in case.booked}
-    costs = [
-        CostLine(c.category, c.last, c.amount, c.cadence, key=c.category.value) for c in case.costs
+    paid = [
+        Paid(p.category, p.of, p.amount, month, (i, j))
+        for i, p in enumerate(case.paid)
+        for j, month in enumerate(p.months)
     ]
-    got = rest_of_year(case.today, case.first_month, tenancies, loans, booked, costs)
+    costs = [
+        CostLine(c.category, c.last, c.amount, c.cadence, key=c.category.value, first=c.first)
+        for c in case.costs
+    ]
+    got = rest_of_year(
+        case.today, case.first_month, tenancies, loans, paid, costs, case.booked_from
+    )
     want = case.expect
     assert got.through_month == want.through_month
     assert list(got.months) == want.months

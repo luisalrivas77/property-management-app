@@ -664,6 +664,7 @@ class PageRun:
         plan = await self.get("/api/household-plan", "/api/household-plan")
         await self.get("/api/household-budget", "/api/household-budget")
         await self.get("/api/household-goal", "/api/household-goal")
+        await self.get("/api/household/recurring", "/api/household/recurring")  # §7.29 (d)
         if plan is None or plan.get("newest_closed") is None:
             return
         levers = plan["levers"]

@@ -92,7 +92,7 @@ import { planPageText as planPage } from "@/i18n/planPage";
 import { propertyPlanning } from "@/i18n/propertyPlanning";
 
 import type { AssetsPerformance } from "./Performance";
-import { WeightedCalc, WeightedChip } from "./PerformanceParts";
+import { WeightedCalc, WeightedChip, negate } from "./PerformanceParts";
 
 import "./assetsParts.css";
 import "./property.css";
@@ -655,7 +655,6 @@ function SalePanel({
   property,
   projection,
   actualYears,
-  restOfYear,
   detail,
   label,
   backLabel,
@@ -732,7 +731,7 @@ function SalePanel({
             <FullYearTable actualYears={actualYears ?? []} projection={projection} propertyId={property.id} />
           ) : (
             <>
-              <SaleYears actualYears={actualYears ?? []} restOfYear={restOfYear} projection={projection} equityToday={equityToday} />
+              <SaleYears actualYears={actualYears ?? []} projection={projection} equityToday={equityToday} />
               <details className="prop-fold">
                 <summary>{o.allColumns}</summary>
                 <FullYearTable actualYears={actualYears ?? []} projection={projection} propertyId={property.id} />
@@ -769,12 +768,10 @@ function SalePanel({
  * middle folds behind „Alle N Jahre“; the first years and the sale year stay (rule 10). */
 function SaleYears({
   actualYears,
-  restOfYear,
   projection,
   equityToday,
 }: {
   actualYears: YearFigures[];
-  restOfYear: RestOfYear | null;
   projection: Projection;
   equityToday: string | null;
 }) {
@@ -784,16 +781,22 @@ function SaleYears({
   const saleYear = projection.scenario.sale_year;
   const thisYear = Number(todayIso().slice(0, 4));
   // Past years are in „Geld zurück“; here the year so far and the years to the sale.
+  // §7.29 (f) 3: the running year is the year so far plus the forecast the sale counts (the
+  // figure of Übersicht's „Rest 2026 (Prognose)“), its months named, its parts below it.
+  const split = projection.rest_of_year_split ?? null;
   const rows = [
     ...actualYears.filter((y) => y.year === thisYear),
     ...projection.years,
   ].map((y) => {
     const soFar = (y.flags ?? []).includes("so_far");
     const equity = y.kind === "projected" ? y.equity : soFar ? equityToday : null;
-    // §7.28 (f): the year so far plus the server's forecast of its remaining months.
-    const rest = soFar && restOfYear && restOfYear.year === y.year && (restOfYear.months ?? []).length > 0 ? restOfYear : null;
+    const rest = soFar && split && split.year === y.year ? split : null;
     return { y, soFar, rest, net: rest ? rest.year_net_cash : y.net_cash, equity, sale: y.kind === "projected" && y.year === saleYear };
   });
+  const monthsLabel = (r: NonNullable<typeof split>) => {
+    const from = kf.shortMonth(monthIso(r.year, r.from_month));
+    return r.from_month === 12 ? from : `${from}–${kf.shortMonth(monthIso(r.year, 12))}`;
+  };
   const folds = rows.length > 5;
   const shown = all || !folds ? rows : [...rows.slice(0, 2), ...rows.filter((r) => r.sale)];
   return (
@@ -814,10 +817,32 @@ function SaleYears({
             <span role="rowheader">{r.y.year}</span>
             <b role="cell">
               {kf.signedEuro(r.net)}
-              {r.rest ? <small>{o.forecastMonths((r.rest.months ?? []).length)}</small> : r.soFar ? <small>{o.soFarShort}</small> : null}
+              {r.rest ? <small>{o.soFarPlusForecast}</small> : r.soFar ? <small>{o.soFarShort}</small> : null}
             </b>
             <b role="cell">{r.equity != null ? kf.euro(r.equity) : "–"}</b>
           </div>
+          {r.rest ? (
+            <div className="prop-yforecast" role="rowgroup" data-testid="prop-year-forecast">
+              <div className="prop-yrow prop-ysub" role="row">
+                <span role="rowheader">{o.forecastRow(monthsLabel(r.rest))}</span>
+                <b role="cell">{kf.signedEuro(r.rest.forecast)}</b>
+                <span aria-hidden="true" />
+              </div>
+              {(
+                [
+                  [o.forecastCash, r.rest.cash],
+                  [o.forecastUpkeep, negate(r.rest.upkeep)],
+                  [o.forecastTax, negate(r.rest.tax)],
+                ] as const
+              ).map(([label, value]) => (
+                <div key={label} className="prop-yrow prop-ypart" role="row">
+                  <span role="rowheader">{label}</span>
+                  <span role="cell">{kf.signedEuro(value)}</span>
+                  <span aria-hidden="true" />
+                </div>
+              ))}
+            </div>
+          ) : null}
         </Fragment>
       ))}
       {folds ? (
