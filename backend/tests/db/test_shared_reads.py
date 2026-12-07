@@ -242,6 +242,7 @@ def test_a_new_checkout_never_stamps_with_the_last_transactions_workspace(
     w1, w2 = fresh_workspaces
     _add_owner(app_engine, w1)
     _add_owner(app_engine, w2)
+    _add_owner(app_engine, w2)  # W2 holds two owners, W1 one: the counts tell them apart
     plan_inputs.clear()
     with workspace_transaction(one_connection, w1) as conn:
         assert plan_inputs.keep(conn, ("probe",), _owners) == 1
@@ -254,7 +255,9 @@ def test_a_new_checkout_never_stamps_with_the_last_transactions_workspace(
     with workspace_transaction(one_connection, w2) as conn:
         stamp = plan_inputs._stamp(conn, None)
         assert stamp is not None and stamp.workspace_id == w2
-        assert plan_inputs.keep(conn, ("probe",), _owners) == 1  # W2's own count, not W1's part
+        assert (
+            plan_inputs.keep(conn, ("probe",), _owners) == 2
+        )  # W2's own count (2), not W1's part (1)
     plan_inputs.clear()
 
 
