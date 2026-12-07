@@ -63,9 +63,10 @@ from hausbuch.rules import errors as E
 from hausbuch.rules import exchange as exchange_rules
 from hausbuch.rules import valuation
 from hausbuch.rules.errors import RuleError
+from hausbuch.rules.fund_sources import FundFacts, offers
 from hausbuch.schemas.api import InboxItem, InboxItemKind
 from hausbuch.schemas.enums import AccountKind, EntityType
-from hausbuch.schemas.events import EventType, PriceRecorded, Updated
+from hausbuch.schemas.events import EventType, PriceRecorded, PriceSourceChosen, Updated
 from hausbuch.schemas.household import (
     AssetKind,
     AssetPatch,
@@ -80,6 +81,7 @@ from hausbuch.schemas.prices import (
     EtfAccountToday,
     EtfPositionToday,
     EtfToday,
+    FundSourceOffer,
     OverviewAccount,
     OverviewPosition,
     PriceLabel,
@@ -97,7 +99,15 @@ from hausbuch.services.wallet_groups import waiting
 from .. import plan_inputs
 from . import lang_schwarz
 from . import texts as price_texts
-from .assets import FundSource, NavSource, fund_source, nav_source, price_ids, stored_nav_sources
+from .assets import (
+    FundSource,
+    NavSource,
+    chosen_sources,
+    fund_source,
+    nav_source,
+    price_ids,
+    stored_nav_sources,
+)
 from .fetch import (
     STREAK_WINDOW_DAYS,
     exchange_ids,
@@ -106,7 +116,7 @@ from .fetch import (
     fund_notes_from,
     held_subquery,
 )
-from .issuer_nav import issuer_name
+from .issuer_nav import ADAPTERS, ISSUER_NAMES, issuer_name
 from .texts import TEXTS as T
 
 S = PriceSourceKind
@@ -525,6 +535,25 @@ def etf_today(conn: Connection, on: date) -> EtfToday:
     today = {(acc.account_id, p.asset_id): p for acc in seen.accounts for p in acc.positions}
     tab = etf_overview(conn)
     cash = depot_cash(conn, on)
+    # §7.28 (a): the funds' chosen sources and offers, each table read once for all of them
+    fund_ids = {p.asset_id for account in tab.accounts for p in account.positions}
+    chosen = chosen_sources(conn, fund_ids)
+    stored_refs = stored_nav_sources(conn, fund_ids)
+    on_exchange = exchange_ids(conn)
+
+    def sources(position) -> dict:
+        choice = chosen.get(position.asset_id)
+        return {
+            "price_source": choice,
+            "price_sources": source_offers(
+                position.name,
+                position.isin,
+                choice,
+                stored_refs.get(position.asset_id),
+                position.asset_id in on_exchange,
+            ),
+        }
+
     accounts = []
     for account in tab.accounts:
         rows = []
@@ -540,6 +569,7 @@ def etf_today(conn: Connection, on: date) -> EtfToday:
                 rows.append(
                     EtfPositionToday(
                         **fields,
+                        **sources(position),
                         not_valued_reason=reason,
                         report_difference_units=_difference(
                             position.units, position.expected_units
@@ -552,6 +582,7 @@ def etf_today(conn: Connection, on: date) -> EtfToday:
             rows.append(
                 EtfPositionToday(
                     **fields,
+                    **sources(position),
                     price=match.price,
                     value_today_eur=value,
                     gain_today_eur=(
@@ -582,6 +613,12 @@ def etf_today(conn: Connection, on: date) -> EtfToday:
         )
     each, others = shares({a.account_id: a.total_eur for a in accounts})
     all_docs, unread, kinds, since, new = document_counts(conn, on)
+    held_cash = [
+        x.value_eur
+        for a in accounts
+        for x in a.cash
+        if x.value_eur is not None and not x.in_transit
+    ]
     return EtfToday(
         on=on,
         accounts=[a.model_copy(update={"share": each[a.account_id]}) for a in accounts],
@@ -594,6 +631,7 @@ def etf_today(conn: Connection, on: date) -> EtfToday:
         documents_by_kind=kinds,
         documents_new_since=since,
         documents_new=new,
+        cash_total_eur=sum(held_cash, Decimal("0.00")) if held_cash else None,
     )
 
 
@@ -602,8 +640,39 @@ def _difference(units: Decimal, expected: Decimal | None) -> Decimal | None:
     return None if expected is None else units - expected
 
 
+def source_offers(
+    name: str,
+    isin: str | None,
+    chosen: str | None,
+    stored: NavSource | None,
+    exchange: bool,
+) -> list[FundSourceOffer]:
+    """§7.28 (a): a fund's offers on „Kursquelle wählen“ (rules/fund_sources) from what is
+    stored, the registry and its name; no network call."""
+    registry = fund_source(isin)
+    found = offers(
+        FundFacts(
+            isin=isin,
+            chosen=chosen,
+            registry_issuer=registry.issuer if registry is not None else None,
+            stored_issuer=stored.issuer if stored is not None and stored.isin == isin else None,
+            exchange_stored=exchange,
+            branded=[k for k, cls in ADAPTERS.items() if cls.names_brand(name)],
+        ),
+        list(ADAPTERS),
+    )
+    return [
+        FundSourceOffer(key=k, name=ISSUER_NAMES.get(k, k), proposed=k == found.proposed)
+        for k in found.keys
+    ]
+
+
 def _asset_row(
-    row: Any, latest: PricePoint | None, stored: NavSource | None, exchange: bool = False
+    row: Any,
+    latest: PricePoint | None,
+    stored: NavSource | None,
+    exchange: bool = False,
+    chosen: str | None = None,
 ) -> AssetRow:
     """`exchange`: an exchange_close row of the asset is stored (D264 (8)). A fund with
     no issuer source names Lang & Schwarz only once such a row is stored, never from its
@@ -620,7 +689,7 @@ def _asset_row(
     elif kind is AssetKind.CASH:
         has_source = True  # EUR is 1.0; other currencies by the ECB
     else:
-        has_source = fund is not None or venue is not None
+        has_source = fund is not None or venue is not None or chosen is not None
     return AssetRow(
         id=row.id,
         kind=kind,
@@ -639,6 +708,8 @@ def _asset_row(
         has_source=has_source,
         latest_price=None if latest is None else _label(latest, fund),
         updated_at=row.updated_at,
+        price_source=chosen if etf else None,
+        price_sources=source_offers(row.name, row.isin, chosen, stored, exchange) if etf else [],
     )
 
 
@@ -647,7 +718,11 @@ def list_assets(conn: Connection, today: date) -> list[AssetRow]:
     latest = _latest_prices(conn, {r.id for r in rows}, today)
     stored = stored_nav_sources(conn)
     venue = exchange_ids(conn)
-    return [_asset_row(r, latest.get(r.id), stored.get(r.id), r.id in venue) for r in rows]
+    chosen = chosen_sources(conn)
+    return [
+        _asset_row(r, latest.get(r.id), stored.get(r.id), r.id in venue, chosen.get(r.id))
+        for r in rows
+    ]
 
 
 # --- commands -------------------------------------------------------------------------------
@@ -660,6 +735,8 @@ def update_asset(ctx: CommandContext, asset_id: UUID, body: AssetPatch) -> Asset
     catalogue, found by the daily fetch (D174 amended 16 Nov 2026), never typed."""
     current = require_row(ctx.conn, asset_table, EntityType.ASSET, asset_id, for_update=True)
     requested = body.model_dump(exclude_unset=True)
+    if "price_source" in requested:
+        _choose_source(ctx, current, requested.pop("price_source"))
     if current.kind != AssetKind.CRYPTO.value and (
         requested.get("coingecko_id") or requested.get("kraken_pair")
     ):
@@ -678,7 +755,23 @@ def update_asset(ctx: CommandContext, asset_id: UUID, body: AssetPatch) -> Asset
     row = require_row(ctx.conn, asset_table, EntityType.ASSET, asset_id)
     latest = _latest_prices(ctx.conn, {asset_id}, ctx.now.astimezone(UTC).date()).get(asset_id)
     stored = stored_nav_sources(ctx.conn, [asset_id]).get(asset_id)
-    return _asset_row(row, latest, stored)
+    exchange = asset_id in exchange_ids(ctx.conn)
+    chosen = chosen_sources(ctx.conn, [asset_id]).get(asset_id)
+    return _asset_row(row, latest, stored, exchange, chosen)
+
+
+def _choose_source(ctx: CommandContext, current: Any, source: str | None) -> None:
+    """§7.28 (a), D383: „Kursquelle wählen“ for a fund, one asset.price_source_chosen event
+    (none when it equals the current choice). The next morning's run asks only that source."""
+    if current.kind != AssetKind.ETF.value:
+        raise RuleError(E.ASSET_NOT_FUND, "only a fund takes a chosen price source")
+    if source is not None and source not in ADAPTERS and source != lang_schwarz.VENUE:
+        raise RuleError(E.ASSET_PRICE_SOURCE_UNKNOWN, "no such issuer or venue")
+    if chosen_sources(ctx.conn, [current.id]).get(current.id) == source:
+        return
+    append_event(
+        ctx, EventType.ASSET_PRICE_SOURCE_CHOSEN, current.id, PriceSourceChosen(source=source)
+    )
 
 
 def record_price(ctx: CommandContext, asset_id: UUID, body: TypedPriceBody) -> AssetPriceRow:

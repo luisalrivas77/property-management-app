@@ -21,7 +21,7 @@
 // (Übersicht's „Plan“ links here) and `rendite-paid` its „Eingezahlt“ panel,
 // `ausschuettungen-<year>` (this year's and, from its last line, the year before),
 // `sparplaene-alle` and `depotdokumente-alle`.
-import { useCallback } from "react";
+import { useCallback, useId, useState } from "react";
 
 import { api, ok } from "@/api/client";
 import type { components } from "@/api/types";
@@ -51,12 +51,13 @@ import {
 import type { CardLink } from "@/components/kit/cards";
 import { DOCUMENT_SUBTYPE } from "@/components/labels";
 import { sumsTo } from "@/components/reserveView";
-import { Loading } from "@/components/ui";
+import { Loading, Notice } from "@/components/ui";
 import { useLoad } from "@/components/useLoad";
 import { useFormat, useT, type Formatter, type Translation } from "@/i18n";
 import { assets } from "@/i18n/assets";
 import { etfText } from "@/i18n/etfTab";
 import { kindPlanText } from "@/i18n/kindPlan";
+import { ErrorNotice } from "@/lib/ErrorNotice";
 
 import { type AssetsPerformance, loadPerformance, type PortfolioPerformance } from "./Performance";
 import {
@@ -73,7 +74,7 @@ import {
   SplitBar,
   WeightedChip,
 } from "./PerformanceParts";
-import { usePriceBox } from "./PriceBox";
+import { PriceBoxOr, usePriceBox } from "./PriceBox";
 import { priceText, readingLabel, sourceLabel } from "./words";
 
 import "./etf.css";
@@ -85,6 +86,7 @@ type EtfAccount = components["schemas"]["EtfAccountToday"];
 type EtfPosition = components["schemas"]["EtfPositionToday"];
 type DistributionYear = components["schemas"]["EtfDistributionYear"];
 type DepotDocumentStatus = components["schemas"]["DepotDocumentStatus"];
+type SourceOffer = components["schemas"]["FundSourceOffer"];
 type DocumentSubtype = components["schemas"]["DocumentSubtype"];
 type HouseholdPlan = components["schemas"]["HouseholdPlan"];
 type SavingsPlan = components["schemas"]["SavingsPlan"];
@@ -150,15 +152,17 @@ function Etf({
   const dist = useDetail("ausschuettungen");
   const plans = useDetail("sparplaene");
   const docs = useDetail("depotdokumente");
+  const source = useDetail("kursquelle");
   const accounts = etf.accounts ?? [];
   // The depots, largest first (33g frame 4b); the colours follow this order.
   const portfolios = (performance.portfolios ?? [])
     .filter((portfolio) => portfolio.kind === "depot")
     .sort((a, b) => Number(b.figures.value_eur) - Number(a.figures.value_eur));
   const colourOf = (accountId: string) => depotClass(Math.max(0, portfolios.findIndex((p) => p.account_id === accountId)));
-  const selectedFund = accounts
-    .flatMap((account) => (account.positions ?? []).map((position) => ({ account, position })))
-    .find(({ account, position }) => fundKey(account.account_id, position.asset_id) === fund.id);
+  const funds = accounts.flatMap((account) => (account.positions ?? []).map((position) => ({ account, position })));
+  const selectedFund = funds.find(({ account, position }) => fundKey(account.account_id, position.asset_id) === fund.id);
+  // §7.28 (a): the fund's source picker, opened from its panel („Kursquelle wählen ›“).
+  const sourceFund = funds.find(({ account, position }) => fundKey(account.account_id, position.asset_id) === source.id);
   const selectedDepot = portfolios.find((portfolio) => portfolio.account_id === depot.id);
   const depotAccount = selectedDepot ? accounts.find((account) => account.account_id === selectedDepot.account_id) : undefined;
   const savingPlans = (plan?.plans ?? []).filter((row) => row.asset_class === "depot");
@@ -169,7 +173,14 @@ function Etf({
   const selectedYear = years.find((year) => String(year.year) === dist.id);
   const perfTitle = e.perfTitle.split(" · ")[0] ?? e.perfTitle;
   let panel = null;
-  if (selectedFund) {
+  if (sourceFund) {
+    const key = fundKey(sourceFund.account.account_id, sourceFund.position.asset_id);
+    panel = (
+      <DetailPanel title={e.sourceTitle(sourceFund.position.name)} backLabel={sourceFund.position.name} onClose={() => fund.open(key)}>
+        <SourcePanel key={source.id} position={sourceFund.position} onSaved={reload} />
+      </DetailPanel>
+    );
+  } else if (selectedFund) {
     const { account, position } = selectedFund;
     const title =
       position.not_valued_reason === "valuation.not_valued"
@@ -179,7 +190,14 @@ function Etf({
           : position.name;
     panel = (
       <DetailPanel title={title} backLabel={account.label} onClose={() => depot.open(account.account_id)}>
-        <FundPanel key={fund.id} account={account} position={position} day={etf.on} onSaved={reload} />
+        <FundPanel
+          key={fund.id}
+          account={account}
+          position={position}
+          day={etf.on}
+          sourceLink={source.linkProps(fundKey(account.account_id, position.asset_id))}
+          onSaved={reload}
+        />
       </DetailPanel>
     );
   } else if (selectedDepot) {
@@ -195,7 +213,13 @@ function Etf({
   } else if (total.id) {
     panel = (
       <DetailPanel title={e.title} backLabel={e.back} onClose={total.close}>
-        <EtfPanel performance={performance} portfolios={portfolios} accounts={accounts} colourOf={colourOf} />
+        <EtfPanel
+          performance={performance}
+          portfolios={portfolios}
+          accounts={accounts}
+          cashTotal={etf.cash_total_eur ?? null}
+          colourOf={colourOf}
+        />
       </DetailPanel>
     );
   } else if (perf.id === "paid" && performance.etf_plan) {
@@ -378,11 +402,13 @@ function EtfPanel({
   performance,
   portfolios,
   accounts,
+  cashTotal,
   colourOf,
 }: {
   performance: AssetsPerformance;
   portfolios: PortfolioPerformance[];
   accounts: EtfAccount[];
+  cashTotal: string | null;
   colourOf: (accountId: string) => string;
 }) {
   const t = useT(assets);
@@ -414,7 +440,12 @@ function EtfPanel({
       <PanelBody>
         <PanelStep title={`1 · ${e.etfStep1}`}>
           <Calc lines={lines} label={e.etfStep1} />
-          <Footnotes notes={[...(cash.length > 0 ? [{ text: e.etfNoteCash }] : []), { text: t.dailyHint }]} />
+          <Footnotes
+            notes={[
+              ...(cash.length > 0 ? [{ text: cashTotal != null ? e.etfNoteCashSum(kf.euro(cashTotal)) : e.etfNoteCash }] : []),
+              { text: t.dailyHint },
+            ]}
+          />
         </PanelStep>
         {portfolios.length > 3 && shares.length > 0 ? (
           <PanelStep title={`2 · ${e.etfShareStep}`}>
@@ -714,7 +745,19 @@ function reportLines(e: E, f: Formatter, kfShortDay: (day: string) => string, po
 /** The fund's panel: today's figures as calculations, then the depot report as a check only
  * (D280); a fund without a daily price says why, how it counts meanwhile and takes today's
  * price (PriceBox); a fund whose report disagrees says by how much and what fixes it. */
-function FundPanel({ account, position, day, onSaved }: { account: EtfAccount; position: EtfPosition; day: string; onSaved: () => void }) {
+function FundPanel({
+  account,
+  position,
+  day,
+  sourceLink,
+  onSaved,
+}: {
+  account: EtfAccount;
+  position: EtfPosition;
+  day: string;
+  sourceLink: CardLink;
+  onSaved: () => void;
+}) {
   const t = useT(assets);
   const e = useT(etfText);
   const f = useFormat();
@@ -730,8 +773,10 @@ function FundPanel({ account, position, day, onSaved }: { account: EtfAccount; p
     dayLabel: kf.shortDay(day),
     unitsText: t.unitsOf(unitsText(f, position.units)),
     example: price?.price_eur ?? null,
+    previewUnits: position.units,
     onSaved,
   });
+  const chosen = (position.price_sources ?? []).find((offer) => offer.key === position.price_source);
   const eyebrow = `${e.eyebrow.split(" · ")[0]} · ${account.label}`;
   const valueLines = (label: string, priceLabel: string): CalcLine[] => {
     const lines: CalcLine[] = [{ key: "units", op: "", label: t.units, value: unitsText(f, position.units) }];
@@ -799,7 +844,7 @@ function FundPanel({ account, position, day, onSaved }: { account: EtfAccount; p
             <RowList label={e.fundWhyNoPrice}>
               <FigureRow label={e.lastPrice} figure={price ? kf.shortDay(price.on) : "–"} />
               <FigureRow label={e.priceFrom} figure={price ? sourceLabel(t, price.source) : "–"} />
-              <FigureRow label={e.dailySource} figure={e.dailySourceNone} />
+              <FigureRow label={e.dailySource} figure={chosen ? chosen.name : e.dailySourceNone} />
             </RowList>
           </PanelStep>
           {valued && price ? (
@@ -807,7 +852,17 @@ function FundPanel({ account, position, day, onSaved }: { account: EtfAccount; p
               <Calc lines={valueLines(e.valueForNow, e.priceFromDay(kf.shortDay(price.on)))} label={e.countsNow} />
             </PanelStep>
           ) : null}
-          <PanelStep title={`${valued && price ? 3 : 2} · ${e.fundHowFix}`}>{box.field}</PanelStep>
+          <PanelStep title={`${valued && price ? 3 : 2} · ${e.fundHowFix}`}>
+            {(position.price_sources ?? []).length > 0 ? (
+              <>
+                <RowList label={e.fundHowFix}>
+                  <LinkRow link={sourceLink} label={t.chooseSource} sub={e.sourceDaily} />
+                </RowList>
+                <PriceBoxOr />
+              </>
+            ) : null}
+            {box.field}
+          </PanelStep>
           {box.button}
         </PanelBody>
       </>
@@ -880,6 +935,80 @@ function FundPanel({ account, position, day, onSaved }: { account: EtfAccount; p
           )}
         </PanelStep>
         {allPurchases}
+      </PanelBody>
+    </>
+  );
+}
+
+// --- a fund's price source (§7.28 (a), D383, Q-O232; no mockup draws it) --------------------
+
+/** The sources the app can read for the fund, the proposal first and marked, the rest folded,
+ * „Automatisch“ last; „Kursquelle speichern“ stores the choice (PATCH /assets/{id}), and the
+ * next morning's run asks only that source. Nothing is asked while choosing. */
+function SourcePanel({ position, onSaved }: { position: EtfPosition; onSaved: () => void }) {
+  const t = useT(assets);
+  const e = useT(etfText);
+  const name = useId();
+  const offers = position.price_sources ?? [];
+  const [picked, setPicked] = useState<string | null>(position.price_source ?? null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<unknown>(null);
+  const [saved, setSaved] = useState(false);
+  const changed = picked !== (position.price_source ?? null);
+  const current = offers.find((offer) => offer.key === position.price_source)?.name ?? e.sourceAuto;
+
+  async function save() {
+    setBusy(true);
+    setError(null);
+    setSaved(false);
+    try {
+      await ok(api.PATCH("/api/assets/{asset_id}", { params: { path: { asset_id: position.asset_id } }, body: { price_source: picked } }));
+      setSaved(true);
+      onSaved();
+    } catch (caught) {
+      setError(caught);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const row = (key: string | null, label: string, sub?: string, chip?: string) => (
+    <label key={key ?? "auto"} className="k-row k-two etf-pick">
+      <span className="k-label">
+        <input type="radio" name={name} checked={picked === key} disabled={busy} onChange={() => setPicked(key)} />
+        <span>
+          {label}
+          {sub ? <span className="k-sub">{sub}</span> : null}
+        </span>
+      </span>
+      <span className="k-fig">{chip ? <Chip tone="up">{chip}</Chip> : null}</span>
+    </label>
+  );
+  const offerRow = (offer: SourceOffer) =>
+    row(offer.key, offer.name, offer.key === "ls_tc" ? e.sourceExchangeSub : e.sourceIssuerSub, offer.proposed ? e.sourceProposed : undefined);
+  return (
+    <>
+      <PanelHead eyebrow={e.dailySource} number={current} tone="kf" />
+      <PanelBody>
+        <PanelStep title={`1 · ${e.sourceStep}`}>
+          <FoldedRows
+            rows={offers}
+            flagged={(offer) => offer.proposed || offer.key === picked}
+            render={offerRow}
+            openLabel={e.sourceAll(offers.length)}
+            closeLabel={e.less}
+            label={e.sourceStep}
+          />
+          <RowList label={e.sourceAuto}>{row(null, e.sourceAuto, e.sourceAutoSub)}</RowList>
+          <PanelNote>{e.sourceNote}</PanelNote>
+        </PanelStep>
+        {saved ? <Notice>{t.sourceSaved}</Notice> : null}
+        <ErrorNotice error={error} />
+        <Buttons>
+          <Button disabled={busy || !changed} onClick={() => void save()}>
+            {busy ? t.saving : t.saveSource}
+          </Button>
+        </Buttons>
       </PanelBody>
     </>
   );
@@ -1184,10 +1313,15 @@ function DocumentsPanel({ etf }: { etf: EtfOverview }) {
     <LinkRow
       key={document.document_id}
       link={{ href: `/documents/${document.document_id}` }}
-      label={document.title ?? subtypeText(t, document.subtype)}
-      sub={[document.document_date ? kf.shortDay(document.document_date) : null, document.title ? subtypeText(t, document.subtype) : null]
-        .filter(Boolean)
-        .join(" · ")}
+      label={document.title ?? [subtypeText(t, document.subtype), document.document_date ? kf.shortDay(document.document_date) : null].filter(Boolean).join(" ")}
+      sub={
+        // §7.28 (c), frame 11: the depot the document was read onto as the second line.
+        // An untitled document's label already names its kind and day.
+        document.account_label ??
+        (document.title
+          ? [document.document_date ? kf.shortDay(document.document_date) : null, subtypeText(t, document.subtype)].filter(Boolean).join(" · ")
+          : undefined)
+      }
       figure={<Chip tone={readingTone(document)}>{readingLabel(t, document.reading)}</Chip>}
     />
   );

@@ -110,3 +110,61 @@ def test_overview_assets_patch_and_price(app_engine, auth_a, client_a, client_b)
     assert ok(client_b.get("/api/assets")) == []
     assert client_b.patch(f"/api/assets/{coin}", json={"name": "x"}).status_code == 404
     assert client_b.post(f"/api/assets/{coin}/prices", json=body).status_code == 404
+
+
+def test_a_funds_chosen_source_and_the_price_preview(app_engine, auth_a, client_a, client_b):
+    """Phase 10 §7.28 (a), (b): PATCH price_source on a fund (strings only, a pattern, the
+    known keys), refused on a coin; GET /assets/price-preview = units × price to the cent."""
+    with workspace_transaction(app_engine, auth_a.workspace_id) as conn:
+        fund = conn.execute(
+            insert(asset_table)
+            .values(
+                workspace_id=auth_a.workspace_id,
+                kind="etf",
+                isin="IE000INVAPI1",
+                name="Sample World UCITS ETF",
+                created_at=AT,
+                updated_at=AT,
+            )
+            .returning(asset_table.c.id)
+        ).scalar_one()
+        coin = conn.execute(
+            insert(asset_table)
+            .values(
+                workspace_id=auth_a.workspace_id,
+                kind="crypto",
+                symbol="ZZY",
+                name="Münze",
+                created_at=AT,
+                updated_at=AT,
+            )
+            .returning(asset_table.c.id)
+        ).scalar_one()
+
+    patched = ok(client_a.patch(f"/api/assets/{fund}", json={"price_source": "ls_tc"}))
+    assert patched["price_source"] == "ls_tc"
+    assert patched["price_sources"][0] == {
+        "key": "ls_tc",
+        "name": "Lang & Schwarz",
+        "proposed": True,
+    }
+    back = ok(client_a.patch(f"/api/assets/{fund}", json={"price_source": None}))
+    assert back["price_source"] is None
+    bad = client_a.patch(f"/api/assets/{fund}", json={"price_source": "Bad/Key"})
+    assert bad.status_code == 422
+    unknown = client_a.patch(f"/api/assets/{fund}", json={"price_source": "nosuch"})
+    assert unknown.status_code == 422 and unknown.json()["code"] == "asset.price_source_unknown"
+    coin_refused = client_a.patch(f"/api/assets/{coin}", json={"price_source": "ls_tc"})
+    assert coin_refused.status_code == 422 and coin_refused.json()["code"] == "asset.not_fund"
+    assert client_b.patch(f"/api/assets/{fund}", json={"price_source": "ls_tc"}).status_code == 404
+
+    preview = ok(
+        client_a.get("/api/assets/price-preview", params={"units": "42", "price": "44.80"})
+    )
+    assert preview == {"value_eur": "1881.60"}
+    half = ok(client_a.get("/api/assets/price-preview", params={"units": "0.5", "price": "0.01"}))
+    assert half == {"value_eur": "0.01"}  # 0.005 half-up
+    assert (
+        client_a.get("/api/assets/price-preview", params={"units": "1", "price": "0"}).status_code
+        == 422
+    )

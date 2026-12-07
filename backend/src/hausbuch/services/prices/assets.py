@@ -12,6 +12,9 @@
   issuer's adapter when the registry names one with a fund reference. A chain asset never
   takes the registry's coin ids by its symbol (a lookalike reading „USDC“ is not USDC, D187):
   only its own ids, or its `priced_as` asset's rows (D180 (3)).
+- `chosen_sources` (phase 10 §7.28 (a), D383): per fund the price source the household
+  chose, the latest `asset.price_source_chosen` event's (an issuer adapter, `ls_tc`, or none
+  for the automatic lookup below). Read from the append-only event log; no column holds it.
 - `nav_source` and `stored_nav_sources` (D174 amended 16 Nov 2026): a fund the registry does
   not list is priced by the issuer whose catalogue named its ISIN (services.prices.fetch).
   That reference is kept in the workspace's own data, the `raw` of the fund's issuer_nav
@@ -26,6 +29,7 @@ from uuid import UUID
 from sqlalchemy import Connection, insert, select
 
 from hausbuch.db.tables import asset as asset_table
+from hausbuch.db.tables import event as event_table
 from hausbuch.db.tables import price as price_table
 from hausbuch.rules.household.assets import FundEntry, registry
 from hausbuch.schemas.events import AssetRecorded, EventType
@@ -89,6 +93,24 @@ class NavSource:
 
 
 FundSource = FundEntry | NavSource
+
+
+def chosen_sources(conn: Connection, asset_ids: Iterable[UUID] | None = None) -> dict[UUID, str]:
+    """Per fund its chosen price source (§7.28 (a)): the latest asset.price_source_chosen
+    event's `source`; a fund whose latest choice is „Automatisch“ (None) is left out."""
+    e = event_table.c
+    query = (
+        select(e.entity_id, e.payload["source"].astext)
+        .where(
+            e.entity_type == "asset",
+            e.type == EventType.ASSET_PRICE_SOURCE_CHOSEN.value,
+        )
+        .order_by(e.entity_id, e.seq.desc())
+        .distinct(e.entity_id)
+    )
+    if asset_ids is not None:
+        query = query.where(e.entity_id.in_(list(asset_ids)))
+    return {asset_id: source for asset_id, source in conn.execute(query) if source}
 
 
 def stored_nav_sources(

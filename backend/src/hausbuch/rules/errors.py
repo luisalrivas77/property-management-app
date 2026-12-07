@@ -296,6 +296,8 @@ HOUSEHOLD_SCENARIO_EVENT_OVERLAPS = "household_scenario.event_overlaps"
 BUDGET_KEEP_TARGET_INVALID = "budget_keep.target_invalid"
 # Phase 6 step 5b (PATCH /assets/{id}, POST /assets/{id}/prices)
 ASSET_NOT_CRYPTO = "asset.not_crypto"  # a CoinGecko id or Kraken pair on a fund or cash
+ASSET_NOT_FUND = "asset.not_fund"  # phase 10 §7.28 (a): a price source chosen for a coin or cash
+ASSET_PRICE_SOURCE_UNKNOWN = "asset.price_source_unknown"  # no such issuer adapter or venue
 ASSET_IS_EURO = "asset.is_euro"  # a typed price for the euro, which is 1.0
 BANK_PIN_MISSING = "bank.pin_missing"  # the connection's slot has no secret (D163)
 # Phase 6 step 3 (FinTS connections per login, DKB)

@@ -20,7 +20,7 @@ from typing import Any
 from uuid import UUID
 
 from pydantic import Field, ValidationError
-from sqlalchemy import Connection, and_, func, insert, or_, select, update
+from sqlalchemy import Connection, and_, func, insert, or_, select, union, update
 
 from hausbuch import i18n
 from hausbuch.db.tables import account as account_table
@@ -29,6 +29,7 @@ from hausbuch.db.tables import asset as asset_table
 from hausbuch.db.tables import asset_movement as movement_table
 from hausbuch.db.tables import document as document_table
 from hausbuch.db.tables import holding_statement as holding_table
+from hausbuch.db.tables import movement_import as movement_import_table
 from hausbuch.db.tables import price as price_table
 from hausbuch.db.tables import proposal as proposal_table
 from hausbuch.db.tables import statement_import as import_table
@@ -2029,7 +2030,8 @@ def etf_overview(conn: Connection) -> EtfOverview:
     from hausbuch.rules.extraction_parse import PRIVATE_SUBTYPES  # it imports the readers
 
     accounts = []
-    for account in depot_accounts(conn):
+    depots = depot_accounts(conn)
+    for account in depots:
         positions = _positions(conn, account.id)
         if positions:
             accounts.append(
@@ -2051,18 +2053,41 @@ def etf_overview(conn: Connection) -> EtfOverview:
         .order_by(d.document_date.desc().nulls_last(), d.created_at.desc())
         .limit(POSTBOX_LIMIT)
     ).all()
-    documents = [
-        DepotDocumentStatus(
-            document_id=r.id,
-            subtype=r.subtype,
-            title=r.title,
-            document_date=r.document_date,
-            created_at=r.created_at,
-            reading=r.reading,
+    depot_of = _document_depots(conn, [r.id for r in rows])
+    labels = {account.id: account.label for account in depots}
+    documents = []
+    for r in rows:
+        account_id = depot_of.get(r.id)
+        documents.append(
+            DepotDocumentStatus(
+                document_id=r.id,
+                subtype=r.subtype,
+                title=r.title,
+                document_date=r.document_date,
+                created_at=r.created_at,
+                reading=r.reading,
+                account_id=account_id if account_id in labels else None,
+                account_label=labels.get(account_id) if account_id is not None else None,
+            )
         )
-        for r in rows
-    ]
     return EtfOverview(accounts=accounts, documents=documents)
+
+
+def _document_depots(conn: Connection, document_ids: list[UUID]) -> dict[UUID, UUID]:
+    """Phase 10 §7.28 (c), D385: per document the one account its movements, reports or
+    imports were read onto; a document naming none or several is left out. One read."""
+    if not document_ids:
+        return {}
+    m, h, i = movement_table.c, holding_table.c, movement_import_table.c
+    named = union(
+        select(m.document_id, m.account_id).where(m.document_id.in_(document_ids)),
+        select(h.document_id, h.account_id).where(h.document_id.in_(document_ids)),
+        select(i.document_id, i.account_id).where(i.document_id.in_(document_ids)),
+    ).subquery()
+    found: dict[UUID, set[UUID]] = {}
+    for document_id, account_id in conn.execute(select(named.c.document_id, named.c.account_id)):
+        found.setdefault(document_id, set()).add(account_id)
+    return {doc: next(iter(ids)) for doc, ids in found.items() if len(ids) == 1}
 
 
 @dataclass(frozen=True)

@@ -11,6 +11,8 @@
 - PATCH /assets/{id}: the name, and a coin's CoinGecko id and Kraken pair. 422
   asset.not_crypto for ids on a fund or a cash asset.
 - POST /assets/{id}/prices: a typed price (source user, „Kurs eintragen“). 422 asset.is_euro.
+- GET /assets/price-preview?units=&price=: the price box's „= … €“ (phase 10 §7.28 (b), D384),
+  units × price half-up to the cent; reads and stores nothing.
 
 GET /assets/etf (the ETF tab) stays in routes/accounts.py, where step 4 put it.
 """
@@ -18,9 +20,16 @@ GET /assets/etf (the ETF tab) stays in routes/accounts.py, where step 4 put it.
 from datetime import date, datetime
 from uuid import UUID
 
-from hausbuch.schemas.household import AssetPatch
+from hausbuch.rules.valuation import units_value
+from hausbuch.schemas.household import AssetPatch, PriceEur, Quantity
 from hausbuch.schemas.portfolio import AssetsPerformance
-from hausbuch.schemas.prices import AssetPriceRow, AssetRow, AssetsOverview, TypedPriceBody
+from hausbuch.schemas.prices import (
+    AssetPriceRow,
+    AssetRow,
+    AssetsOverview,
+    PricePreview,
+    TypedPriceBody,
+)
 from hausbuch.services.documents import LOCAL_TIME_ZONE
 from hausbuch.services.kind_plan import assets_performance_with_plans
 from hausbuch.services.prices import overview
@@ -46,6 +55,12 @@ def assets_overview(cmd: Cmd, on: date | None = None) -> AssetsOverview:
 def assets_performance_read(cmd: Cmd) -> AssetsPerformance:
     """Today's (Berlin) figures; every payment names the rows it was read from."""
     return cmd.read(assets_performance_with_plans, _today())
+
+
+@router.get("/assets/price-preview")
+def asset_price_preview(units: Quantity, price: PriceEur, cmd: Cmd) -> PricePreview:
+    """The price box's „= … €“: units × price, half-up to the cent (rules/valuation)."""
+    return PricePreview(value_eur=units_value(units, price))
 
 
 @router.get("/assets")

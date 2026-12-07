@@ -166,3 +166,7 @@
   .etf-order .etf-o1 { order: 1; }
   .etf-order .etf-o2 { order: 2; }
 }
+
+/* §7.28 (a): the fund's source picker, one radio row per source (Q-O232). */
+.etf-pick { cursor: pointer; }
+.etf-pick input { flex: none; margin: 0; accent-color: var(--kit-accent); }

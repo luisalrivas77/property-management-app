@@ -229,6 +229,9 @@ class AssetPatch(Schema):
     # with hyphens ("usd-coin"), Kraken's pairs upper-case letters and digits ("XBTEUR").
     coingecko_id: str | None = Field(default=None, pattern=r"^[a-z0-9-]{1,100}$")
     kraken_pair: str | None = Field(default=None, pattern=r"^[A-Z0-9]{1,20}$")
+    # Phase 10 §7.28 (a), D383: a fund's daily price source, an issuer adapter's key or
+    # `ls_tc` (Lang & Schwarz); null: the automatic lookup. Only a fund takes it.
+    price_source: str | None = Field(default=None, pattern=r"^[a-z_]{1,20}$")
 
 
 # --- Asset movements (D165, D166, D175) -----------------------------------------------
@@ -1170,6 +1173,10 @@ class DepotDocumentStatus(Schema):
     document_date: date | None = None
     created_at: datetime
     reading: str | None = None  # ProposalStatus of the latest reading
+    # Phase 10 §7.28 (c), D385 (33g frame 11): the depot whose movements, reports or imports
+    # were read from the document; None when it names none or more than one. Read only.
+    account_id: UUID | None = None
+    account_label: str | None = None
 
 
 class EtfOverview(Schema):

@@ -142,6 +142,16 @@ ShareRatio = Annotated[
 ]
 
 
+class FundSourceOffer(Schema):
+    """One price source a fund is offered on „Kursquelle wählen“ (phase 10 §7.28 (a), D383,
+    rules/fund_sources): an issuer adapter's key or `ls_tc`, its name, and whether it is the
+    app's proposal."""
+
+    key: str
+    name: str
+    proposed: bool = False
+
+
 class EtfPositionToday(DepotPosition):
     """One fund on the ETF tab (phase 10 D280): the row shows `units` and `value_today_eur`,
     both copied from the Übersicht's OverviewPosition of the same account, asset and day
@@ -163,6 +173,10 @@ class EtfPositionToday(DepotPosition):
     # the units the app holds beyond what the report and the movements since give; None
     # without a report. Read only.
     report_difference_units: Quantity | None = None
+    # Phase 10 §7.28 (a), D383: the source the household chose (None: automatic) and the
+    # offers of „Kursquelle wählen“, the proposal first. Read only.
+    price_source: str | None = None
+    price_sources: list[FundSourceOffer] = Field(default_factory=list)
 
 
 class EtfAccountToday(Schema):
@@ -239,6 +253,9 @@ class EtfToday(Schema):
     documents_by_kind: list[EtfDocumentKind] = Field(default_factory=list)
     documents_new_since: date | None = None
     documents_new: int = Field(default=0, ge=0)
+    # Phase 10 §7.28 (d), D386 (33g frame 5, „zusammen 400 €“): Σ of the depots' valued cash
+    # lines not in transit, the lines their cards show; None without one. Read only.
+    cash_total_eur: Money | None = None
 
 
 class AssetRow(Schema):
@@ -263,8 +280,18 @@ class AssetRow(Schema):
     # D264 (8): „Lang & Schwarz“ for a fund with no issuer source priced by the exchange
     price_venue: str | None = None
     has_source: bool  # a fetched source can price it; False: „Kursquelle wählen“
+    # Phase 10 §7.28 (a), D383: a fund's chosen source (None: automatic) and its offers.
+    price_source: str | None = None
+    price_sources: list[FundSourceOffer] = Field(default_factory=list)
     latest_price: PriceLabel | None = None
     updated_at: datetime
+
+
+class PricePreview(Schema):
+    """GET /assets/price-preview (phase 10 §7.28 (b), D384): units × the typed price, half-up
+    to the cent, for the price box's line „42 Anteile × 44,80 € = 1.882 €“; nothing stored."""
+
+    value_eur: Money
 
 
 class TypedPriceBody(Schema):
