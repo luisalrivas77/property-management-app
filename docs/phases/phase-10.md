@@ -42,6 +42,7 @@ dark choice, and English), so every screen is drawn and the build covers the who
 | 4x | The goal's and Monat's left-outs (§7.27, D376–D380, Q-O227–Q-O231, no migration): Ziel's plan-change reason line, Übersicht's paid-in split at a plan change („Bis Planänderung“, the history of adopted paths), Monat's panel per fixed payment | **live 7 Dec 2026** (PR #965, images cf7d1e726e06; no migration; this said „not pushed yet“ until then) |
 | 4y | ETF's and Immobilie's left-outs (§7.28, D383–D389, Q-O232–Q-O236, migration 0065 if needed): a price source chosen per fund, the price box's preview, the depot on each document row, the cash sum; past property values („Noch nie erreicht“), the running month's forecast rule, the month count in „2026 bisher“ | **live 7 Dec 2026** (PR #967, images d327dbdfc1bc; no migration; this said „on its branch, not merged“ until then) |
 | 5a | The speed round (§7.30, D404–D407, no migration): a kept part's check in one statement, GET /assets/etf's reads once for all depots, the reminders' facts and the one-off reading's lines as shared reads | **on its branch, not pushed** (7 Dec 2026; placed after 4y: 4z, §7.29, was not on main when this was written) |
+| 5b | The goal's speed (§7.31, D408 onward): the inventory of the cold goal and of „Behalten“'s reload, then the fixes by cause | **inventory written; fixes in progress** (7 Dec 2026, on its branch, not pushed) |
 | 5 | Closing (§7.1) | in progress: Luis tested on 27 Nov 2026 (16 problems, §7.13; two checks skipped) |
 
 ## 1. Scope
@@ -1862,6 +1863,36 @@ The reminders stay at 47 after a booking or an upload by design: their facts rea
 **Same answers.** `perf-overview --repeat 2 --digest --plan` base and branch back to back: 42 of 44 digests equal; the two that differ are the 422 bodies of Anlage N, which carry the request's id (as on every earlier run). The routes outside the page (/assets/etf, /reminders, /inbox, Ziel's three, the fixed budget, the sell plan) compared cold with the probe's digests: equal, after re-running base back to back where live data had moved meanwhile (the goal's four answers and /inbox moved between the morning's base and the afternoon; base then gave the branch's digests).
 
 **Tests.** `HAUSBUCH_RECORD_READS=1` (each kept part's read checked against Postgres' own scan counts) over the kept parts' suites, the kept answers', the net worth's, the depot's, the ETF tab's, the reminders', the inbox's, the sell plan's, the household month's, the health's, `test_fixtures_valid.py` and `test_money_strings.py`.
+
+### 7.31 The goal's speed (Luis's go „Try to fix the goal speed next.“, 7 Dec 2026; D408 onward)
+
+The target: GET /household-goal cold from about 15 s on the dev box to under 2 s, and with it „Behalten“'s reload, with every figure the same. Measured first, fixed by cause after (below the inventory).
+
+**How it was measured.** As §7.30: live data, read only, `perf_probe`'s app in process as one member. Each statement timed, plus each function of interest timed with the request thread's CPU (`thread_time`, nested calls counted once), plus every walk of the projection (`rules/plan/projection._walk`) timed and keyed by its full input, so a walk run twice with the same input shows. cProfile only to find a cost: it inflates the walks about 3.5 times.
+
+**Inventory before any fix (branch at §7.30, dev box, about 38 ms a statement there).**
+
+*Cold* (nothing kept, two runs): 268–273 statements, 14.3–16.9 s wall, of which 9.7–10.6 s wait for Postgres and 4.4–7.7 s is the request thread's CPU (4.6–4.9 s on a quiet box). Exclusive split of 4.85 s CPU:
+- the household month's reads (`health.read_month_inputs`): 1.42 s (the private months 0.46 s, the open transfers' window of lines 0.43 s, the two one-off readings 0.44 s);
+- the goal's inputs (`goal.goal_inputs`): 2.58 s, of which the plan's parts 1.9 s (the flats' performance projection 0.81 s, the net worth twice at two dates 0.68 s) and the fixed budget's basis 0.64 s;
+- the goal rule (`rules/goal.household_goal`): 0.67 s, nearly all walks;
+- the rest (the path, the answer's serialisation): about 0.2 s.
+
+The walks: 64, 0.70 s of CPU in all, 62 different inputs (two repeats, about 0.02 s). Who walks, and why:
+- the return needed (`_needed_return`, a bisection over −50 % … +100 % a year in thousandths): 25 walks, 0.24 s;
+- the scenarios' cuts (`_scenarios` → `_smallest`, a bisection in whole euros): 14 walks, 0.14 s;
+- route 2's extra a month („Mehr sparen“, `_smallest` with doubling): 13 walks, 0.13 s;
+- the walk as it is (`walk(p)`, forty years month by month): 1 walk, 0.12 s;
+- the plan's own walk (`services.plan._plan_parts`): 1 walk, 0.05 s;
+- the path's searches and walks (`_plan_path`, `_step_2`, `_path_walk`), the balanced route, route 3's money to come, the scenarios' check: 10 walks, about 0.1 s.
+
+The searches already bisect; none walks past the due month; a repeat is rare. So the walks are 15 % of the cold CPU and none of the 10 s in Postgres. The brief's premise (about 60 walks as the cause) does not hold for the cold read: it is reads, about 220 statements of them, and the Python that builds their rows.
+
+*After a booking* (§7.30's matrix): 175 statements, 3.1 s CPU.
+
+*After „Behalten“* (the reload: the fixed budget, the goal, the goal's details): 18 + 12 + 28 = 58 statements, 1.03 + 1.04 + 0.57 = 2.64 s CPU, 5.9 s wall. Here the walks are the cost: 140 walks, 1.58 s, 60 % of the CPU, 128 different. Two goal computations (the fixed budget's measured goal and the goal: their projections differ, a real difference) each walk about 64 times; the details walk 12 more.
+
+*What counts on the server.* The server's round trip to Postgres is short and it has a quarter of a CPU, so its time is the CPU above; the dev box's wall is mostly its 38 ms a statement. Under 2 s of wall on the dev box needs fewer than about 40 statements for a cold goal, which no fix of this round reaches: the goal reads the whole household (months, net worth, tax draft, flats, budget, links).
 
 ## 8. Edits to other docs (made in the spec PR)
 
