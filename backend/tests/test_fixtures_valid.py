@@ -495,8 +495,35 @@ PHASE4B_CASES = {
         "removed_key_not_prefilled",
         "new_key_open",
         "reminder_on_sheet",
+        "trips_question_leaves_no_reminder",
         "extraordinary_threshold_household",
         "default_yes_account_fee",
+    },
+    # §16 (D399–D401, 7 Dec 2026)
+    "business_trips": {
+        "three_nights_with_breakfast",
+        "day_trip_over_8_hours",
+        "day_trip_under_8_hours",
+        "partly_reimbursed",
+        "reimbursed_above_costs",
+        "fully_reimbursed",
+        "abroad_without_rate",
+        "days_missing",
+        "breakfast_provided_without_hotel_cost",
+        "trips_lift_above_pauschbetrag",
+        # §16.9 (the tax review, 7 Dec 2026)
+        "abroad_with_hotel_breakfast",
+        "three_months_less_a_day",
+        "across_new_year",
+        "three_months",
+        "none_with_paired_credit",
+        "over_reimbursed_not_netted",
+    },
+    "business_trip_proposals": {
+        "chains_and_cost_kinds",
+        "paybacks_paired",
+        "named_lines_left_out",
+        "joint_account_and_owners_apart",
     },
 }
 

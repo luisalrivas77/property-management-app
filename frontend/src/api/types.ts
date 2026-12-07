@@ -119,9 +119,33 @@ export interface paths {
          *     return_input.not_current, return_input.carried_from_invalid,
          *     return_input.work_room_conflict, return.childcare_age, return.household_services_cash,
          *     anlage_n.useful_life_missing, tax.no_rule_set (a yearly row before 2026); 404 for an
-         *     unknown owner, document or referenced row.
+         *     unknown owner, document or referenced row; 409 return_input.trip_booking_taken (a booking
+         *     another current trip names, phase 4b D398).
          */
         post: operations["return_input_create_api_return_inputs_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/business-trips": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Business Trips Get
+         * @description Phase 4b §16.5 (D403): the year's business trips of every owner with their figures
+         *     (D399), the trips proposed from the open „Dienstreisen“ bookings (D401), the paybacks no
+         *     trip took and the bookings they name. 422 tax.no_rule_set before the first rule set.
+         *     Computed on read, stores nothing; a trip is saved through POST /return-inputs.
+         */
+        get: operations["business_trips_get_api_business_trips_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -5425,7 +5449,7 @@ export interface components {
          * @description §8.2. Default tax treatment in the comment (rules/categories.py is the source).
          * @enum {string}
          */
-        AllocationCategory: "rent_cold" | "operating_costs_prepayment" | "operating_costs_settlement" | "deposit_in" | "deposit_out" | "owner_transfer_in" | "owner_transfer_out" | "loan_interest" | "loan_principal" | "loan_fees" | "loan_disbursement" | "hausgeld_umlagefaehig" | "hausgeld_verwaltung" | "hausgeld_ruecklage" | "property_management" | "grundsteuer" | "insurance" | "electricity" | "repairs" | "renovation" | "purchase_price" | "acquisition_cost" | "professional_fees" | "bank_fees" | "other_income" | "other_expense" | "uncategorized" | "hh_salary" | "hh_child_benefit" | "hh_wage_replacement" | "hh_tax_refund" | "hh_capital_income" | "hh_other_income" | "hh_housing" | "hh_groceries" | "hh_family_child" | "hh_mobility" | "hh_insurance" | "hh_subscriptions" | "hh_leisure_travel" | "hh_health" | "hh_other" | "hh_donation" | "hh_household_services" | "hh_childcare" | "hh_property_cost" | "hh_tax_payment" | "internal_transfer_in" | "internal_transfer_out" | "hh_cash" | "hh_credit_card" | "hh_interest_fees" | "hh_personal_care" | "hh_clothing" | "hh_dining" | "hh_home" | "hh_electronics" | "hh_online_shopping" | "hh_fees" | "hh_gifts" | "hh_family_transfers" | "hh_telecom" | "hh_work_education" | "hh_sport" | "hh_travel" | "hh_investment" | "hh_investment_property" | "hh_investment_securities" | "hh_investment_crypto" | "hh_investment_savings" | "hh_refund" | "hh_fuel" | "hh_streaming" | "hh_pay_tv" | "hh_music_audio" | "hh_software" | "hh_cloud" | "hh_gaming" | "hh_news" | "hh_memberships" | "hh_public_transport" | "hh_taxi" | "hh_parking" | "hh_car_service" | "hh_car_tax" | "hh_car_purchase" | "hh_supermarket" | "hh_drugstore" | "hh_bakery" | "hh_restaurant" | "hh_cafe" | "hh_bar" | "hh_sweets" | "hh_fast_food" | "hh_delivery" | "hh_rent" | "hh_energy" | "hh_broadcast_fee" | "hh_flat_search" | "hh_ins_car" | "hh_ins_liability_contents" | "hh_ins_health" | "hh_ins_life" | "hh_pharmacy" | "hh_doctor" | "hh_dental_optical" | "hh_outings" | "hh_books_media" | "hh_hobbies" | "hh_lodging" | "hh_flights" | "hh_kids_gear" | "hh_toys" | "hh_pregnancy_birth" | "hh_mobile_phone" | "hh_internet" | "hh_postage" | "security_purchase" | "security_sale" | "distribution" | "capital_income_tax" | "depot_fee";
+        AllocationCategory: "rent_cold" | "operating_costs_prepayment" | "operating_costs_settlement" | "deposit_in" | "deposit_out" | "owner_transfer_in" | "owner_transfer_out" | "loan_interest" | "loan_principal" | "loan_fees" | "loan_disbursement" | "hausgeld_umlagefaehig" | "hausgeld_verwaltung" | "hausgeld_ruecklage" | "property_management" | "grundsteuer" | "insurance" | "electricity" | "repairs" | "renovation" | "purchase_price" | "acquisition_cost" | "professional_fees" | "bank_fees" | "other_income" | "other_expense" | "uncategorized" | "hh_salary" | "hh_child_benefit" | "hh_wage_replacement" | "hh_tax_refund" | "hh_capital_income" | "hh_other_income" | "hh_housing" | "hh_groceries" | "hh_family_child" | "hh_mobility" | "hh_insurance" | "hh_subscriptions" | "hh_leisure_travel" | "hh_health" | "hh_other" | "hh_donation" | "hh_household_services" | "hh_childcare" | "hh_property_cost" | "hh_tax_payment" | "internal_transfer_in" | "internal_transfer_out" | "hh_cash" | "hh_credit_card" | "hh_interest_fees" | "hh_personal_care" | "hh_clothing" | "hh_dining" | "hh_home" | "hh_electronics" | "hh_online_shopping" | "hh_fees" | "hh_gifts" | "hh_family_transfers" | "hh_telecom" | "hh_work_education" | "hh_sport" | "hh_travel" | "hh_investment" | "hh_investment_property" | "hh_investment_securities" | "hh_investment_crypto" | "hh_investment_savings" | "hh_refund" | "hh_fuel" | "hh_streaming" | "hh_pay_tv" | "hh_music_audio" | "hh_software" | "hh_cloud" | "hh_gaming" | "hh_news" | "hh_memberships" | "hh_public_transport" | "hh_taxi" | "hh_parking" | "hh_car_service" | "hh_car_tax" | "hh_car_purchase" | "hh_supermarket" | "hh_drugstore" | "hh_bakery" | "hh_restaurant" | "hh_cafe" | "hh_bar" | "hh_sweets" | "hh_fast_food" | "hh_delivery" | "hh_rent" | "hh_energy" | "hh_broadcast_fee" | "hh_flat_search" | "hh_ins_car" | "hh_ins_liability_contents" | "hh_ins_health" | "hh_ins_life" | "hh_pharmacy" | "hh_doctor" | "hh_dental_optical" | "hh_outings" | "hh_books_media" | "hh_hobbies" | "hh_lodging" | "hh_flights" | "hh_business_travel" | "hh_kids_gear" | "hh_toys" | "hh_pregnancy_birth" | "hh_mobile_phone" | "hh_internet" | "hh_postage" | "security_purchase" | "security_sale" | "distribution" | "capital_income_tax" | "depot_fee";
         /**
          * AllocationDraft
          * @description What a matcher, a rule, the model or the user proposes for part of a transaction.
@@ -7345,6 +7369,77 @@ export interface components {
             saving_destinations?: components["schemas"]["SavingDestination"][] | null;
             /** Saving Rest */
             saving_rest?: string | null;
+        };
+        /**
+         * BusinessTripFact
+         * @description One business trip (phase 4b D398, §16.2). The bank knows the costs; the person types
+         *     the days, whether it was abroad and the breakfasts included in a hotel price.
+         */
+        BusinessTripFact: {
+            /** Label */
+            label: string;
+            /**
+             * Reimbursement
+             * @enum {string}
+             */
+            reimbursement: "full" | "partial" | "none";
+            /**
+             * Reimbursed
+             * @default 0
+             */
+            reimbursed: string;
+            /** First Day */
+            first_day?: string | null;
+            /** Last Day */
+            last_day?: string | null;
+            /**
+             * Away Over 8H
+             * @default false
+             */
+            away_over_8h: boolean;
+            /**
+             * Abroad
+             * @default false
+             */
+            abroad: boolean;
+            /**
+             * Breakfasts
+             * @default 0
+             */
+            breakfasts: number;
+            /** Costs */
+            costs?: components["schemas"]["TripCost"][];
+            /** Reimbursement Allocation Ids */
+            reimbursement_allocation_ids?: string[];
+        };
+        /**
+         * BusinessTripView
+         * @description One current trip row with the rule's figures (D399) and its notes.
+         */
+        BusinessTripView: {
+            row: components["schemas"]["ReturnInput"];
+            detail: components["schemas"]["TripDetail"];
+            /** Warnings */
+            warnings?: components["schemas"]["DraftWarning"][];
+        };
+        /**
+         * BusinessTrips
+         * @description GET /business-trips?tax_year= (D403): the year's trips of every owner, the proposals
+         *     from the open bookings, the paybacks no trip took, and the bookings they name.
+         */
+        BusinessTrips: {
+            /** Tax Year */
+            tax_year: number;
+            /** Trips */
+            trips?: components["schemas"]["BusinessTripView"][];
+            /** Proposals */
+            proposals?: components["schemas"]["TripProposal"][];
+            /** Unpaired Credits */
+            unpaired_credits?: string[];
+            /** Payments */
+            payments?: components["schemas"]["TripPayment"][];
+            /** Deductible */
+            deductible: string;
         };
         /**
          * CarriedField
@@ -18483,7 +18578,7 @@ export interface components {
             /** Document Id */
             document_id?: string | null;
             /** Value */
-            value: components["schemas"]["WageCertificate"] | components["schemas"]["Payslip"] | components["schemas"]["CommuteFact"] | components["schemas"]["HomeOfficeFact"] | components["schemas"]["WorkRoomFact"] | components["schemas"]["EquipmentFact"] | components["schemas"]["TelecomFact"] | components["schemas"]["AssociationFact"] | components["schemas"]["TrainingFact"] | components["schemas"]["OtherExpenseFact"] | components["schemas"]["OtherInsuranceFact"] | components["schemas"]["ReplacementFact"] | components["schemas"]["VorsorgeOverride"] | components["schemas"]["ChildFact"] | components["schemas"]["ChildcareFact"] | components["schemas"]["HouseholdServicesFact"] | components["schemas"]["SpecialExpenseFact"] | components["schemas"]["NoPayFact"];
+            value: components["schemas"]["WageCertificate"] | components["schemas"]["Payslip"] | components["schemas"]["CommuteFact"] | components["schemas"]["HomeOfficeFact"] | components["schemas"]["WorkRoomFact"] | components["schemas"]["EquipmentFact"] | components["schemas"]["TelecomFact"] | components["schemas"]["AssociationFact"] | components["schemas"]["TrainingFact"] | components["schemas"]["OtherExpenseFact"] | components["schemas"]["OtherInsuranceFact"] | components["schemas"]["ReplacementFact"] | components["schemas"]["VorsorgeOverride"] | components["schemas"]["ChildFact"] | components["schemas"]["ChildcareFact"] | components["schemas"]["HouseholdServicesFact"] | components["schemas"]["SpecialExpenseFact"] | components["schemas"]["NoPayFact"] | components["schemas"]["BusinessTripFact"];
             /** Note */
             note?: string | null;
             /** Supersedes Id */
@@ -18529,7 +18624,7 @@ export interface components {
             /** Document Id */
             document_id?: string | null;
             /** Value */
-            value: components["schemas"]["WageCertificate"] | components["schemas"]["Payslip"] | components["schemas"]["CommuteFact"] | components["schemas"]["HomeOfficeFact"] | components["schemas"]["WorkRoomFact"] | components["schemas"]["EquipmentFact"] | components["schemas"]["TelecomFact"] | components["schemas"]["AssociationFact"] | components["schemas"]["TrainingFact"] | components["schemas"]["OtherExpenseFact"] | components["schemas"]["OtherInsuranceFact"] | components["schemas"]["ReplacementFact"] | components["schemas"]["VorsorgeOverride"] | components["schemas"]["ChildFact"] | components["schemas"]["ChildcareFact"] | components["schemas"]["HouseholdServicesFact"] | components["schemas"]["SpecialExpenseFact"] | components["schemas"]["NoPayFact"];
+            value: components["schemas"]["WageCertificate"] | components["schemas"]["Payslip"] | components["schemas"]["CommuteFact"] | components["schemas"]["HomeOfficeFact"] | components["schemas"]["WorkRoomFact"] | components["schemas"]["EquipmentFact"] | components["schemas"]["TelecomFact"] | components["schemas"]["AssociationFact"] | components["schemas"]["TrainingFact"] | components["schemas"]["OtherExpenseFact"] | components["schemas"]["OtherInsuranceFact"] | components["schemas"]["ReplacementFact"] | components["schemas"]["VorsorgeOverride"] | components["schemas"]["ChildFact"] | components["schemas"]["ChildcareFact"] | components["schemas"]["HouseholdServicesFact"] | components["schemas"]["SpecialExpenseFact"] | components["schemas"]["NoPayFact"] | components["schemas"]["BusinessTripFact"];
             /** Note */
             note?: string | null;
             /** Supersedes Id */
@@ -18603,7 +18698,7 @@ export interface components {
             /** Document Id */
             document_id?: string | null;
             /** Value */
-            value: components["schemas"]["WageCertificate"] | components["schemas"]["Payslip"] | components["schemas"]["CommuteFact"] | components["schemas"]["HomeOfficeFact"] | components["schemas"]["WorkRoomFact"] | components["schemas"]["EquipmentFact"] | components["schemas"]["TelecomFact"] | components["schemas"]["AssociationFact"] | components["schemas"]["TrainingFact"] | components["schemas"]["OtherExpenseFact"] | components["schemas"]["OtherInsuranceFact"] | components["schemas"]["ReplacementFact"] | components["schemas"]["VorsorgeOverride"] | components["schemas"]["ChildFact"] | components["schemas"]["ChildcareFact"] | components["schemas"]["HouseholdServicesFact"] | components["schemas"]["SpecialExpenseFact"] | components["schemas"]["NoPayFact"];
+            value: components["schemas"]["WageCertificate"] | components["schemas"]["Payslip"] | components["schemas"]["CommuteFact"] | components["schemas"]["HomeOfficeFact"] | components["schemas"]["WorkRoomFact"] | components["schemas"]["EquipmentFact"] | components["schemas"]["TelecomFact"] | components["schemas"]["AssociationFact"] | components["schemas"]["TrainingFact"] | components["schemas"]["OtherExpenseFact"] | components["schemas"]["OtherInsuranceFact"] | components["schemas"]["ReplacementFact"] | components["schemas"]["VorsorgeOverride"] | components["schemas"]["ChildFact"] | components["schemas"]["ChildcareFact"] | components["schemas"]["HouseholdServicesFact"] | components["schemas"]["SpecialExpenseFact"] | components["schemas"]["NoPayFact"] | components["schemas"]["BusinessTripFact"];
             /** Note */
             note?: string | null;
             /** Supersedes Id */
@@ -18628,7 +18723,7 @@ export interface components {
          *     HOUSEHOLD_KINDS; read per year unless listed in SPANNING_KINDS (D110).
          * @enum {string}
          */
-        ReturnInputKind: "wage_certificate" | "payslip" | "commute" | "home_office" | "work_room" | "work_equipment" | "telecom" | "professional_association" | "training" | "other_expense" | "other_insurance" | "replacement_income" | "vorsorge_override" | "child" | "childcare_cost" | "household_services" | "special_expense" | "no_pay";
+        ReturnInputKind: "wage_certificate" | "payslip" | "commute" | "home_office" | "work_room" | "work_equipment" | "telecom" | "professional_association" | "training" | "other_expense" | "other_insurance" | "replacement_income" | "vorsorge_override" | "child" | "childcare_cost" | "household_services" | "special_expense" | "no_pay" | "business_trip";
         /**
          * ReturnedPartner
          * @description Phase 6 D162 amended (7): the other line of a returned payment booked as such (the
@@ -21106,6 +21201,137 @@ export interface components {
             replacement: components["schemas"]["TransferLinkCreate"];
         };
         /**
+         * TripCost
+         * @description One payment of a business trip (D398): a fare, the hotel or another cost, from a
+         *     „Dienstreisen“ booking (`allocation_id`) or typed (none).
+         */
+        TripCost: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "fare" | "hotel" | "other";
+            /** Amount */
+            amount: string;
+            /** Allocation Id */
+            allocation_id?: string | null;
+            /** Paid On */
+            paid_on?: string | null;
+        };
+        /**
+         * TripDetail
+         * @description One business trip as rules/tax/anlage_n/trips.py computed it (D399, §16.3).
+         */
+        TripDetail: {
+            /**
+             * Input Id
+             * Format: uuid
+             */
+            input_id: string;
+            /** Label */
+            label: string;
+            /**
+             * Reimbursement
+             * @enum {string}
+             */
+            reimbursement: "full" | "partial" | "none";
+            /** First Day */
+            first_day?: string | null;
+            /** Last Day */
+            last_day?: string | null;
+            /**
+             * Abroad
+             * @default false
+             */
+            abroad: boolean;
+            /** Fares */
+            fares: string;
+            /** Hotel */
+            hotel: string;
+            /** Breakfast Cut */
+            breakfast_cut: string;
+            /** Lodging */
+            lodging: string;
+            /** Other */
+            other: string;
+            /** Full Days */
+            full_days: number;
+            /** Travel Days */
+            travel_days: number;
+            /** Day Trip Days */
+            day_trip_days: number;
+            /** Meals */
+            meals: string;
+            /** Total */
+            total: string;
+            /** Reimbursed */
+            reimbursed: string;
+            /** Deductible */
+            deductible: string;
+        };
+        /**
+         * TripPayment
+         * @description A Dienstreisen booking as the panel shows it: date, amount (signed) and payee, never the
+         *     purpose text.
+         */
+        TripPayment: {
+            /**
+             * Allocation Id
+             * Format: uuid
+             */
+            allocation_id: string;
+            /**
+             * Booking Date
+             * Format: date
+             */
+            booking_date: string;
+            /** Amount */
+            amount: string;
+            /** Payee */
+            payee?: string | null;
+        };
+        /**
+         * TripProposal
+         * @description One trip proposed from the year's open bookings (D401). `costs`, `reimbursement`,
+         *     `reimbursed`, `reimbursement_allocation_ids` and the days are what the bookings say; the
+         *     form asks for `needs` before it saves.
+         */
+        TripProposal: {
+            /** Owner Id */
+            owner_id?: string | null;
+            /** Tax Year */
+            tax_year: number;
+            /** Costs */
+            costs: components["schemas"]["TripCost"][];
+            /** Costs Total */
+            costs_total: string;
+            /** Reimbursement */
+            reimbursement?: ("full" | "partial") | null;
+            /**
+             * Reimbursed
+             * @default 0.00
+             */
+            reimbursed: string;
+            /** Reimbursement Allocation Ids */
+            reimbursement_allocation_ids?: string[];
+            /** First Day */
+            first_day?: string | null;
+            /** Last Day */
+            last_day?: string | null;
+            /** Needs */
+            needs?: ("owner" | "reimbursement" | "days")[];
+        };
+        /**
+         * TripsComponent
+         * @description D399: the year's business trips; amount = Σ deductible.
+         */
+        TripsComponent: {
+            /** Amount */
+            amount: string;
+            /** Trips */
+            trips?: components["schemas"]["TripDetail"][];
+        };
+        /**
          * TypedPriceBody
          * @description POST /assets/{id}/prices: a price typed by a person („Kurs eintragen“, source user;
          *     it wins on its own day, D167 amended 13 Nov 2026).
@@ -22058,7 +22284,7 @@ export interface components {
          * WarningCode
          * @enum {string}
          */
-        WarningCode: "year_end_straddle" | "afa.no_split" | "afa.cost_row_unpaid" | "afa.acquisition_cost_without_row" | "afa.purchase_price_mismatch" | "afa.useful_life_report" | "afa.movable_asset_no_evidence" | "afa.movable_asset_exceeds_building" | "limit.exceeded" | "limit.prior_year_amendment" | "limit.estimated_net" | "limit.private_cost_undated" | "limit.private_cost_after_window" | "anschaffungsnah.performance_date_check" | "renovation.undecided" | "interest.certificate_mismatch" | "hausgeld.abrechnung_pending" | "income.other_review" | "income.pre_handover" | "income.living_area_missing" | "umlagen.mixed_terms" | "reduced_rent.no_market_rent" | "reduced_rent.prognosis_needed" | "reduced_rent.partial" | "draft.open_lines_excluded" | "draft.form_provisional" | "draft.allocation_without_property" | "archive.finanzamt_copy_needed" | "tax.travel_frequency" | "tax.private_cost_paid_from_account" | "payment_proof.missing" | "tax.price_renovation_ask" | "tax.price_renovation_not_applied" | "anlage_n.certificate_missing" | "anlage_n.church_mismatch" | "anlage_n.tax_class_6" | "anlage_n.periods_overlap" | "anlage_n.days_implausible" | "anlage_n.home_office_capped" | "anlage_n.too_many_routes" | "anlage_n.receipt_missing" | "anlage_n.form_provisional" | "anlage_n.payslip_gap" | "anlage_n.payslip_no_ytd" | "anlage_n.work_room_records" | "anlage_n.work_room_centre" | "anlage_n.work_room_partial" | "anlage_n.first_workplace_check" | "anlage_n.no_pay_overruled" | "return.progression_provisional" | "return.benefit_possible_double" | "return.benefit_booked" | "return.children_mismatch" | "return.kindergeld_apply" | "return.child_over_18" | "return.childcare_until_14" | "return.donation_over_cap" | "return.filing_required" | "return.questionnaire_open" | "return.not_modelled" | "questionnaire_provisional" | "tax_export.questions_open";
+        WarningCode: "year_end_straddle" | "afa.no_split" | "afa.cost_row_unpaid" | "afa.acquisition_cost_without_row" | "afa.purchase_price_mismatch" | "afa.useful_life_report" | "afa.movable_asset_no_evidence" | "afa.movable_asset_exceeds_building" | "limit.exceeded" | "limit.prior_year_amendment" | "limit.estimated_net" | "limit.private_cost_undated" | "limit.private_cost_after_window" | "anschaffungsnah.performance_date_check" | "renovation.undecided" | "interest.certificate_mismatch" | "hausgeld.abrechnung_pending" | "income.other_review" | "income.pre_handover" | "income.living_area_missing" | "umlagen.mixed_terms" | "reduced_rent.no_market_rent" | "reduced_rent.prognosis_needed" | "reduced_rent.partial" | "draft.open_lines_excluded" | "draft.form_provisional" | "draft.allocation_without_property" | "archive.finanzamt_copy_needed" | "tax.travel_frequency" | "tax.private_cost_paid_from_account" | "payment_proof.missing" | "tax.price_renovation_ask" | "tax.price_renovation_not_applied" | "anlage_n.certificate_missing" | "anlage_n.church_mismatch" | "anlage_n.tax_class_6" | "anlage_n.periods_overlap" | "anlage_n.days_implausible" | "anlage_n.home_office_capped" | "anlage_n.too_many_routes" | "anlage_n.receipt_missing" | "anlage_n.form_provisional" | "anlage_n.payslip_gap" | "anlage_n.payslip_no_ytd" | "anlage_n.work_room_records" | "anlage_n.work_room_centre" | "anlage_n.work_room_partial" | "anlage_n.first_workplace_check" | "anlage_n.no_pay_overruled" | "anlage_n.trip_days_missing" | "anlage_n.trip_abroad_rate_missing" | "anlage_n.trip_cost_other_year" | "anlage_n.trip_over_reimbursed" | "return.progression_provisional" | "return.benefit_possible_double" | "return.benefit_booked" | "return.children_mismatch" | "return.kindergeld_apply" | "return.child_over_18" | "return.childcare_until_14" | "return.donation_over_cap" | "return.filing_required" | "return.questionnaire_open" | "return.not_modelled" | "questionnaire_provisional" | "tax_export.questions_open";
         /** WerbungskostenComponents */
         WerbungskostenComponents: {
             commute?: components["schemas"]["CommuteComponent"] | null;
@@ -22069,6 +22295,7 @@ export interface components {
             dues?: components["schemas"]["SumComponent"] | null;
             training?: components["schemas"]["SumComponent"] | null;
             other?: components["schemas"]["SumComponent"] | null;
+            trips?: components["schemas"]["TripsComponent"] | null;
         };
         /**
          * Window
@@ -22898,6 +23125,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ReturnInput"];
+                };
+            };
+            /** @description Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5) */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    business_trips_get_api_business_trips_get: {
+        parameters: {
+            query: {
+                tax_year: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BusinessTrips"];
                 };
             };
             /** @description Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5) */

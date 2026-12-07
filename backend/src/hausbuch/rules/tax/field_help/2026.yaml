@@ -609,3 +609,57 @@ forms:
       source: anleitung_est
       de: {what: "Wer die Spende bekommen hat.", where: "Zuwendungsbestätigung oder Kontoauszug, Empfänger.", example: "Musterhilfe e. V."}
       en: {what: "Who received the donation.", where: "Donation receipt or bank statement, payee.", example: "Musterhilfe e. V."}
+
+  # Phase 4b §16 (D398, 7 Dec 2026): one business trip; the costs and the paybacks come from the
+  # „Dienstreisen“ bookings, the rest is typed.
+  business_trip:
+    label:
+      rare: false
+      source: anleitung_n
+      de: {what: "Ein Name für die Reise, damit Sie sie wiederfinden.", where: "Frei wählbar; die App schlägt den Monat vor.", example: "Dienstreise März"}
+      en: {what: "A name for the trip so you can find it again.", where: "Free to choose; the app proposes the month.", example: "Business trip March"}
+    reimbursement:
+      rare: false
+      source: anleitung_n
+      de: {what: "Ob der Arbeitgeber die Reise erstattet hat: ganz, teilweise oder gar nicht.", where: "Reisekostenabrechnung des Arbeitgebers oder die Gehaltsabrechnung des Folgemonats.", example: "Nein"}
+      en: {what: "Whether the employer paid the trip back: fully, partly or not at all.", where: "The employer's travel expense statement or the next month's payslip.", example: "No"}
+    reimbursed:
+      rare: true
+      source: anleitung_n
+      de: {what: "Der steuerfrei erstattete Betrag, wenn die Reise nur teilweise erstattet wurde.", where: "Reisekostenabrechnung des Arbeitgebers; Anlage N, Abschnitt Reisekosten (siehe Anleitung zur Anlage N).", example: "400,00 €"}
+      en: {what: "The amount paid back tax-free when the trip was paid back only in part.", where: "The employer's travel expense statement; Anlage N, section on travel costs (see the instructions for the Anlage N).", example: "€400.00"}
+    first_day:
+      rare: false
+      source: anleitung_n
+      de: {what: "Der Tag, an dem Sie zur Reise aufgebrochen sind.", where: "Buchungsbestätigung, Ticket oder Kalender.", example: "09.03.2026"}
+      en: {what: "The day you set off on the trip.", where: "Booking confirmation, ticket or calendar.", example: "09/03/2026"}
+    last_day:
+      rare: false
+      source: anleitung_n
+      de: {what: "Der Tag, an dem Sie zurückgekommen sind.", where: "Buchungsbestätigung, Ticket oder Kalender.", example: "12.03.2026"}
+      en: {what: "The day you came back.", where: "Booking confirmation, ticket or calendar.", example: "12/03/2026"}
+    away_over_8h:
+      rare: true
+      source: anleitung_n
+      de: {what: "Bei einer Reise an einem Tag: ob Sie mehr als 8 Stunden von Wohnung und Arbeitsstätte weg waren.", where: "Ticket oder Kalender.", example: "Ja"}
+      en: {what: "For a one-day trip: whether you were away from home and work for more than 8 hours.", where: "Ticket or calendar.", example: "Yes"}
+    abroad:
+      rare: true
+      source: anleitung_n
+      de: {what: "Ob die Reise ins Ausland ging.", where: "Buchungsbestätigung.", example: "Nein"}
+      en: {what: "Whether the trip went abroad.", where: "Booking confirmation.", example: "No"}
+    breakfasts:
+      rare: false
+      source: anleitung_n
+      de: {what: "Wie viele Frühstücke im Hotelpreis enthalten waren; sie zählen nicht als Übernachtungskosten.", where: "Hotelrechnung oder Buchungsbestätigung.", example: "3"}
+      en: {what: "How many breakfasts the hotel price included; they do not count as lodging costs.", where: "Hotel bill or booking confirmation.", example: "3"}
+    costs:
+      rare: false
+      source: anleitung_n
+      de: {what: "Die Zahlungen der Reise: Fahrt, Hotel, Sonstiges. Sie kommen aus den Buchungen in „Dienstreisen“.", where: "Kontoauszüge; Anlage N, Abschnitt Reisekosten (siehe Anleitung zur Anlage N).", example: "Fahrt 240,00 €, Hotel 360,00 €"}
+      en: {what: "The trip's payments: fares, hotel, other. They come from the bookings in “Business trips”.", where: "Bank statements; Anlage N, section on travel costs (see the instructions for the Anlage N).", example: "Fare €240.00, hotel €360.00"}
+    reimbursement_allocation_ids:
+      rare: true
+      source: anleitung_n
+      de: {what: "Eine Erstattung des Arbeitgebers, die als eigene Zahlung in „Dienstreisen“ eingegangen ist.", where: "Kontoauszüge.", example: "Erstattung 500,00 €"}
+      en: {what: "A payback from the employer that came in as its own payment in “Business trips”.", where: "Bank statements.", example: "Payback €500.00"}

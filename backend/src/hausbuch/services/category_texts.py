@@ -125,6 +125,7 @@ CATEGORY_LABEL_EN: Mapping[C, str] = MappingProxyType(
         C.HH_HOBBIES: "Hobbies",
         C.HH_LODGING: "Accommodation",
         C.HH_FLIGHTS: "Flights",
+        C.HH_BUSINESS_TRAVEL: "Business trips",
         C.HH_KIDS_GEAR: "Baby & children's equipment",
         C.HH_TOYS: "Toys",
         C.HH_PREGNANCY_BIRTH: "Pregnancy & birth",

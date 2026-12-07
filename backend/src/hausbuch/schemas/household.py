@@ -1059,6 +1059,9 @@ class Relevance(StrEnum):
     SPENDING = "spending"
     TRANSFER = "transfer"
     TAX = "tax"
+    # Phase 4b D397 (7 Dec 2026): money that passes through the household, neither income nor
+    # spending nor a move between own accounts (a business trip and its payback).
+    PASS_THROUGH = "pass_through"
 
 
 class ProposedInput(StrEnum):
@@ -1070,6 +1073,8 @@ class ProposedInput(StrEnum):
     RETURN_CHILDCARE_COST = "return_input:" + ReturnInputKind.CHILDCARE_COST.value
     # D159 amended (8) 15 Nov 2026: hh_wage_replacement's yearly Lohnersatzleistung
     RETURN_REPLACEMENT_INCOME = "return_input:" + ReturnInputKind.REPLACEMENT_INCOME.value
+    # Phase 4b D397 (7 Dec 2026): hh_business_travel's trips
+    RETURN_BUSINESS_TRIP = "return_input:" + ReturnInputKind.BUSINESS_TRIP.value
     TAX_PRIVATE_COST = "tax_input:private_cost"
 
 

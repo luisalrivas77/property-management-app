@@ -14,6 +14,7 @@ from fastapi import Query
 from sqlalchemy import Connection
 
 from hausbuch.rules.tax import registry
+from hausbuch.schemas.business_trips import BusinessTrips
 from hausbuch.schemas.common import Schema, TaxYear
 from hausbuch.schemas.employment import (
     AnlageNDraft,
@@ -23,6 +24,7 @@ from hausbuch.schemas.employment import (
     ReturnInputEvidence,
 )
 from hausbuch.schemas.enums import ReturnInputKind
+from hausbuch.services.business_trips import business_trips
 from hausbuch.services.documents import LOCAL_TIME_ZONE, document_media_type
 from hausbuch.services.proposals import return_input_evidence
 from hausbuch.services.return_inputs import (
@@ -68,8 +70,18 @@ def return_input_create(body: ReturnInputCreate, cmd: Cmd) -> ReturnInput:
     return_input.not_current, return_input.carried_from_invalid,
     return_input.work_room_conflict, return.childcare_age, return.household_services_cash,
     anlage_n.useful_life_missing, tax.no_rule_set (a yearly row before 2026); 404 for an
-    unknown owner, document or referenced row."""
+    unknown owner, document or referenced row; 409 return_input.trip_booking_taken (a booking
+    another current trip names, phase 4b D398)."""
     return cmd.run(create_input, body)
+
+
+@router.get("/business-trips")
+def business_trips_get(cmd: Cmd, tax_year: Annotated[int, _YEAR]) -> BusinessTrips:
+    """Phase 4b §16.5 (D403): the year's business trips of every owner with their figures
+    (D399), the trips proposed from the open „Dienstreisen“ bookings (D401), the paybacks no
+    trip took and the bookings they name. 422 tax.no_rule_set before the first rule set.
+    Computed on read, stores nothing; a trip is saved through POST /return-inputs."""
+    return cmd.read(business_trips, tax_year)
 
 
 def _evidence(conn: Connection, return_input_id: UUID) -> ReturnInputEvidence:

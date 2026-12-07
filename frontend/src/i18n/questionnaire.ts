@@ -32,6 +32,10 @@ export const questionnaireText = defineMessages({
     documentsBefore: "Bescheinigung und Gehaltsabrechnungen unter ",
     documentsLink: "Dokumente",
     documentsAfter: " hochladen; die App liest sie aus und Sie bestätigen jeden Wert.",
+    tripsBefore:
+      "Nicht erstattete Dienstreisen rechnet die App selbst. Zahlungen in der Kategorie „Dienstreisen“ buchen, dann unter ",
+    tripsLink: "Dienstreisen",
+    tripsAfter: " auf dem Tab Anlage N die Erstattung und die Reisetage angeben.",
     yourAnswer: "Ihre Antwort: ",
     alreadyAnswered: "Diese Frage ist schon beantwortet.",
     changeAnswer: "Antwort ändern",
@@ -96,6 +100,10 @@ export const questionnaireText = defineMessages({
     documentsBefore: "Upload the certificate and the payslips under ",
     documentsLink: "Documents",
     documentsAfter: "; the app reads them and you confirm each value.",
+    tripsBefore:
+      "The app computes business trips that were not paid back. Book the payments as “Business trips”, then under ",
+    tripsLink: "Business trips",
+    tripsAfter: " on the Anlage N tab give the payback and the travel days.",
     yourAnswer: "Your answer: ",
     alreadyAnswered: "This question is already answered.",
     changeAnswer: "Change answer",

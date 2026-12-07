@@ -428,6 +428,28 @@ WARNING_TEXT: dict[WarningCode, Callable[[dict[str, str]], str]] = {
     WarningCode.ANLAGE_N_FIRST_WORKPLACE_CHECK: lambda p: (
         "Bitte prüfen, ob dies die erste Tätigkeitsstätte ist (Festlegung durch den Arbeitgeber)."
     ),
+    WarningCode.ANLAGE_N_TRIP_DAYS_MISSING: lambda p: (
+        "Eine Dienstreise ohne volle Erstattung hat noch keine Reisetage: die "
+        "Verpflegungspauschalen fehlen. Bitte die Tage angeben."
+    ),
+    WarningCode.ANLAGE_N_TRIP_ABROAD_RATE_MISSING: lambda p: (
+        "Eine Dienstreise ins Ausland zählt ohne Verpflegungspauschale: die "
+        "Auslandspauschalen sind noch nicht eingebaut."
+        + (
+            " Das Frühstück im Hotelpreis ist mit dem Inlandsbetrag abgezogen "
+            f"({p['breakfast_cut']} €)."
+            if p.get("breakfast_cut")
+            else ""
+        )
+    ),
+    WarningCode.ANLAGE_N_TRIP_OVER_REIMBURSED: lambda p: (
+        "Mehr erstattet als die Reise gekostet hat. Hat der Arbeitgeber auch die Verpflegung "
+        "bezahlt? Dann bei „Erstattet?“ „Ja, alles (auch Verpflegung)“ wählen. Sonst: gehört "
+        "die Erstattung zu mehreren Reisen, oder fehlt eine Zahlung?"
+    ),
+    WarningCode.ANLAGE_N_TRIP_COST_OTHER_YEAR: lambda p: (
+        "Eine Zahlung dieser Dienstreise fiel in ein anderes Jahr: sie zählt hier mit der Reise."
+    ),
     WarningCode.ANLAGE_N_NO_PAY_OVERRULED: lambda p: (
         "Für dieses Jahr ist „Kein Arbeitslohn“ angegeben, aber eine Lohnsteuerbescheinigung "
         "oder Gehaltsabrechnung liegt vor: sie zählt. Die Angabe bitte aufheben."

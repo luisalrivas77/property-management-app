@@ -52,6 +52,10 @@ STEP_OF_WARNING: dict[str, GuideStepKind] = {
     "anlage_n.church_mismatch": "angaben",
     "anlage_n.days_implausible": "angaben",
     "anlage_n.no_pay_overruled": "angaben",
+    # phase 4b D402: a business trip not paid back in full without its days
+    "anlage_n.trip_days_missing": "angaben",
+    # §16.9: a trip paid back above its total
+    "anlage_n.trip_over_reimbursed": "angaben",
     "return.progression_provisional": "angaben",
     "return.benefit_possible_double": "angaben",
     "return.benefit_booked": "angaben",
@@ -108,6 +112,8 @@ NOTE_STEP: dict[str, Literal["angaben", "property", "review"]] = {
     "anlage_n.work_room_centre": "angaben",
     "anlage_n.work_room_partial": "angaben",
     "anlage_n.first_workplace_check": "angaben",
+    "anlage_n.trip_abroad_rate_missing": "angaben",  # phase 4b D402 (Q-O244)
+    "anlage_n.trip_cost_other_year": "angaben",  # phase 4b D402 (Q-O245)
     "return.children_mismatch": "angaben",
     "return.child_over_18": "angaben",
     "return.childcare_until_14": "angaben",

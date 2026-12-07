@@ -168,6 +168,7 @@ export const TOPIC_OF_KIND: Readonly<Record<string, AngabenTopic>> = {
   professional_association: "work_costs",
   training: "work_costs",
   other_expense: "work_costs",
+  business_trip: "work_costs", // phase 4b D398; entered on the Anlage N tab's trips card
   other_insurance: "insurance",
   vorsorge_override: "insurance",
   replacement_income: "benefits",

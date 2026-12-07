@@ -1,0 +1,383 @@
+# business_trips.yaml: rules/tax/anlage_n/trips.py (docs/phases/phase-4b.md §16.3, D399, D400)
+# and the trips block of draft_n (§16.3).
+#
+# Synthetic numbers only (the repo is public). Loaded through tests/fixture_models_phase4b.py,
+# which recomputes every expectation on load; tests/test_phase4b_fixture_arithmetic.py
+# recomputes them again from the statute's figures written out.
+#
+# 2026 rates (§9 Abs. 4a S. 3 EStG, read 7 Dec 2026): 28.00 per full day away, 14.00 for the
+# arrival and the departure day of a trip with a night away, 14.00 for a one-day trip of more
+# than 8 hours. A breakfast inside a hotel price the household paid takes 20 % of 28.00 = 5.60
+# off the hotel cost (§9 Abs. 1 S. 3 Nr. 5a S. 2; BMF-Schreiben vom 25.11.2020, Rz. 118); with no
+# hotel cost the breakfast was provided and cuts the Pauschalen by 5.60 (§9 Abs. 4a S. 8).
+#
+# lodging = max(0, hotel − 5.60 × breakfasts) when hotel > 0, else 0 (meals cut instead);
+# total = fares + lodging + other + meals; reimbursed = total (full), the amount as paid back
+# (partial, not capped) or 0; deductible = max(0, total − reimbursed) per trip, never netted
+# across trips; a payback above the total is the to-do anlage_n.trip_over_reimbursed (§16.9).
+# A trip abroad keeps the domestic breakfast cut, named in its note (breakfast_cut).
+#
+# refused: facts the write refuses — by the schema (a trip across 31 Dec; „nicht erstattet“
+# with a paired payback) or by the rule's trip_too_long (a last day on or after the same date
+# max_trip_months = 3 calendar months after the first day; Luis, 7 Dec 2026: no site tracking).
+
+ids:
+  owner_b: 0000000a-0000-4000-8000-000000000002
+
+bases:
+  provisional: &provisional {code: anlage_n.form_provisional, params: {form_year: '2025'}}
+  three_nights: &three_nights
+    label: Dienstreise März 2026
+    reimbursement: none
+    first_day: 2026-03-09
+    last_day: 2026-03-12
+    breakfasts: 3
+    costs:
+    - {kind: fare, amount: '240.00', paid_on: 2026-02-20}
+    - {kind: hotel, amount: '360.00', paid_on: 2026-03-12}
+  cert_b: &cert_b
+    id: 0000004b-0000-4000-8000-0000000000b1
+    owner_id: 0000000a-0000-4000-8000-000000000002
+    kind: wage_certificate
+    tax_year: 2026
+    document_id: 0000004b-d0c0-4000-8000-0000000000b1
+    value:
+      period_from: 2026-01-01
+      period_to: 2026-12-31
+      employer: Muster GmbH
+      tax_class: 4
+      child_allowance_count: '1'
+      gross: '32000.00'
+      income_tax: '3200.00'
+      replacement_benefits: '4000.00'
+      short_time_allowance: '4000.00'
+      employer_commute_tax_free: '400.00'
+      pension_employer: '2976.00'
+      pension_employee: '2976.00'
+      health_employee: '2800.00'
+      care_employee: '576.00'
+      unemployment_employee: '416.00'
+
+trips:
+- id: three_nights_with_breakfast
+  description: 3 nights → 14 + 2 × 28 + 14 = 84.00; hotel 360.00 − 3 × 5.60 = 343.20; 240.00 + 343.20 + 84.00
+  tax_year: 2026
+  fact: *three_nights
+  expect: {fares: '240.00', lodging: '343.20', other: '0.00', meals: '84.00', total: '667.20',
+           reimbursed: '0.00', deductible: '667.20'}
+- id: day_trip_over_8_hours
+  description: one day, more than 8 hours away → 14.00; fare 89.90
+  tax_year: 2026
+  fact:
+    label: Dienstreise Mai 2026
+    reimbursement: none
+    first_day: 2026-05-20
+    last_day: 2026-05-20
+    away_over_8h: true
+    costs: [{kind: fare, amount: '89.90'}]
+  expect: {fares: '89.90', lodging: '0.00', other: '0.00', meals: '14.00', total: '103.90',
+           reimbursed: '0.00', deductible: '103.90'}
+- id: day_trip_under_8_hours
+  description: one day, 8 hours or less → no Pauschale; fare 45.00
+  tax_year: 2026
+  fact:
+    label: Dienstreise Mai 2026
+    reimbursement: none
+    first_day: 2026-05-27
+    last_day: 2026-05-27
+    costs: [{kind: fare, amount: '45.00'}]
+  expect: {fares: '45.00', lodging: '0.00', other: '0.00', meals: '0.00', total: '45.00',
+           reimbursed: '0.00', deductible: '45.00'}
+- id: one_night
+  description: 1 night → arrival and departure day 2 × 14 = 28.00; no breakfast
+  tax_year: 2026
+  fact:
+    label: Dienstreise Juni 2026
+    reimbursement: none
+    first_day: 2026-06-02
+    last_day: 2026-06-03
+    costs:
+    - {kind: fare, amount: '120.00'}
+    - {kind: hotel, amount: '95.00'}
+  expect: {fares: '120.00', lodging: '95.00', other: '0.00', meals: '28.00', total: '243.00',
+           reimbursed: '0.00', deductible: '243.00'}
+- id: partly_reimbursed
+  description: the three nights with 400.00 paid back tax-free → 667.20 − 400.00
+  tax_year: 2026
+  fact: {<<: *three_nights, reimbursement: partial, reimbursed: '400.00'}
+  expect: {fares: '240.00', lodging: '343.20', other: '0.00', meals: '84.00', total: '667.20',
+           reimbursed: '400.00', deductible: '267.20'}
+- id: reimbursed_above_costs
+  description: >-
+    800.00 paid back for a trip of 667.20 → reimbursed shows the 800.00 received, nothing
+    deductible (never negative), and the to-do asks whether the payback covers several trips
+  tax_year: 2026
+  fact: {<<: *three_nights, reimbursement: partial, reimbursed: '800.00'}
+  expect: {fares: '240.00', lodging: '343.20', other: '0.00', meals: '84.00', total: '667.20',
+           reimbursed: '800.00', deductible: '0.00',
+           warnings: [{code: anlage_n.trip_over_reimbursed}]}
+- id: fully_reimbursed
+  description: „Erstattet? Ja“ → the whole trip is paid back, nothing deductible (D107)
+  tax_year: 2026
+  fact: {<<: *three_nights, reimbursement: full}
+  expect: {fares: '240.00', lodging: '343.20', other: '0.00', meals: '84.00', total: '667.20',
+           reimbursed: '667.20', deductible: '0.00'}
+- id: abroad_without_rate
+  description: two nights abroad → fares and hotel only, the foreign Pauschale is not built (Q-O244)
+  tax_year: 2026
+  fact:
+    label: Dienstreise September 2026
+    reimbursement: none
+    first_day: 2026-09-14
+    last_day: 2026-09-16
+    abroad: true
+    costs:
+    - {kind: fare, amount: '310.00'}
+    - {kind: hotel, amount: '220.00'}
+  expect: {fares: '310.00', lodging: '220.00', other: '0.00', meals: '0.00', total: '530.00',
+           reimbursed: '0.00', deductible: '530.00',
+           warnings: [{code: anlage_n.trip_abroad_rate_missing}]}
+- id: abroad_with_hotel_breakfast
+  description: >-
+    two nights abroad, the hotel 220.00 with 2 breakfasts → the domestic cut 2 × 5.60 = 11.20
+    (the foreign rates are not built), lodging 208.80, no Pauschale; the note names the cut
+  tax_year: 2026
+  fact:
+    label: Dienstreise September 2026
+    reimbursement: none
+    first_day: 2026-09-14
+    last_day: 2026-09-16
+    abroad: true
+    breakfasts: 2
+    costs:
+    - {kind: fare, amount: '310.00'}
+    - {kind: hotel, amount: '220.00'}
+  expect: {fares: '310.00', lodging: '208.80', other: '0.00', meals: '0.00', total: '518.80',
+           reimbursed: '0.00', deductible: '518.80',
+           warnings: [{code: anlage_n.trip_abroad_rate_missing, params: {breakfast_cut: '11.20'}}]}
+- id: three_months_less_a_day
+  description: >-
+    1 Feb to 30 Apr 2026, 88 nights, the longest trip from 1 Feb (1 May is refused below) →
+    2 × 14 + 87 × 28 = 2,464.00; fare 200.00
+  tax_year: 2026
+  fact:
+    label: Dienstreise Februar bis April 2026
+    reimbursement: none
+    first_day: 2026-02-01
+    last_day: 2026-04-30
+    costs: [{kind: fare, amount: '200.00'}]
+  expect: {fares: '200.00', lodging: '0.00', other: '0.00', meals: '2464.00', total: '2664.00',
+           reimbursed: '0.00', deductible: '2664.00'}
+- id: days_missing
+  description: no days typed → the costs count, the Pauschalen wait (the to-do)
+  tax_year: 2026
+  fact:
+    label: Dienstreise Juli 2026
+    reimbursement: none
+    costs:
+    - {kind: fare, amount: '120.00'}
+    - {kind: hotel, amount: '150.00'}
+    - {kind: other, amount: '18.50'}
+  expect: {fares: '120.00', lodging: '150.00', other: '18.50', meals: '0.00', total: '288.50',
+           reimbursed: '0.00', deductible: '288.50',
+           warnings: [{code: anlage_n.trip_days_missing}]}
+- id: days_missing_fully_reimbursed
+  description: a trip paid back in full needs no days and asks nothing
+  tax_year: 2026
+  fact:
+    label: Dienstreise Juli 2026
+    reimbursement: full
+    costs: [{kind: hotel, amount: '150.00'}]
+  expect: {fares: '0.00', lodging: '150.00', other: '0.00', meals: '0.00', total: '150.00',
+           reimbursed: '150.00', deductible: '0.00'}
+- id: breakfast_provided_without_hotel_cost
+  description: 1 night, the hotel not paid by the household, its breakfast provided → 28.00 − 5.60
+  tax_year: 2026
+  fact:
+    label: Dienstreise Oktober 2026
+    reimbursement: none
+    first_day: 2026-10-05
+    last_day: 2026-10-06
+    breakfasts: 1
+    costs: [{kind: fare, amount: '60.00'}]
+  expect: {fares: '60.00', lodging: '0.00', other: '0.00', meals: '22.40', total: '82.40',
+           reimbursed: '0.00', deductible: '82.40'}
+- id: breakfasts_above_hotel_cost
+  description: 2 nights, hotel 10.00 with 2 breakfasts (11.20) → lodging 0, never negative; meals 14 + 28 + 14
+  tax_year: 2026
+  fact:
+    label: Dienstreise November 2026
+    reimbursement: none
+    first_day: 2026-11-02
+    last_day: 2026-11-04
+    breakfasts: 2
+    costs: [{kind: hotel, amount: '10.00'}]
+  expect: {fares: '0.00', lodging: '0.00', other: '0.00', meals: '56.00', total: '56.00',
+           reimbursed: '0.00', deductible: '56.00'}
+- id: cost_paid_the_year_before
+  description: a flight paid in December 2025 for a January 2026 trip counts with the trip, noted (Q-O245)
+  tax_year: 2026
+  fact:
+    label: Dienstreise Januar 2026
+    reimbursement: none
+    first_day: 2026-01-12
+    last_day: 2026-01-13
+    costs:
+    - {kind: fare, amount: '180.00', paid_on: 2025-12-10}
+    - {kind: hotel, amount: '90.00', paid_on: 2026-01-13}
+  expect: {fares: '180.00', lodging: '90.00', other: '0.00', meals: '28.00', total: '298.00',
+           reimbursed: '0.00', deductible: '298.00',
+           warnings: [{code: anlage_n.trip_cost_other_year}]}
+
+refused:
+- id: across_new_year
+  description: 30 Dec 2026 to 2 Jan 2027 → refused, each year's return counts its own days
+  tax_year: 2026
+  fact:
+    label: Dienstreise Jahreswechsel
+    reimbursement: none
+    first_day: 2026-12-30
+    last_day: 2027-01-02
+    costs: [{kind: fare, amount: '150.00'}]
+  expect: {refused_by: schema, message: Bitte am 31.12. in zwei Reisen teilen}
+- id: three_months
+  description: 1 Feb to 1 May 2026 → three calendar months reached, refused (§9 Abs. 4a S. 6)
+  tax_year: 2026
+  fact:
+    label: Dienstreise Februar bis Mai 2026
+    reimbursement: none
+    first_day: 2026-02-01
+    last_day: 2026-05-01
+    costs: [{kind: fare, amount: '200.00'}]
+  expect: {refused_by: rule, message: drei Monate}
+- id: none_with_paired_credit
+  description: „Erstattet? Nein“ while a Dienstreisen credit is paired as its payback → refused
+  tax_year: 2026
+  fact:
+    label: Dienstreise März 2026
+    reimbursement: none
+    costs: [{kind: hotel, amount: '600.00', allocation_id: 0000004b-7100-4000-8000-000000000041}]
+    reimbursement_allocation_ids: [0000004b-7100-4000-8000-000000000042]
+  expect: {refused_by: schema, message: names no payback}
+
+drafts:
+- id: trips_lift_above_pauschbetrag
+  description: >-
+    B's certificate, the Kontoführung 16.00 and four trips: 667.20 not reimbursed, 288.50
+    without days, 667.20 with 400.00 paid back (267.20) and one paid back in full (0.00) →
+    trips 1,222.90, itemised 1,238.90 > 1,230 → applied 1,238.90
+  tax_year: 2026
+  facts:
+    owner_id: 0000000a-0000-4000-8000-000000000002
+    inputs:
+    - *cert_b
+    - {id: 0000004b-7000-4000-8000-000000000001, owner_id: 0000000a-0000-4000-8000-000000000002,
+       kind: other_expense, tax_year: 2026, value: {expense_class: account_fee, label: Kontoführung}}
+    - {id: 0000004b-7000-4000-8000-000000000002, owner_id: 0000000a-0000-4000-8000-000000000002,
+       kind: business_trip, tax_year: 2026, value: *three_nights}
+    - id: 0000004b-7000-4000-8000-000000000003
+      owner_id: 0000000a-0000-4000-8000-000000000002
+      kind: business_trip
+      tax_year: 2026
+      value:
+        label: Dienstreise Juli 2026
+        reimbursement: none
+        costs:
+        - {kind: fare, amount: '120.00'}
+        - {kind: hotel, amount: '150.00'}
+        - {kind: other, amount: '18.50'}
+    - id: 0000004b-7000-4000-8000-000000000004
+      owner_id: 0000000a-0000-4000-8000-000000000002
+      kind: business_trip
+      tax_year: 2026
+      value: {<<: *three_nights, label: Dienstreise April 2026, first_day: 2026-04-13,
+              last_day: 2026-04-16, reimbursement: partial, reimbursed: '400.00'}
+    - id: 0000004b-7000-4000-8000-000000000005
+      owner_id: 0000000a-0000-4000-8000-000000000002
+      kind: business_trip
+      tax_year: 2026
+      value: {<<: *three_nights, label: Dienstreise Mai 2026, first_day: 2026-05-11,
+              last_day: 2026-05-14, reimbursement: full}
+  expect:
+    gross: '32000.00'
+    wk_itemised: '1238.90'
+    wk_allowance: '1230.00'
+    wk_applied: '1238.90'
+    result: '30761.10'
+    components: {other: '16.00', trips: '1222.90'}
+    lines:
+    - {key: pay.gross, amount: '32000.00'}
+    - {key: pay.income_tax, amount: '3200.00'}
+    - {key: pay.replacement_benefits, amount: '4000.00'}
+    - {key: commute.employer_tax_free, amount: '400.00'}
+    - {key: other.total, amount: '16.00'}
+    - {key: trips.costs, amount: '1454.90'}
+    - {key: trips.meals, amount: '168.00'}
+    - {key: trips.reimbursed, amount: '400.00'}
+    - {key: trips.total, amount: '1222.90'}
+    - {key: wk.itemised, amount: '1238.90'}
+    - {key: wk.allowance, amount: '1230.00'}
+    - {key: wk.applied, amount: '1238.90'}
+    warnings: [*provisional, {code: anlage_n.trip_days_missing}]
+- id: over_reimbursed_not_netted
+  description: >-
+    B's certificate, one trip of 667.20 not paid back and the same trip again with 800.00 paid
+    back → that one is 0 on its own (its 132.80 above never lowers the other), trips 667.20;
+    trips.reimbursed shows the 800.00 received; itemised 667.20 < 1,230 → the Pauschbetrag
+  tax_year: 2026
+  facts:
+    owner_id: 0000000a-0000-4000-8000-000000000002
+    inputs:
+    - *cert_b
+    - {id: 0000004b-7000-4000-8000-000000000007, owner_id: 0000000a-0000-4000-8000-000000000002,
+       kind: business_trip, tax_year: 2026, value: *three_nights}
+    - id: 0000004b-7000-4000-8000-000000000008
+      owner_id: 0000000a-0000-4000-8000-000000000002
+      kind: business_trip
+      tax_year: 2026
+      value: {<<: *three_nights, label: Dienstreise April 2026, first_day: 2026-04-13,
+              last_day: 2026-04-16, reimbursement: partial, reimbursed: '800.00'}
+  expect:
+    gross: '32000.00'
+    wk_itemised: '667.20'
+    wk_allowance: '1230.00'
+    wk_applied: '1230.00'
+    result: '30770.00'
+    components: {trips: '667.20'}
+    lines:
+    - {key: pay.gross, amount: '32000.00'}
+    - {key: pay.income_tax, amount: '3200.00'}
+    - {key: pay.replacement_benefits, amount: '4000.00'}
+    - {key: commute.employer_tax_free, amount: '400.00'}
+    - {key: trips.costs, amount: '1166.40'}
+    - {key: trips.meals, amount: '168.00'}
+    - {key: trips.reimbursed, amount: '800.00'}
+    - {key: trips.total, amount: '667.20'}
+    - {key: wk.itemised, amount: '667.20'}
+    - {key: wk.allowance, amount: '1230.00'}
+    - {key: wk.applied, amount: '1230.00'}
+    warnings: [*provisional, {code: anlage_n.trip_over_reimbursed}]
+- id: only_reimbursed_trips
+  description: B's certificate and one fully reimbursed trip → no trips lines, the Pauschbetrag
+  tax_year: 2026
+  facts:
+    owner_id: 0000000a-0000-4000-8000-000000000002
+    inputs:
+    - *cert_b
+    - {id: 0000004b-7000-4000-8000-000000000006, owner_id: 0000000a-0000-4000-8000-000000000002,
+       kind: business_trip, tax_year: 2026, value: {<<: *three_nights, reimbursement: full}}
+  expect:
+    gross: '32000.00'
+    wk_itemised: '0.00'
+    wk_applied: '1230.00'
+    result: '30770.00'
+    components: {}
+    lines:
+    - {key: pay.gross, amount: '32000.00'}
+    - {key: pay.income_tax, amount: '3200.00'}
+    - {key: pay.replacement_benefits, amount: '4000.00'}
+    - {key: commute.employer_tax_free, amount: '400.00'}
+    - {key: wk.itemised, amount: '0.00'}
+    - {key: wk.allowance, amount: '1230.00'}
+    - {key: wk.applied, amount: '1230.00'}
+    warnings: [*provisional]

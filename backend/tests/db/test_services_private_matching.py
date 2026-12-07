@@ -492,6 +492,7 @@ def test_the_line_view_names_the_categories_no_rule_is_learned_for(world, privat
         "distribution",
         "capital_income_tax",
         "depot_fee",
+        "hh_business_travel",  # D397: never auto-confirmed or learned
     }
     newly_learnable = {
         "hh_tax_refund",

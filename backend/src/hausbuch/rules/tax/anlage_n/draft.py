@@ -36,6 +36,7 @@ from hausbuch.schemas.employment import (
     ReturnInputFact,
     SumComponent,
     TelecomComponent,
+    TripsComponent,
     WageCertificate,
     WerbungskostenComponents,
     WorkRoomComponent,
@@ -58,6 +59,7 @@ from .home_office import HomeOfficeResult, home_office_result
 from .other import Dues, dues_lines, other_expense_items, training_lines
 from .payslip import PaySources, pay_of_rows
 from .telecom import TelecomResult, telecom_result
+from .trips import Trips, trips_of
 from .work_room import WorkRoomResult, work_room_line
 
 RULE_SET_SOURCE = SourceRef(kind="anlage_n_rule_set")
@@ -76,6 +78,7 @@ class Components:
     dues: Decimal = ZERO
     training: Decimal = ZERO
     other: Decimal = ZERO
+    trips: Decimal = ZERO  # D399
 
     def total(self) -> Decimal:
         return sum(vars(self).values(), ZERO)
@@ -99,6 +102,7 @@ class Itemised:
     warnings: list[DraftWarning] = field(default_factory=list)
     line_sources: dict[str, list[SourceRef]] = field(default_factory=dict)
     blocks: WerbungskostenComponents = field(default_factory=WerbungskostenComponents)
+    trips: Trips = field(default_factory=lambda: Trips([]))
 
     @property
     def itemised(self) -> Decimal:
@@ -174,6 +178,9 @@ def itemise(facts: OwnerReturnFacts, tax_year: int, rs: AnlageNRuleSet, tariff: 
     other_rows = of(K.OTHER_EXPENSE)
     other_parts = other_expense_items(other_rows, rs)
     other = sum((amount for _, amount in other_parts), ZERO)
+    trip_rows = of(K.BUSINESS_TRIP)
+    trips = trips_of(trip_rows, tax_year, rs)
+    warnings += trips.warnings
     components = Components(
         commute=commute.deductible,
         home_office=office_amount,
@@ -183,6 +190,7 @@ def itemise(facts: OwnerReturnFacts, tax_year: int, rs: AnlageNRuleSet, tariff: 
         dues=dues.total,
         training=training,
         other=other,
+        trips=trips.amount,
     )
     itemised = components.total()
     allowance = min(tariff.employee_allowance, gross)
@@ -231,6 +239,7 @@ def itemise(facts: OwnerReturnFacts, tax_year: int, rs: AnlageNRuleSet, tariff: 
         "dues": row_sources(dues.rows),
         "training": row_sources(of(K.TRAINING)),
         "other": row_sources(other_rows),
+        "trips": row_sources(trip_rows),
     }
     return Itemised(
         pay=pay,
@@ -246,6 +255,7 @@ def itemise(facts: OwnerReturnFacts, tax_year: int, rs: AnlageNRuleSet, tariff: 
         rows=rows,
         warnings=warnings,
         line_sources=line_sources,
+        trips=trips,
         blocks=_blocks(
             components,
             routes=routes,
@@ -258,6 +268,7 @@ def itemise(facts: OwnerReturnFacts, tax_year: int, rs: AnlageNRuleSet, tariff: 
             dues=dues,
             training=of(K.TRAINING),
             other=other_parts,
+            trips=trips,
         ),
     )
 
@@ -275,6 +286,7 @@ def _blocks(
     dues: Dues,
     training: list[ReturnInputFact],
     other: list[tuple[ReturnInputFact, Decimal]],
+    trips: Trips,
 ) -> WerbungskostenComponents:
     """The blocks of `c` with what their rules computed on the way (no figure computed here:
     every amount is the rule's, every block amount the one in `c`)."""
@@ -398,6 +410,8 @@ def _blocks(
                 for r, amount in other
             ],
         )
+    if trips.results:
+        blocks["trips"] = TripsComponent(amount=c.trips, trips=[t.detail for t in trips.results])
     return WerbungskostenComponents.model_validate(blocks)
 
 
@@ -436,6 +450,7 @@ def line_amounts(item: Itemised, facts_rows: list[ReturnInputFact]) -> dict[str,
         ),
         "training.total": c.training,
         "other.total": c.telecom + c.other,
+        **item.trips.lines(),
     }
     lines |= {k: v for k, v in optional.items() if v != 0}
     lines |= {
@@ -470,6 +485,7 @@ def draft_n(
         "home_office": s["home_office"],
         "training": s["training"],
         "other_total": unique(s["telecom"] + s["other"]),
+        "trips": s["trips"],
         "wk": every,
     }
     lines: list[DraftLine] = []

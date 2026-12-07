@@ -122,6 +122,8 @@ NEVER_LEARNED = frozenset(
         AllocationCategory.INTERNAL_TRANSFER_OUT,
         AllocationCategory.HH_PROPERTY_COST,  # each payment pays its own bill (D161)
         AllocationCategory.HH_WORK_EDUCATION,  # work or not depends on the item, not the shop
+        # phase 4b D397: an airline or a hotel is a holiday as often as a trip for work
+        AllocationCategory.HH_BUSINESS_TRAVEL,
         # The depot's own bookings, made by code from the depot statement's text (D165 (1))
         AllocationCategory.SECURITY_PURCHASE,
         AllocationCategory.SECURITY_SALE,

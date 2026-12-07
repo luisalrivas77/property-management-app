@@ -18,6 +18,7 @@ import type { components } from "@/api/types";
 import { ReadUpload } from "./documents";
 import { ANLAGE_N_STATUS, RETURN_INPUT_KIND, WARNING_TEXT } from "./labels";
 import { BlockRows, hasBlocks } from "./anlageNBlocks";
+import { TRIPS_DETAIL, TripsCard, TripsPanel, useBusinessTrips } from "./businessTrips";
 import { NoPayButton, WithdrawNoPayButton, noPayHint } from "./noPay";
 import { EvidenceFold } from "./returnInputEvidence";
 import { type ReturnInput } from "./returnInputs";
@@ -152,15 +153,18 @@ function OwnerScreen({
     [owner.id, year],
   );
   const rows = useLoad(loadRows);
+  const trips = useBusinessTrips(year);
   const reloadEstimate = estimate.reload;
   const reloadDraft = draft.reload;
   const reloadRows = rows.reload;
-  // A saved input changes the draft and the whole-return estimate: reload all three.
+  const reloadTrips = trips.reload;
+  // A saved input changes the draft and the whole-return estimate: reload all of them.
   const changed = useCallback(() => {
     reloadRows();
     reloadDraft();
     reloadEstimate();
-  }, [reloadRows, reloadDraft, reloadEstimate]);
+    reloadTrips();
+  }, [reloadRows, reloadDraft, reloadEstimate, reloadTrips]);
 
   const years = useLoad(loadYears);
   // The rule set years, plus the year shown when it has none (it then says so).
@@ -222,9 +226,11 @@ function OwnerScreen({
           <DraftView
             result={result}
             owner={owner}
+            owners={owners}
             year={year}
             rows={rows}
             estimate={estimate.data ?? null}
+            trips={trips}
             onChanged={changed}
           />
         )}
@@ -237,21 +243,26 @@ function OwnerScreen({
 function DraftView({
   result,
   owner,
+  owners,
   year,
   rows,
   estimate,
+  trips,
   onChanged,
 }: {
   result: DraftState;
   owner: Owner;
+  owners: Owner[];
   year: number;
   rows: Loaded<ReturnInput[]>;
   estimate: ReturnEstimate | null;
+  trips: ReturnType<typeof useBusinessTrips>;
   onChanged: () => void;
 }) {
   const t = useT(messages);
   const n = useT(anlageN);
   const lineDetail = useDetail("nline");
+  const tripsDetail = useDetail(TRIPS_DETAIL);
   const draft = "draft" in result ? result.draft : null;
   const list = rows.data ?? [];
   if ("missing" in result && result.missing === "no_rule_set") {
@@ -278,7 +289,9 @@ function DraftView({
       ) : null}
       <DetailLayout
         panel={
-          selectedLine ? (
+          tripsDetail.id ? (
+            <TripsPanel trips={trips} owner={owner} owners={owners} year={year} onChanged={onChanged} />
+          ) : selectedLine ? (
             <DetailPanel title={routeLabel(selectedLine)} backLabel={t.lineBack} onClose={lineDetail.close}>
               <LinePanel line={selectedLine} ownerId={owner.id} year={year} />
             </DetailPanel>
@@ -307,6 +320,7 @@ function DraftView({
             <>
               <PayCard draft={draft} rows={list} />
               <CostsCard draft={draft} />
+              <TripsCard trips={trips} ownerId={owner.id} amount={draft.components?.trips?.amount ?? "0.00"} />
             </>
           ) : (
             <div className="notice notice-info" role="status">

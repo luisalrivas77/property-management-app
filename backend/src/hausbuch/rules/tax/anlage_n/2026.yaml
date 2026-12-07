@@ -41,6 +41,21 @@ other_vorsorge_cap_self_paying: "2800.00"  # §10 Abs. 4 S. 1 EStG
 pension_max_contribution: "30826.00"       # §10 Abs. 3 S. 1, 2026 (Q-O12)
 weekdays_in_year: 261               # Mon–Fri in 2026; the plausibility check of D100 (2)
 
+# Business trips (docs/phases/phase-4b.md §16, D399, D400): the domestic Verpflegungspauschalen,
+# read from §9 Abs. 4a EStG's text at gesetze-im-internet.de on 7 Dec 2026 (the raw page, the
+# figures checked by text search). The foreign rates of Satz 5 (the BMF's Auslandstagegelder)
+# are not built (Q-O244); the Dreimonatsfrist of Satz 6 bounds each trip (max_trip_months;
+# Luis, 7 Dec 2026: occasional trips, no work site tracked), refused at write.
+business_trip:
+  meal_rate_full_day: "28.00"       # S. 3 Nr. 1: „28 Euro für jeden Kalendertag, an dem der Arbeitnehmer 24 Stunden … abwesend ist“
+  meal_rate_travel_day: "14.00"     # S. 3 Nr. 2: „jeweils 14 Euro für den An- und Abreisetag“
+  meal_rate_day_trip: "14.00"       # S. 3 Nr. 3: „ohne Übernachtung … mehr als 8 Stunden“
+  day_trip_min_hours: 8             # S. 3 Nr. 3
+  breakfast_share: "0.20"           # S. 8 Nr. 1 „für Frühstück um 20 Prozent“; a breakfast in a self-paid hotel price: BMF-Schreiben vom 25.11.2020, Rz. 118
+  max_trip_months: 3                # S. 6: „auf die ersten drei Monate … beschränkt“; last day before first day + 3 months
+  source_url: "https://www.gesetze-im-internet.de/estg/__9.html"
+  read_on: 2026-12-07
+
 form:
   form_year: 2025
   status: provisional
@@ -228,6 +243,20 @@ form:
     other.total:
       {key: other.total, zeile: 64, kennzahl: "380", kind: cost, rounding: up,
        label: "Weitere Werbungskosten, Summe"}
+
+    # --- Reisekosten (D399): Zeilen and Kennzahlen not read from the form (Q-O242) ----------
+    trips.costs:
+      {key: trips.costs, kind: cost, rounding: up,
+       label: "Reisekosten: Fahrt- und Übernachtungskosten, Reisenebenkosten"}
+    trips.meals:
+      {key: trips.meals, kind: cost, rounding: up,
+       label: "Reisekosten: Pauschbeträge für Verpflegungsmehraufwendungen"}
+    trips.reimbursed:
+      {key: trips.reimbursed, kind: header, rounding: none,
+       label: "Reisekosten: vom Arbeitgeber steuerfrei ersetzt"}
+    trips.total:
+      {key: trips.total, kind: cost, rounding: up,
+       label: "Reisekosten, abziehbar"}
 
     # --- Computed, not form lines (printed below the lines "zur Kontrolle") ---------------
     wk.itemised:

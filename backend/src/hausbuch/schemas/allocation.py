@@ -182,6 +182,8 @@ class AllocationCategory(StrEnum):
     # group travel
     HH_LODGING = "hh_lodging"  # private (Unterkunft)
     HH_FLIGHTS = "hh_flights"  # private (Flüge)
+    # phase 4b D397 (migration 0065): a trip for work, neither income nor spending
+    HH_BUSINESS_TRAVEL = "hh_business_travel"  # private (Dienstreisen)
     # group family_child
     HH_KIDS_GEAR = "hh_kids_gear"  # private (Baby- & Kinderausstattung)
     HH_TOYS = "hh_toys"  # private (Spielzeug)

@@ -446,7 +446,7 @@
       },
       "post": {
         "summary": "Return Input Create",
-        "description": "One new row and its event (owner.return_input_recorded, or\nworkspace.return_input_recorded for the household kinds). 422 return_input.scope_invalid,\nreturn_input.not_current, return_input.carried_from_invalid,\nreturn_input.work_room_conflict, return.childcare_age, return.household_services_cash,\nanlage_n.useful_life_missing, tax.no_rule_set (a yearly row before 2026); 404 for an\nunknown owner, document or referenced row.",
+        "description": "One new row and its event (owner.return_input_recorded, or\nworkspace.return_input_recorded for the household kinds). 422 return_input.scope_invalid,\nreturn_input.not_current, return_input.carried_from_invalid,\nreturn_input.work_room_conflict, return.childcare_age, return.household_services_cash,\nanlage_n.useful_life_missing, tax.no_rule_set (a yearly row before 2026); 404 for an\nunknown owner, document or referenced row; 409 return_input.trip_booking_taken (a booking\nanother current trip names, phase 4b D398).",
         "operationId": "return_input_create_api_return_inputs_post",
         "requestBody": {
           "required": true,
@@ -465,6 +465,48 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ReturnInput"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/business-trips": {
+      "get": {
+        "summary": "Business Trips Get",
+        "description": "Phase 4b §16.5 (D403): the year's business trips of every owner with their figures\n(D399), the trips proposed from the open „Dienstreisen“ bookings (D401), the paybacks no\ntrip took and the bookings they name. 422 tax.no_rule_set before the first rule set.\nComputed on read, stores nothing; a trip is saved through POST /return-inputs.",
+        "operationId": "business_trips_get_api_business_trips_get",
+        "parameters": [
+          {
+            "name": "tax_year",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 2100,
+              "minimum": 2000,
+              "title": "Tax Year"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BusinessTrips"
                 }
               }
             }
@@ -14163,6 +14205,7 @@
           "hh_hobbies",
           "hh_lodging",
           "hh_flights",
+          "hh_business_travel",
           "hh_kids_gear",
           "hh_toys",
           "hh_pregnancy_birth",
@@ -19022,6 +19065,174 @@
         ],
         "title": "BudgetView",
         "description": "GET /household-budget?scenario_id= (§6). Below three closed months, `income`, `months`\nand `lines` are empty and a to-do says why (D231); with ΣE ≤ 0 the lines stand without\nshares or marks and `no_shares` says why (D273)."
+      },
+      "BusinessTripFact": {
+        "properties": {
+          "label": {
+            "type": "string",
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Label"
+          },
+          "reimbursement": {
+            "type": "string",
+            "enum": [
+              "full",
+              "partial",
+              "none"
+            ],
+            "title": "Reimbursement"
+          },
+          "reimbursed": {
+            "type": "string",
+            "pattern": "^[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Reimbursed",
+            "default": "0"
+          },
+          "first_day": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "First Day"
+          },
+          "last_day": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Day"
+          },
+          "away_over_8h": {
+            "type": "boolean",
+            "title": "Away Over 8H",
+            "default": false
+          },
+          "abroad": {
+            "type": "boolean",
+            "title": "Abroad",
+            "default": false
+          },
+          "breakfasts": {
+            "type": "integer",
+            "maximum": 92.0,
+            "minimum": 0.0,
+            "title": "Breakfasts",
+            "default": 0
+          },
+          "costs": {
+            "items": {
+              "$ref": "#/components/schemas/TripCost"
+            },
+            "type": "array",
+            "maxItems": 50,
+            "title": "Costs"
+          },
+          "reimbursement_allocation_ids": {
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "type": "array",
+            "maxItems": 20,
+            "title": "Reimbursement Allocation Ids"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "label",
+          "reimbursement"
+        ],
+        "title": "BusinessTripFact",
+        "description": "One business trip (phase 4b D398, §16.2). The bank knows the costs; the person types\nthe days, whether it was abroad and the breakfasts included in a hotel price."
+      },
+      "BusinessTripView": {
+        "properties": {
+          "row": {
+            "$ref": "#/components/schemas/ReturnInput"
+          },
+          "detail": {
+            "$ref": "#/components/schemas/TripDetail"
+          },
+          "warnings": {
+            "items": {
+              "$ref": "#/components/schemas/DraftWarning"
+            },
+            "type": "array",
+            "title": "Warnings"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "row",
+          "detail"
+        ],
+        "title": "BusinessTripView",
+        "description": "One current trip row with the rule's figures (D399) and its notes."
+      },
+      "BusinessTrips": {
+        "properties": {
+          "tax_year": {
+            "type": "integer",
+            "maximum": 2100.0,
+            "minimum": 2000.0,
+            "title": "Tax Year"
+          },
+          "trips": {
+            "items": {
+              "$ref": "#/components/schemas/BusinessTripView"
+            },
+            "type": "array",
+            "title": "Trips"
+          },
+          "proposals": {
+            "items": {
+              "$ref": "#/components/schemas/TripProposal"
+            },
+            "type": "array",
+            "title": "Proposals"
+          },
+          "unpaired_credits": {
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "type": "array",
+            "title": "Unpaired Credits"
+          },
+          "payments": {
+            "items": {
+              "$ref": "#/components/schemas/TripPayment"
+            },
+            "type": "array",
+            "title": "Payments"
+          },
+          "deductible": {
+            "type": "string",
+            "pattern": "^[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Deductible"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "tax_year",
+          "deductible"
+        ],
+        "title": "BusinessTrips",
+        "description": "GET /business-trips?tax_year= (D403): the year's trips of every owner, the proposals\nfrom the open bookings, the paybacks no trip took, and the bookings they name."
       },
       "CarriedField": {
         "properties": {
@@ -25936,6 +26147,7 @@
                 "childcare_cost",
                 "household_services",
                 "special_expense",
+                "business_trip",
                 "expected_gross_pay",
                 "owner"
               ]
@@ -48061,6 +48273,9 @@
               },
               {
                 "$ref": "#/components/schemas/NoPayFact"
+              },
+              {
+                "$ref": "#/components/schemas/BusinessTripFact"
               }
             ],
             "title": "Value"
@@ -48247,6 +48462,9 @@
               },
               {
                 "$ref": "#/components/schemas/NoPayFact"
+              },
+              {
+                "$ref": "#/components/schemas/BusinessTripFact"
               }
             ],
             "title": "Value"
@@ -48527,6 +48745,9 @@
               },
               {
                 "$ref": "#/components/schemas/NoPayFact"
+              },
+              {
+                "$ref": "#/components/schemas/BusinessTripFact"
               }
             ],
             "title": "Value"
@@ -48619,7 +48840,8 @@
           "childcare_cost",
           "household_services",
           "special_expense",
-          "no_pay"
+          "no_pay",
+          "business_trip"
         ],
         "title": "ReturnInputKind",
         "description": "return_input.kind (migration 0018, phase 4b D97). Owner-scoped unless listed in\nHOUSEHOLD_KINDS; read per year unless listed in SPANNING_KINDS (D110)."
@@ -54728,6 +54950,361 @@
         "title": "TransferUnlinkBody",
         "description": "POST /transfers/{id}/unlink: the link that replaces the wrong one (append-only, D162:\nthe old row names the new one in superseded_by)."
       },
+      "TripCost": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "fare",
+              "hotel",
+              "other"
+            ],
+            "title": "Kind"
+          },
+          "amount": {
+            "type": "string",
+            "pattern": "^[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Amount"
+          },
+          "allocation_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Allocation Id"
+          },
+          "paid_on": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Paid On"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "kind",
+          "amount"
+        ],
+        "title": "TripCost",
+        "description": "One payment of a business trip (D398): a fare, the hotel or another cost, from a\n„Dienstreisen“ booking (`allocation_id`) or typed (none)."
+      },
+      "TripDetail": {
+        "properties": {
+          "input_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Input Id"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "reimbursement": {
+            "type": "string",
+            "enum": [
+              "full",
+              "partial",
+              "none"
+            ],
+            "title": "Reimbursement"
+          },
+          "first_day": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "First Day"
+          },
+          "last_day": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Day"
+          },
+          "abroad": {
+            "type": "boolean",
+            "title": "Abroad",
+            "default": false
+          },
+          "fares": {
+            "type": "string",
+            "pattern": "^[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Fares"
+          },
+          "hotel": {
+            "type": "string",
+            "pattern": "^[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Hotel"
+          },
+          "breakfast_cut": {
+            "type": "string",
+            "pattern": "^[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Breakfast Cut"
+          },
+          "lodging": {
+            "type": "string",
+            "pattern": "^[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Lodging"
+          },
+          "other": {
+            "type": "string",
+            "pattern": "^[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Other"
+          },
+          "full_days": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Full Days"
+          },
+          "travel_days": {
+            "type": "integer",
+            "maximum": 2.0,
+            "minimum": 0.0,
+            "title": "Travel Days"
+          },
+          "day_trip_days": {
+            "type": "integer",
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Day Trip Days"
+          },
+          "meals": {
+            "type": "string",
+            "pattern": "^[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Meals"
+          },
+          "total": {
+            "type": "string",
+            "pattern": "^[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Total"
+          },
+          "reimbursed": {
+            "type": "string",
+            "pattern": "^[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Reimbursed"
+          },
+          "deductible": {
+            "type": "string",
+            "pattern": "^[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Deductible"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "input_id",
+          "label",
+          "reimbursement",
+          "fares",
+          "hotel",
+          "breakfast_cut",
+          "lodging",
+          "other",
+          "full_days",
+          "travel_days",
+          "day_trip_days",
+          "meals",
+          "total",
+          "reimbursed",
+          "deductible"
+        ],
+        "title": "TripDetail",
+        "description": "One business trip as rules/tax/anlage_n/trips.py computed it (D399, §16.3)."
+      },
+      "TripPayment": {
+        "properties": {
+          "allocation_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Allocation Id"
+          },
+          "booking_date": {
+            "type": "string",
+            "format": "date",
+            "title": "Booking Date"
+          },
+          "amount": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Amount"
+          },
+          "payee": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Payee"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "allocation_id",
+          "booking_date",
+          "amount"
+        ],
+        "title": "TripPayment",
+        "description": "A Dienstreisen booking as the panel shows it: date, amount (signed) and payee, never the\npurpose text."
+      },
+      "TripProposal": {
+        "properties": {
+          "owner_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Owner Id"
+          },
+          "tax_year": {
+            "type": "integer",
+            "maximum": 2100.0,
+            "minimum": 2000.0,
+            "title": "Tax Year"
+          },
+          "costs": {
+            "items": {
+              "$ref": "#/components/schemas/TripCost"
+            },
+            "type": "array",
+            "minItems": 1,
+            "title": "Costs"
+          },
+          "costs_total": {
+            "type": "string",
+            "pattern": "^[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Costs Total"
+          },
+          "reimbursement": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "full",
+                  "partial"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reimbursement"
+          },
+          "reimbursed": {
+            "type": "string",
+            "pattern": "^[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Reimbursed",
+            "default": "0.00"
+          },
+          "reimbursement_allocation_ids": {
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "type": "array",
+            "title": "Reimbursement Allocation Ids"
+          },
+          "first_day": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "First Day"
+          },
+          "last_day": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Day"
+          },
+          "needs": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "owner",
+                "reimbursement",
+                "days"
+              ]
+            },
+            "type": "array",
+            "title": "Needs"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "tax_year",
+          "costs",
+          "costs_total"
+        ],
+        "title": "TripProposal",
+        "description": "One trip proposed from the year's open bookings (D401). `costs`, `reimbursement`,\n`reimbursed`, `reimbursement_allocation_ids` and the days are what the bookings say; the\nform asks for `needs` before it saves."
+      },
+      "TripsComponent": {
+        "properties": {
+          "amount": {
+            "type": "string",
+            "pattern": "^[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Amount"
+          },
+          "trips": {
+            "items": {
+              "$ref": "#/components/schemas/TripDetail"
+            },
+            "type": "array",
+            "title": "Trips"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "amount"
+        ],
+        "title": "TripsComponent",
+        "description": "D399: the year's business trips; amount = Σ deductible."
+      },
       "TypedPriceBody": {
         "properties": {
           "on": {
@@ -56948,6 +57525,10 @@
           "anlage_n.work_room_partial",
           "anlage_n.first_workplace_check",
           "anlage_n.no_pay_overruled",
+          "anlage_n.trip_days_missing",
+          "anlage_n.trip_abroad_rate_missing",
+          "anlage_n.trip_cost_other_year",
+          "anlage_n.trip_over_reimbursed",
           "return.progression_provisional",
           "return.benefit_possible_double",
           "return.benefit_booked",
@@ -57040,6 +57621,16 @@
             "anyOf": [
               {
                 "$ref": "#/components/schemas/SumComponent"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "trips": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TripsComponent"
               },
               {
                 "type": "null"

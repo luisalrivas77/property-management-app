@@ -112,7 +112,7 @@ def test_the_2026_mapping_is_a_provisional_copy_of_2025():
 def test_every_line_the_draft_writes_is_mapped():
     lines = anlage_n(2026).form.lines
     assert set(lines) == set(ANLAGE_N_LINE_KEYS)
-    assert len(ANLAGE_N_LINE_KEYS) == 62
+    assert len(ANLAGE_N_LINE_KEYS) == 66  # 62 + the four trips.* lines (D399)
 
 
 def test_the_2025_zeilen_and_kennzahlen_are_pinned():

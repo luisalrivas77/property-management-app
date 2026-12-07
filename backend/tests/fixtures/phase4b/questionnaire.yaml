@@ -231,6 +231,20 @@ cases:
     answered: 2
     total: 42
     reminders: [Berufliche Umzugskosten von Hand in der Anlage N eintragen.]
+- id: trips_question_leaves_no_reminder
+  description: >-
+    D110 amended (phase 4b §16, 7 Dec 2026): A answers the business trips question yes → no
+    hand-entry sentence; the trips are computed on the Anlage N tab (target business_trip)
+  tax_year: 2026
+  owners: *owners
+  properties: *properties
+  answers:
+  - {<<: *y2026, id: 0000004b-0000-4000-8000-000000000121, question_key: owner.own_expense_trips,
+     owner_id: 0000000a-0000-4000-8000-000000000001, answer: 'yes'}
+  expect:
+    answered: 1
+    total: 42
+    reminders: []
 - id: extraordinary_threshold_household
   description: 'GdE 80,045.44, one child: 2 % of 15,340 + 3 % of 35,790 + 4 % of 28,915.44 = 2,537.1176 → 2,537.12'
   tax_year: 2026

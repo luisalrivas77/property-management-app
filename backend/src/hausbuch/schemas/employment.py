@@ -140,6 +140,11 @@ ANLAGE_N_LINE_KEYS: tuple[str, ...] = (
     "other.ferry_flight",
     "other.items",
     "other.total",
+    # phase 4b D399: the business trips (Zeilen and Kennzahlen not read yet, Q-O242)
+    "trips.costs",
+    "trips.meals",
+    "trips.reimbursed",
+    "trips.total",
     "wk.itemised",
     "wk.allowance",
     "wk.applied",
@@ -171,6 +176,24 @@ class AnlageNFormMapping(Schema):
         return self
 
 
+class BusinessTripRates(Schema):
+    """Phase 4b D400 (7 Dec 2026): the domestic Verpflegungspauschalen of §9 Abs. 4a EStG and
+    the breakfast's share, per tax year. The foreign rates (Satz 5) are not built (Q-O244)."""
+
+    meal_rate_full_day: PositiveMoney  # S. 3 Nr. 1: each calendar day 24 hours away
+    meal_rate_travel_day: PositiveMoney  # S. 3 Nr. 2: the arrival and the departure day
+    meal_rate_day_trip: PositiveMoney  # S. 3 Nr. 3: one day, more than day_trip_min_hours
+    day_trip_min_hours: int = Field(ge=1, le=24)
+    # S. 8 Nr. 1, of the full-day rate; in a self-paid hotel price: BMF-Schreiben vom
+    # 25.11.2020, Rz. 118 (Q-O243 closed)
+    breakfast_share: Rate
+    # S. 6: a trip ends before the same date this many calendar months after its first day
+    # (§16.9; no work site is tracked, Luis 7 Dec 2026)
+    max_trip_months: int = Field(ge=1, le=12)
+    source_url: str = Field(min_length=1)
+    read_on: date
+
+
 class AnlageNRuleSet(Schema):
     tax_year: TaxYear
     version: str = Field(min_length=1)
@@ -190,6 +213,7 @@ class AnlageNRuleSet(Schema):
     other_vorsorge_cap_self_paying: PositiveMoney = Decimal("2800.00")  # §10 Abs. 4 S. 1
     pension_max_contribution: PositiveMoney  # §10 Abs. 3 S. 1
     weekdays_in_year: int = Field(ge=250, le=262)  # D100 (2) plausibility
+    business_trip: BusinessTripRates  # D400
     form: AnlageNFormMapping
 
     @model_validator(mode="after")
@@ -527,6 +551,78 @@ class SpecialExpenseFact(Schema):
     recipient_label: str = Field(min_length=1, max_length=120)
 
 
+TripCostKind = Literal["fare", "hotel", "other"]
+TRIP_MAX_DAYS = 92  # the schema's bound; the year's max_trip_months is stricter (D400)
+TRIP_NEW_YEAR = "Bitte am 31.12. in zwei Reisen teilen: jedes Jahr zählt seine eigenen Reisetage"
+TRIP_NONE_WITH_PAYBACK = "a trip not reimbursed names no payback"
+
+
+class TripCost(Schema):
+    """One payment of a business trip (D398): a fare, the hotel or another cost, from a
+    „Dienstreisen“ booking (`allocation_id`) or typed (none)."""
+
+    kind: TripCostKind
+    amount: PositiveMoney
+    allocation_id: UUID | None = None
+    paid_on: date | None = None
+
+
+class BusinessTripFact(Schema):
+    """One business trip (phase 4b D398, §16.2). The bank knows the costs; the person types
+    the days, whether it was abroad and the breakfasts included in a hotel price."""
+
+    label: str = Field(min_length=1, max_length=120)
+    reimbursement: Literal["full", "partial", "none"]
+    reimbursed: NonNegativeMoney = _ZERO  # partial: the amount paid back tax-free
+    first_day: date | None = None
+    last_day: date | None = None
+    away_over_8h: bool = False  # a one-day trip (first_day = last_day) of more than 8 hours
+    abroad: bool = False
+    breakfasts: int = Field(default=0, ge=0, le=TRIP_MAX_DAYS)
+    costs: list[TripCost] = Field(default_factory=list, max_length=50)
+    reimbursement_allocation_ids: list[UUID] = Field(default_factory=list, max_length=20)
+
+    @model_validator(mode="after")
+    def _consistent(self) -> Self:
+        problems = []
+        if (self.first_day is None) != (self.last_day is None):
+            problems.append("the first and the last day are typed together")
+        nights = self.nights
+        if nights is not None and nights < 0:
+            problems.append("the last day is on or after the first")
+        if nights is not None and nights > TRIP_MAX_DAYS:
+            problems.append("a trip of more than three months is not modelled (§9 Abs. 4a S. 6)")
+        if self.first_day and self.last_day and self.first_day.year != self.last_day.year:
+            problems.append(TRIP_NEW_YEAR)  # §16.9: each year's return counts its own days
+        if self.reimbursement == "none" and self.reimbursement_allocation_ids:
+            problems.append(TRIP_NONE_WITH_PAYBACK)  # §16.9, D398
+        if nights is not None and 0 <= nights < self.breakfasts:
+            problems.append("at most one breakfast per night")
+        if self.reimbursement == "partial" and self.reimbursed <= 0:
+            problems.append("a partial reimbursement names the amount paid back")
+        if self.reimbursement != "partial" and self.reimbursed != 0:
+            problems.append("only a partial reimbursement carries an amount")
+        if self.away_over_8h and nights != 0:
+            problems.append("more than 8 hours is asked of a one-day trip only")
+        ids = self.booking_ids()
+        if len(ids) != len(set(ids)):
+            problems.append("a booking is named once")
+        if problems:
+            raise ValueError(f"{RETURN_INPUT_SCOPE_INVALID}: {'; '.join(problems)}")
+        return self
+
+    @property
+    def nights(self) -> int | None:
+        if self.first_day is None or self.last_day is None:
+            return None
+        return (self.last_day - self.first_day).days
+
+    def booking_ids(self) -> list[UUID]:
+        """Every Dienstreisen allocation the trip names (its costs and its payback)."""
+        ids = [c.allocation_id for c in self.costs if c.allocation_id is not None]
+        return [*ids, *self.reimbursement_allocation_ids]
+
+
 ReturnInputValue = (
     WageCertificate
     | Payslip
@@ -546,6 +642,7 @@ ReturnInputValue = (
     | HouseholdServicesFact
     | SpecialExpenseFact
     | NoPayFact
+    | BusinessTripFact
 )
 
 R = ReturnInputKind
@@ -568,6 +665,7 @@ RETURN_INPUT_VALUES: dict[ReturnInputKind, type[Schema]] = {
     R.HOUSEHOLD_SERVICES: HouseholdServicesFact,
     R.SPECIAL_EXPENSE: SpecialExpenseFact,
     R.NO_PAY: NoPayFact,
+    R.BUSINESS_TRIP: BusinessTripFact,
 }
 # A document required: the certificate and the payslip are their documents (D96, D105).
 DOCUMENT_REQUIRED = frozenset({R.WAGE_CERTIFICATE, R.PAYSLIP})
@@ -603,6 +701,11 @@ def return_input_amounts(value: Schema) -> dict[str, Decimal]:
             amounts[f"{name}.month"] = v.month
             if v.ytd is not None:
                 amounts[f"{name}.ytd"] = v.ytd
+    if isinstance(value, BusinessTripFact):  # D398: the trip's costs by kind
+        for kind in ("fare", "hotel", "other"):
+            total = sum((c.amount for c in value.costs if c.kind == kind), Decimal("0"))
+            if total:
+                amounts[f"costs.{kind}"] = total
     return amounts
 
 
@@ -1041,6 +1144,44 @@ class TelecomComponent(Schema):
     employer_reimbursed: NonNegativeMoney
 
 
+class TripDetail(Schema):
+    """One business trip as rules/tax/anlage_n/trips.py computed it (D399, §16.3)."""
+
+    input_id: UUID
+    label: str
+    reimbursement: Literal["full", "partial", "none"]
+    first_day: date | None = None
+    last_day: date | None = None
+    abroad: bool = False
+    fares: NonNegativeMoney
+    hotel: NonNegativeMoney  # Σ hotel costs as paid
+    breakfast_cut: NonNegativeMoney  # breakfasts × share × full-day rate
+    lodging: NonNegativeMoney  # max(0, hotel − cut) with a hotel cost, else 0
+    other: NonNegativeMoney
+    full_days: int = Field(ge=0)  # 24 hours away (28 € in 2026)
+    travel_days: int = Field(ge=0, le=2)  # arrival and departure day of a trip with a night
+    day_trip_days: int = Field(ge=0, le=1)  # one day of more than 8 hours
+    meals: NonNegativeMoney  # the Pauschalen, after a provided breakfast's cut
+    total: NonNegativeMoney  # fares + lodging + other + meals
+    reimbursed: NonNegativeMoney  # what was paid back, as received (§16.9: not capped)
+    deductible: NonNegativeMoney  # max(0, total − reimbursed), never netted across trips
+
+    @model_validator(mode="after")
+    def _arithmetic(self) -> Self:
+        if self.total != self.fares + self.lodging + self.other + self.meals:
+            raise ValueError("total = fares + lodging + other + meals")
+        if self.deductible != max(Decimal("0"), self.total - self.reimbursed):
+            raise ValueError("deductible = max(0, total − reimbursed)")
+        return self
+
+
+class TripsComponent(Schema):
+    """D399: the year's business trips; amount = Σ deductible."""
+
+    amount: NonNegativeMoney
+    trips: list[TripDetail] = Field(default_factory=list)
+
+
 class AmountItem(Schema):
     """One typed row of a sum block (dues, training, other)."""
 
@@ -1065,6 +1206,7 @@ class WerbungskostenComponents(Schema):
     dues: SumComponent | None = None
     training: SumComponent | None = None
     other: SumComponent | None = None
+    trips: TripsComponent | None = None  # D399
 
     def total(self) -> Decimal:
         blocks = (
@@ -1076,6 +1218,7 @@ class WerbungskostenComponents(Schema):
             self.dues,
             self.training,
             self.other,
+            self.trips,
         )
         return sum((b.amount for b in blocks if b is not None), Decimal("0"))
 

@@ -1097,6 +1097,7 @@ const ALLOCATION_CATEGORY_DE: Record<AllocationCategory, string> = {
   hh_hobbies: "Hobbys",
   hh_lodging: "Unterkunft",
   hh_flights: "Flüge",
+  hh_business_travel: "Dienstreisen",
   hh_kids_gear: "Baby- & Kinderausstattung",
   hh_toys: "Spielzeug",
   hh_pregnancy_birth: "Schwangerschaft & Geburt",
@@ -1221,6 +1222,7 @@ const ALLOCATION_CATEGORY_EN: Record<AllocationCategory, string> = {
   hh_hobbies: "Hobbies",
   hh_lodging: "Accommodation",
   hh_flights: "Flights",
+  hh_business_travel: "Business trips",
   hh_kids_gear: "Baby & children's equipment",
   hh_toys: "Toys",
   hh_pregnancy_birth: "Pregnancy & birth",
@@ -1260,6 +1262,8 @@ export const TAX_RELEVANT_CATEGORIES: ReadonlySet<AllocationCategory> = new Set<
   "hh_property_cost",
   "hh_tax_payment",
   "capital_income_tax",
+  // phase 4b D397: a business trip proposes an Anlage N input; never auto-confirmed nor learned
+  "hh_business_travel",
 ]);
 
 /** The Haushalt screen's groups (phase 6 §13, mockup 10; rules/household/taxonomy.py). */
@@ -1365,7 +1369,7 @@ export const HOUSEHOLD_SPENDING_GROUPS: { group: HouseholdGroup; categories: All
   { group: "telecom", categories: ["hh_mobile_phone", "hh_internet", "hh_telecom"] },
   { group: "health", categories: ["hh_pharmacy", "hh_doctor", "hh_dental_optical", "hh_health"] },
   { group: "leisure_travel", categories: ["hh_outings", "hh_books_media", "hh_hobbies", "hh_leisure_travel"] },
-  { group: "travel", categories: ["hh_lodging", "hh_flights", "hh_travel"] },
+  { group: "travel", categories: ["hh_lodging", "hh_flights", "hh_business_travel", "hh_travel"] },
   { group: "family_child", categories: ["hh_kids_gear", "hh_toys", "hh_pregnancy_birth", "hh_family_child"] },
   { group: "other", categories: ["hh_postage", "hh_interest_fees", "hh_other"] },
 ];
@@ -1640,6 +1644,7 @@ const RETURN_INPUT_KIND_DE: Record<ReturnInputKind, string> = {
   household_services: "Haushaltsnahe Dienstleistungen (§ 35a)",
   special_expense: "Spende",
   no_pay: "Kein Arbeitslohn",
+  business_trip: "Dienstreise",
 };
 const RETURN_INPUT_KIND_EN: Record<ReturnInputKind, string> = {
   wage_certificate: "Lohnsteuerbescheinigung",
@@ -1660,6 +1665,7 @@ const RETURN_INPUT_KIND_EN: Record<ReturnInputKind, string> = {
   household_services: "Household services (§ 35a)",
   special_expense: "Donation",
   no_pay: "No pay",
+  business_trip: "Business trip",
 };
 export const RETURN_INPUT_KIND: Record<ReturnInputKind, string> = localized(RETURN_INPUT_KIND_DE, RETURN_INPUT_KIND_EN);
 
@@ -2027,6 +2033,16 @@ const WARNING_TEXT_DE: Record<WarningCode, (params: Params) => string> = {
     `Das Arbeitszimmer zählt für ${p.months ?? "einige"} Monate: die Tagespauschale nur für Tage der übrigen Monate eintragen.`,
   "anlage_n.first_workplace_check": () =>
     "Bitte prüfen, ob dies die erste Tätigkeitsstätte ist (Festlegung durch den Arbeitgeber).",
+  // Phase 4b D402: a business trip without its days, abroad, or paid in another year.
+  "anlage_n.trip_days_missing": (p) =>
+    `Dienstreise „${p.label ?? ""}“: nicht ganz erstattet, aber noch ohne Reisetage – die Verpflegungspauschalen fehlen.`,
+  "anlage_n.trip_abroad_rate_missing": (p) =>
+    `Dienstreise „${p.label ?? ""}“ ins Ausland zählt ohne Verpflegungspauschale: die Auslandspauschalen sind noch nicht eingebaut.` +
+    (p.breakfast_cut ? ` Das Frühstück im Hotelpreis ist mit dem Inlandsbetrag abgezogen (${p.breakfast_cut} €).` : ""),
+  "anlage_n.trip_over_reimbursed": (p) =>
+    `Dienstreise „${p.label ?? ""}“: mehr erstattet als die Reise gekostet hat. Hat der Arbeitgeber auch die Verpflegung bezahlt? Dann bei „Erstattet?“ „Ja, alles (auch Verpflegung)“ wählen. Sonst: gehört die Erstattung zu mehreren Reisen, oder fehlt eine Zahlung?`,
+  "anlage_n.trip_cost_other_year": (p) =>
+    `Dienstreise „${p.label ?? ""}“: eine Zahlung fiel in ein anderes Jahr; sie zählt hier mit der Reise.`,
   // Phase 4b D195: a pay document of the year beats „Kein Arbeitslohn“.
   "anlage_n.no_pay_overruled": () =>
     "Für dieses Jahr ist „Kein Arbeitslohn“ angegeben, aber eine Lohnsteuerbescheinigung oder Gehaltsabrechnung liegt vor: sie zählt. Die Angabe bitte aufheben.",
@@ -2148,6 +2164,15 @@ const WARNING_TEXT_EN: Record<WarningCode, (params: Params) => string> = {
     `The home study counts for ${p.months ?? "some"} months: enter the daily flat rate only for days in the other months.`,
   "anlage_n.first_workplace_check": () =>
     "Please check whether this is the first place of work (as set by the employer).",
+  "anlage_n.trip_days_missing": (p) =>
+    `Business trip “${p.label ?? ""}”: not fully paid back and no travel days yet – its meal allowances are missing.`,
+  "anlage_n.trip_abroad_rate_missing": (p) =>
+    `Business trip “${p.label ?? ""}” abroad counts without a meal allowance: the foreign rates are not built yet.` +
+    (p.breakfast_cut ? ` The hotel breakfast was taken off at the domestic rate (${p.breakfast_cut} €).` : ""),
+  "anlage_n.trip_over_reimbursed": (p) =>
+    `Business trip “${p.label ?? ""}”: more was paid back than the trip cost. Did the employer also pay for meals? Then choose “Yes, everything (meals too)” under “Paid back?”. Otherwise: does the payback cover several trips, or is a payment missing?`,
+  "anlage_n.trip_cost_other_year": (p) =>
+    `Business trip “${p.label ?? ""}”: a payment fell in another year; it counts here with the trip.`,
   "anlage_n.no_pay_overruled": () =>
     "“No pay” is stated for this year, but a Lohnsteuerbescheinigung or payslip exists: it counts. Please withdraw the statement.",
   "return.progression_provisional": () =>
