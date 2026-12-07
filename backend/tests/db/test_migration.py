@@ -110,6 +110,8 @@ MIGRATION_TABLES = {
     # Phase 10 §7.23 (f) (migration 0062)
     "workspace_table_version",
     "workspace_table_version_pending",
+    # Phase 6 §19 (b″) (migration 0068)
+    "carried_counterparty",
 }
 # Procrastinate's own tables (0005): not RLS'd, no workspace_id (D20). The one exclusion.
 QUEUE_TABLE_PREFIX = "procrastinate_"
