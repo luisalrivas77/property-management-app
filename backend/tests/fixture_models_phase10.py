@@ -1689,6 +1689,111 @@ class FamilyBenefitsFixture(Schema):
     kindergeld: list[KindergeldCase]
 
 
+# --- sell_plan.yaml (§7.26 (a), (b), D369–D373) ---------------------------------------------
+
+
+class SellPlanFixturePlan(Schema):
+    rate: Dec | None
+    due_month: YearMonth
+    months_left: int = Field(ge=1)
+    due_value: Money
+    target: Money
+
+
+class SellPlanFixtureLot(Schema):
+    id: str
+    account: str
+    acquired_on: date
+    tax_free_from: date
+    tax_free: bool
+    units: Dec
+    cost: Money | None
+    value: Money | None
+
+
+class SellPlanFixtureCoin(Schema):
+    coin: str
+    price: Dec | None
+    lots: list[SellPlanFixtureLot]
+
+
+class SellPlanExpectCoin(Schema):
+    paid_in: Money
+    need: Money | None
+    ready_eur: Money
+    ready_units: Dec
+    ready_lots: int
+
+
+class SellPlanExpectLot(Schema):
+    need: Money | None
+    goal_price: Dec | None
+    state: Literal["ready", "price_low", "not_tax_free", "tax_free", "no_cost", "no_price"]
+
+
+class SellPlanExpect(Schema):
+    lead_due: Money | None = None
+    lead_today: Money | None = None
+    uncounted: Money | None = None
+    counted: Money | None = None
+    need: Money | None = None
+    ready: Money
+    order: list[str]
+    coins: dict[str, SellPlanExpectCoin]
+    lots: dict[str, SellPlanExpectLot]
+
+
+class SellPlanCase(Schema):
+    name: str
+    day: date
+    plan: SellPlanFixturePlan | None
+    no_goal: Literal["no_goal", "not_tracked", "reserve_goal", "no_walk"] | None = None
+    plan_check: bool = False
+    total: Money
+    coins: list[SellPlanFixtureCoin]
+    expect: SellPlanExpect
+
+    @model_validator(mode="after")
+    def _named_once(self) -> Self:
+        lots = [lot.id for c in self.coins for lot in c.lots]
+        assert len(lots) == len(set(lots)), "a lot name twice"
+        assert set(self.expect.lots) == set(lots), "every lot expected"
+        assert set(self.expect.coins) == {c.coin for c in self.coins}, "every coin expected"
+        return self
+
+
+class SellMarksCase(Schema):
+    name: str
+    last: dict[str, bool]
+    ready: list[str]
+    expect: list[tuple[str, bool]]
+
+
+class SellReadyCoin(Schema):
+    coin: str
+    symbol: str
+    since: date
+
+
+class SellReminderInstance(Schema):
+    coin: str
+    due_on: date
+
+
+class SellReminderCase(Schema):
+    name: str
+    today: date
+    ready: list[SellReadyCoin]
+    done: list[SellReminderInstance]
+    expect: list[SellReminderInstance]
+
+
+class SellPlanFixture(Schema):
+    cases: list[SellPlanCase]
+    marks: list[SellMarksCase]
+    reminders: list[SellReminderCase]
+
+
 MODELS: dict[str, type[Schema]] = {
     "reference_returns": ReferenceFixture,
     "budget_fixed": FixedFixture,
@@ -1725,6 +1830,7 @@ MODELS: dict[str, type[Schema]] = {
     "kind_plan_parts": KindPlanPartsFixture,  # §7.27 (b)
     "rest_of_year": RestOfYearFixture,  # §7.28 (f), (g)
     "fund_price_sources": FundSourcesFixture,  # §7.28 (a)
+    "sell_plan": SellPlanFixture,  # §7.26 (a), (b)
 }
 
 

@@ -1,0 +1,104 @@
+"""The „Verkaufsplan“ on Anlagen › Krypto with a goal price per purchase (docs/phases/phase-10.md
+§7.26 (a), D369–D371; mockup 33i frames 9, 9b, 9c).
+
+Every figure is computed on read by `rules.sell_plan` from the adopted plan the goal tracks
+(`HouseholdGoal.tracked`, D356) and the open lots of `rules.lots` with the day's price
+(principle 1); nothing is typed or stored. Each purchase carries its lot id and account
+(principle 2). Without a tracked plan of a net-worth goal no purchase has a goal price
+(`goal` None, `no_goal` says why) and the plan shows only what is tax-free.
+"""
+
+from datetime import date
+from decimal import Decimal
+from enum import StrEnum
+from typing import Annotated
+from uuid import UUID
+
+from pydantic import Field
+
+from .common import _STRING_ONLY, Money, NonNegativeMoney, Schema, _string_schema
+from .goal import GoalReturn
+from .health import YearMonth
+from .household import PriceEur, Quantity
+
+# „ab … €“: a purchase's goal price, rounded up to the cent (8 places below 1 €), 0 allowed.
+GoalPrice = Annotated[
+    Decimal, Field(ge=0, max_digits=28, decimal_places=8), _STRING_ONLY, _string_schema(8)
+]
+
+
+class SellState(StrEnum):
+    """One purchase's state (§7.26 (a) 5)."""
+
+    READY = "ready"  # „bereit“: tax-free and the price at or above the goal price
+    PRICE_LOW = "price_low"  # „Kurs zu tief“: tax-free, the price below the goal price
+    NOT_TAX_FREE = "not_tax_free"  # „noch nicht steuerfrei“, whatever the price
+    TAX_FREE = "tax_free"  # „steuerfrei“ without a goal price (no tracked plan)
+    NO_COST = "no_cost"  # no purchase price: no goal price
+    NO_PRICE = "no_price"  # the coin has no price today
+
+
+class SellNoGoal(StrEnum):
+    """Why no purchase has a goal price (§7.26 (a) 1)."""
+
+    NO_GOAL = "no_goal"  # no goal set
+    NOT_TRACKED = "not_tracked"  # no plan adopted, the plan moved, or another route followed
+    RESERVE_GOAL = "reserve_goal"  # the goal counts the reserve, not crypto
+    NO_WALK = "no_walk"  # the plan's walk has no value at the due month
+
+
+class SellPlanLot(Schema):
+    lot_id: UUID
+    account_id: UUID
+    acquired_on: date
+    tax_free: bool
+    tax_free_from: date
+    units: Quantity  # the open units
+    cost_eur: Money | None = None  # the open part's cost; None: no purchase price
+    value_eur: Money | None = None  # None: the coin has no price
+    need_eur: Money | None = None  # „Ziel braucht von diesem Kauf“
+    goal_price: GoalPrice | None = None  # „ab … €“
+    state: SellState
+
+
+class SellPlanCoin(Schema):
+    """One coin over every account that holds it (`coin_id`, as „Alle Coins“)."""
+
+    coin_id: UUID
+    symbol: str | None = None
+    name: str = ""
+    price_eur: PriceEur | None = None
+    paid_in_eur: NonNegativeMoney  # Σ cost of its purchases with a purchase price
+    need_eur: Money | None = None  # „Ziel braucht von <Coin>“; None without a goal or a price
+    ready_units: Quantity
+    ready_eur: NonNegativeMoney
+    ready_lots: int = Field(default=0, ge=0)
+    lots: list[SellPlanLot] = Field(default_factory=list)  # oldest first
+
+
+class SellPlanGoal(Schema):
+    """„So rechnen wir“ step 1: what the goal needs from crypto today. total − uncounted =
+    counted; counted − lead_today = need (0 when the lead is larger)."""
+
+    rate: GoalReturn | None = None  # the adopted plan's return („bei … % im Jahr“)
+    due_month: YearMonth
+    months_left: int = Field(ge=1)
+    due_value: Money  # the plan's value at the due month
+    target: Money
+    lead_due_eur: NonNegativeMoney  # due_value − target, 0 when not above
+    lead_today_eur: NonNegativeMoney  # „Vorsprung eures Ziels, auf heute gerechnet“
+    total_eur: Money  # „Alle Coins“
+    uncounted_eur: NonNegativeMoney  # the purchases without a purchase price
+    counted_eur: Money  # „Krypto heute“
+    need_eur: NonNegativeMoney  # „Ziel braucht heute“
+
+
+class SellPlan(Schema):
+    """GET /holdings/crypto/sell-plan (§7.26 (a) 7)."""
+
+    on: date
+    goal: SellPlanGoal | None = None
+    no_goal: SellNoGoal | None = None
+    plan_check: bool = False  # not tracked because the adopted plan moved: „Plan prüfen“
+    ready_eur: NonNegativeMoney  # Σ of the ready purchases' value
+    coins: list[SellPlanCoin] = Field(default_factory=list)  # ready first, then by value

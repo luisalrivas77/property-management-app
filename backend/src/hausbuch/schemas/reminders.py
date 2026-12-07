@@ -42,7 +42,8 @@ ReminderId = Annotated[str, Field(min_length=1, max_length=160)]  # notification
 
 
 class ReminderKind(StrEnum):
-    """The catalogue's thirteen kinds (§6.2); the value is the reminder key."""
+    """The catalogue's kinds (§6.2; the fourteenth, `crypto.sell_ready`: phase 10 D373); the
+    value is the reminder key."""
 
     GRUNDSTEUER_INSTALMENT = "grundsteuer.instalment"
     CHECKLIST_DUE = "checklist.due"
@@ -59,6 +60,8 @@ class ReminderKind(StrEnum):
     STATEMENT_DUE = "bank.statement_due"
     # Phase 7 D190 (step 6): „Bestandsnachweis 31.12. erstellen“, from 1 Jan, due 31 Jan.
     HOLDINGS_STATEMENT = "crypto.holdings_statement"
+    # Phase 10 §7.26 (b), D373: a coin entered „bereit“ in the Verkaufsplan.
+    SELL_READY = "crypto.sell_ready"
 
 
 class ReminderScope(StrEnum):
@@ -70,6 +73,7 @@ class ReminderScope(StrEnum):
     TENANCY = "tenancy"
     OWNER = "owner"
     ACCOUNT = "account"
+    ASSET = "asset"  # phase 10 D373, migration 0063: a coin (its `coin_id`)
 
 
 class ReminderAckAction(StrEnum):
@@ -321,6 +325,15 @@ class ReminderCryptoYear(Schema):
     accounts_missing: int = Field(ge=0)
 
 
+class ReminderSellReady(Schema):
+    """Phase 10 §7.26 (b), D373: a coin whose last ready mark is `asset.sell_ready`, with the
+    Berlin day of that mark and its symbol (the in-app card's words, never the email's)."""
+
+    coin_id: UUID
+    symbol: str | None = None
+    since: date
+
+
 class ReminderFacts(Schema):
     """Everything build_reminders reads (§6.1). Every list is order-independent."""
 
@@ -331,6 +344,7 @@ class ReminderFacts(Schema):
     accounts: list[ReminderAccount] = Field(default_factory=list)
     tax_years: list[ReminderTaxYear] = Field(default_factory=list)
     crypto_years: list[ReminderCryptoYear] = Field(default_factory=list)  # phase 7 D190
+    sell_ready: list[ReminderSellReady] = Field(default_factory=list)  # phase 10 D373
     acks: list[ReminderAck] = Field(default_factory=list)
 
     @model_validator(mode="after")
