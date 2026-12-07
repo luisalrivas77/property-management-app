@@ -12,9 +12,11 @@ import type { DetailLinkProps } from "@/components/DetailPanel";
 import {
   Calc,
   type CalcLine,
+  Card,
+  CardHead,
   Chip,
   Footnotes,
-  LinkCard,
+  OneLine,
   PanelBody,
   PanelHead,
   PanelNote,
@@ -81,8 +83,7 @@ export function AverageStep({
   return (
     <PanelStep title={`${n} · ${c.avgStep}`}>
       <Calc lines={lines} label={c.avgStep} />
-      {where ? <PanelNote>{where}</PanelNote> : null}
-      <Footnotes notes={[{ text: c.avgHeld }, { text: c.accountGainNote }]} />
+      <Footnotes notes={[...(where ? [{ text: where }] : []), { text: c.avgHeld }, { text: c.accountGainNote }]} />
     </PanelStep>
   );
 }
@@ -90,7 +91,14 @@ export function AverageStep({
 /** „Nachkaufen senkt den Schnitt ›“ in a coin's panel (frame 16), only on a coin with the chip. */
 export function RebuyCard({ link, plan }: { link: DetailLinkProps; plan: SellRebuy }) {
   const c = useT(cryptoText);
-  return <LinkCard link={link} label={c.rebuyTitle} sub={plan.monthly_eur != null ? c.rebuyCardRows : c.rebuyCardNone} />;
+  return (
+    <Card variant="top" tone="accent" link={{ ...link, "aria-label": c.rebuyTitle }}>
+      <CardHead icon="N" more>
+        {c.rebuyTitle}
+      </CardHead>
+      <OneLine>{plan.monthly_eur != null ? c.rebuyCardRows : c.rebuyCardNone}</OneLine>
+    </Card>
+  );
 }
 
 /** The table's panel (frames 17, 17b, 17c, 19, 20): today's average with the price and the chip,
@@ -130,7 +138,7 @@ export function RebuyPanel({ coin, plan }: { coin: CoinRebuy; plan: SellRebuy })
       <PanelHead
         eyebrow={c.rebuyEyebrow(name)}
         number={c.avgShort(averagePrice(f, kf.euro, avg.average_eur))}
-        tone="kc"
+        tone="accent"
         chips={
           <>
             <Chip nb>{c.rebuyPriceToday(today)}</Chip>

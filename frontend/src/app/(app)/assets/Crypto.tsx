@@ -759,7 +759,10 @@ function AllCoinsCard({
   const f = useFormat();
   const kf = useKitFormat();
   // §7.33 (b), frame 14: a chip per coin more than 10 % below its average
-  const below = rows.filter((row) => row.average?.below && row.average.versus != null);
+  // deepest first (mockup 33i frame 14)
+  const below = rows
+    .filter((row) => row.average?.below && row.average.versus != null)
+    .sort((a, b) => Number(a.average?.versus) - Number(b.average?.versus));
   return (
     <Card
       variant="top"
