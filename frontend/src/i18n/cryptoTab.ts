@@ -9,26 +9,32 @@ const de = {
   title: "Krypto",
   perfTitle: "Wertentwicklung · Krypto",
   perfPanelTitle: "Wertentwicklung",
-  perfNote: "Jede Einzahlung zählt ab ihrem Tag. Was zwischen Börse und Wallet wandert, ist keine Einzahlung.",
+  perfNote:
+    "Jede Einzahlung zählt ab ihrem Tag. Was zwischen Börse und Wallet wandert, ist keine Einzahlung.",
   noCoinsTitle: "Noch keine Coins",
-  noCoinsLine: "Fügt eine Wallet mit ihrer Adresse hinzu oder ladet den Export eurer Börse hoch.",
+  noCoinsLine:
+    "Fügt eine Wallet mit ihrer Adresse hinzu oder ladet den Export eurer Börse hoch.",
   addWallet: "Wallet hinzufügen",
   uploadExport: "Börsen-Export hochladen",
   uploadExportLine: "die Börse wird daraus angelegt",
 
   // the account cards
   coinsCount: (n: number) => (n === 1 ? "1 Coin" : `${n} Coins`),
-  coinPriceMissing: (n: number) => (n === 1 ? "1 Coin: Kurs fehlt" : `${n} Coins: Kurs fehlt`),
-  waitingCount: (n: number) => (n === 1 ? "1 Eingang wartet" : `${n} Eingänge warten`),
+  coinPriceMissing: (n: number) =>
+    n === 1 ? "1 Coin: Kurs fehlt" : `${n} Coins: Kurs fehlt`,
+  waitingCount: (n: number) =>
+    n === 1 ? "1 Eingang wartet" : `${n} Eingänge warten`,
   allCoinsTitle: "Alle Coins",
-  allCoinsLine: (n: number) => (n === 1 ? "1 Coin in allen Konten" : `${n} Coins in allen Konten`),
+  allCoinsLine: (n: number) =>
+    n === 1 ? "1 Coin in allen Konten" : `${n} Coins in allen Konten`,
   gainOpenChip: "Gewinn offen",
   gainChip: (amount: string) => `${amount} seit Start`,
   ratioChip: (rate: string) => `${rate} im Jahr`,
 
   // the sell cards (today's „Heute steuerfrei verkaufbar“ and „Nächste steuerfrei“)
   taxFreeCardLine: "steuerfrei verkaufbar",
-  taxFreeCardExcluded: (n: number) => (n === 1 ? "ohne 1 Kauf ohne Kurs" : `ohne ${n} Käufe ohne Kurs`),
+  taxFreeCardExcluded: (n: number) =>
+    n === 1 ? "ohne 1 Kauf ohne Kurs" : `ohne ${n} Käufe ohne Kurs`,
   nextCardNone: "alles steuerfrei",
   unrealisedLine: "Wert minus Einstand",
 
@@ -40,12 +46,14 @@ const de = {
   priceNow: "Jetzt aktualisieren",
   priceNowLine: "Kurs von jetzt, nur für heute",
   mainNote: "Steuer und Monatsabschluss rechnen immer mit dem Kurs vom Morgen.",
-  accountStep1: (exchange: boolean): string => (exchange ? "Was auf der Börse liegt" : "Was in der Wallet liegt"),
+  accountStep1: (exchange: boolean): string =>
+    exchange ? "Was auf der Börse liegt" : "Was in der Wallet liegt",
   waitingStep: "Warten auf euch",
   checkStep: "Abgleich mit der Blockchain",
   checkAgrees: "stimmt",
   checkDiffers: "weicht ab",
-  checkNote: "Die App kennt nur die öffentlichen Adressen; sie kann nichts verschicken.",
+  checkNote:
+    "Die App kennt nur die öffentlichen Adressen; sie kann nichts verschicken.",
   ownersStep: "Eigentümer",
   allMovements: (label: string) => `Alle Transaktionen von ${label}`,
   allMovementsWhere: (label: string) => `Konten › ${label}`,
@@ -63,10 +71,12 @@ const de = {
   coinNoSource: "Keine Kursquelle kennt diesen Coin.",
   coinTypePrice: "Kurs selbst eintragen",
   coinTypePriceWhere: "Anlagen › Übersicht",
-  coinWarning: "Fremde schicken oft wertlose Token an Wallets, damit man ihre Seite öffnet. Öffnet keine Links, die der Token nennt.",
+  coinWarning:
+    "Fremde schicken oft wertlose Token an Wallets, damit man ihre Seite öffnet. Öffnet keine Links, die der Token nennt.",
   taxFreeStep1: "Heute steuerfrei",
   taxFreeStep2: "Als Nächstes steuerfrei",
-  taxFreeNote: "Ein Verkauf ist steuerfrei, wenn der Kauf mehr als ein Jahr her ist. Verkauft ihr, zählt der älteste Kauf zuerst.",
+  taxFreeNote:
+    "Ein Verkauf ist steuerfrei, wenn der Kauf mehr als ein Jahr her ist. Verkauft ihr, zählt der älteste Kauf zuerst.",
   nextOn: (day: string) => `am ${day}`,
   nextStep: "Der nächste Schritt",
   allLots: (n: number) => `Alle ${n} Käufe ▾`,
@@ -82,13 +92,15 @@ const de = {
   statementRowLine: "PDF und CSV je Konto, für die Steuer",
 
   // the account cards
-  noCostTitle: (n: number) => (n === 1 ? "Eingang ohne Kaufpreis" : `${n} Eingänge ohne Kaufpreis`),
+  noCostTitle: (n: number) =>
+    n === 1 ? "Eingang ohne Kaufpreis" : `${n} Eingänge ohne Kaufpreis`,
   noCostLine: (units: string, day: string) => `${units} am ${day}`,
   enterCost: "Eintragen",
   gainWaitingShort: "Gewinn wartet auf Prüfung",
 
   // „Alle Coins“
-  allCoinsWhere: "Liegt ein Coin in Wallet und Börse, steht er hier einmal mit beiden Mengen zusammen; sein Panel zeigt beide.",
+  allCoinsWhere:
+    "Liegt ein Coin in Wallet und Börse, steht er hier einmal mit beiden Mengen zusammen; sein Panel zeigt beide.",
   restStep: "Und der Rest",
   cashRow: "Euro auf der Börse",
   whereStep: "Wo er liegt",
@@ -100,7 +112,8 @@ const de = {
   coinStepWhen: "Wann steuerfrei",
   taxFreeExample: (bought: string, free: string) =>
     `Ein Verkauf ist steuerfrei, wenn der Kauf mehr als ein Jahr her ist: gekauft am ${bought}, steuerfrei ab ${free}.`,
-  oldestFirst: (account: string) => `Verkauft ihr, zählt in ${account} der älteste Kauf zuerst.`,
+  oldestFirst: (account: string) =>
+    `Verkauft ihr, zählt in ${account} der älteste Kauf zuerst.`,
   movementsOf: (coin: string) => `Alle Bewegungen von ${coin}`,
   freeFromShort: (day: string) => `ab ${day}`,
 
@@ -108,7 +121,12 @@ const de = {
   noPriceTitle: (coin: string) => `${coin} · Kurs fehlt`,
   noPriceRow: "Keine Kursquelle kennt diesen Token",
   noPriceWhere: (chain: string | null, since: string | null, account: string) =>
-    [chain ? `auf ${chain}` : null, since ? `seit ${since} in ${account}` : `in ${account}`].filter(Boolean).join(" · "),
+    [
+      chain ? `auf ${chain}` : null,
+      since ? `seit ${since} in ${account}` : `in ${account}`,
+    ]
+      .filter(Boolean)
+      .join(" · "),
   boughtStep: "Habt ihr ihn gekauft?",
   priceLabel: (day: string) => `Kurs je Token am ${day}`,
   priceSource: "Kursquelle wählen",
@@ -118,26 +136,80 @@ const de = {
   heldStep: "Was gehalten wird",
 
   // the account's panel
-  waitingOn: (n: number, coin: string) => (n === 1 ? `1 Eingang auf ${coin}` : `${n} Eingänge auf ${coin}`),
+  waitingOn: (n: number, coin: string) =>
+    n === 1 ? `1 Eingang auf ${coin}` : `${n} Eingänge auf ${coin}`,
   waitingCheck: "prüfen",
   addressRow: (chain: string) => `${chain}-Adresse`,
   readAt: (when: string) => `gelesen ${when}`,
+  // §7.26 (c) (Q-O226): the days receipts have waited; the difference per address (frame 7b)
+  waitingDays: (days: string[]) =>
+    days.length >= 3 ? `seit ${days[0]}` : days.join(" und "),
+  waitingSameMonth: (day: string, last: string) => `${day}. und ${last}`,
   notReadYet: "noch nicht gelesen",
   coinsRow: "Coins",
   checkExchange: "Abgleich mit dem Kontostand",
 
-  // the sell plan (mockup „Verkaufsplan“; tax-free only, the goal prices are not built)
+  // the sell plan without a goal price (mockup „Verkaufsplan“; the tax-free part, §7.26 (a) 1)
   sellTitle: "Verkaufsplan",
   sellLine: "heute steuerfrei verkaufbar",
   sellNone: "Noch nichts steuerfrei",
-  sellRowSub: (units: string, n: number) => `${units} · ${n === 1 ? "1 Kauf" : `${n} Käufe`}`,
+  sellRowSub: (units: string, n: number) =>
+    `${units} · ${n === 1 ? "1 Kauf" : `${n} Käufe`}`,
   sellBlockFree: (units: string) => `${units} steuerfrei`,
   sellBlockNone: "nichts steuerfrei",
   sellNotYet: "noch nicht steuerfrei",
   sellPriceNow: (price: string) => `jetzt ${price}`,
   sellNextStep: "Als Nächstes steuerfrei",
   sellGainStep: "Noch nicht realisierter Gewinn",
-  sellNote: "Ein Kauf zählt hier, sobald er mehr als ein Jahr gehalten ist. Verkauft ihr, zählt je Konto der älteste Kauf zuerst.",
+  sellNote:
+    "Ein Kauf zählt hier, sobald er mehr als ein Jahr gehalten ist. Verkauft ihr, zählt je Konto der älteste Kauf zuerst.",
+
+  // the goal price per purchase (phase 10 §7.26 (a), mockup 33i frames 9, 9b, 9c)
+  sellReadyLine: "bereit zum Verkauf",
+  sellReadyNone: "Noch nichts bereit",
+  sellBlockReady: (units: string) => `${units} bereit`,
+  sellBlockNothing: "nichts bereit",
+  sellRate: (rate: string) => `bei ${rate} im Jahr`,
+  stateReady: "bereit",
+  statePriceLow: "Kurs zu tief",
+  stateNotTaxFree: "noch nicht steuerfrei",
+  stateNoCost: "Kaufpreis fehlt",
+  stateNoPrice: "Kurs fehlt",
+  sellFrom: (goal: string, now: string) => `ab ${goal} · jetzt ${now}`,
+  sellHow: "So rechnen wir",
+  sellHowStep1: "Was euer Ziel von Krypto braucht",
+  sellAllCoins: "Alle Coins",
+  sellUncounted: "Käufe ohne Kaufpreis",
+  sellToday: "Krypto heute",
+  sellLead: "Vorsprung eures Ziels, auf heute gerechnet",
+  sellNeed: "Ziel braucht heute",
+  sellLeadNote: (lead: string, month: string, rate: string) =>
+    `Euer Plan liegt im ${month} um ${lead} über dem Ziel; mit ${rate} im Jahr auf heute zurückgerechnet. Um so viel darf Krypto heute kleiner sein.`,
+  sellHowStep2: "Je Coin, nach dem eingezahlten Geld",
+  sellPaidIn: (eur: string) => `${eur} eingezahlt`,
+  sellHowStep3: (coin: string, day: string) =>
+    `Ab Kurs je Kauf, am Beispiel ${coin}, Kauf vom ${day}`,
+  sellNeedOf: (coin: string) => `Ziel braucht von ${coin}`,
+  sellShare: "Anteil dieses Kaufs",
+  sellShareOf: (part: string, whole: string) => `${part} von ${whole}`,
+  sellNeedLot: "Ziel braucht von diesem Kauf",
+  sellNeedShort: "Ziel braucht",
+  sellUnits: "Menge",
+  sellFromPrice: "Ab Kurs",
+  sellReadyRule: "Bereit: steuerfrei und der Kurs mindestens beim „ab“.",
+  sellTaxFreeRule: "Steuerfrei: ein Jahr nach dem Kauf, auf den Tag.",
+  sellPlain:
+    "Eine Rechnung aus eurem eigenen Ziel, keine Empfehlung: Was das Ziel heute noch von Krypto braucht, teilen wir nach dem eingezahlten Geld auf die Coins und je Coin auf seine Käufe auf; „ab“ ist dieser Teil ÷ die Menge des Kaufs.",
+  sellNoGoal:
+    "Ohne Ziel gibt es keinen Ab-Kurs. Ein Ziel legt ihr unter Haushalt › Ziel fest.",
+  sellNotTracked:
+    "Den Ab-Kurs rechnen wir aus dem Plan, dem ihr folgt. Übernehmt unter Haushalt › Ziel einen Plan, dann steht er hier.",
+  sellPlanCheck:
+    "Euer Plan hat sich bewegt. Unter Haushalt › Ziel „Plan prüfen“, dann steht hier wieder der Ab-Kurs.",
+  sellReserveGoal:
+    "Euer Ziel zählt die Rücklage, nicht Krypto: darum kein Ab-Kurs.",
+  sellNoWalk: "Euer Plan reicht nicht bis zum Zielmonat: darum kein Ab-Kurs.",
+  sellToGoal: "Zum Ziel",
 };
 
 type Messages = typeof de;
@@ -148,7 +220,8 @@ const en: Messages = {
   title: "Crypto",
   perfTitle: "Performance · Crypto",
   perfPanelTitle: "Performance",
-  perfNote: "Every payment counts from its day. Moving coins between exchange and wallet is not a payment in.",
+  perfNote:
+    "Every payment counts from its day. Moving coins between exchange and wallet is not a payment in.",
   noCoinsTitle: "No coins yet",
   noCoinsLine: "Add a wallet by its address or upload your exchange's export.",
   addWallet: "Add wallet",
@@ -156,16 +229,22 @@ const en: Messages = {
   uploadExportLine: "the exchange is created from it",
 
   coinsCount: (n) => (n === 1 ? "1 coin" : `${n} coins`),
-  coinPriceMissing: (n) => (n === 1 ? "1 coin: price missing" : `${n} coins: price missing`),
-  waitingCount: (n) => (n === 1 ? "1 receipt waiting" : `${n} receipts waiting`),
+  coinPriceMissing: (n) =>
+    n === 1 ? "1 coin: price missing" : `${n} coins: price missing`,
+  waitingCount: (n) =>
+    n === 1 ? "1 receipt waiting" : `${n} receipts waiting`,
   allCoinsTitle: "All coins",
-  allCoinsLine: (n) => (n === 1 ? "1 coin across all accounts" : `${n} coins across all accounts`),
+  allCoinsLine: (n) =>
+    n === 1 ? "1 coin across all accounts" : `${n} coins across all accounts`,
   gainOpenChip: "Gain open",
   gainChip: (amount) => `${amount} since start`,
   ratioChip: (rate) => `${rate} a year`,
 
   taxFreeCardLine: "tax-free to sell",
-  taxFreeCardExcluded: (n) => (n === 1 ? "without 1 purchase with no price" : `without ${n} purchases with no price`),
+  taxFreeCardExcluded: (n) =>
+    n === 1
+      ? "without 1 purchase with no price"
+      : `without ${n} purchases with no price`,
   nextCardNone: "everything tax-free",
   unrealisedLine: "value minus cost",
 
@@ -176,12 +255,14 @@ const en: Messages = {
   priceNow: "Update now",
   priceNowLine: "the price of right now, for today only",
   mainNote: "Tax and the month-end always use the morning's price.",
-  accountStep1: (exchange) => (exchange ? "What is on the exchange" : "What is in the wallet"),
+  accountStep1: (exchange) =>
+    exchange ? "What is on the exchange" : "What is in the wallet",
   waitingStep: "Waiting for you",
   checkStep: "Check against the blockchain",
   checkAgrees: "agrees",
   checkDiffers: "differs",
-  checkNote: "The app only knows the public addresses; it cannot send anything.",
+  checkNote:
+    "The app only knows the public addresses; it cannot send anything.",
   ownersStep: "Owners",
   allMovements: (label) => `All transactions of ${label}`,
   allMovementsWhere: (label) => `Accounts › ${label}`,
@@ -199,10 +280,12 @@ const en: Messages = {
   coinNoSource: "No price source knows this coin.",
   coinTypePrice: "Type a price yourself",
   coinTypePriceWhere: "Investments › Overview",
-  coinWarning: "Strangers often send worthless tokens to wallets so you open their page. Do not open links a token names.",
+  coinWarning:
+    "Strangers often send worthless tokens to wallets so you open their page. Do not open links a token names.",
   taxFreeStep1: "Tax-free today",
   taxFreeStep2: "Tax-free next",
-  taxFreeNote: "A sale is tax-free when the purchase is more than a year old. If you sell, the oldest purchase counts first.",
+  taxFreeNote:
+    "A sale is tax-free when the purchase is more than a year old. If you sell, the oldest purchase counts first.",
   nextOn: (day) => `on ${day}`,
   nextStep: "The next step",
   allLots: (n) => `All ${n} purchases ▾`,
@@ -216,12 +299,16 @@ const en: Messages = {
   statementRow: "Holdings statement 31 Dec",
   statementRowLine: "PDF and CSV per account, for tax",
 
-  noCostTitle: (n) => (n === 1 ? "Receipt without a purchase price" : `${n} receipts without a purchase price`),
+  noCostTitle: (n) =>
+    n === 1
+      ? "Receipt without a purchase price"
+      : `${n} receipts without a purchase price`,
   noCostLine: (units, day) => `${units} on ${day}`,
   enterCost: "Enter",
   gainWaitingShort: "Gain waits for review",
 
-  allCoinsWhere: "A coin held on the wallet and the exchange is listed once with both amounts together; its panel shows both.",
+  allCoinsWhere:
+    "A coin held on the wallet and the exchange is listed once with both amounts together; its panel shows both.",
   restStep: "And the rest",
   cashRow: "Euros on the exchange",
   whereStep: "Where it is held",
@@ -232,14 +319,20 @@ const en: Messages = {
   coinStepWhen: "When tax-free",
   taxFreeExample: (bought, free) =>
     `A sale is tax-free when the purchase is more than a year old: bought on ${bought}, tax-free from ${free}.`,
-  oldestFirst: (account) => `If you sell, the oldest purchase in ${account} counts first.`,
+  oldestFirst: (account) =>
+    `If you sell, the oldest purchase in ${account} counts first.`,
   movementsOf: (coin) => `All movements of ${coin}`,
   freeFromShort: (day) => `from ${day}`,
 
   noPriceTitle: (coin) => `${coin} · price missing`,
   noPriceRow: "No price source knows this token",
   noPriceWhere: (chain, since, account) =>
-    [chain ? `on ${chain}` : null, since ? `in ${account} since ${since}` : `in ${account}`].filter(Boolean).join(" · "),
+    [
+      chain ? `on ${chain}` : null,
+      since ? `in ${account} since ${since}` : `in ${account}`,
+    ]
+      .filter(Boolean)
+      .join(" · "),
   boughtStep: "Did you buy it?",
   priceLabel: (day) => `Price per token on ${day}`,
   priceSource: "Choose a price source",
@@ -248,10 +341,14 @@ const en: Messages = {
   hiding: "Hiding …",
   heldStep: "What is held",
 
-  waitingOn: (n, coin) => (n === 1 ? `1 receipt on ${coin}` : `${n} receipts on ${coin}`),
+  waitingOn: (n, coin) =>
+    n === 1 ? `1 receipt on ${coin}` : `${n} receipts on ${coin}`,
   waitingCheck: "review",
   addressRow: (chain) => `${chain} address`,
   readAt: (when) => `read ${when}`,
+  waitingDays: (days) =>
+    days.length >= 3 ? `since ${days[0]}` : days.join(" and "),
+  waitingSameMonth: (day, last) => `${day} and ${last}`,
   notReadYet: "not read yet",
   coinsRow: "Coins",
   checkExchange: "Check against the balance",
@@ -259,14 +356,64 @@ const en: Messages = {
   sellTitle: "Selling plan",
   sellLine: "sellable tax-free today",
   sellNone: "Nothing tax-free yet",
-  sellRowSub: (units, n) => `${units} · ${n === 1 ? "1 purchase" : `${n} purchases`}`,
+  sellRowSub: (units, n) =>
+    `${units} · ${n === 1 ? "1 purchase" : `${n} purchases`}`,
   sellBlockFree: (units) => `${units} tax-free`,
   sellBlockNone: "nothing tax-free",
   sellNotYet: "not tax-free yet",
   sellPriceNow: (price) => `now ${price}`,
   sellNextStep: "Tax-free next",
   sellGainStep: "Gain not yet realised",
-  sellNote: "A purchase counts here once it has been held for more than a year. If you sell, the oldest purchase on each account counts first.",
+  sellNote:
+    "A purchase counts here once it has been held for more than a year. If you sell, the oldest purchase on each account counts first.",
+
+  sellReadyLine: "ready to sell",
+  sellReadyNone: "Nothing ready yet",
+  sellBlockReady: (units) => `${units} ready`,
+  sellBlockNothing: "nothing ready",
+  sellRate: (rate) => `at ${rate} a year`,
+  stateReady: "ready",
+  statePriceLow: "price too low",
+  stateNotTaxFree: "not tax-free yet",
+  stateNoCost: "purchase price missing",
+  stateNoPrice: "price missing",
+  sellFrom: (goal, now) => `from ${goal} · now ${now}`,
+  sellHow: "How we calculate",
+  sellHowStep1: "What your goal needs from crypto",
+  sellAllCoins: "All coins",
+  sellUncounted: "Purchases without a purchase price",
+  sellToday: "Crypto today",
+  sellLead: "Your goal's lead, counted back to today",
+  sellNeed: "The goal needs today",
+  sellLeadNote: (lead, month, rate) =>
+    `Your plan is ${lead} above the goal in ${month}; counted back to today at ${rate} a year. Crypto may be smaller today by that much.`,
+  sellHowStep2: "Per coin, by the money paid in",
+  sellPaidIn: (eur) => `${eur} paid in`,
+  sellHowStep3: (coin, day) =>
+    `Price per purchase, for example ${coin}, bought on ${day}`,
+  sellNeedOf: (coin) => `The goal needs from ${coin}`,
+  sellShare: "This purchase's share",
+  sellShareOf: (part, whole) => `${part} of ${whole}`,
+  sellNeedLot: "The goal needs from this purchase",
+  sellNeedShort: "The goal needs",
+  sellUnits: "Amount",
+  sellFromPrice: "From price",
+  sellReadyRule:
+    "Ready: tax-free and the price at least the „ab“ (from) price.",
+  sellTaxFreeRule: "Tax-free: one year after the purchase, to the day.",
+  sellPlain:
+    "A calculation from your own goal, not advice: what the goal still needs from crypto today is shared between the coins by the money paid in, and per coin between its purchases; „ab“ (from) is that share ÷ the purchase's amount.",
+  sellNoGoal:
+    "Without a goal there is no „ab“ (from) price. You set a goal under Household › Goal.",
+  sellNotTracked:
+    "We calculate the „ab“ (from) price from the plan you follow. Adopt a plan under Household › Goal and it shows here.",
+  sellPlanCheck:
+    "Your plan has moved. Under Household › Goal, “Check plan” („Plan prüfen“); then the „ab“ (from) price shows here again.",
+  sellReserveGoal:
+    "Your goal counts the reserve, not crypto: so no „ab“ (from) price.",
+  sellNoWalk:
+    "Your plan does not reach the goal's month: so no „ab“ (from) price.",
+  sellToGoal: "To the goal",
 };
 
 export const cryptoText = defineMessages({ de, en });

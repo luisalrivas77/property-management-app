@@ -12,7 +12,7 @@ from decimal import Decimal
 from uuid import uuid4
 
 import pytest
-from db.test_services_prices_fetch import _asset, _held, _setup
+from db.test_services_prices_fetch import _asset, _held, _setup, ready_by_hand, sell_marks
 from pydantic import SecretStr
 from sqlalchemy import select
 
@@ -375,3 +375,45 @@ def test_a_failed_read_of_new_coins_keeps_the_first_prices_and_records_the_run(
     )
     [recorded] = _runs(read, ws)
     assert (recorded["job_id"], recorded["coins"], recorded["stored"]) == (48, 1, 1)
+
+
+def test_a_run_appends_a_coins_ready_mark(
+    run, read, app_engine, blob_store, fresh_workspaces, monkeypatch
+):
+    """Phase 10 §7.26 (b), D372: after the run's prices, its ready marks."""
+    ws, _ = fresh_workspaces
+    held = _setup(run, ws)
+    monkeypatch.setattr(job, "sync_wallets", lambda *a, **k: [])
+    ready_by_hand(monkeypatch, held["coin"])
+    fake = Fake({"Ticker?pair=INVEUR": (200, TICKER)})
+    job.run_refresh_crypto(_deps(app_engine, blob_store), workspace_id=ws, fetch=fake, job_id=43)
+    assert sell_marks(read, ws) == [("asset.sell_ready", held["coin"])]
+
+
+def test_a_failed_ready_mark_keeps_the_run(
+    run, read, app_engine, blob_store, fresh_workspaces, monkeypatch, caplog
+):
+    """The ready-mark step's failure never undoes the run's prices or its recorded counts."""
+    from hausbuch.jobs import sell_marks as marks_job
+
+    ws, _ = fresh_workspaces
+    _setup(run, ws)
+    monkeypatch.setattr(job, "sync_wallets", lambda *a, **k: [])
+
+    def broken(ctx, today):
+        raise RuntimeError("a coin that says something private")
+
+    monkeypatch.setattr(marks_job, "record_marks", broken)
+    fake = Fake({"Ticker?pair=INVEUR": (200, TICKER)})
+    with caplog.at_level(logging.INFO):
+        result = job.run_refresh_crypto(
+            _deps(app_engine, blob_store), workspace_id=ws, fetch=fake, job_id=44
+        )
+    assert result.prices.stored == 1 and len(_spot_rows(read, ws)) == 1
+    [done] = _runs(read, ws)
+    assert done["job_id"] == 44 and done["stored"] == 1
+    assert sell_marks(read, ws) == []
+    assert any(
+        r.fields.get("event") == "sell_marks_failed" for r in caplog.records if hasattr(r, "fields")
+    )
+    assert "private" not in caplog.text

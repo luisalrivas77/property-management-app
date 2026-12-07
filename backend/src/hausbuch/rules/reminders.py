@@ -100,6 +100,8 @@ CATALOGUE: dict[ReminderKind, _Row] = {
     K.STATEMENT_DUE: _Row(0, (0,), "action", "auto"),
     # Phase 7 D190: visible from 1 Jan (30 days before 31 Jan), cleared by the export rows.
     K.HOLDINGS_STATEMENT: _Row(30, (14, 0), "action", "auto"),
+    # Phase 10 §7.26 (b), D373: due the day the coin entered „bereit“; gone when it leaves.
+    K.SELL_READY: _Row(0, (0,), "action", "ack"),
 }
 _S = ReminderScope
 # The scopes each kind's instances carry (§6.2); an acknowledgement names one of them.
@@ -117,6 +119,7 @@ KIND_SCOPES: dict[ReminderKind, tuple[ReminderScope, ...]] = {
     K.SYNC_STALE: (_S.ACCOUNT,),
     K.STATEMENT_DUE: (_S.ACCOUNT,),
     K.HOLDINGS_STATEMENT: (_S.WORKSPACE,),
+    K.SELL_READY: (_S.ASSET,),
 }
 del _S
 
@@ -360,6 +363,20 @@ def _crypto_years(facts: ReminderFacts) -> Iterator[Reminder]:
             )
 
 
+def _sell_ready(facts: ReminderFacts) -> Iterator[Reminder]:
+    """Phase 10 §7.26 (b), D373: „<Coin> ist bereit zum Verkauf“ for each coin whose last ready
+    mark is `asset.sell_ready`, due that mark's day (a coin that left and came back has a new
+    day, so a new id). The symbol is for the in-app card; the email names the kind only."""
+    for coin in facts.sell_ready:
+        yield _reminder(
+            K.SELL_READY,
+            ReminderScope.ASSET,
+            coin.coin_id,
+            coin.since,
+            {} if coin.symbol is None else {"coin": coin.symbol},
+        )
+
+
 # --- Tenancies ------------------------------------------------------------------------------
 
 
@@ -531,6 +548,7 @@ def build_reminders(facts: ReminderFacts, today: date) -> list[Reminder]:
             yield from _rent_missing(t, properties[t.property_id], facts, horizon)
         yield from _accounts(facts)
         yield from _crypto_years(facts)
+        yield from _sell_ready(facts)
 
     instances, muted = _hidden(facts.acks, today)
     out: dict[str, Reminder] = {}

@@ -1,0 +1,211 @@
+# Phase 10 §7.26 (a), (b), D369–D373: the Verkaufsplan's goal price per purchase, its states,
+# the ready marks and the reminder „<Coin> ist bereit zum Verkauf“.
+# Invented coins and figures (never the mockup's, never the household's); the expectations were
+# computed once by hand with exact fractions (the lead counted back as the walk grows money,
+# the shares by the largest remainder, „ab“ rounded up to the cent, 8 places below 1 €).
+# Coins and lots are named; tests/rules/test_phase10_sell_plan.py turns the names into ids.
+
+cases:
+  # The lead 1 500 € at the due month, 30 months away at 8 %: 1 500 ÷ (1,08² × 1,04) = 1 236,55.
+  # Alle Coins 6 300 € less DDD's purchase without a purchase price (500 €) = 5 800 € today;
+  # less the lead = 4 563,45 €, shared by the money paid in: AAA 3 250 €, BBB 1 200 € (CCC has
+  # no price, DDD's purchase no cost).
+  - name: basic
+    day: 2026-12-01
+    plan: {rate: "0.080", due_month: "2029-06", months_left: 30, due_value: "251500.00", target: "250000.00"}
+    total: "6300.00"
+    coins:
+      - coin: AAA
+        price: "60000"
+        lots:
+          - {id: a1, account: wallet, acquired_on: 2024-03-14, tax_free_from: 2025-03-15, tax_free: true, units: "0.05", cost: "1500.00", value: "3000.00"}
+          - {id: a2, account: exchange, acquired_on: 2025-06-20, tax_free_from: 2026-06-21, tax_free: true, units: "0.02", cost: "1100.00", value: "1200.00"}
+          - {id: a3, account: wallet, acquired_on: 2026-01-09, tax_free_from: 2027-01-10, tax_free: false, units: "0.01", cost: "650.00", value: "600.00"}
+      - coin: BBB
+        price: "2.5"
+        lots:
+          - {id: b1, account: exchange, acquired_on: 2025-01-10, tax_free_from: 2026-01-11, tax_free: true, units: "400", cost: "1200.00", value: "1000.00"}
+      - coin: CCC
+        price: null
+        lots:
+          - {id: c1, account: wallet, acquired_on: 2025-02-01, tax_free_from: 2026-02-02, tax_free: true, units: "10", cost: "300.00", value: null}
+      - coin: DDD
+        price: "100"
+        lots:
+          - {id: d1, account: wallet, acquired_on: 2025-02-01, tax_free_from: 2026-02-02, tax_free: true, units: "5", cost: null, value: "500.00"}
+    expect:
+      lead_due: "1500.00"
+      lead_today: "1236.55"
+      uncounted: "500.00"
+      counted: "5800.00"
+      need: "4563.45"
+      ready: "4200.00"
+      order: [AAA, BBB, DDD, CCC]
+      coins:
+        AAA: {paid_in: "3250.00", need: "3332.86", ready_eur: "4200.00", ready_units: "0.07", ready_lots: 2}
+        BBB: {paid_in: "1200.00", need: "1230.59", ready_eur: "0.00", ready_units: "0", ready_lots: 0}
+        CCC: {paid_in: "300.00", need: null, ready_eur: "0.00", ready_units: "0", ready_lots: 0}
+        DDD: {paid_in: "0.00", need: "0.00", ready_eur: "0.00", ready_units: "0", ready_lots: 0}
+      lots:
+        a1: {need: "1538.24", goal_price: "30764.80", state: ready}
+        a2: {need: "1128.05", goal_price: "56402.50", state: ready}
+        a3: {need: "666.57", goal_price: "66657.00", state: not_tax_free}
+        b1: {need: "1230.59", goal_price: "3.08", state: price_low}
+        c1: {need: null, goal_price: null, state: no_price}
+        d1: {need: null, goal_price: null, state: no_cost}
+
+  # No lead (the plan reaches the target exactly): the need is the coins' value, and a purchase
+  # whose price is exactly its goal price is ready (at or above).
+  - name: price_equal
+    day: 2026-12-01
+    plan: {rate: "0.050", due_month: "2028-12", months_left: 24, due_value: "100000.00", target: "100000.00"}
+    total: "80.00"
+    coins:
+      - coin: EEE
+        price: "40"
+        lots:
+          - {id: e1, account: wallet, acquired_on: 2024-05-05, tax_free_from: 2025-05-06, tax_free: true, units: "2", cost: "100.00", value: "80.00"}
+    expect:
+      lead_due: "0.00"
+      lead_today: "0.00"
+      uncounted: "0.00"
+      counted: "80.00"
+      need: "80.00"
+      ready: "80.00"
+      order: [EEE]
+      coins:
+        EEE: {paid_in: "100.00", need: "80.00", ready_eur: "80.00", ready_units: "2", ready_lots: 1}
+      lots:
+        e1: {need: "80.00", goal_price: "40.00", state: ready}
+
+  # A goal price below 1 € keeps 8 places: 4 000 € ÷ 1 000 000 = 0,004 €, the price exactly.
+  - name: cheap_coin
+    day: 2026-12-01
+    plan: {rate: "0.050", due_month: "2028-12", months_left: 24, due_value: "90000.00", target: "100000.00"}
+    total: "4000.00"
+    coins:
+      - coin: FFF
+        price: "0.004"
+        lots:
+          - {id: f1, account: exchange, acquired_on: 2024-05-05, tax_free_from: 2025-05-06, tax_free: true, units: "1000000", cost: "3000.00", value: "4000.00"}
+    expect:
+      lead_due: "0.00"
+      lead_today: "0.00"
+      uncounted: "0.00"
+      counted: "4000.00"
+      need: "4000.00"
+      ready: "4000.00"
+      order: [FFF]
+      coins:
+        FFF: {paid_in: "3000.00", need: "4000.00", ready_eur: "4000.00", ready_units: "1000000", ready_lots: 1}
+      lots:
+        f1: {need: "4000.00", goal_price: "0.00400000", state: ready}
+
+  # A purchase that cost nothing has the goal price 0; the other takes the whole need.
+  - name: zero_cost
+    day: 2026-12-01
+    plan: {rate: "0.050", due_month: "2028-12", months_left: 24, due_value: "100000.00", target: "100000.00"}
+    total: "150.00"
+    coins:
+      - coin: GGG
+        price: "10"
+        lots:
+          - {id: g1, account: wallet, acquired_on: 2024-05-05, tax_free_from: 2025-05-06, tax_free: true, units: "5", cost: "0.00", value: "50.00"}
+          - {id: g2, account: exchange, acquired_on: 2024-06-05, tax_free_from: 2025-06-06, tax_free: true, units: "10", cost: "100.00", value: "100.00"}
+    expect:
+      lead_due: "0.00"
+      lead_today: "0.00"
+      uncounted: "0.00"
+      counted: "150.00"
+      need: "150.00"
+      ready: "50.00"
+      order: [GGG]
+      coins:
+        GGG: {paid_in: "100.00", need: "150.00", ready_eur: "50.00", ready_units: "5", ready_lots: 1}
+      lots:
+        g1: {need: "0.00", goal_price: "0.00000000", state: ready}
+        g2: {need: "150.00", goal_price: "15.00", state: price_low}
+
+  # The lead today (2 000 € over 13 months at 5 %: 2 000 ÷ (1,05 × (1 + 0,05/12)) = 1 896,86)
+  # is above the coins' value: the goal needs nothing from crypto, every goal price is 0, every
+  # tax-free purchase is ready, the one not yet tax-free is not.
+  - name: lead_above_crypto
+    day: 2026-12-01
+    plan: {rate: "0.050", due_month: "2028-01", months_left: 13, due_value: "52000.00", target: "50000.00"}
+    total: "900.00"
+    coins:
+      - coin: HHH
+        price: "30"
+        lots:
+          - {id: h1, account: wallet, acquired_on: 2024-05-05, tax_free_from: 2025-05-06, tax_free: true, units: "20", cost: "500.00", value: "600.00"}
+          - {id: h2, account: wallet, acquired_on: 2026-05-05, tax_free_from: 2027-05-06, tax_free: false, units: "10", cost: "350.00", value: "300.00"}
+    expect:
+      lead_due: "2000.00"
+      lead_today: "1896.86"
+      uncounted: "0.00"
+      counted: "900.00"
+      need: "0.00"
+      ready: "600.00"
+      order: [HHH]
+      coins:
+        HHH: {paid_in: "850.00", need: "0.00", ready_eur: "600.00", ready_units: "20", ready_lots: 1}
+      lots:
+        h1: {need: "0.00", goal_price: "0.00000000", state: ready}
+        h2: {need: "0.00", goal_price: "0.00000000", state: not_tax_free}
+
+  # No tracked plan: no goal price, „steuerfrei“ or „noch nicht steuerfrei“, nothing ready.
+  - name: no_plan
+    day: 2026-12-01
+    plan: null
+    no_goal: not_tracked
+    plan_check: true
+    total: "900.00"
+    coins:
+      - coin: HHH
+        price: "30"
+        lots:
+          - {id: h1, account: wallet, acquired_on: 2024-05-05, tax_free_from: 2025-05-06, tax_free: true, units: "20", cost: "500.00", value: "600.00"}
+          - {id: h2, account: wallet, acquired_on: 2026-05-05, tax_free_from: 2027-05-06, tax_free: false, units: "10", cost: "350.00", value: "300.00"}
+    expect:
+      ready: "0.00"
+      order: [HHH]
+      coins:
+        HHH: {paid_in: "850.00", need: null, ready_eur: "0.00", ready_units: "0", ready_lots: 0}
+      lots:
+        h1: {need: null, goal_price: null, state: tax_free}
+        h2: {need: null, goal_price: null, state: not_tax_free}
+
+# §7.26 (b) 1: which ready marks a recording appends, given each coin's last mark.
+marks:
+  - name: first_recording
+    last: {}
+    ready: [AAA, BBB]
+    expect: [[AAA, true], [BBB, true]]
+  - name: unchanged_writes_nothing
+    last: {AAA: true, BBB: false}
+    ready: [AAA]
+    expect: []
+  - name: enter_and_leave
+    last: {AAA: true, BBB: false}
+    ready: [BBB, CCC]
+    expect: [[BBB, true], [CCC, true], [AAA, false]]
+
+# §7.26 (b) 2: the reminder from each coin's last mark (only coins whose last mark is ready are
+# given); a „done“ acknowledgement hides that instance only, so a coin that left and came back
+# shows again with its new day.
+reminders:
+  - name: one_ready_coin
+    today: 2026-12-07
+    ready: [{coin: AAA, symbol: AAA, since: 2026-12-05}]
+    done: []
+    expect: [{coin: AAA, due_on: 2026-12-05}]
+  - name: done_hides_that_entry
+    today: 2026-12-07
+    ready: [{coin: AAA, symbol: AAA, since: 2026-12-05}]
+    done: [{coin: AAA, due_on: 2026-12-05}]
+    expect: []
+  - name: came_back_shows_again
+    today: 2026-12-20
+    ready: [{coin: AAA, symbol: AAA, since: 2026-12-19}]
+    done: [{coin: AAA, due_on: 2026-12-05}]
+    expect: [{coin: AAA, due_on: 2026-12-19}]

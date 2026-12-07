@@ -86,6 +86,9 @@ export function reminderLabel(reminder: Reminder): string {
       return t.statementDue(arg(reminder, "account"));
     case "crypto.holdings_statement":
       return t.holdingsStatement(year);
+    case "crypto.sell_ready":
+      // Phase 10 §7.26 (b), D373: the coin in the app; the email names the kind only (D123).
+      return t.sellReady(arg(reminder, "coin"));
     default:
       return t.fallback;
   }
@@ -125,6 +128,9 @@ export function reminderLink(reminder: Reminder): { href: string; label: string 
     case "crypto.holdings_statement":
       // Phase 7 D190: the button sits on Anlagen › Krypto.
       return { href: "/assets?tab=krypto", label: t.createHoldingsStatement };
+    case "crypto.sell_ready":
+      // The Verkaufsplan's panel on Anlagen › Krypto (mockup 33i frame 9).
+      return { href: "/assets?tab=krypto#d-verkauf-plan", label: t.openSellPlan };
     default:
       return null;
   }

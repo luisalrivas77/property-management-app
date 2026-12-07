@@ -447,6 +447,10 @@ export const REMINDER_EN: Record<string, ReminderEn> = {
     text: (r) =>
       `The statements in Hausbuch reach until ${date(String(r.label_args?.covered_until ?? ""))}; the next one is missing. Upload it with “Upload statement” („Kontoauszug hochladen“) on the account's page; then the date disappears by itself.`,
   },
+  "crypto.sell_ready": {
+    text: (r) =>
+      `A purchase of ${String(r.label_args?.coin ?? "this coin")} is tax-free, and the price is at least the price from which your goal no longer needs it. What you could sell is in the “Sell plan” („Verkaufsplan“) under Assets › Crypto. “Done” („Erledigt“) hides the note; if the price falls below and rises again, it comes back.`,
+  },
   "crypto.holdings_statement": {
     text: (r) =>
       `Under Assets › Crypto, click “Create holdings statement 31.12.${String(r.label_args?.year ?? "")}” („Bestandsnachweis … erstellen“): Hausbuch records each wallet's and each exchange's holdings at the year's end with the open lots as a PDF and CSV. Then the date disappears by itself.`,

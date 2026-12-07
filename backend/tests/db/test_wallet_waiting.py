@@ -266,3 +266,25 @@ def test_legs_that_cancel_out_name_the_count_and_no_net_worth_todo(run, read, fr
     )
     figure = read(ws, net_worth.net_worth, ON)
     assert not [t for t in figure.todos if t.code is NetWorthTodoCode.WALLET_WAITING]
+
+
+def test_each_coin_names_its_waiting_days_and_transactions(run, read, fresh_workspaces):
+    """Phase 10 §7.26 (c) 1 (D374): the Berlin days of a coin's waiting receipts, oldest
+    first, once each, and the transactions holding it; 23:30 UTC on 31 Oct is 1 Nov in
+    Berlin."""
+    ws, _ = fresh_workspaces
+
+    def setup(ctx):
+        account = _account(ctx, AccountKind.WALLET, "Testwallet")
+        sol = _coin(ctx, "SOL", "Solana")
+        late = datetime(2026, 10, 31, 23, 30, tzinfo=UTC)
+        _group(ctx, account, [(sol, "1", "internal_transfer_in")], at=late)
+        _group(ctx, account, [(sol, "2", "internal_transfer_in")])
+        _group(ctx, account, [(sol, "0.5", "internal_transfer_in")])
+        return sol
+
+    sol = run(ws, setup)
+    [line] = read(ws, waiting, ON)
+    [coin] = line.coins
+    assert (coin.asset_id, coin.units, coin.groups) == (sol, Decimal("3.5"), 3)
+    assert coin.days == [date(2026, 10, 1), date(2026, 11, 1)]

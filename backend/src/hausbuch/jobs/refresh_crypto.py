@@ -61,6 +61,7 @@ from hausbuch.services.prices.http import Fetch, urllib_fetch
 from hausbuch.services.prices.spot import SpotResult, refresh_prices
 
 from .document_read import JobDeps
+from .sell_marks import record_sell_marks
 from .sync_wallets import SYNC_WALLETS_LOCK
 
 REFRESH_CRYPTO_TASK = "refresh_crypto"
@@ -207,4 +208,6 @@ def run_refresh_crypto(
     except Exception as exc:  # noqa: BLE001 - the prices stand; GET then shows no counts
         fields = {"event": "crypto_refresh_record_failed", "exc_type": type(exc).__name__}
         logger.error("the run's counts were not recorded", extra={"fields": fields})
+    # Phase 10 §7.26 (b), D372: the coins that entered or left „bereit“ with these prices
+    record_sell_marks(deps.engine, workspace_id, SYSTEM_ACTOR, deps.clock())
     return result

@@ -107,9 +107,13 @@ export function CryptoRefresh({ onRefreshed }: { onRefreshed: () => void }) {
     }
   }
 
+  // Phase 10 §7.26 (c) 3 (frame 1b): once the prices are in, each address read of the active
+  // ones („Wird gelesen · 1 von 2“).
   const status = running
     ? pricesDone
-      ? t.refreshCheckingWallets
+      ? (state?.addresses ?? 0) > 0
+        ? t.refreshReadingWallets(Math.min(state?.addresses_read ?? 0, state?.addresses ?? 0), state?.addresses ?? 0)
+        : t.refreshCheckingWallets
       : t.refreshRunning
     : watched && state?.status === "failed"
       ? t.refreshFailed

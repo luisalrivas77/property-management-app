@@ -3494,6 +3494,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/holdings/crypto/sell-plan": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Crypto Sell Plan
+         * @description The „Verkaufsplan“ (phase 10 §7.26 (a)): every coin's purchases with their goal price
+         *     („ab … €“) from the adopted plan, their state („bereit“, „Kurs zu tief“, „noch nicht
+         *     steuerfrei“) and the euros ready to sell; without a tracked plan the tax-free part only,
+         *     with the reason.
+         */
+        get: operations["crypto_sell_plan_api_holdings_crypto_sell_plan_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/wallets/holdings": {
         parameters: {
             query?: never;
@@ -8347,6 +8370,10 @@ export interface components {
          *     price source (a Kraken pair or a CoinGecko id) that kept their daily close;
          *     `wallets_failed`, the wallet addresses that could not be read; `wallets_aborted`, the
          *     wallet read stopped as a whole, so no address count is known.
+         *
+         *     Phase 10 §7.26 (c) 3 (D375), while a run is `running`, else null: `addresses_read`, the
+         *     active wallet addresses whose read finished since the run started, and `addresses`, the
+         *     active addresses („Wird gelesen · 1 von 2“).
          */
         CryptoRefreshState: {
             /** Job Id */
@@ -8378,6 +8405,10 @@ export interface components {
             wallets_failed?: number | null;
             /** Wallets Aborted */
             wallets_aborted?: boolean | null;
+            /** Addresses Read */
+            addresses_read?: number | null;
+            /** Addresses */
+            addresses?: number | null;
         };
         /**
          * Currency
@@ -9693,7 +9724,7 @@ export interface components {
          * EventType
          * @enum {string}
          */
-        EventType: "owner.created" | "owner.updated" | "owner.income_input_recorded" | "owner.return_input_recorded" | "owner.anlage_n_exported" | "property.created" | "property.updated" | "property.purchase_notarized" | "property.possession_transferred" | "property.ownership_set" | "property.acquisition_cost_recorded" | "property.acquisition_cost_updated" | "property.acquisition_cost_removed" | "property.price_split_recorded" | "property.price_split_selected" | "property.tax_input_recorded" | "property.anlage_v_exported" | "property.scenario_recorded" | "unit.created" | "unit.updated" | "tenant.created" | "tenant.updated" | "tenant.erased" | "tenancy.created" | "tenancy.updated" | "tenancy.parties_set" | "tenancy.started" | "tenancy.rent_scheduled" | "tenancy.deposit_received" | "tenancy.notice_given" | "tenancy.ended" | "loan.created" | "loan.updated" | "loan.disbursed" | "document.uploaded" | "document.typed" | "document.linked" | "document.unlinked" | "document.deleted" | "document.classified" | "document.extracted" | "document.read_failed" | "document.received_by_email" | "workspace.settings_changed" | "workspace.income_input_recorded" | "workspace.return_input_recorded" | "workspace.questionnaire_answered" | "workspace.reminder_acknowledged" | "workspace.notification_sent" | "workspace.inbox_poll_failed" | "workspace.inbox_poll_recovered" | "workspace.ai_consent_recorded" | "workspace.prices_fetched" | "workspace.valuation_snapshot_written" | "workspace.crypto_refreshed" | "workspace.bank_pin_set" | "workspace.bank_pin_deleted" | "workspace.app_secret_set" | "workspace.app_secret_deleted" | "workspace.advice_mode_changed" | "proposal.created" | "proposal.superseded" | "proposal.rejected" | "proposal.applied" | "user.signed_in" | "user.signed_out" | "user.sessions_revoked" | "user.passkey_enrolled" | "user.passkey_renamed" | "user.passkey_removed" | "user.invited" | "user.enrolled" | "account.created" | "account.updated" | "account.connection_created" | "account.connection_updated" | "account.sync_started" | "account.sync_approval_needed" | "account.sync_completed" | "account.sync_failed" | "account.statement_fetched" | "account.statements_refused" | "account.statements_answered" | "account.bank_parameters_read" | "account.kind_set" | "account.ownership_set" | "account.movements_imported" | "account.movements_reconciled" | "account.movements_unreconciled" | "account.withdrawal_history_checked" | "account.balance_corrected" | "account.movement_times_corrected" | "account.holdings_confirmed" | "account.holdings_reconciled" | "account.holdings_mismatch" | "account.holding_corrected" | "account.holdings_exported" | "account.deposit_address_learned" | "account.deposit_address_forgotten" | "account.withdrawal_pair_learned" | "account.withdrawal_pair_forgotten" | "wallet.address_added" | "wallet.address_updated" | "wallet.address_revealed" | "asset.created" | "asset.updated" | "asset.price_recorded" | "asset.price_source_chosen" | "asset.price_source_failed" | "movement.proposed" | "movement.confirmed" | "movement.superseded" | "wallet.sync_completed" | "wallet.sync_failed" | "wallet.payee_answered" | "wallet.deposit_looked_up" | "movement_group.proposed" | "movement_group.confirmed" | "movement_group.trade_recorded" | "transfer.linked" | "transfer.unlinked" | "statement.imported" | "statement.reconciled" | "statement.unreconciled" | "statement.duplicate_resolved" | "transaction.allocated" | "transaction.reallocated" | "transaction.resort_proposed" | "rule.created" | "rule.disabled" | "health.snapshot_stored" | "household_scenario.created" | "household_scenario.withdrawn" | "plan.explanation_stored" | "household.mark_recorded" | "household.spending_judged" | "household.budget_keep_recorded";
+        EventType: "owner.created" | "owner.updated" | "owner.income_input_recorded" | "owner.return_input_recorded" | "owner.anlage_n_exported" | "property.created" | "property.updated" | "property.purchase_notarized" | "property.possession_transferred" | "property.ownership_set" | "property.acquisition_cost_recorded" | "property.acquisition_cost_updated" | "property.acquisition_cost_removed" | "property.price_split_recorded" | "property.price_split_selected" | "property.tax_input_recorded" | "property.anlage_v_exported" | "property.scenario_recorded" | "unit.created" | "unit.updated" | "tenant.created" | "tenant.updated" | "tenant.erased" | "tenancy.created" | "tenancy.updated" | "tenancy.parties_set" | "tenancy.started" | "tenancy.rent_scheduled" | "tenancy.deposit_received" | "tenancy.notice_given" | "tenancy.ended" | "loan.created" | "loan.updated" | "loan.disbursed" | "document.uploaded" | "document.typed" | "document.linked" | "document.unlinked" | "document.deleted" | "document.classified" | "document.extracted" | "document.read_failed" | "document.received_by_email" | "workspace.settings_changed" | "workspace.income_input_recorded" | "workspace.return_input_recorded" | "workspace.questionnaire_answered" | "workspace.reminder_acknowledged" | "workspace.notification_sent" | "workspace.inbox_poll_failed" | "workspace.inbox_poll_recovered" | "workspace.ai_consent_recorded" | "workspace.prices_fetched" | "workspace.valuation_snapshot_written" | "workspace.crypto_refreshed" | "workspace.bank_pin_set" | "workspace.bank_pin_deleted" | "workspace.app_secret_set" | "workspace.app_secret_deleted" | "workspace.advice_mode_changed" | "proposal.created" | "proposal.superseded" | "proposal.rejected" | "proposal.applied" | "user.signed_in" | "user.signed_out" | "user.sessions_revoked" | "user.passkey_enrolled" | "user.passkey_renamed" | "user.passkey_removed" | "user.invited" | "user.enrolled" | "account.created" | "account.updated" | "account.connection_created" | "account.connection_updated" | "account.sync_started" | "account.sync_approval_needed" | "account.sync_completed" | "account.sync_failed" | "account.statement_fetched" | "account.statements_refused" | "account.statements_answered" | "account.bank_parameters_read" | "account.kind_set" | "account.ownership_set" | "account.movements_imported" | "account.movements_reconciled" | "account.movements_unreconciled" | "account.withdrawal_history_checked" | "account.balance_corrected" | "account.movement_times_corrected" | "account.holdings_confirmed" | "account.holdings_reconciled" | "account.holdings_mismatch" | "account.holding_corrected" | "account.holdings_exported" | "account.deposit_address_learned" | "account.deposit_address_forgotten" | "account.withdrawal_pair_learned" | "account.withdrawal_pair_forgotten" | "wallet.address_added" | "wallet.address_updated" | "wallet.address_revealed" | "asset.created" | "asset.updated" | "asset.price_recorded" | "asset.price_source_chosen" | "asset.price_source_failed" | "asset.sell_ready" | "asset.sell_unready" | "movement.proposed" | "movement.confirmed" | "movement.superseded" | "wallet.sync_completed" | "wallet.sync_failed" | "wallet.payee_answered" | "wallet.deposit_looked_up" | "movement_group.proposed" | "movement_group.confirmed" | "movement_group.trade_recorded" | "transfer.linked" | "transfer.unlinked" | "statement.imported" | "statement.reconciled" | "statement.unreconciled" | "statement.duplicate_resolved" | "transaction.allocated" | "transaction.reallocated" | "transaction.resort_proposed" | "rule.created" | "rule.disabled" | "health.snapshot_stored" | "household_scenario.created" | "household_scenario.withdrawn" | "plan.explanation_stored" | "household.mark_recorded" | "household.spending_judged" | "household.budget_keep_recorded";
         /**
          * ExchangeImport
          * @description An import on the exchange account's page, with its balances per asset.
@@ -17951,16 +17982,17 @@ export interface components {
         };
         /**
          * ReminderKind
-         * @description The catalogue's thirteen kinds (§6.2); the value is the reminder key.
+         * @description The catalogue's kinds (§6.2; the fourteenth, `crypto.sell_ready`: phase 10 D373); the
+         *     value is the reminder key.
          * @enum {string}
          */
-        ReminderKind: "grundsteuer.instalment" | "checklist.due" | "tax.return_deadline" | "tax.questionnaire_open" | "tax.wage_certificate_missing" | "loan.fixed_rate_end" | "loan.special_termination" | "property.speculation_end" | "tenancy.settlement_deadline" | "tenancy.rent_missing" | "bank.sync_stale" | "bank.statement_due" | "crypto.holdings_statement";
+        ReminderKind: "grundsteuer.instalment" | "checklist.due" | "tax.return_deadline" | "tax.questionnaire_open" | "tax.wage_certificate_missing" | "loan.fixed_rate_end" | "loan.special_termination" | "property.speculation_end" | "tenancy.settlement_deadline" | "tenancy.rent_missing" | "bank.sync_stale" | "bank.statement_due" | "crypto.holdings_statement" | "crypto.sell_ready";
         /**
          * ReminderScope
          * @description reminder_ack.scope_type (migration 0019). WORKSPACE is §6.2's "household".
          * @enum {string}
          */
-        ReminderScope: "workspace" | "property" | "loan" | "tenancy" | "owner" | "account";
+        ReminderScope: "workspace" | "property" | "loan" | "tenancy" | "owner" | "account" | "asset";
         /** RenderedParagraph */
         RenderedParagraph: {
             topic: components["schemas"]["Topic"];
@@ -19047,6 +19079,140 @@ export interface components {
             positions?: components["schemas"]["ExtractedValue"];
         };
         /**
+         * SellNoGoal
+         * @description Why no purchase has a goal price (§7.26 (a) 1).
+         * @enum {string}
+         */
+        SellNoGoal: "no_goal" | "not_tracked" | "reserve_goal" | "no_walk";
+        /**
+         * SellPlan
+         * @description GET /holdings/crypto/sell-plan (§7.26 (a) 7).
+         */
+        SellPlan: {
+            /**
+             * On
+             * Format: date
+             */
+            on: string;
+            goal?: components["schemas"]["SellPlanGoal"] | null;
+            no_goal?: components["schemas"]["SellNoGoal"] | null;
+            /**
+             * Plan Check
+             * @default false
+             */
+            plan_check: boolean;
+            /** Ready Eur */
+            ready_eur: string;
+            /** Coins */
+            coins?: components["schemas"]["SellPlanCoin"][];
+        };
+        /**
+         * SellPlanCoin
+         * @description One coin over every account that holds it (`coin_id`, as „Alle Coins“).
+         */
+        SellPlanCoin: {
+            /**
+             * Coin Id
+             * Format: uuid
+             */
+            coin_id: string;
+            /** Symbol */
+            symbol?: string | null;
+            /**
+             * Name
+             * @default
+             */
+            name: string;
+            /** Price Eur */
+            price_eur?: string | null;
+            /** Paid In Eur */
+            paid_in_eur: string;
+            /** Need Eur */
+            need_eur?: string | null;
+            /** Ready Units */
+            ready_units: string;
+            /** Ready Eur */
+            ready_eur: string;
+            /**
+             * Ready Lots
+             * @default 0
+             */
+            ready_lots: number;
+            /** Lots */
+            lots?: components["schemas"]["SellPlanLot"][];
+        };
+        /**
+         * SellPlanGoal
+         * @description „So rechnen wir“ step 1: what the goal needs from crypto today. total − uncounted =
+         *     counted; counted − lead_today = need (0 when the lead is larger).
+         */
+        SellPlanGoal: {
+            /** Rate */
+            rate?: string | null;
+            /** Due Month */
+            due_month: string;
+            /** Months Left */
+            months_left: number;
+            /** Due Value */
+            due_value: string;
+            /** Target */
+            target: string;
+            /** Lead Due Eur */
+            lead_due_eur: string;
+            /** Lead Today Eur */
+            lead_today_eur: string;
+            /** Total Eur */
+            total_eur: string;
+            /** Uncounted Eur */
+            uncounted_eur: string;
+            /** Counted Eur */
+            counted_eur: string;
+            /** Need Eur */
+            need_eur: string;
+        };
+        /** SellPlanLot */
+        SellPlanLot: {
+            /**
+             * Lot Id
+             * Format: uuid
+             */
+            lot_id: string;
+            /**
+             * Account Id
+             * Format: uuid
+             */
+            account_id: string;
+            /**
+             * Acquired On
+             * Format: date
+             */
+            acquired_on: string;
+            /** Tax Free */
+            tax_free: boolean;
+            /**
+             * Tax Free From
+             * Format: date
+             */
+            tax_free_from: string;
+            /** Units */
+            units: string;
+            /** Cost Eur */
+            cost_eur?: string | null;
+            /** Value Eur */
+            value_eur?: string | null;
+            /** Need Eur */
+            need_eur?: string | null;
+            /** Goal Price */
+            goal_price?: string | null;
+            state: components["schemas"]["SellState"];
+        };
+        /**
+         * SellState
+         * @description One purchase's state (§7.26 (a) 5).
+         * @enum {string}
+         */
+        SellState: "ready" | "price_low" | "not_tax_free" | "tax_free" | "no_cost" | "no_price";
+        /**
          * SeriesMarkRequest
          * @description POST /household/recurring-marks: „kein Abo“ (`hidden`) or „Wieder anzeigen“
          *     (`shown`) on a series, by its payee key and interval.
@@ -19802,6 +19968,26 @@ export interface components {
             month?: string | null;
             /** Sources */
             sources?: string[];
+        };
+        /**
+         * SyncCoin
+         * @description One coin of a run's stored balances or difference (phase 10 §7.26 (c) 2, D374), in
+         *     units of the coin: a balance is what the chain holds, a difference the chain balance less
+         *     what the app counts (signed). A coin the catalogue does not hold is left out (its
+         *     decimals are unknown).
+         */
+        SyncCoin: {
+            /**
+             * Asset Id
+             * Format: uuid
+             */
+            asset_id: string;
+            /** Symbol */
+            symbol?: string | null;
+            /** Name */
+            name?: string | null;
+            /** Units */
+            units: string;
         };
         /**
          * SyncStatus
@@ -21418,6 +21604,13 @@ export interface components {
             name: string;
             /** Units */
             units: string;
+            /**
+             * Groups
+             * @default 0
+             */
+            groups: number;
+            /** Days */
+            days?: string[];
         };
         /** WalletAddress */
         WalletAddress: {
@@ -21803,7 +21996,14 @@ export interface components {
          * @enum {string}
          */
         WalletSyncStatus: "running" | "succeeded" | "failed" | "throttled" | "refused";
-        /** WalletSyncSummary */
+        /**
+         * WalletSyncSummary
+         * @description An address's last finished run. Phase 10 §7.26 (c) 2 (D374): `coins`, the units its
+         *     chain balance held per coin (the stored `balances`, spam left out; empty when the run read
+         *     no balance), `difference`, the stored difference per coin (empty when none), and
+         *     `waiting`, the balance was read and every difference was a receipt that waits for a person
+         *     (stored `reconciled` null with balances).
+         */
         WalletSyncSummary: {
             /** Finished At */
             finished_at?: string | null;
@@ -21818,6 +22018,15 @@ export interface components {
              * @default 0
              */
             movements_new: number;
+            /** Coins */
+            coins?: components["schemas"]["SyncCoin"][];
+            /** Difference */
+            difference?: components["schemas"]["SyncCoin"][];
+            /**
+             * Waiting
+             * @default false
+             */
+            waiting: boolean;
         };
         /**
          * WalletWaiting
@@ -29113,6 +29322,35 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CryptoHoldings"];
+                };
+            };
+            /** @description Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5) */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    crypto_sell_plan_api_holdings_crypto_sell_plan_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SellPlan"];
                 };
             };
             /** @description Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5) */

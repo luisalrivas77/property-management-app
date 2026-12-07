@@ -22,7 +22,8 @@ from hausbuch.schemas.holdings import (
     HoldingsExportCreate,
     HoldingsFileFormat,
 )
-from hausbuch.services import holdings, holdings_export
+from hausbuch.schemas.sell_plan import SellPlan
+from hausbuch.services import holdings, holdings_export, sell_plan
 from hausbuch.services.documents import LOCAL_TIME_ZONE
 from hausbuch.services.errors import NotFoundError
 from hausbuch.services.todo_texts import english
@@ -44,6 +45,15 @@ def crypto_holdings(cmd: Cmd, on: date | None = None) -> CryptoHoldings:
     absence leaves it without a cost („Kurs fehlt“); the four cards of the tab."""
     today = _today()  # D291: a price read on demand values today only
     return english(cmd.read(holdings.crypto_holdings, on or today, today=today))
+
+
+@router.get("/holdings/crypto/sell-plan")
+def crypto_sell_plan(cmd: Cmd) -> SellPlan:
+    """The „Verkaufsplan“ (phase 10 §7.26 (a)): every coin's purchases with their goal price
+    („ab … €“) from the adopted plan, their state („bereit“, „Kurs zu tief“, „noch nicht
+    steuerfrei“) and the euros ready to sell; without a tracked plan the tax-free part only,
+    with the reason."""
+    return cmd.read(sell_plan.sell_plan, _today())
 
 
 @router.get("/wallets/holdings")

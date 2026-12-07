@@ -1326,6 +1326,14 @@ class PriceSourceFailed(Schema):
     last_price_on: date | None = None
 
 
+class SellReadyMarked(Schema):
+    """asset.sell_ready / asset.sell_unready (phase 10 §7.26 (b), D372): the coin (the event's
+    entity, its `coin_id`) entered or left „bereit“ in the Verkaufsplan on the Berlin day `on`,
+    as the recording after the day's prices saw it. Never a price, an amount or a lot."""
+
+    on: date
+
+
 class FundSourceNote(Schema):
     """A fund whose issuer file failed in a daily run, or whose NAV currency no ECB rate
     converts (D174 amended 16 Nov 2026, follow-ups B and C; a fund read fine with no new NAV
@@ -1670,6 +1678,8 @@ class EventType(StrEnum):
     ASSET_PRICE_RECORDED = "asset.price_recorded"
     ASSET_PRICE_SOURCE_CHOSEN = "asset.price_source_chosen"  # phase 10 §7.28 (a), D383
     ASSET_PRICE_SOURCE_FAILED = "asset.price_source_failed"
+    ASSET_SELL_READY = "asset.sell_ready"  # phase 10 D372
+    ASSET_SELL_UNREADY = "asset.sell_unready"
 
     MOVEMENT_PROPOSED = "movement.proposed"  # phase 6
     MOVEMENT_CONFIRMED = "movement.confirmed"
@@ -1939,6 +1949,12 @@ EVENT_CATALOG: dict[EventType, EventSpec] = {
     ),
     E.ASSET_PRICE_SOURCE_FAILED: EventSpec(
         PriceSourceFailed, "forbidden", "Price source failing for this asset"
+    ),
+    E.ASSET_SELL_READY: EventSpec(
+        SellReadyMarked, "required", "Coin entered „bereit“ in the Verkaufsplan"
+    ),
+    E.ASSET_SELL_UNREADY: EventSpec(
+        SellReadyMarked, "required", "Coin left „bereit“ in the Verkaufsplan"
     ),
     E.MOVEMENT_PROPOSED: EventSpec(MovementRecorded, "optional", "Movement proposed"),
     E.MOVEMENT_CONFIRMED: EventSpec(MovementRecorded, "optional", "Movement confirmed"),

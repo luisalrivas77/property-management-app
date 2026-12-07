@@ -31,7 +31,9 @@ from sqlalchemy import Connection, Table, and_, func, insert, or_, select
 
 from hausbuch.db.tables import account as account_table
 from hausbuch.db.tables import allocation as allocation_table
+from hausbuch.db.tables import asset as asset_table
 from hausbuch.db.tables import bank_connection as connection_table
+from hausbuch.db.tables import event as event_table
 from hausbuch.db.tables import loan as loan_table
 from hausbuch.db.tables import owner as owner_table
 from hausbuch.db.tables import property_ as property_table
@@ -75,6 +77,7 @@ from hausbuch.schemas.reminders import (
     ReminderProperty,
     ReminderRentPayment,
     ReminderScope,
+    ReminderSellReady,
     ReminderTaxYear,
     ReminderTenancy,
 )
@@ -101,6 +104,7 @@ _SCOPE_TABLES: dict[ReminderScope, Table] = {
     ReminderScope.TENANCY: tenancy_table,
     ReminderScope.OWNER: owner_table,
     ReminderScope.ACCOUNT: account_table,
+    ReminderScope.ASSET: asset_table,  # phase 10 D373: a coin
 }
 # A tax year's return is due in the summer after it; two years back covers the floor of
 # build_reminders (1 January of last year), so older years cannot produce an instance.
@@ -125,6 +129,7 @@ def facts(conn: Connection, today: date) -> ReminderFacts:
         accounts=_accounts(conn),
         tax_years=_tax_years(conn, today, min(first_years) if first_years else None),
         crypto_years=_crypto_years(conn, today),
+        sell_ready=sell_ready_coins(conn),
         acks=_acks(conn),
     )
 
@@ -434,6 +439,37 @@ def _crypto_years(conn: Connection, today: date) -> list[ReminderCryptoYear]:
     from .holdings_export import crypto_years  # it imports the price and account services
 
     return crypto_years(conn, today, years_back=_TAX_YEARS_BACK)
+
+
+SELL_MARKS = (EventType.ASSET_SELL_READY.value, EventType.ASSET_SELL_UNREADY.value)
+
+
+def last_sell_marks(conn: Connection) -> dict[UUID, tuple[bool, date]]:
+    """Phase 10 §7.26 (b), D372: each coin's last ready mark (ready or not, its day), one
+    query over the event log's `asset.sell_ready` / `asset.sell_unready` events."""
+    e = event_table.c
+    rows = conn.execute(
+        select(e.entity_id, e.type, e.effective_date)
+        .where(e.entity_type == "asset", e.type.in_(SELL_MARKS))
+        .distinct(e.entity_id)
+        .order_by(e.entity_id, e.seq.desc())
+    )
+    return {
+        r.entity_id: (r.type == EventType.ASSET_SELL_READY.value, r.effective_date) for r in rows
+    }
+
+
+def sell_ready_coins(conn: Connection) -> list[ReminderSellReady]:
+    """The coins whose last mark is `asset.sell_ready`, with its day and the coin's symbol."""
+    ready = {coin: day for coin, (is_ready, day) in last_sell_marks(conn).items() if is_ready}
+    if not ready:
+        return []
+    a = asset_table.c
+    symbols = dict(conn.execute(select(a.id, a.symbol).where(a.id.in_(list(ready)))).all())
+    return [
+        ReminderSellReady(coin_id=coin, symbol=symbols.get(coin), since=day)
+        for coin, day in ready.items()
+    ]
 
 
 def _acks(conn: Connection) -> list[ReminderAck]:

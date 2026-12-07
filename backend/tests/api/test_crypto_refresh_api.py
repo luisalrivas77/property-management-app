@@ -7,6 +7,7 @@ from datetime import UTC, datetime
 from types import SimpleNamespace
 
 import pytest
+from api.test_wallets import EVM, SOL, _add, _wallet
 from api_support import ok
 from db.db_support import _admin
 
@@ -66,6 +67,8 @@ def test_one_refresh_at_a_time_and_none_within_two_minutes_of_the_last(
         "unpriced": None,
         "wallets_failed": None,
         "wallets_aborted": None,
+        "addresses_read": None,
+        "addresses": None,
     }
 
     first = ok(client_a.post("/api/crypto/refresh"), 202)
@@ -184,3 +187,37 @@ def test_a_succeeded_run_reports_its_own_counts_and_no_older_ones(
     _finish(admin_sql, third)
     _record(app_engine, auth_a.workspace_id, third, stored=0, unpriced=3, wallets_aborted=True)
     assert _counts(ok(client_a.get("/api/crypto/refresh"))) == (0, 3, 0, True)
+
+
+def test_a_running_refresh_counts_the_addresses_read_since_it_started(
+    client_a, client_b, auth_a, admin_sql
+):
+    """Phase 10 §7.26 (c) 3 (D375): „Wird gelesen · 1 von 2“: the active addresses whose
+    read finished since the run started, of the active addresses; a read before the start
+    does not count, nor a retired address; null once the run is over."""
+    wallet_id = _wallet(client_a)
+    [sol] = _add(client_a, wallet_id, "solana", SOL)
+    [evm] = _add(client_a, wallet_id, "ethereum", EVM)
+    job_id = ok(client_a.post("/api/crypto/refresh"), 202)["job_id"]
+    admin_sql("UPDATE procrastinate_jobs SET status = 'doing' WHERE id = %s", job_id)
+    state = ok(client_a.get("/api/crypto/refresh"))
+    assert (state["addresses_read"], state["addresses"]) == (0, 2)
+
+    run = (
+        "INSERT INTO wallet_sync (workspace_id, account_id, address_id, started_at,"
+        " finished_at, status, source_host) VALUES (%s, %s, %s, now() + %s::interval,"
+        " now() + %s::interval, 'succeeded', 'rpc.example')"
+    )
+    ws = auth_a.workspace_id
+    admin_sql(run, ws, wallet_id, evm["id"], "-1 hour", "-1 hour")  # before the run
+    admin_sql(run, ws, wallet_id, sol["id"], "1 second", "2 seconds")
+    state = ok(client_a.get("/api/crypto/refresh"))
+    assert (state["addresses_read"], state["addresses"]) == (1, 2)
+    assert ok(client_b.get("/api/crypto/refresh"))["addresses"] is None
+
+    admin_sql("UPDATE wallet_address SET active = false WHERE id = %s", sol["id"])
+    state = ok(client_a.get("/api/crypto/refresh"))
+    assert (state["addresses_read"], state["addresses"]) == (0, 1)
+
+    admin_sql("UPDATE procrastinate_jobs SET status = 'succeeded' WHERE id = %s", job_id)
+    assert ok(client_a.get("/api/crypto/refresh"))["addresses"] is None  # running only
