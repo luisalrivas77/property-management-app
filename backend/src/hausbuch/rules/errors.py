@@ -285,6 +285,12 @@ HOUSEHOLD_SCENARIO_BUDGET_COLLISION = "household_scenario.budget_collision"
 # fingerprint (`proposal_fingerprint`) of a proposal that is no longer today's (a keep, its
 # release or another answer moved it after the screen read it); 409, nothing stored
 HOUSEHOLD_SCENARIO_BUDGET_PROPOSAL_CHANGED = "household_scenario.budget_proposal_changed"
+# Phase 10 §7.25 (a), D362: a planned event naming an owner of no one in the workspace or a cost on
+# a code that is no spending category (the shape itself is refused by PlannedEvent, the same code)
+HOUSEHOLD_SCENARIO_EVENT_INVALID = "household_scenario.event_invalid"
+# Phase 10 §7.25 (a), D362: a parental-leave event in a month a stored income change with the note
+# `parental_leave` covers too (the leave would count twice)
+HOUSEHOLD_SCENARIO_EVENT_OVERLAPS = "household_scenario.event_overlaps"
 # Phase 10 §7.18 (c), (i), D331: „Behalten“ on a key that is no budget category (`category`) or
 # no fixed payment the Budget lists today (`fixed`, a key of no listed payment answers 404)
 BUDGET_KEEP_TARGET_INVALID = "budget_keep.target_invalid"

@@ -1,0 +1,147 @@
+/* The planned events (phase 10 §7.25; mockup 34, 33e v25 frames 19–25, 33c v18 frames 28–30,
+   33d v6 frames 14–15): the event rows, the forms, Ziel's timeline and Reserve's set-aside rows,
+   ported from the mockup's `.ev-*` classes onto the kit's tokens. */
+
+.ev-rs { display: flex; flex-direction: column; }
+.ev-r {
+  display: grid;
+  grid-template-columns: 26px minmax(0, 1fr) auto 12px;
+  column-gap: 10px;
+  align-items: center;
+  padding: 9px 0;
+  border-top: 1px solid var(--kit-border);
+  font-size: 14px;
+  color: inherit;
+  text-decoration: none;
+  background: none;
+  border-left: 0;
+  border-right: 0;
+  border-bottom: 0;
+  width: 100%;
+  text-align: left;
+  font: inherit;
+  cursor: pointer;
+}
+.ev-rs > .ev-r:first-child { border-top: 0; }
+.ev-r.na { grid-template-columns: 26px minmax(0, 1fr) auto; cursor: default; }
+.ev-r .n { font-weight: 700; min-width: 0; overflow-wrap: anywhere; }
+.ev-r .m { display: block; font-size: 12px; font-weight: 600; color: var(--kit-muted); }
+.ev-r b { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.ev-r .ar { color: var(--kit-accent); font-weight: 800; }
+.ev-ic {
+  width: 26px;
+  height: 26px;
+  border-radius: 8px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--k);
+  background: color-mix(in srgb, var(--k) 14%, var(--kit-surf));
+}
+.ev-add {
+  display: flex;
+  justify-content: space-between;
+  padding: 10px 0 2px;
+  border-top: 1px solid var(--kit-border);
+  font-weight: 800;
+  color: var(--kit-accent);
+  text-decoration: none;
+}
+.ev-r2 {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: 10px;
+  padding: 7px 0;
+  border-top: 1px solid var(--kit-border);
+  font-size: 14px;
+}
+.ev-rs > .ev-r2:first-child { border-top: 0; }
+.ev-r2 .n { font-weight: 700; min-width: 0; display: flex; align-items: center; gap: 7px; }
+.ev-r2 b { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.ev-dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; background: var(--k); flex: none; }
+
+/* the forms */
+.ev-f .fl {
+  margin: 12px 0 4px;
+  font-size: 12.5px;
+  font-weight: 800;
+  color: var(--kit-muted);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+.ev-f .fl:first-child { margin-top: 0; }
+.ev-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.ev-in {
+  border: 1.5px solid var(--kit-border);
+  border-radius: 10px;
+  padding: 6px 11px;
+  font-weight: 800;
+  background: var(--kit-surf);
+  font-size: 14.5px;
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+}
+.ev-in input,
+.ev-in select {
+  border: 0;
+  background: transparent;
+  font: inherit;
+  color: inherit;
+  min-width: 0;
+  width: 100%;
+  padding: 2px 0;
+}
+.ev-in small { font-weight: 600; color: var(--kit-muted); font-size: 12px; white-space: nowrap; }
+.ev-in[aria-invalid="true"] { border-color: var(--kit-down); }
+.ev-prop {
+  font-size: 11.5px;
+  font-weight: 800;
+  padding: 1px 8px;
+  border-radius: 9px;
+  background: var(--kit-gotint);
+  color: var(--kit-go);
+  white-space: nowrap;
+}
+.ev-hint { font-size: 12.5px; font-weight: 600; color: var(--kit-muted); margin: 6px 0 0; }
+.ev-f .k-seg,
+.ev-months .k-seg { display: flex; }
+.ev-f .k-seg button,
+.ev-months .k-seg button { flex: 1; }
+/* 33c frame 30: the months a step of its own, as wide as the card */
+.ev-months .k-seg { font-size: 14px; }
+.ev-months .k-seg button { padding: 8px 7px; }
+
+/* Ziel's timeline */
+.ev-tl { margin-top: 10px; border-top: 1px solid var(--kit-border); padding-top: 8px; display: block; color: inherit; text-decoration: none; }
+.ev-tlh {
+  display: flex;
+  justify-content: space-between;
+  font-size: 11.5px;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--kit-muted);
+}
+.ev-tl svg { width: 100%; height: auto; display: block; margin-top: 4px; }
+.ev-tl text { font-size: 10px; font-weight: 700; fill: var(--kit-muted); font-family: inherit; }
+.ev-lg { display: flex; flex-wrap: wrap; gap: 3px 12px; font-size: 12px; font-weight: 700; color: var(--kit-text2); margin-top: 6px; }
+.ev-lg span { display: inline-flex; align-items: center; gap: 5px; }
+
+/* Reserve's money set aside */
+.ev-ss { display: flex; flex-direction: column; margin-top: 2px; }
+.ev-srow { padding: 8px 0; border-top: 1px solid var(--kit-border); }
+.ev-srow:first-child { border-top: 0; }
+.ev-srow .t { display: flex; justify-content: space-between; gap: 8px; font-size: 14px; font-weight: 700; }
+.ev-srow .t b { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.ev-srow .m { display: block; font-size: 12px; font-weight: 600; color: var(--kit-muted); margin-top: 3px; }
+.ev-bar { height: 8px; border-radius: 5px; background: color-mix(in srgb, var(--k) 18%, var(--kit-surf)); overflow: hidden; margin-top: 6px; }
+.ev-bar i { display: block; height: 100%; background: var(--k); border-radius: 5px; }
+.ev-big { font-size: 22px; font-weight: 800; font-variant-numeric: tabular-nums; display: block; margin: 4px 0 2px; }
+.ev-grid { display: grid; gap: 12px; margin-top: 12px; }

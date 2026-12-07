@@ -25,6 +25,11 @@
   --kit-cft: #d97706;
   --kit-cwe: #2d6a4f;
   --kit-csp: #c2255c;
+  /* the planned events (phase 10 §7.25, mockup 34: Elternzeit, Anschaffung, Gehalt, Kosten) */
+  --kit-eve: #7653d6;
+  --kit-eva: #c8432a;
+  --kit-evg: #2c9a57;
+  --kit-evk: #e06a1f;
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
@@ -45,6 +50,10 @@
     --kit-cft: #fbbf5c;
     --kit-cwe: #8fd3b0;
     --kit-csp: #ff8fb1;
+    --kit-eve: #b9a3ff;
+    --kit-eva: #ff8a70;
+    --kit-evg: #6fdc98;
+    --kit-evk: #ffa66b;
   }
 }
 :root[data-theme="dark"] {
@@ -65,6 +74,10 @@
   --kit-cft: #fbbf5c;
   --kit-cwe: #8fd3b0;
   --kit-csp: #ff8fb1;
+  --kit-eve: #b9a3ff;
+  --kit-eva: #ff8a70;
+  --kit-evg: #6fdc98;
+  --kit-evk: #ffa66b;
 }
 
 /* --- the colour a component is given (tone) --- */
@@ -85,6 +98,10 @@
 .k-tone-cft { --k: var(--kit-cft); }
 .k-tone-cwe { --k: var(--kit-cwe); }
 .k-tone-csp { --k: var(--kit-csp); }
+.k-tone-eve { --k: var(--kit-eve); }
+.k-tone-eva { --k: var(--kit-eva); }
+.k-tone-evg { --k: var(--kit-evg); }
+.k-tone-evk { --k: var(--kit-evk); }
 .k-tone-up { --k: var(--kit-up); --k-tint: var(--kit-uptint); }
 .k-tone-down { --k: var(--kit-down); --k-tint: var(--kit-downtint); }
 .k-tone-warn { --k: var(--kit-warn); --k-tint: var(--kit-warntint); }

@@ -3069,6 +3069,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/household-events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Household Events Get */
+        get: operations["household_events_get_api_household_events_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/household-events/alone": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Household Events Alone */
+        post: operations["household_events_alone_api_household_events_alone_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/household-events/invest-months": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Household Events Invest Months */
+        post: operations["household_events_invest_months_api_household_events_invest_months_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/household-goal": {
         parameters: {
             query?: never;
@@ -4717,6 +4768,38 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /**
+         * AboveTarget
+         * @description The money above the reserve target invested over months (§7.25 (b), D363).
+         */
+        AboveTarget: {
+            /** Reserve */
+            reserve: string;
+            /** Target */
+            target: string;
+            /** Amount */
+            amount: string;
+            /** Set Aside */
+            set_aside: string;
+            /** To Invest */
+            to_invest: string;
+            /** Months */
+            months: number;
+            /** Per Month */
+            per_month: string;
+            /** First Month */
+            first_month?: string | null;
+            /** Last Month */
+            last_month?: string | null;
+            /** By Class */
+            by_class?: {
+                [key: string]: string;
+            };
+            /** Shares */
+            shares?: {
+                [key: string]: string;
+            };
+        };
         /** Account */
         Account: {
             /**
@@ -9441,6 +9524,135 @@ export interface components {
             payload_version: number;
         };
         /**
+         * EventAlone
+         * @description „Dieses Ereignis allein“ (§7.25 (g) 2).
+         */
+        EventAlone: {
+            /** Month */
+            month?: string | null;
+            /** Without */
+            without?: string | null;
+            /** Months Later */
+            months_later?: number | null;
+            row: components["schemas"]["EventRow"];
+        };
+        /** EventAloneBody */
+        EventAloneBody: {
+            event: components["schemas"]["PlannedEvent"];
+        };
+        /**
+         * EventMonth
+         * @description A month inside a prepared event as the plan has it (Monat, 33d frame 15).
+         */
+        EventMonth: {
+            /** Month */
+            month: string;
+            /** Event Index */
+            event_index: number;
+            /** Income */
+            income?: components["schemas"]["MonthRow"][];
+            /** Income Total */
+            income_total: string;
+            /** From Aside */
+            from_aside: string;
+            /** Aside Left */
+            aside_left: string;
+            /**
+             * Emergency
+             * @default false
+             */
+            emergency: boolean;
+            /** Saving */
+            saving?: components["schemas"]["MonthRow"][];
+            /** Saving Total */
+            saving_total: string;
+            /** Invested Part */
+            invested_part?: string | null;
+            /** Part Number */
+            part_number?: number | null;
+            /** Parts */
+            parts?: number | null;
+        };
+        /**
+         * EventPaidFrom
+         * @description Phase 10 §7.25 (c), D364: where a big purchase is paid from. `prepare`: saved up
+         *     beforehand by the preparation rule; `reserve` and `investments` as a one-off (§7.17 (f)).
+         * @enum {string}
+         */
+        EventPaidFrom: "prepare" | "reserve" | "investments";
+        /**
+         * EventPerson
+         * @description An owner with the net pay the app knows (D366); None: none known, the form asks.
+         */
+        EventPerson: {
+            /**
+             * Owner Id
+             * Format: uuid
+             */
+            owner_id: string;
+            /** Name */
+            name: string;
+            /** Net Monthly */
+            net_monthly?: string | null;
+            net_source?: components["schemas"]["NetSource"] | null;
+            /** Net Month */
+            net_month?: string | null;
+            /** Elterngeld */
+            elterngeld?: string | null;
+        };
+        /**
+         * EventPreparation
+         * @description One prepared event's preparation, (c) 1–4 of §7.25 (D364).
+         */
+        EventPreparation: {
+            /** Start */
+            start: string;
+            /** Need */
+            need: string;
+            /** Saves */
+            saves?: components["schemas"]["MonthAmount"][];
+            /** Saved */
+            saved: string;
+            /** Monthly */
+            monthly?: string | null;
+            /** From Above */
+            from_above: string;
+            /** From Reserve */
+            from_reserve: string;
+            /** Missing */
+            missing: string;
+        };
+        /**
+         * EventProposals
+         * @description The app's proposals for a leave (D366), each None when the app cannot propose it.
+         */
+        EventProposals: {
+            /** Lost Net */
+            lost_net?: string | null;
+            /** Elterngeld */
+            elterngeld?: string | null;
+            /** Kindergeld */
+            kindergeld?: string | null;
+        };
+        /** EventRow */
+        EventRow: {
+            /** Index */
+            index: number;
+            event: components["schemas"]["PlannedEvent"];
+            /** Owner Name */
+            owner_name?: string | null;
+            /** Monthly */
+            monthly?: string | null;
+            /** Once */
+            once?: string | null;
+            /** Months */
+            months?: number | null;
+            /** Last Month */
+            last_month?: string | null;
+            preparation?: components["schemas"]["EventPreparation"] | null;
+            proposals?: components["schemas"]["EventProposals"] | null;
+        };
+        /**
          * EventType
          * @enum {string}
          */
@@ -12071,6 +12283,34 @@ export interface components {
                 [key: string]: string;
             };
         };
+        /** HouseholdEvents */
+        HouseholdEvents: {
+            /** Newest Closed */
+            newest_closed?: string | null;
+            /** Events */
+            events?: components["schemas"]["EventRow"][];
+            /** Legacy */
+            legacy?: components["schemas"]["LegacyRow"][];
+            /** People */
+            people?: components["schemas"]["EventPerson"][];
+            above?: components["schemas"]["AboveTarget"] | null;
+            /** Reserve Without Set Aside */
+            reserve_without_set_aside?: string | null;
+            /**
+             * Set Aside Now
+             * @default 0.00
+             */
+            set_aside_now: string;
+            /** Months */
+            months?: components["schemas"]["EventMonth"][];
+            /** Saving Now */
+            saving_now?: string | null;
+            saving_after?: components["schemas"]["MonthAmount"] | null;
+            /** Kindergeld */
+            kindergeld?: string | null;
+            /** Sources */
+            sources?: string[];
+        };
         /**
          * HouseholdGoal
          * @description `GET /household-goal`: the card on Übersicht and the Ziel tab read the same answer.
@@ -12181,6 +12421,10 @@ export interface components {
             investment_split?: components["schemas"]["InvestmentSplit"] | null;
             goal_path?: components["schemas"]["GoalPathLever"] | null;
             budget?: components["schemas"]["SavedBudget"] | null;
+            /** Above Target Months */
+            above_target_months?: number | null;
+            /** Events */
+            events?: components["schemas"]["PlannedEvent"][];
         };
         /**
          * HouseholdMonth
@@ -12839,6 +13083,11 @@ export interface components {
             /** Amount */
             amount: string;
         };
+        /** InvestMonthsBody */
+        InvestMonthsBody: {
+            /** Months */
+            months: number;
+        };
         /**
          * InvestmentSplit
          * @description Phase 10 §7.11 (a) 2, D301: the share of the money invested that goes to funds and
@@ -13104,6 +13353,33 @@ export interface components {
             operating_costs_clause?: components["schemas"]["ExtractedValue"];
             /** @description when the monthly rent is due, as printed (e.g. 'spätestens am dritten Werktag eines jeden Monats', 'im Voraus zum 1. eines Monats') */
             rent_due_clause?: components["schemas"]["ExtractedValue"];
+        };
+        /**
+         * LegacyKind
+         * @description A stored lever listed among the events (§7.25 (a)), walked as before.
+         * @enum {string}
+         */
+        LegacyKind: "income_change" | "one_off" | "spending_change";
+        /** LegacyRow */
+        LegacyRow: {
+            kind: components["schemas"]["LegacyKind"];
+            /** Index */
+            index: number;
+            /**
+             * Parental Leave
+             * @default false
+             */
+            parental_leave: boolean;
+            /** Label */
+            label?: string | null;
+            /** From Month */
+            from_month: string;
+            /** To Month */
+            to_month?: string | null;
+            /** Monthly */
+            monthly?: string | null;
+            /** Amount */
+            amount?: string | null;
         };
         /**
          * LetterReason
@@ -13744,6 +14020,13 @@ export interface components {
             /** Amount */
             amount: string;
         };
+        /** MonthAmount */
+        MonthAmount: {
+            /** Month */
+            month: string;
+            /** Amount */
+            amount: string;
+        };
         /** MonthAndYtd */
         MonthAndYtd: {
             /**
@@ -13847,6 +14130,22 @@ export interface components {
             /** Rate */
             rate?: string | null;
         };
+        /** MonthRow */
+        MonthRow: {
+            key: components["schemas"]["MonthRowKey"];
+            /** Amount */
+            amount: string;
+            asset_class?: components["schemas"]["PlanClass"] | null;
+            /** Event Index */
+            event_index?: number | null;
+            /** Label */
+            label?: string | null;
+        };
+        /**
+         * MonthRowKey
+         * @enum {string}
+         */
+        MonthRowKey: "income_rest" | "elterngeld" | "kindergeld" | "plan" | "set_aside" | "rest";
         /**
          * MovableAfaLine
          * @description wk.afa_movable for one asset and tax year (D80): linear over useful_life_years from the
@@ -14048,6 +14347,12 @@ export interface components {
             /** Count */
             count: number;
         };
+        /**
+         * NetSource
+         * @description Where a person's net pay comes from (D366).
+         * @enum {string}
+         */
+        NetSource: "payslip" | "wage_certificate";
         /**
          * NetWorth
          * @description GET /net-worth?on=: NetWorth(on) of D167 (4) on read, or a stored month-end (`run`
@@ -15823,6 +16128,50 @@ export interface components {
          */
         PlanWord: "on_track" | "behind" | "open";
         /**
+         * PlannedEvent
+         * @description One planned event in the lever `events` (phase 10 §7.25 (a), D362). One flat shape for
+         *     the four kinds; the fields a kind does not use stay None (refused when set):
+         *
+         *     - parental_leave: `owner_id` (who stays home, None: not said), `from_month`, `to_month`,
+         *       `lost_net` (the net pay a month that stops), `elterngeld` (a month, as confirmed),
+         *       `kindergeld` and `kindergeld_from` (the new child's, a month; None: none counted);
+         *     - purchase: `label`, `from_month` (the month paid), `amount`, `paid_from`;
+         *     - pay_change: `owner_id`, `from_month`, `monthly_net` (signed: the net pay's change a month),
+         *       no end;
+         *     - new_cost: `code` (a spending category), `from_month`, `amount` (a month), no end.
+         */
+        PlannedEvent: {
+            kind: components["schemas"]["PlannedEventKind"];
+            /** From Month */
+            from_month: string;
+            /** To Month */
+            to_month?: string | null;
+            /** Label */
+            label?: string | null;
+            /** Owner Id */
+            owner_id?: string | null;
+            /** Amount */
+            amount?: string | null;
+            /** Lost Net */
+            lost_net?: string | null;
+            /** Elterngeld */
+            elterngeld?: string | null;
+            /** Kindergeld */
+            kindergeld?: string | null;
+            /** Kindergeld From */
+            kindergeld_from?: string | null;
+            /** Monthly Net */
+            monthly_net?: string | null;
+            code?: components["schemas"]["AllocationCategory"] | null;
+            paid_from?: components["schemas"]["EventPaidFrom"] | null;
+        };
+        /**
+         * PlannedEventKind
+         * @description Phase 10 §7.25 (a), D362: the four kinds of a planned future event.
+         * @enum {string}
+         */
+        PlannedEventKind: "parental_leave" | "purchase" | "pay_change" | "new_cost";
+        /**
          * PlayDraft
          * @description POST /household-play/preview: the draft. `amounts` the budget's amount a month per
          *     category (the keys GET /household-budget/fixed's proposal lists, Q-O197), the whole draft
@@ -15841,6 +16190,10 @@ export interface components {
             income_changes?: components["schemas"]["IncomeChange"][];
             /** One Offs */
             one_offs?: components["schemas"]["OneOff"][];
+            /** Events */
+            events?: components["schemas"]["PlannedEvent"][] | null;
+            /** Above Target Months */
+            above_target_months?: number | null;
         };
         /**
          * PlayEffects
@@ -15883,6 +16236,7 @@ export interface components {
             /** Income Months */
             income_months?: components["schemas"]["IncomeMonths"][];
             reserve_runout?: components["schemas"]["ReserveRunout"] | null;
+            events?: components["schemas"]["HouseholdEvents"] | null;
         };
         /**
          * PlaySave
@@ -15901,6 +16255,10 @@ export interface components {
             income_changes?: components["schemas"]["IncomeChange"][];
             /** One Offs */
             one_offs?: components["schemas"]["OneOff"][];
+            /** Events */
+            events?: components["schemas"]["PlannedEvent"][] | null;
+            /** Above Target Months */
+            above_target_months?: number | null;
             /** Resolutions */
             resolutions?: {
                 [key: string]: components["schemas"]["BudgetResolution"];
@@ -27809,6 +28167,101 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HouseholdScenarioBudget"];
+                };
+            };
+            /** @description Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5) */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    household_events_get_api_household_events_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HouseholdEvents"];
+                };
+            };
+            /** @description Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5) */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    household_events_alone_api_household_events_alone_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EventAloneBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EventAlone"];
+                };
+            };
+            /** @description Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5) */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    household_events_invest_months_api_household_events_invest_months_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InvestMonthsBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HouseholdScenario"];
                 };
             };
             /** @description Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5) */

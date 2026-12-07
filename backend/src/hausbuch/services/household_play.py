@@ -61,7 +61,7 @@ from .documents import LOCAL_TIME_ZONE
 from .errors import RuleViolationError
 from .goal import preview_goal
 from .health import levers_one_off_codes
-from .plan import budget_guard, preview_plan
+from .plan import budget_guard, plan_parts, previewed
 from .plan_inputs import PlanInputs
 from .play_effects import play_effects
 
@@ -85,9 +85,7 @@ def draft_levers(
     that is not a budget category, a cancelled key that is not a fixed want listed today."""
     row = scenarios.default_scenario(conn)
     base = HouseholdLevers() if row is None else row.levers
-    levers = base.model_copy(
-        update={"income_changes": list(draft.income_changes), "one_offs": list(draft.one_offs)}
-    )
+    levers = base.model_copy(update=_draft_update(draft))
     if draft.amounts is None and levers.budget is None:
         return row, levers, None
     # the reads on the draft's own levers, as the save's second write reads its first (without
@@ -112,6 +110,20 @@ def draft_levers(
         raise _refused("only a fixed want listed today can be cancelled")
     budget = F.saved_from(r, draft.amounts, month_of(today), cancelled=frozenset(draft.cancelled))
     return row, levers.model_copy(update={"budget": budget}), r
+
+
+def _draft_update(draft: PlayDraft) -> dict:
+    """The levers a draft replaces: the income changes and the one-offs, and (§7.25 (f), D367)
+    the planned events and the spread above the reserve when the draft names them."""
+    update: dict = {
+        "income_changes": list(draft.income_changes),
+        "one_offs": list(draft.one_offs),
+    }
+    if draft.events is not None:
+        update["events"] = list(draft.events)
+    if draft.above_target_months is not None:
+        update["above_target_months"] = draft.above_target_months
+    return update
 
 
 def goal_month(goal: HouseholdGoal | None, levers: HouseholdLevers) -> YearMonth | None:
@@ -150,10 +162,19 @@ def preview(conn: Connection, today: date, draft: PlayDraft) -> PlayPreview:
     row, levers, r = draft_levers(conn, today, draft, inputs)
     base = HouseholdLevers() if row is None else row.levers
     # one call's reads for every part (§7.19 (b) 7); the effects' adopt-preview is not shown
-    plan = preview_plan(conn, today, levers, inputs=inputs)
+    # (preview_plan's own two steps, so the plan's parts are at hand for the events, §7.25)
+    previewed_row, reads = previewed(conn, today, levers, None, inputs)
+    plan, parts = plan_parts(conn, today, previewed_row, levers, reads, inputs)
     goal = preview_goal(conn, today, levers, inputs=inputs) if levers.goal is not None else None
     effects = play_effects(conn, today, levers, inputs=inputs, adopt=False)
     after, before, changes = (None, None, []) if r is None else _sides(r, base, levers)
+    # §7.25: the levers the walk read, with the planned events in (the stored ones without)
+    walked = levers if parts is None or parts.walked_levers is None else parts.walked_levers
+    events = None
+    if levers.events:
+        from .household_events import people, view
+
+        events = view(plan, parts, levers, people(conn, today), today)
     return PlayPreview(
         plan=plan,
         goal=goal,
@@ -162,8 +183,9 @@ def preview(conn: Connection, today: date, draft: PlayDraft) -> PlayPreview:
         budget_before=before,
         changes=changes,
         goal_reached=goal_month(goal, levers),
-        income_months=income_months(plan, levers, after),
-        reserve_runout=reserve_runout(plan, levers),
+        income_months=income_months(plan, walked, after),
+        reserve_runout=reserve_runout(plan, walked),
+        events=events,
     )
 
 
@@ -269,10 +291,8 @@ def save(ctx: CommandContext, data: PlaySave) -> HouseholdScenario:
     scenarios._lock(ctx)
     row = scenarios.default_scenario(ctx.conn)
     base = HouseholdLevers() if row is None else row.levers
-    income = list(data.income_changes)
-    one_offs = list(data.one_offs)
-    if row is None or base.income_changes != income or base.one_offs != one_offs:
-        levers = base.model_copy(update={"income_changes": income, "one_offs": one_offs})
+    levers = base.model_copy(update=_draft_update(data))
+    if row is None or levers != base:
         scenarios.create_scenario(
             ctx,
             HouseholdScenarioCreate(
@@ -293,6 +313,13 @@ def save(ctx: CommandContext, data: PlaySave) -> HouseholdScenario:
                 resolutions=data.resolutions,
             ),
         )
+    # §7.25 (f), D367: the followed plan adopted again on the events (kept when nothing moved)
+    if row is not None and (
+        base.events != levers.events or base.above_target_months != levers.above_target_months
+    ):
+        from .household_events import readopt
+
+        readopt(ctx)
     saved = scenarios.default_scenario(ctx.conn)
     assert saved is not None  # written above when none was in force
     return saved

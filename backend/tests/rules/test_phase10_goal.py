@@ -15,10 +15,20 @@ from hausbuch.rules.goal import history as H
 from hausbuch.rules.household.taxonomy import one_off_codes
 from hausbuch.rules.plan import levers as L
 from hausbuch.rules.plan import projection as N
+from hausbuch.rules.plan import projection as N_SPREAD
 from hausbuch.schemas.goal import GoalSpending, GoalWord
 from hausbuch.schemas.plan import HouseholdLevers, InvestmentSplit, OneOff
 from hausbuch.services.goal_details import walk_parts
 from hausbuch.services.health import rule_version
+
+
+@pytest.fixture(autouse=True)
+def _above_target_at_once(monkeypatch):
+    """Phase 10 §7.25 (b), D363: this file's fixtures were worked for the walk that invests the
+    money above the reserve target in the first month (D301 (a) 3); the default is now 12
+    months, so they run with the at-once spread (the lever's value 1), which D363 keeps."""
+    monkeypatch.setattr(N_SPREAD, "ABOVE_TARGET_MONTHS", 1)
+
 
 GOAL = phase10.load("goal").cases
 
@@ -72,7 +82,11 @@ GOAL = phase10.load("goal").cases
 # Moved 5 Dec 2026 by §7.23 (c), (e) (D352, D354): rules.matching.payee is cached (pure) and
 # the walk's stretch is computed from running sums, the same fractions; no answer changes,
 # the perf digest is identical (was 030ee3cb...).
-RULE_VERSION = "5722231ce5ed895db179af97a97b22aad1fe8f2397a39f14aeffd3acf6b4f7f3"
+# Moved 6 Dec 2026 by §7.25 (D363–D366): the money above the reserve target invested over
+# months, the planned events' set-aside row and the target's rises in the walk, the paths'
+# set-asides and rules/plan/benefits.yaml; computed on read, no stored figure moves
+# (was 5722231c...).
+RULE_VERSION = "6e2af54a91e7fa2b3547181c198f74c847e9548061d59559df381bbbcdeb8875"
 
 
 def _projection(case) -> Projection:

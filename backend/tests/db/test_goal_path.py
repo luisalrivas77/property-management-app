@@ -23,6 +23,7 @@ from hausbuch.db.tables import event as event_table
 from hausbuch.db.tables import workspace as workspace_table
 from hausbuch.rules.errors import HOUSEHOLD_SCENARIO_PATH_INVALID
 from hausbuch.rules.goal.goal import wants_net
+from hausbuch.rules.plan import projection as N_SPREAD
 from hausbuch.schemas.allocation import AllocationCategory as C
 from hausbuch.schemas.budget import BudgetLineKey
 from hausbuch.schemas.goal import (
@@ -60,6 +61,15 @@ from hausbuch.services.health import levers_one_off_codes
 from hausbuch.services.plan_inputs import PlanInputs
 
 pytestmark = pytest.mark.db
+
+
+@pytest.fixture(autouse=True)
+def _above_target_at_once(monkeypatch):
+    """Phase 10 §7.25 (b), D363: these figures were worked for the walk that invests the money
+    above the reserve target in the first month (D301 (a) 3); the default is now 12 months, so
+    the file runs with the at-once spread (the lever's value 1), which D363 keeps."""
+    monkeypatch.setattr(N_SPREAD, "ABOVE_TARGET_MONTHS", 1)
+
 
 # 320,000 € by December 2028: the typed 3 % misses it at today's 459 € a month, 72 € more
 # (within the room of 269 €) reaches it, so step 1 is the path („Machbar“). 330,000 € is

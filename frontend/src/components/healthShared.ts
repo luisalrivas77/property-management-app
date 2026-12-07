@@ -349,6 +349,10 @@ export function fillLevers(levers: HouseholdLevers | null | undefined): Househol
     // Phase 10 §7.15 (D320): the saved fixed budget, carried unaltered (only POST
     // /household-budget/fixed and its commands write one; the server refuses an altered one).
     budget: levers?.budget ?? null,
+    // Phase 10 §7.25 (D362, D363): the planned events and the months the money above the reserve
+    // is invested over, kept on every save (a save without them would drop them).
+    events: levers?.events ?? [],
+    above_target_months: levers?.above_target_months ?? null,
     // Every key, so a lever added to the schema and not carried here fails the typecheck instead
     // of being dropped by a save.
   } satisfies Required<HouseholdLevers>;

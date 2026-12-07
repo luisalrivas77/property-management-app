@@ -162,6 +162,102 @@ class OneOff(Schema):
         )
 
 
+class PlannedEventKind(StrEnum):
+    """Phase 10 §7.25 (a), D362: the four kinds of a planned future event."""
+
+    PARENTAL_LEAVE = "parental_leave"  # Elternzeit, with Elterngeld and Kindergeld
+    PURCHASE = "purchase"  # Große Anschaffung
+    PAY_CHANGE = "pay_change"  # Gehaltsänderung
+    NEW_COST = "new_cost"  # Neue laufende Kosten
+
+
+class EventPaidFrom(StrEnum):
+    """Phase 10 §7.25 (c), D364: where a big purchase is paid from. `prepare`: saved up
+    beforehand by the preparation rule; `reserve` and `investments` as a one-off (§7.17 (f))."""
+
+    PREPARE = "prepare"
+    RESERVE = "reserve"
+    INVESTMENTS = "investments"
+
+
+EVENT_INVALID = "household_scenario.event_invalid"
+
+
+class PlannedEvent(Schema):
+    """One planned event in the lever `events` (phase 10 §7.25 (a), D362). One flat shape for
+    the four kinds; the fields a kind does not use stay None (refused when set):
+
+    - parental_leave: `owner_id` (who stays home, None: not said), `from_month`, `to_month`,
+      `lost_net` (the net pay a month that stops), `elterngeld` (a month, as confirmed),
+      `kindergeld` and `kindergeld_from` (the new child's, a month; None: none counted);
+    - purchase: `label`, `from_month` (the month paid), `amount`, `paid_from`;
+    - pay_change: `owner_id`, `from_month`, `monthly_net` (signed: the net pay's change a month),
+      no end;
+    - new_cost: `code` (a spending category), `from_month`, `amount` (a month), no end.
+    """
+
+    kind: PlannedEventKind
+    from_month: YearMonth
+    to_month: YearMonth | None = None
+    label: Annotated[str, Field(min_length=1, max_length=80)] | None = None
+    owner_id: UUID | None = None
+    amount: PositiveMoney | None = None
+    lost_net: NonNegativeMoney | None = None
+    elterngeld: NonNegativeMoney | None = None
+    kindergeld: NonNegativeMoney | None = None
+    kindergeld_from: YearMonth | None = None
+    monthly_net: Money | None = None
+    code: AllocationCategory | None = None
+    paid_from: EventPaidFrom | None = None
+
+    @model_validator(mode="after")
+    def _by_kind(self) -> Self:
+        k = PlannedEventKind
+        uses = {
+            k.PARENTAL_LEAVE: {
+                "to_month",
+                "owner_id",
+                "lost_net",
+                "elterngeld",
+                "kindergeld",
+                "kindergeld_from",
+            },
+            k.PURCHASE: {"label", "amount", "paid_from"},
+            k.PAY_CHANGE: {"owner_id", "monthly_net", "label"},
+            k.NEW_COST: {"code", "amount", "label"},
+        }[self.kind]
+        optional = {
+            "to_month",
+            "label",
+            "owner_id",
+            "amount",
+            "lost_net",
+            "elterngeld",
+            "kindergeld",
+            "kindergeld_from",
+            "monthly_net",
+            "code",
+            "paid_from",
+        }
+        extra = sorted(f for f in optional - uses if getattr(self, f) is not None)
+        if extra:
+            raise ValueError(f"{EVENT_INVALID}: not for {self.kind.value}: {', '.join(extra)}")
+        needed = {
+            k.PARENTAL_LEAVE: ("to_month", "lost_net"),
+            k.PURCHASE: ("amount",),
+            k.PAY_CHANGE: ("monthly_net",),
+            k.NEW_COST: ("code", "amount"),
+        }[self.kind]
+        missing = [f for f in needed if getattr(self, f) is None]
+        if missing:
+            raise ValueError(f"{EVENT_INVALID}: {self.kind.value} needs {', '.join(missing)}")
+        if self.to_month is not None and self.to_month < self.from_month:
+            raise ValueError(f"{EVENT_INVALID}: an event ends on or after its start")
+        if (self.kindergeld is None) != (self.kindergeld_from is None):
+            raise ValueError(f"{EVENT_INVALID}: Kindergeld needs its amount and its month")
+        return self
+
+
 class ProposedOneOff(Schema):
     """Phase 4b's expected refund (positive) or back-payment (negative) of one tax year, from
     the whole-return estimate of Steuern › Gesamt, proposed without a month (Q-O168, answered
@@ -559,17 +655,32 @@ class HouseholdLevers(Schema):
     # Phase 10 §7.15 (a), D320: the fixed budget in euros, None until a member saves one; left
     # out of the dump when None, like the goal, so every row stored before stays what it was.
     budget: SavedBudget | None = None
+    # Phase 10 §7.25 (b), D363: over how many months the money above the reserve target today
+    # is invested (None: ABOVE_TARGET_MONTHS, 12); left out of the dump when None
+    above_target_months: int | None = Field(default=None, ge=1, le=36)
+    # Phase 10 §7.25 (a), D362: the planned future events; left out of the dump when empty, so
+    # every row stored before stays byte for byte what it was
+    events: list[PlannedEvent] = Field(default_factory=list, max_length=20)
 
     @model_serializer(mode="wrap")
     def _without_unset_goal(self, handler: SerializerFunctionWrapHandler):
         # No return annotation: pydantic then keeps the fields' JSON schema for the answer.
         data = handler(self)
         if isinstance(data, dict):
-            for key in ("goal", "goal_choice", "investment_split", "goal_path", "budget"):
+            for key in (
+                "goal",
+                "goal_choice",
+                "investment_split",
+                "goal_path",
+                "budget",
+                "above_target_months",
+            ):
                 if data.get(key) is None:
                     data.pop(key, None)
             if not data.get("one_off_overrides"):
                 data.pop("one_off_overrides", None)
+            if not data.get("events"):
+                data.pop("events", None)
         return data
 
     @model_validator(mode="after")

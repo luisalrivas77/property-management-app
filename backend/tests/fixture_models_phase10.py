@@ -51,7 +51,14 @@ from hausbuch.schemas.common import _STRING_ONLY, Money, Schema
 from hausbuch.schemas.enums import AccountKind
 from hausbuch.schemas.health import HealthTodoCode, HouseholdMonth, MonthLine, YearMonth
 from hausbuch.schemas.household import BudgetClass
-from hausbuch.schemas.plan import HouseholdLevers, IncomeChange, PlanClass, SpendingChange
+from hausbuch.schemas.plan import (
+    HouseholdLevers,
+    IncomeChange,
+    OneOff,
+    PlanClass,
+    PlannedEvent,
+    SpendingChange,
+)
 from hausbuch.schemas.recurring import RecurringInterval, RecurringState, SpendingMarkAnswer
 
 FIXTURES = Path(__file__).parent / "fixtures" / "phase10"
@@ -1594,6 +1601,92 @@ class EmergencyFixture(Schema):
     cases: list[EmergencyCase]
 
 
+# --- §7.25 planned events (D362-D366): future_events.yaml, family_benefits.yaml ----------------
+
+
+class EventsAtMonth(Schema):
+    """The walk at a month-end; a case names only the figures it checks."""
+
+    reserve: Money | None = None
+    set_aside: Money | None = None
+    net_worth: Money | None = None
+    emergency: bool | None = None
+    paused_plans: Money | None = None
+
+
+class EventsPrepared(Schema):
+    index: int
+    start: YearMonth
+    need: Money
+    saves: list[tuple[YearMonth, Money]]
+    from_above: Money
+    from_reserve: Money
+    missing: Money
+
+
+class EventsExpect(Schema):
+    at: dict[YearMonth, EventsAtMonth]
+    invested: Money | None = None
+    used_up: YearMonth | None = None
+    prepared: list[EventsPrepared] | None = None
+
+
+class EventsHousehold(Schema):
+    newest_closed: YearMonth
+    mean_income: Money
+    mean_regular_spending: Money
+    plans: dict[PlanClass, Money]
+    target: Money
+    reserve_start: Money
+
+
+class EventsCase(Lenient):
+    newest_closed: YearMonth
+    mean_income: Money
+    mean_regular_spending: Money
+    plans: dict[PlanClass, Money]
+    target: Money
+    reserve_start: Money
+    until: YearMonth
+    above_target_months: int | None = None
+    events: list[PlannedEvent] = []
+    expect: EventsExpect
+
+
+class EventsExpansion(Lenient):
+    newest_closed: YearMonth
+    events: list[PlannedEvent]
+    covered: dict[int, Money]
+    gap_total: dict[int, Money]
+    income_changes: list[IncomeChange]
+    one_offs: list[OneOff]
+
+
+class FutureEventsFixture(Schema):
+    bases: dict[str, EventsHousehold]
+    cases: list[EventsCase]
+    expansions: list[EventsExpansion]
+
+
+class ElterngeldCase(Lenient):
+    income: Money
+    year: int
+    rate: Dec | None
+    amount: Money | None
+
+
+class KindergeldCase(Lenient):
+    year: int
+    monthly: Money | None
+
+
+class FamilyBenefitsFixture(Schema):
+    kindergeld_months: int  # §66 Abs. 2, §32 Abs. 3 EStG
+    elterngeld_months: int  # §4 Abs. 4 BEEG
+    elterngeld: list[ElterngeldCase]
+    kindergeld: list[KindergeldCase]
+
+
 MODELS: dict[str, type[Schema]] = {
     "reference_returns": ReferenceFixture,
     "budget_fixed": FixedFixture,
@@ -1624,6 +1717,8 @@ MODELS: dict[str, type[Schema]] = {
     "spending_kind": SpendingKindFixture,
     "money_weighted": MoneyWeightedFixture,
     "plan_emergency": EmergencyFixture,
+    "future_events": FutureEventsFixture,  # §7.25
+    "family_benefits": FamilyBenefitsFixture,  # §7.25 (e)
 }
 
 

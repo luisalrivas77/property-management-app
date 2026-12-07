@@ -8157,6 +8157,110 @@
         }
       }
     },
+    "/api/household-events": {
+      "get": {
+        "summary": "Household Events Get",
+        "operationId": "household_events_get_api_household_events_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HouseholdEvents"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/household-events/alone": {
+      "post": {
+        "summary": "Household Events Alone",
+        "operationId": "household_events_alone_api_household_events_alone_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EventAloneBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventAlone"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/household-events/invest-months": {
+      "post": {
+        "summary": "Household Events Invest Months",
+        "operationId": "household_events_invest_months_api_household_events_invest_months_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InvestMonthsBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HouseholdScenario"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/household-goal": {
       "get": {
         "summary": "Household Goal Get",
@@ -12310,6 +12414,103 @@
   },
   "components": {
     "schemas": {
+      "AboveTarget": {
+        "properties": {
+          "reserve": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Reserve"
+          },
+          "target": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Target"
+          },
+          "amount": {
+            "type": "string",
+            "pattern": "^[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Amount"
+          },
+          "set_aside": {
+            "type": "string",
+            "pattern": "^[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Set Aside"
+          },
+          "to_invest": {
+            "type": "string",
+            "pattern": "^[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "To Invest"
+          },
+          "months": {
+            "type": "integer",
+            "title": "Months"
+          },
+          "per_month": {
+            "type": "string",
+            "pattern": "^[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Per Month"
+          },
+          "first_month": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "First Month"
+          },
+          "last_month": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Month"
+          },
+          "by_class": {
+            "additionalProperties": {
+              "type": "string",
+              "pattern": "^[0-9]+(\\.[0-9]{1,2})?$"
+            },
+            "propertyNames": {
+              "$ref": "#/components/schemas/PlanClass"
+            },
+            "type": "object",
+            "title": "By Class"
+          },
+          "shares": {
+            "additionalProperties": {
+              "type": "string",
+              "pattern": "^[0-9]+(\\.[0-9]{1,1})?$"
+            },
+            "propertyNames": {
+              "$ref": "#/components/schemas/PlanClass"
+            },
+            "type": "object",
+            "title": "Shares"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "reserve",
+          "target",
+          "amount",
+          "set_aside",
+          "to_invest",
+          "months",
+          "per_month"
+        ],
+        "title": "AboveTarget",
+        "description": "The money above the reserve target invested over months (§7.25 (b), D363)."
+      },
       "Account": {
         "properties": {
           "id": {
@@ -24107,6 +24308,448 @@
         ],
         "title": "Event"
       },
+      "EventAlone": {
+        "properties": {
+          "month": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Month"
+          },
+          "without": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Without"
+          },
+          "months_later": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Months Later"
+          },
+          "row": {
+            "$ref": "#/components/schemas/EventRow"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "row"
+        ],
+        "title": "EventAlone",
+        "description": "„Dieses Ereignis allein“ (§7.25 (g) 2)."
+      },
+      "EventAloneBody": {
+        "properties": {
+          "event": {
+            "$ref": "#/components/schemas/PlannedEvent"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "event"
+        ],
+        "title": "EventAloneBody"
+      },
+      "EventMonth": {
+        "properties": {
+          "month": {
+            "type": "string",
+            "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])$",
+            "title": "Month"
+          },
+          "event_index": {
+            "type": "integer",
+            "title": "Event Index"
+          },
+          "income": {
+            "items": {
+              "$ref": "#/components/schemas/MonthRow"
+            },
+            "type": "array",
+            "title": "Income"
+          },
+          "income_total": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Income Total"
+          },
+          "from_aside": {
+            "type": "string",
+            "pattern": "^[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "From Aside"
+          },
+          "aside_left": {
+            "type": "string",
+            "pattern": "^[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Aside Left"
+          },
+          "emergency": {
+            "type": "boolean",
+            "title": "Emergency",
+            "default": false
+          },
+          "saving": {
+            "items": {
+              "$ref": "#/components/schemas/MonthRow"
+            },
+            "type": "array",
+            "title": "Saving"
+          },
+          "saving_total": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Saving Total"
+          },
+          "invested_part": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]+(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Invested Part"
+          },
+          "part_number": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Part Number"
+          },
+          "parts": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parts"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "month",
+          "event_index",
+          "income_total",
+          "from_aside",
+          "aside_left",
+          "saving_total"
+        ],
+        "title": "EventMonth",
+        "description": "A month inside a prepared event as the plan has it (Monat, 33d frame 15)."
+      },
+      "EventPaidFrom": {
+        "type": "string",
+        "enum": [
+          "prepare",
+          "reserve",
+          "investments"
+        ],
+        "title": "EventPaidFrom",
+        "description": "Phase 10 §7.25 (c), D364: where a big purchase is paid from. `prepare`: saved up\nbeforehand by the preparation rule; `reserve` and `investments` as a one-off (§7.17 (f))."
+      },
+      "EventPerson": {
+        "properties": {
+          "owner_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Owner Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "net_monthly": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]+(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Net Monthly"
+          },
+          "net_source": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/NetSource"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "net_month": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Net Month"
+          },
+          "elterngeld": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]+(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Elterngeld"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "owner_id",
+          "name"
+        ],
+        "title": "EventPerson",
+        "description": "An owner with the net pay the app knows (D366); None: none known, the form asks."
+      },
+      "EventPreparation": {
+        "properties": {
+          "start": {
+            "type": "string",
+            "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])$",
+            "title": "Start"
+          },
+          "need": {
+            "type": "string",
+            "pattern": "^[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Need"
+          },
+          "saves": {
+            "items": {
+              "$ref": "#/components/schemas/MonthAmount"
+            },
+            "type": "array",
+            "title": "Saves"
+          },
+          "saved": {
+            "type": "string",
+            "pattern": "^[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Saved"
+          },
+          "monthly": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]+(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Monthly"
+          },
+          "from_above": {
+            "type": "string",
+            "pattern": "^[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "From Above"
+          },
+          "from_reserve": {
+            "type": "string",
+            "pattern": "^[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "From Reserve"
+          },
+          "missing": {
+            "type": "string",
+            "pattern": "^[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Missing"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "start",
+          "need",
+          "saved",
+          "from_above",
+          "from_reserve",
+          "missing"
+        ],
+        "title": "EventPreparation",
+        "description": "One prepared event's preparation, (c) 1–4 of §7.25 (D364)."
+      },
+      "EventProposals": {
+        "properties": {
+          "lost_net": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]+(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lost Net"
+          },
+          "elterngeld": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]+(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Elterngeld"
+          },
+          "kindergeld": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]+(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Kindergeld"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "EventProposals",
+        "description": "The app's proposals for a leave (D366), each None when the app cannot propose it."
+      },
+      "EventRow": {
+        "properties": {
+          "index": {
+            "type": "integer",
+            "title": "Index"
+          },
+          "event": {
+            "$ref": "#/components/schemas/PlannedEvent"
+          },
+          "owner_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Owner Name"
+          },
+          "monthly": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Monthly"
+          },
+          "once": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Once"
+          },
+          "months": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Months"
+          },
+          "last_month": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Month"
+          },
+          "preparation": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EventPreparation"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "proposals": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EventProposals"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "index",
+          "event"
+        ],
+        "title": "EventRow"
+      },
       "EventType": {
         "type": "string",
         "enum": [
@@ -31294,6 +31937,122 @@
         "title": "HouseholdCashflow",
         "description": "GET /household/cashflow?month= (the Haushalt screen): confirmed allocations only."
       },
+      "HouseholdEvents": {
+        "properties": {
+          "newest_closed": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Newest Closed"
+          },
+          "events": {
+            "items": {
+              "$ref": "#/components/schemas/EventRow"
+            },
+            "type": "array",
+            "title": "Events"
+          },
+          "legacy": {
+            "items": {
+              "$ref": "#/components/schemas/LegacyRow"
+            },
+            "type": "array",
+            "title": "Legacy"
+          },
+          "people": {
+            "items": {
+              "$ref": "#/components/schemas/EventPerson"
+            },
+            "type": "array",
+            "title": "People"
+          },
+          "above": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AboveTarget"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "reserve_without_set_aside": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reserve Without Set Aside"
+          },
+          "set_aside_now": {
+            "type": "string",
+            "pattern": "^[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Set Aside Now",
+            "default": "0.00"
+          },
+          "months": {
+            "items": {
+              "$ref": "#/components/schemas/EventMonth"
+            },
+            "type": "array",
+            "title": "Months"
+          },
+          "saving_now": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Saving Now"
+          },
+          "saving_after": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MonthAmount"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "kindergeld": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]+(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Kindergeld"
+          },
+          "sources": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Sources"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "HouseholdEvents"
+      },
       "HouseholdGoal": {
         "properties": {
           "word": {
@@ -31771,6 +32530,27 @@
                 "type": "null"
               }
             ]
+          },
+          "above_target_months": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 36.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Above Target Months"
+          },
+          "events": {
+            "items": {
+              "$ref": "#/components/schemas/PlannedEvent"
+            },
+            "type": "array",
+            "maxItems": 20,
+            "title": "Events"
           }
         },
         "additionalProperties": false,
@@ -33626,6 +34406,22 @@
         ],
         "title": "InterestCertified"
       },
+      "InvestMonthsBody": {
+        "properties": {
+          "months": {
+            "type": "integer",
+            "maximum": 36.0,
+            "minimum": 1.0,
+            "title": "Months"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "months"
+        ],
+        "title": "InvestMonthsBody"
+      },
       "InvestmentSplit": {
         "properties": {
           "depot": {
@@ -34277,6 +35073,92 @@
         "type": "object",
         "title": "LeaseExtraction",
         "description": "Mietvertrag (contract / lease). Step 2, gated by ai_tenant_documents (D16)."
+      },
+      "LegacyKind": {
+        "type": "string",
+        "enum": [
+          "income_change",
+          "one_off",
+          "spending_change"
+        ],
+        "title": "LegacyKind",
+        "description": "A stored lever listed among the events (§7.25 (a)), walked as before."
+      },
+      "LegacyRow": {
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/LegacyKind"
+          },
+          "index": {
+            "type": "integer",
+            "title": "Index"
+          },
+          "parental_leave": {
+            "type": "boolean",
+            "title": "Parental Leave",
+            "default": false
+          },
+          "label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Label"
+          },
+          "from_month": {
+            "type": "string",
+            "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])$",
+            "title": "From Month"
+          },
+          "to_month": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "To Month"
+          },
+          "monthly": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Monthly"
+          },
+          "amount": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Amount"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "kind",
+          "index",
+          "from_month"
+        ],
+        "title": "LegacyRow"
       },
       "LetterReason": {
         "properties": {
@@ -35835,6 +36717,27 @@
         "title": "MoneyMove",
         "description": "Where money of the month went or came from (HealthMonthView.invested_to,\n.withdrawn_from; mockup 33a v12 frames 19, 20): one own account (`account_id` with its\nlabel and kind) or one Geldanlage code booked without an own account on the other side\n(`category`), never both. `amount` is positive in the direction its list names, a payout\nback on a code negative."
       },
+      "MonthAmount": {
+        "properties": {
+          "month": {
+            "type": "string",
+            "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])$",
+            "title": "Month"
+          },
+          "amount": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Amount"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "month",
+          "amount"
+        ],
+        "title": "MonthAmount"
+      },
       "MonthAndYtd": {
         "properties": {
           "month": {
@@ -36125,6 +37028,69 @@
           "month"
         ],
         "title": "MonthRate"
+      },
+      "MonthRow": {
+        "properties": {
+          "key": {
+            "$ref": "#/components/schemas/MonthRowKey"
+          },
+          "amount": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Amount"
+          },
+          "asset_class": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PlanClass"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "event_index": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Event Index"
+          },
+          "label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Label"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "key",
+          "amount"
+        ],
+        "title": "MonthRow"
+      },
+      "MonthRowKey": {
+        "type": "string",
+        "enum": [
+          "income_rest",
+          "elterngeld",
+          "kindergeld",
+          "plan",
+          "set_aside",
+          "rest"
+        ],
+        "title": "MonthRowKey"
       },
       "MovableAfaLine": {
         "properties": {
@@ -36522,6 +37488,15 @@
         ],
         "title": "NameCategoryCount",
         "description": "How many earlier lines of the payee are confirmed under one category (phase 6 D160)."
+      },
+      "NetSource": {
+        "type": "string",
+        "enum": [
+          "payslip",
+          "wage_certificate"
+        ],
+        "title": "NetSource",
+        "description": "Where a person's net pay comes from (D366)."
       },
       "NetWorth": {
         "properties": {
@@ -40837,6 +41812,166 @@
         "title": "PlanWord",
         "description": "The Plan row's word (phase 10 §7.14, mockups 33f frame 1, 33g frame 1, 33i frame 6)."
       },
+      "PlannedEvent": {
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/PlannedEventKind"
+          },
+          "from_month": {
+            "type": "string",
+            "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])$",
+            "title": "From Month"
+          },
+          "to_month": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "To Month"
+          },
+          "label": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 80,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Label"
+          },
+          "owner_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Owner Id"
+          },
+          "amount": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]+(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Amount"
+          },
+          "lost_net": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]+(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lost Net"
+          },
+          "elterngeld": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]+(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Elterngeld"
+          },
+          "kindergeld": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]+(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Kindergeld"
+          },
+          "kindergeld_from": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Kindergeld From"
+          },
+          "monthly_net": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Monthly Net"
+          },
+          "code": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AllocationCategory"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "paid_from": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EventPaidFrom"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "kind",
+          "from_month"
+        ],
+        "title": "PlannedEvent",
+        "description": "One planned event in the lever `events` (phase 10 §7.25 (a), D362). One flat shape for\nthe four kinds; the fields a kind does not use stay None (refused when set):\n\n- parental_leave: `owner_id` (who stays home, None: not said), `from_month`, `to_month`,\n  `lost_net` (the net pay a month that stops), `elterngeld` (a month, as confirmed),\n  `kindergeld` and `kindergeld_from` (the new child's, a month; None: none counted);\n- purchase: `label`, `from_month` (the month paid), `amount`, `paid_from`;\n- pay_change: `owner_id`, `from_month`, `monthly_net` (signed: the net pay's change a month),\n  no end;\n- new_cost: `code` (a spending category), `from_month`, `amount` (a month), no end."
+      },
+      "PlannedEventKind": {
+        "type": "string",
+        "enum": [
+          "parental_leave",
+          "purchase",
+          "pay_change",
+          "new_cost"
+        ],
+        "title": "PlannedEventKind",
+        "description": "Phase 10 §7.25 (a), D362: the four kinds of a planned future event."
+      },
       "PlayDraft": {
         "properties": {
           "amounts": {
@@ -40882,6 +42017,34 @@
             "type": "array",
             "maxItems": 100,
             "title": "One Offs"
+          },
+          "events": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/PlannedEvent"
+                },
+                "type": "array",
+                "maxItems": 20
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Events"
+          },
+          "above_target_months": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 36.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Above Target Months"
           }
         },
         "additionalProperties": false,
@@ -41016,6 +42179,16 @@
                 "type": "null"
               }
             ]
+          },
+          "events": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/HouseholdEvents"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "additionalProperties": false,
@@ -41072,6 +42245,34 @@
             "type": "array",
             "maxItems": 100,
             "title": "One Offs"
+          },
+          "events": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/PlannedEvent"
+                },
+                "type": "array",
+                "maxItems": 20
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Events"
+          },
+          "above_target_months": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 36.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Above Target Months"
           },
           "resolutions": {
             "additionalProperties": {

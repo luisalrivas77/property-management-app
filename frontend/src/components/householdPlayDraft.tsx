@@ -17,6 +17,7 @@ type FixedBudgetView = components["schemas"]["FixedBudgetView"];
 export type PlayDraftBody = components["schemas"]["PlayDraft"];
 export type IncomeChange = components["schemas"]["IncomeChange"];
 export type OneOff = components["schemas"]["OneOff"];
+export type PlannedEvent = components["schemas"]["PlannedEvent"];
 
 export interface PlayDraft {
   /** A category's field as typed (its key → "520.00"); a key absent is at its start. */
@@ -29,9 +30,11 @@ export interface PlayDraft {
   income: IncomeChange[] | null;
   /** The one-offs; null: as saved. */
   oneOffs: OneOff[] | null;
+  /** The planned events (phase 10 §7.25); null: as saved. */
+  events?: PlannedEvent[] | null;
 }
 
-export const NO_DRAFT: PlayDraft = { amounts: {}, cancelled: {}, income: null, oneOffs: null };
+export const NO_DRAFT: PlayDraft = { amounts: {}, cancelled: {}, income: null, oneOffs: null, events: null };
 
 export interface PlayDraftState {
   draft: PlayDraft;
@@ -98,9 +101,15 @@ export interface PlayStart {
   cancelled: Record<string, boolean>;
   savedIncome: IncomeChange[];
   savedOneOffs: OneOff[];
+  savedEvents: PlannedEvent[];
 }
 
-export function playStart(fixed: FixedBudgetView | null, savedIncome: IncomeChange[], savedOneOffs: OneOff[]): PlayStart {
+export function playStart(
+  fixed: FixedBudgetView | null,
+  savedIncome: IncomeChange[],
+  savedOneOffs: OneOff[],
+  savedEvents: PlannedEvent[] = [],
+): PlayStart {
   const saved = fixed?.saved ?? null;
   const amounts: Record<string, string> = {};
   for (const category of fixed?.proposal?.categories ?? []) {
@@ -110,7 +119,7 @@ export function playStart(fixed: FixedBudgetView | null, savedIncome: IncomeChan
   for (const [key, value] of Object.entries(saved?.amounts ?? {})) if (!(key in amounts)) amounts[key] = value;
   const cancelled: Record<string, boolean> = {};
   for (const payment of saved?.fixed ?? []) if (payment.cancelled) cancelled[payment.key] = true;
-  return { amounts, cancelled, savedIncome, savedOneOffs };
+  return { amounts, cancelled, savedIncome, savedOneOffs, savedEvents };
 }
 
 export function sameMoney(a: string | null | undefined, b: string | null | undefined): boolean {
@@ -132,6 +141,14 @@ export function changedCancelled(draft: PlayDraft, start: PlayStart): string[] {
     .map(([key]) => key);
 }
 
+/** An event as its fields, unset ones left out (the server's own dump leaves them out too). */
+export const eventKey = (e: PlannedEvent) =>
+  JSON.stringify(
+    Object.entries(e)
+      .filter((entry) => entry[1] !== null && entry[1] !== undefined)
+      .sort((x, y) => x[0].localeCompare(y[0])),
+  );
+
 const oneOffKey = (o: OneOff) => JSON.stringify([o.month, o.amount, o.label ?? null, o.paid_from ?? null, o.source ?? null]);
 
 /** A one-off still being typed (no amount yet) is not sent. */
@@ -151,6 +168,12 @@ export function draftCount(draft: PlayDraft, start: PlayStart, meanIncome: strin
     const now = draft.oneOffs.filter(complete).map(oneOffKey);
     count += now.filter((key) => !was.includes(key)).length + was.filter((key) => !now.includes(key)).length;
   }
+  if (draft.events) {
+    // §7.25: each event added, changed or removed
+    const was = start.savedEvents.map(eventKey);
+    const now = draft.events.map(eventKey);
+    count += now.filter((key) => !was.includes(key)).length + was.filter((key) => !now.includes(key)).length;
+  }
   return count;
 }
 
@@ -163,6 +186,7 @@ export function playBody(draft: PlayDraft, start: PlayStart, meanIncome: string 
     income_changes: withTypedIncome(draft.income ?? start.savedIncome, typed),
     one_offs: (draft.oneOffs ?? start.savedOneOffs).filter(complete),
   };
+  if (draft.events) body.events = draft.events;
   if (budgetMoved) {
     const amounts: Record<string, string> = {};
     for (const [key, value] of Object.entries(start.amounts)) amounts[key] = draft.amounts[key] ?? value;

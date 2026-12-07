@@ -7,7 +7,8 @@
  * c…: the spending groups of 33b–33d; cn, cw, cs, co: the budget classes of 33a (Notwendiges,
  * Wünsche, Sparen, Einmaliges); cha, cab: two more categories of 33a frame 17; cfa … csp: the
  * spending groups no mockup colours (family, health, other, home, electronics, online shopping,
- * fees, gifts, family transfers, work, sport). */
+ * fees, gifts, family transfers, work, sport); eve, eva, evg, evk: the planned events of
+ * phase 10 §7.25 (Elternzeit, Anschaffung, Gehalt, Kosten; mockup 34). */
 export type Tone =
   | "up"
   | "down"
@@ -44,7 +45,11 @@ export type Tone =
   | "cge"
   | "cft"
   | "cwe"
-  | "csp";
+  | "csp"
+  | "eve"
+  | "eva"
+  | "evg"
+  | "evk";
 
 /** The verdict a word or dot shows (33k): good „Sehr gut“, ok „Gut“, strained „Angespannt“,
  * none: no mark yet. */

@@ -79,12 +79,15 @@ from sqlalchemy.exc import IntegrityError
 
 from hausbuch.db.tables import account as account_table
 from hausbuch.db.tables import household_scenario as scenario_table
+from hausbuch.db.tables import owner as owner_table
 from hausbuch.rules.budget.budget import refused_overrides
 from hausbuch.rules.categories import CATEGORY_LABEL
 from hausbuch.rules.errors import (
     HOUSEHOLD_SCENARIO_ACCOUNT_INVALID,
     HOUSEHOLD_SCENARIO_BUDGET_CLASS_INVALID,
     HOUSEHOLD_SCENARIO_BUDGET_INVALID,
+    HOUSEHOLD_SCENARIO_EVENT_INVALID,
+    HOUSEHOLD_SCENARIO_EVENT_OVERLAPS,
     HOUSEHOLD_SCENARIO_GOAL_INVALID,
     HOUSEHOLD_SCENARIO_NOT_CURRENT,
     HOUSEHOLD_SCENARIO_ONE_OFF_CODE_INVALID,
@@ -95,7 +98,7 @@ from hausbuch.rules.errors import (
     HOUSEHOLD_SCENARIO_WITHDRAWAL_INVALID,
 )
 from hausbuch.rules.health import figures as F
-from hausbuch.rules.household.taxonomy import SWITCHABLE, one_off_codes
+from hausbuch.rules.household.taxonomy import SWITCHABLE, TAXONOMY, one_off_codes
 from hausbuch.rules.plan import spending as SP
 from hausbuch.rules.plan.levers import add_months, one_offs_outside
 from hausbuch.schemas.allocation import AllocationCategory
@@ -110,7 +113,9 @@ from hausbuch.schemas.plan import (
     HouseholdLevers,
     HouseholdScenario,
     HouseholdScenarioCreate,
+    IncomeChangeNote,
     OneOffPaidFrom,
+    PlannedEventKind,
     SpendingChange,
 )
 
@@ -263,6 +268,7 @@ def check_levers(
     _check_investment(levers, previous_choice)
     _check_budget_classes(levers, previous_overrides or {})
     _check_one_off_switches(levers, previous)
+    _check_events(conn, levers)
     if not levers.one_offs and not levers.spending_changes:
         return {}
     if reads is None:
@@ -572,6 +578,41 @@ def _check_one_offs(levers: HouseholdLevers, today: date, reads: dict[str, Month
             f"a one-off in {outside[0].month} lies outside the horizon,"
             f" {add_months(newest, 1)} to {last}",
         )
+
+
+def _check_events(conn: Connection, levers: HouseholdLevers) -> None:
+    """Phase 10 §7.25 (a), D362: an event's owner is one of the workspace's, a cost's code a
+    spending category, and no parental-leave event shares a month with a stored income change
+    noted `parental_leave` (the leave would count twice)."""
+    events = levers.events
+    if not events:
+        return
+    owners = {e.owner_id for e in events if e.owner_id is not None}
+    if owners:
+        known = set(
+            conn.execute(select(owner_table.c.id).where(owner_table.c.id.in_(owners))).scalars()
+        )
+        if owners - known:
+            raise RuleViolationError(
+                [HOUSEHOLD_SCENARIO_EVENT_INVALID], "an event names an owner that does not exist"
+            )
+    for e in events:
+        if e.code is not None and (e.code not in TAXONOMY or TAXONOMY[e.code].budget_class is None):
+            raise RuleViolationError(
+                [HOUSEHOLD_SCENARIO_EVENT_INVALID],
+                f"a new regular cost needs a spending category, not {e.code.value}",
+            )
+    leaves = [c for c in levers.income_changes if c.note_code is IncomeChangeNote.PARENTAL_LEAVE]
+    for e in events:
+        if e.kind is not PlannedEventKind.PARENTAL_LEAVE or e.to_month is None:
+            continue
+        for c in leaves:
+            if c.from_month <= e.to_month and (c.to_month is None or e.from_month <= c.to_month):
+                raise RuleViolationError(
+                    [HOUSEHOLD_SCENARIO_EVENT_OVERLAPS],
+                    f"the leave from {e.from_month} shares months with the income change"
+                    f" noted as parental leave from {c.from_month}",
+                )
 
 
 def _check_one_default(conn: Connection, data: HouseholdScenarioCreate) -> None:

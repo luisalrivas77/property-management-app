@@ -9,6 +9,7 @@ import pytest
 from test_phase10_goal import _route_inputs
 
 from hausbuch.rules.goal import tracker as T
+from hausbuch.rules.plan import projection as N_SPREAD
 from hausbuch.schemas.goal import (
     GoalBalanced,
     GoalInvestment,
@@ -17,6 +18,15 @@ from hausbuch.schemas.goal import (
     GoalWord,
     HouseholdGoal,
 )
+
+
+@pytest.fixture(autouse=True)
+def _above_target_at_once(monkeypatch):
+    """Phase 10 §7.25 (b), D363: this file's fixtures were worked for the walk that invests the
+    money above the reserve target in the first month (D301 (a) 3); the default is now 12
+    months, so they run with the at-once spread (the lever's value 1), which D363 keeps."""
+    monkeypatch.setattr(N_SPREAD, "ABOVE_TARGET_MONTHS", 1)
+
 
 FIXTURE = F.load("goal_invest")
 CASES = {c.id: c for c in FIXTURE.cases}

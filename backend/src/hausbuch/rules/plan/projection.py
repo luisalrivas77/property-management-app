@@ -58,12 +58,17 @@ from hausbuch.schemas.plan import (
     SpendingChange,
 )
 
+from .events import Preparation
 from .levers import FlatYear, MonthBasis, add_months, from_investments, month_at, months_after
 from .surplus import ZERO, cent
 
 CLASSES = (PlanClass.DEPOT, PlanClass.CRYPTO)
 PLAN_HREF = "/planning?tab=haushalt"
 PROPERTY_HREF = "/planning"
+
+# Phase 10 D363 (§7.25, Luis 6 Dec 2026): the money above the reserve target today is invested
+# over this many months unless the household chose another number (lever above_target_months)
+ABOVE_TARGET_MONTHS = 12
 
 # The longest walk: forty years after the newest closed month (phase 10 §7.11 (a) 7).
 WALK_YEARS = 40
@@ -327,6 +332,9 @@ class Projection:
     levers: HouseholdLevers
     target: Decimal | None = None
     split: InvestmentSplit | None = None
+    # Phase 10 §7.25, D362–D365: the planned events' set-aside row and the target's rises;
+    # None without a prepared event or a need-class cost (the walk is the one before)
+    prepared: Preparation | None = None
 
 
 # Phase 10 §7.19 (c), D339 (Q-O208, Luis 5 Dec 2026: „Emergency mode“): what a month in
@@ -373,6 +381,8 @@ class WalkMonth:
     month: str  # YYYY-MM
     net_worth: Decimal
     reserve: Decimal  # the reserve row at the month's end, after what moved (D301)
+    # §7.25, D364: the money set aside for planned events at the month's end, beside the reserve
+    set_aside: Decimal = ZERO
     # D339: the month ran in „Notfallmodus“, and what it paused a month
     emergency: bool = False
     paused_plans: Decimal = ZERO
@@ -508,6 +518,17 @@ def _walk(
     target = None if p.target is None else Fraction(p.target)
     r0 = Fraction(p.reserve_start)
     reserve = r0
+    prep = p.prepared or Preparation()
+    pot = Fraction(0)  # D364: the set-aside row, beside the reserve
+    # D363: the money above the target at the start, less what D364 (b) sets aside, waits on
+    # the reserve row and is invested in `spread` equal parts, one a month from the first month
+    spread = levers.above_target_months or ABOVE_TARGET_MONTHS
+    pending = (
+        max(Fraction(0), r0 - target - Fraction(prep.lump))
+        if shares and target is not None
+        else Fraction(0)
+    )
+    part = pending / spread
     values = {c: Fraction(start.invested(c)) for c in CLASSES}
     pays: dict[PlanClass, _Paid] = {c: _Paid() for c in CLASSES}
     paid = {c: Fraction(0) for c in CLASSES}
@@ -530,6 +551,11 @@ def _walk(
             month_took["interest"] = Fraction(cent(_dec(reserve) * vc.reserve / 12))
             reserve += month_took["interest"]
         reserve += Fraction(inflow - running)
+        # D364: the month's set-aside out of its money, (b)'s lump in the first month, and what
+        # the set-aside row pays into the month (already in the month's income or one-off)
+        moved_aside = Fraction(prep.save(ym)) + (Fraction(prep.lump) if k == 1 else 0)
+        reserve -= moved_aside
+        pot += moved_aside - Fraction(prep.use(ym))
         if pause is not None:
             out.emergency.append(
                 EmergencyMonth(month=ym, paused_plans=pause[0], paused_wants=pause[1])
@@ -570,9 +596,12 @@ def _walk(
             out.used_up = ym
             break
         moved = Fraction(0)
-        if shares and target is not None and reserve > target:
-            moved = reserve - target
+        if shares and target is not None:
+            tgt = target + Fraction(prep.step_until(ym))  # D365
+            waiting = max(Fraction(0), pending - part) if k < spread else Fraction(0)
+            moved = max(Fraction(0), reserve - tgt - waiting)
             reserve -= moved
+            pending = min(waiting, max(Fraction(0), reserve - tgt))
         out.as_is[ym] = _cent(reserve)
         for c in CLASSES:
             pay = (
@@ -585,7 +614,7 @@ def _walk(
             paid[c] += pay
             if not taken:
                 out.invested += pay + spent.get(c, Fraction(0))
-        bank = _cent(Fraction(start.bank) + reserve - r0)
+        bank = _cent(Fraction(start.bank) + reserve + pot - r0)
         if monthly:
             now = {
                 c: values[c] if rate is None else _grown(values[c], Fraction(rate), pays[c])
@@ -606,6 +635,7 @@ def _walk(
                     month=ym,
                     net_worth=total,
                     reserve=_cent(reserve),
+                    set_aside=_cent(pot),
                     emergency=pause is not None,
                     paused_plans=ZERO if pause is None else pause[0],
                     paused_wants=ZERO if pause is None else pause[1],
@@ -775,6 +805,7 @@ def project_net_worth(
     levers: HouseholdLevers,
     target: Decimal | None = None,
     split: InvestmentSplit | None = None,
+    prepared: Preparation | None = None,
 ) -> ProjectionRun:
     """From the stored run at the newest closed month-end (`month_end`), on the household's
     typed rates; the app proposes none. `reserve_start` is the paths' start (the as_is row),
@@ -792,6 +823,7 @@ def project_net_worth(
         levers=levers,
         target=target,
         split=split,
+        prepared=prepared,
     )
     return points_of(p)
 

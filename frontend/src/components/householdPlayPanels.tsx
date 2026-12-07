@@ -11,11 +11,13 @@ import type { ReactNode } from "react";
 import type { components } from "@/api/types";
 import { useT } from "@/i18n";
 import { lineLabel, planning } from "@/i18n/planning";
+import { eventsText } from "@/i18n/events";
 import { playText } from "@/i18n/play";
 import { ErrorNotice } from "@/lib/ErrorNotice";
 import { HOUSEHOLD_GOAL } from "@/lib/planningRoutes";
 
 import { DetailPanel } from "./DetailPanel";
+import { EventPanelBody, useEventPanelTitle } from "./householdEvents";
 import { unsigned } from "./householdPlan";
 import { endFigure, FOLD_AT, type PlayModel, pointAt, reserveReached, segmentAt } from "./householdPlay";
 import {
@@ -45,7 +47,17 @@ type GoalPoint = components["schemas"]["GoalPoint"];
 
 export function PlayPanels({ id, model }: { id: string; model: PlayModel }) {
   const t = useT(playText);
+  const eventTitle = useEventPanelTitle()(id, model);
+  const e = useT(eventsText);
   const hasGoal = model.goalTarget != null;
+  if (eventTitle !== null) {
+    // §7.25 (h): the picker and the four forms
+    return (
+      <DetailPanel title={eventTitle} backLabel={t.back} onClose={model.detail.close}>
+        <EventPanelBody id={id} model={model} />
+      </DetailPanel>
+    );
+  }
   let title: ReactNode;
   let body: ReactNode;
   switch (id) {
@@ -78,7 +90,7 @@ export function PlayPanels({ id, model }: { id: string; model: PlayModel }) {
       body = <IncomePanel model={model} />;
       break;
     case "uebernehmen":
-      title = t.adoptTitle;
+      title = model.eventsChanged ? e.adoptPlan : t.adoptTitle;
       body = <AdoptPanel model={model} />;
       break;
     default:

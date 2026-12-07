@@ -21,6 +21,7 @@ from db.test_services_health import _book
 from db.test_services_health_snapshots import NOW, TODAY
 
 from hausbuch.rules.errors import HOUSEHOLD_SCENARIO_BUDGET_INVALID
+from hausbuch.rules.plan import projection as N_SPREAD
 from hausbuch.schemas.allocation import AllocationCategory as C
 from hausbuch.schemas.api import BudgetCollision, InboxItemKind
 from hausbuch.schemas.budget import BudgetJudgementWord, BudgetTriggerKind
@@ -54,6 +55,14 @@ def world(app_engine, fresh_workspaces) -> World:
     _series(w)
     _follow(w, None, goal=_goal("100000.00"))
     return w
+
+
+@pytest.fixture(autouse=True)
+def _above_target_at_once(monkeypatch):
+    """Phase 10 §7.25 (b), D363: these figures were worked for the walk that invests the money
+    above the reserve target in the first month (D301 (a) 3); the default is now 12 months, so
+    the file runs with the at-once spread (the lever's value 1), which D363 keeps."""
+    monkeypatch.setattr(N_SPREAD, "ABOVE_TARGET_MONTHS", 1)
 
 
 def _read(world: World, month: str | None = None):

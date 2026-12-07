@@ -26,11 +26,15 @@
   .reserve-cols .k-col {
     display: contents;
   }
-  .reserve-cols .reserve-main {
+  /* §7.25, 33d frame 14: the money set aside right under the reserve, a month inside a leave
+     after the money to invest */
+  .reserve-cols .reserve-main,
+  .reserve-cols .ev-setaside {
     order: 1;
   }
   .reserve-cols .reserve-ways,
-  .reserve-cols .reserve-above {
+  .reserve-cols .reserve-above,
+  .reserve-cols .ev-leavemonth {
     order: 2;
   }
   .reserve-cols .reserve-counts {
