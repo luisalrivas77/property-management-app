@@ -1,0 +1,135 @@
+# Phase 10 §7.33, D420–D425: a coin's average purchase price („Ø Kaufpreis“), the chip when
+# today's price is more than 10 % below it, and „Nachkaufen senkt den Schnitt“: the plan's
+# monthly crypto amount × 1, 2, 3 and 6 months with the new average each gives, and the rule of
+# thumb (buy as many units as you hold).
+# Invented coins and figures (never the mockup's, never the household's); the expectations were
+# computed once by hand with exact fractions (tests' scratch script, not the app's code):
+# the average and the new averages to 8 places half up, the units bought to 8 places half up,
+# `versus` (price × units ÷ cost − 1) to 6 places half up, the rule of thumb's amount
+# (units × price) to the cent half up. The chip decides on the unrounded values:
+# price × units < 0.9 × cost. `rebuy` is null when there is no chip; `rows` is empty when the
+# plan gives no amount (`monthly` null).
+# tests/rules/test_phase10_coin_average.py replays rules/coin_average.py on the same inputs.
+
+cases:
+  # Two purchases still held; the price 20.1 % below the average.
+  - name: below_with_plan
+    lots: [{units: "0.5", cost: "1210.00"}, {units: "0.25", cost: "480.50"}]
+    price: "1800"
+    monthly: "125.00"
+    expect:
+      cost: "1690.50"
+      units: "0.75"
+      average: "2254.00000000"
+      versus: "-0.201420"
+      below: true
+      rebuy:
+        half_gap: {amount: "1350.00", units: "0.75", units_after: "1.5", paid_after: "3040.50", average: "2027.00000000"}
+        rows:
+          - {months: 1, amount: "125.00", units: "0.06944444", units_after: "0.81944444", paid_after: "1815.50", average: "2215.52543575"}
+          - {months: 2, amount: "250.00", units: "0.13888889", units_after: "0.88888889", paid_after: "1940.50", average: "2183.06249727"}
+          - {months: 3, amount: "375.00", units: "0.20833333", units_after: "0.95833333", paid_after: "2065.50", average: "2155.30435532"}
+          - {months: 6, amount: "750.00", units: "0.41666667", units_after: "1.16666667", paid_after: "2440.50", average: "2091.85713688"}
+
+  # Exactly 10 % below: not more than 10 %, so no chip and no table.
+  - name: exactly_ten_percent
+    lots: [{units: "10", cost: "1000.00"}]
+    price: "90"
+    monthly: "50.00"
+    expect: {cost: "1000.00", units: "10", average: "100.00000000", versus: "-0.100000", below: false, rebuy: null}
+
+  # A cent below that: the chip and the table.
+  - name: just_over_ten_percent
+    lots: [{units: "10", cost: "1000.00"}]
+    price: "89.99"
+    monthly: "50.00"
+    expect:
+      cost: "1000.00"
+      units: "10"
+      average: "100.00000000"
+      versus: "-0.100100"
+      below: true
+      rebuy:
+        half_gap: {amount: "899.90", units: "10", units_after: "20", paid_after: "1899.90", average: "94.99500000"}
+        rows:
+          - {months: 1, amount: "50.00", units: "0.55561729", units_after: "10.55561729", paid_after: "1050.00", average: "99.47310244"}
+          - {months: 2, amount: "100.00", units: "1.11123458", units_after: "11.11123458", paid_after: "1100.00", average: "98.99889990"}
+          - {months: 3, amount: "150.00", units: "1.66685187", units_after: "11.66685187", paid_after: "1150.00", average: "98.56986382"}
+          - {months: 6, amount: "300.00", units: "3.33370374", units_after: "13.33370374", paid_after: "1300.00", average: "97.49729148"}
+
+  # Above the average: the average and how far above, nothing else.
+  - name: above_average
+    lots: [{units: "2", cost: "300.00"}, {units: "1", cost: "180.00"}]
+    price: "200"
+    monthly: "40.00"
+    expect: {cost: "480.00", units: "3", average: "160.00000000", versus: "0.250000", below: false, rebuy: null}
+
+  # Below, but the plan gives no crypto amount: the rule of thumb only.
+  - name: below_no_plan
+    lots: [{units: "400", cost: "100.00"}]
+    price: "0.2"
+    monthly: null
+    expect:
+      cost: "100.00"
+      units: "400"
+      average: "0.25000000"
+      versus: "-0.200000"
+      below: true
+      rebuy:
+        half_gap: {amount: "80.00", units: "400", units_after: "800", paid_after: "180.00", average: "0.22500000"}
+        rows: []
+
+  # A plan amount of 0 € is no amount either.
+  - name: below_zero_plan
+    lots: [{units: "400", cost: "100.00"}]
+    price: "0.2"
+    monthly: "0.00"
+    expect:
+      cost: "100.00"
+      units: "400"
+      average: "0.25000000"
+      versus: "-0.200000"
+      below: true
+      rebuy:
+        half_gap: {amount: "80.00", units: "400", units_after: "800", paid_after: "180.00", average: "0.22500000"}
+        rows: []
+
+  # A token priced far below a cent: 8 places still carry it.
+  - name: small_price
+    lots: [{units: "1500000", cost: "45.00"}]
+    price: "0.000021"
+    monthly: "20.00"
+    expect:
+      cost: "45.00"
+      units: "1500000"
+      average: "0.00003000"
+      versus: "-0.300000"
+      below: true
+      rebuy:
+        half_gap: {amount: "31.50", units: "1500000", units_after: "3000000", paid_after: "76.50", average: "0.00002550"}
+        rows:
+          - {months: 1, amount: "20.00", units: "952380.95238095", units_after: "2452380.95238095", paid_after: "65.00", average: "0.00002650"}
+          - {months: 2, amount: "40.00", units: "1904761.90476190", units_after: "3404761.90476190", paid_after: "85.00", average: "0.00002497"}
+          - {months: 3, amount: "60.00", units: "2857142.85714286", units_after: "4357142.85714286", paid_after: "105.00", average: "0.00002410"}
+          - {months: 6, amount: "120.00", units: "5714285.71428571", units_after: "7214285.71428571", paid_after: "165.00", average: "0.00002287"}
+
+  # A purchase without a purchase price: no average, so no chip and no table.
+  - name: lot_without_cost
+    lots: [{units: "1", cost: "500.00"}, {units: "1", cost: null}]
+    price: "100"
+    monthly: "50.00"
+    expect: {cost: null, units: "2", average: null, versus: null, below: false, rebuy: null}
+
+  # Everything held came for nothing (cost 0): no average.
+  - name: zero_cost
+    lots: [{units: "3", cost: "0.00"}]
+    price: "100"
+    monthly: "50.00"
+    expect: {cost: "0.00", units: "3", average: null, versus: null, below: false, rebuy: null}
+
+  # No price today: the average shows, no comparison, no chip.
+  - name: no_price
+    lots: [{units: "4", cost: "1000.00"}]
+    price: null
+    monthly: "50.00"
+    expect: {cost: "1000.00", units: "4", average: "250.00000000", versus: null, below: false, rebuy: null}
