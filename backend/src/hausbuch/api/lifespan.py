@@ -25,6 +25,7 @@ while the worker winds down.
 """
 
 import asyncio
+import gc
 import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
@@ -67,6 +68,12 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         refresher.start()
     if start_warm is not None:
         start_warm.start()
+    # Phase 10 §7.32 (g), D418 (Q-O251, Luis 7 Dec 2026): everything start-up built (the
+    # imported modules, the rule data, the schemas) moves into the collector's permanent
+    # generation, so a full collection inside a request no longer walks it (0.35–0.45 s now
+    # and then before). Changes no figure; objects made later are collected as before.
+    gc.collect()
+    gc.freeze()
     try:
         yield
     finally:
