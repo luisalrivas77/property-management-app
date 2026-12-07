@@ -47,7 +47,7 @@ class SpendingMarkAnswer(StrEnum):
     AUTO = "auto"
     PAYEE_REGULAR = "payee_regular"
     PAYEE_AUTO = "payee_auto"
-    # Phase 10 §7.29 (b), D391, D392 (migration 0064), on a series: „Kein Abo“ on a series the
+    # Phase 10 §7.29 (b), D391, D392 (migration 0066), on a series: „Kein Abo“ on a series the
     # code found (`hidden` stays „Abo beendet“ there, and „Kein Abo“ on an AI series), and
     # „Läuft noch“ (the series runs; its missed payment asked no more until the next one)
     NOT_SUBSCRIPTION = "not_subscription"

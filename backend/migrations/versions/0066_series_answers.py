@@ -12,15 +12,15 @@ The downgrade is refused while a mark uses a new answer (the old CHECKs would re
 downgrade never drops data). It lifts FORCE RLS for the check, since the owner has no workspace
 set, and restores it.
 
-Revision ID: 0064_series_answers
-Revises: 0063_sell_ready_scope
+Revision ID: 0066_series_answers
+Revises: 0065_business_trips
 Create Date: 2026-12-07
 """
 
 from alembic import op
 
-revision = "0064_series_answers"
-down_revision = "0063_sell_ready_scope"
+revision = "0066_series_answers"
+down_revision = "0065_business_trips"
 branch_labels = None
 depends_on = None
 

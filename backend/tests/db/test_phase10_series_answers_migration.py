@@ -1,4 +1,4 @@
-"""Migration 0064 (docs/phases/phase-10.md §7.29 (b), D391, D392): `spending_mark` accepts the
+"""Migration 0066 (docs/phases/phase-10.md §7.29 (b), D391, D392): `spending_mark` accepts the
 series answers `not_subscription` and `running` beside `hidden` and `shown`, in the series'
 shape only; the downgrade restores 0063's CHECKs exactly and is refused while a mark uses a
 new answer. Synthetic data only."""
@@ -11,8 +11,8 @@ from db.test_phase6_migration import _as_owner, _forced, _new_workspace
 from psycopg import errors
 from sqlalchemy.exc import DBAPIError
 
-HEAD = "0064_series_answers"
-PREVIOUS = "0063_sell_ready_scope"
+HEAD = "0066_series_answers"
+PREVIOUS = "0065_business_trips"
 
 
 def _checks(conn) -> list[str]:
@@ -41,7 +41,7 @@ def _payment_mark(conn, ws, answer: str) -> None:
     )
 
 
-def test_0064_runs_up_down_and_up_and_refuses_while_a_new_answer_exists():
+def test_0066_runs_up_down_and_up_and_refuses_while_a_new_answer_exists():
     name = create_database()
     try:
         alembic(name, "upgrade", PREVIOUS)
