@@ -11,7 +11,7 @@ from test_perf_actuals import assert_year
 from test_perf_sale import assert_sale
 
 from hausbuch.rules.performance.projection import actual_year, project
-from hausbuch.rules.performance.rest_of_year import forecast_of
+from hausbuch.rules.performance.rest_of_year import INCOME, LOAN, counted_rows, forecast_of
 from hausbuch.rules.performance.synthesize import snap_cadence, synthesize
 from hausbuch.rules.tax import registry
 from hausbuch.rules.tax.tariff import total_tax
@@ -229,24 +229,69 @@ def test_snap_cadence(months, cadence):
     assert snap_cadence(Decimal(months)) == cadence
 
 
+def _booked_through(facts, today: date):
+    """Case A's facts as on `today`: the lines booked after it are not in yet."""
+    return facts.model_copy(
+        update={"allocations": [a for a in facts.allocations if a.booking_date <= today]}
+    )
+
+
 def test_the_running_year_s_forecast_months_count_in_the_sale():
-    """Phase 10 §7.29 (f), D395: on 20 Nov 2026 case A's 2026 is still running; its forecast
-    months (rest_of_year, a booked month never forecast) join 2026's cash flow in the sale, the
-    actual year's own figures stay. On 31 Dec nothing is forecast (the cases above)."""
+    """Phase 10 §7.29 (f), D395: on 20 Nov 2026 case A's 2026 is still running (its lines up to
+    that day, so none is booked twice); its forecast (rest_of_year, counted per basis) less the
+    upkeep of the two months left and the tax difference joins 2026's cash flow in the sale, the
+    actual year's own figures stay. No forecast row repeats a counted line of its basis and
+    month. On 31 Dec nothing is forecast (the cases above)."""
     case = _case("baseline_no_growth_tax_free_sale")
-    facts = case.facts.resolve()
     loans = {loan.loan_id: loan.terms for loan in case.loans}
     today = date(2026, 11, 20)
+    facts = _booked_through(case.facts.resolve(), today)
     got = project(facts, case.levers, case.owners, case.income_inputs, today, loans)
     found = forecast_of(facts, loans, today)
     assert found is not None
-    forecast = found[1].net_cash
-    assert forecast != 0 and got.rest_of_year_cash == forecast
+    cash = found.rest.net_cash
+    assert cash != 0 and got.rest_of_year_cash is not None
+    # December's rent, NK, rate and Hausgeld; November's and December's bank fees
+    assert found.rest.months == (11, 12)
+    counted = {
+        (a.category, a.tenancy_id or a.loan_id or a.category, a.booking_date.month)
+        for a in counted_rows(facts, 2026)
+    }
+    for row in found.rest.rows:
+        basis = row.basis if row.category in INCOME | LOAN else row.category
+        assert (row.category, basis, row.month) not in counted
+    upkeep = Decimal("100.00")  # 600.00 × 2 ÷ 12
+    tax = cash - upkeep - got.rest_of_year_cash
+    assert tax != 0  # the forecast's rows and the upkeep move the year's tax
     actual = actual_year(facts, 2026, today, case.owners, case.income_inputs)
     flows = {f.on: f.amount for f in got.sale.flows if f.kind == "cash_flow"}
-    assert flows[date(2026, 12, 31)] == actual.net_cash + forecast
+    assert flows[date(2026, 12, 31)] == actual.net_cash + got.rest_of_year_cash
     assert flows[date(2027, 12, 31)] == got.years[0].net_cash
     on_31_december = project(
         facts, case.levers, case.owners, case.income_inputs, date(2026, 12, 31), loans
     )
     assert on_31_december.rest_of_year_cash is None
+
+
+def test_no_step_at_new_year():
+    """§7.29 (f) 2 (the review measured +330.00 here): on 31 Dec 2026 case A's 2027 is a
+    projected year; on 1 Jan 2027 it is the year so far (January's rent, paid on 29 Dec) plus
+    its forecast less the upkeep and the tax difference of the 12 months left. The sale's 2027
+    cash flow, its profit and its IRR are the same on both days (no growth in case A)."""
+    case = _case("baseline_no_growth_tax_free_sale")
+    facts = case.facts.resolve()
+    loans = {loan.loan_id: loan.terms for loan in case.loans}
+
+    def on(today: date):
+        return project(facts, case.levers, case.owners, case.income_inputs, today, loans)
+
+    before, after = on(date(2026, 12, 31)), on(date(2027, 1, 1))
+    assert before.rest_of_year_cash is None and after.rest_of_year_cash is not None
+
+    def flow_2027(p) -> Decimal:
+        (amount,) = [f.amount for f in p.sale.flows if f.kind == "cash_flow" and f.on.year == 2027]
+        return amount
+
+    assert abs(flow_2027(after) - flow_2027(before)) <= Decimal("0.01")
+    assert abs(after.sale.profit - before.sale.profit) <= Decimal("0.01")
+    assert after.sale.irr == before.sale.irr

@@ -18454,13 +18454,16 @@ export interface components {
         ReserveState: "below" | "reached";
         /**
          * RestOfYear
-         * @description Phase 10 §7.28 (f), D388 (33j frame 6, „davon 1 Monat Prognose“): the running year's
-         *     months after `through_month` as a forecast from the rent rows, the loan schedules and the
-         *     cost lines; never stored, never booked, never in the projection, the sale or the goal.
-         *     `first_month` is January, or the handover's month in the purchase year; `through_month` the
-         *     last month whose regular payments are all booked (None: none); the sums are magnitudes,
+         * @description Phase 10 §7.28 (f), D388 (33j frame 6, „davon 1 Monat Prognose“), amended by §7.29 (f) 1:
+         *     the running year's forecast, counted per basis (each tenancy's rent and NK, each loan's
+         *     interest and principal, each cost line: its expected months less the lines the year counts)
+         *     from the rent rows, the loan schedules and the cost lines; never stored, never booked.
+         *     `months` are the rows' months; `first_month` is January, or the handover's month in the
+         *     purchase year; `through_month` (shown only) the last month whose rents and rates are paid as
+         *     often as they expect to it (None: none); the sums are magnitudes,
          *     net_cash = rent_in + umlagen_in − loan_payments − other_costs; year_net_cash = the actual
-         *     year so far's net_cash + net_cash.
+         *     year so far's net_cash + net_cash. The sale and the payback count it with the upkeep and the
+         *     tax difference of the months left (Projection.rest_of_year_cash).
          */
         RestOfYear: {
             /** Year */

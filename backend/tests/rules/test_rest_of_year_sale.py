@@ -10,7 +10,12 @@ import fixture_models_phase10 as phase10
 import pytest
 
 from hausbuch.rules.performance import payback as rules
-from hausbuch.rules.performance.projection import running_forecast, year_cash_flows
+from hausbuch.rules.performance.projection import (
+    months_left,
+    running_cash,
+    running_forecast,
+    year_cash_flows,
+)
 from hausbuch.schemas.performance import YearFigures, YearKind
 
 FIXTURE = phase10.load("rest_of_year_sale")
@@ -63,3 +68,18 @@ def test_running_forecast_needs_the_running_year_still_running():
     closed = [_year(2025, "actual", Decimal("1.00"))]
     assert running_forecast(None, {}, date(2026, 6, 1), closed) is None  # type: ignore[arg-type]
     assert running_forecast(None, {}, date(2026, 6, 1), []) is None  # type: ignore[arg-type]
+
+
+@pytest.mark.rule
+@pytest.mark.parametrize("case", FIXTURE.running_cash, ids=[c.id for c in FIXTURE.running_cash])
+def test_running_cash(case):
+    """§7.29 (f) 2: the forecast as the sale counts it; on 1 Jan the year so far plus it is the
+    year the projection had on 31 Dec."""
+    months = months_left(case.today, case.first_month)
+    upkeep, tax, total = running_cash(
+        case.cash, case.upkeep_per_year, months, case.effect_with, case.effect_actual
+    )
+    want = case.expect
+    assert (months, upkeep, tax, total) == (want.months, want.upkeep, want.tax, want.running_cash)
+    if case.actual_net_cash is not None and case.projected_net_cash is not None:
+        assert abs(case.actual_net_cash + total - case.projected_net_cash) <= Decimal("0.01")

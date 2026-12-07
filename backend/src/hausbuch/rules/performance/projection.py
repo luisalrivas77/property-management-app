@@ -12,9 +12,11 @@ packaged YAML files once). Nothing is stored.
   the year's base (carried forward), value = today_value × (1 + value_growth)^n half-up,
   equity = value − the loans' balance. The sale on 31 Dec of the sale year closes it.
   Phase 10 §7.29 (f), D395 (Q-O235): the running year's cash flow in the sale is its actual net
-  cash so far plus the net cash of its forecast months (rules/performance/rest_of_year, a booked
-  month never forecast), so no month between today and next January is missing; the year's own
-  figures stay the actual. sale_today() sells today and counts no forecast.
+  cash so far plus its forecast (rules/performance/rest_of_year, counted per basis: a payment
+  booked never forecast, one missing forecast) less the scenario's upkeep and the tax difference
+  of the months left (running_cash), so no month between today and next January is missing and
+  nothing steps at New Year; the year's own figures stay the actual. sale_today() sells today
+  and counts no forecast.
 
 Drafts of projected years run with checklist, today, coverage and pending cleared, over every
 synthesized row of every projected year (as phase 3 reads every year's allocations); their
@@ -25,13 +27,14 @@ from collections.abc import Callable, Mapping, Sequence
 from datetime import date
 from decimal import Decimal
 from functools import cache
-from uuid import UUID
+from uuid import UUID, uuid5
 
 from hausbuch.rules.tax import registry
 from hausbuch.rules.tax._common import RunYears, afa_facts, of_year
 from hausbuch.rules.tax.draft import draft
 from hausbuch.rules.tax.rounding import cents
 from hausbuch.rules.tax.spekulation import tax_free_from
+from hausbuch.schemas.allocation import AllocationCategory as C
 from hausbuch.schemas.employment import OwnerEmployment
 from hausbuch.schemas.enums import IncomeInputKind
 from hausbuch.schemas.loan import LoanTerms
@@ -53,19 +56,23 @@ from hausbuch.schemas.performance import (
     ZveEstimate,
 )
 from hausbuch.schemas.tax import (
+    AllocationFact,
     AnlageVDraft,
     DraftFacts,
+    ExcludeFrom15Pct,
     OpenLines,
     RuleSet,
     SourceRef,
+    TaxInputFact,
+    TaxInputKind,
     TaxOwner,
     WarningCode,
 )
 
 from .income import in_force, year_tax_effect
-from .rest_of_year import forecast_of
+from .rest_of_year import INCOME, LOAN, Forecast, forecast_of
 from .sale import SaleFacts, sale
-from .synthesize import synthesize
+from .synthesize import NAMESPACE, synthesize
 from .year_figures import year_figures
 
 ZERO = Decimal("0.00")
@@ -263,7 +270,22 @@ def project(
         for y in range(prop.purchase_date.year, today.year + 1)
     ]
 
-    rest = running_forecast(facts, loans, today, actual)
+    found = running_forecast(facts, loans, today, actual)
+    rest = None
+    if found is not None:
+        rest = _running_cash(
+            facts,
+            found,
+            levers,
+            today,
+            actual[-1],
+            owners,
+            inputs,
+            rule_sets,
+            tariffs,
+            drafts,
+            contexts,
+        )
     synthesis = synthesize(
         facts, levers, loans, today, scenario_id=scenario_id, rule_sets=rule_sets
     )
@@ -387,10 +409,11 @@ def running_forecast(
     loans: Mapping[UUID, LoanTerms | None],
     today: date,
     actual: Sequence[YearFigures],
-) -> Decimal | None:
-    """§7.29 (f), D395: the net cash of the running year's forecast months, when the newest
-    actual year is today's and still running (ACTUAL_PARTIAL) and the property is still owned
-    after it; None otherwise (31 Dec, a handover after today's year, the ownership ended)."""
+) -> Forecast | None:
+    """§7.29 (f), D395: the running year's forecast (its rows' net cash before upkeep and tax),
+    when the newest actual year is today's and still running (ACTUAL_PARTIAL) and the property
+    is still owned after it; None otherwise (31 Dec, a handover after today's year, the
+    ownership ended)."""
     if (
         not actual
         or actual[-1].year != today.year
@@ -400,8 +423,126 @@ def running_forecast(
     ended = facts.property.ownership_ended_on
     if ended is not None and ended.year <= today.year:
         return None
-    found = forecast_of(facts, loans, today)
-    return None if found is None else found[1].net_cash
+    return forecast_of(facts, loans, today)
+
+
+def months_left(today: date, first_month: int) -> int:
+    """§7.29 (f) 2: the running year's months still to come, today's included (12 on 1 Jan),
+    from the handover's month in a purchase year whose handover is still ahead."""
+    return 13 - max(today.month, first_month)
+
+
+def pro_rata_upkeep(upkeep_per_year: Decimal, months: int) -> Decimal:
+    """The scenario's upkeep for `months` of a year, at the first projected year's level."""
+    return cents(upkeep_per_year * months / 12)
+
+
+def running_cash(
+    cash: Decimal,
+    upkeep_per_year: Decimal,
+    months: int,
+    effect_with: Decimal | None,
+    effect_actual: Decimal | None,
+) -> tuple[Decimal, Decimal, Decimal]:
+    """§7.29 (f) 2 (fixture rest_of_year_sale.yaml `running_cash`): (upkeep, tax, running cash)
+    of the running year's forecast as the sale counts it: cash − upkeep − tax, the tax being the
+    year's effect with the forecast and upkeep rows less the effect it carries (0 without
+    either)."""
+    upkeep = pro_rata_upkeep(upkeep_per_year, months)
+    tax = ZERO if effect_with is None or effect_actual is None else effect_with - effect_actual
+    return upkeep, tax, cash - upkeep - tax
+
+
+def _forecast_facts(facts: DraftFacts, found: Forecast, upkeep: Decimal, year: int) -> DraftFacts:
+    """The real facts with the forecast's rows and the upkeep row as lines of `year` (never
+    stored), for the year's draft as a projected year is drafted (the upkeep row out of the
+    15 % test, as synthesize's)."""
+    prop = facts.property
+    units = {t.id: t.unit_id for t in facts.tenancies}
+    lines = {a.allocation_id: a for a in facts.allocations}
+
+    def uid(*parts: object) -> UUID:
+        return uuid5(NAMESPACE, "|".join(str(p) for p in ("forecast", prop.id, year, *parts)))
+
+    rows = []
+    for i, r in enumerate(found.rest.rows):
+        if r.category in INCOME:
+            extra = {"tenancy_id": r.basis, "unit_id": units.get(r.basis)}
+        elif r.category in LOAN:
+            extra = {"loan_id": r.basis}
+        else:
+            line = lines.get(r.basis)
+            extra = {"unit_id": line.unit_id if line is not None else None}
+        rows.append(
+            AllocationFact(
+                allocation_id=uid(i),
+                booking_date=date(year, r.month, 15),
+                amount=r.amount,
+                category=r.category,
+                property_id=prop.id,
+                **extra,
+            )
+        )
+    tax_inputs = []
+    if upkeep != 0:
+        row = AllocationFact(
+            allocation_id=uid("upkeep"),
+            booking_date=date(year, 12, 15),
+            amount=-upkeep,
+            category=C.REPAIRS,
+            property_id=prop.id,
+        )
+        rows.append(row)
+        tax_inputs.append(
+            TaxInputFact(
+                id=uid("exclude_from_15pct"),
+                property_id=prop.id,
+                kind=TaxInputKind.EXCLUDE_FROM_15PCT,
+                allocation_id=row.allocation_id,
+                value=ExcludeFrom15Pct(reason="annual_maintenance"),
+            )
+        )
+    return _projected_facts(facts, rows, tax_inputs)
+
+
+def _running_cash(
+    facts: DraftFacts,
+    found: Forecast,
+    levers: Levers,
+    today: date,
+    so_far: YearFigures,
+    owners: Sequence[OwnerTaxProfile],
+    inputs: Sequence[IncomeInputFact],
+    rule_sets: RuleSets,
+    tariffs: Tariffs,
+    drafts: "_Drafts",
+    contexts: Contexts | None,
+) -> Decimal:
+    """§7.29 (f) 2: the forecast with the upkeep and the tax difference of the months left."""
+    year = today.year
+    months = months_left(today, found.first_month)
+    upkeep = pro_rata_upkeep(levers.upkeep_per_year, months)
+    effect_actual = so_far.tax_effect.effect if so_far.tax_effect is not None else None
+    effect_with = None
+    if effect_actual is not None:
+        running = _forecast_facts(facts, found, upkeep, year)
+        rule_set = rule_sets(year)
+        year_draft = draft(running, year, rule_set, years=RunYears(running.allocations)(rule_set))
+        employment, household = _contexts(contexts, year, year_draft.totals.result)
+        _, effect = year_tax_effect(
+            year,
+            year_draft.totals.result,
+            inputs,
+            owners,
+            tariffs(year),
+            assessed_result=drafts.result,
+            employment=employment,
+            household=household,
+        )
+        effect_with = effect.effect if effect is not None else None
+    return running_cash(
+        found.rest.net_cash, levers.upkeep_per_year, months, effect_with, effect_actual
+    )[2]
 
 
 def year_cash_flows(
