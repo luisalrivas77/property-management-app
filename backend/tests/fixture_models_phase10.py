@@ -320,6 +320,7 @@ class SeriesMarkIn(Schema):
     key: str
     interval: RecurringInterval
     answer: SpendingMarkAnswer
+    given_on: date | None = None  # §7.29 (b): the day it was given („Läuft noch“ reads it)
 
 
 class SeriesExpect(Schema):
@@ -331,6 +332,7 @@ class SeriesExpect(Schema):
     change: Money | None
     since: YearMonth | None
     payments: int
+    not_subscription: bool = False  # §7.29 (b), D391: hidden as „Kein Abo“
 
 
 class RecurringExpect(Schema):

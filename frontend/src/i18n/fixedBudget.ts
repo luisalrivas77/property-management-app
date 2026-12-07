@@ -136,6 +136,9 @@ const de = {
   stillRuns: "Läuft noch",
   subscriptionEnded: "Abo beendet",
   subscriptionEndedNote: "Beendet: zählt ab jetzt nicht mehr als feste Zahlung",
+  // §7.29 (b), D391, D392: „Kein Abo“ beside „Abo beendet“; „Läuft noch“ is remembered
+  notSubscriptionPanelNote: "Kein Abo: war nie eine feste Zahlung, zählt ab jetzt nicht mehr als eine",
+  stillRunsNoted: "Läuft noch: wir fragen erst wieder, wenn die nächste Abbuchung fehlt",
   thisMonth: "Diesen Monat",
   againstBudget: "gegen Budget",
   budgetVsGoal: "Budget gegen Ziel",
@@ -272,6 +275,8 @@ const en: Translation<typeof de> = {
   stillRuns: "Still running",
   subscriptionEnded: "Subscription ended",
   subscriptionEndedNote: "Ended: no longer counted as a fixed payment from now on",
+  notSubscriptionPanelNote: "Not a subscription: never was a fixed payment, no longer counted as one from now on",
+  stillRunsNoted: "Still running: we ask again only when the next debit is missing",
   thisMonth: "This month",
   againstBudget: "against the budget",
   budgetVsGoal: "Budget against the goal",

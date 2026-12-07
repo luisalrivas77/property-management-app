@@ -192,6 +192,54 @@ def test_one_missed_payment_is_maybe_ended_once_the_account_reads_on(world, priv
     assert state() is RecurringState.MAYBE_ENDED
 
 
+def test_kein_abo_and_laeuft_noch_on_a_series_the_code_found(world, private):
+    """§7.29 (b), D391, D392: „Kein Abo“ (`not_subscription`) lists the series under hidden,
+    flagged, as „Abo beendet“ (`hidden`) lists it unflagged; „Läuft noch“ (`running`), read
+    with the Berlin day it was given, keeps a maybe-ended series active until the next miss."""
+    for year, month in [(2026, m) for m in range(6, 13)] + [(2027, 1), (2027, 2)]:
+        _booked(
+            world,
+            private.line(date(year, month, 12), "-12.99", name=STREAMING),
+            "-12.99",
+            C.HH_STREAMING,
+        )
+    private.line(date(2027, 4, 1), "25.00", name="Erstattung Muster")  # the account reads on
+
+    def found():
+        got = world.query(recurring.recurring_payments, TODAY)
+        return [s for s in [*got.series, *got.hidden] if s.last_amount == Decimal("12.99")], got
+
+    ((series,), _) = found()
+    assert series.state is RecurringState.MAYBE_ENDED
+    for answer, flagged in ((A.NOT_SUBSCRIPTION, True), (A.HIDDEN, False)):
+        world.cmd(
+            spending_marks.record_series,
+            SeriesMarkRequest(key=series.key, interval=series.interval, answer=answer),
+        )
+        ((row,), got) = found()
+        assert row in got.hidden and bool(row.not_subscription) is flagged
+        assert ("not_subscription" in row.model_dump(mode="json")) is flagged
+
+    # „Läuft noch“ given on 9 Apr 2027 (Berlin; one interval missed then, as on 10 Apr): the
+    # stored day comes from created_at, so the row is written with that moment
+    with workspace_transaction(world.engine, world.ws) as conn:
+        conn.execute(
+            mark_table.insert().values(
+                workspace_id=world.ws,
+                series_key=series.key,
+                series_interval=series.interval.value,
+                answer=A.RUNNING.value,
+                created_at=datetime(2027, 4, 8, 22, 30, tzinfo=UTC),  # 9 Apr 00:30 in Berlin
+            )
+        )
+    ((row,), got) = found()
+    assert row in got.series and row.state is RecurringState.ACTIVE
+    # a month later a second interval is missed: asked again
+    later = world.query(recurring.recurring_payments, date(2027, 5, 20))
+    (row,) = [s for s in later.series if s.last_amount == Decimal("12.99")]
+    assert row.state is RecurringState.MAYBE_ENDED
+
+
 def test_a_regular_mark_moves_the_four_places_and_keeps_the_stored_month(world, private):
     """Phase 10 D334 (§7.18 (f) 1): the cargo bike of 870 € (at least 250 € and its code's
     median month 0, no series, the AI gate closed) counts as one-off by the size rule.

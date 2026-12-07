@@ -97,6 +97,14 @@ class CryptoAccount(Schema):
     cash_eur: Money = Decimal("0.00")
     total_eur: Money = Decimal("0.00")
     share: HoldingsRatio | None = None
+    # Phase 10 §7.29 (e), D394 (mockup 33i frames 7, 7b „Gewinn seit Kauf“), read-only: over
+    # its coins whose gain is known (a price and a cost for every open lot), their value today
+    # less what they cost = the gain; `unrealized_excluded` the coins left out. None while no
+    # coin's gain is known. The tab's own `unrealized_eur` is the Σ over every account.
+    bought_value_eur: Money | None = None  # „Wert heute“
+    bought_eur: Money | None = None  # „Gekauft für“
+    unrealized_eur: Money | None = None  # „Gewinn“
+    unrealized_excluded: int = Field(default=0, ge=0)
 
 
 class CryptoAssetSum(Schema):

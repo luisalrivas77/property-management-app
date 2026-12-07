@@ -42,6 +42,7 @@ def _row(series) -> dict:
         "change": series.change,
         "since": series.since,
         "payments": series.payments,
+        "not_subscription": bool(series.not_subscription),
     }
 
 
@@ -53,7 +54,7 @@ def _rows(rows) -> list[dict]:
 def test_recurring(case: phase10.RecurringCase):
     view = recurring(
         phase10.spending_lines(case.lines, case.id),
-        [SeriesMark(m.key, m.interval, m.answer) for m in case.marks],
+        [SeriesMark(m.key, m.interval, m.answer, m.given_on) for m in case.marks],
         today=case.today,
         history_start=case.history_start,
         accounts_through=phase10.accounts_through(case.accounts_through, case.id),

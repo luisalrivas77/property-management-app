@@ -214,6 +214,13 @@ const de = {
     "Kein Vorsprung: euer Plan braucht alles, Krypto eingeschlossen, um das Ziel zu erreichen. Darum ist nichts bereit zum Verkauf, bis der Plan wieder über dem Ziel liegt.",
   sellNoLeadLine: "Kein Vorsprung: euer Plan braucht alles",
   sellToGoal: "Zum Ziel",
+  // §7.29 (e), D394: a wallet's „Gewinn seit Kauf“ (frames 7, 7b)
+  accountGainNote:
+    "Coins, die von der Börse kamen, zählen mit dem Preis, den ihr dort bezahlt habt.",
+  accountGainExcluded: (n: number) =>
+    n === 1
+      ? "Ohne 1 Coin ohne Kurs oder Kaufpreis."
+      : `Ohne ${n} Coins ohne Kurs oder Kaufpreis.`,
 };
 
 type Messages = typeof de;
@@ -421,6 +428,12 @@ const en: Messages = {
     "No lead: your plan needs everything, crypto included, to reach the goal. So nothing is ready to sell until the plan is above the goal again.",
   sellNoLeadLine: "No lead: your plan needs everything",
   sellToGoal: "To the goal",
+  accountGainNote:
+    "Coins that came from the exchange count at the price you paid there.",
+  accountGainExcluded: (n: number) =>
+    n === 1
+      ? "Without 1 coin lacking a price or a purchase price."
+      : `Without ${n} coins lacking a price or a purchase price.`,
 };
 
 export const cryptoText = defineMessages({ de, en });

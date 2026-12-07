@@ -20962,6 +20962,48 @@
               }
             ],
             "title": "Share"
+          },
+          "bought_value_eur": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bought Value Eur"
+          },
+          "bought_eur": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bought Eur"
+          },
+          "unrealized_eur": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unrealized Eur"
+          },
+          "unrealized_excluded": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Unrealized Excluded",
+            "default": 0
           }
         },
         "additionalProperties": false,
@@ -46607,6 +46649,17 @@
               }
             ],
             "title": "Reason"
+          },
+          "not_subscription": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Not Subscription"
           }
         },
         "additionalProperties": false,
@@ -50283,7 +50336,7 @@
           "answer"
         ],
         "title": "SeriesMarkRequest",
-        "description": "POST /household/recurring-marks: „kein Abo“ (`hidden`) or „Wieder anzeigen“\n(`shown`) on a series, by its payee key and interval."
+        "description": "POST /household/recurring-marks: „Abo beendet“ / „kein Abo“ (`hidden`), „Wieder\nanzeigen“ (`shown`), „Kein Abo“ on a series the code found (`not_subscription`) or „Läuft\nnoch“ (`running`, §7.29 (b)) on a series, by its payee key and interval."
       },
       "SeriesSource": {
         "type": "string",
@@ -50970,7 +51023,9 @@
           "shown",
           "auto",
           "payee_regular",
-          "payee_auto"
+          "payee_auto",
+          "not_subscription",
+          "running"
         ],
         "title": "SpendingMarkAnswer",
         "description": "A person's answer (§7.9 (f)): `one_off` and `regular` on a single payment (an\nallocation, (c)); `hidden` („kein Abo“) and `shown` („Wieder anzeigen“) on a series (its\npayee key and interval, (b))."

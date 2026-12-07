@@ -8216,6 +8216,17 @@ export interface components {
             total_eur: string;
             /** Share */
             share?: string | null;
+            /** Bought Value Eur */
+            bought_value_eur?: string | null;
+            /** Bought Eur */
+            bought_eur?: string | null;
+            /** Unrealized Eur */
+            unrealized_eur?: string | null;
+            /**
+             * Unrealized Excluded
+             * @default 0
+             */
+            unrealized_excluded: number;
         };
         /**
          * CryptoAssetSum
@@ -17916,6 +17927,8 @@ export interface components {
             source: components["schemas"]["SeriesSource"];
             /** Reason */
             reason?: string | null;
+            /** Not Subscription */
+            not_subscription?: boolean | null;
         };
         /**
          * RecurringState
@@ -19309,8 +19322,9 @@ export interface components {
         SellState: "ready" | "price_low" | "not_tax_free" | "tax_free" | "no_cost" | "no_price";
         /**
          * SeriesMarkRequest
-         * @description POST /household/recurring-marks: „kein Abo“ (`hidden`) or „Wieder anzeigen“
-         *     (`shown`) on a series, by its payee key and interval.
+         * @description POST /household/recurring-marks: „Abo beendet“ / „kein Abo“ (`hidden`), „Wieder
+         *     anzeigen“ (`shown`), „Kein Abo“ on a series the code found (`not_subscription`) or „Läuft
+         *     noch“ (`running`, §7.29 (b)) on a series, by its payee key and interval.
          */
         SeriesMarkRequest: {
             /** Key */
@@ -19618,7 +19632,7 @@ export interface components {
          *     payee key and interval, (b)).
          * @enum {string}
          */
-        SpendingMarkAnswer: "one_off" | "regular" | "hidden" | "shown" | "auto" | "payee_regular" | "payee_auto";
+        SpendingMarkAnswer: "one_off" | "regular" | "hidden" | "shown" | "auto" | "payee_regular" | "payee_auto" | "not_subscription" | "running";
         /**
          * SpendingMarkRecorded
          * @description The answer as stored: the row's id and when.

@@ -213,6 +213,22 @@ def by_asset(coins: Iterable[CryptoCoin]) -> list[CryptoAssetSum]:
     )
 
 
+def _gain(by_account: Mapping[UUID, Sequence[CryptoCoin]], account: CryptoAccount) -> dict:
+    """§7.29 (e), D394: an account's „Gewinn seit Kauf“ over its coins whose gain is known
+    (value − cost per coin, rules above), so value − cost = gain exactly."""
+    coins = by_account.get(account.account_id, [])
+    known = [c for c in coins if c.unrealized_eur is not None]
+    if not known:
+        return {"unrealized_excluded": len(coins)}
+    zero = Decimal("0.00")
+    return {
+        "bought_value_eur": sum((c.value_eur or zero for c in known), zero),
+        "bought_eur": sum((c.cost_eur or zero for c in known), zero),
+        "unrealized_eur": sum((c.unrealized_eur or zero for c in known), zero),
+        "unrealized_excluded": len(coins) - len(known),
+    }
+
+
 def summary(
     on: date,
     coins: Sequence[CryptoCoin],
@@ -243,7 +259,10 @@ def summary(
         )
         for a in accounts
     ]
-    valued = [a.model_copy(update={"total_eur": a.value_eur + a.cash_eur}) for a in valued]
+    valued = [
+        a.model_copy(update={"total_eur": a.value_eur + a.cash_eur} | _gain(by_account, a))
+        for a in valued
+    ]
     total = sum((c.value_eur for c in coins if c.value_eur is not None), Decimal("0.00"))
     cash_total = sum((a.cash_eur for a in valued), Decimal("0.00"))
     with_cash = total + cash_total

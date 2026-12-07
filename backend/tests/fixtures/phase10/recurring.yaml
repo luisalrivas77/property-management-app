@@ -351,3 +351,80 @@ cases:
     - {key: 'LERNPORTAL MUSTER GMBH', interval: yearly, state: active, last_amount: '199.99', yearly_total: '199.99', change: null, since: null, payments: 9}
     hidden:
     - {key: 'SPRACHKURS ONLINE GMBH', interval: yearly, state: active, last_amount: '299.99', yearly_total: '299.99', change: null, since: null, payments: 10}
+# Added 7 Dec 2026 (§7.29 (b), D391, D392): „Kein Abo“ on a series the code found
+# (`not_subscription`: listed under `hidden`, flagged; `hidden` there stays „Abo beendet“) and
+# „Läuft noch“ (`running`, with the day `given_on` it was given): a maybe-ended series reads active
+# while that is the newest answer, given on or after the newest payment, and no interval was
+# missed since (floor((given_on - last payment) / 35) >= floor((today - last payment) / 35)).
+- id: kein_abo_and_abo_beendet
+  description: "the same lines as `stopped`; „Kein Abo“ on one series, „Abo beendet“ (hidden) on another"
+  today: '2026-11-24'
+  history_start: '2026-01-01'
+  lines:
+  - {id: 'ZTS_01', date: '2026-01-05', payee: 'Zeitschrift Verlag GmbH', category: 'hh_news', amount: '-9.90'}
+  - {id: 'ZTS_02', date: '2026-02-05', payee: 'Zeitschrift Verlag GmbH', category: 'hh_news', amount: '-9.90'}
+  - {id: 'ZTS_03', date: '2026-03-05', payee: 'Zeitschrift Verlag GmbH', category: 'hh_news', amount: '-9.90'}
+  - {id: 'ZTS_04', date: '2026-04-05', payee: 'Zeitschrift Verlag GmbH', category: 'hh_news', amount: '-9.90'}
+  - {id: 'ZTS_05', date: '2026-05-05', payee: 'Zeitschrift Verlag GmbH', category: 'hh_news', amount: '-9.90'}
+  - {id: 'ZTS_06', date: '2026-06-05', payee: 'Zeitschrift Verlag GmbH', category: 'hh_news', amount: '-9.90'}
+  - {id: 'ZTS_07', date: '2026-07-05', payee: 'Zeitschrift Verlag GmbH', category: 'hh_news', amount: '-9.90'}
+  - {id: 'ZTS_08', date: '2026-08-05', payee: 'Zeitschrift Verlag GmbH', category: 'hh_news', amount: '-9.90'}
+  - {id: 'ZTS_09', date: '2026-09-05', payee: 'Zeitschrift Verlag GmbH', category: 'hh_news', amount: '-9.90'}
+  - {id: 'MCF_01', date: '2026-08-01', payee: 'McFit GmbH', category: 'hh_sport', amount: '-39.90'}
+  - {id: 'MCF_02', date: '2026-09-01', payee: 'McFit GmbH', category: 'hh_sport', amount: '-39.90'}
+  - {id: 'MCF_03', date: '2026-10-01', payee: 'McFit GmbH', category: 'hh_sport', amount: '-39.90'}
+  - {id: 'MCF_04', date: '2026-11-01', payee: 'McFit GmbH', category: 'hh_sport', amount: '-39.90'}
+  accounts_through: {giro: '2026-11-20'}
+  marks:
+  - {key: 'ZEITSCHRIFT VERLAG GMBH', interval: monthly, answer: not_subscription, given_on: '2026-11-21'}
+  - {key: 'MCFIT GMBH', interval: monthly, answer: hidden, given_on: '2026-11-21'}
+  expect:
+    yearly_detectable: false
+    series: []
+    hidden:
+    - {key: 'MCFIT GMBH', interval: monthly, state: active, last_amount: '39.90', yearly_total: '478.80', change: null, since: null, payments: 4}
+    - {key: 'ZEITSCHRIFT VERLAG GMBH', interval: monthly, state: maybe_ended, last_amount: '9.90', yearly_total: '118.80', change: null, since: null, payments: 9, not_subscription: true}
+- id: laeuft_noch_noted
+  description: "`stopped`'s series (last paid 5 Sep, two intervals missed on 24 Nov) answered „Läuft noch“ on 20 Nov (76 days: two missed then too), so it reads active"
+  today: '2026-11-24'
+  history_start: '2026-01-01'
+  lines:
+  - {id: 'ZTS_01', date: '2026-01-05', payee: 'Zeitschrift Verlag GmbH', category: 'hh_news', amount: '-9.90'}
+  - {id: 'ZTS_02', date: '2026-02-05', payee: 'Zeitschrift Verlag GmbH', category: 'hh_news', amount: '-9.90'}
+  - {id: 'ZTS_03', date: '2026-03-05', payee: 'Zeitschrift Verlag GmbH', category: 'hh_news', amount: '-9.90'}
+  - {id: 'ZTS_04', date: '2026-04-05', payee: 'Zeitschrift Verlag GmbH', category: 'hh_news', amount: '-9.90'}
+  - {id: 'ZTS_05', date: '2026-05-05', payee: 'Zeitschrift Verlag GmbH', category: 'hh_news', amount: '-9.90'}
+  - {id: 'ZTS_06', date: '2026-06-05', payee: 'Zeitschrift Verlag GmbH', category: 'hh_news', amount: '-9.90'}
+  - {id: 'ZTS_07', date: '2026-07-05', payee: 'Zeitschrift Verlag GmbH', category: 'hh_news', amount: '-9.90'}
+  - {id: 'ZTS_08', date: '2026-08-05', payee: 'Zeitschrift Verlag GmbH', category: 'hh_news', amount: '-9.90'}
+  - {id: 'ZTS_09', date: '2026-09-05', payee: 'Zeitschrift Verlag GmbH', category: 'hh_news', amount: '-9.90'}
+  accounts_through: {giro: '2026-11-20'}
+  marks:
+  - {key: 'ZEITSCHRIFT VERLAG GMBH', interval: monthly, answer: running, given_on: '2026-11-20'}
+  expect:
+    yearly_detectable: false
+    series:
+    - {key: 'ZEITSCHRIFT VERLAG GMBH', interval: monthly, state: active, last_amount: '9.90', yearly_total: '118.80', change: null, since: null, payments: 9}
+    hidden: []
+- id: laeuft_noch_asks_again
+  description: "the same series answered „Läuft noch“ on 20 Oct (45 days: one interval missed then); by 24 Nov a second is missed, so it is maybe ended again"
+  today: '2026-11-24'
+  history_start: '2026-01-01'
+  lines:
+  - {id: 'ZTS_01', date: '2026-01-05', payee: 'Zeitschrift Verlag GmbH', category: 'hh_news', amount: '-9.90'}
+  - {id: 'ZTS_02', date: '2026-02-05', payee: 'Zeitschrift Verlag GmbH', category: 'hh_news', amount: '-9.90'}
+  - {id: 'ZTS_03', date: '2026-03-05', payee: 'Zeitschrift Verlag GmbH', category: 'hh_news', amount: '-9.90'}
+  - {id: 'ZTS_04', date: '2026-04-05', payee: 'Zeitschrift Verlag GmbH', category: 'hh_news', amount: '-9.90'}
+  - {id: 'ZTS_05', date: '2026-05-05', payee: 'Zeitschrift Verlag GmbH', category: 'hh_news', amount: '-9.90'}
+  - {id: 'ZTS_06', date: '2026-06-05', payee: 'Zeitschrift Verlag GmbH', category: 'hh_news', amount: '-9.90'}
+  - {id: 'ZTS_07', date: '2026-07-05', payee: 'Zeitschrift Verlag GmbH', category: 'hh_news', amount: '-9.90'}
+  - {id: 'ZTS_08', date: '2026-08-05', payee: 'Zeitschrift Verlag GmbH', category: 'hh_news', amount: '-9.90'}
+  - {id: 'ZTS_09', date: '2026-09-05', payee: 'Zeitschrift Verlag GmbH', category: 'hh_news', amount: '-9.90'}
+  accounts_through: {giro: '2026-11-20'}
+  marks:
+  - {key: 'ZEITSCHRIFT VERLAG GMBH', interval: monthly, answer: running, given_on: '2026-10-20'}
+  expect:
+    yearly_detectable: false
+    series:
+    - {key: 'ZEITSCHRIFT VERLAG GMBH', interval: monthly, state: maybe_ended, last_amount: '9.90', yearly_total: '118.80', change: null, since: null, payments: 9}
+    hidden: []

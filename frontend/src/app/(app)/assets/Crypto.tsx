@@ -1022,9 +1022,16 @@ function AccountPanel({
         ? 1
         : 0
     : 0;
+  // §7.29 (e), D394 (frames 7, 7b): „Gewinn seit Kauf“, the server's sums over the coins whose
+  // gain is known
+  const gainKnown =
+    account.unrealized_eur != null &&
+    account.bought_eur != null &&
+    account.bought_value_eur != null;
   const order = [
     waiting ? "waiting" : null,
     "coins",
+    gainKnown ? "gain" : null,
     ...Array<string>(perfSteps).fill("perf"),
     portfolio ? "pay" : null,
     coins.length > 0 || wallet ? "check" : null,
@@ -1143,12 +1150,53 @@ function AccountPanel({
           )}
           {lines.length > 0 ? <Calc lines={lines} /> : null}
         </PanelStep>
+        {gainKnown ? (
+          <PanelStep title={`${num("gain")} · ${c.coinStep2}`}>
+            <Calc
+              label={c.coinStep2}
+              lines={[
+                {
+                  key: "value",
+                  op: "carry",
+                  label: c.coinValueToday,
+                  value: kf.euro(account.bought_value_eur!),
+                },
+                {
+                  key: "cost",
+                  op: "−",
+                  label: c.coinBoughtFor,
+                  value: kf.euro(account.bought_eur!),
+                },
+                {
+                  key: "gain",
+                  op: "=",
+                  label: c.coinGain,
+                  value: kf.signedEuro(account.unrealized_eur!),
+                },
+              ]}
+            />
+            <Footnotes
+              notes={[
+                ...(account.unrealized_excluded
+                  ? [
+                      {
+                        text: c.accountGainExcluded(
+                          account.unrealized_excluded,
+                        ),
+                      },
+                    ]
+                  : []),
+                ...(wallet ? [{ text: c.accountGainNote }] : []),
+              ]}
+            />
+          </PanelStep>
+        ) : null}
         {portfolio ? (
           <>
             <PerformanceSteps
               figures={portfolio.figures}
               portfolios={[portfolio]}
-              first={num("coins") + 1}
+              first={num(gainKnown ? "gain" : "coins") + 1}
               note={c.perfNote}
             />
             <PanelStep title={`${num("pay")} · ${t.paymentsTitle}`}>

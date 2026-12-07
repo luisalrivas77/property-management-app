@@ -33,7 +33,7 @@ import {
 import { budgetLabelOf } from "./fixedBudget";
 import { type PathView } from "./goalPathWord";
 import { actionOf, diffHolds, hasPlan, largestDelay, monthOf, monthsBetween, wordTone } from "./goalView";
-import { type GoalExtras, lastRow, useDayYear, useDelayText, useMonthYear, ZIEL_IDS } from "./householdGoalScreen";
+import { type GoalExtras, lastRow, useDayYear, useDelayText, useMonthYear, useReasonText, ZIEL_IDS } from "./householdGoalScreen";
 import {
   Button,
   Buttons,
@@ -146,6 +146,8 @@ export function useGoalPanelTitle(): (id: string, props: GoalPanelProps) => stri
         return extras.events ? e.prepareTitle : null;
       case ZIEL_IDS.above:
         return extras.events?.above ? e.aboveTitle : null;
+      case ZIEL_IDS.reasons:
+        return (view?.adopted?.reasons ?? []).length > 0 ? t.reasonsTitle : null;
       default:
         return null;
     }
@@ -178,6 +180,8 @@ export function GoalPanelBody({ id, ...props }: GoalPanelProps & { id: string })
       return props.extras.events ? <PreparePanel view={props.extras.events} aboveLink={props.detail.linkProps(ZIEL_IDS.above)} /> : null;
     case ZIEL_IDS.above:
       return props.extras.events ? <AbovePanel view={props.extras.events} onSaved={props.reload} /> : null;
+    case ZIEL_IDS.reasons:
+      return <ReasonsPanel {...props} />;
     default:
       return null;
   }
@@ -999,6 +1003,31 @@ function BridgeStep({ props, title }: { props: GoalPanelProps; title: (text: str
 }
 
 /** Frame 21c: the plan and its budget saved together; Monat reads against it from now on. */
+/** §7.29 (c), D393: every reason the adopted plan moved, in the server's order (the card
+ * shows the first and „+ N weitere ›“), then „Plan prüfen“'s way back: adopt the new plan. */
+function ReasonsPanel(props: GoalPanelProps) {
+  const t = useT(goalScreenText);
+  const text = useReasonText();
+  const reasons = props.view?.adopted?.reasons ?? [];
+  return (
+    <>
+      <PanelHead eyebrow={t.eyebrow} label={t.reasonsTitle} number={String(reasons.length)} tone="warn" sub={t.reasonsSub} />
+      <PanelBody>
+        <RowList>
+          {reasons.map((reason, i) => (
+            <FigureRow key={i} label={text(reason)} figure="" />
+          ))}
+        </RowList>
+        <Buttons>
+          <Button secondary onClick={props.detail.close}>
+            {t.done}
+          </Button>
+        </Buttons>
+      </PanelBody>
+    </>
+  );
+}
+
 function SavedPanel(props: GoalPanelProps) {
   const t = useT(goalScreenText);
   const num = stepNumbers();
