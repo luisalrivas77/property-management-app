@@ -122,14 +122,27 @@ _WHOLE = (
     " (SELECT v.version FROM workspace_data_version v"
     "  WHERE v.workspace_id::text = current_setting('app.workspace_id', true)) AS version"
 )
-_STAMP_WHOLE = text(_WHOLE + ", NULL::json AS tables")
+_NO_TABLES = ", NULL::json AS tables"
 # §7.23 (f): the tables' versions in the same statement, so they and the whole version are read
 # from one snapshot; a table without a row is version 0
-_STAMP = text(
-    _WHOLE + ", (SELECT coalesce(json_object_agg(t.table_name, t.version), '{}'::json)"
+_TABLES = (
+    ", (SELECT coalesce(json_object_agg(t.table_name, t.version), '{}'::json)"
     " FROM workspace_table_version t"
     " WHERE t.workspace_id::text = current_setting('app.workspace_id', true)) AS tables"
 )
+# §7.30 (a), D404: the guard's scan counts in the stamp's own statement, so a part read costs
+# one round trip after it instead of two (the counters' own scans are never compared, _COUNTERS)
+_WITH_SCANS = (
+    ", (SELECT coalesce(json_object_agg(s.relname, s.seq_scan + coalesce(s.idx_scan, 0)),"
+    " '{}'::json) FROM pg_stat_xact_user_tables s) AS scans"
+)
+_STAMPS = {
+    (per_table, scans): text(
+        _WHOLE + (_TABLES if per_table else _NO_TABLES) + (_WITH_SCANS if scans else "")
+    )
+    for per_table in (False, True)
+    for scans in (False, True)
+}
 _HAS_TABLES = text("SELECT to_regclass('workspace_table_version') IS NOT NULL")
 # the engines whose database has migration 0062 (only a positive answer is kept, so a database
 # migrated while the process runs is used once seen, never the other way round)
@@ -412,12 +425,54 @@ def _per_table(conn: Connection) -> bool:
 
 def _stamp(conn: Connection, today: date | None) -> Stamp | None:
     """The key this transaction may keep under, or None: no workspace set, no version row,
-    or the transaction has written to a workspace (its rows are not the version's)."""
-    row = conn.execute(_STAMP if _per_table(conn) else _STAMP_WHOLE).one()
-    if not row.workspace or row.version is None or row.queued:
+    or the transaction has written to a workspace (its rows are not the version's).
+
+    §7.30 (a), D404: the stamp the connection's last statement read, while it has run no
+    other statement since (the same versions a statement now would read but for a commit
+    elsewhere meanwhile, which the part's check after its read sees as before); else read
+    now, where a part's read may be measured (the guard) with the scan counts in the same
+    statement, which the first part read right after it takes as its `before`."""
+    last = conn.info.get(_LAST_READ)
+    if last is not None:
+        return _stamped(last.base, today)
+    per_table = _per_table(conn)
+    stamp, _ = _stamp_scans(conn, today, RECORD or per_table, per_table)
+    return stamp
+
+
+_Base = tuple[UUID, int, tuple[tuple[str, int], ...] | None]
+
+
+@dataclass(frozen=True)
+class _LastRead:
+    """What the connection's last statement read of the stamp and the scan counts."""
+
+    base: _Base | None  # None: nothing may be kept (see `_stamp`)
+    counts: dict[str, int] | None
+
+
+def _stamped(base: _Base | None, today: date | None) -> Stamp | None:
+    if base is None:
         return None
-    tables = None if row.tables is None else tuple(sorted(row.tables.items()))
-    return Stamp(UUID(row.workspace), row.version, today, datetime.now(UTC).date(), tables)
+    workspace_id, version, tables = base
+    return Stamp(workspace_id, version, today, datetime.now(UTC).date(), tables)
+
+
+def _stamp_scans(
+    conn: Connection, today: date | None, scans: bool, per_table: bool | None = None
+) -> tuple[Stamp | None, dict[str, int] | None]:
+    """The stamp (as `_stamp`, always read now) and, with `scans`, the transaction's scan
+    counts (as `_scans`) from one statement; both are kept on the connection until its next
+    statement (`_stamp`, `_scans_now`)."""
+    per_table = _per_table(conn) if per_table is None else per_table
+    row = conn.execute(_STAMPS[(per_table, scans)]).one()
+    counts = {name: int(n) for name, n in row.scans.items()} if scans else None
+    base: _Base | None = None
+    if row.workspace and row.version is not None and not row.queued:
+        tables = None if row.tables is None else tuple(sorted(row.tables.items()))
+        base = (UUID(row.workspace), row.version, tables)
+    _keep_last(conn, _LastRead(base, counts))
+    return _stamped(base, today), counts
 
 
 @dataclass
@@ -449,6 +504,32 @@ _marked: "weakref.WeakKeyDictionary[Engine, frozenset[str]]" = weakref.WeakKeyDi
 
 def _scans(conn: Connection) -> dict[str, int]:
     return {r.relname: r.scans for r in conn.execute(_SCANS)}
+
+
+# §7.30 (a), D404: the stamp and the scan counts the connection's last statement read, until it
+# runs another statement or begins a transaction (the counts are the transaction's): a part read
+# right after a stamp or another part's check takes them instead of asking again
+_LAST_READ = "hausbuch_plan_inputs_last_read"
+_forgetting = False
+
+
+def _forget_last(conn: Connection, *_args: Any) -> None:
+    conn.info.pop(_LAST_READ, None)
+
+
+def _keep_last(conn: Connection, last: _LastRead) -> None:
+    global _forgetting
+    if not _forgetting:
+        sa_event.listen(Engine, "before_cursor_execute", _forget_last)
+        sa_event.listen(Engine, "begin", _forget_last)
+        _forgetting = True
+    conn.info[_LAST_READ] = last
+
+
+def _scans_now(conn: Connection) -> dict[str, int]:
+    """The transaction's scan counts now: those its last statement read, else read now."""
+    last = conn.info.get(_LAST_READ)
+    return _scans(conn) if last is None or last.counts is None else last.counts
 
 
 _EVENT_READ = re.compile(r"\b(?:FROM|JOIN)\s+event\b")
@@ -488,13 +569,16 @@ def _listen() -> None:
 
 
 def _outside(
-    conn: Connection, before: dict[str, int], tables: frozenset[str], events: set[str]
+    conn: Connection,
+    before: dict[str, int],
+    after: dict[str, int],
+    tables: frozenset[str],
+    events: set[str],
 ) -> tuple[list[str], list[str]]:
     """What the read scanned outside `tables` (each scanned table among them, a read of the
     event log declaring `event` or each type it filters on as `event:<type>`), and the tables
     it scanned without 0062's marks (never written to a version: only the whole version may
     keep a read of one)."""
-    after = _scans(conn)
     scanned = {t for t, n in after.items() if n != before.get(t, 0)} - _COUNTERS
     if conn.engine not in _marked:
         _marked[conn.engine] = frozenset(r.relname for r in conn.execute(_MARKED))
@@ -558,7 +642,7 @@ class PlanInputs:
             try:
                 if guard:
                     _listen()
-                before = _scans(self.conn) if guard else None
+                before = _scans_now(self.conn) if guard else None
                 value = read(self.conn)
             finally:
                 _frames.reset(token)
@@ -568,8 +652,16 @@ class PlanInputs:
                 # parts of this call it came from, read before it or inside it
                 used = [v[0] for k, v in self._local.items() if _kind(k) in uses]
                 tables = None if not used or None in used else tables.union(*used)
-            if before is not None and tables is not None:
-                outside, unmarked = _outside(self.conn, before, tables, frame.events)
+            measured = before is not None and tables is not None
+            # the check: the version again and, when measured, the scan counts, one statement
+            now, after = (
+                _stamp_scans(self.conn, self.today, measured or guard)
+                if measured or stamp is not None
+                else (None, None)
+            )
+            if measured:
+                assert before is not None and after is not None and tables is not None
+                outside, unmarked = _outside(self.conn, before, after, tables, frame.events)
                 if outside or unmarked:
                     message = (
                         f"part {kind or key!r} read {outside} outside its declared tables"
@@ -579,7 +671,7 @@ class PlanInputs:
                         raise UndeclaredRead(message)
                     logger.error("%s; kept under the whole version", message)
                     tables = None
-            if stamp is not None and _stamp(self.conn, self.today) == stamp:
+            if stamp is not None and now == stamp:
                 STORE.put(stamp, key, value, tables)
             return tables, value
 
