@@ -10883,6 +10883,8 @@ export interface components {
             wants_budget_total: string;
             /** Moved */
             moved: boolean;
+            /** Reasons */
+            reasons?: components["schemas"]["GoalPathReason"][];
         };
         /**
          * GoalPathBudgetChange
@@ -11014,6 +11016,45 @@ export interface components {
             /** Behind */
             behind: boolean;
         };
+        /**
+         * GoalPathReason
+         * @description One reason the adopted path moved (§7.27 (a), D376). `added`/`removed`: `item`, its
+         *     `label`, signed `amount` (a one-off's, an income change's monthly net, a purchase's or new
+         *     cost's amount, a pay change's monthly net, a leave none) and `month` (its first);
+         *     `event_kind` for an event. Every figure from the stored levers or the path read today.
+         */
+        GoalPathReason: {
+            kind: components["schemas"]["GoalPathReasonKind"];
+            item?: components["schemas"]["GoalPathReasonItem"] | null;
+            event_kind?: components["schemas"]["PlannedEventKind"] | null;
+            /** Label */
+            label?: string | null;
+            /** Amount */
+            amount?: string | null;
+            /** Month */
+            month?: string | null;
+            /** Then Amount */
+            then_amount?: string | null;
+            /** Now Amount */
+            now_amount?: string | null;
+            then_state?: components["schemas"]["GoalPathState"] | null;
+            now_state?: components["schemas"]["GoalPathState"] | null;
+            /** Then Rate */
+            then_rate?: string | null;
+            /** Now Rate */
+            now_rate?: string | null;
+        };
+        /**
+         * GoalPathReasonItem
+         * @enum {string}
+         */
+        GoalPathReasonItem: "one_off" | "event" | "income_change";
+        /**
+         * GoalPathReasonKind
+         * @description What moved the adopted path (phase 10 §7.27 (a), D376), in the order listed.
+         * @enum {string}
+         */
+        GoalPathReasonKind: "goal" | "rates" | "split" | "added" | "removed" | "anlegbar" | "needs";
         /**
          * GoalPathRow
          * @description One closed month-end since the path was adopted (§7.11 (i) item 6, 12): what was invested
@@ -13217,6 +13258,10 @@ export interface components {
             total_planned?: string | null;
             /** Total Paid */
             total_paid?: string | null;
+            /** Parts */
+            parts?: components["schemas"]["KindPlanPart"][] | null;
+            /** Started */
+            started?: string | null;
         };
         /**
          * KindPlanMonth
@@ -13232,6 +13277,29 @@ export interface components {
             paid: string;
             /** Difference */
             difference: string;
+        };
+        /**
+         * KindPlanPart
+         * @description One adopted path's part of the paid-in long view (phase 10 §7.27 (b), D379; 33f frame
+         *     10c): the closed months it counts (from its first month up to the next path's), the kind's
+         *     monthly amount at its split, planned = monthly × months and paid = Σ the months' purchases.
+         */
+        KindPlanPart: {
+            /**
+             * Since
+             * Format: date
+             */
+            since: string;
+            /** First Month */
+            first_month: string;
+            /** Months */
+            months: number;
+            /** Monthly */
+            monthly: string;
+            /** Planned */
+            planned: string;
+            /** Paid */
+            paid: string;
         };
         /**
          * LateBooking
@@ -17623,6 +17691,8 @@ export interface components {
             change?: string | null;
             /** Since */
             since?: string | null;
+            /** Before */
+            before?: string | null;
             /** Payments */
             payments: number;
             /** Sources */

@@ -90,6 +90,25 @@ cases:
       total_planned: null
       total_paid: null
 
+  - id: newest_not_counted_yet
+    # re-adopted on 5 Dec: December is the earlier path's (adopted 28 Nov), the newest counts
+    # from January, not closed yet; the long view holds the earlier path alone
+    plans:
+      - {since: "2026-11-28", monthly: "1900.00", share: "80"}
+      - {since: "2026-12-05", monthly: "2000.00", share: "80"}
+    closed_from: "2026-10"
+    closed_to: "2026-12"
+    else_planned: true
+    bought: {}
+    expect:
+      window: {months: 0, planned: "0.00", paid: "0.00", missing: []}
+      started: "2026-11-28"
+      parts:
+        - {since: "2026-11-28", first_month: "2026-12", months: 1, monthly: "1520.00", planned: "1520.00", paid: "1520.00"}
+      total_months: 1
+      total_planned: "1520.00"
+      total_paid: "1520.00"
+
   - id: earlier_without_split
     # an earlier path counting months has no split: the long view reads as before
     plans:

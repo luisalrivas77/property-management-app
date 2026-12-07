@@ -27,6 +27,7 @@ from collections.abc import Hashable
 # kind -> the tables its read scans
 TABLES: dict[str, frozenset[str]] = {
     "account_kinds": frozenset({"account"}),
+    "adopted_paths": frozenset({"household_scenario"}),  # §7.27, D378
     "advice_mode": frozenset({"workspace"}),
     "assessed": frozenset({"income_input"}),
     "assets_overview": frozenset(

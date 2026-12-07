@@ -497,6 +497,8 @@ def _shown(found: Found, reached: Mapping[UUID, date], *, with_lines: bool) -> R
         yearly_total=last * found.rhythm.per_year,
         change=found.change,
         since=found.since,
+        # phase 10 §7.27 (c), D380: the amount before the change (the payment before its run)
+        before=None if found.change is None else last - found.change,
         payments=len(found.lines),
         sources=[li.allocation_id for li in found.lines],
         lines=[li.payment() for li in found.lines] if with_lines else [],

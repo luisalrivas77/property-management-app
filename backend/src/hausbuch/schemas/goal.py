@@ -11,7 +11,7 @@ from enum import StrEnum
 from typing import Annotated
 from uuid import UUID
 
-from pydantic import Field
+from pydantic import Field, SerializerFunctionWrapHandler, model_serializer
 
 from .allocation import AllocationCategory
 from .budget import BudgetPercent
@@ -24,6 +24,7 @@ from .plan import (
     GoalPathState,
     GoalSpending,
     HouseholdScenario,
+    PlannedEventKind,
     SavingsPlan,
     SpendingChange,
 )
@@ -306,6 +307,55 @@ class GoalPathAdopted(Schema):
     reached_windows: int | None = None
     wants_budget_total: NonNegativeMoney
     moved: bool
+    # Phase 10 §7.27 (a), D376, D377: what moved it (rules/goal/path.py `moved_reasons`), only
+    # on GET /household-goal and only while moved; left out of the answer when empty
+    reasons: list["GoalPathReason"] = Field(default_factory=list)
+
+    @model_serializer(mode="wrap")
+    def _without_no_reasons(self, handler: SerializerFunctionWrapHandler):
+        # No return annotation: pydantic then keeps the fields' JSON schema for the answer.
+        data = handler(self)
+        if isinstance(data, dict) and not data.get("reasons"):
+            data.pop("reasons", None)
+        return data
+
+
+class GoalPathReasonKind(StrEnum):
+    """What moved the adopted path (phase 10 §7.27 (a), D376), in the order listed."""
+
+    GOAL = "goal"  # the goal differs: `amount` its target, `month` its due month today
+    RATES = "rates"  # the typed rates differ
+    SPLIT = "split"  # the investment split differs
+    ADDED = "added"  # a one-off, event or income change planned since adopting
+    REMOVED = "removed"  # one planned when adopting, no longer
+    ANLEGBAR = "anlegbar"  # „Anlegbar“ past its tolerance: `then_amount`, `now_amount`
+    NEEDS = "needs"  # nothing above: what the plan needs (state, return needed) moved
+
+
+class GoalPathReasonItem(StrEnum):
+    ONE_OFF = "one_off"
+    EVENT = "event"
+    INCOME_CHANGE = "income_change"
+
+
+class GoalPathReason(Schema):
+    """One reason the adopted path moved (§7.27 (a), D376). `added`/`removed`: `item`, its
+    `label`, signed `amount` (a one-off's, an income change's monthly net, a purchase's or new
+    cost's amount, a pay change's monthly net, a leave none) and `month` (its first);
+    `event_kind` for an event. Every figure from the stored levers or the path read today."""
+
+    kind: GoalPathReasonKind
+    item: GoalPathReasonItem | None = None
+    event_kind: PlannedEventKind | None = None
+    label: str | None = None
+    amount: Money | None = None
+    month: YearMonth | None = None
+    then_amount: Money | None = None
+    now_amount: Money | None = None
+    then_state: GoalPathState | None = None
+    now_state: GoalPathState | None = None
+    then_rate: GoalReturn | None = None
+    now_rate: GoalReturn | None = None
 
 
 class GoalPathActionKind(StrEnum):

@@ -143,8 +143,8 @@ class PartsExpect(Schema):
             if self.started is not None:
                 raise ValueError("`started` comes with the parts")
             return self
-        if len(self.parts) < 2 or self.started != self.parts[0].since:
-            raise ValueError("parts: at least two, `started` the first's day")
+        if not self.parts or self.started != self.parts[0].since:
+            raise ValueError("parts: at least one, `started` the first's day")
         if (
             sum(p.months for p in self.parts) != self.total_months
             or sum(p.planned for p in self.parts) != self.total_planned

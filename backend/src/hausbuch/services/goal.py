@@ -85,6 +85,7 @@ from hausbuch.schemas.plan import (
 
 from . import household_scenarios as scenarios
 from . import reference_returns
+from .adopted_paths import adopted_paths, adopting_items
 from .budget import household_budget
 from .budget_keep import keeps_today
 from .context import CommandContext
@@ -112,7 +113,33 @@ def goal(conn: Connection, today: date) -> HouseholdGoal:
         return none_set()
     levers = row.levers
     reads = inputs.ended_reads(levers_one_off_codes(levers))  # phase 10 D307
-    return _goal(conn, today, row, levers, reads, inputs)
+    return with_reasons(_goal(conn, today, row, levers, reads, inputs), levers, inputs)
+
+
+def with_reasons(
+    answer: HouseholdGoal, levers: HouseholdLevers, inputs: PlanInputs
+) -> HouseholdGoal:
+    """GET /household-goal only (phase 10 §7.27 (a), D376, D377): while the adopted path has
+    moved, what moved it (rules/goal/path.py `moved_reasons`), the adopting row's items read
+    from the history of adopted paths (services.adopted_paths, kept as its part). An unmoved
+    path's answer is unchanged; `moved` itself is never recomputed here."""
+    path = answer.goal_path
+    lever = levers.goal_path
+    if path is None or path.adopted is None or not path.adopted.moved or lever is None:
+        return answer
+    history = inputs.part(("adopted_paths",), adopted_paths)
+    reasons = PA.moved_reasons(
+        lever,
+        levers.goal,
+        levers.value_change,
+        path.anlegbar,
+        levers.investment_split,
+        path,
+        adopting_items(history, lever),
+        PA.items_of(levers),
+    )
+    adopted = path.adopted.model_copy(update={"reasons": reasons})
+    return answer.model_copy(update={"goal_path": path.model_copy(update={"adopted": adopted})})
 
 
 def preview_goal(

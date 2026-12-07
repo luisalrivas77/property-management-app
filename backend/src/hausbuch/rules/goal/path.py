@@ -20,7 +20,9 @@ this module holds the arithmetic around them:
    extra makes (rules/budget/fixed_budget.py `plan_cut`): want categories cut in whole euros,
    fixed wants cancelled whole (D322 amended). rules/goal/goal.py `_plan_path` reads it.
    `wants_kept` and `cuttable` below remain for the balanced route only.
-4. The tracking rows since the day adopted (item 6, 12) and whether the path's inputs moved.
+4. The tracking rows since the day adopted (item 6, 12) and whether the path's inputs moved,
+   and (phase 10 §7.27 (a), D376) what moved them (`moved_reasons`, pinned by
+   tests/fixtures/phase10/goal_moved.yaml).
 
 Nothing here proposes a goal, a rate or a product (D247, D289).
 """
@@ -42,6 +44,9 @@ from hausbuch.schemas.goal import (
     GoalPathActionKind,
     GoalPathCeiling,
     GoalPathPoint,
+    GoalPathReason,
+    GoalPathReasonItem,
+    GoalPathReasonKind,
     GoalPathRow,
     GoalTrackingWord,
 )
@@ -49,7 +54,11 @@ from hausbuch.schemas.plan import (
     GoalPathLever,
     GoalPathState,
     HouseholdLevers,
+    IncomeChange,
     InvestmentSplit,
+    OneOff,
+    PlannedEvent,
+    PlannedEventKind,
     ValueChange,
 )
 
@@ -179,6 +188,130 @@ def needs_moved(lever: GoalPathLever, path: GoalPath) -> bool:
             return lever.return_needed != path.return_needed
         return abs(path.return_needed - lever.return_needed) > RETURN_DRIFT
     return False
+
+
+@dataclass(frozen=True)
+class PlannedItems:
+    """The levers' one-offs, planned events and income changes (§7.27 (a), D376): those of
+    the row that adopted the path (`then`) and today's (`now`)."""
+
+    one_offs: Sequence[OneOff] = ()
+    events: Sequence[PlannedEvent] = ()
+    income_changes: Sequence[IncomeChange] = ()
+
+
+def items_of(levers: HouseholdLevers) -> PlannedItems:
+    return PlannedItems(
+        one_offs=tuple(levers.one_offs),
+        events=tuple(levers.events),
+        income_changes=tuple(levers.income_changes),
+    )
+
+
+def moved_reasons(
+    lever: GoalPathLever,
+    goal,
+    value_change: ValueChange,
+    anlegbar: Decimal,
+    investment_split: InvestmentSplit | None,
+    path: GoalPath | None,
+    then: PlannedItems | None,
+    now: PlannedItems,
+) -> list[GoalPathReason]:
+    """§7.27 (a), D376: what moved the adopted path, in this order: the goal, the typed rates,
+    the split, each item added since the adopting row (`then`) then each removed (by value, so
+    an edited one is one of each; each by month), „Anlegbar“ past its tolerance, and, only
+    when nothing above is listed, what the plan needs (D337: the state and the return needed,
+    then and now). Empty exactly when `moved` with the same arguments is false: the items
+    explain a move, they never make one (a small one-off that leaves the need under the plan
+    lists nothing). `then` None (the adopting row not found): no item is compared."""
+    out: list[GoalPathReason] = []
+    if lever.goal != goal:
+        out.append(
+            GoalPathReason(
+                kind=GoalPathReasonKind.GOAL,
+                amount=None if goal is None else goal.target,
+                month=None if goal is None else goal.due_month,
+            )
+        )
+    if lever.value_change != value_change:
+        out.append(GoalPathReason(kind=GoalPathReasonKind.RATES))
+    if _split_key(lever.investment_split) != _split_key(investment_split):
+        out.append(GoalPathReason(kind=GoalPathReasonKind.SPLIT))
+    tolerance = max(lever.room, lever.monthly * MOVED_SHARE)
+    drifted = abs(anlegbar - lever.anlegbar) > tolerance
+    needs = path is not None and needs_moved(lever, path)
+    if not out and not drifted and not needs:
+        return []
+    if then is not None:
+        out.extend(_item_reasons(then, now))
+    if drifted:
+        out.append(
+            GoalPathReason(
+                kind=GoalPathReasonKind.ANLEGBAR, then_amount=lever.anlegbar, now_amount=anlegbar
+            )
+        )
+    if not out:
+        assert path is not None  # `needs`
+        out.append(
+            GoalPathReason(
+                kind=GoalPathReasonKind.NEEDS,
+                then_state=lever.state,
+                now_state=path.state,
+                then_rate=lever.return_needed,
+                now_rate=path.return_needed,
+            )
+        )
+    return out
+
+
+def _item_reasons(then: PlannedItems, now: PlannedItems) -> list[GoalPathReason]:
+    added: list[GoalPathReason] = []
+    removed: list[GoalPathReason] = []
+    for kind, before, after in (
+        (GoalPathReasonItem.ONE_OFF, then.one_offs, now.one_offs),
+        (GoalPathReasonItem.EVENT, then.events, now.events),
+        (GoalPathReasonItem.INCOME_CHANGE, then.income_changes, now.income_changes),
+    ):
+        added += [_item(GoalPathReasonKind.ADDED, kind, x) for x in _missing(after, before)]
+        removed += [_item(GoalPathReasonKind.REMOVED, kind, x) for x in _missing(before, after)]
+    return sorted(added, key=_by_month) + sorted(removed, key=_by_month)
+
+
+def _by_month(reason: GoalPathReason) -> str:
+    return reason.month or ""
+
+
+def _missing(items: Sequence, others: Sequence) -> list:
+    """`items` not in `others`, by value, each match used once."""
+    left = list(others)
+    out = []
+    for x in items:
+        if x in left:
+            left.remove(x)
+        else:
+            out.append(x)
+    return out
+
+
+def _item(
+    kind: GoalPathReasonKind,
+    item: GoalPathReasonItem,
+    x: OneOff | PlannedEvent | IncomeChange,
+) -> GoalPathReason:
+    if isinstance(x, OneOff):
+        return GoalPathReason(kind=kind, item=item, label=x.label, amount=x.amount, month=x.month)
+    if isinstance(x, IncomeChange):
+        return GoalPathReason(kind=kind, item=item, amount=x.monthly_net, month=x.from_month)
+    amount = x.monthly_net if x.kind is PlannedEventKind.PAY_CHANGE else x.amount
+    return GoalPathReason(
+        kind=kind,
+        item=item,
+        event_kind=x.kind,
+        label=x.label,
+        amount=None if x.kind is PlannedEventKind.PARENTAL_LEAVE else amount,
+        month=x.from_month,
+    )
 
 
 MOVED_SHARE = Decimal("0.05")  # Q-O192: 5 % of the path's monthly amount
