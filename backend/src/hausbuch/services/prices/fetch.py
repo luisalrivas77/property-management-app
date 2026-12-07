@@ -1196,6 +1196,7 @@ def collect(plan: Plan, sources: Sources, today: date, rates: dict[str, list[FxR
             fund = sources.discover_in(held.chosen, held.isin, held.name, held.first_on)
             if fund is None:  # the chosen issuer does not know the fund: a failed fetch
                 out.assets += 1
+                out.sources.add(S.ISSUER_NAV)
                 out.failed.append(held.id)
                 out.notes.append(
                     FundSourceNote(asset_id=held.id, issuer=held.chosen, fund_ref=None)

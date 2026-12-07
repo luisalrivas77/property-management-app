@@ -4,7 +4,7 @@ fetch asking only the chosen source, a chosen source that does not know the fund
 fetch, and „Automatisch“ restoring the D174/D264 lookup. Invented ISINs and the synthetic
 samples of fixtures/phase6/samples/ only."""
 
-from datetime import date
+from datetime import date, timedelta
 
 import pytest
 from db.test_services_prices_fund_nav import (
@@ -15,6 +15,7 @@ from db.test_services_prices_fund_nav import (
     OTHER_ISIN,
     SPDR_ISIN,
     Recorded,
+    _cards,
     _nav_rows,
     _unlisted_funds,
 )
@@ -22,6 +23,7 @@ from sqlalchemy import func, select
 
 from hausbuch.db.tables import event as event_table
 from hausbuch.rules.errors import ASSET_NOT_FUND, ASSET_PRICE_SOURCE_UNKNOWN, RuleError
+from hausbuch.schemas.api import InboxItemKind
 from hausbuch.schemas.events import EventType
 from hausbuch.schemas.household import AssetPatch
 from hausbuch.schemas.prices import PriceSourceKind
@@ -121,3 +123,26 @@ def test_a_chosen_exchange_is_asked_daily_whatever_the_name(
     assert fetched.asked("ls-tc.de/_rpc/json/.lstc/instrument/search") == 1
     assert out.failed_sources.get(ids[ISHARES_ISIN]) == PriceSourceKind.EXCHANGE_CLOSE
     assert ids[SPDR_ISIN] not in out.failed  # the others as before
+
+
+def test_seven_runs_of_a_chosen_issuer_that_does_not_know_the_fund_raise_its_card(
+    run, read, app_engine, fresh_workspaces
+):
+    """The Xtrackers-named fund chosen for iShares, whose catalogue does not list it: a failed
+    fetch each run, so D174's card names iShares after seven runs, never before."""
+    ws, _ = fresh_workspaces
+    ids = _unlisted_funds(run, ws)
+    fund = ids[OTHER_ISIN]
+    _choose(run, ws, fund, "ishares")
+    now = NOW
+    for n in range(7):
+        now = NOW + timedelta(days=n)
+        run_workspace(app_engine, ws, ACTOR, Sources(fetch=Recorded(), coingecko=None), now)
+        if n == 0:
+            first = {c.asset_id: c for c in _cards(read, ws, now)}
+            assert (
+                first.get(fund) is None or first[fund].kind is not InboxItemKind.PRICE_SOURCE_FAILED
+            )
+    card = {c.asset_id: c for c in _cards(read, ws, now)}[fund]
+    assert card.kind is InboxItemKind.PRICE_SOURCE_FAILED
+    assert "nicht von iShares" in card.reasoning
