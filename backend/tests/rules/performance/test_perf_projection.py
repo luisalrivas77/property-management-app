@@ -11,6 +11,7 @@ from test_perf_actuals import assert_year
 from test_perf_sale import assert_sale
 
 from hausbuch.rules.performance.projection import actual_year, project
+from hausbuch.rules.performance.rest_of_year import forecast_of
 from hausbuch.rules.performance.synthesize import snap_cadence, synthesize
 from hausbuch.rules.tax import registry
 from hausbuch.rules.tax.tariff import total_tax
@@ -226,3 +227,26 @@ def test_a_kitchen_s_afa_is_added_back_at_the_sale():
 )
 def test_snap_cadence(months, cadence):
     assert snap_cadence(Decimal(months)) == cadence
+
+
+def test_the_running_year_s_forecast_months_count_in_the_sale():
+    """Phase 10 §7.29 (f), D395: on 20 Nov 2026 case A's 2026 is still running; its forecast
+    months (rest_of_year, a booked month never forecast) join 2026's cash flow in the sale, the
+    actual year's own figures stay. On 31 Dec nothing is forecast (the cases above)."""
+    case = _case("baseline_no_growth_tax_free_sale")
+    facts = case.facts.resolve()
+    loans = {loan.loan_id: loan.terms for loan in case.loans}
+    today = date(2026, 11, 20)
+    got = project(facts, case.levers, case.owners, case.income_inputs, today, loans)
+    found = forecast_of(facts, loans, today)
+    assert found is not None
+    forecast = found[1].net_cash
+    assert forecast != 0 and got.rest_of_year_cash == forecast
+    actual = actual_year(facts, 2026, today, case.owners, case.income_inputs)
+    flows = {f.on: f.amount for f in got.sale.flows if f.kind == "cash_flow"}
+    assert flows[date(2026, 12, 31)] == actual.net_cash + forecast
+    assert flows[date(2027, 12, 31)] == got.years[0].net_cash
+    on_31_december = project(
+        facts, case.levers, case.owners, case.income_inputs, date(2026, 12, 31), loans
+    )
+    assert on_31_december.rest_of_year_cash is None

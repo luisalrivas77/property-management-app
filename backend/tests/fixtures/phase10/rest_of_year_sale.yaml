@@ -1,0 +1,101 @@
+# Phase 10 §7.29 (f), D395 (Q-O235 answered by Luis on 7 Dec 2026: „count it“): the running
+# year's forecast months (rest_of_year.yaml, §7.28 (f), D388) count in the flat's sale and
+# payback. Every figure is INVENTED, never the household's.
+#
+# `years`: phase 4's years of a property, actual then projected (kind actual, actual_partial: the
+# running year so far, projected: next January on). `forecast`: the net cash of the running
+# year's forecast months (the months after the newest fully booked one to December; a booked
+# month is never forecast), null when none is (31 Dec, a later handover, ownership ended).
+#
+# Rules checked (rules/performance/payback.series, break_even; projection.year_cash_flows):
+# - cumulative = the running sum of net_cash, plus the forecast at the actual_partial year
+#   (named there as `forecast`; null on every other year). A forecast with no actual_partial
+#   year counts nowhere.
+# - break_even_year = the first year whose cumulative reaches paid_in (none when none does).
+# - cash_back = Σ net_cash of the actual years: money that arrived, so the forecast is not in it.
+# - cash_flows = each year's flow on 31 Dec in the sale (profit, IRR): net_cash, plus the
+#   forecast on the actual_partial year. The year's own figures (net_cash) never change.
+cases:
+  - id: forecast_brings_break_even_a_year_earlier
+    # 6,000 + 11,000 = 17,000 < 20,000 without the forecast (break-even 2027); with December's
+    # 3,500.00 the running year reaches 20,500.00.
+    paid_in: '20000.00'
+    forecast: '3500.00'
+    years:
+      - {year: 2025, kind: actual, net_cash: '6000.00'}
+      - {year: 2026, kind: actual_partial, net_cash: '11000.00'}
+      - {year: 2027, kind: projected, net_cash: '7000.00'}
+    expect:
+      years:
+        - {year: 2025, cumulative: '6000.00'}
+        - {year: 2026, cumulative: '20500.00', forecast: '3500.00'}
+        - {year: 2027, cumulative: '27500.00'}
+      break_even_year: 2026
+      cash_back: '17000.00'
+      cash_flows: ['6000.00', '14500.00', '7000.00']
+
+  - id: negative_forecast_delays_break_even
+    # Without the forecast 20,200 ≥ 20,000 in 2026; the forecast months cost 400.00 net (a loan
+    # rate and Hausgeld, no rent left to come), so 2026 ends at 19,800.00 and 2027 reaches it.
+    paid_in: '20000.00'
+    forecast: '-400.00'
+    years:
+      - {year: 2025, kind: actual, net_cash: '6000.00'}
+      - {year: 2026, kind: actual_partial, net_cash: '14200.00'}
+      - {year: 2027, kind: projected, net_cash: '5000.00'}
+    expect:
+      years:
+        - {year: 2025, cumulative: '6000.00'}
+        - {year: 2026, cumulative: '19800.00', forecast: '-400.00'}
+        - {year: 2027, cumulative: '24800.00'}
+      break_even_year: 2027
+      cash_back: '20200.00'
+      cash_flows: ['6000.00', '13800.00', '5000.00']
+
+  - id: purchase_year_is_the_running_year
+    # Bought this year: the running year is the first; its forecast months fill it up to
+    # December, the projection starts next January. Never reached by the sale year.
+    paid_in: '9000.00'
+    forecast: '1800.50'
+    years:
+      - {year: 2026, kind: actual_partial, net_cash: '-2500.00'}
+      - {year: 2027, kind: projected, net_cash: '4000.00'}
+      - {year: 2028, kind: projected, net_cash: '4100.00'}
+    expect:
+      years:
+        - {year: 2026, cumulative: '-699.50', forecast: '1800.50'}
+        - {year: 2027, cumulative: '3300.50'}
+        - {year: 2028, cumulative: '7400.50'}
+      break_even_year: null
+      cash_back: '-2500.00'
+      cash_flows: ['-699.50', '4000.00', '4100.00']
+
+  - id: no_forecast_on_31_december
+    # 31 Dec: every month of the year is over, nothing is forecast; as before §7.29.
+    paid_in: '8000.00'
+    forecast: null
+    years:
+      - {year: 2026, kind: actual_partial, net_cash: '5000.00'}
+      - {year: 2027, kind: projected, net_cash: '5000.00'}
+    expect:
+      years:
+        - {year: 2026, cumulative: '5000.00'}
+        - {year: 2027, cumulative: '10000.00'}
+      break_even_year: 2027
+      cash_back: '5000.00'
+      cash_flows: ['5000.00', '5000.00']
+
+  - id: forecast_without_a_running_year_counts_nowhere
+    # Only closed years: a forecast has no year to fill and is not counted.
+    paid_in: '5000.00'
+    forecast: '999.00'
+    years:
+      - {year: 2025, kind: actual, net_cash: '3000.00'}
+      - {year: 2026, kind: actual, net_cash: '3000.00'}
+    expect:
+      years:
+        - {year: 2025, cumulative: '3000.00'}
+        - {year: 2026, cumulative: '6000.00'}
+      break_even_year: 2026
+      cash_back: '6000.00'
+      cash_flows: ['3000.00', '3000.00']

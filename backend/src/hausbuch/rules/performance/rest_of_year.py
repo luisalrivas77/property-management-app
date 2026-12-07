@@ -13,7 +13,13 @@ costs are included) from the rent row in force on the month's first day (or its 
 loan entry due that month (interest and principal), unless a real recurring line already covers
 that category, tenancy or loan and month; each cost line's amount on the dates last + k × cadence
 months that fall in a forecast month. No vacancy, upkeep or tax effect (Q-O233, Q-O234). The
-forecast is never booked and never handed to the projection, the sale or the goal (Q-O235).
+forecast is never booked. Amended 7 Dec 2026 (§7.29 (f), D395, Q-O235 answered „count it“): its
+net cash fills the running year's gap in the sale's cash flows and in the payback's running sum
+(rules/performance/projection, payback), never in a year's own figures; the goal's walk counts
+those months at the measured mean already and is not changed.
+
+`forecast_of` builds the inputs from a property's draft facts and loans (the one place, read by
+GET …/performance/actuals and by project()).
 """
 
 import calendar
@@ -22,7 +28,14 @@ from dataclasses import dataclass, field
 from datetime import date
 from decimal import Decimal
 
+from hausbuch.rules.loan_schedule import build_schedule
 from hausbuch.schemas.allocation import AllocationCategory as C
+from hausbuch.schemas.enums import OperatingCostsTerms
+from hausbuch.schemas.loan import LoanTerms
+from hausbuch.schemas.tax import DraftFacts
+
+from .synthesize import _covered as covered_months
+from .synthesize import cost_templates
 
 ZERO = Decimal("0.00")
 INCOME = frozenset({C.RENT_COLD, C.OPERATING_COSTS_PREPAYMENT})
@@ -231,3 +244,46 @@ def loan_rate(payments: Iterable[tuple[int, Decimal]]) -> LoanRate:
         per[month] = per.get(month, ZERO) + amount
     sums = {-v for v in per.values()}
     return LoanRate(months=len(per), rate=next(iter(sums)) if len(sums) == 1 else None)
+
+
+def forecast_of(
+    facts: DraftFacts, loans: Mapping[Hashable, LoanTerms | None], today: date
+) -> tuple[int, RestOfYear, frozenset[Hashable], frozenset[Hashable]] | None:
+    """The running year's forecast of a property from its draft facts and its loans' own terms:
+    (first_month, the forecast, the tenancies' keys, the loans' keys), or None when the year is
+    over (today is 31 Dec) or the handover is in a later year. A loan without terms has no
+    schedule and is left out, as GET …/performance/actuals leaves it out."""
+    prop = facts.property
+    year = today.year
+    if today >= date(year, 12, 31) or prop.purchase_date.year > year:
+        return None
+    first = prop.purchase_date.month if prop.purchase_date.year == year else 1
+    tenancies = [
+        Tenancy(
+            key=t.id,
+            start=t.start_date,
+            end=t.end_date,
+            included=t.operating_costs_terms is OperatingCostsTerms.INCLUDED,
+            rents=[
+                RentRow(r.effective_from, r.cold_rent, r.operating_costs_prepayment)
+                for r in t.rents
+            ],
+        )
+        for t in facts.tenancies
+    ]
+    entries = {
+        key: [
+            Entry(e.due_on, e.interest, e.principal)
+            for e in build_schedule(terms).entries
+            if e.due_on.year == year
+        ]
+        for key, terms in loans.items()
+        if terms is not None
+    }
+    booked = {key: months for key, (months, _) in covered_months(facts.allocations, year).items()}
+    costs = [
+        CostLine(t.category, t.line.booking_date, t.line.amount, t.cadence, t.line.allocation_id)
+        for t in cost_templates(facts.allocations, today)
+    ]
+    got = rest_of_year(today, first, tenancies, entries, booked, costs)
+    return first, got, frozenset(t.key for t in tenancies), frozenset(entries)

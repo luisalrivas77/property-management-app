@@ -19,7 +19,9 @@ Definitions:
                       (nothing was put in to measure against).
     break_even_year = the first year y, from the purchase year to the projection's sale year,
                       with paid_in ≤ Σ net_cash of the years up to y: the actual years first,
-                      then the default scenario's projected years (next January on). It may
+                      then the default scenario's projected years (next January on); the
+                      running year counts its forecast months too (phase 10 §7.29 (f), D395:
+                      the projection's rest_of_year_cash), cash_back and percent do not. It may
                       be an actual year already. None when not by the sale year, when
                       paid_in ≤ 0 (nothing to earn back) and when the projection failed
                       (projection_error_code: the actual years alone cannot say it is not
@@ -62,6 +64,7 @@ from hausbuch.schemas.performance import (
     SaleToday,
     YearFigures,
     YearFlag,
+    YearKind,
 )
 from hausbuch.schemas.property import PropertyPaidIn
 
@@ -89,13 +92,20 @@ def tax_assessed(y: YearFigures) -> bool:
     return effect is not None and effect.source == "bescheid" and not effect.carried_forward
 
 
-def series(actual: Sequence[YearFigures], projected: Sequence[YearFigures]) -> list[PaybackYear]:
+def series(
+    actual: Sequence[YearFigures],
+    projected: Sequence[YearFigures],
+    forecast: Decimal | None = None,
+) -> list[PaybackYear]:
     """Every year's net cash, actual then projected, with its running sum, its cash before tax
-    and its tax refund (net_cash = cash_before_tax + tax_refund)."""
+    and its tax refund (net_cash = cash_before_tax + tax_refund). `forecast` (§7.29 (f), D395):
+    the running year's forecast months' net cash, added to the running sum at the actual year
+    still running (ACTUAL_PARTIAL) and named on it."""
     out = []
     running = ZERO
     for y in [*actual, *projected]:
-        running += y.net_cash
+        ahead = forecast if forecast is not None and y.kind is YearKind.ACTUAL_PARTIAL else None
+        running += y.net_cash + (ahead or ZERO)
         refund = tax_refund(y)
         out.append(
             PaybackYear(
@@ -106,6 +116,7 @@ def series(actual: Sequence[YearFigures], projected: Sequence[YearFigures]) -> l
                 cash_before_tax=y.net_cash - refund,
                 tax_refund=refund if y.tax_effect is not None else None,
                 tax_assessed=tax_assessed(y),
+                forecast=ahead,
             )
         )
     return out
@@ -150,6 +161,7 @@ def payback(
     selling_costs_rate: Decimal,
     sale_assumptions: Sequence[Assumption] = (),
     projection_error_code: str | None = None,
+    forecast: Decimal | None = None,
 ) -> PropertyPayback:
     """One property's payback from phase 4's actual and projected years and the sale today.
     `paid` must have a paid_in (the service gives a property without one its reason). With a
@@ -160,7 +172,7 @@ def payback(
     paid_in = paid.paid_in
     cash_back = cents(sum((y.net_cash for y in actual), ZERO))
     arrived, expected = arrived_and_expected(actual)
-    years = series(actual, projected)
+    years = series(actual, projected, forecast)
     return PropertyPayback(
         property_id=paid.property_id,
         label=paid.label,

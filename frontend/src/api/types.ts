@@ -15672,6 +15672,8 @@ export interface components {
              * @default false
              */
             tax_assessed: boolean;
+            /** Forecast */
+            forecast?: string | null;
         };
         /**
          * PayeeMarkRequest
@@ -16958,6 +16960,8 @@ export interface components {
             assumptions?: components["schemas"]["Assumption"][];
             compared?: components["schemas"]["SaleCompared"] | null;
             house_prices?: components["schemas"]["ValueGrowthHistory"] | null;
+            /** Rest Of Year Cash */
+            rest_of_year_cash?: string | null;
         };
         /**
          * ProjectionAssumption

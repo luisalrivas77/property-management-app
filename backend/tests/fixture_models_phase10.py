@@ -1798,6 +1798,51 @@ class SellPlanFixture(Schema):
     reminders: list[SellReminderCase]
 
 
+# --- rest_of_year_sale (§7.29 (f), D395) ------------------------------------------------------
+
+
+class FoldYearIn(Schema):
+    year: int
+    kind: Literal["actual", "actual_partial", "projected"]
+    net_cash: Money
+
+
+class FoldYearOut(Schema):
+    year: int
+    cumulative: Money
+    forecast: Money | None = None
+
+
+class FoldExpect(Schema):
+    years: list[FoldYearOut]
+    break_even_year: int | None
+    cash_back: Money
+    # the sale's cash flow per owned year on 31 Dec (actual and projected years)
+    cash_flows: list[Money]
+
+
+class FoldCase(Schema):
+    id: str
+    paid_in: Money
+    years: list[FoldYearIn]
+    forecast: Money | None
+    expect: FoldExpect
+
+    @model_validator(mode="after")
+    def _arithmetic(self) -> Self:
+        running = Decimal("0.00")
+        for given, want in zip(self.years, self.expect.years, strict=True):
+            ahead = self.forecast if given.kind == "actual_partial" else None
+            running += given.net_cash + (ahead or Decimal("0.00"))
+            if want.year != given.year or want.cumulative != running or want.forecast != ahead:
+                raise ValueError(f"{self.id}: {want.year} does not add up")
+        return self
+
+
+class RestOfYearSaleFixture(Schema):
+    cases: list[FoldCase]
+
+
 MODELS: dict[str, type[Schema]] = {
     "reference_returns": ReferenceFixture,
     "budget_fixed": FixedFixture,
@@ -1833,6 +1878,7 @@ MODELS: dict[str, type[Schema]] = {
     "goal_moved": GoalMovedFixture,  # §7.27 (a)
     "kind_plan_parts": KindPlanPartsFixture,  # §7.27 (b)
     "rest_of_year": RestOfYearFixture,  # §7.28 (f), (g)
+    "rest_of_year_sale": RestOfYearSaleFixture,  # §7.29 (f), D395
     "fund_price_sources": FundSourcesFixture,  # §7.28 (a)
     "sell_plan": SellPlanFixture,  # §7.26 (a), (b)
 }

@@ -745,6 +745,11 @@ class Projection(Schema):
     # against the German house price index over the years to the sale (D316's check); None in
     # the generic advice mode or without a window. Read only.
     house_prices: ValueGrowthHistory | None = None
+    # Phase 10 §7.29 (f), D395 (Q-O235, Luis 7 Dec 2026: „count it“): the net cash of the running
+    # year's forecast months (GET …/performance/actuals' `rest_of_year.net_cash`), added to that
+    # year's cash flow in the sale; None when no month is forecast (31 Dec, a later handover,
+    # the ownership ended). Never in the year's own figures.
+    rest_of_year_cash: Money | None = None
 
 
 # --- The Nebenkostenpauschale rise test (D155) -------------------------------------------
@@ -1207,6 +1212,10 @@ class PaybackYear(Schema):
     cash_before_tax: Money | None = None
     tax_refund: Money | None = None
     tax_assessed: bool = False
+    # Phase 10 §7.29 (f), D395: on the running year only, the forecast months' net cash
+    # (Projection.rest_of_year_cash), counted in `cumulative` beside net_cash (so cumulative −
+    # the year before = net_cash + forecast); None otherwise.
+    forecast: Money | None = None
 
 
 class SaleToday(Schema):

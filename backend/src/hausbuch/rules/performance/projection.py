@@ -11,6 +11,10 @@ packaged YAML files once). Nothing is stored.
   join the real facts, phase 3's draft gives each year's result and AfA, the tax effect uses
   the year's base (carried forward), value = today_value × (1 + value_growth)^n half-up,
   equity = value − the loans' balance. The sale on 31 Dec of the sale year closes it.
+  Phase 10 §7.29 (f), D395 (Q-O235): the running year's cash flow in the sale is its actual net
+  cash so far plus the net cash of its forecast months (rules/performance/rest_of_year, a booked
+  month never forecast), so no month between today and next January is missing; the year's own
+  figures stay the actual. sale_today() sells today and counts no forecast.
 
 Drafts of projected years run with checklist, today, coverage and pending cleared, over every
 synthesized row of every projected year (as phase 3 reads every year's allocations); their
@@ -59,6 +63,7 @@ from hausbuch.schemas.tax import (
 )
 
 from .income import in_force, year_tax_effect
+from .rest_of_year import forecast_of
 from .sale import SaleFacts, sale
 from .synthesize import synthesize
 from .year_figures import year_figures
@@ -258,6 +263,7 @@ def project(
         for y in range(prop.purchase_date.year, today.year + 1)
     ]
 
+    rest = running_forecast(facts, loans, today, actual)
     synthesis = synthesize(
         facts, levers, loans, today, scenario_id=scenario_id, rule_sets=rule_sets
     )
@@ -354,6 +360,7 @@ def project(
             rule_set=sale_rule_set,
             scenario_refs=scenario_refs,
             assumptions=assumptions,
+            forecast={} if rest is None else {today.year: rest},
         ),
         sale_tariff,
     )
@@ -371,7 +378,47 @@ def project(
         years=years,
         sale=result,
         assumptions=assumptions,
+        rest_of_year_cash=rest,
     )
+
+
+def running_forecast(
+    facts: DraftFacts,
+    loans: Mapping[UUID, LoanTerms | None],
+    today: date,
+    actual: Sequence[YearFigures],
+) -> Decimal | None:
+    """§7.29 (f), D395: the net cash of the running year's forecast months, when the newest
+    actual year is today's and still running (ACTUAL_PARTIAL) and the property is still owned
+    after it; None otherwise (31 Dec, a handover after today's year, the ownership ended)."""
+    if (
+        not actual
+        or actual[-1].year != today.year
+        or actual[-1].kind is not YearKind.ACTUAL_PARTIAL
+    ):
+        return None
+    ended = facts.property.ownership_ended_on
+    if ended is not None and ended.year <= today.year:
+        return None
+    found = forecast_of(facts, loans, today)
+    return None if found is None else found[1].net_cash
+
+
+def year_cash_flows(
+    owned: Sequence[YearFigures], property_id: UUID, forecast: Mapping[int, Decimal] | None = None
+) -> list[DatedFlow]:
+    """Each owned year's cash flow on its 31 Dec: its net cash, plus (§7.29 (f), D395) the
+    forecast months' net cash `forecast` names for it (only ever the running year)."""
+    forecast = forecast or {}
+    return [
+        DatedFlow(
+            on=date(y.year, 12, 31),
+            amount=y.net_cash + forecast.get(y.year, ZERO),
+            kind="cash_flow",
+            sources=[SourceRef(kind="property", id=property_id)],
+        )
+        for y in owned
+    ]
 
 
 def _price_renovation(facts: DraftFacts) -> Decimal:
@@ -397,10 +444,12 @@ def _sale_facts(
     rule_set: RuleSet,
     scenario_refs: Sequence[SourceRef],
     assumptions: list[Assumption],
+    forecast: Mapping[int, Decimal] | None = None,
 ) -> SaleFacts:
     """The sale's facts for a sale in the last of the `owned` years (every year owned, oldest
     first, its last one the sale year), as project() and sale_today() hand them to sale();
-    appends the sale.no_contract_date and sale.tax_without_income assumptions it makes."""
+    appends the sale.no_contract_date and sale.tax_without_income assumptions it makes.
+    `forecast`: per year the forecast months' net cash added to its cash flow (§7.29 (f))."""
     prop = facts.property
     last = owned[-1]
     sale_year = last.year
@@ -415,15 +464,7 @@ def _sale_facts(
     if effect is None:
         assumptions.append(Assumption(code="sale.tax_without_income"))
 
-    cash_flows = [
-        DatedFlow(
-            on=date(y.year, 12, 31),
-            amount=y.net_cash,
-            kind="cash_flow",
-            sources=[SourceRef(kind="property", id=prop.id)],
-        )
-        for y in owned
-    ]
+    cash_flows = year_cash_flows(owned, prop.id, forecast)
     afa_building = sum((y.afa or ZERO for y in owned), ZERO)
     afa_movable = sum((y.afa_movable or ZERO for y in owned), ZERO)  # D94: the kitchen's too
     sale_afa = sale_draft.afa
