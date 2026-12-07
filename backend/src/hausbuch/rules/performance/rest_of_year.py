@@ -10,7 +10,10 @@ schedule has an entry due with that part not 0, a cost line's the months on its 
 from its latest booking, from its first booking on. It is paid by every line the running year
 counts (§11, as the year's figures), flagged recurring or not, one payment per distinct `payment`
 key, of the basis's sign only (a refund or a reversal is none; a loan line only from the loan's
-first expected month on: interest before the first rate is no rate). A line naming no tenancy
+first expected month on: interest before the first rate is no rate; a rent or NK line only from
+the handover's month or `booked_from`, the later: one before is the seller's month, never one of
+the window's; a first rent paid the month before its tenancy starts does pay; a lump paying
+several months or tenancies in one line is one payment). A line naming no tenancy
 or loan goes to the one basis of its category with expected months, or with several to the one
 whose amount in force is nearest; a rent line equal to the cold rent + Nebenkosten in force is
 the warm rent booked whole and pays both. The forecast is `expected − paid` rows per basis
@@ -227,11 +230,14 @@ def _bases(
     return out
 
 
-def _attribute(bases: Sequence[_Basis], paid: Iterable[Paid]) -> None:
-    """Each counted line's payment onto its basis (see the module doc)."""
+def _attribute(bases: Sequence[_Basis], paid: Iterable[Paid], rent_from: int) -> None:
+    """Each counted line's payment onto its basis (see the module doc); `rent_from` is the
+    first month a rent or NK line can pay (the handover's, or `booked_from`, the later)."""
     named = {(b.category, b.key): b for b in bases if b.category in INCOME | LOAN}
     lines = {b.category: b for b in bases if b.category not in INCOME | LOAN}
     for p in paid:
+        if p.category in INCOME and p.month < rent_from:
+            continue  # a month before the handover is the seller's
         if p.category in INCOME | LOAN:
             basis = named.get((p.category, p.of)) if p.of is not None else None
             if basis is None:
@@ -273,7 +279,7 @@ def rest_of_year(
     year = today.year
     start = booked_from if booked_from is not None else first_month
     bases = _bases(year, start, first_month, tenancies, loans, costs)
-    _attribute(bases, paid)
+    _attribute(bases, paid, max(start, first_month))
 
     regular = [b for b in bases if b.regular]
     through = None
