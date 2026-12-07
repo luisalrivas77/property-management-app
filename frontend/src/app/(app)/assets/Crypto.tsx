@@ -1796,15 +1796,25 @@ function GoalSellPanel({
               }
               defaultOpen={coin === (firstReady ?? coins[0])}
             >
-              {(coin.lots ?? []).map((lot) => (
-                <GoalSellLot
-                  key={lot.lot_id}
-                  coin={coin}
-                  lot={lot}
-                  unknown={unknown.has(lot.lot_id)}
-                  where={several ? accountName(lot.account_id) : null}
-                />
-              ))}
+              {/* Over five purchases the first four show and „Alle N Käufe ▾“ opens the rest
+                  (rule 10); a ready or price-low purchase never folds. */}
+              <FoldedRows
+                rows={coin.lots ?? []}
+                flagged={(lot) =>
+                  lot.state === "ready" || lot.state === "price_low"
+                }
+                render={(lot) => (
+                  <GoalSellLot
+                    key={lot.lot_id}
+                    coin={coin}
+                    lot={lot}
+                    unknown={unknown.has(lot.lot_id)}
+                    where={several ? accountName(lot.account_id) : null}
+                  />
+                )}
+                openLabel={c.allLots((coin.lots ?? []).length)}
+                closeLabel={c.less}
+              />
             </CoinBlock>
           );
         })}
