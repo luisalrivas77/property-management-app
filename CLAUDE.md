@@ -62,7 +62,8 @@ phase; what shipped when (PRs, images, migrations) is recorded in the phase spec
   redesign (§7.14) built section by section (Übersicht, Haushalt › Monat, Reserve live; the four
   Anlagen tabs, Durchspielen and Ziel live); the fixed budget (§7.15) backend,
   the goal plan reading it and Monat's budget screens live; step 5 (closing) started 27 Nov 2026.
-  What comes next: `docs/ARCHITECTURE.md` § Build plan from 5 Dec 2026 (points 1–4 live 5 Dec 2026, with the fixes from Luis's test of that day; point 5, speed, live 6 Dec 2026; point 6, planned future events, live 7 Dec 2026; point 7, the left-outs, live 7 Dec 2026).
+  What comes next: `docs/ARCHITECTURE.md` § Build plan from 5 Dec 2026 (points 1–4 live 5 Dec 2026, with the fixes from Luis's test of that day; point 5, speed, live 6 Dec 2026; point 6, planned future events, live 7 Dec 2026; point 7, the left-outs, live 7 Dec 2026; the speed round and the goal's first speed pass live 7 Dec 2026,
+  the goal still above its target).
 - Household finances design (phases 6–9): `docs/design/household-finances.md`; a spec wins over it.
 
 ## UI mockups
