@@ -1301,6 +1301,14 @@ class AssetRecorded(Schema):
     name: str
 
 
+class PriceSourceChosen(Schema):
+    """asset.price_source_chosen (phase 10 §7.28 (a), D383): the fund's daily price source the
+    household chose: an issuer adapter's key, `ls_tc` (Lang & Schwarz), or None for the
+    automatic lookup (phase 6 D174, D264). The asset's latest such event is its choice."""
+
+    source: str | None = None
+
+
 class PriceRecorded(Schema):
     """asset.price_recorded: a price typed by a person or read from a document (D167)."""
 
@@ -1660,6 +1668,7 @@ class EventType(StrEnum):
     ASSET_CREATED = "asset.created"  # phase 6
     ASSET_UPDATED = "asset.updated"
     ASSET_PRICE_RECORDED = "asset.price_recorded"
+    ASSET_PRICE_SOURCE_CHOSEN = "asset.price_source_chosen"  # phase 10 §7.28 (a), D383
     ASSET_PRICE_SOURCE_FAILED = "asset.price_source_failed"
 
     MOVEMENT_PROPOSED = "movement.proposed"  # phase 6
@@ -1925,6 +1934,9 @@ EVENT_CATALOG: dict[EventType, EventSpec] = {
     E.ASSET_CREATED: EventSpec(AssetRecorded, "forbidden", "Asset recorded"),
     E.ASSET_UPDATED: EventSpec(Updated, "forbidden", "Asset name or price ids changed"),
     E.ASSET_PRICE_RECORDED: EventSpec(PriceRecorded, "optional", "Price recorded"),
+    E.ASSET_PRICE_SOURCE_CHOSEN: EventSpec(
+        PriceSourceChosen, "forbidden", "Fund's price source chosen"
+    ),
     E.ASSET_PRICE_SOURCE_FAILED: EventSpec(
         PriceSourceFailed, "forbidden", "Price source failing for this asset"
     ),

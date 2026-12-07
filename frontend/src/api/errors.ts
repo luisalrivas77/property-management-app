@@ -314,6 +314,9 @@ const RULE_CODE_TEXT_DE: Record<string, string> = {
   "asset.not_crypto":
     "Eine CoinGecko-ID oder ein Kraken-Paar gibt es nur für Kryptowährungen. Für einen Fonds bitte „Kurs eintragen“ nutzen.",
   "asset.is_euro": "Der Euro hat immer den Kurs 1; dafür wird kein Kurs eingetragen.",
+  // Phase 10 §7.28 (a): a fund's chosen price source
+  "asset.not_fund": "Eine Kursquelle zum Auswählen gibt es nur für Fonds.",
+  "asset.price_source_unknown": "Diese Kursquelle kennt Hausbuch nicht. Bitte eine aus der Liste wählen.",
   // Phase 6 step 5a: an exchange's exports (services/exchange/imports.py, D166, D178)
   "exchange.unreadable":
     "Diese Datei ist kein Export von BISON, Binance oder Kraken, oder eine Zeile darin ist unlesbar. Bitte den Transaktions-Export der Börse unverändert hochladen (CSV oder die ZIP-Datei, in der er kommt).",

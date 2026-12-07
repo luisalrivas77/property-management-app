@@ -251,6 +251,8 @@ export const RULE_CODE_TEXT_EN: Record<string, string> = {
     "The depot report names other unit counts than the booked trade confirmations give. Please upload the missing trade confirmations.",
   "asset.not_crypto": "A CoinGecko id or a Kraken pair exists for cryptocurrencies only. For a fund, please use “Enter price” („Kurs eintragen“).",
   "asset.is_euro": "The euro always has the price 1; no price is entered for it.",
+  "asset.not_fund": "A price source to choose exists for funds only.",
+  "asset.price_source_unknown": "Hausbuch does not know this price source. Please choose one from the list.",
   "exchange.unreadable":
     "This file is not an export from BISON, Binance or Kraken, or a line in it cannot be read. Please upload the exchange's transaction export unchanged (CSV or the ZIP file it comes in).",
   "exchange.binance_spot_history":

@@ -73,6 +73,14 @@ stores nothing (`PricesFetched.exchange_disagreed`). A daily fund whose read fai
 failed fetch naming `ls_tc` (D174's card after seven days, `source = exchange_close`); the
 one-off read failing is only counted in the log line. A search that finds no one listing is
 a lookup miss, never a failure.
+
+A fund whose household chose its source (phase 10 §7.28 (a), D383, `chosen_sources`) is asked
+that source only: a chosen issuer by its registry entry or stored reference when it is that
+issuer's, else its catalogue (or the fund itself) by ISIN, never another issuer's and never
+the exchange as a fallback (L&G's one-off history excepted, as above); a chosen Lang & Schwarz
+as D264's daily fund whatever its name. A chosen source that does not know the fund (no
+listing in the catalogue, the exchange's `not_listed`) is a failed fetch naming that source,
+so D174's card appears after seven runs; for the automatic lookup it stays a miss.
 """
 
 from collections import Counter, defaultdict
@@ -110,6 +118,7 @@ from .assets import (
     NavSource,
     PriceIds,
     cash_asset,
+    chosen_sources,
     fund_source,
     nav_source,
     price_ids,
@@ -143,6 +152,9 @@ class Held:
     # D174 amended 20 Nov 2026: the last day an asset no account holds today was held (its
     # last movement); None while some account holds it (priced to today).
     last_on: date | None = None
+    # Phase 10 §7.28 (a): the fund's chosen source (an issuer adapter, lang_schwarz.VENUE);
+    # None: the automatic lookup.
+    chosen: str | None = None
 
     def end(self, today: date) -> date:
         """The last day the asset is priced for: today while held, else its last held day."""
@@ -414,6 +426,17 @@ class Sources:
             return self.listed(fund.issuer, fund.isin)
         return self.probe(fund.issuer, fund.isin, name, since, skip=fund.fund_ref)
 
+    def discover_in(
+        self, issuer: str, isin: str, name: str, since: date | None = None
+    ) -> NavSource | None:
+        """§7.28 (a): the fund's reference from the one issuer the household chose, by its
+        catalogue or, without one, by the fund itself."""
+        if issuer not in ADAPTERS:
+            return None
+        if ADAPTERS[issuer].catalogue_url is not None:
+            return self.listed(issuer, isin)
+        return self.probe(issuer, isin, name, since)
+
     def discover(self, isin: str, name: str, since: date | None = None) -> NavSource | None:
         """The fund's reference from the issuer its name names: the issuer's catalogue (an
         iShares fund's from iShares'), or the issuer asked by the fund itself (D174 amended
@@ -488,9 +511,27 @@ def held_subquery():
     )
 
 
+def _fund(row: Any, stored: NavSource | None, chosen: str | None) -> FundSource | None:
+    """The fund's known reference: with a chosen issuer only that issuer's (the registry's
+    or the stored one), with the exchange chosen none, else D174's (`nav_source`)."""
+    registry = fund_source(row.isin)
+    if chosen is None:
+        return nav_source(registry, row.isin, stored)
+    if registry is not None and registry.issuer == chosen:
+        return registry
+    if stored is not None and stored.isin == row.isin and stored.issuer == chosen:
+        return stored
+    return None
+
+
 def _held(
-    row: Any, first_at: datetime, stored: dict[UUID, NavSource], last_at: datetime | None = None
+    row: Any,
+    first_at: datetime,
+    stored: dict[UUID, NavSource],
+    last_at: datetime | None = None,
+    chosen: dict[UUID, str] | None = None,
 ) -> Held:
+    choice = (chosen or {}).get(row.id) if row.kind == AssetKind.ETF.value else None
     return Held(
         id=row.id,
         kind=AssetKind(row.kind),
@@ -499,10 +540,9 @@ def _held(
         name=row.name,
         first_on=first_at.astimezone(UTC).date(),
         ids=price_ids(row.symbol, row.coingecko_id, row.kraken_pair, chain=row.chain),
-        fund=nav_source(fund_source(row.isin), row.isin, stored.get(row.id))
-        if row.kind == AssetKind.ETF.value
-        else None,
+        fund=_fund(row, stored.get(row.id), choice) if row.kind == AssetKind.ETF.value else None,
         last_on=None if last_at is None else last_at.astimezone(UTC).date(),
+        chosen=choice,
     )
 
 
@@ -606,13 +646,16 @@ def planned_assets(conn: Connection) -> list[Held]:
     a = asset_table.c
     sums = held_ever_subquery()
     stored = stored_nav_sources(conn)
+    chosen = chosen_sources(conn)
     rows = conn.execute(
         select(*_asset_columns(), sums.c.first_at, sums.c.last_at)
         .join(sums, sums.c.asset_id == a.id)
         .where(*_fetched_where())
         .order_by(a.name, a.id)
     ).all()
-    planned = _with_priced_as(conn, [_held(r, r.first_at, stored, r.last_at) for r in rows], stored)
+    planned = _with_priced_as(
+        conn, [_held(r, r.first_at, stored, r.last_at, chosen) for r in rows], stored
+    )
     return sorted(planned, key=lambda h: h.last_on is not None)  # stable: by name within
 
 
@@ -1065,7 +1108,14 @@ def _exchange_failed(held: Held, instrument_id: int | None, out: Collected) -> N
 
 
 def _exchange(
-    held: Held, plan: Plan, sources: Sources, today: date, out: Collected, *, once: bool
+    held: Held,
+    plan: Plan,
+    sources: Sources,
+    today: date,
+    out: Collected,
+    *,
+    once: bool,
+    chosen: bool = False,
 ) -> bool:
     """D264: the fund's Lang & Schwarz prices. `once`: the one-off history of a fund whose
     issuer gives its latest NAV only; it stores every missing day and its failure is only
@@ -1082,7 +1132,8 @@ def _exchange(
     if instrument_id is None:
         instrument_id = sources.exchange_instrument(held.isin)
     if isinstance(instrument_id, SourceError):
-        if instrument_id.kind != "not_listed" and not once:
+        # A chosen exchange that does not list the fund is a failure (§7.28 (a)).
+        if (chosen or instrument_id.kind != "not_listed") and not once:
             _exchange_failed(held, None, out)
         return False
     answer = sources.exchange_history(instrument_id, held.isin, today)
@@ -1136,6 +1187,22 @@ def collect(plan: Plan, sources: Sources, today: date, rates: dict[str, list[FxR
             continue
         settled = False  # a fund no source was asked for (a lookup that found none)
         fund = held.fund
+        if held.chosen == lang_schwarz.VENUE:  # §7.28 (a): the exchange, whatever the name
+            if held.isin:
+                settled = _exchange(held, plan, sources, today, out, once=False, chosen=True)
+            _settle(out, held, settled)
+            continue
+        if held.chosen is not None and fund is None and held.isin:
+            fund = sources.discover_in(held.chosen, held.isin, held.name, held.first_on)
+            if fund is None:  # the chosen issuer does not know the fund: a failed fetch
+                out.assets += 1
+                out.failed.append(held.id)
+                out.notes.append(
+                    FundSourceNote(asset_id=held.id, issuer=held.chosen, fund_ref=None)
+                )
+                _settle(out, held, False)
+                continue
+            out.discovered[held.id] = fund
         if fund is None and held.isin:
             fund = sources.discover(held.isin, held.name, held.first_on)
             if fund is not None:
@@ -1151,7 +1218,7 @@ def collect(plan: Plan, sources: Sources, today: date, rates: dict[str, list[FxR
             ):
                 once = _exchange(held, plan, sources, today, out, once=True)  # D264 (1)
                 settled = settled and once
-        elif held.isin and lang_schwarz.wants_exchange(held.name):
+        elif held.chosen is None and held.isin and lang_schwarz.wants_exchange(held.name):
             settled = _exchange(held, plan, sources, today, out, once=False)  # D264 (1)
         _settle(out, held, settled)
     return out

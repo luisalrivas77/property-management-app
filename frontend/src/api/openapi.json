@@ -5325,6 +5325,57 @@
         }
       }
     },
+    "/api/assets/price-preview": {
+      "get": {
+        "summary": "Asset Price Preview",
+        "description": "The price box's „= … €“: units × price, half-up to the cent (rules/valuation).",
+        "operationId": "asset_price_preview_api_assets_price_preview_get",
+        "parameters": [
+          {
+            "name": "units",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^-?[0-9]+(\\.[0-9]{1,18})?$",
+              "title": "Units"
+            }
+          },
+          {
+            "name": "price",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]+(\\.[0-9]{1,8})?$",
+              "title": "Price"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PricePreview"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/assets": {
       "get": {
         "summary": "Assets List",
@@ -13409,6 +13460,16 @@
             },
             "type": "array",
             "title": "Paid Out"
+          },
+          "rest_of_year": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RestOfYear"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "additionalProperties": false,
@@ -15120,6 +15181,18 @@
               }
             ],
             "title": "Kraken Pair"
+          },
+          "price_source": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[a-z_]{1,20}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Price Source"
           }
         },
         "additionalProperties": false,
@@ -15299,6 +15372,24 @@
           "has_source": {
             "type": "boolean",
             "title": "Has Source"
+          },
+          "price_source": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Price Source"
+          },
+          "price_sources": {
+            "items": {
+              "$ref": "#/components/schemas/FundSourceOffer"
+            },
+            "type": "array",
+            "title": "Price Sources"
           },
           "latest_price": {
             "anyOf": [
@@ -21775,6 +21866,29 @@
               }
             ],
             "title": "Reading"
+          },
+          "account_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Account Id"
+          },
+          "account_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Account Label"
           }
         },
         "additionalProperties": false,
@@ -24081,6 +24195,24 @@
               }
             ],
             "title": "Report Difference Units"
+          },
+          "price_source": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Price Source"
+          },
+          "price_sources": {
+            "items": {
+              "$ref": "#/components/schemas/FundSourceOffer"
+            },
+            "type": "array",
+            "title": "Price Sources"
           }
         },
         "additionalProperties": false,
@@ -24174,6 +24306,18 @@
             "minimum": 0.0,
             "title": "Documents New",
             "default": 0
+          },
+          "cash_total_eur": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cash Total Eur"
           }
         },
         "additionalProperties": false,
@@ -24860,6 +25004,7 @@
           "asset.created",
           "asset.updated",
           "asset.price_recorded",
+          "asset.price_source_chosen",
           "asset.price_source_failed",
           "movement.proposed",
           "movement.confirmed",
@@ -26622,6 +26767,49 @@
         ],
         "title": "FlatRateVerdict"
       },
+      "ForecastRow": {
+        "properties": {
+          "month": {
+            "type": "integer",
+            "maximum": 12.0,
+            "minimum": 1.0,
+            "title": "Month"
+          },
+          "category": {
+            "$ref": "#/components/schemas/AllocationCategory"
+          },
+          "amount": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Amount"
+          },
+          "basis": {
+            "type": "string",
+            "enum": [
+              "tenancy",
+              "loan",
+              "allocation"
+            ],
+            "title": "Basis"
+          },
+          "basis_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Basis Id"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "month",
+          "category",
+          "amount",
+          "basis",
+          "basis_id"
+        ],
+        "title": "ForecastRow",
+        "description": "One row of the rest of the year's forecast (§7.28 (f) 2): its month, category and signed\namount (income +, costs −), and its basis: the tenancy's rent row, the loan's schedule or the\ncost line (an allocation) it repeats."
+      },
       "FormStatus": {
         "type": "string",
         "enum": [
@@ -26652,6 +26840,31 @@
         ],
         "title": "Fraction",
         "description": "An exact share: ownership (1/2) or Miteigentumsanteil (85/1000)."
+      },
+      "FundSourceOffer": {
+        "properties": {
+          "key": {
+            "type": "string",
+            "title": "Key"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "proposed": {
+            "type": "boolean",
+            "title": "Proposed",
+            "default": false
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "key",
+          "name"
+        ],
+        "title": "FundSourceOffer",
+        "description": "One price source a fund is offered on „Kursquelle wählen“ (phase 10 §7.28 (a), D383,\nrules/fund_sources): an issuer adapter's key or `ls_tc`, its name, and whether it is the\napp's proposal."
       },
       "GeneralExtraction": {
         "properties": {
@@ -43063,6 +43276,22 @@
         "title": "PriceLabel",
         "description": "Where a shown price comes from, in the screen's words (D174 (4))."
       },
+      "PricePreview": {
+        "properties": {
+          "value_eur": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Value Eur"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "value_eur"
+        ],
+        "title": "PricePreview",
+        "description": "GET /assets/price-preview (phase 10 §7.28 (b), D384): units × the typed price, half-up\nto the cent, for the price box's line „42 Anteile × 44,80 € = 1.882 €“; nothing stored."
+      },
       "PriceRenovation": {
         "properties": {
           "status": {
@@ -43502,6 +43731,16 @@
             "anyOf": [
               {
                 "$ref": "#/components/schemas/SaleCompared"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "house_prices": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ValueGrowthHistory"
               },
               {
                 "type": "null"
@@ -47332,6 +47571,93 @@
           "reached"
         ],
         "title": "ReserveState"
+      },
+      "RestOfYear": {
+        "properties": {
+          "year": {
+            "type": "integer",
+            "maximum": 2100.0,
+            "minimum": 2000.0,
+            "title": "Year"
+          },
+          "first_month": {
+            "type": "integer",
+            "maximum": 12.0,
+            "minimum": 1.0,
+            "title": "First Month"
+          },
+          "through_month": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 12.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Through Month"
+          },
+          "months": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Months"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/ForecastRow"
+            },
+            "type": "array",
+            "title": "Rows"
+          },
+          "rent_in": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Rent In"
+          },
+          "umlagen_in": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Umlagen In"
+          },
+          "loan_payments": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Loan Payments"
+          },
+          "other_costs": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Other Costs"
+          },
+          "net_cash": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Net Cash"
+          },
+          "year_net_cash": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Year Net Cash"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "year",
+          "first_month",
+          "rent_in",
+          "umlagen_in",
+          "loan_payments",
+          "other_costs",
+          "net_cash",
+          "year_net_cash"
+        ],
+        "title": "RestOfYear",
+        "description": "Phase 10 §7.28 (f), D388 (33j frame 6, „davon 1 Monat Prognose“): the running year's\nmonths after `through_month` as a forecast from the rent rows, the loan schedules and the\ncost lines; never stored, never booked, never in the projection, the sale or the goal.\n`first_month` is January, or the handover's month in the purchase year; `through_month` the\nlast month whose regular payments are all booked (None: none); the sums are magnitudes,\nnet_cash = rent_in + umlagen_in − loan_payments − other_costs; year_net_cash = the actual\nyear so far's net_cash + net_cash."
       },
       "RetentionClass": {
         "type": "string",
@@ -54299,6 +54625,44 @@
         "title": "ValueChange",
         "description": "The yearly change of a class's value without its distributions (§7.5 (10)), typed by\na member. Neither field has a default value or an example: an empty field means no\nprojection, a typed 0 is a rate (D247 amended)."
       },
+      "ValueGrowthHistory": {
+        "properties": {
+          "window_years": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Window Years"
+          },
+          "windows": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Windows"
+          },
+          "reached": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Reached"
+          },
+          "never": {
+            "type": "boolean",
+            "title": "Never"
+          },
+          "thin": {
+            "type": "boolean",
+            "title": "Thin"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "window_years",
+          "windows",
+          "reached",
+          "never",
+          "thin"
+        ],
+        "title": "ValueGrowthHistory",
+        "description": "§7.28 (e), as `PlanHousePrices` (§7.13 (d) 5, D316): every run of `window_years` of the\nGerman house price index, Q4 to Q4; `reached` of `windows` grew at least as fast as the\nvalue growth; `never` when none did (the mark); `thin` under five windows (no mark)."
+      },
       "Verdict": {
         "properties": {
           "word": {
@@ -57156,6 +57520,24 @@
             "type": "string",
             "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
             "title": "Other Costs"
+          },
+          "loan_months": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Loan Months",
+            "default": 0
+          },
+          "loan_rate": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Loan Rate"
           }
         },
         "additionalProperties": false,

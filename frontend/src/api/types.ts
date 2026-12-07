@@ -1980,6 +1980,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/assets/price-preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Asset Price Preview
+         * @description The price box's „= … €“: units × price, half-up to the cent (rules/valuation).
+         */
+        get: operations["asset_price_preview_api_assets_price_preview_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/assets": {
         parameters: {
             query?: never;
@@ -5195,6 +5215,7 @@ export interface components {
             years: components["schemas"]["YearFigures"][];
             /** Paid Out */
             paid_out?: components["schemas"]["YearPaidOut"][];
+            rest_of_year?: components["schemas"]["RestOfYear"] | null;
         };
         /** Address */
         Address: {
@@ -5781,6 +5802,8 @@ export interface components {
             coingecko_id?: string | null;
             /** Kraken Pair */
             kraken_pair?: string | null;
+            /** Price Source */
+            price_source?: string | null;
         };
         /** AssetPriceRow */
         AssetPriceRow: {
@@ -5850,6 +5873,10 @@ export interface components {
             price_venue?: string | null;
             /** Has Source */
             has_source: boolean;
+            /** Price Source */
+            price_source?: string | null;
+            /** Price Sources */
+            price_sources?: components["schemas"]["FundSourceOffer"][];
             latest_price?: components["schemas"]["PriceLabel"] | null;
             /**
              * Updated At
@@ -8570,6 +8597,10 @@ export interface components {
             created_at: string;
             /** Reading */
             reading?: string | null;
+            /** Account Id */
+            account_id?: string | null;
+            /** Account Label */
+            account_label?: string | null;
         };
         /**
          * DepotIbanProposal
@@ -9422,6 +9453,10 @@ export interface components {
             from_report: boolean;
             /** Report Difference Units */
             report_difference_units?: string | null;
+            /** Price Source */
+            price_source?: string | null;
+            /** Price Sources */
+            price_sources?: components["schemas"]["FundSourceOffer"][];
         };
         /**
          * EtfToday
@@ -9470,6 +9505,8 @@ export interface components {
              * @default 0
              */
             documents_new: number;
+            /** Cash Total Eur */
+            cash_total_eur?: string | null;
         };
         /** Event */
         Event: {
@@ -9656,7 +9693,7 @@ export interface components {
          * EventType
          * @enum {string}
          */
-        EventType: "owner.created" | "owner.updated" | "owner.income_input_recorded" | "owner.return_input_recorded" | "owner.anlage_n_exported" | "property.created" | "property.updated" | "property.purchase_notarized" | "property.possession_transferred" | "property.ownership_set" | "property.acquisition_cost_recorded" | "property.acquisition_cost_updated" | "property.acquisition_cost_removed" | "property.price_split_recorded" | "property.price_split_selected" | "property.tax_input_recorded" | "property.anlage_v_exported" | "property.scenario_recorded" | "unit.created" | "unit.updated" | "tenant.created" | "tenant.updated" | "tenant.erased" | "tenancy.created" | "tenancy.updated" | "tenancy.parties_set" | "tenancy.started" | "tenancy.rent_scheduled" | "tenancy.deposit_received" | "tenancy.notice_given" | "tenancy.ended" | "loan.created" | "loan.updated" | "loan.disbursed" | "document.uploaded" | "document.typed" | "document.linked" | "document.unlinked" | "document.deleted" | "document.classified" | "document.extracted" | "document.read_failed" | "document.received_by_email" | "workspace.settings_changed" | "workspace.income_input_recorded" | "workspace.return_input_recorded" | "workspace.questionnaire_answered" | "workspace.reminder_acknowledged" | "workspace.notification_sent" | "workspace.inbox_poll_failed" | "workspace.inbox_poll_recovered" | "workspace.ai_consent_recorded" | "workspace.prices_fetched" | "workspace.valuation_snapshot_written" | "workspace.crypto_refreshed" | "workspace.bank_pin_set" | "workspace.bank_pin_deleted" | "workspace.app_secret_set" | "workspace.app_secret_deleted" | "workspace.advice_mode_changed" | "proposal.created" | "proposal.superseded" | "proposal.rejected" | "proposal.applied" | "user.signed_in" | "user.signed_out" | "user.sessions_revoked" | "user.passkey_enrolled" | "user.passkey_renamed" | "user.passkey_removed" | "user.invited" | "user.enrolled" | "account.created" | "account.updated" | "account.connection_created" | "account.connection_updated" | "account.sync_started" | "account.sync_approval_needed" | "account.sync_completed" | "account.sync_failed" | "account.statement_fetched" | "account.statements_refused" | "account.statements_answered" | "account.bank_parameters_read" | "account.kind_set" | "account.ownership_set" | "account.movements_imported" | "account.movements_reconciled" | "account.movements_unreconciled" | "account.withdrawal_history_checked" | "account.balance_corrected" | "account.movement_times_corrected" | "account.holdings_confirmed" | "account.holdings_reconciled" | "account.holdings_mismatch" | "account.holding_corrected" | "account.holdings_exported" | "account.deposit_address_learned" | "account.deposit_address_forgotten" | "account.withdrawal_pair_learned" | "account.withdrawal_pair_forgotten" | "wallet.address_added" | "wallet.address_updated" | "wallet.address_revealed" | "asset.created" | "asset.updated" | "asset.price_recorded" | "asset.price_source_failed" | "movement.proposed" | "movement.confirmed" | "movement.superseded" | "wallet.sync_completed" | "wallet.sync_failed" | "wallet.payee_answered" | "wallet.deposit_looked_up" | "movement_group.proposed" | "movement_group.confirmed" | "movement_group.trade_recorded" | "transfer.linked" | "transfer.unlinked" | "statement.imported" | "statement.reconciled" | "statement.unreconciled" | "statement.duplicate_resolved" | "transaction.allocated" | "transaction.reallocated" | "transaction.resort_proposed" | "rule.created" | "rule.disabled" | "health.snapshot_stored" | "household_scenario.created" | "household_scenario.withdrawn" | "plan.explanation_stored" | "household.mark_recorded" | "household.spending_judged" | "household.budget_keep_recorded";
+        EventType: "owner.created" | "owner.updated" | "owner.income_input_recorded" | "owner.return_input_recorded" | "owner.anlage_n_exported" | "property.created" | "property.updated" | "property.purchase_notarized" | "property.possession_transferred" | "property.ownership_set" | "property.acquisition_cost_recorded" | "property.acquisition_cost_updated" | "property.acquisition_cost_removed" | "property.price_split_recorded" | "property.price_split_selected" | "property.tax_input_recorded" | "property.anlage_v_exported" | "property.scenario_recorded" | "unit.created" | "unit.updated" | "tenant.created" | "tenant.updated" | "tenant.erased" | "tenancy.created" | "tenancy.updated" | "tenancy.parties_set" | "tenancy.started" | "tenancy.rent_scheduled" | "tenancy.deposit_received" | "tenancy.notice_given" | "tenancy.ended" | "loan.created" | "loan.updated" | "loan.disbursed" | "document.uploaded" | "document.typed" | "document.linked" | "document.unlinked" | "document.deleted" | "document.classified" | "document.extracted" | "document.read_failed" | "document.received_by_email" | "workspace.settings_changed" | "workspace.income_input_recorded" | "workspace.return_input_recorded" | "workspace.questionnaire_answered" | "workspace.reminder_acknowledged" | "workspace.notification_sent" | "workspace.inbox_poll_failed" | "workspace.inbox_poll_recovered" | "workspace.ai_consent_recorded" | "workspace.prices_fetched" | "workspace.valuation_snapshot_written" | "workspace.crypto_refreshed" | "workspace.bank_pin_set" | "workspace.bank_pin_deleted" | "workspace.app_secret_set" | "workspace.app_secret_deleted" | "workspace.advice_mode_changed" | "proposal.created" | "proposal.superseded" | "proposal.rejected" | "proposal.applied" | "user.signed_in" | "user.signed_out" | "user.sessions_revoked" | "user.passkey_enrolled" | "user.passkey_renamed" | "user.passkey_removed" | "user.invited" | "user.enrolled" | "account.created" | "account.updated" | "account.connection_created" | "account.connection_updated" | "account.sync_started" | "account.sync_approval_needed" | "account.sync_completed" | "account.sync_failed" | "account.statement_fetched" | "account.statements_refused" | "account.statements_answered" | "account.bank_parameters_read" | "account.kind_set" | "account.ownership_set" | "account.movements_imported" | "account.movements_reconciled" | "account.movements_unreconciled" | "account.withdrawal_history_checked" | "account.balance_corrected" | "account.movement_times_corrected" | "account.holdings_confirmed" | "account.holdings_reconciled" | "account.holdings_mismatch" | "account.holding_corrected" | "account.holdings_exported" | "account.deposit_address_learned" | "account.deposit_address_forgotten" | "account.withdrawal_pair_learned" | "account.withdrawal_pair_forgotten" | "wallet.address_added" | "wallet.address_updated" | "wallet.address_revealed" | "asset.created" | "asset.updated" | "asset.price_recorded" | "asset.price_source_chosen" | "asset.price_source_failed" | "movement.proposed" | "movement.confirmed" | "movement.superseded" | "wallet.sync_completed" | "wallet.sync_failed" | "wallet.payee_answered" | "wallet.deposit_looked_up" | "movement_group.proposed" | "movement_group.confirmed" | "movement_group.trade_recorded" | "transfer.linked" | "transfer.unlinked" | "statement.imported" | "statement.reconciled" | "statement.unreconciled" | "statement.duplicate_resolved" | "transaction.allocated" | "transaction.reallocated" | "transaction.resort_proposed" | "rule.created" | "rule.disabled" | "health.snapshot_stored" | "household_scenario.created" | "household_scenario.withdrawn" | "plan.explanation_stored" | "household.mark_recorded" | "household.spending_judged" | "household.budget_keep_recorded";
         /**
          * ExchangeImport
          * @description An import on the exchange account's page, with its balances per asset.
@@ -10344,6 +10381,29 @@ export interface components {
          */
         FlatRateVerdict: "raise" | "lower" | "none" | "unknown";
         /**
+         * ForecastRow
+         * @description One row of the rest of the year's forecast (§7.28 (f) 2): its month, category and signed
+         *     amount (income +, costs −), and its basis: the tenancy's rent row, the loan's schedule or the
+         *     cost line (an allocation) it repeats.
+         */
+        ForecastRow: {
+            /** Month */
+            month: number;
+            category: components["schemas"]["AllocationCategory"];
+            /** Amount */
+            amount: string;
+            /**
+             * Basis
+             * @enum {string}
+             */
+            basis: "tenancy" | "loan" | "allocation";
+            /**
+             * Basis Id
+             * Format: uuid
+             */
+            basis_id: string;
+        };
+        /**
          * FormStatus
          * @description Whether a form mapping is the year's published form or a copy of an earlier one (§4.3).
          * @enum {string}
@@ -10358,6 +10418,23 @@ export interface components {
             numerator: number;
             /** Denominator */
             denominator: number;
+        };
+        /**
+         * FundSourceOffer
+         * @description One price source a fund is offered on „Kursquelle wählen“ (phase 10 §7.28 (a), D383,
+         *     rules/fund_sources): an issuer adapter's key or `ls_tc`, its name, and whether it is the
+         *     app's proposal.
+         */
+        FundSourceOffer: {
+            /** Key */
+            key: string;
+            /** Name */
+            name: string;
+            /**
+             * Proposed
+             * @default false
+             */
+            proposed: boolean;
         };
         /**
          * GeneralExtraction
@@ -16539,6 +16616,15 @@ export interface components {
             read_at?: string | null;
         };
         /**
+         * PricePreview
+         * @description GET /assets/price-preview (phase 10 §7.28 (b), D384): units × the typed price, half-up
+         *     to the cent, for the price box's line „42 Anteile × 44,80 € = 1.882 €“; nothing stored.
+         */
+        PricePreview: {
+            /** Value Eur */
+            value_eur: string;
+        };
+        /**
          * PriceRenovation
          * @description Phase 3 D287 (Q-O180, Luis 23 Nov 2026): the Kaufvertrag obliges the seller to renovate
          *     the flat after the handover, paid inside the price; the household claims that part as its
@@ -16734,6 +16820,7 @@ export interface components {
             /** Assumptions */
             assumptions?: components["schemas"]["Assumption"][];
             compared?: components["schemas"]["SaleCompared"] | null;
+            house_prices?: components["schemas"]["ValueGrowthHistory"] | null;
         };
         /**
          * ProjectionAssumption
@@ -18221,6 +18308,40 @@ export interface components {
          * @enum {string}
          */
         ReserveState: "below" | "reached";
+        /**
+         * RestOfYear
+         * @description Phase 10 §7.28 (f), D388 (33j frame 6, „davon 1 Monat Prognose“): the running year's
+         *     months after `through_month` as a forecast from the rent rows, the loan schedules and the
+         *     cost lines; never stored, never booked, never in the projection, the sale or the goal.
+         *     `first_month` is January, or the handover's month in the purchase year; `through_month` the
+         *     last month whose regular payments are all booked (None: none); the sums are magnitudes,
+         *     net_cash = rent_in + umlagen_in − loan_payments − other_costs; year_net_cash = the actual
+         *     year so far's net_cash + net_cash.
+         */
+        RestOfYear: {
+            /** Year */
+            year: number;
+            /** First Month */
+            first_month: number;
+            /** Through Month */
+            through_month?: number | null;
+            /** Months */
+            months?: number[];
+            /** Rows */
+            rows?: components["schemas"]["ForecastRow"][];
+            /** Rent In */
+            rent_in: string;
+            /** Umlagen In */
+            umlagen_in: string;
+            /** Loan Payments */
+            loan_payments: string;
+            /** Other Costs */
+            other_costs: string;
+            /** Net Cash */
+            net_cash: string;
+            /** Year Net Cash */
+            year_net_cash: string;
+        };
         /**
          * RetentionClass
          * @enum {string}
@@ -20953,6 +21074,24 @@ export interface components {
             reserve?: string | null;
         };
         /**
+         * ValueGrowthHistory
+         * @description §7.28 (e), as `PlanHousePrices` (§7.13 (d) 5, D316): every run of `window_years` of the
+         *     German house price index, Q4 to Q4; `reached` of `windows` grew at least as fast as the
+         *     value growth; `never` when none did (the mark); `thin` under five windows (no mark).
+         */
+        ValueGrowthHistory: {
+            /** Window Years */
+            window_years: number;
+            /** Windows */
+            windows: number;
+            /** Reached */
+            reached: number;
+            /** Never */
+            never: boolean;
+            /** Thin */
+            thin: boolean;
+        };
+        /**
          * Verdict
          * @description GET /health's `verdict`: computed on read from the same figures, never stored.
          */
@@ -22157,6 +22296,13 @@ export interface components {
             loan_payments: string;
             /** Other Costs */
             other_costs: string;
+            /**
+             * Loan Months
+             * @default 0
+             */
+            loan_months: number;
+            /** Loan Rate */
+            loan_rate?: string | null;
         };
         /**
          * YearTotals
@@ -26045,6 +26191,38 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AssetsPerformance"];
+                };
+            };
+            /** @description Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5) */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    asset_price_preview_api_assets_price_preview_get: {
+        parameters: {
+            query: {
+                units: string;
+                price: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PricePreview"];
                 };
             };
             /** @description Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5) */
