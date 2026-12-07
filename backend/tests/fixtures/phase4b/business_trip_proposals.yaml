@@ -1,0 +1,139 @@
+# business_trip_proposals.yaml: rules/tax/business_trips.py trip_proposals
+# (docs/phases/phase-4b.md §16.4, D401).
+#
+# Synthetic lines only (the repo is public). Loaded through tests/fixture_models_phase4b.py,
+# which recomputes every expectation on load.
+#
+# The year's confirmed „Dienstreisen“ lines (amount signed as on the account) that no current
+# trip row names: debits by booking date form chains (a debit joins the chain of the same
+# owners when it is at most 14 days after the chain's latest debit); each credit pairs with the
+# latest chain whose last debit is on or before it and at most 90 days before it (full when the
+# paired credits reach the chain's costs, else partial with their sum), else it is unpaired. A
+# cost's kind is read from its payee and purpose: hotel words, then fare words, else other. The
+# days are proposed as the chain's first and last booking date when they differ; the person
+# always confirms them (`days` is always needed).
+
+ids:
+  owner_a: 0000000a-0000-4000-8000-000000000001
+  owner_b: 0000000a-0000-4000-8000-000000000002
+
+cases:
+- id: chains_and_cost_kinds
+  description: >-
+    a train and a hotel nine days apart are one trip; a hotel 41 days later starts a second,
+    with a kiosk two days after it (other); no payback booked, so „Erstattet?“ is asked
+  tax_year: 2026
+  lines:
+  - {allocation_id: 0000004b-7100-4000-8000-000000000001, booking_date: 2026-03-01, amount: '-120.00',
+     payee: DB Fernverkehr AG, purpose: Ticket, owner_ids: [0000000a-0000-4000-8000-000000000001]}
+  - {allocation_id: 0000004b-7100-4000-8000-000000000002, booking_date: 2026-03-10, amount: '-360.00',
+     payee: Hotel Muster, purpose: Rechnung 4711, owner_ids: [0000000a-0000-4000-8000-000000000001]}
+  - {allocation_id: 0000004b-7100-4000-8000-000000000003, booking_date: 2026-04-20, amount: '-150.00',
+     payee: Booking.com, purpose: Reservierung, owner_ids: [0000000a-0000-4000-8000-000000000001]}
+  - {allocation_id: 0000004b-7100-4000-8000-000000000004, booking_date: 2026-04-22, amount: '-18.50',
+     payee: Kiosk am Bahnhof, purpose: Kartenzahlung, owner_ids: [0000000a-0000-4000-8000-000000000001]}
+  expect:
+    proposals:
+    - owner_id: 0000000a-0000-4000-8000-000000000001
+      tax_year: 2026
+      costs:
+      - {allocation_id: 0000004b-7100-4000-8000-000000000001, kind: fare, amount: '120.00', paid_on: 2026-03-01}
+      - {allocation_id: 0000004b-7100-4000-8000-000000000002, kind: hotel, amount: '360.00', paid_on: 2026-03-10}
+      first_day: 2026-03-01
+      last_day: 2026-03-10
+      needs: [reimbursement, days]
+    - owner_id: 0000000a-0000-4000-8000-000000000001
+      tax_year: 2026
+      costs:
+      - {allocation_id: 0000004b-7100-4000-8000-000000000003, kind: hotel, amount: '150.00', paid_on: 2026-04-20}
+      - {allocation_id: 0000004b-7100-4000-8000-000000000004, kind: other, amount: '18.50', paid_on: 2026-04-22}
+      first_day: 2026-04-20
+      last_day: 2026-04-22
+      needs: [reimbursement, days]
+- id: paybacks_paired
+  description: >-
+    500.00 back 42 days after a 500.00 trip → full; 100.00 back 30 days after a 250.00 hotel →
+    partial 100.00; 80.00 back in January with no trip before it → unpaired
+  tax_year: 2026
+  lines:
+  - {allocation_id: 0000004b-7100-4000-8000-000000000011, booking_date: 2026-01-15, amount: '80.00',
+     payee: Muster GmbH, purpose: Reisekosten, owner_ids: [0000000a-0000-4000-8000-000000000001]}
+  - {allocation_id: 0000004b-7100-4000-8000-000000000012, booking_date: 2026-06-01, amount: '-200.00',
+     payee: Lufthansa, purpose: Flug, owner_ids: [0000000a-0000-4000-8000-000000000001]}
+  - {allocation_id: 0000004b-7100-4000-8000-000000000013, booking_date: 2026-06-03, amount: '-300.00',
+     payee: Hotel am Markt, purpose: Übernachtung, owner_ids: [0000000a-0000-4000-8000-000000000001]}
+  - {allocation_id: 0000004b-7100-4000-8000-000000000014, booking_date: 2026-07-15, amount: '500.00',
+     payee: Muster GmbH, purpose: Reisekostenerstattung, owner_ids: [0000000a-0000-4000-8000-000000000001]}
+  - {allocation_id: 0000004b-7100-4000-8000-000000000015, booking_date: 2026-09-01, amount: '-250.00',
+     payee: Airbnb, purpose: Unterkunft, owner_ids: [0000000a-0000-4000-8000-000000000001]}
+  - {allocation_id: 0000004b-7100-4000-8000-000000000016, booking_date: 2026-10-01, amount: '100.00',
+     payee: Muster GmbH, purpose: Reisekosten, owner_ids: [0000000a-0000-4000-8000-000000000001]}
+  expect:
+    proposals:
+    - owner_id: 0000000a-0000-4000-8000-000000000001
+      tax_year: 2026
+      costs:
+      - {allocation_id: 0000004b-7100-4000-8000-000000000012, kind: fare, amount: '200.00', paid_on: 2026-06-01}
+      - {allocation_id: 0000004b-7100-4000-8000-000000000013, kind: hotel, amount: '300.00', paid_on: 2026-06-03}
+      reimbursement: full
+      reimbursed: '0.00'
+      reimbursement_allocation_ids: [0000004b-7100-4000-8000-000000000014]
+      first_day: 2026-06-01
+      last_day: 2026-06-03
+      needs: [days]
+    - owner_id: 0000000a-0000-4000-8000-000000000001
+      tax_year: 2026
+      costs:
+      - {allocation_id: 0000004b-7100-4000-8000-000000000015, kind: hotel, amount: '250.00', paid_on: 2026-09-01}
+      reimbursement: partial
+      reimbursed: '100.00'
+      reimbursement_allocation_ids: [0000004b-7100-4000-8000-000000000016]
+      needs: [days]
+    unpaired_credits: [0000004b-7100-4000-8000-000000000011]
+- id: named_lines_left_out
+  description: >-
+    a current trip names the train and the payback, so only the hotel is proposed; a payback
+    100 days after the hotel is too late to pair
+  tax_year: 2026
+  trips:
+  - owner_id: 0000000a-0000-4000-8000-000000000001
+    cost_ids: [0000004b-7100-4000-8000-000000000021]
+    reimbursement_ids: [0000004b-7100-4000-8000-000000000023]
+  lines:
+  - {allocation_id: 0000004b-7100-4000-8000-000000000021, booking_date: 2026-02-02, amount: '-99.00',
+     payee: DB Fernverkehr AG, owner_ids: [0000000a-0000-4000-8000-000000000001]}
+  - {allocation_id: 0000004b-7100-4000-8000-000000000022, booking_date: 2026-02-05, amount: '-180.00',
+     payee: Hotel Muster, owner_ids: [0000000a-0000-4000-8000-000000000001]}
+  - {allocation_id: 0000004b-7100-4000-8000-000000000023, booking_date: 2026-03-01, amount: '99.00',
+     payee: Muster GmbH, owner_ids: [0000000a-0000-4000-8000-000000000001]}
+  - {allocation_id: 0000004b-7100-4000-8000-000000000024, booking_date: 2026-05-16, amount: '180.00',
+     payee: Muster GmbH, owner_ids: [0000000a-0000-4000-8000-000000000001]}
+  expect:
+    proposals:
+    - owner_id: 0000000a-0000-4000-8000-000000000001
+      tax_year: 2026
+      costs:
+      - {allocation_id: 0000004b-7100-4000-8000-000000000022, kind: hotel, amount: '180.00', paid_on: 2026-02-05}
+      needs: [reimbursement, days]
+    unpaired_credits: [0000004b-7100-4000-8000-000000000024]
+- id: joint_account_and_owners_apart
+  description: >-
+    a line on a joint account names no owner (the person picks); a line of owner B on the same
+    day is a trip of its own, since a chain keeps one set of owners
+  tax_year: 2026
+  lines:
+  - {allocation_id: 0000004b-7100-4000-8000-000000000031, booking_date: 2026-08-10, amount: '-75.00',
+     payee: Eurowings, owner_ids: [0000000a-0000-4000-8000-000000000001, 0000000a-0000-4000-8000-000000000002]}
+  - {allocation_id: 0000004b-7100-4000-8000-000000000032, booking_date: 2026-08-10, amount: '-64.00',
+     payee: Taxi Zentrale, owner_ids: [0000000a-0000-4000-8000-000000000002]}
+  expect:
+    proposals:
+    - tax_year: 2026
+      costs:
+      - {allocation_id: 0000004b-7100-4000-8000-000000000031, kind: fare, amount: '75.00', paid_on: 2026-08-10}
+      needs: [owner, reimbursement, days]
+    - owner_id: 0000000a-0000-4000-8000-000000000002
+      tax_year: 2026
+      costs:
+      - {allocation_id: 0000004b-7100-4000-8000-000000000032, kind: fare, amount: '64.00', paid_on: 2026-08-10}
+      needs: [reimbursement, days]
