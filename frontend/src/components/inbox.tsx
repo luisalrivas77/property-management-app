@@ -115,6 +115,10 @@ import { ZpIcon, type ZpIconName } from "./zuPruefenIcons";
 // Shown amounts and dates follow the chosen language (German unchanged); read at call time.
 const formatDate = (value: string | null | undefined) => formatter().date(value);
 const formatDateTime = (value: string | null | undefined) => formatter().dateTime(value);
+/** §7.35 „Left-outs“ 7 (D493): a row's day as a full date, never its time; a timestamp's day is
+ * Berlin's. */
+const formatDay = (timestamp: string | null | undefined) =>
+  timestamp ? formatDate(new Date(timestamp).toLocaleDateString("sv-SE", { timeZone: "Europe/Berlin" })) : "–";
 const formatMoney = (value: string | null | undefined) => formatter().money(value);
 
 // Step 4's schemas have no alias in schemas.ts yet.
@@ -979,7 +983,7 @@ function LineEntry({
       <span className="zp-row-text">
         <strong className="zp-row-title">{line?.counterparty_name ?? line?.booking_text ?? t.noCounterparty}</strong>
         <span className="zp-row-sub">
-          <span>{line ? formatDate(line.booking_date) : formatDateTime(item.created_at)}</span>
+          <span>{line ? formatDate(line.booking_date) : formatDay(item.created_at)}</span>
           {item.category ? (
             <span className="inbox-suggestion">· {t.suggestion(ALLOCATION_CATEGORY[item.category])}</span>
           ) : (
@@ -1007,7 +1011,7 @@ function PanelEntry({ item, data, pressed, onOpen }: { item: InboxItem; data: In
       <span className="zp-row-text">
         <strong className="zp-row-title">{text.title}</strong>
         <span className="zp-row-sub">
-          <span>{text.details[0] ?? formatDateTime(item.created_at)}</span>
+          <span>{text.details[0] ?? formatDay(item.created_at)}</span>
           <span className={PILL_CLASS[item.kind]}>{INBOX_ITEM_KIND[item.kind]}</span>
         </span>
       </span>
@@ -1039,7 +1043,7 @@ function OtherEntry({ item, data, onChanged }: { item: InboxItem; data: InboxDat
           </span>
         ))}
         <span className="zp-row-sub">
-          <span>{text.details[0] ?? formatDateTime(item.created_at)}</span>
+          <span>{text.details[0] ?? formatDay(item.created_at)}</span>
           <span className={PILL_CLASS[item.kind]}>{INBOX_ITEM_KIND[item.kind]}</span>
         </span>
         {item.question ? <span className="inbox-question">{item.question}</span> : null}
@@ -1117,7 +1121,7 @@ function GenericPanel({ item, data, onChanged }: { item: InboxItem; data: InboxD
         chips={
           <>
             {text.figure ? <span className={PILL_CLASS[item.kind]}>{INBOX_ITEM_KIND[item.kind]}</span> : null}
-            <Chip nb>{formatDate(item.created_at)}</Chip>
+            <Chip nb>{formatDay(item.created_at)}</Chip>
           </>
         }
       >
@@ -1405,7 +1409,7 @@ function entryText(item: InboxItem, data: InboxData, t: InboxText): EntryText {
     const movement = item.movement_id ? data.movements.get(item.movement_id) : undefined;
     return {
       title: named(t.exchange),
-      details: movement ? [formatDateTime(movement.occurred_at)] : [],
+      details: movement ? [formatDay(movement.occurred_at)] : [],
       figure: movement ? `${formatUnits(movement.quantity)} ${movement.symbol}` : undefined,
     };
   }
