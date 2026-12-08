@@ -500,7 +500,7 @@ def in_batch(name: str, func: Callable[..., Any]) -> Callable[..., Any]:
     a person's page may be served its last figures, flagged as updating. A task without a
     workspace, or a process without the store, runs as before.
 
-    D449 (Q-O296): before its work starts, every sync task waits while a person's request
+    D454 (Q-O296): before its work starts, every sync task waits while a person's request
     runs (KeptAnswers.yield_to_people, at most 10 s), inside its batch so the batch stays
     open meanwhile; a job already working is never interrupted."""
 

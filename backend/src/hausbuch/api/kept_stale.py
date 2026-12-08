@@ -19,11 +19,11 @@ computed it with status 200, complete, without a cookie, the store not bypassed,
 person's write request ended or ran while it computed (the write generation the same at its
 start and end); also when a job's commit moved the version meanwhile (D445), as long as both
 days stayed the same: such an answer is exactly what the person was sent today, and it is only
-ever served flagged, never as current. A store hit is held too (D448): it is the current
+ever served flagged, never as current. A store hit is held too (D453): it is the current
 answer at the request's stamp, so a page the person opened before an upload is there to be
 shown after it.
 
-A person's write that starts a batch (D448, STARTER_WRITES: a statement import, an exchange
+A person's write that starts a batch (D453, STARTER_WRITES: a statement import, an exchange
 export import, „Jetzt aktualisieren“, a wallet's refresh) does not block serving that batch's
 held answers on the routes of FIRST_VISIT_ROUTES: its new data is not worked in until the
 batch's jobs ran, so an answer computed now is no more correct than the one held before it.
@@ -127,7 +127,7 @@ STALE_ROUTES: frozenset[str] = frozenset(
     }
 )
 
-# D448: the routes of STALE_ROUTES a person's batch-starting write (an import's upload, a refresh)
+# D453: the routes of STALE_ROUTES a person's batch-starting write (an import's upload, a refresh)
 # does not block: computed figures and summaries, which the batch's jobs work the new data into.
 # The rest of STALE_ROUTES, STRICT_ROUTES, are lists a person reads line by line right after
 # an upload (the new bank lines, Zu prüfen); there a starter blocks like any write.
@@ -177,7 +177,7 @@ FIRST_VISIT_ROUTES: frozenset[str] = frozenset(
     }
 )
 
-# D448: a person's write on one of these routes starts a batch of background jobs (it queues
+# D453: a person's write on one of these routes starts a batch of background jobs (it queues
 # them in its own transaction): the statement imports (an upload, a stored document, and the
 # typed balances that reconcile an import, which is when its matching is queued), the
 # exchange export imports, „Jetzt aktualisieren“ and a wallet's refresh. Templates of POST.
@@ -318,12 +318,12 @@ class Held:
     version: int  # the data version read before it was computed
     computed_at: datetime  # the store's clock when its computation started
     generation: int  # the person-write generation when its computation started
-    blocking: int  # the same, counting no batch-starting write (D448)
+    blocking: int  # the same, counting no batch-starting write (D453)
 
 
 @dataclass(frozen=True)
 class Starter:
-    """A person's write that started a batch (D448), read before it ran."""
+    """A person's write that started a batch (D453), read before it ran."""
 
     workspace_id: UUID
     version: int  # the workspace's data version before the write
@@ -366,7 +366,7 @@ class StaleWhileUpdating:
         # while one runs, `writes_running` is above 0 and nothing is served stale.
         self.generation = 0
         self.writes_running = 0
-        # D448: moves like `generation`, except for a write that started a batch
+        # D453: moves like `generation`, except for a write that started a batch
         self.blocking = 0
 
     # --- A person's writes (the middleware) -----------------------------------------------
@@ -382,7 +382,7 @@ class StaleWhileUpdating:
 
     def write_ended(self, starter: Starter | None = None) -> None:
         """The generation moves before the count drops, so no request between the two finds
-        nothing running and an old generation. A write that started a batch (D448) opens it,
+        nothing running and an old generation. A write that started a batch (D453) opens it,
         or moves an open one's start back to before the write, and leaves `blocking` as is."""
         now = self.clock()
         with self._lock:

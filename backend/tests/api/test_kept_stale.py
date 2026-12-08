@@ -459,7 +459,7 @@ def test_every_sync_task_naming_a_workspace_runs_in_its_batch():
     run(context, workspace_id=str(ws), import_id="i")
     assert seen == [
         ("start", ws, "match_import"),
-        "pause",  # D449: inside the batch, before the job's work
+        "pause",  # D454: inside the batch, before the job's work
         ("run", "i"),
         ("end", ws, "match_import"),
     ]
@@ -481,7 +481,7 @@ def test_a_failing_version_read_opens_no_batch_and_the_job_runs(kept, auth_a):
     assert ran == [True] and kept.stale.batch(ws) is None
 
 
-# --- A batch's starting write (D448) and the pause (D449) ------------------------------------
+# --- A batch's starting write (D453) and the pause (D454) ------------------------------------
 
 
 def test_the_stale_routes_split_into_first_visit_and_strict_ones():
@@ -549,11 +549,31 @@ def test_a_starting_write_that_failed_or_queued_nothing_blocks_like_any_write(
     _job_write(app_engine, ws)
     response = client_a.get("/api/owners")
     assert _names(response) == ["Vom Job"] and HEADER not in response.headers
+    # A 2xx starting write that queued no job of its own (an exchange import) is an ordinary
+    # one, even while a batch runs: its data is all written, a fresh answer shows it.
+    version, last = kept.before_starter(ws)
+    assert kept.batch_starter(auth_a, version, last, T0) is None
+    other = uuid.uuid4()
+    with workspace_transaction(app_engine, other) as conn:  # another workspace's job
+        enqueue.enqueue_match_transaction(conn, workspace_id=other, transaction_id=uuid.uuid4())
+    assert kept.batch_starter(auth_a, version, last, T0) is None
+    with workspace_transaction(app_engine, ws) as conn:
+        enqueue.enqueue_kept_warm(conn, workspace_id=ws)  # writes nothing a page reads
+    assert kept.batch_starter(auth_a, version, last, T0) is None
+    _queue_line_job(app_engine, ws, 0)
+    assert kept.batch_starter(auth_a, version, last, T0) == Starter(ws, version, T0)
+    with app_engine.begin() as conn:  # picked up by the worker already: still the write's
+        conn.execute(
+            text(
+                "UPDATE procrastinate_jobs SET status = 'doing'"
+                " WHERE args->>'workspace_id' = :ws AND task_name = 'match_transaction'"
+            ),
+            {"ws": str(ws)},
+        )
+    assert kept.batch_starter(auth_a, version, last, T0) == Starter(ws, version, T0)
+    _, after = kept.before_starter(ws)
+    assert kept.batch_starter(auth_a, version, after, T0) is None  # an older job is not its
     _end(kept, ws)
-    # Without a waiting job or a running batch, a 2xx starting write is an ordinary one.
-    assert kept.batch_starter(auth_a, 1, T0) is None
-    _start(kept, app_engine, ws)
-    assert kept.batch_starter(auth_a, 1, T0) == Starter(ws, 1, T0)
 
 
 def test_a_store_hit_is_held_so_a_write_that_changed_no_figure_does_not_lose_it(
