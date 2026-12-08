@@ -31,7 +31,20 @@ import { DetailLayout, DetailPanel, useDetail } from "@/components/DetailPanel";
 import { CameraIcon, PageStripCard, PhotoInput, usePageStrip } from "@/components/capture";
 import { documentLabel, storeAsDocument, UPLOAD_ACCEPT, type Uploaded } from "@/components/documents";
 import { api, ok } from "@/api/client";
-import { InboxList, isLineItem, loadInbox, OpenItems, privateAccount, type InboxItem } from "@/components/inbox";
+import type { components } from "@/api/types";
+import {
+  BulkPanel,
+  InboxList,
+  isLineItem,
+  ItemPanel,
+  loadInbox,
+  OpenItems,
+  panelItem,
+  privateAccount,
+  useItemTitle,
+  type ConfirmCategoryResult,
+  type InboxItem,
+} from "@/components/inbox";
 import { Card, CardHead, PanelHead } from "@/components/kit";
 import { ZpIcon } from "@/components/zuPruefenIcons";
 import { ALLOCATION_CATEGORY } from "@/components/labels";
@@ -46,6 +59,7 @@ import { zuPruefen } from "@/i18n/zuPruefen";
 import { notifyInboxChanged, resetInbox } from "@/lib/inboxCount";
 
 type T = Translation<(typeof messages)["de"]>;
+type AllocationCategory = components["schemas"]["AllocationCategory"];
 
 /** What the notice after an upload names: the document, whether it was there already, and
  * whether the AI reads it. */
@@ -74,6 +88,11 @@ function Inbox() {
   const search = useSearchParams();
   const detail = useDetail("umsatz");
   const photos = useDetail("fotos");
+  // §7.35 (c) 1 and 3 (D466, D468): an item's panel and a category's panel
+  const punkt = useDetail("punkt");
+  const kategorie = useDetail("kategorie");
+  const itemTitle = useItemTitle();
+  const [bulkResult, setBulkResult] = useState<ConfirmCategoryResult | null>(null);
   const linked = search.get("umsatz");
   const selected = detail.id ?? linked;
   const inbox = useLoad(loadInbox);
@@ -201,6 +220,16 @@ function Inbox() {
     inbox.reload();
   }
 
+  // An item's panel closes when its item left the list (answered here or elsewhere), once the
+  // list has loaded again.
+  const openItem = panelItem(inbox.data, punkt.id);
+  const punktId = punkt.id;
+  const punktClose = punkt.close;
+  useEffect(() => {
+    if (punktId && inbox.data && !inbox.loading && !openItem) punktClose();
+  }, [punktId, inbox.data, inbox.loading, openItem, punktClose]);
+  const openCategory = kategorie.id as AllocationCategory | null;
+
   // The held choice belongs to the payment it was made on; another payment starts at Normal.
   const heldKind: PaymentKind = held !== null && held.id === selected ? held.kind : "normal";
 
@@ -230,6 +259,33 @@ function Inbox() {
         <PageStripCard strip={strip} onUpload={() => void uploadPhotos()} />
         <ErrorNotice error={photoError} />
       </div>
+    </DetailPanel>
+  ) : openItem && inbox.data ? (
+    <DetailPanel key="punkt" title={itemTitle(openItem, inbox.data)} backLabel={t.title} onClose={punkt.close}>
+      <ItemPanel
+        key={punkt.id}
+        item={openItem}
+        data={inbox.data}
+        onChanged={() => {
+          resetInbox();
+          inbox.reload();
+        }}
+      />
+    </DetailPanel>
+  ) : openCategory && inbox.data ? (
+    <DetailPanel key="kategorie" title={ALLOCATION_CATEGORY[openCategory] ?? openCategory} backLabel={t.title} onClose={kategorie.close}>
+      <BulkPanel
+        key={openCategory}
+        category={openCategory}
+        data={inbox.data}
+        onDone={(result) => {
+          setBulkResult(result);
+          kategorie.close();
+          resetInbox();
+          inbox.reload();
+        }}
+        onOpen={(transactionId) => select(transactionId)}
+      />
     </DetailPanel>
   ) : selected ? (
     // §7.35 (c) 4, D469 (frame 4): the panel is titled with the payee, its eyebrow names the
@@ -296,6 +352,12 @@ function Inbox() {
             {t.confirmed}
             {saved.rebooked > 0 ? ` ${rebookedText(t, saved)}` : null}
             {saved.rule ? t.ruleSaved : null}
+          </Notice>
+        ) : null}
+        {bulkResult ? (
+          <Notice>
+            {t.bulkConfirmed(bulkResult.confirmed)}
+            {bulkResult.skipped.length > 0 ? t.bulkSkipped(bulkResult.skipped.length) : null}
           </Notice>
         ) : null}
         <ErrorNotice error={kindError} />

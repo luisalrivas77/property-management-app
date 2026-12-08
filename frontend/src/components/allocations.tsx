@@ -503,7 +503,7 @@ function AllocationEditor({
   const asked = view.can_learn_rule && learn && others.length > 0 && askedCategory !== "" ? askedCategory : null;
   const sameAmountOnly = asked !== null && sameAmount !== null && sameAmount.category === asked ? sameAmount.only : null;
   const unanswered = asked !== null && sameAmountOnly === null;
-  // §7.35 (b), frame 5 (Q-O305): in Zu prüfen the rule's two ticks, „<payee> über <Betrag>“ and
+  // §7.35 (b), frame 5 (Q-O306): in Zu prüfen the rule's two ticks, „<payee> über <Betrag>“ and
   // „Jede Zahlung an <payee>“, on every payment a rule is learned from. With other amounts
   // waiting none is ticked until the person picks one (D49, as before); without, the whole payee
   // is ticked (today's rule) and the person may narrow it to the amount.

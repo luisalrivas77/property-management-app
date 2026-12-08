@@ -85,14 +85,14 @@
 // shown, as before.
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { createContext, useContext, useEffect, useId, useState, type ReactNode } from "react";
+import { createContext, Fragment, useContext, useEffect, useId, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 
 import { api, ok } from "@/api/client";
 import { ruleCodeText } from "@/api/errors";
 import type { Account, Document, ExchangeMovementRow, PossibleDuplicate, StatementImport, Transaction } from "@/api/schemas";
 import type { components } from "@/api/types";
-import { formatter, translate, useT } from "@/i18n";
+import { formatter, translate, useT, type Translation } from "@/i18n";
 import { inbox } from "@/i18n/inbox";
 import { zuPruefen } from "@/i18n/zuPruefen";
 import { todosText } from "@/i18n/todos";
@@ -102,13 +102,15 @@ import { notifyInboxChanged, withBudgetCards } from "@/lib/inboxCount";
 import { BalanceForm, DuplicateCard, OpeningFromClosing } from "./accounts";
 import { documentLabel, ImportStoredExchangeExport, ImportStoredStatement, UploadControl } from "./documents";
 import { ConfirmWithdrawals, ExchangeUnreconciledActions, formatUnits, MovementAnswers } from "./exchange";
-import { FieldDescription, InfoToggle } from "./form";
 import { ALLOCATION_CATEGORY, APP_SECRETS_ANCHOR, CHAIN, INBOX_ITEM_KIND } from "./labels";
 import { ReminderDone, reminderLabel, reminderLink, type Reminder } from "./reminders";
 import { reminderTodo } from "./todos";
-import { Chip, MainCard } from "./kit";
+import { Card, CardHead, Chip, MainCard, PanelHead, type Tone } from "./kit";
+import { toneClass } from "./kit/tone";
+import { useDetail } from "./DetailPanel";
 import { ActionDialog, Notice } from "./ui";
 import { ChangeAnswers } from "./wallet-cards";
+import { ZpIcon, type ZpIconName } from "./zuPruefenIcons";
 
 // Shown amounts and dates follow the chosen language (German unchanged); read at call time.
 const formatDate = (value: string | null | undefined) => formatter().date(value);
@@ -127,22 +129,75 @@ export function isLineItem(item: InboxItem): boolean {
   return LINE_KINDS.includes(item.kind) && !!item.transaction_id;
 }
 
-/** The groups of the queue, in this order; a group without items is not shown. */
+/** The groups of the queue, in this order; a group without items is not shown. Each card has
+ * its colour and icon (§7.35 (c) 2, mockup 35a frames 1–3). */
 const SECTIONS = [
-  { key: "lines", title: "sectionLines" },
-  { key: "proposals", title: "sectionProposals" },
-  { key: "unread", title: "sectionUnread" },
-  { key: "imports", title: "sectionImports" },
-  { key: "duplicates", title: "sectionDuplicates" },
-  { key: "automatic", title: "sectionAutomatic" },
-  { key: "transfers", title: "sectionTransfers" },
-  { key: "property_costs", title: "sectionPropertyCosts" },
-  { key: "exchanges", title: "sectionExchanges" },
-  { key: "wallets", title: "sectionWallets" },
-  { key: "other", title: "sectionOther" },
-] as const satisfies readonly { key: string; title: keyof (typeof inbox)["de"] }[];
+  { key: "lines", title: "sectionLines", tone: "cn", icon: "list" },
+  { key: "proposals", title: "sectionProposals", tone: "cmo", icon: "sparkle" },
+  { key: "unread", title: "sectionUnread", tone: "down", icon: "document" },
+  { key: "imports", title: "sectionImports", tone: "cw", icon: "statement" },
+  { key: "duplicates", title: "sectionDuplicates", tone: "cw", icon: "copy" },
+  { key: "automatic", title: "sectionAutomatic", tone: "cre", icon: "sync" },
+  { key: "transfers", title: "sectionTransfers", tone: "kf", icon: "transfer" },
+  { key: "property_costs", title: "sectionPropertyCosts", tone: "kc", icon: "home" },
+  { key: "exchanges", title: "sectionExchanges", tone: "cmo", icon: "coins" },
+  { key: "wallets", title: "sectionWallets", tone: "cve", icon: "wallet" },
+  { key: "other", title: "sectionOther", tone: "cve", icon: "bell" },
+] as const satisfies readonly { key: string; title: keyof (typeof inbox)["de"]; tone: Tone; icon: ZpIconName }[];
 
 type SectionKey = (typeof SECTIONS)[number]["key"];
+type Section = (typeof SECTIONS)[number];
+
+const SECTION_BY_KEY = Object.fromEntries(SECTIONS.map((section) => [section.key, section])) as Record<SectionKey, Section>;
+
+/** §7.35 (c) 1, D466: the kinds whose one button stays in the list row (mockup 35a frame 15 and
+ * its „Nothing lost“ table): the document kinds, the mail and bank cards, a reminder, the
+ * Jahresfragen, „Budget prüfen“, the keys, a wallet's failed read and a fund's missing price.
+ * Every other kind opens its panel on „›“ (`#d-punkt-<item>`), the payments their own. */
+const IN_ROW: ReadonlySet<InboxItemKind> = new Set<InboxItemKind>([
+  "proposal",
+  "read_failed",
+  "blocked_tenant_data",
+  "statement_no_bookings",
+  "email_received",
+  "email_failed",
+  "email_inbox_failed",
+  "reminder",
+  "questionnaire_open",
+  "budget_check",
+  "app_secret_unreadable",
+  "bank_approval_needed",
+  "bank_sync_failed",
+  "bank_balance_drift",
+  "bank_statements_refused",
+  "wallet_sync",
+  "price_source_failed",
+]);
+
+/** Whether the item opens a panel of its own (D466); a payment opens the payment panel. */
+export function opensPanel(item: InboxItem): boolean {
+  return !isLineItem(item) && !IN_ROW.has(item.kind);
+}
+
+/** The item's id in the panel's hash (`#d-punkt-<id>`): its kind and what it is about. */
+export function itemId(item: InboxItem): string {
+  const about =
+    item.transfer?.leg.id ??
+    item.returned?.leg.id ??
+    item.possible_duplicate_id ??
+    item.proposal_id ??
+    item.import_id ??
+    item.movement_id ??
+    item.group_id ??
+    item.transaction_id ??
+    item.document_id ??
+    item.reminder_id ??
+    item.asset_id ??
+    item.account_id ??
+    item.tax_year ??
+    "";
+  return `${item.kind}-${about}`;
+}
 
 /** Every kind has its group, so the compiler proves none is dropped. */
 const SECTION_OF: Record<InboxItemKind, SectionKey> = {
@@ -220,6 +275,9 @@ export function OpenItems({ data }: { data: InboxData }) {
   return (
     <MainCard
       title={<h2 id="inbox-queue-title">{z.openItems}</h2>}
+      icon={<ZpIcon name="inbox" />}
+      tone="accent"
+      variant="top"
       number={data.items.length}
       size="big"
       chips={
@@ -461,6 +519,7 @@ export function InboxList({
 }) {
   const t = useT(inbox);
   const z = useT(zuPruefen);
+  const punkt = useDetail("punkt");
   // „Suchen“: narrows the Zahlungen zuordnen section only; kept in this component.
   const [query, setQuery] = useState("");
   // §7.35 (c) 2: the plain payments past the first four, unfolded.
@@ -508,7 +567,7 @@ export function InboxList({
           </button>
         </div>
       ) : null}
-      {shown.map(({ key: section, title: titleKey }) => {
+      {shown.map(({ key: section, title: titleKey, tone, icon }) => {
         const title = t[titleKey];
         const all = data.items.filter((item) => sectionOf(item) === section);
         const filtering = section === "lines" && needle !== "";
@@ -531,11 +590,19 @@ export function InboxList({
           if (open && filtering) setQuery("");
           choose({ [section]: !open });
         }
+        const groups = section === "lines" ? bulkGroups(items) : [];
         return (
-          <section key={section} className="inbox-section" aria-labelledby={headingId}>
+          <Fragment key={section}>
+          <section className={`inbox-section k-card k-top zp-section ${toneClass(tone)}`} aria-labelledby={headingId}>
             <h3 className="inbox-section-head">
               <button type="button" className="inbox-section-toggle" aria-expanded={open} aria-controls={bodyId} onClick={toggle}>
-                <span id={headingId}>{title}</span> <span className="inbox-section-count">{all.length}</span>
+                <span id={headingId}>
+                  <span className="zp-ic" aria-hidden="true">
+                    <ZpIcon name={icon} />
+                  </span>
+                  {title}
+                </span>{" "}
+                <span className="inbox-section-count zp-count">{all.length}</span>
                 <span className="inbox-section-chevron" aria-hidden="true" />
               </button>
             </h3>
@@ -559,7 +626,6 @@ export function InboxList({
                 </div>
               ) : null}
               {section === "lines" && all.some((item) => item.kind === "unmatched") ? <AiSuggestions onChanged={onChanged} /> : null}
-              {section === "lines" ? <BulkConfirm items={items} data={data} onChanged={onChanged} onSelect={onSelect} /> : null}
               {filtering && items.length === 0 ? (
                 <p className="muted inbox-empty">{t.noMatch(needle)}</p>
               ) : (
@@ -578,6 +644,8 @@ export function InboxList({
                             pressed={selected === item.transaction_id}
                             onSelect={onSelect}
                           />
+                        ) : opensPanel(item) ? (
+                          <PanelEntry item={item} data={data} pressed={punkt.id === itemId(item)} onOpen={() => punkt.open(itemId(item))} />
                         ) : (
                           <OtherEntry item={item} data={data} onChanged={onChanged} />
                         )}
@@ -597,6 +665,9 @@ export function InboxList({
               ) : null}
             </div>
           </section>
+          {/* D468, frame 3: „Nach Kategorie bestätigen“ as its own card after the payments */}
+          {groups.length > 0 ? <BulkCard groups={groups} /> : null}
+          </Fragment>
         );
       })}
     </div>
@@ -666,172 +737,91 @@ type AllocationCategory = components["schemas"]["AllocationCategory"];
  * "proposed.question", German or English by the request's language); the bulk list shows a
  * line's question only when it is the model's own. */
 const GENERIC_PROPOSED_QUESTIONS: ReadonlySet<string> = new Set(["Stimmt diese Zuordnung?", "Is this categorisation right?"]);
-type ConfirmCategoryResult = components["schemas"]["ConfirmCategoryResult"];
+export type ConfirmCategoryResult = components["schemas"]["ConfirmCategoryResult"];
 
-/** „Alle bestätigen“ (phase 6 D159 amended 13 Nov 2026): the private lines' plain proposals
- * (one part, a household code that is not tax-relevant; the API's bulk_confirmable),
- * grouped by category with a count. A line whose proposal carries a model question is
- * listed and ticked too, its question shown under the payee, so the person unticks it when
- * the answer changes the category (Luis, 14 Nov 2026). A group of two or more gets
- * „Zahlungen ansehen“, which lists its lines inline without confirming anything, and „Alle N
- * prüfen und bestätigen“, which lists them in a dialog. In both lists every line has a
- * checkbox, ticked by default; „Ausgewählte bestätigen (N)“ sends the ticked ids only, never
- * the category alone (POST /inbox/confirm-category). An unticked line keeps waiting. The
- * ticks are shared by the inline list and the dialog. A line that changed meanwhile is
- * skipped by the API. Under „Empfänger suchen“ the groups hold the matching lines only. A
- * line's payee opens it in the allocation panel (onSelect). */
-function BulkConfirm({
-  items,
-  data,
-  onChanged,
-  onSelect,
-}: {
-  items: InboxItem[];
-  data: InboxData;
-  onChanged: () => void;
-  onSelect: (transactionId: string) => void;
-}) {
-  const t = useT(inbox);
-  const introId = useId();
-  const [introOpen, setIntroOpen] = useState(false);
-  const [result, setResult] = useState<ConfirmCategoryResult | null>(null);
-  const [shown, setShown] = useState<ReadonlySet<AllocationCategory>>(new Set());
-  const [unticked, setUnticked] = useState<ReadonlySet<string>>(new Set());
-  const toggleShown = (category: AllocationCategory) =>
-    setShown((current) => {
-      const next = new Set(current);
-      if (next.has(category)) next.delete(category);
-      else next.add(category);
-      return next;
-    });
-  const setTicked = (ids: string[], ticked: boolean) =>
-    setUnticked((current) => {
-      const next = new Set(current);
-      for (const id of ids) {
-        if (ticked) next.delete(id);
-        else next.add(id);
-      }
-      return next;
-    });
-  const done = (confirmed: ConfirmCategoryResult) => {
-    setResult(confirmed);
-    notifyInboxChanged();
-    onChanged();
-  };
+/** „Nach Kategorie bestätigen“ (phase 6 D159 amended 13 Nov 2026; §7.35 (c) 3, D468): the
+ * private lines' plain proposals (one part, a household code that is not tax-relevant; the
+ * API's bulk_confirmable) grouped by category, a group of two or more. Under „Suchen“ the groups
+ * hold the matching lines only. */
+export function bulkGroups(items: InboxItem[]): [AllocationCategory, InboxItem[]][] {
   const groups = new Map<AllocationCategory, InboxItem[]>();
   for (const item of items) {
     if (item.kind !== "allocation_proposed" || !item.bulk_confirmable || !item.category || !item.transaction_id) continue;
     groups.set(item.category, [...(groups.get(item.category) ?? []), item]);
   }
-  const listed = [...groups.entries()]
+  return [...groups.entries()]
     .filter(([, group]) => group.length >= 2)
     .sort(([a, x], [b, y]) => y.length - x.length || ALLOCATION_CATEGORY[a].localeCompare(ALLOCATION_CATEGORY[b], "de"));
-  if (listed.length === 0 && result === null) return null;
+}
+
+/** D468, frame 3: the card of groups, one row per category with its count and „›“; a tap opens
+ * the group's panel (`#d-kategorie-<category>`). */
+function BulkCard({ groups }: { groups: [AllocationCategory, InboxItem[]][] }) {
+  const t = useT(inbox);
+  const z = useT(zuPruefen);
+  const kategorie = useDetail("kategorie");
+  if (groups.length === 0) return null;
   return (
-    <div className="inbox-section-action stack">
-      {listed.length > 0 ? (
-        <>
-          {/* phase 10 §7.6: the introduction behind ⓘ; the categories and counts stay */}
-          <div className="inbox-bulk-head">
-            <strong>{t.bulkHeading}</strong>
-            <InfoToggle open={introOpen} onToggle={() => setIntroOpen((open) => !open)} controls={introId} label={t.bulkHeading} />
-          </div>
-          <FieldDescription id={introId} open={introOpen}>
-            {t.bulkIntro}
-          </FieldDescription>
-          <ul className="inbox-bulk" aria-label={t.bulkListLabel}>
-            {listed.map(([category, group]) => {
-              const open = shown.has(category);
-              const listId = `inbox-bulk-${category}`;
-              const list = (onDone: (confirmed: ConfirmCategoryResult) => void, onOpen: (transactionId: string) => void) => (
-                <BulkConfirmList
-                  category={category}
-                  items={group}
-                  data={data}
-                  unticked={unticked}
-                  onTick={setTicked}
-                  onDone={onDone}
-                  onOpen={onOpen}
-                />
-              );
-              return (
-                <li key={category} className="stack">
-                  <div className="row">
-                    <span>{ALLOCATION_CATEGORY[category]}</span> <span className="inbox-section-count">{group.length}</span>
-                    <span className="spacer" />
-                    <button
-                      type="button"
-                      className="secondary"
-                      aria-expanded={open}
-                      aria-controls={listId}
-                      onClick={() => toggleShown(category)}
-                    >
-                      {open ? t.hidePayments : t.showPayments}
-                    </button>
-                    <ActionDialog
-                      label={t.reviewAll(group.length)}
-                      title={t.reviewAllTitle(ALLOCATION_CATEGORY[category])}
-                    >
-                      {(close) =>
-                        list(
-                          (confirmed) => {
-                            close();
-                            done(confirmed);
-                          },
-                          (transactionId) => {
-                            close();
-                            onSelect(transactionId);
-                          },
-                        )
-                      }
-                    </ActionDialog>
-                  </div>
-                  {open ? (
-                    <div id={listId} className="stack">
-                      {list(done, onSelect)}
-                    </div>
-                  ) : null}
-                </li>
-              );
-            })}
-          </ul>
-        </>
-      ) : null}
-      {result ? (
-        <Notice>
-          {t.bulkConfirmed(result.confirmed)}
-          {result.skipped.length > 0 ? t.bulkSkipped(result.skipped.length) : null}
-        </Notice>
-      ) : null}
-    </div>
+    <Card variant="top" tone="up" label={t.bulkHeading} className="zp-card zp-bulk">
+      <CardHead icon={<ZpIcon name="check" />}>{t.bulkHeading}</CardHead>
+      <ul className="inbox-list" aria-label={t.bulkListLabel}>
+        {groups.map(([category, group]) => (
+          <li key={category}>
+            <button
+              type="button"
+              className="inbox-entry zp-row"
+              aria-pressed={kategorie.id === category}
+              onClick={() => kategorie.open(category)}
+            >
+              <span className="zp-row-text">
+                <strong className="zp-row-title">{ALLOCATION_CATEGORY[category]}</strong>
+                <span className="zp-row-sub">
+                  <span>{group.every((item) => !ownQuestion(item)) ? z.groupAllProposed(group.length) : z.groupCount(group.length)}</span>
+                </span>
+              </span>
+              <span />
+              <span className="zp-more" aria-hidden="true">
+                ›
+              </span>
+            </button>
+          </li>
+        ))}
+      </ul>
+    </Card>
   );
 }
 
-function BulkConfirmList({
+/** D468, frame 11: a group's panel. Its payments with a tick each, a payment with a question of
+ * the AI unticked; „Ausgewählte bestätigen (N)“ sends the ticked ids only, never the category
+ * alone (POST /inbox/confirm-category), learning no rule. An unticked line keeps waiting; a line
+ * that changed meanwhile is skipped by the API. A payee opens the payment's own panel. */
+export function BulkPanel({
   category,
-  items,
   data,
-  unticked,
-  onTick,
   onDone,
   onOpen,
 }: {
   category: AllocationCategory;
-  items: InboxItem[];
   data: InboxData;
-  /** The lines of any group the person unticked; every other line is ticked. */
-  unticked: ReadonlySet<string>;
-  onTick: (ids: string[], ticked: boolean) => void;
   onDone: (result: ConfirmCategoryResult) => void;
-  /** Opens the line in the allocation panel, as a click on it in the queue does. */
   onOpen: (transactionId: string) => void;
 }) {
   const t = useT(inbox);
+  const z = useT(zuPruefen);
+  const [choices, setChoices] = useState<ReadonlyMap<string, boolean>>(new Map());
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
+  const items = bulkGroups(data.items).find(([c]) => c === category)?.[1] ?? [];
   const ids = items.flatMap((item) => (item.transaction_id ? [item.transaction_id] : []));
-  const ticked = ids.filter((id) => !unticked.has(id));
+  const isTicked = (item: InboxItem) => choices.get(item.transaction_id ?? "") ?? !ownQuestion(item);
+  const ticked = items.filter(isTicked).flatMap((item) => (item.transaction_id ? [item.transaction_id] : []));
   const label = ALLOCATION_CATEGORY[category];
+  const tick = (which: string[], value: boolean) =>
+    setChoices((current) => {
+      const next = new Map(current);
+      for (const id of which) next.set(id, value);
+      return next;
+    });
 
   async function confirm() {
     setBusy(true);
@@ -847,60 +837,64 @@ function BulkConfirmList({
 
   return (
     <>
-      <p>{t.bulkExplain(label)}</p>
-      <div className="table-wrap">
-        <table aria-label={t.paymentsAs(label)}>
-          <thead>
-            <tr>
-              <th>
+      <PanelHead
+        eyebrow={z.sectionEyebrow(t.bulkHeading)}
+        tone="up"
+        number={items.length}
+        sub={t.bulkListLabel}
+        chips={
+          <>
+            <Chip nb>{label}</Chip>
+            <Chip tone="up">{z.ticked(ticked.length)}</Chip>
+          </>
+        }
+      />
+      <Card variant="top" tone="up" label={t.paymentsAs(label)} className="zp-card zp-bulk-list">
+        <CardHead icon={<ZpIcon name="check" />}>{t.paymentsAs(label)}</CardHead>
+        <div className="zp-bulk-all">
+          <label className="inline">
+            <input type="checkbox" checked={ticked.length === ids.length && ids.length > 0} onChange={(e) => tick(ids, e.target.checked)} />
+            {t.selectAll}
+          </label>
+          <span className="muted">{z.ofTicked(ticked.length, ids.length)}</span>
+        </div>
+        <ul className="inbox-list" aria-label={t.paymentsAs(label)}>
+          {items.map((item) => {
+            const id = item.transaction_id;
+            if (!id) return null;
+            const line = data.transactions.get(id);
+            const question = ownQuestion(item);
+            const payee = line?.counterparty_name ?? line?.booking_text ?? t.noCounterparty;
+            const amount = line ? signedMoney(line.amount) : "–";
+            const day = line ? formatDate(line.booking_date) : "";
+            return (
+              <li key={id} className="zp-bulk-row">
                 <input
                   type="checkbox"
-                  aria-label={t.selectAll}
-                  checked={ticked.length === ids.length}
-                  onChange={(e) => onTick(ids, e.target.checked)}
+                  aria-label={t.selectLine(day, payee, amount)}
+                  checked={isTicked(item)}
+                  onChange={(e) => tick([id], e.target.checked)}
                 />
-              </th>
-              <th>{t.date}</th>
-              <th>{t.payee}</th>
-              <th className="num">{t.amount}</th>
-              <th>{t.account}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {items.map((item) => {
-              const id = item.transaction_id;
-              if (!id) return null;
-              const line = data.transactions.get(id);
-              const question = ownQuestion(item);
-              const payee = line?.counterparty_name ?? line?.booking_text ?? t.noCounterparty;
-              const amount = line ? signedMoney(line.amount) : "–";
-              const account = line ? data.accounts.get(line.account_id) : undefined;
-              return (
-                <tr key={id}>
-                  <td>
-                    <input
-                      type="checkbox"
-                      aria-label={t.selectLine(line ? formatDate(line.booking_date) : "", payee, amount)}
-                      checked={!unticked.has(id)}
-                      onChange={(e) => onTick([id], e.target.checked)}
-                    />
-                  </td>
-                  <td>{line ? formatDate(line.booking_date) : "–"}</td>
-                  <td>
-                    <button type="button" className="link" onClick={() => onOpen(id)}>
-                      {payee}
-                    </button>
-                    {question ? <div className="muted">{question}</div> : null}
-                  </td>
-                  <td className="num">{amount}</td>
-                  <td>{account?.label ?? "–"}</td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      </div>
-      <div className="row">
+                <button type="button" className="zp-row zp-bulk-open" onClick={() => onOpen(id)}>
+                  <span className="zp-row-text">
+                    <strong className="zp-row-title">{payee}</strong>
+                    <span className="zp-row-sub zp-bulk-sub">
+                      {day}
+                      {question ? ` · ${question}` : ""}
+                    </span>
+                  </span>
+                  <span className="inbox-amount">{amount}</span>
+                  <span className="zp-more" aria-hidden="true">
+                    ›
+                  </span>
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+        <p className="muted zp-line">{z.bulkLine}</p>
+      </Card>
+      <div className="row zp-submit">
         <button type="button" disabled={busy || ticked.length === 0} onClick={() => void confirm()}>
           {t.confirmSelected(ticked.length)}
         </button>
@@ -954,10 +948,10 @@ function ownQuestion(item: InboxItem): string | null {
   return item.question && !GENERIC_PROPOSED_QUESTIONS.has(item.question) ? item.question : null;
 }
 
-/** A bank line in two rows (phase 10 §7.6): date, payee and amount; then the kind,
- * „Vorschlag: <Kategorie>“ (or the kind, when there is none) and the model's question, cut to one line. The whole row is the
- * button that opens the detail panel, which keeps the purpose, the private account, the
- * reasoning and the whole question. */
+/** A bank line (§7.35 (c) 2, mockup 35a frame 1): the payee bold, then the date with
+ * „Vorschlag: <Kategorie>“ or the kind's chip; the amount on the right and „›“. The whole row is
+ * the button that opens the payment's panel, which holds the purpose, the account, the
+ * reasoning and the model's question. */
 function LineEntry({
   item,
   line,
@@ -971,54 +965,77 @@ function LineEntry({
 }) {
   const t = useT(inbox);
   const id = item.transaction_id ?? "";
-  const question = ownQuestion(item);
   return (
-    <button type="button" className="inbox-entry inbox-line" aria-pressed={pressed} onClick={() => onSelect(id)}>
-      <span className="inbox-when">{line ? formatDate(line.booking_date) : formatDateTime(item.created_at)}</span>
-      <span className="inbox-main">
-        <strong>{line?.counterparty_name ?? line?.booking_text ?? t.noCounterparty}</strong>
+    <button type="button" className="inbox-entry inbox-line zp-row" aria-pressed={pressed} onClick={() => onSelect(id)}>
+      <span className="zp-row-text">
+        <strong className="zp-row-title">{line?.counterparty_name ?? line?.booking_text ?? t.noCounterparty}</strong>
+        <span className="zp-row-sub">
+          <span>{line ? formatDate(line.booking_date) : formatDateTime(item.created_at)}</span>
+          {item.category ? (
+            <span className="inbox-suggestion">· {t.suggestion(ALLOCATION_CATEGORY[item.category])}</span>
+          ) : (
+            <span className={PILL_CLASS[item.kind]}>{INBOX_ITEM_KIND[item.kind]}</span>
+          )}
+        </span>
       </span>
       <span className={line && isCredit(line.amount) ? "inbox-amount amount-in" : "inbox-amount"}>
         {line ? signedMoney(line.amount) : "–"}
       </span>
-      <span className="inbox-line-second">
-        {/* „Vorschlag: <Kategorie>“ says what „Vorschlag prüfen“ would; the kind shows when there
-            is no suggestion („Nicht zugeordnet“). */}
-        {item.category ? (
-          <span className="inbox-suggestion">{t.suggestion(ALLOCATION_CATEGORY[item.category])}</span>
-        ) : (
-          <span className={PILL_CLASS[item.kind]}>{INBOX_ITEM_KIND[item.kind]}</span>
-        )}
-        {question ? (
-          <span className="inbox-line-question" title={question}>
-            {question}
-          </span>
-        ) : null}
+      <span className="zp-more" aria-hidden="true">
+        ›
       </span>
     </button>
   );
 }
 
-/** Everything that is not a bank line: what it is about, its kind and question, its own action,
- * and „Warum?“ (phase 10 §7.6), closed, holding the reasoning, a reminder's „Was tun“ and the
- * action's own explanations (WhyNote). */
+/** An item with more to show (D466): its title, then its detail or date with the kind's chip,
+ * and „›“; the row opens its panel (`#d-punkt-<item>`). */
+function PanelEntry({ item, data, pressed, onOpen }: { item: InboxItem; data: InboxData; pressed: boolean; onOpen: () => void }) {
+  const t = useT(inbox);
+  const text = entryText(item, data, t);
+  return (
+    <button type="button" className="inbox-entry zp-row" aria-pressed={pressed} onClick={onOpen}>
+      <span className="zp-row-text">
+        <strong className="zp-row-title">{text.title}</strong>
+        <span className="zp-row-sub">
+          <span>{text.details[0] ?? formatDateTime(item.created_at)}</span>
+          <span className={PILL_CLASS[item.kind]}>{INBOX_ITEM_KIND[item.kind]}</span>
+        </span>
+      </span>
+      <span />
+      <span className="zp-more" aria-hidden="true">
+        ›
+      </span>
+    </button>
+  );
+}
+
+/** An item with one button (D466, frame 15): stacked, its title, then its detail or date with
+ * the kind's chip and question, then its button on its own line; „Warum?“, closed, holds the
+ * reasoning, a reminder's „Was tun“ and the action's own explanations (WhyNote). */
 function OtherEntry({ item, data, onChanged }: { item: InboxItem; data: InboxData; onChanged: () => void }) {
+  const t = useT(inbox);
   const [slot, setSlot] = useState<HTMLDivElement | null>(null);
   const reminder = item.kind === "reminder" && item.reminder_id ? data.reminders.get(item.reminder_id) : undefined;
   const todo = reminder ? reminderTodo(reminder) : null;
   const why = !!item.reasoning || !!todo || NOTE_KINDS.has(item.kind);
+  const text = entryText(item, data, t);
   return (
-    <div className="inbox-entry">
-      <span className="inbox-when">{formatDateTime(item.created_at)}</span>
-      <span className="inbox-main">
-        <EntryTitle item={item} data={data} />
-      </span>
-      <span />
-      <span className="inbox-why">
-        <span className={PILL_CLASS[item.kind]}>{INBOX_ITEM_KIND[item.kind]}</span>
+    <div className="inbox-entry zp-row zp-row-stacked">
+      <span className="zp-row-text">
+        <strong className="zp-row-title">{text.title}</strong>
+        {text.details.slice(1).map((detail, index) => (
+          <span key={index} className="inbox-detail">
+            {detail}
+          </span>
+        ))}
+        <span className="zp-row-sub">
+          <span>{text.details[0] ?? formatDateTime(item.created_at)}</span>
+          <span className={PILL_CLASS[item.kind]}>{INBOX_ITEM_KIND[item.kind]}</span>
+        </span>
         {item.question ? <span className="inbox-question">{item.question}</span> : null}
       </span>
-      <div className="inbox-actions">
+      <div className="inbox-actions zp-row-actions">
         <WhySlot.Provider value={why ? slot : undefined}>
           <EntryAction item={item} data={data} onChanged={onChanged} />
         </WhySlot.Provider>
@@ -1038,6 +1055,90 @@ function OtherEntry({ item, data, onChanged }: { item: InboxItem; data: InboxDat
   );
 }
 
+/** The action card's title per section (frames 12–14). */
+const ACTION_TITLE: Partial<Record<SectionKey, "panelReconcile" | "panelDuplicate" | "panelCounterpart" | "panelWhatWasIt">> = {
+  imports: "panelReconcile",
+  duplicates: "panelDuplicate",
+  transfers: "panelCounterpart",
+  exchanges: "panelWhatWasIt",
+  wallets: "panelWhatWasIt",
+};
+
+/** §7.35 (c) 1, D466 (frames 12–14): an item's panel. The main card in its section's colour
+ * holds the figure (an amount or units) or the kind, the chips and the details; the action card
+ * holds the question and today's buttons and fields, a form inline rather than behind a dialog;
+ * „Warum fragt die App?“ the reasoning, a reminder's „Was tun“ and the action's explanations. */
+export function ItemPanel({ item, data, onChanged }: { item: InboxItem; data: InboxData; onChanged: () => void }) {
+  const t = useT(inbox);
+  const z = useT(zuPruefen);
+  const [slot, setSlot] = useState<HTMLDivElement | null>(null);
+  const section = SECTION_BY_KEY[sectionOf(item)];
+  const text = entryText(item, data, t);
+  const reminder = item.kind === "reminder" && item.reminder_id ? data.reminders.get(item.reminder_id) : undefined;
+  const todo = reminder ? reminderTodo(reminder) : null;
+  const why = !!item.reasoning || !!todo;
+  const actionTitle = ACTION_TITLE[section.key];
+  return (
+    <>
+      <PanelHead
+        eyebrow={z.sectionEyebrow(t[section.title])}
+        tone={section.tone}
+        number={text.figure}
+        label={text.figure ? undefined : INBOX_ITEM_KIND[item.kind]}
+        icon={text.figure ? undefined : <ZpIcon name={section.icon} />}
+        chips={
+          <>
+            {text.figure ? <span className={PILL_CLASS[item.kind]}>{INBOX_ITEM_KIND[item.kind]}</span> : null}
+            <Chip nb>{formatDate(item.created_at)}</Chip>
+          </>
+        }
+      >
+        {text.details.length > 0 ? (
+          <dl className="zp-facts zp-facts-main">
+            {text.details.map((detail, index) => (
+              <div key={index} className="zp-fact-stacked">
+                <dd>{detail}</dd>
+              </div>
+            ))}
+          </dl>
+        ) : null}
+      </PanelHead>
+      <Card variant="top" tone={section.tone} label={actionTitle ? z[actionTitle] : z.panelWhatToDo} className="zp-card zp-action">
+        <CardHead icon={<ZpIcon name={section.icon} />}>{actionTitle ? z[actionTitle] : z.panelWhatToDo}</CardHead>
+        {item.question ? <p className="zp-question">{item.question}</p> : null}
+        <div className="inbox-actions zp-panel-actions">
+          <WhySlot.Provider value={why ? slot : undefined}>
+            <EntryAction item={item} data={data} onChanged={onChanged} inPanel />
+          </WhySlot.Provider>
+        </div>
+      </Card>
+      {why ? (
+        <Card variant="top" tone="cve" label={z.panelWhy} className="zp-card">
+          <CardHead icon={<ZpIcon name="sparkle" />}>{z.panelWhy}</CardHead>
+          {item.reasoning ? <p className="zp-line">{item.reasoning}</p> : null}
+          {todo ? (
+            <p className="zp-line todo-text">
+              {translate(todosText).whatToDo} {todo}
+            </p>
+          ) : null}
+          <div ref={setSlot} />
+        </Card>
+      ) : null}
+    </>
+  );
+}
+
+/** The item whose panel the hash names, from the list already loaded (no request). */
+export function panelItem(data: InboxData | undefined, id: string | null): InboxItem | undefined {
+  return id && data ? data.items.find((item) => opensPanel(item) && itemId(item) === id) : undefined;
+}
+
+/** The title of an item's panel. */
+export function useItemTitle(): (item: InboxItem, data: InboxData) => string {
+  const t = useT(inbox);
+  return (item, data) => entryText(item, data, t).title;
+}
+
 function importPeriod(imp: StatementImport): string {
   if (!imp.first_booking_on) return "";
   return imp.first_booking_on === imp.last_booking_on
@@ -1045,69 +1146,39 @@ function importPeriod(imp: StatementImport): string {
     : `${formatDate(imp.first_booking_on)} – ${formatDate(imp.last_booking_on)}`;
 }
 
-function EntryTitle({ item, data }: { item: InboxItem; data: InboxData }) {
-  const t = useT(inbox);
+type InboxText = Translation<(typeof inbox)["de"]>;
+
+/** What an item is about (§7.35 (c)): its title (the row's first line and its panel's title)
+ * and its detail lines; `figure` the amount or units its panel's main card shows, if any. */
+interface EntryText {
+  title: string;
+  details: string[];
+  figure?: string;
+}
+
+function entryText(item: InboxItem, data: InboxData, t: InboxText): EntryText {
   const document = item.document_id ? data.documents.get(item.document_id) : undefined;
-  if (item.kind === "questionnaire_open") {
-    return <strong>{t.questionnaire(item.tax_year)}</strong>;
-  }
-  if (item.kind === "email_failed") {
-    return <strong>{t.forwardedMail}</strong>;
-  }
-  if (item.kind === "email_inbox_failed") {
-    return <strong>{t.emailInbox}</strong>;
-  }
-  if (item.kind === "app_secret_unreadable") {
-    return <strong>{t.secretsUnreadable}</strong>;
-  }
-  if (item.kind === "budget_check") {
-    return <strong>{t.budgetCheck}</strong>;
-  }
+  const account = item.account_id ? data.accounts.get(item.account_id) : undefined;
+  const named = (head: string) => (account ? `${head} · ${account.label}` : head);
+  if (item.kind === "questionnaire_open") return { title: t.questionnaire(item.tax_year), details: [] };
+  if (item.kind === "email_failed") return { title: t.forwardedMail, details: [] };
+  if (item.kind === "email_inbox_failed") return { title: t.emailInbox, details: [] };
+  if (item.kind === "app_secret_unreadable") return { title: t.secretsUnreadable, details: [] };
+  if (item.kind === "budget_check") return { title: t.budgetCheck, details: [] };
   if (item.kind.startsWith("exchange_")) {
-    const account = item.account_id ? data.accounts.get(item.account_id) : undefined;
     const movement = item.movement_id ? data.movements.get(item.movement_id) : undefined;
-    return (
-      <>
-        <strong>
-          {t.exchange}
-          {account ? ` · ${account.label}` : ""}
-        </strong>
-        {movement ? (
-          <span className="inbox-detail">
-            {formatDateTime(movement.occurred_at)} · {formatUnits(movement.quantity)} {movement.symbol}
-          </span>
-        ) : null}
-      </>
-    );
+    return {
+      title: named(t.exchange),
+      details: movement ? [formatDateTime(movement.occurred_at)] : [],
+      figure: movement ? `${formatUnits(movement.quantity)} ${movement.symbol}` : undefined,
+    };
   }
-  if (item.kind.startsWith("wallet_")) {
-    const account = item.account_id ? data.accounts.get(item.account_id) : undefined;
-    return (
-      <strong>
-        {t.wallet}
-        {account ? ` · ${account.label}` : ""}
-      </strong>
-    );
+  if (item.kind.startsWith("wallet_")) return { title: named(t.wallet), details: [] };
+  if (item.kind === "holdings_mismatch" || item.kind === "depot_trade_without_units" || item.kind === "depot_statement_trade_differs") {
+    return { title: named(t.depotHoldings), details: [] };
   }
-  if (
-    item.kind === "holdings_mismatch" ||
-    item.kind === "depot_trade_without_units" ||
-    item.kind === "depot_statement_trade_differs"
-  ) {
-    const account = item.account_id ? data.accounts.get(item.account_id) : undefined;
-    return (
-      <strong>
-        {t.depotHoldings}
-        {account ? ` · ${account.label}` : ""}
-      </strong>
-    );
-  }
-  if (
-    item.kind === "price_source_failed" ||
-    item.kind === "price_no_source" ||
-    item.kind === "price_report_differs"
-  ) {
-    return <strong>{t.assetPrice}</strong>;
+  if (item.kind === "price_source_failed" || item.kind === "price_no_source" || item.kind === "price_report_differs") {
+    return { title: t.assetPrice, details: [] };
   }
   if (
     item.kind === "bank_sync_failed" ||
@@ -1115,99 +1186,48 @@ function EntryTitle({ item, data }: { item: InboxItem; data: InboxData }) {
     item.kind === "bank_approval_needed" ||
     item.kind === "bank_statements_refused"
   ) {
-    const account = item.account_id ? data.accounts.get(item.account_id) : undefined;
-    return (
-      <strong>
-        {t.bankSync}
-        {account ? ` · ${account.label}` : ""}
-      </strong>
-    );
+    return { title: named(t.bankSync), details: [] };
   }
   if (item.kind === "reminder") {
     const reminder = item.reminder_id ? data.reminders.get(item.reminder_id) : undefined;
-    return reminder ? (
-      <>
-        <strong>{reminderLabel(reminder)}</strong>
-        <span className="inbox-detail">{t.dueOn(formatDate(reminder.due_on))}</span>
-      </>
-    ) : (
-      <strong>{t.deadline}</strong>
-    );
+    return reminder ? { title: reminderLabel(reminder), details: [t.dueOn(formatDate(reminder.due_on))] } : { title: t.deadline, details: [] };
   }
-  if ((item.kind === "transfer_link" || item.kind === "transfer_unmatched") && item.transfer) {
-    const { leg } = item.transfer;
-    return (
-      <>
-        <strong>
-          {leg.account_label} · {legFigure(leg)}
-        </strong>
-        <span className="inbox-detail">
-          {[formatDate(leg.booked_on), leg.counterparty_name ?? ""].filter(Boolean).join(" · ")}
-        </span>
-      </>
-    );
-  }
-  if (item.kind === "returned_payment" && item.returned) {
-    const { leg } = item.returned;
-    return (
-      <>
-        <strong>
-          {leg.account_label} · {legFigure(leg)}
-        </strong>
-        <span className="inbox-detail">
-          {[formatDate(leg.booked_on), leg.counterparty_name ?? ""].filter(Boolean).join(" · ")}
-        </span>
-      </>
-    );
+  const leg = (item.kind === "transfer_link" || item.kind === "transfer_unmatched" ? item.transfer?.leg : undefined) ??
+    (item.kind === "returned_payment" ? item.returned?.leg : undefined);
+  if (leg) {
+    return {
+      title: `${leg.account_label} · ${legFigure(leg)}`,
+      details: [[formatDate(leg.booked_on), leg.counterparty_name ?? ""].filter(Boolean).join(" · ")],
+      figure: legFigure(leg),
+    };
   }
   if (item.kind.startsWith("property_cost_")) {
     const line = item.transaction_id ? data.transactions.get(item.transaction_id) : undefined;
-    const account = line ? data.accounts.get(line.account_id) : undefined;
-    return (
-      <>
-        <strong>{document ? documentLabel(document) : (line?.counterparty_name ?? t.privateBill)}</strong>
-        {line ? (
-          <span className="inbox-detail">
-            {[formatDate(line.booking_date), formatMoney(line.amount.replace(/^-/, "")), account?.label ?? ""].filter(Boolean).join(" · ")}
-          </span>
-        ) : null}
-        {(item.private_costs ?? []).map((row, index) => (
-          <span key={index} className="inbox-detail">
-            {privateCostText(row)}
-          </span>
-        ))}
-      </>
-    );
+    const lineAccount = line ? data.accounts.get(line.account_id) : undefined;
+    return {
+      title: document ? documentLabel(document) : (line?.counterparty_name ?? t.privateBill),
+      details: [
+        ...(line ? [[formatDate(line.booking_date), formatMoney(line.amount.replace(/^-/, "")), lineAccount?.label ?? ""].filter(Boolean).join(" · ")] : []),
+        ...(item.private_costs ?? []).map(privateCostText),
+      ],
+      figure: line ? signedMoney(line.amount) : undefined,
+    };
   }
   if (item.import_id) {
     const imp = data.imports.get(item.import_id);
-    const account = imp ? data.accounts.get(imp.account_id) : undefined;
-    return (
-      <>
-        <strong>
-          {t.statement}
-          {account ? ` · ${account.label}` : ""}
-        </strong>
-        <span className="inbox-detail">
-          {[imp ? importPeriod(imp) : "", document ? documentLabel(document) : ""].filter(Boolean).join(" · ")}
-        </span>
-      </>
-    );
+    const impAccount = imp ? data.accounts.get(imp.account_id) : undefined;
+    const detail = [imp ? importPeriod(imp) : "", document ? documentLabel(document) : ""].filter(Boolean).join(" · ");
+    return { title: impAccount ? `${t.statement} · ${impAccount.label}` : t.statement, details: detail ? [detail] : [] };
   }
   if (item.possible_duplicate_id) {
     const line = item.transaction_id ? data.transactions.get(item.transaction_id) : undefined;
-    return (
-      <>
-        <strong>{line?.counterparty_name ?? t.transaction}</strong>
-        <span className="inbox-detail">{line ? `${formatDate(line.booking_date)} · ${signedMoney(line.amount)}` : ""}</span>
-      </>
-    );
+    return {
+      title: line?.counterparty_name ?? t.transaction,
+      details: line ? [formatDate(line.booking_date)] : [],
+      figure: line ? signedMoney(line.amount) : undefined,
+    };
   }
-  return (
-    <>
-      <strong>{document ? documentLabel(document) : t.document}</strong>
-    </>
-  );
+  return { title: document ? documentLabel(document) : t.document, details: [] };
 }
 
 /** A daily sync the bank asked to approve (D120): „Jetzt abrufen“ starts a manual sync
@@ -1242,7 +1262,18 @@ function BankApprovalStart({ accountId }: { accountId: string }) {
   );
 }
 
-function EntryAction({ item, data, onChanged }: { item: InboxItem; data: InboxData; onChanged: () => void }) {
+function EntryAction({
+  item,
+  data,
+  onChanged,
+  inPanel = false,
+}: {
+  item: InboxItem;
+  data: InboxData;
+  onChanged: () => void;
+  /** In the item's panel (D466): a form inline, not behind a dialog. */
+  inPanel?: boolean;
+}) {
   const t = useT(inbox);
   switch (item.kind) {
     case "read_failed":
@@ -1285,6 +1316,7 @@ function EntryAction({ item, data, onChanged }: { item: InboxItem; data: InboxDa
     case "import_pending_balance": {
       const imp = item.import_id ? data.imports.get(item.import_id) : undefined;
       if (!imp) return null;
+      if (inPanel) return <BalanceForm statementImport={imp} onDone={onChanged} />;
       return (
         <ActionDialog label={t.enterClosing} title={t.closingTitle} buttonClass="">
           {(close) => (

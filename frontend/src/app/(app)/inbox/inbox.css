@@ -417,3 +417,239 @@ label.inbox-head-button.busy {
 .zp-editor .zp-tick-text .muted {
   font-size: 13px;
 }
+
+/* §7.35 (c) 2, frames 1–3: each section a card with its colour top, icon square and count; its
+   rows: the title bold, then the date or detail with the suggestion or the kind's chip; the
+   amount on the right and „›“. */
+.zp-list .inbox-section.zp-section {
+  padding: 0 0 4px;
+  border-top-width: 4px;
+}
+.zp-list .zp-section .inbox-section-head {
+  border-top: 0;
+  font-size: 14px;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--kit-text2);
+}
+.zp-list .zp-section button.inbox-section-toggle {
+  padding: 11px 14px;
+  gap: 8px;
+}
+.zp-list .zp-section button.inbox-section-toggle:not(:disabled):hover {
+  background: color-mix(in srgb, var(--k, var(--kit-muted)) 8%, transparent);
+}
+.zp-list .zp-section .inbox-section-toggle > span:first-child {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  flex: 1 1 auto;
+}
+.zp-ic {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--k, var(--kit-muted)) 22%, var(--kit-surf));
+  color: color-mix(in srgb, var(--k, var(--kit-muted)) 80%, var(--kit-text));
+}
+.zp-count {
+  flex: none;
+  min-width: 24px;
+  padding: 1px 8px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--k, var(--kit-muted)) 18%, var(--kit-surf));
+  color: var(--kit-text2);
+  font-size: 12px;
+  font-weight: 800;
+  text-align: center;
+}
+.zp-list .zp-section .inbox-section-chevron {
+  margin-left: 0;
+}
+.zp-list .zp-section .inbox-section-action {
+  padding: 0 14px 10px;
+}
+.zp-list .zp-section .inbox-list,
+.zp-card .inbox-list {
+  margin: 0 14px;
+}
+.zp-card .inbox-list {
+  margin: 0;
+}
+.zp-list .zp-section .inbox-more {
+  display: block;
+  margin: 6px 14px 4px auto;
+}
+
+.zp-row.inbox-entry,
+.inbox-page-list button.zp-row.inbox-entry {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 2px 10px;
+  min-height: 52px;
+  padding: 9px 0;
+  border-top: 1px solid var(--kit-border);
+  background: transparent;
+}
+.zp-list .inbox-list > li:first-child > .zp-row,
+.zp-card .inbox-list > li:first-child > .zp-row {
+  border-top: 0;
+}
+.inbox-page-list button.zp-row.inbox-entry:not(:disabled):hover {
+  background: color-mix(in srgb, var(--k, var(--kit-muted)) 6%, transparent);
+}
+.inbox-page-list button.zp-row.inbox-entry[aria-pressed="true"] {
+  background: color-mix(in srgb, var(--kit-accent) 10%, transparent);
+}
+.zp-row-text {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+.zp-row-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 14.5px;
+  font-weight: 800;
+}
+.zp-row-sub {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 12.5px;
+  color: var(--kit-muted);
+  white-space: nowrap;
+}
+.zp-row-sub > span:first-child {
+  flex: none;
+}
+.zp-row-sub .badge {
+  margin-left: 0;
+  padding: 0 8px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.zp-row-sub .inbox-suggestion {
+  min-width: 0;
+}
+.zp-row .inbox-amount {
+  font-size: 14.5px;
+}
+.zp-more {
+  color: var(--kit-accent);
+  font-size: 20px;
+  font-weight: 800;
+  line-height: 1;
+}
+
+/* An item with one button: stacked, the button on its own line, left-aligned (frame 15). */
+.zp-row.zp-row-stacked {
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+}
+.zp-row-stacked .inbox-question {
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.zp-row-stacked .zp-row-actions,
+.zp-row-stacked .inbox-why-fold {
+  grid-column: 1 / -1;
+  margin-top: 4px;
+}
+.zp-row-actions,
+.zp-panel-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+}
+.zp-row-actions > a,
+.zp-panel-actions > a {
+  font-weight: 700;
+}
+
+/* An item's panel (D466): its action card holds today's buttons and fields. */
+.zp-action .zp-question {
+  margin: 0;
+  font-weight: 800;
+  overflow-wrap: anywhere;
+}
+.zp-action .zp-panel-actions {
+  margin-top: 2px;
+}
+.zp-action .zp-panel-actions > * {
+  max-width: 100%;
+}
+.detail-body .zp-facts {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+}
+.detail-body .zp-facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.detail-body .zp-facts-main {
+  padding-top: 8px;
+  border-top: 1px solid var(--kit-border);
+}
+.detail-body .zp-card,
+.detail-body .zp-submit {
+  margin-top: 10px;
+}
+.detail-body .zp-line {
+  margin: 0;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+/* „Nach Kategorie bestätigen“ (D468): the card of groups, and a group's ticks in its panel. */
+.zp-bulk .zp-row .zp-row-sub {
+  color: var(--kit-muted);
+}
+.zp-bulk-all {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  font-weight: 700;
+}
+.zp-bulk-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  border-top: 1px solid var(--kit-border);
+}
+.zp-bulk-row > input {
+  flex: none;
+  width: 20px;
+  height: 20px;
+}
+.zp-bulk-row .zp-bulk-open {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 2px 10px;
+  padding: 8px 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.zp-bulk-sub {
+  white-space: normal;
+}
