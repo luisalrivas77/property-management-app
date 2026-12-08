@@ -91,6 +91,7 @@ from hausbuch.schemas.household import (
 )
 from hausbuch.storage import BlobStore
 
+from . import carried_iban
 from .bank import BANK_EXPORT_FORMATS, depot_pdf, parse_card_statement
 from .context import CommandContext
 from .documents import get_document, read_original
@@ -910,8 +911,14 @@ def deposit_iban_outcome(
     if account.iban_hmac is not None:
         return None
     t = transaction_table.c
+    # The line's own IBAN, else the one carried from its CSV twin (phase 6 D437): a DKB PDF
+    # line stating none learns the IBAN its CSV twin stated, as every matcher reads it.
     line = conn.execute(
-        select(t.counterparty_iban_hmac, t.counterparty_iban_masked, acc.purpose)
+        select(
+            carried_iban.iban_hmac().label("counterparty_iban_hmac"),
+            carried_iban.iban_masked().label("counterparty_iban_masked"),
+            acc.purpose,
+        )
         .join(account_table, acc.id == t.account_id)
         .where(t.id == transaction_id)
     ).one_or_none()
@@ -963,7 +970,10 @@ def learn_exchange_deposit_iban(
         return outcome
     t = transaction_table.c
     line = ctx.conn.execute(
-        select(t.counterparty_iban_hmac, t.counterparty_iban_masked).where(t.id == transaction_id)
+        select(
+            carried_iban.iban_hmac().label("counterparty_iban_hmac"),
+            carried_iban.iban_masked().label("counterparty_iban_masked"),
+        ).where(t.id == transaction_id)
     ).one()
     try:
         with ctx.conn.begin_nested():

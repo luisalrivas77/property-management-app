@@ -662,3 +662,54 @@ def test_an_answer_never_waits_for_an_exchange_that_holds_its_iban(world, bank, 
         ("internal_transfer_out", Decimal("-500.00"), "confirmed", "user")
     ]
     assert len(_account_updates(world, exchange.id)) == 1
+
+
+# --- A DKB PDF line learns the IBAN carried from its CSV twin (phase 6 D437, 8 Dec 2026) ------
+
+
+def _carry(world: World, tx, iban: str) -> None:
+    """The IBAN the CSV twin stated, carried onto the PDF line (as services.iban_carry writes)."""
+    from hausbuch.db.tables import carried_counterparty
+    from hausbuch.services.iban import protect_iban
+
+    protected = protect_iban(iban, TEST_IBAN_KEY)
+    with workspace_transaction(world.engine, world.ws) as conn:
+        import_id = conn.execute(
+            select(transaction_table.c.import_id).where(transaction_table.c.id == tx)
+        ).scalar_one()
+        conn.execute(
+            carried_counterparty.insert().values(
+                workspace_id=world.ws,
+                transaction_id=tx,
+                source_import_id=import_id,
+                iban_hmac=protected.hmac,
+                iban_masked=protected.masked,
+                counterparty_name=None,
+                stated_name="Musterbörse",
+                created_at=world.now,
+            )
+        )
+
+
+def test_a_pdf_line_learns_the_iban_carried_from_its_csv_twin(world, bank, blob_store):
+    """The PDF line states no IBAN; its CSV twin's IBAN was carried to it. The panel offers the
+    box and „Bestätigen“ with it ticked teaches the exchange the carried IBAN."""
+    out = bank.line(date(2026, 9, 7), "-1000.00", name="Musterbörse")  # a PDF line: no IBAN
+    _carry(world, out, DEPOSIT_IBAN)
+    _propose(world, out, "-1000.00", C.INTERNAL_TRANSFER_OUT)
+    exchange = _exchange(world)
+    _export(world, blob_store, exchange.id, "2026-09-08 08:00:00,Deposit,1000")
+    deposit = _movements(world, exchange.id)[Decimal("1000.00")]
+    _clear_jobs(world)
+    _assert_offer(_offer(world, out), exchange, deposit)
+    _confirm(world, out, "-1000.00", "internal_transfer_out", box=True)
+    account = _account(world, exchange.id)
+    carried_masked = protect_iban_masked(DEPOSIT_IBAN)
+    assert account.iban_masked == carried_masked and account.iban_hmac is not None
+    assert _printed(world, out) is None  # the line itself keeps what its file stated
+
+
+def protect_iban_masked(iban: str) -> str:
+    from hausbuch.services.iban import protect_iban
+
+    return protect_iban(iban, TEST_IBAN_KEY).masked
