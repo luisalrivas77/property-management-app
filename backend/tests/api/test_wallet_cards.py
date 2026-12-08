@@ -111,6 +111,8 @@ def test_the_state_names_each_address_and_waits_for_the_cards(client_a, client_b
     # booked figure waits for the answers (the difference is not stored while waiting)
     (holding,) = state["holdings"]
     assert holding["address_id"] is None and holding["symbol"] == "BTC"
+    # the registry coin's name, not the stored „BTC (bitcoin)“
+    assert holding["asset_name"] == "Bitcoin"
     assert Decimal(holding["chain_units"]) == Decimal("0.00069")  # all on the second address
     assert holding["booked_units"] is None and holding["state"] == "waiting"
 

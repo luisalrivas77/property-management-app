@@ -57769,6 +57769,17 @@
             "type": "string",
             "title": "Symbol"
           },
+          "asset_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Asset Name"
+          },
           "chain_units": {
             "type": "string",
             "pattern": "^-?[0-9]+(\\.[0-9]{1,18})?$",

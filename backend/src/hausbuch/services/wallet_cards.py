@@ -565,6 +565,7 @@ class _Asset:
     id: UUID | None
     label: str
     decimals: int
+    name: str | None = None
 
 
 def _assets(conn: Connection, chains: set[Chain]) -> dict[tuple[Chain, str | None], _Asset]:
@@ -572,13 +573,35 @@ def _assets(conn: Connection, chains: set[Chain]) -> dict[tuple[Chain, str | Non
         return {}
     t = asset_table.c
     return {
-        (Chain(r.chain), r.contract_address): _Asset(r.id, r.symbol or r.name, r.decimals)
+        (Chain(r.chain), r.contract_address): _Asset(
+            r.id,
+            r.symbol or r.name,
+            r.decimals,
+            _coin_name(Chain(r.chain), r.contract_address, r.symbol, r.name),
+        )
         for r in conn.execute(
             select(t.id, t.chain, t.contract_address, t.symbol, t.name, t.decimals).where(
                 t.chain.in_([c.value for c in chains])
             )
         )
     }
+
+
+def _coin_name(chain: Chain, contract: str | None, symbol: str | None, stored: str) -> str | None:
+    """The coin's name for a holding's row (D502): the registry token's, else the registry
+    coin's (the registries are in memory, no read), else the stored name when a person or the
+    chain gave one; the placeholder a native coin is stored under („BTC (bitcoin)“) is no name."""
+    if contract is not None:
+        token = asset_registry().token(chain, contract)
+        if token is not None and token.name:
+            return token.name
+    if symbol is not None:
+        coin = asset_registry().coin(symbol)
+        if coin is not None:
+            return coin.name
+        if stored.startswith(f"{symbol} ("):
+            return None
+    return stored if stored != symbol else None
 
 
 def _asset_of(assets: dict, chain: Chain, key: str) -> _Asset:
@@ -588,10 +611,11 @@ def _asset_of(assets: dict, chain: Chain, key: str) -> _Asset:
         return found
     if contract is None:
         row = registry().chain(chain)
-        return _Asset(None, row.native_symbol, row.native_decimals)
+        coin = asset_registry().coin(row.native_symbol)
+        return _Asset(None, row.native_symbol, row.native_decimals, coin.name if coin else None)
     token = asset_registry().token(chain, contract)
     if token is not None:
-        return _Asset(None, token.symbol, token.decimals)
+        return _Asset(None, token.symbol, token.decimals, token.name)
     return _Asset(None, f"Token {contract[:6]}…{contract[-4:]}", 0)
 
 
@@ -629,6 +653,7 @@ def _holdings(
                 address_masked=masked,
                 asset_id=asset.id,
                 symbol=asset.label,
+                asset_name=asset.name,
                 chain_units=_units(have, asset.decimals),
                 booked_units=booked,
                 state=state

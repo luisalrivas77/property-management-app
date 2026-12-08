@@ -22404,6 +22404,8 @@ export interface components {
             asset_id?: string | null;
             /** Symbol */
             symbol: string;
+            /** Asset Name */
+            asset_name?: string | null;
             /** Chain Units */
             chain_units: string;
             /** Booked Units */

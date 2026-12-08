@@ -65,6 +65,7 @@ class WalletHolding(Schema):
     address_masked: str | None = None
     asset_id: UUID | None = None
     symbol: str
+    asset_name: str | None = None
     chain_units: Quantity
     booked_units: Quantity | None = None
     state: WalletAddressState
