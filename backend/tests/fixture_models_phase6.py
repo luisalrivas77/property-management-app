@@ -2131,6 +2131,10 @@ class CarryNewLine(Schema):
     amount: Money
     iban: str | None = Field(default=None, pattern=r"^[A-Z]$")  # a label for one IBAN hash
     held: bool = False  # its hash is stored already (D22 skips it)
+    # What pairs twins of different IBANs (D436 amended): as the file states them.
+    purpose: str = ""
+    end_to_end_ref: str | None = None
+    mandate_ref: str | None = None
 
 
 class CarryStoredLine(Schema):
@@ -2141,6 +2145,9 @@ class CarryStoredLine(Schema):
     iban: str | None = Field(default=None, pattern=r"^[A-Z]$")  # its own stated IBAN
     carries: str | None = Field(default=None, pattern=r"^[A-Z]$")  # carried earlier
     excluded: bool = False
+    purpose: str = ""
+    end_to_end_ref: str | None = None
+    mandate_ref: str | None = None
 
 
 class CarryCase(_Case):
