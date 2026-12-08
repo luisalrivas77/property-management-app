@@ -5,12 +5,15 @@
 #
 # Rules this file pins (rules/recurring/series.py; services.spending_marks writes the answers):
 # 1. The payee answer that counts for a payment (D458) is the newest stored one whose key is the
-#    payment's payee (rules.matching.same_words: a payment service's merchant, a longer spelling,
-#    never a shared generic first word alone) and whose `amount` is none (every payment) or what
-#    was paid. `payee_subscription` covers the payment; `payee_regular` sets it normal (step 4 of
+#    payment's payee and whose `amount` is none (every payment) or what was paid. For a
+#    `payee_subscription` „its payee“ is the same key only (the payment's payee words equal to
+#    the key: a payment service's merchant is its own key); for `payee_regular` and `payee_auto`
+#    it is rules.matching.same_words (a longer spelling too, never a shared generic first word
+#    alone), as in §7.18 (amended after the review of 8 Dec 2026). `payee_subscription` covers the payment; `payee_regular` sets it normal (step 4 of
 #    rules/health/one_offs); `payee_auto` is neither (the app decides).
 # 2. The payments covered, per payee group, form one series of source `mark` (D459): key the
-#    shortest payee key among them, newest amount, yearly_total that × 12, 4 or 1, `payments`
+#    shortest payee key among them, the amount of the newest one not in `one_off_marks` (the
+#    newest when all are; amended after the review of 8 Dec 2026), yearly_total that × 12, 4 or 1, `payments`
 #    how many. Its interval (D460): the newest `subscription` judgement among them (any
 #    confidence), else the median gap in days between them (≤ 45 monthly, ≤ 135 quarterly,
 #    else yearly), else monthly for one payment. An AI series of the group's other payments on
@@ -276,3 +279,45 @@ cases:
     held: {0: mark, 1: mark}
     shown: [{key: SPIELWELT GMBH, interval: monthly, source: mark, payments: 2, last_amount: '12.99', yearly_total: '155.88'}]
     one_off: [1]
+
+# Added after the review of 8 Dec 2026 (D458, D459 amended).
+- id: an_abo_covers_its_own_payee_words_only
+  description: "„Abo“ on Amazon Prime does not cover the marketplace, which shares only the first word"
+  payments:
+  - {payee: Amazon Prime, date: '2026-10-15', amount: '8.99', category: hh_streaming}
+  - {payee: AMAZON.DE MARKETPLACE, date: '2026-10-20', amount: '25.00', category: hh_online_shopping}
+  - {payee: Amazon Prime, date: '2026-11-15', amount: '8.99', category: hh_streaming}
+  answers:
+  - {key: AMAZON PRIME, answer: payee_subscription}
+  today: '2026-12-08'
+  expect:
+    held: {0: mark, 2: mark}
+    shown: [{key: AMAZON PRIME, interval: monthly, source: mark, payments: 2, last_amount: '8.99', yearly_total: '107.88'}]
+
+- id: a_normal_still_reaches_a_longer_spelling
+  description: "„Doch normal zählen“ keeps §7.18's reading: the same non-generic first word covers a longer spelling"
+  payments:
+  - {payee: Amazon Prime, date: '2026-11-15', amount: '8.99', category: hh_streaming}
+  - {payee: AMAZON.DE MARKETPLACE, date: '2026-11-20', amount: '25.00', category: hh_online_shopping}
+  answers:
+  - {key: AMAZON PRIME, answer: payee_regular}
+  today: '2026-12-08'
+  expect:
+    held: {}
+    shown: []
+    regular: [0, 1]
+
+- id: einmalig_payment_left_out_of_the_amount
+  description: "a 300.00 purchase marked „Einmalig“ stays listed in the „Abo“ series but never sets its amount"
+  payments:
+  - {payee: Spielwelt GmbH, date: '2026-10-30', amount: '12.99'}
+  - {payee: Spielwelt GmbH, date: '2026-11-30', amount: '12.99'}
+  - {payee: Spielwelt GmbH, date: '2026-12-05', amount: '300.00'}
+  answers:
+  - {key: SPIELWELT GMBH, answer: payee_subscription}
+  one_off_marks: [2]
+  today: '2026-12-08'
+  expect:
+    held: {0: mark, 1: mark, 2: mark}
+    shown: [{key: SPIELWELT GMBH, interval: monthly, source: mark, payments: 3, last_amount: '12.99', yearly_total: '155.88'}]
+    one_off: [2]
