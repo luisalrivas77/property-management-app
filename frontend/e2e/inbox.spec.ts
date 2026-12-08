@@ -38,7 +38,7 @@ async function importSample(page: Page): Promise<string> {
 
 async function openInbox(page: Page): Promise<void> {
   await navigateTo(page, "Zu prüfen");
-  await expect(page.getByRole("heading", { name: "Hochladen, bestätigen, fertig" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Zu prüfen", exact: true, level: 1 })).toBeVisible();
   await openSection(page, "Zahlungen zuordnen");
 }
 
@@ -50,7 +50,7 @@ async function openSection(page: Page, title: string): Promise<void> {
 }
 
 function sectionToggle(page: Page, title: string) {
-  return page.getByRole("region", { name: "Zu erledigen" }).getByRole("button", { name: new RegExp(`^${title}`) });
+  return page.getByRole("region", { name: "Offene Punkte" }).getByRole("button", { name: new RegExp(`^${title}`) });
 }
 
 test("an unmatched line is split by hand into two rows; Bestätigen waits until Rest is 0", async ({ page, signedIn }) => {
@@ -74,9 +74,9 @@ test("an unmatched line is split by hand into two rows; Bestätigen waits until 
   await lines.click();
   await expect(lines).toHaveAttribute("aria-expanded", "true");
   await expect(queue.getByRole("button")).toHaveCount(22);
-  // „Empfänger suchen“ narrows the lines by payee, booking text or purpose, case ignored, and
+  // „Suchen“ narrows the lines by payee, booking text or purpose, case ignored, and
   // says so; clearing it shows them all again.
-  const search = page.getByLabel("Empfänger suchen");
+  const search = page.getByLabel("Suchen", { exact: true });
   await search.fill("verwendungszweck 22");
   await expect(queue.getByRole("button")).toHaveCount(1);
   await expect(page.getByText("1 von 22", { exact: true })).toBeVisible();
@@ -90,7 +90,7 @@ test("an unmatched line is split by hand into two rows; Bestätigen waits until 
   await expect(queue.getByRole("button")).toHaveCount(22);
   // D50: unmatched lines can be sent to the model again; this API runs with the AI layer off,
   // so the request is refused with that reason.
-  const queueCard = page.getByRole("region", { name: "Zu erledigen" });
+  const queueCard = page.getByRole("region", { name: "Offene Punkte" });
   await queueCard.getByRole("button", { name: "KI-Vorschläge holen" }).click();
   await expect(queueCard.getByRole("alert")).toContainText("Die KI ist nicht eingerichtet");
   await expect(queue.getByRole("button")).toHaveCount(22);
@@ -103,7 +103,7 @@ test("an unmatched line is split by hand into two rows; Bestätigen waits until 
   await expect(page).toHaveURL(/\/inbox#d-umsatz-/);
   const transactionId = new URL(page.url()).hash.replace("#d-umsatz-", "");
 
-  const panel = page.getByRole("complementary", { name: "Ausgewählte Zahlung" });
+  const panel = page.getByRole("complementary", { name: "Partei D" });
   await expect(panel.getByRole("heading", { name: /Partei D/ })).toBeVisible();
   await expect(panel.getByText("Wofür war diese Buchung?")).toBeVisible();
   const confirm = panel.getByRole("button", { name: "Bestätigen" });
@@ -182,15 +182,18 @@ test("a line without an IBAN offers no rule box, only a purpose pattern", async 
   // more (phase 10 §7.6, it is in the detail panel), so the line is found by the search, which
   // still matches the purpose.
   const queue = page.getByRole("list", { name: "Zahlungen zuordnen" });
-  await page.getByLabel("Empfänger suchen").fill("Verwendungszweck 5");
+  await page.getByLabel("Suchen", { exact: true }).fill("Verwendungszweck 5");
   const line = queue.getByRole("button");
   await expect(line).toHaveCount(1);
   await expect(line).toContainText("ABSCHLUSS");
   await line.click();
 
-  const panel = page.getByRole("complementary", { name: "Ausgewählte Zahlung" });
+  const panel = page.getByRole("complementary", { name: "ABSCHLUSS" });
   await expect(panel.getByRole("heading", { name: /ABSCHLUSS/ })).toBeVisible();
-  await expect(panel.getByLabel("Künftig immer so zuordnen")).toHaveCount(0);
+  // §7.35 (b) 1, D463: the rule card stays, greyed out with its reason; the typed pattern is
+  // one tap further, „Anderen Anfang eintragen …“.
+  await expect(panel.getByLabel("Künftig immer so zuordnen")).toBeDisabled();
+  await panel.getByRole("button", { name: "Anderen Anfang eintragen …" }).click();
   const pattern = panel.getByLabel("Muster im Verwendungszweck (optional)");
   await expect(pattern).toBeVisible();
 
@@ -217,7 +220,7 @@ test("the rule box follows the category until it is touched: on for bank fees, o
 
   // Partei H has an IBAN and no matcher owns it (no tenant, loan or owner account here).
   await page.getByRole("list", { name: "Zahlungen zuordnen" }).getByRole("button").filter({ hasText: "Partei H" }).click();
-  const panel = page.getByRole("complementary", { name: "Ausgewählte Zahlung" });
+  const panel = page.getByRole("complementary", { name: "Partei H" });
   await expect(panel.getByRole("heading", { name: /Partei H/ })).toBeVisible();
   const learn = panel.getByLabel("Künftig immer so zuordnen");
   const category = panel.getByRole("group", { name: "Zeile 1" }).getByLabel("Kategorie");
@@ -236,7 +239,7 @@ test("the rule box follows the category until it is touched: on for bank fees, o
   await expect(learn).toBeChecked();
 });
 
-test("a payer with other waiting amounts is asked whether the rule covers them (D49)", async ({ page, signedIn }) => {
+test("a payer with other waiting amounts picks the rule's amount or the whole payee (D49, §7.35 frame 5)", async ({ page, signedIn }) => {
   void signedIn;
   await importSample(page);
   await openInbox(page);
@@ -244,7 +247,7 @@ test("a payer with other waiting amounts is asked whether the rule covers them (
   // Partei C debits four times from one IBAN: 1.073,89 € twice, 862,15 € and 573,79 €.
   const queue = page.getByRole("list", { name: "Zahlungen zuordnen" });
   await queue.getByRole("button").filter({ hasText: "Partei C" }).filter({ hasText: "573,79" }).click();
-  const panel = page.getByRole("complementary", { name: "Ausgewählte Zahlung" });
+  const panel = page.getByRole("complementary", { name: "Partei C" });
   await expect(panel.getByRole("heading", { name: /Partei C/ })).toBeVisible();
   const transactionId = new URL(page.url()).hash.replace("#d-umsatz-", "");
   const confirm = panel.getByRole("button", { name: "Bestätigen" });
@@ -252,27 +255,29 @@ test("a payer with other waiting amounts is asked whether the rule covers them (
 
   await panel.getByRole("group", { name: "Zeile 1" }).getByLabel("Kategorie").selectOption({ label: "Kontoführung und Bankgebühren" });
   await expect(learn).toBeChecked();
-  const question = panel.getByRole("group", { name: /Gehören die auch zu/ });
-  await expect(question).toHaveAccessibleName(
-    "Von Partei C warten noch 3 Zahlungen mit anderen Beträgen: 1.073,89 € (2×), 862,15 € (1×). Gehören die auch zu Kontoführung und Bankgebühren?",
-  );
-  const all = question.getByLabel("Ja, alle so zuordnen");
-  // Each answer says how many waiting payments its rule covers; none waits at 573,79 €.
-  await expect(all).toHaveAccessibleName("Ja, alle so zuordnen: die Regel gilt dann auch für 3 wartende Zahlungen");
-  const only = question.getByLabel("Nein, nur Zahlungen über 573,79 €");
-  // No answer is preselected, and Bestätigen waits for one.
+  // §7.35 frame 5: the rule's two ticks, the amount one „empfohlen“, the whole payee's naming
+  // the other amounts that wait.
+  const only = panel.getByRole("radio", { name: /^Partei C über 573,79 €/ });
+  const all = panel.getByRole("radio", { name: /^Jede Zahlung an Partei C/ });
+  await expect(only).toHaveAccessibleName(/Name und genauer Betrag.*empfohlen/);
+  await expect(all).toHaveAccessibleName(/auch Zahlungen mit anderem Betrag 3 warten: 1\.073,89 € \(2×\), 862,15 €$/);
+  // No answer is preselected, and Bestätigen waits for one (D49).
   await expect(all).not.toBeChecked();
   await expect(only).not.toBeChecked();
   await expect(confirm).toBeDisabled();
 
   // Without the rule there is nothing to ask.
   await learn.uncheck();
-  await expect(question).toHaveCount(0);
+  await expect(all).toBeDisabled();
   await expect(confirm).toBeEnabled();
   await learn.check();
   await expect(confirm).toBeDisabled();
 
+  // Each tick says how many waiting payments its rule covers; none waits at 573,79 €.
+  await all.check();
+  await expect(panel.getByText("Die Regel gilt dann auch für 3 wartende Zahlungen.")).toBeVisible();
   await only.check();
+  await expect(panel.getByText(/Die Regel gilt dann auch/)).toHaveCount(0);
   await expect(confirm).toBeEnabled();
   const saved = page.waitForResponse((r) => r.url().endsWith(`/api/transactions/${transactionId}/allocations`) && r.request().method() === "PUT");
   await confirm.click();
@@ -334,7 +339,7 @@ test("an unreadable typed key shows its card under Automatisch, linking to Zugan
   await page.route("**/api/inbox", (route) => (route.request().method() === "GET" ? route.fulfill({ json: [card] }) : route.fallback()));
   await page.goto("/inbox");
   await expect(sectionToggle(page, "Automatisch")).toHaveAttribute("aria-expanded", "true");
-  const queue = page.getByRole("region", { name: "Zu erledigen" });
+  const queue = page.getByRole("region", { name: "Offene Punkte" });
   await expect(queue.getByText("Gespeicherte Zugangsschlüssel lassen sich nicht mehr lesen", { exact: true })).toBeVisible();
   await expect(queue.getByText("Schlüssel unlesbar", { exact: true })).toBeVisible();
   await expect(queue).toContainText("Der Bankabruf läuft nicht");
@@ -377,7 +382,7 @@ test("the cards' lines come from /inbox/lines, and a card it lacks falls back to
 test("Foto opens the camera and the page strip in the panel; Hochladen stores a document", async ({ page, signedIn }) => {
   void signedIn;
   await page.goto("/inbox");
-  await expect(page.getByRole("heading", { name: "Hochladen, bestätigen, fertig" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Zu prüfen", exact: true, level: 1 })).toBeVisible();
 
   const camera = page.getByLabel("Foto", { exact: true });
   await expect(camera).toHaveAttribute("capture", "environment");

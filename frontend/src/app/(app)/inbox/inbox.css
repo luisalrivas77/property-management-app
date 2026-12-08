@@ -180,3 +180,560 @@ label.inbox-head-button.busy {
     grid-column: 1 / -1;
   }
 }
+
+/* Phase 10 §7.35 (mockup 35a): the payment panel's facts and cards (D469). Text values stack,
+   label above, value below at the full width, cut to one line with „…“ (the reference to two);
+   the IBAN and the days stay label-left, value-right. */
+.zp-editor .zp-facts {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+}
+.zp-editor .zp-facts dt {
+  font-size: 12px;
+  color: var(--kit-muted);
+}
+.zp-editor .zp-facts dd {
+  margin: 0;
+  min-width: 0;
+}
+.zp-editor .zp-fact-stacked dd {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.zp-editor .zp-fact-stacked dd.zp-two {
+  white-space: normal;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow-wrap: anywhere;
+}
+.zp-editor .zp-fact {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+.zp-editor .zp-fact dd {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.zp-line {
+  margin: 0;
+  font-size: 13px;
+}
+.zp-editor .zp-rule-off label,
+.zp-editor .zp-rule-off .hint {
+  opacity: 0.6;
+}
+.zp-editor .zp-starts {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+.zp-editor .zp-starts label {
+  overflow-wrap: anywhere;
+}
+.zp-editor .zp-covers {
+  margin: 0;
+}
+.zp-editor .allocation-rows {
+  min-width: 0;
+}
+.zp-payee {
+  margin: 0;
+  font: inherit;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+/* Phase 10 §7.35 (c) 2, D467: the main card, then one card per section (title and count, no
+   example line), the empty state a card too. */
+.inbox-queue.zp-list {
+  flex: 3 1 520px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.zp-list .inbox-sections {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+.zp-list .inbox-section {
+  min-width: 0;
+  padding: 0 14px 6px;
+  border: 1px solid var(--kit-border);
+  border-radius: 14px;
+  background: var(--kit-surf);
+}
+.zp-list .inbox-section + .inbox-section {
+  margin-top: 0;
+}
+.zp-list .inbox-section-head {
+  border-top: 0;
+}
+.zp-list .inbox-fold-all {
+  padding: 0 4px;
+}
+.zp-list h2#inbox-queue-title {
+  margin: 0;
+  font: inherit;
+}
+.inbox-more {
+  margin: 4px 0 2px;
+}
+
+/* §7.35 frame 1: the title, then „Hochladen“ (filled) and „Foto“ (outlined) as two equal buttons
+   under it on the phone; beside the title, on the right, from 700 px (frame D1). */
+.zp-head {
+  margin-bottom: 14px;
+}
+.zp-head > h1 {
+  flex: 1 1 auto;
+}
+.zp-head-actions.inbox-head-actions {
+  flex: 1 1 100%;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  margin-left: 0;
+}
+.zp-head-actions .zp-photos-waiting,
+.zp-head-actions .inbox-head-error {
+  grid-column: 1 / -1;
+}
+@media (min-width: 700px) {
+  .zp-head-actions.inbox-head-actions {
+    flex: 0 1 auto;
+    display: flex;
+    margin-left: auto;
+  }
+  .zp-head-actions label.inbox-head-button {
+    min-height: 38px;
+  }
+}
+.zp-head-actions label.inbox-head-button.secondary {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.zp-head-actions label.inbox-head-button.secondary:hover {
+  border-color: var(--accent-strong);
+  background: var(--bg);
+}
+
+/* §7.35 (c) 4, frame 4: the reasoning with its source chip, the question bold, the submit
+   button the panel's full width. */
+.zp-editor .zp-source {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 0;
+  font-size: 13.5px;
+  overflow-wrap: anywhere;
+}
+.zp-editor .zp-source .k-chip {
+  flex: none;
+}
+.zp-editor .zp-question {
+  margin: 0;
+  font-weight: 800;
+  overflow-wrap: anywhere;
+}
+.zp-editor .zp-facts-main {
+  padding-top: 8px;
+  border-top: 1px solid var(--kit-border);
+}
+.zp-editor .zp-facts > div + div {
+  padding-top: 8px;
+  border-top: 1px solid var(--kit-border);
+}
+.zp-editor .zp-fact-stacked dd {
+  font-weight: 700;
+}
+.zp-editor .zp-fact dd {
+  font-weight: 700;
+}
+.zp-submit > button[type="submit"] {
+  flex: 1 1 100%;
+  min-height: 46px;
+}
+
+/* §7.35 frame 5: the rule's two ticks, each a bordered box; the ticked one tinted. */
+.zp-editor .zp-rule {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.zp-editor .zp-learn {
+  flex-direction: row-reverse;
+  justify-content: space-between;
+  font-weight: 700;
+}
+/* Frame 5: the box drawn as the kit's switch (.k-toggle), still a checkbox for the keyboard,
+   screen readers and the e2e. */
+.zp-editor .zp-learn > input[type="checkbox"] {
+  appearance: none;
+  position: relative;
+  flex: none;
+  width: 38px;
+  height: 22px;
+  margin: 0;
+  border: 1px solid var(--kit-border);
+  border-radius: 12px;
+  background: var(--kit-surf2);
+  cursor: pointer;
+}
+.zp-editor .zp-learn > input[type="checkbox"]::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--kit-muted);
+}
+.zp-editor .zp-learn > input[type="checkbox"]:checked {
+  border-color: transparent;
+  background: var(--kit-accent);
+}
+.zp-editor .zp-learn > input[type="checkbox"]:checked::after {
+  left: 18px;
+  background: #fff;
+}
+.zp-editor .zp-learn > input[type="checkbox"]:focus-visible {
+  outline: 2px solid var(--kit-accent);
+  outline-offset: 2px;
+}
+.zp-editor .zp-scope {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+.zp-editor .zp-scope:disabled {
+  opacity: 0.55;
+}
+.zp-editor .zp-tick {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--kit-border);
+  border-radius: 12px;
+  background: var(--kit-surf);
+  cursor: pointer;
+  min-width: 0;
+}
+.zp-editor .zp-tick.on {
+  border-color: var(--kit-accent);
+  background: color-mix(in srgb, var(--kit-accent) 8%, var(--kit-surf));
+}
+.zp-editor .zp-tick input {
+  flex: none;
+  margin-top: 3px;
+}
+.zp-editor .zp-tick-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.zp-editor .zp-tick-text .muted {
+  font-size: 13px;
+}
+
+/* §7.35 (c) 2, frames 1–3: each section a card with its colour top, icon square and count; its
+   rows: the title bold, then the date or detail with the suggestion or the kind's chip; the
+   amount on the right and „›“. */
+.zp-list .inbox-section.zp-section {
+  padding: 0 0 4px;
+  border-top-width: 4px;
+}
+.zp-list .zp-section .inbox-section-head {
+  border-top: 0;
+  font-size: 14px;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--kit-text2);
+}
+.zp-list .zp-section button.inbox-section-toggle {
+  padding: 11px 14px;
+  gap: 8px;
+}
+.zp-list .zp-section button.inbox-section-toggle:not(:disabled):hover {
+  background: color-mix(in srgb, var(--k, var(--kit-muted)) 8%, transparent);
+}
+.zp-list .zp-section .inbox-section-toggle > span:first-child {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  flex: 1 1 auto;
+}
+.zp-ic {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--k, var(--kit-muted)) 22%, var(--kit-surf));
+  color: color-mix(in srgb, var(--k, var(--kit-muted)) 80%, var(--kit-text));
+}
+.zp-count {
+  flex: none;
+  min-width: 24px;
+  padding: 1px 8px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--k, var(--kit-muted)) 18%, var(--kit-surf));
+  color: var(--kit-text2);
+  font-size: 12px;
+  font-weight: 800;
+  text-align: center;
+}
+.zp-list .zp-section .inbox-section-chevron {
+  margin-left: 0;
+}
+.zp-list .zp-section .inbox-section-action {
+  padding: 0 14px 10px;
+}
+.zp-list .zp-section .inbox-list,
+.zp-card .inbox-list {
+  margin: 0 14px;
+}
+.zp-card .inbox-list {
+  margin: 0;
+}
+.zp-list .zp-section .inbox-more {
+  display: block;
+  margin: 6px 14px 4px auto;
+}
+
+.zp-row.inbox-entry,
+.inbox-page-list button.zp-row.inbox-entry {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 2px 10px;
+  min-height: 52px;
+  padding: 9px 0;
+  border-top: 1px solid var(--kit-border);
+  background: transparent;
+}
+.zp-list .inbox-list > li:first-child > .zp-row,
+.zp-card .inbox-list > li:first-child > .zp-row {
+  border-top: 0;
+}
+.inbox-page-list button.zp-row.inbox-entry:not(:disabled):hover {
+  background: color-mix(in srgb, var(--k, var(--kit-muted)) 6%, transparent);
+}
+.inbox-page-list button.zp-row.inbox-entry[aria-pressed="true"] {
+  background: color-mix(in srgb, var(--kit-accent) 10%, transparent);
+}
+.zp-row-text {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+.zp-row-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 14.5px;
+  font-weight: 800;
+}
+.zp-row-sub {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 12.5px;
+  color: var(--kit-muted);
+  white-space: nowrap;
+}
+.zp-row-sub > span:first-child {
+  flex: none;
+}
+.zp-row-sub .badge {
+  margin-left: 0;
+  padding: 0 8px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.zp-row-sub .inbox-suggestion {
+  min-width: 0;
+}
+.zp-row .inbox-amount {
+  font-size: 14.5px;
+}
+.zp-more {
+  color: var(--kit-accent);
+  font-size: 20px;
+  font-weight: 800;
+  line-height: 1;
+}
+
+/* An item with one button: stacked, the button on its own line, left-aligned (frame 15). */
+.zp-row.zp-row-stacked {
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+}
+.zp-row-stacked .inbox-question {
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.zp-row-stacked .zp-row-actions,
+.zp-row-stacked .inbox-why-fold {
+  grid-column: 1 / -1;
+  margin-top: 4px;
+}
+.zp-row-actions,
+.zp-panel-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+}
+/* Frame 15: the row's one action is a compact filled button, a link included. */
+.zp-row-actions > a,
+.zp-row-actions > button {
+  display: inline-flex;
+  align-items: center;
+  min-height: 34px;
+  padding: 0 14px;
+  border: 1px solid var(--accent);
+  border-radius: var(--radius);
+  background: var(--accent);
+  color: var(--accent-text);
+  font-size: 13.5px;
+  font-weight: 700;
+  text-decoration: none;
+}
+.zp-row-actions > a:hover {
+  background: var(--accent-strong);
+  border-color: var(--accent-strong);
+}
+.zp-panel-actions > a {
+  font-weight: 700;
+}
+
+/* An item's panel (D466): its action card holds today's buttons and fields. */
+.zp-action .zp-question {
+  margin: 0;
+  font-weight: 800;
+  overflow-wrap: anywhere;
+}
+.zp-action .zp-panel-actions {
+  margin-top: 2px;
+}
+.zp-action .zp-panel-actions > * {
+  max-width: 100%;
+}
+.detail-body .zp-facts {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+}
+.detail-body .zp-facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.detail-body .zp-facts-main {
+  padding-top: 8px;
+  border-top: 1px solid var(--kit-border);
+}
+.detail-body .zp-card,
+.detail-body .zp-submit {
+  margin-top: 10px;
+}
+.detail-body .zp-line {
+  margin: 0;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+/* „Nach Kategorie bestätigen“ (D468): the card of groups, and a group's ticks in its panel. */
+.zp-bulk .zp-row .zp-row-sub {
+  color: var(--kit-muted);
+}
+.zp-bulk-all {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  font-weight: 700;
+}
+.zp-bulk-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  border-top: 1px solid var(--kit-border);
+}
+.zp-bulk-row > input {
+  flex: none;
+  width: 20px;
+  height: 20px;
+}
+.zp-bulk-row .zp-bulk-open {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 2px 10px;
+  padding: 8px 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.zp-bulk-sub {
+  white-space: normal;
+}
+/* Frames 5 and 11: the panel's last action spans the panel; the ticks in the accent. */
+.detail-body .zp-submit > button {
+  flex: 1 1 auto;
+}
+.zp-bulk-list input[type="checkbox"] {
+  accent-color: var(--kit-accent);
+}
+/* Frame 9: Abo, Einmalig, Normal as one segmented control, the chosen one filled. */
+.zp-kind-seg .k-btns {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0;
+  padding: 3px;
+  border: 1px solid var(--kit-border);
+  border-radius: 12px;
+  background: var(--kit-surf2);
+}
+.zp-kind-seg .k-btns > button {
+  min-height: 38px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--kit-text2);
+}
+.zp-kind-seg .k-btns > button[aria-pressed="true"] {
+  background: var(--kit-accent);
+  color: #fff;
+}

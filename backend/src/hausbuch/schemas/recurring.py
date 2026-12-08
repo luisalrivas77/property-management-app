@@ -52,6 +52,10 @@ class SpendingMarkAnswer(StrEnum):
     # „Läuft noch“ (the series runs; its missed payment asked no more until the next one)
     NOT_SUBSCRIPTION = "not_subscription"
     RUNNING = "running"
+    # Phase 10 §7.35 (a), D456 (migration 0069): „Abo“ on a payment, on its payee (its key, no
+    # interval, the amount when the payee is too broad, D457): every payment it covers counts as
+    # the subscription, past and future; a newer payee answer in its scope ends it (D458).
+    PAYEE_SUBSCRIPTION = "payee_subscription"
 
 
 class SpendingJudgementKind(StrEnum):
@@ -81,7 +85,13 @@ class OneOffStep(StrEnum):
 ALLOCATION_ANSWERS = frozenset(
     {SpendingMarkAnswer.ONE_OFF, SpendingMarkAnswer.REGULAR, SpendingMarkAnswer.AUTO}
 )
-PAYEE_ANSWERS = frozenset({SpendingMarkAnswer.PAYEE_REGULAR, SpendingMarkAnswer.PAYEE_AUTO})
+PAYEE_ANSWERS = frozenset(
+    {
+        SpendingMarkAnswer.PAYEE_REGULAR,
+        SpendingMarkAnswer.PAYEE_AUTO,
+        SpendingMarkAnswer.PAYEE_SUBSCRIPTION,
+    }
+)
 SERIES_ANSWERS = frozenset(
     {
         SpendingMarkAnswer.HIDDEN,
@@ -103,6 +113,8 @@ class SeriesSource(StrEnum):
 
     CODE = "code"
     AI = "ai"
+    # Phase 10 §7.35 (a), D459: the payments a person's „Abo“ on their payee covers
+    MARK = "mark"
 
 
 class RecurringSeries(Schema):
@@ -236,6 +248,10 @@ class PaymentDecision(Schema):
     # False when the size rule could not compare the payment (fewer than three months of
     # history, §7.18 (f) 1 step 6 amended): the panel says so instead of „nicht groß genug“.
     size_checked: bool = True
+    # Phase 10 §7.35 (a), D455: the subscription series that holds the payment, `mark` (a
+    # person's „Abo“ on its payee, D459) or `ai` (D335); None for none and for a series of the
+    # code („feste Zahlung“, which „So zählt die Zahlung“ shows as Normal).
+    abo: SeriesSource | None = None
 
 
 class PaymentOneOff(Schema):
@@ -252,3 +268,9 @@ class PaymentOneOff(Schema):
     marked: bool
     decision: PaymentDecision
     judgement: PaymentJudgement | None = None
+    # Phase 10 §7.35 (a), D455–D457: „Abo“ is offered when the part names a payee (`payee`, as
+    # the fixed payments list names it); `abo_amount` is the amount its „Abo“ covers when the
+    # payee is too broad (D457: the payee's earlier lines were confirmed under two or more
+    # categories), or the amount of the scoped „Abo“ in force; None: every payment to the payee.
+    payee: str | None = None
+    abo_amount: NonNegativeMoney | None = None

@@ -31,18 +31,35 @@ import { DetailLayout, DetailPanel, useDetail } from "@/components/DetailPanel";
 import { CameraIcon, PageStripCard, PhotoInput, usePageStrip } from "@/components/capture";
 import { documentLabel, storeAsDocument, UPLOAD_ACCEPT, type Uploaded } from "@/components/documents";
 import { api, ok } from "@/api/client";
-import { InboxList, isLineItem, loadInbox, privateAccount, type InboxItem } from "@/components/inbox";
+import type { components } from "@/api/types";
+import {
+  BulkPanel,
+  InboxList,
+  isLineItem,
+  ItemPanel,
+  loadInbox,
+  OpenItems,
+  panelItem,
+  privateAccount,
+  useItemTitle,
+  type ConfirmCategoryResult,
+  type InboxItem,
+} from "@/components/inbox";
+import { Card, CardHead, PanelHead } from "@/components/kit";
+import { ZpIcon } from "@/components/zuPruefenIcons";
 import { ALLOCATION_CATEGORY } from "@/components/labels";
-import { OneOffMark } from "@/components/oneOffMark";
+import { applyHeldKind, PaymentKindCard, type PaymentKind } from "@/components/paymentKind";
 import { Loading, Notice } from "@/components/ui";
 import { useLoad } from "@/components/useLoad";
 import { ErrorNotice } from "@/lib/ErrorNotice";
 import { useT, type Translation } from "@/i18n";
 import { common } from "@/i18n/common";
 import { inbox as messages } from "@/i18n/inbox";
+import { zuPruefen } from "@/i18n/zuPruefen";
 import { notifyInboxChanged, resetInbox } from "@/lib/inboxCount";
 
 type T = Translation<(typeof messages)["de"]>;
+type AllocationCategory = components["schemas"]["AllocationCategory"];
 
 /** What the notice after an upload names: the document, whether it was there already, and
  * whether the AI reads it. */
@@ -66,14 +83,24 @@ const PHOTOS = "seiten";
 
 function Inbox() {
   const t = useT(messages);
+  const z = useT(zuPruefen);
   const router = useRouter();
   const search = useSearchParams();
   const detail = useDetail("umsatz");
   const photos = useDetail("fotos");
+  // §7.35 (c) 1 and 3 (D466, D468): an item's panel and a category's panel
+  const punkt = useDetail("punkt");
+  const kategorie = useDetail("kategorie");
+  const itemTitle = useItemTitle();
+  const [bulkResult, setBulkResult] = useState<ConfirmCategoryResult | null>(null);
   const linked = search.get("umsatz");
   const selected = detail.id ?? linked;
   const inbox = useLoad(loadInbox);
   const [saved, setSaved] = useState<TransactionAllocations | null>(null);
+  // §7.35 (a), D455: „So zählt die Zahlung“ on a payment not confirmed yet, written after „Bestätigen“.
+  const [held, setHeld] = useState<{ id: string; kind: PaymentKind } | null>(null);
+  const [kindError, setKindError] = useState<unknown>(null);
+  const [kindLost, setKindLost] = useState(false);
   const [uploads, setUploads] = useState<UploadNote[]>([]);
   const strip = usePageStrip();
   const photosOpen = photos.id === PHOTOS;
@@ -174,18 +201,41 @@ function Inbox() {
     };
   }, [saved, reload]);
 
-  function onSaved(result: TransactionAllocations) {
+  async function onSaved(result: TransactionAllocations) {
+    const held = heldKind;
     setSaved(result);
+    setKindError(null);
+    setKindLost(false);
     close();
     // Forget the menu's kept list at once: the page announces its new count only when its reload
     // lands, which never happens if the person leaves first.
     resetInbox();
+    if (held !== "normal") {
+      try {
+        if (!(await applyHeldKind(result.transaction.id, held))) setKindLost(true);
+      } catch (caught) {
+        setKindError(caught);
+      }
+    }
     inbox.reload();
   }
 
+  // An item's panel closes when its item left the list (answered here or elsewhere), once the
+  // list has loaded again.
+  const openItem = panelItem(inbox.data, punkt.id);
+  const punktId = punkt.id;
+  const punktClose = punkt.close;
+  useEffect(() => {
+    if (punktId && inbox.data && !inbox.loading && !openItem) punktClose();
+  }, [punktId, inbox.data, inbox.loading, openItem, punktClose]);
+  const openCategory = kategorie.id as AllocationCategory | null;
+
+  // The held choice belongs to the payment it was made on; another payment starts at Normal.
+  const heldKind: PaymentKind = held !== null && held.id === selected ? held.kind : "normal";
+
   const item = inbox.data?.items.find((entry) => isLineItem(entry) && entry.transaction_id === selected);
 
-  // The line's private account (phase 6 D158) is named in its panel, no longer in the list.
+  // The line's private account (phase 6 D158): its panel's main card names the account.
   const account = selected && inbox.data
     ? privateAccount(inbox.data.accounts, item?.account_id ?? inbox.data.transactions.get(selected)?.account_id)
     : undefined;
@@ -210,39 +260,81 @@ function Inbox() {
         <ErrorNotice error={photoError} />
       </div>
     </DetailPanel>
-  ) : selected ? (
-    <DetailPanel key="umsatz" title={t.selectedPayment} backLabel={t.title} onClose={close}>
-      {account ? <p className="muted">{t.privateAccount(account.label)}</p> : null}
-      <AllocationPanel key={selected} transactionId={selected} reasoning={item?.reasoning} question={item?.question} onSaved={onSaved} />
-      {/* Phase 10 §7.18 (g), (e) 5: the payment's one-off part and its answers, which also answer
-          Zu prüfen's „Einmalig?“ / „Ein Abo?“; the server lists none for a rental line. */}
-      <OneOffMark
-        key={`one-off-${selected}`}
-        transactionId={selected}
+  ) : openItem && inbox.data ? (
+    <DetailPanel key="punkt" title={itemTitle(openItem, inbox.data)} backLabel={t.title} onClose={punkt.close}>
+      <ItemPanel
+        key={punkt.id}
+        item={openItem}
+        data={inbox.data}
         onChanged={() => {
           resetInbox();
           inbox.reload();
         }}
       />
     </DetailPanel>
+  ) : openCategory && inbox.data ? (
+    <DetailPanel key="kategorie" title={ALLOCATION_CATEGORY[openCategory] ?? openCategory} backLabel={t.title} onClose={kategorie.close}>
+      <BulkPanel
+        key={openCategory}
+        category={openCategory}
+        data={inbox.data}
+        onDone={(result) => {
+          setBulkResult(result);
+          kategorie.close();
+          resetInbox();
+          inbox.reload();
+        }}
+        onOpen={(transactionId) => select(transactionId)}
+      />
+    </DetailPanel>
+  ) : selected ? (
+    // §7.35 (c) 4, D469 (frame 4): the panel is titled with the payee, its eyebrow names the
+    // section; a line not in the list yet (?umsatz=…) keeps „Ausgewählte Zahlung“.
+    <DetailPanel key="umsatz" title={payeeOf(inbox.data?.transactions.get(selected)) ?? t.selectedPayment} backLabel={t.title} onClose={close}>
+      <PanelHead eyebrow={z.sectionEyebrow(t.sectionLines)} />
+      <AllocationPanel
+        key={selected}
+        transactionId={selected}
+        reasoning={item?.reasoning}
+        question={item?.question}
+        onSaved={(result) => void onSaved(result)}
+        inbox
+        kindSlot={
+          /* Phase 10 §7.35 (a), D455: one card per part, also answering Zu prüfen's „Einmalig?“ /
+             „Ein Abo?“; the server lists none for a rental line, a transfer or income. */
+          <PaymentKindCard
+            key={`kind-${selected}`}
+            transactionId={selected}
+            privatePayment={account !== undefined && (inbox.data?.transactions.get(selected)?.amount ?? "").startsWith("-")}
+            held={heldKind}
+            onHold={(kind) => setHeld({ id: selected, kind })}
+            onChanged={() => {
+              resetInbox();
+              inbox.reload();
+            }}
+          />
+        }
+      />
+    </DetailPanel>
   ) : null;
 
   return (
     <section>
-      <p className="eyebrow">{t.title}</p>
-      <div className="page-head">
-        <h1>{t.heading}</h1>
-        <div className="inbox-head-actions">
-          {strip.pages.length > 0 && !photosOpen ? (
-            <button type="button" className="secondary" onClick={() => photos.open(PHOTOS)}>
-              {t.photosWaiting(strip.pages.length)}
-            </button>
-          ) : null}
-          <HeadUpload t={t} onUploaded={noteUpload} />
-          <PhotoInput className="inbox-head-button" disabled={strip.busy || strip.full} onFiles={addPhotos}>
-            <CameraIcon />
-            {t.photoButton}
-          </PhotoInput>
+      {/* §7.35 (frame 1): the title „Zu prüfen“, „Hochladen“ and „Foto“ under it; the slogan
+          „Hochladen, bestätigen, fertig“ is left out (mockup 35a, „Nothing lost“). */}
+      <div className="page-head zp-head">
+        <h1>{t.title}</h1>
+        <div className="inbox-head-actions zp-head-actions">
+        <HeadUpload t={t} onUploaded={noteUpload} />
+        <PhotoInput className="inbox-head-button secondary" disabled={strip.busy || strip.full} onFiles={addPhotos}>
+          <CameraIcon />
+          {t.photoButton}
+        </PhotoInput>
+        {strip.pages.length > 0 && !photosOpen ? (
+          <button type="button" className="secondary zp-photos-waiting" onClick={() => photos.open(PHOTOS)}>
+            {t.photosWaiting(strip.pages.length)}
+          </button>
+        ) : null}
         </div>
       </div>
 
@@ -262,21 +354,33 @@ function Inbox() {
             {saved.rule ? t.ruleSaved : null}
           </Notice>
         ) : null}
+        {bulkResult ? (
+          <Notice>
+            {t.bulkConfirmed(bulkResult.confirmed)}
+            {bulkResult.skipped.length > 0 ? t.bulkSkipped(bulkResult.skipped.length) : null}
+          </Notice>
+        ) : null}
+        <ErrorNotice error={kindError} />
+        {kindLost ? <Notice>{z.heldNotSaved}</Notice> : null}
       </div>
 
       <div className="inbox-page-list">
         <DetailLayout panel={panel}>
-          <section className="card inbox-queue" aria-labelledby="inbox-queue-title">
-            <div className="inbox-queue-head">
-              <h2 id="inbox-queue-title">{t.todo}</h2>
-              {inbox.data && inbox.data.items.length > 0 ? <span className="muted">{t.summary(inbox.data.items.length)}</span> : null}
-            </div>
+          {/* Phase 10 §7.35 (c) 2, D467: the main card „Offene Punkte“, then one card per section;
+              the empty state is a card too. */}
+          <section className="inbox-queue zp-list" aria-label={z.openItems}>
             <Loading state={inbox}>
               {(data) =>
                 data.items.length === 0 ? (
-                  <p className="muted inbox-empty">{t.empty}</p>
+                  <Card label={z.emptyTitle}>
+                    <CardHead>{z.emptyTitle}</CardHead>
+                    <p className="muted zp-line">{z.emptyLine}</p>
+                  </Card>
                 ) : (
-                  <InboxList data={data} selected={selected} onSelect={select} onChanged={inbox.reload} />
+                  <>
+                    <OpenItems data={data} />
+                    <InboxList data={data} selected={selected} onSelect={select} onChanged={inbox.reload} />
+                  </>
                 )
               }
             </Loading>
@@ -323,7 +427,8 @@ function HeadUpload({ t, onUploaded }: { t: T; onUploaded: (note: UploadNote) =>
           void upload(files);
         }}
       />
-      <label htmlFor={inputId} className={busy ? "inbox-head-button secondary busy" : "inbox-head-button secondary"}>
+      <label htmlFor={inputId} className={busy ? "inbox-head-button busy" : "inbox-head-button"}>
+        <ZpIcon name="upload" />
         {busy ? t.uploadingButton : t.uploadButton}
       </label>
       {error != null ? (
@@ -343,6 +448,11 @@ function listKey(items: InboxItem[]): string {
   return items
     .map((item) => [item.kind, item.transaction_id, item.proposal_id, item.document_id, item.account_id, item.category].join(":"))
     .join("|");
+}
+
+/** The payee a line's panel is titled with (frame 4). */
+function payeeOf(line: { counterparty_name?: string | null; booking_text?: string | null } | undefined): string | null {
+  return line?.counterparty_name?.trim() || line?.booking_text?.trim() || null;
 }
 
 function rebookedText(t: T, saved: TransactionAllocations): string {

@@ -32,7 +32,7 @@ from hausbuch.db.tables import allocation as allocation_table
 from hausbuch.db.tables import transaction as transaction_table
 from hausbuch.rules.health.month import cashflow_rows
 from hausbuch.rules.recurring import SeriesMark, SpendingLine, recurring
-from hausbuch.rules.recurring.series import SeriesJudged
+from hausbuch.rules.recurring.series import PayeeAnswer, SeriesJudged
 from hausbuch.schemas.allocation import AllocationCategory
 from hausbuch.schemas.enums import AllocationStatus
 from hausbuch.schemas.health import MonthLine
@@ -42,7 +42,7 @@ from .household import _private_lines, _purchase_cost
 
 if TYPE_CHECKING:
     from .plan_inputs import PlanInputs
-from .spending_marks import HISTORY_START, series_marks
+from .spending_marks import HISTORY_START, one_off_marked, payee_marks, series_marks
 
 
 def spending_lines(conn: Connection, today: date) -> list[SpendingLine]:
@@ -119,6 +119,11 @@ class RecurringInputs:
     through: tuple[tuple[UUID, date], ...]
     # Phase 10 D335: each payment's newest judgement under the AI gate (none while closed)
     judged: tuple[tuple[UUID, SeriesJudged], ...] = ()
+    # Phase 10 §7.35 (a): the payee answers in the order stored, a person's „Abo“ among them
+    payees: tuple[PayeeAnswer, ...] = ()
+    # D459 (amended after the review of 8 Dec 2026): the payments a person marked „Einmalig“,
+    # which never set a `mark` series' amount
+    one_offs: frozenset[UUID] = frozenset()
 
 
 def recurring_inputs(conn: Connection, today: date) -> RecurringInputs:
@@ -129,6 +134,8 @@ def recurring_inputs(conn: Connection, today: date) -> RecurringInputs:
         marks=tuple(series_marks(conn)),
         through=tuple(accounts_through(conn, today).items()),
         judged=tuple(series_judged(counted_judgements(conn)).items()),
+        payees=tuple(payee_marks(conn)),
+        one_offs=one_off_marked(conn),
     )
 
 
@@ -153,6 +160,8 @@ def recurring_from(inputs: RecurringInputs, today: date) -> RecurringPayments:
         history_start=HISTORY_START,
         accounts_through=dict(inputs.through),
         judged=dict(inputs.judged),
+        payees=inputs.payees,
+        one_offs=inputs.one_offs,
     )
 
 

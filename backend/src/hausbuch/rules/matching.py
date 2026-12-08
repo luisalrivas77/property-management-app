@@ -1219,6 +1219,27 @@ def suggested_purpose_pattern(purpose: str | None) -> str | None:
     return None if word is None else "^" + re.escape(word)
 
 
+START_SECOND_WORD_MIN = 3  # phase 10 §7.35 (b) 2, D464: the second word of a longer start
+_LEADING_TWO = re.compile(r"([^\W\d_]+) ([^\W\d_]+)")
+
+
+def suggested_purpose_starts(purpose: str | None) -> list[tuple[str, str]]:
+    """Phase 10 §7.35 (b) 2, D464: the starts of the purpose a rule may be offered on, as
+    (pattern, the start as the person reads it), broadest first: the first word
+    (suggested_purpose_pattern), then the first two words when the second has at least
+    START_SECOND_WORD_MIN letters; none without a first word. The pattern matches the start
+    as rule_hits reads the purpose (whitespace collapsed to one space)."""
+    first = purpose_word(purpose)
+    if first is None:
+        return []
+    out = [("^" + re.escape(first), first)]
+    two = _LEADING_TWO.match(" ".join((purpose or "").split()))
+    if two is not None and two.group(1) == first and len(two.group(2)) >= START_SECOND_WORD_MIN:
+        text = f"{first} {two.group(2)}"
+        out.append(("^" + re.escape(first) + " " + re.escape(two.group(2)) + r"(?![^\W\d_])", text))
+    return out
+
+
 @dataclass(frozen=True)
 class PatternLine:
     """Another line of the workspace a suggested purpose-pattern rule may hit: the line,

@@ -179,7 +179,9 @@ def test_a_payee_answer_never_reaches_the_series_reads(world, private):
         PayeeMarkRequest(allocation_id=bill, answer=A.PAYEE_REGULAR),
         TODAY,
     )
-    assert world.query(spending_marks.payee_marks) == [("WERKSTATT BEISPIEL", A.PAYEE_REGULAR)]
+    assert [(m.key, m.answer, m.amount) for m in world.query(spending_marks.payee_marks)] == [
+        ("WERKSTATT BEISPIEL", A.PAYEE_REGULAR, None)  # §7.35 (a): a payee answer has its scope
+    ]
     assert world.query(spending_marks.series_marks) == []
     assert world.query(recurring.recurring_payments, TODAY) == before
     budget_after = world.query(household_budget, TODAY)

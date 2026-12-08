@@ -52,6 +52,20 @@ services.health.rule_version() does not change with it.
   „Kein Abo“ (`hidden`) is the newest answer on (key,
   interval); a hidden AI series holds no payment (the AI's `subscription` then counts the
   payments regular, rules/health/one_offs step 5).
+- **„Abo“ on a payee** (phase 10 §7.35 (a), D456–D461; fixture payee_subscription.yaml): the
+  payee answer that counts for a payment (`PayeeAnswers.counting`, D458) is the newest one whose
+  key is the payment's payee (rules.matching.same_words) and whose amount is none or what was
+  paid. A payment whose counting answer is `payee_subscription` is covered. Per payee group the
+  covered payments form one series of source `mark`: its key `_key` of them, its interval
+  (D460) that of the newest `subscription` judgement among them, else from their gaps (the
+  median gap in days: up to 45 monthly, up to 135 quarterly, else yearly), else monthly for one
+  payment; newest amount, yearly_total, missed, state and left out as an AI series. An AI series
+  of the group's other payments on the same key and interval joins it; the AI never decides a
+  covered payment. Listed only while no series of the code holds a payment of the group (the
+  code's series stands then, and the covered payments are still held). A series answer on a
+  `mark` series counts only when stored after its newest covering `payee_subscription` (D461,
+  `at`), so „Abo“ again shows a series answered „Kein Abo“ before; a `mark` series answered
+  „Kein Abo“ or „Abo beendet“ holds no payment.
 - **„Kein Abo“ and „Läuft noch“ on a series the code found** (phase 10 §7.29 (b), D391,
   D392; fixture recurring.yaml): `not_subscription` hides a series as `hidden` does (it is
   listed under `hidden`, flagged `not_subscription`, and counts as hidden wherever `hidden`
@@ -63,8 +77,9 @@ services.health.rule_version() does not change with it.
 
 from bisect import bisect_left
 from collections.abc import Iterable, Mapping, Sequence
-from dataclasses import dataclass
-from datetime import date, timedelta
+from collections.abc import Set as AbstractSet
+from dataclasses import dataclass, replace
+from datetime import date, datetime, timedelta
 from decimal import ROUND_HALF_UP, Decimal
 from functools import lru_cache
 from statistics import median
@@ -152,6 +167,21 @@ class SeriesMark:
     interval: RecurringInterval
     answer: SpendingMarkAnswer
     on: date | None = None
+    # when it was stored (`created_at`): a `mark` series reads only the answers after its „Abo“
+    # (D461); None counts as before every „Abo“
+    at: datetime | None = None
+
+
+@dataclass(frozen=True)
+class PayeeAnswer:
+    """A stored answer on a payee (phase 10 §7.18 (g), §7.35 (a)): `payee_regular`,
+    `payee_auto` or `payee_subscription` on its key, `amount` (what was paid, positive) when it
+    covers the payments of one amount only (D457), in the order stored."""
+
+    key: str
+    answer: SpendingMarkAnswer
+    amount: Decimal | None = None
+    at: datetime | None = None
 
 
 @dataclass(frozen=True)
@@ -181,6 +211,7 @@ class Found:
     switched: bool = False  # a monthly series switched to yearly (D296 amended)
     source: SeriesSource = SeriesSource.CODE
     reason: str | None = None  # an AI series (D335): its newest payment's reason
+    marked_at: datetime | None = None  # a `mark` series (D461): its newest covering „Abo“
 
     @property
     def last(self) -> SpendingLine:
@@ -390,29 +421,34 @@ def find(lines: Iterable[SpendingLine], today: date) -> list[Found]:
     return out
 
 
-Answers = Mapping[tuple[str, RecurringInterval], tuple[int, SpendingMarkAnswer, date | None]]
+Newest = tuple[int, SpendingMarkAnswer, date | None, datetime | None]
+Answers = Mapping[tuple[str, RecurringInterval], Newest]
 
 
 def newest_series_marks(
     marks: Iterable[SeriesMark],
-) -> dict[tuple[str, RecurringInterval], tuple[int, SpendingMarkAnswer, date | None]]:
-    """The newest answer per (key, interval), with its place in the stored order and its
-    day."""
-    out: dict[tuple[str, RecurringInterval], tuple[int, SpendingMarkAnswer, date | None]] = {}
+) -> dict[tuple[str, RecurringInterval], Newest]:
+    """The newest answer per (key, interval), with its place in the stored order, its day and
+    when it was stored."""
+    out: dict[tuple[str, RecurringInterval], Newest] = {}
     for i, mark in enumerate(marks):
-        out[(mark.key, mark.interval)] = (i, mark.answer, mark.on)
+        out[(mark.key, mark.interval)] = (i, mark.answer, mark.on, mark.at)
     return out
 
 
-def _newest(found: Found, answers: Answers) -> tuple[int, SpendingMarkAnswer, date | None] | None:
+def _newest(found: Found, answers: Answers) -> Newest | None:
     """The answer that counts for a series with its day: per its interval, for a switched
-    series the newest across monthly and yearly."""
+    series the newest across monthly and yearly; on a `mark` series only one stored after its
+    „Abo“ (D461)."""
     intervals = (
         (RecurringInterval.MONTHLY, RecurringInterval.YEARLY)
         if found.switched
         else (found.rhythm.interval,)
     )
     given = [answers[(found.key, i)] for i in intervals if (found.key, i) in answers]
+    if found.source is SeriesSource.MARK and found.marked_at is not None:
+        marked = found.marked_at
+        given = [g for g in given if g[3] is not None and g[3] > marked]
     return max(given, key=lambda g: g[0]) if given else None
 
 
@@ -472,22 +508,130 @@ def _said_yes(
     return judged.interval
 
 
+class PayeeAnswers:
+    """The payee answers as D458 reads them for many payments: per payee spelling the answers
+    whose key is that payee, compared once."""
+
+    def __init__(self, answers: Sequence[PayeeAnswer]) -> None:
+        self._answers = [(tuple(a.key.split()), a) for a in answers]
+        self._by_words: dict[tuple[str, ...], list[PayeeAnswer]] = {}
+
+    def __bool__(self) -> bool:
+        return bool(self._answers)
+
+    def counting(self, line: SpendingLine) -> PayeeAnswer | None:
+        """The payee answer that counts for `line` (D458): the newest whose key is its payee and
+        whose amount is none or what was paid; None for none or a line naming no payee. An
+        „Abo“ (`payee_subscription`) is its payee's by the same key only, never by a shared
+        first word; `payee_regular` and `payee_auto` by `same_words` (§7.18)."""
+        if not self._answers:
+            return None
+        words = _payee(line.payee, line.purpose).words
+        if not words:
+            return None
+        given = self._by_words.get(words)
+        if given is None:
+            given = [
+                a
+                for k, a in self._answers
+                if (
+                    k == words
+                    if a.answer is SpendingMarkAnswer.PAYEE_SUBSCRIPTION
+                    else same_words(k, words)
+                )
+            ]
+            self._by_words[words] = given
+        paid = -line.amount
+        for answer in reversed(given):
+            if answer.amount is None or answer.amount == paid:
+                return answer
+        return None
+
+
+def covered(
+    lines: Iterable[SpendingLine], answers: Sequence[PayeeAnswer] | PayeeAnswers
+) -> dict[UUID, PayeeAnswer]:
+    """The counted payments a person's „Abo“ covers (D458: the counting payee answer is
+    `payee_subscription`), with that answer."""
+    read = answers if isinstance(answers, PayeeAnswers) else PayeeAnswers(answers)
+    out: dict[UUID, PayeeAnswer] = {}
+    if not read:
+        return out
+    for line in lines:
+        if not counted(line):
+            continue
+        answer = read.counting(line)
+        if answer is not None and answer.answer is SpendingMarkAnswer.PAYEE_SUBSCRIPTION:
+            out[line.allocation_id] = answer
+    return out
+
+
+MARK_MONTHLY_GAP = 45  # D460: the median gap in days up to which a marked payee is monthly
+MARK_QUARTERLY_GAP = 135  # and up to which quarterly; above it yearly
+
+
+def _mark_rhythm(lines: Sequence[SpendingLine], judged: Mapping[UUID, SeriesJudged]) -> Rhythm:
+    """D460: the interval of a `mark` series (see the module); `lines` oldest first."""
+    for line in reversed(lines):
+        j = judged.get(line.allocation_id)
+        if j is not None and j.kind is SpendingJudgementKind.SUBSCRIPTION and j.interval:
+            return RHYTHM_OF[j.interval]
+    if len(lines) < 2:
+        return MONTHLY
+    gap = median((b.booked_on - a.booked_on).days for a, b in zip(lines, lines[1:], strict=False))
+    if gap <= MARK_MONTHLY_GAP:
+        return MONTHLY
+    return QUARTERLY if gap <= MARK_QUARTERLY_GAP else YEARLY
+
+
+def _mark_found(
+    lines: Sequence[SpendingLine], judged: Mapping[UUID, SeriesJudged], at: datetime | None
+) -> Found:
+    return Found(
+        key=_key(lines),
+        label=_label(lines[-1]),
+        rhythm=_mark_rhythm(lines, judged),
+        lines=tuple(lines),
+        missed=0,  # set once its payments are joined (ai_found)
+        change=None,
+        since=None,
+        source=SeriesSource.MARK,
+        marked_at=at,
+    )
+
+
+def _newest_at(answers: Iterable[PayeeAnswer]) -> datetime | None:
+    stamps = [a.at for a in answers if a.at is not None]
+    return max(stamps) if stamps else None
+
+
 def ai_found(
     lines: Iterable[SpendingLine],
     judged: Mapping[UUID, SeriesJudged],
     found: Sequence[Found],
     today: date,
     answers: Answers | None = None,
+    payees: Sequence[PayeeAnswer] = (),
 ) -> list[Found]:
-    """The AI's series (see the module), every state, before their answers; `answers`
-    (newest_series_marks) only for „Ja, ein Abo“."""
+    """The AI's series and the `mark` series of a person's „Abo“ (see the module), every state,
+    before their answers; `answers` (newest_series_marks) only for „Ja, ein Abo“, `payees` the
+    payee answers in the order stored. No `mark` series for a group the code holds (held_by
+    still holds its covered payments)."""
+    lines = list(lines)
     held = {li.allocation_id for f in found for li in f.lines}
     code_keys = {(f.key, f.rhythm.interval) for f in found}
     code_keys |= {(f.key, RecurringInterval.MONTHLY) for f in found if f.switched}
+    marked = covered(lines, payees)
     out: list[Found] = []
     for group in payee_groups(li for li in lines if counted(li)):
+        mark: Found | None = None
+        mine = [li for li in group if li.allocation_id in marked]
+        if mine and not any(li.allocation_id in held for li in group):
+            mark = _mark_found(mine, judged, _newest_at(marked[li.allocation_id] for li in mine))
         by_interval: dict[RecurringInterval, list[SpendingLine]] = {}
         for line in group:
+            if line.allocation_id in marked:
+                continue  # the person's „Abo“ decides it, never the AI's (D459)
             j = judged.get(line.allocation_id)
             if j is None:
                 continue
@@ -508,6 +652,12 @@ def ai_found(
             key = _key(held_lines)
             if (key, interval) in code_keys:
                 continue
+            if mark is not None and (key, interval) == (mark.key, mark.rhythm.interval):
+                joined = sorted(
+                    (*mark.lines, *held_lines), key=lambda li: (li.booked_on, str(li.allocation_id))
+                )
+                mark = replace(mark, lines=tuple(joined), label=_label(joined[-1]))
+                continue
             rhythm = RHYTHM_OF[interval]
             last = held_lines[-1]
             out.append(
@@ -523,6 +673,9 @@ def ai_found(
                     reason=judged[last.allocation_id].reason,
                 )
             )
+        if mark is not None:
+            days = (today - mark.last.booked_on).days
+            out.append(replace(mark, missed=days // mark.rhythm.max_gap))
     return out
 
 
@@ -533,26 +686,68 @@ def ai_monthly(amount: Decimal, interval: RecurringInterval) -> Decimal:
     return (amount / per).quantize(Decimal("0.01"), ROUND_HALF_UP)
 
 
+def held_by(
+    lines: Iterable[SpendingLine],
+    marks: Iterable[SeriesMark],
+    judged: Mapping[UUID, SeriesJudged],
+    today: date,
+    payees: Sequence[PayeeAnswer] = (),
+) -> dict[UUID, SeriesSource]:
+    """The payments a series holds (rules/health/one_offs step 3) and who found it: every
+    series the code finds, whatever its state or answer; every AI series not answered „kein
+    Abo“; every payment a person's „Abo“ covers (§7.35 (a)) unless its `mark` series was
+    answered „Kein Abo“ or „Abo beendet“ after it (D461); `mark` before `ai` before `code`."""
+    lines = list(lines)
+    found = find(lines, today)
+    answers = newest_series_marks(marks)
+    out = {li.allocation_id: SeriesSource.CODE for f in found for li in f.lines}
+    hidden: set[UUID] = set()
+    for f in ai_found(lines, judged, found, today, answers, payees):
+        ids = {li.allocation_id for li in f.lines}
+        if _answer(f, answers) in HIDING_ANSWERS:
+            if f.source is SeriesSource.MARK:
+                hidden |= ids
+            continue
+        if f.source is SeriesSource.AI:
+            out.update(dict.fromkeys(ids, SeriesSource.AI))
+        elif f.source is SeriesSource.MARK:
+            out.update(dict.fromkeys(ids, SeriesSource.MARK))  # an AI series joined to it too
+    for i in covered(lines, payees):
+        if i not in hidden:
+            out[i] = SeriesSource.MARK
+    return out
+
+
 def series_held(
     lines: Iterable[SpendingLine],
     marks: Iterable[SeriesMark],
     judged: Mapping[UUID, SeriesJudged],
     today: date,
+    payees: Sequence[PayeeAnswer] = (),
 ) -> frozenset[UUID]:
-    """The payments a series holds (rules/health/one_offs step 3): every series the code
-    finds, whatever its state or answer, and every AI series not answered „kein Abo“."""
-    lines = list(lines)
-    found = find(lines, today)
-    answers = newest_series_marks(marks)
-    out = {li.allocation_id for f in found for li in f.lines}
-    for f in ai_found(lines, judged, found, today, answers):
-        if _answer(f, answers) not in HIDING_ANSWERS:
-            out |= {li.allocation_id for li in f.lines}
-    return frozenset(out)
+    """The payments a series holds (held_by's)."""
+    return frozenset(held_by(lines, marks, judged, today, payees))
 
 
-def _shown(found: Found, reached: Mapping[UUID, date], *, with_lines: bool) -> RecurringSeries:
-    last = -found.last.amount
+def _amount_line(found: Found, one_offs: AbstractSet[UUID]) -> SpendingLine:
+    """The payment a series' amount is read from: its newest; for a `mark` series the newest
+    the person has not marked „Einmalig“ (D459 amended after the review of 8 Dec 2026), the
+    newest when every one is."""
+    if found.source is SeriesSource.MARK:
+        for line in reversed(found.lines):
+            if line.allocation_id not in one_offs:
+                return line
+    return found.last
+
+
+def _shown(
+    found: Found,
+    reached: Mapping[UUID, date],
+    *,
+    with_lines: bool,
+    one_offs: AbstractSet[UUID] = frozenset(),
+) -> RecurringSeries:
+    last = -_amount_line(found, one_offs).amount
     return RecurringSeries(
         key=found.key,
         label=found.label,
@@ -586,21 +781,26 @@ def recurring(
     with_lines: bool = True,
     accounts_through: Mapping[UUID, date] | None = None,
     judged: Mapping[UUID, SeriesJudged] | None = None,
+    payees: Sequence[PayeeAnswer] = (),
+    one_offs: AbstractSet[UUID] = frozenset(),
 ) -> RecurringPayments:
     """§7.9 (b): the series shown and hidden as of `today` (see the module).
     `accounts_through`: per account the newest line the caller knows of (any line imported on
     it), which the state reads beside the lines given. `judged`: each payment's newest
-    judgement (phase 10 D335), the AI's series listed beside the code's."""
+    judgement (phase 10 D335), the AI's series listed beside the code's; `payees` the payee
+    answers in the order stored, a person's „Abo“ listed as a `mark` series (§7.35 (a));
+    `one_offs` the payments the person marked „Einmalig“, which never set a `mark` series'
+    amount (D459)."""
     lines = list(lines)
     reached = reach(lines, accounts_through)
     answers = newest_series_marks(marks)
     shown: list[RecurringSeries] = []
     hidden: list[RecurringSeries] = []
     code = find(lines, today)
-    for found in [*code, *ai_found(lines, judged or {}, code, today, answers)]:
+    for found in [*code, *ai_found(lines, judged or {}, code, today, answers, payees)]:
         if not found.listed:
             continue
-        row = _shown(found, reached, with_lines=with_lines)
+        row = _shown(found, reached, with_lines=with_lines, one_offs=one_offs)
         answer = _answer(found, answers)
         if answer is SpendingMarkAnswer.NOT_SUBSCRIPTION:
             row = row.model_copy(update={"not_subscription": True})

@@ -1309,6 +1309,9 @@ spending_mark = Table(
     _text("answer"),
     _uuid("created_by", nullable=True),
     _created_at(),
+    # Phase 10 §7.35 (a), D457 (migration 0069): a payee answer's amount when it covers the
+    # payments of one amount only (what was paid, positive); None: every payment to the payee
+    _money("series_amount", nullable=True),
 )
 
 # Phase 10 §7.11 (c) 3, D310 amended (migration 0057): Kenneth French's annual Developed market

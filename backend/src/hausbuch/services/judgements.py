@@ -17,6 +17,9 @@ phase-10.md §7.18 (e), (f), (g), (i); D333–D335).
   payee answer on its payee (a payee answer's key compared on its words, rules.matching.
   same_words, so a PayPal merchant and its card line are one), the newest judgement under the
   gate, and the code's median month (rules/health/one_offs.median_month over the same lines).
+  Phase 10 §7.35 (a): the payee answers carry their scope (D457, D458), and the payments a
+  person's „Abo“ covers are held by its `mark` series (rules.recurring.series.held_by), so step 3
+  counts them regular; `abo` says which subscription series holds a payment.
   `one_off_ids` adds the payments a person marked `one_off` that are not counted (as before
   D334, a mark is passed on whatever the line), so the household month reads exactly the
   decided payments; no code counts as one-off (services.health.levers_one_off_codes is ∅).
@@ -59,12 +62,14 @@ from hausbuch.rules.matching import payee, same_words
 from hausbuch.rules.recurring import SeriesMark
 from hausbuch.rules.recurring.judgement import Judgement
 from hausbuch.rules.recurring.series import (
+    PayeeAnswer,
+    PayeeAnswers,
     SeriesJudged,
     SpendingLine,
     counted,
     find,
+    held_by,
     newest_series_marks,
-    series_held,
 )
 from hausbuch.schemas.ai import AiJob
 from hausbuch.schemas.allocation import Allocation, AllocationCategory
@@ -83,6 +88,7 @@ from hausbuch.schemas.recurring import (
     OneOffStep,
     PaymentOneOff,
     RecurringInterval,
+    SeriesSource,
     SpendingJudgementKind,
     SpendingMarkAnswer,
 )
@@ -99,6 +105,7 @@ from .spending_marks import (
     payee_key,
     payee_marks,
     series_marks,
+    too_broad,
 )
 from .workspace_settings import private_ai_allowed
 
@@ -179,6 +186,7 @@ class Decided:
     judgement: Judgement | None
     payee_regular: bool
     size_checked: bool = True  # False: too little history for the size rule's median
+    abo: SeriesSource | None = None  # §7.35 (a): the subscription series holding it (mark, ai)
 
 
 @dataclass(frozen=True)
@@ -191,26 +199,16 @@ def _payee_words(line: SpendingLine) -> tuple[str, ...]:
     return payee(line.payee, line.purpose).words
 
 
-def _payee_regular(
-    lines: Sequence[SpendingLine], marks: Sequence[tuple[str, SpendingMarkAnswer]]
-) -> set[UUID]:
-    """The payments whose payee's newest answer is payee_regular."""
-    newest: dict[tuple[str, ...], tuple[int, SpendingMarkAnswer]] = {}
-    for i, (key, answer) in enumerate(marks):
-        newest[tuple(key.split())] = (i, answer)
-    if not newest:
+def _payee_regular(lines: Sequence[SpendingLine], marks: Sequence[PayeeAnswer]) -> set[UUID]:
+    """The payments whose counting payee answer (§7.35 (a), D458: the newest on their payee in
+    whose scope they are) is payee_regular."""
+    read = PayeeAnswers(marks)
+    if not read:
         return set()
     out: set[UUID] = set()
-    by_words: dict[tuple[str, ...], bool] = {}
     for line in lines:
-        words = _payee_words(line)
-        if not words:
-            continue
-        if words not in by_words:
-            given = [v for k, v in newest.items() if same_words(k, words)]
-            last = max(given, key=lambda g: g[0])[1] if given else None
-            by_words[words] = last is SpendingMarkAnswer.PAYEE_REGULAR
-        if by_words[words]:
+        answer = read.counting(line)
+        if answer is not None and answer.answer is SpendingMarkAnswer.PAYEE_REGULAR:
             out.add(line.allocation_id)
     return out
 
@@ -219,7 +217,7 @@ def reading_from(
     lines: Iterable[SpendingLine],
     answers: Mapping[UUID, SpendingMarkAnswer],
     marks: Iterable[SeriesMark],
-    payee_answers: Sequence[tuple[str, SpendingMarkAnswer]],
+    payee_answers: Sequence[PayeeAnswer],
     judgements: Mapping[UUID, Judgement],
     today: date,
     first_month: tuple[int, int] | None,
@@ -228,7 +226,7 @@ def reading_from(
     `first_month`: the household's first month with private data (`history_start`)."""
     lines = list(lines)
     spent = [li for li in lines if counted(li)]
-    held = series_held(lines, list(marks), series_judged(judgements), today)
+    held = held_by(lines, list(marks), series_judged(judgements), today, payee_answers)
     per_code = code_months(
         (li.booked_on, li.category, li.amount)
         for li in lines
@@ -255,6 +253,7 @@ def reading_from(
             judgement=j,
             payee_regular=payee_regular,
             size_checked=median is not None,
+            abo=held.get(line.allocation_id),
         )
     one_off = {i for i, d in decided.items() if d.decision.one_off}
     one_off |= {
@@ -399,11 +398,25 @@ def payment_one_offs(conn: Connection, today: date, transaction_id: UUID) -> lis
         return []
     reading = one_off_reading(conn, today, lines)
     answers = allocation_answers(conn)
+    payees = PayeeAnswers(payee_marks(conn))
+    broad: bool | None = None  # §7.35 (a), D457: read once, when a part names a payee
     out = []
     for line in lines:
         d = reading.decided.get(line.allocation_id)
         if line.transaction_id != transaction_id or d is None:
             continue
+        label = _payee_label(line)
+        abo_amount = None
+        if label is not None:
+            counting = payees.counting(line)
+            if counting is not None and counting.answer is SpendingMarkAnswer.PAYEE_SUBSCRIPTION:
+                # D457 amended: the counting „Abo“'s stored scope as it is (None: every payment)
+                abo_amount = counting.amount
+            else:
+                # no „Abo“ counts: what the POST would write
+                if broad is None:
+                    broad = too_broad(conn, transaction_id)
+                abo_amount = -line.amount if broad else None
         j = d.judgement
         out.append(
             PaymentOneOff(
@@ -417,7 +430,10 @@ def payment_one_offs(conn: Connection, today: date, transaction_id: UUID) -> lis
                     payee_regular=d.payee_regular,
                     auto_one_off=d.auto.one_off,
                     size_checked=d.size_checked,
+                    abo=d.abo if d.abo is not SeriesSource.CODE else None,
                 ),
+                payee=label,
+                abo_amount=abo_amount,
                 judgement=None
                 if j is None
                 else PaymentJudgement(
@@ -430,6 +446,15 @@ def payment_one_offs(conn: Connection, today: date, transaction_id: UUID) -> lis
             )
         )
     return out
+
+
+def _payee_label(line: SpendingLine) -> str | None:
+    """The payee as the card names it (the fixed payments' label, rules.recurring.series), None
+    when the line names no payee (no „Abo“ then, §7.35 (a))."""
+    if payee_key(line.payee, line.purpose) is None:
+        return None
+    found = payee(line.payee, line.purpose)
+    return found.merchant or (line.payee or "").strip() or " ".join(found.words)
 
 
 def payment_payee_key(conn: Connection, today: date, allocation_id: UUID) -> str | None:

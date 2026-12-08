@@ -6,7 +6,6 @@ import { defineMessages } from "./core";
 
 const de = {
   title: "Zu prüfen",
-  heading: "Hochladen, bestätigen, fertig",
   // the page head (phase 10 §7.6): „Hochladen“ and „Foto“; the photos open the page strip in the
   // detail panel
   uploadButton: "Hochladen",
@@ -44,12 +43,11 @@ const de = {
   sectionOther: "Weitere Punkte",
   openAll: "Alle aufklappen",
   closeAll: "Alle zuklappen",
-  searchPayee: "Empfänger suchen",
+  searchPayee: "Suchen",
   searchPlaceholder: "Name oder Verwendungszweck",
   matchCount: (shown: number, all: number) => `${shown} von ${all}`,
   noMatch: (needle: string) => `Keine Zahlung passt zu „${needle}“.`,
   noCounterparty: "Ohne Gegenseite",
-  privateAccount: (label: string) => `Privatkonto · ${label}`,
   suggestion: (category: string) => `Vorschlag: ${category}`,
   why: "Warum?",
 
@@ -197,7 +195,6 @@ type Messages = typeof de;
 
 const en: Messages = {
   title: "To review",
-  heading: "Upload, confirm, done",
   uploadButton: "Upload",
   uploadingButton: "Uploading …",
   photoButton: "Photo",
@@ -232,12 +229,11 @@ const en: Messages = {
   sectionOther: "Other items",
   openAll: "Expand all",
   closeAll: "Collapse all",
-  searchPayee: "Search payee",
+  searchPayee: "Search",
   searchPlaceholder: "Name or payment reference",
   matchCount: (shown, all) => `${shown} of ${all}`,
   noMatch: (needle) => `No payment matches “${needle}”.`,
   noCounterparty: "No counterparty",
-  privateAccount: (label) => `Private account · ${label}`,
   suggestion: (category) => `Suggestion: ${category}`,
   why: "Why?",
 

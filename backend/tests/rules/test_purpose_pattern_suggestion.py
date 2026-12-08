@@ -118,3 +118,43 @@ def test_lines_it_does_not_hit_never_make_it_unsafe():
         _line(waiting=True),
     ]
     assert rules.pattern_waiting(DEBIT, FEES, lines) == 1
+
+
+# --- Phase 10 §7.35 (b) 2, D464: the starts offered to tick ---------------------------------
+
+
+@pytest.mark.parametrize(
+    ("purpose", "texts"),
+    [
+        ("Entgeltabrechnung siehe Anlage", ["Entgeltabrechnung", "Entgeltabrechnung siehe"]),
+        ("  Entgeltabrechnung\n siehe Anlage", ["Entgeltabrechnung", "Entgeltabrechnung siehe"]),
+        ("Gebühren Kontoführung 10/2026", ["Gebühren", "Gebühren Kontoführung"]),
+        ("Entgeltabrechnung zu 10/2026", ["Entgeltabrechnung"]),  # a short second word
+        ("Entgeltabrechnung 10/2026", ["Entgeltabrechnung"]),  # a number is no word
+        ("Entgelt-Abrechnung 10/2026", ["Entgelt"]),  # the hyphen ends the first word
+        ("Ab 10/2026", []),  # no first word
+        (None, []),
+    ],
+)
+def test_the_starts_of_a_purpose(purpose, texts):
+    assert [text for _, text in rules.suggested_purpose_starts(purpose)] == texts
+
+
+def test_the_first_start_is_the_one_suggestion():
+    purpose = "Entgeltabrechnung siehe Anlage"
+    assert rules.suggested_purpose_starts(purpose)[0][0] == rules.suggested_purpose_pattern(purpose)
+
+
+@pytest.mark.parametrize(
+    ("purpose", "hit"),
+    [
+        ("Entgeltabrechnung siehe Anlage 11/2026", True),
+        ("Entgeltabrechnung  siehe", True),  # whitespace collapsed, as rule_hits reads it
+        ("Entgeltabrechnung sieheAnlage", False),  # the word must end
+        ("Entgeltabrechnung Rechnung 17", False),
+    ],
+)
+def test_a_two_word_start_hits_its_two_words_only(purpose, hit):
+    pattern = rules.suggested_purpose_starts("Entgeltabrechnung siehe A")[1][0]
+    two = RuleMatcher(purpose_pattern=pattern, amount_sign="debit")
+    assert rules.rule_hits(two, _tx(purpose)) is hit

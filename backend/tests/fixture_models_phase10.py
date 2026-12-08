@@ -33,6 +33,7 @@ from fixture_models_booked_inputs import BookedInputsFixture
 from fixture_models_coin_average import CoinAverageFixture
 from fixture_models_goal_moved import GoalMovedFixture, KindPlanPartsFixture
 from fixture_models_money_weighted import MoneyWeightedFixture
+from fixture_models_payee_subscription import PayeeSubscriptionFixture
 from fixture_models_point7_etf import FundSourcesFixture, RestOfYearFixture
 from pydantic import AfterValidator, Field, model_validator
 
@@ -1920,6 +1921,7 @@ MODELS: dict[str, type[Schema]] = {
     "fund_price_sources": FundSourcesFixture,  # §7.28 (a)
     "sell_plan": SellPlanFixture,  # §7.26 (a), (b)
     "coin_average": CoinAverageFixture,  # §7.33
+    "payee_subscription": PayeeSubscriptionFixture,  # §7.35 (a)
 }
 
 
