@@ -604,7 +604,9 @@ def rule_answer(
     (named_reference) stands only when the line's amount equals the latest confirmed line of
     its category it hits by name (`named`: the private lines confirmed under one category,
     services.matching.name_history); any other amount is no answer of that rule, never a
-    proposal (fixture narrow_rule.yaml)."""
+    proposal (fixture narrow_rule.yaml). On a line with an IBAN (a payment service's direct
+    debit) such a rule reads D49's IBAN history as before, but at another amount it gives no
+    near-miss proposal either."""
     allowed = allowed_categories(context.account_purpose)
     reached = [
         (rule, s)
@@ -639,7 +641,9 @@ def rule_answer(
         latest = max((b for b in booked if b.kind == kind), key=_order, default=None)
         if latest is not None and latest.amount == tx.amount:
             standing.append(found)
-        else:
+        elif not (rule.same_amount_only and rule.matcher.counterparty_iban_hmac is None):
+            # D450: a name rule "only this amount" (the narrower rule, D448) proposes nothing
+            # at another amount, also on a line with an IBAN (a payment service's).
             near.append(_NearMiss(found, latest))
     if standing:
         first = standing[0]

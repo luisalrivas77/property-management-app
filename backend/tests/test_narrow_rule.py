@@ -2,6 +2,7 @@
 rule_answer's reference by name, replayed on tests/fixtures/phase6/narrow_rule.yaml. The panel's
 offer, the PUT and the re-check are in tests/db/test_narrow_rule_api.py. Invented data only."""
 
+import hashlib
 from datetime import date
 from decimal import Decimal
 from uuid import NAMESPACE_URL, uuid5
@@ -15,6 +16,9 @@ from hausbuch.schemas.allocation import (
     AllocationDraft,
     AllocationMethod,
     AllocationSet,
+    AllocationStatus,
+    HistoryLine,
+    HistoryRow,
     MatchContext,
     MatchingRule,
     MatchTransaction,
@@ -38,7 +42,28 @@ def _tx(case: str, line: phase6.NarrowLine, n: object = "line") -> MatchTransact
         amount=line.amount,
         counterparty_name=line.name,
         purpose=line.purpose,
+        counterparty_iban_hmac=_hmac(line.iban),
     )
+
+
+def _hmac(label: str | None) -> str | None:
+    return None if label is None else hashlib.sha256(label.encode()).hexdigest()
+
+
+def _history(case: str, earlier: list[phase6.NarrowLine]) -> list[HistoryLine]:
+    """D49's IBAN history: the earlier lines that state an IBAN (the service hands over only
+    the same payee's lines of a shared IBAN, services.matching.rule_history)."""
+    return [
+        HistoryLine(
+            transaction_id=_id(case, i),
+            booking_date=e.booking_date,
+            amount=e.amount,
+            counterparty_iban_hmac=_hmac(e.iban),
+            rows=[HistoryRow(category=e.category, status=AllocationStatus.CONFIRMED)],
+        )
+        for i, e in enumerate(earlier)
+        if e.iban is not None
+    ]
 
 
 def _names(case: str, earlier: list[phase6.NarrowLine]) -> list[NameHistory]:
@@ -123,15 +148,17 @@ def test_book(case: phase6.NarrowBookCase):
     rule = _rule(case)
     tx = _tx(case.id, case.line)
     names = _names(case.id, case.earlier)
-    found = matching.rule_answer([rule], tx, PRIVATE, [], names)
+    history = _history(case.id, case.earlier)
+    found = matching.rule_answer([rule], tx, PRIVATE, history, names)
     if not case.booked:
         assert found is None  # no booking and no proposal
         return
     assert found is not None and found.confidence == matching.EXACT
     assert [a.category for a in found.allocations] == [case.learned_from.category]
-    # The whole order gives the same answer with the names, and none without them.
-    assert matching.deterministic_answer([rule], tx, PRIVATE, [], names) == found
-    assert matching.deterministic_answer([rule], tx, PRIVATE, []) is None
+    assert matching.deterministic_answer([rule], tx, PRIVATE, history, names) == found
+    if tx.counterparty_iban_hmac is None:
+        # Without an IBAN the names are its only reference: none without them.
+        assert matching.deterministic_answer([rule], tx, PRIVATE, []) is None
 
 
 def test_rule_with_iban_keeps_d49_history():

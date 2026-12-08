@@ -178,3 +178,47 @@ def _confirmed_lines(world: World):
             if line.confirmed
         ]
     )
+
+
+PAYPAL_IBAN = "DE88100000000000003003"  # Bundesbank test bank code, an invented account
+SHOP = "1040000000001 PP.1111.PP . Duftladen GmbH, Ihr Einkauf bei Duftladen GmbH"
+
+
+def test_a_shops_rule_on_the_services_iban_leaves_a_nearer_amount_alone(
+    world, private, app_engine, tmp_path
+):
+    """A payment service's direct debits carry its IBAN, so the narrower rule reads D49's
+    IBAN history there (the shop's own lines). A waiting line at an amount nearer to the
+    rule's than to the shop's other kind keeps the model's proposal: the rule proposes
+    nothing at another amount (D450)."""
+    for day, amount, category in ((3, "-24.99", "hh_drugstore"), (4, "-61.00", "hh_clothing")):
+        tx = private.line(date(2026, 9, day), amount, name=PAYPAL, iban=PAYPAL_IBAN, purpose=SHOP)
+        _confirm(world, tx, amount, category, learn_rule=False)
+    line = private.line(date(2026, 11, 30), "-24.99", name=PAYPAL, iban=PAYPAL_IBAN, purpose=SHOP)
+    same = private.line(date(2026, 10, 30), "-24.99", name=PAYPAL, iban=PAYPAL_IBAN, purpose=SHOP)
+    _propose(world, same, "-24.99", "hh_clothing")
+    near = private.line(date(2026, 10, 31), "-30.00", name=PAYPAL, iban=PAYPAL_IBAN, purpose=SHOP)
+    _propose(world, near, "-30.00", "hh_clothing")
+
+    offer = _view(world, line).narrow_rule
+    assert offer is not None
+    assert (offer.payee, offer.category, offer.waiting) == (
+        "PayPal · Duftladen GmbH",
+        "hh_drugstore",
+        1,
+    )
+    result = _confirm(world, line, "-24.99", "hh_drugstore", learn_rule=True, same_amount_only=True)
+    rule = result.rule
+    assert rule is not None and rule.same_amount_only
+    assert rule.matcher.counterparty_iban_hmac is None and rule.matcher.purpose_pattern
+
+    run_rematch_waiting(
+        _deps(app_engine, tmp_path, FakeModelClient()),
+        workspace_id=world.ws,
+        trigger=f"rule:{rule.id}",
+        attempt=0,
+    )
+    (row,) = _rows(world, same)
+    assert (row.category, row.method, row.status) == ("hh_drugstore", "rule", "confirmed")
+    (row,) = _rows(world, near)
+    assert (row.category, row.method, row.status) == ("hh_clothing", "llm", "proposed")

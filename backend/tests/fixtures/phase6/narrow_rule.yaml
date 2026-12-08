@@ -187,3 +187,25 @@ book:
       - {<<: *paypal_duft, amount: "-61.00", category: hh_clothing, booking_date: 2026-11-25}
     line: {<<: *paypal_duft, amount: "-61.00"}
     booked: false
+
+  - id: shop_on_the_services_iban_books
+    note: >-
+      The same shop's direct debits on the payment service's IBAN: the rule reads D49's IBAN
+      history (the shop's own lines), whose latest Drogerie line is 24,99.
+    learned_from: {<<: *paypal_duft, amount: "-24.99", category: hh_drugstore, iban: P}
+    earlier:
+      - {<<: *paypal_duft, amount: "-24.99", category: hh_drugstore, booking_date: 2026-11-20, iban: P}
+      - {<<: *paypal_duft, amount: "-61.00", category: hh_clothing, booking_date: 2026-11-25, iban: P}
+    line: {<<: *paypal_duft, amount: "-24.99", iban: P}
+    booked: true
+
+  - id: shop_on_the_services_iban_nearer_amount_untouched
+    note: >-
+      30,00 is nearer to the Drogerie line than to the Kleidung line, so D49 would propose
+      Drogerie with a question; the narrower rule proposes nothing at another amount (D450).
+    learned_from: {<<: *paypal_duft, amount: "-24.99", category: hh_drugstore, iban: P}
+    earlier:
+      - {<<: *paypal_duft, amount: "-24.99", category: hh_drugstore, booking_date: 2026-11-20, iban: P}
+      - {<<: *paypal_duft, amount: "-61.00", category: hh_clothing, booking_date: 2026-11-25, iban: P}
+    line: {<<: *paypal_duft, amount: "-30.00", iban: P}
+    booked: false

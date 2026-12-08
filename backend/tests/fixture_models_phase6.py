@@ -2184,6 +2184,9 @@ class NarrowLine(Schema):
     amount: Money
     category: AllocationCategory | None = None  # an earlier line: confirmed under this
     booking_date: date | None = None
+    # A label for the IBAN the line states (a payment service's direct debit); None: none, as
+    # a PDF or card line. D49's IBAN history is read for a line with one.
+    iban: str | None = Field(default=None, pattern=r"^[A-Z]$")
 
 
 class NarrowLearnExpect(Schema):
