@@ -24,7 +24,7 @@ type Posted = {
   allocation_id: string;
   answer: "one_off" | "regular" | "auto" | "payee_regular" | "payee_auto" | "subscription" | "payee_subscription";
 };
-type Transaction = { id: string; amount: string; booking_date: string };
+type Transaction = { id: string; amount: string; booking_date: string; counterparty_name: string | null; booking_text: string | null };
 
 const SAMPLE_ZIP = path.resolve(import.meta.dirname, "..", "..", "backend", "tests", "fixtures", "phase2", "bank_samples", "camt052.zip");
 const PART_A = "00000000-0000-4000-8000-0000000000a1";
@@ -261,7 +261,8 @@ test("Zu prüfen's „So zählt die Zahlung“: „Abo“ marks the payee, „Wi
   const state = await marks(page, line, [part(PART_A, "hh_gaming", "12.99", {}, { payee: "Spielwelt GmbH", abo_amount: null })]);
 
   await page.goto(`/inbox?umsatz=${line.id}`);
-  const panel = page.getByRole("complementary", { name: "Ausgewählte Zahlung" });
+  // §7.35 (c) 4: the panel is titled with the payee.
+  const panel = page.getByRole("complementary", { name: line.counterparty_name ?? line.booking_text ?? "" });
   const card = panel.getByRole("region", { name: "So zählt die Zahlung" });
   await expect(card.getByRole("button", { name: "Normal", exact: true })).toHaveAttribute("aria-pressed", "true");
   await card.getByRole("button", { name: "Abo", exact: true }).click();

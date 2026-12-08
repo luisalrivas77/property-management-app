@@ -28,6 +28,7 @@ import { ErrorNotice } from "@/lib/ErrorNotice";
 import { ALLOCATION_CATEGORY } from "./labels";
 import { usePlanFormat } from "./planFormat";
 import { useLoad } from "./useLoad";
+import { ZpIcon } from "./zuPruefenIcons";
 
 type PaymentOneOff = components["schemas"]["PaymentOneOff"];
 export type PaymentKind = "abo" | "one_off" | "normal";
@@ -186,8 +187,8 @@ export function PaymentKindCard({
   if (parts.length === 0) {
     if (!privatePayment || state.data === undefined) return null;
     return (
-      <Card label={z.kindTitle}>
-        <CardHead>{z.kindTitle}</CardHead>
+      <Card variant="top" tone="cs" label={z.kindTitle} className="zp-card">
+        <CardHead icon={<ZpIcon name="swap" />}>{z.kindTitle}</CardHead>
         <Choice selected={held} offered={() => true} busy={false} onPick={onHold} />
         <p className="muted zp-line">{z.heldUntilConfirm}</p>
       </Card>
@@ -229,8 +230,8 @@ export function PaymentKindCard({
                   ? z.aboScope(payee, f.euro(part.abo_amount))
                   : z.aboPayee(payee);
         return (
-          <Card key={part.allocation_id} label={z.kindTitle}>
-            <CardHead aside={chip(z, part)}>
+          <Card key={part.allocation_id} variant="top" tone="cs" label={z.kindTitle} className="zp-card">
+            <CardHead icon={<ZpIcon name="swap" />} aside={chip(z, part)}>
               {several
                 ? `${z.kindTitle} · ${ALLOCATION_CATEGORY[part.category] ?? part.category}, ${f.euro(part.amount)}`
                 : z.kindTitle}

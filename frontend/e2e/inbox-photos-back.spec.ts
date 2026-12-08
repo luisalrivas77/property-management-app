@@ -16,7 +16,7 @@ test("the back button closes the photos panel and keeps the photos", async ({ pa
   void signedIn;
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/inbox");
-  await expect(page.getByRole("heading", { name: "Hochladen, bestätigen, fertig" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Zu prüfen", exact: true, level: 1 })).toBeVisible();
 
   await page.getByLabel("Foto", { exact: true }).setInputFiles(PHOTO);
   // Below 1100 px the panel is a modal sheet sliding in from the right (D267).
@@ -27,7 +27,7 @@ test("the back button closes the photos panel and keeps the photos", async ({ pa
   await page.goBack();
   await expect(panel).toHaveCount(0);
   await expect(page).toHaveURL(/\/inbox$/);
-  await expect(page.getByRole("heading", { name: "Hochladen, bestätigen, fertig" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Zu prüfen", exact: true, level: 1 })).toBeVisible();
 
   await page.getByRole("button", { name: "Fotos (1)" }).click();
   await expect(panel.getByRole("list", { name: "Seiten" }).getByRole("listitem")).toHaveCount(1);

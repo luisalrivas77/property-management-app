@@ -32,7 +32,8 @@ import { CameraIcon, PageStripCard, PhotoInput, usePageStrip } from "@/component
 import { documentLabel, storeAsDocument, UPLOAD_ACCEPT, type Uploaded } from "@/components/documents";
 import { api, ok } from "@/api/client";
 import { InboxList, isLineItem, loadInbox, OpenItems, privateAccount, type InboxItem } from "@/components/inbox";
-import { Card, CardHead } from "@/components/kit";
+import { Card, CardHead, PanelHead } from "@/components/kit";
+import { ZpIcon } from "@/components/zuPruefenIcons";
 import { ALLOCATION_CATEGORY } from "@/components/labels";
 import { applyHeldKind, PaymentKindCard, type PaymentKind } from "@/components/paymentKind";
 import { Loading, Notice } from "@/components/ui";
@@ -205,7 +206,7 @@ function Inbox() {
 
   const item = inbox.data?.items.find((entry) => isLineItem(entry) && entry.transaction_id === selected);
 
-  // The line's private account (phase 6 D158) is named in its panel, no longer in the list.
+  // The line's private account (phase 6 D158): its panel's main card names the account.
   const account = selected && inbox.data
     ? privateAccount(inbox.data.accounts, item?.account_id ?? inbox.data.transactions.get(selected)?.account_id)
     : undefined;
@@ -231,8 +232,10 @@ function Inbox() {
       </div>
     </DetailPanel>
   ) : selected ? (
-    <DetailPanel key="umsatz" title={t.selectedPayment} backLabel={t.title} onClose={close}>
-      {account ? <p className="muted">{t.privateAccount(account.label)}</p> : null}
+    // §7.35 (c) 4, D469 (frame 4): the panel is titled with the payee, its eyebrow names the
+    // section; a line not in the list yet (?umsatz=…) keeps „Ausgewählte Zahlung“.
+    <DetailPanel key="umsatz" title={payeeOf(inbox.data?.transactions.get(selected)) ?? t.selectedPayment} backLabel={t.title} onClose={close}>
+      <PanelHead eyebrow={z.sectionEyebrow(t.sectionLines)} />
       <AllocationPanel
         key={selected}
         transactionId={selected}
@@ -261,20 +264,21 @@ function Inbox() {
 
   return (
     <section>
-      <p className="eyebrow">{t.title}</p>
-      <div className="page-head">
-        <h1>{t.heading}</h1>
-        <div className="inbox-head-actions">
-          {strip.pages.length > 0 && !photosOpen ? (
-            <button type="button" className="secondary" onClick={() => photos.open(PHOTOS)}>
-              {t.photosWaiting(strip.pages.length)}
-            </button>
-          ) : null}
-          <HeadUpload t={t} onUploaded={noteUpload} />
-          <PhotoInput className="inbox-head-button" disabled={strip.busy || strip.full} onFiles={addPhotos}>
-            <CameraIcon />
-            {t.photoButton}
-          </PhotoInput>
+      {/* §7.35 (frame 1): the title „Zu prüfen“, „Hochladen“ and „Foto“ under it; the slogan
+          „Hochladen, bestätigen, fertig“ is left out (mockup 35a, „Nothing lost“). */}
+      <div className="page-head zp-head">
+        <h1>{t.title}</h1>
+        <div className="inbox-head-actions zp-head-actions">
+        <HeadUpload t={t} onUploaded={noteUpload} />
+        <PhotoInput className="inbox-head-button secondary" disabled={strip.busy || strip.full} onFiles={addPhotos}>
+          <CameraIcon />
+          {t.photoButton}
+        </PhotoInput>
+        {strip.pages.length > 0 && !photosOpen ? (
+          <button type="button" className="secondary zp-photos-waiting" onClick={() => photos.open(PHOTOS)}>
+            {t.photosWaiting(strip.pages.length)}
+          </button>
+        ) : null}
         </div>
       </div>
 
@@ -361,7 +365,8 @@ function HeadUpload({ t, onUploaded }: { t: T; onUploaded: (note: UploadNote) =>
           void upload(files);
         }}
       />
-      <label htmlFor={inputId} className={busy ? "inbox-head-button secondary busy" : "inbox-head-button secondary"}>
+      <label htmlFor={inputId} className={busy ? "inbox-head-button busy" : "inbox-head-button"}>
+        <ZpIcon name="upload" />
         {busy ? t.uploadingButton : t.uploadButton}
       </label>
       {error != null ? (
@@ -381,6 +386,11 @@ function listKey(items: InboxItem[]): string {
   return items
     .map((item) => [item.kind, item.transaction_id, item.proposal_id, item.document_id, item.account_id, item.category].join(":"))
     .join("|");
+}
+
+/** The payee a line's panel is titled with (frame 4). */
+function payeeOf(line: { counterparty_name?: string | null; booking_text?: string | null } | undefined): string | null {
+  return line?.counterparty_name?.trim() || line?.booking_text?.trim() || null;
 }
 
 function rebookedText(t: T, saved: TransactionAllocations): string {

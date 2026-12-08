@@ -291,3 +291,129 @@ label.inbox-head-button.busy {
 .inbox-more {
   margin: 4px 0 2px;
 }
+
+/* §7.35 frame 1: the title, then „Hochladen“ (filled) and „Foto“ (outlined) as two equal buttons
+   under it on the phone; beside the title, on the right, from 700 px (frame D1). */
+.zp-head {
+  margin-bottom: 14px;
+}
+.zp-head > h1 {
+  flex: 1 1 auto;
+}
+.zp-head-actions.inbox-head-actions {
+  flex: 1 1 100%;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  margin-left: 0;
+}
+.zp-head-actions .zp-photos-waiting,
+.zp-head-actions .inbox-head-error {
+  grid-column: 1 / -1;
+}
+@media (min-width: 700px) {
+  .zp-head-actions.inbox-head-actions {
+    flex: 0 1 auto;
+    display: flex;
+    margin-left: auto;
+  }
+  .zp-head-actions label.inbox-head-button {
+    min-height: 38px;
+  }
+}
+.zp-head-actions label.inbox-head-button.secondary {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.zp-head-actions label.inbox-head-button.secondary:hover {
+  border-color: var(--accent-strong);
+  background: var(--bg);
+}
+
+/* §7.35 (c) 4, frame 4: the reasoning with its source chip, the question bold, the submit
+   button the panel's full width. */
+.zp-editor .zp-source {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 0;
+  font-size: 13.5px;
+  overflow-wrap: anywhere;
+}
+.zp-editor .zp-source .k-chip {
+  flex: none;
+}
+.zp-editor .zp-question {
+  margin: 0;
+  font-weight: 800;
+  overflow-wrap: anywhere;
+}
+.zp-editor .zp-facts-main {
+  padding-top: 8px;
+  border-top: 1px solid var(--kit-border);
+}
+.zp-editor .zp-facts > div + div {
+  padding-top: 8px;
+  border-top: 1px solid var(--kit-border);
+}
+.zp-editor .zp-fact-stacked dd {
+  font-weight: 700;
+}
+.zp-editor .zp-fact dd {
+  font-weight: 700;
+}
+.zp-submit > button[type="submit"] {
+  flex: 1 1 100%;
+  min-height: 46px;
+}
+
+/* §7.35 frame 5: the rule's two ticks, each a bordered box; the ticked one tinted. */
+.zp-editor .zp-rule {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.zp-editor .zp-learn {
+  justify-content: space-between;
+  font-weight: 700;
+}
+.zp-editor .zp-scope {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+.zp-editor .zp-scope:disabled {
+  opacity: 0.55;
+}
+.zp-editor .zp-tick {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--kit-border);
+  border-radius: 12px;
+  background: var(--kit-surf);
+  cursor: pointer;
+  min-width: 0;
+}
+.zp-editor .zp-tick.on {
+  border-color: var(--kit-accent);
+  background: color-mix(in srgb, var(--kit-accent) 8%, var(--kit-surf));
+}
+.zp-editor .zp-tick input {
+  flex: none;
+  margin-top: 3px;
+}
+.zp-editor .zp-tick-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.zp-editor .zp-tick-text .muted {
+  font-size: 13px;
+}
