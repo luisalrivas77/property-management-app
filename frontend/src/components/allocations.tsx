@@ -112,6 +112,9 @@ import { AllocationTaxInputs } from "./taxInputs";
 import { ZpIcon, type ZpIconName } from "./zuPruefenIcons";
 import { Loading } from "./ui";
 import { useLoad } from "./useLoad";
+// The payment panel's own styles (.zp-editor, .detail-body .zp-*) live in the inbox stylesheet; the panel
+// loads them itself so it looks the same wherever it opens (Konten's Umsätze too).
+import "@/app/(app)/inbox/inbox.css";
 
 // Step 4's schemas have no alias in schemas.ts yet.
 type Schemas = components["schemas"];
