@@ -90,6 +90,14 @@
 //   ticked, with the offer's sentence naming the paired deposit by date and amount, so a pair
 //   the matcher made by amount and date alone is never learned without the person seeing it.
 //   learn_deposit_iban is sent true only while the box is shown and ticked.
+// - Phase 10 §7.35 „Left-outs“ 1 (D485–D487, mockup 35a frames 4, 9, 18): in Zu prüfen's panel
+//   (`inbox`, also Konten › Umsätze) a row shows its category; amount, property, unit, tenancy,
+//   loan, period, recurring, Beleg and „Zeile entfernen“ sit behind „Weitere Angaben“. Folding
+//   changes what is shown, never what is saved: the body is built from the rows as before. The
+//   fold is open by itself, with no toggle, while a row is not alone, a folded field carries a
+//   value (or the one amount is not the line's), a row's category needs a property (any on a
+//   rental account, frame 8; „Kosten der Immobilie, privat bezahlt“ on a private one) or a save
+//   was refused naming a folded field. „Zeile hinzufügen“ opens it.
 // - Phase 3 (§11 "Inputs"): under a confirmed line, its repairs and renovation rows get their
 //   tax questions (components/taxInputs.tsx), in their own form beside this one.
 import Link from "next/link";
@@ -288,6 +296,23 @@ const ROW_FIELDS = [
 
 const rowKey = (index: number, field: (typeof ROW_FIELDS)[number]) => `allocation_set.allocations.${index}.${field}`;
 
+/** D485: the row fields behind „Weitere Angaben“ (the category alone stays shown). */
+const FOLDED_FIELDS = ROW_FIELDS.filter((field) => field !== "category");
+
+/** D486 (b): a folded field of `row` carries a value; with one row, an amount other than the line's. */
+function foldedValue(row: Row, alone: boolean, lineAmount: string): boolean {
+  if (row.propertyId || row.unitId || row.tenancyId || row.loanId || row.periodStart || row.periodEnd) return true;
+  if (row.recurring || row.documentId) return true;
+  return alone ? rowCents(row) !== toCents(lineAmount) : true;
+}
+
+/** D486 (c): the row's category needs a property: every category on a rental account (frame 8,
+ * and the tax draft's draft.allocation_without_property), a property bill paid privately on a
+ * private one. The server requires neither a property nor a period for any category. */
+function needsProperty(row: Row, account: Account): boolean {
+  return account.purpose === "rental" || row.category === "hh_property_cost";
+}
+
 // --- the panel -------------------------------------------------------------------------------
 
 interface Loaded {
@@ -409,6 +434,8 @@ function AllocationEditor({
   // „Anderen Anfang eintragen …“ opened the typed field.
   const [startChoice, setStartChoice] = useState<string | null>(null);
   const [otherStart, setOtherStart] = useState(false);
+  // D485: „Weitere Angaben“ opened by the person (the fold may also be open by itself, D486).
+  const [detailsOpen, setDetailsOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const learnId = useId();
   const patternId = useId();
@@ -484,6 +511,13 @@ function AllocationEditor({
 
   const rest = restOf(line.amount, rows);
   const balanced = rest === 0n;
+  // D486: the fold is open by itself while any of its reasons holds; then it has no toggle.
+  const detailsForced =
+    !inbox ||
+    rows.length > 1 ||
+    rows.some((row) => foldedValue(row, rows.length === 1, line.amount) || needsProperty(row, account)) ||
+    rows.some((_, index) => FOLDED_FIELDS.some((field) => form.of(rowKey(index, field)).length > 0));
+  const details = detailsForced || detailsOpen;
 
   const noDefault = new Set(view.no_default_rule_categories);
   // A split on a private account never becomes a rule (D160 learns one row only), so its box
@@ -541,6 +575,8 @@ function AllocationEditor({
     const remaining = rest === null || rest === 0n ? "" : decimalInput(centsToString(rest));
     const property = rows[rows.length - 1]?.propertyId ?? "";
     setRowsEdited(true);
+    // D487: a second row shows every amount.
+    setDetailsOpen(true);
     setRows((list) => [...list, emptyRow(remaining, property)]);
   }
 
@@ -776,14 +812,26 @@ function AllocationEditor({
             directory={directory}
             account={account}
             canRemove={rows.length > 1}
+            details={details}
             errors={(field) => form.of(rowKey(index, field))}
             onChange={(patch) => update(row.key, patch)}
             onRemove={() => removeRow(row.key)}
           />
         ))}
       </div>
-      <div className="row">
-        <button type="button" className="secondary" onClick={addRow}>
+      {inbox && !detailsForced ? (
+        <button
+          type="button"
+          className="link zp-fold"
+          aria-expanded={detailsOpen}
+          onClick={() => setDetailsOpen((open) => !open)}
+        >
+          {detailsOpen ? z.fewerDetails : z.moreDetails}
+          <span aria-hidden="true">{detailsOpen ? " ▴" : " ▾"}</span>
+        </button>
+      ) : null}
+      <div className={inbox ? "row zp-rest-row" : "row"}>
+        <button type="button" className={inbox ? "link" : "secondary"} onClick={addRow}>
           {t.addRow}
         </button>
         <span className="spacer" />
@@ -1205,6 +1253,7 @@ function RowFields({
   directory,
   account,
   canRemove,
+  details = true,
   errors,
   onChange,
   onRemove,
@@ -1214,6 +1263,8 @@ function RowFields({
   directory: Directory;
   account: Account;
   canRemove: boolean;
+  /** D485: false while „Weitere Angaben“ is folded: the category alone. */
+  details?: boolean;
   errors: (field: (typeof ROW_FIELDS)[number]) => string[];
   onChange: (patch: Partial<Row>) => void;
   onRemove: () => void;
@@ -1243,9 +1294,10 @@ function RowFields({
   }
 
   return (
-    <fieldset className="allocation-row">
-      <legend>{t.row(index + 1)}</legend>
+    <fieldset className={details ? "allocation-row" : "allocation-row zp-row-compact"}>
+      <legend className={details ? undefined : "visually-hidden"}>{t.row(index + 1)}</legend>
       <div className="allocation-fields">
+        {details ? (
         <Field
           id={`${id}-amount`}
           label={t.amount}
@@ -1261,6 +1313,7 @@ function RowFields({
             required
           />
         </Field>
+        ) : null}
         <Field
           id={`${id}-category`}
           label={t.category}
@@ -1288,6 +1341,8 @@ function RowFields({
             )}
           </select>
         </Field>
+        {details ? (
+        <>
         <Field
           id={`${id}-property`}
           label={t.property}
@@ -1371,7 +1426,11 @@ function RowFields({
         >
           <input type="date" value={row.periodEnd} onChange={(e) => onChange({ periodEnd: e.target.value })} />
         </Field>
+        </>
+        ) : null}
       </div>
+      {details ? (
+      <>
       <label className="inline" htmlFor={`${id}-recurring`}>
         <input
           id={`${id}-recurring`}
@@ -1399,6 +1458,8 @@ function RowFields({
           {t.removeRow}
         </button>
       </div>
+      </>
+      ) : null}
     </fieldset>
   );
 }

@@ -83,6 +83,9 @@ const de = {
   fewerPayments: "Weniger zeigen ▴",
   emptyTitle: "Alles erledigt",
   emptyLine: "Nichts wartet. Neue Belege kommen über „Hochladen“ oder „Foto“.",
+  // §7.35 left-outs (D485–D490)
+  moreDetails: "Weitere Angaben",
+  fewerDetails: "Weniger Angaben",
 };
 
 const en: typeof de = {
@@ -159,6 +162,8 @@ const en: typeof de = {
   fewerPayments: "Show fewer ▴",
   emptyTitle: "All done",
   emptyLine: "Nothing waits. New receipts come in through „Hochladen“ (Upload) or „Foto“ (Photo).",
+  moreDetails: "More details",
+  fewerDetails: "Fewer details",
 };
 
 export const zuPruefen = defineMessages({ de, en });

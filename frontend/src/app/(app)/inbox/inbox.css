@@ -245,6 +245,29 @@ label.inbox-head-button.busy {
 .zp-editor .allocation-rows {
   min-width: 0;
 }
+/* §7.35 „Left-outs“ 1 (D485–D487, frames 4, 9, 18): the compact row is the category alone, with
+   no frame of its own; „Weitere Angaben ▾“ under it; „Zeile hinzufügen“ as a link left and
+   „Rest“ right on one line. */
+.zp-editor fieldset.allocation-row.zp-row-compact {
+  padding: 0;
+  border: 0;
+  background: none;
+}
+.zp-editor .zp-row-compact .allocation-fields {
+  grid-template-columns: minmax(0, 1fr);
+}
+.zp-editor button.zp-fold {
+  align-self: flex-start;
+  padding: 2px 0;
+  font-weight: 700;
+}
+.zp-editor .zp-rest-row {
+  flex-wrap: nowrap;
+  align-items: center;
+}
+.zp-editor .zp-rest-row > button.link {
+  font-weight: 800;
+}
 .zp-payee {
   margin: 0;
   font: inherit;
@@ -737,3 +760,4 @@ label.inbox-head-button.busy {
   background: var(--kit-accent);
   color: #fff;
 }
+
