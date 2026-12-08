@@ -22,13 +22,16 @@ import { api, ok } from "@/api/client";
 import { ApiError, ruleCodes } from "@/api/errors";
 import type { Account, Owner, OwnershipShare, Transaction } from "@/api/schemas";
 import { AllocationPanel } from "@/components/allocations";
+import { CardIcon } from "@/components/cardIcon";
 import { DetailLayout, DetailPanel, useDetail } from "@/components/DetailPanel";
+import { Card, CardHead, Chip, Fold, LinkRow, RowList } from "@/components/kit";
 import { formatSharePercent, todayIso } from "@/components/format";
 import { ALLOCATION_CATEGORY } from "@/components/labels";
 import { OneOffMark } from "@/components/oneOffMark";
 import { Loading } from "@/components/ui";
 import { useLoad } from "@/components/useLoad";
 import { LOCALE_TAG, useFormat, useLocale, useT, type Formatter } from "@/i18n";
+import { accountCards } from "@/i18n/accountCards";
 import { accounts as catalogue } from "@/i18n/accounts";
 import { ErrorNotice } from "@/lib/ErrorNotice";
 import { notifyInboxChanged } from "@/lib/inboxCount";
@@ -36,7 +39,7 @@ import { notifyInboxChanged } from "@/lib/inboxCount";
 import "./accountScreens.css";
 
 type Messages = (typeof catalogue)["de"];
-type LineFilter = "all" | "open" | "review" | "booked";
+type LineFilter = "all" | "open" | "assigned";
 
 const MONTH = /^\d{4}-(0[1-9]|1[0-2])$/;
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
@@ -72,10 +75,9 @@ function outflow(f: Formatter, amount: string): string {
 function matches(line: Transaction, filter: LineFilter): boolean {
   switch (filter) {
     case "open":
-      return ["open", "duplicate_open", "not_reconciled"].includes(line.allocation_status);
-    case "review":
-      return line.allocation_status === "proposed";
-    case "booked":
+      // A proposal that waits is still open to decide (Q-O310); it keeps its own word in its row.
+      return ["open", "proposed", "duplicate_open", "not_reconciled"].includes(line.allocation_status);
+    case "assigned":
       return line.allocation_status === "confirmed";
     default:
       return true;
@@ -107,23 +109,6 @@ function categoryText(line: Transaction, t: Messages): string {
   if (line.allocation_status === "proposed") return categories ? t.proposal(categories) : t.statusReview;
   if (line.allocation_status === "excluded") return "";
   return t.noCategory;
-}
-
-function StatusPill({ line, t }: { line: Transaction; t: Messages }) {
-  switch (line.allocation_status) {
-    case "confirmed":
-      return <span className="line-status line-status-booked">✓ {t.statusBooked}</span>;
-    case "proposed":
-      return <span className="badge badge-warn">{t.statusReview}</span>;
-    case "duplicate_open":
-      return <span className="badge badge-warn">{t.statusDuplicate}</span>;
-    case "not_reconciled":
-      return <span className="badge badge-muted">{t.statusNotReconciled}</span>;
-    case "excluded":
-      return <span className="badge badge-muted">{t.statusExcluded}</span>;
-    default:
-      return <span className="badge">{t.statusOpen}</span>;
-  }
 }
 
 interface LinesData {
@@ -161,6 +146,7 @@ export function AccountLinesView({
   tabs: ReactNode;
 }) {
   const t = useT(catalogue);
+  const c = useT(accountCards);
   const f = useFormat();
   const router = useRouter();
   const search = useSearchParams();
@@ -208,8 +194,7 @@ export function AccountLinesView({
 
   return (
     <Loading state={loaded}>
-      {({ lines, asked, owners, allAccounts }) => {
-        const owner = ownersText(account.ownership, owners, t);
+      {({ lines, asked, allAccounts }) => {
         const switchPanel = switchPanelFor(allAccounts);
         // The months on offer: each month with a line, and the running one; never a later one.
         const running = currentMonth();
@@ -240,20 +225,43 @@ export function AccountLinesView({
         return (
           <DetailLayout panel={switchPanel ?? linePanel}>
             <div className="lines-head">
-              <Link href="/accounts" className="lines-back">
-                ‹ {t.backToAccounts}
-              </Link>
               <div className="page-head">
-                <h1>{t.linesOf(account.label)}</h1>
+                <h1>{account.label}</h1>
+              </div>
+              <div className="lines-back-row">
+                <Link href="/accounts" className="lines-back">
+                  ‹ {t.backToAccounts}
+                </Link>
                 <span className="spacer" />
-                <a {...switcher.linkProps("wechseln")} className="button-link secondary">
-                  {t.switchAccount}
+                <a {...switcher.linkProps("wechseln")} className="lines-back">
+                  {c.changeAccount}
                 </a>
               </div>
-              <p className="muted">{[account.provider ?? account.bank, account.iban_masked, owner].filter(Boolean).join(" · ")}</p>
             </div>
             {tabs}
-            {monthMode ? <MonthCard account={account} month={month} owner={owner} /> : null}
+            {monthMode ? (
+              <MonthCard
+                account={account}
+                month={month}
+                monthSelect={
+                  <label className="lines-month">
+                    <span className="visually-hidden">{t.month}</span>
+                    <select
+                      aria-label={t.month}
+                      value={month}
+                      onChange={(event) => router.replace(href({ monat: event.target.value }), { scroll: false })}
+                    >
+                      {months.map((value) => (
+                        <option key={value} value={value}>
+                          {f.month(value)}
+                          {value === running ? ` (${t.runningMonth})` : ""}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                }
+              />
+            ) : null}
             {importId ? (
               <div className="notice notice-info">
                 <p>
@@ -272,27 +280,7 @@ export function AccountLinesView({
               key={`${account.id}-${monthMode ? month : "all"}`}
               lines={shown}
               linkProps={lineDetail.linkProps}
-              dayHeading={dayHeading}
               emptyText={monthMode ? t.noLines : t.noLinesRange}
-              monthSelect={
-                monthMode ? (
-                  <label className="lines-month">
-                    <span className="visually-hidden">{t.month}</span>
-                    <select
-                      aria-label={t.month}
-                      value={month}
-                      onChange={(event) => router.replace(href({ monat: event.target.value }), { scroll: false })}
-                    >
-                      {months.map((value) => (
-                        <option key={value} value={value}>
-                          {f.month(value)}
-                          {value === running ? ` (${t.runningMonth})` : ""}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                ) : null
-              }
             />
           </DetailLayout>
         );
@@ -301,9 +289,12 @@ export function AccountLinesView({
   );
 }
 
-/** The month card: the four figures of GET /accounts/{id}/month as the API sends them. */
-function MonthCard({ account, month, owner }: { account: Account; month: string; owner: string }) {
+/** The month card (frame 11): the month's net as the API computes it (`net`, Eingänge minus
+ * Ausgänge without the transfers between own accounts), what came in and went out under it, the
+ * balance and the transfers as grey lines; its head holds the month switch. */
+function MonthCard({ account, month, monthSelect }: { account: Account; month: string; monthSelect: ReactNode }) {
   const t = useT(catalogue);
+  const c = useT(accountCards);
   const f = useFormat();
   const load = useCallback(
     () => ok(api.GET("/api/accounts/{account_id}/month", { params: { path: { account_id: account.id }, query: { month } } })),
@@ -314,121 +305,136 @@ function MonthCard({ account, month, owner }: { account: Account; month: string;
     error instanceof ApiError && error.body !== null && ruleCodes(error.body).includes("account.month_in_future") ? t.monthInFuture : null;
   if (state.error && !state.data) return <ErrorNotice error={state.error} text={inFuture} />;
   const data = state.data;
-  if (!data) return <p className="muted">…</p>;
   const name = f.month(month);
-  const balanceLabel = data.closing_as_of ? (data.running ? t.balanceShort(f.date(data.closing_as_of)) : t.balanceOn(f.date(data.closing_as_of))) : t.balanceToday;
-  const hasTransfers = !/^0+(\.0+)?$/.test(data.transfers_in) || !/^0+(\.0+)?$/.test(data.transfers_out);
+  const hasTransfers = data ? !/^0+(\.0+)?$/.test(data.transfers_in) || !/^0+(\.0+)?$/.test(data.transfers_out) : false;
   return (
-    <section className="month-card card" aria-label={name}>
-      <div className="month-figure month-balance">
-        <span className="month-label">{balanceLabel}</span>
-        <strong className="month-value">{data.closing_balance != null ? f.money(data.closing_balance) : "–"}</strong>
-        <span className="month-sub">{data.closing_balance != null ? `${account.label} · ${owner}` : t.noBalance}</span>
+    <Card variant="top" tone="cfe" label={name} className="month-main">
+      <div className="month-head">
+        <CardHead icon={<CardIcon name="list" />}>{name}</CardHead>
+        {monthSelect}
       </div>
-      <div className="month-figure">
-        <span className="month-label">{t.incomingIn(name)}</span>
-        <strong className="month-value amount-in">{signed(f, data.incoming)}</strong>
-      </div>
-      <div className="month-figure">
-        <span className="month-label">{t.outgoingIn(name)}</span>
-        <strong className="month-value">{outflow(f, data.outgoing)}</strong>
-      </div>
-      <div className="month-figure month-transfers">
-        <span className="month-label">{t.transfers}</span>
-        <strong className="month-value month-value-small">
-          {t.transfersIn(signed(f, data.transfers_in))} · {t.transfersOut(outflow(f, data.transfers_out))}
-        </strong>
-        <span className="month-sub">{t.transfersNote}</span>
-      </div>
-      <p className="month-foot">
-        {t.lineCount(data.lines)}
-        {hasTransfers ? null : ` · ${t.noTransfers}`}
-        {data.open_lines > 0 ? ` · ${t.openInMonth(data.open_lines)}` : ""}
-      </p>
-    </section>
+      {data ? (
+        <>
+          <span className="k-xl month-net">{signed(f, data.net)}</span>
+          <span className="k-one">
+            {c.monthIn(signed(f, data.incoming))} · {c.monthOut(outflow(f, data.outgoing))}
+          </span>
+          <span className="k-chips">
+            {data.closing_balance != null && data.closing_as_of ? (
+              <Chip nb>{c.monthBalance(f.date(data.closing_as_of), f.money(data.closing_balance))}</Chip>
+            ) : (
+              <Chip neutral>{t.noBalance}</Chip>
+            )}
+            {data.open_lines > 0 ? <Chip tone="warn">{c.openChip(data.open_lines)}</Chip> : null}
+          </span>
+          {hasTransfers ? <span className="k-one">{c.monthTransfers(signed(f, data.transfers_in), outflow(f, data.transfers_out))}</span> : null}
+        </>
+      ) : (
+        <span className="k-one">…</span>
+      )}
+    </Card>
   );
 }
 
+/** The day as „04.12.“ for a row's grey line. */
+function useShortDay(): (iso: string) => string {
+  const locale = useLocale();
+  return useMemo(() => {
+    const format = new Intl.DateTimeFormat(LOCALE_TAG[locale], { day: "2-digit", month: "2-digit", timeZone: "UTC" });
+    return (iso: string) => `${format.format(new Date(`${iso}T00:00:00Z`))}${locale === "de" ? "." : ""}`;
+  }, [locale]);
+}
+
+const VISIBLE_ROWS = 4;
+
+/** The bookings as a card (frame 11): a search, the chips „alle“, „offen“, „zugeordnet“ and one
+ * row per booking: payee, its day and category as one short line, the amount, „›“; four rows
+ * show, the rest folds. A tap opens the payment panel. */
 function LineList({
   lines,
   linkProps,
-  dayHeading,
   emptyText,
-  monthSelect,
 }: {
   lines: Transaction[];
   linkProps: ReturnType<typeof useDetail>["linkProps"];
-  dayHeading: (iso: string) => string;
   emptyText: string;
-  monthSelect: ReactNode;
 }) {
   const t = useT(catalogue);
+  const c = useT(accountCards);
   const f = useFormat();
+  const shortDay = useShortDay();
   const [filter, setFilter] = useState<LineFilter>("all");
-  const shown = lines.filter((line) => matches(line, filter));
-  const days = new Map<string, Transaction[]>();
-  for (const line of shown) days.set(line.booking_date, [...(days.get(line.booking_date) ?? []), line]);
+  const [query, setQuery] = useState("");
+  const needle = query.trim().toLocaleLowerCase();
+  const found = (line: Transaction) =>
+    needle === "" ||
+    [line.counterparty_name, line.purpose, line.booking_text, categoriesOf(line)].some((text) => text?.toLocaleLowerCase().includes(needle));
+  const shown = lines.filter((line) => matches(line, filter) && found(line));
   const filters: { key: LineFilter; label: string }[] = [
-    { key: "all", label: t.filterAll },
-    { key: "open", label: t.filterOpen },
-    { key: "review", label: t.filterReview },
-    { key: "booked", label: t.filterBooked },
+    { key: "all", label: c.chipAll },
+    { key: "open", label: c.chipOpen },
+    { key: "assigned", label: c.chipAssigned },
   ];
+  const row = (line: Transaction) => {
+    const payee = line.counterparty_name ?? line.booking_text ?? t.noPayee;
+    // A line that is not booked says why in one chip: open, a proposal to check, a possible
+    // duplicate, not reconciled, or merged into its twin (nothing the old list said is lost).
+    const chip: { text: string; tone: "warn" | "neutral" } | null = {
+      proposed: { text: c.rowReview, tone: "warn" as const },
+      open: { text: c.rowOpen, tone: "warn" as const },
+      duplicate_open: { text: t.statusDuplicate, tone: "warn" as const },
+      not_reconciled: { text: t.statusNotReconciled, tone: "neutral" as const },
+      excluded: { text: t.statusExcluded, tone: "neutral" as const },
+    }[line.allocation_status as string] ?? null;
+    const sub: ReactNode = chip ? (
+      <>
+        {shortDay(line.booking_date)} · {chip.tone === "warn" ? <Chip tone="warn">{chip.text}</Chip> : <Chip neutral>{chip.text}</Chip>}
+      </>
+    ) : (
+      `${shortDay(line.booking_date)} · ${categoryText(line, t)}`
+    );
+    return (
+      <LinkRow
+        key={line.id}
+        link={linkProps(line.id)}
+        label={payee}
+        sub={sub}
+        figure={<span className={isCredit(line.amount) ? "amount-in" : undefined}>{signed(f, line.amount)}</span>}
+      />
+    );
+  };
+  const first = shown.slice(0, VISIBLE_ROWS);
+  const rest = shown.slice(VISIBLE_ROWS);
 
   return (
     <>
-      <div className="lines-toolbar">
-        <div className="lines-chips" role="group" aria-label={t.filterLabel}>
-          {filters.map(({ key, label }) => (
-            <button
-              key={key}
-              type="button"
-              className={key === filter ? "chip chip-on" : "chip"}
-              aria-pressed={key === filter}
-              onClick={() => setFilter(key)}
-            >
-              {label} <span className="chip-count">{f.count(lines.filter((line) => matches(line, key)).length)}</span>
-            </button>
-          ))}
-        </div>
-        {monthSelect}
+      <label className="lines-search">
+        <CardIcon name="search" />
+        <span className="visually-hidden">{c.searchLines}</span>
+        <input type="search" value={query} placeholder={c.searchLines} onChange={(event) => setQuery(event.target.value)} autoComplete="off" />
+      </label>
+      <div className="lines-chips" role="group" aria-label={t.filterLabel}>
+        {filters.map(({ key, label }) => (
+          <button key={key} type="button" className={key === filter ? "chip chip-on" : "chip"} aria-pressed={key === filter} onClick={() => setFilter(key)}>
+            {label} <span className="chip-count">{f.count(lines.filter((line) => matches(line, key)).length)}</span>
+          </button>
+        ))}
       </div>
       {lines.length === 0 ? (
         <p className="muted">{emptyText}</p>
       ) : shown.length === 0 ? (
         <p className="muted">{t.noLinesFilter}</p>
       ) : (
-        <div className="line-days">
-          {[...days.entries()].map(([day, dayLines]) => (
-            <section key={day} className="line-day" aria-label={dayHeading(day)}>
-              <h3 className="line-day-title">{dayHeading(day)}</h3>
-              <ul className="line-list">
-                {dayLines.map((line) => {
-                  const payee = line.counterparty_name ?? line.booking_text ?? t.noPayee;
-                  return (
-                    <li key={line.id}>
-                      <a {...linkProps(line.id)} className={line.allocation_status === "excluded" ? "line-row excluded" : "line-row"}>
-                        <span className="line-initial" aria-hidden="true">
-                          {(payee.trim()[0] ?? t.initialFallback).toLocaleUpperCase()}
-                        </span>
-                        <span className="line-text">
-                          <span className="line-payee">{payee}</span>
-                          <span className="line-purpose">{line.purpose || line.booking_text || ""}</span>
-                          <span className="line-category-sub">{categoryText(line, t)}</span>
-                        </span>
-                        <span className="line-category">{categoryText(line, t)}</span>
-                        <span className={isCredit(line.amount) ? "line-amount amount-in" : "line-amount"}>{signed(f, line.amount)}</span>
-                        <span className="line-state">
-                          <StatusPill line={line} t={t} />
-                        </span>
-                      </a>
-                    </li>
-                  );
-                })}
-              </ul>
-            </section>
-          ))}
-        </div>
+        <Card variant="top" tone="cfe">
+          <CardHead icon={<CardIcon name="list" />}>{c.linesCardTitle}</CardHead>
+          <Fold
+            openLabel={`${c.foldMore(shown.length)} ▾`}
+            closeLabel={`${c.foldLess} ▴`}
+            more={rest.length > 0 ? <RowList>{rest.map(row)}</RowList> : undefined}
+          >
+            <RowList label={c.linesCardTitle}>{first.map(row)}</RowList>
+          </Fold>
+        </Card>
       )}
     </>
   );

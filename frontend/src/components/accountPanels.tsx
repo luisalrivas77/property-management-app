@@ -9,7 +9,7 @@ import type { ReactNode } from "react";
 
 import type { Account, Owner } from "@/api/schemas";
 import { ownersText } from "@/components/accountLines";
-import { ExchangeVerdict, toneOf } from "@/components/accountCards";
+import { ExchangeVerdict, iconOf, toneOf } from "@/components/accountCards";
 import { StatementUpload } from "@/components/accounts";
 import { BankSyncCard } from "@/components/bankSync";
 import { CardIcon } from "@/components/cardIcon";
@@ -114,8 +114,20 @@ function panelFigure(row: Row, f: ReturnType<typeof useFormat>, empty: string) {
   return bank.value != null ? f.money(bank.value) : empty;
 }
 
-/** The balance in the panel's main card, as chips: the kind with the owners, then the verdict. */
-function BalanceHead({ row, owners, kindLabel }: { row: Row; owners: Owner[]; kindLabel: string }) {
+/** The balance in a main card, as chips: the kind with the owners (panel only), then the verdict.
+ * In the panel it is the head under the title with its eyebrow; on the account page (`page`) a
+ * card titled „Kontostand“ (frame 10), the kind's own word for a card or a depot. */
+export function BalanceHead({
+  row,
+  owners,
+  kindLabel,
+  page = false,
+}: {
+  row: Row;
+  owners: Owner[];
+  kindLabel: string;
+  page?: boolean;
+}) {
   const t = useT(catalogue);
   const c = useT(accountCards);
   const f = useFormat();
@@ -126,14 +138,18 @@ function BalanceHead({ row, owners, kindLabel }: { row: Row; owners: Owner[]; ki
   const owed = account.kind === "credit_card" && parts ? isNegative(parts.balance_eur) : false;
   return (
     <PanelHead
-      eyebrow={c.panelEyebrow(kindLabel)}
+      eyebrow={page ? undefined : c.panelEyebrow(kindLabel)}
+      label={page ? (account.kind === "credit_card" ? account.label : c.balanceCardTitle) : undefined}
+      icon={page ? <CardIcon name={iconOf(account)} /> : undefined}
       number={panelFigure(row, f, c.noFigure)}
       tone={toneOf(account)}
       chips={
         <>
-          <Chip nb>
-            {kindName(account, t)} · {owner}
-          </Chip>
+          {page ? null : (
+            <Chip nb>
+              {kindName(account, t)} · {owner}
+            </Chip>
+          )}
           {account.kind === "depot" ? (
             <Chip neutral>{t.depotToday}</Chip>
           ) : account.kind === "credit_card" ? (
@@ -156,7 +172,7 @@ function BalanceHead({ row, owners, kindLabel }: { row: Row; owners: Owner[]; ki
 }
 
 /** A depot's value in its three parts, each as the net worth counts it (frame 9). */
-function DepotParts({ row }: { row: Row }) {
+export function DepotParts({ row }: { row: Row }) {
   const t = useT(catalogue);
   const c = useT(accountCards);
   const f = useFormat();

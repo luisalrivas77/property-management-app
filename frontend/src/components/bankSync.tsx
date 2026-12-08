@@ -68,7 +68,7 @@ import { ErrorNotice } from "@/lib/ErrorNotice";
 
 import { CardIcon } from "./cardIcon";
 import { Field, FormBanner, Submit, useFormErrors } from "./form";
-import { Button, Card, CardHead, type CardLink } from "./kit";
+import { Button, Card, CardHead, Fold, RowList, type CardLink } from "./kit";
 import { BALANCE_SOURCE, SYNC_STATUS, SYNC_TRIGGER } from "./labels";
 import { ActionDialog, Facts } from "./ui";
 import { useLoad } from "./useLoad";
@@ -314,81 +314,98 @@ export function BankSyncCard({
     );
   }
 
+  // The whole connection as cards (phase 10 §7.36, mockup 35b frames 15 and 16): the fetch and
+  // its two switches, the access facts, the PIN, the last runs, the bank's PDF statements.
+  const connection = state.data?.connection ?? null;
   return (
-    <section className="card stack" aria-labelledby="bank-sync-title">
-      <h2 id="bank-sync-title">{t.title}</h2>
-      <p className="muted">{t.intro}</p>
+    <section className="k-stack sync-full" aria-labelledby="bank-sync-title">
+      <h2 id="bank-sync-title" className="visually-hidden">
+        {t.title}
+      </h2>
       {state.error ? <ErrorNotice error={state.error} /> : null}
       {state.data === undefined ? (
         state.error ? null : <p className="muted">{c.loading}</p>
-      ) : state.data.connection === null ? (
+      ) : connection === null ? (
         <>
-          <ConnectionCreateForm account={account} slots={state.data.slots} onCreated={reload} />
+          <Card variant="top" tone="cre">
+            <CardHead icon={<CardIcon name="sync" />}>{t.title}</CardHead>
+            <p className="muted">{t.intro}</p>
+            <ConnectionCreateForm account={account} slots={state.data.slots} onCreated={reload} />
+          </Card>
           <UnusedPins slots={state.data.slots} onChanged={reload} />
         </>
       ) : (
         <>
-          <ConnectionFacts connection={state.data.connection} />
-          <PinPanel
-            slot={state.data.connection.credential_slot}
-            fintsUrl={state.data.connection.fints_url}
-            pin={connectionPin(state.data.connection)}
-            serverSet={state.data.slots.server.includes(state.data.connection.credential_slot)}
-            onChanged={reload}
-          />
+          <Card variant="top" tone="cre">
+            <CardHead icon={<CardIcon name="sync" />}>{t.title}</CardHead>
+            <p className="muted">{t.intro}</p>
+            <ConnectionSwitch
+              connection={connection}
+              field="auto_sync"
+              label={t.autoSync}
+              hint={t.autoSyncHint}
+              locked={connection.auto_sync_allowed ? null : t.autoSyncWaits}
+              onSaved={reload}
+            />
+            <ConnectionSwitch
+              connection={connection}
+              field="fetch_statements"
+              label={t.fetchStatements}
+              hint={t.fetchStatementsHint}
+              onSaved={reload}
+            />
+            {connection.statements_refusal ? (
+              <StatementsRefused refusal={connection.statements_refusal} bankName={connection.bank_name ?? null} />
+            ) : null}
+            <div className="k-btns">
+              <Button onClick={() => void start()} disabled={starting || busy}>
+                {starting ? t.starting : busy ? t.running : expired ? t.syncAgain : t.syncNow}
+              </Button>
+              <ActionDialog label={t.changeLogin} title={t.dialogTitle(t.changeLogin)}>
+                {(close) => (
+                  <ConnectionEditForm
+                    connection={connection}
+                    slots={state.data!.slots}
+                    onSaved={() => {
+                      close();
+                      reload();
+                    }}
+                  />
+                )}
+              </ActionDialog>
+            </div>
+            <ErrorNotice error={startError} />
+            {current ? (
+              <RunNow
+                run={current}
+                accountId={account.id}
+                approvalText={connection.approval_text}
+                now={now}
+                stuck={expired && staleAt(current) !== null}
+              />
+            ) : null}
+            <ErrorNotice error={pollError} />
+          </Card>
+          <Card variant="top" tone="cfe">
+            <CardHead icon={<CardIcon name="key" />}>{cards.syncAccessTitle}</CardHead>
+            <ConnectionFacts connection={connection} />
+          </Card>
+          <Card variant="top" tone="cw">
+            <CardHead icon={<CardIcon name="shield" />}>{t.pin}</CardHead>
+            <PinPanel
+              slot={connection.credential_slot}
+              fintsUrl={connection.fints_url}
+              pin={connectionPin(connection)}
+              serverSet={state.data.slots.server.includes(connection.credential_slot)}
+              onChanged={reload}
+            />
+          </Card>
           <UnusedPins slots={state.data.slots} onChanged={reload} />
-          <ConnectionSwitch
-            connection={state.data.connection}
-            field="auto_sync"
-            label={t.autoSync}
-            hint={t.autoSyncHint}
-            locked={state.data.connection.auto_sync_allowed ? null : t.autoSyncWaits}
-            onSaved={reload}
-          />
-          <ConnectionSwitch
-            connection={state.data.connection}
-            field="fetch_statements"
-            label={t.fetchStatements}
-            hint={t.fetchStatementsHint}
-            onSaved={reload}
-          />
-          {state.data.connection.statements_refusal ? (
-            <StatementsRefused
-              refusal={state.data.connection.statements_refusal}
-              bankName={state.data.connection.bank_name ?? null}
-            />
-          ) : null}
-          <div className="row">
-            <button type="button" onClick={() => void start()} disabled={starting || busy}>
-              {starting ? t.starting : busy ? t.running : expired ? t.syncAgain : t.syncNow}
-            </button>
-            <ActionDialog label={t.changeLogin} title={t.dialogTitle(t.changeLogin)}>
-              {(close) => (
-                <ConnectionEditForm
-                  connection={state.data!.connection!}
-                  slots={state.data!.slots}
-                  onSaved={() => {
-                    close();
-                    reload();
-                  }}
-                />
-              )}
-            </ActionDialog>
-          </div>
-          <ErrorNotice error={startError} />
-          {current ? (
-            <RunNow
-              run={current}
-              accountId={account.id}
-              approvalText={state.data.connection.approval_text}
-              now={now}
-              stuck={expired && staleAt(current) !== null}
-            />
-          ) : null}
-          <ErrorNotice error={pollError} />
           {state.data.syncs.length > 0 ? <RunHistory runs={state.data.syncs} /> : null}
-          {state.data.connection.fetch_statements || state.data.statements.length > 0 ? (
-            <StatementList statements={state.data.statements} latest={latest} />
+          {connection.fetch_statements || state.data.statements.length > 0 ? (
+            <Card variant="top" tone="cfe">
+              <StatementList statements={state.data.statements} latest={latest} />
+            </Card>
           ) : null}
         </>
       )}
@@ -571,7 +588,6 @@ function PinPanel({
 
   return (
     <div className="stack">
-      <h3>{t.pin}</h3>
       {pin.source === "none" ? (
         <>
           <p>
@@ -634,8 +650,8 @@ function UnusedPins({ slots, onChanged }: { slots: Slots; onChanged: () => void 
   }
 
   return (
-    <div className="stack">
-      <h3>{t.unusedPins}</h3>
+    <Card variant="top" tone="warn" className="stack">
+      <CardHead icon={<CardIcon name="warn" />}>{t.unusedPins}</CardHead>
       <p className="muted">{t.unusedPinsExplain}</p>
       <ul aria-label={t.unusedPins} className="stack">
         {unused.map((c) => (
@@ -651,7 +667,7 @@ function UnusedPins({ slots, onChanged }: { slots: Slots; onChanged: () => void 
         ))}
       </ul>
       <ErrorNotice error={error} />
-    </div>
+    </Card>
   );
 }
 
@@ -785,7 +801,7 @@ function StatementList({ statements, latest }: { statements: BankStatement[]; la
   const fromLatest = latest ? statements.filter((s) => s.sync_id === latest.id).length : 0;
   return (
     <>
-      <h3>{t.bankStatements}</h3>
+      <CardHead icon={<CardIcon name="file" />}>{t.bankStatements}</CardHead>
       {statements.length === 0 ? (
         <p className="muted">{t.noStatementsYet}</p>
       ) : (
@@ -933,36 +949,31 @@ function runBalance(run: BankSync): string {
 
 function RunHistory({ runs }: { runs: BankSync[] }) {
   const t = useT(bankSync);
+  const cards = useT(accountCards);
   const f = useFormat();
+  const row = (run: BankSync) => (
+    <div key={run.id} className="k-row k-two sync-run">
+      <span className="k-label">
+        <span>{f.dateTime(run.started_at ?? run.created_at)}</span>
+        <span className="k-sub">
+          {SYNC_TRIGGER[run.trigger]} · {run.requested_from ? `${f.date(run.requested_from)} – ${f.date(run.requested_to)}` : "–"} ·{" "}
+          {t.colBalance}: {runBalance(run)}
+        </span>
+      </span>
+      <span className="k-fig sync-run-result">{runResult(run)}</span>
+    </div>
+  );
   return (
-    <>
-      <h3>{t.recentRuns}</h3>
-      <div className="table-wrap">
-        <table>
-          <thead>
-            <tr>
-              <th scope="col">{t.colStarted}</th>
-              <th scope="col">{t.colPeriod}</th>
-              <th scope="col">{t.colResult}</th>
-              <th scope="col">{t.colBalance}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {runs.map((run) => (
-              <tr key={run.id}>
-                <td>
-                  {f.dateTime(run.started_at ?? run.created_at)}
-                  <p className="cell-detail">{SYNC_TRIGGER[run.trigger]}</p>
-                </td>
-                <td>{run.requested_from ? `${f.date(run.requested_from)} – ${f.date(run.requested_to)}` : "–"}</td>
-                <td>{runResult(run)}</td>
-                <td>{runBalance(run)}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-    </>
+    <Card variant="top" tone="cfe">
+      <CardHead icon={<CardIcon name="list" />}>{t.recentRuns}</CardHead>
+      <Fold
+        openLabel={`${cards.foldRuns(runs.length)} ▾`}
+        closeLabel={`${cards.foldLess} ▴`}
+        more={runs.length > 4 ? <RowList>{runs.slice(4).map(row)}</RowList> : undefined}
+      >
+        <RowList label={t.recentRuns}>{runs.slice(0, 4).map(row)}</RowList>
+      </Fold>
+    </Card>
   );
 }
 

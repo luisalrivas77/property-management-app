@@ -109,3 +109,160 @@
 .account-explain {
   overflow-wrap: anywhere;
 }
+
+/* --- Umsätze (frame 11) --- */
+.lines-back-row {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  margin: 2px 0 8px;
+}
+
+.lines-back-row .spacer {
+  flex: 1;
+}
+
+.month-main {
+  margin: 10px 0;
+}
+
+.month-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+
+.month-head .lines-month select {
+  max-width: 100%;
+  min-height: 32px;
+  font-size: 13px;
+}
+
+.month-net {
+  font-size: min(34px, 9vw);
+}
+
+.lines-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 10px 0;
+  padding: 0 12px;
+  border: 1px solid var(--border-strong);
+  border-radius: 14px;
+  background: var(--surface);
+  color: var(--muted);
+}
+
+.lines-search input {
+  flex: 1;
+  min-width: 0;
+  min-height: 44px;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  color: var(--text);
+  box-shadow: none;
+}
+
+.lines-search input:focus {
+  outline: none;
+}
+
+.lines-search:focus-within {
+  border-color: var(--accent);
+}
+
+.lines-chips + .k-card,
+.lines-chips + p {
+  margin-top: 10px;
+}
+
+/* --- the account page (frames 10, 12–14, 17, 18) --- */
+.account-page {
+  margin-top: 10px;
+}
+
+.account-page > .notice {
+  margin: 0;
+}
+
+.statement-status {
+  margin: 4px 0 0;
+}
+
+.account-private-note {
+  margin: 0;
+  padding: 12px 14px;
+  border: 1.5px dashed var(--border-strong);
+  border-radius: 14px;
+  font-size: 13.5px;
+  font-weight: 600;
+}
+
+.dup-line {
+  display: grid;
+  grid-template-columns: minmax(70px, 28%) minmax(0, 1fr);
+  gap: 4px 10px;
+  padding: 8px 0;
+  border-top: 1px solid var(--border);
+}
+
+.dup-line:first-of-type {
+  border-top: 0;
+}
+
+.dup-line.excluded {
+  opacity: 0.7;
+}
+
+.dup-caption {
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.dup-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-size: 13.5px;
+}
+
+.dup-buttons .k-btn {
+  flex: 1 1 140px;
+}
+
+.dup-explain summary {
+  cursor: pointer;
+  font-weight: 700;
+}
+
+/* --- the Bankabruf panel (frames 15, 16) --- */
+.sync-full .field {
+  margin: 10px 0;
+}
+
+.sync-full .k-btns {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.sync-full .k-btns > * {
+  flex: 1 1 140px;
+}
+
+.sync-run .sync-run-result {
+  max-width: 45%;
+  text-align: right;
+  font-size: 13px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}

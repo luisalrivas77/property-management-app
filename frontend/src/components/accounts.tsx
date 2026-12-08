@@ -271,7 +271,7 @@ function ImportReason({ statementImport: imp, imports }: { statementImport: Stat
 /** The latest reconciled import that ends before this one starts: a later statement whose
  * opening disagrees with it is most likely separated from it by a statement not uploaded
  * (principle 7: say which period is missing, not only that the balances differ). */
-function previousReconciled(imp: StatementImport, imports: StatementImport[]): StatementImport | null {
+export function previousReconciled(imp: StatementImport, imports: StatementImport[]): StatementImport | null {
   const start = imp.first_booking_on;
   if (!start) return null;
   let best: StatementImport | null = null;
@@ -287,11 +287,11 @@ function previousReconciled(imp: StatementImport, imports: StatementImport[]): S
  * online banking (D21): a Sparkasse CSV, a DKB CSV (phase 6 D173 (3), its „Kontostand vom“
  * pre-filled), a bank sync's. Mirrors services/statements._declare, which refuses only a
  * balance_source of file. */
-function canDeclareBalance(imp: StatementImport): boolean {
+export function canDeclareBalance(imp: StatementImport): boolean {
   return imp.balance_source !== "file";
 }
 
-function period(imp: StatementImport, f: Formatter): string {
+export function period(imp: StatementImport, f: Formatter): string {
   if (!imp.first_booking_on) return "–";
   return imp.first_booking_on === imp.last_booking_on
     ? f.date(imp.first_booking_on)

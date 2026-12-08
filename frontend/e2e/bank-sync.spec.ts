@@ -23,7 +23,7 @@ async function createAccountViaApi(page: Page): Promise<string> {
 test("the Bankabruf card sets up a connection and explains a server without the secrets", async ({ page, signedIn }) => {
   void signedIn;
   const accountId = await createAccountViaApi(page);
-  await page.goto(`/accounts/${accountId}`);
+  await page.goto(`/accounts/${accountId}#d-abruf-${accountId}`); // the Bankabruf panel (phase 10 §7.36 frame 15)
   const card = page.getByRole("region", { name: "Bankabruf" });
   await expect(card).toContainText("zeigt sie nie wieder an");
 
@@ -43,7 +43,7 @@ test("the Bankabruf card sets up a connection and explains a server without the 
 
   await card.getByRole("button", { name: "Jetzt abrufen" }).click();
   await expect(card.getByRole("alert")).toContainText("die FinTS-Produkt-ID fehlt oder lässt sich nicht mehr lesen");
-  await expect(card.getByRole("table")).toHaveCount(0); // a refused start leaves no run
+  await expect(card.locator(".sync-run")).toHaveCount(0); // a refused start leaves no run
 });
 
 // A run waiting for the pushTAN approval (or queued, or running), as the API would list it;
@@ -80,7 +80,7 @@ async function openWithApprovalRun(page: Page, minutesAgo: number, status = "nee
     route.request().method() === "GET" ? route.fulfill({ json: [run] }) : route.fallback(),
   );
   await page.route(`**/api/syncs/${run.id}`, (route: Route) => route.fulfill({ json: run }));
-  await page.goto(`/accounts/${accountId}`);
+  await page.goto(`/accounts/${accountId}#d-abruf-${accountId}`); // the Bankabruf panel (phase 10 §7.36 frame 15)
   return page.getByRole("region", { name: "Bankabruf" });
 }
 
@@ -120,7 +120,7 @@ test("a running row inside ten minutes keeps the button locked", async ({ page, 
 test("a connection on its own login asks for that login's PIN", async ({ page, signedIn }) => {
   void signedIn;
   const accountId = await createAccountViaApi(page);
-  await page.goto(`/accounts/${accountId}`);
+  await page.goto(`/accounts/${accountId}#d-abruf-${accountId}`); // the Bankabruf panel (phase 10 §7.36 frame 15)
   const card = page.getByRole("region", { name: "Bankabruf" });
   await expect(card.getByLabel("Name des Zugangs")).toHaveValue("primary");
   await card.getByLabel("BLZ").fill("10000000");
@@ -144,7 +144,7 @@ test("a connection on its own login asks for that login's PIN", async ({ page, s
 test("a PIN typed into the app is saved, never shown, and can be deleted", async ({ page, signedIn }) => {
   void signedIn;
   const accountId = await createAccountViaApi(page);
-  await page.goto(`/accounts/${accountId}`);
+  await page.goto(`/accounts/${accountId}#d-abruf-${accountId}`); // the Bankabruf panel (phase 10 §7.36 frame 15)
   const card = page.getByRole("region", { name: "Bankabruf" });
   await card.getByLabel("BLZ").fill("10000000");
   await card.getByLabel("FinTS-Adresse").fill("https://fints.example.org/fints");
@@ -177,7 +177,7 @@ test("a PIN under a name no connection uses is listed and can be deleted", async
     pin: SAMPLE_PIN,
     fints_url: "https://fints.example.org/fints",
   });
-  await page.goto(`/accounts/${accountId}`);
+  await page.goto(`/accounts/${accountId}#d-abruf-${accountId}`); // the Bankabruf panel (phase 10 §7.36 frame 15)
   const card = page.getByRole("region", { name: "Bankabruf" });
   await card.getByLabel("BLZ").fill("10000000");
   await card.getByLabel("FinTS-Adresse").fill("https://fints.example.org/fints");

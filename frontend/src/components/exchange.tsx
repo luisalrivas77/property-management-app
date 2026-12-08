@@ -6,6 +6,7 @@
 // the API's sums of the movements, nothing is added up here. No page shows a withdrawal's
 // address or transaction hash, and none is stored for the address (D178 (2)).
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { useCallback, useId, useRef, useState, type ChangeEvent, type FormEvent } from "react";
 
 import { api, ok } from "@/api/client";
@@ -280,6 +281,9 @@ function ExchangeTodos({ overview, accountId, onChanged }: { overview: ExchangeO
   const historyNoMatch = (overview.todos ?? []).includes(HISTORY_NO_MATCH);
   const zoneUnknown = (overview.todos ?? []).includes(TIME_ZONE_UNKNOWN);
   const waiting = (overview.imports ?? []).filter((imp) => imp.status === "imported");
+  // „Bestand der Börse eintragen“ on the exchange's short panel (phase 10 §7.36, frame 30) comes
+  // here as ?bestand=1 and opens the holdings form of the first export that waits for it.
+  const openHoldings = useSearchParams().get("bestand") === "1";
   if (!zoneUnknown && !historyMissing && !historyNoMatch && waiting.length === 0 && overview.movements_to_answer === 0) return null;
   return (
     <ol className="todo-list">
@@ -318,14 +322,14 @@ function ExchangeTodos({ overview, accountId, onChanged }: { overview: ExchangeO
           <ExchangeExportUpload accountId={accountId} provider={overview.provider} label={t.uploadOtherWithdrawals} onImported={onChanged} />
         </li>
       ) : null}
-      {waiting.map((imp) => (
+      {waiting.map((imp, index) => (
         <li key={imp.id} className="todo-item">
           <p className="todo-title">
             <strong>{t.enterHoldings}</strong>
             {t.exportUntil(day(imp.last_at))}
           </p>
           <p className="todo-text">{t.holdingsWhy(day(imp.last_at))}</p>
-          <HoldingsDialog statementImport={imp} onDone={onChanged} buttonClass="" />
+          <HoldingsDialog statementImport={imp} onDone={onChanged} buttonClass="" initialOpen={openHoldings && index === 0} />
         </li>
       ))}
       {overview.movements_to_answer > 0 ? (
@@ -501,15 +505,17 @@ export function HoldingsDialog({
   onDone,
   label,
   buttonClass = "secondary",
+  initialOpen = false,
 }: {
   statementImport: ExchangeImport;
   onDone: () => void;
   label?: string;
   buttonClass?: string;
+  initialOpen?: boolean;
 }) {
   const t = useT(messages);
   return (
-    <ActionDialog label={label ?? t.enterHoldings} title={t.holdingsTitle} buttonClass={buttonClass}>
+    <ActionDialog label={label ?? t.enterHoldings} title={t.holdingsTitle} buttonClass={buttonClass} initialOpen={initialOpen}>
       {(close) => (
         <HoldingsForm
           statementImport={statementImport}
