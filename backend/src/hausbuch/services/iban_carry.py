@@ -159,17 +159,26 @@ def waiting_among(ctx: CommandContext, transaction_ids: Sequence[UUID]) -> list[
 
 
 def rematch_carried(
-    ctx: CommandContext, account_id: UUID, carried: Sequence[UUID], *, queue: bool = True
+    ctx: CommandContext,
+    account_id: UUID,
+    carried: Sequence[UUID],
+    *,
+    queue: bool = True,
+    carried_hexes: Sequence[str] = (),
 ) -> int:
     """D438: after lines got a carried IBAN, the existing deterministic re-match
-    (`rematch_waiting`, never the model, never a confirmed row) for the waiting ones among
-    them; the number of those. A private account queues `private_lines` (every waiting line
-    of the account, the IBAN history D49 included); a rental account one trigger per enabled
-    learned rule, tenant and own account holding a carried IBAN (Q-O282). `queue=False`
-    counts only (the backfill's dry run)."""
+    (`rematch_waiting`, never the model, never a confirmed row) when one of them waits. A
+    private account queues `private_lines` (every waiting line of the account, the IBAN history
+    D49 included); a rental account one trigger per enabled learned rule, tenant and own
+    account holding a carried IBAN (Q-O282). Returns the number of lines the queued jobs will
+    look at (services.matching.waiting_lines, as `hausbuch rematch-waiting` counts them), which
+    for a private account is more than the carried lines. `queue=False` counts only (the
+    backfill's dry run)."""
+    from .matching import waiting_lines  # matching reads through carried_iban only
+
     waiting = waiting_among(ctx, carried)
-    if not waiting or not queue:
-        return len(waiting)
+    if not waiting:
+        return 0
     conn = ctx.conn
     purpose = conn.execute(
         select(account_table.c.purpose).where(account_table.c.id == account_id)
@@ -185,6 +194,8 @@ def rematch_carried(
                 .where(carry_table.c.transaction_id.in_(waiting))
             ).scalars()
         )
+        if not queue:  # the dry run wrote no carry: the would-be IBANs are not stored
+            hmacs += [bytes.fromhex(h) for h in carried_hexes]
         hexes = [bytes(h).hex() for h in hmacs]
         r = rule_table.c
         triggers += [
@@ -215,11 +226,18 @@ def rematch_carried(
                 .order_by(acc.id)
             ).scalars()
         ]
+    looked_at: set[UUID] = set()
+    if triggers and not queue:
+        # The dry run stored no carry, so a rental trigger's waiting_lines cannot find the
+        # carried lines by their IBAN yet: they are counted here (an estimate on rental).
+        looked_at.update(waiting)
     for kind, entity_id in triggers:
-        enqueue.enqueue_rematch_waiting(
-            conn, workspace_id=ctx.workspace_id, kind=kind, entity_id=entity_id
-        )
-    return len(waiting)
+        looked_at.update(waiting_lines(conn, kind, entity_id))
+        if queue:
+            enqueue.enqueue_rematch_waiting(
+                conn, workspace_id=ctx.workspace_id, kind=kind, entity_id=entity_id
+            )
+    return len(looked_at)
 
 
 # --- `hausbuch carry-ibans` (D439) -----------------------------------------------------------
@@ -307,5 +325,11 @@ def backfill(
         result.not_carried += outcome.not_carried
         by_account.setdefault(account_id, []).extend(outcome.carried)
     for account_id, carried in by_account.items():
-        result.waiting += rematch_carried(ctx, account_id, carried, queue=not dry_run)
+        result.waiting += rematch_carried(
+            ctx,
+            account_id,
+            carried,
+            queue=not dry_run,
+            carried_hexes=[carried_now[c] for c in carried],
+        )
     return result

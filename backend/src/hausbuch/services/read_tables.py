@@ -115,6 +115,7 @@ TABLES: dict[str, frozenset[str]] = {
             "asset_movement",
             "bank_connection",
             "bank_sync",
+            "carried_counterparty",
             "event:asset.sell_ready",
             "event:asset.sell_unready",
             "event:statement.imported",
@@ -303,7 +304,14 @@ TABLES: dict[str, frozenset[str]] = {
         }
     ),
     "idle_cards": frozenset(
-        {"account", "bank_sync", "statement_import", "transaction", "transfer_link"}
+        {
+            "account",
+            "bank_sync",
+            "carried_counterparty",
+            "statement_import",
+            "transaction",
+            "transfer_link",
+        }
     ),
     "match_evidence": frozenset({"document", "document_extraction", "document_link", "loan"}),
     "match_loans": frozenset({"loan"}),

@@ -12,9 +12,10 @@ from decimal import Decimal
 import pytest
 from db.db_support import TEST_IBAN_KEY
 from db.test_cli_evals_report import _owner_url
-from db.test_dkb_pdf_import import CSV, PDF, _account, _import
+from db.test_dkb_pdf_import import CSV, PDF, T0, _account, _import
 from db.test_services_private_matching import _deps
 from sqlalchemy import func, select, text
+from test_dkb_pdf import DKB, draw
 
 from hausbuch import cli
 from hausbuch.ai.fake import FakeModelClient
@@ -31,6 +32,8 @@ from hausbuch.schemas.allocation import (
     RuleMatcher,
     SplitMethod,
 )
+from hausbuch.schemas.bank import AccountCreate
+from hausbuch.schemas.enums import AccountPurpose
 from hausbuch.services import (
     allocations,
     carried_iban,
@@ -40,6 +43,7 @@ from hausbuch.services import (
     statements,
     transfers,
 )
+from hausbuch.services.accounts import create_account
 from hausbuch.services.iban import protect_iban
 
 INSURER = "DE45100000000000003001"  # the CSV constant's IBAN on its 20.03. -87,50 line
@@ -208,6 +212,15 @@ def test_a_later_csv_keeps_the_first_iban_and_dedupes_by_the_stated_fingerprint(
     assert _count(read, ws) == 9
     again = _import(run, blob_store, ws, account.id, PDF, "application/pdf", 3)
     assert again.id == pdf.id  # the same PDF again stores nothing (D9)
+    # The same statement in other bytes (another address line): every line's hash is the one
+    # stored, computed over the line as stated, so nothing is booked twice (D437).
+    pages = DKB.case_pages("two_pages_and_the_rechnungsabschluss")
+    assert "Beispielstraße 1" in pages[0]
+    redrawn = draw([pages[0].replace("Beispielstraße 1", "Beispielstraße 2"), *pages[1:]])
+    assert redrawn != PDF
+    other = _import(run, blob_store, ws, account.id, redrawn, "application/pdf", 4)
+    assert other.id != pdf.id and (other.lines_new, other.lines_skipped) == (0, 8)
+    assert _count(read, ws) == 9 and len(_carries(read, ws)) == 1
 
 
 def test_the_transfer_matcher_reads_the_carried_own_account(
@@ -318,6 +331,58 @@ def test_the_rematch_rechecks_the_waiting_line_and_never_the_confirmed_one(
     assert (kept.id, kept.category, kept.status) == (kept_before.id, answered, "confirmed")
 
 
+def test_a_rental_account_queues_the_trigger_of_the_own_account_it_names(
+    run, read, blob_store, fresh_workspaces
+):
+    """D438 on a rental account (Q-O282): the triggers that hold the carried IBAN, here the own
+    savings account the transfer goes to; its waiting_lines finds the carried line."""
+    ws, _ = fresh_workspaces
+    rental = run(
+        ws,
+        create_account,
+        AccountCreate(
+            label="Mietkonto DKB",
+            bank="DKB",
+            iban="DE91100000000123456789",
+            opening_balance=Decimal("2500.00"),
+            opening_balance_on=date(2025, 3, 14),
+            purpose=AccountPurpose.RENTAL,
+            provider="DKB",
+        ),
+        iban_key=TEST_IBAN_KEY,
+        now=T0,
+    )
+    savings = run(
+        ws,
+        create_account,
+        AccountCreate(
+            label="Tagesgeld",
+            bank="Beispielbank",
+            iban=WALLET,
+            opening_balance=Decimal("0.00"),
+            opening_balance_on=date(2025, 1, 1),
+            purpose=AccountPurpose.PRIVATE,
+        ),
+        iban_key=TEST_IBAN_KEY,
+        now=T0,
+    )
+    _import(run, blob_store, ws, rental.id, PDF, "application/pdf")
+    _clear_jobs(read, ws)
+    _import(
+        run,
+        blob_store,
+        ws,
+        rental.id,
+        _csv(("24.03.25", "-750,00", "Owner A", WALLET)),
+        "text/csv",
+        1,
+    )
+    line = _line(read, ws, rental.id, date(2025, 3, 24), "-750.00")
+    trigger = enqueue.waiting_trigger(enqueue.TRIGGER_ACCOUNT, savings.id)
+    assert _queued(read, ws) == [trigger]
+    assert read(ws, matching.waiting_lines, enqueue.TRIGGER_ACCOUNT, savings.id) == [line.id]
+
+
 def _current(read, ws, transaction_id):
     return read(
         ws,
@@ -352,11 +417,12 @@ def test_the_backfill_carries_once_and_its_dry_run_writes_nothing(
     _clear_jobs(read, ws)
 
     dry = run(ws, iban_carry.backfill, blob_store, iban_key=TEST_IBAN_KEY, dry_run=True)
-    assert (dry.imports_read, dry.carried, dry.not_carried, dry.waiting) == (1, 1, 0, 1)
+    # The job re-checks every waiting line of the private account: the PDF's 8, unanswered.
+    assert (dry.imports_read, dry.carried, dry.not_carried, dry.waiting) == (1, 1, 0, 8)
     assert _carries(read, ws) == [] and _queued(read, ws) == []
 
     done = run(ws, iban_carry.backfill, blob_store, iban_key=TEST_IBAN_KEY, dry_run=False)
-    assert (done.carried, done.waiting) == (1, 1)
+    assert (done.carried, done.waiting) == (1, 8)
     (carry,) = _carries(read, ws)
     assert carry.transaction_id == _line(read, ws, account.id, date(2025, 3, 20), "-87.50").id
     assert _queued(read, ws) == [enqueue.waiting_trigger(enqueue.TRIGGER_PRIVATE_LINES, account.id)]

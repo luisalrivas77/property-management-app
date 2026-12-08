@@ -565,7 +565,10 @@ def carry_ibans(args: argparse.Namespace, environ: Mapping[str, str]) -> int:
         "another IBAN already)"
     )
     queue = "would re-check" if args.dry_run else "queued a re-check of"
-    print(f"{queue} {result.waiting} waiting line(s) among them (rules only, never the model)")
+    print(
+        f"{queue} {result.waiting} waiting line(s) of those accounts (rules only, never the "
+        "model, never a confirmed line)"
+    )
     for import_id in result.unreadable:
         print(f"import {import_id}: its stored original could not be read; skipped")
     if args.dry_run:
