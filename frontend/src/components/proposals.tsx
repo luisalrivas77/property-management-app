@@ -935,11 +935,14 @@ export function ProposalSection({
   onApplied,
   onPendingChange,
   onPendingLinksChange,
+  onProposalChange,
   applyLabel,
 }: {
   detail: DocumentDetail;
   directory: Directory | null;
   onApplied: () => void;
+  /** Dokumente's panel (§7.37 (9)) shows the amount the suggestion reads in its main card. */
+  onProposalChange?: (proposal: Proposal | null | undefined) => void;
   /** Eure Angaben's Arbeitslohn says „Stimmt so“ (phase 10 D294, 22c frame 4b). */
   applyLabel?: string;
   onPendingChange?: (pending: boolean | undefined) => void;
@@ -954,6 +957,9 @@ export function ProposalSection({
   useEffect(() => {
     onPendingChange?.(pending);
   }, [pending, onPendingChange]);
+  useEffect(() => {
+    onProposalChange?.(proposal);
+  }, [proposal, onProposalChange]);
   useEffect(() => {
     onPendingLinksChange?.(pendingLinks);
   }, [pendingLinks, onPendingLinksChange]);
@@ -1481,7 +1487,7 @@ function ProposalReview({
   return (
     <form className="stack proposal" onSubmit={apply} noValidate aria-label={t.reviewForm}>
       <DocumentExplanationBox explanation={proposal.explanation} />
-      <p className="muted">{t.reviewIntro}</p>
+      <p className="muted review-intro">{t.reviewIntro}</p>
       <div className="proposal-records">
         {records.map((record) => {
           const recordState = state[record.key];

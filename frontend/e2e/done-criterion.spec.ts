@@ -114,7 +114,9 @@ test("the done criterion: ETW, loan, tenancy, lease, corrected move-in, History 
 
   await test.step("upload the lease as a PDF, type it and link it to the tenancy", async () => {
     await navigateTo(page, "Dokumente");
-    await page.getByLabel("Dokumente hochladen").setInputFiles({
+    // §7.37: „Dokumente hochladen“ opens the upload box in a panel.
+    await page.getByRole("button", { name: "Dokumente hochladen" }).click();
+    await page.getByLabel("Datei hochladen").setInputFiles({
       name: "Mietvertrag-WE3.pdf",
       mimeType: "application/pdf",
       buffer: LEASE_PDF,

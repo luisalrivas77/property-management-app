@@ -7,6 +7,9 @@ export const documentPage = defineMessages({
   de: {
     documents: "Dokumente",
     typing: "Typisierung",
+    original: "Original",
+    notTyped: "Nicht typisiert",
+    proposalReady: "Vorschlag bereit",
     reviewProposalFirst: "Prüfen Sie den Vorschlag oben; nach dem Übernehmen oder Verwerfen können Sie hier Werte ändern.",
     typingSaved: "Typisierung gespeichert.",
     loading: "Lädt …",
@@ -101,6 +104,9 @@ export const documentPage = defineMessages({
   en: {
     documents: "Documents",
     typing: "Typing",
+    original: "Original",
+    notTyped: "Not typed",
+    proposalReady: "Suggestion ready",
     reviewProposalFirst: "Review the suggestion above; once you apply or discard it, you can change values here.",
     typingSaved: "Typing saved.",
     loading: "Loading …",

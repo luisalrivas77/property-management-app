@@ -10,23 +10,34 @@
 // the proposal proposes a link, the links are shown read-only (no form, no remove) the same way.
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
-import { useCallback, useState, type FormEvent } from "react";
+import { useCallback, useState, type FormEvent, type ReactNode } from "react";
 
 import { api, ok } from "@/api/client";
 import { ruleCodeText } from "@/api/errors";
-import type { DocumentDetail, DocumentSubtype, DocumentType, HandFields, LinkTarget, ManualDocumentFields } from "@/api/schemas";
+import type {
+  DocumentDetail,
+  DocumentSubtype,
+  DocumentType,
+  HandFields,
+  LinkTarget,
+  ManualDocumentFields,
+  Proposal,
+} from "@/api/schemas";
 import { DocumentExplanationBox, documentLabel, NO_TAX_YEAR, StatementImportsNotice } from "@/components/documents";
 import { loadDirectory, targets, type Target } from "@/components/entities";
 import { collector, Field, FormBanner, Submit, useFormErrors } from "@/components/form";
 import { shortId } from "@/components/format";
 import { blankToNull, decimalInput, toSignedMoneyString, toYear } from "@/components/input";
 import { DOCUMENT_SUBTYPE, DOCUMENT_TYPE, LINK_TARGET, options, RETENTION_CLASS, RETENTION_HOLD } from "@/components/labels";
+import { Chip, PanelHead } from "@/components/kit";
 import { ProposalSection } from "@/components/proposals";
-import { Breadcrumbs, Facts, Loading, Notice } from "@/components/ui";
+import { Facts, Loading, Notice } from "@/components/ui";
 import { useLoad } from "@/components/useLoad";
-import { formatter, useT } from "@/i18n";
+import { formatter, useFormat, useT } from "@/i18n";
 import { documentPage } from "@/i18n/documentPage";
 import { ErrorNotice } from "@/lib/ErrorNotice";
+
+import "../documents.css";
 
 // Shown dates and amounts follow the chosen language, read at call time (phase 10 D284).
 const formatDate = (v: string | null | undefined) => formatter().date(v);
@@ -45,64 +56,123 @@ export default function DocumentPage() {
   const [proposalPending, setProposalPending] = useState<boolean | undefined>(undefined);
   // The same for the links: while the pending proposal proposes a link, its card links.
   const [linksPending, setLinksPending] = useState<boolean | undefined>(undefined);
+  const [proposal, setProposal] = useState<Proposal | null | undefined>(undefined);
 
   return (
-    <section>
+    <section className="dk-page">
       <Loading state={detail}>
         {(data) => (
           <>
-            <Breadcrumbs items={[{ href: "/documents", label: t.documents }, { label: documentLabel(data.document) }]} />
+            <p className="eyebrow">
+              <Link href="/documents">‹ {t.documents}</Link>
+            </p>
             <h1>{documentLabel(data.document)}</h1>
-            <Original detail={data} />
-            {/* Phase 6 D176 (3), step 4: a statement's original names the account it went to. */}
-            <StatementImportsNotice imports={data.statement_imports} />
-            {/* D177: while a suggestion waits, its card carries the same box. */}
-            {proposalPending === false ? <DocumentExplanationBox explanation={data.explanation} /> : null}
-            <ProposalSection
-              detail={data}
-              directory={directory.data ?? null}
-              onApplied={detail.reload}
-              onPendingChange={setProposalPending}
-              onPendingLinksChange={setLinksPending}
-            />
-            <h2 id="typisierung">{t.typing}</h2>
-            {proposalPending ? (
-              <p className="muted" role="note">
-                {t.reviewProposalFirst}
-              </p>
-            ) : proposalPending === false ? (
-              <>
-                {typingSaved ? <Notice>{t.typingSaved}</Notice> : null}
-                <TypingForm
-                  key={`${data.document.updated_at}-${data.extraction?.version ?? 0}`}
-                  detail={data}
-                  onSubmit={() => setTypingSaved(false)}
-                  onSaved={() => {
-                    setTypingSaved(true);
-                    detail.reload();
-                  }}
-                />
-              </>
-            ) : (
-              <p className="muted">{t.loading}</p>
-            )}
-            <h2>{t.links}</h2>
-            <Links
-              detail={data}
-              targets={directory.data ? targets(directory.data) : null}
-              onChanged={detail.reload}
-              editable={linksPending === false}
-              pointer={linksPending === true}
-            />
-            {directory.error ? <ErrorNotice error={directory.error} /> : null}
-            <h2>{t.retention}</h2>
-            <Retention detail={data} />
-            <h2>{t.delete}</h2>
-            <DeleteDocument detail={data} />
+            <PageMain detail={data} proposal={proposal} />
+            <div className="dk-page-cols">
+              <div className="dk-col">
+                <DocCard order={1} title={t.original}>
+                  <Original detail={data} />
+                </DocCard>
+                {/* Phase 6 D176 (3), step 4: a statement's original names the account it went to. */}
+                <div className="dk-plain" style={{ order: 2 }}>
+                  <StatementImportsNotice imports={data.statement_imports} />
+                  {/* D177: while a suggestion waits, its card carries the same box. */}
+                  {proposalPending === false ? <DocumentExplanationBox explanation={data.explanation} /> : null}
+                </div>
+                <div className="dk-plain dk-proposal dk-scope" style={{ order: 3 }}>
+                  <ProposalSection
+                    detail={data}
+                    directory={directory.data ?? null}
+                    onApplied={detail.reload}
+                    onPendingChange={setProposalPending}
+                    onPendingLinksChange={setLinksPending}
+                    onProposalChange={setProposal}
+                  />
+                </div>
+                <DocCard order={6} title={t.retention}>
+                  <Retention detail={data} />
+                </DocCard>
+                <DocCard order={7} title={t.delete}>
+                  <DeleteDocument detail={data} />
+                </DocCard>
+              </div>
+              <div className="dk-col">
+                <DocCard order={4} id="typisierung" title={t.typing}>
+                  {proposalPending ? (
+                    <p className="muted" role="note">
+                      {t.reviewProposalFirst}
+                    </p>
+                  ) : proposalPending === false ? (
+                    <>
+                      {typingSaved ? <Notice>{t.typingSaved}</Notice> : null}
+                      <TypingForm
+                        key={`${data.document.updated_at}-${data.extraction?.version ?? 0}`}
+                        detail={data}
+                        onSubmit={() => setTypingSaved(false)}
+                        onSaved={() => {
+                          setTypingSaved(true);
+                          detail.reload();
+                        }}
+                      />
+                    </>
+                  ) : (
+                    <p className="muted">{t.loading}</p>
+                  )}
+                </DocCard>
+                <DocCard order={5} title={t.links}>
+                  <Links
+                    detail={data}
+                    targets={directory.data ? targets(directory.data) : null}
+                    onChanged={detail.reload}
+                    editable={linksPending === false}
+                    pointer={linksPending === true}
+                  />
+                  {directory.error ? <ErrorNotice error={directory.error} /> : null}
+                </DocCard>
+              </div>
+            </div>
           </>
         )}
       </Loading>
     </section>
+  );
+}
+
+/** One section of the page as a card (§7.37 (11), frames 11 and 12): its heading in the card's
+ * head, its content under it. `order` is its place on the phone, where the two columns of a
+ * computer are one (documents.css). */
+function DocCard({ title, id, order, children }: { title: string; id?: string; order: number; children: ReactNode }) {
+  return (
+    <section className="k-card dk-card" style={{ order }}>
+      <h2 id={id} className="dk-card-title">
+        {title}
+      </h2>
+      {children}
+    </section>
+  );
+}
+
+/** The page's main card (frame 11): the amount the reading holds, the kind, the day and what the
+ * suggestion says; the figures are the API's. */
+function PageMain({ detail, proposal }: { detail: DocumentDetail; proposal: Proposal | null | undefined }) {
+  const f = useFormat();
+  const t = useT(documentPage);
+  const typing = detail.document.typing;
+  const amount = detail.hand_fields.values.amount_total;
+  const day = typing?.document_date ?? null;
+  return (
+    <PanelHead
+      number={amount ? f.money(amount) : undefined}
+      label={amount ? undefined : typing ? DOCUMENT_TYPE[typing.type] : t.notTyped}
+      tone="cre"
+      chips={
+        <>
+          {amount && typing ? <Chip neutral>{DOCUMENT_TYPE[typing.type]}</Chip> : null}
+          {day ? <Chip neutral>{formatDate(day)}</Chip> : null}
+          {proposal?.status === "ready" ? <Chip tone="warn">{t.proposalReady}</Chip> : null}
+        </>
+      }
+    />
   );
 }
 
@@ -120,7 +190,7 @@ function Original({ detail }: { detail: DocumentDetail }) {
           [t.checksum, <code key="sha">{shortId(document.file_sha256, 16)}…</code>],
         ]}
       />
-      <div className="row">
+      <div className="dk-pair">
         {/* Only PDF and images open in the browser (§4.7); anything else is always a download,
             so "öffnen" is offered only where it opens. */}
         {detail.opens_inline ? (
