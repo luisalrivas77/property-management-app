@@ -41,6 +41,12 @@ class MonthFlows:
     lines: int = 0
     open_lines: int = 0
 
+    @property
+    def net(self) -> Decimal:
+        """What the month left on the account without the transfers between own accounts:
+        Eingänge minus Ausgänge (phase 10 §7.36, D478), so the browser subtracts nothing."""
+        return self.incoming - self.outgoing
+
 
 def is_transfer(line: AccountLine) -> bool:
     return (

@@ -5091,6 +5091,11 @@ export interface components {
              */
             outgoing: string;
             /**
+             * Net
+             * @default 0.00
+             */
+            net: string;
+            /**
              * Transfers In
              * @default 0.00
              */

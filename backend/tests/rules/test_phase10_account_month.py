@@ -47,6 +47,7 @@ def test_month_flows() -> None:
     )
     assert flows.incoming == Decimal("4219.99")
     assert flows.outgoing == Decimal("749.37")
+    assert flows.net == Decimal("3470.62")  # D478: Eingänge minus Ausgänge, no transfers
     assert flows.transfers_in == Decimal("150.00")
     assert flows.transfers_out == Decimal("550.00")
     assert (flows.lines, flows.open_lines) == (9, 3)
