@@ -52,7 +52,7 @@ phase; what shipped when (PRs, images, migrations) is recorded in the phase spec
   switched off (the bank refuses 9370).
 - Phase 6, Konten & Vermögen: `phase-6.md`, steps 0–6 live (accounts, transfers, cards, depot,
   BISON and Binance, prices, net worth); step 7 not built; Kraken as the third exchange live
-  since 4 Dec 2026 (HyperEVM, HYPE's chain, read balance-only since 4 Dec 2026); §19, imports from anywhere (exchange exports from Dokumente, DKB PDF statements read by code, wallets read after a withdrawal), live 7 Dec 2026; the CSV's IBAN carried onto DKB PDF lines (also same-day twins, and a carried IBAN teaches an exchange its deposit IBAN) and the narrower learned rule live 8 Dec 2026.
+  since 4 Dec 2026 (HyperEVM, HYPE's chain, read balance-only since 4 Dec 2026); §19, imports from anywhere (exchange exports from Dokumente, DKB PDF statements read by code, wallets read after a withdrawal), live 7 Dec 2026; the CSV's IBAN carried onto DKB PDF lines (also same-day twins, a carried IBAN teaches an exchange its deposit IBAN and counts money in transit), DKB's PDF PayPal spelling read as the CSV's and the narrower learned rule live 8 Dec 2026.
 - Phase 7, Krypto-Ledger: `phase-7.md`, steps 0–6 live; step 7 (closing) waits for the 31 Dec 2026
   statement.
 - Phase 8, Steuern KAP + SO: `phase-8.md`, specced, deferred by Luis 17 Nov 2026; takes the next
