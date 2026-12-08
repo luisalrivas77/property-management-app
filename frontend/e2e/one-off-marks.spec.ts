@@ -20,7 +20,10 @@ import type { components } from "../src/api/types";
 import { apiCall, expect, test } from "./support";
 
 type PaymentOneOff = components["schemas"]["PaymentOneOff"];
-type Posted = { allocation_id: string; answer: "one_off" | "regular" | "auto" | "payee_regular" | "payee_auto" | "subscription" };
+type Posted = {
+  allocation_id: string;
+  answer: "one_off" | "regular" | "auto" | "payee_regular" | "payee_auto" | "subscription" | "payee_subscription";
+};
 type Transaction = { id: string; amount: string; booking_date: string };
 
 const SAMPLE_ZIP = path.resolve(import.meta.dirname, "..", "..", "backend", "tests", "fixtures", "phase2", "bank_samples", "camt052.zip");
@@ -63,10 +66,12 @@ async function marks(page: Page, line: Transaction, initial: PaymentOneOff[]): P
         return { ...part, marked: false, decision: { ...part.decision, one_off: false, step: "mark" } };
       case "payee_regular":
         return { ...part, marked: false, decision: { ...part.decision, one_off: false, step: "mark", payee_regular: true } };
+      case "payee_subscription": // §7.35 (a): „Abo“, the person's series holds it now
+        return { ...part, decision: { ...part.decision, one_off: false, step: "series", abo: "mark" } };
       case "subscription": // „Ja, ein Abo“: the AI's series holds it now
         return { ...part, decision: { ...part.decision, one_off: false, step: "series" } };
       default: // auto, payee_auto: back to the app's own decision
-        return { ...part, marked: false, decision: { ...part.decision, one_off: auto, step: auto ? "size" : "none", payee_regular: false } };
+        return { ...part, marked: false, decision: { ...part.decision, one_off: auto, step: auto ? "size" : "none", payee_regular: false, abo: null } };
     }
   };
   for (const path of ["/api/household/one-off-marks", "/api/household/payee-marks", "/api/household/subscription-marks"]) {
@@ -245,4 +250,28 @@ test("the size rule, an everyday purchase and several parts; no part shows nothi
     await page.screenshot({ path: test.info().outputPath(`one-off-mark-${scheme}.png`) });
   }
   expect(backgrounds[0]).not.toEqual(backgrounds[1]);
+});
+
+test("Zu prüfen's „So zählt die Zahlung“: „Abo“ marks the payee, „Wieder automatisch erkennen“ ends it (§7.35 (a))", async ({
+  page,
+  signedIn,
+}) => {
+  void signedIn;
+  const { line } = await privateLine(page);
+  const state = await marks(page, line, [part(PART_A, "hh_gaming", "12.99", {}, { payee: "Spielwelt GmbH", abo_amount: null })]);
+
+  await page.goto(`/inbox?umsatz=${line.id}`);
+  const panel = page.getByRole("complementary", { name: "Ausgewählte Zahlung" });
+  const card = panel.getByRole("region", { name: "So zählt die Zahlung" });
+  await expect(card.getByRole("button", { name: "Normal", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await expect(card).toContainText("gilt für alle Zahlungen an Spielwelt GmbH");
+  await card.getByRole("button", { name: "Abo", exact: true }).click();
+  await expect(card.getByRole("button", { name: "Abo", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await expect(card).toContainText("von euch markiert");
+  await card.getByRole("button", { name: "Wieder automatisch erkennen", exact: true }).click();
+  await expect(card.getByRole("button", { name: "Normal", exact: true })).toHaveAttribute("aria-pressed", "true");
+  expect(state.posted).toEqual([
+    { allocation_id: PART_A, answer: "payee_subscription" },
+    { allocation_id: PART_A, answer: "payee_auto" },
+  ]);
 });
