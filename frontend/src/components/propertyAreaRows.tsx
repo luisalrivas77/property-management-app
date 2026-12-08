@@ -338,7 +338,7 @@ export function ZurWohnung({
   const total = rows.length + more.length;
 
   return (
-    <section className="k-card pa-zur" aria-label={t.zurWohnung}>
+    <section className="k-card k-top k-tone-kb pa-zur" aria-label={t.zurWohnung}>
       <CardHead icon="Z">{t.zurWohnung}</CardHead>
       <div className="k-rows" role="list" aria-label={t.zurWohnung}>
         {rows.map((row) => (

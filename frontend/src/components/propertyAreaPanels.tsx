@@ -12,15 +12,15 @@
 import { type ReactNode, useCallback, useState } from "react";
 
 import { api, ok } from "@/api/client";
-import type { AcquisitionCost, Owner, PriceSplit, Unit } from "@/api/schemas";
+import type { AcquisitionCost, Owner, PriceSplit, RelatedDocument, Unit } from "@/api/schemas";
 import { DateCorrectionForm } from "@/components/corrections";
 import { DetailPanel, useChildLink, useDetail } from "@/components/DetailPanel";
-import { LinkedDocuments } from "@/components/documents";
+import { documentKind, documentLabel, LinkedDocuments } from "@/components/documents";
 import { currentTenancy, partyNames } from "@/components/entities";
 import { formatShare, formatSharePercent, todayIso } from "@/components/format";
 import { correctedFrom, findMilestone, HistoryTimeline, AuditTrail } from "@/components/history";
-import { Button, Buttons, Card, CardHead, Chip, FigureRow, LinkRow, PanelBody, PanelHead, PanelNote, RowList } from "@/components/kit";
-import { ACQUISITION_COST_KIND, PRICE_SPLIT_SOURCE } from "@/components/labels";
+import { Button, Buttons, Card, CardHead, Chip, FigureRow, Fold, LinkRow, PanelBody, PanelHead, PanelNote, RowList } from "@/components/kit";
+import { ACQUISITION_COST_KIND, EVENT_TYPE, PRICE_SPLIT_SOURCE, STATE_CODE } from "@/components/labels";
 import { historySubject } from "@/components/propertyContext";
 import { FlatRatePanelBody } from "@/components/propertyFlatRatePanels";
 import { SheetDialog } from "@/components/SheetDialog";
@@ -29,6 +29,7 @@ import { taxFormHref } from "@/components/taxYear";
 import { ActionDialog, CorrectedNote, Loading } from "@/components/ui";
 import { useLoad } from "@/components/useLoad";
 import { useFormat, useT } from "@/i18n";
+import { owners as ownersText } from "@/i18n/owners";
 import { properties as listText } from "@/i18n/properties";
 import { propertyAreas } from "@/i18n/propertyAreas";
 import { propertyPage } from "@/i18n/propertyPage";
@@ -77,7 +78,7 @@ export function FlatPanel({
       <PanelHead
         eyebrow={l.title}
         number={f.area(flat.property.living_area_m2)}
-        tone="kp"
+        tone="kb"
         chips={
           <>
             <Chip neutral>{t.livingArea}</Chip>
@@ -112,7 +113,7 @@ export function TenancyPanel({ flat, tenancyId, onClose }: { flat: Flat; tenancy
       <PanelHead
         eyebrow={t.tenancyEyebrow(flat.property.label)}
         number={rent ? f.money(rent.cold_rent) : "–"}
-        tone="kp"
+        tone="kf"
         chips={
           <>
             <Chip neutral>{l.coldRent}</Chip>
@@ -123,13 +124,13 @@ export function TenancyPanel({ flat, tenancyId, onClose }: { flat: Flat; tenancy
       />
       <PanelBody>
         {tenancy.operating_costs_terms !== "included" ? (
-          <Card label={t.costsCardTitle}>
+          <Card variant="top" tone="kf" label={t.costsCardTitle}>
             <CardHead icon={<Letter tone="n">N</Letter>}>{t.costsCardTitle}</CardHead>
             <p className="k-big2 pa-num">{rent ? f.money(rent.operating_costs_prepayment) : "–"}</p>
             <PanelNote>{l.terms(tenancy.operating_costs_terms)}</PanelNote>
           </Card>
         ) : null}
-        <Card label={t.contract}>
+        <Card variant="top" tone="kf" label={t.contract}>
           <CardHead icon={<Letter tone="v">V</Letter>}>{t.contract}</CardHead>
           <RowList label={t.contract}>
             <FigureRow label={l.rentModel} figure={l.model(tenancy.rent_model)} />
@@ -156,15 +157,32 @@ export function TenancyPanel({ flat, tenancyId, onClose }: { flat: Flat; tenancy
 export function OwnerPanel({ flat, owner, onClose }: { flat: Flat; owner: Owner; onClose: () => void }) {
   const t = useT(propertyAreas);
   const l = useT(listText);
+  const o = useT(ownersText);
+  const f = useFormat();
   const share = flat.ownership?.shares.find((s) => s.owner_id === owner.id);
   if (!share) return null;
+  const purchase = flat.property.purchase_date;
   return (
     <DetailPanel title={owner.full_name} backLabel={l.title} onClose={onClose}>
-      <PanelHead eyebrow={t.ownerEyebrow(flat.property.label)} number={formatSharePercent(share.share)} tone="cmo" chips={<Chip neutral>{t.ownerShareIn(flat.property.label)}</Chip>} />
+      <PanelHead
+        eyebrow={t.ownerEyebrow(flat.property.label)}
+        number={formatSharePercent(share.share)}
+        tone="cmo"
+        chips={<Chip neutral>{t.ownerShareIn(flat.property.label)}</Chip>}
+        sub={purchase && purchase <= todayIso() ? l.since(f.date(purchase)) : undefined}
+      />
       <PanelBody>
-        <Card label={t.forTax}>
+        <Card variant="top" tone="cmo" label={t.forTax}>
           <CardHead icon={<Letter tone="s">S</Letter>}>{t.forTax}</CardHead>
           <PanelNote>{l.ownerTaxHint}</PanelNote>
+        </Card>
+        <Card variant="top" tone="cmo" label={t.person}>
+          <CardHead icon={<Letter tone="p">P</Letter>}>{t.person}</CardHead>
+          <RowList label={t.person}>
+            {owner.tax_id_ref ? <FigureRow label={o.colTaxIdRef} figure={owner.tax_id_ref} /> : null}
+            <FigureRow label={o.colChurchTax} figure={owner.church_tax ? o.churchTaxYes(owner.tax_state ? STATE_CODE[owner.tax_state] : "–") : o.churchTaxNo} />
+            {owner.tax_state ? <FigureRow label={o.state} figure={STATE_CODE[owner.tax_state]} /> : null}
+          </RowList>
         </Card>
         <Buttons>
           <Button link={{ href: taxFormHref("angaben", { year: new Date().getFullYear(), propertyId: null, ownerId: owner.id }) }}>
@@ -308,9 +326,7 @@ function Stammdaten({ flat, reload }: { flat: Flat; reload: () => void }) {
     <>
       <PanelHead
         number={f.area(property.living_area_m2)}
-        tone="kp"
-        icon={<Letter tone="st">S</Letter>}
-        label={t.stammdaten}
+        tone="kb"
         chips={
           <>
             <Chip neutral>{t.livingArea}</Chip>
@@ -320,7 +336,7 @@ function Stammdaten({ flat, reload }: { flat: Flat; reload: () => void }) {
         sub={`${property.label} · ${l.kind(property.kind)}`}
       />
       <PanelBody>
-        <Card label={t.facts}>
+        <Card variant="top" tone="kb" label={t.facts}>
           <CardHead icon={<Letter tone="st">A</Letter>}>{t.facts}</CardHead>
           <RowList label={t.facts}>
             <FigureRow label={t.livingArea} figure={f.area(property.living_area_m2)} />
@@ -354,7 +370,6 @@ function Stammdaten({ flat, reload }: { flat: Flat; reload: () => void }) {
             </div>
           </RowList>
         </Card>
-        <PanelNote>{p.milestoneNote.trim()}</PanelNote>
         <Buttons>
           <SheetDialog label={p.edit} title={p.editTitle}>
             {(close) => (
@@ -386,8 +401,6 @@ function Anteile({ flat, owners, reload }: { flat: Flat; owners: Owner[]; reload
       <PanelHead
         number={shares.length > 0 ? "100 %" : "–"}
         tone="cmo"
-        icon={<Letter tone="o">E</Letter>}
-        label={t.anteile}
         chips={shares.map((share) => (
           <Chip key={share.owner_id} neutral>
             {name.get(share.owner_id) ?? "–"} {formatSharePercent(share.share)}
@@ -425,9 +438,7 @@ function Einheiten({ flat }: { flat: Flat }) {
     <>
       <PanelHead
         number={String(flat.units.length)}
-        tone="kp"
-        icon={<Letter tone="e">E</Letter>}
-        label={t.einheiten}
+        tone="kf"
         chips={
           <>
             <Chip neutral>{t.unitsMain(flat.units.length)}</Chip>
@@ -438,7 +449,7 @@ function Einheiten({ flat }: { flat: Flat }) {
         sub={t.and(flat.units.map((unit) => unit.label))}
       />
       <PanelBody>
-        <Card label={t.allUnits}>
+        <Card variant="top" tone="kf" label={t.allUnits}>
           <CardHead icon={<Letter tone="e">E</Letter>} aside={String(flat.units.length)}>
             {t.allUnits}
           </CardHead>
@@ -479,7 +490,7 @@ export function UnitPanel({ flat, unit, onClose }: { flat: Flat; unit: Unit; onC
       <PanelHead
         eyebrow={`${flat.property.label} · ${t.unitRow}`}
         number={f.area(unit.floor_area_m2)}
-        tone="kp"
+        tone="kf"
         chips={
           <>
             {unit.rooms ? <Chip neutral>{t.roomsChip(f.decimal(unit.rooms))}</Chip> : null}
@@ -489,7 +500,7 @@ export function UnitPanel({ flat, unit, onClose }: { flat: Flat; unit: Unit; onC
         sub={unit.label}
       />
       <PanelBody>
-        <Card label={t.unitTenancies}>
+        <Card variant="top" tone="kf" label={t.unitTenancies}>
           <CardHead icon={<Letter tone="m">M</Letter>} aside={String(tenancies.length)}>
             {t.unitTenancies}
           </CardHead>
@@ -497,12 +508,15 @@ export function UnitPanel({ flat, unit, onClose }: { flat: Flat; unit: Unit; onC
             {tenancies.map((tenancy) => {
               const state =
                 tenancy.start_date > today ? t.from(f.date(tenancy.start_date)) : tenancy.end_date && tenancy.end_date < today ? t.ended(f.date(tenancy.end_date)) : t.running;
+              // The cold rent the list's card shows for this tenancy (today's, or at its start).
+              const rent = flat.card.tenancies.find((x) => x.tenancy_id === tenancy.id)?.rent ?? null;
               return (
                 <LinkRow
                   key={tenancy.id}
                   link={{ href: `/tenancies/${tenancy.id}` }}
                   label={partyNames(tenancy, flat.tenants)}
                   sub={`${l.since(f.date(tenancy.start_date))} · ${state}`}
+                  figure={rent ? f.money(rent.cold_rent) : undefined}
                 />
               );
             })}
@@ -532,9 +546,12 @@ export function TenancyRows({ flat, child = false }: { flat: Flat; child?: boole
   const unitDetail = useDetail("unit");
   const unitChild = useChildLink(unitDetail);
   const today = todayIso();
+  // Let units first, the empty ones after them (frame 1); otherwise the units' own order.
+  const rented = new Set(flat.card.tenancies.map((x) => x.unit_id));
+  const units = [...flat.units].sort((a, b) => Number(!rented.has(a.id)) - Number(!rented.has(b.id)));
   return (
     <RowList label={t.tenanciesHead}>
-      {flat.units.map((unit, index) => {
+      {units.map((unit, index) => {
         const entry = flat.card.tenancies.find((x) => x.unit_id === unit.id);
         const tenancy = entry ? flat.tenancies.find((x) => x.id === entry.tenancy_id) : currentTenancy(flat.tenancies.filter((x) => x.unit_id === unit.id), today)?.tenancy;
         if (!entry || !tenancy) {
@@ -584,9 +601,7 @@ function Mietverhaeltnisse({ flat }: { flat: Flat }) {
     <>
       <PanelHead
         number={f.money(flat.card.cold_rent_today)}
-        tone="kp"
-        icon={<Letter tone="m">M</Letter>}
-        label={t.mietverhaeltnisse}
+        tone="kf"
         chips={
           <>
             <Chip neutral>{t.coldRentMonth}</Chip>
@@ -596,7 +611,7 @@ function Mietverhaeltnisse({ flat }: { flat: Flat }) {
         sub={`${t.plusCosts(f.money(flat.card.operating_costs_today), costsTerms(flat))} · ${t.and(running.map((entry) => unitLabel.get(entry.unit_id) ?? "–"))}`}
       />
       <PanelBody>
-        <Card label={t.current}>
+        <Card variant="top" tone="kf" label={t.current}>
           <CardHead icon={<Letter tone="m">M</Letter>}>{t.current}</CardHead>
           <TenancyRows flat={flat} child />
         </Card>
@@ -652,7 +667,7 @@ function Kauf({ flat, extras, reload }: { flat: Flat; extras: FlatExtras | undef
           </span>
           <span className="k-one">{t.kaufSub(f.date(property.notarized_on), f.date(property.purchase_date))}</span>
         </Card>
-        <Card label={t.costsCard}>
+        <Card variant="top" tone="kp" label={t.costsCard}>
           <CardHead icon={<Letter tone="n">N</Letter>} aside={purchase && purchase.acquisition_cost_count > 0 ? f.money(purchase.acquisition_costs_total) : undefined}>
             {t.costsCard}
           </CardHead>
@@ -676,7 +691,7 @@ function Kauf({ flat, extras, reload }: { flat: Flat; extras: FlatExtras | undef
             }
           </Loading>
         </Card>
-        <Card label={t.splitsCard}>
+        <Card variant="top" tone="kp" label={t.splitsCard}>
           <CardHead icon={<Letter tone="k">A</Letter>}>{t.splitsCard}</CardHead>
           <Loading state={splits}>
             {(list) =>
@@ -750,7 +765,7 @@ export function KaufMilestonesPanel({ flat, reload, onClose }: { flat: Flat; rel
         sub={taxFree ? `${t.taxFreeFrom} ${f.date(taxFree)}` : undefined}
       />
       <PanelBody>
-        <Card label={t.milestones}>
+        <Card variant="top" tone="kp" label={t.milestones}>
           <CardHead icon={<Letter tone="k">M</Letter>}>{t.milestones}</CardHead>
           <RowList label={t.milestones}>
             <FigureRow label={t.notarized} figure={f.date(property.notarized_on)} />
@@ -927,21 +942,50 @@ function Checkliste({ flat, extras }: { flat: Flat; extras: FlatExtras | undefin
 function Dokumente({ flat, folded }: { flat: Flat; folded: FlatFolded | undefined }) {
   const t = useT(propertyAreas);
   const documents = folded?.documents;
+  // Newest first (received), as „zuletzt“ on the row of „Zur Wohnung“ counts it.
+  const sorted = documents ? [...documents].sort((a, b) => (a.document.received_at < b.document.received_at ? 1 : -1)) : [];
+  const row = (entry: RelatedDocument) => (
+    <LinkRow
+      key={entry.document.id}
+      link={{ href: `/documents/${entry.document.id}` }}
+      lead={<Letter tone="doc">{documentLabel(entry.document).slice(0, 1).toUpperCase()}</Letter>}
+      label={documentLabel(entry.document)}
+      sub={documentKind(entry.document)}
+    />
+  );
   return (
     <>
       <PanelHead
         number={documents ? String(documents.length) : "…"}
-        tone="kp"
-        icon={<Letter tone="doc">D</Letter>}
-        label={t.dokumente}
-        chips={<Chip neutral>{t.documentsMain}</Chip>}
+        tone="accent"
+        chips={
+          <>
+            <Chip neutral>{t.documentsMain}</Chip>
+            {sorted[0] ? <Chip neutral>{t.latest(documentLabel(sorted[0].document))}</Chip> : null}
+          </>
+        }
         sub={t.documentsFor}
       />
       <PanelBody>
-        <Card label={t.dokumente}>
+        <Card variant="top" tone="accent" label={t.dokumente}>
           <CardHead icon={<Letter tone="doc">D</Letter>}>{t.dokumente}</CardHead>
-          <LinkedDocuments targetType="property" targetId={flat.property.id} />
+          {/* Rule 10: more than 5 rows show 4 and fold the rest. */}
+          <Fold
+            openLabel={t.allDocuments(sorted.length)}
+            closeLabel={t.fewer}
+            more={sorted.length > 5 ? <RowList label={t.allDocuments(sorted.length)}>{sorted.slice(4).map(row)}</RowList> : null}
+          >
+            <RowList label={t.dokumente}>{(sorted.length > 5 ? sorted.slice(0, 4) : sorted).map(row)}</RowList>
+          </Fold>
         </Card>
+        {/* Today's table: linking another document and unlinking one stay here (D533). */}
+        <details className="k-fold">
+          <summary className="k-fold-toggle">
+            <span className="k-fold-o">{t.documentsManage}</span>
+            <span className="k-fold-c">{t.documentsManageClose}</span>
+          </summary>
+          <LinkedDocuments targetType="property" targetId={flat.property.id} />
+        </details>
       </PanelBody>
     </>
   );
@@ -961,18 +1005,19 @@ function Verlauf({ flat }: { flat: Flat }) {
     [flat.property.id, unitId],
   );
   const history = useLoad(load);
+  const f = useFormat();
+  const latest = history.data?.length ? [...history.data].sort((x, y) => (x.effective_date < y.effective_date ? 1 : -1))[0] : undefined;
   const context = { units: flat.units, loans: flat.loans, tenancies: flat.tenancies, tenants: flat.tenants };
   return (
     <>
       <PanelHead
         number={history.data ? String(history.data.length) : "…"}
-        tone="kp"
-        icon={<Letter tone="v">V</Letter>}
-        label={t.verlauf}
+        tone="kf"
         chips={<Chip neutral>{t.historyMain}</Chip>}
+        sub={latest ? t.latest(`${EVENT_TYPE[latest.type]} · ${f.date(latest.effective_date)}`) : undefined}
       />
       <PanelBody>
-        <Card label={t.verlauf}>
+        <Card variant="top" tone="kf" label={t.verlauf}>
           <CardHead icon={<Letter tone="v">V</Letter>}>{t.verlauf}</CardHead>
           <PanelNote>{p.historyIntro}</PanelNote>
           {flat.units.length > 1 ? (
@@ -988,7 +1033,18 @@ function Verlauf({ flat }: { flat: Flat }) {
               </select>
             </label>
           ) : null}
-          <Loading state={history}>{(entries) => <HistoryTimeline entries={entries} subject={historySubject(context)} />}</Loading>
+          <Loading state={history}>
+            {(entries) => (
+              // Rule 10: more than 5 entries show 4 and fold the rest.
+              <Fold
+                openLabel={t.allEvents(entries.length)}
+                closeLabel={t.fewer}
+                more={entries.length > 5 ? <HistoryTimeline entries={entries.slice(4)} subject={historySubject(context)} /> : null}
+              >
+                <HistoryTimeline entries={entries.length > 5 ? entries.slice(0, 4) : entries} subject={historySubject(context)} />
+              </Fold>
+            )}
+          </Loading>
         </Card>
       </PanelBody>
     </>
@@ -1004,16 +1060,28 @@ function Protokoll({ flat }: { flat: Flat }) {
     <>
       <PanelHead
         number={events.data ? String(events.data.length) : "…"}
-        tone="kp"
-        icon={<Letter tone="p">P</Letter>}
-        label={t.protokoll}
+        tone="cmo"
         chips={<Chip neutral>{t.auditMain}</Chip>}
       />
       <PanelBody>
-        <Card label={t.protokoll}>
+        <Card variant="top" tone="cmo" label={t.protokoll}>
           <CardHead icon={<Letter tone="p">P</Letter>}>{t.protokoll}</CardHead>
           <PanelNote>{p.auditIntro}</PanelNote>
-          <Loading state={events}>{(list) => <AuditTrail events={list} />}</Loading>
+          <Loading state={events}>
+            {(list) => {
+              // Rule 10: more than 5 entries show the first 4, cut where a request's group ends.
+              let cut = list.length;
+              if (list.length > 5) {
+                cut = 4;
+                while (cut < list.length && list[cut]?.correlation_id === list[cut - 1]?.correlation_id) cut += 1;
+              }
+              return (
+                <Fold openLabel={t.allEntries(list.length)} closeLabel={t.fewer} more={cut < list.length ? <AuditTrail events={list.slice(cut)} /> : null}>
+                  <AuditTrail events={list.slice(0, cut)} />
+                </Fold>
+              );
+            }}
+          </Loading>
         </Card>
       </PanelBody>
     </>

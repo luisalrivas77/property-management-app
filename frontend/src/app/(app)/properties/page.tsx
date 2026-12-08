@@ -21,7 +21,14 @@ import { ApiError } from "@/api/errors";
 import type { Owner, Property, PropertyOwnership, Tenant } from "@/api/schemas";
 import { DetailLayout, useDetail } from "@/components/DetailPanel";
 import { formatSharePercent, todayIso } from "@/components/format";
-import { Card, CardHead, Chip, LinkRow, OneLine, RowList } from "@/components/kit";
+import {
+  Card,
+  CardHead,
+  Chip,
+  LinkRow,
+  OneLine,
+  RowList,
+} from "@/components/kit";
 import {
   AreaPanel,
   CostPanel,
@@ -35,7 +42,13 @@ import {
   UnitPanel,
 } from "@/components/propertyAreaPanels";
 import { PlanSharePanel } from "@/components/propertyFlatRatePanels";
-import { AreaRow, type Flat, type FlatExtras, type FlatFolded, ZurWohnung } from "@/components/propertyAreaRows";
+import {
+  AreaRow,
+  type Flat,
+  type FlatExtras,
+  type FlatFolded,
+  ZurWohnung,
+} from "@/components/propertyAreaRows";
 import { parseAreaId, splitId } from "@/components/propertyAreas";
 import { Breadcrumbs, Loading } from "@/components/ui";
 import { useLoad } from "@/components/useLoad";
@@ -57,28 +70,50 @@ async function loadFlat(property: Property, tenants: Tenant[]): Promise<Flat> {
     ok(api.GET("/api/properties/{property_id}/units", path)),
     ok(api.GET("/api/properties/{property_id}/loans", path)),
     ok(api.GET("/api/properties/{property_id}/card", path)),
-    ok(api.GET("/api/properties/{property_id}/ownership", path)).catch((error: unknown): PropertyOwnership | null => {
-      if (error instanceof ApiError && error.status === 404) return null; // no shares set yet
-      throw error;
-    }),
+    ok(api.GET("/api/properties/{property_id}/ownership", path)).catch(
+      (error: unknown): PropertyOwnership | null => {
+        if (error instanceof ApiError && error.status === 404) return null; // no shares set yet
+        throw error;
+      },
+    ),
   ]);
   const tenancies = (
-    await Promise.all(units.map((unit) => ok(api.GET("/api/units/{unit_id}/tenancies", { params: { path: { unit_id: unit.id } } }))))
+    await Promise.all(
+      units.map((unit) =>
+        ok(
+          api.GET("/api/units/{unit_id}/tenancies", {
+            params: { path: { unit_id: unit.id } },
+          }),
+        ),
+      ),
+    )
   ).flat();
   return { property, units, loans, tenancies, tenants, card, ownership };
 }
 
 async function loadData(): Promise<Data> {
-  const [list, owners, tenants] = await Promise.all([ok(api.GET("/api/properties")), ok(api.GET("/api/owners")), ok(api.GET("/api/tenants"))]);
-  const flats = await Promise.all(list.map((property) => loadFlat(property, tenants)));
+  const [list, owners, tenants] = await Promise.all([
+    ok(api.GET("/api/properties")),
+    ok(api.GET("/api/owners")),
+    ok(api.GET("/api/tenants")),
+  ]);
+  const flats = await Promise.all(
+    list.map((property) => loadFlat(property, tenants)),
+  );
   return { flats, owners, tenants };
 }
 
 async function loadExtras(propertyId: string): Promise<FlatExtras> {
   const path = { params: { path: { property_id: propertyId } } };
   const [purchase, checklist] = await Promise.all([
-    ok(api.GET("/api/properties/{property_id}/purchase-summary", path)).catch(() => null),
-    ok(api.GET("/api/properties/{property_id}/checklist", { params: { path: { property_id: propertyId }, query: {} } })).catch(() => null),
+    ok(api.GET("/api/properties/{property_id}/purchase-summary", path)).catch(
+      () => null,
+    ),
+    ok(
+      api.GET("/api/properties/{property_id}/checklist", {
+        params: { path: { property_id: propertyId }, query: {} },
+      }),
+    ).catch(() => null),
   ]);
   return { purchase, checklist };
 }
@@ -86,9 +121,15 @@ async function loadExtras(propertyId: string): Promise<FlatExtras> {
 async function loadFolded(propertyId: string): Promise<FlatFolded> {
   const path = { params: { path: { property_id: propertyId } } };
   const [flatRate, documents, history, events] = await Promise.all([
-    ok(api.GET("/api/properties/{property_id}/flat-rate-check", path)).catch(() => null),
-    ok(api.GET("/api/properties/{property_id}/documents", path)).catch(() => null),
-    ok(api.GET("/api/properties/{property_id}/history", path)).catch(() => null),
+    ok(api.GET("/api/properties/{property_id}/flat-rate-check", path)).catch(
+      () => null,
+    ),
+    ok(api.GET("/api/properties/{property_id}/documents", path)).catch(
+      () => null,
+    ),
+    ok(api.GET("/api/properties/{property_id}/history", path)).catch(
+      () => null,
+    ),
     ok(api.GET("/api/properties/{property_id}/events", path)).catch(() => null),
   ]);
   return { flatRate, documents, history, events };
@@ -102,7 +143,9 @@ function useByFlat<T>(read: (propertyId: string) => Promise<T>) {
     (propertyId: string, again = false) => {
       if (asked.current.has(propertyId) && !again) return;
       asked.current.add(propertyId);
-      void read(propertyId).then((value) => setValues((before) => ({ ...before, [propertyId]: value })));
+      void read(propertyId).then((value) =>
+        setValues((before) => ({ ...before, [propertyId]: value })),
+      );
     },
     [read],
   );
@@ -181,7 +224,8 @@ function List({
   const planShare = useDetail("plananteil");
 
   // The flat whose open panel needs the folded reads (its rows' lines, Dokumente's count).
-  const byId = (id: string | null | undefined) => flats.find((flat) => flat.property.id === id);
+  const byId = (id: string | null | undefined) =>
+    flats.find((flat) => flat.property.id === id);
   const areaOpen = parseAreaId(area.id);
   const panelFlat = byId(property.id) ?? byId(areaOpen?.propertyId);
   const panelFlatId = panelFlat?.property.id;
@@ -219,41 +263,87 @@ function List({
       />
     );
   } else if (tenancy.id) {
-    const flat = flats.find((f) => f.tenancies.some((x) => x.id === tenancy.id));
-    if (flat) panel = <TenancyPanel flat={flat} tenancyId={tenancy.id} onClose={tenancy.close} />;
+    const flat = flats.find((f) =>
+      f.tenancies.some((x) => x.id === tenancy.id),
+    );
+    if (flat)
+      panel = (
+        <TenancyPanel
+          flat={flat}
+          tenancyId={tenancy.id}
+          onClose={tenancy.close}
+        />
+      );
   } else if (owner.id) {
     const found = owners.find((o) => o.id === owner.id);
-    const flat = flats.find((f) => f.ownership?.shares.some((s) => s.owner_id === owner.id));
-    if (found && flat) panel = <OwnerPanel flat={flat} owner={found} onClose={owner.close} />;
+    const flat = flats.find((f) =>
+      f.ownership?.shares.some((s) => s.owner_id === owner.id),
+    );
+    if (found && flat)
+      panel = <OwnerPanel flat={flat} owner={found} onClose={owner.close} />;
   } else if (unit.id) {
     const flat = flats.find((f) => f.units.some((u) => u.id === unit.id));
     const found = flat?.units.find((u) => u.id === unit.id);
-    if (flat && found) panel = <UnitPanel flat={flat} unit={found} onClose={unit.close} />;
+    if (flat && found)
+      panel = <UnitPanel flat={flat} unit={found} onClose={unit.close} />;
   } else if (costOpen && byId(costOpen.propertyId)) {
-    panel = <CostPanel key={cost.id} flat={byId(costOpen.propertyId)!} costId={costOpen.rest} reload={reload} onClose={cost.close} onBack={cost.back} />;
+    panel = (
+      <CostPanel
+        key={cost.id}
+        flat={byId(costOpen.propertyId)!}
+        costId={costOpen.rest}
+        reload={reload}
+        onClose={cost.close}
+        onBack={cost.back}
+      />
+    );
   } else if (splitOpen && byId(splitOpen.propertyId)) {
-    panel = <SplitPanel key={split.id} flat={byId(splitOpen.propertyId)!} splitId={splitOpen.rest} reload={reload} onClose={split.close} />;
+    panel = (
+      <SplitPanel
+        key={split.id}
+        flat={byId(splitOpen.propertyId)!}
+        splitId={splitOpen.rest}
+        reload={reload}
+        onClose={split.close}
+      />
+    );
   } else if (milestones.id && byId(milestones.id)) {
-    panel = <KaufMilestonesPanel flat={byId(milestones.id)!} reload={reload} onClose={milestones.close} />;
+    panel = (
+      <KaufMilestonesPanel
+        flat={byId(milestones.id)!}
+        reload={reload}
+        onClose={milestones.close}
+      />
+    );
   } else if (planShare.id && byId(planShare.id)) {
-    panel = <PlanSharePanel propertyId={planShare.id} label={byId(planShare.id)!.property.label} onClose={planShare.close} />;
+    panel = (
+      <PlanSharePanel
+        propertyId={planShare.id}
+        label={byId(planShare.id)!.property.label}
+        onClose={planShare.close}
+      />
+    );
   }
 
   return (
     <DetailLayout panel={panel}>
-      <div className="pa-list">
-        {flats.length === 0 ? <p className="muted">{t.none}</p> : null}
-        {flats.map((flat) => (
-          <FlatCards
-            key={flat.property.id}
-            flat={flat}
-            owners={owners}
-            extras={extras[flat.property.id]}
-            folded={folded[flat.property.id]}
-            onOpenFold={() => askFolded(flat.property.id)}
-          />
-        ))}
-        <Persons owners={owners.length} tenants={tenants.length} />
+      <div className="pa-wrap">
+        <div className="pa-list">
+          {flats.length === 0 ? <p className="muted">{t.none}</p> : null}
+          {flats.map((flat) => (
+            <FlatCards
+              key={flat.property.id}
+              flat={flat}
+              owners={owners}
+              extras={extras[flat.property.id]}
+              folded={folded[flat.property.id]}
+              onOpenFold={() => askFolded(flat.property.id)}
+            />
+          ))}
+          <div className="pa-col-b">
+            <Persons owners={owners.length} tenants={tenants.length} />
+          </div>
+        </div>
       </div>
     </DetailLayout>
   );
@@ -283,57 +373,92 @@ function FlatCards({
   const shares = flat.ownership?.shares ?? [];
   const today = todayIso();
   const rented = new Set(card.tenancies.map((entry) => entry.unit_id));
-  const newTenancyUnit = flat.units.find((u) => !rented.has(u.id)) ?? flat.units[0];
+  const newTenancyUnit =
+    flat.units.find((u) => !rented.has(u.id)) ?? flat.units[0];
   const hasCosts = Number(card.operating_costs_today) > 0;
   return (
     <>
-      <Card variant="top" tone="kp" className="k-maincard pa-flat" label={property.label}>
-        <CardHead icon="W" link={detail.linkProps(property.id)}>
-          {property.label}
-        </CardHead>
-        <span className="k-xl">{f.money(card.cold_rent_today)}</span>
-        <span className="k-chips k-main-chips">
-          <Chip neutral>{a.coldRentMonth}</Chip>
-          {hasCosts ? <Chip neutral>{a.plusCosts(f.money(card.operating_costs_today), costsTerms(flat))}</Chip> : null}
-        </span>
-        <p className="k-slab-h">{a.tenanciesHead}</p>
-        <TenancyRows flat={flat} />
-        {newTenancyUnit ? (
-          <RowList>
-            <LinkRow link={{ href: `/tenancies/new?unit=${newTenancyUnit.id}` }} label={<span className="pa-add-row">{t.addTenancy}</span>} />
-          </RowList>
-        ) : null}
-        <p className="k-slab-h">{a.ownersHead}</p>
-        {shares.length === 0 ? (
-          <RowList>
-            <LinkRow link={{ href: `/properties#d-area-${encodeURIComponent(`${property.id}.anteile`)}` }} label={a.sharesNone} />
-          </RowList>
-        ) : (
-          <RowList label={a.ownersHead}>
-            {shares.map((share) => {
-              const ownerName = name.get(share.owner_id) ?? "–";
-              return (
-                <AreaRow
-                  key={share.owner_id}
-                  link={ownerDetail.linkProps(share.owner_id)}
-                  letter={ownerName.slice(0, 1).toUpperCase()}
-                  tone="o"
-                  title={ownerName}
-                  line={property.purchase_date && property.purchase_date <= today ? t.since(f.date(property.purchase_date)) : undefined}
-                  figure={formatSharePercent(share.share)}
-                />
-              );
-            })}
-          </RowList>
-        )}
-      </Card>
-      <Card variant="top" tone="kp" link={{ href: "/assets?tab=immobilie" }}>
-        <CardHead icon="↗" more>
-          {a.howTitle}
-        </CardHead>
-        <OneLine>{a.howSub}</OneLine>
-      </Card>
-      <ZurWohnung flat={flat} owners={owners} extras={extras} folded={folded} onOpen={onOpenFold} />
+      <div className="pa-col-a">
+        <Card
+          variant="top"
+          tone="kb"
+          className="k-maincard pa-flat"
+          label={property.label}
+        >
+          <CardHead icon="W" link={detail.linkProps(property.id)}>
+            {property.label}
+          </CardHead>
+          <span className="k-xl">{f.money(card.cold_rent_today)}</span>
+          <span className="k-chips k-main-chips">
+            <Chip neutral>{a.coldRentMonth}</Chip>
+            {hasCosts ? (
+              <Chip neutral>
+                {a.plusCosts(
+                  f.money(card.operating_costs_today),
+                  costsTerms(flat),
+                )}
+              </Chip>
+            ) : null}
+          </span>
+          <p className="k-slab-h">{a.tenanciesHead}</p>
+          <TenancyRows flat={flat} />
+          {newTenancyUnit ? (
+            <RowList>
+              <LinkRow
+                link={{ href: `/tenancies/new?unit=${newTenancyUnit.id}` }}
+                label={<span className="pa-add-row">{t.addTenancy}</span>}
+              />
+            </RowList>
+          ) : null}
+          <p className="k-slab-h">{a.ownersHead}</p>
+          {shares.length === 0 ? (
+            <RowList>
+              <LinkRow
+                link={{
+                  href: `/properties#d-area-${encodeURIComponent(`${property.id}.anteile`)}`,
+                }}
+                label={a.sharesNone}
+              />
+            </RowList>
+          ) : (
+            <RowList label={a.ownersHead}>
+              {shares.map((share) => {
+                const ownerName = name.get(share.owner_id) ?? "–";
+                return (
+                  <AreaRow
+                    key={share.owner_id}
+                    link={ownerDetail.linkProps(share.owner_id)}
+                    letter={ownerName.slice(0, 1).toUpperCase()}
+                    tone="o"
+                    title={ownerName}
+                    line={
+                      property.purchase_date && property.purchase_date <= today
+                        ? t.since(f.date(property.purchase_date))
+                        : undefined
+                    }
+                    figure={formatSharePercent(share.share)}
+                  />
+                );
+              })}
+            </RowList>
+          )}
+        </Card>
+        <Card variant="top" tone="kb" link={{ href: "/assets?tab=immobilie" }}>
+          <CardHead icon="↗" more>
+            {a.howTitle}
+          </CardHead>
+          <OneLine>{a.howSub}</OneLine>
+        </Card>
+      </div>
+      <div className="pa-col-b">
+        <ZurWohnung
+          flat={flat}
+          owners={owners}
+          extras={extras}
+          folded={folded}
+          onOpen={onOpenFold}
+        />
+      </div>
     </>
   );
 }
@@ -346,10 +471,23 @@ function Persons({ owners, tenants }: { owners: number; tenants: number }) {
     <Card variant="top" tone="cmo" label={a.persons}>
       <CardHead icon="P">{a.persons}</CardHead>
       <RowList label={a.persons}>
-        <AreaRow link={{ href: "/owners" }} letter="E" tone="o" title={t.owners} line={t.ownersHint} figure={String(owners)} />
-        <AreaRow link={{ href: "/tenants" }} letter="M" tone="e" title={t.tenants} line={t.tenantsHint} figure={String(tenants)} />
+        <AreaRow
+          link={{ href: "/owners" }}
+          letter="E"
+          tone="o"
+          title={t.owners}
+          line={t.ownersHint}
+          figure={String(owners)}
+        />
+        <AreaRow
+          link={{ href: "/tenants" }}
+          letter="M"
+          tone="e"
+          title={t.tenants}
+          line={t.tenantsHint}
+          figure={String(tenants)}
+        />
       </RowList>
     </Card>
   );
 }
-

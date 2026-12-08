@@ -61,7 +61,8 @@ function FlatRateBody({ check, years, propertyId }: { check: FlatRateCheck; year
   const f = useFormat();
   const share = useChildLink(useDetail("plananteil"));
   const sources = useRef<HTMLDetailsElement>(null);
-  const tenancies = check.tenancies ?? [];
+  // The rooms in name order (Zimmer 1, Zimmer 2, …), as the mockup lists them.
+  const tenancies = [...(check.tenancies ?? [])].sort((a, b) => a.unit_label.localeCompare(b.unit_label, "de", { numeric: true }));
   if (tenancies.length === 0) {
     return (
       <PanelBody>
@@ -102,7 +103,17 @@ function FlatRateBody({ check, years, propertyId }: { check: FlatRateCheck; year
   return (
     <>
       <PanelHead
-        number={flatRise !== null ? signedMoney(flatRise) : setOn ? "–" : String(tenancies.length)}
+        // D529: the flat's rise when a Pauschale can rise or must fall; today's Pauschalen
+        // total when every one fits; „–“ while the rise is unknown.
+        number={
+          raise.length > 0 || lower.length > 0
+            ? flatRise !== null
+              ? signedMoney(flatRise)
+              : String(acting.length)
+            : unknown.length > 0
+              ? "–"
+              : f.money(check.pauschalen_total)
+        }
         tone={tone}
         chips={
           <>
@@ -261,7 +272,7 @@ function PlanShare({ label, plan, group, reload }: { label: string; plan: FlatRa
       <PanelHead
         eyebrow={`${label} · ${name}`}
         number={plan.total_monthly != null ? f.money(plan.total_monthly) : "–"}
-        tone="kb"
+        tone="kf"
         chips={
           <>
             <Chip neutral>{t.psHausgeld}</Chip>
@@ -271,7 +282,7 @@ function PlanShare({ label, plan, group, reload }: { label: string; plan: FlatRa
         sub={name}
       />
       <PanelBody>
-        <Card variant="top" tone="kb" label={t.psTitle}>
+        <Card variant="top" tone="kf" label={t.psTitle}>
           <CardHead icon={<Letter tone="e">U</Letter>}>{t.psTitle}</CardHead>
           <span className="k-big2">{known ? f.money(plan.passable_monthly) : t.psMissing}</span>
           <span className="k-chips">

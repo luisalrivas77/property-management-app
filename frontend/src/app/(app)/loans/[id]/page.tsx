@@ -80,7 +80,7 @@ export default function LoanPage() {
                 <TermsCard loan={loan} payoutFrom={correctedFrom(payout, loan.terms.disbursed_on)} summary={summary.data} />
                 <FixedCard loan={loan} />
                 <Loading state={schedule}>{(plan) => <PeriodsCard schedule={plan} rates={rates} />}</Loading>
-                <Card label={t.documents}>
+                <Card variant="top" tone="kc" label={t.documents}>
                   <CardHead>{t.documents}</CardHead>
                   <LinkedDocuments targetType="loan" targetId={id} />
                 </Card>
@@ -143,7 +143,7 @@ function LoanMain({ loan, property, summary }: { loan: Loan; property: Property;
     <MainCard
       title={property.label}
       icon="D"
-      tone="kb"
+      tone="kc"
       number={summary ? balanceText(summary) : "…"}
       chips={
         <>
@@ -170,7 +170,7 @@ function YearsCard({ schedule, years }: { schedule: LoanSchedule; years: Detail 
     />
   ));
   return (
-    <Card label={t.yearsTitle}>
+    <Card variant="top" tone="kc" label={t.yearsTitle}>
       <CardHead icon="T">{t.yearsTitle}</CardHead>
       <Fold
         openLabel={t.allYears(rows.length)}
@@ -204,7 +204,7 @@ function TermsCard({ loan, payoutFrom, summary }: { loan: Loan; payoutFrom: stri
   ];
   const rows = facts.map(([label, value]) => <FigureRow key={label} label={label} figure={value} />);
   return (
-    <Card label={t.termsTitle}>
+    <Card variant="top" tone="kc" label={t.termsTitle}>
       <CardHead icon="K">{t.termsTitle}</CardHead>
       <Fold openLabel={t.allFacts(rows.length)} closeLabel={t.fewer} more={rows.length > SHOWN ? <RowList>{rows.slice(SHOWN)}</RowList> : undefined}>
         <RowList label={t.termsTitle}>{rows.slice(0, SHOWN)}</RowList>
@@ -217,7 +217,7 @@ function FixedCard({ loan }: { loan: Loan }) {
   const t = useT(loans);
   const f = useFormat();
   return (
-    <Card label={t.fixedTitle}>
+    <Card variant="top" tone="kc" label={t.fixedTitle}>
       <CardHead icon="Z">{t.fixedTitle}</CardHead>
       <RowList label={t.fixedTitle}>
         <FigureRow label={t.fixedUntil} figure={loan.terms.fixed_until ? f.date(loan.terms.fixed_until) : "–"} />
@@ -237,7 +237,7 @@ function PeriodsCard({ schedule, rates }: { schedule: LoanSchedule; rates: Detai
   const f = useFormat();
   const periods = loanPeriods(schedule.entries);
   return (
-    <Card label={t.periodsTitle}>
+    <Card variant="top" tone="kc" label={t.periodsTitle}>
       <CardHead icon="T">{t.periodsTitle}</CardHead>
       <RowList label={t.periodsTitle}>
         {periods.map((period) => (
@@ -250,7 +250,7 @@ function PeriodsCard({ schedule, rates }: { schedule: LoanSchedule; rates: Detai
                 ? t.periodFinalSub(f.percent(period.rate))
                 : t.periodSub(period.months, monthYear(period.last.due_on), f.percent(period.rate), period.afterFixed)
             }
-            figure={f.money(period.payment)}
+            figure={period.final ? f.money(period.payment) : undefined}
           />
         ))}
       </RowList>
