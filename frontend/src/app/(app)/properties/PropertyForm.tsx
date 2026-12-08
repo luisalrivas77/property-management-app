@@ -17,6 +17,7 @@ import { options, PROPERTY_KIND } from "@/components/labels";
 import { Facts } from "@/components/ui";
 import { useFormat, useT } from "@/i18n";
 import { propertyPage } from "@/i18n/propertyPage";
+import { areaHref } from "@/components/propertyAreas";
 
 const KEYS = [
   "label",
@@ -82,7 +83,7 @@ export function PropertyForm({
           }),
         );
         if (onDone) onDone();
-        else router.push(`/properties/${property.id}`);
+        else router.push(areaHref(property.id, "stammdaten"));
       } else {
         const purchasePrice = values.take("purchase_price", toMoneyString(price));
         if (!notarizedOn) values.messages.notarized_on = [t.pfNotarizedMissing];
@@ -102,7 +103,7 @@ export function PropertyForm({
           }),
         );
         // Ownership is its own command (§4.2, Q12): continue on the Eigentümer tab.
-        router.push(`/properties/${created.id}?tab=uebersicht&neu=1#card-eigentuemer`);
+        router.push(areaHref(created.id, "anteile"));
       }
     } catch (error) {
       form.fail(error);
@@ -227,7 +228,7 @@ export function PropertyForm({
             ]}
           />
           <p className="muted">
-            {t.pfMilestones} <Link href={`/properties/${property.id}`}>{t.tabStammdaten}</Link>
+            {t.pfMilestones} <Link href={areaHref(property.id, "stammdaten")}>{t.tabStammdaten}</Link>
             {t.pfMilestonesEnd}
           </p>
         </div>
@@ -239,7 +240,7 @@ export function PropertyForm({
             {t.cancel}
           </button>
         ) : (
-          <Link href={property ? `/properties/${property.id}` : "/"}>{t.cancel}</Link>
+          <Link href={property ? areaHref(property.id, "stammdaten") : "/properties"}>{t.cancel}</Link>
         )}
       </div>
       <FormBanner errors={form.errors} />

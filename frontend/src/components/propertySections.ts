@@ -1,12 +1,9 @@
-// The property page's six sections (phase 10, mockup 25) and the cards inside them. Until then
-// the page had ten tabs; each former tab is now a card with a stable id (`card-<old key>`), and
-// an old `?tab=<old key>` link (a bookmark, a stored link, D266: routes are kept) opens the
-// card's section and scrolls the card into view. New links name the section and, for a card
-// that is not the first of its section, the card as a hash: `?tab=kauf#card-aufteilung`.
-
-export type PropertySection = "uebersicht" | "kauf" | "darlehen" | "unterlagen" | "dokumente" | "verlauf";
-
-export const PROPERTY_SECTIONS: readonly PropertySection[] = ["uebersicht", "kauf", "darlehen", "unterlagen", "dokumente", "verlauf"];
+// The links to a flat's areas that other screens build (a to-do's button, a tax warning's link).
+// Until phase 10 §7.38 they named a card of the property page (`/properties/<id>?tab=…#card-…`,
+// mockup 25); the property page is gone and each area is a side panel on the Immobilien list
+// (D523), so the same card keys now lead to the area's panel. Old links in stored reminders and
+// bookmarks are mapped by the redirect on `/properties/<id>` (D524, propertyAreas.ts).
+import { type AreaKey, areaHref, flatHref } from "./propertyAreas";
 
 /** A card, named by the key of the tab it was until phase 10. */
 export type PropertyCard =
@@ -21,57 +18,22 @@ export type PropertyCard =
   | "verlauf"
   | "protokoll";
 
-/** Each card's section, in the order the section draws its cards. */
-const CARDS: Record<PropertySection, readonly PropertyCard[]> = {
-  uebersicht: ["stammdaten", "eigentuemer", "einheiten"],
-  kauf: ["nebenkosten", "aufteilung"],
-  darlehen: ["darlehen"],
-  unterlagen: ["unterlagen"],
-  dokumente: ["dokumente"],
-  verlauf: ["verlauf", "protokoll"],
+/** Each card's area; null: the flat's own panel (Darlehen: its row opens the loan's page). */
+const AREA_OF: Record<PropertyCard, AreaKey | null> = {
+  stammdaten: "stammdaten",
+  eigentuemer: "anteile",
+  einheiten: "einheiten",
+  nebenkosten: "kauf",
+  aufteilung: "kauf",
+  darlehen: null,
+  unterlagen: "checkliste",
+  dokumente: "dokumente",
+  verlauf: "verlauf",
+  protokoll: "protokoll",
 };
 
-function sectionOf(card: PropertyCard): PropertySection {
-  return PROPERTY_SECTIONS.find((section) => CARDS[section].includes(card)) ?? "uebersicht";
-}
-
-function isSection(value: string): value is PropertySection {
-  return PROPERTY_SECTIONS.some((section) => section === value);
-}
-
-function isCard(value: string): value is PropertyCard {
-  return PROPERTY_SECTIONS.some((section) => CARDS[section].some((card) => card === value));
-}
-
-/** The element id of a card, e.g. `card-nebenkosten`. */
-export function propertyCardId(card: PropertyCard): string {
-  return `card-${card}`;
-}
-
-/** The card a `#card-…` hash names, or null. */
-export function propertyCardOfHash(hash: string): PropertyCard | null {
-  const name = hash.startsWith("#card-") ? hash.slice("#card-".length) : "";
-  return isCard(name) ? name : null;
-}
-
-/**
- * The section a `?tab=` value opens, and the card to scroll to: a section key opens itself;
- * an old tab key opens its card's section and names the card. Anything else opens Übersicht.
- */
-export function resolvePropertyTab(value: string | null): { section: PropertySection; card: PropertyCard | null } {
-  if (value && isSection(value)) return { section: value, card: null };
-  if (value && isCard(value)) return { section: sectionOf(value), card: value };
-  return { section: "uebersicht", card: null };
-}
-
-/** The first card of a section, which needs no scroll: it is at the top. */
-export function isFirstCard(card: PropertyCard): boolean {
-  return CARDS[sectionOf(card)][0] === card;
-}
-
-/** The link to a card of a property page: its section, plus the card's hash unless it is first. */
-export function propertyCardHref(propertyId: string, card: PropertyCard, query = ""): string {
-  const section = sectionOf(card);
-  const extra = query ? `&${query}` : "";
-  return `/properties/${propertyId}?tab=${section}${extra}${isFirstCard(card) ? "" : `#${propertyCardId(card)}`}`;
+/** The link to the panel of a flat's area that the card became. */
+export function propertyCardHref(propertyId: string, card: PropertyCard): string {
+  const area = AREA_OF[card];
+  return area ? areaHref(propertyId, area) : flatHref(propertyId);
 }

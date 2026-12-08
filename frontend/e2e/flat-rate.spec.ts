@@ -72,8 +72,8 @@ test("a Grundsteuer rise shows the card, the to-do, the pre-filled change and th
   await apiCall(page, "POST", inputs, schedule(property.id, document.id, 2024, "120")); // 40,00 € a month
   await apiCall(page, "POST", inputs, schedule(property.id, document.id, 2025, "186")); // 62,00 € a month
 
-  // The property page (phase 10 §7.6): the card, with the room's verdict.
-  await page.goto(`/properties/${property.id}`);
+  // The Nebenkostenpauschalen panel on Immobilien (phase 10 §7.6, §7.38): the card, with the room's verdict.
+  await page.goto(`/properties#d-area-${property.id}.pauschalen`);
   const card = page.getByRole("region", { name: "Nebenkostenpauschalen" });
   await expect(card).toBeVisible();
   await expect(card.getByRole("row").filter({ hasText: "Grundsteuer" }).first()).toContainText("+22,00 €");
@@ -112,7 +112,7 @@ test("a Grundsteuer rise shows the card, the to-do, the pre-filled change and th
   await save.getByRole("button", { name: "Speichern" }).click();
   await expect(save).toBeHidden(); // closed once the row is saved
 
-  await page.goto(`/properties/${property.id}`);
+  await page.goto(`/properties#d-area-${property.id}.pauschalen`);
   await page.reload();
   const room = card.getByRole("row").filter({ hasText: "Zimmer 1" });
   await expect(room).toContainText(/Änderung ab \d{2}\.\d{2}\.\d{4} erfasst \(122,00 €\)/);
@@ -222,7 +222,7 @@ test("a decided Wirtschaftsplan without its passable part asks for it, then the 
   });
 
   // The card says the part is missing and proposes nothing; the whole advance never counts.
-  await page.goto(`/properties/${property.id}`);
+  await page.goto(`/properties#d-area-${property.id}.pauschalen`);
   const card = page.getByRole("region", { name: "Nebenkostenpauschalen" });
   await expect(card).toContainText("Für Wirtschaftsplan neu fehlt der umlagefähige Anteil des Hausgelds");
   await expect(card.getByRole("row").filter({ hasText: "Zimmer 1" })).toContainText("offen: der umlagefähige Anteil des Hausgelds fehlt");
@@ -271,7 +271,7 @@ test("a decided Wirtschaftsplan without its passable part asks for it, then the 
   expect((await download).suggestedFilename()).toMatch(/\.pdf$/);
   await letter.getByRole("button", { name: "Schließen" }).click();
 
-  await page.goto(`/properties/${property.id}`);
+  await page.goto(`/properties#d-area-${property.id}.pauschalen`);
   await expect(card.getByRole("row").filter({ hasText: "Zimmer 1" })).toContainText(`kann steigen, frühestens ab ${start.shown}`);
   await expect(card).toContainText(`gilt ab ${start.shown}`);
 
@@ -284,7 +284,8 @@ test("a decided Wirtschaftsplan without its passable part asks for it, then the 
     hausgeld_ruecklage_monthly: "40.00",
     hausgeld_umlagefaehig_monthly: "190.00",
   });
-  await page.goto(`/properties/${property.id}`);
+  // Already on the panel's URL: a goto to the same page with the same hash does not load it again.
+  await page.reload();
   await expect(card).toContainText("nennen aber verschiedene umlagefähige Anteile");
   await expect(card.getByRole("row").filter({ hasText: "Zimmer 1" })).toContainText("offen");
   await page.goto("/");
@@ -303,7 +304,7 @@ test("a decided Wirtschaftsplan without its passable part asks for it, then the 
   await both.getByRole("button", { name: "Speichern" }).click();
   await reloadedBoth;
   await expect(both).toBeHidden();
-  await page.goto(`/properties/${property.id}`);
+  await page.goto(`/properties#d-area-${property.id}.pauschalen`);
   await expect(card).not.toContainText("verschiedene umlagefähige Anteile");
   await expect(card.getByRole("row").filter({ hasText: "Zimmer 1" })).toContainText(`kann steigen, frühestens ab ${start.shown}`);
 });

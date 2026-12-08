@@ -59,6 +59,7 @@ import { ActionDialog, Loading, Notice } from "./ui";
 import { useLoad, type Loaded } from "./useLoad";
 
 import "./tax.css";
+import { areaHref } from "./propertyAreas";
 
 export type Texts = (typeof propertyPlanning)["de"];
 
@@ -955,7 +956,7 @@ export function SaleBanner({ sale, propertyId }: { sale: SaleResult; propertyId:
     return (
       <div className="notice notice-info" role="status">
         <p>
-          {t.noContractDate} <Link href={`/properties/${propertyId}?tab=uebersicht`}>{t.enterInMasterData}</Link>
+          {t.noContractDate} <Link href={areaHref(propertyId, "stammdaten")}>{t.enterInMasterData}</Link>
         </p>
       </div>
     );

@@ -265,6 +265,7 @@ KEPT_ROUTES: tuple[str, ...] = (
     "/api/properties/{property_id}/acquisition-costs",
     "/api/properties/{property_id}/price-splits",
     "/api/properties/{property_id}/purchase-summary",
+    "/api/properties/{property_id}/card",  # §7.38, D535: the Immobilien card
     "/api/properties/{property_id}/documents",
     "/api/properties/{property_id}/tax-inputs",
     "/api/properties/{property_id}/anlage-v/sources",
@@ -1485,6 +1486,7 @@ NOT_WARMED: dict[str, str] = {
     "/api/properties/{property_id}/acquisition-costs": _DETAIL,
     "/api/properties/{property_id}/price-splits": _DETAIL,
     "/api/properties/{property_id}/purchase-summary": _DETAIL,
+    "/api/properties/{property_id}/card": _DETAIL,
     "/api/properties/{property_id}/documents": _DETAIL,
     "/api/properties/{property_id}/tax-inputs": _DETAIL,
     "/api/properties/{property_id}/anlage-v/sources": _DETAIL,

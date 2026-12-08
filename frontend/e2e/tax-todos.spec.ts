@@ -43,7 +43,7 @@ test("a missing price split is a to-do with its button, and recording one closes
   await expect(split.getByRole("button", { name: "Kaufvertrag hochladen" })).toBeVisible();
   await expect(split.getByRole("link", { name: "Aufteilung selbst eintragen" })).toHaveAttribute(
     "href",
-    `/properties/${property.id}?tab=kauf#card-aufteilung`,
+    `/properties#d-area-${property.id}.kauf`,
   );
   // One gap, one entry: the checklist's Kaufpreisaufteilung is not listed beside the draft's gap.
   await expect(todos.getByRole("listitem").filter({ hasText: "Kaufpreisaufteilung" })).toHaveCount(0);

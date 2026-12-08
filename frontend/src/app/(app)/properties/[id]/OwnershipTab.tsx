@@ -25,7 +25,16 @@ interface OwnershipData {
 const KEYS = ["shares", "effective_date"] as const;
 const CODE_FIELDS = { "ownership.shares_must_sum_to_one": "shares" };
 
-export function OwnershipTab({ propertyId, justCreated }: { propertyId: string; justCreated: boolean }) {
+/** `onSaved`: the shares changed (the Immobilien list reloads its card, §7.38). */
+export function OwnershipTab({
+  propertyId,
+  justCreated,
+  onSaved,
+}: {
+  propertyId: string;
+  justCreated: boolean;
+  onSaved?: () => void;
+}) {
   const t = useT(propertyPage);
   const load = useCallback(async (): Promise<OwnershipData> => {
     const owners = await ok(api.GET("/api/owners"));
@@ -60,6 +69,7 @@ export function OwnershipTab({ propertyId, justCreated }: { propertyId: string; 
               onSaved={() => {
                 setSaved(true);
                 data.reload();
+                onSaved?.();
               }}
             />
           )

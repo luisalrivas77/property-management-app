@@ -112,6 +112,7 @@ import {
 import { OPERATING_COSTS_TERMS } from "./taxInputs";
 import { payInputsHref } from "./taxYear";
 import { Notice } from "./ui";
+import { areaHref, flatHref } from "./propertyAreas";
 
 const POLL_MS = 2_000;
 const IN_FLIGHT: readonly ProposalStatus[] = ["queued", "running"];
@@ -890,7 +891,7 @@ function manualEntry(kind: ExtractionKind | null, directory: Directory | null): 
     case "invoice":
     case "bescheid":
       return only
-        ? { href: `/properties/${only.id}?tab=kauf`, where: m.propertyCosts }
+        ? { href: areaHref(only.id, "kauf"), where: m.propertyCosts }
         : { href: "/", where: m.costsAtProperty };
     case "lease":
       return { href: "/tenancies/new", where: m.createTenancy };
@@ -1321,7 +1322,7 @@ function entityHref(entity: AppliedEntity, propertyId: string | null, zveYear: n
   const target = prefix === "link" ? rest : prefix === "correction" ? "property" : prefix;
   switch (target) {
     case "property":
-      return `/properties/${id}`;
+      return flatHref(id);
     case "unit":
       return `/units/${id}`;
     case "loan":
@@ -1332,11 +1333,11 @@ function entityHref(entity: AppliedEntity, propertyId: string | null, zveYear: n
     case "deposit_received":
       return `/tenancies/${id}`;
     case "cost":
-      return propertyId ? `/properties/${propertyId}?tab=kauf` : null;
+      return propertyId ? areaHref(propertyId, "kauf") : null;
     case "price_split":
-      return propertyId ? `/properties/${propertyId}?tab=kauf#card-aufteilung` : null;
+      return propertyId ? areaHref(propertyId, "kauf") : null;
     case "ownership":
-      return `/properties/${id}?tab=uebersicht#card-eigentuemer`;
+      return areaHref(id, "anteile");
     case "income_input":
       // „zvE laut Bescheid“ under Steuern › Eure Angaben › Arbeitslohn (phase 10 D281).
       return payInputsHref(zveYear ?? Number(todayIso().slice(0, 4)));

@@ -531,6 +531,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/properties/{property_id}/card": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Property Card Get
+         * @description The Immobilien list's card (phase 10 §7.38, D535): the tenancies it shows with their
+         *     rent row, the rent and Pauschalen in force today summed by code, each loan's Restschuld
+         *     today (Berlin).
+         */
+        get: operations["property_card_get_api_properties__property_id__card_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/properties/{property_id}/purchase-summary": {
         parameters: {
             query?: never;
@@ -7495,6 +7517,44 @@ export interface components {
             payments?: components["schemas"]["TripPayment"][];
             /** Deductible */
             deductible: string;
+        };
+        /**
+         * CardLoan
+         * @description A loan of the property: its Restschuld on `as_of` (as services.loans.loan_summary
+         *     computes it; None before the payout or for terms that never amortise) and its Zinsbindung.
+         */
+        CardLoan: {
+            /**
+             * Loan Id
+             * Format: uuid
+             */
+            loan_id: string;
+            /** Lender */
+            lender: string;
+            /** Balance Today */
+            balance_today: string | null;
+            /** Fixed Until */
+            fixed_until: string | null;
+        };
+        /**
+         * CardTenancyRent
+         * @description A tenancy the list's card shows (per unit the one in force on `as_of`, else the next to
+         *     start) and its rent row on `as_of`, or on its start when `upcoming`; None before any row.
+         */
+        CardTenancyRent: {
+            /**
+             * Tenancy Id
+             * Format: uuid
+             */
+            tenancy_id: string;
+            /**
+             * Unit Id
+             * Format: uuid
+             */
+            unit_id: string;
+            /** Upcoming */
+            upcoming: boolean;
+            rent?: components["schemas"]["RentRowFigures"] | null;
         };
         /**
          * CarriedField
@@ -17354,6 +17414,33 @@ export interface components {
             /** Ownership Ended On */
             ownership_ended_on?: string | null;
         };
+        /**
+         * PropertyCardFigures
+         * @description GET /properties/{id}/card (phase 10 §7.38, D535): what the Immobilien list's card shows
+         *     that no other read serves, in one answer. `cold_rent_today` and `operating_costs_today`
+         *     are Σ over the tenancies in force on `as_of` (not the upcoming ones) of their rent row's
+         *     cold rent and, for terms other than `included`, its Pauschale or prepayment.
+         */
+        PropertyCardFigures: {
+            /**
+             * Property Id
+             * Format: uuid
+             */
+            property_id: string;
+            /**
+             * As Of
+             * Format: date
+             */
+            as_of: string;
+            /** Tenancies */
+            tenancies: components["schemas"]["CardTenancyRent"][];
+            /** Cold Rent Today */
+            cold_rent_today: string;
+            /** Operating Costs Today */
+            operating_costs_today: string;
+            /** Loans */
+            loans: components["schemas"]["CardLoan"][];
+        };
         /** PropertyCreate */
         PropertyCreate: {
             /** Label */
@@ -18415,6 +18502,16 @@ export interface components {
             operating_costs_prepayment?: string;
             /** Document Id */
             document_id?: string | null;
+        };
+        /**
+         * RentRowFigures
+         * @description The two figures of a rent row (tenancy.rent_schedule) the card shows.
+         */
+        RentRowFigures: {
+            /** Cold Rent */
+            cold_rent: string;
+            /** Operating Costs Prepayment */
+            operating_costs_prepayment: string;
         };
         /**
          * RentScheduleCreate
@@ -24230,6 +24327,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Property"];
+                };
+            };
+            /** @description Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5) */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    property_card_get_api_properties__property_id__card_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                property_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PropertyCardFigures"];
                 };
             };
             /** @description Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5) */

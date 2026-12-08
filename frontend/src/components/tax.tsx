@@ -39,6 +39,7 @@ import { type GuideContext, isTodo, WarningActionView, WhatToDo, resolveAction }
 import { useLoad, type Loaded } from "./useLoad";
 
 import "./tax.css";
+import { areaHref } from "./propertyAreas";
 
 /** "0", "0.00", "-0.0": a decimal string that is zero. */
 function isZero(value: string | null | undefined): boolean {
@@ -74,11 +75,11 @@ export function linkFor(ref: TaxSourceRef, propertyId?: string): Action | null {
     case "loan":
       return ref.id ? { href: `/loans/${ref.id}`, label: t.openLoan } : null;
     case "property":
-      return property ? { href: `/properties/${property}?tab=uebersicht`, label: t.masterData } : null;
+      return property ? { href: areaHref(property, "stammdaten"), label: t.masterData } : null;
     case "price_split":
-      return property ? { href: `/properties/${property}?tab=kauf#card-aufteilung`, label: t.priceSplit } : null;
+      return property ? { href: areaHref(property, "kauf"), label: t.priceSplit } : null;
     case "acquisition_cost":
-      return property ? { href: `/properties/${property}?tab=kauf`, label: t.acquisitionCosts } : null;
+      return property ? { href: areaHref(property, "kauf"), label: t.acquisitionCosts } : null;
     case "income_input":
       // The household's pay inputs, on Steuern › Eure Angaben since phase 10 D281.
       return { href: "/tax?tab=angaben", label: t.seeIncome };
@@ -872,7 +873,7 @@ export function LimitCard({ limit }: { limit: LimitStatus | null }) {
 // (Berlin) year's draft, or last year's when this year has no rule set yet. Nothing is shown
 // when neither draft can be computed or the property has no notarized date.
 
-async function taxFreeFrom(propertyId: string): Promise<string | null> {
+export async function taxFreeFrom(propertyId: string): Promise<string | null> {
   const year = Number(todayIso().slice(0, 4));
   for (const taxYear of [year, year - 1]) {
     try {

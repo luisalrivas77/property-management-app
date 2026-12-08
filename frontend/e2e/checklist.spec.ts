@@ -31,9 +31,12 @@ test("the Unterlagen tab shows a present and a missing item", async ({ page, sig
   expect(typed.status()).toBe(200);
   await apiCall(page, "POST", `/api/documents/${document.id}/links`, { target_type: "property", target_id: property.id });
 
+  // The old property page opens the flat's panel on Immobilien (§7.38, D524); its row
+  // „Steuer-Checkliste“ opens the checklist as a panel on top of it.
   await page.goto(`/properties/${property.id}`);
-  await page.getByRole("navigation", { name: "Bereiche" }).getByRole("link", { name: "Steuer-Checkliste" }).click();
-  await expect(page).toHaveURL(`/properties/${property.id}?tab=unterlagen`);
+  await expect(page).toHaveURL(`/properties#d-property-${property.id}`);
+  await page.getByRole("complementary", { name: "Wohnung Unterlagen" }).getByRole("link", { name: /^Steuer-Checkliste/ }).click();
+  await expect(page).toHaveURL(`/properties#d-area-${property.id}.checkliste`);
   await expect(page.getByRole("heading", { name: "Unterlagen für die Steuererklärung" })).toBeVisible();
 
   const contract = page.getByRole("listitem").filter({ hasText: "Grundlage für AfA und Spekulationsfrist" });
@@ -44,7 +47,7 @@ test("the Unterlagen tab shows a present and a missing item", async ({ page, sig
   await expect(grundsteuer).toContainText("Grundsteuerbescheid: fehlt");
   await expect(grundsteuer.getByRole("link", { name: "Unter Dokumente verknüpfen" })).toHaveAttribute(
     "href",
-    `/properties/${property.id}?tab=dokumente`,
+    `/properties#d-area-${property.id}.dokumente`,
   );
 
   // The purchase year is offered too, and the Kaufvertrag counts there as well.

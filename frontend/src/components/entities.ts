@@ -6,6 +6,7 @@ import type { LinkTarget, Loan, Owner, Property, Tenancy, Tenant, Unit } from "@
 
 import { formatter, translate } from "@/i18n";
 import { shared } from "@/i18n/shared";
+import { flatHref } from "./propertyAreas";
 
 export interface Directory {
   owners: Owner[];
@@ -93,7 +94,7 @@ export function targets(directory: Directory): Target[] {
     list.push({ type: "owner", id: owner.id, label: owner.full_name, href: "/owners" });
   }
   for (const property of directory.properties) {
-    list.push({ type: "property", id: property.id, label: property.label, href: `/properties/${property.id}` });
+    list.push({ type: "property", id: property.id, label: property.label, href: flatHref(property.id) });
   }
   for (const unit of directory.units) {
     const property = propertyById.get(unit.property_id);

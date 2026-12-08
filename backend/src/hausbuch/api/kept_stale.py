@@ -313,6 +313,7 @@ NEVER_STALE: dict[str, str] = {
     "/api/properties/{property_id}/acquisition-costs": _RECORD,
     "/api/properties/{property_id}/price-splits": _RECORD,
     "/api/properties/{property_id}/purchase-summary": _RECORD,
+    "/api/properties/{property_id}/card": _RECORD,
     "/api/properties/{property_id}/documents": _RECORD,
     "/api/properties/{property_id}/performance/actuals": _RECORD,
     "/api/properties/{property_id}/performance/projection": _RECORD,

@@ -30,6 +30,8 @@ import { Icon } from "@/lib/icons";
 
 import "@/components/pageRows.css";
 
+import { flatHref } from "@/components/propertyAreas";
+
 import { TenantForm } from "../TenantForm";
 
 export default function TenantPage() {
@@ -179,7 +181,7 @@ function TenancyPanel({ row, tenantId, onClose }: { row: TenancyRow; tenantId: s
     <DetailPanel title={unit?.label ?? t.tenancies} backLabel={t.tenancies} onClose={onClose}>
       <Facts
         rows={[
-          [t.property, property ? <Link href={`/properties/${property.id}`}>{property.label}</Link> : "–"],
+          [t.property, property ? <Link href={flatHref(property.id)}>{property.label}</Link> : "–"],
           [t.unit, unit ? <Link href={`/units/${unit.id}`}>{unit.label}</Link> : "–"],
           [t.role, roleOf(row, tenantId)],
           [t.moveIn, f.date(tenancy.start_date)],

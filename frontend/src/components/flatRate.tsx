@@ -22,6 +22,7 @@ import { collector, Field, FormBanner, Submit, useFormErrors } from "./form";
 import { todayIso } from "./format";
 import { decimalInput, toMoneyString } from "./input";
 import { ALLOCATION_CATEGORY } from "./labels";
+import { areaHref } from "./propertyAreas";
 import type { TodoEntry } from "./todos";
 import { ActionDialog, Loading } from "./ui";
 import { useLoad } from "./useLoad";
@@ -52,8 +53,9 @@ function unsigned(value: string): string {
 }
 
 export function flatRateCardHref(propertyId: string): string {
-  // On the property page beside the tenancies since phase 10 §7.6 (on Planung until then).
-  return `/properties/${propertyId}#${FLAT_RATE_CARD_ID}`;
+  // The Nebenkostenpauschalen panel on the Immobilien list since phase 10 §7.38 (D523; on the
+  // property page since §7.6, on Planung before that).
+  return areaHref(propertyId, "pauschalen");
 }
 
 export function rentChangeHref(tenancyId: string): string {
@@ -197,11 +199,23 @@ export function loadPauschaleChange(tenancyId: string): Promise<PauschaleChange 
 /** „Umlagefähigen Anteil eintragen“: one field, saved as a new reading of each plan of the
  * group (PUT /documents/{id}/hausgeld-passable), so plans of one start agree. After saving,
  * `onSaved` (default: the page reloads, so every to-do and the card read the check again). */
-export function PassableButton({ plans, onSaved }: { plans: FlatRatePlan[]; onSaved?: () => void }) {
+export function PassableButton({
+  plans,
+  onSaved,
+  label,
+  withPlanLinks = true,
+}: {
+  plans: FlatRatePlan[];
+  onSaved?: () => void;
+  /** The button's own words (12a: „Anteil von Hand eintragen“, §7.38 D530). */
+  label?: string;
+  /** false: the plan is linked elsewhere on the screen (12a's plan row). */
+  withPlanLinks?: boolean;
+}) {
   const t = useT(flatRateText);
   return (
     <>
-      <ActionDialog label={t.passableButton} title={t.passableTitle(groupName(plans))} buttonClass="secondary">
+      <ActionDialog label={label ?? t.passableButton} title={t.passableTitle(groupName(plans))} buttonClass="secondary">
         {(close) => (
           <PassableForm
             plans={plans}
@@ -213,11 +227,13 @@ export function PassableButton({ plans, onSaved }: { plans: FlatRatePlan[]; onSa
           />
         )}
       </ActionDialog>
-      {plans.map((plan) => (
-        <Link key={plan.document_id} href={`/documents/${plan.document_id}`}>
-          {plans.length > 1 ? t.openNamedPlan(planName(plan)) : t.openPlan}
-        </Link>
-      ))}
+      {withPlanLinks
+        ? plans.map((plan) => (
+            <Link key={plan.document_id} href={`/documents/${plan.document_id}`}>
+              {plans.length > 1 ? t.openNamedPlan(planName(plan)) : t.openPlan}
+            </Link>
+          ))
+        : null}
     </>
   );
 }

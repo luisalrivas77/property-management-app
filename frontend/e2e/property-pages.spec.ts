@@ -133,7 +133,7 @@ test("the tenant page reads in English: contact facts, the tenancy as a row and 
   await row.click();
   const panel = page.getByRole("complementary", { name: "Zimmer 2" });
   await expect(panel.getByText("Move-in", { exact: true })).toBeVisible();
-  await expect(panel.getByRole("link", { name: "Wohnung Seitenansicht" })).toHaveAttribute("href", `/properties/${property.id}`);
+  await expect(panel.getByRole("link", { name: "Wohnung Seitenansicht" })).toHaveAttribute("href", `/properties#d-property-${property.id}`);
   await expect(panel.locator(`a[href="/tenancies/${tenancy.id}"]`)).toBeVisible();
 
   await page.getByRole("button", { name: "Edit", exact: true }).click();
@@ -151,19 +151,19 @@ test("the property pages show the Summe, the AfA line, Restschuld heute and the 
   await apiCall(page, "POST", "/api/acquisition-costs", { property_id: property.id, kind: "real_estate_transfer_tax", amount: "17500.00" });
   await apiCall(page, "POST", "/api/acquisition-costs", { property_id: property.id, kind: "notary", amount: "3500.00" });
 
-  // An old ?tab= key (a bookmark, a stored link; D266) opens its card's section of mockup 25.
+  // An old ?tab= key (a bookmark, a stored link; D266) opens the area's panel on Immobilien
+  // (phase 10 §7.38, D524): Kauf & Nebenkosten, with the Nebenkosten's Summe on its card.
   await page.goto(`/properties/${property.id}?tab=nebenkosten`);
-  const sections = page.getByRole("navigation", { name: "Bereiche" });
-  await expect(sections.getByRole("link", { name: "Kauf & Nebenkosten" })).toHaveAttribute("aria-current", "page");
-  await expect(page.locator("#card-nebenkosten").getByRole("heading", { level: 2, name: "Nebenkosten", exact: true })).toBeVisible();
-  await expect(page.locator("#card-aufteilung")).toBeVisible();
-  const total = page.locator(".page-total");
-  await expect(total).toContainText("Summe");
-  await expect(total).toContainText("21.000,00 €");
+  await expect(page).toHaveURL(`/properties#d-area-${property.id}.kauf`);
+  const kauf = page.getByRole("complementary", { name: "Kauf & Nebenkosten" });
+  await expect(kauf.getByRole("region", { name: "Nebenkosten" })).toContainText("21.000,00 €");
+  await expect(kauf.locator(".k-maincard")).toContainText("plus 21.000,00 € Nebenkosten");
+  await expect(kauf.getByRole("region", { name: "Kaufpreisaufteilung" })).toBeVisible();
 
   // No split yet: a to-do with the buttons' own names, no amount. The split sits beside the
-  // Nebenkosten in the same section, so the old link lands on the same page.
+  // Nebenkosten in the same panel, so the old link lands on the same panel.
   await page.goto(`/properties/${property.id}?tab=kauf#card-aufteilung`);
+  await expect(page).toHaveURL(`/properties#d-area-${property.id}.kauf`);
   await expect(page.getByText(/^Noch keine AfA-Basis\..*„Aufteilung hinzufügen“.*„als AfA-Basis wählen“/)).toBeVisible();
   await expect(page.locator(".page-figs")).toHaveCount(0);
 
@@ -175,13 +175,10 @@ test("the property pages show the Summe, the AfA line, Restschuld heute and the 
   await expect(figures).toContainText("240.750,00 €");
   await expect(figures).toContainText("2 % ab Mai 2026");
 
-  // The Darlehen section's card and the loan page: Restschuld heute; the page also the anfängliche Tilgung.
+  // The old Darlehen section goes to the loan's own page when the flat has one loan (D524):
+  // Restschuld heute and the anfängliche Tilgung.
   await page.goto(`/properties/${property.id}?tab=darlehen`);
-  const card = page.locator("article").filter({ hasText: "Sparkasse Musterstadt" });
-  await expect(card.getByText("Restschuld heute", { exact: true })).toBeVisible();
-  await expect(card.locator(".page-big")).toHaveText(/^[\d.]+,\d\d €$/);
-
-  await page.goto(`/loans/${loan.id}`);
+  await expect(page).toHaveURL(`/loans/${loan.id}`);
   // Phase 10 §7.38 (D534): Restschuld heute is the main card's number, the anfängliche Tilgung its chip.
   const main = page.locator(".k-maincard");
   await expect(main.locator(".k-xl")).toHaveText(/^[\d.]+,\d\d €$/);

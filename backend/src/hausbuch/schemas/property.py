@@ -197,3 +197,47 @@ class PropertiesPaidIn(Schema):
 
     properties: list[PropertyPaidIn]
     total_paid_in: Money
+
+
+# --- The Immobilien list's card (phase 10 §7.38, D535) -------------------------------------
+
+
+class RentRowFigures(Schema):
+    """The two figures of a rent row (tenancy.rent_schedule) the card shows."""
+
+    cold_rent: NonNegativeMoney
+    operating_costs_prepayment: NonNegativeMoney
+
+
+class CardTenancyRent(Schema):
+    """A tenancy the list's card shows (per unit the one in force on `as_of`, else the next to
+    start) and its rent row on `as_of`, or on its start when `upcoming`; None before any row."""
+
+    tenancy_id: UUID
+    unit_id: UUID
+    upcoming: bool
+    rent: RentRowFigures | None = None
+
+
+class CardLoan(Schema):
+    """A loan of the property: its Restschuld on `as_of` (as services.loans.loan_summary
+    computes it; None before the payout or for terms that never amortise) and its Zinsbindung."""
+
+    loan_id: UUID
+    lender: str
+    balance_today: Money | None
+    fixed_until: date | None
+
+
+class PropertyCardFigures(Schema):
+    """GET /properties/{id}/card (phase 10 §7.38, D535): what the Immobilien list's card shows
+    that no other read serves, in one answer. `cold_rent_today` and `operating_costs_today`
+    are Σ over the tenancies in force on `as_of` (not the upcoming ones) of their rent row's
+    cold rent and, for terms other than `included`, its Pauschale or prepayment."""
+
+    property_id: UUID
+    as_of: date
+    tenancies: list[CardTenancyRent]
+    cold_rent_today: NonNegativeMoney
+    operating_costs_today: NonNegativeMoney
+    loans: list[CardLoan]

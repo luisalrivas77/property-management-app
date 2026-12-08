@@ -32,6 +32,7 @@ from hausbuch.schemas.property import (
     PriceSplitCreate,
     PropertiesPaidIn,
     Property,
+    PropertyCardFigures,
     PropertyCreate,
     PropertyOwnership,
     Unit,
@@ -58,6 +59,7 @@ from hausbuch.services.properties import (
     update_acquisition_cost,
     update_property,
 )
+from hausbuch.services.property_card import property_card
 from hausbuch.services.property_equity import properties_paid_in
 from hausbuch.services.tax import purchase_summary
 from hausbuch.services.units import list_units
@@ -188,6 +190,15 @@ def price_split_record(body: PriceSplitCreate, cmd: Cmd) -> PriceSplit:
 @router.post("/properties/{property_id}/price-splits/{split_id}/select")
 def price_split_select(property_id: UUID, split_id: UUID, cmd: Cmd) -> Property:
     return cmd.run(select_price_split, property_id, split_id)
+
+
+@router.get("/properties/{property_id}/card")
+def property_card_get(property_id: UUID, cmd: Cmd) -> PropertyCardFigures:
+    """The Immobilien list's card (phase 10 §7.38, D535): the tenancies it shows with their
+    rent row, the rent and Pauschalen in force today summed by code, each loan's Restschuld
+    today (Berlin)."""
+    today = datetime.now(LOCAL_TIME_ZONE).date()
+    return cmd.read(property_card, property_id, today=today)
 
 
 @router.get("/properties/{property_id}/purchase-summary")

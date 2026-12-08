@@ -70,6 +70,7 @@ import { useLoad, type Loaded } from "./useLoad";
 
 import "./tax.css";
 import "./taxGuide.css";
+import { areaHref } from "./propertyAreas";
 
 type TaxGuide = components["schemas"]["TaxGuide"];
 type GuideStep = components["schemas"]["GuideStep"];
@@ -1114,13 +1115,13 @@ function PropertyStepBody({
                   )
                 : t.notEntered,
             )}
-            change={{ href: `/properties/${propertyId}`, label: t.toUnits }}
+            change={{ href: areaHref(propertyId, "einheiten"), label: t.toUnits }}
           />
           <InputRow
             title={t.rowHandover}
             why={t.handoverWhy}
             value={property ? f.date(property.purchase_date) : "…"}
-            change={{ href: `/properties/${propertyId}?tab=kauf` }}
+            change={{ href: areaHref(propertyId, "kauf") }}
           />
         </ul>
         {!draft && contexts.data ? <p className="muted">{t.noDraft}</p> : null}

@@ -258,7 +258,7 @@ test("a read Kaufvertrag is reviewed, corrected at the field and applied", async
   await unit.getByLabel("Fläche (m²)").fill("54,3");
   await form.getByRole("button", { name: "Übernehmen" }).click();
   await expect(section.getByText("Übernommen.")).toBeVisible();
-  await expect(section.getByRole("link", { name: "Immobilie angelegt" })).toHaveAttribute("href", `/properties/${PROPERTY_ID}`);
+  await expect(section.getByRole("link", { name: "Immobilie angelegt" })).toHaveAttribute("href", `/properties#d-property-${PROPERTY_ID}`);
   const second = mock.applies[1] as { records: Json[] };
   expect(second.records.find((r) => r.key === "unit")).toMatchObject({ values: { label: "WE 3", floor_area_m2: "54.3" } });
 

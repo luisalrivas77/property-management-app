@@ -27,6 +27,7 @@ import { Icon } from "@/lib/icons";
 import { UnitForm } from "../UnitForm";
 
 import "@/components/pageRows.css";
+import { areaHref } from "@/components/propertyAreas";
 
 interface UnitData {
   unit: Unit;
@@ -57,7 +58,7 @@ export default function UnitPage() {
           <>
             <Breadcrumbs
               items={[
-                { href: `/properties/${property.id}?tab=uebersicht#card-einheiten`, label: property.label },
+                { href: areaHref(property.id, "einheiten"), label: property.label },
                 { label: unit.label },
               ]}
             />

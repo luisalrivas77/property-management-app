@@ -12,6 +12,7 @@ import { loans } from "@/i18n/loans";
 import { pages } from "@/i18n/pages";
 
 import { LoanForm } from "../LoanForm";
+import { flatHref } from "@/components/propertyAreas";
 
 export default function NewLoanPage() {
   return (
@@ -42,7 +43,7 @@ function NewLoan() {
             </p>
           ) : (
             <>
-              <Breadcrumbs items={[{ href: `/properties/${found.id}?tab=darlehen`, label: found.label }, { label: t.newTitle }]} />
+              <Breadcrumbs items={[{ href: flatHref(found.id), label: found.label }, { label: t.newTitle }]} />
               <h1>{t.newTitle}</h1>
               <div className="card">
                 <LoanForm propertyId={found.id} />

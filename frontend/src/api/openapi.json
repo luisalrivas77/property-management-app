@@ -1469,6 +1469,47 @@
         }
       }
     },
+    "/api/properties/{property_id}/card": {
+      "get": {
+        "summary": "Property Card Get",
+        "description": "The Immobilien list's card (phase 10 §7.38, D535): the tenancies it shows with their\nrent row, the rent and Pauschalen in force today summed by code, each loan's Restschuld\ntoday (Berlin).",
+        "operationId": "property_card_get_api_properties__property_id__card_get",
+        "parameters": [
+          {
+            "name": "property_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Property Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PropertyCardFigures"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/properties/{property_id}/purchase-summary": {
       "get": {
         "summary": "Property Purchase Summary",
@@ -19351,6 +19392,90 @@
         ],
         "title": "BusinessTrips",
         "description": "GET /business-trips?tax_year= (D403): the year's trips of every owner, the proposals\nfrom the open bookings, the paybacks no trip took, and the bookings they name."
+      },
+      "CardLoan": {
+        "properties": {
+          "loan_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Loan Id"
+          },
+          "lender": {
+            "type": "string",
+            "title": "Lender"
+          },
+          "balance_today": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Balance Today"
+          },
+          "fixed_until": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fixed Until"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "loan_id",
+          "lender",
+          "balance_today",
+          "fixed_until"
+        ],
+        "title": "CardLoan",
+        "description": "A loan of the property: its Restschuld on `as_of` (as services.loans.loan_summary\ncomputes it; None before the payout or for terms that never amortise) and its Zinsbindung."
+      },
+      "CardTenancyRent": {
+        "properties": {
+          "tenancy_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Tenancy Id"
+          },
+          "unit_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Unit Id"
+          },
+          "upcoming": {
+            "type": "boolean",
+            "title": "Upcoming"
+          },
+          "rent": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RentRowFigures"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "tenancy_id",
+          "unit_id",
+          "upcoming"
+        ],
+        "title": "CardTenancyRent",
+        "description": "A tenancy the list's card shows (per unit the one in force on `as_of`, else the next to\nstart) and its rent row on `as_of`, or on its start when `upcoming`; None before any row."
       },
       "CarriedField": {
         "properties": {
@@ -45035,6 +45160,56 @@
         ],
         "title": "Property"
       },
+      "PropertyCardFigures": {
+        "properties": {
+          "property_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Property Id"
+          },
+          "as_of": {
+            "type": "string",
+            "format": "date",
+            "title": "As Of"
+          },
+          "tenancies": {
+            "items": {
+              "$ref": "#/components/schemas/CardTenancyRent"
+            },
+            "type": "array",
+            "title": "Tenancies"
+          },
+          "cold_rent_today": {
+            "type": "string",
+            "pattern": "^[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Cold Rent Today"
+          },
+          "operating_costs_today": {
+            "type": "string",
+            "pattern": "^[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Operating Costs Today"
+          },
+          "loans": {
+            "items": {
+              "$ref": "#/components/schemas/CardLoan"
+            },
+            "type": "array",
+            "title": "Loans"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "property_id",
+          "as_of",
+          "tenancies",
+          "cold_rent_today",
+          "operating_costs_today",
+          "loans"
+        ],
+        "title": "PropertyCardFigures",
+        "description": "GET /properties/{id}/card (phase 10 §7.38, D535): what the Immobilien list's card shows\nthat no other read serves, in one answer. `cold_rent_today` and `operating_costs_today`\nare Σ over the tenancies in force on `as_of` (not the upcoming ones) of their rent row's\ncold rent and, for terms other than `included`, its Pauschale or prepayment."
+      },
       "PropertyCreate": {
         "properties": {
           "label": {
@@ -47823,6 +47998,28 @@
         "type": "object",
         "title": "RentRowCorrection",
         "description": "POST /rent-schedule/{row_id}/corrections: the correction row's values; an absent field\nkeeps the wrong row's value (correct_rent_row)."
+      },
+      "RentRowFigures": {
+        "properties": {
+          "cold_rent": {
+            "type": "string",
+            "pattern": "^[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Cold Rent"
+          },
+          "operating_costs_prepayment": {
+            "type": "string",
+            "pattern": "^[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Operating Costs Prepayment"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "cold_rent",
+          "operating_costs_prepayment"
+        ],
+        "title": "RentRowFigures",
+        "description": "The two figures of a rent row (tenancy.rent_schedule) the card shows."
       },
       "RentScheduleCreate": {
         "properties": {

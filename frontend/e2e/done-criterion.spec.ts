@@ -28,9 +28,12 @@ test("the done criterion: ETW, loan, tenancy, lease, corrected move-in, History 
     await page.getByLabel("Notartermin").fill("2024-03-15");
     await page.getByLabel("Übergang Besitz, Nutzen und Lasten").fill("2024-05-01");
     await page.getByRole("button", { name: "Immobilie anlegen" }).click();
-    await expect(page.getByRole("heading", { level: 1, name: "Wohnung Lindenstraße" })).toBeVisible();
-    propertyUrl = new URL(page.url()).pathname;
-    expect(propertyUrl).toMatch(/^\/properties\/[0-9a-f-]{36}$/);
+    // Phase 10 §7.38: a new property opens its shares as a panel on Immobilien (D524). The old
+    // page's URL stays the way in (an old link redirects to the area it names).
+    await expect(page).toHaveURL(/^[^#]*\/properties#d-area-[0-9a-f-]{36}\.anteile$/);
+    await expect(page.getByRole("heading", { level: 1, name: "Immobilien" })).toBeVisible();
+    const id = /d-area-([0-9a-f-]{36})\./.exec(page.url())?.[1];
+    propertyUrl = `/properties/${id}`;
   });
 
   await test.step("two units: the flat and a parking space", async () => {
@@ -39,8 +42,8 @@ test("the done criterion: ETW, loan, tenancy, lease, corrected move-in, History 
       { label: "TG-Stellplatz 12", area: "12,50", rooms: "", mea: "" },
     ]) {
       await page.goto(`${propertyUrl}?tab=einheiten`);
-      // Phase 10 (mockup 25): the old ?tab=einheiten opens Übersicht at its Einheiten card.
-      await page.locator("#card-einheiten").getByRole("link", { name: "Einheit anlegen" }).click();
+      // Phase 10 §7.38: the old ?tab=einheiten opens the Einheiten panel on Immobilien.
+      await page.getByRole("complementary", { name: "Einheiten" }).getByRole("link", { name: "Einheit anlegen" }).click();
       await expect(page.getByRole("heading", { name: "Einheit anlegen" })).toBeVisible();
       await page.getByLabel("Bezeichnung").fill(unit.label);
       await page.getByLabel("Fläche (m²)").fill(unit.area);
@@ -55,19 +58,20 @@ test("the done criterion: ETW, loan, tenancy, lease, corrected move-in, History 
       }
       await page.getByLabel("MEA (optional)").fill(unit.mea);
       await page.getByRole("button", { name: "Einheit anlegen" }).click();
-      // Phase 10 (mockup 25): the units are rows, not a table; a row opens its details beside the list.
-      await expect(page.getByRole("list", { name: "Einheiten" }).getByRole("link").filter({ hasText: unit.label })).toBeVisible();
+      // Saving goes back to the Einheiten panel: the units are rows that open their own panel.
+      await expect(page.getByRole("list", { name: "Alle Einheiten" }).getByRole("link").filter({ hasText: unit.label })).toBeVisible();
     }
-    await expect(page.getByRole("list", { name: "Einheiten" }).getByRole("listitem")).toHaveCount(2);
+    await expect(page.getByRole("list", { name: "Alle Einheiten" }).getByRole("link")).toHaveCount(2);
     // A share is shown with its percentage.
-    await expect(page.getByRole("list", { name: "Einheiten" }).getByRole("link").filter({ hasText: "WE 3" })).toContainText(
+    await expect(page.getByRole("list", { name: "Alle Einheiten" }).getByRole("link").filter({ hasText: "WE 3" })).toContainText(
       "85/1000 (8,5 %)",
     );
   });
 
   await test.step("the loan", async () => {
-    await page.getByRole("navigation", { name: "Bereiche" }).getByRole("link", { name: "Darlehen" }).click();
-    await page.getByRole("link", { name: "Darlehen anlegen" }).click();
+    // The flat's panel: „Zur Wohnung“ offers „Darlehen anlegen“ while there is no loan.
+    await page.goto(propertyUrl);
+    await page.getByRole("complementary", { name: "Wohnung Lindenstraße" }).getByRole("link", { name: /Darlehen anlegen/ }).click();
     await expect(page.getByRole("heading", { name: "Darlehen anlegen" })).toBeVisible();
     await page.getByLabel("Bank").fill("Sparkasse Musterstadt");
     await page.getByLabel("Darlehenssumme (€)").fill("240.000");
@@ -84,8 +88,8 @@ test("the done criterion: ETW, loan, tenancy, lease, corrected move-in, History 
   let tenancyUrl = "";
   await test.step("a tenant and the tenancy of the flat, with its initial rent", async () => {
     await page.goto(`${propertyUrl}?tab=einheiten`);
-    // Phase 10 (mockup 25): the unit's row opens its panel, which links to the unit's page.
-    await page.getByRole("list", { name: "Einheiten" }).getByRole("link").filter({ hasText: "WE 3" }).click();
+    // The unit's row opens its panel on top of Einheiten, which links to the unit's page.
+    await page.getByRole("list", { name: "Alle Einheiten" }).getByRole("link").filter({ hasText: "WE 3" }).click();
     await page.getByRole("complementary", { name: "WE 3" }).getByRole("link", { name: "Einheit öffnen" }).click();
     // Übersicht also shows „Mietverhältnis anlegen“ per vacant unit: wait for the unit's page.
     await expect(page).toHaveURL(/\/units\/[0-9a-f-]{36}$/);
@@ -153,22 +157,25 @@ test("the done criterion: ETW, loan, tenancy, lease, corrected move-in, History 
   });
 
   await test.step("the property shows who rents each unit, the tenant shows their tenancy", async () => {
-    await page.goto(propertyUrl);
-    const flat = page.getByRole("article", { name: "Mietverhältnis WE 3" });
-    await expect(flat.getByText("läuft · unbefristet")).toBeVisible();
-    await expect(flat.getByRole("link", { name: "Max Muster" })).toBeVisible();
-    await expect(flat.getByText("01.07.2024")).toBeVisible(); // the corrected move-in
-    await expect(flat.getByText("950,00 €", { exact: true })).toBeVisible();
+    // Phase 10 §7.38 (mockup 35d frames 1, 3): the flat's card on Immobilien lists each unit's
+    // tenancy with its cold rent; the row opens the tenancy's panel; a vacant unit reads „leer“.
+    await page.goto("/properties");
+    const tenancies = page.getByRole("list", { name: "Mietverhältnisse" });
+    const flatRow = tenancies.getByRole("link").filter({ hasText: "WE 3 · Max Muster" });
+    await expect(flatRow).toContainText("seit 01.07.2024"); // the corrected move-in
+    await expect(flatRow).toContainText("950,00 €");
+    await expect(tenancies.getByRole("link").filter({ hasText: "TG-Stellplatz 12" })).toContainText("leer");
+    await flatRow.click();
+    const flat = page.getByRole("complementary", { name: "WE 3 · Max Muster" });
+    await expect(flat.getByText("950,00 €", { exact: true }).first()).toBeVisible();
     await expect(flat.getByText("220,00 €", { exact: true })).toBeVisible();
-    await expect(flat.getByText("2.850,00 €, Barkaution / Kautionskonto")).toBeVisible();
-    await expect(flat.getByRole("link", { name: "Zum Mietverhältnis" })).toHaveAttribute("href", tenancyUrl);
-    const parking = page.getByRole("article", { name: "Mietverhältnis TG-Stellplatz 12" });
-    await expect(parking.getByRole("link", { name: "Mietverhältnis anlegen" })).toHaveAttribute("href", /^\/tenancies\/new\?unit=/);
+    await expect(flat).toContainText("2.850,00 €");
+    await expect(flat).toContainText("unbefristet");
+    await expect(flat.getByRole("link", { name: "Mietverhältnis öffnen" })).toHaveAttribute("href", tenancyUrl);
 
-    // Phase 10 (mockup 25): the units are a card on Übersicht, beside the current tenancies.
-    await page.getByRole("navigation", { name: "Bereiche" }).getByRole("link", { name: "Übersicht" }).click();
-    // Phase 10 (mockup 25): each unit is a row naming who rents it; its panel links the tenancy.
-    const rows = page.getByRole("list", { name: "Einheiten" }).getByRole("link");
+    // Einheiten: each unit is a row; its panel links the tenancy.
+    await page.goto(`${propertyUrl}?tab=einheiten`);
+    const rows = page.getByRole("list", { name: "Alle Einheiten" }).getByRole("link");
     await expect(rows.filter({ hasText: "TG-Stellplatz 12" })).toContainText("leer");
     await rows.filter({ hasText: "WE 3" }).click();
     await expect(
@@ -195,8 +202,7 @@ test("the done criterion: ETW, loan, tenancy, lease, corrected move-in, History 
   });
 
   await test.step("Verlauf: purchase → financing → possession → move-in (corrected) → rent", async () => {
-    await page.goto(propertyUrl);
-    await page.getByRole("navigation", { name: "Bereiche" }).getByRole("link", { name: "Verlauf" }).click();
+    await page.goto(`${propertyUrl}?tab=verlauf`);
     const entries = page.getByRole("list", { name: "Verlauf" }).getByRole("listitem");
     await expect(entries).toHaveText([
       /^15\.03\.2024\s*Kaufvertrag beurkundet\s*Kaufpreis 289\.000,00 €$/,
