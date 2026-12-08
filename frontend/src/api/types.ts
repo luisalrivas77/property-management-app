@@ -325,6 +325,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/properties/page": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Properties Page
+         * @description The Immobilien list's first view in one answer (phase 10 §7.38): per flat its units,
+         *     loans, every unit's tenancies, the card, the ownership (null without shares), the purchase
+         *     summary and the checklist of the default year; with the owners and the tenants.
+         */
+        get: operations["properties_page_api_properties_page_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/properties/payback": {
         parameters: {
             query?: never;
@@ -17551,6 +17573,37 @@ export interface components {
             shares: components["schemas"]["OwnerShare"][];
         };
         /**
+         * PropertyPage
+         * @description The flats in GET /properties's order, with GET /owners and GET /tenants.
+         */
+        PropertyPage: {
+            /** Flats */
+            flats: components["schemas"]["PropertyPageFlat"][];
+            /** Owners */
+            owners: components["schemas"]["Owner"][];
+            /** Tenants */
+            tenants: components["schemas"]["Tenant"][];
+        };
+        /**
+         * PropertyPageFlat
+         * @description One flat: GET /properties/{id}/units, /loans, /card, /ownership (None where that read
+         *     answers 404: no shares set yet), /purchase-summary and /checklist (the default year); the
+         *     tenancies are every unit's GET /units/{id}/tenancies, in the units' order.
+         */
+        PropertyPageFlat: {
+            property: components["schemas"]["Property"];
+            /** Units */
+            units: components["schemas"]["Unit"][];
+            /** Loans */
+            loans: components["schemas"]["Loan"][];
+            /** Tenancies */
+            tenancies: components["schemas"]["Tenancy"][];
+            card: components["schemas"]["PropertyCardFigures"];
+            ownership: components["schemas"]["PropertyOwnership"] | null;
+            purchase: components["schemas"]["PurchaseSummary"];
+            checklist: components["schemas"]["DocumentChecklist"];
+        };
+        /**
          * PropertyPaidIn
          * @description One property's own money put in (rules.property_equity.paid_in): purchase_price +
          *     acquisition_costs (Σ the Nebenkosten rows, the sum the AfA basis adds) + own_loan_costs
@@ -23952,6 +24005,35 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PropertiesPaidIn"];
+                };
+            };
+            /** @description Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5) */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    properties_page_api_properties_page_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PropertyPage"];
                 };
             };
             /** @description Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5) */

@@ -8,11 +8,10 @@
 // „Darlehen“ goes to the loan's own page. This page is the one place that renders a panel (only
 // the top panel of the stack is in the hash).
 //
-// Reads: the list, the owners and the tenants once; per flat its units, loans, tenancies (one per
-// unit, as every property screen reads them), shares and the card figures (D535, which replace
-// the former one rent read per tenancy). The purchase summary and the checklist of the visible
-// rows are asked after the cards; the reads of the folded rows (Nebenkostenpauschalen,
-// Dokumente, Verlauf, Protokoll) only when the fold or the flat's panel opens.
+// Reads: the first view is one request, GET /properties/page (every flat's units, loans,
+// tenancies, shares, card figures, purchase summary and checklist, with the owners and the
+// tenants); the reads of the folded rows (Nebenkostenpauschalen, Dokumente, Verlauf, Protokoll)
+// only when the fold or the flat's panel opens.
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 
@@ -62,60 +61,33 @@ interface Data {
   flats: Flat[];
   owners: Owner[];
   tenants: Tenant[];
+  /** Per flat, the purchase summary and the checklist the visible rows show. */
+  extras: Record<string, FlatExtras>;
 }
 
-async function loadFlat(property: Property, tenants: Tenant[]): Promise<Flat> {
-  const path = { params: { path: { property_id: property.id } } };
-  const [units, loans, card, ownership] = await Promise.all([
-    ok(api.GET("/api/properties/{property_id}/units", path)),
-    ok(api.GET("/api/properties/{property_id}/loans", path)),
-    ok(api.GET("/api/properties/{property_id}/card", path)),
-    ok(api.GET("/api/properties/{property_id}/ownership", path)).catch(
-      (error: unknown): PropertyOwnership | null => {
-        if (error instanceof ApiError && error.status === 404) return null; // no shares set yet
-        throw error;
-      },
-    ),
-  ]);
-  const tenancies = (
-    await Promise.all(
-      units.map((unit) =>
-        ok(
-          api.GET("/api/units/{unit_id}/tenancies", {
-            params: { path: { unit_id: unit.id } },
-          }),
-        ),
-      ),
-    )
-  ).flat();
-  return { property, units, loans, tenancies, tenants, card, ownership };
-}
-
+/** The whole first view in one request (GET /properties/page): per flat its units, loans, every
+ * unit's tenancies, shares, card figures, purchase summary and checklist, with the owners and
+ * the tenants. */
 async function loadData(): Promise<Data> {
-  const [list, owners, tenants] = await Promise.all([
-    ok(api.GET("/api/properties")),
-    ok(api.GET("/api/owners")),
-    ok(api.GET("/api/tenants")),
-  ]);
-  const flats = await Promise.all(
-    list.map((property) => loadFlat(property, tenants)),
+  const page = await ok(api.GET("/api/properties/page"));
+  const flats = page.flats.map(
+    ({ property, units, loans, tenancies, card, ownership }): Flat => ({
+      property,
+      units,
+      loans,
+      tenancies,
+      tenants: page.tenants,
+      card,
+      ownership: ownership ?? null,
+    }),
   );
-  return { flats, owners, tenants };
-}
-
-async function loadExtras(propertyId: string): Promise<FlatExtras> {
-  const path = { params: { path: { property_id: propertyId } } };
-  const [purchase, checklist] = await Promise.all([
-    ok(api.GET("/api/properties/{property_id}/purchase-summary", path)).catch(
-      () => null,
-    ),
-    ok(
-      api.GET("/api/properties/{property_id}/checklist", {
-        params: { path: { property_id: propertyId }, query: {} },
-      }),
-    ).catch(() => null),
-  ]);
-  return { purchase, checklist };
+  const extras = Object.fromEntries(
+    page.flats.map((flat) => [
+      flat.property.id,
+      { purchase: flat.purchase, checklist: flat.checklist },
+    ]),
+  );
+  return { flats, owners: page.owners, tenants: page.tenants, extras };
 }
 
 async function loadFolded(propertyId: string): Promise<FlatFolded> {
@@ -155,23 +127,14 @@ function useByFlat<T>(read: (propertyId: string) => Promise<T>) {
 export default function PropertiesPage() {
   const t = useT(messages);
   const state = useLoad(loadData);
-  const extras = useByFlat(loadExtras);
   const folded = useByFlat(loadFolded);
-  const askExtras = extras.ask;
   const askFolded = folded.ask;
   const flats = state.data?.flats;
 
-  useEffect(() => {
-    for (const flat of flats ?? []) askExtras(flat.property.id);
-  }, [flats, askExtras]);
-
   const reload = useCallback(() => {
     state.reload();
-    for (const flat of flats ?? []) {
-      askExtras(flat.property.id, true);
-      askFolded(flat.property.id, true);
-    }
-  }, [state, flats, askExtras, askFolded]);
+    for (const flat of flats ?? []) askFolded(flat.property.id, true);
+  }, [state, flats, askFolded]);
 
   return (
     <section>
@@ -187,7 +150,7 @@ export default function PropertiesPage() {
         {(data) => (
           <List
             data={data}
-            extras={extras.values}
+            extras={data.extras}
             folded={folded.values}
             askFolded={(id) => askFolded(id)}
             reload={reload}

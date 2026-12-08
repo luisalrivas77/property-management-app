@@ -104,7 +104,7 @@ from .checklist import checklist_facts
 from .documents import current_extraction, current_extractions
 from .loans import list_loans
 from .properties import get_ownership, get_property, list_acquisition_costs
-from .tenancies import list_rent_schedule
+from .tenancies import rent_schedules
 from .units import list_units
 
 _CONFIRMED = AllocationStatus.CONFIRMED.value
@@ -386,9 +386,10 @@ def _tenancies(conn: Connection, unit_ids: Sequence[UUID]) -> list[TaxTenancy]:
         .where(t.unit_id.in_(unit_ids))
         .order_by(t.start_date, t.id)
     ).all()
+    schedules = rent_schedules(conn, [row.id for row in rows])  # one statement, not one per tenancy
     tenancies = []
     for row in rows:
-        schedule = list_rent_schedule(conn, row.id)
+        schedule = schedules[row.id]
         superseded = {r.supersedes_id for r in schedule if r.supersedes_id is not None}
         rents = [
             TaxRent(

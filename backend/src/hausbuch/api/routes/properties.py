@@ -37,6 +37,7 @@ from hausbuch.schemas.property import (
     PropertyOwnership,
     Unit,
 )
+from hausbuch.schemas.property_page import PropertyPage
 from hausbuch.schemas.tax import PurchaseSummary
 from hausbuch.services.checklist import document_checklist
 from hausbuch.services.documents import LOCAL_TIME_ZONE
@@ -61,6 +62,7 @@ from hausbuch.services.properties import (
 )
 from hausbuch.services.property_card import property_card
 from hausbuch.services.property_equity import properties_paid_in
+from hausbuch.services.property_page import property_page
 from hausbuch.services.tax import purchase_summary
 from hausbuch.services.units import list_units
 
@@ -90,6 +92,15 @@ def properties_equity(cmd: Cmd) -> PropertiesPaidIn:
     (rules.property_equity). The net worth's „Wert minus Darlehen“ is unchanged."""
     today = datetime.now(LOCAL_TIME_ZONE).date()
     return cmd.read(properties_paid_in, today=today)
+
+
+@router.get("/properties/page")
+def properties_page(cmd: Cmd) -> PropertyPage:
+    """The Immobilien list's first view in one answer (phase 10 §7.38): per flat its units,
+    loans, every unit's tenancies, the card, the ownership (null without shares), the purchase
+    summary and the checklist of the default year; with the owners and the tenants."""
+    today = datetime.now(LOCAL_TIME_ZONE).date()
+    return cmd.read(property_page, today=today)
 
 
 @router.get("/properties/payback")

@@ -866,6 +866,35 @@
         }
       }
     },
+    "/api/properties/page": {
+      "get": {
+        "summary": "Properties Page",
+        "description": "The Immobilien list's first view in one answer (phase 10 §7.38): per flat its units,\nloans, every unit's tenancies, the card, the ownership (null without shares), the purchase\nsummary and the checklist of the default year; with the owners and the tenants.",
+        "operationId": "properties_page_api_properties_page_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PropertyPage"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/properties/payback": {
       "get": {
         "summary": "Properties Payback Route",
@@ -45475,6 +45504,101 @@
         ],
         "title": "PropertyOwnership",
         "description": "Shares per property must sum to exactly 1 (service-layer rule, see fixtures)."
+      },
+      "PropertyPage": {
+        "properties": {
+          "flats": {
+            "items": {
+              "$ref": "#/components/schemas/PropertyPageFlat"
+            },
+            "type": "array",
+            "title": "Flats"
+          },
+          "owners": {
+            "items": {
+              "$ref": "#/components/schemas/Owner"
+            },
+            "type": "array",
+            "title": "Owners"
+          },
+          "tenants": {
+            "items": {
+              "$ref": "#/components/schemas/Tenant"
+            },
+            "type": "array",
+            "title": "Tenants"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "flats",
+          "owners",
+          "tenants"
+        ],
+        "title": "PropertyPage",
+        "description": "The flats in GET /properties's order, with GET /owners and GET /tenants."
+      },
+      "PropertyPageFlat": {
+        "properties": {
+          "property": {
+            "$ref": "#/components/schemas/Property"
+          },
+          "units": {
+            "items": {
+              "$ref": "#/components/schemas/Unit"
+            },
+            "type": "array",
+            "title": "Units"
+          },
+          "loans": {
+            "items": {
+              "$ref": "#/components/schemas/Loan"
+            },
+            "type": "array",
+            "title": "Loans"
+          },
+          "tenancies": {
+            "items": {
+              "$ref": "#/components/schemas/Tenancy"
+            },
+            "type": "array",
+            "title": "Tenancies"
+          },
+          "card": {
+            "$ref": "#/components/schemas/PropertyCardFigures"
+          },
+          "ownership": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PropertyOwnership"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "purchase": {
+            "$ref": "#/components/schemas/PurchaseSummary"
+          },
+          "checklist": {
+            "$ref": "#/components/schemas/DocumentChecklist"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "property",
+          "units",
+          "loans",
+          "tenancies",
+          "card",
+          "ownership",
+          "purchase",
+          "checklist"
+        ],
+        "title": "PropertyPageFlat",
+        "description": "One flat: GET /properties/{id}/units, /loans, /card, /ownership (None where that read\nanswers 404: no shares set yet), /purchase-summary and /checklist (the default year); the\ntenancies are every unit's GET /units/{id}/tenancies, in the units' order."
       },
       "PropertyPaidIn": {
         "properties": {
