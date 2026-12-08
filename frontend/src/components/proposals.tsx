@@ -34,7 +34,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 
 import { api, ok } from "@/api/client";
-import { aiErrorText } from "@/api/errors";
+import { aiErrorText, hasAiErrorText } from "@/api/errors";
 import type {
   AppliedEntity,
   DocumentDetail,
@@ -63,7 +63,9 @@ import {
 } from "@/i18n/proposals";
 
 import { DocumentExplanationBox, ImportStoredExchangeExport, ImportStoredStatement, NO_TAX_YEAR } from "./documents";
+import { CardIcon } from "./cardIcon";
 import { FieldHelpNote } from "./fieldHelp";
+import { Card, CardHead } from "./kit";
 import { isHelpForm } from "./returnInputFields";
 import type { Directory } from "./entities";
 import { targets, tenantName } from "./entities";
@@ -1155,16 +1157,28 @@ export function ProposalSection({
       </div>
     );
   } else if (proposal.status === "failed") {
+    // §7.37 (mockup 35c frame 9): „Was ist passiert?“ with one plain sentence, never the code; a
+    // code the catalogue does not know gets the generic sentence.
+    const known = hasAiErrorText(proposal.error_code);
+    const entry = manualEntry(proposal.kind, directory);
     body = (
       <div className="stack">
-        <div className="notice notice-error" role="alert">
-          <p>
-            {t.couldNotRead} {aiErrorText(proposal.error_code)}
-            {proposal.error_code ? <code className="error-code">{proposal.error_code}</code> : null}
-          </p>
+        <div role="alert">
+          <Card variant="top" tone="down">
+            <CardHead icon={<CardIcon name="warn" />}>{t.whatHappened}</CardHead>
+            <p>
+              {known ? `${t.couldNotRead} ` : ""}
+              {aiErrorText(proposal.error_code)}
+            </p>
+            <p className="muted">{t.byHandPlease}</p>
+          </Card>
         </div>
-        <ManualEntry kind={proposal.kind} directory={directory} />
-        <div className="row">{rerunButton(t.readAgain, null)}</div>
+        <div className="row">
+          {rerunButton(t.readAgain, null)}
+          <Link href={entry.href} className="button-link secondary">
+            {t.manualEntry}
+          </Link>
+        </div>
       </div>
     );
   } else {

@@ -450,6 +450,11 @@ export const AI_ERROR_TEXT: Record<string, string> = {
     "Das ist ein Export einer Börse (BISON, Binance oder Kraken). Hausbuch liest ihn selbst, ohne KI, auf das Konto der Börse ein: mit „Auf Konto importieren“ auf der Seite dieses Dokuments oder unter Zu prüfen, direkt aus der gespeicherten Datei, ohne sie noch einmal hochzuladen. Gibt es das Konto noch nicht, legt „Konto anlegen und einlesen“ es an.",
 };
 
+/** Whether the catalogue has its own sentence for this code (else `aiErrorText` is the generic one). */
+export function hasAiErrorText(code: string | null): boolean {
+  return code !== null && (code in AI_ERROR_TEXT || code in AI_ERROR_TEXT_EN);
+}
+
 /** The German sentence for a proposal's error code; unknown codes get a generic one. */
 export function aiErrorText(code: string | null): string {
   if (english()) return (code && (AI_ERROR_TEXT_EN[code] ?? AI_ERROR_TEXT[code])) || ERROR_TEXT_EN.documentUnreadable;

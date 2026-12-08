@@ -30,12 +30,12 @@ function Capture() {
   const fromDocuments = useSearchParams().get("von") === "dokumente";
   return (
     <section className="dk-capture">
-      <p className="eyebrow">
-        {fromDocuments ? <Link href="/documents">‹ {nav.documents}</Link> : <Link href="/inbox">{nav.inbox}</Link>}
-      </p>
       <div className="page-head">
-        <h1>{t.takePhoto}</h1>
+        <h1>{t.title}</h1>
       </div>
+      <p className="eyebrow dk-back">
+        {fromDocuments ? <Link href="/documents">‹ {nav.documents}</Link> : <Link href="/inbox">‹ {nav.inbox}</Link>}
+      </p>
       <CaptureScreen />
     </section>
   );
