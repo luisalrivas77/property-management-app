@@ -50,7 +50,7 @@ async function openSection(page: Page, title: string): Promise<void> {
 }
 
 function sectionToggle(page: Page, title: string) {
-  return page.getByRole("region", { name: "Zu erledigen" }).getByRole("button", { name: new RegExp(`^${title}`) });
+  return page.getByRole("region", { name: "Offene Punkte" }).getByRole("button", { name: new RegExp(`^${title}`) });
 }
 
 test("an unmatched line is split by hand into two rows; Bestätigen waits until Rest is 0", async ({ page, signedIn }) => {
@@ -74,9 +74,9 @@ test("an unmatched line is split by hand into two rows; Bestätigen waits until 
   await lines.click();
   await expect(lines).toHaveAttribute("aria-expanded", "true");
   await expect(queue.getByRole("button")).toHaveCount(22);
-  // „Empfänger suchen“ narrows the lines by payee, booking text or purpose, case ignored, and
+  // „Suchen“ narrows the lines by payee, booking text or purpose, case ignored, and
   // says so; clearing it shows them all again.
-  const search = page.getByLabel("Empfänger suchen");
+  const search = page.getByLabel("Suchen", { exact: true });
   await search.fill("verwendungszweck 22");
   await expect(queue.getByRole("button")).toHaveCount(1);
   await expect(page.getByText("1 von 22", { exact: true })).toBeVisible();
@@ -90,7 +90,7 @@ test("an unmatched line is split by hand into two rows; Bestätigen waits until 
   await expect(queue.getByRole("button")).toHaveCount(22);
   // D50: unmatched lines can be sent to the model again; this API runs with the AI layer off,
   // so the request is refused with that reason.
-  const queueCard = page.getByRole("region", { name: "Zu erledigen" });
+  const queueCard = page.getByRole("region", { name: "Offene Punkte" });
   await queueCard.getByRole("button", { name: "KI-Vorschläge holen" }).click();
   await expect(queueCard.getByRole("alert")).toContainText("Die KI ist nicht eingerichtet");
   await expect(queue.getByRole("button")).toHaveCount(22);
@@ -182,7 +182,7 @@ test("a line without an IBAN offers no rule box, only a purpose pattern", async 
   // more (phase 10 §7.6, it is in the detail panel), so the line is found by the search, which
   // still matches the purpose.
   const queue = page.getByRole("list", { name: "Zahlungen zuordnen" });
-  await page.getByLabel("Empfänger suchen").fill("Verwendungszweck 5");
+  await page.getByLabel("Suchen", { exact: true }).fill("Verwendungszweck 5");
   const line = queue.getByRole("button");
   await expect(line).toHaveCount(1);
   await expect(line).toContainText("ABSCHLUSS");
@@ -190,7 +190,10 @@ test("a line without an IBAN offers no rule box, only a purpose pattern", async 
 
   const panel = page.getByRole("complementary", { name: "Ausgewählte Zahlung" });
   await expect(panel.getByRole("heading", { name: /ABSCHLUSS/ })).toBeVisible();
-  await expect(panel.getByLabel("Künftig immer so zuordnen")).toHaveCount(0);
+  // §7.35 (b) 1, D463: the rule card stays, greyed out with its reason; the typed pattern is
+  // one tap further, „Anderen Anfang eintragen …“.
+  await expect(panel.getByLabel("Künftig immer so zuordnen")).toBeDisabled();
+  await panel.getByRole("button", { name: "Anderen Anfang eintragen …" }).click();
   const pattern = panel.getByLabel("Muster im Verwendungszweck (optional)");
   await expect(pattern).toBeVisible();
 
@@ -334,7 +337,7 @@ test("an unreadable typed key shows its card under Automatisch, linking to Zugan
   await page.route("**/api/inbox", (route) => (route.request().method() === "GET" ? route.fulfill({ json: [card] }) : route.fallback()));
   await page.goto("/inbox");
   await expect(sectionToggle(page, "Automatisch")).toHaveAttribute("aria-expanded", "true");
-  const queue = page.getByRole("region", { name: "Zu erledigen" });
+  const queue = page.getByRole("region", { name: "Offene Punkte" });
   await expect(queue.getByText("Gespeicherte Zugangsschlüssel lassen sich nicht mehr lesen", { exact: true })).toBeVisible();
   await expect(queue.getByText("Schlüssel unlesbar", { exact: true })).toBeVisible();
   await expect(queue).toContainText("Der Bankabruf läuft nicht");

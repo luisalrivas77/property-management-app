@@ -94,6 +94,7 @@ import type { Account, Document, ExchangeMovementRow, PossibleDuplicate, Stateme
 import type { components } from "@/api/types";
 import { formatter, translate, useT } from "@/i18n";
 import { inbox } from "@/i18n/inbox";
+import { zuPruefen } from "@/i18n/zuPruefen";
 import { todosText } from "@/i18n/todos";
 import { ErrorNotice } from "@/lib/ErrorNotice";
 import { notifyInboxChanged, withBudgetCards } from "@/lib/inboxCount";
@@ -105,6 +106,7 @@ import { FieldDescription, InfoToggle } from "./form";
 import { ALLOCATION_CATEGORY, APP_SECRETS_ANCHOR, CHAIN, INBOX_ITEM_KIND } from "./labels";
 import { ReminderDone, reminderLabel, reminderLink, type Reminder } from "./reminders";
 import { reminderTodo } from "./todos";
+import { Chip, MainCard } from "./kit";
 import { ActionDialog, Notice } from "./ui";
 import { ChangeAnswers } from "./wallet-cards";
 
@@ -204,6 +206,40 @@ const SECTION_OF: Record<InboxItemKind, SectionKey> = {
   // Phase 10 §7.18 (e) 5: the AI's kind of a payment below its threshold, a question.
   spending_kind: "lines",
 };
+
+/** §7.35 (c) 2, D467, Q-O301: the main card „Offene Punkte“ with its count and three chips:
+ * the payments to allocate, the accounts' items (statements, duplicates, transfers, exchanges,
+ * wallets) and the rest. */
+const ACCOUNT_SECTIONS: readonly SectionKey[] = ["imports", "duplicates", "transfers", "exchanges", "wallets"];
+
+export function OpenItems({ data }: { data: InboxData }) {
+  const z = useT(zuPruefen);
+  const sections = data.items.map(sectionOf);
+  const payments = sections.filter((section) => section === "lines").length;
+  const accounts = sections.filter((section) => ACCOUNT_SECTIONS.includes(section)).length;
+  return (
+    <MainCard
+      title={<h2 id="inbox-queue-title">{z.openItems}</h2>}
+      number={data.items.length}
+      size="big"
+      chips={
+        <>
+          <Chip nb>{z.chipPayments(payments)}</Chip>
+          <Chip nb>{z.chipAccounts(accounts)}</Chip>
+          <Chip nb>{z.chipOther(data.items.length - payments - accounts)}</Chip>
+        </>
+      }
+    />
+  );
+}
+
+/** §7.35 (c) 2, D467: Zahlungen zuordnen shows its first four plain rows; a row asking a question
+ * („Ein Abo?“, „Nicht zugeordnet“) and the selected one never fold. */
+const PLAIN_SHOWN = 4;
+
+function asks(item: InboxItem): boolean {
+  return item.kind !== "allocation_proposed" || !!item.question;
+}
 
 /** A line kind without a line id cannot open the panel: it is listed under Weitere Punkte,
  * with its kind and reasoning, rather than dropped. */
@@ -424,8 +460,11 @@ export function InboxList({
   onChanged: () => void;
 }) {
   const t = useT(inbox);
-  // „Empfänger suchen“: narrows the Zahlungen zuordnen section only; kept in this component.
+  const z = useT(zuPruefen);
+  // „Suchen“: narrows the Zahlungen zuordnen section only; kept in this component.
   const [query, setQuery] = useState("");
+  // §7.35 (c) 2: the plain payments past the first four, unfolded.
+  const [allLines, setAllLines] = useState(false);
   const searchId = useId();
   const needle = query.trim();
   // Folding: the person's choices (remembered), else the first section with items open.
@@ -478,6 +517,16 @@ export function InboxList({
         const bodyId = `inbox-section-${section}-body`;
         // While the search holds text its section stays open; folding it clears the search.
         const open = filtering || isOpen(section);
+        let plain = 0;
+        const visible =
+          section !== "lines" || filtering || allLines
+            ? items
+            : items.filter((item) => {
+                if (asks(item) || item.transaction_id === selected) return true;
+                plain += 1;
+                return plain <= PLAIN_SHOWN;
+              });
+        const folded = items.length - visible.length;
         function toggle() {
           if (open && filtering) setQuery("");
           choose({ [section]: !open });
@@ -515,7 +564,7 @@ export function InboxList({
                 <p className="muted inbox-empty">{t.noMatch(needle)}</p>
               ) : (
                 <ul className="inbox-list" aria-label={title}>
-                  {items.map((item) => {
+                  {visible.map((item) => {
                     // A possible duplicate also names its later line, which may sit in two pairs: its own id first.
                     // A forwarded document can arrive in two mails, and a failed mail names no id: the time tells them apart.
                     // A transfer card is keyed by its leg: two exchange deposits of one import share the import id and time.
@@ -537,6 +586,15 @@ export function InboxList({
                   })}
                 </ul>
               )}
+              {folded > 0 ? (
+                <button type="button" className="link inbox-more" onClick={() => setAllLines(true)}>
+                  {z.allPayments(items.length)}
+                </button>
+              ) : section === "lines" && allLines && !filtering && items.length > PLAIN_SHOWN ? (
+                <button type="button" className="link inbox-more" onClick={() => setAllLines(false)}>
+                  {z.fewerPayments}
+                </button>
+              ) : null}
             </div>
           </section>
         );

@@ -31,15 +31,17 @@ import { DetailLayout, DetailPanel, useDetail } from "@/components/DetailPanel";
 import { CameraIcon, PageStripCard, PhotoInput, usePageStrip } from "@/components/capture";
 import { documentLabel, storeAsDocument, UPLOAD_ACCEPT, type Uploaded } from "@/components/documents";
 import { api, ok } from "@/api/client";
-import { InboxList, isLineItem, loadInbox, privateAccount, type InboxItem } from "@/components/inbox";
+import { InboxList, isLineItem, loadInbox, OpenItems, privateAccount, type InboxItem } from "@/components/inbox";
+import { Card, CardHead } from "@/components/kit";
 import { ALLOCATION_CATEGORY } from "@/components/labels";
-import { OneOffMark } from "@/components/oneOffMark";
+import { applyHeldKind, PaymentKindCard, type PaymentKind } from "@/components/paymentKind";
 import { Loading, Notice } from "@/components/ui";
 import { useLoad } from "@/components/useLoad";
 import { ErrorNotice } from "@/lib/ErrorNotice";
 import { useT, type Translation } from "@/i18n";
 import { common } from "@/i18n/common";
 import { inbox as messages } from "@/i18n/inbox";
+import { zuPruefen } from "@/i18n/zuPruefen";
 import { notifyInboxChanged, resetInbox } from "@/lib/inboxCount";
 
 type T = Translation<(typeof messages)["de"]>;
@@ -66,6 +68,7 @@ const PHOTOS = "seiten";
 
 function Inbox() {
   const t = useT(messages);
+  const z = useT(zuPruefen);
   const router = useRouter();
   const search = useSearchParams();
   const detail = useDetail("umsatz");
@@ -74,6 +77,9 @@ function Inbox() {
   const selected = detail.id ?? linked;
   const inbox = useLoad(loadInbox);
   const [saved, setSaved] = useState<TransactionAllocations | null>(null);
+  // §7.35 (a), D455: „So zählt die Zahlung“ on a payment not confirmed yet, written after „Bestätigen“.
+  const [held, setHeld] = useState<{ id: string; kind: PaymentKind } | null>(null);
+  const [kindError, setKindError] = useState<unknown>(null);
   const [uploads, setUploads] = useState<UploadNote[]>([]);
   const strip = usePageStrip();
   const photosOpen = photos.id === PHOTOS;
@@ -174,14 +180,26 @@ function Inbox() {
     };
   }, [saved, reload]);
 
-  function onSaved(result: TransactionAllocations) {
+  async function onSaved(result: TransactionAllocations) {
+    const held = heldKind;
     setSaved(result);
+    setKindError(null);
     close();
     // Forget the menu's kept list at once: the page announces its new count only when its reload
     // lands, which never happens if the person leaves first.
     resetInbox();
+    if (held !== "normal") {
+      try {
+        await applyHeldKind(result.transaction.id, held);
+      } catch (caught) {
+        setKindError(caught);
+      }
+    }
     inbox.reload();
   }
+
+  // The held choice belongs to the payment it was made on; another payment starts at Normal.
+  const heldKind: PaymentKind = held !== null && held.id === selected ? held.kind : "normal";
 
   const item = inbox.data?.items.find((entry) => isLineItem(entry) && entry.transaction_id === selected);
 
@@ -213,16 +231,28 @@ function Inbox() {
   ) : selected ? (
     <DetailPanel key="umsatz" title={t.selectedPayment} backLabel={t.title} onClose={close}>
       {account ? <p className="muted">{t.privateAccount(account.label)}</p> : null}
-      <AllocationPanel key={selected} transactionId={selected} reasoning={item?.reasoning} question={item?.question} onSaved={onSaved} />
-      {/* Phase 10 §7.18 (g), (e) 5: the payment's one-off part and its answers, which also answer
-          Zu prüfen's „Einmalig?“ / „Ein Abo?“; the server lists none for a rental line. */}
-      <OneOffMark
-        key={`one-off-${selected}`}
+      <AllocationPanel
+        key={selected}
         transactionId={selected}
-        onChanged={() => {
-          resetInbox();
-          inbox.reload();
-        }}
+        reasoning={item?.reasoning}
+        question={item?.question}
+        onSaved={(result) => void onSaved(result)}
+        inbox
+        kindSlot={
+          /* Phase 10 §7.35 (a), D455: one card per part, also answering Zu prüfen's „Einmalig?“ /
+             „Ein Abo?“; the server lists none for a rental line, a transfer or income. */
+          <PaymentKindCard
+            key={`kind-${selected}`}
+            transactionId={selected}
+            privatePayment={account !== undefined}
+            held={heldKind}
+            onHold={(kind) => setHeld({ id: selected, kind })}
+            onChanged={() => {
+              resetInbox();
+              inbox.reload();
+            }}
+          />
+        }
       />
     </DetailPanel>
   ) : null;
@@ -262,21 +292,26 @@ function Inbox() {
             {saved.rule ? t.ruleSaved : null}
           </Notice>
         ) : null}
+        <ErrorNotice error={kindError} />
       </div>
 
       <div className="inbox-page-list">
         <DetailLayout panel={panel}>
-          <section className="card inbox-queue" aria-labelledby="inbox-queue-title">
-            <div className="inbox-queue-head">
-              <h2 id="inbox-queue-title">{t.todo}</h2>
-              {inbox.data && inbox.data.items.length > 0 ? <span className="muted">{t.summary(inbox.data.items.length)}</span> : null}
-            </div>
+          {/* Phase 10 §7.35 (c) 2, D467: the main card „Offene Punkte“, then one card per section;
+              the empty state is a card too. */}
+          <section className="inbox-queue zp-list" aria-label={z.openItems}>
             <Loading state={inbox}>
               {(data) =>
                 data.items.length === 0 ? (
-                  <p className="muted inbox-empty">{t.empty}</p>
+                  <Card label={z.emptyTitle}>
+                    <CardHead>{z.emptyTitle}</CardHead>
+                    <p className="muted zp-line inbox-empty">{z.emptyLine}</p>
+                  </Card>
                 ) : (
-                  <InboxList data={data} selected={selected} onSelect={select} onChanged={inbox.reload} />
+                  <>
+                    <OpenItems data={data} />
+                    <InboxList data={data} selected={selected} onSelect={select} onChanged={inbox.reload} />
+                  </>
                 )
               }
             </Loading>

@@ -93,19 +93,21 @@
 // - Phase 3 (§11 "Inputs"): under a confirmed line, its repairs and renovation rows get their
 //   tax questions (components/taxInputs.tsx), in their own form beside this one.
 import Link from "next/link";
-import { useCallback, useId, useMemo, useState, type FormEvent } from "react";
+import { useCallback, useId, useMemo, useState, type FormEvent, type ReactNode } from "react";
 
 import { api, ok } from "@/api/client";
 import type { components } from "@/api/types";
 import { type Formatter, localized, useFormat, useT } from "@/i18n";
 import { allocationsText } from "@/i18n/allocations";
 import { common } from "@/i18n/common";
+import { zuPruefen } from "@/i18n/zuPruefen";
 
 import { DocumentPicker } from "./documents";
 import { loadDirectory, partyNames, type Directory } from "./entities";
 import { collector, Field, FormBanner, useFormErrors, type FieldMessages } from "./form";
 import { decimalInput, toSignedMoneyString } from "./input";
 import { ALLOCATION_CATEGORY, ALLOCATION_METHOD, categoryGroups } from "./labels";
+import { Card, CardHead, Chip, MainCard } from "./kit";
 import { AllocationTaxInputs } from "./taxInputs";
 import { Loading } from "./ui";
 import { useLoad } from "./useLoad";
@@ -301,11 +303,18 @@ export function AllocationPanel({
   reasoning,
   question,
   onSaved,
+  inbox = false,
+  kindSlot,
 }: {
   transactionId: string;
   reasoning?: string | null;
   question?: string | null;
   onSaved: (result: TransactionAllocations) => void;
+  /** Phase 10 §7.35 (D463–D465, D469): Zu prüfen's panel (stacked facts, cards, the rule card
+   * always shown); off elsewhere, so Konten keeps its panel. */
+  inbox?: boolean;
+  /** „So zählt die Zahlung“, placed between Zuordnung and Regel (inbox only). */
+  kindSlot?: ReactNode;
 }) {
   const load = useCallback(async (): Promise<Loaded> => {
     const [view, directory] = await Promise.all([
@@ -331,6 +340,8 @@ export function AllocationPanel({
             reasoning={reasoning}
             question={question}
             onSaved={onSaved}
+            inbox={inbox}
+            kindSlot={kindSlot}
           />
           <AllocationTaxInputs allocations={view.allocations} />
         </>
@@ -355,6 +366,8 @@ function AllocationEditor({
   reasoning,
   question,
   onSaved,
+  inbox = false,
+  kindSlot,
 }: {
   view: TransactionAllocations;
   directory: Directory;
@@ -362,6 +375,8 @@ function AllocationEditor({
   reasoning?: string | null;
   question?: string | null;
   onSaved: (result: TransactionAllocations) => void;
+  inbox?: boolean;
+  kindSlot?: ReactNode;
 }) {
   const line = view.transaction;
   const current = view.allocations;
@@ -386,6 +401,10 @@ function AllocationEditor({
   const [rebook, setRebook] = useState(false);
   // D162 amended (8): „IBAN als Einzahlungskonto von … merken“, ticked until unticked.
   const [learnIban, setLearnIban] = useState(true);
+  // §7.35 (b) 2, D464: the start of the purpose ticked (null: the first offered), and whether
+  // „Anderen Anfang eintragen …“ opened the typed field.
+  const [startChoice, setStartChoice] = useState<string | null>(null);
+  const [otherStart, setOtherStart] = useState(false);
   const [busy, setBusy] = useState(false);
   const learnId = useId();
   const patternId = useId();
@@ -395,6 +414,7 @@ function AllocationEditor({
   const ibanId = useId();
   const t = useT(allocationsText);
   const c = useT(common);
+  const z = useT(zuPruefen);
   const f = useFormat();
 
   const keys = useMemo(
@@ -412,7 +432,20 @@ function AllocationEditor({
   // pattern field: a payment service's line naming no merchant (no_merchant), or a line
   // naming another own account's IBAN, always a transfer (own_iban, D160 amended (5)).
   const noRule = (view.no_merchant ?? false) || (view.own_iban ?? false);
+  // §7.35 (b) 2, D464: in Zu prüfen the purpose's starts replace the one suggestion's field.
+  const starts =
+    inbox &&
+    !noRule &&
+    !view.can_learn_rule &&
+    current.length === 1 &&
+    rows.length === 1 &&
+    rows[0]?.category === current[0]?.category
+      ? (view.suggested_purpose_starts ?? [])
+      : [];
+  const start = starts.find((offer) => offer.pattern === startChoice) ?? starts[0] ?? null;
+  const useStarts = start !== null;
   const suggestion =
+    !useStarts &&
     !noRule &&
     suggestedPattern !== null &&
     !view.can_learn_rule &&
@@ -434,7 +467,10 @@ function AllocationEditor({
     (narrowOffer.category == null || narrowOffer.category === narrowCategory)
       ? narrowOffer
       : null;
-  const ruleField = view.can_learn_rule || suggestion !== null || narrow !== null ? "learn_rule" : "purpose_pattern";
+  const ruleField =
+    view.can_learn_rule || suggestion !== null || narrow !== null || (useStarts && !otherStart)
+      ? "learn_rule"
+      : "purpose_pattern";
   const form = useFormErrors(keys, {
     "rule.invalid_pattern": "purpose_pattern",
     "rule.not_learnable": ruleField,
@@ -548,18 +584,24 @@ function AllocationEditor({
       allocation_set: { transaction_id: line.id, allocations: drafts, method: "user", confidence: "1" },
       learn_rule: noRule
         ? false
-        : view.can_learn_rule || suggestion !== null
+        : useStarts && !otherStart
           ? learn
-          : narrow !== null
-            ? narrowChoice
-            : typed !== "" && blocked === null,
+          : view.can_learn_rule || suggestion !== null
+            ? learn
+            : narrow !== null
+              ? narrowChoice
+              : typed !== "" && blocked === null,
       purpose_pattern: noRule || narrow !== null
         ? null
-        : suggestion !== null
-          ? suggested
-          : view.can_learn_rule || typed === "" || blocked !== null
-            ? null
-            : typed,
+        : useStarts && !otherStart
+          ? learn
+            ? start.pattern
+            : null
+          : suggestion !== null
+            ? suggested
+            : view.can_learn_rule || typed === "" || blocked !== null
+              ? null
+              : typed,
       same_amount_only: (asked !== null && sameAmountOnly === true) || (narrow !== null && narrowChoice),
       rebook_earlier: canRebook && rebook,
       learn_deposit_iban: showIbanBox && learnIban,
@@ -581,14 +623,63 @@ function AllocationEditor({
     }
   }
 
+  // §7.35 (b) 3, D465: how many waiting payments the ticked rule also books (the server's counts).
+  const covers =
+    noRule || blocked !== null
+      ? 0
+      : view.can_learn_rule
+        ? learn
+          ? sameCount + (sameAmountOnly === false ? otherCount : 0)
+          : 0
+        : narrow !== null
+          ? narrowChoice
+            ? (narrow.waiting ?? 0)
+            : 0
+          : useStarts && !otherStart && learn
+            ? (start.waiting ?? 0)
+            : 0;
+  const ruleOff = noRule || blocked !== null || (!view.can_learn_rule && narrow === null && !useStarts && suggestion === null);
+  const offReason =
+    blocked !== null
+      ? z.ruleOffCategory
+      : view.rule_refusal === "rule.too_broad"
+        ? z.ruleOffTooBroad
+        : view.rule_refusal === "rule.no_merchant"
+          ? z.ruleOffNoMerchant
+          : view.rule_refusal === "rule.own_iban"
+            ? z.ruleOffOwnIban
+            : view.rule_refusal === "rule.no_payee"
+              ? z.ruleOffNoPayee
+              : z.ruleOffOther;
+  const typedField = (
+    <Field
+      id={patternId}
+      label={t.patternLabel}
+      hint={t.patternHint}
+      description={t.patternDescription}
+      errors={form.of("purpose_pattern")}
+    >
+      <input type="text" value={pattern} onChange={(e) => setPattern(e.target.value)} autoComplete="off" maxLength={200} />
+    </Field>
+  );
+
   return (
-    <form className="stack allocation-editor" onSubmit={submit} noValidate>
-      {proposed ? (
+    <form className={inbox ? "stack allocation-editor zp-editor" : "stack allocation-editor"} onSubmit={submit} noValidate>
+      {inbox ? (
+        <PaymentFacts
+          line={line}
+          account={account}
+          payeeLabel={payeeLabel}
+          source={proposed ? (current[0]?.method === "llm" ? t.badgeAi : t.badgeAuto) : null}
+        />
+      ) : null}
+      {inbox ? null : proposed ? (
         <p className="allocation-source">
           <span className="ai-badge">{current[0]?.method === "llm" ? t.badgeAi : t.badgeAuto}</span>
           {t.suggestion(ALLOCATION_METHOD[current[0]?.method ?? "user"])}
         </p>
       ) : null}
+      {inbox ? null : (
       <div>
         <h2 className="allocation-title">
           {line.counterparty_name ?? line.booking_text ?? t.noCounterparty} ·{" "}
@@ -606,6 +697,7 @@ function AllocationEditor({
         <p className="allocation-purpose">{line.purpose || t.noPurpose}</p>
         {line.booking_text ? <p className="cell-detail">{line.booking_text}</p> : null}
       </div>
+      )}
       {shownReasoning ? <p className="allocation-reasoning">{shownReasoning}</p> : null}
       {shownQuestion ? <p className="allocation-question">{shownQuestion}</p> : null}
       {confirmed ? (
@@ -619,6 +711,7 @@ function AllocationEditor({
         </div>
       ) : null}
 
+      <InboxCard inbox={inbox} title={z.allocation}>
       <div className="allocation-rows">
         {rows.map((row, index) => (
           <RowFields
@@ -645,8 +738,68 @@ function AllocationEditor({
       </div>
       {rest === null ? <p className="muted">{t.amountsInvalid}</p> : null}
       {rest !== null && !balanced ? <p className="muted">{t.notBalanced(f.money(line.amount))}</p> : null}
+      </InboxCard>
+      {inbox ? kindSlot : null}
 
-      {noRule || blocked !== null ? (
+      <InboxCard inbox={inbox} title={z.rule}>
+      {inbox && ruleOff ? (
+        // §7.35 (b) 1, D463: the rule card stays, greyed out, with the reason; the typed start
+        // one tap further wherever the field was offered before.
+        <div className="field zp-rule-off">
+          <label className="inline" htmlFor={learnId}>
+            <input id={learnId} type="checkbox" checked={false} disabled />
+            {t.learnRule}
+          </label>
+          <p className="muted hint">{offReason}</p>
+          <FieldErrors messages={[...form.of("learn_rule"), ...(otherStart ? [] : form.of("purpose_pattern"))]} />
+          {noRule || blocked !== null ? null : otherStart ? (
+            typedField
+          ) : (
+            <button type="button" className="link" onClick={() => setOtherStart(true)}>
+              {z.otherStart}
+            </button>
+          )}
+        </div>
+      ) : inbox && useStarts ? (
+        <div className={form.of("learn_rule").length > 0 ? "field field-invalid" : "field"}>
+          <label className="inline" htmlFor={learnId}>
+            <input
+              id={learnId}
+              type="checkbox"
+              checked={learn && !otherStart}
+              disabled={otherStart}
+              onChange={(e) => setLearnChoice(e.target.checked)}
+            />
+            {t.learnRule}
+          </label>
+          <FieldErrors messages={form.of("learn_rule")} />
+          {otherStart ? (
+            typedField
+          ) : (
+            <>
+              <fieldset className="zp-starts" disabled={!learn}>
+                <legend className="muted">{z.startsLegend}</legend>
+                {starts.map((offer, index) => (
+                  <label key={offer.pattern} className="inline">
+                    <input
+                      type="radio"
+                      name={`${learnId}-start`}
+                      checked={offer.pattern === start.pattern}
+                      onChange={() => setStartChoice(offer.pattern)}
+                    />
+                    „{offer.text} …“
+                    {index === 0 ? <Chip nb>{z.recommended}</Chip> : null}
+                  </label>
+                ))}
+              </fieldset>
+              <FieldErrors messages={form.of("purpose_pattern")} />
+              <button type="button" className="link" onClick={() => setOtherStart(true)}>
+                {z.otherStart}
+              </button>
+            </>
+          )}
+        </div>
+      ) : noRule || blocked !== null ? (
         // D160 amended (5): no rule can be learned here, so no box and no pattern field; a
         // refusal from the server (the backstop) still shows.
         <FieldErrors messages={[...form.of("learn_rule"), ...form.of("purpose_pattern")]} />
@@ -782,6 +935,12 @@ function AllocationEditor({
         </Field>
       )}
 
+      {inbox && covers > 0 ? (
+        <p className="notice notice-info zp-covers" role="status">
+          {z.ruleCovers(covers)}
+        </p>
+      ) : null}
+
       {showIbanBox && ibanOffer !== null ? (
         <div className="field">
           <label className="inline" htmlFor={ibanId}>
@@ -791,6 +950,7 @@ function AllocationEditor({
           <p className="muted hint">{ibanOffer.text}</p>
         </div>
       ) : null}
+      </InboxCard>
 
       <div className="row">
         <button type="submit" disabled={busy || !balanced || unanswered}>
@@ -801,6 +961,86 @@ function AllocationEditor({
       </div>
       <FormBanner errors={form.errors} />
     </form>
+  );
+}
+
+/** §7.35 (c) 4, D469: in Zu prüfen the editor's parts are cards with a title; elsewhere as before. */
+function InboxCard({ inbox, title, children }: { inbox: boolean; title: string; children: ReactNode }) {
+  if (!inbox) return <>{children}</>;
+  return (
+    <Card label={title} className="zp-card">
+      <CardHead>{title}</CardHead>
+      {children}
+    </Card>
+  );
+}
+
+/** §7.35 (c) 4, D469: the amount in the main card with the day and the source; the text values
+ * stacked (label above, value below, cut to one line with „…“, the reference to two); the IBAN
+ * and the days label-left, value-right. */
+function PaymentFacts({
+  line,
+  account,
+  payeeLabel,
+  source,
+}: {
+  line: TransactionAllocations["transaction"];
+  account: Account;
+  payeeLabel: string | null;
+  source: string | null;
+}) {
+  const z = useT(zuPruefen);
+  const t = useT(allocationsText);
+  const f = useFormat();
+  const credit = isCredit(line.amount);
+  const payee = payeeLabel || line.counterparty_name || null;
+  const stacked: [string, string | null | undefined, string?][] = [
+    [z.account, account.label],
+    [z.payee, payee],
+    [z.purpose, line.purpose || t.noPurpose, "zp-two"],
+    [z.bookingText, line.booking_text],
+  ];
+  const plain: [string, string | null | undefined][] = [
+    [z.iban, line.counterparty_iban_masked],
+    [z.bookingDay, f.date(line.booking_date)],
+    [z.valueDay, line.value_date && line.value_date !== line.booking_date ? f.date(line.value_date) : null],
+  ];
+  return (
+    <>
+      <MainCard
+        title={<h2 className="zp-payee">{payee ?? line.booking_text ?? t.noCounterparty}</h2>}
+        size="big"
+        number={
+          <span className={credit ? "amount-in" : undefined}>
+            {credit ? "+" : ""}
+            {f.money(line.amount)}
+          </span>
+        }
+        chips={source ? <Chip nb>{source}</Chip> : undefined}
+        sub={f.date(line.booking_date)}
+      />
+      <Card label={z.thePayment}>
+        <CardHead>{z.thePayment}</CardHead>
+        <dl className="zp-facts">
+          {stacked
+            .filter(([, value]) => value)
+            .map(([label, value, extra]) => (
+              <div key={label} className="zp-fact-stacked">
+                <dt>{label}</dt>
+                <dd className={extra}>{value}</dd>
+              </div>
+            ))}
+          {plain
+            .filter(([, value]) => value)
+            .map(([label, value]) => (
+              <div key={label} className="zp-fact">
+                <dt>{label}</dt>
+                <dd>{value}</dd>
+              </div>
+            ))}
+        </dl>
+      </Card>
+    </>
   );
 }
 
