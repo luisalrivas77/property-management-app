@@ -13,7 +13,7 @@ import { Card, CardHead, Fold, LinkRow, OneLine, RowList } from "@/components/ki
 import type { Tone } from "@/components/kit";
 import { useLoad } from "@/components/useLoad";
 import { useT } from "@/i18n";
-import { documentRowsText } from "@/i18n/documentRows";
+import { documentRowsText } from "@/i18n/linkedDocumentRows";
 
 import { Letter } from "./propertyAreaRows";
 

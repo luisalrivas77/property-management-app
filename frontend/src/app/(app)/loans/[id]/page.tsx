@@ -20,7 +20,7 @@ import { api, ok } from "@/api/client";
 import type { Loan, LoanSchedule, LoanSummary, Property } from "@/api/schemas";
 import { DateCorrectionForm } from "@/components/corrections";
 import { DetailLayout, useDetail, type Detail } from "@/components/DetailPanel";
-import { DocumentRowsCard } from "@/components/documentRows";
+import { DocumentRowsCard } from "@/components/linkedDocumentRows";
 import { correctedFrom, findMilestone } from "@/components/history";
 import { Card, CardHead, Chip, FigureRow, Fold, LinkCard, LinkRow, MainCard, RowList } from "@/components/kit";
 import { loanPeriods, monthYear } from "@/components/loanPeriods";

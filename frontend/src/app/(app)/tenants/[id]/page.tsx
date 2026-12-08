@@ -17,7 +17,7 @@ import { useCallback, useState } from "react";
 import { api, ok } from "@/api/client";
 import { ApiError } from "@/api/errors";
 import type { Property, RetentionResult, Tenancy, Tenant, Unit } from "@/api/schemas";
-import { DocumentRowsCard } from "@/components/documentRows";
+import { DocumentRowsCard } from "@/components/linkedDocumentRows";
 import { isRunning, tenancyStatus, tenantName } from "@/components/entities";
 import { DetailLayout, DetailPanel, useDetail, type Detail } from "@/components/DetailPanel";
 import { todayIso } from "@/components/format";
