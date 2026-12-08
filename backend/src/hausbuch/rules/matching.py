@@ -96,6 +96,7 @@ from .errors import (
 from .household.taxonomy import HOUSEHOLD_CODES, allowed_categories
 from .loan_schedule import build_schedule
 from .periods import months_in, service_period
+from .review import THRESHOLDS
 from .statements import norm
 
 # The shared code (D159) a private account may learn a rule for, beside its household codes:
@@ -582,6 +583,7 @@ def rule_answer(
     tx: MatchTransaction,
     context: MatchContext,
     history: Sequence[HistoryLine],
+    named: Sequence[NameHistory] = (),
 ) -> AllocationSet | None:
     """The learned rules' answer for the line (D49, rule_history.yaml): the hits that stand,
     when they agree (confidence 1, auto-confirm); else, in a mixed history, the near miss
@@ -596,13 +598,21 @@ def rule_answer(
 
     D160 amended (4), 14 Nov 2026: a strong hit of a rule that names the line itself
     (rule_hits) wins over one that reaches it from another IBAN (cross_iban_hit), which counts
-    only when no rule names the line strongly."""
+    only when no rule names the line strongly.
+
+    Phase 6 D450 (8 Dec 2026): a same_amount_only rule without an IBAN on a line without one
+    (named_reference) stands only when the line's amount equals the latest confirmed line of
+    its category it hits by name (`named`: the private lines confirmed under one category,
+    services.matching.name_history); any other amount is no answer of that rule, never a
+    proposal (fixture narrow_rule.yaml)."""
     allowed = allowed_categories(context.account_purpose)
     reached = [
         (rule, s)
         for rule in rules
         if (s := apply_rule(rule, tx, context, history)) is not None
         and all(a.category in allowed for a in s.allocations)
+        # D450: at another amount such a rule is no hit at all, not even a weak proposal.
+        and (not named_reference(rule, tx) or _named_amount(rule, _kind(s), tx, named) == tx.amount)
     ]
     # Review F2: a weak hit (weak_hit) is a proposal; it counts only when no rule hits strongly.
     strong = [(rule, s) for rule, s in reached if not weak_proposal(s)]
@@ -619,6 +629,9 @@ def rule_answer(
         kind = frozenset(a.category for a in found.allocations)
         if rule.split_method in AMOUNT_CHECKED:
             standing.append(found)
+            continue
+        if named_reference(rule, tx):
+            standing.append(found)  # D450: its amount was checked by name above
             continue
         if not rule.same_amount_only and all(b.kind == kind for b in booked):
             standing.append(found)  # single-kind: any amount, as before D49
@@ -1144,12 +1157,18 @@ def rule_hits(matcher: RuleMatcher, tx: MatchTransaction) -> bool:
         return False
     if not _sign_fits(matcher, tx):
         return False
+    return _text_hits(matcher, tx.counterparty_name, tx.purpose)
+
+
+def _text_hits(matcher: RuleMatcher, name: str | None, purpose: str | None) -> bool:
+    """The matcher's patterns on a line's name and purpose (rule_hits without the IBAN and
+    the sign)."""
     name_pattern = matcher.counterparty_name_pattern
     purpose_pattern = matcher.purpose_pattern
     if name_pattern is None:
-        return purpose_pattern is None or _found(purpose_pattern, tx.purpose)
+        return purpose_pattern is None or _found(purpose_pattern, purpose)
     # D160 amended (4): a learned name pattern also hits the other spellings of its payee.
-    return _names_hit(name_pattern, purpose_pattern, tx.counterparty_name, tx.purpose)
+    return _names_hit(name_pattern, purpose_pattern, name, purpose)
 
 
 def _sign_fits(matcher: RuleMatcher, tx: MatchTransaction) -> bool:
@@ -2197,15 +2216,129 @@ def _name_rule(
     if hits and hits != {only.category}:
         raise RuleError(RULE_CONFLICTS, "the pattern hits a line confirmed otherwise")
     return MatchingRuleCreate(
-        matcher=RuleMatcher(
-            counterparty_name_pattern=found.name_pattern,
-            purpose_pattern=found.purpose_pattern,
-            amount_sign="credit" if tx.amount > 0 else "debit",
-        ),
+        matcher=_payee_matcher(tx, found),
         split_method=SplitMethod.SINGLE_CATEGORY,
         category=only.category,
         recurring=only.recurring,
     )
+
+
+def _payee_matcher(tx: MatchTransaction, found: Payee) -> RuleMatcher:
+    return RuleMatcher(
+        counterparty_name_pattern=found.name_pattern,
+        purpose_pattern=found.purpose_pattern,
+        amount_sign="credit" if tx.amount > 0 else "debit",
+    )
+
+
+# --- The narrower rule (phase 6 D448-D451, 8 Dec 2026) -------------------------------------
+#
+# A payee's name rule is refused as rule.too_broad when its earlier lines were confirmed under
+# two categories (one company's Internet and its phone contract, paid on different accounts).
+# The narrower rule is that name rule "only for payments of this amount": the same matcher with
+# D49's same_amount_only, no amount stored (D25). For a payment service the name rule already
+# is the service plus the shop its reference names (D160 amended (4)); its narrower rule adds
+# the amount on top.
+
+
+@dataclass(frozen=True)
+class NarrowOffer:
+    """What the panel's box names (D451): the payee in plain words and the one category the
+    payee's earlier lines of this amount were confirmed under (None: none was), the only
+    answer the narrower rule may then be learned for (D449)."""
+
+    payee: str
+    category: AllocationCategory | None
+
+
+def narrow_offer(tx: MatchTransaction, names: Sequence[NameHistory]) -> NarrowOffer | None:
+    """D449 without the answer: the narrower rule's offer for a private line, or None when the
+    line gives no payee to match on (no name, digits only, a service naming no shop) or the
+    payee's confirmed lines of the line's amount and sign carry two categories or more (the
+    name and the amount do not tell the kind either). A line whose amount is unknown
+    (NameHistory.amount None) counts as one of the same amount, so the check never passes on
+    missing evidence."""
+    found = payee(tx.counterparty_name, tx.purpose)
+    if tx.amount == 0 or found.unreadable or found.name_pattern is None:
+        return None
+    kinds = {h.category for h in name_hits(tx, names) if h.amount in (None, tx.amount)}
+    if len(kinds) >= 2:
+        return None
+    label = found.label
+    if found.service is not None and found.merchant is not None:
+        label = f"{found.service.label} · {found.merchant}"
+    name = (tx.counterparty_name or "").strip()
+    return NarrowOffer(
+        payee=label or _merchant_cut(name).strip() or name,
+        category=next(iter(kinds), None),
+    )
+
+
+def narrow_rule(
+    tx: MatchTransaction, confirmed: AllocationSet, names: Sequence[NameHistory]
+) -> MatchingRuleCreate | None:
+    """D448/D449: the narrower rule a confirmed answer becomes when its name rule is too
+    broad: the name rule's matcher (_payee_matcher) with same_amount_only. None for a split, a
+    code no rule is learned for (learnable_household) or one that never auto-confirms
+    (THRESHOLDS None: a rule would book it without a person), or a line narrow_offer refuses.
+    Raises rule.conflicts when the payee's lines of this amount were confirmed under one other
+    category: a rule would contradict them (no re-booking is offered for it, D451)."""
+    if len(confirmed.allocations) != 1:
+        return None
+    (only,) = confirmed.allocations
+    if not learnable_household(only.category) or THRESHOLDS[only.category] is None:
+        return None
+    offer = narrow_offer(tx, names)
+    if offer is None:
+        return None
+    if offer.category is not None and offer.category != only.category:
+        raise RuleError(RULE_CONFLICTS, "the payee's lines of this amount were booked otherwise")
+    return MatchingRuleCreate(
+        matcher=_payee_matcher(tx, payee(tx.counterparty_name, tx.purpose)),
+        split_method=SplitMethod.SINGLE_CATEGORY,
+        category=only.category,
+        recurring=only.recurring,
+        same_amount_only=True,
+    )
+
+
+def named_reference(rule: MatchingRule, tx: MatchTransaction) -> bool:
+    """D450: whether the rule's "only this amount" is read from the payee's lines by name
+    rather than from the IBAN's history (D49): a same_amount_only rule without an IBAN, on a
+    line without one. D49's IBAN history is empty there, so such a rule booked nothing."""
+    return (
+        rule.same_amount_only
+        and rule.matcher.counterparty_iban_hmac is None
+        and tx.counterparty_iban_hmac is None
+    )
+
+
+def _kind(found: AllocationSet) -> frozenset[AllocationCategory]:
+    return frozenset(a.category for a in found.allocations)
+
+
+def _named_amount(
+    rule: MatchingRule,
+    kind: frozenset[AllocationCategory],
+    tx: MatchTransaction,
+    named: Sequence[NameHistory],
+) -> Decimal | None:
+    """D450: the amount of the latest confirmed line (booking date, then id) the rule's
+    matcher hits, of the line's sign and the rule's category; None without one. Lines of an
+    unknown amount or date are no reference."""
+    refs = [
+        h
+        for h in named
+        if h.transaction_id != tx.id
+        and h.amount is not None
+        and h.amount != 0
+        and h.booking_date is not None
+        and (h.amount > 0) == (tx.amount > 0)
+        and frozenset({h.category}) == kind
+        and _text_hits(rule.matcher, h.counterparty_name, h.purpose)
+    ]
+    latest = max(refs, key=lambda h: (h.booking_date, str(h.transaction_id)), default=None)
+    return None if latest is None else latest.amount
 
 
 # D158's question for a private line whose counterparty the rental account's matchers own.
@@ -2313,6 +2446,7 @@ def deterministic_answer(
     tx: MatchTransaction,
     context: MatchContext,
     history: Sequence[HistoryLine] = (),
+    named: Sequence[NameHistory] = (),
 ) -> AllocationSet | None:
     """The deterministic order per account purpose (D158; fixture matching_order.yaml), before
     the model. Rental: learned rules -> owner transfer -> rent -> loan -> document (Hausgeld is
@@ -2338,7 +2472,7 @@ def deterministic_answer(
             answer = _allowed_set(matcher(tx, context), context)
             if answer is not None:
                 return answer
-    found = None if own_rule_blind(tx, context) else rule_answer(rules, tx, context, history)
+    found = None if own_rule_blind(tx, context) else rule_answer(rules, tx, context, history, named)
     if found is not None and found.confidence == EXACT:
         return found
     for matcher in _PRIVATE_AFTER_RULES if private else _RENTAL_ORDER:

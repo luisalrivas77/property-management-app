@@ -690,6 +690,10 @@ class NameHistory(Schema):
     category: AllocationCategory
     amount: Money | None = None
     purpose: str | None = None
+    # Phase 6 D450: when the line was booked, so a rule "only this amount" without an IBAN
+    # reads its reference from the latest such line (booking date, then id); None = not
+    # known, and the line is then no reference.
+    booking_date: date | None = None
 
 
 # --- Review routing (rules.review.route) ----------------------------------------------

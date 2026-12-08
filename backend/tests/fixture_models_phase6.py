@@ -2174,6 +2174,70 @@ class CarriedIbanFixture(_Fixture):
     cases: list[CarryCase] = Field(min_length=1)
 
 
+# --- narrow_rule.yaml: rules.matching.narrow_offer / narrow_rule / rule_answer (D448-D451) --
+# Checked on load for shape; tests/test_narrow_rule.py replays it on the code.
+
+
+class NarrowLine(Schema):
+    name: str
+    purpose: str = ""
+    amount: Money
+    category: AllocationCategory | None = None  # an earlier line: confirmed under this
+    booking_date: date | None = None
+
+
+class NarrowLearnExpect(Schema):
+    payee: str | None  # the offer's payee; None: no offer, no box
+    category: AllocationCategory | None = None  # the one category of this amount's lines
+    rule: bool = False  # the answer becomes the narrower rule
+    error: str | None = None  # its refusal code
+
+    @model_validator(mode="after")
+    def _one(self) -> Self:
+        if self.rule and self.error is not None:
+            raise ValueError("a learned rule has no refusal")
+        if self.payee is None and (self.rule or self.category is not None):
+            raise ValueError("no offer: no category and no rule")
+        return self
+
+
+class NarrowLearnCase(_Case):
+    id: str
+    note: str | None = None
+    line: NarrowLine
+    answer: AllocationCategory
+    earlier: list[NarrowLine] = Field(min_length=1)
+    expect: NarrowLearnExpect
+
+    @model_validator(mode="after")
+    def _earlier_booked(self) -> Self:
+        if self.line.category is not None or any(e.category is None for e in self.earlier):
+            raise ValueError(f"{self.id}: every earlier line has a category, the line none")
+        return self
+
+
+class NarrowBookCase(_Case):
+    id: str
+    note: str | None = None
+    learned_from: NarrowLine  # its category: the answer the rule was learned from
+    earlier: list[NarrowLine] = Field(min_length=1)
+    line: NarrowLine
+    booked: bool
+
+    @model_validator(mode="after")
+    def _dated(self) -> Self:
+        if self.learned_from.category is None:
+            raise ValueError(f"{self.id}: learned_from names the answer's category")
+        if any(e.category is None or e.booking_date is None for e in self.earlier):
+            raise ValueError(f"{self.id}: every earlier line has a category and a date")
+        return self
+
+
+class NarrowRuleFixture(_Fixture):
+    learn: list[NarrowLearnCase] = Field(min_length=5)
+    book: list[NarrowBookCase] = Field(min_length=5)
+
+
 class DkbPdfFixture(_Fixture):
     pages: dict[str, str] = Field(min_length=1)
     cases: list[DkbPdfCase] = Field(min_length=1)
@@ -3151,6 +3215,7 @@ MODELS: dict[str, type[Schema]] = {
     "card_pdf_consors": ConsorsFixture,
     "dkb_pdf": DkbPdfFixture,
     "carried_iban": CarriedIbanFixture,
+    "narrow_rule": NarrowRuleFixture,
     "valuation": ValuationFixture,
     "issuer_nav": IssuerNavFixture,
     "exchange_price": ExchangePriceFixture,
