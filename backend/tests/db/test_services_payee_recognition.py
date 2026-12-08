@@ -193,6 +193,70 @@ def test_a_paypal_line_without_a_merchant_offers_no_rule(world, private):
     assert (view.payee_label, view.no_merchant, view.can_learn_rule) == (None, True, False)
 
 
+# --- Phase 6 §19 (d), D495-D498: DKB's PDF spells a PayPal card payment its own way --------
+
+PDF_NAME = "PAYPAL MUSTERSHOP 1 6"
+CSV_NAME = "Mustershop 1 6 - PayPal"
+
+
+def _pdf_purpose(ref: str, day: int) -> str:
+    return (
+        f"PAYPAL..MUSTERSHOP.1.6/{ref}/../DE 2026-03-{day:02d}T10:15 Debitk.12 2031-04"
+        " Zahl.System VISA Debit"
+    )
+
+
+def test_a_csv_learned_paypal_rule_books_the_pdf_spelling_on_rematch_waiting(
+    world, private, app_engine, tmp_path
+):
+    # Live on 8 Dec 2026: the PDF line waited with the model's proposal while the rule learned
+    # on its CSV spelling ("<Shop> 1 6 - PayPal") missed it; `hausbuch rematch-waiting` books it.
+    csv = private.line(date(2026, 10, 9), "-34.90", name=CSV_NAME, purpose="VISA Debit 4711")
+    rule = _learn(world, csv, "-34.90", "hh_personal_care")
+    assert rule.matcher.counterparty_name_pattern == r"^MUSTERSHOP \- PAYPAL"
+    other = private.line(
+        date(2026, 3, 4),
+        "-12.00",
+        name="PAYPAL ANDERERSHOP",
+        purpose="PAYPAL..ANDERERSHOP/1234567890/../DE 2026-03-03T12:30 Debitk.12 VISA Debit",
+    )
+    pdf = private.line(
+        date(2026, 3, 5), "-29.90", name=PDF_NAME, purpose=_pdf_purpose("55501234", 3)
+    )
+    _propose(world, pdf, "-29.90", "hh_other")  # the model's guess while the rule missed it
+    _propose(world, other, "-12.00", "hh_other")
+
+    _recheck(app_engine, tmp_path, world, f"private_lines:{private.account_id}")
+    assert _booked(world, pdf) == ("hh_personal_care", "rule", "confirmed")
+    assert _booked(world, other) == ("hh_other", "llm", "proposed")  # another shop
+
+
+def test_the_pdf_spelling_offers_the_csv_spellings_rule(world, private, app_engine, tmp_path):
+    csv_waiting = private.line(
+        date(2026, 10, 9), "-34.90", name=CSV_NAME, purpose="VISA Debit 4711"
+    )
+    pdf = private.line(
+        date(2026, 3, 5), "-29.90", name=PDF_NAME, purpose=_pdf_purpose("55501234", 3)
+    )
+    view = _view(world, pdf)
+    assert (view.payee_label, view.no_merchant, view.can_learn_rule) == (
+        "PayPal: MUSTERSHOP",
+        False,
+        True,
+    )
+    rule = _learn(world, pdf, "-29.90", "hh_personal_care")
+    assert rule.matcher.counterparty_name_pattern == r"^MUSTERSHOP \- PAYPAL"  # the CSV's rule
+    assert rule.matcher.purpose_pattern is None
+    assert world.query(matching.waiting_lines, "rule", rule.id) == [csv_waiting]
+    _recheck(app_engine, tmp_path, world, f"rule:{rule.id}")
+    assert _booked(world, csv_waiting) == ("hh_personal_care", "rule", "confirmed")
+    later = private.line(
+        date(2026, 3, 20), "-19.90", name=PDF_NAME, purpose=_pdf_purpose("98765432", 18)
+    )
+    _recheck(app_engine, tmp_path, world, f"private_lines:{private.account_id}")
+    assert _booked(world, later) == ("hh_personal_care", "rule", "confirmed")
+
+
 def test_a_klarna_line_books_the_same_merchant_only(world, private, app_engine, tmp_path):
     def klarna(day: int, shop: str) -> uuid.UUID:
         return private.line(
