@@ -34,6 +34,7 @@ import {
   TenancyRows,
   UnitPanel,
 } from "@/components/propertyAreaPanels";
+import { PlanSharePanel } from "@/components/propertyFlatRatePanels";
 import { AreaRow, type Flat, type FlatExtras, type FlatFolded, ZurWohnung } from "@/components/propertyAreaRows";
 import { parseAreaId, splitId } from "@/components/propertyAreas";
 import { Breadcrumbs, Loading } from "@/components/ui";
@@ -177,6 +178,7 @@ function List({
   const cost = useDetail("cost");
   const split = useDetail("split");
   const milestones = useDetail("kaufmeilen");
+  const planShare = useDetail("plananteil");
 
   // The flat whose open panel needs the folded reads (its rows' lines, Dokumente's count).
   const byId = (id: string | null | undefined) => flats.find((flat) => flat.property.id === id);
@@ -233,6 +235,8 @@ function List({
     panel = <SplitPanel key={split.id} flat={byId(splitOpen.propertyId)!} splitId={splitOpen.rest} reload={reload} onClose={split.close} />;
   } else if (milestones.id && byId(milestones.id)) {
     panel = <KaufMilestonesPanel flat={byId(milestones.id)!} reload={reload} onClose={milestones.close} />;
+  } else if (planShare.id && byId(planShare.id)) {
+    panel = <PlanSharePanel propertyId={planShare.id} label={byId(planShare.id)!.property.label} onClose={planShare.close} />;
   }
 
   return (

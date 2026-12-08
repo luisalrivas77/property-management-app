@@ -22,7 +22,7 @@ import { correctedFrom, findMilestone, HistoryTimeline, AuditTrail } from "@/com
 import { Button, Buttons, Card, CardHead, Chip, FigureRow, LinkRow, PanelBody, PanelHead, PanelNote, RowList } from "@/components/kit";
 import { ACQUISITION_COST_KIND, PRICE_SPLIT_SOURCE } from "@/components/labels";
 import { historySubject } from "@/components/propertyContext";
-import { PropertyFlatRateCard } from "@/components/propertyFlatRate";
+import { FlatRatePanelBody } from "@/components/propertyFlatRatePanels";
 import { SheetDialog } from "@/components/SheetDialog";
 import { taxFreeFrom } from "@/components/tax";
 import { taxFormHref } from "@/components/taxYear";
@@ -211,7 +211,7 @@ export function AreaPanel({
       case "mietverhaeltnisse":
         return <Mietverhaeltnisse flat={flat} />;
       case "pauschalen":
-        return <PropertyFlatRateCard propertyId={flat.property.id} />;
+        return <FlatRatePanelBody propertyId={flat.property.id} label={flat.property.label} />;
       case "kauf":
         return <Kauf flat={flat} extras={extras} reload={reload} />;
       case "checkliste":

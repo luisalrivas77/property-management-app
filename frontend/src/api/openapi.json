@@ -54484,6 +54484,18 @@
               }
             ],
             "title": "Recorded Pauschale"
+          },
+          "new_pauschale": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "New Pauschale"
           }
         },
         "additionalProperties": false,

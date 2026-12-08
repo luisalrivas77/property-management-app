@@ -1018,6 +1018,22 @@ class TenancyFlatRate(Schema):
     recorded_from: date | None = None
     recorded_pauschale: NonNegativeMoney | None = None
 
+    # Phase 10 §7.38 (frame 11's „Pro Zimmer“ cards): the Pauschale with this tenancy's share of
+    # the rise, `pauschale` + `rise`, None while the rise is unknown; served so the page adds
+    # nothing. Derived here (never passed by the rule), so a fixture need not name it; a value
+    # that is passed must be that sum. A recorded change keeps its own `recorded_pauschale`.
+    new_pauschale: Money | None = None
+
+    @model_validator(mode="before")
+    @classmethod
+    def _derive_new_pauschale(cls, data: Any) -> Any:
+        if isinstance(data, dict) and data.get("new_pauschale") is None:
+            pauschale, rise = data.get("pauschale"), data.get("rise")
+            if pauschale is not None and rise is not None:
+                total = Decimal(str(pauschale)) + Decimal(str(rise))
+                data = {**data, "new_pauschale": str(total)}
+        return data
+
     @model_validator(mode="after")
     def _verdict(self) -> Self:
         if tuple(c.category for c in self.changes) != FLAT_RATE_CATEGORIES:
@@ -1027,6 +1043,9 @@ class TenancyFlatRate(Schema):
             raise ValueError("flat_rise = Σ of the BetrKV changes (electricity never counts)")
         if (self.rise is None) != (self.flat_rise is None):
             raise ValueError("the tenancy's rise is unknown exactly when the flat's is")
+        want = None if self.rise is None else self.pauschale + self.rise
+        if self.new_pauschale != want:
+            raise ValueError("new_pauschale = pauschale + rise (None while the rise is unknown)")
         if self.rise is None:
             verdict = FlatRateVerdict.UNKNOWN  # D155 (g4)
         elif self.rise > FLAT_RATE_RAISE_ABOVE:

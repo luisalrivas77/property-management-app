@@ -44,3 +44,17 @@
 .pa-list { display: flex; flex-direction: column; gap: 12px; }
 .pa-flat .k-slab-h { margin: 12px 0 2px; font-size: 15px; font-weight: 800; }
 .pa-add-row { color: var(--kit-accent); }
+
+/* Nebenkostenpauschalen (frame 11) and the plan's share (frame 12a). The buttons wrap to their own
+   line and their labels break, so two never overlap and none runs past a 320 px screen. */
+.fr-job { display: flex; flex-direction: column; gap: 4px; margin-top: 6px; }
+.fr-job-text { margin: 0; font-size: 13px; color: var(--kit-text); }
+.fr-job .k-btn,
+.fr-actions .k-btn,
+.fr-share .k-btn { white-space: normal; text-align: center; max-width: 100%; }
+.fr-actions { display: flex; flex-direction: column; gap: 2px; }
+.fr-step { margin: 4px 0; font-size: 13px; }
+.fr-sources { margin-top: 4px; }
+.fr-sources > :not(summary) { margin-top: 8px; }
+/* The full table inside the fold scrolls on its own, never the page. */
+.fr-sources table { display: block; max-width: 100%; overflow-x: auto; }

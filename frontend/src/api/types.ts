@@ -21038,6 +21038,8 @@ export interface components {
             recorded_from?: string | null;
             /** Recorded Pauschale */
             recorded_pauschale?: string | null;
+            /** New Pauschale */
+            new_pauschale?: string | null;
         };
         /**
          * TenancyPartiesBody
