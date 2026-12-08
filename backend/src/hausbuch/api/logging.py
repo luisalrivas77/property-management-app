@@ -142,7 +142,9 @@ def _log_request(scope: Scope, state: dict, status: int | None, started: float) 
         "workspace_id": None if auth is None else str(auth.workspace_id),
     }
     if "kept_answer" in state:  # §7.4, §7.22: hit, joined, stored, discarded, miss, bypass
-        fields["kept"] = state["kept_answer"]
+        fields["kept"] = state["kept_answer"]  # §7.34 (b): updating, a held answer, flagged
+    if "kept_updating" in state:  # how many versions behind, and since when (seconds)
+        fields["kept_updating"] = state["kept_updating"]
     error = state.get("error_log")
     if error:
         fields |= error

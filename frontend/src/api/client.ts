@@ -12,6 +12,8 @@
 // - Two identical GETs in flight at once share one request (fetchShared).
 // - Every request carries Accept-Language, the language chosen on this device (de or en,
 //   phase 10 D284), so the server can answer in it once its English templates exist (step 4c).
+// - A GET answered with X-Hausbuch-Updating (the last figures while background jobs write,
+//   phase 10 §7.34 (b)) is noted in updating.ts; the layout then shows „Wird aktualisiert …“.
 import createClient, { type Middleware } from "openapi-fetch";
 
 import { getLocale } from "@/i18n/locale";
@@ -19,6 +21,7 @@ import { getLocale } from "@/i18n/locale";
 import { ApiError, readErrorBody } from "./errors";
 import { retriesServerError, SERVER_ERROR_RETRY_MS } from "./serverError";
 import type { paths } from "./types"; // generated from openapi.json: `npm run gen:types`
+import { noteAnswer, UPDATING_HEADER } from "./updating";
 
 const MAX_RETRY_AFTER_MS = 10_000;
 const DEFAULT_RETRY_AFTER_MS = 2_000;
@@ -74,6 +77,14 @@ const requestId: Middleware = {
   },
 };
 
+/** Phase 10 §7.34 (b): a read answered with the last figures while background jobs write. */
+const noteUpdating: Middleware = {
+  onResponse({ request, response }) {
+    if (request.method === "GET" && response.ok) noteAnswer(request.url, response.headers.get(UPDATING_HEADER) === "1");
+    return undefined;
+  },
+};
+
 const throwErrors: Middleware = {
   async onResponse({ request, response }) {
     if (response.ok) return undefined;
@@ -114,7 +125,7 @@ export const api = createClient<paths>({
   credentials: "same-origin",
   fetch: fetchShared,
 });
-api.use(requestId, throwErrors);
+api.use(requestId, noteUpdating, throwErrors);
 
 /** The data of a call that succeeded (non-2xx responses have already thrown ApiError). */
 export async function ok<T>(call: Promise<{ data?: T; error?: unknown; response: Response }>): Promise<T> {

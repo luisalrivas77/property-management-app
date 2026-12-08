@@ -91,7 +91,8 @@ import re
 import threading
 import time
 from collections import OrderedDict
-from collections.abc import Awaitable, Callable, Iterable, Sequence
+from collections.abc import Awaitable, Callable, Iterable, Iterator, Sequence
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
 from importlib.metadata import PackageNotFoundError, version
@@ -109,6 +110,17 @@ from hausbuch.db.session import workspace_transaction
 from hausbuch.services import plan_inputs
 
 from .auth_context import AuthContext, NotAuthenticatedError, current_auth
+from .kept_stale import (
+    JOB_ID,
+    NO_BATCH_TASKS,
+    UPDATING_HEADER,
+    WAITING_GRACE,
+    StaleWhileUpdating,
+    Starter,
+    starter_job,
+    starter_route,
+    writes_figures,
+)
 
 logger = logging.getLogger("hausbuch.api.kept_answers")
 
@@ -125,6 +137,12 @@ SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})  # no other method is a wri
 LOCALE_STATE_KEY = "kept_locale_changed"  # §7.13 (e) 3: stored after the answer is sent
 # A member's switch to another language: the warm in it starts after the answer is sent.
 LOCALE_SWITCH_STATE_KEY = "kept_locale_switched"
+# §7.34 (b): the person-write generation and the store's clock when a kept GET began.
+GENERATION_STATE_KEY = "kept_generation"
+PAUSE_POLL_S = 0.2  # §7.34, D454
+PAUSE_MAX_S = 2.0  # per job
+PAUSE_BATCH_S = 30.0  # per batch, all its jobs together; then they run without waiting
+STARTED_STATE_KEY = "kept_started_at"
 
 MAX_BYTES = 32 * 1024 * 1024
 # §7.5 (c): what a member's own requests found kept, asked again after a change.
@@ -323,6 +341,55 @@ def read_data_version(engine: Engine, workspace_id: UUID) -> int | None:
         ).scalar_one_or_none()
 
 
+def jobs_waiting(engine: Engine, workspace_id: UUID, ending_job: int | None = None) -> bool:
+    """§7.34 (b), D443: whether a job of the workspace waits in the queue, due now or within
+    the batch's waiting grace (a retry five minutes away does not keep a batch open), or was
+    fetched by a worker and not yet started (`doing`; the job ending now, `ending_job`, is
+    still `doing` and does not count)."""
+    with engine.connect() as conn:
+        return bool(
+            conn.execute(
+                text(
+                    "SELECT EXISTS (SELECT 1 FROM procrastinate_jobs"
+                    " WHERE args->>'workspace_id' = :ws AND NOT (task_name = ANY(:skip))"
+                    " AND ((status = 'todo'"
+                    " AND (scheduled_at IS NULL OR scheduled_at <= now() + :grace))"
+                    " OR (status = 'doing' AND id <> :ending)))"
+                ),
+                {
+                    "ws": str(workspace_id),
+                    "skip": sorted(NO_BATCH_TASKS),
+                    "grace": WAITING_GRACE,
+                    "ending": -1 if ending_job is None else ending_job,
+                },
+            ).scalar_one()
+        )
+
+
+def jobs_queued_since(
+    engine: Engine, workspace_id: UUID, last_job: int, job: tuple[str, str, str]
+) -> bool:
+    """§7.34, D453: whether the job a STARTER_WRITES write queues (`job`: its task, and the
+    argument, or JOB_ID, with its value) is in the queue for the workspace, newer than
+    `last_job`, waiting or picked up by the worker already."""
+    task, arg, value = job
+    if arg == JOB_ID:
+        match, params = "id = :value", {"value": int(value)}
+    else:
+        match, params = "args->>:arg = :value", {"arg": arg, "value": value}
+    with engine.connect() as conn:
+        return bool(
+            conn.execute(
+                text(
+                    "SELECT EXISTS (SELECT 1 FROM procrastinate_jobs WHERE id > :last"
+                    " AND status IN ('todo', 'doing') AND args->>'workspace_id' = :ws"
+                    f" AND task_name = :task AND {match})"
+                ),
+                {"last": last_job, "ws": str(workspace_id), "task": task} | params,
+            ).scalar_one()
+        )
+
+
 @dataclass(frozen=True)
 class Stamp:
     """What a kept answer depends on beyond its request: read before and after computing."""
@@ -387,6 +454,7 @@ class Counters:
     discarded: int = 0  # computed, but the version or the day moved meanwhile
     mismatches: int = 0
     joined: int = 0  # §7.22 (a) 1: served what another request computed at the same time
+    updating: int = 0  # §7.34 (b): served a held answer while background jobs write
 
 
 @dataclass
@@ -394,7 +462,7 @@ class Response:
     status: int
     headers: tuple[tuple[bytes, bytes], ...]
     body: bytes
-    # the middleware's outcome: hit, joined, stored, discarded, miss, bypass
+    # the middleware's outcome: hit, joined, updating, stored, discarded, miss, bypass
     kept: str | None = None
     # What the route itself sent, as the middleware saw it (inside the request log, which
     # adds its own headers): what a kept answer is compared with.
@@ -490,6 +558,13 @@ class KeptAnswers:
         self._stored_keys: OrderedDict[tuple[Any, ...], StoredKey] = OrderedDict()
         self.in_flight = 0  # a person's requests running now (§7.5 (c))
         self.internal_in_flight = 0  # internal_get requests running now
+        # §7.34, D454: before a job of the in-process worker starts its work, it waits while a
+        # person's request runs, polling every PAUSE_POLL_S, at most PAUSE_MAX_S, then runs.
+        self.pause_poll_s = PAUSE_POLL_S
+        self.pause_max_s = PAUSE_MAX_S
+        self.pause_batch_s = PAUSE_BATCH_S
+        self.sleep: Callable[[float], None] = time.sleep
+        self.monotonic: Callable[[], float] = time.monotonic
         # time.monotonic() when a person's request last ended, so the refresh waits for a
         # continuous idle time, not only for no request running (§7.5 (c) review fix C2).
         self.person_ended_at: float | None = None
@@ -498,6 +573,9 @@ class KeptAnswers:
         # §7.22 (a) 1, D348: the keys a request is computing now, with the loop it runs on and
         # the event set when it ended (whatever it stored)
         self._flights: dict[Key, tuple[asyncio.AbstractEventLoop, asyncio.Event]] = {}
+        # §7.34 (b), D442–D447: the answers held to be served while background jobs write
+        # its own clock (the store's when given), so it never reads a clock the store's key reads
+        self.stale = StaleWhileUpdating(clock or (lambda: datetime.now(UTC)))
 
     def lead(self, key: Key) -> asyncio.Event | None:
         """None: the caller computes `key` now and ends it with `land`; else the event of the
@@ -640,6 +718,100 @@ class KeptAnswers:
         with self._lock:
             self._entries.clear()
             self._bytes = 0
+        self.stale.clear()
+
+    # --- Background jobs (§7.34 (b), D443) ------------------------------------------------
+
+    @contextmanager
+    def background_job(
+        self, workspace_id: UUID, task_name: str, job_id: int | None = None
+    ) -> Iterator[None]:
+        """Around one job of the in-process worker that names `workspace_id` (jobs/tasks.py):
+        the workspace's batch is open while it runs. A failure here never fails the job."""
+        engine = self.engine
+        tracked = self.enabled and engine is not None and task_name not in NO_BATCH_TASKS
+        if tracked:
+            assert engine is not None
+            try:
+                self.stale.job_started(
+                    workspace_id, lambda: read_data_version(engine, workspace_id)
+                )
+            except Exception as exc:  # noqa: BLE001 - class name only; no batch then
+                tracked = False
+                fields = {"exc_type": type(exc).__name__}
+                logger.warning("batch not opened", extra={"fields": fields})
+        try:
+            yield
+        finally:
+            if tracked:
+                assert engine is not None
+                self.stale.job_ended(
+                    workspace_id, lambda: jobs_waiting(engine, workspace_id, job_id)
+                )
+
+    def yield_to_people(self, workspace_id: UUID | None = None) -> float:
+        """§7.34, D454 (Q-O296): called by a job of the in-process worker before its work
+        starts (jobs/tasks.py, inside its batch): while a person's request runs, wait, polling
+        every `pause_poll_s`, at most `pause_max_s` for this job and at most `pause_batch_s`
+        for all the jobs of the workspace's batch together, so the person's request has the
+        quarter vCPU to itself between jobs without the batch growing much longer. A job
+        already working is never interrupted. The seconds waited."""
+        if not self.enabled or self.in_flight <= 0:
+            return 0.0
+        limit = self.pause_max_s
+        if workspace_id is not None:
+            limit = min(limit, self.stale.pause_left(workspace_id, self.pause_batch_s))
+        if limit <= 0:
+            return 0.0
+        started = self.monotonic()
+        waited = 0.0
+        while self.in_flight > 0 and waited < limit:
+            self.sleep(min(self.pause_poll_s, limit - waited))
+            waited = self.monotonic() - started
+        if workspace_id is not None:
+            self.stale.paused(workspace_id, waited)
+        return waited
+
+    def batch_starter(
+        self,
+        auth: AuthContext,
+        version: int,
+        last_job: int,
+        began_at: datetime,
+        job: tuple[str, str, str] | None,
+    ) -> Starter | None:
+        """§7.34, D453: after a person's write on a STARTER_WRITES route answered 2xx, the
+        Starter when the write queued its own job (`job`, kept_stale.starter_job: the task and
+        the import, wallet or job it is for), newer than `last_job`, waiting or already picked
+        up. None otherwise: then it blocks like any write (an upload or a balance that leaves
+        the import unreconciled queues no matching)."""
+        engine = self.engine
+        if engine is None or job is None:
+            return None
+        workspace_id = auth.workspace_id
+        try:
+            started = jobs_queued_since(engine, workspace_id, last_job, job)
+        except Exception as exc:  # noqa: BLE001 - class name only; an ordinary write then
+            logger.warning("queue not read", extra={"fields": {"exc_type": type(exc).__name__}})
+            return None
+        return Starter(workspace_id, version, began_at) if started else None
+
+    def before_starter(self, workspace_id: UUID) -> tuple[int, int] | None:
+        """The data version and the queue's newest job id before a STARTER_WRITES write runs
+        (D453), None when unread."""
+        assert self.engine is not None
+        try:
+            version = read_data_version(self.engine, workspace_id)
+            if version is None:
+                return None
+            with self.engine.connect() as conn:
+                last_job = conn.execute(
+                    text("SELECT coalesce(max(id), 0) FROM procrastinate_jobs")
+                ).scalar_one()
+            return version, last_job
+        except Exception as exc:  # noqa: BLE001 - class name only; an ordinary write then
+            logger.warning("version not read", extra={"fields": {"exc_type": type(exc).__name__}})
+            return None
 
     @property
     def size_bytes(self) -> int:
@@ -987,9 +1159,38 @@ class KeptAnswersMiddleware:
             await self._handle(scope, receive, send)
             return
         self.kept._count("in_flight", 1)
+        # §7.34 (b), D444: while a person's write runs nothing is served stale, and once it
+        # ended no answer computed before it is
+        writes = self.kept.enabled and writes_figures(scope["method"], scope["path"])
+        if writes:
+            self.kept.stale.write_began()
+        starter: Starter | None = None
         try:
             state = scope.setdefault("state", {})  # shared with the route's request.state
-            await self._handle(scope, receive, send)
+            # D453: a write that may start a batch reads the data version before it runs
+            before = None
+            starts = writes and starter_route(scope["method"], scope["path"]) is not None
+            if starts and self.kept.engine is not None:
+                before = await self._before_starter(scope, receive)
+            if before is None:
+                await self._handle(scope, receive, send)
+            else:
+                status = [0]
+                body: list[bytes] = []
+
+                async def noting(message: Message) -> None:
+                    if message["type"] == "http.response.start":
+                        status[0] = message["status"]
+                    elif message["type"] == "http.response.body":
+                        body.append(message.get("body", b""))
+                    await send(message)
+
+                await self._handle(scope, receive, noting)
+                if 200 <= status[0] < 300:
+                    template = starter_route(scope["method"], scope["path"])
+                    assert template is not None
+                    job = starter_job(template, scope["path"], b"".join(body))
+                    starter = await run_in_threadpool(self.kept.batch_starter, *before, job)
             changed = state.pop(LOCALE_STATE_KEY, None)
             if changed is not None:  # after the answer was sent: the person never waits for it
                 await run_in_threadpool(self.kept.store_locale, *changed)
@@ -1000,7 +1201,27 @@ class KeptAnswersMiddleware:
             if scope["method"] not in SAFE_METHODS and auth is not None and self.kept.enabled:
                 self.kept.person_wrote(auth)  # §7.13 (e) 4, after the write committed
         finally:
+            if writes:
+                self.kept.stale.write_ended(starter)
             self.kept._person_ended()
+
+    async def _before_starter(
+        self, scope: Scope, receive: Receive
+    ) -> tuple[AuthContext, int, int, datetime] | None:
+        """§7.34, D453: the person, the data version, the queue's newest job id and the time
+        before a STARTER_WRITES write runs; None without a session (the route answers its
+        401) or a version."""
+        auth = scope.get(AUTH_SCOPE_KEY)
+        if auth is None:
+            auth = await run_in_threadpool(_resolve, Request(scope, receive))
+            if auth is None:
+                return None
+            scope[AUTH_SCOPE_KEY] = auth  # the route reuses it (current_auth)
+        began_at = self.kept.stale.clock()
+        read = await run_in_threadpool(self.kept.before_starter, auth.workspace_id)
+        if read is None:
+            return None
+        return auth, *read, began_at
 
     async def _handle(self, scope: Scope, receive: Receive, send: Send) -> None:
         kept = self.kept
@@ -1023,6 +1244,9 @@ class KeptAnswersMiddleware:
         state["auth"] = auth
         bypass = bool(scope.get(BYPASS_SCOPE_KEY))
         internal = bool(scope.get(INTERNAL_SCOPE_KEY))
+        # §7.34 (b): read before the stamp, so a write ending in between counts against it
+        state[GENERATION_STATE_KEY] = kept.stale.generations()
+        state[STARTED_STATE_KEY] = kept.stale.clock()
         before = await run_in_threadpool(kept.stamp, auth.workspace_id)
         if before is None:  # no version row yet: nothing can be kept safely
             state["kept_answer"] = "miss"
@@ -1044,6 +1268,15 @@ class KeptAnswersMiddleware:
                 state["kept_answer"] = "hit"
                 if not internal:
                     kept.record(key, template, auth)
+                # §7.34, D453: the current answer at this stamp, held for a batch to come
+                kept.stale.offer(
+                    key,
+                    entry,
+                    before=before,
+                    after=before,
+                    computed_at=state[STARTED_STATE_KEY],
+                    generations=state[GENERATION_STATE_KEY],
+                )
                 await send(
                     {
                         "type": "http.response.start",
@@ -1056,6 +1289,25 @@ class KeptAnswersMiddleware:
             kept.counters.misses += 1
             if not internal:
                 kept.explain_miss(key, template)
+                # §7.34 (b): while background jobs write, the last figures, flagged
+                held = kept.stale.serve(key, template).held
+                if held is not None:
+                    kept.counters.updating += 1
+                    state["kept_answer"] = "updating"
+                    state["kept_updating"] = {
+                        "behind": key.stamp.version - held.version,
+                        "age_s": int((kept.stale.clock() - held.computed_at).total_seconds()),
+                    }
+                    kept.record(key, template, auth)
+                    await send(
+                        {
+                            "type": "http.response.start",
+                            "status": held.entry.status,
+                            "headers": [*held.entry.headers, (UPDATING_HEADER, b"1")],
+                        }
+                    )
+                    await send({"type": "http.response.body", "body": held.entry.body})
+                    return
             # §7.22 (a) 1, D348: the same key computed by another request now is waited for
             event = kept.lead(key)
             if event is not None:
@@ -1127,11 +1379,20 @@ class KeptAnswersMiddleware:
             return
         after = await run_in_threadpool(kept.stamp, auth.workspace_id)
         expires_at = state.get(EXPIRES_STATE_KEY)
+        entry = Entry(template, auth, status, headers, bytes(body), expires_at)
+        if after is not None:  # §7.34 (b): held to be served while background jobs write
+            kept.stale.offer(
+                key,
+                entry,
+                before=before,
+                after=after,
+                computed_at=state[STARTED_STATE_KEY],
+                generations=state[GENERATION_STATE_KEY],
+            )
         if after != before or (expires_at is not None and kept.clock() >= expires_at):
             kept.counters.discarded += 1
             state["kept_answer"] = "discarded"
             return
-        entry = Entry(template, auth, status, headers, bytes(body), expires_at)
         stored = kept.put(key, entry)
         if stored:
             kept.counters.stored += 1
