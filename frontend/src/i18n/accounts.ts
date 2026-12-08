@@ -288,12 +288,13 @@ export const statements = defineMessages({
     importing: "Importiert …",
     uploadCard: "Kreditkartenabrechnung hochladen",
     uploadStatement: "Kontoauszug hochladen",
+    dropSub: "Datei hierher ziehen oder auswählen",
     hintCard:
-      "Die monatliche Abrechnung als PDF, so wie sie im Kundenportal der Karte steht. Hausbuch liest sie selbst, ohne KI, und prüft, dass Alter Saldo und Umsätze den Neuen Saldo ergeben. Jedes andere Dokument kommt unter Dokumente, und die KI liest es. Datei hierher ziehen oder auswählen.",
+      "Die monatliche Abrechnung als PDF, so wie sie im Kundenportal der Karte steht. Hausbuch liest sie selbst, ohne KI, und prüft, dass Alter Saldo und Umsätze den Neuen Saldo ergeben. Jedes andere Dokument kommt unter Dokumente, und die KI liest es.",
     hintDepot:
-      "Der Kontoauszug des Depots als PDF, so wie er im Postfach der Bank steht. Hausbuch liest ihn selbst, ohne KI, und prüft, dass Anfangssaldo und Buchungen den Endsaldo ergeben. Jedes andere Dokument des Depots (Abrechnung, Bericht, Vertrag) kann auch hier hochgeladen werden: es kommt unter Dokumente, und die KI liest es. Datei hierher ziehen oder auswählen.",
+      "Der Kontoauszug des Depots als PDF, so wie er im Postfach der Bank steht. Hausbuch liest ihn selbst, ohne KI, und prüft, dass Anfangssaldo und Buchungen den Endsaldo ergeben. Jedes andere Dokument des Depots (Abrechnung, Bericht, Vertrag) kann auch hier hochgeladen werden: es kommt unter Dokumente, und die KI liest es.",
     hintBank:
-      "Sparkasse „Umsätze exportieren“: camt als ZIP (bevorzugt, mit Salden) oder CSV-CAMT; auch eine einzelne camt-XML. DKB: der CSV-Export der Umsätze aus dem Online-Banking. Jedes andere Dokument kommt unter Dokumente, und die KI liest es. Datei hierher ziehen oder auswählen.",
+      "Sparkasse „Umsätze exportieren“: camt als ZIP (bevorzugt, mit Salden) oder CSV-CAMT; auch eine einzelne camt-XML. DKB: der CSV-Export der Umsätze aus dem Online-Banking. Jedes andere Dokument kommt unter Dokumente, und die KI liest es.",
     storedNotCard: "keine Kreditkartenabrechnung, als Dokument übernommen.",
     storedNotStatement: "kein Kontoauszug, als Dokument übernommen.",
     alreadyImported: (fileName: string) =>
@@ -378,12 +379,13 @@ export const statements = defineMessages({
     importing: "Importing …",
     uploadCard: "Upload credit card statement",
     uploadStatement: "Upload statement",
+    dropSub: "Drag the file here or choose it",
     hintCard:
-      "The monthly statement as a PDF, as it appears in the card's customer portal. Hausbuch reads it itself, without AI, and checks that the old balance (Alter Saldo) plus the transactions give the new balance (Neuer Saldo). Any other document goes to Documents, and the AI reads it. Drag the file here or choose it.",
+      "The monthly statement as a PDF, as it appears in the card's customer portal. Hausbuch reads it itself, without AI, and checks that the old balance (Alter Saldo) plus the transactions give the new balance (Neuer Saldo). Any other document goes to Documents, and the AI reads it.",
     hintDepot:
-      "The securities account's statement as a PDF, as it appears in the bank's mailbox. Hausbuch reads it itself, without AI, and checks that the opening balance plus the bookings give the closing balance. Any other document of the securities account (contract note, report, contract) can be uploaded here too: it goes to Documents, and the AI reads it. Drag the file here or choose it.",
+      "The securities account's statement as a PDF, as it appears in the bank's mailbox. Hausbuch reads it itself, without AI, and checks that the opening balance plus the bookings give the closing balance. Any other document of the securities account (contract note, report, contract) can be uploaded here too: it goes to Documents, and the AI reads it.",
     hintBank:
-      "Sparkasse “Umsätze exportieren” (export transactions): camt as a ZIP (preferred, with balances) or CSV-CAMT; a single camt XML works too. DKB: the CSV export of the transactions from online banking. Any other document goes to Documents, and the AI reads it. Drag the file here or choose it.",
+      "Sparkasse “Umsätze exportieren” (export transactions): camt as a ZIP (preferred, with balances) or CSV-CAMT; a single camt XML works too. DKB: the CSV export of the transactions from online banking. Any other document goes to Documents, and the AI reads it.",
     storedNotCard: "not a credit card statement, kept as a document.",
     storedNotStatement: "not a statement, kept as a document.",
     alreadyImported: (fileName: string) =>

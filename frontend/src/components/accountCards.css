@@ -1,0 +1,592 @@
+/* Konten as cards (phase 10 §7.36, mockup 35b). Tokens only, so dark mode follows globals.css.
+   Classes of the kit are `k-…`; these are the screens' own (`account-…`, `kind-…`). */
+
+/* The kind's main card and the account cards: one column on the phone; two columns from 760 px,
+   three from 1100 px while no panel is open (D473). The main card spans the row. */
+.account-cards {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  margin-top: 10px;
+}
+
+@media (min-width: 760px) {
+  .account-cards {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 1100px) {
+  .detail-layout:not([data-open]) .account-cards {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+.kind-main {
+  gap: 4px;
+}
+
+.account-card .account-figure {
+  font-size: min(26px, 7.4vw);
+}
+
+.account-card .k-one {
+  overflow-wrap: anywhere;
+}
+
+.account-note {
+  margin: 12px 0 0;
+}
+
+/* The upload box (mockup 35b frames 8–10, 17–19): a dashed box with its title and one grey line;
+   the whole box opens the file picker, the native input stays in the page for a keyboard and
+   for the tests, out of sight. The hint under it is the card's one explanatory line. */
+.dropzone:has(.drop-input) {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 18px 14px;
+  background: transparent;
+}
+
+.dropzone:has(.drop-input) label {
+  font-size: 15px;
+  font-weight: 800;
+  text-align: center;
+  cursor: pointer;
+}
+
+.dropzone:has(.drop-input) label::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+
+.dropzone:has(.drop-input) .drop-sub {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.dropzone:has(.drop-input):focus-within {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.drop-input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.upload-card .hint {
+  margin: 0;
+  font-size: 13px;
+}
+
+.account-card-action {
+  align-self: flex-start;
+  color: var(--accent-strong);
+  font-weight: 800;
+  font-size: 13.5px;
+  text-decoration: none;
+}
+
+.account-owner-lines {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.account-owner-line {
+  display: flex;
+  flex-direction: column;
+}
+
+.account-explain {
+  overflow-wrap: anywhere;
+}
+
+/* --- Umsätze (frame 11) --- */
+.lines-back-row {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  margin: 2px 0 8px;
+}
+
+.lines-back-row .spacer {
+  flex: 1;
+}
+
+.month-main {
+  margin: 10px 0;
+}
+
+.month-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+
+/* The month's name is the card's title: the select carries it, drawn as the title with its arrow. */
+.month-head .lines-month select {
+  width: auto;
+  max-width: 100%;
+  min-height: 0;
+  padding: 0 1.2rem 0 0;
+  border: 0;
+  background-color: transparent;
+  color: inherit;
+  font: inherit;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.row-day {
+  white-space: nowrap;
+}
+
+.month-net {
+  font-size: min(34px, 9vw);
+}
+
+.lines-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 10px 0;
+  padding: 0 12px;
+  border: 1px solid var(--border-strong);
+  border-radius: 14px;
+  background: var(--surface);
+  color: var(--muted);
+}
+
+.lines-search input {
+  flex: 1;
+  min-width: 0;
+  min-height: 44px;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  color: var(--text);
+  box-shadow: none;
+}
+
+.lines-search input:focus {
+  outline: none;
+}
+
+.lines-search:focus-within {
+  border-color: var(--accent);
+}
+
+.lines-chips + .k-card,
+.lines-chips + p {
+  margin-top: 10px;
+}
+
+/* --- the account page (frames 10, 12–14, 17, 18) --- */
+.account-page {
+  margin-top: 10px;
+}
+
+.account-page > .notice {
+  margin: 0;
+}
+
+.statement-status {
+  margin: 4px 0 0;
+}
+
+.account-private-note {
+  margin: 0;
+  padding: 12px 14px;
+  border: 1.5px dashed var(--border-strong);
+  border-radius: 14px;
+  font-size: 13.5px;
+  font-weight: 600;
+}
+
+.dup-line {
+  display: grid;
+  grid-template-columns: minmax(70px, 28%) minmax(0, 1fr);
+  gap: 4px 10px;
+  padding: 8px 0;
+  border-top: 1px solid var(--border);
+}
+
+.dup-line:first-of-type {
+  border-top: 0;
+}
+
+.dup-line.excluded {
+  opacity: 0.7;
+}
+
+.dup-caption {
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.dup-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-size: 13.5px;
+}
+
+.dup-buttons .k-btn {
+  flex: 1 1 140px;
+}
+
+.dup-explain summary {
+  cursor: pointer;
+  font-weight: 700;
+}
+
+/* --- the Bankabruf panel (frames 15, 16) --- */
+.sync-state {
+  display: block;
+  font-size: min(38px, 10vw);
+  font-weight: 800;
+  line-height: 1.1;
+}
+
+.sync-switch {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 6px 0;
+}
+
+.sync-switch-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-weight: 700;
+}
+
+.sync-refused {
+  margin: 4px 0;
+}
+
+.sync-full .k-btns {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.sync-full .k-btns > * {
+  flex: 1 1 140px;
+}
+
+.sync-full button.sync-small,
+.sync-full .sync-small {
+  flex: none;
+  padding: 5px 11px;
+  border-radius: 10px;
+  font-size: 13px;
+}
+
+.k-row.k-two.sync-fact {
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 14px;
+  align-items: start;
+}
+
+.sync-fact .k-label {
+  white-space: nowrap;
+  font-weight: 500;
+}
+
+.sync-fact .k-fig {
+  justify-self: end;
+  min-width: 0;
+  max-width: 100%;
+  white-space: normal;
+  text-align: right;
+  overflow-wrap: anywhere;
+  font-weight: 800;
+}
+
+.sync-run-failed {
+  color: var(--kit-down);
+}
+
+.sync-run-detail {
+  margin: 0;
+  padding-left: 16px;
+  font-size: 12px;
+  color: var(--kit-muted);
+}
+
+.sync-run-detail li {
+  margin-top: 4px;
+  overflow-wrap: anywhere;
+}
+
+.sync-how p {
+  margin: 8px 0 0;
+  font-size: 13px;
+  color: var(--kit-muted, var(--muted));
+}
+
+.sync-full form .k-full {
+  margin-top: 8px;
+}
+
+.sync-run .sync-run-result {
+  max-width: 45%;
+  text-align: right;
+  font-size: 13px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+/* --- the exchange and wallet pages (frames 19–23) --- */
+.exchange-upload {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.exchange-upload-buttons {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.exchange-upload-buttons .k-btn {
+  width: 100%;
+}
+
+.exchange-position .k-label > span,
+.exchange-move .k-label > span,
+.exchange-export .k-label > span {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.exchange-move .k-label .stack,
+.exchange-move .k-label .row {
+  margin-top: 6px;
+}
+
+.exchange-move .k-label button,
+.exchange-export .k-label button {
+  padding: 5px 11px;
+  border-radius: 10px;
+  font-size: 13px;
+}
+
+.k-link-btn {
+  align-self: flex-start;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--kit-accent);
+  font: inherit;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+button.wallet-action {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  padding: 10px 0;
+  border: 0;
+  border-top: 1px solid var(--kit-border);
+  background: none;
+  color: var(--kit-text);
+  font: inherit;
+  font-weight: 700;
+  text-align: left;
+  cursor: pointer;
+}
+
+button.wallet-action:first-child {
+  border-top: 0;
+}
+
+button.wallet-action:not(:disabled):hover {
+  background: none;
+  color: var(--kit-accent);
+}
+
+.account-page .k-btn {
+  gap: 6px;
+}
+
+button.wallet-action .k-sub {
+  display: block;
+}
+
+.wallet-review .checklist-item,
+.wallet-fold .checklist-item {
+  list-style: none;
+  padding: 8px 0;
+  border-top: 1px solid var(--kit-border);
+}
+
+.wallet-review .checklist-items,
+.wallet-fold .checklist-items {
+  margin: 0;
+  padding: 0;
+}
+
+.wallet-review .checklist-item:first-child {
+  border-top: 0;
+}
+
+.wallet-fold {
+  padding: 12px 14px;
+}
+
+.wallet-fold summary {
+  cursor: pointer;
+}
+
+/* --- Konto anlegen and Konto bearbeiten (frames 24–26, 29) --- */
+.account-kind-options {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.account-kind-option {
+  display: grid;
+  grid-template-columns: auto auto 1fr;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1.5px solid var(--kit-border);
+  border-radius: 12px;
+  background: var(--kit-surf);
+  cursor: pointer;
+}
+
+.account-kind-option[data-checked] {
+  border-color: var(--kit-accent);
+  background: color-mix(in srgb, var(--kit-accent) 9%, var(--kit-surf));
+}
+
+.account-kind-option input {
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  accent-color: var(--kit-accent);
+}
+
+.account-kind-ic {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--k, var(--kit-muted)) 16%, var(--kit-surf));
+  color: var(--k, var(--kit-muted));
+}
+
+.account-kind-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.account-step {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+.account-step-back {
+  padding: 0;
+  font-weight: 800;
+}
+
+.account-kind-pill {
+  padding: 2px 10px;
+  border-radius: 10px;
+  background: var(--accent);
+  color: var(--accent-text);
+  font-size: 12.5px;
+  font-weight: 800;
+}
+
+.account-pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.k-stack form input[readonly],
+form.k-stack input[readonly] {
+  background: var(--kit-surf2);
+}
+
+/* What an upload said (frame 27): a green box for an import, dashed boxes for „already imported“
+   and „not a statement, kept as a document“, under the upload card. */
+.upload-notices {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.upload-notices .notice {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 12px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.upload-notices .notice p {
+  margin: 0;
+}
+
+.upload-notices .notice p + p {
+  margin-top: 4px;
+}
+
+.upload-notices .notice-info {
+  border: 1.5px dashed var(--muted);
+  background: transparent;
+  color: var(--text);
+}
+
+/* A web address and a password are typed in boxes like the text ones (the base styles name only
+   text, date, e-mail, search and number). */
+.sync-full input[type="url"],
+.sync-full input[type="password"] {
+  width: 100%;
+  min-height: 44px;
+  padding: 0 12px;
+  font: inherit;
+  font-size: 15px;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+}

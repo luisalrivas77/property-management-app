@@ -29,6 +29,8 @@ test("a camt ZIP imports reconciled, a second upload adds nothing, Umsätze by m
   await navigateTo(page, "Konten");
   await expect(page.getByRole("heading", { name: "Konten" })).toBeVisible();
   await page.getByRole("link", { name: "Konto anlegen" }).click();
+  // The kind first (Girokonto is chosen), then the details (phase 10 §7.36, frames 24–25).
+  await page.getByRole("button", { name: "Weiter" }).click();
   await page.getByLabel("Bezeichnung").fill("Mietkonto");
   await page.getByLabel("Bank", { exact: true }).fill("Sparkasse");
   await page.getByLabel("IBAN").fill(SAMPLE_IBAN);
@@ -42,25 +44,30 @@ test("a camt ZIP imports reconciled, a second upload adds nothing, Umsätze by m
 
   await page.getByLabel("Kontoauszug hochladen").setInputFiles(ZIP);
   await expect(page.getByRole("status").filter({ hasText: "Importiert: camt052.zip" })).toContainText("22 neue Umsätze · abgestimmt");
-  const row = page.getByRole("row").filter({ hasText: "camt052.zip" });
+  // The statement is a row of the card „Importierte Kontoauszüge“ (phase 10 §7.36, frame 10).
+  const row = page.locator(".k-row").filter({ hasText: "camt052.zip" });
   await expect(row).toContainText("01.04.2026 – 06.11.2026");
   await expect(row).toContainText("-3.028,51 €");
-  await expect(row.locator(".badge")).toHaveText("abgestimmt");
-  await expect(row.getByRole("button", { name: /Endsaldo/ })).toHaveCount(0); // balances come from the file
+  await expect(row.getByText("abgestimmt", { exact: true })).toBeVisible();
+  await row.click();
+  // Balances come from the file: its panel offers no closing balance to enter.
+  await expect(page.getByRole("complementary", { name: "Kontoauszug" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Abstimmen" })).toHaveCount(0);
 
   // The same bytes again: 200 with the existing import.
   await page.getByLabel("Kontoauszug hochladen").setInputFiles(ZIP);
   await expect(page.getByRole("status").filter({ hasText: "Bereits importiert: camt052.zip" })).toBeVisible();
-  await expect(page.getByRole("row").filter({ hasText: "camt052.zip" })).toHaveCount(1);
+  await expect(page.locator("a.k-row").filter({ hasText: "camt052.zip" })).toHaveCount(1);
 
   // Konten › Umsätze (phase 10 D269) opens on the newest month with lines: November's five,
   // grouped by day, under the month card the server computes.
   await page.getByRole("navigation", { name: "Bereiche" }).getByRole("link", { name: "Umsätze" }).click();
-  await expect(page.getByRole("heading", { name: "Umsätze · Mietkonto" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Mietkonto", level: 1 })).toBeVisible();
   await expect(page.getByRole("button", { name: "Alle 5" })).toBeVisible();
   const card = page.getByRole("region", { name: "November 2026" });
-  await expect(card).toContainText("5 Umsätze");
-  await expect(card).toContainText("-3.028,51 €");
+  await expect(card).toContainText("-257,33 €"); // the month's net, computed by the API
+  await expect(card).toContainText("+1.287,84 € rein · -1.545,17 € raus");
+  await expect(card).toContainText("-3.028,51 €"); // the balance at the end of the month
   // Another month by the month field; October holds six lines.
   await page.getByLabel("Monat").selectOption("2026-10");
   await expect(page).toHaveURL(/monat=2026-10/);
@@ -90,7 +97,7 @@ test("a camt ZIP imports reconciled, a second upload adds nothing, Umsätze by m
   await account.click();
   const accountPanel = page.getByRole("complementary", { name: "Mietkonto" });
   await expect(accountPanel.getByRole("link", { name: /^Umsätze/ })).toHaveAttribute("href", `${linesPath}?tab=umsaetze`);
-  await expect(accountPanel.getByRole("heading", { name: "Eigentümer" })).toBeVisible();
+  await expect(accountPanel.getByRole("link", { name: "Eigentümer", exact: true })).toBeVisible();
 });
 
 test("a CSV labelled as Excel (Windows) imports, waits for its balance, then reconciles", async ({ page, signedIn }) => {
@@ -105,19 +112,22 @@ test("a CSV labelled as Excel (Windows) imports, waits for its balance, then rec
     buffer: await readFile(CSV),
   });
   expect((await uploaded).status()).toBe(201);
-  const row = page.getByRole("row").filter({ hasText: "Umsaetze.csv" });
-  await expect(row.locator(".badge")).toHaveText("Saldo fehlt");
+  const row = page.locator(".k-row").filter({ hasText: "Umsaetze.csv" });
+  await expect(row.getByText("Saldo fehlt", { exact: true })).toBeVisible();
 
-  await row.getByRole("button", { name: "Endsaldo eingeben" }).click();
-  await page.getByLabel("Endsaldo laut Online-Banking (€)").fill("-3.028,50");
-  await page.getByRole("button", { name: "Abstimmen" }).click();
-  await expect(row.locator(".badge")).toHaveText("nicht abgestimmt");
-  await expect(row).toContainText("Endsaldo laut Bank -3.028,50 € · berechnet -3.028,51 €");
+  // The closing balance is entered in the statement's panel (frame 13): its form is the first card.
+  await row.click();
+  const panel = page.getByRole("complementary", { name: "Kontoauszug" });
+  await panel.getByLabel("Endsaldo laut Online-Banking (€)").fill("-3.028,50");
+  await panel.getByRole("button", { name: "Abstimmen" }).click();
+  await expect(row.getByText("nicht abgestimmt", { exact: true })).toBeVisible();
+  await expect(panel).toContainText("Endsaldo laut Bank");
+  await expect(panel).toContainText("-3.028,50 €");
+  await expect(panel).toContainText("-3.028,51 €");
 
-  await row.getByRole("button", { name: "Endsaldo korrigieren" }).click();
-  await page.getByLabel("Endsaldo laut Online-Banking (€)").fill("-3.028,51");
-  await page.getByRole("button", { name: "Abstimmen" }).click();
-  await expect(row.locator(".badge")).toHaveText("abgestimmt");
+  await panel.getByLabel("Endsaldo laut Online-Banking (€)").fill("-3.028,51");
+  await panel.getByRole("button", { name: "Abstimmen" }).click();
+  await expect(row.getByText("abgestimmt", { exact: true })).toBeVisible();
 });
 
 test("the same payments in CSV and camt become possible duplicates to merge", async ({ page, signedIn }) => {
@@ -125,18 +135,18 @@ test("the same payments in CSV and camt become possible duplicates to merge", as
   const accountId = await createAccountViaApi(page);
   await page.goto(`/accounts/${accountId}`);
   await page.getByLabel("Kontoauszug hochladen").setInputFiles(CSV);
-  await expect(page.getByRole("row").filter({ hasText: "csv_camt.csv" })).toBeVisible();
+  await expect(page.locator(".k-row").filter({ hasText: "csv_camt.csv" })).toBeVisible();
   await page.getByLabel("Kontoauszug hochladen").setInputFiles(ZIP);
-  await expect(page.getByRole("row").filter({ hasText: "camt052.zip" }).locator(".badge")).toHaveText("nicht abgestimmt");
+  await expect(page.locator(".k-row").filter({ hasText: "camt052.zip" }).getByText("nicht abgestimmt", { exact: true })).toBeVisible();
 
   // 19 of the 22 lines pair across formats; the 3 Rechnungsabschluss lines name no counterparty in camt.
-  const tab = page.getByRole("navigation", { name: "Bereiche" }).getByRole("link", { name: /Mögliche Doppelbuchungen/ });
-  await expect(tab).toHaveText("Mögliche Doppelbuchungen (19)");
+  const tab = page.getByRole("navigation", { name: "Bereiche" }).getByRole("link", { name: /Doppelbuchungen/ });
+  await expect(tab).toHaveText("Doppelbuchungen (19)");
   await tab.click();
   const merge = page.getByRole("button", { name: "Zusammenführen" });
   await expect(merge).toHaveCount(19);
   await merge.first().click();
-  await expect(tab).toHaveText("Mögliche Doppelbuchungen (18)");
+  await expect(tab).toHaveText("Doppelbuchungen (18)");
   await expect(page.getByText("1 bereits entschieden")).toBeVisible();
 
   // Every line of both files, April to November, by a booking-date range.

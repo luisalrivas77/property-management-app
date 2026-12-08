@@ -1,11 +1,15 @@
 "use client";
 
+import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Suspense } from "react";
 
-import { Breadcrumbs, LoadingLine } from "@/components/ui";
+import { LoadingLine } from "@/components/ui";
 import { useT } from "@/i18n";
 import { accountForms } from "@/i18n/accountForms";
+
+import "@/components/accountScreens.css";
+import "@/components/accountCards.css";
 
 import { AccountForm } from "../AccountForm";
 
@@ -23,11 +27,15 @@ function NewAccount() {
   const t = useT(accountForms);
   return (
     <section>
-      <Breadcrumbs items={[{ href: "/accounts", label: t.breadcrumbAccounts }, { label: t.createAccount }]} />
-      <h1>{t.createAccount}</h1>
-      <div className="card">
-        <AccountForm initialKind={kind} />
+      <div className="page-head">
+        <h1>{t.createAccount}</h1>
       </div>
+      <div className="lines-back-row">
+        <Link href="/accounts" className="lines-back">
+          ‹ {t.breadcrumbAccounts}
+        </Link>
+      </div>
+      <AccountForm initialKind={kind} />
     </section>
   );
 }

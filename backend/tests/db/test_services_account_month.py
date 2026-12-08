@@ -77,6 +77,7 @@ def test_the_month_card(world):
     assert (march.closing_balance, march.closing_as_of) == (Decimal("1615.00"), date(2027, 3, 20))
     # The owner transfer is a transfer; a proposed one is not booked, so it counts by its sign.
     assert (march.incoming, march.outgoing) == (Decimal("1200.00"), Decimal("115.00"))
+    assert march.net == Decimal("1085.00")  # D478: the month's net, computed by code
     assert (march.transfers_in, march.transfers_out) == (Decimal("0.00"), Decimal("500.00"))
     assert (march.lines, march.open_lines) == (5, 3)  # waiting, proposed, after the 20th
 

@@ -65,35 +65,35 @@ test("Konten: the depot's whole value, the card's debt with its payment on its w
   // The depot: its whole value as the row's Stand and the tab's total, its parts in the panel.
   await page.goto("/accounts?art=depot");
   await expect(page.locator(".kind-total")).toHaveText("8.000,00 €");
-  const depotRow = page.locator(".account-row").filter({ hasText: "Depot Beispiel" });
-  await expect(depotRow.locator(".account-balance")).toContainText("8.000,00 €");
-  await expect(depotRow.locator(".account-balance")).toContainText("heute, mit Fonds");
+  const depotRow = page.locator(".account-card").filter({ hasText: "Depot Beispiel" });
+  await expect(depotRow).toContainText("8.000,00 €");
+  await expect(depotRow).toContainText("heute, mit Fonds");
   await depotRow.click();
   const panel = page.getByRole("dialog", { name: "Depot Beispiel" }).or(page.getByRole("complementary", { name: "Depot Beispiel" }));
-  await expect(panel.locator(".detail-row").filter({ hasText: "Fonds" })).toContainText("7.300,00 €");
-  await expect(panel.locator(".detail-row").filter({ hasText: "Bargeld" })).toContainText("200,00 €");
-  await expect(panel.locator(".detail-row").filter({ hasText: "Unterwegs" })).toContainText("500,00 €");
+  await expect(panel.locator(".k-row").filter({ hasText: "Fonds" })).toContainText("7.300,00 €");
+  await expect(panel.locator(".k-row").filter({ hasText: "Bargeld" })).toContainText("200,00 €");
+  await expect(panel.locator(".k-row").filter({ hasText: "Unterwegs" })).toContainText("500,00 €");
 
   // The card: what is owed, not the 0 its net worth line nets to, and the payment on its way.
   await page.goto("/accounts?art=karte");
   await expect(page.locator(".kind-total")).toHaveText("300,00 €");
-  await expect(page.locator(".kind-summary")).toContainText("offen");
-  await expect(page.locator(".kind-summary")).toContainText("Einzahlung unterwegs 300,00 €");
-  const cardRow = page.locator(".account-row").filter({ hasText: "Karte Beispiel" });
-  await expect(cardRow.locator(".account-balance")).toContainText("300,00 €");
-  await expect(cardRow.locator(".account-balance")).toContainText("offen · unterwegs 300,00 €");
+  await expect(page.locator(".kind-main")).toContainText("1 Konto · offen");
+  await expect(page.locator(".kind-main")).toContainText("300,00 € unterwegs");
+  const cardRow = page.locator(".account-card").filter({ hasText: "Karte Beispiel" });
+  await expect(cardRow).toContainText("300,00 €");
+  await expect(cardRow).toContainText("300,00 € unterwegs");
 
   // A bank account with money sent to it after its newest statement: the tab's total counts
   // it, and the summary names it, since no row's statement balance holds it.
   await page.goto("/accounts?art=bank");
   await expect(page.locator(".kind-total")).toHaveText("1.200,00 €");
-  await expect(page.locator(".kind-summary")).toContainText("davon 1.000,00 € unterwegs (noch auf keinem Auszug)");
+  await expect(page.locator(".kind-main")).toContainText("davon 1.000,00 € unterwegs");
 
   // The exchange: the state its own page shows, never „noch nicht abgestimmt“ from statements
   // it does not have.
   await page.goto("/accounts?art=boerse");
-  const exchangeRow = page.locator(".account-row").filter({ hasText: "Börse Beispiel" });
-  await expect(exchangeRow.locator(".account-balance")).toContainText("1.500,00 €");
-  await expect(exchangeRow.locator(".account-balance .badge")).toHaveText("stimmt");
+  const exchangeRow = page.locator(".account-card").filter({ hasText: "Börse Beispiel" });
+  await expect(exchangeRow).toContainText("1.500,00 €");
+  await expect(exchangeRow.locator(".k-chip").first()).toHaveText("stimmt");
   await expect(exchangeRow).not.toContainText("noch nicht abgestimmt");
 });

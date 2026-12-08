@@ -111,6 +111,7 @@ def account_month(conn: Connection, account_id: UUID, month: str, today: date) -
         closing_as_of=None if closing is None else closing[1],
         incoming=flows.incoming,
         outgoing=flows.outgoing,
+        net=flows.net,
         transfers_in=flows.transfers_in,
         transfers_out=flows.transfers_out,
         lines=flows.lines,

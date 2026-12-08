@@ -1,42 +1,55 @@
 "use client";
 
-// Konto (phase-2.md §7): the account's facts, then tabs as ?tab=… links. Kontoauszüge (upload,
-// the imports with their reconciliation status, the closing-balance form for a CSV), Umsätze
-// (phase 10 D269: the month card and the lines by day, components/accountLines.tsx), and mögliche Doppelbuchungen
-// (the same payment imported in two formats, D22). Since phase 6 (D156) a private account
-// imports like the rental one; its owners (D157) are a card under the facts, with the to-do
-// „Eigentümer festlegen“ while none is set. Kontoauszüge starts, on the rental account, with
-// the Bankabruf card (phase-5.md §11): the FinTS connection and its runs; a run that imports
-// reloads the imports below. The private accounts' FinTS connections come with phase 6 step 3.
-// A credit card (D176) takes its monthly PDF statements instead, shows its card's last four
-// digits and masked customer number, and offers the payment IBAN its latest statement prints
-// for confirmation (the card „Zahlungs-IBAN bestätigen“, principle 3). An exchange account
-// (phase 6 step 5a, D166, D178) has no statements or bank lines: its page is the export upload,
-// its to-dos, the coins it holds, the imports with „Bestand laut Börse eingeben“ and the
-// movements with their answers (components/exchange.tsx). A wallet (phase 7 step 1, §4) has
-// none either: its page is its addresses, masked, with „Adresse hinzufügen“, „kopieren“ and
-// „Adresse stilllegen“ (components/wallet.tsx).
+// Konto (phase-2.md §7; as cards since phase 10 §7.36, D475–D478, mockup 35b frames 10–18): the
+// account's name and „‹ Konten“, then tabs as ?tab=… links. Kontoauszüge (the upload first, the
+// balance, the facts as one card, the owners, the Bankabruf card, a waiting-duplicates notice and
+// „Importierte Kontoauszüge“ as one card whose rows open the statement's panel), Umsätze (the
+// month card and the bookings as cards, components/accountLines.tsx) and mögliche
+// Doppelbuchungen (the same payment imported in two formats, D22; a card per pair). The facts,
+// the owners, the Bankabruf card and a statement open as panels on top of the page (hash kinds
+// `kontodaten`, `eigner`, `abruf`, `auszug`). Since phase 6 (D156) a private account imports like
+// the rental one; its owners (D157) are a card with the to-do „Eigentümer festlegen“ while none
+// is set. Any bank account can fetch over FinTS (phase-5.md §11): its card is the summary, its
+// panel the whole connection; a run that imports reloads the imports below. A credit card
+// (D176) takes its monthly PDF statements instead, shows its card's last four digits and masked
+// customer number, and offers the payment IBAN its latest statement prints for confirmation (the
+// card „Zahlungs-IBAN bestätigen“, principle 3). An exchange account (phase 6 step 5a, D166,
+// D178) has no statements or bank lines: its page is the export upload, its to-dos, the coins
+// it holds, the imports with „Bestand laut Börse eingeben“ and the movements with their answers
+// (components/exchange.tsx). A wallet (phase 7 step 1, §4) has none either: its page is its
+// addresses, masked, with „Adresse hinzufügen“, „kopieren“ and „Adresse stilllegen“
+// (components/wallet.tsx).
 import Link from "next/link";
 import { useParams, useSearchParams } from "next/navigation";
 import { Suspense, useCallback, useState } from "react";
 
 import { api, ok } from "@/api/client";
-import type { Account } from "@/api/schemas";
-import { DuplicatesList, ImportsTable, openDuplicateCount, StatementUpload } from "@/components/accounts";
+import type { Account, Owner } from "@/api/schemas";
 import { AccountLinesView } from "@/components/accountLines";
+import { BalanceHead, DepotParts, OwnersCard, UploadCard, useAccountSubDetails } from "@/components/accountPanels";
+import type { Row } from "@/components/accountRows";
+import { kindName } from "@/components/accountRows";
+import { openDuplicateCount } from "@/components/accounts";
 import { BankSyncCard } from "@/components/bankSync";
-import { ExchangeSection } from "@/components/exchange";
-import { ACCOUNT_KIND, ACCOUNT_PURPOSE } from "@/components/labels";
-import { Breadcrumbs, Facts, Loading, Notice, TabBar, type Tab } from "@/components/ui";
+import { CardIcon } from "@/components/cardIcon";
+import { DetailLayout, DetailPanel, useChildLink } from "@/components/DetailPanel";
+import { ExchangePage, WalletPage } from "@/components/cryptoPages";
+import { FactsCard, FactsPanelBody } from "@/components/accountFacts";
+import { Button, Card, CardHead } from "@/components/kit";
+import { DuplicateCards, DuplicatesNotice, StatementPanelBody, StatementsCard } from "@/components/statementCards";
+import { Loading, TabBar, type Tab } from "@/components/ui";
 import { useLoad } from "@/components/useLoad";
-import { WalletSection } from "@/components/wallet";
-import { useFormat, useT } from "@/i18n";
+import { useT } from "@/i18n";
+import { accountCards } from "@/i18n/accountCards";
+import { accounts as accountsText } from "@/i18n/accounts";
 import { accountForms } from "@/i18n/accountForms";
 import { common } from "@/i18n/common";
 import { shared } from "@/i18n/shared";
 import { ErrorNotice } from "@/lib/ErrorNotice";
 
 import { AccountOwnership } from "./AccountOwnership";
+
+import "@/components/accountScreens.css";
 
 type TabKey = "kontoauszuege" | "umsaetze" | "doppelbuchungen";
 
@@ -73,6 +86,13 @@ async function loadStatements(accountId: string) {
   };
 }
 
+/** The account's share of today's net worth (the balance card's parts) and the owners the cards
+ * name; the same answers the list reads (GET /net-worth/overview is a kept answer). */
+async function loadBalanceSources() {
+  const [owners, netWorth] = await Promise.all([ok(api.GET("/api/owners")), ok(api.GET("/api/net-worth/overview"))]);
+  return { owners, accounts: netWorth.today_accounts ?? {} };
+}
+
 function AccountDetail() {
   const { id } = useParams<{ id: string }>();
   const t = useT(accountForms);
@@ -81,6 +101,7 @@ function AccountDetail() {
   const tab: TabKey = isTab(requested) ? requested : "kontoauszuege";
   const loadAccount = useCallback(() => ok(api.GET("/api/accounts/{account_id}", { params: { path: { account_id: id } } })), [id]);
   const account = useLoad(loadAccount);
+  const sources = useLoad(loadBalanceSources);
   // D176 (4): how many learned rules on the payment IBAN its confirmation switched off.
   const [rulesDisabled, setRulesDisabled] = useState(0);
   const load = useCallback(() => loadStatements(id), [id]);
@@ -88,8 +109,8 @@ function AccountDetail() {
   const openCount = statements.data ? openDuplicateCount(statements.data.duplicates, statements.data.transactionById) : 0;
 
   const tabs: Tab<TabKey>[] = [
-    { key: "kontoauszuege", label: t.tabStatements },
     { key: "umsaetze", label: t.tabLines },
+    { key: "kontoauszuege", label: t.tabStatements },
     { key: "doppelbuchungen", label: openCount > 0 ? t.tabDuplicatesCount(openCount) : t.tabDuplicates },
   ];
 
@@ -98,108 +119,28 @@ function AccountDetail() {
       <Loading state={account}>
         {(data) =>
           tab === "umsaetze" && data.kind !== "exchange" && data.kind !== "wallet" ? (
-            // Konten › Umsätze (phase 10 D269, 16-C2): its own heading and month card.
-            <AccountLinesView account={data} tabs={<TabBar tabs={tabs} current={tab} href={(key) => `/accounts/${id}?tab=${key}`} />} />
+            // Konten › Umsätze (phase 10 D269, frame 11): the month card and the bookings.
+            <AccountLinesView account={data} tabs={<TabBar className="account-tabs" tabs={tabs} current={tab} href={(key) => `/accounts/${id}?tab=${key}`} />} />
+          ) : data.kind === "exchange" ? (
+            <ExchangePage account={data} owners={sources.data?.owners ?? []} parts={sources.data?.accounts[data.id] ?? null} onReload={account.reload} />
+          ) : data.kind === "wallet" ? (
+            <WalletPage account={data} owners={sources.data?.owners ?? []} parts={sources.data?.accounts[data.id] ?? null} onReload={account.reload} />
           ) : (
-          <>
-            <Breadcrumbs items={[{ href: "/accounts", label: t.breadcrumbAccounts }, { label: data.label }]} />
-            <div className="page-head">
-              <h1>{data.label}</h1>
-              <span className="spacer" />
-              <Link href={`/accounts/${data.id}/edit`} className="button-link secondary">
-                {t.edit}
-              </Link>
-            </div>
-            <AccountFacts account={data} />
-            {data.purpose === "private" && data.kind !== "exchange" && data.kind !== "wallet" ? (
-              <p className="muted">{t.privateNote}</p>
-            ) : null}
-            {data.kind === "credit_card" ? (
-              <PaymentIbanCard
-                account={data}
-                onSaved={(disabled) => {
-                  setRulesDisabled(disabled);
-                  account.reload();
-                }}
-              />
-            ) : null}
-            {data.kind === "depot" ? (
-              <DepotIbanCard
-                account={data}
-                onSaved={(disabled) => {
-                  setRulesDisabled(disabled);
-                  account.reload();
-                }}
-              />
-            ) : null}
-            {rulesDisabled > 0 ? (
-              <Notice>
-                {t.rulesOff(rulesDisabled)}
-                {data.kind === "depot" ? t.rulesOffDepot : t.rulesOffCard}
-              </Notice>
-            ) : null}
-            <AccountOwnership account={data} onSaved={account.reload} />
-            {data.kind === "exchange" ? (
-              <>
-                <p className="muted">{t.exchangePageNote}</p>
-                <ExchangeSection accountId={data.id} />
-              </>
-            ) : null}
-            {data.kind === "wallet" ? <WalletSection accountId={data.id} /> : null}
-            {data.kind === "exchange" || data.kind === "wallet" ? null : (
-              <>
-                <TabBar tabs={tabs} current={tab} href={(key) => `/accounts/${id}?tab=${key}`} />
-                {tab === "kontoauszuege" ? (
-                  <div className="stack">
-                    {/* Any bank account can fetch over FinTS; a private one only after its history is imported (D163, D173). */}
-                    {data.kind === "bank_current" || data.kind === "bank_savings" ? (
-                      <BankSyncCard account={data} onImported={statements.reload} />
-                    ) : null}
-                    <StatementUpload
-                      accountId={id}
-                      card={data.kind === "credit_card"}
-                      depot={data.kind === "depot"}
-                      onImported={() => {
-                        statements.reload();
-                        if (data.kind === "credit_card" || data.kind === "depot") account.reload();
-                      }}
-                    />
-                    {openCount > 0 ? (
-                      <div className="notice notice-warn">
-                        <p>
-                          {t.duplicatesWaiting(openCount)}
-                          <Link href={`/accounts/${id}?tab=doppelbuchungen`}>{t.duplicatesCheck}</Link>.
-                        </p>
-                      </div>
-                    ) : null}
-                    <h2>{t.importedStatements}</h2>
-                    <Loading state={statements}>
-                      {(loaded) => (
-                        <ImportsTable
-                          accountId={id}
-                          imports={loaded.imports}
-                          documents={loaded.documentById}
-                          onChanged={statements.reload}
-                        />
-                      )}
-                    </Loading>
-                  </div>
-                ) : null}
-                {tab === "doppelbuchungen" ? (
-                  <Loading state={statements}>
-                    {(loaded) => (
-                      <DuplicatesList
-                        duplicates={loaded.duplicates}
-                        transactions={loaded.transactionById}
-                        imports={loaded.importById}
-                        onDecided={statements.reload}
-                      />
-                    )}
-                  </Loading>
-                ) : null}
-              </>
-            )}
-          </>
+            <AccountOverview
+              account={data}
+              owners={sources.data?.owners ?? []}
+              parts={sources.data?.accounts[data.id] ?? null}
+              tab={tab}
+              tabs={tabs}
+              statements={statements}
+              openCount={openCount}
+              rulesDisabled={rulesDisabled}
+              onReload={account.reload}
+              onRulesDisabled={(disabled) => {
+                setRulesDisabled(disabled);
+                account.reload();
+              }}
+            />
           )
         }
       </Loading>
@@ -207,53 +148,130 @@ function AccountDetail() {
   );
 }
 
-function AccountFacts({ account }: { account: Account }) {
+type Statements = ReturnType<typeof useLoad<Awaited<ReturnType<typeof loadStatements>>>>;
+
+function AccountOverview({
+  account: data,
+  owners,
+  parts,
+  tab,
+  tabs,
+  statements,
+  openCount,
+  rulesDisabled,
+  onReload,
+  onRulesDisabled,
+}: {
+  account: Account;
+  owners: Owner[];
+  parts: Row["parts"];
+  tab: TabKey;
+  tabs: Tab<TabKey>[];
+  statements: Statements;
+  openCount: number;
+  rulesDisabled: number;
+  onReload: () => void;
+  onRulesDisabled: (rulesDisabled: number) => void;
+}) {
   const t = useT(accountForms);
-  const f = useFormat();
-  if (account.kind === "exchange") {
-    return (
-      <Facts
-        rows={[
-          [t.factExchange, account.provider ?? account.bank],
-          [t.factKind, ACCOUNT_KIND[account.kind]],
-        ]}
-      />
-    );
-  }
-  if (account.kind === "wallet") {
-    return (
-      <Facts
-        rows={[
-          [t.factProvider, account.provider ?? account.bank],
-          [t.factKind, ACCOUNT_KIND[account.kind]],
-        ]}
-      />
-    );
-  }
-  if (account.kind === "credit_card") {
-    return (
-      <Facts
-        rows={[
-          [t.factBank, account.provider ?? account.bank],
-          [t.factCard, account.card_last4 ? t.cardEndsIn(account.card_last4) : t.comesWithFirstStatement],
-          [t.factCustomerNumber, account.external_ref_masked ?? t.comesWithFirstStatement],
-          [t.factPaymentIban, account.payment_iban_masked ?? "–"],
-          [t.factOpening, t.openingOnDay(f.money(account.opening_balance), f.date(account.opening_balance_on))],
-          [t.factKind, ACCOUNT_KIND[account.kind]],
-        ]}
-      />
-    );
-  }
+  const c = useT(accountCards);
+  const a = useT(accountsText);
+  const subs = useAccountSubDetails();
+  const factsLink = useChildLink(subs.data)(data.id);
+  const ownersLink = useChildLink(subs.owners)(data.id);
+  const syncLink = useChildLink(subs.sync)(data.id);
+  const id = data.id;
+  const crypto = data.kind === "exchange" || data.kind === "wallet";
+  const bank = data.kind === "bank_current" || data.kind === "bank_savings";
+  const row: Row = { account: data, imports: statements.data?.imports ?? [], addresses: null, state: null, exchange: null, parts };
+
+  const selectedImport = statements.data?.importById.get(subs.statement.id ?? "");
+  const panel =
+    subs.sync.id === id && bank ? (
+      <DetailPanel title={c.syncTitle} backLabel={data.label} onClose={subs.sync.close}>
+        <BankSyncCard account={data} onImported={statements.reload} />
+      </DetailPanel>
+    ) : subs.owners.id === id ? (
+      <DetailPanel title={c.ownersPanelTitle} backLabel={data.label} onClose={subs.owners.close}>
+        <AccountOwnership account={data} onSaved={onReload} />
+      </DetailPanel>
+    ) : subs.data.id === id ? (
+      <DetailPanel title={c.dataPanelTitle} backLabel={data.label} onClose={subs.data.close}>
+        <FactsPanelBody account={data} />
+      </DetailPanel>
+    ) : selectedImport && statements.data ? (
+      <DetailPanel title={c.statementPanelTitle} backLabel={data.label} onClose={subs.statement.close}>
+        <StatementPanelBody
+          statementImport={selectedImport}
+          imports={statements.data.imports}
+          document={statements.data.documentById.get(selectedImport.document_id)}
+          accountId={id}
+          onChanged={statements.reload}
+        />
+      </DetailPanel>
+    ) : null;
+
   return (
-    <Facts
-      rows={[
-        [t.factBank, account.provider ?? account.bank],
-        [t.factIban, account.iban_masked ?? "–"],
-        [t.factOpening, t.openingOnDay(f.money(account.opening_balance), f.date(account.opening_balance_on))],
-        [t.factKind, ACCOUNT_KIND[account.kind]],
-        [t.factPurpose, ACCOUNT_PURPOSE[account.purpose]],
-      ]}
-    />
+    <DetailLayout panel={panel}>
+      <div className="lines-head">
+        <div className="page-head">
+          <h1>{data.label}</h1>
+        </div>
+        <div className="lines-back-row">
+          <Link href="/accounts" className="lines-back">
+            ‹ {t.breadcrumbAccounts}
+          </Link>
+        </div>
+      </div>
+      {crypto ? null : <TabBar className="account-tabs" tabs={tabs} current={tab} href={(key) => `/accounts/${id}?tab=${key}`} />}
+      <div className="k-stack account-page">
+        {tab === "kontoauszuege" && !crypto ? (
+          <UploadCard
+            account={data}
+            onImported={() => {
+              statements.reload();
+              if (data.kind === "credit_card" || data.kind === "depot") onReload();
+            }}
+          />
+        ) : null}
+        {crypto ? null : tab === "kontoauszuege" ? <BalanceHead row={row} owners={owners} kindLabel={kindName(data, a)} page /> : null}
+        {tab === "kontoauszuege" && data.kind === "depot" ? <DepotParts row={row} /> : null}
+        {data.kind === "credit_card" ? <PaymentIbanCard account={data} onSaved={onRulesDisabled} /> : null}
+        {data.kind === "depot" ? <DepotIbanCard account={data} onSaved={onRulesDisabled} /> : null}
+        {rulesDisabled > 0 ? (
+          <div className="notice notice-warn">
+            <p>
+              {t.rulesOff(rulesDisabled)}
+              {data.kind === "depot" ? t.rulesOffDepot : t.rulesOffCard}
+            </p>
+          </div>
+        ) : null}
+        {tab === "kontoauszuege" || crypto ? <FactsCard account={data} link={factsLink} /> : null}
+        {tab === "kontoauszuege" || crypto ? <OwnersCard account={data} owners={owners} link={ownersLink} /> : null}
+        {crypto ? null : tab === "kontoauszuege" ? (
+          <>
+            {/* Any bank account can fetch over FinTS; a private one only after its history is imported (D163, D173). */}
+            {bank ? <BankSyncCard account={data} onImported={statements.reload} summary={syncLink} /> : null}
+            {openCount > 0 ? <DuplicatesNotice count={openCount} href={`/accounts/${id}?tab=doppelbuchungen`} /> : null}
+            <Loading state={statements}>
+              {(loaded) => <StatementsCard imports={loaded.imports} documents={loaded.documentById} link={subs.statement.linkProps} />}
+            </Loading>
+          </>
+        ) : null}
+        {tab === "doppelbuchungen" && !crypto ? (
+          <Loading state={statements}>
+            {(loaded) => (
+              <DuplicateCards
+                duplicates={loaded.duplicates}
+                transactions={loaded.transactionById}
+                imports={loaded.importById}
+                onDecided={statements.reload}
+              />
+            )}
+          </Loading>
+        ) : null}
+      </div>
+    </DetailLayout>
   );
 }
 
@@ -288,21 +306,21 @@ function DepotIbanCard({ account, onSaved }: { account: Account; onSaved: (rules
   }
 
   return (
-    <div className="card stack">
-      <h2>{t.depotIbanTitle}</h2>
-      <p>
+    <Card variant="top" tone="warn">
+      <CardHead icon={<CardIcon name="shield" />}>{t.depotIbanTitle}</CardHead>
+      <span className="k-one account-explain">
         {t.depotIbanBefore}
         <strong>{proposal.iban_masked}</strong>
         {t.depotIbanAfter}
         {account.iban_masked ? t.confirmedSoFar(account.iban_masked) : t.depotIbanExplain}
-      </p>
-      <div className="row">
-        <button type="button" onClick={() => void confirm()} disabled={busy}>
+      </span>
+      <div className="k-btns">
+        <Button onClick={() => void confirm()} disabled={busy}>
           {busy ? s.saving : t.confirmIban}
-        </button>
+        </Button>
       </div>
       <ErrorNotice error={error} />
-    </div>
+    </Card>
   );
 }
 
@@ -337,20 +355,20 @@ function PaymentIbanCard({ account, onSaved }: { account: Account; onSaved: (rul
   }
 
   return (
-    <div className="card stack">
-      <h2>{t.paymentIbanTitle}</h2>
-      <p>
+    <Card variant="top" tone="warn">
+      <CardHead icon={<CardIcon name="shield" />}>{t.paymentIbanTitle}</CardHead>
+      <span className="k-one account-explain">
         {t.paymentIbanBefore}
         <strong>{proposal.payment_iban_masked}</strong>
         {t.paymentIbanAfter}
         {account.payment_iban_masked ? t.confirmedSoFar(account.payment_iban_masked) : t.paymentIbanExplain}
-      </p>
-      <div className="row">
-        <button type="button" onClick={() => void confirm()} disabled={busy}>
+      </span>
+      <div className="k-btns">
+        <Button onClick={() => void confirm()} disabled={busy}>
           {busy ? s.saving : t.confirmPaymentIban}
-        </button>
+        </Button>
       </div>
       <ErrorNotice error={error} />
-    </div>
+    </Card>
   );
 }

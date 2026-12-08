@@ -896,6 +896,8 @@ class AccountMonth(Schema):
     closing_as_of: date | None = None
     incoming: NonNegativeMoney = Decimal("0.00")
     outgoing: NonNegativeMoney = Decimal("0.00")
+    # Phase 10 §7.36, D478: Eingänge minus Ausgänge, the month card's main figure (signed)
+    net: Money = Decimal("0.00")
     transfers_in: NonNegativeMoney = Decimal("0.00")
     transfers_out: NonNegativeMoney = Decimal("0.00")
     lines: int = Field(default=0, ge=0)

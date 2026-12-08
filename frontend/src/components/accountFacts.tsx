@@ -1,0 +1,115 @@
+"use client";
+
+// The facts of an account (phase 10 §7.36, mockup 35b frame 12): what „Kontodaten“ lists, by
+// the account's kind, as the page showed them before, and the panel that holds them with the
+// note on private accounts and „Bearbeiten“.
+import Link from "next/link";
+
+import type { Account } from "@/api/schemas";
+import { ACCOUNT_KIND, ACCOUNT_PURPOSE } from "@/components/labels";
+import { Button, Card, CardHead, PanelBody, PanelHead, RowList } from "@/components/kit";
+import { CardIcon } from "@/components/cardIcon";
+import { useFormat, useT, type Formatter } from "@/i18n";
+import { accountCards } from "@/i18n/accountCards";
+import { accountForms } from "@/i18n/accountForms";
+
+type Forms = (typeof accountForms)["de"];
+
+/** The facts as label and value pairs: a bank account its bank, IBAN, opening balance, kind and
+ * purpose; a card its bank, digits, customer number, payment IBAN, opening balance and kind; an
+ * exchange or a wallet its provider and kind. */
+export function factRows(account: Account, t: Forms, f: Formatter): [string, string][] {
+  if (account.kind === "exchange") {
+    return [
+      [t.factExchange, account.provider ?? account.bank],
+      [t.factKind, ACCOUNT_KIND[account.kind]],
+    ];
+  }
+  if (account.kind === "wallet") {
+    return [
+      [t.factProvider, account.provider ?? account.bank],
+      [t.factKind, ACCOUNT_KIND[account.kind]],
+    ];
+  }
+  if (account.kind === "credit_card") {
+    return [
+      [t.factBank, account.provider ?? account.bank],
+      [t.factCard, account.card_last4 ? t.cardEndsIn(account.card_last4) : t.comesWithFirstStatement],
+      [t.factCustomerNumber, account.external_ref_masked ?? t.comesWithFirstStatement],
+      [t.factPaymentIban, account.payment_iban_masked ?? "–"],
+      [t.factOpening, t.openingOnDay(f.money(account.opening_balance), f.date(account.opening_balance_on))],
+      [t.factKind, ACCOUNT_KIND[account.kind]],
+    ];
+  }
+  return [
+    [t.factBank, account.provider ?? account.bank],
+    [t.factIban, account.iban_masked ?? "–"],
+    [t.factOpening, t.openingOnDay(f.money(account.opening_balance), f.date(account.opening_balance_on))],
+    [t.factKind, ACCOUNT_KIND[account.kind]],
+    [t.factPurpose, ACCOUNT_PURPOSE[account.purpose]],
+  ];
+}
+
+/** The one line of the „Kontodaten“ card: bank, masked IBAN or card digits, kind. */
+export function factsLine(account: Account, t: Forms): string {
+  const parts =
+    account.kind === "credit_card"
+      ? [account.provider ?? account.bank, account.card_last4 ? t.cardEndsIn(account.card_last4) : null]
+      : [account.provider ?? account.bank, account.iban_masked];
+  return [...parts, ACCOUNT_KIND[account.kind]].filter(Boolean).join(" · ");
+}
+
+/** The card on the account page that opens the facts panel (the head is its link). */
+export function FactsCard({ account, link }: { account: Account; link: { href: string } }) {
+  const t = useT(accountForms);
+  const c = useT(accountCards);
+  return (
+    <Card variant="top" tone="cfe">
+      <CardHead icon={<CardIcon name="file" />} link={link}>
+        {account.kind === "credit_card" ? c.cardFactsTitle : account.kind === "depot" ? c.depotFactsTitle : c.dataCardTitle}
+      </CardHead>
+      <span className="k-one">{factsLine(account, t)}</span>
+    </Card>
+  );
+}
+
+/** The facts panel (frame 12): every fact as a row, the note on a private account, „Bearbeiten“. */
+export function FactsPanelBody({ account }: { account: Account }) {
+  const t = useT(accountForms);
+  const c = useT(accountCards);
+  const f = useFormat();
+  const crypto = account.kind === "exchange" || account.kind === "wallet";
+  return (
+    <>
+      <PanelHead eyebrow={account.label} />
+      <PanelBody>
+        <Card variant="top" tone="cfe">
+          <CardHead icon={<CardIcon name="file" />}>{c.dataCardTitle}</CardHead>
+          <RowList>
+            {factRows(account, t, f).map(([label, value]) => (
+              <div key={label} className="k-row k-two">
+                <span className="k-label">
+                  <span>{label}</span>
+                </span>
+                <span className="k-fig">{value}</span>
+              </div>
+            ))}
+          </RowList>
+        </Card>
+        {account.purpose === "private" && !crypto ? <p className="account-private-note">{t.privateNote}</p> : null}
+        <Button secondary link={{ href: `/accounts/${account.id}/edit` }}>
+          {c.dataEdit}
+        </Button>
+      </PanelBody>
+    </>
+  );
+}
+
+/** Kept for a plain link to the edit page. */
+export function EditLink({ id, children }: { id: string; children: string }) {
+  return (
+    <Link href={`/accounts/${id}/edit`} className="button-link secondary">
+      {children}
+    </Link>
+  );
+}

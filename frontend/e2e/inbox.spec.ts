@@ -157,11 +157,12 @@ test("an unmatched line is split by hand into two rows; Bestätigen waits until 
   // the list, with the same allocation editor, ready for a correction. The range lists every
   // line of the sample (April to November) instead of one month.
   await page.goto(`/accounts/${accountId}?tab=umsaetze&von=2026-04-01&bis=2026-11-30`);
+  // Four rows show and the rest folds: the search finds the booked line among the 22.
+  await page.getByRole("searchbox", { name: "Suchen" }).fill("Partei D");
   const booked = page.getByRole("link").filter({ hasText: "Partei D" });
   await expect(booked).toContainText("Kaltmiete + Nebenkostenvorauszahlung");
-  await expect(booked).toContainText("Gebucht");
-  await expect(page.getByRole("button", { name: "Gebucht 1" })).toBeVisible();
-  await page.getByRole("button", { name: "Offen 21" }).click();
+  await expect(page.getByRole("button", { name: "zugeordnet 1" })).toBeVisible();
+  await page.getByRole("button", { name: "offen 21" }).click();
   await expect(page.getByRole("link").filter({ hasText: "Partei D" })).toHaveCount(0);
   await page.getByRole("button", { name: "Alle 22" }).click();
   await booked.click();
@@ -301,9 +302,9 @@ test("a folded section opens on a click of its heading, and the choice is rememb
   });
   await page.goto(`/accounts/${account.id}`);
   await page.getByLabel("Kontoauszug hochladen").setInputFiles(CSV);
-  await expect(page.getByRole("row").filter({ hasText: "csv_camt.csv" })).toBeVisible();
+  await expect(page.locator("a.k-row").filter({ hasText: "csv_camt.csv" })).toBeVisible();
   await page.getByLabel("Kontoauszug hochladen").setInputFiles(ZIP);
-  await expect(page.getByRole("row").filter({ hasText: "camt052.zip" }).locator(".badge")).toHaveText("nicht abgestimmt");
+  await expect(page.locator("a.k-row").filter({ hasText: "camt052.zip" }).getByText("nicht abgestimmt", { exact: true })).toBeVisible();
   await navigateTo(page, "Zu prüfen");
 
   const duplicates = sectionToggle(page, "Mögliche Doppelbuchungen");

@@ -121,6 +121,8 @@ const de = {
   reasonHint: "z. B. Gutschrift fehlt im Export",
   bookCorrectionButton: "Korrektur buchen",
   checkExport: "Export oder Bestand prüfen",
+  correctionMore: "Wann passt das? ▾",
+  correctionLess: "Weniger ▴",
 
   // withdrawals and answers
   allWithdrawalsN: (n: number) => `Alle ${n} Auszahlungen gingen an eigene Wallets`,
@@ -267,6 +269,8 @@ const en: Messages = {
   reasonHint: "e.g. credit missing from the export",
   bookCorrectionButton: "Book correction",
   checkExport: "Check the export or balance",
+  correctionMore: "When does this fit? ▾",
+  correctionLess: "Less ▴",
 
   allWithdrawalsN: (n) => `All ${n} withdrawals went to own wallets`,
   oneWithdrawal: "The withdrawal went to an own wallet",

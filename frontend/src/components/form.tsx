@@ -265,10 +265,23 @@ export function FormBanner({ errors }: { errors: FormErrors }) {
 }
 
 /** The submit button of a form, with its busy label; `disabled` when the form says why beside it. */
-export function Submit({ busy, children, busyLabel, disabled }: { busy: boolean; children: ReactNode; busyLabel?: string; disabled?: boolean }) {
+export function Submit({
+  busy,
+  children,
+  busyLabel,
+  disabled,
+  className,
+}: {
+  busy: boolean;
+  children: ReactNode;
+  busyLabel?: string;
+  disabled?: boolean;
+  /** A screen's own button class (Konten's forms use the kit's „k-btn k-full“). */
+  className?: string;
+}) {
   const t = useT(shared);
   return (
-    <button type="submit" disabled={busy || disabled}>
+    <button type="submit" className={className} disabled={busy || disabled}>
       {busy ? (busyLabel ?? t.saving) : children}
     </button>
   );

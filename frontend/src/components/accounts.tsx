@@ -21,6 +21,7 @@ import type {
   TransactionAllocationStatus,
 } from "@/api/schemas";
 import { translate, useFormat, useT, type Formatter } from "@/i18n";
+import { accountCards } from "@/i18n/accountCards";
 import { statements } from "@/i18n/accounts";
 import { ErrorNotice } from "@/lib/ErrorNotice";
 
@@ -29,6 +30,8 @@ import { collector, Field, FormBanner, Submit, useFormErrors } from "./form";
 import { formatSharePercent } from "./format";
 import { decimalInput, toSignedMoneyString } from "./input";
 import { ALLOCATION_CATEGORY, BALANCE_SOURCE, DUPLICATE_STATUS, IMPORT_STATUS, STATEMENT_FORMAT } from "./labels";
+import { CardIcon } from "./cardIcon";
+import { Card, CardHead, Fold } from "./kit";
 import { ActionDialog } from "./ui";
 
 // --- upload ---------------------------------------------------------------------------
@@ -96,6 +99,7 @@ export function StatementUpload({
   depot?: boolean;
 }) {
   const t = useT(statements);
+  const c = useT(accountCards);
   const inputId = useId();
   const input = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
@@ -131,49 +135,60 @@ export function StatementUpload({
     }
   }
 
+  const title = card ? t.uploadCard : t.uploadStatement;
+  const formats = card ? c.formatsCard : depot ? c.formatsDepot : c.formatsBank;
+  const hint = card ? t.hintCard : depot ? t.hintDepot : t.hintBank;
+  // The upload is the first card of the panel and of the page (mockup 35b frames 8–10, 27): the
+  // dashed box with its two lines; what the upload said comes under the card as notices.
   return (
-    <div className="stack">
-      <div
-        className={over ? "dropzone over" : "dropzone"}
-        onDragOver={(event) => {
-          event.preventDefault();
-          setOver(true);
-        }}
-        onDragLeave={() => setOver(false)}
-        onDrop={(event) => {
-          event.preventDefault();
-          setOver(false);
-          void upload(event.dataTransfer.files);
-        }}
-      >
-        <label htmlFor={inputId}>
-          {busy ? t.importing : card ? t.uploadCard : t.uploadStatement}
-        </label>
-        <input
-          ref={input}
-          id={inputId}
-          type="file"
-          accept={`${card || depot ? CARD_STATEMENT_ACCEPT : STATEMENT_ACCEPT},${UPLOAD_ACCEPT}`}
-          multiple
-          disabled={busy}
-          onChange={(event: ChangeEvent<HTMLInputElement>) => void upload(event.target.files)}
-        />
-        {card ? (
-          <p className="muted hint">{t.hintCard}</p>
-        ) : depot ? (
-          <p className="muted hint">{t.hintDepot}</p>
-        ) : (
-          <p className="muted hint">{t.hintBank}</p>
-        )}
-      </div>
-      {results.map((result, index) => (
-        <ImportResult key={index} result={result} />
-      ))}
-      {stored.map((result, index) => (
-        <StoredAsDocument key={index} result={result} what={card ? t.storedNotCard : t.storedNotStatement} />
-      ))}
-      <ErrorNotice error={error} />
-    </div>
+    <>
+      <Card variant="top" tone="cs" className="upload-card">
+        <CardHead icon={<CardIcon name="upload" />}>{title}</CardHead>
+        <div className="stack">
+          <div
+            className={over ? "dropzone over" : "dropzone"}
+            onDragOver={(event) => {
+              event.preventDefault();
+              setOver(true);
+            }}
+            onDragLeave={() => setOver(false)}
+            onDrop={(event) => {
+              event.preventDefault();
+              setOver(false);
+              void upload(event.dataTransfer.files);
+            }}
+          >
+            <label htmlFor={inputId}>{busy ? t.importing : t.dropSub}</label>
+            <span className="drop-sub">{formats}</span>
+            <input
+              ref={input}
+              id={inputId}
+              className="drop-input"
+              type="file"
+              aria-label={title}
+              accept={`${card || depot ? CARD_STATEMENT_ACCEPT : STATEMENT_ACCEPT},${UPLOAD_ACCEPT}`}
+              multiple
+              disabled={busy}
+              onChange={(event: ChangeEvent<HTMLInputElement>) => void upload(event.target.files)}
+            />
+          </div>
+          <Fold openLabel={c.explainOpen} closeLabel={c.syncHowClose} more={<p className="k-one">{hint}</p>}>
+            {null}
+          </Fold>
+        </div>
+      </Card>
+      {results.length > 0 || stored.length > 0 || error ? (
+        <div className="upload-notices">
+          {results.map((result, index) => (
+            <ImportResult key={index} result={result} />
+          ))}
+          {stored.map((result, index) => (
+            <StoredAsDocument key={index} result={result} what={card ? t.storedNotCard : t.storedNotStatement} />
+          ))}
+          <ErrorNotice error={error} />
+        </div>
+      ) : null}
+    </>
   );
 }
 
@@ -193,7 +208,9 @@ function ImportResult({ result }: { result: Imported }) {
       </div>
     );
   }
-  const tone = imp.status === "reconciled" ? "notice-ok" : imp.status === "imported" ? "notice-warn" : "notice-error";
+  // The file was read and its lines kept: green (frame 27), also while the closing balance is
+  // still missing; only a failed read is not.
+  const tone = imp.status === "reconciled" || imp.status === "imported" ? "notice-ok" : imp.status === "unreconciled" ? "notice-warn" : "notice-error";
   return (
     <div className={`notice ${tone}`} role="status">
       <p>{t.importedLine(fileName, t.lineCounts(imp.lines_new, imp.lines_skipped), IMPORT_STATUS[imp.status])}</p>
@@ -269,7 +286,7 @@ function ImportReason({ statementImport: imp, imports }: { statementImport: Stat
 /** The latest reconciled import that ends before this one starts: a later statement whose
  * opening disagrees with it is most likely separated from it by a statement not uploaded
  * (principle 7: say which period is missing, not only that the balances differ). */
-function previousReconciled(imp: StatementImport, imports: StatementImport[]): StatementImport | null {
+export function previousReconciled(imp: StatementImport, imports: StatementImport[]): StatementImport | null {
   const start = imp.first_booking_on;
   if (!start) return null;
   let best: StatementImport | null = null;
@@ -285,11 +302,11 @@ function previousReconciled(imp: StatementImport, imports: StatementImport[]): S
  * online banking (D21): a Sparkasse CSV, a DKB CSV (phase 6 D173 (3), its „Kontostand vom“
  * pre-filled), a bank sync's. Mirrors services/statements._declare, which refuses only a
  * balance_source of file. */
-function canDeclareBalance(imp: StatementImport): boolean {
+export function canDeclareBalance(imp: StatementImport): boolean {
   return imp.balance_source !== "file";
 }
 
-function period(imp: StatementImport, f: Formatter): string {
+export function period(imp: StatementImport, f: Formatter): string {
   if (!imp.first_booking_on) return "–";
   return imp.first_booking_on === imp.last_booking_on
     ? f.date(imp.first_booking_on)

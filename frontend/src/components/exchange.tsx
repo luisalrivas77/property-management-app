@@ -28,23 +28,22 @@ import { storeAsDocument, StoredAsDocument, UPLOAD_ACCEPT, type Uploaded as Stor
 import { collector, Field, FormBanner, Submit, useFormErrors } from "./form";
 import { formatDecimal } from "./format";
 import { toDecimalString } from "./input";
-import { CHAIN, IMPORT_STATUS, MOVEMENT_KIND } from "./labels";
-import { ActionDialog, Loading } from "./ui";
+import { MOVEMENT_KIND } from "./labels";
+import { Button, Fold } from "./kit";
+import { ActionDialog } from "./ui";
 import { useLoad } from "./useLoad";
 
 // Shown amounts and dates follow the chosen language (German unchanged); read at call time.
 const formatDate = (value: string | null | undefined) => formatter().date(value);
-const formatDateTime = (value: string | null | undefined) => formatter().dateTime(value);
-const formatMoney = (value: string | null | undefined) => formatter().money(value);
 
 /** BISON's export is a CSV; Binance's and Kraken's come as a ZIP holding the CSV, or the CSV itself. */
 export const EXCHANGE_EXPORT_ACCEPT = ".csv,.zip,text/csv,application/zip,application/x-zip-compressed";
 
-const HISTORY_MISSING = "exchange.withdrawal_history_missing";
+export const HISTORY_MISSING = "exchange.withdrawal_history_missing";
 // A history was checked after every open withdrawal and fits none: say why, not "upload it".
-const HISTORY_NO_MATCH = "exchange.withdrawal_history_no_match";
+export const HISTORY_NO_MATCH = "exchange.withdrawal_history_no_match";
 // D178 amended (4): a Binance export whose file name named no time zone, read as UTC.
-const TIME_ZONE_UNKNOWN = "exchange.time_zone_unknown";
+export const TIME_ZONE_UNKNOWN = "exchange.time_zone_unknown";
 
 /** A quantity as the API sends it ("0.0000996500") without its trailing zeros, in German:
  * "0,00009965". */
@@ -59,7 +58,7 @@ export function formatUnits(value: string | null | undefined): string {
  * writes plain notation since 13 Nov 2026; this only guards against an exponent string, by
  * moving the decimal point in the text (never through a float). Anything else is returned as
  * it is. */
-function plainDecimal(value: string): string {
+export function plainDecimal(value: string): string {
   const match = /^(-?)(\d*)(?:\.(\d*))?[eE]([+-]?\d+)$/.exec(value.trim());
   if (!match) return value;
   const [, sign = "", whole = "", fraction = "", exponent = "0"] = match;
@@ -76,11 +75,11 @@ function plainDecimal(value: string): string {
 
 /** The UTC day of a timestamp the API sends ("2026-03-04T10:00:00Z" → "04.03.2026"), as the
  * API's own texts name it. */
-function day(value: string | null | undefined): string {
+export function day(value: string | null | undefined): string {
   return value ? formatDate(value.slice(0, 10)) : "–";
 }
 
-function importPeriod(imp: ExchangeImport): string {
+export function importPeriod(imp: ExchangeImport): string {
   if (!imp.first_at) return "–";
   const first = day(imp.first_at);
   const last = day(imp.last_at);
@@ -117,11 +116,15 @@ export function ExchangeExportUpload({
   accountId,
   provider,
   label,
+  buttons,
   onImported,
 }: {
   accountId: string;
   provider: string;
   label?: string;
+  /** The exchange page's upload card (phase 10 §7.36, mockup 35b frame 19): one button per name,
+   * the first filled, each opening the same file chooser, and no drop zone. */
+  buttons?: string[];
   onImported: () => void;
 }) {
   const t = useT(messages);
@@ -159,6 +162,38 @@ export function ExchangeExportUpload({
       if (input.current) input.current.value = "";
       onImported();
     }
+  }
+
+  if (buttons) {
+    return (
+      <div className="exchange-upload">
+        <input
+          ref={input}
+          id={inputId}
+          type="file"
+          accept={`${EXCHANGE_EXPORT_ACCEPT},${UPLOAD_ACCEPT}`}
+          multiple
+          hidden
+          aria-label={label ?? t.uploadExport}
+          disabled={busy}
+          onChange={(event: ChangeEvent<HTMLInputElement>) => void upload(event.target.files)}
+        />
+        <div className="exchange-upload-buttons">
+          {buttons.map((name, index) => (
+            <Button key={name} secondary={index > 0} disabled={busy} onClick={() => input.current?.click()}>
+              {busy ? t.readingIn : name}
+            </Button>
+          ))}
+        </div>
+        {results.map((result, index) => (
+          <UploadResult key={index} result={result} />
+        ))}
+        {stored.map((result, index) => (
+          <StoredAsDocument key={index} result={result} what={t.notAnExport} />
+        ))}
+        <ErrorNotice error={error} />
+      </div>
+    );
   }
 
   return (
@@ -234,110 +269,13 @@ function UploadResult({ result }: { result: Uploaded }) {
 }
 
 /** What GET /accounts/{id}/exchange and /movements return, loaded together. */
-async function loadExchange(accountId: string): Promise<{ overview: ExchangeOverview; movements: ExchangeMovementRow[] }> {
+export async function loadExchange(accountId: string): Promise<{ overview: ExchangeOverview; movements: ExchangeMovementRow[] }> {
   const path = { params: { path: { account_id: accountId } } };
   const [overview, movements] = await Promise.all([
     ok(api.GET("/api/accounts/{account_id}/exchange", path)),
     ok(api.GET("/api/accounts/{account_id}/movements", path)),
   ]);
   return { overview, movements };
-}
-
-/** The exchange account's page below its facts. */
-export function ExchangeSection({ accountId }: { accountId: string }) {
-  const t = useT(messages);
-  const load = useCallback(() => loadExchange(accountId), [accountId]);
-  const state = useLoad(load);
-  return (
-    <Loading state={state}>
-      {({ overview, movements }) => (
-        <div className="stack">
-          <ExchangeTodos overview={overview} accountId={accountId} onChanged={state.reload} />
-          <ExchangeExportUpload accountId={accountId} provider={overview.provider} onImported={state.reload} />
-          <h2>{t.holdings}</h2>
-          {/* §7.13 (a): the account's one state, the field the Konten row shows too. */}
-          {(overview.positions ?? []).length > 0 ? (
-            <p className="row">
-              <span className="muted">{t.overallState}</span> {reconciledPill(overview.reconciled)}
-            </p>
-          ) : null}
-          <PositionsTable overview={overview} />
-          <h2>{t.imports}</h2>
-          <ExchangeImportsTable imports={overview.imports ?? []} movements={movements} onChanged={state.reload} />
-          <h2>{t.movements}</h2>
-          <MovementsTable movements={movements} onChanged={state.reload} />
-          <LearnedAddresses overview={overview} onChanged={state.reload} />
-        </div>
-      )}
-    </Loading>
-  );
-}
-
-/** Every gap of the account as a to-do with its button (principle 7). */
-function ExchangeTodos({ overview, accountId, onChanged }: { overview: ExchangeOverview; accountId: string; onChanged: () => void }) {
-  const t = useT(messages);
-  const historyMissing = (overview.todos ?? []).includes(HISTORY_MISSING);
-  const historyNoMatch = (overview.todos ?? []).includes(HISTORY_NO_MATCH);
-  const zoneUnknown = (overview.todos ?? []).includes(TIME_ZONE_UNKNOWN);
-  const waiting = (overview.imports ?? []).filter((imp) => imp.status === "imported");
-  if (!zoneUnknown && !historyMissing && !historyNoMatch && waiting.length === 0 && overview.movements_to_answer === 0) return null;
-  return (
-    <ol className="todo-list">
-      {zoneUnknown ? (
-        <li className="todo-item">
-          <p className="todo-title">
-            <strong>{t.reuploadTransactions}</strong>
-          </p>
-          <p className="todo-text">
-            {ruleCodeText(TIME_ZONE_UNKNOWN)}
-            {t.zoneUnknown}
-          </p>
-          <ExchangeExportUpload accountId={accountId} provider={overview.provider} label={t.uploadTransactions} onImported={onChanged} />
-        </li>
-      ) : null}
-      {historyMissing ? (
-        <li className="todo-item">
-          <p className="todo-title">
-            <strong>{t.uploadWithdrawals}</strong>
-          </p>
-          <p className="todo-text">
-            {t.withdrawalsOpen(overview.withdrawals_open)} {t.historyWhy}
-          </p>
-          <ExchangeExportUpload accountId={accountId} provider={overview.provider} label={t.uploadWithdrawals} onImported={onChanged} />
-        </li>
-      ) : null}
-      {historyNoMatch ? (
-        <li className="todo-item">
-          <p className="todo-title">
-            <strong>{t.withdrawalNotFound}</strong>
-          </p>
-          <p className="todo-text">
-            {t.withdrawalsOpen(overview.withdrawals_open)} {ruleCodeText(HISTORY_NO_MATCH)}
-            {t.noMatchHint}
-          </p>
-          <ExchangeExportUpload accountId={accountId} provider={overview.provider} label={t.uploadOtherWithdrawals} onImported={onChanged} />
-        </li>
-      ) : null}
-      {waiting.map((imp) => (
-        <li key={imp.id} className="todo-item">
-          <p className="todo-title">
-            <strong>{t.enterHoldings}</strong>
-            {t.exportUntil(day(imp.last_at))}
-          </p>
-          <p className="todo-text">{t.holdingsWhy(day(imp.last_at))}</p>
-          <HoldingsDialog statementImport={imp} onDone={onChanged} buttonClass="" />
-        </li>
-      ))}
-      {overview.movements_to_answer > 0 ? (
-        <li className="todo-item">
-          <p className="todo-title">
-            <strong>{t.answerMovements}</strong>
-          </p>
-          <p className="todo-text">{t.toAnswer(overview.movements_to_answer)}</p>
-        </li>
-      ) : null}
-    </ol>
-  );
 }
 
 export function reconciledPill(reconciled: boolean | null | undefined) {
@@ -349,178 +287,19 @@ export function reconciledPill(reconciled: boolean | null | undefined) {
 
 /** D178 (6) as amended: a EUR balance that agrees only within the rounding of the EUR legs
  * keeps its difference; say so instead of a bare "stimmt". */
-function roundingText(reconciled: boolean | null | undefined, difference: string | null | undefined): string | null {
+export function roundingText(reconciled: boolean | null | undefined, difference: string | null | undefined): string | null {
   if (reconciled !== true || difference == null || /^-?0*\.?0*$/.test(difference)) return null;
   // Display only: the check itself is the backend's Decimal rule.
   const cents = Math.abs(Number(difference)) * 100;
   return translate(messages).withinRounding(cents);
 }
 
-function PositionsTable({ overview }: { overview: ExchangeOverview }) {
-  const t = useT(messages);
-  if ((overview.positions ?? []).length === 0) return <p className="muted">{t.noExport}</p>;
-  return (
-    <div className="table-wrap">
-      <table>
-        <thead>
-          <tr>
-            <th>{t.coin}</th>
-            <th className="num">{t.perExport}</th>
-            <th className="num">{t.perExchange}</th>
-            <th>{t.reconciliation}</th>
-          </tr>
-        </thead>
-        <tbody>
-          {(overview.positions ?? []).map((position) => (
-            <tr key={position.asset_id}>
-              <td>
-                {position.symbol}
-                <p className="cell-detail">{position.name}</p>
-              </td>
-              <td className="num">
-                {formatUnits(position.units)}
-                {position.units.startsWith("-") ? (
-                  <p className="cell-detail">{t.belowZero}</p>
-                ) : null}
-              </td>
-              <td className="num">
-                {formatUnits(position.typed_units)}
-                {position.typed_as_of ? <p className="cell-detail">{t.onDay(formatDate(position.typed_as_of))}</p> : null}
-              </td>
-              <td>
-                {reconciledPill(position.reconciled)}
-                {roundingText(position.reconciled, position.difference_units) ? (
-                  <p className="cell-detail">{roundingText(position.reconciled, position.difference_units)}</p>
-                ) : null}
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
-  );
-}
-
 /** The proposed coin withdrawals an import read (they carry its document). */
-function openWithdrawals(imp: ExchangeImport, movements: ExchangeMovementRow[]): number {
+export function openWithdrawals(imp: ExchangeImport, movements: ExchangeMovementRow[]): number {
   return movements.filter(
     (movement) =>
       movement.document_id === imp.document_id && movement.kind === "internal_transfer_out" && movement.status === "proposed",
   ).length;
-}
-
-function ExchangeImportsTable({
-  imports,
-  movements,
-  onChanged,
-}: {
-  imports: ExchangeImport[];
-  movements: ExchangeMovementRow[];
-  onChanged: () => void;
-}) {
-  const t = useT(messages);
-  if (imports.length === 0) return <p className="muted">{t.noExport}</p>;
-  return (
-    <div className="table-wrap">
-      <table>
-        <thead>
-          <tr>
-            <th>{t.period}</th>
-            <th>{t.movements}</th>
-            <th>{t.status}</th>
-            <th />
-          </tr>
-        </thead>
-        <tbody>
-          {imports.map((imp) => {
-            const withdrawals = openWithdrawals(imp, movements);
-            const wrong = (imp.balances ?? []).filter((balance) => balance.reconciled === false);
-            const rounded = (imp.balances ?? []).filter((balance) => roundingText(balance.reconciled, balance.difference_units));
-            return (
-              <tr key={imp.id}>
-                <td>
-                  {importPeriod(imp)}
-                  <p className="cell-detail">{t.importedOn(formatDateTime(imp.created_at))}</p>
-                </td>
-                <td>
-                  {t.newRows(imp.rows_new)}
-                  {imp.rows_skipped > 0 ? t.alreadyThere(imp.rows_skipped) : ""}
-                </td>
-                <td>
-                  <span className={imp.status === "reconciled" ? "badge" : imp.status === "imported" ? "badge badge-warn" : "badge badge-danger"}>
-                    {imp.status === "imported" ? t.holdingsMissing : IMPORT_STATUS[imp.status]}
-                  </span>
-                  {rounded.map((balance) => (
-                    <p key={balance.asset_id} className="cell-detail">
-                      {balance.symbol}: {roundingText(balance.reconciled, balance.difference_units)}
-                    </p>
-                  ))}
-                  {wrong.map((balance) => (
-                    <p key={balance.asset_id} className="cell-detail">
-                      {balance.symbol}
-                      {t.typedVsHeld(formatUnits(balance.typed), formatUnits(balance.held))}
-                    </p>
-                  ))}
-                  {wrong.length > 0 ? (
-                    <p className="cell-detail">{t.wrongHint}</p>
-                  ) : null}
-                </td>
-                <td className="actions">
-                  <HoldingsDialog
-                    statementImport={imp}
-                    onDone={onChanged}
-                    label={imp.status === "imported" ? t.enterHoldings : t.enterAgain}
-                  />
-                  {imp.id === latestImportId(imports)
-                    ? wrong
-                        .filter((balance) => balance.symbol !== "EUR")
-                        .map((balance) => (
-                          <CorrectionDialog
-                            key={balance.asset_id}
-                            statementImport={imp}
-                            balance={balance}
-                            onDone={onChanged}
-                            label={wrong.length > 1 ? t.symbolCorrection(balance.symbol) : undefined}
-                          />
-                        ))
-                    : null}
-                  {withdrawals > 0 ? <ConfirmWithdrawals importId={imp.id} count={withdrawals} onDone={onChanged} /> : null}
-                </td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
-    </div>
-  );
-}
-
-/** „Bestand laut Börse eingeben“ in a dialog. */
-export function HoldingsDialog({
-  statementImport,
-  onDone,
-  label,
-  buttonClass = "secondary",
-}: {
-  statementImport: ExchangeImport;
-  onDone: () => void;
-  label?: string;
-  buttonClass?: string;
-}) {
-  const t = useT(messages);
-  return (
-    <ActionDialog label={label ?? t.enterHoldings} title={t.holdingsTitle} buttonClass={buttonClass}>
-      {(close) => (
-        <HoldingsForm
-          statementImport={statementImport}
-          onDone={() => {
-            close();
-            onDone();
-          }}
-        />
-      )}
-    </ActionDialog>
-  );
 }
 
 /** No body path maps to one coin's field (the API names a coin by its index), so every API
@@ -529,7 +308,7 @@ const HOLDINGS_KEYS: readonly string[] = [];
 
 /** One field per coin the export holds or touched; POST /movement-imports/{id}/holdings. A
  * coin the export leaves at zero is pre-filled with 0; one typed before shows its value. */
-function HoldingsForm({ statementImport: imp, onDone }: { statementImport: ExchangeImport; onDone: () => void }) {
+export function HoldingsForm({ statementImport: imp, onDone }: { statementImport: ExchangeImport; onDone: () => void }) {
   const t = useT(messages);
   const [values, setValues] = useState<Record<string, string>>(() =>
     Object.fromEntries(
@@ -576,7 +355,7 @@ function HoldingsForm({ statementImport: imp, onDone }: { statementImport: Excha
 
   return (
     <form className="stack" onSubmit={submit} noValidate>
-      <p className="muted">{t.holdingsIntro(day(imp.last_at))}</p>
+      <span className="k-one">{t.holdingsIntro(day(imp.last_at))}</span>
       {(imp.balances ?? []).map((balance) => (
         <Field
           key={balance.asset_id}
@@ -595,9 +374,9 @@ function HoldingsForm({ statementImport: imp, onDone }: { statementImport: Excha
           />
         </Field>
       ))}
-      <div className="row">
-        <Submit busy={busy}>{t.reconcile}</Submit>
-      </div>
+      <Submit busy={busy} className="k-btn">
+        {t.reconcile}
+      </Submit>
       <FormBanner errors={form.errors} />
     </form>
   );
@@ -607,7 +386,7 @@ function HoldingsForm({ statementImport: imp, onDone }: { statementImport: Excha
 
 /** The account's newest import (by its last row): only there may a correction be booked
  * (exchange.correction_not_latest). The API sends the imports newest first. */
-function latestImportId(imports: ExchangeImport[]): string | undefined {
+export function latestImportId(imports: ExchangeImport[]): string | undefined {
   return imports[0]?.id;
 }
 
@@ -653,14 +432,17 @@ const CORRECTION_KEYS: readonly string[] = ["reason"];
 /** POST /movement-imports/{id}/corrections. The person writes only the reason: the amount is
  * the difference the API computed when the balance was typed (principle 1), shown here as
  * the API sent it. */
-function CorrectionForm({
+export function CorrectionForm({
   statementImport: imp,
   balance,
   onDone,
+  kit = false,
 }: {
   statementImport: ExchangeImport;
   balance: ImportBalance;
   onDone: () => void;
+  /** Konten's card style (mockup 35b frame 21): the kit's button, the sentences as card lines. */
+  kit?: boolean;
 }) {
   const t = useT(messages);
   const [reason, setReason] = useState("");
@@ -696,8 +478,16 @@ function CorrectionForm({
         <strong>{balance.symbol}</strong>
         {t.correctionFigures(formatUnits(balance.typed), formatUnits(balance.held), difference, balance.symbol)}
       </p>
-      <p className="muted">{t.correctionWhen}</p>
-      <p className="muted">{t.correctionHow(difference, balance.symbol, day(imp.last_at))}</p>
+      {kit ? (
+        <Fold openLabel={t.correctionMore} closeLabel={t.correctionLess} more={<p className="k-one">{t.correctionWhen} {t.correctionHow(difference, balance.symbol, day(imp.last_at))}</p>}>
+          {null}
+        </Fold>
+      ) : (
+        <>
+          <p className="muted">{t.correctionWhen}</p>
+          <p className="muted">{t.correctionHow(difference, balance.symbol, day(imp.last_at))}</p>
+        </>
+      )}
       <Field
         id={`correction-${imp.id}-${balance.asset_id}`}
         label={t.reason}
@@ -706,9 +496,15 @@ function CorrectionForm({
       >
         <textarea rows={2} maxLength={500} value={reason} onChange={(e) => setReason(e.target.value)} autoComplete="off" />
       </Field>
-      <div className="row">
-        <Submit busy={busy}>{t.bookCorrectionButton}</Submit>
-      </div>
+      {kit ? (
+        <Submit busy={busy} className="k-btn k-sec">
+          {t.bookCorrectionButton}
+        </Submit>
+      ) : (
+        <div className="row">
+          <Submit busy={busy}>{t.bookCorrectionButton}</Submit>
+        </div>
+      )}
       <FormBanner errors={form.errors} />
     </form>
   );
@@ -840,7 +636,7 @@ export function MovementAnswers({ movement, onDone }: { movement: ExchangeMoveme
  * itself from a learned deposit address or withdrawal pair: the link ends, both sides wait in
  * Zu prüfen again, and what the app had learned is forgotten, so it does not link them again.
  * A correct link by hand (with its box) teaches it anew. */
-function ReleaseLearnedLink({ linkId, deposit, onDone }: { linkId: string; deposit: boolean; onDone: () => void }) {
+export function ReleaseLearnedLink({ linkId, deposit, onDone }: { linkId: string; deposit: boolean; onDone: () => void }) {
   const t = useT(messages);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
@@ -872,124 +668,4 @@ function ReleaseLearnedLink({ linkId, deposit, onDone }: { linkId: string; depos
   );
 }
 
-function MovementsTable({ movements, onChanged }: { movements: ExchangeMovementRow[]; onChanged: () => void }) {
-  const t = useT(messages);
-  if (movements.length === 0) return <p className="muted">{t.noMovements}</p>;
-  return (
-    <div className="table-wrap">
-      <table>
-        <thead>
-          <tr>
-            <th>{t.date}</th>
-            <th>{t.kind}</th>
-            <th className="num">{t.quantity}</th>
-            <th className="num">{t.euro}</th>
-            <th>{t.status}</th>
-          </tr>
-        </thead>
-        <tbody>
-          {movements.map((movement) => (
-            <tr key={movement.id}>
-              <td>{formatDateTime(movement.occurred_at)}</td>
-              <td>
-                {MOVEMENT_KIND[movement.kind]}
-                {movement.network ? <p className="cell-detail">{t.network(movement.network)}</p> : null}
-                {movement.note ? <p className="cell-detail">{t.noteReason(movement.note)}</p> : null}
-              </td>
-              <td className="num">
-                {formatUnits(movement.quantity)} {movement.symbol}
-                {movement.fee_quantity && !/^0*\.?0*$/.test(movement.fee_quantity) ? (
-                  <p className="cell-detail">{t.fee(formatUnits(movement.fee_quantity), movement.symbol)}</p>
-                ) : null}
-              </td>
-              <td className="num">{movement.eur_amount != null ? formatMoney(movement.eur_amount) : "–"}</td>
-              <td>
-                {movement.status === "confirmed" ? (
-                  <span className="badge">{t.confirmed}</span>
-                ) : (
-                  <MovementAnswers movement={movement} onDone={onChanged} />
-                )}
-                {movement.learned_link_id ? (
-                  <ReleaseLearnedLink linkId={movement.learned_link_id} deposit={!movement.quantity.startsWith("-")} onDone={onChanged} />
-                ) : null}
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
-  );
-}
-
-type LearnedRow = NonNullable<ExchangeOverview["learned"]>[number];
-
-/** D261: what the app learned from the person's links, each with „Vergessen“. A deposit
- * address is shown masked with its chain (never in clear, D179); a withdrawal pair names the
- * wallet and its masked address. Forgetting stops the automatic links; the links already made
- * stay. Nothing shows while nothing is learned. */
-function LearnedAddresses({ overview, onChanged }: { overview: ExchangeOverview; onChanged: () => void }) {
-  const t = useT(messages);
-  const rows = overview.learned ?? [];
-  if (rows.length === 0) return null;
-  return (
-    <>
-      <h2>{t.learnedAddresses}</h2>
-      <p className="muted">{t.learnedHint}</p>
-      <div className="table-wrap">
-        <table>
-          <thead>
-            <tr>
-              <th>{t.kind}</th>
-              <th>{t.networkHeading}</th>
-              <th>{t.address}</th>
-              <th>{t.since}</th>
-              <th />
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((row) => (
-              <LearnedLine key={row.id} accountId={overview.account_id} row={row} onChanged={onChanged} />
-            ))}
-          </tbody>
-        </table>
-      </div>
-    </>
-  );
-}
-
-function LearnedLine({ accountId, row, onChanged }: { accountId: string; row: LearnedRow; onChanged: () => void }) {
-  const t = useT(messages);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<unknown>(null);
-
-  async function forget() {
-    setBusy(true);
-    setError(null);
-    try {
-      await ok(
-        api.POST("/api/accounts/{account_id}/learned/{learned_id}/forget", {
-          params: { path: { account_id: accountId, learned_id: row.id } },
-        }),
-      );
-      onChanged();
-    } catch (caught) {
-      setError(caught);
-      setBusy(false);
-    }
-  }
-
-  return (
-    <tr>
-      <td>{row.kind === "deposit_address" ? t.depositAddress : t.withdrawalsTo(row.wallet_label)}</td>
-      <td>{CHAIN[row.chain as keyof typeof CHAIN] ?? row.chain}</td>
-      <td>{row.address_masked}</td>
-      <td>{formatDate(row.created_at)}</td>
-      <td>
-        <button type="button" className="secondary" onClick={() => void forget()} disabled={busy}>
-          {busy ? t.forgetting : t.forget}
-        </button>
-        <ErrorNotice error={error} />
-      </td>
-    </tr>
-  );
-}
+export type LearnedRow = NonNullable<ExchangeOverview["learned"]>[number];

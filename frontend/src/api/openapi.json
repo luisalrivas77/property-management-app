@@ -13174,6 +13174,12 @@
             "title": "Outgoing",
             "default": "0.00"
           },
+          "net": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Net",
+            "default": "0.00"
+          },
           "transfers_in": {
             "type": "string",
             "pattern": "^[0-9]+(\\.[0-9]{1,2})?$",
