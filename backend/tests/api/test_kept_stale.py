@@ -404,21 +404,28 @@ def test_a_batch_waits_for_a_queued_job_then_closes(kept, app_engine, auth_a, no
     assert kept.stale.batch(ws) is None
 
 
+def _queue_line_job(app_engine, ws, in_s: int) -> None:
+    with workspace_transaction(app_engine, ws) as conn:
+        enqueue.enqueue_match_transaction(conn, workspace_id=ws, transaction_id=uuid.uuid4())
+    with app_engine.begin() as conn:  # as a retry scheduled `in_s` seconds from now
+        conn.execute(
+            text(
+                "UPDATE procrastinate_jobs SET scheduled_at = now() + make_interval(secs => :s)"
+                " WHERE id = (SELECT max(id) FROM procrastinate_jobs)"
+            ),
+            {"s": in_s},
+        )
+
+
 def test_the_queue_counts_due_jobs_of_the_workspace_only(app_engine, auth_a):
     ws = auth_a.workspace_id
     assert jobs_waiting(app_engine, ws) is False
-    with workspace_transaction(app_engine, ws) as conn:
-        enqueue.enqueue_match_transaction(
-            conn, workspace_id=ws, transaction_id=uuid.uuid4(), retry_in_s=300
-        )
+    _queue_line_job(app_engine, ws, 300)
     assert jobs_waiting(app_engine, ws) is False  # five minutes away
     with workspace_transaction(app_engine, ws) as conn:
         enqueue.enqueue_kept_warm(conn, workspace_id=ws)
     assert jobs_waiting(app_engine, ws) is False  # writes nothing a page reads
-    with workspace_transaction(app_engine, ws) as conn:
-        enqueue.enqueue_match_transaction(
-            conn, workspace_id=ws, transaction_id=uuid.uuid4(), retry_in_s=10
-        )
+    _queue_line_job(app_engine, ws, 10)
     assert jobs_waiting(app_engine, ws) is True
     assert jobs_waiting(app_engine, uuid.uuid4()) is False
 

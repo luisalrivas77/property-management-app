@@ -145,20 +145,17 @@ def match_transaction(
     transaction_id: str,
     reask: str = "",
     resort: str = "",
-    retried: str = "",
 ) -> None:
     """`reask` ("1"): the one-off re-ask of a proposed private line (reask_household); a job
     queued before it existed carries none. `resort` ("1"): the one-off re-sort of a line in a
-    group's fallback into the subcategories (services.household_resort). `retried` ("1"): the
-    retry of a line match_import could not finish, so its first run is the line's second
-    attempt (phase 10 §7.34 (a), D441)."""
+    group's fallback into the subcategories (services.household_resort)."""
     deps: JobDeps = context.additional_context[DEPS_KEY]
     assert context.job is not None
     run_match_transaction(
         deps,
         workspace_id=UUID(workspace_id),
         transaction_id=UUID(transaction_id),
-        attempt=context.job.attempts + (1 if retried == "1" else 0),
+        attempt=context.job.attempts,
         reask=reask == "1",
         resort=resort == "1",
     )
