@@ -134,7 +134,7 @@ test("a connection on its own login asks for that login's PIN", async ({ page, s
   await expect(card.getByLabel("PIN (Online-Banking)")).toBeVisible();
   await card.getByRole("button", { name: "Bankabruf einrichten" }).click();
   await expect(card.getByText("lo***yz")).toBeVisible();
-  await expect(card).toContainText("„sparkasse_b“");
+  await expect(card.getByText("sparkasse_b", { exact: true })).toBeVisible(); // the „Zugang“ fact row
   await expect(card).toContainText("Noch keine PIN hinterlegt.");
   await expect(card.getByLabel("PIN (Online-Banking)")).toHaveValue("");
 });
@@ -185,7 +185,7 @@ test("a PIN under a name no connection uses is listed and can be deleted", async
   await card.getByLabel("Name des Zugangs").fill("used_y");
   await card.getByRole("button", { name: "Bankabruf einrichten" }).click();
   await expect(card.getByText("lo***yz")).toBeVisible();
-  await expect(card).toContainText("„used_y“");
+  await expect(card.getByText("used_y", { exact: true })).toBeVisible(); // the „Zugang“ fact row
 
   const unused = card.getByRole("list", { name: "Gespeicherte PINs ohne Bankzugang" });
   await expect(unused.getByRole("listitem")).toHaveCount(1);

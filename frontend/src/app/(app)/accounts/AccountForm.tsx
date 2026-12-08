@@ -119,6 +119,8 @@ export function AccountForm({ account, initialKind }: { account?: Account; initi
   const [ownerReason, setOwnerReason] = useState(JOINT_REASON);
   const ownerList = owners.data ?? [];
   const ownerChoice = ownerPick ?? (ownerList.length === 2 ? JOINT : ownerList.length === 1 ? (ownerList[0]?.id ?? null) : null);
+  // The joint reason is pre-filled only while the wallet is joint: a sole owner starts empty.
+  const reasonText = ownerChoice !== JOINT && ownerReason === JOINT_REASON ? "" : ownerReason;
   // An existing card stays a card, a depot a depot, an exchange an exchange, a wallet a wallet,
   // an existing bank account a bank account.
   const kinds: AccountKind[] = account ? (FIXED_KINDS.includes(account.kind) ? [account.kind] : BANK_KINDS) : NEW_KINDS;
@@ -193,7 +195,7 @@ export function AccountForm({ account, initialKind }: { account?: Account; initi
             await ok(
               api.POST("/api/accounts/{account_id}/ownership", {
                 params: { path: { account_id: created.id } },
-                body: { shares: walletShares(ownerChoice, ownerList, ownerReason.trim() || null), effective_from: null },
+                body: { shares: walletShares(ownerChoice, ownerList, reasonText.trim() || null), effective_from: null },
               }),
             );
           } catch {
@@ -276,30 +278,6 @@ export function AccountForm({ account, initialKind }: { account?: Account; initi
                 { value: "private", label: ACCOUNT_PURPOSE.private },
               ]}
             />
-          ) : null}
-          {account ? (
-            <>
-              <Field id="account-kind" label={t.kind} description={t.kindDescription} errors={form.of("kind")}>
-                <select value={kind} onChange={(e) => setKind(e.target.value as AccountKind)} disabled={kinds.length === 1}>
-                  {kinds.map((value) => (
-                    <option key={value} value={value}>
-                      {ACCOUNT_KIND[value]}
-                    </option>
-                  ))}
-                </select>
-              </Field>
-              {card || depot || exchange || wallet ? null : (
-                <Field id="account-purpose" label={t.purpose} description={t.purposeDescription} errors={form.of("purpose")}>
-                  <select value={purpose} onChange={(e) => setPurpose(e.target.value as AccountPurpose)}>
-                    {(Object.keys(ACCOUNT_PURPOSE) as AccountPurpose[]).map((value) => (
-                      <option key={value} value={value}>
-                        {ACCOUNT_PURPOSE[value]}
-                      </option>
-                    ))}
-                  </select>
-                </Field>
-              )}
-            </>
           ) : null}
           <Field
             id="account-label"
@@ -392,6 +370,30 @@ export function AccountForm({ account, initialKind }: { account?: Account; initi
               </div>
             </>
           )}
+          {account ? (
+            <>
+              <Field id="account-kind" label={t.kind} description={t.kindDescription} errors={form.of("kind")}>
+                <select value={kind} onChange={(e) => setKind(e.target.value as AccountKind)} disabled={kinds.length === 1}>
+                  {kinds.map((value) => (
+                    <option key={value} value={value}>
+                      {ACCOUNT_KIND[value]}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+              {card || depot || exchange || wallet ? null : (
+                <Field id="account-purpose" label={t.purpose} description={t.purposeDescription} errors={form.of("purpose")}>
+                  <select value={purpose} onChange={(e) => setPurpose(e.target.value as AccountPurpose)}>
+                    {(Object.keys(ACCOUNT_PURPOSE) as AccountPurpose[]).map((value) => (
+                      <option key={value} value={value}>
+                        {ACCOUNT_PURPOSE[value]}
+                      </option>
+                    ))}
+                  </select>
+                </Field>
+              )}
+            </>
+          ) : null}
           {card ? <p className="k-one">{t.cardNote}</p> : null}
           {depot && !account ? <p className="k-one">{t.depotNote}</p> : null}
           {exchange && !account ? <p className="k-one">{t.exchangeNote}</p> : null}
@@ -430,7 +432,7 @@ export function AccountForm({ account, initialKind }: { account?: Account; initi
                 description={t.walletReasonDescription}
                 errors={form.of("reason")}
               >
-                <input type="text" value={ownerReason} onChange={(e) => setOwnerReason(e.target.value)} maxLength={500} autoComplete="off" />
+                <input type="text" value={reasonText} onChange={(e) => setOwnerReason(e.target.value)} maxLength={500} autoComplete="off" />
               </Field>
             ) : null}
             <p className="k-one">

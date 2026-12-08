@@ -968,10 +968,12 @@ function RunHistory({ runs }: { runs: BankSync[] }) {
   const row = (run: BankSync) => (
     <div key={run.id} className="k-row k-two sync-run">
       <span className="k-label">
-        <span>{f.dateTime(run.started_at ?? run.created_at)}</span>
-        <span className="k-sub">
-          {SYNC_TRIGGER[run.trigger]} · {run.requested_from ? `${f.date(run.requested_from)} – ${f.date(run.requested_to)}` : "–"} ·{" "}
-          {t.colBalance}: {runBalance(run)}
+        <span>
+          {f.dateTime(run.started_at ?? run.created_at)}
+          <span className="k-sub">
+            {SYNC_TRIGGER[run.trigger]} · {run.requested_from ? `${f.date(run.requested_from)} – ${f.date(run.requested_to)}` : "–"} ·{" "}
+            {t.colBalance}: {runBalance(run)}
+          </span>
         </span>
       </span>
       <span className="k-fig sync-run-result">{runResult(run)}</span>

@@ -614,7 +614,11 @@ export function WalletPage({
                     ))}
                   </RowList>
                 )}
-                {bitcoinUnsynced ? <span className="k-one">{t.bitcoinChange}</span> : null}
+                {bitcoinUnsynced ? (
+                  <Fold openLabel={c.explainOpen} closeLabel={c.syncHowClose} more={<p className="k-one">{t.bitcoinChange}</p>}>
+                    {null}
+                  </Fold>
+                ) : null}
                 <div className="k-btns">
                   <SyncButton sync={sync} />
                   <Button secondary link={add.linkProps(account.id)}>

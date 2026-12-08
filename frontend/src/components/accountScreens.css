@@ -354,7 +354,8 @@
   margin-bottom: 0.75rem;
 }
 
-.account-kinds .chip {
+.account-kinds .chip,
+.lines-chips .chip {
   min-height: 0;
   padding: 3px 10px;
   gap: 0.3rem;
@@ -368,7 +369,8 @@
   white-space: nowrap;
 }
 
-.account-kinds .chip[aria-current="page"] {
+.account-kinds .chip[aria-current="page"],
+.lines-chips .chip-on {
   background: var(--accent);
   color: var(--accent-text);
 }

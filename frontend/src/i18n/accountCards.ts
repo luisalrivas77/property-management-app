@@ -148,6 +148,7 @@ export const accountCards = defineMessages({
     formatsBank: "camt-ZIP, CSV-CAMT, DKB-CSV",
     formatsCard: "PDF der monatlichen Abrechnung",
     formatsDepot: "PDF-Kontoauszug der Depotbank",
+    copyAddress: "Adresse kopieren",
   },
   en: {
     verdictReconciled: "reconciled",
@@ -288,5 +289,6 @@ export const accountCards = defineMessages({
     formatsBank: "camt ZIP, CSV-CAMT, DKB CSV",
     formatsCard: "PDF of the monthly statement",
     formatsDepot: "PDF statement from the depot bank",
+    copyAddress: "Copy the address",
   },
 });

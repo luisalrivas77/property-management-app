@@ -138,6 +138,7 @@
 
 /* The month's name is the card's title: the select carries it, drawn as the title with its arrow. */
 .month-head .lines-month select {
+  width: auto;
   max-width: 100%;
   min-height: 0;
   padding: 0 1.2rem 0 0;
@@ -302,6 +303,15 @@
   font-size: 13px;
 }
 
+.k-row.k-two.sync-fact {
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 14px;
+}
+
+.sync-fact .k-label {
+  white-space: nowrap;
+}
+
 .sync-fact .k-fig {
   white-space: normal;
   max-width: 62%;
@@ -326,20 +336,6 @@
   font-size: 13px;
   font-weight: 600;
   overflow-wrap: anywhere;
-}
-
-.sync-run {
-  flex-wrap: wrap;
-}
-
-.sync-run .k-label {
-  flex: 1 1 100%;
-}
-
-.sync-run .sync-run-result {
-  max-width: none;
-  flex: 1 1 100%;
-  text-align: left;
 }
 
 /* --- the exchange and wallet pages (frames 19–23) --- */
@@ -391,7 +387,7 @@
   cursor: pointer;
 }
 
-.wallet-action {
+button.wallet-action {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -408,11 +404,20 @@
   cursor: pointer;
 }
 
-.wallet-action:first-child {
+button.wallet-action:first-child {
   border-top: 0;
 }
 
-.wallet-action .k-sub {
+button.wallet-action:not(:disabled):hover {
+  background: none;
+  color: var(--kit-accent);
+}
+
+.account-page .k-btn {
+  gap: 6px;
+}
+
+button.wallet-action .k-sub {
   display: block;
 }
 
@@ -549,4 +554,19 @@ form.k-stack input[readonly] {
   border: 1.5px dashed var(--muted);
   background: transparent;
   color: var(--text);
+}
+
+/* A web address and a password are typed in boxes like the text ones (the base styles name only
+   text, date, e-mail, search and number). */
+.sync-full input[type="url"],
+.sync-full input[type="password"] {
+  width: 100%;
+  min-height: 44px;
+  padding: 0 12px;
+  font: inherit;
+  font-size: 15px;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
 }

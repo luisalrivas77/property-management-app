@@ -124,6 +124,7 @@ export function AddressManage({
   }
 
   const badge = status ? STATE_BADGE[status.state] : null;
+  const tone = badge?.className.includes("danger") ? "down" : badge?.className.includes("warn") ? "warn" : status?.state === "reconciled" ? "up" : undefined;
   return (
     <>
       <Card variant="top" tone="cre">
@@ -138,7 +139,7 @@ export function AddressManage({
         {status ? (
           <>
             <span className="k-chips">
-              <Chip neutral={!badge?.className.includes("badge-")} tone={badge?.className.includes("danger") ? "down" : badge?.className.includes("warn") ? "warn" : undefined}>
+              <Chip tone={tone} neutral={tone === undefined}>
                 {badge?.label}
               </Chip>
             </span>
@@ -174,7 +175,7 @@ export function AddressManage({
             </button>
             <button type="button" className="wallet-action" onClick={() => void copy()} disabled={busy}>
               <span>
-                {t.copy}
+                {c.copyAddress}
                 <span className="k-sub">{c.copySub}</span>
               </span>
             </button>
