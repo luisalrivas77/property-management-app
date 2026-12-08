@@ -218,7 +218,8 @@ def import_statement(
 
     ibans = [_protect(line.counterparty_iban, iban_key) for line in statement.lines]
     hashes = _line_hashes(account_id, statement, iban_key)
-    covered = _covered_by_other_format(ctx.conn, account_id, statement, hashes, first, last)
+    overlap = overlap_with_other_format(ctx.conn, account_id, statement, hashes, first, last)
+    covered = overlap.covered
     from_file = statement.closing_balance is not None
     imported = ctx.conn.execute(
         insert(import_table)
@@ -260,6 +261,24 @@ def import_statement(
     id_by_hash = {row.line_hash.hex(): row.id for row in inserted}
     new_ids = [id_by_hash[h] for h in dict.fromkeys(hashes) if h in id_by_hash]
     _record_duplicates(ctx, account_id, first, last, new_ids)
+    if covered:
+        # Phase 6 §19 (b″), D436, D438: the skipped lines' IBANs to the lines that cover them,
+        # and the waiting ones among those re-checked. iban_carry imports this module.
+        from .iban_carry import carry_skipped, rematch_carried
+
+        carry = carry_skipped(ctx, imported, statement, ibans, overlap)
+        rematch_carried(ctx, account_id, carry.carried)
+        if carry.carried or carry.not_carried:
+            logger.info(
+                "statement ibans carried",
+                extra={
+                    "fields": {
+                        "import_id": str(imported),
+                        "ibans_carried": len(carry.carried),
+                        "ibans_not_carried": carry.not_carried,
+                    }
+                },
+            )
 
     row = ctx.conn.execute(
         update(import_table)
@@ -983,9 +1002,9 @@ def preview_import(
     # Phase 6 §19, D433: the lines the account holds already from another format count as
     # import_statement counts them, so a sync over a period a DKB PDF holds stores nothing.
     dates = [line.booking_date for line in statement.lines]
-    covered = _covered_by_other_format(
+    covered = overlap_with_other_format(
         conn, account_id, statement, positions, min(dates), max(dates)
-    )
+    ).covered
     new = {h for i, h in enumerate(positions) if i not in covered and h not in known}
     return SyncPreview(
         lines_total=len(statement.lines),
@@ -1230,14 +1249,26 @@ def resolve_duplicate(
     return _to_duplicate(row)
 
 
-def _covered_by_other_format(
+@dataclass(frozen=True)
+class Overlap:
+    """overlap_with_other_format's answer: the positions D433 skips (`covered`), the
+    account's lines in the file's days it read (`stored`), and the positions whose hash the
+    account stores already (`held`, D22 skips them). The carry (D436) pairs from the same
+    read."""
+
+    covered: set[int]
+    stored: list[StoredLine] = field(default_factory=list)
+    held: set[int] = field(default_factory=set)
+
+
+def overlap_with_other_format(
     conn: Connection,
     account_id: UUID,
     statement: ParsedStatement,
     hashes: Sequence[str],
     first: date,
     last: date,
-) -> set[int]:
+) -> Overlap:
     """D433 (phase 6 §19): the file's lines the account holds already from another format when
     one side is DKB's PDF (rules.covered_by_other_format). One read of the account's lines in
     the file's days, only when a DKB PDF is imported or the account holds one. A stored DKB
@@ -1253,15 +1284,17 @@ def _covered_by_other_format(
             .limit(1)
         ).first()
         if holds_pdf is None:
-            return set()
+            return Overlap(covered=set())
     stored = _stored_lines(conn, account_id, since=first, through=last)
     known = {line.line_hash for line in stored}
-    return rules.covered_by_other_format(
+    held = {index for index, digest in enumerate(hashes) if digest in known}
+    covered = rules.covered_by_other_format(
         statement.format,
         [(line.booking_date, line.amount) for line in statement.lines],
         stored,
-        held={index for index, digest in enumerate(hashes) if digest in known},
+        held=held,
     )
+    return Overlap(covered=covered, stored=stored, held=held)
 
 
 def _record_duplicates(

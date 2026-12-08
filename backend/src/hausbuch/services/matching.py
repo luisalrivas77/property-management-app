@@ -61,12 +61,13 @@ from functools import partial
 from typing import Any, Literal
 from uuid import UUID
 
-from sqlalchemy import Connection, Row, Select, and_, exists, func, or_, select
+from sqlalchemy import Connection, Row, Select, and_, exists, func, or_, select, union
 
 from hausbuch.ai.requests import load_prompt
 from hausbuch.db.tables import account as account_table
 from hausbuch.db.tables import ai_call as ai_call_table
 from hausbuch.db.tables import allocation as allocation_table
+from hausbuch.db.tables import carried_counterparty as carry_table
 from hausbuch.db.tables import document as document_table
 from hausbuch.db.tables import document_extraction as extraction_table
 from hausbuch.db.tables import document_link as link_table
@@ -136,6 +137,7 @@ from hausbuch.schemas.loan import LoanTerms
 from hausbuch.schemas.tax import TaxInputKind
 
 from . import allocations, plan_inputs, rules_learned, workspace_settings
+from . import carried_iban as carried
 from .context import CommandContext
 from .documents import DOCUMENT_EVIDENCE_KINDS, EVIDENCE_KINDS
 from .tenancies import _rows_in_force, rent_on  # rent rows no correction supersedes
@@ -243,7 +245,7 @@ def load_line(
     (services.transfers books another line only so, review of D162 amended 15 Nov 2026)."""
     query = (
         select(
-            transaction_table,
+            *carried.line_columns(),  # D437: the IBAN carried to a PDF line (phase 6 §19 (b″))
             import_table.c.status.label("import_status"),
             account_table.c.purpose.label("account_purpose"),
             account_table.c.kind.label("account_kind"),
@@ -355,9 +357,7 @@ def build_context(
     shared: list[str] = []
     if account_purpose is AccountPurpose.PRIVATE and for_transaction is not None:
         hmac = conn.execute(
-            select(transaction_table.c.counterparty_iban_hmac).where(
-                transaction_table.c.id == for_transaction
-            )
+            select(carried.iban_hmac()).where(transaction_table.c.id == for_transaction)
         ).scalar_one_or_none()
         if hmac is not None and is_shared_iban(conn, bytes(hmac)):
             shared = [bytes(hmac).hex()]
@@ -474,14 +474,15 @@ def purchase_payees(conn: Connection) -> list[PurchasePayee]:
     """The seller's accounts: the counterparty IBAN hash of every rental line with a confirmed
     purchase_price row, with the property its rows name (None when they name none or two)."""
     a, t = allocation_table.c, transaction_table.c
+    named = carried.iban_hmac()
     rows = conn.execute(
-        select(t.counterparty_iban_hmac, a.property_id)
+        select(named, a.property_id)
         .select_from(allocation_table.join(transaction_table, t.id == a.transaction_id))
         .join(account_table, account_table.c.id == t.account_id)
         .where(
             a.category == C.PURCHASE_PRICE.value,
             a.status == AllocationStatus.CONFIRMED.value,
-            t.counterparty_iban_hmac.is_not(None),
+            named.is_not(None),
             t.excluded_as_duplicate_of.is_(None),
             account_table.c.purpose == AccountPurpose.RENTAL.value,
         )
@@ -500,31 +501,39 @@ def is_shared_iban(conn: Connection, hmac: bytes | None) -> bool:
     carry two payees that are not one payee (rules.matching.shared_iban; computed on read,
     nothing stored). False for no IBAN. D160 amended (4): a payment service's direct debit is
     read with its purpose, which names its merchant (PayPal's IBAN carries many merchants);
-    every other line by its name alone."""
+    every other line by its name alone.
+
+    Phase 6 D452 (review of §19 (b″), 8 Dec 2026): a line that carries this IBAN (D436) counts
+    too, by the name its skipped line stated (carried_counterparty.stated_name, the other file's
+    own spelling), never by the covering line's own name (a PDF's merchant string, which would
+    make one payee's IBAN look shared); a payment service's carried line is read with the
+    covering line's purpose, as today."""
     if hmac is None:
         return False
     t = transaction_table.c
-    private_lines = (
-        select(t.counterparty_name)
-        .distinct()
+    c = carry_table.c
+    private = account_table.c.purpose == AccountPurpose.PRIVATE.value
+    stated = (
+        select(t.counterparty_name.label("name"), t.purpose)
         .join(account_table, account_table.c.id == t.account_id)
-        .where(
-            account_table.c.purpose == AccountPurpose.PRIVATE.value,
-            t.counterparty_iban_hmac == hmac,
-            t.counterparty_name.is_not(None),
-        )
+        .where(private, t.counterparty_iban_hmac == hmac, t.counterparty_name.is_not(None))
     )
+    carried_lines = (
+        select(c.stated_name.label("name"), t.purpose)
+        .join(transaction_table, t.id == c.transaction_id)
+        .join(account_table, account_table.c.id == t.account_id)
+        .where(private, c.iban_hmac == hmac, c.stated_name.is_not(None))
+    )
+    rows = conn.execute(union(stated, carried_lines)).all()
     lines: list[str | None | tuple[str | None, str | None]] = []
-    services: list[str] = []
-    for name in conn.execute(private_lines).scalars():
+    seen: set[str] = set()
+    for name, purpose in rows:
         found = matchers.payee(name)
         if found.service is not None and not found.known:
-            services.append(name)
-        else:
+            lines.append((name, purpose))
+        elif name not in seen:
+            seen.add(name)
             lines.append(name)
-    if services:
-        with_purpose = private_lines.add_columns(t.purpose).where(t.counterparty_name.in_(services))
-        lines += [(row.counterparty_name, row.purpose) for row in conn.execute(with_purpose)]
     return matchers.shared_iban(lines)
 
 
@@ -898,9 +907,9 @@ def _paid_from(
     ]
     if purpose is AccountPurpose.PRIVATE:
         booked.append(allocation_table.c.category == AllocationCategory.HH_PROPERTY_COST.value)
-    carried = conn.execute(select(exists().where(*booked))).scalar_one()
-    if carried or purpose is AccountPurpose.PRIVATE:
-        return carried
+    already_booked = conn.execute(select(exists().where(*booked))).scalar_one()
+    if already_booked or purpose is AccountPurpose.PRIVATE:
+        return already_booked
     e = evidence_of(conn, document_id)
     if e is None or e.extraction.kind is ExtractionKind.GRUNDSTEUERBESCHEID:
         return False
@@ -914,7 +923,7 @@ def _paid_from(
         low = payment.amount - matchers.DOCUMENT_AMOUNT_TOLERANCE
         high = payment.amount + matchers.DOCUMENT_AMOUNT_TOLERANCE
         rows = conn.execute(
-            select(transaction_table)
+            select(*carried.line_columns())
             .join(account_table, acc.id == t.account_id)
             .where(
                 acc.purpose == purpose.value,
@@ -1064,7 +1073,17 @@ def deterministic_set(
         else []
     )
     history = [*history, *_cross_rule_history(conn, rules, tx, context)]
-    found = matchers.deterministic_answer(rules, tx, context, history)
+    # Phase 6 D450: a rule "only this amount" without an IBAN, on a line without one, reads
+    # its reference from the payee's confirmed lines by name (the kept name_lines read).
+    named = (
+        name_history(conn, tx)
+        if context.account_purpose is AccountPurpose.PRIVATE
+        and any(
+            matchers.named_reference(r, tx) and matchers.rule_hits(r.matcher, tx) for r in rules
+        )
+        else []
+    )
+    found = matchers.deterministic_answer(rules, tx, context, history, named)
     return None if found is None else _guarded(conn, found)
 
 
@@ -1168,7 +1187,7 @@ def rule_history(
         .join(account_table, account_table.c.id == t.account_id)
         .where(
             account_table.c.purpose == purpose.value,
-            t.counterparty_iban_hmac == bytes.fromhex(tx.counterparty_iban_hmac),
+            carried.has_iban(bytes.fromhex(tx.counterparty_iban_hmac)),
             t.amount > 0 if tx.amount > 0 else t.amount < 0,
             t.id != tx.id,
             t.excluded_as_duplicate_of.is_(None),
@@ -1218,6 +1237,7 @@ class NameLine:
     amount: Decimal
     rows: tuple[Row, ...]
     purpose: str = ""  # names a payment service's merchant (D160 amended (4))
+    booking_date: date | None = None  # phase 6 D450: which line is the latest
 
     @property
     def single_confirmed(self) -> Row | None:
@@ -1271,7 +1291,7 @@ def _name_lines(conn: Connection, positive: bool) -> list[NameLine]:
         exists()
         .where(
             own.c.id != t.account_id,
-            func.coalesce(own.c.iban_hmac, own.c.payment_iban_hmac) == t.counterparty_iban_hmac,
+            func.coalesce(own.c.iban_hmac, own.c.payment_iban_hmac) == carried.iban_hmac(),
         )
         .correlate(transaction_table)
     )
@@ -1281,6 +1301,7 @@ def _name_lines(conn: Connection, positive: bool) -> list[NameLine]:
             t.counterparty_name,
             t.purpose,
             t.amount,
+            t.booking_date,
             a.id.label("allocation_id"),
             a.category,
             a.status,
@@ -1316,6 +1337,7 @@ def _name_lines(conn: Connection, positive: bool) -> list[NameLine]:
             amount=parts[0].amount,
             rows=tuple(parts),
             purpose=parts[0].purpose or "",
+            booking_date=parts[0].booking_date,
         )
         for line_id, parts in lines.items()
     ]
@@ -1337,6 +1359,7 @@ def name_history(conn: Connection, tx: MatchTransaction) -> list[NameHistory]:
             category=only.category,
             amount=line.amount,
             purpose=line.purpose,
+            booking_date=line.booking_date,
         )
         for line in name_lines(conn, tx)
         if (only := line.single_confirmed) is not None
@@ -1368,8 +1391,8 @@ def pattern_lines(
             t.booking_date,
             t.value_date,
             t.amount,
-            t.counterparty_name,
-            t.counterparty_iban_hmac,
+            carried.counterparty_name().label("counterparty_name"),
+            carried.iban_hmac().label("counterparty_iban_hmac"),
             t.purpose,
             t.booking_text,
             import_table.c.status.label("import_status"),
@@ -2162,7 +2185,7 @@ def waiting_lines(conn: Connection, kind: str, entity_id: UUID) -> list[UUID]:
         a.transaction_id == t.id, a.status == AllocationStatus.CONFIRMED.value
     )
     query = (
-        select(transaction_table)
+        select(*carried.line_columns())
         .join(import_table, import_table.c.id == t.import_id)
         .where(
             import_table.c.status == ImportStatus.RECONCILED.value,
@@ -2186,22 +2209,22 @@ def waiting_lines(conn: Connection, kind: str, entity_id: UUID) -> list[UUID]:
                 # D160 amended: such a rule never applies to a private line of a shared IBAN
                 # (rules.matching.apply_rule), so none is re-checked; a rental line still is.
                 query = query.join(account_table, account_table.c.id == t.account_id).where(
-                    t.counterparty_iban_hmac == hmac,
+                    carried.has_iban(hmac),
                     account_table.c.purpose != AccountPurpose.PRIVATE.value,
                 )
             elif cross:
                 # D160 amended (4): also the payee's private lines on another IBAN.
                 query = query.join(account_table, account_table.c.id == t.account_id).where(
                     or_(
-                        t.counterparty_iban_hmac == hmac,
+                        carried.has_iban(hmac),
                         and_(
                             account_table.c.purpose == AccountPurpose.PRIVATE.value,
-                            t.counterparty_iban_hmac.is_not(None),
+                            carried.iban_hmac().is_not(None),
                         ),
                     )
                 )
             else:
-                query = query.where(t.counterparty_iban_hmac == hmac)
+                query = query.where(carried.has_iban(hmac))
         if rule.matcher.amount_sign == "credit":
             query = query.where(t.amount > 0)
         elif rule.matcher.amount_sign == "debit":
@@ -2222,7 +2245,7 @@ def waiting_lines(conn: Connection, kind: str, entity_id: UUID) -> list[UUID]:
         found_hmacs = list(conn.execute(hmacs).scalars())
         if not found_hmacs:
             return []
-        query = query.where(t.counterparty_iban_hmac.in_(found_hmacs), t.amount > 0)
+        query = query.where(carried.iban_in(found_hmacs), t.amount > 0)
     elif kind == enqueue.TRIGGER_ACCOUNT:
         # A card account's confirmed payment IBAN counts as its own (D176 (4)): confirming
         # it re-checks the debits to it that wait.
@@ -2236,7 +2259,7 @@ def waiting_lines(conn: Connection, kind: str, entity_id: UUID) -> list[UUID]:
         ).scalar_one_or_none()
         if owner is None:
             return []
-        query = query.where(t.counterparty_iban_hmac == owner)
+        query = query.where(carried.has_iban(owner))
     elif kind == enqueue.TRIGGER_PRIVATE_LINES:
         private = conn.execute(
             select(account_table.c.id).where(
@@ -2295,7 +2318,7 @@ def waiting_amount_counts(
             import_table.c.status == ImportStatus.RECONCILED.value,
             t.excluded_as_duplicate_of.is_(None),
             ~confirmed,
-            t.counterparty_iban_hmac == bytes.fromhex(tx.counterparty_iban_hmac),
+            carried.has_iban(bytes.fromhex(tx.counterparty_iban_hmac)),
             t.amount > 0 if tx.amount > 0 else t.amount < 0,
             t.id != tx.id,
         )
@@ -2364,7 +2387,7 @@ class CategorizeInput:
 def categorize_input(conn: Connection, line: Line) -> CategorizeInput:
     tx = line.tx
     masked = conn.execute(
-        select(transaction_table.c.counterparty_iban_masked).where(transaction_table.c.id == tx.id)
+        select(carried.iban_masked()).where(transaction_table.c.id == tx.id)
     ).scalar_one_or_none()
     labels = {
         row.id: row.label
@@ -2439,7 +2462,7 @@ class HouseholdCategorizeInput:
 def household_categorize_input(conn: Connection, line: Line) -> HouseholdCategorizeInput:
     tx = line.tx
     masked = conn.execute(
-        select(transaction_table.c.counterparty_iban_masked).where(transaction_table.c.id == tx.id)
+        select(carried.iban_masked()).where(transaction_table.c.id == tx.id)
     ).scalar_one_or_none()
     names, _ = _tenant_names(conn, line)
     return HouseholdCategorizeInput(
@@ -2469,7 +2492,7 @@ def _similar_private(conn: Connection, line: Line, limit: int = 5) -> list[tuple
     if shared and matchers.payee(line.tx.counterparty_name, line.tx.purpose).name_pattern is None:
         return []
     if line.counterparty_iban_hmac is not None:
-        same = t.counterparty_iban_hmac == line.counterparty_iban_hmac
+        same = carried.has_iban(line.counterparty_iban_hmac)
     elif line.tx.counterparty_name:
         same = func.lower(t.counterparty_name) == line.tx.counterparty_name.lower()
     else:
@@ -2542,7 +2565,7 @@ def _similar(conn: Connection, line: Line, limit: int = 5) -> list[SimilarAnswer
     (phase 6 D168), as _similar_private keeps rental ones out of the household prompt."""
     t = transaction_table.c
     if line.counterparty_iban_hmac is not None:
-        same = t.counterparty_iban_hmac == line.counterparty_iban_hmac
+        same = carried.has_iban(line.counterparty_iban_hmac)
     elif line.tx.counterparty_name:
         same = func.lower(t.counterparty_name) == line.tx.counterparty_name.lower()
     else:

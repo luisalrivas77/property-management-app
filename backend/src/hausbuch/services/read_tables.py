@@ -115,6 +115,7 @@ TABLES: dict[str, frozenset[str]] = {
             "asset_movement",
             "bank_connection",
             "bank_sync",
+            "carried_counterparty",
             "event:asset.sell_ready",
             "event:asset.sell_unready",
             "event:statement.imported",
@@ -303,7 +304,14 @@ TABLES: dict[str, frozenset[str]] = {
         }
     ),
     "idle_cards": frozenset(
-        {"account", "bank_sync", "statement_import", "transaction", "transfer_link"}
+        {
+            "account",
+            "bank_sync",
+            "carried_counterparty",
+            "statement_import",
+            "transaction",
+            "transfer_link",
+        }
     ),
     "match_evidence": frozenset({"document", "document_extraction", "document_link", "loan"}),
     "match_loans": frozenset({"loan"}),
@@ -347,7 +355,9 @@ TABLES: dict[str, frozenset[str]] = {
             "workspace",
         }
     ),
-    "name_lines": frozenset({"account", "allocation", "transaction", "transfer_link"}),
+    "name_lines": frozenset(
+        {"account", "allocation", "carried_counterparty", "transaction", "transfer_link"}
+    ),
     "net_worth": frozenset(
         {
             "account",
@@ -376,6 +386,7 @@ TABLES: dict[str, frozenset[str]] = {
             "account",
             "allocation",
             "asset_movement",
+            "carried_counterparty",
             "statement_import",
             "transaction",
             "transfer_link",
@@ -436,6 +447,7 @@ TABLES: dict[str, frozenset[str]] = {
             "asset",
             "asset_movement",
             "bank_sync",
+            "carried_counterparty",
             "chain_pair",
             "event:transaction.allocated",
             "event:transaction.reallocated",
@@ -470,7 +482,7 @@ TABLES: dict[str, frozenset[str]] = {
             "transfer_link",
         }
     ),
-    "purchase_payees": frozenset({"account", "allocation", "transaction"}),
+    "purchase_payees": frozenset({"account", "allocation", "carried_counterparty", "transaction"}),
     # §7.24 (b) 7, D361: the rule over the part `recurring`, whose tables it joins; no SQL
     "recurring_found": frozenset(),
     "recurring": frozenset(

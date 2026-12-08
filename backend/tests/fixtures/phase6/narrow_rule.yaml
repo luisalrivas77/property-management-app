@@ -1,0 +1,211 @@
+# Phase 6 D448-D451 (8 Dec 2026): the narrower rule. When a payee's name rule is refused as too
+# broad (its earlier confirmed lines carry two categories: one company's Internet bill and its
+# phone contract), „Künftig immer so zuordnen" offers the same name rule "only for payments of
+# this amount" (D49's same_amount_only; no amount is stored, D25). For a payment service the name
+# rule already is the service plus the shop its reference names (D160 amended (4)); the narrower
+# rule adds the amount on top.
+#
+# `learn`: rules.matching.narrow_offer and narrow_rule on a private line without an IBAN whose
+# name rule (_name_rule) is refused as rule.too_broad. `earlier`: the payee's other confirmed
+# lines (every private account), each under one category. expect.payee: the offer's payee as
+# the box names it (null: no offer, no box); expect.category: the one category the earlier lines
+# of this amount carry (the only answer the box is offered for); expect.rule: the answer becomes
+# the narrower rule; expect.error: its refusal.
+#
+# `book`: rules.matching.rule_answer with the narrower rule learned from `learned_from` (its
+# answer `category`) and the payee's confirmed lines `earlier` read by name (D450): the line is
+# booked only at the amount of the latest earlier line of the rule's category (booking date,
+# then id); at any other amount the rule gives no answer, not even a proposal.
+#
+# Invented payees and amounts only.
+
+bases:
+  fernwelt: &fernwelt
+    name: Fernwelt Kommunikation GmbH
+    purpose: Kd-Nr. 4711, Rechnung Dezember
+  paypal_duft: &paypal_duft
+    name: PayPal Europe S.a.r.l. et Cie S.C.A
+    purpose: 1040000000001 PP.1111.PP . Duftladen GmbH, Ihr Einkauf bei Duftladen GmbH
+  paypal_fernwelt: &paypal_fernwelt
+    name: PayPal Europe S.a.r.l. et Cie S.C.A
+    purpose: 1040000000002 PP.2222.PP . Fernwelt Kommunikation GmbH, Ihr Einkauf bei Fernwelt Kommunikation GmbH
+
+learn:
+  - id: bill_amount_narrows
+    note: >-
+      The Internet bill at 39,90 and the phone contract paid through PayPal at 12,50 make the
+      name too broad; at 39,90 every earlier line is Internet, so the narrower rule is offered
+      for Internet and learned.
+    line: {<<: *fernwelt, amount: "-39.90"}
+    answer: hh_internet
+    earlier:
+      - {<<: *fernwelt, amount: "-39.90", category: hh_internet}
+      - {<<: *fernwelt, amount: "-39.90", category: hh_internet}
+      - {<<: *paypal_fernwelt, amount: "-12.50", category: hh_mobile_phone}
+    expect: {payee: Fernwelt Kommunikation GmbH, category: hh_internet, rule: true}
+
+  - id: other_category_conflicts
+    note: At 39,90 the earlier lines are Internet; an answer of Mobilfunk would contradict them.
+    line: {<<: *fernwelt, amount: "-39.90"}
+    answer: hh_mobile_phone
+    earlier:
+      - {<<: *fernwelt, amount: "-39.90", category: hh_internet}
+      - {<<: *paypal_fernwelt, amount: "-12.50", category: hh_mobile_phone}
+    expect: {payee: Fernwelt Kommunikation GmbH, category: hh_internet, error: rule.conflicts}
+
+  - id: same_amount_two_kinds
+    note: >-
+      Two categories at the line's own amount too: the amount does not tell the kind either.
+    line: {<<: *fernwelt, amount: "-39.90"}
+    answer: hh_internet
+    earlier:
+      - {<<: *fernwelt, amount: "-39.90", category: hh_internet}
+      - {<<: *fernwelt, amount: "-39.90", category: hh_mobile_phone}
+    expect: {payee: null}
+
+  - id: new_amount_any_category
+    note: >-
+      No earlier line of this amount: the offer names no category, and the answer the person
+      gives is learned for this amount only.
+    line: {<<: *fernwelt, amount: "-5.00"}
+    answer: hh_mobile_phone
+    earlier:
+      - {<<: *fernwelt, amount: "-39.90", category: hh_internet}
+      - {<<: *paypal_fernwelt, amount: "-12.50", category: hh_mobile_phone}
+    expect: {payee: Fernwelt Kommunikation GmbH, category: null, rule: true}
+
+  - id: never_auto_confirms
+    note: >-
+      A category that never auto-confirms (a donation, threshold None) never becomes a rule; the
+      box is offered for the earlier lines' category only, so none is learned here.
+    line: {<<: *fernwelt, amount: "-5.00"}
+    answer: hh_donation
+    earlier:
+      - {<<: *fernwelt, amount: "-39.90", category: hh_internet}
+      - {<<: *paypal_fernwelt, amount: "-12.50", category: hh_mobile_phone}
+    expect: {payee: Fernwelt Kommunikation GmbH, category: null, rule: false}
+
+  - id: not_learnable_code
+    note: A transfer code is never learned (D160 amended (5)), narrower or not.
+    line: {<<: *fernwelt, amount: "-5.00"}
+    answer: internal_transfer_out
+    earlier:
+      - {<<: *fernwelt, amount: "-39.90", category: hh_internet}
+      - {<<: *paypal_fernwelt, amount: "-12.50", category: hh_mobile_phone}
+    expect: {payee: Fernwelt Kommunikation GmbH, category: null, rule: false}
+
+  - id: service_shop_amount
+    note: >-
+      PayPal · Duftladen was confirmed as Drogerie and as Kleidung, so the shop's own name rule
+      is too broad; at 24,99 the earlier line is Drogerie: the rule is the service, the shop
+      and this amount.
+    line: {<<: *paypal_duft, amount: "-24.99"}
+    answer: hh_drugstore
+    earlier:
+      - {<<: *paypal_duft, amount: "-24.99", category: hh_drugstore}
+      - {<<: *paypal_duft, amount: "-61.00", category: hh_clothing}
+    expect: {payee: PayPal · Duftladen GmbH, category: hh_drugstore, rule: true}
+
+  - id: refund_never_counts
+    note: >-
+      A refund of the same payee (the other sign) is no earlier line of a debit rule: only the
+      Internet debit and the phone debit count, and at 39,90 that is Internet.
+    line: {<<: *fernwelt, amount: "-39.90"}
+    answer: hh_internet
+    earlier:
+      - {<<: *fernwelt, amount: "-39.90", category: hh_internet}
+      - {<<: *fernwelt, amount: "39.90", category: hh_refund}
+      - {<<: *paypal_fernwelt, amount: "-12.50", category: hh_mobile_phone}
+    expect: {payee: Fernwelt Kommunikation GmbH, category: hh_internet, rule: true}
+
+book:
+  - id: same_amount_books
+    learned_from: {<<: *fernwelt, amount: "-39.90", category: hh_internet}
+    earlier:
+      - {<<: *fernwelt, amount: "-39.90", category: hh_internet, booking_date: 2026-10-30}
+      - {<<: *paypal_fernwelt, amount: "-12.50", category: hh_mobile_phone, booking_date: 2026-11-02}
+    line: {<<: *fernwelt, amount: "-39.90"}
+    booked: true
+
+  - id: other_payee_amount_untouched
+    note: >-
+      The phone contract through PayPal at 12,50 is not the rule's amount: no answer, no proposal.
+    learned_from: {<<: *fernwelt, amount: "-39.90", category: hh_internet}
+    earlier:
+      - {<<: *fernwelt, amount: "-39.90", category: hh_internet, booking_date: 2026-10-30}
+      - {<<: *paypal_fernwelt, amount: "-12.50", category: hh_mobile_phone, booking_date: 2026-11-02}
+    line: {<<: *paypal_fernwelt, amount: "-12.50"}
+    booked: false
+
+  - id: third_amount_untouched
+    learned_from: {<<: *fernwelt, amount: "-39.90", category: hh_internet}
+    earlier:
+      - {<<: *fernwelt, amount: "-39.90", category: hh_internet, booking_date: 2026-10-30}
+    line: {<<: *fernwelt, amount: "-44.90"}
+    booked: false
+
+  - id: latest_amount_moves
+    note: >-
+      A person confirmed the new price 44,90 as Internet after the old one: the rule follows the
+      latest line of its category (D49), so 44,90 books and 39,90 no longer does.
+    learned_from: {<<: *fernwelt, amount: "-39.90", category: hh_internet}
+    earlier:
+      - {<<: *fernwelt, amount: "-39.90", category: hh_internet, booking_date: 2026-10-30}
+      - {<<: *fernwelt, amount: "-44.90", category: hh_internet, booking_date: 2026-11-30}
+    line: {<<: *fernwelt, amount: "-44.90"}
+    booked: true
+
+  - id: old_amount_after_move
+    learned_from: {<<: *fernwelt, amount: "-39.90", category: hh_internet}
+    earlier:
+      - {<<: *fernwelt, amount: "-39.90", category: hh_internet, booking_date: 2026-10-30}
+      - {<<: *fernwelt, amount: "-44.90", category: hh_internet, booking_date: 2026-11-30}
+    line: {<<: *fernwelt, amount: "-39.90"}
+    booked: false
+
+  - id: no_reference_no_booking
+    note: >-
+      No confirmed line of the rule's category by name: nothing to compare with, no answer.
+    learned_from: {<<: *fernwelt, amount: "-39.90", category: hh_internet}
+    earlier:
+      - {<<: *paypal_fernwelt, amount: "-12.50", category: hh_mobile_phone, booking_date: 2026-11-02}
+    line: {<<: *fernwelt, amount: "-39.90"}
+    booked: false
+
+  - id: shop_amount_books
+    learned_from: {<<: *paypal_duft, amount: "-24.99", category: hh_drugstore}
+    earlier:
+      - {<<: *paypal_duft, amount: "-24.99", category: hh_drugstore, booking_date: 2026-11-20}
+      - {<<: *paypal_duft, amount: "-61.00", category: hh_clothing, booking_date: 2026-11-25}
+    line: {<<: *paypal_duft, amount: "-24.99"}
+    booked: true
+
+  - id: shop_other_amount_untouched
+    learned_from: {<<: *paypal_duft, amount: "-24.99", category: hh_drugstore}
+    earlier:
+      - {<<: *paypal_duft, amount: "-24.99", category: hh_drugstore, booking_date: 2026-11-20}
+      - {<<: *paypal_duft, amount: "-61.00", category: hh_clothing, booking_date: 2026-11-25}
+    line: {<<: *paypal_duft, amount: "-61.00"}
+    booked: false
+
+  - id: shop_on_the_services_iban_books
+    note: >-
+      The same shop's direct debits on the payment service's IBAN: the rule reads D49's IBAN
+      history (the shop's own lines), whose latest Drogerie line is 24,99.
+    learned_from: {<<: *paypal_duft, amount: "-24.99", category: hh_drugstore, iban: P}
+    earlier:
+      - {<<: *paypal_duft, amount: "-24.99", category: hh_drugstore, booking_date: 2026-11-20, iban: P}
+      - {<<: *paypal_duft, amount: "-61.00", category: hh_clothing, booking_date: 2026-11-25, iban: P}
+    line: {<<: *paypal_duft, amount: "-24.99", iban: P}
+    booked: true
+
+  - id: shop_on_the_services_iban_nearer_amount_untouched
+    note: >-
+      30,00 is nearer to the Drogerie line than to the Kleidung line, so D49 would propose
+      Drogerie with a question; the narrower rule proposes nothing at another amount (D450).
+    learned_from: {<<: *paypal_duft, amount: "-24.99", category: hh_drugstore, iban: P}
+    earlier:
+      - {<<: *paypal_duft, amount: "-24.99", category: hh_drugstore, booking_date: 2026-11-20, iban: P}
+      - {<<: *paypal_duft, amount: "-61.00", category: hh_clothing, booking_date: 2026-11-25, iban: P}
+    line: {<<: *paypal_duft, amount: "-30.00", iban: P}
+    booked: false

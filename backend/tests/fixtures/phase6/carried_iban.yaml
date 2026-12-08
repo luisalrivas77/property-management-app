@@ -1,0 +1,142 @@
+# The IBAN a skipped line states, carried to the stored line that covers it (phase 6 §19 (b″),
+# D436; rules.statements.carry_counterparty).
+#
+# D433 skips a line of one file when a stored line of the other side (a DKB PDF line against a
+# CSV or sync line) has the same booking day and amount. DKB's PDF prints no counterparty IBAN,
+# so the CSV line's IBAN would be lost with it. The rule pairs each skipped line with the stored
+# line that covers it, and the pair carries the skipped line's IBAN, only when the pairing is
+# certain:
+#   - exactly one stored line of the other side (not excluded) has the day and amount, and
+#     exactly one new line (not skipped by D22's hash, `held`) has them;
+#   - the new line states an IBAN and the stored line has none of its own;
+#   - the stored line carries no IBAN yet; the same one again is no new pair (a second run
+#     writes nothing), a different one is not carried.
+# A skipped line stating an IBAN that is not carried is counted (`not_carried`); a skipped line
+# with no IBAN, or whose IBAN is the stored line's already, is neither carried nor counted.
+#
+# `iban`, `carries`: a letter stands for one IBAN hash. `ref` names a stored line; `carried`
+# maps a new line's position to the stored line it carries to. Invented days and amounts.
+
+cases:
+  - id: csv_after_the_pdf
+    description: the CSV's line skipped over the PDF's twin hands its IBAN on
+    pending: phase 6 §19 (b″)
+    new_format: dkb_csv
+    new:
+      - {booking_date: 2025-03-17, amount: "-12.34", iban: A}
+      - {booking_date: 2025-03-18, amount: "-5.00", iban: B}
+    stored:
+      - {ref: p1, format: dkb_pdf, booking_date: 2025-03-17, amount: "-12.34"}
+    carried: {0: p1}
+
+  - id: the_sync_after_the_pdf
+    description: the bank sync's camt is the CSV's side too
+    pending: phase 6 §19 (b″)
+    new_format: camt
+    new:
+      - {booking_date: 2025-03-20, amount: "120.00", iban: C}
+    stored:
+      - {ref: p1, format: dkb_pdf, booking_date: 2025-03-20, amount: "120.00"}
+    carried: {0: p1}
+
+  - id: no_iban_carries_nothing
+    description: a skipped line without an IBAN (a card payment) carries nothing and is not counted
+    pending: phase 6 §19 (b″)
+    new_format: dkb_csv
+    new:
+      - {booking_date: 2025-03-17, amount: "-12.34"}
+    stored:
+      - {ref: p1, format: dkb_pdf, booking_date: 2025-03-17, amount: "-12.34"}
+
+  - id: two_twins_on_both_sides
+    description: two equal debits on one day in both files; which pairs with which is unknown
+    pending: phase 6 §19 (b″)
+    new_format: dkb_csv
+    new:
+      - {booking_date: 2025-04-11, amount: "-250.00", iban: A}
+      - {booking_date: 2025-04-11, amount: "-250.00", iban: B}
+    stored:
+      - {ref: p1, format: dkb_pdf, booking_date: 2025-04-11, amount: "-250.00"}
+      - {ref: p2, format: dkb_pdf, booking_date: 2025-04-11, amount: "-250.00"}
+    not_carried: [0, 1]
+
+  - id: same_iban_twins_still_not_carried
+    description: Q-O280's default; both state one IBAN and still nothing is carried
+    pending: phase 6 §19 (b″)
+    new_format: dkb_csv
+    new:
+      - {booking_date: 2025-04-11, amount: "-9.99", iban: A}
+      - {booking_date: 2025-04-11, amount: "-9.99", iban: A}
+    stored:
+      - {ref: p1, format: dkb_pdf, booking_date: 2025-04-11, amount: "-9.99"}
+      - {ref: p2, format: dkb_pdf, booking_date: 2025-04-11, amount: "-9.99"}
+    not_carried: [0, 1]
+
+  - id: two_new_lines_one_stored
+    description: two equal CSV lines over one PDF line; one is skipped, but whose IBAN is unknown
+    pending: phase 6 §19 (b″)
+    new_format: dkb_csv
+    new:
+      - {booking_date: 2025-04-11, amount: "-250.00", iban: A}
+      - {booking_date: 2025-04-11, amount: "-250.00", iban: B}
+    stored:
+      - {ref: p1, format: dkb_pdf, booking_date: 2025-04-11, amount: "-250.00"}
+    not_carried: [0]
+
+  - id: a_held_line_is_no_candidate
+    description: the CSV's first equal line is stored already (D22); the second pairs for certain
+    pending: phase 6 §19 (b″)
+    new_format: dkb_csv
+    new:
+      - {booking_date: 2025-04-11, amount: "-250.00", iban: A, held: true}
+      - {booking_date: 2025-04-11, amount: "-250.00", iban: B}
+    stored:
+      - {ref: c1, format: dkb_csv, booking_date: 2025-04-11, amount: "-250.00", iban: A}
+      - {ref: p2, format: dkb_pdf, booking_date: 2025-04-11, amount: "-250.00"}
+    carried: {1: p2}
+
+  - id: carried_before_same_iban
+    description: a second run, or a second CSV of the same days, writes nothing
+    pending: phase 6 §19 (b″)
+    new_format: dkb_csv
+    new:
+      - {booking_date: 2025-03-17, amount: "-12.34", iban: A}
+    stored:
+      - {ref: p1, format: dkb_pdf, booking_date: 2025-03-17, amount: "-12.34", carries: A}
+
+  - id: carried_before_other_iban
+    description: a line keeps its first carried IBAN; a different one is counted, never written
+    pending: phase 6 §19 (b″)
+    new_format: dkb_csv
+    new:
+      - {booking_date: 2025-03-17, amount: "-12.34", iban: B}
+    stored:
+      - {ref: p1, format: dkb_pdf, booking_date: 2025-03-17, amount: "-12.34", carries: A}
+    not_carried: [0]
+
+  - id: the_pdf_after_the_csv
+    description: the PDF's line states no IBAN; the stored CSV line keeps its own, nothing is lost
+    pending: phase 6 §19 (b″)
+    new_format: dkb_pdf
+    new:
+      - {booking_date: 2025-03-17, amount: "-12.34"}
+    stored:
+      - {ref: c1, format: dkb_csv, booking_date: 2025-03-17, amount: "-12.34", iban: A}
+
+  - id: an_excluded_line_covers_nothing
+    description: a stored PDF line merged away as a duplicate covers nothing, so nothing is skipped
+    pending: phase 6 §19 (b″)
+    new_format: dkb_csv
+    new:
+      - {booking_date: 2025-03-17, amount: "-12.34", iban: A}
+    stored:
+      - {ref: p1, format: dkb_pdf, booking_date: 2025-03-17, amount: "-12.34", excluded: true}
+
+  - id: same_side_carries_nothing
+    description: two CSVs never cover each other (D22's hash decides), so nothing is carried
+    pending: phase 6 §19 (b″)
+    new_format: dkb_csv
+    new:
+      - {booking_date: 2025-03-17, amount: "-12.34", iban: A}
+    stored:
+      - {ref: c1, format: dkb_csv, booking_date: 2025-03-17, amount: "-12.34"}

@@ -215,6 +215,71 @@ def covered_by_other_format(
 
 
 @dataclass(frozen=True)
+class CarryPlan:
+    """carry_counterparty's answer: `pairs` maps a skipped new line's position to the stored
+    line that gets its IBAN; `not_carried` lists the skipped lines stating an IBAN that carry
+    nothing (two candidates, or a stored line carrying another IBAN already)."""
+
+    pairs: dict[int, UUID]
+    not_carried: tuple[int, ...]
+
+
+def carry_counterparty(
+    new_lines: Sequence[tuple[date, Decimal, str | None]],
+    stored: Sequence[StoredLine],
+    covered: Collection[int],
+    *,
+    new_format: StatementFormat,
+    held: Collection[int] = (),
+    carried: dict[UUID, str] | None = None,
+) -> CarryPlan:
+    """Phase 6 §19 (b″), D436: which skipped lines hand their stated counterparty IBAN (hash,
+    hex) to the stored line that covers them (covered_by_other_format's positions). DKB's PDF
+    prints no counterparty IBAN, so the CSV or sync line D433 skips over a PDF line would lose
+    it. A pair is made only when it is certain: exactly one stored line of the other side (not
+    excluded) and exactly one new line not skipped by its hash (`held`) share the day and
+    amount, the new line states an IBAN, and the stored line has none of its own. `carried`:
+    the IBAN each stored line carries already; the same one again is no new pair (a second run
+    writes nothing), a different one is not carried. Fixture: carried_iban.yaml."""
+    pdf = new_format is StatementFormat.DKB_PDF
+    candidates: dict[tuple[date, Decimal], list[StoredLine]] = {}
+    for line in stored:
+        if (
+            line.excluded_as_duplicate_of is not None
+            or (line.format is StatementFormat.DKB_PDF) == pdf
+        ):
+            continue
+        candidates.setdefault((line.booking_date, line.amount), []).append(line)
+    open_new: dict[tuple[date, Decimal], int] = {}
+    for index, (booked, amount, _) in enumerate(new_lines):
+        if index not in held:
+            open_new[(booked, amount)] = open_new.get((booked, amount), 0) + 1
+    before = carried or {}
+    pairs: dict[int, UUID] = {}
+    not_carried: list[int] = []
+    for index in sorted(covered):
+        booked, amount, iban = new_lines[index]
+        if iban is None:
+            continue
+        key = (booked, amount)
+        found = candidates.get(key, [])
+        if len(found) != 1 or open_new.get(key, 0) != 1:
+            not_carried.append(index)
+            continue
+        target = found[0]
+        if target.counterparty_iban_hmac is not None:
+            if target.counterparty_iban_hmac != iban:
+                not_carried.append(index)
+            continue
+        earlier = before.get(target.id)
+        if earlier is None:
+            pairs[index] = target.id
+        elif earlier != iban:
+            not_carried.append(index)
+    return CarryPlan(pairs=pairs, not_carried=tuple(not_carried))
+
+
+@dataclass(frozen=True)
 class Exclusion:
     """A merged duplicate: excluded_id leaves every balance sum and gets no allocations."""
 

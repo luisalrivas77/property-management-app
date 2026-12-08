@@ -74,6 +74,7 @@ from hausbuch.schemas.api import (
     InboxItemKind,
     InboxLines,
     NameCategoryCount,
+    NarrowRuleOffer,
     RebookBlocker,
     RebookBlockReason,
     TransactionAllocations,
@@ -170,6 +171,9 @@ def allocate_transaction(
         name_pattern=body.counterparty_name_pattern,
         purpose_pattern=body.purpose_pattern,
         names=names,
+        # Phase 6 D448: ticked in the box for the narrower rule (narrow_rule), the name rule
+        # refused as too broad is learned "only for payments of this amount".
+        narrow=body.same_amount_only,
     )
     learn = body.learn_rule
     if learn is None:
@@ -533,11 +537,18 @@ def _response(
     # D160 amended (5), review fixes: a line naming an own IBAN learns no rule at all, so no
     # box, no suggested pattern and no pattern field (the test the matching order uses).
     own_iban = line.private and matchers.own_rule_blind(tx, context)
+    # Phase 6 D451: the narrower rule when the payee's name rule is too broad; the suggested
+    # purpose pattern only when there is none.
+    narrow = (
+        _narrow_offer(conn, line, names)
+        if line.private and refusal == RULE_TOO_BROAD and not own_iban
+        else None
+    )
     default = False
     suggestion: _Suggestion | None = None
     if rows:
         current = _as_set(transaction_id, rows)
-        if not can_learn and not own_iban:
+        if not can_learn and not own_iban and narrow is None:
             suggestion = _suggested_pattern(conn, line, current, context, names)
         default = rules_learned.learn_default(
             suggestion.rule
@@ -574,6 +585,36 @@ def _response(
         no_merchant=line.private and refusal == RULE_NO_MERCHANT,
         own_iban=own_iban,
         deposit_iban_offer=_deposit_iban_offer(conn, line),
+        narrow_rule=narrow,
+    )
+
+
+def _narrow_offer(
+    conn: Connection, line: matching.Line, names: list[NameHistory]
+) -> NarrowRuleOffer | None:
+    """Phase 6 D451: what the box for the narrower rule names (rules.matching.narrow_offer),
+    or None when there is none or the one category the payee's lines of this amount carry
+    could not become a rule (rules.matching.narrow_rule's gates). `waiting`: the payee's other
+    lines of this amount and sign, on every private account, whose current rows are all
+    proposed (the kept name_lines read; a line without any row is not counted)."""
+    tx = line.tx
+    offer = matchers.narrow_offer(tx, names)
+    if offer is None:
+        return None
+    if offer.category is not None and (
+        not matchers.learnable_household(offer.category) or THRESHOLDS[offer.category] is None
+    ):
+        return None
+    waiting = sum(
+        1
+        for other in matching.name_lines(conn, tx)
+        if other.amount == tx.amount
+        and other.rows
+        and all(r.status == AllocationStatus.PROPOSED.value for r in other.rows)
+        and matchers.rule_name_hits(tx, other.counterparty_name, other.purpose)
+    )
+    return NarrowRuleOffer(
+        payee=offer.payee, amount=tx.amount, category=offer.category, waiting=waiting
     )
 
 

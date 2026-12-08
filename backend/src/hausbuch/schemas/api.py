@@ -576,6 +576,22 @@ class RebookBlocker(Schema):
     category: AllocationCategory | None = None
 
 
+class NarrowRuleOffer(Schema):
+    """Phase 6 D451 (8 Dec 2026): the narrower rule the panel's box names when the payee's
+    name rule is too broad (rule.too_broad) on a private line: „Künftig immer so zuordnen:
+    <payee> über <amount>“. `payee`: the payee in plain words (a payment service's as
+    „PayPal · <shop>“); `amount`: the line's amount, signed, the only amount the rule books;
+    `category`: the one category the payee's earlier lines of this amount were confirmed
+    under, the only answer the box is offered for (None: any category a rule may be learned
+    for); `waiting`: how many other lines of the payee and this amount wait with a proposal,
+    which the re-check after learning books."""
+
+    payee: str
+    amount: Money
+    category: AllocationCategory | None = None
+    waiting: int = Field(default=0, ge=0)
+
+
 class DepositIbanOffer(Schema):
     """Phase 6 D162 amended (8), review (15 Nov 2026): a private bank debit that is the out
     leg of a current link (the matcher's or a person's) to an exchange's EUR deposit, while
@@ -644,7 +660,11 @@ class TransactionAllocations(Schema):
     deposit_iban_offer (phase 6 D162 amended (8), review, 15 Nov 2026): what the box „IBAN
     als Einzahlungskonto von <Börse> merken“ names, None when no box is shown (no current link
     to an exchange's deposit, or the IBAN would not be learned: the exchange holds one, it
-    carries other payees, another own account holds it)."""
+    carries other payees, another own account holds it).
+    narrow_rule (phase 6 D451, 8 Dec 2026): when can_learn_rule is false because the payee's
+    name rule is too broad (rule.too_broad), the narrower rule „<payee> über <amount>“ a PUT
+    with learn_rule and same_amount_only learns (NarrowRuleOffer); None otherwise. The
+    suggested purpose pattern is then not offered."""
 
     transaction: Transaction
     allocations: list[Allocation]
@@ -665,6 +685,7 @@ class TransactionAllocations(Schema):
     no_merchant: bool = False
     own_iban: bool = False
     deposit_iban_offer: DepositIbanOffer | None = None
+    narrow_rule: NarrowRuleOffer | None = None
 
 
 class InboxItemKind(StrEnum):

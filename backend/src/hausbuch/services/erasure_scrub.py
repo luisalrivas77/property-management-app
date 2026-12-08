@@ -47,6 +47,7 @@ from hausbuch.db.tables import transaction as transaction_table
 from hausbuch.schemas.enums import EntityType, ExtractionKind, ProposalStatus
 from hausbuch.schemas.events import EventType, ProposalNoted
 
+from . import carried_iban as carried
 from .context import CommandContext
 from .events import append_event
 from .rules_learned import disable_rule
@@ -143,7 +144,8 @@ def _scrub_ai_calls(
     if document_ids:
         sources.append(a.c.document_id.in_(document_ids))
     if tenant_iban_hmac is not None:
-        from_tenant = select(t.c.id).where(t.c.counterparty_iban_hmac == tenant_iban_hmac)
+        # Phase 6 D437: a line whose carried IBAN is the tenant's too.
+        from_tenant = select(t.c.id).where(carried.has_iban(tenant_iban_hmac))
         sources.append(a.c.transaction_id.in_(from_tenant))
     if not sources:
         return 0

@@ -2123,6 +2123,124 @@ class CoverCase(_Case):
         return self
 
 
+# --- carried_iban.yaml: rules.statements.carry_counterparty (phase 6 §19 (b″), D436) ---------
+
+
+class CarryNewLine(Schema):
+    booking_date: date
+    amount: Money
+    iban: str | None = Field(default=None, pattern=r"^[A-Z]$")  # a label for one IBAN hash
+    held: bool = False  # its hash is stored already (D22 skips it)
+
+
+class CarryStoredLine(Schema):
+    ref: str = Field(pattern=r"^[a-z][a-z0-9]*$")
+    format: StatementFormat
+    booking_date: date
+    amount: Money
+    iban: str | None = Field(default=None, pattern=r"^[A-Z]$")  # its own stated IBAN
+    carries: str | None = Field(default=None, pattern=r"^[A-Z]$")  # carried earlier
+    excluded: bool = False
+
+
+class CarryCase(_Case):
+    new_format: StatementFormat
+    new: list[CarryNewLine] = Field(min_length=1)
+    stored: list[CarryStoredLine] = Field(default_factory=list)
+    carried: dict[int, str] = Field(default_factory=dict)  # new position -> stored ref
+    not_carried: list[int] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def _positions(self) -> Self:
+        refs = [s.ref for s in self.stored]
+        if len(set(refs)) != len(refs):
+            raise ValueError(f"{self.id}: stored refs are unique")
+        if any(r not in refs for r in self.carried.values()):
+            raise ValueError(f"{self.id}: a carried pair names an unknown stored line")
+        positions = [*self.carried, *self.not_carried]
+        if any(i >= len(self.new) for i in positions) or len(set(positions)) != len(positions):
+            raise ValueError(f"{self.id}: positions of `new`, each carried or not, never both")
+        if self.not_carried != sorted(self.not_carried):
+            raise ValueError(f"{self.id}: not_carried is sorted")
+        for i in positions:
+            if self.new[i].iban is None or self.new[i].held:
+                raise ValueError(f"{self.id}: only a skipped line stating an IBAN carries")
+        if len(set(self.carried.values())) != len(self.carried):
+            raise ValueError(f"{self.id}: a stored line gets one IBAN")
+        return self
+
+
+class CarriedIbanFixture(_Fixture):
+    cases: list[CarryCase] = Field(min_length=1)
+
+
+# --- narrow_rule.yaml: rules.matching.narrow_offer / narrow_rule / rule_answer (D448-D451) --
+# Checked on load for shape; tests/test_narrow_rule.py replays it on the code.
+
+
+class NarrowLine(Schema):
+    name: str
+    purpose: str = ""
+    amount: Money
+    category: AllocationCategory | None = None  # an earlier line: confirmed under this
+    booking_date: date | None = None
+    # A label for the IBAN the line states (a payment service's direct debit); None: none, as
+    # a PDF or card line. D49's IBAN history is read for a line with one.
+    iban: str | None = Field(default=None, pattern=r"^[A-Z]$")
+
+
+class NarrowLearnExpect(Schema):
+    payee: str | None  # the offer's payee; None: no offer, no box
+    category: AllocationCategory | None = None  # the one category of this amount's lines
+    rule: bool = False  # the answer becomes the narrower rule
+    error: str | None = None  # its refusal code
+
+    @model_validator(mode="after")
+    def _one(self) -> Self:
+        if self.rule and self.error is not None:
+            raise ValueError("a learned rule has no refusal")
+        if self.payee is None and (self.rule or self.category is not None):
+            raise ValueError("no offer: no category and no rule")
+        return self
+
+
+class NarrowLearnCase(_Case):
+    id: str
+    note: str | None = None
+    line: NarrowLine
+    answer: AllocationCategory
+    earlier: list[NarrowLine] = Field(min_length=1)
+    expect: NarrowLearnExpect
+
+    @model_validator(mode="after")
+    def _earlier_booked(self) -> Self:
+        if self.line.category is not None or any(e.category is None for e in self.earlier):
+            raise ValueError(f"{self.id}: every earlier line has a category, the line none")
+        return self
+
+
+class NarrowBookCase(_Case):
+    id: str
+    note: str | None = None
+    learned_from: NarrowLine  # its category: the answer the rule was learned from
+    earlier: list[NarrowLine] = Field(min_length=1)
+    line: NarrowLine
+    booked: bool
+
+    @model_validator(mode="after")
+    def _dated(self) -> Self:
+        if self.learned_from.category is None:
+            raise ValueError(f"{self.id}: learned_from names the answer's category")
+        if any(e.category is None or e.booking_date is None for e in self.earlier):
+            raise ValueError(f"{self.id}: every earlier line has a category and a date")
+        return self
+
+
+class NarrowRuleFixture(_Fixture):
+    learn: list[NarrowLearnCase] = Field(min_length=5)
+    book: list[NarrowBookCase] = Field(min_length=5)
+
+
 class DkbPdfFixture(_Fixture):
     pages: dict[str, str] = Field(min_length=1)
     cases: list[DkbPdfCase] = Field(min_length=1)
@@ -3099,6 +3217,8 @@ MODELS: dict[str, type[Schema]] = {
     "card_pdf": CardFixture,
     "card_pdf_consors": ConsorsFixture,
     "dkb_pdf": DkbPdfFixture,
+    "carried_iban": CarriedIbanFixture,
+    "narrow_rule": NarrowRuleFixture,
     "valuation": ValuationFixture,
     "issuer_nav": IssuerNavFixture,
     "exchange_price": ExchangePriceFixture,

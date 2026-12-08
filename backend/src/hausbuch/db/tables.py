@@ -570,6 +570,24 @@ transaction = Table(
     _created_at(),
 )
 
+# Phase 6 §19 (b″), D436 (0068): the counterparty IBAN a line skipped by D433 stated, carried
+# to the stored line that covers it; append-only, one per line. Read through
+# services/carried_iban.py, never beside it.
+carried_counterparty = Table(
+    "carried_counterparty",
+    metadata,
+    _id(),
+    _workspace_id(),
+    _uuid("transaction_id"),
+    _uuid("source_import_id"),
+    Column("iban_hmac", LargeBinary, nullable=False),
+    _text("iban_masked"),
+    _text("bic", nullable=True),
+    _text("counterparty_name", nullable=True),
+    _text("stated_name", nullable=True),  # D452: the skipped line's own name, for is_shared_iban
+    _created_at(),
+)
+
 possible_duplicate = Table(
     "possible_duplicate",
     metadata,
