@@ -67,6 +67,7 @@ def test_a_line_keeps_its_first_carried_iban(connect, workspaces):
         {"iban_masked": ""},
         {"bic": "TOOLONGBIC123"},
         {"counterparty_name": ""},
+        {"stated_name": ""},
     ],
 )
 def test_a_carry_takes_only_its_values(connect, workspaces, overrides):

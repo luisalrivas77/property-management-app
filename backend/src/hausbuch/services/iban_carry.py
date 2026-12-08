@@ -118,6 +118,8 @@ def carry_skipped(
                 "counterparty_name": (
                     _name(line) if targets[target_id].counterparty_name is None else None
                 ),
+                # D452: always, so is_shared_iban compares the file's own spellings.
+                "stated_name": _name(line),
                 "created_at": ctx.now,
             }
         )

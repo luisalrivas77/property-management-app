@@ -61,12 +61,13 @@ from functools import partial
 from typing import Any, Literal
 from uuid import UUID
 
-from sqlalchemy import Connection, Row, Select, and_, exists, func, or_, select
+from sqlalchemy import Connection, Row, Select, and_, exists, func, or_, select, union
 
 from hausbuch.ai.requests import load_prompt
 from hausbuch.db.tables import account as account_table
 from hausbuch.db.tables import ai_call as ai_call_table
 from hausbuch.db.tables import allocation as allocation_table
+from hausbuch.db.tables import carried_counterparty as carry_table
 from hausbuch.db.tables import document as document_table
 from hausbuch.db.tables import document_extraction as extraction_table
 from hausbuch.db.tables import document_link as link_table
@@ -500,33 +501,39 @@ def is_shared_iban(conn: Connection, hmac: bytes | None) -> bool:
     carry two payees that are not one payee (rules.matching.shared_iban; computed on read,
     nothing stored). False for no IBAN. D160 amended (4): a payment service's direct debit is
     read with its purpose, which names its merchant (PayPal's IBAN carries many merchants);
-    every other line by its name alone."""
+    every other line by its name alone.
+
+    Phase 6 D452 (review of §19 (b″), 8 Dec 2026): a line that carries this IBAN (D436) counts
+    too, by the name its skipped line stated (carried_counterparty.stated_name, the other file's
+    own spelling), never by the covering line's own name (a PDF's merchant string, which would
+    make one payee's IBAN look shared); a payment service's carried line is read with the
+    covering line's purpose, as today."""
     if hmac is None:
         return False
     t = transaction_table.c
-    private_lines = (
-        select(t.counterparty_name)
-        .distinct()
+    c = carry_table.c
+    private = account_table.c.purpose == AccountPurpose.PRIVATE.value
+    stated = (
+        select(t.counterparty_name.label("name"), t.purpose)
         .join(account_table, account_table.c.id == t.account_id)
-        .where(
-            account_table.c.purpose == AccountPurpose.PRIVATE.value,
-            # Phase 6 D437: by the lines that state this IBAN themselves. A carried line's name
-            # is its PDF's merchant string, which would make a payee's IBAN look shared.
-            t.counterparty_iban_hmac == hmac,
-            t.counterparty_name.is_not(None),
-        )
+        .where(private, t.counterparty_iban_hmac == hmac, t.counterparty_name.is_not(None))
     )
+    carried_lines = (
+        select(c.stated_name.label("name"), t.purpose)
+        .join(transaction_table, t.id == c.transaction_id)
+        .join(account_table, account_table.c.id == t.account_id)
+        .where(private, c.iban_hmac == hmac, c.stated_name.is_not(None))
+    )
+    rows = conn.execute(union(stated, carried_lines)).all()
     lines: list[str | None | tuple[str | None, str | None]] = []
-    services: list[str] = []
-    for name in conn.execute(private_lines).scalars():
+    seen: set[str] = set()
+    for name, purpose in rows:
         found = matchers.payee(name)
         if found.service is not None and not found.known:
-            services.append(name)
-        else:
+            lines.append((name, purpose))
+        elif name not in seen:
+            seen.add(name)
             lines.append(name)
-    if services:
-        with_purpose = private_lines.add_columns(t.purpose).where(t.counterparty_name.in_(services))
-        lines += [(row.counterparty_name, row.purpose) for row in conn.execute(with_purpose)]
     return matchers.shared_iban(lines)
 
 

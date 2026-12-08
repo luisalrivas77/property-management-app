@@ -39,6 +39,7 @@ from hausbuch.services import (
     carried_iban,
     iban_carry,
     matching,
+    review,
     rules_learned,
     statements,
     transfers,
@@ -329,6 +330,64 @@ def test_the_rematch_rechecks_the_waiting_line_and_never_the_confirmed_one(
     assert (booked.category, booked.method) == expected
     (kept,) = _current(read, ws, confirmed)
     assert (kept.id, kept.category, kept.status) == (kept_before.id, answered, "confirmed")
+
+
+@pytest.mark.parametrize(
+    ("other_name", "shared"),
+    [("Buchhandlung Sued OHG", True), ("Fitness Studio Nord GmbH", False)],
+    ids=["two_payees", "one_payee"],
+)
+def test_a_carried_iban_is_shared_by_the_names_its_file_stated(
+    run, read, app_engine, blob_store, fresh_workspaces, tmp_path, other_name, shared
+):
+    """Review of §19 (b″), D452: one CSV IBAN on two skipped lines of two payees, carried onto
+    two PDF lines. It is shared exactly as if the CSV lines were stored themselves (judged by
+    the names the CSV stated, carried_counterparty.stated_name), so the answer on one line
+    learns no IBAN-only rule and the re-match never books the other payee's line; one payee's
+    carried lines alone are not shared."""
+    ws, _ = fresh_workspaces
+    account = _account(run, ws)
+    _import(run, blob_store, ws, account.id, PDF, "application/pdf")
+    rows = (
+        ("08.04.25", "-7,49", "Fitness Studio Nord GmbH", OTHER),
+        ("17.03.25", "-12,34", other_name, OTHER),
+    )
+    _import(run, blob_store, ws, account.id, _csv(*rows), "text/csv", 1)
+    carries = _carries(read, ws)
+    # Stated on every carry, also where the PDF line names its payee itself.
+    assert sorted(c.stated_name for c in carries) == sorted(r[2] for r in rows)
+    assert read(ws, matching.is_shared_iban, _hmac(OTHER)) is shared
+
+    answered = _line(read, ws, account.id, date(2025, 3, 17), "-12.34").id
+    other = _line(read, ws, account.id, date(2025, 4, 8), "-7.49").id
+
+    def proposed(conn):
+        line = matching.load_line(conn, answered)
+        context = review._context(conn, T0.date(), line, TEST_IBAN_KEY)
+        confirmed = AllocationSet(
+            transaction_id=answered,
+            method=AllocationMethod.USER,
+            confidence=Decimal("1.000"),
+            allocations=[AllocationDraft(amount=Decimal("-12.34"), category="hh_streaming")],
+        )
+        return rules_learned.proposed_rule_or_refusal(
+            line.tx, confirmed, context, names=review._names(conn, line)
+        )
+
+    rule, _ = read(ws, proposed)
+    if not shared:
+        assert rule is not None and rule.matcher.counterparty_iban_hmac == _hmac(OTHER).hex()
+        return
+    # Shared: never a rule on the IBAN alone (D160 amended), so the other payee is safe.
+    assert rule is None or rule.matcher.counterparty_iban_hmac is None
+    if rule is not None:
+        run(ws, rules_learned.create_rule, rule)
+        client = FakeModelClient()  # any model request fails the test
+        for trigger in _queued(read, ws):
+            run_rematch_waiting(
+                _deps(app_engine, tmp_path, client), workspace_id=ws, trigger=trigger, attempt=0
+            )
+    assert [r.category for r in _current(read, ws, other)] != ["hh_streaming"]
 
 
 def test_a_rental_account_queues_the_trigger_of_the_own_account_it_names(

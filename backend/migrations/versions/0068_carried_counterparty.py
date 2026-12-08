@@ -5,7 +5,8 @@ IBAN; a CSV or sync line of the same day and amount is skipped as the same booki
 its IBAN was lost with it. `carried_counterparty` keeps it against the stored line that covers
 it: one row per line at most (UNIQUE (workspace_id, transaction_id), so a line keeps its first
 carried IBAN), the IBAN as the transaction stores one (mask + HMAC, never the plaintext), the BIC
-and the name where the covering line lacks them, and the import whose skipped line stated it.
+and the name where the covering line lacks them, the name the skipped line stated (always, D452:
+what tells whether the IBAN is shared by two payees), and the import whose skipped line stated it.
 The transaction row is not changed (it keeps what its own file stated, and its line_hash).
 
 Append-only (the app role gets SELECT and INSERT; triggers refuse UPDATE, DELETE and TRUNCATE),
@@ -42,6 +43,8 @@ CREATE TABLE carried_counterparty (
     iban_masked        text NOT NULL CHECK (char_length(iban_masked) BETWEEN 1 AND 64),
     bic                text CHECK (char_length(bic) BETWEEN 1 AND 11),
     counterparty_name  text CHECK (char_length(counterparty_name) BETWEEN 1 AND 500),
+    -- D452: the name the skipped line stated, on every carry: what is_shared_iban compares.
+    stated_name        text CHECK (char_length(stated_name) BETWEEN 1 AND 500),
     created_at         timestamptz NOT NULL DEFAULT now(),
     UNIQUE (workspace_id, id),
     UNIQUE (workspace_id, transaction_id),

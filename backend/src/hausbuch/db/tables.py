@@ -584,6 +584,7 @@ carried_counterparty = Table(
     _text("iban_masked"),
     _text("bic", nullable=True),
     _text("counterparty_name", nullable=True),
+    _text("stated_name", nullable=True),  # D452: the skipped line's own name, for is_shared_iban
     _created_at(),
 )
 
