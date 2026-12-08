@@ -9,6 +9,8 @@ Nov 2026).
 
 Also `hausbuch relink-chain` (phase 7 D184, step 5), `hausbuch survey-solana` (phase 7,
 17 Nov 2026), `hausbuch repair-solana-lamports` (phase 7 D186 (2) amended 18 Nov 2026),
+`hausbuch carry-ibans` (phase 6 §19 (b″), D439, 8 Dec 2026: the IBANs of the CSV lines skipped
+over DKB PDF lines, re-derived from the stored files where the app runs),
 `hausbuch health-check` (phase 9 D259 amended 17 Nov 2026), `hausbuch recapture-months`
 (phase 6 D265 (5), 20 Nov 2026), `hausbuch perf-overview` (21 Nov 2026) and
 `hausbuch book-statement-trades` (phase 6 D292, 22 Nov 2026) and `hausbuch
@@ -501,6 +503,73 @@ def rematch_waiting(args: argparse.Namespace, environ: Mapping[str, str]) -> int
         f"{verb} a rematch for {result.tenancies} tenancy(ies); "
         f"{result.tenant_waiting} tenant credit(s) are waiting"
     )
+    return EXIT_OK
+
+
+# --- carry-ibans ---------------------------------------------------------------------
+
+
+def carry_ibans(args: argparse.Namespace, environ: Mapping[str, str]) -> int:
+    """services.iban_carry.backfill once for a workspace (phase 6 §19 (b″), D439): the IBANs
+    of the CSV or sync lines D433 skipped over a DKB PDF line before the carry existed, read
+    again from each import's stored original. It reads the object store, so it runs where the
+    app's settings are (the server's container): HAUSBUCH_DATABASE_URL and the blob store's
+    settings, or HAUSBUCH_ADMIN_DATABASE_URL for the database when it is set. `--dry-run`
+    writes and queues nothing and prints the same counts. Counts only, never an IBAN."""
+    from sqlalchemy import text
+
+    from hausbuch.api.main import create_blob_store
+    from hausbuch.db.session import workspace_transaction
+    from hausbuch.schemas.enums import ActorType
+    from hausbuch.services.context import Actor, new_command
+    from hausbuch.services.iban_carry import backfill
+    from hausbuch.settings import load_settings
+
+    try:
+        settings = load_settings(environ)
+    except (SettingsError, ValueError):
+        raise CliError(
+            "the app's settings are needed to read the stored files (HAUSBUCH_DATABASE_URL, "
+            "HAUSBUCH_IBAN_HMAC_KEY, HAUSBUCH_BLOB_STORE and the store's settings): run this "
+            "where the app runs"
+        ) from None
+    store = create_blob_store(settings)
+    if environ.get("HAUSBUCH_ADMIN_DATABASE_URL"):
+        engine = owner_engine(environ)
+    else:
+        engine = create_app_engine(settings.database_url, poolclass=pool.NullPool)
+    try:
+        with workspace_transaction(engine, args.workspace) as conn:
+            if args.dry_run:
+                conn.execute(text("SET TRANSACTION READ ONLY"))
+            actor = Actor(ActorType.SYSTEM, "cli:carry-ibans")
+            result = backfill(
+                new_command(conn, args.workspace, actor),
+                store,
+                iban_key=settings.iban_hmac_key,
+                dry_run=args.dry_run,
+            )
+    except SQLAlchemyError as exc:
+        detail = type(getattr(exc, "orig", None) or exc).__name__
+        raise CliError(
+            f"could not reach the database ({detail}); check the database URL and that the "
+            "database accepts this computer's address"
+        ) from None
+    finally:
+        engine.dispose()
+    verb = "would carry" if args.dry_run else "carried"
+    print(f"{result.imports_read} stored import(s) read again")
+    print(f"{verb} an IBAN onto {result.carried} line(s)")
+    print(
+        f"{result.not_carried} skipped line(s) with an IBAN not carried (two candidates or "
+        "another IBAN already)"
+    )
+    queue = "would re-check" if args.dry_run else "queued a re-check of"
+    print(f"{queue} {result.waiting} waiting line(s) among them (rules only, never the model)")
+    for import_id in result.unreadable:
+        print(f"import {import_id}: its stored original could not be read; skipped")
+    if args.dry_run:
+        print("dry run: nothing written or queued")
     return EXIT_OK
 
 
@@ -1592,6 +1661,16 @@ def _parser() -> argparse.ArgumentParser:
     waiting.add_argument("--workspace", type=UUID, required=True, help="the workspace id")
     waiting.add_argument("--dry-run", action="store_true", help="count only, queue nothing")
     waiting.set_defaults(command=rematch_waiting, command_name="rematch-waiting")
+
+    carry = commands.add_parser(
+        "carry-ibans",
+        help="carry the IBANs of the CSV or sync lines skipped over a DKB PDF line to that "
+        "line, from the stored files (once, after the deploy of phase 6 D436; run where the "
+        "app runs, it reads the object store)",
+    )
+    carry.add_argument("--workspace", type=UUID, required=True, help="the workspace id")
+    carry.add_argument("--dry-run", action="store_true", help="count only, write nothing")
+    carry.set_defaults(command=carry_ibans, command_name="carry-ibans")
 
     periods = commands.add_parser(
         "repair-periods",

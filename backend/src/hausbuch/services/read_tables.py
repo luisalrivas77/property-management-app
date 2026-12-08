@@ -347,7 +347,9 @@ TABLES: dict[str, frozenset[str]] = {
             "workspace",
         }
     ),
-    "name_lines": frozenset({"account", "allocation", "transaction", "transfer_link"}),
+    "name_lines": frozenset(
+        {"account", "allocation", "carried_counterparty", "transaction", "transfer_link"}
+    ),
     "net_worth": frozenset(
         {
             "account",
@@ -376,6 +378,7 @@ TABLES: dict[str, frozenset[str]] = {
             "account",
             "allocation",
             "asset_movement",
+            "carried_counterparty",
             "statement_import",
             "transaction",
             "transfer_link",
@@ -436,6 +439,7 @@ TABLES: dict[str, frozenset[str]] = {
             "asset",
             "asset_movement",
             "bank_sync",
+            "carried_counterparty",
             "chain_pair",
             "event:transaction.allocated",
             "event:transaction.reallocated",
@@ -470,7 +474,7 @@ TABLES: dict[str, frozenset[str]] = {
             "transfer_link",
         }
     ),
-    "purchase_payees": frozenset({"account", "allocation", "transaction"}),
+    "purchase_payees": frozenset({"account", "allocation", "carried_counterparty", "transaction"}),
     # §7.24 (b) 7, D361: the rule over the part `recurring`, whose tables it joins; no SQL
     "recurring_found": frozenset(),
     "recurring": frozenset(

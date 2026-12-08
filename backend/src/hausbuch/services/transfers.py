@@ -129,6 +129,7 @@ from hausbuch.schemas.household import (
     TransferMatchedBy,
 )
 
+from . import carried_iban as carried
 from . import plan_inputs
 from .context import CommandContext
 from .errors import ConflictError, NotFoundError, RuleViolationError
@@ -395,7 +396,8 @@ def _line_legs(conn: Connection, *where) -> list[_Leg]:  # noqa: ANN002
             t.booking_date,
             t.amount,
             t.counterparty_name,
-            t.counterparty_iban_hmac,
+            # D437: the IBAN carried to a DKB PDF line (phase 6 §19 (b″)).
+            carried.iban_hmac().label("counterparty_iban_hmac"),
             acc.kind,
             acc.purpose,
             acc.label,
@@ -1205,7 +1207,7 @@ def relink(ctx: CommandContext, account_id: UUID) -> int:
         select(func.coalesce(acc.iban_hmac, acc.payment_iban_hmac)).where(acc.id == account_id)
     ).scalar_one_or_none()
     if iban is not None:
-        legs += _line_legs(ctx.conn, t.account_id != account_id, t.counterparty_iban_hmac == iban)
+        legs += _line_legs(ctx.conn, t.account_id != account_id, carried.has_iban(iban))
     linked = _linked_ids(ctx.conn)
     count = 0
     for leg in legs:
@@ -1977,7 +1979,7 @@ def _card_payers(conn: Connection) -> dict[UUID, set[UUID]]:
         .distinct()
         .select_from(transaction_table)
         .join(import_table, import_table.c.id == t.import_id)
-        .join(account_table, card.payment_iban_hmac == t.counterparty_iban_hmac)
+        .join(account_table, card.payment_iban_hmac == carried.iban_hmac())
         .where(
             card.kind == AccountKind.CREDIT_CARD.value,
             t.account_id != card.id,
@@ -2010,10 +2012,10 @@ def card_payments_after(conn: Connection, cards: dict[UUID, date]) -> dict[UUID,
         return {}
     t = transaction_table.c
     rows = conn.execute(
-        select(t.id, t.account_id, t.counterparty_iban_hmac, t.booking_date)
+        select(t.id, t.account_id, carried.iban_hmac(), t.booking_date)
         .join(import_table, import_table.c.id == t.import_id)
         .where(
-            t.counterparty_iban_hmac.in_(list(keys)),
+            carried.iban_in(keys),
             t.amount < 0,
             t.booking_date > min(cards.values()),
             t.excluded_as_duplicate_of.is_(None),
