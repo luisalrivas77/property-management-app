@@ -245,6 +245,32 @@ label.inbox-head-button.busy {
 .zp-editor .allocation-rows {
   min-width: 0;
 }
+/* §7.35 „Left-outs“ 1 (D485–D487, frames 4, 9, 18): the compact row is the category alone, with
+   no frame of its own; „Weitere Angaben ▾“ under it; „Zeile hinzufügen“ as a link left and
+   „Rest“ right on one line. */
+.zp-editor fieldset.allocation-row.zp-row-compact {
+  padding: 0;
+  border: 0;
+  background: none;
+}
+.zp-editor .zp-row-compact .allocation-fields {
+  grid-template-columns: minmax(0, 1fr);
+}
+.zp-editor button.zp-fold {
+  align-self: flex-start;
+  padding: 2px 0;
+  font-weight: 700;
+  text-decoration: none;
+}
+.zp-editor .zp-rest-row {
+  flex-wrap: nowrap;
+  align-items: center;
+}
+.zp-editor .zp-rest-row > button.link {
+  padding-left: 0;
+  font-weight: 800;
+  text-decoration: none;
+}
 .zp-payee {
   margin: 0;
   font: inherit;
@@ -736,4 +762,101 @@ label.inbox-head-button.busy {
 .zp-kind-seg .k-btns > button[aria-pressed="true"] {
   background: var(--kit-accent);
   color: #fff;
+}
+
+/* §7.35 „Left-outs“ 6 (D492, frame 1): the magnifier inside „Suchen“, the sparkle on
+   „KI-Vorschläge holen“. */
+.zp-search {
+  position: relative;
+  display: block;
+  max-width: 420px;
+}
+.zp-search > svg {
+  position: absolute;
+  left: 12px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--muted);
+  pointer-events: none;
+}
+.inbox-search .zp-search input {
+  width: 100%;
+  padding-left: 36px;
+}
+button.zp-icon-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* §7.35 „Left-outs“ 2–4 (D488–D490, frames 12–14): a kind's own panel; its last buttons share the
+   width, each at least half of it, the second outlined. */
+.detail-body .zp-kind-panel,
+.detail-body .zp-kind-panel > form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.detail-body .zp-kind-panel > *,
+.detail-body .zp-kind-panel > form > * {
+  margin-top: 0;
+}
+.zp-two-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.zp-two-buttons > button,
+.zp-submit.zp-two-buttons > button[type="submit"],
+.zp-two-buttons > a.button-link {
+  flex: 1 1 140px;
+  justify-content: center;
+  min-height: 46px;
+  text-align: center;
+}
+/* Frame 13: the movement's question bold, its answers compact buttons side by side. */
+.zp-kind-panel .zp-panel-actions > .stack {
+  width: 100%;
+}
+.zp-kind-panel .zp-panel-actions .cell-detail {
+  margin: 0;
+  color: inherit;
+  font-weight: 800;
+}
+.zp-kind-panel .zp-panel-actions .row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.zp-kind-panel .zp-panel-actions .row > button {
+  flex: 0 0 auto;
+  width: auto;
+  min-height: 36px;
+  padding: 0 14px;
+  font-size: 13.5px;
+}
+.zp-kind-panel fieldset.zp-rule {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+.zp-kind-panel .zp-submit:not(.zp-two-buttons) > a.button-link {
+  flex: 1 1 100%;
+  justify-content: center;
+  min-height: 46px;
+}
+
+/* §7.35 „Left-outs“ 8 (D494, frame D1): two columns of cards on a wide list, each its own stack. */
+.zp-list .inbox-sections.zp-cols {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 10px;
+  align-items: start;
+}
+.zp-list .zp-cols > .zp-col {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
 }

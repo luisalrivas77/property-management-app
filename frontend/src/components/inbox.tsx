@@ -85,7 +85,7 @@
 // shown, as before.
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { createContext, Fragment, useContext, useEffect, useId, useState, type ReactNode } from "react";
+import { createContext, Fragment, useContext, useEffect, useId, useLayoutEffect, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 
 import { api, ok } from "@/api/client";
@@ -102,7 +102,7 @@ import { notifyInboxChanged, withBudgetCards } from "@/lib/inboxCount";
 import { BalanceForm, DuplicateCard, OpeningFromClosing } from "./accounts";
 import { documentLabel, ImportStoredExchangeExport, ImportStoredStatement, UploadControl } from "./documents";
 import { ConfirmWithdrawals, ExchangeUnreconciledActions, formatUnits, MovementAnswers } from "./exchange";
-import { ALLOCATION_CATEGORY, APP_SECRETS_ANCHOR, CHAIN, INBOX_ITEM_KIND } from "./labels";
+import { ALLOCATION_CATEGORY, APP_SECRETS_ANCHOR, CHAIN, INBOX_ITEM_KIND, STATEMENT_FORMAT } from "./labels";
 import { ReminderDone, reminderLabel, reminderLink, type Reminder } from "./reminders";
 import { reminderTodo } from "./todos";
 import { Card, CardHead, Chip, MainCard, PanelHead, type Tone } from "./kit";
@@ -115,6 +115,10 @@ import { ZpIcon, type ZpIconName } from "./zuPruefenIcons";
 // Shown amounts and dates follow the chosen language (German unchanged); read at call time.
 const formatDate = (value: string | null | undefined) => formatter().date(value);
 const formatDateTime = (value: string | null | undefined) => formatter().dateTime(value);
+/** §7.35 „Left-outs“ 7 (D493): a row's day as a full date, never its time; a timestamp's day is
+ * Berlin's. */
+const formatDay = (timestamp: string | null | undefined) =>
+  timestamp ? formatDate(new Date(timestamp).toLocaleDateString("sv-SE", { timeZone: "Europe/Berlin" })) : "–";
 const formatMoney = (value: string | null | undefined) => formatter().money(value);
 
 // Step 4's schemas have no alias in schemas.ts yet.
@@ -506,17 +510,40 @@ function rememberSections(choices: SectionChoices): void {
   }
 }
 
+/** §7.35 „Left-outs“ 8, D494 (frame D1, Q-O325): from this width of the list, two columns. */
+const TWO_COLUMNS_FROM = 640;
+
+/** Whether the element is at least `width` wide, measured before the browser paints and again
+ * whenever it changes (the panel beside the list narrows it from 1100 px). */
+function useWide(width: number): [(element: HTMLDivElement | null) => void, boolean] {
+  const [element, setElement] = useState<HTMLDivElement | null>(null);
+  const [wide, setWide] = useState(false);
+  useLayoutEffect(() => {
+    if (!element) return;
+    const measure = () => setWide(element.getBoundingClientRect().width >= width);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [element, width]);
+  return [setElement, wide];
+}
+
 export function InboxList({
   data,
   selected,
   onSelect,
   onChanged,
+  head,
 }: {
   data: InboxData;
   selected: string | null;
   onSelect: (transactionId: string) => void;
   onChanged: () => void;
+  /** The main card „Offene Punkte“: above the sections, or on top of the left column (D494). */
+  head?: ReactNode;
 }) {
+  const [measured, wide] = useWide(TWO_COLUMNS_FROM);
   const t = useT(inbox);
   const z = useT(zuPruefen);
   const punkt = useDetail("punkt");
@@ -555,19 +582,18 @@ export function InboxList({
     if (!choices[selectedSection]) setChoices({ ...choices, [selectedSection]: true });
   }
 
-  return (
-    <div className="inbox-sections">
-      {shown.length > 1 ? (
-        <div className="inbox-fold-all">
-          <button type="button" className="link" onClick={() => setAll(true)}>
-            {t.openAll}
-          </button>
-          <button type="button" className="link" onClick={() => setAll(false)}>
-            {t.closeAll}
-          </button>
-        </div>
-      ) : null}
-      {shown.map(({ key: section, title: titleKey, tone, icon }) => {
+  const foldAll =
+    shown.length > 1 ? (
+      <div className="inbox-fold-all">
+        <button type="button" className="link" onClick={() => setAll(true)}>
+          {t.openAll}
+        </button>
+        <button type="button" className="link" onClick={() => setAll(false)}>
+          {t.closeAll}
+        </button>
+      </div>
+    ) : null;
+  const cards = shown.map(({ key: section, title: titleKey, tone, icon }) => {
         const title = t[titleKey];
         const all = data.items.filter((item) => sectionOf(item) === section);
         const filtering = section === "lines" && needle !== "";
@@ -609,15 +635,23 @@ export function InboxList({
             <div id={bodyId} hidden={!open}>
               {section === "lines" ? (
                 <div className="inbox-section-action inbox-search">
-                  <label htmlFor={searchId}>{t.searchPayee}</label>
-                  <input
-                    id={searchId}
-                    type="search"
-                    value={query}
-                    autoComplete="off"
-                    placeholder={t.searchPlaceholder}
-                    onChange={(e) => setQuery(e.target.value)}
-                  />
+                  {/* D492, frame 1: the icon and „Suchen“ inside the field; the label stays for
+                      screen readers (and the e2e find the field by it). */}
+                  <label htmlFor={searchId} className="visually-hidden">
+                    {t.searchPayee}
+                  </label>
+                  <span className="zp-search">
+                    <ZpIcon name="search" />
+                    <input
+                      id={searchId}
+                      type="search"
+                      value={query}
+                      autoComplete="off"
+                      placeholder={t.searchPayee}
+                      title={t.searchPlaceholder}
+                      onChange={(e) => setQuery(e.target.value)}
+                    />
+                  </span>
                   {filtering ? (
                     <p className="muted" role="status">
                       {t.matchCount(items.length, all.length)}
@@ -669,7 +703,30 @@ export function InboxList({
           {groups.length > 0 ? <BulkCard groups={groups} /> : null}
           </Fragment>
         );
-      })}
+      });
+  // D494 (frame D1): on a wide list the main card and every other section on the left,
+  // „Zahlungen zuordnen“ with „Nach Kategorie bestätigen“ on the right; each column in reading
+  // order, so the page reads as it shows. One column while either side would be empty.
+  const linesAt = shown.findIndex(({ key }) => key === "lines");
+  const columns = wide && linesAt >= 0 && shown.length > 1;
+  return (
+    <div ref={measured} className={columns ? "inbox-sections zp-cols" : "inbox-sections"}>
+      {columns ? (
+        <>
+          <div className="zp-col">
+            {head}
+            {foldAll}
+            {cards.filter((_, index) => index !== linesAt)}
+          </div>
+          <div className="zp-col">{cards[linesAt]}</div>
+        </>
+      ) : (
+        <>
+          {head}
+          {foldAll}
+          {cards}
+        </>
+      )}
     </div>
   );
 }
@@ -710,7 +767,8 @@ function AiSuggestions({ onChanged }: { onChanged: () => void }) {
   return (
     <div className="inbox-section-action stack">
       <div>
-        <button type="button" className="secondary" disabled={busy} onClick={() => void request()}>
+        <button type="button" className="secondary zp-icon-button" disabled={busy} onClick={() => void request()}>
+          <ZpIcon name="sparkle" />
           {t.aiFetch}
         </button>
       </div>
@@ -970,7 +1028,7 @@ function LineEntry({
       <span className="zp-row-text">
         <strong className="zp-row-title">{line?.counterparty_name ?? line?.booking_text ?? t.noCounterparty}</strong>
         <span className="zp-row-sub">
-          <span>{line ? formatDate(line.booking_date) : formatDateTime(item.created_at)}</span>
+          <span>{line ? formatDate(line.booking_date) : formatDay(item.created_at)}</span>
           {item.category ? (
             <span className="inbox-suggestion">· {t.suggestion(ALLOCATION_CATEGORY[item.category])}</span>
           ) : (
@@ -998,7 +1056,7 @@ function PanelEntry({ item, data, pressed, onOpen }: { item: InboxItem; data: In
       <span className="zp-row-text">
         <strong className="zp-row-title">{text.title}</strong>
         <span className="zp-row-sub">
-          <span>{text.details[0] ?? formatDateTime(item.created_at)}</span>
+          <span>{text.details[0] ?? formatDay(item.created_at)}</span>
           <span className={PILL_CLASS[item.kind]}>{INBOX_ITEM_KIND[item.kind]}</span>
         </span>
       </span>
@@ -1030,7 +1088,7 @@ function OtherEntry({ item, data, onChanged }: { item: InboxItem; data: InboxDat
           </span>
         ))}
         <span className="zp-row-sub">
-          <span>{text.details[0] ?? formatDateTime(item.created_at)}</span>
+          <span>{text.details[0] ?? formatDay(item.created_at)}</span>
           <span className={PILL_CLASS[item.kind]}>{INBOX_ITEM_KIND[item.kind]}</span>
         </span>
         {item.question ? <span className="inbox-question">{item.question}</span> : null}
@@ -1064,11 +1122,30 @@ const ACTION_TITLE: Partial<Record<SectionKey, "panelReconcile" | "panelDuplicat
   wallets: "panelWhatWasIt",
 };
 
+/** An item's panel (`#d-punkt-<item>`). §7.35 „Left-outs“ 5 (D491): the kinds mockup 35a draws
+ * have their own layout, frame 12 a statement's balance (StatementPanel), frame 13 an exchange's
+ * movement (MovementPanel), frame 14 a transfer to link (TransferPanel); every other kind keeps
+ * D466's layout (GenericPanel). */
+export function ItemPanel({ item, data, onChanged }: { item: InboxItem; data: InboxData; onChanged: () => void }) {
+  const imp =
+    (item.kind === "import_pending_balance" || item.kind === "import_unreconciled") && item.import_id
+      ? data.imports.get(item.import_id)
+      : undefined;
+  if (imp) return <StatementPanel item={item} statementImport={imp} data={data} onChanged={onChanged} />;
+  const movement = item.kind === "exchange_movement" && item.movement_id ? data.movements.get(item.movement_id) : undefined;
+  if (movement) return <MovementPanel item={item} movement={movement} onChanged={onChanged} />;
+  const open = item.kind === "transfer_link" || item.kind === "transfer_unmatched" ? item.transfer : undefined;
+  if (open && open.code !== "transfer.partial" && open.candidates.length > 0) {
+    return <TransferPanel item={item} open={open} accounts={data.accounts} onChanged={onChanged} />;
+  }
+  return <GenericPanel item={item} data={data} onChanged={onChanged} />;
+}
+
 /** §7.35 (c) 1, D466 (frames 12–14): an item's panel. The main card in its section's colour
  * holds the figure (an amount or units) or the kind, the chips and the details; the action card
  * holds the question and today's buttons and fields, a form inline rather than behind a dialog;
  * „Warum fragt die App?“ the reasoning, a reminder's „Was tun“ and the action's explanations. */
-export function ItemPanel({ item, data, onChanged }: { item: InboxItem; data: InboxData; onChanged: () => void }) {
+function GenericPanel({ item, data, onChanged }: { item: InboxItem; data: InboxData; onChanged: () => void }) {
   const t = useT(inbox);
   const z = useT(zuPruefen);
   const [slot, setSlot] = useState<HTMLDivElement | null>(null);
@@ -1089,7 +1166,7 @@ export function ItemPanel({ item, data, onChanged }: { item: InboxItem; data: In
         chips={
           <>
             {text.figure ? <span className={PILL_CLASS[item.kind]}>{INBOX_ITEM_KIND[item.kind]}</span> : null}
-            <Chip nb>{formatDate(item.created_at)}</Chip>
+            <Chip nb>{formatDay(item.created_at)}</Chip>
           </>
         }
       >
@@ -1128,6 +1205,210 @@ export function ItemPanel({ item, data, onChanged }: { item: InboxItem; data: In
         </Card>
       ) : null}
     </>
+  );
+}
+
+/** „Warum fragt die App?“ with the item's reasoning (frames 12–14), when it has one. */
+function WhyCard({ item }: { item: InboxItem }) {
+  const z = useT(zuPruefen);
+  if (!item.reasoning) return null;
+  return (
+    <Card variant="top" tone="cve" label={z.panelWhy} className="zp-card">
+      <CardHead icon={<ZpIcon name="sparkle" />}>{z.panelWhy}</CardHead>
+      <p className="zp-line">{item.reasoning}</p>
+    </Card>
+  );
+}
+
+/** §7.35 „Left-outs“ 2, D488 (frame 12): a statement's balance. The balance the file names in the
+ * main card with its day, the account stacked; „Endsaldo eingeben“ with the field prefilled (as
+ * BalanceForm does); „Der Kontoauszug“ with the file, the period, the lines and the source; then
+ * „Abstimmen“ and „Kontoauszug prüfen“ (the statement's panel in Konten). „Nicht abgestimmt“
+ * follows the same layout with its own action („Anfangssaldo daraus übernehmen“). No request: the
+ * list's own answer (GET /inbox/lines) carries `stated_closing`. */
+function StatementPanel({
+  item,
+  statementImport: imp,
+  data,
+  onChanged,
+}: {
+  item: InboxItem;
+  statementImport: StatementImport;
+  data: InboxData;
+  onChanged: () => void;
+}) {
+  const t = useT(inbox);
+  const z = useT(zuPruefen);
+  const account = data.accounts.get(imp.account_id);
+  const document = data.documents.get(imp.document_id);
+  const stated = imp.stated_closing ?? null;
+  const check = (
+    <Link className="button-link secondary" href={`/accounts/${imp.account_id}?tab=kontoauszuege#d-auszug-${imp.id}`}>
+      {t.checkStatement}
+    </Link>
+  );
+  const facts = (
+    <Card variant="top" tone="cve" label={z.theStatement} className="zp-card">
+      <CardHead icon={<ZpIcon name="document" />}>{z.theStatement}</CardHead>
+      <dl className="zp-facts">
+        <div className="zp-fact-stacked">
+          <dt>{z.fileLabel}</dt>
+          <dd>{document ? documentLabel(document) : t.statement}</dd>
+        </div>
+        {imp.first_booking_on ? (
+          <div className="zp-fact">
+            <dt>{z.periodLabel}</dt>
+            <dd>{importPeriod(imp)}</dd>
+          </div>
+        ) : null}
+        <div className="zp-fact">
+          <dt>{z.linesLabel}</dt>
+          <dd>{imp.lines_total}</dd>
+        </div>
+        <div className="zp-fact-stacked">
+          <dt>{z.sourceLabel}</dt>
+          <dd>{document?.source === "bank_sync" ? z.bankSyncSource : STATEMENT_FORMAT[imp.format]}</dd>
+        </div>
+      </dl>
+    </Card>
+  );
+  return (
+    <div className="stack zp-editor zp-kind-panel">
+      <PanelHead
+        eyebrow={z.sectionEyebrow(t.sectionImports)}
+        tone="cw"
+        number={stated != null ? formatMoney(stated) : undefined}
+        label={stated != null ? undefined : INBOX_ITEM_KIND[item.kind]}
+        icon={stated != null ? undefined : <ZpIcon name="statement" />}
+        sub={stated != null && imp.stated_closing_on ? z.statedBalance(formatDate(imp.stated_closing_on)) : undefined}
+        chips={
+          <>
+            {stated != null ? <span className={PILL_CLASS[item.kind]}>{INBOX_ITEM_KIND[item.kind]}</span> : null}
+            {imp.last_booking_on ? <Chip nb>{formatter().month(imp.last_booking_on)}</Chip> : null}
+          </>
+        }
+      >
+        {account ? (
+          <dl className="zp-facts zp-facts-main">
+            <div className="zp-fact-stacked">
+              <dt>{z.account}</dt>
+              <dd>{account.label}</dd>
+            </div>
+          </dl>
+        ) : null}
+      </PanelHead>
+      {item.kind === "import_pending_balance" ? (
+        <BalanceForm
+          statementImport={imp}
+          onDone={onChanged}
+          layout={({ field, actions }) => (
+            <>
+              <Card variant="top" tone="cw" label={t.enterClosing} className="zp-card zp-action">
+                <CardHead icon={<ZpIcon name="pencil" />}>{t.enterClosing}</CardHead>
+                {field}
+              </Card>
+              {facts}
+              <WhyCard item={item} />
+              <div className="row zp-submit zp-two-buttons">
+                {actions}
+                {check}
+              </div>
+            </>
+          )}
+        />
+      ) : (
+        <>
+          <Card variant="top" tone="cw" label={z.panelReconcile} className="zp-card zp-action">
+            <CardHead icon={<ZpIcon name="statement" />}>{z.panelReconcile}</CardHead>
+            {item.question ? <p className="zp-question">{item.question}</p> : null}
+            <OpeningFromClosing statementImport={imp} onDone={onChanged} />
+          </Card>
+          {facts}
+          <WhyCard item={item} />
+          <div className="row zp-submit">{check}</div>
+        </>
+      )}
+    </div>
+  );
+}
+
+/** §7.35 „Left-outs“ 4, D490 (frame 13): an exchange's movement. The units in the main card, the
+ * day and time and the kind as chips; „Was war das?“ with today's answers; „Warum fragt die
+ * App?“; „Zum Börsenkonto“ last. */
+function MovementPanel({ item, movement, onChanged }: { item: InboxItem; movement: ExchangeMovementRow; onChanged: () => void }) {
+  const t = useT(inbox);
+  const z = useT(zuPruefen);
+  return (
+    <div className="stack zp-editor zp-kind-panel">
+      <PanelHead
+        eyebrow={z.sectionEyebrow(t.sectionExchanges)}
+        tone="cmo"
+        number={`${formatUnits(movement.quantity)} ${movement.symbol}`}
+        chips={
+          <>
+            <Chip nb>{formatDateTime(movement.occurred_at)}</Chip>
+            <span className={PILL_CLASS[item.kind]}>{INBOX_ITEM_KIND[item.kind]}</span>
+          </>
+        }
+      />
+      <Card variant="top" tone="cmo" label={z.panelWhatWasIt} className="zp-card zp-action">
+        <CardHead icon={<ZpIcon name="coins" />}>{z.panelWhatWasIt}</CardHead>
+        <div className="inbox-actions zp-panel-actions">
+          <MovementAnswers movement={movement} onDone={onChanged} />
+        </div>
+      </Card>
+      <WhyCard item={item} />
+      {item.account_id ? (
+        <div className="row zp-submit">
+          <Link className="button-link secondary" href={`/accounts/${item.account_id}`}>
+            {t.toExchange}
+          </Link>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+/** §7.35 „Left-outs“ 3, D489 (frame 14): a transfer to link. The leg's figure in the main card with
+ * its counterparty, day and account; the candidates as tick cards in „Gegenbuchung“; „Was die
+ * App bucht“; the two buttons full width (TransferPick in its panel form). */
+function TransferPanel({
+  item,
+  open,
+  accounts,
+  onChanged,
+}: {
+  item: InboxItem;
+  open: OpenTransfer;
+  accounts: Map<string, Account>;
+  onChanged: () => void;
+}) {
+  const t = useT(inbox);
+  const z = useT(zuPruefen);
+  const leg = open.leg;
+  return (
+    <div className="stack zp-editor zp-kind-panel">
+      <PanelHead
+        eyebrow={z.sectionEyebrow(t.sectionTransfers)}
+        tone="kf"
+        number={legFigure(leg)}
+        sub={leg.counterparty_name ?? undefined}
+        chips={
+          <>
+            <Chip nb>{formatDate(leg.booked_on)}</Chip>
+            <span className={PILL_CLASS[item.kind]}>{INBOX_ITEM_KIND[item.kind]}</span>
+          </>
+        }
+      >
+        <dl className="zp-facts zp-facts-main">
+          <div className="zp-fact-stacked">
+            <dt>{z.fromAccount}</dt>
+            <dd>{leg.account_label}</dd>
+          </div>
+        </dl>
+      </PanelHead>
+      <TransferPick open={open} accounts={accounts} onLinked={onChanged} panel beforeButtons={<WhyCard item={item} />} />
+    </div>
   );
 }
 
@@ -1172,7 +1453,7 @@ function entryText(item: InboxItem, data: InboxData, t: InboxText): EntryText {
     const movement = item.movement_id ? data.movements.get(item.movement_id) : undefined;
     return {
       title: named(t.exchange),
-      details: movement ? [formatDateTime(movement.occurred_at)] : [],
+      details: movement ? [formatDay(movement.occurred_at)] : [],
       figure: movement ? `${formatUnits(movement.quantity)} ${movement.symbol}` : undefined,
     };
   }
@@ -1731,8 +2012,25 @@ function rebookText(candidate: TransferLegView, leg: TransferLegView): string {
  * zuordnen“ selects it (?umsatz=…; the panel opens a line that is not in the list, D162
  * amended (5)); once a person answers it, it is no longer the model's proposal, and the card
  * offers it as PR #321 built (an untied short deposit not at all, a tied one with re-booking). */
-function TransferPick({ open, accounts, onLinked }: { open: OpenTransfer; accounts: Map<string, Account>; onLinked: () => void }) {
+function TransferPick({
+  open,
+  accounts,
+  onLinked,
+  panel = false,
+  beforeButtons,
+}: {
+  open: OpenTransfer;
+  accounts: Map<string, Account>;
+  onLinked: () => void;
+  /** §7.35 „Left-outs“ 3, D489 (frame 14): the candidates as tick cards, „Was die App bucht“,
+   * the buttons full width. */
+  panel?: boolean;
+  /** In the panel: a card between „Was die App bucht“ and the buttons (the item's reason, as
+   * frame 12 places it). */
+  beforeButtons?: ReactNode;
+}) {
   const t = useT(inbox);
+  const z = useT(zuPruefen);
   const [choice, setChoice] = useState(open.candidates.length === 1 ? (open.candidates[0]?.id ?? "") : "");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
@@ -1756,6 +2054,63 @@ function TransferPick({ open, accounts, onLinked }: { open: OpenTransfer; accoun
     }
   }
 
+  const button = (
+    <button type="button" onClick={() => void link()} disabled={busy || choice === ""}>
+      {busy ? t.linking : chosen?.deposit_fee != null ? t.linkDeposit : rebook ? t.linkRebook : t.link}
+    </button>
+  );
+  const notTransfer =
+    chosen?.source === "transaction" ? (
+      <Link href={`/inbox?umsatz=${chosen.id}`} scroll={false} className={panel ? "button-link secondary" : undefined}>
+        {t.notTransfer}
+      </Link>
+    ) : null;
+  if (panel) {
+    // The app's pick: the one candidate it preselects (with several the person picks, D162).
+    const picked = open.candidates.length === 1 ? open.candidates[0]?.id : undefined;
+    return (
+      <>
+        <Card variant="top" tone="kf" label={t.counterpart} className="zp-card">
+          <CardHead icon={<ZpIcon name="transfer" />}>{t.counterpart}</CardHead>
+          <fieldset className="zp-rule">
+            <legend className="visually-hidden">{t.counterpart}</legend>
+            {open.candidates.map((candidate) => (
+              <label key={candidate.id} className={choice === candidate.id ? "zp-tick on" : "zp-tick"}>
+                <input type="radio" name={name} value={candidate.id} checked={choice === candidate.id} onChange={() => setChoice(candidate.id)} />
+                <span className="zp-tick-text">
+                  <strong>{`${candidate.account_label} · ${legFigure(candidate)}`}</strong>
+                  <span className="muted">{[formatDate(candidate.booked_on), candidate.counterparty_name ?? ""].filter(Boolean).join(" · ")}</span>
+                  {candidate.id === picked ? (
+                    <span>
+                      <Chip tone="up">{z.recommended}</Chip>
+                    </span>
+                  ) : null}
+                </span>
+              </label>
+            ))}
+          </fieldset>
+        </Card>
+        <Card variant="top" tone="cve" label={z.whatAppBooks} className="zp-card">
+          <CardHead icon={<ZpIcon name="link" />}>{z.whatAppBooks}</CardHead>
+          <p className="zp-line">
+            {rebook && chosen ? rebookText(chosen, open.leg) : (chosen?.deposit_fee_text ?? z.transferBooks)}
+          </p>
+          {learn ? (
+            <label className="inline">
+              <input type="checkbox" checked={remember} onChange={(event) => setRemember(event.target.checked)} /> {learn.text}
+            </label>
+          ) : null}
+        </Card>
+        {beforeButtons}
+        <div className="row zp-submit zp-two-buttons">
+          {button}
+          {notTransfer}
+        </div>
+        <ErrorNotice error={error} />
+      </>
+    );
+  }
+
   return (
     <fieldset className="stack">
       <legend className="visually-hidden">{t.counterpart}</legend>
@@ -1776,20 +2131,8 @@ function TransferPick({ open, accounts, onLinked }: { open: OpenTransfer; accoun
           <input type="checkbox" checked={remember} onChange={(event) => setRemember(event.target.checked)} /> {learn.text}
         </label>
       ) : null}
-      <button type="button" onClick={() => void link()} disabled={busy || choice === ""}>
-        {busy
-          ? t.linking
-          : chosen?.deposit_fee != null
-            ? t.linkDeposit
-            : rebook
-              ? t.linkRebook
-              : t.link}
-      </button>
-      {chosen?.source === "transaction" ? (
-        <Link href={`/inbox?umsatz=${chosen.id}`} scroll={false}>
-          {t.notTransfer}
-        </Link>
-      ) : null}
+      {button}
+      {notTransfer}
       <ErrorNotice error={error} />
     </fieldset>
   );

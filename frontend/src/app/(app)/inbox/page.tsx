@@ -377,10 +377,13 @@ function Inbox() {
                     <p className="muted zp-line">{z.emptyLine}</p>
                   </Card>
                 ) : (
-                  <>
-                    <OpenItems data={data} />
-                    <InboxList data={data} selected={selected} onSelect={select} onChanged={inbox.reload} />
-                  </>
+                  <InboxList
+                    data={data}
+                    selected={selected}
+                    onSelect={select}
+                    onChanged={inbox.reload}
+                    head={<OpenItems data={data} />}
+                  />
                 )
               }
             </Loading>
