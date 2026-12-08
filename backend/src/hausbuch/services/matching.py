@@ -907,9 +907,9 @@ def _paid_from(
     ]
     if purpose is AccountPurpose.PRIVATE:
         booked.append(allocation_table.c.category == AllocationCategory.HH_PROPERTY_COST.value)
-    carried = conn.execute(select(exists().where(*booked))).scalar_one()
-    if carried or purpose is AccountPurpose.PRIVATE:
-        return carried
+    already_booked = conn.execute(select(exists().where(*booked))).scalar_one()
+    if already_booked or purpose is AccountPurpose.PRIVATE:
+        return already_booked
     e = evidence_of(conn, document_id)
     if e is None or e.extraction.kind is ExtractionKind.GRUNDSTEUERBESCHEID:
         return False
