@@ -6,7 +6,7 @@
 // nothing is summed, subtracted or carried forward here, so there is no running balance and
 // an unreconciled import shows the bank's and the computed balance side by side.
 import Link from "next/link";
-import { useId, useRef, useState, type ChangeEvent, type FormEvent } from "react";
+import { useId, useRef, useState, type ChangeEvent, type FormEvent, type ReactNode } from "react";
 
 import { api, ok } from "@/api/client";
 import { ApiError, ruleCodes, ruleCodeText } from "@/api/errors";
@@ -443,8 +443,18 @@ export function OpeningFromClosing({ statementImport: imp, onDone }: { statement
 
 const BALANCE_KEYS = ["closing_balance"] as const;
 
-/** POST /imports/{id}/balances: the balance Luis reads in online banking (D21). */
-export function BalanceForm({ statementImport: imp, onDone }: { statementImport: StatementImport; onDone: () => void }) {
+/** POST /imports/{id}/balances: the balance Luis reads in online banking (D21). `layout` places
+ * the field and the buttons (Zu prüfen's frame 12 puts them in two cards, phase 10 D488); without
+ * it they stack as before. */
+export function BalanceForm({
+  statementImport: imp,
+  onDone,
+  layout,
+}: {
+  statementImport: StatementImport;
+  onDone: () => void;
+  layout?: (parts: { field: ReactNode; actions: ReactNode }) => ReactNode;
+}) {
   // Phase 6 D173 (3): a DKB file states its „Kontostand vom“ beside its lines; it pre-fills the
   // closing for the person to confirm, never reconciled against on its own.
   const t = useT(statements);
@@ -477,8 +487,8 @@ export function BalanceForm({ statementImport: imp, onDone }: { statementImport:
     }
   }
 
-  return (
-    <form className="stack" onSubmit={submit} noValidate>
+  const field = (
+    <>
       <Field
         id={`balance-${imp.id}`}
         label={t.closingLabel}
@@ -491,9 +501,19 @@ export function BalanceForm({ statementImport: imp, onDone }: { statementImport:
       {stated != null ? (
         <p className="muted">{t.suggestedFromFile(f.date(imp.stated_closing_on), f.date(imp.last_booking_on))}</p>
       ) : null}
-      <div className="row">
-        <Submit busy={busy}>{t.reconcile}</Submit>
-      </div>
+    </>
+  );
+  const actions = <Submit busy={busy}>{t.reconcile}</Submit>;
+  return (
+    <form className="stack" onSubmit={submit} noValidate>
+      {layout ? (
+        layout({ field, actions })
+      ) : (
+        <>
+          {field}
+          <div className="row">{actions}</div>
+        </>
+      )}
       <FormBanner errors={form.errors} />
     </form>
   );

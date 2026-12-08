@@ -86,6 +86,17 @@ const de = {
   // §7.35 left-outs (D485–D490)
   moreDetails: "Weitere Angaben",
   fewerDetails: "Weniger Angaben",
+  statedBalance: (day: string) => `Kontostand, den die Datei nennt (${day})`,
+  theStatement: "Der Kontoauszug",
+  fileLabel: "Datei",
+  periodLabel: "Zeitraum",
+  linesLabel: "Umsätze",
+  sourceLabel: "Quelle",
+  bankSyncSource: "Bankabruf",
+  fromAccount: "Von Konto",
+  whatAppBooks: "Was die App bucht",
+  transferBooks:
+    "Beide Buchungen werden als Übertrag zwischen euren eigenen Konten verknüpft: das Geld wechselt nur das Konto und zählt weder als Ausgabe noch als Einnahme.",
 };
 
 const en: typeof de = {
@@ -164,6 +175,17 @@ const en: typeof de = {
   emptyLine: "Nothing waits. New receipts come in through „Hochladen“ (Upload) or „Foto“ (Photo).",
   moreDetails: "More details",
   fewerDetails: "Fewer details",
+  statedBalance: (day) => `Balance the file states (${day})`,
+  theStatement: "The statement",
+  fileLabel: "File",
+  periodLabel: "Period",
+  linesLabel: "Transactions",
+  sourceLabel: "Source",
+  bankSyncSource: "Bank sync",
+  fromAccount: "From account",
+  whatAppBooks: "What the app books",
+  transferBooks:
+    "Both bookings are linked as a transfer between your own accounts: the money only changes account and counts neither as spending nor as income.",
 };
 
 export const zuPruefen = defineMessages({ de, en });

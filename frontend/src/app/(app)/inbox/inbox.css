@@ -785,3 +785,27 @@ button.zp-icon-button {
   align-items: center;
   gap: 6px;
 }
+
+/* §7.35 „Left-outs“ 2–4 (D488–D490, frames 12–14): a kind's own panel; its last buttons share the
+   width, each at least half of it, the second outlined. */
+.detail-body .zp-kind-panel .zp-card {
+  margin-top: 0;
+}
+.zp-two-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.zp-two-buttons > button,
+.zp-submit.zp-two-buttons > button[type="submit"],
+.zp-two-buttons > a.button-link {
+  flex: 1 1 140px;
+  justify-content: center;
+  min-height: 46px;
+  text-align: center;
+}
+.zp-kind-panel .zp-submit > a.button-link {
+  flex: 1 1 100%;
+  justify-content: center;
+  min-height: 46px;
+}
