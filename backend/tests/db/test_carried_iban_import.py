@@ -11,9 +11,11 @@ from decimal import Decimal
 
 import pytest
 from db.db_support import TEST_IBAN_KEY
+from db.matching_support import World
 from db.test_cli_evals_report import _owner_url
 from db.test_dkb_pdf_import import CSV, PDF, T0, _account, _import
 from db.test_services_private_matching import _deps
+from db.test_services_transfer_named_leg import _depot
 from sqlalchemy import func, select, text
 from test_dkb_pdf import DKB, draw
 
@@ -22,6 +24,7 @@ from hausbuch.ai.fake import FakeModelClient
 from hausbuch.db.tables import allocation as allocation_table
 from hausbuch.db.tables import carried_counterparty as carry_table
 from hausbuch.db.tables import transaction as transaction_table
+from hausbuch.db.tables import transfer_link as link_table
 from hausbuch.jobs import enqueue
 from hausbuch.jobs.matching import run_rematch_waiting
 from hausbuch.schemas.allocation import (
@@ -190,6 +193,116 @@ def test_two_equal_bookings_carry_nothing_and_are_counted(
     assert carry.transaction_id == _line(read, ws, account.id, date(2025, 3, 20), "31.20").id
     (record,) = [r for r in caplog.records if r.getMessage() == "statement ibans carried"]
     assert record.fields["ibans_carried"] == 1 and record.fields["ibans_not_carried"] == 2
+
+
+DEPOT_A = "DE24100000000000000081"  # two own depots, each paid by one savings-plan debit
+DEPOT_B = "DE94100000000000000082"
+TOKEN_A = "Ab12Cd34Ef56Gh78Ij90K"
+TOKEN_B = "Zy98Xw76Vu54Ts32Rq10P"
+
+
+def _twins_pdf() -> bytes:
+    """The PDF fixture with its two -250,00 debits of 11.04. as two savings plans: each prints
+    the account holders, its own „Aufstockung <token>“ and its creditor ID."""
+    pages = DKB.case_pages("two_pages_and_the_rechnungsabschluss")
+    tails = iter(
+        [
+            (f"Aufstockung {TOKEN_A}", "Gläubiger-ID: DE00ZZZ00000000011"),
+            (f"Aufstockung {TOKEN_B}", "Gläubiger-ID: DE00ZZZ00000000012"),
+        ]
+    )
+    out = []
+    for raw in pages[1].splitlines():
+        if raw.strip() == "Sparplan Beispieldepot AG":
+            indent = raw[: len(raw) - len(raw.lstrip())]
+            out += [indent + part for part in next(tails)]
+        else:
+            out.append(raw)
+    pages[1] = "\n".join(out) + "\n"
+    return draw(pages)
+
+
+def _twins_csv() -> bytes:
+    """The same account's CSV export of 11.04.: the twins in the other order, each with its
+    depot's IBAN, its „Aufstockung <token>“ and DKB's reference columns."""
+    head = (
+        '\ufeff"Girokonto";"DE91 1000 0000 0123 4567 89"\n""\n'
+        '"Kontostand vom 11.04.2025:";"4.000,00 €"\n""\n'
+        '"Buchungsdatum";"Wertstellung";"Status";"Zahlungspflichtige*r";"Zahlungsempfänger*in";'
+        '"Verwendungszweck";"Umsatztyp";"IBAN";"Betrag (€)";"Gläubiger-ID";"Mandatsreferenz";'
+        '"Kundenreferenz"\n'
+    )
+    body = "".join(
+        f'"11.04.25";"11.04.25";"Gebucht";"Owner A";"Beispiel Depot {name}";'
+        f'"Aufstockung {token}";"Ausgang";"{iban}";"-250,00";"DE00ZZZ0000000001{n}";'
+        f'"MREF-000{n}";""\n'
+        for name, token, iban, n in (("B", TOKEN_B, DEPOT_B, 2), ("A", TOKEN_A, DEPOT_A, 1))
+    )
+    return (head + body).encode()
+
+
+def _with_token(read, ws, account_id, token: str):
+    return read(
+        ws,
+        lambda c: c.execute(
+            select(transaction_table).where(
+                transaction_table.c.account_id == account_id,
+                transaction_table.c.purpose.contains(token),
+            )
+        ).one(),
+    )
+
+
+def test_savings_plan_twins_carry_each_its_own_depot_and_are_linked(
+    run, read, app_engine, blob_store, fresh_workspaces, tmp_path
+):
+    """D436 amended (twins): the PDF holds two -250,00 debits of 11.04. into two own depots;
+    the CSV of the same day names a different depot IBAN on each. The „Aufstockung <token>“
+    both files print pairs them one-to-one, so each PDF line carries its own depot's IBAN,
+    the private account's re-match is queued, and running it books both as transfers, each
+    linked to its depot's cash line."""
+    ws, _ = fresh_workspaces
+    account = _account(run, ws)
+    world = World(app_engine, ws, now=T0)
+    depot_a, depot_b = _depot(world, DEPOT_A), _depot(world, DEPOT_B)
+    cash_a = depot_a.line(date(2025, 4, 11), "250.00", purpose="Lastschrift Einzug")
+    cash_b = depot_b.line(date(2025, 4, 11), "250.00", purpose="Lastschrift Einzug")
+    _import(run, blob_store, ws, account.id, _twins_pdf(), "application/pdf")
+    twin_a = _with_token(read, ws, account.id, TOKEN_A).id
+    twin_b = _with_token(read, ws, account.id, TOKEN_B).id
+    _clear_jobs(read, ws)
+
+    csv = _import(run, blob_store, ws, account.id, _twins_csv(), "text/csv", 1)
+    assert (csv.lines_new, csv.lines_skipped) == (0, 2)
+    carried = {row.transaction_id: bytes(row.iban_hmac) for row in _carries(read, ws)}
+    assert carried == {twin_a: _hmac(DEPOT_A), twin_b: _hmac(DEPOT_B)}
+    trigger = enqueue.waiting_trigger(enqueue.TRIGGER_PRIVATE_LINES, account.id)
+    assert _queued(read, ws) == [trigger]
+
+    client = FakeModelClient()  # any model request fails the test
+    run_rematch_waiting(
+        _deps(app_engine, tmp_path, client), workspace_id=ws, trigger=trigger, attempt=0
+    )
+    assert client.requests == []
+    for twin in (twin_a, twin_b):
+        (row,) = _current(read, ws, twin)
+        assert (row.category, row.status, row.method) == (
+            "internal_transfer_out",
+            "confirmed",
+            "matcher_transfer",
+        )
+    links = read(
+        ws,
+        lambda c: c.execute(
+            select(link_table.c.out_transaction_id, link_table.c.in_transaction_id)
+        ).all(),
+    )
+    assert sorted(links) == sorted([(twin_a, cash_a), (twin_b, cash_b)])
+
+    # A second CSV of the same day (another byte) carries nothing new.
+    again = _twins_csv().replace(b"4.000,00", b"4.000,01")
+    _import(run, blob_store, ws, account.id, again, "text/csv", 2)
+    assert len(_carries(read, ws)) == 2
 
 
 def test_a_later_csv_keeps_the_first_iban_and_dedupes_by_the_stated_fingerprint(
