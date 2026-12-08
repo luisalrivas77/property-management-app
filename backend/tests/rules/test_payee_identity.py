@@ -133,6 +133,22 @@ def test_shared_iban_counts_payees(case):
     assert matching.shared_iban(lines) is case.shared
 
 
+@pytest.mark.parametrize("case", FIXTURE.rule_hits, ids=lambda c: c.id)
+def test_a_learned_rule_hits_the_fixture_lines(case):
+    # phase 6 §19 (d), D496: the patterns the rule box stores, on the other spelling
+    found = matching.payee(case.learned_from.name, case.learned_from.purpose)
+    assert found.name_pattern is not None
+    matcher = RuleMatcher(
+        counterparty_name_pattern=found.name_pattern,
+        purpose_pattern=found.purpose_pattern,
+        amount_sign="debit",
+    )
+    line = _tx(case.line.name, case.line.purpose or "", iban=None)
+    hit = matching.rule_hits(matcher, line)
+    weak = matching.weak_hit(matcher, line)
+    assert (("weak" if weak else "strong") if hit else None) == case.hit
+
+
 # --- Item 1: a longer spelling is the same payee, for a rule too ---------------------------
 
 

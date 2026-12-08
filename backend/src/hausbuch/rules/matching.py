@@ -1634,6 +1634,10 @@ def payee(name: str | None, purpose: str | None = None) -> Payee:
     - card form, "<digits> PAYPAL *<MERCHANT> <phone> <country>": the merchant after the `*`;
       the name pattern is merchant_pattern's, up to and including the merchant;
     - debit card form, "<Merchant> - PayPal": the merchant before it; the whole name's pattern;
+    - dotted card form (phase 6 §19 (d), D495-D497), DKB's "PAYPAL..<SHOP>.1.6/<ref>/…" as the
+      name or as the purpose under its PDF's name "PAYPAL <SHOP> 1 6" (_dotted_merchant): the
+      merchant before the first token with a digit; the pattern is the debit card form's
+      ("^<SHOP> \\- PAYPAL"), so one rule holds both spellings;
     - direct debit ("PayPal Europe S.a.r.l. et Cie S.C.A", "Klarna Bank AB"): the merchant read
       from the purpose after the service's phrase; the name pattern is the service's word
       (^PAYPAL\\b) and the purpose pattern the phrase and merchant ("Ihr Einkauf bei
@@ -1652,6 +1656,9 @@ def payee(name: str | None, purpose: str | None = None) -> Payee:
             return _service_payee(service, merchant, merchant_pattern(name))
         if re.match(rf"{service.word}\b", full) is None:
             continue
+        dotted = _dotted_merchant(service, name, purpose)
+        if dotted is not None:  # phase 6 §19 (d), D495-D497: the debit-card form's pattern
+            return _service_payee(service, dotted, merchant_pattern(f"{dotted} - {service.word}"))
         cut = _help_cut(_merchant_cut(name))
         if "*" in cut:
             return _service_payee(service, cut.partition("*")[2], _as_pattern(_normalised(cut)))
@@ -1684,6 +1691,44 @@ def _help_cut(cut: str) -> str:
     ("GOOGLE *Netflix g.co/helppay#") names the service's help page, not the merchant. Without
     one (PayPal's card form) the cut is unchanged, so its pattern stays merchant_pattern's."""
     return re.split(r"\s+\S*[/#]\S*", cut, maxsplit=1)[0]
+
+
+# Phase 6 §19 (d), D495-D497 (8 Dec 2026): DKB prints a PayPal card payment as the dotted card
+# text "PAYPAL..<SHOP>.<digits>/<ref>/…", the `*` of the card form written as dots. Its CSV
+# export names the line "<Shop> <digits> - PayPal" (the debit card form) or, on some lines, by
+# that dotted text itself ("PAYPAL..<SHOP>/<ref>"); its PDF statement names it by the dotted
+# text's first segment with the dots read as spaces ("PAYPAL <SHOP> 1 6") and prints the dotted
+# text as the purpose.
+_DOTTED = re.compile(r"([^\W\d_]+)\.{2,}([^/]*)")
+
+
+def _spaced(text: str) -> str:
+    return " ".join(text.replace(".", " ").split()).upper()
+
+
+def _dotted_merchant(service: PaymentService, name: str, purpose: str | None) -> str | None:
+    """The merchant of a service's dotted card text (D495, D497), or None for any other line:
+    the name is the dotted text ("PAYPAL..<SHOP>/<ref>"), or the purpose is and its first
+    segment, dots read as spaces, is the whole name (DKB's PDF: "PAYPAL <SHOP> 1 6" over
+    "PAYPAL..<SHOP>.1.6/<ref>/…"). The merchant is the segment's words before the first token
+    with a digit, when they hold a word of 4 letters or more; else None (no merchant: the
+    service's other readings decide, so "PAYPAL" alone stays unreadable)."""
+    found = _DOTTED.match(name.strip())
+    if found is None:
+        if purpose is None:
+            return None
+        found = _DOTTED.match(purpose.strip())
+        if found is None or _spaced(found.group()) != _spaced(name):
+            return None
+    if found.group(1).upper() != service.word:
+        return None
+    words: list[str] = []
+    for token in found.group(2).replace(".", " ").split():
+        if _has_digit(token):
+            break
+        words.append(token)
+    merchant = " ".join(words)
+    return merchant if _WORD_MIN.search(merchant) else None
 
 
 def _service_payee(service: PaymentService, merchant: str, name_pattern: str) -> Payee:
