@@ -1105,7 +1105,10 @@ export function ItemPanel({ item, data, onChanged }: { item: InboxItem; data: In
       </PanelHead>
       <Card variant="top" tone={section.tone} label={actionTitle ? z[actionTitle] : z.panelWhatToDo} className="zp-card zp-action">
         <CardHead icon={<ZpIcon name={section.icon} />}>{actionTitle ? z[actionTitle] : z.panelWhatToDo}</CardHead>
-        {item.question ? <p className="zp-question">{item.question}</p> : null}
+        {/* An exchange movement's answers ask the movement's own question (MovementAnswers). */}
+        {item.question && !(item.kind === "exchange_movement" && item.movement_id && data.movements.has(item.movement_id)) ? (
+          <p className="zp-question">{item.question}</p>
+        ) : null}
         <div className="inbox-actions zp-panel-actions">
           <WhySlot.Provider value={why ? slot : undefined}>
             <EntryAction item={item} data={data} onChanged={onChanged} inPanel />

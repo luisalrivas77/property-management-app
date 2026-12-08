@@ -144,20 +144,24 @@ function Choice({
   onPick: (kind: PaymentKind) => void;
 }) {
   const z = useT(zuPruefen);
+  // Frame 9: drawn as one segmented control (inbox.css `.zp-kind-seg`); still buttons with
+  // aria-pressed, as the e2e and screen readers know them.
   return (
-    <Buttons>
-      {KINDS.map((kind) => (
-        <Button
-          key={kind}
-          secondary={kind !== selected}
-          aria-pressed={kind === selected}
-          disabled={busy || (kind !== selected && !offered(kind))}
-          onClick={() => onPick(kind)}
-        >
-          {label(z, kind)}
-        </Button>
-      ))}
-    </Buttons>
+    <div className="zp-kind-seg">
+      <Buttons>
+        {KINDS.map((kind) => (
+          <Button
+            key={kind}
+            secondary={kind !== selected}
+            aria-pressed={kind === selected}
+            disabled={busy || (kind !== selected && !offered(kind))}
+            onClick={() => onPick(kind)}
+          >
+            {label(z, kind)}
+          </Button>
+        ))}
+      </Buttons>
+    </div>
   );
 }
 
