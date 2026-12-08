@@ -208,7 +208,9 @@ function ImportResult({ result }: { result: Imported }) {
       </div>
     );
   }
-  const tone = imp.status === "reconciled" ? "notice-ok" : imp.status === "imported" ? "notice-warn" : "notice-error";
+  // The file was read and its lines kept: green (frame 27), also while the closing balance is
+  // still missing; only a failed read is not.
+  const tone = imp.status === "reconciled" || imp.status === "imported" ? "notice-ok" : imp.status === "unreconciled" ? "notice-warn" : "notice-error";
   return (
     <div className={`notice ${tone}`} role="status">
       <p>{t.importedLine(fileName, t.lineCounts(imp.lines_new, imp.lines_skipped), IMPORT_STATUS[imp.status])}</p>

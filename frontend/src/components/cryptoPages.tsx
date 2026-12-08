@@ -112,6 +112,7 @@ export function ExchangePage({
   const state = useLoad(useCallback(() => loadExchange(account.id), [account.id]));
   const subs = useAccountSubDetails();
   const hold = useDetail("bestand");
+  const exp = useDetail("export");
   const c = useT(accountCards);
   const shared = useSharedPanel(account, onReload);
   const wanted = useSearchParams().get("bestand") === "1";
@@ -129,9 +130,14 @@ export function ExchangePage({
   }, [wanted, target, shared, open]);
 
   const holdImport = imports.find((imp) => imp.id === hold.id);
+  const expImport = imports.find((imp) => imp.id === exp.id);
   const panel =
     shared ??
-    (holdImport && state.data ? (
+    (expImport && state.data ? (
+      <DetailPanel title={c.exportPanelTitle} backLabel={account.label} onClose={exp.close}>
+        <ExportPanelBody statementImport={expImport} movements={state.data.movements} onChanged={state.reload} />
+      </DetailPanel>
+    ) : holdImport && state.data ? (
       <DetailPanel title={c.holdingsPanelTitle} backLabel={account.label} onClose={hold.close}>
         <HoldingsPanelBody
           statementImport={holdImport}
@@ -155,12 +161,12 @@ export function ExchangePage({
           {({ overview, movements }) => (
             <>
               <UploadCards account={account} overview={overview} onImported={state.reload} />
-              <ExchangeTodos overview={overview} hold={hold} />
               <ExchangeMain account={account} overview={overview} value={parts?.value_eur} />
+              <ExchangeTodos overview={overview} hold={hold} />
               <PositionsCard overview={overview} target={target} hold={hold} />
               <OwnersCard account={account} owners={owners} link={ownersLink} />
               <MovementsCard movements={movements} onChanged={state.reload} />
-              <ExportsCard overview={overview} movements={movements} onChanged={state.reload} />
+              <ExportsCard overview={overview} exportDetail={exp} />
               <LearnedCard overview={overview} onChanged={state.reload} />
               <FactsCard account={account} link={factsLink} />
             </>
@@ -204,30 +210,46 @@ function ExchangeTodos({ overview, hold }: { overview: ExchangeOverview; hold: R
   const zoneUnknown = todos.includes(TIME_ZONE_UNKNOWN);
   const waiting = (overview.imports ?? []).filter((imp) => imp.status === "imported");
   if (!zoneUnknown && !historyMissing && !historyNoMatch && waiting.length === 0 && overview.movements_to_answer === 0) return null;
+  // Each item is its bold title and one short line; the long explanations (time zone, why the
+  // history is needed) sit behind „Mehr dazu“.
+  const more: ReactNode[] = [];
+  if (zoneUnknown) more.push(`${ruleCodeText(TIME_ZONE_UNKNOWN) ?? ""}${t.zoneUnknown}`);
+  if (historyMissing) more.push(t.historyWhy);
+  if (historyNoMatch) more.push(`${ruleCodeText(HISTORY_NO_MATCH) ?? ""}${t.noMatchHint}`);
+  for (const imp of waiting) more.push(t.holdingsWhy(day(imp.last_at)));
+  if (overview.movements_to_answer > 0) more.push(t.toAnswer(overview.movements_to_answer));
   return (
     <Card variant="top" tone="warn">
       <CardHead icon={<CardIcon name="warn" />}>{c.todoTitle}</CardHead>
       <TodoList label={c.todoTitle}>
-        {zoneUnknown ? (
-          <TodoRow title={t.reuploadTransactions} sub={`${ruleCodeText(TIME_ZONE_UNKNOWN) ?? ""}${t.zoneUnknown}`} />
-        ) : null}
-        {historyMissing ? <TodoRow title={t.uploadWithdrawals} sub={`${t.withdrawalsOpen(overview.withdrawals_open)} ${t.historyWhy}`} /> : null}
-        {historyNoMatch ? (
-          <TodoRow
-            title={t.withdrawalNotFound}
-            sub={`${t.withdrawalsOpen(overview.withdrawals_open)} ${ruleCodeText(HISTORY_NO_MATCH) ?? ""}${t.noMatchHint}`}
-          />
-        ) : null}
+        {zoneUnknown ? <TodoRow title={t.reuploadTransactions} sub={c.todoZoneShort} /> : null}
+        {historyMissing ? <TodoRow title={t.uploadWithdrawals} sub={t.withdrawalsOpen(overview.withdrawals_open)} /> : null}
+        {historyNoMatch ? <TodoRow title={t.withdrawalNotFound} sub={t.withdrawalsOpen(overview.withdrawals_open)} /> : null}
         {waiting.map((imp) => (
           <TodoRow
             key={imp.id}
             title={`${t.enterHoldings}${t.exportUntil(day(imp.last_at))}`}
-            sub={t.holdingsWhy(day(imp.last_at))}
+            sub={c.todoHoldingsShort(day(imp.last_at))}
             action={<Button link={hold.linkProps(imp.id)}>{t.enterHoldings}</Button>}
           />
         ))}
-        {overview.movements_to_answer > 0 ? <TodoRow title={t.answerMovements} sub={t.toAnswer(overview.movements_to_answer)} /> : null}
+        {overview.movements_to_answer > 0 ? <TodoRow title={t.answerMovements} sub={c.todoAnswerShort(overview.movements_to_answer)} /> : null}
       </TodoList>
+      {more.length > 0 ? (
+        <Fold
+          openLabel={c.todoMore}
+          closeLabel={c.syncHowClose}
+          more={
+            <div className="sync-how">
+              {more.map((text, i) => (
+                <p key={i}>{text}</p>
+              ))}
+            </div>
+          }
+        >
+          {null}
+        </Fold>
+      ) : null}
     </Card>
   );
 }
@@ -364,7 +386,7 @@ function MovementsCard({ movements, onChanged }: { movements: ExchangeMovementRo
 }
 
 /** The exports read, with the verdict of each and the buttons that settle what is open. */
-function ExportsCard({ overview, movements, onChanged }: { overview: ExchangeOverview; movements: ExchangeMovementRow[]; onChanged: () => void }) {
+function ExportsCard({ overview, exportDetail }: { overview: ExchangeOverview; exportDetail: ReturnType<typeof useDetail> }) {
   const t = useT(messages);
   const c = useT(accountCards);
   const f = useFormat();
@@ -374,45 +396,73 @@ function ExportsCard({ overview, movements, onChanged }: { overview: ExchangeOve
     <Card variant="top" tone="cfe">
       <CardHead icon={<CardIcon name="file" />}>{c.exportsTitle}</CardHead>
       <RowList label={c.exportsTitle}>
-        {imports.map((imp) => {
-          const withdrawals = openWithdrawals(imp, movements);
-          const wrong = (imp.balances ?? []).filter((balance) => balance.reconciled === false);
-          const rounded = (imp.balances ?? []).filter((balance) => roundingText(balance.reconciled, balance.difference_units));
-          return (
-            <div key={imp.id} className="k-row k-two exchange-export">
-              <span className="k-label">
-                <span>
-                  {importPeriod(imp)}
-                  <span className="k-sub">{c.exportLine(imp.rows_new, imp.rows_skipped, f.dateTime(imp.created_at))}</span>
-                  <span className="k-chips">
-                    {imp.status === "reconciled" ? (
-                      <Chip tone="up">{IMPORT_STATUS[imp.status]}</Chip>
-                    ) : imp.status === "imported" ? (
-                      <Chip tone="warn">{t.holdingsMissing}</Chip>
-                    ) : (
-                      <Chip tone="down">{IMPORT_STATUS[imp.status]}</Chip>
-                    )}
-                  </span>
-                  {rounded.map((balance) => (
-                    <span key={balance.asset_id} className="k-sub">
-                      {balance.symbol}: {roundingText(balance.reconciled, balance.difference_units)}
-                    </span>
-                  ))}
-                  {wrong.map((balance) => (
-                    <span key={balance.asset_id} className="k-sub">
-                      {balance.symbol}
-                      {t.typedVsHeld(formatUnits(balance.typed), formatUnits(balance.held))}
-                    </span>
-                  ))}
-                  {wrong.length > 0 ? <span className="k-sub">{t.wrongHint}</span> : null}
-                  {withdrawals > 0 ? <ConfirmWithdrawals importId={imp.id} count={withdrawals} onDone={onChanged} /> : null}
+        {imports.map((imp) => (
+          <LinkRow
+            key={imp.id}
+            link={exportDetail.linkProps(imp.id)}
+            label={importPeriod(imp)}
+            sub={
+              <>
+                {c.exportLine(imp.rows_new, imp.rows_skipped, f.dateTime(imp.created_at))}
+                <span className="k-chips">
+                  {imp.status === "reconciled" ? (
+                    <Chip tone="up">{IMPORT_STATUS[imp.status]}</Chip>
+                  ) : imp.status === "imported" ? (
+                    <Chip tone="warn">{t.holdingsMissing}</Chip>
+                  ) : (
+                    <Chip tone="down">{IMPORT_STATUS[imp.status]}</Chip>
+                  )}
                 </span>
-              </span>
-            </div>
-          );
-        })}
+              </>
+            }
+          />
+        ))}
       </RowList>
     </Card>
+  );
+}
+
+/** One export's side panel: what differs per coin, and the withdrawals waiting for a word. */
+function ExportPanelBody({ statementImport: imp, movements, onChanged }: { statementImport: ExchangeImport; movements: ExchangeMovementRow[]; onChanged: () => void }) {
+  const t = useT(messages);
+  const c = useT(accountCards);
+  const f = useFormat();
+  const withdrawals = openWithdrawals(imp, movements);
+  const wrong = (imp.balances ?? []).filter((balance) => balance.reconciled === false);
+  const rounded = (imp.balances ?? []).filter((balance) => roundingText(balance.reconciled, balance.difference_units));
+  return (
+    <PanelBody>
+      <PanelHead
+        label={importPeriod(imp)}
+        icon={<CardIcon name="file" />}
+        number={IMPORT_STATUS[imp.status]}
+        tone="cfe"
+        sub={c.exportLine(imp.rows_new, imp.rows_skipped, f.dateTime(imp.created_at))}
+      />
+      {rounded.length > 0 || wrong.length > 0 ? (
+        <Card variant="top" tone="warn">
+          <CardHead icon={<CardIcon name="warn" />}>{c.exportDiffTitle}</CardHead>
+          {rounded.map((balance) => (
+            <span key={balance.asset_id} className="k-one">
+              {balance.symbol}: {roundingText(balance.reconciled, balance.difference_units)}
+            </span>
+          ))}
+          {wrong.map((balance) => (
+            <span key={balance.asset_id} className="k-one">
+              {balance.symbol}
+              {t.typedVsHeld(formatUnits(balance.typed), formatUnits(balance.held))}
+            </span>
+          ))}
+          {wrong.length > 0 ? <span className="k-one">{t.wrongHint}</span> : null}
+        </Card>
+      ) : null}
+      {withdrawals > 0 ? (
+        <Card variant="top" tone="cfe">
+          <CardHead icon={<CardIcon name="exchange" />}>{c.exportWithdrawalsTitle}</CardHead>
+          <ConfirmWithdrawals importId={imp.id} count={withdrawals} onDone={onChanged} />
+        </Card>
+      ) : null}
+    </PanelBody>
   );
 }
 

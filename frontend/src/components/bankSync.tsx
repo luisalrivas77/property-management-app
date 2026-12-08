@@ -518,7 +518,7 @@ async function savePin(slot: string, pin: string, fintsUrl: string): Promise<voi
   );
 }
 
-function PinForm({ slot, fintsUrl, onSaved }: { slot: string; fintsUrl: string; onSaved: () => void }) {
+function PinForm({ slot, fintsUrl, onSaved, compact = false }: { slot: string; fintsUrl: string; onSaved: () => void; compact?: boolean }) {
   const t = useT(bankSync);
   const id = useId();
   const [pin, setPin] = useState("");
@@ -545,7 +545,7 @@ function PinForm({ slot, fintsUrl, onSaved }: { slot: string; fintsUrl: string; 
 
   return (
     <form className="stack" onSubmit={submit} noValidate aria-label={t.savePin}>
-      <Field id={`${id}-pin`} label={t.pinLabel} hint={t.pinHint} errors={form.of("pin")}>
+      <Field id={`${id}-pin`} label={t.pinLabel} hint={compact ? undefined : t.pinHint} errors={form.of("pin")}>
         <PinInput value={pin} onChange={setPin} />
       </Field>
       <FormBanner errors={form.errors} />
@@ -609,11 +609,8 @@ function PinPanel({
     <div className="stack">
       {pin.source === "none" ? (
         <>
-          <p>
-            {pinSentence(slot, pin)}
-            {t.pinNoneAfter}
-          </p>
-          <PinForm slot={slot} fintsUrl={fintsUrl} onSaved={onChanged} />
+          <p className="k-one">{pinSentence(slot, pin)}</p>
+          <PinForm slot={slot} fintsUrl={fintsUrl} onSaved={onChanged} compact />
         </>
       ) : (
         <>
@@ -710,25 +707,28 @@ function ConnectionFacts({ connection }: { connection: BankConnection }) {
       ),
     ],
     [t.factSlot, connection.credential_slot],
-    [
-      t.factApproval,
-      connection.sca_confirmed_at
-        ? t.approvalLast(dayAfter(connection.sca_confirmed_at, 0), dayAfter(connection.sca_confirmed_at, SCA_DAYS))
-        : t.approvalNone(connection.approval_text),
-    ],
+    [t.factApproval, connection.sca_confirmed_at ? t.factApprovalGiven : t.factApprovalNone],
     ...(connection.last_booking_on ? ([[cards.syncFactLinesUntil, f.date(connection.last_booking_on)]] as [string, ReactNode][]) : []),
   ];
+  const approval = connection.sca_confirmed_at
+    ? t.approvalLast(dayAfter(connection.sca_confirmed_at, 0), dayAfter(connection.sca_confirmed_at, SCA_DAYS))
+    : t.approvalNone(connection.approval_text);
   return (
-    <RowList>
-      {rows.map(([label, value]) => (
-        <div key={label} className="k-row k-two sync-fact">
-          <span className="k-label">
-            <span>{label}</span>
-          </span>
-          <span className="k-fig">{value}</span>
-        </div>
-      ))}
-    </RowList>
+    <>
+      <RowList>
+        {rows.map(([label, value]) => (
+          <div key={label} className="k-row k-two sync-fact">
+            <span className="k-label">
+              <span>{label}</span>
+            </span>
+            <span className="k-fig">{value}</span>
+          </div>
+        ))}
+      </RowList>
+      <span className="k-one">
+        {t.factApproval}: {approval}
+      </span>
+    </>
   );
 }
 
@@ -965,19 +965,28 @@ function RunHistory({ runs }: { runs: BankSync[] }) {
   const t = useT(bankSync);
   const cards = useT(accountCards);
   const f = useFormat();
+  const when = (run: BankSync) => f.dateTime(run.started_at ?? run.created_at);
+  const state = (run: BankSync) =>
+    run.status === "failed" ? t.runFailed : run.status === "done" ? t.runNew(run.lines_new ?? 0) : run.status === "nothing_new" ? t.runNothingNew : SYNC_STATUS[run.status];
   const row = (run: BankSync) => (
     <div key={run.id} className="k-row k-two sync-run">
       <span className="k-label">
         <span>
-          {f.dateTime(run.started_at ?? run.created_at)}
-          <span className="k-sub">
-            {SYNC_TRIGGER[run.trigger]} · {run.requested_from ? `${f.date(run.requested_from)} – ${f.date(run.requested_to)}` : "–"} ·{" "}
-            {t.colBalance}: {runBalance(run)}
-          </span>
+          {when(run)}
+          <span className={run.status === "failed" ? "k-sub sync-run-failed" : "k-sub"}>{state(run)}</span>
         </span>
       </span>
-      <span className="k-fig sync-run-result">{runResult(run)}</span>
+      <span className="k-fig">{"–"}</span>
     </div>
+  );
+  // Range, trigger, how the balance was checked and the error code: one muted line per run.
+  const detail = (run: BankSync) => (
+    <li key={run.id}>
+      {t.runDetail(
+        when(run),
+        `${SYNC_TRIGGER[run.trigger]} · ${run.requested_from ? `${f.date(run.requested_from)} – ${f.date(run.requested_to)}` : "–"} · ${t.colBalance}: ${runBalance(run)} · ${runResult(run)}`,
+      )}
+    </li>
   );
   return (
     <Card variant="top" tone="cfe">
@@ -988,6 +997,9 @@ function RunHistory({ runs }: { runs: BankSync[] }) {
         more={runs.length > 4 ? <RowList>{runs.slice(4).map(row)}</RowList> : undefined}
       >
         <RowList label={t.recentRuns}>{runs.slice(0, 4).map(row)}</RowList>
+      </Fold>
+      <Fold openLabel={t.runDetailTitle} closeLabel={t.runDetailLess} more={<ul className="sync-run-detail">{runs.map(detail)}</ul>}>
+        {null}
       </Fold>
     </Card>
   );

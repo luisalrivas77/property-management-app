@@ -306,18 +306,38 @@
 .k-row.k-two.sync-fact {
   grid-template-columns: max-content minmax(0, 1fr);
   gap: 14px;
+  align-items: start;
 }
 
 .sync-fact .k-label {
   white-space: nowrap;
+  font-weight: 500;
 }
 
 .sync-fact .k-fig {
+  justify-self: end;
+  min-width: 0;
+  max-width: 100%;
   white-space: normal;
-  max-width: 62%;
   text-align: right;
   overflow-wrap: anywhere;
   font-weight: 800;
+}
+
+.sync-run-failed {
+  color: var(--kit-down);
+}
+
+.sync-run-detail {
+  margin: 0;
+  padding-left: 16px;
+  font-size: 12px;
+  color: var(--kit-muted);
+}
+
+.sync-run-detail li {
+  margin-top: 4px;
+  overflow-wrap: anywhere;
 }
 
 .sync-how p {
