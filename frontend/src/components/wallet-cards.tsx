@@ -23,11 +23,12 @@ import { notifyInboxChanged } from "@/lib/inboxCount";
 
 import { CardIcon } from "./cardIcon";
 import { formatUnits } from "./exchange";
-import { Button, Card, CardHead, CompareTable, Fold } from "./kit";
+import { Button, Card, CardHead, Chip, Fold } from "./kit";
 import { toMoneyString } from "./input";
 import { CHAIN, MOVEMENT_KIND } from "./labels";
 import { Loading, Notice } from "./ui";
 import { useLoad } from "./useLoad";
+import { coinRows } from "./walletHoldings";
 
 // Shown dates and amounts follow the chosen language, read at call time (phase 10 D284).
 const formatDateTime = (v: string | null | undefined) => formatter().dateTime(v);
@@ -179,34 +180,76 @@ export function SyncButton({ sync }: { sync: WalletSync }) {
   );
 }
 
-/** The chain's balance beside the booked one, per coin (mockup 35b frame 22). */
+/** The id of „Transaktionen prüfen“, which the „Abgleich“ tile scrolls to. */
+const REVIEW_ID = "wallet-review";
+
+/** The chain's balance beside the booked one, one row per coin and chain without its address
+ * (mockup 35b frames 22 and 22b, D500–D502). From a wide page the rows are tiles, three across,
+ * with a last „Abgleich“ tile that says how many agree (CSS in accountCards.css). */
 export function HoldingsCard({ state }: { state: WalletState }) {
   const t = useT(wallet);
   const c = useT(accountCards);
-  const holdings = state.holdings ?? [];
+  const rows = coinRows(state.holdings ?? []);
+  const matching = rows.filter((row) => row.matches).length;
+  // Who the „Abgleich“ names: the coins that differ and those that wait for an answer, both
+  // settled on „Transaktionen prüfen“ (Q-O336); the link only while that card is there.
+  const links = [...new Set(rows.filter((row) => !row.matches).map((row) => row.symbol))];
   return (
-    <Card variant="top" tone="cre">
+    <Card variant="top" tone="cre" className="wallet-holdings">
       <CardHead icon={<CardIcon name="exchange" />}>{c.walletHoldingsTitle}</CardHead>
-      {holdings.length === 0 ? (
+      {rows.length === 0 ? (
         <span className="k-one">{t.noHoldingsYet}</span>
       ) : (
-        <CompareTable
-          head={[t.colCoinToken, t.colPerChain, t.colBooked]}
-          muted="value"
-          rows={holdings.map((holding) => ({
-            label: (
-              <>
-                {holding.symbol}
-                <span className="k-sub">
-                  {CHAIN[holding.chain]}
-                  {holding.address_masked ? ` · ${holding.address_masked}` : ""}
-                </span>
-              </>
-            ),
-            value: formatUnits(holding.chain_units),
-            mean: holding.booked_units == null ? "–" : formatUnits(holding.booked_units),
-          }))}
-        />
+        <div className="coins">
+          {rows.map((row) => {
+            const badge = STATE_BADGE[row.state as WalletAddressState];
+            const differs = row.bookedUnits !== null && row.difference !== null;
+            return (
+              <div key={row.key} className={`coin${differs ? " coin-bad" : ""}`}>
+                <div className="coin-name">
+                  <span className="coin-sym">{row.symbol}</span>
+                  {row.name ? <span className="coin-full">{row.name}</span> : null}
+                </div>
+                <span className="coin-units">{formatUnits(row.chainUnits)}</span>
+                <div className="coin-foot">
+                  <Chip nb tone="cre">
+                    {CHAIN[row.chain as keyof typeof CHAIN] ?? row.chain}
+                  </Chip>
+                  {row.bookedUnits === null ? (
+                    <span className="coin-status">
+                      <span className={badge.className}>{badge.label}</span>
+                    </span>
+                  ) : differs ? (
+                    <span className="coin-status coin-diff">
+                      {c.holdingDifference(formatUnits(row.bookedUnits), formatUnits(row.difference), row.symbol)}
+                    </span>
+                  ) : (
+                    <span className="coin-status">
+                      {c.holdingBooked(formatUnits(row.bookedUnits))}
+                      <Chip tone="up">{t.stateReconciled}</Chip>
+                    </span>
+                  )}
+                </div>
+              </div>
+            );
+          })}
+          <div className="coin coin-sum">
+            <span className="coin-sym">{c.reconcileTitle}</span>
+            <span className="coin-full">{c.reconcileLine(matching, rows.length)}</span>
+            {state.open_groups > 0
+              ? links.map((symbol) => (
+                  <button
+                    key={symbol}
+                    type="button"
+                    className="coin-link"
+                    onClick={() => document.getElementById(REVIEW_ID)?.scrollIntoView({ behavior: "smooth", block: "start" })}
+                  >
+                    {c.reconcileLink(symbol)}
+                  </button>
+                ))
+              : null}
+          </div>
+        </div>
       )}
     </Card>
   );
@@ -232,7 +275,7 @@ export function GroupCards({ accountId, version, onChanged }: { accountId: strin
     <Loading state={groups}>
       {(list) =>
         list.length === 0 ? null : (
-          <Card variant="top" tone="warn" className="wallet-review">
+          <Card variant="top" tone="warn" className="wallet-review" id={REVIEW_ID}>
             <CardHead icon={<CardIcon name="bell" />}>{t.reviewTransactions}</CardHead>
             <ul className="checklist-items">
               {list.map((group) => (

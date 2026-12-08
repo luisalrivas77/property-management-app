@@ -24,6 +24,7 @@ export function Card({
   tone,
   link,
   label,
+  id,
   className,
   children,
 }: {
@@ -33,6 +34,8 @@ export function Card({
   link?: CardLink;
   /** An accessible name for a card that is a region (not a link). */
   label?: string;
+  /** An anchor for a „scroll to“ link on the same page; not used when the card is a link. */
+  id?: string;
   className?: string;
   children: ReactNode;
 }) {
@@ -53,7 +56,7 @@ export function Card({
     );
   }
   return (
-    <section className={classes} aria-label={label}>
+    <section id={id} className={classes} aria-label={label}>
       {children}
     </section>
   );

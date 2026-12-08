@@ -590,3 +590,174 @@ form.k-stack input[readonly] {
   border: 1px solid var(--border-strong);
   border-radius: var(--radius);
 }
+
+/* --- the wallet page's holdings (frames 22 and 22b, D500–D502) ---
+   A row per coin and chain on the phone; from a page 880 px wide (the container is the page, so
+   an open panel beside it counts) „Adressen“ takes a third, the holdings two thirds as tiles
+   three across, and the „Abgleich“ tile closes them. */
+.wallet-page {
+  container-type: inline-size;
+}
+
+.wallet-top {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
+.coins {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.coin {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, auto);
+  gap: 4px 10px;
+  align-items: center;
+  min-width: 0;
+  padding: 12px 0;
+  border-top: 1px solid var(--kit-divider);
+}
+
+.coins > .coin:first-child {
+  padding-top: 4px;
+  border-top: 0;
+}
+
+.coin-name {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.coin-sym {
+  font-size: 22px;
+  font-weight: 800;
+  line-height: 1.15;
+  color: var(--kit-text);
+}
+
+.coin-full {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--kit-muted);
+}
+
+.coin-units {
+  font-size: clamp(20px, 7vw, 26px);
+  font-weight: 800;
+  line-height: 1.15;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  color: var(--kit-text);
+  overflow-wrap: anywhere;
+}
+
+.coin-foot {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 8px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--kit-muted);
+}
+
+.coin-status {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px 8px;
+  margin-left: auto;
+  text-align: right;
+}
+
+.coin-diff {
+  color: var(--kit-warn);
+  font-weight: 700;
+}
+
+.coin-sum {
+  display: none;
+}
+
+.coin-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: 13.5px;
+  font-weight: 800;
+  color: var(--kit-accent);
+  text-align: left;
+  cursor: pointer;
+}
+
+.coin-link:hover {
+  text-decoration: underline;
+}
+
+@container (min-width: 880px) {
+  .wallet-top {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+    align-items: start;
+  }
+
+  .wallet-holdings .coins {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 10px;
+  }
+
+  .coin,
+  .coins > .coin:first-child {
+    padding: 14px 16px;
+    border: 1px solid var(--kit-border);
+    border-radius: 12px;
+    background: var(--kit-surf2);
+  }
+
+  .coin-bad {
+    border-color: var(--kit-warn);
+    background: color-mix(in srgb, var(--kit-warn) 8%, var(--kit-surf));
+  }
+
+  .coin-sym {
+    font-size: 24px;
+  }
+
+  .coin-units {
+    font-size: clamp(20px, 3.3cqi, 30px);
+  }
+
+  .coin-foot {
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: flex-start;
+  }
+
+  .coin-status {
+    justify-content: flex-start;
+    margin-left: 0;
+    text-align: left;
+  }
+
+  .coin.coin-sum {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-content: center;
+    gap: 4px;
+    border-style: dashed;
+  }
+
+  .coin-sum .coin-sym {
+    font-size: 20px;
+  }
+}

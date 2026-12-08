@@ -641,7 +641,7 @@ export function WalletPage({
   return (
     <DetailLayout panel={panel}>
       <PageHead account={account} />
-      <div className="k-stack account-page">
+      <div className="k-stack account-page wallet-page">
         <Loading state={page}>
           {() => (
             <>
@@ -652,32 +652,34 @@ export function WalletPage({
                 tone="cre"
                 sub={lastRead ? c.walletLastRead(f.date(lastRead.slice(0, 10))) : c.walletNeverRead}
               />
-              <Card variant="top" tone="cre">
-                <CardHead icon={<CardIcon name="key" />}>{c.walletAddressesTitle}</CardHead>
-                <span className="k-one">{c.walletAddressesLine}</span>
-                {addresses.length === 0 ? (
-                  <span className="k-one">{t.noAddressAddBelow}</span>
-                ) : (
-                  <RowList label={c.walletAddressesTitle}>
-                    {addresses.map((address) => (
-                      <AddressRowLink key={address.id} address={address} status={statuses.get(address.id)} link={manage.linkProps(address.id)} />
-                    ))}
-                  </RowList>
-                )}
-                {bitcoinUnsynced ? (
-                  <Fold openLabel={c.explainOpen} closeLabel={c.syncHowClose} more={<p className="k-one">{t.bitcoinChange}</p>}>
-                    {null}
-                  </Fold>
-                ) : null}
-                <div className="k-btns">
-                  <SyncButton sync={sync} />
-                  <Button secondary link={add.linkProps(account.id)}>
-                    <CardIcon name="plus" /> {t.addAddress}
-                  </Button>
-                </div>
-                <ErrorNotice error={state.error} />
-              </Card>
-              {state.data ? <HoldingsCard state={state.data} /> : null}
+              <div className="wallet-top">
+                <Card variant="top" tone="cre">
+                  <CardHead icon={<CardIcon name="key" />}>{c.walletAddressesTitle}</CardHead>
+                  <span className="k-one">{c.walletAddressesLine}</span>
+                  {addresses.length === 0 ? (
+                    <span className="k-one">{t.noAddressAddBelow}</span>
+                  ) : (
+                    <RowList label={c.walletAddressesTitle}>
+                      {addresses.map((address) => (
+                        <AddressRowLink key={address.id} address={address} status={statuses.get(address.id)} link={manage.linkProps(address.id)} />
+                      ))}
+                    </RowList>
+                  )}
+                  {bitcoinUnsynced ? (
+                    <Fold openLabel={c.explainOpen} closeLabel={c.syncHowClose} more={<p className="k-one">{t.bitcoinChange}</p>}>
+                      {null}
+                    </Fold>
+                  ) : null}
+                  <div className="k-btns">
+                    <SyncButton sync={sync} />
+                    <Button secondary link={add.linkProps(account.id)}>
+                      <CardIcon name="plus" /> {t.addAddress}
+                    </Button>
+                  </div>
+                  <ErrorNotice error={state.error} />
+                </Card>
+                {state.data ? <HoldingsCard state={state.data} /> : null}
+              </div>
               <GroupCards accountId={account.id} version={version} onChanged={changed} />
               <OwnersCard account={account} owners={owners} link={ownersLink} />
               <HiddenTokens accountId={account.id} version={version} onChanged={changed} />
