@@ -266,3 +266,17 @@
   font-weight: 600;
   overflow-wrap: anywhere;
 }
+
+.sync-run {
+  flex-wrap: wrap;
+}
+
+.sync-run .k-label {
+  flex: 1 1 100%;
+}
+
+.sync-run .sync-run-result {
+  max-width: none;
+  flex: 1 1 100%;
+  text-align: left;
+}

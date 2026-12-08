@@ -341,7 +341,7 @@ function useShortDay(): (iso: string) => string {
   const locale = useLocale();
   return useMemo(() => {
     const format = new Intl.DateTimeFormat(LOCALE_TAG[locale], { day: "2-digit", month: "2-digit", timeZone: "UTC" });
-    return (iso: string) => `${format.format(new Date(`${iso}T00:00:00Z`))}${locale === "de" ? "." : ""}`;
+    return (iso: string) => format.format(new Date(`${iso}T00:00:00Z`));
   }, [locale]);
 }
 
