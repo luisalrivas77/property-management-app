@@ -15884,8 +15884,9 @@ export interface components {
         /**
          * PayeeMarkRequest
          * @description POST /household/payee-marks (§7.18 (g)): „Doch normal zählen“ (`payee_regular`) or
-         *     „wieder automatisch erkennen“ (`payee_auto`) on a payment; the server reads the payee key
-         *     from the allocation, the client never sends it.
+         *     „wieder automatisch erkennen“ (`payee_auto`) on a payment, or „Abo“ (`payee_subscription`,
+         *     §7.35 (a), D456); the server reads the payee key and the scope (D457, D458) from the
+         *     allocation, the client never sends them.
          */
         PayeeMarkRequest: {
             /**
@@ -15897,7 +15898,7 @@ export interface components {
              * Answer
              * @enum {string}
              */
-            answer: "payee_regular" | "payee_auto";
+            answer: "payee_regular" | "payee_auto" | "payee_subscription";
         };
         /**
          * PayeeRegularPayment
@@ -15951,6 +15952,7 @@ export interface components {
              * @default true
              */
             size_checked: boolean;
+            abo?: components["schemas"]["SeriesSource"] | null;
         };
         /**
          * PaymentIbanConfirmed
@@ -16020,6 +16022,10 @@ export interface components {
             marked: boolean;
             decision: components["schemas"]["PaymentDecision"];
             judgement?: components["schemas"]["PaymentJudgement"] | null;
+            /** Payee */
+            payee?: string | null;
+            /** Abo Amount */
+            abo_amount?: string | null;
         };
         /**
          * PaymentProofBody
@@ -19619,7 +19625,7 @@ export interface components {
          *     subscription the AI recognised on a payee the code finds no series for („KI: Abo“).
          * @enum {string}
          */
-        SeriesSource: "code" | "ai";
+        SeriesSource: "code" | "ai" | "mark";
         /** ServicePeriod */
         ServicePeriod: {
             /**
@@ -19913,7 +19919,7 @@ export interface components {
          *     payee key and interval, (b)).
          * @enum {string}
          */
-        SpendingMarkAnswer: "one_off" | "regular" | "hidden" | "shown" | "auto" | "payee_regular" | "payee_auto" | "not_subscription" | "running";
+        SpendingMarkAnswer: "one_off" | "regular" | "hidden" | "shown" | "auto" | "payee_regular" | "payee_auto" | "not_subscription" | "running" | "payee_subscription";
         /**
          * SpendingMarkRecorded
          * @description The answer as stored: the row's id and when.

@@ -112,8 +112,13 @@ class SubscriptionMarkRequest(Schema):
 
 class PayeeMarkRequest(Schema):
     """POST /household/payee-marks (§7.18 (g)): „Doch normal zählen“ (`payee_regular`) or
-    „wieder automatisch erkennen“ (`payee_auto`) on a payment; the server reads the payee key
-    from the allocation, the client never sends it."""
+    „wieder automatisch erkennen“ (`payee_auto`) on a payment, or „Abo“ (`payee_subscription`,
+    §7.35 (a), D456); the server reads the payee key and the scope (D457, D458) from the
+    allocation, the client never sends them."""
 
     allocation_id: UUID
-    answer: Literal[SpendingMarkAnswer.PAYEE_REGULAR, SpendingMarkAnswer.PAYEE_AUTO]
+    answer: Literal[
+        SpendingMarkAnswer.PAYEE_REGULAR,
+        SpendingMarkAnswer.PAYEE_AUTO,
+        SpendingMarkAnswer.PAYEE_SUBSCRIPTION,
+    ]

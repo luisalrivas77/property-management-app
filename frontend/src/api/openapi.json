@@ -41127,7 +41127,8 @@
             "type": "string",
             "enum": [
               "payee_regular",
-              "payee_auto"
+              "payee_auto",
+              "payee_subscription"
             ],
             "title": "Answer"
           }
@@ -41139,7 +41140,7 @@
           "answer"
         ],
         "title": "PayeeMarkRequest",
-        "description": "POST /household/payee-marks (§7.18 (g)): „Doch normal zählen“ (`payee_regular`) or\n„wieder automatisch erkennen“ (`payee_auto`) on a payment; the server reads the payee key\nfrom the allocation, the client never sends it."
+        "description": "POST /household/payee-marks (§7.18 (g)): „Doch normal zählen“ (`payee_regular`) or\n„wieder automatisch erkennen“ (`payee_auto`) on a payment, or „Abo“ (`payee_subscription`,\n§7.35 (a), D456); the server reads the payee key and the scope (D457, D458) from the\nallocation, the client never sends them."
       },
       "PayeeRegularPayment": {
         "properties": {
@@ -41214,6 +41215,16 @@
             "type": "boolean",
             "title": "Size Checked",
             "default": true
+          },
+          "abo": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SeriesSource"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "additionalProperties": false,
@@ -41338,6 +41349,29 @@
                 "type": "null"
               }
             ]
+          },
+          "payee": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Payee"
+          },
+          "abo_amount": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]+(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Abo Amount"
           }
         },
         "additionalProperties": false,
@@ -50964,7 +50998,8 @@
         "type": "string",
         "enum": [
           "code",
-          "ai"
+          "ai",
+          "mark"
         ],
         "title": "SeriesSource",
         "description": "Who found a series (phase 10 §7.18 (f) 3, D335): `code` D296's detection, `ai` a\nsubscription the AI recognised on a payee the code finds no series for („KI: Abo“)."
@@ -51647,7 +51682,8 @@
           "payee_regular",
           "payee_auto",
           "not_subscription",
-          "running"
+          "running",
+          "payee_subscription"
         ],
         "title": "SpendingMarkAnswer",
         "description": "A person's answer (§7.9 (f)): `one_off` and `regular` on a single payment (an\nallocation, (c)); `hidden` („kein Abo“) and `shown` („Wieder anzeigen“) on a series (its\npayee key and interval, (b))."

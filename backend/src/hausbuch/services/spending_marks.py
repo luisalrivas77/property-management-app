@@ -34,6 +34,15 @@
   interval read here, never sent; 404 as above, and for a payment that names no payee or whose
   newest judgement is not a `subscription` (the rule would not read the answer, and an
   append-only row stays).
+  POST /household/payee-marks also takes `payee_subscription` („Abo“ in Zu prüfen's card „So
+  zählt die Zahlung“, phase 10 §7.35 (a), D455–D457): `auto` on the allocation (so the payee's
+  answer decides it) and `payee_subscription` on its payee key, narrowed to what was paid
+  (`series_amount`, migration 0069) when the payee is too broad (`too_broad`: the test of
+  rule.too_broad, rules.matching.name_hits on the payment's line, two or more categories),
+  decided at the write and stored, so a scope never moves later. `payee_regular` and
+  `payee_auto` take the scope of the payee answer that counts for the payment (D458) when that
+  one is narrowed, so „Normal“ and „Wieder automatisch erkennen“ on a narrowed „Abo“ end it in
+  its scope and nowhere else; else no amount, as before.
 - **Payee answers** (0061) have a key and no interval: `series_marks` reads only the answers
   with an interval, `payee_marks` the others, so a payee answer never reaches a series.
 - `created_at` is the database's clock at the insert (`clock_timestamp()`), so two answers
@@ -43,6 +52,7 @@ Nothing here changes a stored figure: no month is rewritten (§7.9 (c) 3).
 """
 
 from datetime import date, datetime
+from decimal import Decimal
 from uuid import UUID
 
 from sqlalchemy import Connection, func, insert, select
@@ -50,9 +60,9 @@ from sqlalchemy import Connection, func, insert, select
 from hausbuch.db.tables import spending_judgement as judgement_table
 from hausbuch.db.tables import spending_mark as mark_table
 from hausbuch.jobs.enqueue import enqueue_judge
-from hausbuch.rules.matching import payee
+from hausbuch.rules.matching import name_hits, payee
 from hausbuch.rules.recurring import SeriesMark, newest_allocation_marks, one_off_ids
-from hausbuch.rules.recurring.series import counted
+from hausbuch.rules.recurring.series import PayeeAnswer, PayeeAnswers, SpendingLine, counted
 from hausbuch.schemas.events import EventType, SpendingMarkRecordedEvent
 from hausbuch.schemas.judgement import PayeeMarkRequest, SubscriptionMarkRequest
 from hausbuch.schemas.recurring import (
@@ -80,7 +90,7 @@ def _ordered(as_of: datetime | None = None):  # noqa: ANN202
     """The answers in the order stored; `as_of`: only those given by then (health-check)."""
     m = mark_table.c
     query = select(
-        m.allocation_id, m.series_key, m.series_interval, m.answer, m.created_at
+        m.allocation_id, m.series_key, m.series_interval, m.series_amount, m.answer, m.created_at
     ).order_by(m.created_at, m.id)
     return query if as_of is None else query.where(m.created_at <= as_of)
 
@@ -111,6 +121,7 @@ def series_marks(conn: Connection, as_of: datetime | None = None) -> list[Series
             RecurringInterval(r.series_interval),
             SpendingMarkAnswer(r.answer),
             r.created_at.astimezone(LOCAL_TIME_ZONE).date(),  # „Läuft noch“'s day (§7.29 (b))
+            r.created_at,  # a `mark` series reads the answers after its „Abo“ (§7.35, D461)
         )
         for r in conn.execute(
             _ordered(as_of).where(m.series_key.is_not(None), m.series_interval.is_not(None))
@@ -118,13 +129,17 @@ def series_marks(conn: Connection, as_of: datetime | None = None) -> list[Series
     ]
 
 
-def payee_marks(
-    conn: Connection, as_of: datetime | None = None
-) -> list[tuple[str, SpendingMarkAnswer]]:
-    """The answers on payees (a key, no interval), in the order stored."""
+def payee_marks(conn: Connection, as_of: datetime | None = None) -> list[PayeeAnswer]:
+    """The answers on payees (a key, no interval), in the order stored, with the amount a
+    narrowed one covers (§7.35 (a), D457) and when it was stored."""
     m = mark_table.c
     return [
-        (r.series_key, SpendingMarkAnswer(r.answer))
+        PayeeAnswer(
+            r.series_key,
+            SpendingMarkAnswer(r.answer),
+            None if r.series_amount is None else Decimal(r.series_amount),
+            r.created_at,
+        )
         for r in conn.execute(
             _ordered(as_of).where(m.series_key.is_not(None), m.series_interval.is_(None))
         )
@@ -187,13 +202,44 @@ def record_one_off(
     return recorded
 
 
+def too_broad(conn: Connection, transaction_id: UUID) -> bool:
+    """§7.35 (a), D457: whether a payee answer on the line would be too broad, the test of
+    rule.too_broad (rules.matching._name_rule): the confirmed lines a name rule learned from it
+    would hit (rules.matching.name_hits over services.matching.name_history, every private
+    account, the line's sign) carry two or more categories. One line read, one name read."""
+    from .matching import load_line, name_history  # services.matching reads the household
+
+    line = load_line(conn, transaction_id)
+    if line is None or not line.private:
+        return False
+    return len({h.category for h in name_hits(line.tx, name_history(conn, line.tx))}) >= 2
+
+
+def answer_scope(conn: Connection, line: SpendingLine) -> Decimal | None:
+    """The amount of the payee answer that counts for `line` when it is narrowed (D458), else
+    None: the scope „Normal“ and „Wieder automatisch erkennen“ write in."""
+    counting = PayeeAnswers(payee_marks(conn)).counting(line)
+    return None if counting is None else counting.amount
+
+
 def record_payee(ctx: CommandContext, data: PayeeMarkRequest, today: date) -> SpendingMarkRecorded:
     """POST /household/payee-marks (see the module): the allocation's answer and its payee's,
     one transaction; returns the payee's row (the allocation's when the line names no
-    payee). Each row has its event; the payee's carries only its answer."""
+    payee). Each row has its event; the payee's carries only its answer. „Abo“
+    (`payee_subscription`) on a payment that names no payee is a 404: it has no key."""
     line = _markable_line(ctx.conn, today, data.allocation_id)
     if line is None:
         raise NotFoundError("allocation", data.allocation_id)
+    key = payee_key(line.payee, line.purpose)
+    subscription = data.answer is SpendingMarkAnswer.PAYEE_SUBSCRIPTION
+    if subscription and key is None:
+        raise NotFoundError("allocation", data.allocation_id)
+    if key is None:
+        scope = None
+    elif subscription:
+        scope = -line.amount if too_broad(ctx.conn, line.transaction_id) else None
+    else:
+        scope = answer_scope(ctx.conn, line)
     on_payment = (
         SpendingMarkAnswer.REGULAR
         if data.answer is SpendingMarkAnswer.PAYEE_REGULAR
@@ -209,10 +255,9 @@ def record_payee(ctx: CommandContext, data: PayeeMarkRequest, today: date) -> Sp
     if data.answer is SpendingMarkAnswer.PAYEE_AUTO and private_ai_allowed(ctx.conn):
         # „wieder automatisch erkennen“ asks the model about the payment again (jobs.judge)
         enqueue_judge(ctx.conn, workspace_id=ctx.workspace_id, allocation_id=data.allocation_id)
-    key = payee_key(line.payee, line.purpose)
     if key is None:
         return recorded
-    recorded = _insert(ctx, series_key=key[:500], answer=data.answer.value)
+    recorded = _insert(ctx, series_key=key[:500], series_amount=scope, answer=data.answer.value)
     append_event(
         ctx,
         EventType.HOUSEHOLD_MARK_RECORDED,

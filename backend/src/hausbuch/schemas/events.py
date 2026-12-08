@@ -1472,7 +1472,11 @@ class SpendingMarkRecordedEvent(Schema):
 
     @model_validator(mode="after")
     def _target(self) -> Self:
-        if self.answer in (SpendingMarkAnswer.PAYEE_REGULAR, SpendingMarkAnswer.PAYEE_AUTO):
+        if self.answer in (
+            SpendingMarkAnswer.PAYEE_REGULAR,
+            SpendingMarkAnswer.PAYEE_AUTO,
+            SpendingMarkAnswer.PAYEE_SUBSCRIPTION,  # §7.35 (a): its amount stays on the row
+        ):
             # Phase 10 §7.18 (g): a payee's answer names neither (its key is the payee's words)
             if self.allocation_id is not None or self.interval is not None:
                 raise ValueError("a payee's answer carries no payment and no interval")
