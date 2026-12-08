@@ -99,6 +99,13 @@ const PATHS = {
     </>
   ),
   pencil: <path d="M4 20h4L19 9l-4-4L4 16z" />,
+  // §7.35 „Left-outs“ 6 (D492): the search field's magnifier (frame 1).
+  search: (
+    <>
+      <circle cx="11" cy="11" r="7" />
+      <path d="M21 21l-4.3-4.3" />
+    </>
+  ),
   upload: <path d="M12 16V4M7 9l5-5 5 5M4 20h16" />,
 } satisfies Record<string, ReactNode>;
 

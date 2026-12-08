@@ -761,3 +761,27 @@ label.inbox-head-button.busy {
   color: #fff;
 }
 
+/* §7.35 „Left-outs“ 6 (D492, frame 1): the magnifier inside „Suchen“, the sparkle on
+   „KI-Vorschläge holen“. */
+.zp-search {
+  position: relative;
+  display: block;
+  max-width: 420px;
+}
+.zp-search > svg {
+  position: absolute;
+  left: 12px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--muted);
+  pointer-events: none;
+}
+.inbox-search .zp-search input {
+  width: 100%;
+  padding-left: 36px;
+}
+button.zp-icon-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}

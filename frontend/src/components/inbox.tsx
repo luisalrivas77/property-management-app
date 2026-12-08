@@ -609,15 +609,23 @@ export function InboxList({
             <div id={bodyId} hidden={!open}>
               {section === "lines" ? (
                 <div className="inbox-section-action inbox-search">
-                  <label htmlFor={searchId}>{t.searchPayee}</label>
-                  <input
-                    id={searchId}
-                    type="search"
-                    value={query}
-                    autoComplete="off"
-                    placeholder={t.searchPlaceholder}
-                    onChange={(e) => setQuery(e.target.value)}
-                  />
+                  {/* D492, frame 1: the icon and „Suchen“ inside the field; the label stays for
+                      screen readers (and the e2e find the field by it). */}
+                  <label htmlFor={searchId} className="visually-hidden">
+                    {t.searchPayee}
+                  </label>
+                  <span className="zp-search">
+                    <ZpIcon name="search" />
+                    <input
+                      id={searchId}
+                      type="search"
+                      value={query}
+                      autoComplete="off"
+                      placeholder={t.searchPayee}
+                      title={t.searchPlaceholder}
+                      onChange={(e) => setQuery(e.target.value)}
+                    />
+                  </span>
                   {filtering ? (
                     <p className="muted" role="status">
                       {t.matchCount(items.length, all.length)}
@@ -710,7 +718,8 @@ function AiSuggestions({ onChanged }: { onChanged: () => void }) {
   return (
     <div className="inbox-section-action stack">
       <div>
-        <button type="button" className="secondary" disabled={busy} onClick={() => void request()}>
+        <button type="button" className="secondary zp-icon-button" disabled={busy} onClick={() => void request()}>
+          <ZpIcon name="sparkle" />
           {t.aiFetch}
         </button>
       </div>
