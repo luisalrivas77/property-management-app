@@ -409,9 +409,11 @@ def payment_one_offs(conn: Connection, today: date, transaction_id: UUID) -> lis
         abo_amount = None
         if label is not None:
             counting = payees.counting(line)
-            if counting is not None and counting.amount is not None:
+            if counting is not None and counting.answer is SpendingMarkAnswer.PAYEE_SUBSCRIPTION:
+                # D457 amended: the counting „Abo“'s stored scope as it is (None: every payment)
                 abo_amount = counting.amount
             else:
+                # no „Abo“ counts: what the POST would write
                 if broad is None:
                     broad = too_broad(conn, transaction_id)
                 abo_amount = -line.amount if broad else None

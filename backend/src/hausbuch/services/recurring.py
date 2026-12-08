@@ -42,7 +42,7 @@ from .household import _private_lines, _purchase_cost
 
 if TYPE_CHECKING:
     from .plan_inputs import PlanInputs
-from .spending_marks import HISTORY_START, payee_marks, series_marks
+from .spending_marks import HISTORY_START, one_off_marked, payee_marks, series_marks
 
 
 def spending_lines(conn: Connection, today: date) -> list[SpendingLine]:
@@ -121,6 +121,9 @@ class RecurringInputs:
     judged: tuple[tuple[UUID, SeriesJudged], ...] = ()
     # Phase 10 §7.35 (a): the payee answers in the order stored, a person's „Abo“ among them
     payees: tuple[PayeeAnswer, ...] = ()
+    # D459 (amended after the review of 8 Dec 2026): the payments a person marked „Einmalig“,
+    # which never set a `mark` series' amount
+    one_offs: frozenset[UUID] = frozenset()
 
 
 def recurring_inputs(conn: Connection, today: date) -> RecurringInputs:
@@ -132,6 +135,7 @@ def recurring_inputs(conn: Connection, today: date) -> RecurringInputs:
         through=tuple(accounts_through(conn, today).items()),
         judged=tuple(series_judged(counted_judgements(conn)).items()),
         payees=tuple(payee_marks(conn)),
+        one_offs=one_off_marked(conn),
     )
 
 
@@ -157,6 +161,7 @@ def recurring_from(inputs: RecurringInputs, today: date) -> RecurringPayments:
         accounts_through=dict(inputs.through),
         judged=dict(inputs.judged),
         payees=inputs.payees,
+        one_offs=inputs.one_offs,
     )
 
 

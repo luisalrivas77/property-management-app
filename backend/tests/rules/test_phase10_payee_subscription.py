@@ -95,7 +95,13 @@ def test_payee_subscription(case):
     assert {index[i]: s.value for i, s in held.items()} == case.expect.held
 
     view = recurring(
-        lines, series, today=case.today, history_start=None, judged=judged, payees=payees
+        lines,
+        series,
+        today=case.today,
+        history_start=None,
+        judged=judged,
+        payees=payees,
+        one_offs=frozenset(lines[i].allocation_id for i in case.one_off_marks),
     )
     assert _listed(view.series) == [x.model_dump() for x in case.expect.shown]
     assert _listed(view.hidden) == [x.model_dump() for x in case.expect.hidden]

@@ -200,3 +200,65 @@ def test_abo_on_a_payment_naming_no_payee_or_on_income_is_404(world):
         with pytest.raises(NotFoundError):
             _payee(world, allocation, A.PAYEE_SUBSCRIPTION)
     assert [r for r in _rows(world) if r[3] == "payee_subscription"] == []
+
+
+# --- The review of 8 Dec 2026 (D457–D459 amended) ---------------------------------------------
+
+
+def test_probe_a_a_prime_abo_is_narrowed_and_covers_prime_only(world):
+    """F1: the tapped line's own category counts for „too broad“ (its only earlier namesakes are
+    online shopping), so the „Abo“ on the first Prime payment is narrowed to 8.99 and never
+    covers the marketplace."""
+    _pay(world, date(2027, 1, 10), "-31.50", "AMAZON PAYMENTS", C.HH_ONLINE_SHOPPING)
+    _pay(world, date(2027, 2, 12), "-25.00", "AMAZON.DE MARKETPLACE", C.HH_ONLINE_SHOPPING)
+    _, march = _pay(world, date(2027, 3, 15), "-8.99", "Amazon Prime", C.HH_STREAMING)
+    _payee(world, march, A.PAYEE_SUBSCRIPTION)
+    assert _rows(world)[-1] == (False, "AMAZON PRIME", EUR("8.99"), "payee_subscription")
+    (series,), _ = _mark_series(world)
+    assert (series.key, series.payments, series.last_amount) == ("AMAZON PRIME", 1, EUR("8.99"))
+    assert set(series.sources) == {march}
+
+
+def test_probe_b_normal_on_another_amount_keeps_a_narrowed_abo(world):
+    """F3: „Normal“ on the 89.00 purchase of a too-broad payee is narrowed to 89.00, so the
+    14.99 „Abo“ keeps its two payments."""
+    _, purchase = _pay(world, date(2027, 1, 20), "-89.00", "Softwarehaus Nord", C.HH_ELECTRONICS)
+    _, february = _pay(world, date(2027, 2, 5), "-14.99", "Softwarehaus Nord", C.HH_SOFTWARE)
+    _, march = _pay(world, date(2027, 3, 5), "-14.99", "Softwarehaus Nord", C.HH_SOFTWARE)
+    _payee(world, march, A.PAYEE_SUBSCRIPTION)
+    _payee(world, purchase, A.PAYEE_REGULAR)
+    assert _rows(world)[-1] == (False, "SOFTWAREHAUS NORD", EUR("89.00"), "payee_regular")
+    (series,), _ = _mark_series(world)
+    assert set(series.sources) == {february, march}
+    reading = world.query(judgements.one_off_reading, TODAY)
+    assert reading.decided[purchase].payee_regular and reading.decided[purchase].abo is None
+
+
+def test_the_card_names_a_wide_abo_as_wide_after_a_second_category(world):
+    """F4: the card reads the counting „Abo“'s stored scope as it is, not a forecast."""
+    tx, game = _pay(world, date(2027, 3, 1), "-12.99", "Spielwelt GmbH", C.HH_GAMING)
+    _payee(world, game, A.PAYEE_SUBSCRIPTION)
+    assert _rows(world)[-1] == (False, "SPIELWELT GMBH", None, "payee_subscription")
+    _pay(world, date(2027, 3, 20), "-49.00", "Spielwelt GmbH", C.HH_ELECTRONICS)
+    _pay(world, date(2027, 3, 22), "-20.00", "Spielwelt GmbH", C.HH_SOFTWARE)
+    (part,) = world.query(judgements.payment_one_offs, TODAY, tx)
+    assert part.abo_amount is None
+
+
+def test_a_payment_marked_einmalig_never_sets_the_abo_amount(world):
+    """F5: the 300.00 purchase marked „Einmalig“ stays in the series, its amount is 12.99."""
+    _pay(world, date(2027, 1, 30), "-12.99", "Spielwelt GmbH", C.HH_GAMING)
+    _, february = _pay(world, date(2027, 2, 28), "-12.99", "Spielwelt GmbH", C.HH_GAMING)
+    _, big = _pay(world, date(2027, 3, 20), "-300.00", "Spielwelt GmbH", C.HH_GAMING)
+    _payee(world, february, A.PAYEE_SUBSCRIPTION)
+    world.cmd(
+        spending_marks.record_one_off,
+        OneOffMarkRequest(allocation_id=big, answer=A.ONE_OFF),
+        TODAY,
+    )
+    (series,), _ = _mark_series(world)
+    assert (series.payments, series.last_amount, series.yearly_total) == (
+        3,
+        EUR("12.99"),
+        EUR("155.88"),
+    )

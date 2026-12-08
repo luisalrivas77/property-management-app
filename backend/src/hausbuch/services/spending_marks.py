@@ -63,6 +63,7 @@ from hausbuch.jobs.enqueue import enqueue_judge
 from hausbuch.rules.matching import name_hits, payee
 from hausbuch.rules.recurring import SeriesMark, newest_allocation_marks, one_off_ids
 from hausbuch.rules.recurring.series import PayeeAnswer, PayeeAnswers, SpendingLine, counted
+from hausbuch.schemas.enums import AllocationStatus
 from hausbuch.schemas.events import EventType, SpendingMarkRecordedEvent
 from hausbuch.schemas.judgement import PayeeMarkRequest, SubscriptionMarkRequest
 from hausbuch.schemas.recurring import (
@@ -203,16 +204,20 @@ def record_one_off(
 
 
 def too_broad(conn: Connection, transaction_id: UUID) -> bool:
-    """§7.35 (a), D457: whether a payee answer on the line would be too broad, the test of
-    rule.too_broad (rules.matching._name_rule): the confirmed lines a name rule learned from it
-    would hit (rules.matching.name_hits over services.matching.name_history, every private
-    account, the line's sign) carry two or more categories. One line read, one name read."""
+    """§7.35 (a), D457 (amended after the review of 8 Dec 2026): whether a payee answer on the
+    line would be too broad: the line's own confirmed categories (every part of a split)
+    together with those of the confirmed lines a name rule learned from it would hit
+    (rules.matching.name_hits over services.matching.name_history, every private account, the
+    line's sign) are two or more. The line counts too, so one earlier line in another category
+    (the rule card's rule.conflicts) is enough. One line read, one name read."""
     from .matching import load_line, name_history  # services.matching reads the household
 
     line = load_line(conn, transaction_id)
     if line is None or not line.private:
         return False
-    return len({h.category for h in name_hits(line.tx, name_history(conn, line.tx))}) >= 2
+    own = {a.category for a in line.current if a.status is AllocationStatus.CONFIRMED}
+    hits = {h.category for h in name_hits(line.tx, name_history(conn, line.tx))}
+    return len(own | hits) >= 2
 
 
 def answer_scope(conn: Connection, line: SpendingLine) -> Decimal | None:
@@ -234,10 +239,14 @@ def record_payee(ctx: CommandContext, data: PayeeMarkRequest, today: date) -> Sp
     subscription = data.answer is SpendingMarkAnswer.PAYEE_SUBSCRIPTION
     if subscription and key is None:
         raise NotFoundError("allocation", data.allocation_id)
+    # D457, D458 (amended after the review of 8 Dec 2026): every payee answer on a too-broad
+    # payee covers the paid amount only; else „Abo“ the payee, the others the counting scope.
     if key is None:
         scope = None
+    elif too_broad(ctx.conn, line.transaction_id):
+        scope = -line.amount
     elif subscription:
-        scope = -line.amount if too_broad(ctx.conn, line.transaction_id) else None
+        scope = None
     else:
         scope = answer_scope(ctx.conn, line)
     on_payment = (

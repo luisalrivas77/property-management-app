@@ -77,6 +77,7 @@ services.health.rule_version() does not change with it.
 
 from bisect import bisect_left
 from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Set as AbstractSet
 from dataclasses import dataclass, replace
 from datetime import date, datetime, timedelta
 from decimal import ROUND_HALF_UP, Decimal
@@ -520,7 +521,9 @@ class PayeeAnswers:
 
     def counting(self, line: SpendingLine) -> PayeeAnswer | None:
         """The payee answer that counts for `line` (D458): the newest whose key is its payee and
-        whose amount is none or what was paid; None for none or a line naming no payee."""
+        whose amount is none or what was paid; None for none or a line naming no payee. An
+        „Abo“ (`payee_subscription`) is its payee's by the same key only, never by a shared
+        first word; `payee_regular` and `payee_auto` by `same_words` (§7.18)."""
         if not self._answers:
             return None
         words = _payee(line.payee, line.purpose).words
@@ -528,7 +531,15 @@ class PayeeAnswers:
             return None
         given = self._by_words.get(words)
         if given is None:
-            given = [a for k, a in self._answers if same_words(k, words)]
+            given = [
+                a
+                for k, a in self._answers
+                if (
+                    k == words
+                    if a.answer is SpendingMarkAnswer.PAYEE_SUBSCRIPTION
+                    else same_words(k, words)
+                )
+            ]
             self._by_words[words] = given
         paid = -line.amount
         for answer in reversed(given):
@@ -718,8 +729,25 @@ def series_held(
     return frozenset(held_by(lines, marks, judged, today, payees))
 
 
-def _shown(found: Found, reached: Mapping[UUID, date], *, with_lines: bool) -> RecurringSeries:
-    last = -found.last.amount
+def _amount_line(found: Found, one_offs: AbstractSet[UUID]) -> SpendingLine:
+    """The payment a series' amount is read from: its newest; for a `mark` series the newest
+    the person has not marked „Einmalig“ (D459 amended after the review of 8 Dec 2026), the
+    newest when every one is."""
+    if found.source is SeriesSource.MARK:
+        for line in reversed(found.lines):
+            if line.allocation_id not in one_offs:
+                return line
+    return found.last
+
+
+def _shown(
+    found: Found,
+    reached: Mapping[UUID, date],
+    *,
+    with_lines: bool,
+    one_offs: AbstractSet[UUID] = frozenset(),
+) -> RecurringSeries:
+    last = -_amount_line(found, one_offs).amount
     return RecurringSeries(
         key=found.key,
         label=found.label,
@@ -754,12 +782,15 @@ def recurring(
     accounts_through: Mapping[UUID, date] | None = None,
     judged: Mapping[UUID, SeriesJudged] | None = None,
     payees: Sequence[PayeeAnswer] = (),
+    one_offs: AbstractSet[UUID] = frozenset(),
 ) -> RecurringPayments:
     """§7.9 (b): the series shown and hidden as of `today` (see the module).
     `accounts_through`: per account the newest line the caller knows of (any line imported on
     it), which the state reads beside the lines given. `judged`: each payment's newest
     judgement (phase 10 D335), the AI's series listed beside the code's; `payees` the payee
-    answers in the order stored, a person's „Abo“ listed as a `mark` series (§7.35 (a))."""
+    answers in the order stored, a person's „Abo“ listed as a `mark` series (§7.35 (a));
+    `one_offs` the payments the person marked „Einmalig“, which never set a `mark` series'
+    amount (D459)."""
     lines = list(lines)
     reached = reach(lines, accounts_through)
     answers = newest_series_marks(marks)
@@ -769,7 +800,7 @@ def recurring(
     for found in [*code, *ai_found(lines, judged or {}, code, today, answers, payees)]:
         if not found.listed:
             continue
-        row = _shown(found, reached, with_lines=with_lines)
+        row = _shown(found, reached, with_lines=with_lines, one_offs=one_offs)
         answer = _answer(found, answers)
         if answer is SpendingMarkAnswer.NOT_SUBSCRIPTION:
             row = row.model_copy(update={"not_subscription": True})
