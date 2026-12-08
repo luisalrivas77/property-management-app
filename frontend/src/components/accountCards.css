@@ -1,0 +1,111 @@
+/* Konten as cards (phase 10 §7.36, mockup 35b). Tokens only, so dark mode follows globals.css.
+   Classes of the kit are `k-…`; these are the screens' own (`account-…`, `kind-…`). */
+
+/* The kind's main card and the account cards: one column on the phone; two columns from 760 px,
+   three from 1100 px while no panel is open (D473). The main card spans the row. */
+.account-cards {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  margin-top: 10px;
+}
+
+@media (min-width: 760px) {
+  .account-cards {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 1100px) {
+  .detail-layout:not([data-open]) .account-cards {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+.kind-main {
+  gap: 4px;
+}
+
+.account-card .account-figure {
+  font-size: min(26px, 7.4vw);
+}
+
+.account-card .k-one {
+  overflow-wrap: anywhere;
+}
+
+.account-note {
+  margin: 12px 0 0;
+}
+
+/* The upload box (mockup 35b frames 8–10, 17–19): a dashed box with its title and one grey line;
+   the whole box opens the file picker, the native input stays in the page for a keyboard and
+   for the tests, out of sight. The hint under it is the card's one explanatory line. */
+.dropzone:has(.drop-input) {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 18px 14px;
+  background: transparent;
+}
+
+.dropzone:has(.drop-input) label {
+  font-size: 16px;
+  cursor: pointer;
+}
+
+.dropzone:has(.drop-input) label::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+
+.dropzone:has(.drop-input) .drop-sub {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.dropzone:has(.drop-input):focus-within {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.drop-input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.upload-card .hint {
+  margin: 0;
+  font-size: 13px;
+}
+
+.account-card-action {
+  align-self: flex-start;
+  color: var(--accent-strong);
+  font-weight: 800;
+  font-size: 13.5px;
+  text-decoration: none;
+}
+
+.account-owner-lines {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.account-owner-line {
+  display: flex;
+  flex-direction: column;
+}
+
+.account-explain {
+  overflow-wrap: anywhere;
+}

@@ -60,12 +60,15 @@ import type {
   SyncStatus,
 } from "@/api/schemas";
 import { getLocale, LOCALE_TAG, translate, useFormat, useT } from "@/i18n";
+import { accountCards } from "@/i18n/accountCards";
 import { statements } from "@/i18n/accounts";
 import { bankSync } from "@/i18n/bankSync";
 import { common } from "@/i18n/common";
 import { ErrorNotice } from "@/lib/ErrorNotice";
 
+import { CardIcon } from "./cardIcon";
 import { Field, FormBanner, Submit, useFormErrors } from "./form";
+import { Button, Card, CardHead, type CardLink } from "./kit";
 import { BALANCE_SOURCE, SYNC_STATUS, SYNC_TRIGGER } from "./labels";
 import { ActionDialog, Facts } from "./ui";
 import { useLoad } from "./useLoad";
@@ -196,9 +199,21 @@ function newer(polled: BankSync | null, latest: BankSync | null): BankSync | nul
   return polled.created_at > latest.created_at ? polled : latest;
 }
 
-export function BankSyncCard({ account, onImported }: { account: Account; onImported: () => void }) {
+export function BankSyncCard({
+  account,
+  onImported,
+  summary,
+}: {
+  account: Account;
+  onImported: () => void;
+  /** The card as a short summary (phase 10 §7.36, mockup 35b frames 8 and 10): the last run and
+   * „Jetzt abrufen“; its head opens the whole card in a panel through this link (frame 15). */
+  summary?: CardLink;
+}) {
   const t = useT(bankSync);
   const c = useT(common);
+  const cards = useT(accountCards);
+  const f = useFormat();
   const load = useCallback(() => loadBankSync(account.id), [account.id]);
   const state = useLoad(load);
   const [polled, setPolled] = useState<BankSync | null>(null);
@@ -259,6 +274,44 @@ export function BankSyncCard({ account, onImported }: { account: Account; onImpo
     } finally {
       setStarting(false);
     }
+  }
+
+  if (summary) {
+    const connection = state.data?.connection ?? null;
+    const lastAt = latest ? (latest.finished_at ?? latest.created_at) : null;
+    return (
+      <Card variant="top" tone="cre" className="sync-card">
+        <CardHead icon={<CardIcon name="sync" />} link={summary}>
+          {t.title}
+        </CardHead>
+        {state.error ? <ErrorNotice error={state.error} /> : null}
+        {state.data === undefined ? (
+          state.error ? null : <span className="k-one">{c.loading}</span>
+        ) : connection === null ? (
+          <span className="k-one">{cards.noSyncSet}</span>
+        ) : (
+          <>
+            <span className="k-one">{lastAt ? cards.lastRunLine(f.dateTime(lastAt), connection.auto_sync) : cards.noRunYet}</span>
+            <div className="k-btns">
+              <Button onClick={() => void start()} disabled={starting || busy}>
+                {starting ? t.starting : busy ? t.running : expired ? t.syncAgain : t.syncNow}
+              </Button>
+            </div>
+            <ErrorNotice error={startError} />
+            {current && (isLiveRun(current) || polled) ? (
+              <RunNow
+                run={current}
+                accountId={account.id}
+                approvalText={connection.approval_text}
+                now={now}
+                stuck={expired && staleAt(current) !== null}
+              />
+            ) : null}
+            <ErrorNotice error={pollError} />
+          </>
+        )}
+      </Card>
+    );
   }
 
   return (

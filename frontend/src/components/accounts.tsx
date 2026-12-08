@@ -149,23 +149,25 @@ export function StatementUpload({
         <label htmlFor={inputId}>
           {busy ? t.importing : card ? t.uploadCard : t.uploadStatement}
         </label>
+        <span className="drop-sub">{t.dropSub}</span>
         <input
           ref={input}
           id={inputId}
+          className="drop-input"
           type="file"
           accept={`${card || depot ? CARD_STATEMENT_ACCEPT : STATEMENT_ACCEPT},${UPLOAD_ACCEPT}`}
           multiple
           disabled={busy}
           onChange={(event: ChangeEvent<HTMLInputElement>) => void upload(event.target.files)}
         />
-        {card ? (
-          <p className="muted hint">{t.hintCard}</p>
-        ) : depot ? (
-          <p className="muted hint">{t.hintDepot}</p>
-        ) : (
-          <p className="muted hint">{t.hintBank}</p>
-        )}
       </div>
+      {card ? (
+        <p className="muted hint">{t.hintCard}</p>
+      ) : depot ? (
+        <p className="muted hint">{t.hintDepot}</p>
+      ) : (
+        <p className="muted hint">{t.hintBank}</p>
+      )}
       {results.map((result, index) => (
         <ImportResult key={index} result={result} />
       ))}
