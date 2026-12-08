@@ -97,6 +97,7 @@ export const accountForms = defineMessages({
       "Ein Börsenkonto ist immer ein Privatkonto und hat keine IBAN und keinen Anfangssaldo: nach dem Anlegen laden Sie auf seiner Seite den Export der Börse hoch, und Hausbuch zeigt je Coin, was er ergibt. Wem das Konto gehört (bei BISON die Person, auf deren Namen es läuft), legen Sie nach dem Anlegen auf seiner Seite fest.",
     walletOwnersLegend: "Wem gehört die Wallet?",
     walletJoint: "Gemeinsam, je 1/2 (50/50)",
+    walletJointShort: "Gemeinsam 50/50",
     walletAlone: (name: string) => `${name} allein (100 %)`,
     walletReasonHint: "Vorgeschlagen, weil die Coins meist vom gemeinsamen Konto bezahlt wurden.",
     walletReasonDescription:
@@ -111,8 +112,8 @@ export const accountForms = defineMessages({
     // --- accounts/[id]/page.tsx ---
     tabStatements: "Kontoauszüge",
     tabLines: "Umsätze",
-    tabDuplicates: "Mögliche Doppelbuchungen",
-    tabDuplicatesCount: (count: number) => `Mögliche Doppelbuchungen (${count})`,
+    tabDuplicates: "Doppelbuchungen",
+    tabDuplicatesCount: (count: number) => `Doppelbuchungen (${count})`,
     breadcrumbAccounts: "Konten",
     edit: "Bearbeiten",
     privateNote:
@@ -244,6 +245,7 @@ export const accountForms = defineMessages({
       "An exchange account is always a private account and has no IBAN and no opening balance: after creating it you upload the exchange's export on its page, and Hausbuch shows what it adds up to for each coin. Who owns the account (at BISON the person in whose name it runs) you set on its page after creating it.",
     walletOwnersLegend: "Who owns the wallet?",
     walletJoint: "Jointly, 1/2 each (50/50)",
+    walletJointShort: "Jointly 50/50",
     walletAlone: (name: string) => `${name} alone (100%)`,
     walletReasonHint: "Suggested because the coins were usually paid from the joint account.",
     walletReasonDescription:
@@ -257,8 +259,8 @@ export const accountForms = defineMessages({
 
     tabStatements: "Statements",
     tabLines: "Transactions",
-    tabDuplicates: "Possible duplicates",
-    tabDuplicatesCount: (count: number) => `Possible duplicates (${count})`,
+    tabDuplicates: "Duplicates",
+    tabDuplicatesCount: (count: number) => `Duplicates (${count})`,
     breadcrumbAccounts: "Accounts",
     edit: "Edit",
     privateNote:

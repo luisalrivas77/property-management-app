@@ -14,13 +14,16 @@
 import { useCallback, useEffect, useId, useState } from "react";
 
 import { api, ok } from "@/api/client";
-import type { WalletAddressState, WalletAnswer, WalletAnsweredGroup, WalletGroup, WalletHolding, WalletState } from "@/api/schemas";
+import type { WalletAddressState, WalletAnswer, WalletAnsweredGroup, WalletGroup, WalletState } from "@/api/schemas";
 import { formatter, localized, useT } from "@/i18n";
+import { accountCards } from "@/i18n/accountCards";
 import { wallet } from "@/i18n/wallet";
 import { ErrorNotice } from "@/lib/ErrorNotice";
 import { notifyInboxChanged } from "@/lib/inboxCount";
 
+import { CardIcon } from "./cardIcon";
 import { formatUnits } from "./exchange";
+import { Button, Card, CardHead, CompareTable, Fold } from "./kit";
 import { toMoneyString } from "./input";
 import { CHAIN, MOVEMENT_KIND } from "./labels";
 import { Loading, Notice } from "./ui";
@@ -92,10 +95,10 @@ type Poll = {
   done: boolean;
 };
 
-/** „Jetzt abrufen“ and the holdings table. After a queued sync the state is re-read every few
- * seconds (`onPoll`) until every queued address has a newer run, then the page's cards load
- * again (`onSynced`), so nobody has to reload the page. */
-export function SyncPanel({
+/** The sync of a wallet: „Jetzt abrufen“ and the polling after it. After a queued sync the state
+ * is re-read every few seconds (`onPoll`) until every queued address has a newer run, then the
+ * page's cards load again (`onSynced`), so nobody has to reload the page. */
+export function useWalletSync({
   accountId,
   state,
   onPoll,
@@ -106,7 +109,6 @@ export function SyncPanel({
   onPoll: () => void;
   onSynced: () => void;
 }) {
-  const t = useT(wallet);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
   const [queued, setQueued] = useState<number | null>(null);
@@ -156,63 +158,57 @@ export function SyncPanel({
     }
   }
   const late = poll !== null && poll.done && finished < poll.queued;
+  return { busy, running, sync, queued, late, done: poll?.done ?? false, error };
+}
 
+export type WalletSync = ReturnType<typeof useWalletSync>;
+
+/** „Jetzt abrufen“ (the kit's button) and what the sync says, under the addresses. */
+export function SyncButton({ sync }: { sync: WalletSync }) {
+  const t = useT(wallet);
   return (
-    <div className="card stack">
-      <h2>{t.holdingsTitle}</h2>
-      <p className="muted">{t.holdingsIntro}</p>
-      {(state.holdings ?? []).length === 0 ? <p className="muted">{t.noHoldingsYet}</p> : <HoldingsTable holdings={state.holdings ?? []} />}
-      <div className="row">
-        <button type="button" onClick={() => void sync()} disabled={busy || running}>
-          {busy ? t.starting : running ? t.syncRunning : t.syncNow}
-        </button>
-      </div>
-      {queued === 0 ? <Notice>{t.nothingToSync}</Notice> : null}
-      {queued !== null && queued > 0 && !late ? (
-        <Notice>
-          {poll?.done ? t.syncDone : t.syncQueued(queued)}
-        </Notice>
-      ) : null}
-      {late ? (
-        <Notice>{t.syncLate}</Notice>
-      ) : null}
-      <ErrorNotice error={error} />
-    </div>
+    <>
+      <Button onClick={() => void sync.sync()} disabled={sync.busy || sync.running}>
+        <CardIcon name="sync" /> {sync.busy ? t.starting : sync.running ? t.syncRunning : t.syncNow}
+      </Button>
+      {sync.queued === 0 ? <Notice>{t.nothingToSync}</Notice> : null}
+      {sync.queued !== null && sync.queued > 0 && !sync.late ? <Notice>{sync.done ? t.syncDone : t.syncQueued(sync.queued)}</Notice> : null}
+      {sync.late ? <Notice>{t.syncLate}</Notice> : null}
+      <ErrorNotice error={sync.error} />
+    </>
   );
 }
 
-function HoldingsTable({ holdings }: { holdings: WalletHolding[] }) {
+/** The chain's balance beside the booked one, per coin (mockup 35b frame 22). */
+export function HoldingsCard({ state }: { state: WalletState }) {
   const t = useT(wallet);
+  const c = useT(accountCards);
+  const holdings = state.holdings ?? [];
   return (
-    <div className="table-wrap">
-      <table>
-        <thead>
-          <tr>
-            <th>{t.colChain}</th>
-            <th>{t.colAddress}</th>
-            <th>{t.colCoinToken}</th>
-            <th className="num">{t.colPerChain}</th>
-            <th className="num">{t.colBooked}</th>
-            <th>{t.colReconciliation}</th>
-          </tr>
-        </thead>
-        <tbody>
-          {holdings.map((holding, index) => (
-            <tr key={`${holding.chain}-${holding.address_id ?? "all"}-${holding.asset_id ?? holding.symbol}-${index}`}>
-              <td>{CHAIN[holding.chain]}</td>
-              <td>{holding.address_masked ? <code>{holding.address_masked}</code> : <span className="muted">{t.allAddresses}</span>}</td>
-              <td>{holding.symbol}</td>
-              <td className="num">{formatUnits(holding.chain_units)}</td>
-              <td className="num">{holding.booked_units == null ? "–" : formatUnits(holding.booked_units)}</td>
-              <td>
-                <span className={STATE_BADGE[holding.state].className}>{STATE_BADGE[holding.state].label}</span>
-                {holding.read_at ? <p className="cell-detail">{t.readAt(formatDateTime(holding.read_at))}</p> : null}
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
+    <Card variant="top" tone="cre">
+      <CardHead icon={<CardIcon name="exchange" />}>{c.walletHoldingsTitle}</CardHead>
+      {holdings.length === 0 ? (
+        <span className="k-one">{t.noHoldingsYet}</span>
+      ) : (
+        <CompareTable
+          head={[t.colCoinToken, t.colPerChain, t.colBooked]}
+          muted="value"
+          rows={holdings.map((holding) => ({
+            label: (
+              <>
+                {holding.symbol}
+                <span className="k-sub">
+                  {CHAIN[holding.chain]}
+                  {holding.address_masked ? ` · ${holding.address_masked}` : ""}
+                </span>
+              </>
+            ),
+            value: formatUnits(holding.chain_units),
+            mean: holding.booked_units == null ? "–" : formatUnits(holding.booked_units),
+          }))}
+        />
+      )}
+    </Card>
   );
 }
 
@@ -231,13 +227,13 @@ export function GroupCards({ accountId, version, onChanged }: { accountId: strin
   );
   const groups = useLoad(load);
   const t = useT(wallet);
+  const c = useT(accountCards);
   return (
     <Loading state={groups}>
       {(list) =>
         list.length === 0 ? null : (
-          <div className="card stack">
-            <h2>{t.reviewTransactions}</h2>
-            <p className="muted">{t.reviewIntro}</p>
+          <Card variant="top" tone="warn" className="wallet-review">
+            <CardHead icon={<CardIcon name="bell" />}>{t.reviewTransactions}</CardHead>
             <ul className="checklist-items">
               {list.map((group) => (
                 <GroupCard
@@ -251,7 +247,10 @@ export function GroupCards({ accountId, version, onChanged }: { accountId: strin
                 />
               ))}
             </ul>
-          </div>
+            <Fold openLabel={c.explainOpen} closeLabel={c.syncHowClose} more={<p className="k-one">{t.reviewIntro}</p>}>
+              {null}
+            </Fold>
+          </Card>
         )
       }
     </Loading>
@@ -337,16 +336,16 @@ function GroupCard({ group, onDone }: { group: WalletGroup; onDone: () => void }
           <p className="muted">{t.unstorable}</p>
         ) : null}
         {group.confirmable || answers.length > 0 ? (
-          <div className="row">
+          <div className="k-btns">
             {group.confirmable ? (
-              <button type="button" onClick={() => void confirm()} disabled={busy}>
+              <Button onClick={() => void confirm()} disabled={busy}>
                 {t.confirm}
-              </button>
+              </Button>
             ) : null}
             {answers.map((value) => (
-              <button key={value} type="button" className="secondary" onClick={() => void answer(value)} disabled={busy}>
+              <Button key={value} secondary onClick={() => void answer(value)} disabled={busy}>
                 {ANSWER_LABEL[value]}
-              </button>
+              </Button>
             ))}
           </div>
         ) : null}
@@ -485,7 +484,7 @@ export function HiddenTokens({ accountId, version, onChanged }: { accountId: str
     <Loading state={tokens}>
       {(list) =>
         list.length === 0 ? null : (
-          <details className="card stack">
+          <details className="k-card k-top k-tone-cn wallet-fold">
             <summary>
               <strong>{t.hiddenTokens(list.length)}</strong>
             </summary>
@@ -566,7 +565,7 @@ export function AnsweredGroups({ accountId, version, onChanged }: { accountId: s
     <Loading state={groups}>
       {(list) =>
         list.length === 0 ? null : (
-          <details className="card stack">
+          <details className="k-card k-top k-tone-cn wallet-fold">
             <summary>
               <strong>{t.answeredTransactions(list.length)}</strong>
             </summary>

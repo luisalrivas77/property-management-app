@@ -9,20 +9,22 @@
 // („Adresse stilllegen“, its movements stay) and reactivated. Each address shows its last
 // read in plain words with what to do (wallet screens, §13); the holdings, „Jetzt abrufen“,
 // the transactions to confirm or answer and the hidden spam tokens are in ./wallet-cards.
-import { useCallback, useId, useState, type FormEvent } from "react";
+import { useId, useState, type FormEvent } from "react";
 
 import { api, ok } from "@/api/client";
 import type { Chain, WalletAddress, WalletAddressStatus } from "@/api/schemas";
 import { translate, useT } from "@/i18n";
 import { common } from "@/i18n/common";
+import { accountCards } from "@/i18n/accountCards";
 import { wallet } from "@/i18n/wallet";
 import { ErrorNotice } from "@/lib/ErrorNotice";
 
 import { collector, Field, FormBanner, Submit, useFormErrors } from "./form";
 import { ADDRESS_KIND, CHAIN } from "./labels";
-import { Loading, Notice } from "./ui";
-import { useLoad } from "./useLoad";
-import { AnsweredGroups, GroupCards, HiddenTokens, STATE_BADGE, SyncPanel, useWalletState } from "./wallet-cards";
+import { CardIcon } from "./cardIcon";
+import { Card, CardHead, Chip } from "./kit";
+import { Notice } from "./ui";
+import { STATE_BADGE } from "./wallet-cards";
 
 /** The chains a 0x address is read on with one click besides Ethereum (D179 (2)). */
 const EVM_EXTRA: Chain[] = ["arbitrum", "bsc"];
@@ -57,89 +59,11 @@ export function walletChains(addresses: WalletAddress[]): Chain[] {
   return order.filter((chain) => present.has(chain));
 }
 
-export function WalletSection({ accountId }: { accountId: string }) {
-  const t = useT(wallet);
-  const load = useCallback(() => ok(api.GET("/api/wallets/{account_id}", { params: { path: { account_id: accountId } } })), [accountId]);
-  const page = useLoad(load);
-  const state = useWalletState(accountId);
-  // Bumped after an answer or a sync, so the cards and the hidden tokens load again.
-  const [version, setVersion] = useState(0);
-  const changed = () => {
-    page.reload();
-    state.reload();
-    setVersion((value) => value + 1);
-  };
-  const statuses = new Map((state.data?.statuses ?? []).map((status) => [status.address_id, status]));
-  return (
-    <Loading state={page}>
-      {(data) => {
-        // D185: a Bitcoin wallet sends change to new addresses; before the first sync, say
-        // that Hausbuch will ask about them rather than leave the person wondering.
-        const bitcoinUnsynced = data.addresses.some((address) => address.active && address.chain === "bitcoin" && !address.last_sync);
-        return (
-          <div className="stack">
-            <p className="muted">{t.intro}</p>
-            <div className="card stack">
-              <h2>{t.addresses}</h2>
-              {data.addresses.length === 0 ? (
-                <p className="muted">{t.noAddressAddBelow}</p>
-              ) : (
-                <AddressTable accountId={accountId} addresses={data.addresses} statuses={statuses} onChanged={changed} />
-              )}
-              {bitcoinUnsynced ? (
-                <div className="notice notice-info">
-                  <p>{t.bitcoinChange}</p>
-                </div>
-              ) : null}
-              <ErrorNotice error={state.error} />
-            </div>
-            {state.data ? <SyncPanel accountId={accountId} state={state.data} onPoll={state.reload} onSynced={changed} /> : null}
-            <GroupCards accountId={accountId} version={version} onChanged={changed} />
-            <HiddenTokens accountId={accountId} version={version} onChanged={changed} />
-            <AnsweredGroups accountId={accountId} version={version} onChanged={changed} />
-            <AddAddress accountId={accountId} onAdded={changed} />
-          </div>
-        );
-      }}
-    </Loading>
-  );
-}
-
-function AddressTable({
-  accountId,
-  addresses,
-  statuses,
-  onChanged,
-}: {
-  accountId: string;
-  addresses: WalletAddress[];
-  statuses: Map<string, WalletAddressStatus>;
-  onChanged: () => void;
-}) {
-  const t = useT(wallet);
-  return (
-    <div className="table-wrap">
-      <table>
-        <thead>
-          <tr>
-            <th>{t.colChain}</th>
-            <th>{t.colAddress}</th>
-            <th>{t.colKind}</th>
-            <th>{t.colStatus}</th>
-            <th aria-label={t.colActions} />
-          </tr>
-        </thead>
-        <tbody>
-          {addresses.map((address) => (
-            <AddressRow key={address.id} accountId={accountId} address={address} status={statuses.get(address.id)} onChanged={onChanged} />
-          ))}
-        </tbody>
-      </table>
-    </div>
-  );
-}
-
-function AddressRow({
+/** One address in the panel opened from its row (mockup 35b frame 23): the last read in plain words
+ * with what to do, and the actions „Bezeichnung ändern“, „Adresse kopieren“ and „Adresse
+ * stilllegen“ / „Wieder aktivieren“. The full address goes from the answer straight to the
+ * clipboard: it is never put into state or the page. */
+export function AddressManage({
   accountId,
   address,
   status,
@@ -151,6 +75,7 @@ function AddressRow({
   onChanged: () => void;
 }) {
   const t = useT(wallet);
+  const c = useT(accountCards);
   const [editing, setEditing] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
@@ -170,27 +95,26 @@ function AddressRow({
     }
   }
 
-  // The full address goes from the answer straight to the clipboard: it is never put into
-  // state or the page. If the browser refuses the clipboard, it is not shown instead. Safari
-  // allows a clipboard write only within the click itself, so where the browser has
+  // Safari allows a clipboard write only within the click itself, so where the browser has
   // ClipboardItem the write starts at once with the address still being fetched; elsewhere
-  // the address is written once it has arrived.
+  // the address is written once it has arrived. If the browser refuses the clipboard, the
+  // address is not shown instead.
   async function copy() {
     setBusy(true);
     setError(null);
     setCopied(null);
-    const address = ok(api.GET("/api/wallets/{account_id}/addresses/{address_id}/plain", path)).then((plain) => plain.address);
+    const plain = ok(api.GET("/api/wallets/{account_id}/addresses/{address_id}/plain", path)).then((answer) => answer.address);
     try {
       if (typeof ClipboardItem !== "undefined" && typeof navigator.clipboard?.write === "function") {
-        const blob = address.then((text) => new Blob([text], { type: "text/plain" }));
+        const blob = plain.then((text) => new Blob([text], { type: "text/plain" }));
         await navigator.clipboard.write([new ClipboardItem({ "text/plain": blob })]);
       } else {
-        await navigator.clipboard.writeText(await address);
+        await navigator.clipboard.writeText(await plain);
       }
       setCopied("ok");
     } catch {
       // Either the request failed (its error is shown) or the clipboard refused.
-      await address.then(
+      await plain.then(
         () => setCopied("blocked"),
         (caught: unknown) => setError(caught),
       );
@@ -199,17 +123,39 @@ function AddressRow({
     }
   }
 
+  const badge = status ? STATE_BADGE[status.state] : null;
   return (
-    <tr>
-      <td>{CHAIN[address.chain]}</td>
-      <td>
-        <code>{address.address_masked}</code>
-        {address.active ? null : (
+    <>
+      <Card variant="top" tone="cre">
+        <CardHead icon={<CardIcon name="key" />}>
+          {CHAIN[address.chain]} · {address.address_masked}
+        </CardHead>
+        <span className="k-one">
+          {address.label ? `${address.label} · ` : ""}
+          {ADDRESS_KIND[address.kind]}
+          {address.active ? "" : ` · ${t.retiredTag}`}
+        </span>
+        {status ? (
           <>
-            {" "}
-            <span className="tag">{t.retiredTag}</span>
+            <span className="k-chips">
+              <Chip neutral={!badge?.className.includes("badge-")} tone={badge?.className.includes("danger") ? "down" : badge?.className.includes("warn") ? "warn" : undefined}>
+                {badge?.label}
+              </Chip>
+            </span>
+            <span className="k-one">{status.text}</span>
+            {status.todo ? <span className="k-one">{t.whatToDo(status.todo)}</span> : null}
+            {status.setting ? (
+              <span className="k-one">
+                {t.keySetting} <code>{status.setting}</code>
+              </span>
+            ) : null}
           </>
+        ) : (
+          <span className="k-one">{address.active ? "…" : t.notRead}</span>
         )}
+      </Card>
+      <Card variant="top" tone="cfe">
+        <CardHead icon={<CardIcon name="pencil" />}>{c.manageAddressTitle}</CardHead>
         {editing ? (
           <LabelForm
             accountId={accountId}
@@ -220,61 +166,30 @@ function AddressRow({
             }}
             onCancel={() => setEditing(false)}
           />
-        ) : address.label ? (
-          <p className="cell-detail">{address.label}</p>
-        ) : null}
-        {copied === "ok" ? <p className="cell-detail">{t.copiedToClipboard}</p> : null}
-        {copied === "blocked" ? (
-          <p className="cell-detail">{t.clipboardBlocked}</p>
-        ) : null}
+        ) : (
+          <div className="k-rows">
+            <button type="button" className="wallet-action" onClick={() => setEditing(true)} disabled={busy}>
+              <span>{t.changeLabel}</span>
+              <span aria-hidden="true">›</span>
+            </button>
+            <button type="button" className="wallet-action" onClick={() => void copy()} disabled={busy}>
+              <span>
+                {t.copy}
+                <span className="k-sub">{c.copySub}</span>
+              </span>
+            </button>
+            <button type="button" className="wallet-action" onClick={() => void setActive(!address.active)} disabled={busy}>
+              <span>
+                {address.active ? t.retireAddress : t.reactivate}
+                <span className="k-sub">{address.active ? c.retireSub : c.reactivateSub}</span>
+              </span>
+            </button>
+          </div>
+        )}
+        {copied === "ok" ? <span className="k-one">{t.copiedToClipboard}</span> : null}
+        {copied === "blocked" ? <span className="k-one">{t.clipboardBlocked}</span> : null}
         <ErrorNotice error={error} />
-      </td>
-      <td>{ADDRESS_KIND[address.kind]}</td>
-      <td>
-        {status ? <AddressStatusCell status={status} /> : <span className="muted">{address.active ? "…" : t.notRead}</span>}
-      </td>
-      <td>
-        <div className="row">
-          <button type="button" className="secondary" onClick={() => void copy()} disabled={busy}>
-            {t.copy}
-          </button>
-          {editing ? null : (
-            <button type="button" className="secondary" onClick={() => setEditing(true)} disabled={busy}>
-              {t.changeLabel}
-            </button>
-          )}
-          {address.active ? (
-            <button type="button" className="secondary" onClick={() => void setActive(false)} disabled={busy}>
-              {t.retireAddress}
-            </button>
-          ) : (
-            <button type="button" className="secondary" onClick={() => void setActive(true)} disabled={busy}>
-              {t.reactivate}
-            </button>
-          )}
-        </div>
-      </td>
-    </tr>
-  );
-}
-
-/** The last read of one address in plain words, with what to do and, when the cure is a
- * key (typed under Einstellungen › Zugangsschlüssel, phase 6 D260, or a Scaleway container
- * variable), the variable's name (never its value). */
-function AddressStatusCell({ status }: { status: WalletAddressStatus }) {
-  const t = useT(wallet);
-  const badge = STATE_BADGE[status.state];
-  return (
-    <>
-      <span className={badge.className}>{badge.label}</span>
-      <p className="cell-detail">{status.text}</p>
-      {status.todo ? <p className="cell-detail todo-text">{t.whatToDo(status.todo)}</p> : null}
-      {status.setting ? (
-        <p className="cell-detail">
-          {t.keySetting}{" "}
-          <code>{status.setting}</code>
-        </p>
-      ) : null}
+      </Card>
     </>
   );
 }
@@ -321,9 +236,11 @@ function LabelForm({
       <Field id={`${id}-label`} label={t.label} hint={t.labelEmptyHint} errors={form.of("label")}>
         <input type="text" value={label} onChange={(e) => setLabel(e.target.value)} maxLength={100} autoComplete="off" />
       </Field>
-      <div className="row">
-        <Submit busy={busy}>{c.save}</Submit>
-        <button type="button" className="secondary" onClick={onCancel}>
+      <div className="k-btns">
+        <Submit busy={busy} className="k-btn">
+          {c.save}
+        </Submit>
+        <button type="button" className="k-btn k-sec" onClick={onCancel}>
           {c.cancel}
         </button>
       </div>
@@ -332,7 +249,7 @@ function LabelForm({
   );
 }
 
-function AddAddress({ accountId, onAdded }: { accountId: string; onAdded: () => void }) {
+export function AddAddress({ accountId, onAdded }: { accountId: string; onAdded: () => void }) {
   const t = useT(wallet);
   const [chain, setChain] = useState<Chain>("ethereum");
   const [address, setAddress] = useState("");
@@ -369,9 +286,16 @@ function AddAddress({ accountId, onAdded }: { accountId: string; onAdded: () => 
   }
 
   return (
-    <form className="card stack" onSubmit={submit} noValidate>
-      <h2>{t.addAddress}</h2>
-      <div className="grid">
+    <form className="k-card k-top k-tone-cre stack" onSubmit={submit} noValidate>
+      <span className="k-head">
+        <span className="k-title">
+          <span className="k-ic" aria-hidden="true">
+            <CardIcon name="plus" />
+          </span>
+          {t.addAddress}
+        </span>
+      </span>
+      <div className="stack">
         <Field
           id="wallet-chain"
           label={t.colChain}
@@ -421,9 +345,9 @@ function AddAddress({ accountId, onAdded }: { accountId: string; onAdded: () => 
           <p className="muted hint">{t.alsoEvmHint}</p>
         </div>
       ) : null}
-      <div className="row">
-        <Submit busy={busy}>{t.addAddress}</Submit>
-      </div>
+      <Submit busy={busy} className="k-btn k-full">
+        {t.addAddress}
+      </Submit>
       {added !== null ? <Notice>{t.addedFor(added.map((value) => CHAIN[value]).join(", "))}</Notice> : null}
       <FormBanner errors={form.errors} />
     </form>

@@ -310,8 +310,7 @@ function MonthCard({ account, month, monthSelect }: { account: Account; month: s
   return (
     <Card variant="top" tone="cfe" label={name} className="month-main">
       <div className="month-head">
-        <CardHead icon={<CardIcon name="list" />}>{name}</CardHead>
-        {monthSelect}
+        <CardHead icon={<CardIcon name="list" />}>{monthSelect}</CardHead>
       </div>
       {data ? (
         <>
@@ -388,7 +387,7 @@ function LineList({
     }[line.allocation_status as string] ?? null;
     const sub: ReactNode = chip ? (
       <>
-        {shortDay(line.booking_date)} · {chip.tone === "warn" ? <Chip tone="warn">{chip.text}</Chip> : <Chip neutral>{chip.text}</Chip>}
+        <span className="row-day">{shortDay(line.booking_date)}</span> · {chip.tone === "warn" ? <Chip tone="warn">{chip.text}</Chip> : <Chip neutral>{chip.text}</Chip>}
       </>
     ) : (
       `${shortDay(line.booking_date)} · ${categoryText(line, t)}`

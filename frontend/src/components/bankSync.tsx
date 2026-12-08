@@ -68,9 +68,9 @@ import { ErrorNotice } from "@/lib/ErrorNotice";
 
 import { CardIcon } from "./cardIcon";
 import { Field, FormBanner, Submit, useFormErrors } from "./form";
-import { Button, Card, CardHead, Fold, RowList, type CardLink } from "./kit";
+import { Button, Card, CardHead, Chip, Fold, RowList, Toggle, type CardLink } from "./kit";
 import { BALANCE_SOURCE, SYNC_STATUS, SYNC_TRIGGER } from "./labels";
-import { ActionDialog, Facts } from "./ui";
+import { ActionDialog } from "./ui";
 import { useLoad } from "./useLoad";
 
 /** The states in which a run is still going and the card polls it. */
@@ -328,32 +328,38 @@ export function BankSyncCard({
       ) : connection === null ? (
         <>
           <Card variant="top" tone="cre">
-            <CardHead icon={<CardIcon name="sync" />}>{t.title}</CardHead>
-            <p className="muted">{t.intro}</p>
+            <CardHead icon={<CardIcon name="sync" />}>{t.setUp}</CardHead>
+            <span className="k-one">{t.intro}</span>
             <ConnectionCreateForm account={account} slots={state.data.slots} onCreated={reload} />
           </Card>
           <UnusedPins slots={state.data.slots} onChanged={reload} />
         </>
       ) : (
         <>
+          <Card variant="top" tone="cre" className="sync-main">
+            <span className="k-xl sync-state">{connection.auto_sync ? cards.syncDaily : cards.syncManual}</span>
+            <span className="k-one">{cards.syncSubLine(account.label)}</span>
+            <span className="k-chips">
+              {latest ? (
+                <Chip tone={latest.status === "failed" ? "down" : latest.status === "done" || latest.status === "nothing_new" ? "up" : undefined} neutral={!["failed", "done", "nothing_new"].includes(latest.status)}>
+                  {cards.syncLastChip(f.dateTime(latest.finished_at ?? latest.created_at))}
+                </Chip>
+              ) : (
+                <Chip neutral>{cards.syncNeverChip}</Chip>
+              )}
+              {connection.sca_confirmed_at ? <Chip nb>{cards.syncApprovalGiven}</Chip> : <Chip tone="warn">{cards.syncApprovalNone}</Chip>}
+            </span>
+          </Card>
           <Card variant="top" tone="cre">
-            <CardHead icon={<CardIcon name="sync" />}>{t.title}</CardHead>
-            <p className="muted">{t.intro}</p>
+            <CardHead icon={<CardIcon name="sync" />}>{cards.syncFetchTitle}</CardHead>
             <ConnectionSwitch
               connection={connection}
               field="auto_sync"
               label={t.autoSync}
-              hint={t.autoSyncHint}
               locked={connection.auto_sync_allowed ? null : t.autoSyncWaits}
               onSaved={reload}
             />
-            <ConnectionSwitch
-              connection={connection}
-              field="fetch_statements"
-              label={t.fetchStatements}
-              hint={t.fetchStatementsHint}
-              onSaved={reload}
-            />
+            <ConnectionSwitch connection={connection} field="fetch_statements" label={t.fetchStatements} onSaved={reload} />
             {connection.statements_refusal ? (
               <StatementsRefused refusal={connection.statements_refusal} bankName={connection.bank_name ?? null} />
             ) : null}
@@ -361,18 +367,6 @@ export function BankSyncCard({
               <Button onClick={() => void start()} disabled={starting || busy}>
                 {starting ? t.starting : busy ? t.running : expired ? t.syncAgain : t.syncNow}
               </Button>
-              <ActionDialog label={t.changeLogin} title={t.dialogTitle(t.changeLogin)}>
-                {(close) => (
-                  <ConnectionEditForm
-                    connection={connection}
-                    slots={state.data!.slots}
-                    onSaved={() => {
-                      close();
-                      reload();
-                    }}
-                  />
-                )}
-              </ActionDialog>
             </div>
             <ErrorNotice error={startError} />
             {current ? (
@@ -385,6 +379,19 @@ export function BankSyncCard({
               />
             ) : null}
             <ErrorNotice error={pollError} />
+            <Fold
+              openLabel={cards.syncHowOpen}
+              closeLabel={cards.syncHowClose}
+              more={
+                <div className="sync-how">
+                  <p>{t.intro}</p>
+                  <p>{t.autoSyncHint}</p>
+                  <p>{t.fetchStatementsHint}</p>
+                </div>
+              }
+            >
+              {null}
+            </Fold>
           </Card>
           <Card variant="top" tone="cfe">
             <CardHead icon={<CardIcon name="key" />}>{cards.syncAccessTitle}</CardHead>
@@ -407,6 +414,18 @@ export function BankSyncCard({
               <StatementList statements={state.data.statements} latest={latest} />
             </Card>
           ) : null}
+          <ActionDialog label={t.changeLogin} title={t.dialogTitle(t.changeLogin)} buttonClass="k-btn k-sec k-full">
+            {(close) => (
+              <ConnectionEditForm
+                connection={connection}
+                slots={state.data!.slots}
+                onSaved={() => {
+                  close();
+                  reload();
+                }}
+              />
+            )}
+          </ActionDialog>
         </>
       )}
     </section>
@@ -572,7 +591,7 @@ function PinPanel({
   }
 
   const change = (label: string) => (
-    <ActionDialog label={label} title={t.dialogTitle(label)}>
+    <ActionDialog label={label} title={t.dialogTitle(label)} buttonClass="k-btn k-sec sync-small">
       {(close) => (
         <PinForm
           slot={slot}
@@ -608,7 +627,7 @@ function PinPanel({
             {pin.source === "app" ? (
               <>
                 {change(t.changePin)}
-                <button type="button" className="danger" onClick={() => void remove()} disabled={busy}>
+                <button type="button" className="danger sync-small" onClick={() => void remove()} disabled={busy}>
                   {t.deletePin}
                 </button>
               </>
@@ -673,39 +692,43 @@ function UnusedPins({ slots, onChanged }: { slots: Slots; onChanged: () => void 
 
 function ConnectionFacts({ connection }: { connection: BankConnection }) {
   const t = useT(bankSync);
+  const cards = useT(accountCards);
   const f = useFormat();
+  const rows: [string, ReactNode][] = [
+    ...(connection.bank_name ? ([[t.factBankName, connection.bank_name]] as [string, ReactNode][]) : []),
+    [t.factBankCode, connection.bank_code],
+    [t.factUrl, connection.fints_url],
+    [
+      t.factLogin,
+      connection.name_readable ? (
+        connection.login_masked
+      ) : (
+        <>
+          <strong>{t.loginUnreadableLead}</strong>
+          {t.loginUnreadableText}
+        </>
+      ),
+    ],
+    [t.factSlot, connection.credential_slot],
+    [
+      t.factApproval,
+      connection.sca_confirmed_at
+        ? t.approvalLast(dayAfter(connection.sca_confirmed_at, 0), dayAfter(connection.sca_confirmed_at, SCA_DAYS))
+        : t.approvalNone(connection.approval_text),
+    ],
+    ...(connection.last_booking_on ? ([[cards.syncFactLinesUntil, f.date(connection.last_booking_on)]] as [string, ReactNode][]) : []),
+  ];
   return (
-    <Facts
-      rows={[
-        [t.factBankCode, connection.bank_code],
-        ...(connection.bank_name ? ([[t.factBankName, connection.bank_name]] as [string, ReactNode][]) : []),
-        [t.factUrl, connection.fints_url],
-        [
-          t.factLogin,
-          connection.name_readable ? (
-            connection.login_masked
-          ) : (
-            <>
-              <strong>{t.loginUnreadableLead}</strong>
-              {t.loginUnreadableText}
-            </>
-          ),
-        ],
-        [t.factSlot, t.quotedSlot(connection.credential_slot)],
-        [
-          t.factApproval,
-          connection.sca_confirmed_at
-            ? t.approvalLast(dayAfter(connection.sca_confirmed_at, 0), dayAfter(connection.sca_confirmed_at, SCA_DAYS))
-            : t.approvalNone(connection.approval_text),
-        ],
-        [
-          t.factLastSync,
-          connection.last_sync_at
-            ? `${f.dateTime(connection.last_sync_at)}${connection.last_booking_on ? t.linesUntil(f.date(connection.last_booking_on)) : ""}`
-            : t.noSyncYet,
-        ],
-      ]}
-    />
+    <RowList>
+      {rows.map(([label, value]) => (
+        <div key={label} className="k-row k-two sync-fact">
+          <span className="k-label">
+            <span>{label}</span>
+          </span>
+          <span className="k-fig">{value}</span>
+        </div>
+      ))}
+    </RowList>
   );
 }
 
@@ -725,9 +748,9 @@ function StatementsRefused({ refusal, bankName }: { refusal: StatementsRefusal; 
   const meaning = refusalMeaning(refusal.code);
   const code = meaning ? t.refusalCodeMeaning(refusal.code, meaning) : t.refusalCode(refusal.code);
   return (
-    <p className="notice notice-warn" role="status">
+    <span className="k-one sync-refused" role="status">
       {t.statementsRefused(bankName, code)}
-    </p>
+    </span>
   );
 }
 
@@ -737,14 +760,12 @@ function ConnectionSwitch({
   connection,
   field,
   label,
-  hint,
   locked = null,
   onSaved,
 }: {
   connection: BankConnection;
   field: "auto_sync" | "fetch_statements";
   label: string;
-  hint: ReactNode;
   /** Why the switch cannot be turned on yet (D173 (5)); turning it off stays possible. */
   locked?: ReactNode;
   onSaved: () => void;
@@ -775,19 +796,12 @@ function ConnectionSwitch({
   }
 
   return (
-    <div className="field">
-      <label className="inline" htmlFor={id}>
-        <input
-          id={id}
-          type="checkbox"
-          checked={on}
-          disabled={busy || (locked !== null && !on)}
-          onChange={(e) => void change(e.target.checked)}
-        />{" "}
-        {label}
-      </label>
-      {locked !== null ? <p className="hint">{locked}</p> : null}
-      <p className="muted hint">{hint}</p>
+    <div className="sync-switch">
+      <div className="sync-switch-row">
+        <span id={id}>{label}</span>
+        <Toggle tone="cre" on={on} label={label} disabled={busy || (locked !== null && !on)} onChange={(value) => void change(value)} />
+      </div>
+      {locked !== null ? <span className="k-one">{locked}</span> : null}
       <ErrorNotice error={error} />
     </div>
   );
@@ -1068,26 +1082,24 @@ function ConnectionCreateForm({ account, slots, onCreated }: { account: Account;
 
   return (
     <form className="stack" onSubmit={submit} noValidate aria-label={t.setUp}>
-      <p>{t.setUpIntro}</p>
-      <div className="grid">
-        <Field id={`${ids}-blz`} label={t.factBankCode} hint={t.bankCodeHint} errors={form.of("bank_code")}>
-          <input type="text" inputMode="numeric" value={bankCode} onChange={(e) => changeBankCode(e.target.value)} autoComplete="off" spellCheck={false} />
+      <p className="muted">{t.setUpIntro}</p>
+      <Field id={`${ids}-slot`} label={t.slotLabel} hint={t.slotHint} errors={form.of("credential_slot")}>
+        <input type="text" value={slot} onChange={(e) => setSlot(e.target.value)} autoComplete="off" spellCheck={false} />
+      </Field>
+      <Field id={`${ids}-blz`} label={t.factBankCode} hint={t.bankCodeHint} errors={form.of("bank_code")}>
+        <input type="text" inputMode="numeric" value={bankCode} onChange={(e) => changeBankCode(e.target.value)} autoComplete="off" spellCheck={false} />
+      </Field>
+      <Field id={`${ids}-url`} label={t.factUrl} hint={t.urlHint} errors={form.of("fints_url")}>
+        <input type="url" value={url} onChange={(e) => setUrl(e.target.value)} autoComplete="off" spellCheck={false} placeholder="https://" />
+      </Field>
+      <Field id={`${ids}-login`} label={t.factLogin} hint={t.loginHint} errors={form.of("login_name")}>
+        <input type="text" value={login} onChange={(e) => setLogin(e.target.value)} autoComplete="off" spellCheck={false} />
+      </Field>
+      {askPin ? (
+        <Field id={`${ids}-pin`} label={t.pinLabel} hint={t.pinHint} errors={form.of("pin")}>
+          <PinInput value={pin} onChange={setPin} />
         </Field>
-        <Field id={`${ids}-url`} label={t.factUrl} hint={t.urlHint} errors={form.of("fints_url")}>
-          <input type="url" value={url} onChange={(e) => setUrl(e.target.value)} autoComplete="off" spellCheck={false} placeholder="https://" />
-        </Field>
-        <Field id={`${ids}-login`} label={t.factLogin} hint={t.loginHint} errors={form.of("login_name")}>
-          <input type="text" value={login} onChange={(e) => setLogin(e.target.value)} autoComplete="off" spellCheck={false} />
-        </Field>
-        <Field id={`${ids}-slot`} label={t.slotLabel} hint={t.slotHint} errors={form.of("credential_slot")}>
-          <input type="text" value={slot} onChange={(e) => setSlot(e.target.value)} autoComplete="off" spellCheck={false} />
-        </Field>
-        {askPin ? (
-          <Field id={`${ids}-pin`} label={t.pinLabel} hint={t.pinHint} errors={form.of("pin")}>
-            <PinInput value={pin} onChange={setPin} />
-          </Field>
-        ) : null}
-      </div>
+      ) : null}
       {slotValid ? (
         <p className={current.readable ? "muted" : "notice notice-warn"}>
           {askPin && current.source === "none" ? (
@@ -1098,9 +1110,9 @@ function ConnectionCreateForm({ account, slots, onCreated }: { account: Account;
         </p>
       ) : null}
       <FormBanner errors={form.errors} />
-      <div className="row">
-        <Submit busy={busy}>{t.setUp}</Submit>
-      </div>
+      <Submit busy={busy} className="k-btn k-full">
+        {t.setUp}
+      </Submit>
     </form>
   );
 }

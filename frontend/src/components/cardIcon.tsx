@@ -114,6 +114,12 @@ const ICONS = {
       <path d="M12 10v5M12 18h.01" />
     </>
   ),
+  bell: (
+    <>
+      <path d="M6 17V11a6 6 0 0 1 12 0v6l2 2H4z" />
+      <path d="M10 21h4" />
+    </>
+  ),
   plus: <path d="M12 5v14M5 12h14" />,
   search: (
     <>

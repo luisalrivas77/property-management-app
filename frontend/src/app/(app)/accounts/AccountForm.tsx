@@ -25,13 +25,15 @@ import { useState, type FormEvent } from "react";
 import { api, ok } from "@/api/client";
 import { ApiError } from "@/api/errors";
 import type { Account, AccountKind, AccountPatch, AccountPurpose, Owner, OwnershipShare } from "@/api/schemas";
+import { CardIcon, type IconName } from "@/components/cardIcon";
 import { collector, Field, FormBanner, Submit, useFormErrors } from "@/components/form";
+import { Button, Card, CardHead, SegSwitch, type SegOption, type Tone } from "@/components/kit";
 import { todayIso } from "@/components/format";
 import { decimalInput, toSignedMoneyString } from "@/components/input";
 import { ACCOUNT_KIND, ACCOUNT_PURPOSE } from "@/components/labels";
-import { Facts } from "@/components/ui";
 import { useLoad } from "@/components/useLoad";
 import { useT } from "@/i18n";
+import { accountCards } from "@/i18n/accountCards";
 import { accountForms } from "@/i18n/accountForms";
 import { common as commonText } from "@/i18n/common";
 import { ErrorNotice } from "@/lib/ErrorNotice";
@@ -51,6 +53,29 @@ const EXCHANGES = ["BISON", "Binance", "Kraken"] as const;
 /** A joint wallet's reason, as the household design records it (6 Nov 2026). */
 const JOINT_REASON = "Coins vom Gemeinschaftskonto bezahlt";
 const JOINT = "joint";
+
+/** The icon and colour of each kind in the picker and the details card (the mockup's tones: bank
+ * blue, card pink, depot purple, exchange green, wallet teal). */
+const KIND_STYLE: Record<AccountKind, { icon: IconName; tone: string }> = {
+  bank_current: { icon: "bank", tone: "k-tone-cn" },
+  bank_savings: { icon: "bank", tone: "k-tone-cn" },
+  credit_card: { icon: "card", tone: "k-tone-ckl" },
+  depot: { icon: "depot", tone: "k-tone-cmo" },
+  exchange: { icon: "exchange", tone: "k-tone-cs" },
+  wallet: { icon: "wallet", tone: "k-tone-cre" },
+};
+
+function kindSub(t: (typeof accountCards)["de"], kind: AccountKind): string {
+  const subs: Record<AccountKind, string> = {
+    bank_current: t.kindSubBankCurrent,
+    bank_savings: t.kindSubBankSavings,
+    credit_card: t.kindSubCreditCard,
+    depot: t.kindSubDepot,
+    exchange: t.kindSubExchange,
+    wallet: t.kindSubWallet,
+  };
+  return subs[kind];
+}
 
 const loadOwners = () => ok(api.GET("/api/owners"));
 
@@ -81,6 +106,7 @@ export function AccountForm({ account, initialKind }: { account?: Account; initi
   const [kind, setKind] = useState<AccountKind>(account?.kind ?? offered ?? "bank_current");
   const [purpose, setPurpose] = useState<AccountPurpose>(account?.purpose ?? "private");
   const [provider, setProvider] = useState(account?.provider ?? "");
+  const [step, setStep] = useState<"kind" | "details">(account || offered ? "details" : "kind");
   const [busy, setBusy] = useState(false);
   const form = useFormErrors(KEYS, CODE_FIELDS);
   const card = kind === "credit_card";
@@ -183,235 +209,241 @@ export function AccountForm({ account, initialKind }: { account?: Account; initi
     }
   }
 
-  return (
-    <form className="stack" onSubmit={submit} noValidate>
-      <div className="grid">
-        <Field
-          id="account-kind"
-          label={t.kind}
-          description={t.kindDescription}
-          errors={form.of("kind")}
-        >
-          <select value={kind} onChange={(e) => setKind(e.target.value as AccountKind)} disabled={kinds.length === 1}>
-            {kinds.map((value) => (
-              <option key={value} value={value}>
-                {ACCOUNT_KIND[value]}
-              </option>
+  const c2 = useT(accountCards);
+  const typeLabel = ACCOUNT_KIND[kind];
+  const ownerOptions: SegOption<string>[] = [
+    ...(ownerList.length === 2 ? [{ value: JOINT, label: t.walletJointShort }] : []),
+    ...ownerList.map((owner) => ({ value: owner.id, label: t.walletAlone(owner.full_name) })),
+  ];
+
+  // A new account first asks for its kind, then for its details (mockup 35b frames 24–26); an
+  // existing one, or a link that names the kind, goes straight to the details.
+  if (!account && step === "kind") {
+    return (
+      <div className="k-stack">
+        <Card variant="top" tone="cn">
+          <CardHead icon={<CardIcon name="plus" />}>{c2.kindCardTitle}</CardHead>
+          <div className="account-kind-options" role="radiogroup" aria-label={t.kind}>
+            {NEW_KINDS.map((value) => (
+              <label key={value} className="account-kind-option" data-checked={kind === value ? "" : undefined}>
+                <input type="radio" name="account-kind" checked={kind === value} onChange={() => setKind(value)} />
+                <span className={`account-kind-ic ${KIND_STYLE[value].tone}`} aria-hidden="true">
+                  <CardIcon name={KIND_STYLE[value].icon} />
+                </span>
+                <span className="account-kind-text">
+                  <strong>{ACCOUNT_KIND[value]}</strong>
+                  <span className="k-sub">{kindSub(c2, value)}</span>
+                </span>
+              </label>
             ))}
-          </select>
-        </Field>
-        {card || depot || exchange || wallet ? null : (
-          <Field
-            id="account-purpose"
-            label={t.purpose}
-            description={t.purposeDescription}
-            errors={form.of("purpose")}
-          >
-            <select value={purpose} onChange={(e) => setPurpose(e.target.value as AccountPurpose)}>
-              {(Object.keys(ACCOUNT_PURPOSE) as AccountPurpose[]).map((value) => (
-                <option key={value} value={value}>
-                  {ACCOUNT_PURPOSE[value]}
-                </option>
-              ))}
-            </select>
-          </Field>
-        )}
+          </div>
+        </Card>
+        <Button className="k-full" onClick={() => setStep("details")}>
+          {c2.next}
+        </Button>
+        <div className="row">
+          <Link href="/accounts">{c.cancel}</Link>
+        </div>
       </div>
-      <div className="grid">
-        <Field
-          id="account-label"
-          label={t.label}
-          hint={
-            card ? t.labelHintCard : depot ? t.labelHintDepot : exchange ? t.labelHintExchange : wallet ? t.labelHintWallet : t.labelHintBank
-          }
-          description={t.labelDescription}
-          errors={form.of("label")}
-        >
-          <input type="text" value={label} onChange={(e) => setLabel(e.target.value)} required maxLength={100} autoComplete="off" />
-        </Field>
-        {exchange ? (
-          <Field
-            id="account-provider"
-            label={t.exchange}
-            description={t.exchangeDescription}
-            errors={form.of("provider")}
-          >
-            <select value={provider} onChange={(e) => setProvider(e.target.value)} disabled={account != null} required>
-              <option value="">{t.pleaseChoose}</option>
-              {EXCHANGES.map((name) => (
-                <option key={name} value={name}>
-                  {name}
-                </option>
-              ))}
-            </select>
-          </Field>
-        ) : wallet ? (
-          <Field
-            id="account-provider"
-            label={t.provider}
-            hint={t.walletProviderHint}
-            description={t.walletProviderDescription}
-            errors={form.of("provider")}
-          >
-            <input type="text" value={provider} onChange={(e) => setProvider(e.target.value)} required maxLength={100} autoComplete="off" />
-          </Field>
-        ) : (
-          <Field
-            id="account-bank"
-            label={t.bank}
-            description={
-              card
-                ? t.bankDescriptionCard
-                : depot
-                  ? t.bankDescriptionDepot
-                  : t.bankDescriptionBank
-            }
-            errors={form.of("bank")}
-          >
-            <input type="text" value={bank} onChange={(e) => setBank(e.target.value)} required autoComplete="off" />
-          </Field>
-        )}
-        {card ? (
-          <Field
-            id="account-provider"
-            label={t.provider}
-            hint={t.cardProviderHint}
-            description={t.cardProviderDescription}
-            errors={form.of("provider")}
-          >
-            <input type="text" value={provider} onChange={(e) => setProvider(e.target.value)} maxLength={100} autoComplete="off" />
-          </Field>
-        ) : null}
-        {account || card || exchange || wallet ? null : (
-          <Field
-            id="account-iban"
-            label={t.iban}
-            hint={depot ? t.ibanHintDepot : t.ibanHint}
-            description={
-              depot
-                ? t.ibanDescriptionDepot
-                : t.ibanDescription
-            }
-            errors={form.of("iban")}
-          >
-            <input type="text" value={iban} onChange={(e) => setIban(e.target.value)} required={!depot} autoComplete="off" spellCheck={false} />
-          </Field>
-        )}
-        {exchange || wallet ? null : (
-          <>
-            <Field
-              id="account-opening"
-              label={t.opening}
-              hint={
-                card
-                  ? t.openingHintCard
-                  : depot
-                    ? t.openingHintDepot
-                    : t.openingHintBank
-              }
-              description={t.openingDescription}
-              errors={form.of("opening_balance")}
-            >
-              <input type="text" inputMode="decimal" value={opening} onChange={(e) => setOpening(e.target.value)} required autoComplete="off" />
-            </Field>
-            <Field
-              id="account-opening-on"
-              label={t.openingOn}
-              hint={
-                card
-                  ? t.openingOnHintCard
-                  : depot
-                    ? t.openingOnHintDepot
-                  : t.openingOnHintBank
-              }
-              description={t.openingOnDescription}
-              errors={form.of("opening_balance_on")}
-            >
-              <input type="date" value={openingOn} onChange={(e) => setOpeningOn(e.target.value)} required />
-            </Field>
-          </>
-        )}
-      </div>
-      {card ? (
-        <p className="muted">{t.cardNote}</p>
-      ) : null}
-      {depot && !account ? (
-        <p className="muted">{t.depotNote}</p>
-      ) : null}
-      {exchange && !account ? (
-        <p className="muted">{t.exchangeNote}</p>
-      ) : null}
-      {wallet && !account ? (
-        <>
-          {ownerList.length > 0 ? (
-            <fieldset className={form.of("owners").length > 0 ? "field field-invalid" : "field"}>
-              <legend>{t.walletOwnersLegend}</legend>
-              <div className="stack" role="radiogroup">
-                {ownerList.length === 2 ? (
-                  <label className="inline" htmlFor="wallet-owner-joint">
-                    <input
-                      id="wallet-owner-joint"
-                      type="radio"
-                      name="wallet-owner"
-                      checked={ownerChoice === JOINT}
-                      onChange={() => {
-                        setOwnerPick(JOINT);
-                        setOwnerReason(JOINT_REASON);
-                      }}
-                    />{" "}
-                    {t.walletJoint}
-                  </label>
-                ) : null}
-                {ownerList.map((owner) => (
-                  <label key={owner.id} className="inline" htmlFor={`wallet-owner-${owner.id}`}>
-                    <input
-                      id={`wallet-owner-${owner.id}`}
-                      type="radio"
-                      name="wallet-owner"
-                      checked={ownerChoice === owner.id}
-                      onChange={() => {
-                        setOwnerPick(owner.id);
-                        if (ownerReason === JOINT_REASON) setOwnerReason("");
-                      }}
-                    />{" "}
-                    {t.walletAlone(owner.full_name)}
-                  </label>
-                ))}
-              </div>
-              {form.of("owners").length > 0 ? (
-                <ul className="field-errors">
-                  {form.of("owners").map((message, index) => (
-                    <li key={index}>{message}</li>
+    );
+  }
+
+  const bankKind = !card && !depot && !exchange && !wallet;
+  const cardTitle = account ? c2.editCardTitle : card ? c2.newCardTitle : depot ? c2.newDepotTitle : exchange ? t.exchange : wallet ? c2.walletTitle : c2.detailsTitle;
+  const cardIcon: IconName = account ? "pencil" : bankKind ? "file" : KIND_STYLE[kind].icon;
+  const cardTone = account ? "cn" : bankKind ? "cn" : (KIND_STYLE[kind].tone.replace("k-tone-", "") as Tone);
+
+  return (
+    <form className="k-stack" onSubmit={submit} noValidate>
+      {account ? null : (
+        <div className="account-step">
+          <button type="button" className="link account-step-back" onClick={() => setStep("kind")}>
+            ‹ {c2.kindCardTitle}
+          </button>
+          <span className="account-kind-pill">{typeLabel}</span>
+        </div>
+      )}
+      <Card variant="top" tone={cardTone}>
+        <CardHead icon={<CardIcon name={cardIcon} />}>{cardTitle}</CardHead>
+        <div className="stack">
+          {bankKind && !account ? (
+            <SegSwitch<AccountPurpose>
+              label={t.purpose}
+              value={purpose}
+              onChange={setPurpose}
+              options={[
+                { value: "rental", label: ACCOUNT_PURPOSE.rental },
+                { value: "private", label: ACCOUNT_PURPOSE.private },
+              ]}
+            />
+          ) : null}
+          {account ? (
+            <>
+              <Field id="account-kind" label={t.kind} description={t.kindDescription} errors={form.of("kind")}>
+                <select value={kind} onChange={(e) => setKind(e.target.value as AccountKind)} disabled={kinds.length === 1}>
+                  {kinds.map((value) => (
+                    <option key={value} value={value}>
+                      {ACCOUNT_KIND[value]}
+                    </option>
                   ))}
-                </ul>
-              ) : null}
-            </fieldset>
+                </select>
+              </Field>
+              {card || depot || exchange || wallet ? null : (
+                <Field id="account-purpose" label={t.purpose} description={t.purposeDescription} errors={form.of("purpose")}>
+                  <select value={purpose} onChange={(e) => setPurpose(e.target.value as AccountPurpose)}>
+                    {(Object.keys(ACCOUNT_PURPOSE) as AccountPurpose[]).map((value) => (
+                      <option key={value} value={value}>
+                        {ACCOUNT_PURPOSE[value]}
+                      </option>
+                    ))}
+                  </select>
+                </Field>
+              )}
+            </>
           ) : null}
-          {ownerList.length > 0 ? (
+          <Field
+            id="account-label"
+            label={t.label}
+            hint={card ? t.labelHintCard : depot ? t.labelHintDepot : exchange ? t.labelHintExchange : wallet ? t.labelHintWallet : t.labelHintBank}
+            description={t.labelDescription}
+            errors={form.of("label")}
+          >
+            <input type="text" value={label} onChange={(e) => setLabel(e.target.value)} required maxLength={100} autoComplete="off" />
+          </Field>
+          {exchange ? (
+            <Field id="account-provider" label={t.exchange} description={t.exchangeDescription} errors={form.of("provider")}>
+              <select value={provider} onChange={(e) => setProvider(e.target.value)} disabled={account != null} required>
+                <option value="">{t.pleaseChoose}</option>
+                {EXCHANGES.map((name) => (
+                  <option key={name} value={name}>
+                    {name}
+                  </option>
+                ))}
+              </select>
+            </Field>
+          ) : wallet ? (
             <Field
-              id="wallet-owner-reason"
-              label={t.reasonOptional}
-              hint={ownerChoice === JOINT ? t.walletReasonHint : undefined}
-              description={t.walletReasonDescription}
-              errors={form.of("reason")}
+              id="account-provider"
+              label={t.provider}
+              hint={t.walletProviderHint}
+              description={t.walletProviderDescription}
+              errors={form.of("provider")}
             >
-              <input type="text" value={ownerReason} onChange={(e) => setOwnerReason(e.target.value)} maxLength={500} autoComplete="off" />
+              <input type="text" value={provider} onChange={(e) => setProvider(e.target.value)} required maxLength={100} autoComplete="off" />
+            </Field>
+          ) : (
+            <Field
+              id="account-bank"
+              label={t.bank}
+              description={card ? t.bankDescriptionCard : depot ? t.bankDescriptionDepot : t.bankDescriptionBank}
+              errors={form.of("bank")}
+            >
+              <input type="text" value={bank} onChange={(e) => setBank(e.target.value)} required autoComplete="off" />
+            </Field>
+          )}
+          {card ? (
+            <Field
+              id="account-provider"
+              label={t.provider}
+              hint={t.cardProviderHint}
+              description={t.cardProviderDescription}
+              errors={form.of("provider")}
+            >
+              <input type="text" value={provider} onChange={(e) => setProvider(e.target.value)} maxLength={100} autoComplete="off" />
             </Field>
           ) : null}
-          <p className="muted">
-            {t.walletNote}
-            {ownerList.length === 0 ? t.walletNoteOwners : null}
-          </p>
-        </>
+          {account || card || exchange || wallet ? null : (
+            <Field
+              id="account-iban"
+              label={t.iban}
+              hint={depot ? t.ibanHintDepot : t.ibanHint}
+              description={depot ? t.ibanDescriptionDepot : t.ibanDescription}
+              errors={form.of("iban")}
+            >
+              <input type="text" value={iban} onChange={(e) => setIban(e.target.value)} required={!depot} autoComplete="off" spellCheck={false} />
+            </Field>
+          )}
+          {account && bankKind ? (
+            <Field id="account-iban-masked" label={t.iban} hint={t.ibanFixedNote}>
+              <input type="text" value={account.iban_masked ?? "–"} readOnly />
+            </Field>
+          ) : null}
+          {exchange || wallet ? null : (
+            <>
+              <div className="account-pair">
+                <Field
+                  id="account-opening"
+                  label={t.opening}
+                  hint={card ? t.openingHintCard : depot ? t.openingHintDepot : t.openingHintBank}
+                  description={t.openingDescription}
+                  errors={form.of("opening_balance")}
+                >
+                  <input type="text" inputMode="decimal" value={opening} onChange={(e) => setOpening(e.target.value)} required autoComplete="off" />
+                </Field>
+                <Field
+                  id="account-opening-on"
+                  label={t.openingOn}
+                  hint={card ? t.openingOnHintCard : depot ? t.openingOnHintDepot : t.openingOnHintBank}
+                  description={t.openingOnDescription}
+                  errors={form.of("opening_balance_on")}
+                >
+                  <input type="date" value={openingOn} onChange={(e) => setOpeningOn(e.target.value)} required />
+                </Field>
+              </div>
+            </>
+          )}
+          {card ? <p className="k-one">{t.cardNote}</p> : null}
+          {depot && !account ? <p className="k-one">{t.depotNote}</p> : null}
+          {exchange && !account ? <p className="k-one">{t.exchangeNote}</p> : null}
+        </div>
+      </Card>
+      {wallet && !account ? (
+        <Card variant="top" tone="cre">
+          <CardHead icon={<CardIcon name="people" />}>{t.walletOwnersLegend}</CardHead>
+          <div className="stack">
+            {ownerList.length > 0 ? (
+              <div className={form.of("owners").length > 0 ? "field field-invalid" : "field"}>
+                <SegSwitch<string>
+                  label={t.walletOwnersLegend}
+                  value={ownerChoice}
+                  options={ownerOptions}
+                  onChange={(value) => {
+                    setOwnerPick(value);
+                    if (value === JOINT) setOwnerReason(JOINT_REASON);
+                    else if (ownerReason === JOINT_REASON) setOwnerReason("");
+                  }}
+                />
+                {form.of("owners").length > 0 ? (
+                  <ul className="field-errors">
+                    {form.of("owners").map((message, index) => (
+                      <li key={index}>{message}</li>
+                    ))}
+                  </ul>
+                ) : null}
+              </div>
+            ) : null}
+            {ownerList.length > 0 ? (
+              <Field
+                id="wallet-owner-reason"
+                label={t.reasonOptional}
+                hint={ownerChoice === JOINT ? t.walletReasonHint : undefined}
+                description={t.walletReasonDescription}
+                errors={form.of("reason")}
+              >
+                <input type="text" value={ownerReason} onChange={(e) => setOwnerReason(e.target.value)} maxLength={500} autoComplete="off" />
+              </Field>
+            ) : null}
+            <p className="k-one">
+              {t.walletNote}
+              {ownerList.length === 0 ? t.walletNoteOwners : null}
+            </p>
+          </div>
+        </Card>
       ) : null}
-      {account && !card && !depot && !exchange && !wallet ? (
-        <>
-          <Facts rows={[[t.iban, account.iban_masked ?? "–"]]} />
-          <p className="muted">{t.ibanFixedNote}</p>
-        </>
-      ) : null}
+      <Submit busy={busy} className="k-btn k-full">
+        {account ? c.save : t.createAccount}
+      </Submit>
       <div className="row">
-        <Submit busy={busy}>{account ? c.save : t.createAccount}</Submit>
         <Link href={account ? `/accounts/${account.id}` : "/accounts"}>{c.cancel}</Link>
       </div>
       {form.errors.banner != null ? <ErrorNotice error={form.errors.banner} text={conflictText} /> : <FormBanner errors={form.errors} />}

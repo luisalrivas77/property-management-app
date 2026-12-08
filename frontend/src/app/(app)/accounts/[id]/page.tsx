@@ -33,13 +33,12 @@ import { openDuplicateCount } from "@/components/accounts";
 import { BankSyncCard } from "@/components/bankSync";
 import { CardIcon } from "@/components/cardIcon";
 import { DetailLayout, DetailPanel, useChildLink } from "@/components/DetailPanel";
-import { ExchangeSection } from "@/components/exchange";
+import { ExchangePage, WalletPage } from "@/components/cryptoPages";
 import { FactsCard, FactsPanelBody } from "@/components/accountFacts";
 import { Button, Card, CardHead } from "@/components/kit";
 import { DuplicateCards, DuplicatesNotice, StatementPanelBody, StatementsCard } from "@/components/statementCards";
 import { Loading, TabBar, type Tab } from "@/components/ui";
 import { useLoad } from "@/components/useLoad";
-import { WalletSection } from "@/components/wallet";
 import { useT } from "@/i18n";
 import { accountCards } from "@/i18n/accountCards";
 import { accounts as accountsText } from "@/i18n/accounts";
@@ -121,7 +120,11 @@ function AccountDetail() {
         {(data) =>
           tab === "umsaetze" && data.kind !== "exchange" && data.kind !== "wallet" ? (
             // Konten › Umsätze (phase 10 D269, frame 11): the month card and the bookings.
-            <AccountLinesView account={data} tabs={<TabBar tabs={tabs} current={tab} href={(key) => `/accounts/${id}?tab=${key}`} />} />
+            <AccountLinesView account={data} tabs={<TabBar className="account-tabs" tabs={tabs} current={tab} href={(key) => `/accounts/${id}?tab=${key}`} />} />
+          ) : data.kind === "exchange" ? (
+            <ExchangePage account={data} owners={sources.data?.owners ?? []} parts={sources.data?.accounts[data.id] ?? null} onReload={account.reload} />
+          ) : data.kind === "wallet" ? (
+            <WalletPage account={data} owners={sources.data?.owners ?? []} parts={sources.data?.accounts[data.id] ?? null} onReload={account.reload} />
           ) : (
             <AccountOverview
               account={data}
@@ -220,7 +223,7 @@ function AccountOverview({
           </Link>
         </div>
       </div>
-      {crypto ? null : <TabBar tabs={tabs} current={tab} href={(key) => `/accounts/${id}?tab=${key}`} />}
+      {crypto ? null : <TabBar className="account-tabs" tabs={tabs} current={tab} href={(key) => `/accounts/${id}?tab=${key}`} />}
       <div className="k-stack account-page">
         {tab === "kontoauszuege" && !crypto ? (
           <UploadCard
@@ -245,9 +248,6 @@ function AccountOverview({
         ) : null}
         {tab === "kontoauszuege" || crypto ? <FactsCard account={data} link={factsLink} /> : null}
         {tab === "kontoauszuege" || crypto ? <OwnersCard account={data} owners={owners} link={ownersLink} /> : null}
-        {data.kind === "exchange" ? <p className="muted">{t.exchangePageNote}</p> : null}
-        {data.kind === "exchange" ? <ExchangeSection accountId={data.id} /> : null}
-        {data.kind === "wallet" ? <WalletSection accountId={data.id} /> : null}
         {crypto ? null : tab === "kontoauszuege" ? (
           <>
             {/* Any bank account can fetch over FinTS; a private one only after its history is imported (D163, D173). */}

@@ -29,6 +29,8 @@ test("a camt ZIP imports reconciled, a second upload adds nothing, Umsätze by m
   await navigateTo(page, "Konten");
   await expect(page.getByRole("heading", { name: "Konten" })).toBeVisible();
   await page.getByRole("link", { name: "Konto anlegen" }).click();
+  // The kind first (Girokonto is chosen), then the details (phase 10 §7.36, frames 24–25).
+  await page.getByRole("button", { name: "Weiter" }).click();
   await page.getByLabel("Bezeichnung").fill("Mietkonto");
   await page.getByLabel("Bank", { exact: true }).fill("Sparkasse");
   await page.getByLabel("IBAN").fill(SAMPLE_IBAN);
@@ -138,13 +140,13 @@ test("the same payments in CSV and camt become possible duplicates to merge", as
   await expect(page.locator(".k-row").filter({ hasText: "camt052.zip" }).getByText("nicht abgestimmt", { exact: true })).toBeVisible();
 
   // 19 of the 22 lines pair across formats; the 3 Rechnungsabschluss lines name no counterparty in camt.
-  const tab = page.getByRole("navigation", { name: "Bereiche" }).getByRole("link", { name: /Mögliche Doppelbuchungen/ });
-  await expect(tab).toHaveText("Mögliche Doppelbuchungen (19)");
+  const tab = page.getByRole("navigation", { name: "Bereiche" }).getByRole("link", { name: /Doppelbuchungen/ });
+  await expect(tab).toHaveText("Doppelbuchungen (19)");
   await tab.click();
   const merge = page.getByRole("button", { name: "Zusammenführen" });
   await expect(merge).toHaveCount(19);
   await merge.first().click();
-  await expect(tab).toHaveText("Mögliche Doppelbuchungen (18)");
+  await expect(tab).toHaveText("Doppelbuchungen (18)");
   await expect(page.getByText("1 bereits entschieden")).toBeVisible();
 
   // Every line of both files, April to November, by a booking-date range.

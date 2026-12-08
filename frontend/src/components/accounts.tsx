@@ -21,6 +21,7 @@ import type {
   TransactionAllocationStatus,
 } from "@/api/schemas";
 import { translate, useFormat, useT, type Formatter } from "@/i18n";
+import { accountCards } from "@/i18n/accountCards";
 import { statements } from "@/i18n/accounts";
 import { ErrorNotice } from "@/lib/ErrorNotice";
 
@@ -29,6 +30,8 @@ import { collector, Field, FormBanner, Submit, useFormErrors } from "./form";
 import { formatSharePercent } from "./format";
 import { decimalInput, toSignedMoneyString } from "./input";
 import { ALLOCATION_CATEGORY, BALANCE_SOURCE, DUPLICATE_STATUS, IMPORT_STATUS, STATEMENT_FORMAT } from "./labels";
+import { CardIcon } from "./cardIcon";
+import { Card, CardHead, Fold } from "./kit";
 import { ActionDialog } from "./ui";
 
 // --- upload ---------------------------------------------------------------------------
@@ -96,6 +99,7 @@ export function StatementUpload({
   depot?: boolean;
 }) {
   const t = useT(statements);
+  const c = useT(accountCards);
   const inputId = useId();
   const input = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
@@ -131,51 +135,60 @@ export function StatementUpload({
     }
   }
 
+  const title = card ? t.uploadCard : t.uploadStatement;
+  const formats = card ? c.formatsCard : depot ? c.formatsDepot : c.formatsBank;
+  const hint = card ? t.hintCard : depot ? t.hintDepot : t.hintBank;
+  // The upload is the first card of the panel and of the page (mockup 35b frames 8–10, 27): the
+  // dashed box with its two lines; what the upload said comes under the card as notices.
   return (
-    <div className="stack">
-      <div
-        className={over ? "dropzone over" : "dropzone"}
-        onDragOver={(event) => {
-          event.preventDefault();
-          setOver(true);
-        }}
-        onDragLeave={() => setOver(false)}
-        onDrop={(event) => {
-          event.preventDefault();
-          setOver(false);
-          void upload(event.dataTransfer.files);
-        }}
-      >
-        <label htmlFor={inputId}>
-          {busy ? t.importing : card ? t.uploadCard : t.uploadStatement}
-        </label>
-        <span className="drop-sub">{t.dropSub}</span>
-        <input
-          ref={input}
-          id={inputId}
-          className="drop-input"
-          type="file"
-          accept={`${card || depot ? CARD_STATEMENT_ACCEPT : STATEMENT_ACCEPT},${UPLOAD_ACCEPT}`}
-          multiple
-          disabled={busy}
-          onChange={(event: ChangeEvent<HTMLInputElement>) => void upload(event.target.files)}
-        />
-      </div>
-      {card ? (
-        <p className="muted hint">{t.hintCard}</p>
-      ) : depot ? (
-        <p className="muted hint">{t.hintDepot}</p>
-      ) : (
-        <p className="muted hint">{t.hintBank}</p>
-      )}
-      {results.map((result, index) => (
-        <ImportResult key={index} result={result} />
-      ))}
-      {stored.map((result, index) => (
-        <StoredAsDocument key={index} result={result} what={card ? t.storedNotCard : t.storedNotStatement} />
-      ))}
-      <ErrorNotice error={error} />
-    </div>
+    <>
+      <Card variant="top" tone="cs" className="upload-card">
+        <CardHead icon={<CardIcon name="upload" />}>{title}</CardHead>
+        <div className="stack">
+          <div
+            className={over ? "dropzone over" : "dropzone"}
+            onDragOver={(event) => {
+              event.preventDefault();
+              setOver(true);
+            }}
+            onDragLeave={() => setOver(false)}
+            onDrop={(event) => {
+              event.preventDefault();
+              setOver(false);
+              void upload(event.dataTransfer.files);
+            }}
+          >
+            <label htmlFor={inputId}>{busy ? t.importing : t.dropSub}</label>
+            <span className="drop-sub">{formats}</span>
+            <input
+              ref={input}
+              id={inputId}
+              className="drop-input"
+              type="file"
+              aria-label={title}
+              accept={`${card || depot ? CARD_STATEMENT_ACCEPT : STATEMENT_ACCEPT},${UPLOAD_ACCEPT}`}
+              multiple
+              disabled={busy}
+              onChange={(event: ChangeEvent<HTMLInputElement>) => void upload(event.target.files)}
+            />
+          </div>
+          <Fold openLabel={c.explainOpen} closeLabel={c.syncHowClose} more={<p className="k-one">{hint}</p>}>
+            {null}
+          </Fold>
+        </div>
+      </Card>
+      {results.length > 0 || stored.length > 0 || error ? (
+        <div className="upload-notices">
+          {results.map((result, index) => (
+            <ImportResult key={index} result={result} />
+          ))}
+          {stored.map((result, index) => (
+            <StoredAsDocument key={index} result={result} what={card ? t.storedNotCard : t.storedNotStatement} />
+          ))}
+          <ErrorNotice error={error} />
+        </div>
+      ) : null}
+    </>
   );
 }
 

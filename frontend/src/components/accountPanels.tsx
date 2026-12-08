@@ -40,13 +40,7 @@ export type AccountSubDetails = ReturnType<typeof useAccountSubDetails>;
 /** The card that holds the statement upload, the first card of the panel and of the page
  * (Luis, 8 Dec 2026). */
 export function UploadCard({ account, onImported }: { account: Account; onImported: () => void }) {
-  const t = useT(catalogue);
-  return (
-    <Card variant="top" tone="cs" className="upload-card">
-      <CardHead icon={<CardIcon name="upload" />}>{t.panelRead}</CardHead>
-      <StatementUpload accountId={account.id} card={account.kind === "credit_card"} depot={account.kind === "depot"} onImported={onImported} />
-    </Card>
-  );
+  return <StatementUpload accountId={account.id} card={account.kind === "credit_card"} depot={account.kind === "depot"} onImported={onImported} />;
 }
 
 /** „Ansehen“: the ways into the account's lines and statements and its facts. */
