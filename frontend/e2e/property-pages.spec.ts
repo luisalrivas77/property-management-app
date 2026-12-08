@@ -37,10 +37,11 @@ test("a loan's instalment opens its interest and repayment in the panel, on a ph
   const { loan } = await propertyWithLoan(page);
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(`/loans/${loan.id}`);
-  await expect(page.getByRole("heading", { level: 1, name: "Darlehen Sparkasse Musterstadt" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Darlehen · Sparkasse Musterstadt" })).toBeVisible();
 
-  await page.getByText(/^Alle \d+ Raten$/).click();
-  const rates = page.getByRole("list", { name: "Tilgungsplan" });
+  // Phase 10 §7.38 (D534): every instalment sits behind „Alle Raten ▾“ under the periods.
+  await page.getByText("Alle Raten ▾").click();
+  const rates = page.getByRole("list", { name: "Tilgungsplan", exact: true });
   const first = rates.getByRole("link").first();
   // The row keeps the due date and the payment only.
   await expect(first).toContainText("30.07.2026");
@@ -95,7 +96,8 @@ test("„Bearbeiten“ slides the loan form in and saves the same PATCH body as 
   ]);
   // The page reloads the loan: the new instalment shows without leaving it.
   await expect(page).toHaveURL(new RegExp(`/loans/${loan.id}$`));
-  await expect(page.getByText("1.200,00 € / Monat")).toBeVisible();
+  const terms = page.getByRole("list", { name: "Konditionen" });
+  await expect(terms.locator(".k-row").filter({ hasText: "Rate im Monat" })).toContainText("1.200,00 €");
 });
 
 test("the tenant page reads in English: contact facts, the tenancy as a row and its panel, the edit sheet", async ({
@@ -180,10 +182,12 @@ test("the property pages show the Summe, the AfA line, Restschuld heute and the 
   await expect(card.locator(".page-big")).toHaveText(/^[\d.]+,\d\d €$/);
 
   await page.goto(`/loans/${loan.id}`);
-  const facts = page.locator("dl.facts");
-  await expect(facts.locator("div").filter({ hasText: /^Restschuld heute/ }).locator("dd")).toHaveText(/^[\d.]+,\d\d €$/);
+  // Phase 10 §7.38 (D534): Restschuld heute is the main card's number, the anfängliche Tilgung its chip.
+  const main = page.locator(".k-maincard");
+  await expect(main.locator(".k-xl")).toHaveText(/^[\d.]+,\d\d €$/);
+  await expect(main).toContainText("Restschuld heute");
   // 1.130 € × 12 ÷ 240.000 € − 3,65 % = 2 %
-  await expect(facts.locator("div").filter({ hasText: /^Anfängliche Tilgung/ }).locator("dd")).toHaveText("2 %");
+  await expect(main).toContainText("2 % Tilgung");
 
   // A loan not yet paid out has no Restschuld.
   const payout = new Date(Date.now() + 60 * 86_400_000);
@@ -198,5 +202,5 @@ test("the property pages show the Summe, the AfA line, Restschuld heute and the 
     first_payment_on: firstPayment.toISOString().slice(0, 10),
   });
   await page.goto(`/loans/${later.id}`);
-  await expect(page.locator("dl.facts div").filter({ hasText: /^Restschuld heute/ }).locator("dd")).toHaveText("noch nicht ausgezahlt");
+  await expect(page.locator(".k-maincard .k-xl")).toHaveText("noch nicht ausgezahlt");
 });
