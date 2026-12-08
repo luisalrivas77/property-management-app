@@ -129,7 +129,7 @@ from hausbuch.schemas.net_worth import (
     SnapshotResult,
 )
 
-from . import plan_inputs
+from . import carried_iban, plan_inputs
 from .context import CommandContext
 from .depot import MovementReads, report_checks_with
 from .depot import _german_units as german_units
@@ -272,7 +272,11 @@ def _transfers_out(conn: Connection) -> list[_Transit]:
     confirmed and all a transfer out (a deposit split's bank fee beside it allowed, D162
     amended), naming by its counterparty IBAN exactly one own account other than its own
     (an account's IBAN, or a card's payment IBAN two cards may share, then no receiver is
-    sure and it is left out). Read once per call, whatever its days."""
+    sure and it is left out). Read once per call, whatever its days.
+
+    Phase 6 §19 (b″) D437 amended (2), 8 Dec 2026: the counterparty IBAN is the line's own,
+    else the one carried from its CSV twin (services.carried_iban), so a DKB PDF line, which
+    prints no IBAN, counts in transit like its CSV copy would."""
     t, a, imp = transaction_table.c, allocation_table.c, import_table.c
     out_rows = select(a.transaction_id).where(
         a.status == AllocationStatus.CONFIRMED.value,
@@ -284,7 +288,7 @@ def _transfers_out(conn: Connection) -> list[_Transit]:
             t.id,
             t.account_id,
             t.booking_date,
-            t.counterparty_iban_hmac,
+            carried_iban.iban_hmac().label("counterparty_iban_hmac"),
             a.category,
             a.amount,
             a.status,
@@ -295,7 +299,7 @@ def _transfers_out(conn: Connection) -> list[_Transit]:
             t.id.in_(out_rows),
             t.amount < 0,
             t.excluded_as_duplicate_of.is_(None),
-            t.counterparty_iban_hmac.is_not(None),
+            carried_iban.iban_hmac().is_not(None),
             imp.status == ImportStatus.RECONCILED.value,
             a.status.in_([AllocationStatus.CONFIRMED.value, AllocationStatus.PROPOSED.value]),
             a.amount != 0,
