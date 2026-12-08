@@ -41,7 +41,9 @@ import { formatter, useT } from "@/i18n";
 import { capture as captureText } from "@/i18n/documentPage";
 import { ErrorNotice } from "@/lib/ErrorNotice";
 
+import { CardIcon } from "./cardIcon";
 import { documentLabel } from "./documents";
+import { Card, CardHead } from "./kit";
 import { ACQUISITION_COST_KIND, DOCUMENT_TYPE, EXTRACTION_KIND } from "./labels";
 import { useLoad } from "./useLoad";
 
@@ -595,7 +597,7 @@ export function CameraIcon() {
 /** The strip's card: its pages with ← → ↻ ✕, „Als ein Dokument hochladen“ and „Alle Seiten
  * verwerfen“; nothing while it is empty. `onUpload` runs the upload, so each caller keeps its
  * own record of the result. */
-export function PageStripCard({ strip, onUpload }: { strip: PageStrip; onUpload: () => void }) {
+export function PageStripCard({ strip, onUpload, addPage }: { strip: PageStrip; onUpload: () => void; addPage?: ReactNode }) {
   const t = useT(captureText);
   const titleId = useId();
   const { pages, busy } = strip;
@@ -653,6 +655,7 @@ export function PageStripCard({ strip, onUpload }: { strip: PageStrip; onUpload:
           </li>
         ))}
       </ol>
+      {addPage}
       <div className="capture-strip-actions">
         <button type="button" disabled={busy} onClick={onUpload}>
           {strip.uploading ? t.uploading : t.uploadAsOne}
@@ -712,21 +715,30 @@ export function CaptureScreen() {
   const empty = captured.length === 0 && pending.length === 0;
   const buttonText = strip.preparing ? t.preparing : pages.length === 0 ? t.takePhoto : t.addPage;
 
+  const photoButton = (
+    <PhotoInput
+      className={["capture-button", pages.length > 0 ? "secondary" : "", busy || full ? "busy" : ""].filter(Boolean).join(" ")}
+      disabled={busy || full}
+      onFiles={(files) => void strip.addPages(files)}
+    >
+      <CameraIcon />
+      {buttonText}
+    </PhotoInput>
+  );
+
   return (
     <div className="capture">
-      <div className="capture-action">
-        <PhotoInput
-          className={["capture-button", pages.length > 0 ? "secondary" : "", busy || full ? "busy" : ""].filter(Boolean).join(" ")}
-          disabled={busy || full}
-          onFiles={(files) => void strip.addPages(files)}
-        >
-          <CameraIcon />
-          {buttonText}
-        </PhotoInput>
-        <p className="muted hint">
-          {full ? t.pagesReached(MAX_PAGES) : t.onePhotoPerPage}
-        </p>
-      </div>
+      {/* Mockup 35c frames 13-15: the camera card holds the hint and the one big button; once pages
+          wait, the strip's card holds "Seite hinzufügen" and the hint only says when it is full. */}
+      {pages.length === 0 ? (
+        <Card variant="top" tone="cs" className="capture-action">
+          <h2 className="capture-card-head">
+            <CardHead icon={<CardIcon name="camera" />}>{t.takePhoto}</CardHead>
+          </h2>
+          <p className="muted hint">{full ? t.pagesReached(MAX_PAGES) : t.onePhotoPerPage}</p>
+          {photoButton}
+        </Card>
+      ) : null}
 
       {strip.notice ? (
         <div className="notice notice-warn" role="alert">
@@ -734,10 +746,21 @@ export function CaptureScreen() {
         </div>
       ) : null}
 
-      <PageStripCard strip={strip} onUpload={() => void upload()} />
+      <PageStripCard
+        strip={strip}
+        onUpload={() => void upload()}
+        addPage={
+          <>
+            {photoButton}
+            {full ? <p className="muted hint">{t.pagesReached(MAX_PAGES)}</p> : null}
+          </>
+        }
+      />
 
-      <section className="card capture-session" aria-labelledby="capture-session-title">
-        <h2 id="capture-session-title">{t.thisSession}</h2>
+      <Card className="capture-session">
+        <h2 id="capture-session-title" className="capture-card-head">
+          <CardHead icon={<CardIcon name="list" />}>{t.thisSession}</CardHead>
+        </h2>
         {empty ? (
           <p className="muted">{t.noneYet}</p>
         ) : (
@@ -763,7 +786,7 @@ export function CaptureScreen() {
             ))}
           </ul>
         )}
-      </section>
+      </Card>
     </div>
   );
 }

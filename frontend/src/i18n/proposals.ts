@@ -608,6 +608,8 @@ export const proposalsText = defineMessages({
     readAgain: "Neu auslesen",
     typingOnly: "Erkannt wurde nur die Art des Dokuments; diese Typisierung lässt sich übernehmen, die Felder von Hand ergänzt.",
     couldNotRead: "Konnte nicht gelesen werden:",
+    whatHappened: "Was ist passiert?",
+    byHandPlease: "Bitte von Hand eingeben.",
     decided: (status: string, at: string | null): string =>
       `Vorschlag ${status === "applied" ? "übernommen" : status === "rejected" ? "verworfen" : "ersetzt"}${at ? ` am ${at}` : ""}.`,
     retry: "Erneut versuchen",
@@ -759,6 +761,8 @@ export const proposalsText = defineMessages({
     readAgain: "Read again",
     typingOnly: "Only the kind of document was recognised; this document type can be applied and the fields added by hand.",
     couldNotRead: "Could not be read:",
+    whatHappened: "What happened?",
+    byHandPlease: "Please enter it by hand.",
     decided: (status: string, at: string | null): string =>
       `Suggestion ${status === "applied" ? "applied" : status === "rejected" ? "discarded" : "replaced"}${at ? ` on ${at}` : ""}.`,
     retry: "Try again",

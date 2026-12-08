@@ -9171,6 +9171,12 @@ export interface components {
             updated_at: string;
             typing?: components["schemas"]["DocumentTyping"] | null;
             section: components["schemas"]["DocumentSection"];
+            proposal_status?: components["schemas"]["ProposalStatus"] | null;
+            /**
+             * Waits For Import
+             * @default false
+             */
+            waits_for_import: boolean;
         };
         /**
          * DocumentSection

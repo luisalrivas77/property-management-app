@@ -910,6 +910,10 @@ def list_document_items(
     ids = [d.id for d in documents]
     signals = _section_signals(conn, ids)
     depot_kinds = _depot_kinds(conn, ids)
+    newest_proposal = _newest_proposal_statuses(conn, ids)
+    from .statements import documents_waiting_for_import  # statements imports this module
+
+    waiting_for_import = documents_waiting_for_import(conn) if ids else set()
     items = []
     for document in documents:
         typing = document.typing
@@ -919,13 +923,35 @@ def list_document_items(
             depot_kind=depot_kinds.get(document.id),
             signals=signals[document.id],
         )
-        items.append(DocumentListItem(**document.model_dump(), section=item_section))
+        items.append(
+            DocumentListItem(
+                **document.model_dump(),
+                section=item_section,
+                proposal_status=newest_proposal.get(document.id),
+                waits_for_import=document.id in waiting_for_import,
+            )
+        )
     if section is not None:
         items = [d for d in items if d.section is DocumentSection(section)]
     words = query_words(q)
     if words:
         items = _search(conn, items, words)
     return items
+
+
+def _newest_proposal_statuses(conn: Connection, ids: list[UUID]) -> dict[UUID, ProposalStatus]:
+    """The status of each document's newest proposal (created, then id, as
+    GET /documents/{id}/proposals orders them), in one query; none for a document with none."""
+    if not ids:
+        return {}
+    p = proposal_table.c
+    rows = conn.execute(
+        select(p.document_id, p.status)
+        .where(p.document_id.in_(ids))
+        .distinct(p.document_id)
+        .order_by(p.document_id, p.created_at.desc(), p.id.desc())
+    )
+    return {r.document_id: ProposalStatus(r.status) for r in rows}
 
 
 def _depot_kinds(conn: Connection, ids: list[UUID]) -> dict[UUID, str]:

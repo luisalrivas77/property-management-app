@@ -34,7 +34,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 
 import { api, ok } from "@/api/client";
-import { aiErrorText } from "@/api/errors";
+import { aiErrorText, hasAiErrorText } from "@/api/errors";
 import type {
   AppliedEntity,
   DocumentDetail,
@@ -63,7 +63,9 @@ import {
 } from "@/i18n/proposals";
 
 import { DocumentExplanationBox, ImportStoredExchangeExport, ImportStoredStatement, NO_TAX_YEAR } from "./documents";
+import { CardIcon } from "./cardIcon";
 import { FieldHelpNote } from "./fieldHelp";
+import { Card, CardHead } from "./kit";
 import { isHelpForm } from "./returnInputFields";
 import type { Directory } from "./entities";
 import { targets, tenantName } from "./entities";
@@ -935,11 +937,14 @@ export function ProposalSection({
   onApplied,
   onPendingChange,
   onPendingLinksChange,
+  onProposalChange,
   applyLabel,
 }: {
   detail: DocumentDetail;
   directory: Directory | null;
   onApplied: () => void;
+  /** Dokumente's panel (§7.37 (9)) shows the amount the suggestion reads in its main card. */
+  onProposalChange?: (proposal: Proposal | null | undefined) => void;
   /** Eure Angaben's Arbeitslohn says „Stimmt so“ (phase 10 D294, 22c frame 4b). */
   applyLabel?: string;
   onPendingChange?: (pending: boolean | undefined) => void;
@@ -954,6 +959,9 @@ export function ProposalSection({
   useEffect(() => {
     onPendingChange?.(pending);
   }, [pending, onPendingChange]);
+  useEffect(() => {
+    onProposalChange?.(proposal);
+  }, [proposal, onProposalChange]);
   useEffect(() => {
     onPendingLinksChange?.(pendingLinks);
   }, [pendingLinks, onPendingLinksChange]);
@@ -1149,16 +1157,28 @@ export function ProposalSection({
       </div>
     );
   } else if (proposal.status === "failed") {
+    // §7.37 (mockup 35c frame 9): „Was ist passiert?“ with one plain sentence, never the code; a
+    // code the catalogue does not know gets the generic sentence.
+    const known = hasAiErrorText(proposal.error_code);
+    const entry = manualEntry(proposal.kind, directory);
     body = (
       <div className="stack">
-        <div className="notice notice-error" role="alert">
-          <p>
-            {t.couldNotRead} {aiErrorText(proposal.error_code)}
-            {proposal.error_code ? <code className="error-code">{proposal.error_code}</code> : null}
-          </p>
+        <div role="alert">
+          <Card variant="top" tone="down">
+            <CardHead icon={<CardIcon name="warn" />}>{t.whatHappened}</CardHead>
+            <p>
+              {known ? `${t.couldNotRead} ` : ""}
+              {aiErrorText(proposal.error_code)}
+            </p>
+            <p className="muted">{t.byHandPlease}</p>
+          </Card>
         </div>
-        <ManualEntry kind={proposal.kind} directory={directory} />
-        <div className="row">{rerunButton(t.readAgain, null)}</div>
+        <div className="row">
+          {rerunButton(t.readAgain, null)}
+          <Link href={entry.href} className="button-link secondary">
+            {t.manualEntry}
+          </Link>
+        </div>
       </div>
     );
   } else {
@@ -1481,7 +1501,7 @@ function ProposalReview({
   return (
     <form className="stack proposal" onSubmit={apply} noValidate aria-label={t.reviewForm}>
       <DocumentExplanationBox explanation={proposal.explanation} />
-      <p className="muted">{t.reviewIntro}</p>
+      <p className="muted review-intro">{t.reviewIntro}</p>
       <div className="proposal-records">
         {records.map((record) => {
           const recordState = state[record.key];

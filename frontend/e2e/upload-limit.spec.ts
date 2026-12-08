@@ -26,7 +26,9 @@ test("a 25 MiB upload through the web server reaches the API", async ({ page, si
     timeout: 60_000,
   });
   const started = Date.now();
-  await page.getByLabel("Dokumente hochladen").setInputFiles({ name: "Grosser-Scan.pdf", mimeType: "application/pdf", buffer: file });
+  // §7.37: „Dokumente hochladen“ opens the upload box in a panel.
+  await page.getByRole("button", { name: "Dokumente hochladen" }).click();
+  await page.getByLabel("Datei hochladen").setInputFiles({ name: "Grosser-Scan.pdf", mimeType: "application/pdf", buffer: file });
   const response = await uploaded;
   const seconds = (Date.now() - started) / 1000;
 

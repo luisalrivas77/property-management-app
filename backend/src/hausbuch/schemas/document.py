@@ -15,6 +15,7 @@ from .enums import (
     ExtractionKind,
     ExtractionSource,
     LinkTarget,
+    ProposalStatus,
     RetentionClass,
     RetentionHold,
 )
@@ -60,6 +61,12 @@ class DocumentListItem(Document):
     row added later changes it."""
 
     section: DocumentSection
+    # Phase 10 §7.37 (D506): what the list's chips say, computed on read for the whole list.
+    # The status of the document's newest proposal (null: none was made) and whether the
+    # document waits for „Auf Konto importieren“ (a bank file the read refused, or a statement
+    # read with no bookings, and no import yet).
+    proposal_status: ProposalStatus | None = None
+    waits_for_import: bool = False
 
 
 class DocumentExplanation(Schema):

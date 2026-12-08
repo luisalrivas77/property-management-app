@@ -1765,7 +1765,7 @@ function EntryAction({
           {item.account_id ? (
             <ReportTradesButton accountId={item.account_id} count={item.report_trades ?? 0} onDone={onChanged} />
           ) : null}
-          <Link href="/documents">{t.uploadSettlement}</Link>
+          <Link href="/documents#d-hochladen-neu">{t.uploadSettlement}</Link>
           {item.document_id ? <Link href={`/documents/${item.document_id}`}>{t.openReport}</Link> : null}
           {item.account_id ? <Link href={`/accounts/${item.account_id}`}>{t.toDepot}</Link> : null}
         </>

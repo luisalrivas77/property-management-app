@@ -44,11 +44,11 @@ test("one photo becomes a one-page PDF with source photo, listed with its status
   // stays for the app's shortcut.
   await page.goto("/capture");
   await expect(page.getByRole("heading", { name: "Beleg fotografieren" })).toBeVisible();
-  // The capture page belongs to "Zu prüfen" in the menu.
-  await expect(mainNav(page).getByRole("link", { name: "Zu prüfen" })).toHaveAttribute(
-    "aria-current",
-    "page",
-  );
+  // The page's title is „Foto“ (mockup 35c frame 13, approved 8 Dec 2026) and it lights „Mehr“
+  // in the menu, as Dokumente does (it was „Zu prüfen“ before).
+  await expect(page.getByRole("heading", { name: "Foto", level: 1 })).toBeVisible();
+  await expect(mainNav(page).getByRole("button", { name: "Mehr" })).toHaveAttribute("data-current", "true");
+  await expect(mainNav(page).getByRole("link", { name: "Zu prüfen" })).not.toHaveAttribute("aria-current", "page");
 
   const camera = page.getByLabel("Beleg fotografieren");
   await expect(camera).toHaveAttribute("accept", "image/jpeg,image/png");

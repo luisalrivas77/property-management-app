@@ -32,8 +32,10 @@ import { common } from "@/i18n/common";
 import { linkedDocumentsText } from "@/i18n/linkedDocuments";
 import { ErrorNotice } from "@/lib/ErrorNotice";
 
+import { CardIcon } from "./cardIcon";
 import { collector, Field, FormBanner, Submit, useFormErrors } from "./form";
 import { shortId } from "./format";
+import { Card, CardHead } from "./kit";
 import { ACCOUNT_KIND, ACCOUNT_PURPOSE, DOCUMENT_TYPE, LINK_TARGET } from "./labels";
 import { collectShares, initialShares, OwnerShareInputs } from "./ownershipShares";
 import { Loading, Notice } from "./ui";
@@ -207,10 +209,14 @@ export function UploadControl({
   label,
   prefill = false,
   proofFor,
+  card = false,
 }: {
   onUploaded: (result: Uploaded) => void;
   label?: string;
   prefill?: boolean;
+  /** Phase 10 §7.37 (mockup 35c frame 3): the box as a card, its dashed area the whole click
+   * target and each tick with its explanation; the upload still starts when files are chosen. */
+  card?: boolean;
   /** Phase 3 D143: upload the payment proof of this bill (UploadOptions.proofFor). */
   proofFor?: string;
 }) {
@@ -245,6 +251,69 @@ export function UploadControl({
       setBusy(false);
       if (input.current) input.current.value = "";
     }
+  }
+
+  if (card) {
+    const title = label ?? t.upload;
+    return (
+      <Card variant="top" tone="cs" className="upload-card">
+        <CardHead icon={<CardIcon name="upload" />}>{title}</CardHead>
+        <div className="stack">
+          <div
+            className={over ? "dropzone over" : "dropzone"}
+            onDragOver={(event) => {
+              event.preventDefault();
+              setOver(true);
+            }}
+            onDragLeave={() => setOver(false)}
+            onDrop={(event) => {
+              event.preventDefault();
+              setOver(false);
+              void upload(event.dataTransfer.files);
+            }}
+          >
+            <label htmlFor={inputId}>{busy ? t.uploading : t.dropHere}</label>
+            <span className="drop-sub">{t.formats}</span>
+            <input
+              ref={input}
+              id={inputId}
+              className="drop-input"
+              type="file"
+              aria-label={title}
+              accept={UPLOAD_ACCEPT}
+              multiple
+              disabled={busy}
+              onChange={(event: ChangeEvent<HTMLInputElement>) => void upload(event.target.files)}
+            />
+          </div>
+          {prefill ? (
+            <div className="stack upload-ticks">
+              <label className="inline" htmlFor={autoReadId}>
+                <input id={autoReadId} type="checkbox" checked={autoRead} disabled={busy} onChange={(e) => setAutoRead(e.target.checked)} />
+                <span>
+                  <strong>{t.autoRead}</strong>
+                  <span className="muted tick-hint">{t.autoReadHint}</span>
+                </span>
+              </label>
+              <label className="inline" htmlFor={tenantDataId}>
+                <input
+                  id={tenantDataId}
+                  type="checkbox"
+                  checked={containsTenantData}
+                  disabled={busy || !autoRead}
+                  onChange={(e) => setContainsTenantData(e.target.checked)}
+                />
+                <span>
+                  <strong>{t.tenantData}</strong>
+                  <span className="muted tick-hint">{t.tenantDataHint}</span>
+                </span>
+              </label>
+            </div>
+          ) : null}
+          <ErrorNotice error={error} />
+        </div>
+      </Card>
+    );
   }
 
   return (

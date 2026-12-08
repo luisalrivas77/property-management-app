@@ -1,115 +1,440 @@
-/* Dokumente by section with a search (phase 10 D282, mockup 23). */
+/* Dokumente as cards (phase 10 §7.37, mockup 35c). Tokens only, so dark mode follows globals.css.
+   The section cards and their rows are Zu prüfen's (`inbox-section`, `zp-section`, `zp-row`,
+   inbox.css); this file adds the head, the grid, the row's chips and the panel's cards. */
 
-.doc-search {
-  display: flex;
-  align-items: center;
+/* --- the head: two buttons under the title on the phone, beside it from 700 px ------------ */
+.dk-head {
+  margin-bottom: 14px;
+}
+
+.dk-head > h1 {
+  flex: 1 1 auto;
+}
+
+.dk-head-actions {
+  flex: 1 1 100%;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 8px;
-  max-width: 640px;
 }
 
-.doc-search input {
-  flex: 1;
-  min-width: 0;
+@media (min-width: 700px) {
+  .dk-head-actions {
+    flex: 0 1 auto;
+    display: flex;
+    margin-left: auto;
+  }
 }
 
-.doc-chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin: 12px 0 4px;
-  padding: 0;
-  list-style: none;
-}
-
-.doc-chip {
+.dk-head-button {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  min-height: 38px;
-  padding: 0 12px;
-  border: 1.5px solid var(--border-strong);
-  border-radius: var(--radius-pill);
-  background: var(--surface);
-  color: var(--text-2);
+  justify-content: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 14px;
+  border: 1px solid var(--accent);
+  border-radius: var(--radius);
+  background: var(--accent);
+  color: var(--accent-text);
   font: inherit;
   font-size: 14px;
   font-weight: 700;
-  white-space: nowrap;
+  line-height: 1.2;
+  text-align: center;
+  text-decoration: none;
   cursor: pointer;
+  box-sizing: border-box;
 }
 
-.doc-chip .doc-chip-n {
-  font-weight: 800;
-  opacity: 0.75;
-}
-
-.doc-chip[aria-pressed="true"] {
-  background: var(--accent);
-  border-color: var(--accent);
+.dk-head-button:hover {
+  border-color: var(--accent-strong);
+  background: var(--accent-strong);
   color: var(--accent-text);
 }
 
-.doc-chip:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
+.dk-head-button.secondary {
+  border-color: var(--accent);
+  background: var(--surface);
+  color: var(--accent);
 }
 
-.doc-section-tag {
-  display: inline-block;
-  padding: 1px 6px;
-  border-radius: var(--radius-tag);
-  background: var(--tag-bg);
-  color: var(--text-2);
-  font-size: 12px;
-  font-weight: 700;
-  white-space: nowrap;
+.dk-head-button.secondary:hover {
+  border-color: var(--accent-strong);
+  background: var(--bg);
+  color: var(--accent);
 }
 
-.doc-table td:first-child a {
-  font-weight: 700;
+@media (min-width: 700px) {
+  .dk-head-button {
+    min-height: 38px;
+  }
 }
 
-.doc-row-sub {
+/* --- the list: main card, notices, search, then the section cards. From 640 px of the list
+   (the panel beside it from 1100 px narrows it) the main card stands left and the section cards
+   right (D519, frame D1). ----------------------------------------------------------------- */
+.dk-wrap {
+  container-type: inline-size;
+  min-width: 0;
+}
+
+.dk-list {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-areas:
+    "main"
+    "notices"
+    "search"
+    "cards";
+}
+
+.dk-main {
+  grid-area: main;
+  min-width: 0;
+}
+
+.dk-notices {
+  grid-area: notices;
+  min-width: 0;
+}
+
+.dk-notices:empty {
   display: none;
 }
 
-.doc-panel-meta {
-  margin: -6px 0 8px;
-  color: var(--text-2);
-  font-size: 13px;
+.dk-notices .notice,
+.dk-upload .notice {
+  margin: 0;
 }
 
-/* On the phone the table is a list: title, then the section and the kind on one line. */
-@media (max-width: 799px) {
-  .doc-table thead,
-  .doc-table .doc-col-wide {
-    display: none;
+.dk-search {
+  grid-area: search;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.dk-search .zp-search {
+  flex: 1;
+  max-width: none;
+}
+
+.dk-search .zp-search input {
+  width: 100%;
+  padding-left: 36px;
+}
+
+.dk-cards {
+  grid-area: cards;
+  min-width: 0;
+}
+
+@container (min-width: 640px) {
+  .dk-list {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
+    grid-template-areas:
+      "search search"
+      "main cards"
+      "notices cards";
+    align-items: start;
+  }
+}
+
+/* The section cards' colour top and wash (mockup 35c): Zu prüfen's `.zp-list .inbox-section`
+   border would otherwise grey the kit's top edge. */
+.dk-list .inbox-section.zp-section {
+  border-top: 4px solid var(--k, var(--kit-muted));
+  background: linear-gradient(150deg, color-mix(in srgb, var(--k, var(--kit-muted)) 16%, var(--kit-surf)) 0%, var(--kit-surf) 60%);
+}
+
+.dk-empty-title {
+  margin: 0 0 4px;
+  font-weight: 800;
+}
+
+/* --- a row: the title bold and wrapping, the kind and day, the year chip, the state chip ---- */
+a.zp-row.dk-row {
+  color: inherit;
+  text-decoration: none;
+}
+
+a.zp-row.dk-row:hover {
+  background: color-mix(in srgb, var(--k, var(--kit-muted)) 6%, transparent);
+}
+
+a.zp-row.dk-row[data-pressed] {
+  background: color-mix(in srgb, var(--kit-accent) 10%, transparent);
+}
+
+.dk-row .dk-title {
+  overflow: visible;
+  text-overflow: clip;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.dk-row .dk-sub {
+  flex-wrap: wrap;
+  row-gap: 4px;
+  overflow: visible;
+  white-space: normal;
+}
+
+.dk-row .zp-row-sub > span:first-child {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.dk-year {
+  flex: none;
+  padding: 0 8px;
+  border: 1px solid var(--kit-border);
+  border-radius: 10px;
+  background: var(--kit-surf);
+  color: var(--kit-text2);
+  font-size: 12px;
+  font-weight: 800;
+  line-height: 1.6;
+}
+
+/* --- the panel: cards, the two original buttons side by side ------------------------------- */
+.dk-panel .k-row .k-fig {
+  white-space: normal;
+  min-width: 0;
+  text-align: right;
+}
+
+.dk-panel .k-row .k-label {
+  flex: none;
+  min-width: max-content;
+  white-space: nowrap;
+}
+
+/* „Übernehmen“ and „Verwerfen“ side by side, each half the width (frame 4). */
+.dk-scope .proposal-actions,
+.dk-scope section[aria-labelledby="vorschlag"] form > .row,
+.dk-scope section[aria-labelledby="vorschlag"] .row:has(> button) {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.dk-scope section[aria-labelledby="vorschlag"] .row:has(> button) > button {
+  justify-content: center;
+}
+
+.dk-fact {
+  font-weight: 700;
+  overflow-wrap: anywhere;
+  text-align: right;
+}
+
+.dk-pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.dk-pair > a,
+.dk-pair > button {
+  justify-content: center;
+  min-width: 0;
+  text-align: center;
+}
+
+.dk-pair > a:only-child {
+  grid-column: 1 / -1;
+}
+
+.dk-note {
+  margin: 8px 0 0;
+}
+
+a.dk-full {
+  display: flex;
+  justify-content: center;
+  width: 100%;
+  box-sizing: border-box;
+}
+
+/* §7.37 (9): no sentence about saving under what the AI read (Luis, 8 Dec 2026). */
+.dk-scope .review-intro {
+  display: none;
+}
+
+.dk-upload .dropzone {
+  margin: 0;
+}
+
+/* --- /capture as cards (frames 13-15): the strip and the session's list in the kit's card look,
+   „Alle Seiten verwerfen“ as a full-width button ------------------------------------------- */
+.dk-capture {
+  --k: var(--kit-cs);
+}
+
+.dk-capture .card {
+  min-width: 0;
+  padding: 14px;
+  border: 1px solid var(--kit-border);
+  border-top: 4px solid var(--k);
+  border-radius: 14px;
+  background: linear-gradient(150deg, color-mix(in srgb, var(--k) 12%, var(--kit-surf)) 0%, var(--kit-surf) 60%);
+}
+
+.dk-capture .capture-strip > h2,
+.dk-capture .capture-session > h2 {
+  margin: 0 0 10px;
+  font-size: 15px;
+  font-weight: 800;
+}
+
+.dk-capture .capture-pages {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.dk-capture .capture-strip-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.dk-capture .capture-strip-actions > button:first-child {
+  min-height: 48px;
+}
+
+.dk-capture .capture-card-head {
+  margin: 0 0 8px;
+  font-size: 15px;
+  font-weight: 800;
+  letter-spacing: 0;
+}
+
+.dk-capture .capture-action .hint {
+  margin: 0 0 12px;
+}
+
+.dk-capture .capture-strip label.capture-button {
+  margin-top: 12px;
+}
+
+.dk-capture .capture-session {
+  min-width: 0;
+}
+
+.dk-capture .capture-strip-actions .link {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  min-height: 44px;
+  border: 1px solid var(--kit-down);
+  border-radius: 12px;
+  color: var(--kit-down);
+  text-decoration: none;
+  font-weight: 800;
+}
+
+/* The two ticks of the upload card, each with its one grey line (frame 3). */
+.upload-ticks label.inline {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.upload-ticks label.inline > input {
+  margin-top: 3px;
+}
+
+.upload-ticks .tick-hint {
+  display: block;
+  font-size: 13px;
+  font-weight: 400;
+}
+
+/* --- the document page: cards, two columns of them on a computer (frames 11, 12, D2) --------
+   On the phone the two columns are one (`display: contents`) and each card sits at its `order`,
+   so the page reads Original, suggestion, Typisierung, Verknüpfungen, Aufbewahrung, Löschen. */
+.dk-page .eyebrow {
+  margin: 0 0 4px;
+}
+
+.dk-page .eyebrow a {
+  text-decoration: none;
+  font-weight: 700;
+}
+
+.dk-page-cols {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 10px;
+}
+
+.dk-col {
+  display: contents;
+}
+
+@media (min-width: 1000px) {
+  .dk-page-cols {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    align-items: start;
   }
 
-  .doc-table,
-  .doc-table tbody,
-  .doc-table tr,
-  .doc-table td {
-    display: block;
-  }
-
-  .doc-table tr {
-    padding: 10px 0;
-    border-bottom: 1px solid var(--border);
-  }
-
-  .doc-table td {
-    padding: 0;
-    border: none;
-  }
-
-  .doc-row-sub {
+  .dk-col {
     display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 6px;
-    margin-top: 4px;
-    color: var(--text-2);
-    font-size: 13px;
+    flex-direction: column;
+    gap: 10px;
+    min-width: 0;
   }
+}
+
+.dk-card {
+  display: block;
+  min-width: 0;
+  padding: 14px;
+  border: 1px solid var(--kit-border);
+  border-radius: 14px;
+  background: var(--kit-surf);
+}
+
+.dk-card-title {
+  margin: 0 0 10px;
+  font-size: 15px;
+  font-weight: 800;
+  letter-spacing: 0;
+}
+
+/* The forms inside a card are the card's own content, not cards in a card. */
+.dk-card .card,
+.dk-card form.card {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+}
+
+.dk-plain:empty {
+  display: none;
+}
+
+/* The suggestion's own section is the card (frames 4, 11): in the panel and on the page. */
+.dk-scope > section[aria-labelledby="vorschlag"] {
+  min-width: 0;
+  padding: 14px;
+  border: 1px solid var(--kit-border);
+  border-radius: 14px;
+  background: var(--kit-surf);
+}
+
+.dk-scope > section[aria-labelledby="vorschlag"] > h2 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 800;
 }
