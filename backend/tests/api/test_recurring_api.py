@@ -62,9 +62,13 @@ def test_the_one_off_reads_of_an_empty_household(client_a, sessions):
     assert client_a.get("/api/household/one-offs", params={"month": "2026-13"}).status_code == 422
     payee = {"allocation_id": str(uuid4()), "answer": "payee_regular"}
     assert client_a.post("/api/household/payee-marks", json=payee).status_code == 404
+    payee["answer"] = "payee_subscription"  # §7.35 (a), D456: „Abo“, the same 404
+    assert client_a.post("/api/household/payee-marks", json=payee).status_code == 404
     payee["answer"] = "hidden"
     assert client_a.post("/api/household/payee-marks", json=payee).status_code == 422
     body = {"key": "STREAMDIENST MUSTER", "interval": "monthly", "answer": "payee_regular"}
+    assert client_a.post(SERIES, json=body).status_code == 422
+    body["answer"] = "payee_subscription"  # a payee answer, never a series answer
     assert client_a.post(SERIES, json=body).status_code == 422
 
 
