@@ -501,8 +501,9 @@ def in_batch(name: str, func: Callable[..., Any]) -> Callable[..., Any]:
     workspace, or a process without the store, runs as before.
 
     D454 (Q-O296): before its work starts, every sync task waits while a person's request
-    runs (KeptAnswers.yield_to_people, at most 10 s), inside its batch so the batch stays
-    open meanwhile; a job already working is never interrupted."""
+    runs (KeptAnswers.yield_to_people, at most 2 s per job and 30 s per batch in all),
+    inside its batch so the batch stays open meanwhile; a job already working is never
+    interrupted."""
 
     @functools.wraps(func)
     def run(*args: Any, **kwargs: Any) -> Any:
@@ -515,8 +516,9 @@ def in_batch(name: str, func: Callable[..., Any]) -> Callable[..., Any]:
         if not workspace_id:
             kept.yield_to_people()
             return func(*args, **kwargs)
-        with kept.background_job(UUID(str(workspace_id)), name):
-            kept.yield_to_people()
+        workspace = UUID(str(workspace_id))
+        with kept.background_job(workspace, name):
+            kept.yield_to_people(workspace)
             return func(*args, **kwargs)
 
     return run

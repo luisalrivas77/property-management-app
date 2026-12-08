@@ -117,6 +117,7 @@ from .kept_stale import (
     StaleWhileUpdating,
     Starter,
     starter_route,
+    writes_figures,
 )
 
 logger = logging.getLogger("hausbuch.api.kept_answers")
@@ -137,7 +138,8 @@ LOCALE_SWITCH_STATE_KEY = "kept_locale_switched"
 # §7.34 (b): the person-write generation and the store's clock when a kept GET began.
 GENERATION_STATE_KEY = "kept_generation"
 PAUSE_POLL_S = 0.2  # §7.34, D454
-PAUSE_MAX_S = 10.0
+PAUSE_MAX_S = 2.0  # per job
+PAUSE_BATCH_S = 30.0  # per batch, all its jobs together; then they run without waiting
 STARTED_STATE_KEY = "kept_started_at"
 
 MAX_BYTES = 32 * 1024 * 1024
@@ -541,6 +543,7 @@ class KeptAnswers:
         # person's request runs, polling every PAUSE_POLL_S, at most PAUSE_MAX_S, then runs.
         self.pause_poll_s = PAUSE_POLL_S
         self.pause_max_s = PAUSE_MAX_S
+        self.pause_batch_s = PAUSE_BATCH_S
         self.sleep: Callable[[float], None] = time.sleep
         self.monotonic: Callable[[], float] = time.monotonic
         # time.monotonic() when a person's request last ended, so the refresh waits for a
@@ -723,19 +726,27 @@ class KeptAnswers:
                 assert engine is not None
                 self.stale.job_ended(workspace_id, lambda: jobs_waiting(engine, workspace_id))
 
-    def yield_to_people(self) -> float:
+    def yield_to_people(self, workspace_id: UUID | None = None) -> float:
         """§7.34, D454 (Q-O296): called by a job of the in-process worker before its work
         starts (jobs/tasks.py, inside its batch): while a person's request runs, wait, polling
-        every `pause_poll_s`, at most `pause_max_s`, so the person's request has the quarter
-        vCPU to itself between jobs. A job already working is never interrupted. The seconds
-        waited."""
+        every `pause_poll_s`, at most `pause_max_s` for this job and at most `pause_batch_s`
+        for all the jobs of the workspace's batch together, so the person's request has the
+        quarter vCPU to itself between jobs without the batch growing much longer. A job
+        already working is never interrupted. The seconds waited."""
         if not self.enabled or self.in_flight <= 0:
+            return 0.0
+        limit = self.pause_max_s
+        if workspace_id is not None:
+            limit = min(limit, self.stale.pause_left(workspace_id, self.pause_batch_s))
+        if limit <= 0:
             return 0.0
         started = self.monotonic()
         waited = 0.0
-        while self.in_flight > 0 and waited < self.pause_max_s:
-            self.sleep(min(self.pause_poll_s, self.pause_max_s - waited))
+        while self.in_flight > 0 and waited < limit:
+            self.sleep(min(self.pause_poll_s, limit - waited))
             waited = self.monotonic() - started
+        if workspace_id is not None:
+            self.stale.paused(workspace_id, waited)
         return waited
 
     def batch_starter(
@@ -1121,7 +1132,7 @@ class KeptAnswersMiddleware:
         self.kept._count("in_flight", 1)
         # §7.34 (b), D444: while a person's write runs nothing is served stale, and once it
         # ended no answer computed before it is
-        writes = scope["method"] not in SAFE_METHODS and self.kept.enabled
+        writes = self.kept.enabled and writes_figures(scope["method"], scope["path"])
         if writes:
             self.kept.stale.write_began()
         starter: Starter | None = None

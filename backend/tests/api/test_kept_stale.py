@@ -28,6 +28,7 @@ from hausbuch.api.kept_stale import (
     WAITING_GRACE,
     Starter,
     starter_route,
+    writes_figures,
 )
 from hausbuch.api.logging import REQUEST_LOGGER
 from hausbuch.db.session import workspace_transaction
@@ -450,8 +451,8 @@ def test_every_sync_task_naming_a_workspace_runs_in_its_batch():
 
             return around()
 
-        def yield_to_people(self):
-            seen.append("pause")
+        def yield_to_people(self, workspace_id=None):
+            seen.append(("pause", workspace_id))
 
     ws = uuid.uuid4()
     context = SimpleNamespace(additional_context={DEPS_KEY: SimpleNamespace(kept_answers=Store())})
@@ -459,13 +460,13 @@ def test_every_sync_task_naming_a_workspace_runs_in_its_batch():
     run(context, workspace_id=str(ws), import_id="i")
     assert seen == [
         ("start", ws, "match_import"),
-        "pause",  # D454: inside the batch, before the job's work
+        ("pause", ws),  # D454: inside the batch, before the job's work
         ("run", "i"),
         ("end", ws, "match_import"),
     ]
     seen.clear()
     in_batch("scrub", lambda ctx, **kw: seen.append("run"))(context, timestamp=1)
-    assert seen == ["pause", "run"]  # no workspace: no batch, the pause all the same
+    assert seen == [("pause", None), "run"]  # no workspace: no batch, the pause all the same
     app = register_tasks(procrastinate.App(connector=procrastinate.testing.InMemoryConnector()))
     wrapped = {n for n, t in app.tasks.items() if getattr(t.func, "__wrapped__", None)}
     assert {"match_import", "match_transaction", "refresh_crypto", "sync_wallet"} <= wrapped
@@ -611,5 +612,38 @@ def test_a_job_waits_while_a_persons_request_runs_at_most_the_limit(kept, monkey
     slept.clear()
     kept.in_flight += 1
     monkeypatch.setattr(kept, "sleep", lambda s: clock.__setitem__(0, clock[0] + s))  # never ends
-    assert kept.yield_to_people() == pytest.approx(10.0)  # then the job runs anyway
+    assert kept.yield_to_people() == pytest.approx(2.0)  # then the job runs anyway
     kept.in_flight -= 1
+
+
+def test_a_batchs_jobs_wait_at_most_half_a_minute_in_all(kept, app_engine, auth_a, monkeypatch):
+    ws = auth_a.workspace_id
+    clock = [0.0]
+    monkeypatch.setattr(kept, "monotonic", lambda: clock[0])
+    monkeypatch.setattr(kept, "sleep", lambda s: clock.__setitem__(0, clock[0] + s))
+    monkeypatch.setattr(kept, "in_flight", 1)  # a person's request that never ends
+    _start(kept, app_engine, ws)
+    waits = [kept.yield_to_people(ws) for _ in range(16)]
+    assert waits[:15] == [pytest.approx(2.0)] * 15  # 2 s per job
+    assert waits[15] == 0.0  # 30 s in all: the batch's other jobs run without waiting
+    assert kept.stale.batch(ws).paused_s == pytest.approx(30.0)
+    _end(kept, ws)
+    _start(kept, app_engine, ws)  # a new batch waits again
+    assert kept.yield_to_people(ws) == pytest.approx(2.0)
+    _end(kept, ws)
+
+
+def test_signing_in_or_out_is_not_a_write_that_blocks(client_a, kept, app_engine, auth_a):
+    assert not writes_figures("POST", "/api/auth/login/verify")
+    assert not writes_figures("POST", "/api/auth/logout")
+    assert writes_figures("POST", "/api/auth/invites")  # every other write still blocks
+    assert writes_figures("DELETE", "/api/auth/logout")
+    assert not writes_figures("GET", "/api/owners")
+    ws = auth_a.workspace_id
+    first = ok(client_a.get("/api/owners"))
+    _start(kept, app_engine, ws)
+    client_a.post("/api/auth/login/options")  # a sign-in begins (whatever it answers)
+    _job_write(app_engine, ws)
+    response = client_a.get("/api/owners")
+    assert response.headers[HEADER] == "1" and response.json() == first
+    _end(kept, ws)

@@ -290,6 +290,26 @@ NEVER_STALE: dict[str, str] = {
     "/api/documents/{document_id}/retention": _RECORD,
 }
 
+# D444, Q-O298: the sign-in and sign-out routes write a session, never a figure a page shows, so
+# they are not a person's write for these rules (Q-O298). Every other write still is.
+NO_FIGURE_WRITES: frozenset[str] = frozenset(
+    {
+        "/api/auth/login/options",
+        "/api/auth/login/verify",
+        "/api/auth/logout",
+        "/api/auth/logout-all",
+    }
+)
+
+
+def writes_figures(method: str, path: str) -> bool:
+    """Whether a request is a person's write for stale serving (D444): any method but GET,
+    HEAD and OPTIONS, except a POST to the sign-in and sign-out routes (D444, Q-O298)."""
+    if method in ("GET", "HEAD", "OPTIONS"):
+        return False
+    return not (method == "POST" and path in NO_FIGURE_WRITES)
+
+
 # Tasks that never open a batch: they write nothing a page reads (the warm and the check run
 # as async tasks and are not wrapped anyway).
 NO_BATCH_TASKS: frozenset[str] = frozenset({"kept_answers_warm_now", "kept_answers_check"})
@@ -338,6 +358,7 @@ class Batch:
     opened_at: datetime
     running: int = 0
     waiting_until: datetime | None = None  # after the last ended, while jobs wait in the queue
+    paused_s: float = 0.0  # D454: how long its jobs waited for people's requests in all
 
     def active(self, now: datetime) -> bool:
         return self.running > 0 or (self.waiting_until is not None and now < self.waiting_until)
@@ -459,7 +480,27 @@ class StaleWhileUpdating:
             if not batch.active(now):
                 del self._batches[workspace_id]
                 return None
-            return Batch(batch.start_version, batch.opened_at, batch.running, batch.waiting_until)
+            return Batch(
+                batch.start_version,
+                batch.opened_at,
+                batch.running,
+                batch.waiting_until,
+                batch.paused_s,
+            )
+
+    def pause_left(self, workspace_id: UUID, per_batch: float) -> float:
+        """D454: how long the workspace's batch's jobs may still wait for people's requests,
+        of `per_batch` in all (all of it without a batch)."""
+        with self._lock:
+            batch = self._batches.get(workspace_id)
+            return per_batch if batch is None else max(0.0, per_batch - batch.paused_s)
+
+    def paused(self, workspace_id: UUID, seconds: float) -> None:
+        """D454: a job of the workspace's batch waited `seconds` for people's requests."""
+        with self._lock:
+            batch = self._batches.get(workspace_id)
+            if batch is not None:
+                batch.paused_s += seconds
 
     # --- Held answers ---------------------------------------------------------------------
 
