@@ -178,12 +178,15 @@ FIRST_VISIT_ROUTES: frozenset[str] = frozenset(
 )
 
 # D448: a person's write on one of these routes starts a batch of background jobs (it queues
-# them in its own transaction): the statement imports (an upload, a stored document), the
+# them in its own transaction): the statement imports (an upload, a stored document, and the
+# typed balances that reconcile an import, which is when its matching is queued), the
 # exchange export imports, „Jetzt aktualisieren“ and a wallet's refresh. Templates of POST.
 STARTER_WRITES: frozenset[str] = frozenset(
     {
         "/api/accounts/{account_id}/imports",
         "/api/documents/{document_id}/import-statement",
+        "/api/imports/{import_id}/balances",
+        "/api/imports/{import_id}/opening-from-closing",
         "/api/accounts/{account_id}/movement-imports",
         "/api/documents/{document_id}/import-exchange",
         "/api/crypto/refresh",
