@@ -21,6 +21,7 @@ import { api, ok } from "@/api/client";
 import type { components } from "@/api/types";
 import { Button, Buttons, Card, CardHead, Chip } from "@/components/kit";
 import { useT } from "@/i18n";
+import { monthText } from "@/i18n/householdMonth";
 import { zuPruefen } from "@/i18n/zuPruefen";
 import { ErrorNotice } from "@/lib/ErrorNotice";
 
@@ -65,16 +66,19 @@ export function writeFor(part: PaymentOneOff, target: PaymentKind): Write | null
   if (kindOf(part) === target && !(target === "normal" && unsure(part))) return null;
   if (target === "abo") return part.payee ? { route: "payee", answer: "payee_subscription" } : null;
   if (target === "one_off") return { route: "part", answer: "one_off" };
+  // The part's own „Einmalig“ first: ending it never touches the payee's answer.
+  if (oneOff && step === "mark") return { route: "part", answer: "regular" };
   if (abo === "ai") return null; // the AI's series: „Kein Abo“ in Haushalt › Monat (Q-O303)
   if (abo === "mark") return { route: "payee", answer: "payee_regular" };
-  if (oneOff && step !== "mark") return { route: "payee", answer: "payee_regular" };
+  if (oneOff) return { route: "payee", answer: "payee_regular" };
   return { route: "part", answer: "regular" };
 }
 
 function undoFor(part: PaymentOneOff): Write | null {
   const { step, abo, payee_regular: payeeRegular } = part.decision;
-  if (abo === "mark" || step === "payee" || payeeRegular) return { route: "payee", answer: "payee_auto" };
+  // The part's own answer first, then the payee's (an „Abo“ or „Doch normal zählen“).
   if (step === "mark") return { route: "part", answer: "auto" };
+  if (abo === "mark" || step === "payee" || payeeRegular) return { route: "payee", answer: "payee_auto" };
   return null;
 }
 
@@ -91,13 +95,36 @@ function readParts(transactionId: string) {
   return ok(api.GET("/api/household/one-off-marks", { params: { query: { transaction_id: transactionId } } }));
 }
 
-/** After „Bestätigen“ (D455): the held choice written on every part the reading now decides. */
-export async function applyHeldKind(transactionId: string, kind: PaymentKind): Promise<void> {
+/** After „Bestätigen“ (D455): the held choice written on every part the reading now decides.
+ * False when no part took it (no part to decide, e.g. booked as a transfer, or no payee for
+ * „Abo“), so the page can say so. */
+export async function applyHeldKind(transactionId: string, kind: PaymentKind): Promise<boolean> {
   const parts = await readParts(transactionId);
+  let taken = false;
   for (const part of parts) {
     const write = writeFor(part, kind);
     if (write !== null) await post(part, write);
+    if (write !== null || kindOf(part) === kind) taken = true;
   }
+  return taken;
+}
+
+type MonthTexts = (typeof monthText)["de"];
+
+/** „Warum (nicht) einmalig“ in one line: the step that decided, in words (as OneOffMark). */
+function reason(m: MonthTexts, part: PaymentOneOff): string {
+  const { step, one_off: oneOff } = part.decision;
+  const j = part.judgement ?? null;
+  if (step === "ai" && j) return j.reason || m.kindOneOff;
+  if (step === "mark") return oneOff ? m.markedByYou : m.setRegularByYou;
+  if (step === "payee") return m.payeeReason;
+  if (step === "none" && j?.below_minimum) return m.belowMinimum;
+  if (step === "none" && j) return `${m.unsure}: ${j.reason}`;
+  if (step === "everyday") return m.everydayReason;
+  if (step === "category") return m.categoryReason;
+  if (step === "series") return m.seriesReason;
+  if (step === "size") return m.ruleReason;
+  return part.decision.size_checked === false ? m.sizeTooEarly : m.sizeNotReason;
 }
 
 function label(z: Texts, kind: PaymentKind): string {
@@ -148,6 +175,7 @@ export function PaymentKindCard({
   onChanged?: () => void;
 }) {
   const z = useT(zuPruefen);
+  const m = useT(monthText);
   const f = usePlanFormat();
   const load = useCallback(() => readParts(transactionId), [transactionId]);
   const state = useLoad(load);
@@ -189,14 +217,17 @@ export function PaymentKindCard({
         const selected = kindOf(part);
         const undo = undoFor(part);
         const payee = part.payee ?? null;
+        // Abo selected: what it covers (D457's scope); else why the app counts it so.
         const line =
-          part.decision.abo === "ai"
-            ? z.aboFromAi
-            : payee === null
-              ? z.aboNoPayee
-              : part.abo_amount != null
-                ? z.aboScope(payee, f.euro(part.abo_amount))
-                : z.aboPayee(payee);
+          selected !== "abo"
+            ? reason(m, part)
+            : part.decision.abo === "ai"
+              ? z.aboFromAi
+              : payee === null
+                ? z.aboNoPayee
+                : part.abo_amount != null
+                  ? z.aboScope(payee, f.euro(part.abo_amount))
+                  : z.aboPayee(payee);
         return (
           <Card key={part.allocation_id} label={z.kindTitle}>
             <CardHead aside={chip(z, part)}>

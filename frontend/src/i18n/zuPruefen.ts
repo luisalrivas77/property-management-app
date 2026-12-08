@@ -31,7 +31,7 @@ const de = {
   aboNoPayee: "Ohne Empfänger kann die App kein Abo erkennen.",
   aboFromAi: "Kein Abo? In Haushalt › Monat bei den festen Zahlungen „Kein Abo“ wählen.",
   heldUntilConfirm: "Wird mit „Bestätigen“ gespeichert.",
-  savedKind: (kind: string) => `Gespeichert: zählt als ${kind}.`,
+  heldNotSaved: "„So zählt die Zahlung“ wurde nicht gespeichert: die Zahlung zählt nicht als Ausgabe oder nennt keinen Empfänger.",
   // the rule card (D463–D465)
   rule: "Regel",
   ruleOffTooBroad: "Frühere Zahlungen an diesen Empfänger wurden unterschiedlich zugeordnet.",
@@ -83,7 +83,7 @@ const en: typeof de = {
   aboNoPayee: "Without a payee the app cannot recognise a subscription.",
   aboFromAi: "Not a subscription? Choose „Kein Abo“ (not a subscription) in Household › Month's fixed payments.",
   heldUntilConfirm: "Saved with „Bestätigen“ (Confirm).",
-  savedKind: (kind: string) => `Saved: counts as ${kind}.`,
+  heldNotSaved: "„So zählt die Zahlung“ (how the payment counts) was not saved: the payment is no spending or names no payee.",
   rule: "Rule",
   ruleOffTooBroad: "Earlier payments to this payee were allocated differently.",
   ruleOffNoMerchant: "The payment names no merchant the app could recognise it by.",

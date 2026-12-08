@@ -264,14 +264,35 @@ test("Zu prüfen's „So zählt die Zahlung“: „Abo“ marks the payee, „Wi
   const panel = page.getByRole("complementary", { name: "Ausgewählte Zahlung" });
   const card = panel.getByRole("region", { name: "So zählt die Zahlung" });
   await expect(card.getByRole("button", { name: "Normal", exact: true })).toHaveAttribute("aria-pressed", "true");
-  await expect(card).toContainText("gilt für alle Zahlungen an Spielwelt GmbH");
   await card.getByRole("button", { name: "Abo", exact: true }).click();
   await expect(card.getByRole("button", { name: "Abo", exact: true })).toHaveAttribute("aria-pressed", "true");
   await expect(card).toContainText("von euch markiert");
+  await expect(card).toContainText("gilt für alle Zahlungen an Spielwelt GmbH");
   await card.getByRole("button", { name: "Wieder automatisch erkennen", exact: true }).click();
   await expect(card.getByRole("button", { name: "Normal", exact: true })).toHaveAttribute("aria-pressed", "true");
   expect(state.posted).toEqual([
     { allocation_id: PART_A, answer: "payee_subscription" },
     { allocation_id: PART_A, answer: "payee_auto" },
+  ]);
+});
+
+test("Zu prüfen's card: „Normal“ and the undo on a part marked Einmalig under an Abo end the part's mark, never the payee's Abo", async ({
+  page,
+  signedIn,
+}) => {
+  void signedIn;
+  const { line } = await privateLine(page);
+  const marked = part(PART_A, "hh_gaming", "12.99", { one_off: true, step: "mark", abo: "mark" }, { payee: "Spielwelt GmbH", marked: true });
+  const state = await marks(page, line, [marked]);
+
+  await page.goto(`/inbox?umsatz=${line.id}`);
+  const card = page.getByRole("region", { name: "So zählt die Zahlung" });
+  await expect(card.getByRole("button", { name: "Einmalig", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await card.getByRole("button", { name: "Normal", exact: true }).click();
+  await expect.poll(() => state.posted).toEqual([{ allocation_id: PART_A, answer: "regular" }]);
+  await card.getByRole("button", { name: "Wieder automatisch erkennen", exact: true }).click();
+  await expect.poll(() => state.posted).toEqual([
+    { allocation_id: PART_A, answer: "regular" },
+    { allocation_id: PART_A, answer: "auto" },
   ]);
 });

@@ -80,6 +80,7 @@ function Inbox() {
   // §7.35 (a), D455: „So zählt die Zahlung“ on a payment not confirmed yet, written after „Bestätigen“.
   const [held, setHeld] = useState<{ id: string; kind: PaymentKind } | null>(null);
   const [kindError, setKindError] = useState<unknown>(null);
+  const [kindLost, setKindLost] = useState(false);
   const [uploads, setUploads] = useState<UploadNote[]>([]);
   const strip = usePageStrip();
   const photosOpen = photos.id === PHOTOS;
@@ -184,13 +185,14 @@ function Inbox() {
     const held = heldKind;
     setSaved(result);
     setKindError(null);
+    setKindLost(false);
     close();
     // Forget the menu's kept list at once: the page announces its new count only when its reload
     // lands, which never happens if the person leaves first.
     resetInbox();
     if (held !== "normal") {
       try {
-        await applyHeldKind(result.transaction.id, held);
+        if (!(await applyHeldKind(result.transaction.id, held))) setKindLost(true);
       } catch (caught) {
         setKindError(caught);
       }
@@ -244,7 +246,7 @@ function Inbox() {
           <PaymentKindCard
             key={`kind-${selected}`}
             transactionId={selected}
-            privatePayment={account !== undefined}
+            privatePayment={account !== undefined && (inbox.data?.transactions.get(selected)?.amount ?? "").startsWith("-")}
             held={heldKind}
             onHold={(kind) => setHeld({ id: selected, kind })}
             onChanged={() => {
@@ -293,6 +295,7 @@ function Inbox() {
           </Notice>
         ) : null}
         <ErrorNotice error={kindError} />
+        {kindLost ? <Notice>{z.heldNotSaved}</Notice> : null}
       </div>
 
       <div className="inbox-page-list">
@@ -305,7 +308,7 @@ function Inbox() {
                 data.items.length === 0 ? (
                   <Card label={z.emptyTitle}>
                     <CardHead>{z.emptyTitle}</CardHead>
-                    <p className="muted zp-line inbox-empty">{z.emptyLine}</p>
+                    <p className="muted zp-line">{z.emptyLine}</p>
                   </Card>
                 ) : (
                   <>
