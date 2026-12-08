@@ -46195,6 +46195,32 @@
         "title": "PurchaseSummary",
         "description": "GET /properties/{id}/purchase-summary (phase 10, mockup 25): the Nebenkosten's Summe and\nthe AfA line of the selected split, both from the facts the Anlage V draft reads, so they\ncannot drift from it. acquisition_costs_total is Σ the cost rows the basis adds to the\nprice (rules.tax.afa.cost_rows_total), served with or without a split. afa is the draft's\nwk.afa line for afa.tax_year: the property's last available year (today's, the purchase\nyear if later, the year ownership ended if earlier) or, without a rule set for it, the\nlatest earlier one that has one; None when no such year has a rule set. afa.basis None:\nno split selected."
       },
+      "PurposeStart": {
+        "properties": {
+          "pattern": {
+            "type": "string",
+            "title": "Pattern"
+          },
+          "text": {
+            "type": "string",
+            "title": "Text"
+          },
+          "waiting": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Waiting",
+            "default": 0
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "pattern",
+          "text"
+        ],
+        "title": "PurposeStart",
+        "description": "Phase 10 §7.35 (b) 2, D464: one start of a purpose without an IBAN a rule may be learned\non: `pattern` what the PUT sends as purpose_pattern, `text` the start as the person reads it,\n`waiting` how many waiting lines it books (rules.matching.pattern_waiting)."
+      },
       "Question": {
         "properties": {
           "key": {
@@ -55169,6 +55195,24 @@
                 "type": "null"
               }
             ]
+          },
+          "suggested_purpose_starts": {
+            "items": {
+              "$ref": "#/components/schemas/PurposeStart"
+            },
+            "type": "array",
+            "title": "Suggested Purpose Starts"
+          },
+          "rule_refusal": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rule Refusal"
           }
         },
         "additionalProperties": false,

@@ -17792,6 +17792,23 @@ export interface components {
             acquisition_cost_count: number;
             afa?: components["schemas"]["AfaLine"] | null;
         };
+        /**
+         * PurposeStart
+         * @description Phase 10 §7.35 (b) 2, D464: one start of a purpose without an IBAN a rule may be learned
+         *     on: `pattern` what the PUT sends as purpose_pattern, `text` the start as the person reads it,
+         *     `waiting` how many waiting lines it books (rules.matching.pattern_waiting).
+         */
+        PurposeStart: {
+            /** Pattern */
+            pattern: string;
+            /** Text */
+            text: string;
+            /**
+             * Waiting
+             * @default 0
+             */
+            waiting: number;
+        };
         /** Question */
         Question: {
             /** Key */
@@ -21324,6 +21341,10 @@ export interface components {
             own_iban: boolean;
             deposit_iban_offer?: components["schemas"]["DepositIbanOffer"] | null;
             narrow_rule?: components["schemas"]["NarrowRuleOffer"] | null;
+            /** Suggested Purpose Starts */
+            suggested_purpose_starts?: components["schemas"]["PurposeStart"][];
+            /** Rule Refusal */
+            rule_refusal?: string | null;
         };
         /**
          * TransferLegSource

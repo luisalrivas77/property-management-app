@@ -576,6 +576,16 @@ class RebookBlocker(Schema):
     category: AllocationCategory | None = None
 
 
+class PurposeStart(Schema):
+    """Phase 10 §7.35 (b) 2, D464: one start of a purpose without an IBAN a rule may be learned
+    on: `pattern` what the PUT sends as purpose_pattern, `text` the start as the person reads it,
+    `waiting` how many waiting lines it books (rules.matching.pattern_waiting)."""
+
+    pattern: str
+    text: str
+    waiting: int = Field(default=0, ge=0)
+
+
 class NarrowRuleOffer(Schema):
     """Phase 6 D451 (8 Dec 2026): the narrower rule the panel's box names when the payee's
     name rule is too broad (rule.too_broad) on a private line: „Künftig immer so zuordnen:
@@ -686,6 +696,10 @@ class TransactionAllocations(Schema):
     own_iban: bool = False
     deposit_iban_offer: DepositIbanOffer | None = None
     narrow_rule: NarrowRuleOffer | None = None
+    # Phase 10 §7.35 (b), D463, D464: the starts of the purpose offered to tick (the first is
+    # suggested_purpose_pattern), and why no rule can be learned when none is offered
+    suggested_purpose_starts: list[PurposeStart] = Field(default_factory=list)
+    rule_refusal: str | None = None
 
 
 class InboxItemKind(StrEnum):

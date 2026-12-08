@@ -75,6 +75,7 @@ from hausbuch.schemas.api import (
     InboxLines,
     NameCategoryCount,
     NarrowRuleOffer,
+    PurposeStart,
     RebookBlocker,
     RebookBlockReason,
     TransactionAllocations,
@@ -546,10 +547,15 @@ def _response(
     )
     default = False
     suggestion: _Suggestion | None = None
+    starts: list[_Suggestion] = []
     if rows:
         current = _as_set(transaction_id, rows)
         if not can_learn and not own_iban and narrow is None:
-            suggestion = _suggested_pattern(conn, line, current, context, names)
+            starts = _suggested_starts(conn, line, current, context, names)
+            # today's one suggestion stays the first word's (§7.35 (b) 2: a longer start is
+            # offered to tick beside it, never in its place)
+            first = matchers.suggested_purpose_pattern(tx.purpose)
+            suggestion = next((s for s in starts if s.rule.matcher.purpose_pattern == first), None)
         default = rules_learned.learn_default(
             suggestion.rule
             if suggestion is not None
@@ -586,7 +592,26 @@ def _response(
         own_iban=own_iban,
         deposit_iban_offer=_deposit_iban_offer(conn, line),
         narrow_rule=narrow,
+        suggested_purpose_starts=[
+            PurposeStart(pattern=s.pattern or "", text=s.text, waiting=s.waiting) for s in starts
+        ],
+        rule_refusal=_refusal(refusal, own_iban, can_learn or narrow is not None or bool(starts)),
     )
+
+
+RULE_OWN_IBAN = "rule.own_iban"  # §7.35 (b) 1: a line naming another own account's IBAN
+RULE_NO_PAYEE = "rule.no_payee"  # §7.35 (b) 1: nothing on the line a rule could recognise
+
+
+def _refusal(refusal: str | None, own_iban: bool, offered: bool) -> str | None:
+    """Phase 10 §7.35 (b) 1, D463: why the rule card is greyed out, or None while it offers
+    a rule (an IBAN or name rule, the narrower rule, a start of the purpose). Without a rule
+    and without a refusal code nothing on the line names a payee (rule.no_payee)."""
+    if own_iban:
+        return RULE_OWN_IBAN  # never learned, whatever the probe found (D160 amended (5))
+    if offered:
+        return None
+    return refusal or RULE_NO_PAYEE
 
 
 def _narrow_offer(
@@ -622,19 +647,20 @@ def _narrow_offer(
 class _Suggestion:
     rule: MatchingRuleCreate  # what a PUT with the suggested pattern would learn
     waiting: int
+    text: str = ""  # §7.35 (b) 2: the start as the person reads it
 
     @property
     def pattern(self) -> str | None:
         return self.rule.matcher.purpose_pattern
 
 
-def _suggested_pattern(
+def _suggested_starts(
     conn: Connection,
     line: matching.Line,
     current: AllocationSet,
     context: MatchContext,
     names: list[NameHistory],
-) -> _Suggestion | None:
+) -> list[_Suggestion]:
     """14 Nov 2026 (principle 7): the purpose pattern the panel proposes for a line without
     an IBAN whose answer cannot become a rule on its own, so a person need not know which word
     to type (a bank's „Entgeltabrechnung siehe Anlage …“). The candidate is `^` + the
@@ -644,31 +670,43 @@ def _suggested_pattern(
     (rules.matching.pattern_waiting: none it hits has an IBAN or is confirmed otherwise).
     Never for a category a deterministic matcher owns (D40's floor: rent, prepayment, loan,
     Hausgeld, owner transfers; without an IBAN no amount check would guard such a rule) nor
-    for one that never auto-confirms (no threshold); a hand-typed pattern (D38) still may."""
+    for one that never auto-confirms (no threshold); a hand-typed pattern (D38) still may.
+
+    Phase 10 §7.35 (b) 2, D464: every start of rules.matching.suggested_purpose_starts (the
+    first word, then the first two words) is checked the same way, on the one pattern_lines
+    read of the first word (every start begins with it, so that read holds every line any of
+    them hits); the ones that pass, broadest first. The first word's is today's suggestion."""
     tx = line.tx
     if tx.counterparty_iban_hmac is not None or len(current.allocations) != 1:
-        return None
+        return []
     category = current.allocations[0].category
     if category in matching._MATCHER_CATEGORIES or THRESHOLDS[category] is None:
-        return None
-    candidate = matchers.suggested_purpose_pattern(tx.purpose)
+        return []
     word = matchers.purpose_word(tx.purpose)
-    if candidate is None or word is None or len(candidate) > rules_learned.PATTERN_MAX_LENGTH:
-        return None  # a longer one would be refused (rule.invalid_pattern), never a GET error
-    rule, _ = rules_learned.proposed_rule_or_refusal(
-        tx, current, context, purpose_pattern=candidate, names=names
-    )
-    if (
-        rule is None
-        or rule.split_method is not SplitMethod.SINGLE_CATEGORY
-        or rule.category is None
-        or rule.matcher.counterparty_iban_hmac is not None
-        or rule.matcher.purpose_pattern != candidate
-    ):
-        return None
-    lines = matching.pattern_lines(conn, tx, word, line.account_purpose)
-    waiting = matchers.pattern_waiting(rule.matcher, rule.category, lines)
-    return None if waiting is None else _Suggestion(rule=rule, waiting=waiting)
+    if word is None:
+        return []
+    lines = None
+    out: list[_Suggestion] = []
+    for candidate, text in matchers.suggested_purpose_starts(tx.purpose):
+        if len(candidate) > rules_learned.PATTERN_MAX_LENGTH:
+            continue  # a longer one would be refused (rule.invalid_pattern), never a GET error
+        rule, _ = rules_learned.proposed_rule_or_refusal(
+            tx, current, context, purpose_pattern=candidate, names=names
+        )
+        if (
+            rule is None
+            or rule.split_method is not SplitMethod.SINGLE_CATEGORY
+            or rule.category is None
+            or rule.matcher.counterparty_iban_hmac is not None
+            or rule.matcher.purpose_pattern != candidate
+        ):
+            continue
+        if lines is None:
+            lines = matching.pattern_lines(conn, tx, word, line.account_purpose)
+        waiting = matchers.pattern_waiting(rule.matcher, rule.category, lines)
+        if waiting is not None:
+            out.append(_Suggestion(rule=rule, waiting=waiting, text=text))
+    return out
 
 
 def _name_history(
