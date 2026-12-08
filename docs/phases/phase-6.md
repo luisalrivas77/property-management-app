@@ -198,7 +198,7 @@ The taxonomy was widened on 13 Nov 2026 with fifteen finer codes and a refund co
 
 ### 5.5 The narrower rule (D448–D451, 8 Dec 2026), fixture `narrow_rule.yaml`
 
-**Status: built 8 Dec 2026, not deployed** (Luis's go of 8 Dec 2026: „Yes build the narrower rule“). No migration.
+**Status: built 8 Dec 2026, not deployed** (Luis's go of 8 Dec 2026: „Yes build the narrower rule“). No migration. As built: `rules/matching.py` (`narrow_offer`, `narrow_rule`, `named_reference`, `rule_answer(named=…)`), `services/rules_learned.py` (`proposed_rule_or_refusal(narrow=…)`), `services/review.py` (`_narrow_offer`, the PUT passes the body's `same_amount_only`), `services/matching.py` (`deterministic_set` passes `name_history` only when such a rule hits a line without an IBAN), `schemas/api.py` (`NarrowRuleOffer`, `TransactionAllocations.narrow_rule`), the panel (`components/allocations.tsx`, `i18n/allocations.ts`). Tests: `tests/test_narrow_rule.py` (the fixture, 17), `tests/db/test_narrow_rule_api.py` (offer, PUT, conflict, re-check, new lines; 5). Timings on the production data with the read-only owner connection (dev box): the offer's check over the payee's 749 earlier lines 0.08 s and the waiting count 0.0002 s, on top of the panel's existing `name_history` read (0.69 s cold, kept afterwards); the match path reads nothing new until such a rule exists (none in production). Not done: the mockup-vs-built screenshot pair (the box was added to today's panel only).
 
 **What is stored.** Nothing new: the narrower rule is a `matching_rule` row with the name rule's matcher (no IBAN, no amount, D25) and `same_amount_only` true (migration 0011's column). `NameHistory` gains the line's `booking_date` (read, never stored).
 
