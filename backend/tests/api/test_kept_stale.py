@@ -18,11 +18,16 @@ from sqlalchemy import text
 
 from hausbuch.api.kept_answers import KEPT_ROUTES, jobs_waiting, read_data_version
 from hausbuch.api.kept_stale import (
+    FIRST_VISIT_ROUTES,
     NEVER_STALE,
     STALE_FOR,
     STALE_ROUTES,
+    STARTER_WRITES,
+    STRICT_ROUTES,
     UPDATING_HEADER,
     WAITING_GRACE,
+    Starter,
+    starter_route,
 )
 from hausbuch.api.logging import REQUEST_LOGGER
 from hausbuch.db.session import workspace_transaction
@@ -445,14 +450,22 @@ def test_every_sync_task_naming_a_workspace_runs_in_its_batch():
 
             return around()
 
+        def yield_to_people(self):
+            seen.append("pause")
+
     ws = uuid.uuid4()
     context = SimpleNamespace(additional_context={DEPS_KEY: SimpleNamespace(kept_answers=Store())})
     run = in_batch("match_import", lambda ctx, **kw: seen.append(("run", kw["import_id"])))
     run(context, workspace_id=str(ws), import_id="i")
-    assert seen == [("start", ws, "match_import"), ("run", "i"), ("end", ws, "match_import")]
+    assert seen == [
+        ("start", ws, "match_import"),
+        "pause",  # D449: inside the batch, before the job's work
+        ("run", "i"),
+        ("end", ws, "match_import"),
+    ]
     seen.clear()
     in_batch("scrub", lambda ctx, **kw: seen.append("run"))(context, timestamp=1)
-    assert seen == ["run"]  # no workspace: no batch
+    assert seen == ["pause", "run"]  # no workspace: no batch, the pause all the same
     app = register_tasks(procrastinate.App(connector=procrastinate.testing.InMemoryConnector()))
     wrapped = {n for n, t in app.tasks.items() if getattr(t.func, "__wrapped__", None)}
     assert {"match_import", "match_transaction", "refresh_crypto", "sync_wallet"} <= wrapped
@@ -466,3 +479,117 @@ def test_a_failing_version_read_opens_no_batch_and_the_job_runs(kept, auth_a):
     with kept.background_job(ws, "match_import"):
         ran.append(True)
     assert ran == [True] and kept.stale.batch(ws) is None
+
+
+# --- A batch's starting write (D448) and the pause (D449) ------------------------------------
+
+
+def test_the_stale_routes_split_into_first_visit_and_strict_ones():
+    assert FIRST_VISIT_ROUTES.isdisjoint(STRICT_ROUTES)
+    assert FIRST_VISIT_ROUTES | set(STRICT_ROUTES) == STALE_ROUTES
+    lines = {t for t in STALE_ROUTES if "lines" in t or "transactions" in t or "inbox" in t}
+    assert lines <= set(STRICT_ROUTES)
+
+
+def test_every_starting_write_is_a_post_route_of_the_app(api_app):
+    def walk(routes, prefix=""):  # FastAPI nests each router (test_kept_answers._get_routes)
+        for route in routes:
+            inner = getattr(route, "original_router", None)
+            if inner is not None:
+                yield from walk(inner.routes, prefix + route.include_context.prefix + inner.prefix)
+            elif "POST" in (getattr(route, "methods", None) or ()):
+                yield prefix + route.path
+
+    assert set(walk(api_app.routes)) >= STARTER_WRITES
+    assert starter_route("POST", "/api/accounts/x/imports") == "/api/accounts/{account_id}/imports"
+    assert starter_route("GET", "/api/crypto/refresh") is None
+    assert starter_route("POST", "/api/accounts/x/imports/y") is None
+
+
+def test_the_first_visit_after_an_upload_is_served_flagged_but_never_a_line_list(
+    client_a, kept, app_engine, auth_a, now
+):
+    ws = auth_a.workspace_id
+    owners = ok(client_a.get("/api/owners"))
+    ok(client_a.get("/api/inbox"))
+    version = read_data_version(app_engine, ws)
+    now[0] = T0 + timedelta(seconds=5)
+    refresh = client_a.post("/api/crypto/refresh")  # „Jetzt aktualisieren“: queues a job
+    assert refresh.status_code == 202
+    batch = kept.stale.batch(ws)
+    assert batch is not None and batch.running == 0  # open before its first job starts
+    assert batch.start_version == version and batch.opened_at == now[0]
+    _job_write(app_engine, ws)  # the batch's first commit
+    first = client_a.get("/api/owners")
+    assert first.headers[HEADER] == "1" and first.json() == owners
+    second = client_a.get("/api/inbox")  # Zu prüfen: computed, the starter blocks it
+    assert HEADER not in second.headers
+
+
+def test_another_write_after_the_upload_still_blocks_the_held_answers(
+    client_a, kept, app_engine, auth_a
+):
+    ws = auth_a.workspace_id
+    ok(client_a.get("/api/owners"))
+    assert client_a.post("/api/crypto/refresh").status_code == 202
+    new_property(client_a, label="Danach angelegt")  # an ordinary write of the person
+    _job_write(app_engine, ws)
+    response = client_a.get("/api/owners")
+    assert _names(response) == ["Vom Job"] and HEADER not in response.headers
+
+
+def test_a_starting_write_that_failed_or_queued_nothing_blocks_like_any_write(
+    client_a, kept, app_engine, auth_a
+):
+    ws = auth_a.workspace_id
+    ok(client_a.get("/api/owners"))
+    _start(kept, app_engine, ws)
+    missing = client_a.post(f"/api/wallets/{uuid.uuid4()}/sync")  # 404: started nothing
+    assert missing.status_code == 404
+    _job_write(app_engine, ws)
+    response = client_a.get("/api/owners")
+    assert _names(response) == ["Vom Job"] and HEADER not in response.headers
+    _end(kept, ws)
+    # Without a waiting job or a running batch, a 2xx starting write is an ordinary one.
+    assert kept.batch_starter(auth_a, 1, T0) is None
+    _start(kept, app_engine, ws)
+    assert kept.batch_starter(auth_a, 1, T0) == Starter(ws, 1, T0)
+
+
+def test_a_store_hit_is_held_so_a_write_that_changed_no_figure_does_not_lose_it(
+    client_a, kept, app_engine, auth_a, now
+):
+    ws = auth_a.workspace_id
+    ok(client_a.get("/api/owners"))
+    kept.stale.write_began()  # a write that changed nothing a page shows (a sign-in)
+    kept.stale.write_ended()
+    now[0] = T0 + timedelta(seconds=30)
+    hit = client_a.get("/api/owners")  # the same version: a hit, held again from now on
+    assert hit.status_code == 200 and HEADER not in hit.headers
+    assert client_a.post("/api/crypto/refresh").status_code == 202
+    _job_write(app_engine, ws)
+    response = client_a.get("/api/owners")
+    assert response.headers[HEADER] == "1" and response.json() == hit.json()
+
+
+def test_a_job_waits_while_a_persons_request_runs_at_most_the_limit(kept, monkeypatch):
+    clock = [0.0]
+    slept = []
+
+    def sleep(seconds):
+        slept.append(seconds)
+        clock[0] += seconds
+        if len(slept) == 3:
+            kept.in_flight -= 1  # the person's answer is sent
+
+    monkeypatch.setattr(kept, "sleep", sleep)
+    monkeypatch.setattr(kept, "monotonic", lambda: clock[0])
+    assert kept.yield_to_people() == 0.0 and slept == []  # nobody waiting: runs at once
+    kept.in_flight += 1
+    assert kept.yield_to_people() == pytest.approx(0.6)
+    assert slept == [0.2, 0.2, 0.2] and kept.in_flight == 0
+    slept.clear()
+    kept.in_flight += 1
+    monkeypatch.setattr(kept, "sleep", lambda s: clock.__setitem__(0, clock[0] + s))  # never ends
+    assert kept.yield_to_people() == pytest.approx(10.0)  # then the job runs anyway
+    kept.in_flight -= 1

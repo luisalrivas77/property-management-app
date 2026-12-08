@@ -498,7 +498,11 @@ def in_batch(name: str, func: Callable[..., Any]) -> Callable[..., Any]:
     """Phase 10 §7.34 (b), D443: a sync task naming a workspace runs inside that workspace's
     batch of background jobs (api.kept_answers.KeptAnswers.background_job), so while it runs
     a person's page may be served its last figures, flagged as updating. A task without a
-    workspace, or a process without the store, runs as before."""
+    workspace, or a process without the store, runs as before.
+
+    D449 (Q-O296): before its work starts, every sync task waits while a person's request
+    runs (KeptAnswers.yield_to_people, at most 10 s), inside its batch so the batch stays
+    open meanwhile; a job already working is never interrupted."""
 
     @functools.wraps(func)
     def run(*args: Any, **kwargs: Any) -> Any:
@@ -506,9 +510,13 @@ def in_batch(name: str, func: Callable[..., Any]) -> Callable[..., Any]:
         context = args[0] if args else None
         extra = getattr(context, "additional_context", None) or {}
         kept = getattr(extra.get(DEPS_KEY), "kept_answers", None)
-        if kept is None or not workspace_id:
+        if kept is None:
+            return func(*args, **kwargs)
+        if not workspace_id:
+            kept.yield_to_people()
             return func(*args, **kwargs)
         with kept.background_job(UUID(str(workspace_id)), name):
+            kept.yield_to_people()
             return func(*args, **kwargs)
 
     return run

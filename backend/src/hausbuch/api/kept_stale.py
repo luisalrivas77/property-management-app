@@ -19,7 +19,20 @@ computed it with status 200, complete, without a cookie, the store not bypassed,
 person's write request ended or ran while it computed (the write generation the same at its
 start and end); also when a job's commit moved the version meanwhile (D445), as long as both
 days stayed the same: such an answer is exactly what the person was sent today, and it is only
-ever served flagged, never as current.
+ever served flagged, never as current. A store hit is held too (D448): it is the current
+answer at the request's stamp, so a page the person opened before an upload is there to be
+shown after it.
+
+A person's write that starts a batch (D448, STARTER_WRITES: a statement import, an exchange
+export import, „Jetzt aktualisieren“, a wallet's refresh) does not block serving that batch's
+held answers on the routes of FIRST_VISIT_ROUTES: its new data is not worked in until the
+batch's jobs ran, so an answer computed now is no more correct than the one held before it.
+Its write ends by opening the batch (`write_ended(starter)`) at the data version and time read
+before the write ran, so an answer held just before the upload counts as the batch's start.
+It is such a write only when it answered 2xx and a job of the workspace waits in the queue (or
+its batch already runs) when it ends; otherwise it is an ordinary write. Every other person's
+write blocks as before (D444), and on STRICT_ROUTES (the lists a person reads line by line)
+a starter blocks too.
 
 A held answer is served (`serve`) only when all of these hold:
 1. the route is in STALE_ROUTES (tax figures, exports and pages polled for a job's progress
@@ -30,8 +43,9 @@ A held answer is served (`serve`) only when all of these hold:
    this process, or the last one ended less than WAITING_GRACE ago while another job of the
    workspace waited in the queue;
 4. the held answer was computed at or after the batch's start (its data version at least the
-   version read when the batch's first job started), and after the last person's write
-   (its write generation the current one);
+   version read when the batch's first job started, or before the write that started it),
+   and after the last person's write (its write generation the current one; on the routes
+   of FIRST_VISIT_ROUTES, after the last person's write other than a batch's starter);
 5. it is not expired (`keep_until`, the inbox's cards), and it has been out of date for at
    most STALE_FOR (3 minutes): from its computation's start, or from the batch's start for an
    answer computed before the batch;
@@ -44,6 +58,7 @@ stored in the database.
 """
 
 import logging
+import re
 import threading
 from collections import OrderedDict
 from collections.abc import Callable
@@ -111,6 +126,85 @@ STALE_ROUTES: frozenset[str] = frozenset(
         "/api/household-events",
     }
 )
+
+# D448: the routes of STALE_ROUTES a person's batch-starting write (an import's upload, a refresh)
+# does not block: computed figures and summaries, which the batch's jobs work the new data into.
+# The rest of STALE_ROUTES, STRICT_ROUTES, are lists a person reads line by line right after
+# an upload (the new bank lines, Zu prüfen); there a starter blocks like any write.
+_LINES = "the account's bank lines: the uploaded lines are shown at once"
+_ZU_PRUEFEN = "Zu prüfen's lists and cards: what the upload asks is shown at once"
+_LINE_LIST = "a list of single lines (Monat's lines): the uploaded lines are shown at once"
+STRICT_ROUTES: dict[str, str] = {
+    "/api/inbox": _ZU_PRUEFEN,
+    "/api/inbox/lines": _ZU_PRUEFEN,
+    "/api/inbox/budget": _ZU_PRUEFEN,
+    "/api/accounts/{account_id}/transactions": _LINES,
+    "/api/accounts/{account_id}/movements": _LINES,
+    "/api/accounts/{account_id}/month": _LINES,
+    "/api/household/lines": _LINE_LIST,
+    "/api/household/month-lines": _LINE_LIST,
+}
+FIRST_VISIT_ROUTES: frozenset[str] = frozenset(
+    {
+        "/api/net-worth",
+        "/api/net-worth/overview",
+        "/api/net-worth/parts",
+        "/api/health",
+        "/api/health/months",
+        "/api/health/net-worth-series",
+        "/api/household/cashflow",
+        "/api/properties",
+        "/api/properties/equity",
+        "/api/owners",
+        "/api/accounts",
+        "/api/assets",
+        "/api/assets/overview",
+        "/api/assets/performance",
+        "/api/assets/etf",
+        "/api/household-scenarios",
+        "/api/household-plan",
+        "/api/household-plan/comparison",
+        "/api/household-budget",
+        "/api/household-budget/fixed",
+        "/api/household-goal",
+        "/api/household-goal/plan",
+        "/api/household-goal/tracking",
+        "/api/household-goal/details",
+        "/api/household/recurring",
+        "/api/household/differences",
+        "/api/household/one-offs",
+        "/api/household-events",
+    }
+)
+
+# D448: a person's write on one of these routes starts a batch of background jobs (it queues
+# them in its own transaction): the statement imports (an upload, a stored document), the
+# exchange export imports, „Jetzt aktualisieren“ and a wallet's refresh. Templates of POST.
+STARTER_WRITES: frozenset[str] = frozenset(
+    {
+        "/api/accounts/{account_id}/imports",
+        "/api/documents/{document_id}/import-statement",
+        "/api/accounts/{account_id}/movement-imports",
+        "/api/documents/{document_id}/import-exchange",
+        "/api/crypto/refresh",
+        "/api/wallets/{account_id}/sync",
+    }
+)
+_STARTER_PATTERNS = [
+    (re.compile("^" + re.sub(r"\{[a-z_]+\}", "[^/]+", template) + "$"), template)
+    for template in sorted(STARTER_WRITES)
+]
+
+
+def starter_route(method: str, path: str) -> str | None:
+    """The STARTER_WRITES template a POST to `path` matches, if any."""
+    if method != "POST":
+        return None
+    for pattern, template in _STARTER_PATTERNS:
+        if pattern.match(path):
+            return template
+    return None
+
 
 _TAX = "a tax figure, a tax draft's input or an export: never stale (D446)"
 _TAX_IN_ANSWER = "its answer computes a tax figure (a refund, a sale's tax, the tax-free status)"
@@ -221,6 +315,16 @@ class Held:
     version: int  # the data version read before it was computed
     computed_at: datetime  # the store's clock when its computation started
     generation: int  # the person-write generation when its computation started
+    blocking: int  # the same, counting no batch-starting write (D448)
+
+
+@dataclass(frozen=True)
+class Starter:
+    """A person's write that started a batch (D448), read before it ran."""
+
+    workspace_id: UUID
+    version: int  # the workspace's data version before the write
+    began_at: datetime
 
 
 @dataclass
@@ -259,6 +363,8 @@ class StaleWhileUpdating:
         # while one runs, `writes_running` is above 0 and nothing is served stale.
         self.generation = 0
         self.writes_running = 0
+        # D448: moves like `generation`, except for a write that started a batch
+        self.blocking = 0
 
     # --- A person's writes (the middleware) -----------------------------------------------
 
@@ -266,11 +372,31 @@ class StaleWhileUpdating:
         with self._lock:
             self.writes_running += 1
 
-    def write_ended(self) -> None:
+    def generations(self) -> tuple[int, int]:
+        """`generation` and `blocking`, read together (at a request's start)."""
+        with self._lock:
+            return self.generation, self.blocking
+
+    def write_ended(self, starter: Starter | None = None) -> None:
         """The generation moves before the count drops, so no request between the two finds
-        nothing running and an old generation."""
+        nothing running and an old generation. A write that started a batch (D448) opens it,
+        or moves an open one's start back to before the write, and leaves `blocking` as is."""
+        now = self.clock()
         with self._lock:
             self.generation += 1
+            if starter is None:
+                self.blocking += 1
+            else:
+                batch = self._batches.get(starter.workspace_id)
+                if batch is not None and batch.active(now):
+                    batch.start_version = min(batch.start_version, starter.version)
+                    batch.opened_at = min(batch.opened_at, starter.began_at)
+                    if batch.running == 0:
+                        batch.waiting_until = max(batch.waiting_until or now, now + WAITING_GRACE)
+                else:
+                    self._batches[starter.workspace_id] = Batch(
+                        starter.version, starter.began_at, waiting_until=now + WAITING_GRACE
+                    )
             self.writes_running -= 1
 
     # --- Batches (the job hooks, jobs/tasks.py) ------------------------------------------
@@ -342,7 +468,7 @@ class StaleWhileUpdating:
         before: Any,
         after: Any,
         computed_at: datetime,
-        generation: int,
+        generations: tuple[int, int],
     ) -> bool:
         """Hold the answer computed under `key` (its `before` stamp) when the rules of the
         module docstring allow; True when held."""
@@ -353,6 +479,7 @@ class StaleWhileUpdating:
         if entry.expired(self.clock()):
             return False
         size = entry.size
+        generation, blocking = generations
         with self._lock:
             if generation != self.generation or self.writes_running:
                 return False  # a person's write ran meanwhile: its data may be half in
@@ -368,7 +495,7 @@ class StaleWhileUpdating:
             if previous is not None:
                 self._bytes -= previous.entry.size
                 del self._held[slot]
-            self._held[slot] = Held(entry, before.version, computed_at, generation)
+            self._held[slot] = Held(entry, before.version, computed_at, generation, blocking)
             self._bytes += size
             while self._bytes > self.max_bytes:
                 _, dropped = self._held.popitem(last=False)
@@ -394,7 +521,10 @@ class StaleWhileUpdating:
                 return Decision("not_older")
             if held.version < batch.start_version:
                 return Decision("before_batch")
-            if held.generation != self.generation:
+            if template in FIRST_VISIT_ROUTES:
+                if held.blocking != self.blocking:
+                    return Decision("person_wrote")
+            elif held.generation != self.generation:
                 return Decision("person_wrote")
             if held.entry.expired(now):
                 return Decision("expired")
