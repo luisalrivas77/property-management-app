@@ -13,6 +13,7 @@ Fixtures: tests/fixtures/phase2/line_hash.yaml, duplicates.yaml, reconcile.yaml,
 """
 
 import hashlib
+import re
 from collections.abc import Collection, Sequence
 from dataclasses import dataclass
 from datetime import date
@@ -215,17 +216,87 @@ def covered_by_other_format(
 
 
 @dataclass(frozen=True)
+class CarryLine:
+    """A new line as carry_counterparty sees it: its day, amount and stated IBAN (hash, hex),
+    and what tells equal twins apart (D436 amended): its purpose and references as stated."""
+
+    booking_date: date
+    amount: Decimal
+    iban: str | None
+    purpose: str = ""
+    end_to_end_ref: str | None = None
+    mandate_ref: str | None = None
+
+
+@dataclass(frozen=True)
 class CarryPlan:
     """carry_counterparty's answer: `pairs` maps a skipped new line's position to the stored
     line that gets its IBAN; `not_carried` lists the skipped lines stating an IBAN that carry
-    nothing (two candidates, or a stored line carrying another IBAN already)."""
+    nothing (a group the day, amount and references cannot pair, or a stored line carrying
+    another IBAN already), sorted."""
 
     pairs: dict[int, UUID]
     not_carried: tuple[int, ...]
 
 
+# DKB's CSV appends its references to the purpose; the PDF ends a direct debit's text with the
+# creditor ID. Compared without spaces, so a reference split over two PDF lines is cut too.
+_REFERENCE_TAIL = re.compile(r"(gläubiger-?id|glaeubiger-?id|mandatsreferenz|kundenreferenz):")
+_NO_REFERENCE = "notprovided"  # SEPA's placeholder end-to-end reference
+
+
+def _twin_reference(value: str | None) -> str | None:
+    text = "".join((value or "").split()).casefold()
+    return None if not text or text == _NO_REFERENCE else text
+
+
+def _reference_text(purpose: str) -> str:
+    """The purpose casefolded with every space removed (the PDF's line breaks), cut at its
+    first appended reference (the CSV's tail, the PDF's creditor ID)."""
+    text = "".join(purpose.split()).casefold()
+    if m := _REFERENCE_TAIL.search(text):
+        text = text[: m.start()]
+    return text
+
+
+def _same_booking(new: CarryLine, stored: StoredLine) -> bool:
+    """Whether a twin's references name this stored twin: the end-to-end reference, else the
+    mandate reference, when both lines have one; else the new line's purpose text contained
+    in the stored line's. An empty text matches nothing."""
+    for theirs, ours in (
+        (new.end_to_end_ref, stored.end_to_end_ref),
+        (new.mandate_ref, stored.mandate_ref),
+    ):
+        a, b = _twin_reference(theirs), _twin_reference(ours)
+        if a is not None and b is not None:
+            return a == b
+    text, within = _reference_text(new.purpose), _reference_text(stored.purpose)
+    return bool(text) and bool(within) and text in within
+
+
+def _pair_group(
+    indices: Sequence[int], found: Sequence[StoredLine], new_lines: Sequence[CarryLine]
+) -> list[tuple[int, StoredLine]] | None:
+    """Pairs n new lines of one day and amount with the n stored lines covering them, or None
+    when it is not certain. One IBAN for all: any pairing gives the same result, so stored
+    lines by id with new lines by position (a rerun pairs the same way). Different IBANs: by
+    _same_booking, only when every new line names exactly one stored line and no two the
+    same (n against n, so the other way round too)."""
+    if len({new_lines[i].iban for i in indices}) == 1:
+        return list(zip(sorted(indices), sorted(found, key=lambda line: line.id), strict=True))
+    pairs: list[tuple[int, StoredLine]] = []
+    for index in indices:
+        named = [line for line in found if _same_booking(new_lines[index], line)]
+        if len(named) != 1:
+            return None
+        pairs.append((index, named[0]))
+    if len({line.id for _, line in pairs}) != len(pairs):
+        return None
+    return pairs
+
+
 def carry_counterparty(
-    new_lines: Sequence[tuple[date, Decimal, str | None]],
+    new_lines: Sequence[CarryLine],
     stored: Sequence[StoredLine],
     covered: Collection[int],
     *,
@@ -236,11 +307,14 @@ def carry_counterparty(
     """Phase 6 §19 (b″), D436: which skipped lines hand their stated counterparty IBAN (hash,
     hex) to the stored line that covers them (covered_by_other_format's positions). DKB's PDF
     prints no counterparty IBAN, so the CSV or sync line D433 skips over a PDF line would lose
-    it. A pair is made only when it is certain: exactly one stored line of the other side (not
-    excluded) and exactly one new line not skipped by its hash (`held`) share the day and
-    amount, the new line states an IBAN, and the stored line has none of its own. `carried`:
-    the IBAN each stored line carries already; the same one again is no new pair (a second run
-    writes nothing), a different one is not carried. Fixture: carried_iban.yaml."""
+    it. Lines pair per (day, amount) group, only when it is certain: n stored lines of the
+    other side (not excluded) and exactly n new lines not skipped by their hash (`held`), each
+    stating an IBAN; one line each is the plain pair, twins pair as _pair_group decides (D436
+    amended 8 Dec 2026: one IBAN for all, or one-to-one by reference text). A stored line with
+    an IBAN of its own, or carrying one already (`carried`), takes no new pair: the same IBAN
+    as its pair's is no new pair (a second run writes nothing), a different one carries
+    nothing for the whole group. A group not paired counts its lines stating an IBAN; a line
+    whose IBAN is its stored line's already is not counted. Fixture: carried_iban.yaml."""
     pdf = new_format is StatementFormat.DKB_PDF
     candidates: dict[tuple[date, Decimal], list[StoredLine]] = {}
     for line in stored:
@@ -250,33 +324,42 @@ def carry_counterparty(
         ):
             continue
         candidates.setdefault((line.booking_date, line.amount), []).append(line)
-    open_new: dict[tuple[date, Decimal], int] = {}
-    for index, (booked, amount, _) in enumerate(new_lines):
+    open_new: dict[tuple[date, Decimal], list[int]] = {}
+    for index, line in enumerate(new_lines):
         if index not in held:
-            open_new[(booked, amount)] = open_new.get((booked, amount), 0) + 1
+            open_new.setdefault((line.booking_date, line.amount), []).append(index)
+    groups: dict[tuple[date, Decimal], list[int]] = {}
+    for index in sorted(covered):
+        line = new_lines[index]
+        groups.setdefault((line.booking_date, line.amount), []).append(index)
     before = carried or {}
     pairs: dict[int, UUID] = {}
     not_carried: list[int] = []
-    for index in sorted(covered):
-        booked, amount, iban = new_lines[index]
-        if iban is None:
+    for key, indices in groups.items():
+        stating = [i for i in indices if new_lines[i].iban is not None]
+        if not stating:
+            continue  # a PDF over CSV lines, a card payment: nothing to carry
+        found, opened = candidates.get(key, []), open_new.get(key, [])
+        if len(found) != len(opened) or len(stating) != len(opened):
+            not_carried.extend(stating)
             continue
-        key = (booked, amount)
-        found = candidates.get(key, [])
-        if len(found) != 1 or open_new.get(key, 0) != 1:
-            not_carried.append(index)
+        paired = _pair_group(stating, found, new_lines)
+        if paired is None:
+            not_carried.extend(stating)
             continue
-        target = found[0]
-        if target.counterparty_iban_hmac is not None:
-            if target.counterparty_iban_hmac != iban:
-                not_carried.append(index)
-            continue
-        earlier = before.get(target.id)
-        if earlier is None:
-            pairs[index] = target.id
-        elif earlier != iban:
-            not_carried.append(index)
-    return CarryPlan(pairs=pairs, not_carried=tuple(not_carried))
+        new_pairs: dict[int, UUID] = {}
+        conflict = False
+        for index, target in paired:
+            has = target.counterparty_iban_hmac or before.get(target.id)
+            if has is None:
+                new_pairs[index] = target.id
+            elif has != new_lines[index].iban:
+                conflict = True
+        if conflict:
+            not_carried.extend(stating)
+        else:
+            pairs.update(new_pairs)
+    return CarryPlan(pairs=pairs, not_carried=tuple(sorted(not_carried)))
 
 
 @dataclass(frozen=True)

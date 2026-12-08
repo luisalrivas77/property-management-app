@@ -43,7 +43,7 @@ _NAME_MAX = 500
 @dataclass(frozen=True)
 class CarryOutcome:
     """The stored lines that got an IBAN now, and the skipped lines stating one that carried
-    nothing (two candidates, or a line carrying another IBAN already)."""
+    nothing (twins the references cannot pair, or a line carrying another IBAN already)."""
 
     carried: list[UUID]
     not_carried: int
@@ -75,8 +75,9 @@ def carry_skipped(
     carried_now: dict[UUID, str] | None = None,
 ) -> CarryOutcome:
     """D436: the IBANs of the file's lines D433 skipped (overlap.covered), carried to the
-    stored lines that cover them, where the pairing is certain (rules.carry_counterparty); one
-    read of the carries already on those lines, one INSERT. A line keeps its first carried IBAN
+    stored lines that cover them, where the pairing is certain (rules.carry_counterparty: one
+    line each, or twins of one IBAN, or twins one-to-one by their references, D436 amended);
+    one read of the carries already on those lines, one INSERT. A line keeps its first carried IBAN
     (ON CONFLICT DO NOTHING on the line; a different one lost to a concurrent import counts as
     not carried). `write=False` decides without writing (the backfill's dry run);
     `carried_now` collects the pairs decided, so a later file of the same run sees them."""
@@ -94,7 +95,14 @@ def carry_skipped(
         before.update({k: v for k, v in carried_now.items() if k in targets})
     plan = rules.carry_counterparty(
         [
-            (line.booking_date, line.amount, None if iban is None else iban.hmac.hex())
+            rules.CarryLine(
+                booking_date=line.booking_date,
+                amount=line.amount,
+                iban=None if iban is None else iban.hmac.hex(),
+                purpose=line.purpose,
+                end_to_end_ref=line.end_to_end_ref,
+                mandate_ref=line.mandate_ref,
+            )
             for line, iban in zip(statement.lines, ibans, strict=True)
         ],
         overlap.stored,

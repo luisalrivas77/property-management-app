@@ -1285,7 +1285,7 @@ def overlap_with_other_format(
         ).first()
         if holds_pdf is None:
             return Overlap(covered=set())
-    stored = _stored_lines(conn, account_id, since=first, through=last)
+    stored = _stored_lines(conn, account_id, since=first, through=last, with_text=True)
     known = {line.line_hash for line in stored}
     held = {index for index, digest in enumerate(hashes) if digest in known}
     covered = rules.covered_by_other_format(
@@ -1996,8 +1996,12 @@ def _stored_lines(
     through: date,
     since: date | None = None,
     last_day_as_of: datetime | None = None,
+    with_text: bool = False,
 ) -> list[StoredLine]:
     """The account's stored lines booked through `through` (and from `since`).
+
+    `with_text`: with their purpose and references too (what pairs twins, D436 amended); only
+    the overlap of another format reads them.
 
     `last_day_as_of`: the import's own creation time, for an import taken during its last
     day (_fetched_during). A line booked on `through` itself counts
@@ -2023,6 +2027,12 @@ def _stored_lines(
             transaction_table.c.booking_date <= through,
         )
     )
+    if with_text:
+        query = query.add_columns(
+            transaction_table.c.purpose,
+            transaction_table.c.end_to_end_ref,
+            transaction_table.c.mandate_ref,
+        )
     if since is not None:
         query = query.where(transaction_table.c.booking_date >= since)
     if last_day_as_of is not None:
@@ -2045,6 +2055,15 @@ def _stored_lines(
             ),
             counterparty_name=r.counterparty_name,
             excluded_as_duplicate_of=r.excluded_as_duplicate_of,
+            **(
+                {
+                    "purpose": r.purpose or "",
+                    "end_to_end_ref": r.end_to_end_ref,
+                    "mandate_ref": r.mandate_ref,
+                }
+                if with_text
+                else {}
+            ),
         )
         for r in conn.execute(query)
     ]

@@ -554,6 +554,11 @@ class StoredLine(Schema):
     counterparty_iban_hmac: str | None = Field(default=None, pattern=r"^[0-9a-f]{64}$")
     counterparty_name: str | None = None
     excluded_as_duplicate_of: UUID | None = None
+    # What tells equal twins apart when an IBAN is carried (D436 amended); read only for the
+    # overlap of another format (services.statements._stored_lines(with_text=True)).
+    purpose: str = ""
+    end_to_end_ref: str | None = None
+    mandate_ref: str | None = None
 
 
 class WindowSums(Schema):

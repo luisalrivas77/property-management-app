@@ -38,6 +38,9 @@ def test_carry_counterparty(case):
             amount=s.amount,
             counterparty_iban_hmac=_hmac(s.iban),
             excluded_as_duplicate_of=uuid4() if s.excluded else None,
+            purpose=s.purpose,
+            end_to_end_ref=s.end_to_end_ref,
+            mandate_ref=s.mandate_ref,
         )
         for s in case.stored
     ]
@@ -45,7 +48,17 @@ def test_carry_counterparty(case):
     days = [(line.booking_date, line.amount) for line in case.new]
     covered = rules.covered_by_other_format(case.new_format, days, stored, held=held)
     plan = rules.carry_counterparty(
-        [(line.booking_date, line.amount, _hmac(line.iban)) for line in case.new],
+        [
+            rules.CarryLine(
+                booking_date=line.booking_date,
+                amount=line.amount,
+                iban=_hmac(line.iban),
+                purpose=line.purpose,
+                end_to_end_ref=line.end_to_end_ref,
+                mandate_ref=line.mandate_ref,
+            )
+            for line in case.new
+        ],
         stored,
         covered,
         new_format=case.new_format,

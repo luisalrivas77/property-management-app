@@ -14,8 +14,27 @@
 # A skipped line stating an IBAN that is not carried is counted (`not_carried`); a skipped line
 # with no IBAN, or whose IBAN is the stored line's already, is neither carried nor counted.
 #
+# Twins (D436 amended 8 Dec 2026, Q-O280 answered): n stored lines and exactly n new lines of
+# one day and amount, every new line stating an IBAN, pair as a group:
+#   - all n state the same IBAN: every stored line gets it, stored lines in the order of their
+#     ids with new lines in position order (the replay derives each id from its ref; q1's sorts
+#     before q2's), so a rerun writes nothing;
+#   - different IBANs: each new line pairs with the one stored line whose reference matches,
+#     only when that is one-to-one for the whole group. The end-to-end reference, else the
+#     mandate reference, when both lines have one (an empty one or NOTPROVIDED is none); else
+#     the purpose: the new line's, cut at its first „Gläubiger-ID:“, „Mandatsreferenz:“ or
+#     „Kundenreferenz:“ (the tail DKB's CSV appends), contained in the stored line's, cut the
+#     same way (the PDF's trailing creditor ID), both casefolded with every space removed (the
+#     PDF's line breaks). An empty text matches nothing;
+#   - a stored line of the group having or carrying another IBAN than its pair's, n stored ≠
+#     n new, a new line without an IBAN, or less than a full one-to-one match: nothing is
+#     carried for the group, and its lines stating an IBAN are counted.
+#
 # `iban`, `carries`: a letter stands for one IBAN hash. `ref` names a stored line; `carried`
-# maps a new line's position to the stored line it carries to. Invented days and amounts.
+# maps a new line's position to the stored line it carries to. `purpose`, `end_to_end_ref`,
+# `mandate_ref`: as the file states them (DKB's CSV appends its references to the purpose; the
+# PDF's purpose is the lines under the booking, joined by one space). Invented days, amounts,
+# names and references.
 
 cases:
   - id: csv_after_the_pdf
@@ -60,17 +79,161 @@ cases:
       - {ref: p2, format: dkb_pdf, booking_date: 2025-04-11, amount: "-250.00"}
     not_carried: [0, 1]
 
-  - id: same_iban_twins_still_not_carried
-    description: Q-O280's default; both state one IBAN and still nothing is carried
+  - id: same_iban_twins_both_carried
+    description: >-
+      both state one IBAN, so which pairs with which cannot matter; both stored lines get it
+      (Q-O280's alternative, D436 amended; this case expected nothing carried until then)
     pending: phase 6 §19 (b″)
     new_format: dkb_csv
     new:
       - {booking_date: 2025-04-11, amount: "-9.99", iban: A}
       - {booking_date: 2025-04-11, amount: "-9.99", iban: A}
     stored:
-      - {ref: p1, format: dkb_pdf, booking_date: 2025-04-11, amount: "-9.99"}
-      - {ref: p2, format: dkb_pdf, booking_date: 2025-04-11, amount: "-9.99"}
+      - {ref: q1, format: dkb_pdf, booking_date: 2025-04-11, amount: "-9.99"}
+      - {ref: q2, format: dkb_pdf, booking_date: 2025-04-11, amount: "-9.99"}
+    carried: {0: q1, 1: q2}
+
+  - id: same_iban_twins_rerun_writes_nothing
+    description: a second CSV of the same days over twins that carry its IBAN already
+    pending: phase 6 §19 (b″)
+    new_format: dkb_csv
+    new:
+      - {booking_date: 2025-04-11, amount: "-9.99", iban: A}
+      - {booking_date: 2025-04-11, amount: "-9.99", iban: A}
+    stored:
+      - {ref: q1, format: dkb_pdf, booking_date: 2025-04-11, amount: "-9.99", carries: A}
+      - {ref: q2, format: dkb_pdf, booking_date: 2025-04-11, amount: "-9.99", carries: A}
+
+  - id: same_iban_twins_one_carried_before
+    description: one twin carries the IBAN already; the other gets it, nothing is counted
+    pending: phase 6 §19 (b″)
+    new_format: dkb_csv
+    new:
+      - {booking_date: 2025-04-11, amount: "-9.99", iban: A}
+      - {booking_date: 2025-04-11, amount: "-9.99", iban: A}
+    stored:
+      - {ref: q1, format: dkb_pdf, booking_date: 2025-04-11, amount: "-9.99", carries: A}
+      - {ref: q2, format: dkb_pdf, booking_date: 2025-04-11, amount: "-9.99"}
+    carried: {1: q2}
+
+  - id: same_iban_twin_carrying_another_iban
+    description: one stored twin carries a different IBAN already; nothing for the whole group
+    pending: phase 6 §19 (b″)
+    new_format: dkb_csv
+    new:
+      - {booking_date: 2025-04-11, amount: "-9.99", iban: A}
+      - {booking_date: 2025-04-11, amount: "-9.99", iban: A}
+    stored:
+      - {ref: q1, format: dkb_pdf, booking_date: 2025-04-11, amount: "-9.99", carries: B}
+      - {ref: q2, format: dkb_pdf, booking_date: 2025-04-11, amount: "-9.99"}
     not_carried: [0, 1]
+
+  - id: savings_plan_twins_paired_by_their_token
+    description: >-
+      two savings-plan debits into two own depots, of two IBANs; each file names the twin's
+      own „Aufstockung <token>“, the CSV before its appended references, the PDF after the
+      account holders' line, broken over two lines and before its creditor ID. Each carries
+      to its own line, whatever the order
+    pending: phase 6 §19 (b″)
+    new_format: dkb_csv
+    new:
+      - booking_date: 2025-05-02
+        amount: "-300.00"
+        iban: A
+        purpose: "Aufstockung Ab12Cd34Ef56Gh78Ij90K Gläubiger-ID: DE00ZZZ00000000011 Mandatsreferenz: MREF-0001"
+        mandate_ref: MREF-0001
+      - booking_date: 2025-05-02
+        amount: "-300.00"
+        iban: B
+        purpose: "Aufstockung Zy98Xw76Vu54Ts32Rq10P Gläubiger-ID: DE00ZZZ00000000012 Mandatsreferenz: MREF-0002"
+        mandate_ref: MREF-0002
+    stored:
+      - ref: p1
+        format: dkb_pdf
+        booking_date: 2025-05-02
+        amount: "-300.00"
+        purpose: "Owner A und Owner B Aufstockung Zy98Xw76Vu54Ts32Rq10P Gläubiger-ID: DE00ZZZ00000000012"
+      - ref: p2
+        format: dkb_pdf
+        booking_date: 2025-05-02
+        amount: "-300.00"
+        purpose: "Owner A und Owner B Aufstockung Ab12Cd34Ef56 Gh78Ij90K Gläubiger-ID: DE00ZZZ00000000011"
+    carried: {0: p2, 1: p1}
+
+  - id: savings_plan_twins_rerun_writes_nothing
+    description: a second CSV of the same days over twins that carry their IBANs already
+    pending: phase 6 §19 (b″)
+    new_format: dkb_csv
+    new:
+      - {booking_date: 2025-05-02, amount: "-300.00", iban: A, purpose: "Aufstockung Ab12Cd34Ef56Gh78Ij90K"}
+      - {booking_date: 2025-05-02, amount: "-300.00", iban: B, purpose: "Aufstockung Zy98Xw76Vu54Ts32Rq10P"}
+    stored:
+      - {ref: p1, format: dkb_pdf, booking_date: 2025-05-02, amount: "-300.00", carries: B, purpose: "Owner A und Owner B Aufstockung Zy98Xw76Vu54Ts32Rq10P"}
+      - {ref: p2, format: dkb_pdf, booking_date: 2025-05-02, amount: "-300.00", carries: A, purpose: "Owner A und Owner B Aufstockung Ab12Cd34Ef56Gh78Ij90K"}
+
+  - id: savings_plan_twin_carrying_the_other_iban
+    description: >-
+      the text pairs A with p2, but p2 carries B already; nothing is carried for the group
+    pending: phase 6 §19 (b″)
+    new_format: dkb_csv
+    new:
+      - {booking_date: 2025-05-02, amount: "-300.00", iban: A, purpose: "Aufstockung Ab12Cd34Ef56Gh78Ij90K"}
+      - {booking_date: 2025-05-02, amount: "-300.00", iban: B, purpose: "Aufstockung Zy98Xw76Vu54Ts32Rq10P"}
+    stored:
+      - {ref: p1, format: dkb_pdf, booking_date: 2025-05-02, amount: "-300.00", purpose: "Owner A und Owner B Aufstockung Zy98Xw76Vu54Ts32Rq10P"}
+      - {ref: p2, format: dkb_pdf, booking_date: 2025-05-02, amount: "-300.00", carries: B, purpose: "Owner A und Owner B Aufstockung Ab12Cd34Ef56Gh78Ij90K"}
+    not_carried: [0, 1]
+
+  - id: twins_whose_text_does_not_tell_them_apart
+    description: >-
+      two IBANs, and the CSV's purpose is contained in both PDF lines (the PDF prints the same
+      text twice); nothing is carried, both are counted
+    pending: phase 6 §19 (b″)
+    new_format: dkb_csv
+    new:
+      - {booking_date: 2025-04-11, amount: "-250.00", iban: A, purpose: "Sparplan"}
+      - {booking_date: 2025-04-11, amount: "-250.00", iban: B, purpose: "Sparplan"}
+    stored:
+      - {ref: p1, format: dkb_pdf, booking_date: 2025-04-11, amount: "-250.00", purpose: "Owner A und Owner B Sparplan Beispieldepot AG"}
+      - {ref: p2, format: dkb_pdf, booking_date: 2025-04-11, amount: "-250.00", purpose: "Owner A und Owner B Sparplan Beispieldepot AG"}
+    not_carried: [0, 1]
+
+  - id: twins_one_text_matching_nothing
+    description: one CSV twin's text is in neither PDF line; less than one-to-one carries nothing
+    pending: phase 6 §19 (b″)
+    new_format: dkb_csv
+    new:
+      - {booking_date: 2025-05-02, amount: "-300.00", iban: A, purpose: "Aufstockung Ab12Cd34Ef56Gh78Ij90K"}
+      - {booking_date: 2025-05-02, amount: "-300.00", iban: B, purpose: "Aufstockung Qq00Qq00Qq00Qq00Qq00Q"}
+    stored:
+      - {ref: p1, format: dkb_pdf, booking_date: 2025-05-02, amount: "-300.00", purpose: "Owner A und Owner B Aufstockung Zy98Xw76Vu54Ts32Rq10P"}
+      - {ref: p2, format: dkb_pdf, booking_date: 2025-05-02, amount: "-300.00", purpose: "Owner A und Owner B Aufstockung Ab12Cd34Ef56Gh78Ij90K"}
+    not_carried: [0, 1]
+
+  - id: twins_paired_by_their_end_to_end_reference
+    description: >-
+      where both sides state an end-to-end reference it decides, not the (equal) purpose; a
+      NOTPROVIDED reference is none
+    pending: phase 6 §19 (b″)
+    new_format: camt
+    new:
+      - {booking_date: 2025-05-02, amount: "-300.00", iban: A, purpose: "Sparplan", end_to_end_ref: E2E-0001}
+      - {booking_date: 2025-05-02, amount: "-300.00", iban: B, purpose: "Sparplan", end_to_end_ref: E2E-0002}
+    stored:
+      - {ref: p1, format: dkb_pdf, booking_date: 2025-05-02, amount: "-300.00", purpose: "Sparplan", end_to_end_ref: E2E-0002}
+      - {ref: p2, format: dkb_pdf, booking_date: 2025-05-02, amount: "-300.00", purpose: "Sparplan", end_to_end_ref: E2E-0001}
+    carried: {0: p2, 1: p1}
+
+  - id: two_stored_lines_one_new
+    description: two equal PDF lines and one CSV line; which PDF line it is is unknown
+    pending: phase 6 §19 (b″)
+    new_format: dkb_csv
+    new:
+      - {booking_date: 2025-05-02, amount: "-300.00", iban: A, purpose: "Aufstockung Ab12Cd34Ef56Gh78Ij90K"}
+    stored:
+      - {ref: p1, format: dkb_pdf, booking_date: 2025-05-02, amount: "-300.00", purpose: "Owner A und Owner B Aufstockung Zy98Xw76Vu54Ts32Rq10P"}
+      - {ref: p2, format: dkb_pdf, booking_date: 2025-05-02, amount: "-300.00", purpose: "Owner A und Owner B Aufstockung Ab12Cd34Ef56Gh78Ij90K"}
+    not_carried: [0]
 
   - id: two_new_lines_one_stored
     description: two equal CSV lines over one PDF line; one is skipped, but whose IBAN is unknown
