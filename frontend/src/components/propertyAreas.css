@@ -62,9 +62,13 @@
 .fr-job .k-btn,
 .fr-actions .k-btn,
 .fr-share .k-btn { white-space: normal; text-align: center; max-width: 100%; }
-.fr-actions { display: flex; flex-direction: column; gap: 2px; }
+.fr-actions { display: flex; flex-direction: column; gap: 8px; }
+.fr-actions > .k-btn, .fr-actions > a.k-btn { width: 100%; }
 .fr-step { margin: 4px 0; font-size: 13px; }
 .fr-sources { margin-top: 4px; }
 .fr-sources > :not(summary) { margin-top: 8px; }
 /* The full table inside the fold scrolls on its own, never the page. */
 .fr-sources table { display: block; max-width: 100%; overflow-x: auto; }
+/* Frame 11: a room to pick before the letter, as a row (no button chrome). */
+button.k-row.fr-room-pick { width: 100%; grid-template-columns: minmax(0, 1fr) auto; background: none; border: 0; border-top: 1px solid var(--kit-divider); border-radius: 0; padding-left: 0; padding-right: 0; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+button.k-row.fr-room-pick:first-child { border-top: 0; }

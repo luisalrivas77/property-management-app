@@ -26,7 +26,6 @@ export const loans = defineMessages({
     interestOnly: "nur Zinsen (Auszahlung in Teilen)",
     fixedUntil: "Zinsbindung bis",
     followUp: "Anschlusszins",
-    followUpNone: "– (Nominalzins)",
     account: "Konto",
     schedule: "Tilgungsplan",
     scheduleHint: "Rate antippen für Zinsen und Tilgung",
@@ -71,8 +70,6 @@ export const loans = defineMessages({
     periodFinal: (month: string) => `${month} · letzte Rate`,
     periodFinalSub: (rate: string) => `Zins ${rate} · danach ist das Darlehen getilgt`,
     allRatesFold: "Alle Raten ▾",
-    periodsNote:
-      "Nur die Zeilen, in denen sich etwas ändert: die Rate, der Zins, eine Sondertilgung, das Ende der Zinsbindung. Eine Zeile antippen für die erste Rate des Zeitraums.",
     addAnother: "Darlehen anlegen",
     // The form
     lender: "Bank",
@@ -144,7 +141,6 @@ export const loans = defineMessages({
     interestOnly: "interest only (paid out in parts)",
     fixedUntil: "Fixed rate until",
     followUp: "Follow-up rate",
-    followUpNone: "– (nominal rate)",
     account: "Account",
     schedule: "Repayment schedule",
     scheduleHint: "Tap an instalment for interest and repayment",
@@ -188,8 +184,6 @@ export const loans = defineMessages({
     periodFinal: (month: string) => `${month} · last instalment`,
     periodFinalSub: (rate: string) => `Rate ${rate} · the loan is repaid after it`,
     allRatesFold: "All instalments ▾",
-    periodsNote:
-      "Only the rows where something changes: the instalment, the interest rate, a special repayment, the end of the fixed rate. Tap a row for the period's first instalment.",
     addAnother: "Add loan",
     lender: "Bank",
     lenderDescription:

@@ -25,7 +25,7 @@ async function openFlatRates(page: Page, propertyId: string) {
   await page.goto(`/properties#d-area-${propertyId}.pauschalen`);
   await page.reload();
   const panel = page.getByRole("complementary", { name: /Nebenkostenpauschalen/ });
-  await panel.getByRole("button", { name: "Kosten und Quellen ansehen" }).click();
+  await panel.getByText("Kosten und Quellen ▾").click();
   return panel;
 }
 
@@ -340,4 +340,70 @@ test("a decided Wirtschaftsplan without its passable part asks for it, then the 
   await openFlatRates(page, property.id);
   await expect(card).not.toContainText("verschiedene umlagefähige Anteile");
   await expect(card.getByRole("row").filter({ hasText: "Zimmer 1" })).toContainText(`kann steigen, frühestens ab ${start.shown}`);
+});
+
+// Review of §7.38: the share typed in its own panel (frame 12a) reloads the page's reads, so the
+// list's „Nebenkostenpauschalen“ row drops its open job without a page load.
+test("the share typed in its panel clears the flat-rate row's open job in place", async ({ page, signedIn }) => {
+  void signedIn;
+  const me = await apiCall<{ workspace: { id: string } }>(page, "GET", "/api/auth/me");
+  const property = await apiCall<{ id: string }>(page, "POST", "/api/properties", {
+    label: "Wohnung Anteil",
+    kind: "etw",
+    address,
+    build_year: 1994,
+    notarized_on: "2024-03-15",
+    purchase_date: "2024-05-01",
+    purchase_price: "289000.00",
+  });
+  const unit = await apiCall<{ id: string }>(page, "POST", "/api/units", { property_id: property.id, label: "Zimmer 1", floor_area_m2: "14.00" });
+  const tenant = await apiCall<{ id: string }>(page, "POST", "/api/tenants", { full_name: "Mieterin Beispiel" });
+  const tenancy = await apiCall<{ id: string }>(page, "POST", "/api/tenancies", {
+    unit_id: unit.id,
+    parties: [{ tenant_id: tenant.id, role: "primary" }],
+    start_date: "2024-07-01",
+    rent_model: "fixed",
+    operating_costs_terms: "flat_rate",
+  });
+  await apiCall(page, "POST", "/api/rent-schedule", {
+    tenancy_id: tenancy.id,
+    effective_from: "2024-07-01",
+    cold_rent: "400.00",
+    operating_costs_prepayment: "100.00",
+    reason: "initial",
+  });
+  await uploadPlan(page, property.id, me.workspace.id, "Wirtschaftsplan 2024", {
+    tax_year: "2024",
+    valid_from: "2024-01-01",
+    hausgeld_total_monthly: "250.00",
+    hausgeld_ruecklage_monthly: "40.00",
+    hausgeld_umlagefaehig_monthly: "150.00",
+  });
+  const start = firstOfMonth(3);
+  await uploadPlan(page, property.id, me.workspace.id, "Wirtschaftsplan neu", {
+    tax_year: start.iso.slice(0, 4),
+    valid_from: start.iso,
+    hausgeld_total_monthly: "250.00",
+    hausgeld_ruecklage_monthly: "40.00",
+  });
+
+  await page.goto("/properties");
+  await page.getByText("Alle 11 Bereiche ▾").click();
+  const row = page.getByRole("link").filter({ hasText: "Nebenkostenpauschalen" });
+  await expect(row).toContainText("1 Pauschale offen");
+  await row.click();
+  await page.getByRole("complementary", { name: /Nebenkostenpauschalen/ }).getByRole("link", { name: "Anteil prüfen" }).click();
+  const share = page.getByRole("complementary", { name: /Umlagefähiger Anteil/ });
+  await share.getByRole("button", { name: "Anteil von Hand eintragen" }).click();
+  const dialog = page.getByRole("dialog", { name: "Umlagefähiger Anteil: Wirtschaftsplan neu" });
+  await dialog.getByLabel("Umlagefähiger Anteil (€ pro Monat)").fill("150,00"); // as before: nothing rises
+  await dialog.getByRole("button", { name: "Speichern" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(share).toContainText("von Hand eingetragen");
+  // Back to the list without a page load: the row no longer counts an open job.
+  await page.evaluate(() => {
+    window.location.hash = "";
+  });
+  await expect(row).toBeVisible();
+  await expect(row).not.toContainText("offen");
 });

@@ -20,9 +20,9 @@ import { api, ok } from "@/api/client";
 import type { Loan, LoanSchedule, LoanSummary, Property } from "@/api/schemas";
 import { DateCorrectionForm } from "@/components/corrections";
 import { DetailLayout, useDetail, type Detail } from "@/components/DetailPanel";
-import { LinkedDocuments } from "@/components/documents";
+import { DocumentRowsCard } from "@/components/documentRows";
 import { correctedFrom, findMilestone } from "@/components/history";
-import { Buttons, Card, CardHead, Chip, FigureRow, Fold, LinkRow, MainCard, RowList } from "@/components/kit";
+import { Card, CardHead, Chip, FigureRow, Fold, LinkCard, LinkRow, MainCard, RowList } from "@/components/kit";
 import { loanPeriods, monthYear } from "@/components/loanPeriods";
 import { EntryRows, scheduleRowOpen, SchedulePanel, useBalanceText, useLoanSchedule, useLoanSummary } from "@/components/loans";
 import { SheetDialog } from "@/components/SheetDialog";
@@ -32,6 +32,8 @@ import { useFormat, useT } from "@/i18n";
 import { loans } from "@/i18n/loans";
 
 import { LoanForm } from "../LoanForm";
+
+import "./loan.css";
 
 /** How many year rows and facts show before their fold (rule 10). */
 const SHOWN = 4;
@@ -80,12 +82,9 @@ export default function LoanPage() {
                 <TermsCard loan={loan} payoutFrom={correctedFrom(payout, loan.terms.disbursed_on)} summary={summary.data} />
                 <FixedCard loan={loan} />
                 <Loading state={schedule}>{(plan) => <PeriodsCard schedule={plan} rates={rates} />}</Loading>
-                <Card variant="top" tone="kc" label={t.documents}>
-                  <CardHead>{t.documents}</CardHead>
-                  <LinkedDocuments targetType="loan" targetId={id} />
-                </Card>
-                <Buttons>
-                  <SheetDialog label={t.edit} title={t.editTitle}>
+                <DocumentRowsCard target="loan" id={id} tone="kc" />
+                <div className="ln-actions">
+                  <SheetDialog label={t.edit} title={t.editTitle} buttonClass="k-btn k-full">
                     {(close) => (
                       <LoanForm
                         propertyId={loan.property_id}
@@ -98,7 +97,7 @@ export default function LoanPage() {
                       />
                     )}
                   </SheetDialog>
-                  <ActionDialog label={t.correctPayout} title={t.correctPayout}>
+                  <ActionDialog label={t.correctPayout} title={t.correctPayout} buttonClass="k-btn k-sec k-full">
                     {(close) => (
                       <DateCorrectionForm
                         idPrefix="disbursement"
@@ -122,10 +121,8 @@ export default function LoanPage() {
                       />
                     )}
                   </ActionDialog>
-                </Buttons>
-                <Card>
-                  <LinkRow link={{ href: `/loans/new?property=${loan.property_id}` }} label={t.addAnother} />
-                </Card>
+                </div>
+                <LinkCard link={{ href: `/loans/new?property=${loan.property_id}` }} label={t.addAnother} />
               </div>
             );
           }}
@@ -223,7 +220,8 @@ function FixedCard({ loan }: { loan: Loan }) {
         <FigureRow label={t.fixedUntil} figure={loan.terms.fixed_until ? f.date(loan.terms.fixed_until) : "–"} />
         <FigureRow
           label={t.followUp}
-          figure={loan.terms.follow_up_rate ? t.assumed(f.percent(loan.terms.follow_up_rate)) : t.followUpNone}
+          // Null keeps the nominal rate (rules/loan_schedule.py), which the schedule assumes.
+          figure={t.assumed(f.percent(loan.terms.follow_up_rate ?? loan.terms.nominal_rate))}
         />
         <FigureRow label={t.account} figure={loan.account_iban_masked ?? "–"} />
       </RowList>
@@ -262,7 +260,6 @@ function PeriodsCard({ schedule, rates }: { schedule: LoanSchedule; rates: Detai
         <p className="k-note">{t.scheduleHint}</p>
         <EntryRows schedule={schedule} detail={rates} />
       </details>
-      <p className="k-note">{t.periodsNote}</p>
     </Card>
   );
 }

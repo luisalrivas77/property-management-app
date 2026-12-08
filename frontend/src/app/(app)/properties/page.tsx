@@ -16,8 +16,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { api, ok } from "@/api/client";
-import { ApiError } from "@/api/errors";
-import type { Owner, Property, PropertyOwnership, Tenant } from "@/api/schemas";
+import type { Owner, Tenant } from "@/api/schemas";
 import { DetailLayout, useDetail } from "@/components/DetailPanel";
 import { formatSharePercent, todayIso } from "@/components/format";
 import {
@@ -283,6 +282,7 @@ function List({
       <PlanSharePanel
         propertyId={planShare.id}
         label={byId(planShare.id)!.property.label}
+        reload={reload}
         onClose={planShare.close}
       />
     );

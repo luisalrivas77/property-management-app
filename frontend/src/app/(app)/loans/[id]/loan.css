@@ -1,0 +1,7 @@
+/* The loan page (phase 10 §7.38, mockup 35d frame 14): „Bearbeiten“ and „Auszahlung
+   korrigieren“ full width, one under the other. */
+.ln-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}

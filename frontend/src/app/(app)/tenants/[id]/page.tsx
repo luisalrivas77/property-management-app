@@ -5,9 +5,11 @@
 // (GDPR). Erasure is refused with 409 retention_hold while the data must still be kept; the
 // page then says until when, or why no date can be given yet.
 //
-// Phase 10 (mockup 25): a tenancy is a row (unit, property, role and move-in, its status) that
-// opens the rest in the detail panel; "Bearbeiten" slides the tenant form in from the right (its
-// PATCH body unchanged).
+// Phase 10 §7.38 (mockup 35d frame 32): a head card (the cold rent of the tenancy in force, the
+// tenancy's status and unit as chips, one line), then the cards Kontakt, Mietverhältnisse (rows
+// that open the rest in the detail panel), Dokumente (four rows, the rest folded; linking and
+// unlinking folded behind „Verknüpfen und lösen ▾“) and „Daten löschen“ (one line, the rest in
+// its dialog), then „Bearbeiten“ and „Daten löschen …“ full width.
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useCallback, useState } from "react";
@@ -15,22 +17,24 @@ import { useCallback, useState } from "react";
 import { api, ok } from "@/api/client";
 import { ApiError } from "@/api/errors";
 import type { Property, RetentionResult, Tenancy, Tenant, Unit } from "@/api/schemas";
-import { LinkedDocuments } from "@/components/documents";
-import { tenancyStatus, tenantName } from "@/components/entities";
+import { DocumentRowsCard } from "@/components/documentRows";
+import { isRunning, tenancyStatus, tenantName } from "@/components/entities";
 import { DetailLayout, DetailPanel, useDetail, type Detail } from "@/components/DetailPanel";
 import { todayIso } from "@/components/format";
 import { RETENTION_CLASS, RETENTION_HOLD, TENANCY_ROLE } from "@/components/labels";
 import { SheetDialog } from "@/components/SheetDialog";
+import { Card, CardHead, Chip, FigureRow, LinkRow, OneLine, PanelHead, RowList } from "@/components/kit";
 import { ActionDialog, Breadcrumbs, Facts, Loading, Notice } from "@/components/ui";
 import { useLoad, type Loaded } from "@/components/useLoad";
 import { formatter, translate, useFormat, useT } from "@/i18n";
 import { tenants } from "@/i18n/tenants";
 import { ErrorNotice } from "@/lib/ErrorNotice";
-import { Icon } from "@/lib/icons";
 
 import "@/components/pageRows.css";
+import "./tenant.css";
 
 import { flatHref } from "@/components/propertyAreas";
+import { Letter } from "@/components/propertyAreaRows";
 import { IbanProposal } from "@/components/tenantIbanProposal";
 
 import { TenantForm } from "../TenantForm";
@@ -58,46 +62,53 @@ export default function TenantPage() {
               <Breadcrumbs items={[{ href: "/tenants", label: t.list }, { label: tenantName(data) }]} />
               <div className="page-head">
                 <h1>{tenantName(data)}</h1>
-                <span className="spacer" />
-                {data.erased_at ? null : (
-                  <SheetDialog label={t.edit} title={t.editTitle}>
-                    {(close) => (
-                      <TenantForm
-                        key={data.updated_at}
-                        tenant={data}
-                        onSaved={() => {
-                          close();
-                          setSaved(true);
-                          tenant.reload();
-                        }}
-                      />
-                    )}
-                  </SheetDialog>
-                )}
               </div>
               {data.erased_at ? (
                 <Notice>{t.erased(f.dateTime(data.erased_at))}</Notice>
               ) : (
                 <>
                   {saved ? <Notice>{t.saved}</Notice> : null}
+                  <TenantHead tenant={data} rows={rows.data} />
                   {data.iban_masked ? null : <IbanProposal tenantId={data.id} onTaken={tenant.reload} />}
-                  <Facts
-                    rows={[
-                      [t.email, data.email ?? "–"],
-                      [t.phone, data.phone ?? "–"],
-                      [t.iban, data.iban_masked ?? "–"],
-                    ]}
-                  />
+                  <Card variant="top" tone="kf" label={t.contact}>
+                    <CardHead icon={<Letter tone="n">K</Letter>}>{t.contact}</CardHead>
+                    <RowList>
+                      <FigureRow label={t.email} figure={data.email ?? t.notEntered} />
+                      <FigureRow label={t.phone} figure={data.phone ?? t.notEntered} />
+                      <FigureRow label={t.iban} figure={data.iban_masked ?? t.notEntered} />
+                    </RowList>
+                  </Card>
                 </>
               )}
-              <h2>{t.tenancies}</h2>
-              <TenantTenancies rows={rows} tenantId={data.id} detail={detail} />
-              <h2>{t.documents}</h2>
-              <LinkedDocuments targetType="tenant" targetId={data.id} />
+              <Card variant="top" tone="kf" label={t.tenancies}>
+                <CardHead icon={<Letter tone="n">M</Letter>} aside={rows.data ? String(rows.data.length) : undefined}>
+                  {t.tenancies}
+                </CardHead>
+                <TenantTenancies rows={rows} tenantId={data.id} detail={detail} />
+              </Card>
+              <DocumentRowsCard target="tenant" id={data.id} />
               {data.erased_at ? null : (
                 <>
-                  <h2>{t.erase}</h2>
-                  <EraseTenant tenant={data} onErased={tenant.reload} />
+                  <Card variant="top" tone="kp" label={t.erase}>
+                    <CardHead icon={<Letter tone="kp">!</Letter>}>{t.erase}</CardHead>
+                    <OneLine>{t.eraseLine}</OneLine>
+                  </Card>
+                  <div className="tn-actions">
+                    <SheetDialog label={t.edit} title={t.editTitle} buttonClass="k-btn k-full">
+                      {(close) => (
+                        <TenantForm
+                          key={data.updated_at}
+                          tenant={data}
+                          onSaved={() => {
+                            close();
+                            setSaved(true);
+                            tenant.reload();
+                          }}
+                        />
+                      )}
+                    </SheetDialog>
+                    <EraseTenant tenant={data} onErased={tenant.reload} />
+                  </div>
                 </>
               )}
             </>
@@ -153,22 +164,17 @@ function TenantTenancies({ rows, tenantId, detail }: { rows: Loaded<TenancyRow[]
         list.length === 0 ? (
           <p className="muted">{t.noTenancy}</p>
         ) : (
-          <ul className="detail-rows" aria-label={t.tenancies}>
+          <RowList label={t.tenancies}>
             {list.map((row) => (
-              <li key={row.tenancy.id}>
-                <a {...detail.linkProps(row.tenancy.id)} className="detail-row">
-                  <span className="detail-row-text">
-                    <span className="detail-row-title">{row.unit?.label ?? "–"}</span>
-                    <span className="detail-row-sub">
-                      {t.rowSub(row.property?.label ?? "–", roleOf(row, tenantId), f.date(row.tenancy.start_date))}
-                    </span>
-                  </span>
-                  <span className="row-amount">{tenancyStatus(row.tenancy, today)}</span>
-                  <Icon name="chevronRight" size={18} />
-                </a>
-              </li>
+              <LinkRow
+                key={row.tenancy.id}
+                link={detail.linkProps(row.tenancy.id)}
+                label={`${row.unit?.label ?? "–"} · ${row.property?.label ?? "–"}`}
+                sub={t.rowSubShort(roleOf(row, tenantId), f.date(row.tenancy.start_date))}
+                figure={tenancyStatus(row.tenancy, today)}
+              />
             ))}
-          </ul>
+          </RowList>
         )
       }
     </Loading>
@@ -207,9 +213,8 @@ function retentionExplanation(result: RetentionResult): string {
 function EraseTenant({ tenant, onErased }: { tenant: Tenant; onErased: () => void }) {
   const t = useT(tenants);
   return (
-    <div className="stack">
-      <p className="muted">{t.eraseIntro}</p>
-      <ActionDialog label={t.eraseButton} title={t.eraseTitle} buttonClass="danger">
+    <>
+      <ActionDialog label={t.eraseButton} title={t.eraseTitle} buttonClass="k-btn k-sec k-full tn-danger">
         {(close) => (
           <EraseForm
             tenant={tenant}
@@ -220,7 +225,7 @@ function EraseTenant({ tenant, onErased }: { tenant: Tenant; onErased: () => voi
           />
         )}
       </ActionDialog>
-    </div>
+    </>
   );
 }
 
@@ -247,6 +252,7 @@ function EraseForm({ tenant, onDone }: { tenant: Tenant; onDone: () => void }) {
   return (
     <div className="stack">
       <p>{t.eraseConfirm(tenantName(tenant))}</p>
+      <p className="muted">{t.eraseIntro}</p>
       <label className="inline">
         <input type="checkbox" checked={onRequest} onChange={(e) => setOnRequest(e.target.checked)} />
         {t.onRequest}
@@ -264,5 +270,37 @@ function EraseForm({ tenant, onDone }: { tenant: Tenant; onDone: () => void }) {
         <ErrorNotice error={error} />
       )}
     </div>
+  );
+}
+
+/** The head card: the cold rent of the tenancy in force today (else the first listed), its
+ * status and unit as chips, the name, role and move-in in one line. */
+function TenantHead({ tenant, rows }: { tenant: Tenant; rows: TenancyRow[] | undefined }) {
+  const t = useT(tenants);
+  const f = useFormat();
+  const today = todayIso();
+  const row = rows?.find((r) => isRunning(r.tenancy, today)) ?? rows?.[0];
+  const tenancyId = row?.tenancy.id;
+  const load = useCallback(
+    () =>
+      tenancyId
+        ? ok(api.GET("/api/tenancies/{tenancy_id}/rent", { params: { path: { tenancy_id: tenancyId }, query: { at: today } } }))
+        : Promise.resolve(null),
+    [tenancyId, today],
+  );
+  const rent = useLoad(load);
+  if (!row) return <PanelHead number="–" tone="kf" sub={t.noTenancy} />;
+  return (
+    <PanelHead
+      number={rent.data ? f.money(rent.data.cold_rent) : "–"}
+      tone="kf"
+      chips={
+        <>
+          <Chip neutral>{t.tenancyChip(tenancyStatus(row.tenancy, today))}</Chip>
+          {row.unit ? <Chip neutral>{row.unit.label}</Chip> : null}
+        </>
+      }
+      sub={t.headSub(tenantName(tenant), roleOf(row, tenant.id), f.date(row.tenancy.start_date))}
+    />
   );
 }

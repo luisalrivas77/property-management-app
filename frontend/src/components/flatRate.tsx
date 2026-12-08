@@ -362,7 +362,7 @@ const LETTER_KEYS = ["sent_on", "sender_name", "sender_address"] as const;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const loadOwners = () => ok(api.GET("/api/owners"));
 
-function LetterForm({ tenancyId }: { tenancyId: string }) {
+export function LetterForm({ tenancyId }: { tenancyId: string }) {
   const t = useT(flatRateText);
   const [sentOn, setSentOn] = useState(todayIso());
   const [typedName, setTypedName] = useState<string | null>(null);

@@ -233,9 +233,9 @@ export function AreaPanel({
       case "kauf":
         return <Kauf flat={flat} extras={extras} reload={reload} />;
       case "checkliste":
-        return <Checkliste flat={flat} extras={extras} />;
+        return <Checkliste flat={flat} extras={extras} reload={reload} />;
       case "dokumente":
-        return <Dokumente flat={flat} folded={folded} />;
+        return <Dokumente flat={flat} folded={folded} reload={reload} />;
       case "verlauf":
         return <Verlauf flat={flat} />;
       case "protokoll":
@@ -916,8 +916,15 @@ export function SplitPanel({ flat, splitId, reload, onClose }: { flat: Flat; spl
 
 // --- Steuer-Checkliste, Dokumente, Verlauf, Protokoll (frames 25–27b, D532–D533) ----------
 
-function Checkliste({ flat, extras }: { flat: Flat; extras: FlatExtras | undefined }) {
+function Checkliste({ flat, extras, reload }: { flat: Flat; extras: FlatExtras | undefined; reload: () => void }) {
   const t = useT(propertyAreas);
+  // A change inside the checklist (a deposit booked from its to-do, an upload) reloads the page,
+  // whose answer carries the head's count, and the checklist itself (its `refresh`).
+  const [refresh, setRefresh] = useState(0);
+  const changed = useCallback(() => {
+    reload();
+    setRefresh((n) => n + 1);
+  }, [reload]);
   const checklist = extras?.checklist;
   const counts = checklist ? checklistMissing(checklist) : null;
   return (
@@ -933,13 +940,13 @@ function Checkliste({ flat, extras }: { flat: Flat; extras: FlatExtras | undefin
         />
       ) : null}
       <PanelBody>
-        <ChecklistTab propertyId={flat.property.id} />
+        <ChecklistTab propertyId={flat.property.id} refresh={refresh} onChanged={changed} />
       </PanelBody>
     </>
   );
 }
 
-function Dokumente({ flat, folded }: { flat: Flat; folded: FlatFolded | undefined }) {
+function Dokumente({ flat, folded, reload }: { flat: Flat; folded: FlatFolded | undefined; reload: () => void }) {
   const t = useT(propertyAreas);
   const documents = folded?.documents;
   // Newest first (received), as „zuletzt“ on the row of „Zur Wohnung“ counts it.
@@ -984,7 +991,7 @@ function Dokumente({ flat, folded }: { flat: Flat; folded: FlatFolded | undefine
             <span className="k-fold-o">{t.documentsManage}</span>
             <span className="k-fold-c">{t.documentsManageClose}</span>
           </summary>
-          <LinkedDocuments targetType="property" targetId={flat.property.id} />
+          <LinkedDocuments targetType="property" targetId={flat.property.id} onChanged={reload} />
         </details>
       </PanelBody>
     </>

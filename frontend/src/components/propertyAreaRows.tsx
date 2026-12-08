@@ -260,7 +260,9 @@ export function ZurWohnung({
   const pauschalenLine =
     folded === undefined ? (
       t.loading
-    ) : !flatRate || (flatRate.tenancies ?? []).length === 0 ? (
+    ) : !flatRate ? (
+      "–" // the read failed: nothing is known, so no claim that none is agreed
+    ) : (flatRate.tenancies ?? []).length === 0 ? (
       t.pauschalenNone
     ) : (
       <>

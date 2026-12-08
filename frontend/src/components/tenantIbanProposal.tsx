@@ -25,7 +25,9 @@ export function IbanProposal({ tenantId, onTaken }: { tenantId: string; onTaken:
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
   const shown = proposal.data;
-  if (!shown) return null;
+  // A refused take (409 when the proposal went stale) keeps its notice even when the card's
+  // read then finds no proposal; nothing to show only with neither.
+  if (!shown && !error) return null;
 
   async function take(transactionId: string) {
     setBusy(true);
@@ -41,12 +43,14 @@ export function IbanProposal({ tenantId, onTaken }: { tenantId: string; onTaken:
       proposal.reload();
     } catch (caught) {
       setError(caught);
+      onTaken(); // the tenant may have an IBAN by now (another tab, another person)
       proposal.reload();
     } finally {
       setBusy(false);
     }
   }
 
+  if (!shown) return <ErrorNotice error={error} />;
   const day = f.date(shown.booking_date);
   return (
     <Card variant="top" tone="warn" label={t.ibanProposalTitle(day)}>

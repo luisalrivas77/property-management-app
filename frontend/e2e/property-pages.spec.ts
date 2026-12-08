@@ -124,12 +124,15 @@ test("the tenant page reads in English: contact facts, the tenancy as a row and 
   await expect(page.getByRole("heading", { level: 1, name: "Mieterin B" })).toBeVisible();
   await expect(page.getByText("Email", { exact: true })).toBeVisible();
   await expect(page.getByText("b@example.org")).toBeVisible();
-  await expect(page.getByRole("heading", { level: 2, name: "Tenancies" })).toBeVisible();
-  await expect(page.getByRole("heading", { level: 2, name: "Erase data" })).toBeVisible();
+  // Frame 32 (§7.38): the cards Contact, Tenancies, Documents and Erase data.
+  await expect(page.getByRole("region", { name: "Contact" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Tenancies" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Erase data" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Contact" })).toContainText("not entered yet"); // no IBAN
 
   const row = page.getByRole("list", { name: "Tenancies" }).getByRole("link").filter({ hasText: "Zimmer 2" });
   await expect(row).toContainText("Wohnung Seitenansicht");
-  await expect(row).toContainText(" · from ");
+  await expect(row).toContainText(" · moved in ");
   await row.click();
   const panel = page.getByRole("complementary", { name: "Zimmer 2" });
   await expect(panel.getByText("Move-in", { exact: true })).toBeVisible();
@@ -200,4 +203,33 @@ test("the property pages show the Summe, the AfA line, Restschuld heute and the 
   });
   await page.goto(`/loans/${later.id}`);
   await expect(page.locator(".k-maincard .k-xl")).toHaveText("noch nicht ausgezahlt");
+});
+
+// Review of §7.38: an unlink in the Dokumente panel's table reloads the page's answer, so the
+// head's count and the rows above change without a page load.
+test("unlinking a document in the Dokumente panel updates its count and rows in place", async ({ page, signedIn }) => {
+  void signedIn;
+  const origin = new URL(page.url()).origin;
+  const { property } = await propertyWithLoan(page);
+  for (const name of ["Notarrechnung", "Grundbuchauszug"]) {
+    const upload = await page.request.post("/api/documents", {
+      multipart: { file: { name: `${name}.pdf`, mimeType: "application/pdf", buffer: Buffer.from(`%PDF-1.4\n% ${name}\n%%EOF\n`) } },
+      headers: { Origin: origin },
+    });
+    expect(upload.status()).toBe(201);
+    const document = (await upload.json()) as { id: string };
+    await apiCall(page, "POST", `/api/documents/${document.id}/links`, { target_type: "property", target_id: property.id });
+  }
+  await page.goto(`/properties#d-area-${property.id}.dokumente`);
+  const panel = page.getByRole("complementary", { name: "Dokumente" });
+  const head = panel.locator(".k-panel-head .k-panel-main");
+  const rows = panel.getByRole("list", { name: "Dokumente" }).getByRole("link");
+  await expect(head).toHaveText("2");
+  await expect(rows).toHaveCount(2);
+  await panel.getByText("Verknüpfen und lösen ▾").click();
+  page.once("dialog", (dialog) => void dialog.accept());
+  await panel.getByRole("button", { name: "Verknüpfung entfernen" }).first().click();
+  // No page.reload(): the head and the rows read the documents again.
+  await expect(head).toHaveText("1");
+  await expect(rows).toHaveCount(1);
 });

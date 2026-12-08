@@ -11,16 +11,16 @@
 // Frame 12a: a plan's recoverable share with where it came from (D530: read from the plan's
 // lines or its printed „davon umlagefähig“, or typed by hand), the plan as a link, and the hand
 // entry as the fallback; nothing is extracted here.
-import { useCallback, useRef } from "react";
+import { useCallback, useRef, useState } from "react";
 
 import { api, ok } from "@/api/client";
 import type { FlatRateCheck, FlatRatePlan, TenancyFlatRate, YearFigures } from "@/api/schemas";
 import { DetailPanel, useChildLink, useDetail } from "@/components/DetailPanel";
-import { blockingGroups, FlatRateLetterButton, groupName, PassableButton, planName, rentChangeHref } from "@/components/flatRate";
+import { blockingGroups, groupName, LetterForm, PassableButton, planName, rentChangeHref } from "@/components/flatRate";
 import { Button, Buttons, Card, CardHead, Chip, FigureRow, LinkRow, PanelBody, PanelHead, PanelNote, RowList } from "@/components/kit";
 import { ALLOCATION_CATEGORY } from "@/components/labels";
 import { FlatRateCard, percentText, shownYear, signedMoney } from "@/components/planning";
-import { Loading } from "@/components/ui";
+import { ActionDialog, Loading } from "@/components/ui";
 import { useLoad } from "@/components/useLoad";
 import { useFormat, useT } from "@/i18n";
 import { flatRateText } from "@/i18n/flatRate";
@@ -94,12 +94,6 @@ function FlatRateBody({ check, years, propertyId }: { check: FlatRateCheck; year
   const changes = setOn ? first.changes.filter((c) => BETRKV_SHOWN(c.category) && c.change !== null && Number(c.change) !== 0) : [];
   const year = years ? shownYear(years) : undefined;
   const gap = year?.flat_rate_gap_monthly ?? null;
-  const openSources = () => {
-    if (sources.current) {
-      sources.current.open = true;
-      sources.current.scrollIntoView({ block: "start" });
-    }
-  };
   return (
     <>
       <PanelHead
@@ -137,12 +131,11 @@ function FlatRateBody({ check, years, propertyId }: { check: FlatRateCheck; year
                 {t.frCheckShare(groupName(plans))}
               </p>
             ))}
-            <Buttons>
-              {blocking.length > 0 ? <Button link={share(propertyId)}>{t.frCheckButton}</Button> : null}
-              <Button secondary type="button" onClick={openSources}>
-                {t.frSources}
-              </Button>
-            </Buttons>
+            {blocking.length > 0 ? (
+              <Buttons>
+                <Button link={share(propertyId)}>{t.frCheckButton}</Button>
+              </Buttons>
+            ) : null}
           </div>
         </Card>
         {changes.length > 0 && setOn ? (
@@ -179,14 +172,22 @@ function FlatRateBody({ check, years, propertyId }: { check: FlatRateCheck; year
         <PanelNote>{t.frLaw}</PanelNote>
         {acting.length > 0 ? (
           <div className="fr-actions">
-            {acting.map((tenancy) => (
-              <Buttons key={tenancy.tenancy_id}>
-                <FlatRateLetterButton tenancyId={tenancy.tenancy_id} />
-                <Button secondary link={{ href: rentChangeHref(tenancy.tenancy_id) }}>
-                  {acting.length > 1 ? `${t.frFor(tenancy.unit_label)}${fr.rentChange}` : fr.rentChange}
-                </Button>
-              </Buttons>
-            ))}
+            <LetterButton rooms={acting} />
+            {acting.length === 1 ? (
+              <Button secondary className="k-full" link={{ href: rentChangeHref(acting[0]!.tenancy_id) }}>
+                {fr.rentChange}
+              </Button>
+            ) : (
+              <ActionDialog label={fr.rentChange} title={fr.rentChange} buttonClass="k-btn k-sec k-full">
+                {() => (
+                  <RowList label={t.frWhichRoom}>
+                    {acting.map((tenancy) => (
+                      <LinkRow key={tenancy.tenancy_id} link={{ href: rentChangeHref(tenancy.tenancy_id) }} label={tenancy.unit_label} />
+                    ))}
+                  </RowList>
+                )}
+              </ActionDialog>
+            )}
           </div>
         ) : null}
         <details className="k-fold fr-sources" ref={sources}>
@@ -234,7 +235,18 @@ function shownPlan(check: FlatRateCheck): { plan: FlatRatePlan; group: FlatRateP
   return { plan, group: plans.filter((p) => p.valid_from === plan.valid_from) };
 }
 
-export function PlanSharePanel({ propertyId, label, onClose }: { propertyId: string; label: string; onClose: () => void }) {
+export function PlanSharePanel({
+  propertyId,
+  label,
+  reload,
+  onClose,
+}: {
+  propertyId: string;
+  label: string;
+  /** The page's reload: the list's „Nebenkostenpauschalen“ row counts the open jobs. */
+  reload: () => void;
+  onClose: () => void;
+}) {
   const t = useT(propertyAreas);
   const l = useT(listText);
   const load = useCallback(
@@ -254,7 +266,17 @@ export function PlanSharePanel({ propertyId, label, onClose }: { propertyId: str
               </PanelBody>
             );
           }
-          return <PlanShare label={label} plan={shown.plan} group={shown.group} reload={state.reload} />;
+          return (
+            <PlanShare
+              label={label}
+              plan={shown.plan}
+              group={shown.group}
+              reload={() => {
+                state.reload();
+                reload();
+              }}
+            />
+          );
         }}
       </Loading>
     </DetailPanel>
@@ -312,5 +334,34 @@ function PlanShare({ label, plan, group, reload }: { label: string; plan: FlatRa
         </div>
       </PanelBody>
     </>
+  );
+}
+
+/** „Schreiben erstellen“ for the flat: the letter of the one room that can change, or, with
+ * several, the room chosen first (one letter per tenancy, as the server writes it). */
+function LetterButton({ rooms }: { rooms: TenancyFlatRate[] }) {
+  const t = useT(propertyAreas);
+  const fr = useT(flatRateText);
+  return (
+    <ActionDialog label={fr.writeLetter} title={fr.letterTitle} buttonClass="k-btn k-full">
+      {() => <LetterFor rooms={rooms} label={t.frWhichRoom} />}
+    </ActionDialog>
+  );
+}
+
+function LetterFor({ rooms, label }: { rooms: TenancyFlatRate[]; label: string }) {
+  const [chosen, setChosen] = useState<string | null>(rooms.length === 1 ? rooms[0]!.tenancy_id : null);
+  if (chosen) return <LetterForm tenancyId={chosen} />;
+  return (
+    <RowList label={label}>
+      {rooms.map((room) => (
+        <button key={room.tenancy_id} type="button" className="k-row fr-room-pick" onClick={() => setChosen(room.tenancy_id)}>
+          <span className="k-label">{room.unit_label}</span>
+          <span className="k-more" aria-hidden="true">
+            ›
+          </span>
+        </button>
+      ))}
+    </RowList>
   );
 }

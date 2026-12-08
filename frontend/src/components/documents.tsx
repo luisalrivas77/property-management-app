@@ -596,9 +596,13 @@ function ViaLinks({
 export function LinkedDocuments({
   targetType,
   targetId,
+  onChanged,
 }: {
   targetType: LinkTarget;
   targetId: string;
+  /** Called after a link or an unlink went through, for a page that shows the same
+   * documents elsewhere (a count, a list of rows). */
+  onChanged?: () => void;
 }) {
   const t = useT(linkedDocumentsText);
   const c = useT(common);
@@ -627,6 +631,7 @@ export function LinkedDocuments({
       );
       setPicked(null);
       linked.reload();
+      onChanged?.();
     } catch (caught) {
       setError(caught);
     } finally {
@@ -656,6 +661,7 @@ export function LinkedDocuments({
         ),
       );
       linked.reload();
+      onChanged?.();
     } catch (caught) {
       setError(caught);
     }

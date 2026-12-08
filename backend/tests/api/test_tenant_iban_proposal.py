@@ -8,9 +8,20 @@ lines are the sample CAMT zip's (tests/fixtures/phase2/camt.yaml)."""
 from decimal import Decimal
 
 import pytest
-from api_support import TOKEN_A, TOKEN_B, auth_for, create, new_property, new_unit, ok
+from api_support import (
+    TEST_IBAN_KEY,
+    TOKEN_A,
+    TOKEN_B,
+    auth_for,
+    create,
+    new_property,
+    new_unit,
+    ok,
+)
 from db.db_support import _admin
 from test_bank_parsers import CAMT, build
+
+from hausbuch.services.iban import protect_iban
 
 pytestmark = pytest.mark.db
 
@@ -36,6 +47,13 @@ SECOND_PAYMENT = (
     '"NOTPROVIDED";"";"";"";'
     f'"Erika Beispiel";"{RENT_IBAN}";"";"1400,00";"EUR";"Umsatz gebucht"\n'
 ).encode()
+
+# A rent payment whose own line states no IBAN (as a DKB PDF line does); the IBAN is carried to it
+# from its CSV twin (phase 6 §19, D436), which matching and the proposal read alike.
+CARRIED_IBAN = "DE89370400440532013000"
+NO_IBAN_PAYMENT = SECOND_PAYMENT.replace(f'"{RENT_IBAN}"'.encode(), b'""').replace(
+    b'"1400,00"', b'"1250,00"'
+)
 
 
 @pytest.fixture
@@ -226,3 +244,57 @@ def test_another_workspace_gets_404(client_a, client_b, world):
     )
     assert taken.status_code == 404
     assert ok(client_a.get(f"/api/tenants/{world['first']}"))["iban_masked"] is None
+
+
+def test_a_carried_iban_is_proposed_taken_and_stored_like_an_own_one(
+    client_a, world, sessions, dbname
+):
+    """A rent line with only a carried IBAN (no own one): proposed with the carried mask, taken,
+    stored under the same hash the tenant form stores, and not proposed again."""
+    later = client_a.post(
+        f"/api/accounts/{world['account']}/imports",
+        files={"file": ("umsaetze.csv", NO_IBAN_PAYMENT, "text/csv")},
+    )
+    assert later.status_code == 201, later.text
+    closing = str(Decimal(later.json()["computed_opening"]) + Decimal("1250.00"))
+    declared = client_a.post(
+        f"/api/imports/{later.json()['id']}/balances", json={"closing_balance": closing}
+    )
+    assert ok(declared)["status"] == "reconciled"
+    lines = ok(client_a.get(f"/api/accounts/{world['account']}/transactions"))
+    line = next(entry for entry in lines if entry["amount"] == "1250.00")
+    assert line["counterparty_iban_masked"] is None
+    carried = protect_iban(CARRIED_IBAN, TEST_IBAN_KEY)
+    with _admin(dbname) as conn:
+        conn.execute(
+            "INSERT INTO carried_counterparty"
+            " (workspace_id, transaction_id, source_import_id, iban_hmac, iban_masked)"
+            " VALUES (%s, %s, %s, %s, %s)",
+            (
+                sessions[TOKEN_A].workspace_id,
+                line["id"],
+                later.json()["id"],
+                carried.hmac,
+                carried.masked,
+            ),
+        )
+    _book(client_a, world, line)
+
+    proposal = _proposal(client_a, world["first"])
+    assert proposal["transaction_id"] == line["id"]
+    assert proposal["iban_masked"] == carried.masked
+    assert CARRIED_IBAN not in str(proposal)
+
+    tenant = ok(
+        client_a.post(
+            f"/api/tenants/{world['first']}/iban-from-payment",
+            json={"transaction_id": line["id"]},
+        )
+    )
+    assert tenant["iban_masked"] == carried.masked
+    # Stored under the hash the tenant form stores for that IBAN: typing it adds no event.
+    ok(client_a.patch(f"/api/tenants/{world['first']}", json={"iban": CARRIED_IBAN}))
+    events = ok(client_a.get(f"/api/events?entity_id={world['first']}"))
+    assert len([e for e in events if e["type"] == "tenant.updated"]) == 1
+    assert _proposal(client_a, world["first"]) is None
+    assert _proposal(client_a, world["second"]) is None
