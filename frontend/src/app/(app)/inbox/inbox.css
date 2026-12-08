@@ -809,3 +809,17 @@ button.zp-icon-button {
   justify-content: center;
   min-height: 46px;
 }
+
+/* §7.35 „Left-outs“ 8 (D494, frame D1): two columns of cards on a wide list, each its own stack. */
+.zp-list .inbox-sections.zp-cols {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 10px;
+  align-items: start;
+}
+.zp-list .zp-cols > .zp-col {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}

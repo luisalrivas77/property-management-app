@@ -85,7 +85,7 @@
 // shown, as before.
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { createContext, Fragment, useContext, useEffect, useId, useState, type ReactNode } from "react";
+import { createContext, Fragment, useContext, useEffect, useId, useLayoutEffect, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 
 import { api, ok } from "@/api/client";
@@ -510,17 +510,40 @@ function rememberSections(choices: SectionChoices): void {
   }
 }
 
+/** §7.35 „Left-outs“ 8, D494 (frame D1, Q-O325): from this width of the list, two columns. */
+const TWO_COLUMNS_FROM = 640;
+
+/** Whether the element is at least `width` wide, measured before the browser paints and again
+ * whenever it changes (the panel beside the list narrows it from 1100 px). */
+function useWide(width: number): [(element: HTMLDivElement | null) => void, boolean] {
+  const [element, setElement] = useState<HTMLDivElement | null>(null);
+  const [wide, setWide] = useState(false);
+  useLayoutEffect(() => {
+    if (!element) return;
+    const measure = () => setWide(element.getBoundingClientRect().width >= width);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [element, width]);
+  return [setElement, wide];
+}
+
 export function InboxList({
   data,
   selected,
   onSelect,
   onChanged,
+  head,
 }: {
   data: InboxData;
   selected: string | null;
   onSelect: (transactionId: string) => void;
   onChanged: () => void;
+  /** The main card „Offene Punkte“: above the sections, or on top of the left column (D494). */
+  head?: ReactNode;
 }) {
+  const [measured, wide] = useWide(TWO_COLUMNS_FROM);
   const t = useT(inbox);
   const z = useT(zuPruefen);
   const punkt = useDetail("punkt");
@@ -559,19 +582,18 @@ export function InboxList({
     if (!choices[selectedSection]) setChoices({ ...choices, [selectedSection]: true });
   }
 
-  return (
-    <div className="inbox-sections">
-      {shown.length > 1 ? (
-        <div className="inbox-fold-all">
-          <button type="button" className="link" onClick={() => setAll(true)}>
-            {t.openAll}
-          </button>
-          <button type="button" className="link" onClick={() => setAll(false)}>
-            {t.closeAll}
-          </button>
-        </div>
-      ) : null}
-      {shown.map(({ key: section, title: titleKey, tone, icon }) => {
+  const foldAll =
+    shown.length > 1 ? (
+      <div className="inbox-fold-all">
+        <button type="button" className="link" onClick={() => setAll(true)}>
+          {t.openAll}
+        </button>
+        <button type="button" className="link" onClick={() => setAll(false)}>
+          {t.closeAll}
+        </button>
+      </div>
+    ) : null;
+  const cards = shown.map(({ key: section, title: titleKey, tone, icon }) => {
         const title = t[titleKey];
         const all = data.items.filter((item) => sectionOf(item) === section);
         const filtering = section === "lines" && needle !== "";
@@ -681,7 +703,30 @@ export function InboxList({
           {groups.length > 0 ? <BulkCard groups={groups} /> : null}
           </Fragment>
         );
-      })}
+      });
+  // D494 (frame D1): on a wide list the main card and every other section on the left,
+  // „Zahlungen zuordnen“ with „Nach Kategorie bestätigen“ on the right; each column in reading
+  // order, so the page reads as it shows. One column while either side would be empty.
+  const linesAt = shown.findIndex(({ key }) => key === "lines");
+  const columns = wide && linesAt >= 0 && shown.length > 1;
+  return (
+    <div ref={measured} className={columns ? "inbox-sections zp-cols" : "inbox-sections"}>
+      {columns ? (
+        <>
+          <div className="zp-col">
+            {head}
+            {foldAll}
+            {cards.filter((_, index) => index !== linesAt)}
+          </div>
+          <div className="zp-col">{cards[linesAt]}</div>
+        </>
+      ) : (
+        <>
+          {head}
+          {foldAll}
+          {cards}
+        </>
+      )}
     </div>
   );
 }
