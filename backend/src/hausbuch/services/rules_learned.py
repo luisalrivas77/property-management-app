@@ -44,7 +44,7 @@ from hausbuch.db.tables import matching_rule as rule_table
 from hausbuch.db.tables import transaction as transaction_table
 from hausbuch.jobs import enqueue
 from hausbuch.rules import matching as matchers
-from hausbuch.rules.errors import RuleError
+from hausbuch.rules.errors import RULE_TOO_BROAD, RuleError
 from hausbuch.rules.household.taxonomy import SHARED, fallback_of
 from hausbuch.rules.review import THRESHOLDS
 from hausbuch.schemas.allocation import (
@@ -238,10 +238,17 @@ def proposed_rule_or_refusal(
     name_pattern: str | None = None,
     purpose_pattern: str | None = None,
     names: Sequence[NameHistory] = (),
+    narrow: bool = False,
 ) -> tuple[MatchingRuleCreate | None, str | None]:
     """proposed_rule, with the code of a name rule D160 refuses (rule.too_broad: the name
     was confirmed under two categories; rule.conflicts: the pattern hits a line confirmed
     otherwise). A typed pattern replaces the refused name pattern, so it is learned then.
+
+    Phase 6 D448 (8 Dec 2026): with `narrow` (the body's same_amount_only, ticked in the
+    panel's box for the narrower rule) and no typed pattern, a name rule refused as
+    rule.too_broad becomes the narrower rule (rules.matching.narrow_rule: the same name rule
+    "only for payments of this amount"), or its own refusal (rule.conflicts; rule.too_broad
+    when it is too broad as well or the answer cannot become one).
 
     D160 amended (5), review fixes (15 Nov 2026): a private line whose counterparty IBAN is
     another own account's (rules.matching.own_rule_blind, the test the matching order uses)
@@ -257,6 +264,12 @@ def proposed_rule_or_refusal(
     except RuleError as refused:
         inferred, refusal = None, refused.code
     if name_pattern is None and purpose_pattern is None:
+        if narrow and inferred is None and refusal == RULE_TOO_BROAD:
+            try:
+                narrowed = matchers.narrow_rule(tx, confirmed, names)
+            except RuleError as refused:
+                return None, refused.code
+            return narrowed, None if narrowed is not None else refusal
         return inferred, refusal
     return _with_patterns(tx, confirmed, context, inferred, name_pattern, purpose_pattern), None
 

@@ -1066,7 +1066,17 @@ def deterministic_set(
         else []
     )
     history = [*history, *_cross_rule_history(conn, rules, tx, context)]
-    found = matchers.deterministic_answer(rules, tx, context, history)
+    # Phase 6 D450: a rule "only this amount" without an IBAN, on a line without one, reads
+    # its reference from the payee's confirmed lines by name (the kept name_lines read).
+    named = (
+        name_history(conn, tx)
+        if context.account_purpose is AccountPurpose.PRIVATE
+        and any(
+            matchers.named_reference(r, tx) and matchers.rule_hits(r.matcher, tx) for r in rules
+        )
+        else []
+    )
+    found = matchers.deterministic_answer(rules, tx, context, history, named)
     return None if found is None else _guarded(conn, found)
 
 
@@ -1220,6 +1230,7 @@ class NameLine:
     amount: Decimal
     rows: tuple[Row, ...]
     purpose: str = ""  # names a payment service's merchant (D160 amended (4))
+    booking_date: date | None = None  # phase 6 D450: which line is the latest
 
     @property
     def single_confirmed(self) -> Row | None:
@@ -1283,6 +1294,7 @@ def _name_lines(conn: Connection, positive: bool) -> list[NameLine]:
             t.counterparty_name,
             t.purpose,
             t.amount,
+            t.booking_date,
             a.id.label("allocation_id"),
             a.category,
             a.status,
@@ -1318,6 +1330,7 @@ def _name_lines(conn: Connection, positive: bool) -> list[NameLine]:
             amount=parts[0].amount,
             rows=tuple(parts),
             purpose=parts[0].purpose or "",
+            booking_date=parts[0].booking_date,
         )
         for line_id, parts in lines.items()
     ]
@@ -1339,6 +1352,7 @@ def name_history(conn: Connection, tx: MatchTransaction) -> list[NameHistory]:
             category=only.category,
             amount=line.amount,
             purpose=line.purpose,
+            booking_date=line.booking_date,
         )
         for line in name_lines(conn, tx)
         if (only := line.single_confirmed) is not None
