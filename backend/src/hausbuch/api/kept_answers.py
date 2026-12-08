@@ -111,11 +111,13 @@ from hausbuch.services import plan_inputs
 
 from .auth_context import AuthContext, NotAuthenticatedError, current_auth
 from .kept_stale import (
+    JOB_ID,
     NO_BATCH_TASKS,
     UPDATING_HEADER,
     WAITING_GRACE,
     StaleWhileUpdating,
     Starter,
+    starter_job,
     starter_route,
     writes_figures,
 )
@@ -339,34 +341,51 @@ def read_data_version(engine: Engine, workspace_id: UUID) -> int | None:
         ).scalar_one_or_none()
 
 
-def jobs_waiting(engine: Engine, workspace_id: UUID) -> bool:
+def jobs_waiting(engine: Engine, workspace_id: UUID, ending_job: int | None = None) -> bool:
     """§7.34 (b), D443: whether a job of the workspace waits in the queue, due now or within
-    the batch's waiting grace (a retry five minutes away does not keep a batch open)."""
+    the batch's waiting grace (a retry five minutes away does not keep a batch open), or was
+    fetched by a worker and not yet started (`doing`; the job ending now, `ending_job`, is
+    still `doing` and does not count)."""
     with engine.connect() as conn:
         return bool(
             conn.execute(
                 text(
-                    "SELECT EXISTS (SELECT 1 FROM procrastinate_jobs WHERE status = 'todo'"
-                    " AND args->>'workspace_id' = :ws AND NOT (task_name = ANY(:skip))"
+                    "SELECT EXISTS (SELECT 1 FROM procrastinate_jobs"
+                    " WHERE args->>'workspace_id' = :ws AND NOT (task_name = ANY(:skip))"
+                    " AND ((status = 'todo'"
                     " AND (scheduled_at IS NULL OR scheduled_at <= now() + :grace))"
+                    " OR (status = 'doing' AND id <> :ending)))"
                 ),
-                {"ws": str(workspace_id), "skip": sorted(NO_BATCH_TASKS), "grace": WAITING_GRACE},
+                {
+                    "ws": str(workspace_id),
+                    "skip": sorted(NO_BATCH_TASKS),
+                    "grace": WAITING_GRACE,
+                    "ending": -1 if ending_job is None else ending_job,
+                },
             ).scalar_one()
         )
 
 
-def jobs_queued_since(engine: Engine, workspace_id: UUID, last_job: int) -> bool:
-    """§7.34, D453: whether a job of the workspace newer than `last_job` waits or runs (a
-    job the write queued, picked up by the worker already or not)."""
+def jobs_queued_since(
+    engine: Engine, workspace_id: UUID, last_job: int, job: tuple[str, str, str]
+) -> bool:
+    """§7.34, D453: whether the job a STARTER_WRITES write queues (`job`: its task, and the
+    argument, or JOB_ID, with its value) is in the queue for the workspace, newer than
+    `last_job`, waiting or picked up by the worker already."""
+    task, arg, value = job
+    if arg == JOB_ID:
+        match, params = "id = :value", {"value": int(value)}
+    else:
+        match, params = "args->>:arg = :value", {"arg": arg, "value": value}
     with engine.connect() as conn:
         return bool(
             conn.execute(
                 text(
                     "SELECT EXISTS (SELECT 1 FROM procrastinate_jobs WHERE id > :last"
                     " AND status IN ('todo', 'doing') AND args->>'workspace_id' = :ws"
-                    " AND NOT (task_name = ANY(:skip)))"
+                    f" AND task_name = :task AND {match})"
                 ),
-                {"last": last_job, "ws": str(workspace_id), "skip": sorted(NO_BATCH_TASKS)},
+                {"last": last_job, "ws": str(workspace_id), "task": task} | params,
             ).scalar_one()
         )
 
@@ -704,7 +723,9 @@ class KeptAnswers:
     # --- Background jobs (§7.34 (b), D443) ------------------------------------------------
 
     @contextmanager
-    def background_job(self, workspace_id: UUID, task_name: str) -> Iterator[None]:
+    def background_job(
+        self, workspace_id: UUID, task_name: str, job_id: int | None = None
+    ) -> Iterator[None]:
         """Around one job of the in-process worker that names `workspace_id` (jobs/tasks.py):
         the workspace's batch is open while it runs. A failure here never fails the job."""
         engine = self.engine
@@ -724,7 +745,9 @@ class KeptAnswers:
         finally:
             if tracked:
                 assert engine is not None
-                self.stale.job_ended(workspace_id, lambda: jobs_waiting(engine, workspace_id))
+                self.stale.job_ended(
+                    workspace_id, lambda: jobs_waiting(engine, workspace_id, job_id)
+                )
 
     def yield_to_people(self, workspace_id: UUID | None = None) -> float:
         """§7.34, D454 (Q-O296): called by a job of the in-process worker before its work
@@ -750,18 +773,24 @@ class KeptAnswers:
         return waited
 
     def batch_starter(
-        self, auth: AuthContext, version: int, last_job: int, began_at: datetime
+        self,
+        auth: AuthContext,
+        version: int,
+        last_job: int,
+        began_at: datetime,
+        job: tuple[str, str, str] | None,
     ) -> Starter | None:
         """§7.34, D453: after a person's write on a STARTER_WRITES route answered 2xx, the
-        Starter when the write itself queued a job of the workspace (one newer than
-        `last_job`, waiting or already picked up). None otherwise: then it blocks like any
-        write (an exchange import queues no job; a balance that does not reconcile neither)."""
+        Starter when the write queued its own job (`job`, kept_stale.starter_job: the task and
+        the import, wallet or job it is for), newer than `last_job`, waiting or already picked
+        up. None otherwise: then it blocks like any write (an upload or a balance that leaves
+        the import unreconciled queues no matching)."""
         engine = self.engine
-        if engine is None:
+        if engine is None or job is None:
             return None
         workspace_id = auth.workspace_id
         try:
-            started = jobs_queued_since(engine, workspace_id, last_job)
+            started = jobs_queued_since(engine, workspace_id, last_job, job)
         except Exception as exc:  # noqa: BLE001 - class name only; an ordinary write then
             logger.warning("queue not read", extra={"fields": {"exc_type": type(exc).__name__}})
             return None
@@ -1147,15 +1176,21 @@ class KeptAnswersMiddleware:
                 await self._handle(scope, receive, send)
             else:
                 status = [0]
+                body: list[bytes] = []
 
                 async def noting(message: Message) -> None:
                     if message["type"] == "http.response.start":
                         status[0] = message["status"]
+                    elif message["type"] == "http.response.body":
+                        body.append(message.get("body", b""))
                     await send(message)
 
                 await self._handle(scope, receive, noting)
                 if 200 <= status[0] < 300:
-                    starter = await run_in_threadpool(self.kept.batch_starter, *before)
+                    template = starter_route(scope["method"], scope["path"])
+                    assert template is not None
+                    job = starter_job(template, scope["path"], b"".join(body))
+                    starter = await run_in_threadpool(self.kept.batch_starter, *before, job)
             changed = state.pop(LOCALE_STATE_KEY, None)
             if changed is not None:  # after the answer was sent: the person never waits for it
                 await run_in_threadpool(self.kept.store_locale, *changed)

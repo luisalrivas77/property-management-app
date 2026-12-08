@@ -29,10 +29,15 @@ held answers on the routes of FIRST_VISIT_ROUTES: its new data is not worked in 
 batch's jobs ran, so an answer computed now is no more correct than the one held before it.
 Its write ends by opening the batch (`write_ended(starter)`) at the data version and time read
 before the write ran, so an answer held just before the upload counts as the batch's start.
-It is such a write only when it answered 2xx and a job of the workspace waits in the queue (or
-its batch already runs) when it ends; otherwise it is an ordinary write. Every other person's
-write blocks as before (D444), and on STRICT_ROUTES (the lists a person reads line by line)
-a starter blocks too.
+It is such a write only when it answered 2xx and the very job it queues (STARTER_WRITES names
+the task, and the import, wallet or job it must be for) is in the queue, newer than the
+queue's newest job before the write, waiting or picked up; otherwise it is an ordinary write
+and blocks (an upload or a typed balance that leaves the import unreconciled, an exchange
+export import, which queues no job). Residual: a job of the same task for the same import,
+wallet or job queued by someone else during the write counts as the write's own (two
+„Jetzt aktualisieren“ at once; a wallet's morning sync). Every other person's write blocks
+as before (D444), and on STRICT_ROUTES (the lists a person reads line by line) a starter
+blocks too.
 
 A held answer is served (`serve`) only when all of these hold:
 1. the route is in STALE_ROUTES (tax figures, exports and pages polled for a job's progress
@@ -57,6 +62,7 @@ run by any other process opens no batch, so its writes are never served stale. N
 stored in the database.
 """
 
+import json
 import logging
 import re
 import threading
@@ -177,36 +183,74 @@ FIRST_VISIT_ROUTES: frozenset[str] = frozenset(
     }
 )
 
-# D453: a person's write on one of these routes starts a batch of background jobs (it queues
-# them in its own transaction): the statement imports (an upload, a stored document, and the
-# typed balances that reconcile an import, which is when its matching is queued), the
-# exchange export imports, „Jetzt aktualisieren“ and a wallet's refresh. Templates of POST.
-STARTER_WRITES: frozenset[str] = frozenset(
-    {
-        "/api/accounts/{account_id}/imports",
-        "/api/documents/{document_id}/import-statement",
-        "/api/imports/{import_id}/balances",
-        "/api/imports/{import_id}/opening-from-closing",
-        "/api/accounts/{account_id}/movement-imports",
-        "/api/documents/{document_id}/import-exchange",
-        "/api/crypto/refresh",
-        "/api/wallets/{account_id}/sync",
-    }
-)
+JOB_ID = "job id"  # StarterJob.arg naming the job's own id, not one of its arguments
+
+
+@dataclass(frozen=True)
+class StarterJob:
+    """The job a STARTER_WRITES write queues (D453): its task, and how to tell it is the
+    write's own: the job argument `arg` (or its id, JOB_ID) equal to the path's parameter of
+    the same name (`from_path`) or to the answer's JSON key `from_answer`."""
+
+    task: str | None  # None: the write queues no job, so it never starts a batch
+    arg: str | None = None
+    from_path: bool = False
+    from_answer: str | None = None
+
+
+_MATCH_IMPORT_FROM_ANSWER = StarterJob("match_import", "import_id", from_answer="id")
+_MATCH_IMPORT_FROM_PATH = StarterJob("match_import", "import_id", from_path=True)
+
+# D453: a person's write on one of these routes may start a batch of background jobs (it queues
+# them in its own transaction): the statement imports (an upload, a stored document) and the
+# typed balances that reconcile an import queue the import's matching when the import is
+# reconciled (Q-O299); „Jetzt aktualisieren“ queues the crypto refresh, a wallet's refresh its
+# sync. The exchange export imports write their movements at once and queue nothing: listed so
+# the choice is visible, they always block. Templates of POST.
+STARTER_WRITES: dict[str, StarterJob] = {
+    "/api/accounts/{account_id}/imports": _MATCH_IMPORT_FROM_ANSWER,
+    "/api/documents/{document_id}/import-statement": _MATCH_IMPORT_FROM_ANSWER,
+    "/api/imports/{import_id}/balances": _MATCH_IMPORT_FROM_PATH,
+    "/api/imports/{import_id}/opening-from-closing": _MATCH_IMPORT_FROM_PATH,
+    "/api/accounts/{account_id}/movement-imports": StarterJob(None),
+    "/api/documents/{document_id}/import-exchange": StarterJob(None),
+    "/api/crypto/refresh": StarterJob("refresh_crypto", JOB_ID, from_answer="job_id"),
+    "/api/wallets/{account_id}/sync": StarterJob("sync_wallet", "account_id", from_path=True),
+}
 _STARTER_PATTERNS = [
-    (re.compile("^" + re.sub(r"\{[a-z_]+\}", "[^/]+", template) + "$"), template)
+    (re.compile("^" + re.sub(r"\{([a-z_]+)\}", r"(?P<\1>[^/]+)", template) + "$"), template)
     for template in sorted(STARTER_WRITES)
 ]
 
 
 def starter_route(method: str, path: str) -> str | None:
-    """The STARTER_WRITES template a POST to `path` matches, if any."""
+    """The STARTER_WRITES template a POST to `path` matches whose write queues a job, if
+    any (an exchange import's queues none)."""
     if method != "POST":
         return None
     for pattern, template in _STARTER_PATTERNS:
         if pattern.match(path):
-            return template
+            return template if STARTER_WRITES[template].task is not None else None
     return None
+
+
+def starter_job(template: str, path: str, answer: bytes) -> tuple[str, str, str] | None:
+    """The (task, argument or JOB_ID, value) of the job a STARTER_WRITES write must have
+    queued, read from its path or its answer; None when the answer does not name it."""
+    spec = STARTER_WRITES[template]
+    if spec.task is None or spec.arg is None:
+        return None
+    if spec.from_path:
+        match = next(p.match(path) for p, t in _STARTER_PATTERNS if t == template)
+        value = match.group(spec.arg) if match else None
+    else:
+        try:
+            value = json.loads(answer).get(spec.from_answer)
+        except (ValueError, AttributeError):
+            return None
+    if value is None:
+        return None
+    return spec.task, spec.arg, str(value)
 
 
 _TAX = "a tax figure, a tax draft's input or an export: never stale (D446)"
@@ -359,9 +403,14 @@ class Batch:
     running: int = 0
     waiting_until: datetime | None = None  # after the last ended, while jobs wait in the queue
     paused_s: float = 0.0  # D454: how long its jobs waited for people's requests in all
+    # D443: its last running job ended and the queue is being read: a job starting meanwhile
+    # joins it (its start version and pause budget stay) instead of opening a new one
+    closing: bool = False
 
     def active(self, now: datetime) -> bool:
-        return self.running > 0 or (self.waiting_until is not None and now < self.waiting_until)
+        if self.running > 0 or self.closing:
+            return True
+        return self.waiting_until is not None and now < self.waiting_until
 
 
 @dataclass(frozen=True)
@@ -426,29 +475,33 @@ class StaleWhileUpdating:
     # --- Batches (the job hooks, jobs/tasks.py) ------------------------------------------
 
     def job_started(self, workspace_id: UUID, read_version: Callable[[], int | None]) -> None:
-        """A job of the workspace starts: it joins the running batch, or opens one at the data
-        version read now (before the job's first write)."""
+        """A job of the workspace starts: it joins the running (or closing) batch, or opens one
+        at the data version read now (before the job's first write)."""
         now = self.clock()
         with self._lock:
-            batch = self._batches.get(workspace_id)
-            if batch is not None and batch.active(now):
-                batch.running += 1
-                batch.waiting_until = None
+            if self._join(workspace_id, now):
                 return
         version = read_version()  # outside the lock: one short transaction
         if version is None:
             return
         with self._lock:
-            batch = self._batches.get(workspace_id)
-            if batch is not None and batch.active(now):  # another job opened it meanwhile
-                batch.running += 1
-                batch.waiting_until = None
+            if self._join(workspace_id, now):  # another job opened it meanwhile
                 return
             self._batches[workspace_id] = Batch(version, now, running=1)
 
+    def _join(self, workspace_id: UUID, now: datetime) -> bool:
+        batch = self._batches.get(workspace_id)
+        if batch is None or not batch.active(now):
+            return False
+        batch.running += 1
+        batch.waiting_until = None
+        batch.closing = False
+        return True
+
     def job_ended(self, workspace_id: UUID, jobs_waiting: Callable[[], bool]) -> None:
         """A job of the workspace ended; when it was the batch's last running one, the batch
-        stays open for WAITING_GRACE only if another job of the workspace waits in the queue."""
+        stays open for WAITING_GRACE only if another job of the workspace waits in the queue.
+        While the queue is read the batch is closing, so a job starting then joins it."""
         with self._lock:
             batch = self._batches.get(workspace_id)
             if batch is None or batch.running == 0:
@@ -456,14 +509,17 @@ class StaleWhileUpdating:
             batch.running -= 1
             if batch.running > 0:
                 return
+            batch.closing = True
         waiting = False
         try:
             waiting = jobs_waiting()
         except Exception as exc:  # noqa: BLE001 - the batch then simply closes
             logger.warning("queue not read", extra={"fields": {"exc_type": type(exc).__name__}})
         with self._lock:
-            batch = self._batches.get(workspace_id)
-            if batch is None or batch.running > 0:
+            if self._batches.get(workspace_id) is not batch:
+                return
+            batch.closing = False
+            if batch.running > 0:  # a job joined while the queue was read
                 return
             if waiting:
                 batch.waiting_until = self.clock() + WAITING_GRACE
@@ -486,6 +542,7 @@ class StaleWhileUpdating:
                 batch.running,
                 batch.waiting_until,
                 batch.paused_s,
+                batch.closing,
             )
 
     def pause_left(self, workspace_id: UUID, per_batch: float) -> float:

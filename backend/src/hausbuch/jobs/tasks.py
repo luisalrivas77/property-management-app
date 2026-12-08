@@ -517,7 +517,8 @@ def in_batch(name: str, func: Callable[..., Any]) -> Callable[..., Any]:
             kept.yield_to_people()
             return func(*args, **kwargs)
         workspace = UUID(str(workspace_id))
-        with kept.background_job(workspace, name):
+        job_id = getattr(getattr(context, "job", None), "id", None)  # still `doing` as it ends
+        with kept.background_job(workspace, name, job_id):
             kept.yield_to_people(workspace)
             return func(*args, **kwargs)
 

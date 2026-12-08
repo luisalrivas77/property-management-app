@@ -13,12 +13,14 @@ from types import SimpleNamespace
 import procrastinate
 import procrastinate.testing
 import pytest
-from api_support import TOKEN_A, auth_for, client_for, new_property, ok
+from api_support import TOKEN_A, auth_for, client_for, create, new_property, ok
 from sqlalchemy import text
+from test_accounts import ACCOUNT, CSV_BYTES, _upload
 
 from hausbuch.api.kept_answers import KEPT_ROUTES, jobs_waiting, read_data_version
 from hausbuch.api.kept_stale import (
     FIRST_VISIT_ROUTES,
+    JOB_ID,
     NEVER_STALE,
     STALE_FOR,
     STALE_ROUTES,
@@ -27,6 +29,7 @@ from hausbuch.api.kept_stale import (
     UPDATING_HEADER,
     WAITING_GRACE,
     Starter,
+    starter_job,
     starter_route,
     writes_figures,
 )
@@ -440,7 +443,7 @@ def test_every_sync_task_naming_a_workspace_runs_in_its_batch():
     seen = []
 
     class Store:
-        def background_job(self, workspace_id, name):
+        def background_job(self, workspace_id, name, job_id=None):
             from contextlib import contextmanager
 
             @contextmanager
@@ -501,7 +504,7 @@ def test_every_starting_write_is_a_post_route_of_the_app(api_app):
             elif "POST" in (getattr(route, "methods", None) or ()):
                 yield prefix + route.path
 
-    assert set(walk(api_app.routes)) >= STARTER_WRITES
+    assert set(walk(api_app.routes)) >= set(STARTER_WRITES)
     assert starter_route("POST", "/api/accounts/x/imports") == "/api/accounts/{account_id}/imports"
     assert starter_route("GET", "/api/crypto/refresh") is None
     assert starter_route("POST", "/api/accounts/x/imports/y") is None
@@ -550,30 +553,84 @@ def test_a_starting_write_that_failed_or_queued_nothing_blocks_like_any_write(
     _job_write(app_engine, ws)
     response = client_a.get("/api/owners")
     assert _names(response) == ["Vom Job"] and HEADER not in response.headers
-    # A 2xx starting write that queued no job of its own (an exchange import) is an ordinary
-    # one, even while a batch runs: its data is all written, a fresh answer shows it.
+    _end(kept, ws)
+
+
+def test_a_starting_write_counts_only_with_the_very_job_it_queues(kept, app_engine, auth_a):
+    ws = auth_a.workspace_id
+    mine, other_import = uuid.uuid4(), uuid.uuid4()
+    job = ("match_import", "import_id", str(mine))
     version, last = kept.before_starter(ws)
-    assert kept.batch_starter(auth_a, version, last, T0) is None
-    other = uuid.uuid4()
-    with workspace_transaction(app_engine, other) as conn:  # another workspace's job
-        enqueue.enqueue_match_transaction(conn, workspace_id=other, transaction_id=uuid.uuid4())
-    assert kept.batch_starter(auth_a, version, last, T0) is None
+    assert kept.batch_starter(auth_a, version, last, T0, None) is None  # queues no job
+    assert kept.batch_starter(auth_a, version, last, T0, job) is None
+    other_ws = uuid.uuid4()
+    with workspace_transaction(app_engine, other_ws) as conn:  # another workspace's
+        enqueue.enqueue_match_import(conn, workspace_id=other_ws, import_id=mine)
+    _queue_line_job(app_engine, ws, 0)  # another task of the workspace (the review's finding)
+    with workspace_transaction(app_engine, ws) as conn:  # the same task, another import
+        enqueue.enqueue_match_import(conn, workspace_id=ws, import_id=other_import)
+    assert kept.batch_starter(auth_a, version, last, T0, job) is None
     with workspace_transaction(app_engine, ws) as conn:
-        enqueue.enqueue_kept_warm(conn, workspace_id=ws)  # writes nothing a page reads
-    assert kept.batch_starter(auth_a, version, last, T0) is None
-    _queue_line_job(app_engine, ws, 0)
-    assert kept.batch_starter(auth_a, version, last, T0) == Starter(ws, version, T0)
+        enqueue.enqueue_match_import(conn, workspace_id=ws, import_id=mine)
+    assert kept.batch_starter(auth_a, version, last, T0, job) == Starter(ws, version, T0)
     with app_engine.begin() as conn:  # picked up by the worker already: still the write's
         conn.execute(
             text(
                 "UPDATE procrastinate_jobs SET status = 'doing'"
-                " WHERE args->>'workspace_id' = :ws AND task_name = 'match_transaction'"
+                " WHERE args->>'workspace_id' = :ws AND args->>'import_id' = :id"
             ),
-            {"ws": str(ws)},
+            {"ws": str(ws), "id": str(mine)},
         )
-    assert kept.batch_starter(auth_a, version, last, T0) == Starter(ws, version, T0)
+    assert kept.batch_starter(auth_a, version, last, T0, job) == Starter(ws, version, T0)
     _, after = kept.before_starter(ws)
-    assert kept.batch_starter(auth_a, version, after, T0) is None  # an older job is not its
+    assert kept.batch_starter(auth_a, version, after, T0, job) is None  # an older job
+
+
+def test_each_starting_write_names_its_task_and_its_job(api_app):
+    app = register_tasks(procrastinate.App(connector=procrastinate.testing.InMemoryConnector()))
+    for template, spec in STARTER_WRITES.items():
+        assert spec.task is None or spec.task in app.tasks, template
+    assert starter_route("POST", "/api/accounts/x/movement-imports") is None  # queues none
+    assert starter_job("/api/imports/{import_id}/balances", "/api/imports/i-1/balances", b"") == (
+        "match_import",
+        "import_id",
+        "i-1",
+    )
+    imports = "/api/accounts/{account_id}/imports"
+    assert starter_job(imports, "/api/accounts/a/imports", b'{"id": "i-2"}') == (
+        "match_import",
+        "import_id",
+        "i-2",
+    )
+    assert starter_job(imports, "/api/accounts/a/imports", b"not json") is None
+    refresh = starter_job("/api/crypto/refresh", "/api/crypto/refresh", b'{"job_id": 7}')
+    assert refresh == ("refresh_crypto", JOB_ID, "7")
+    assert starter_job("/api/crypto/refresh", "/api/crypto/refresh", b'{"job_id": null}') is None
+
+
+def test_an_unreconciled_upload_during_a_batch_shows_fresh_figures(
+    client_a, kept, app_engine, auth_a, monkeypatch
+):
+    ws = auth_a.workspace_id
+    account = create(client_a, "/api/accounts", ACCOUNT)
+    first = client_a.get("/api/net-worth")
+    assert first.status_code == 200
+    _start(kept, app_engine, ws)
+    real = kept.before_starter
+
+    def before_then_another_job(workspace_id):  # another task's job queued during the write
+        read = real(workspace_id)
+        _queue_line_job(app_engine, ws, 0)
+        return read
+
+    monkeypatch.setattr(kept, "before_starter", before_then_another_job)
+    upload = _upload(client_a, account["id"], CSV_BYTES, "text/csv", "umsaetze.csv")
+    assert upload.status_code == 201, upload.text
+    assert upload.json()["status"] != "reconciled"  # so no matching was queued
+    _job_write(app_engine, ws)
+    response = client_a.get("/api/net-worth")
+    assert response.status_code == 200 and HEADER not in response.headers
+    assert response.content != first.content  # the upload's account and lines are in it
     _end(kept, ws)
 
 
@@ -647,3 +704,35 @@ def test_signing_in_or_out_is_not_a_write_that_blocks(client_a, kept, app_engine
     response = client_a.get("/api/owners")
     assert response.headers[HEADER] == "1" and response.json() == first
     _end(kept, ws)
+
+
+def test_a_job_starting_while_the_last_one_ends_joins_the_same_batch(kept, app_engine, auth_a):
+    ws = auth_a.workspace_id
+    _start(kept, app_engine, ws)
+    first = kept.stale.batch(ws)
+    _job_write(app_engine, ws)  # the version moves: a new batch would start later
+    kept.stale.paused(ws, 12.0)
+
+    def queue_read_while_the_next_job_starts():
+        assert kept.stale.batch(ws).closing  # being read: still joinable
+        _start(kept, app_engine, ws)  # the worker starts the next job meanwhile
+        return False
+
+    kept.stale.job_ended(ws, queue_read_while_the_next_job_starts)
+    batch = kept.stale.batch(ws)
+    assert batch is not None and batch.running == 1 and not batch.closing
+    assert batch.start_version == first.start_version and batch.opened_at == first.opened_at
+    assert batch.paused_s == 12.0  # the pause budget goes on
+    _end(kept, ws)
+    assert kept.stale.batch(ws) is None
+
+
+def test_a_fetched_job_not_yet_started_keeps_the_batch_open(app_engine, auth_a):
+    ws = auth_a.workspace_id
+    _queue_line_job(app_engine, ws, 0)
+    with app_engine.begin() as conn:
+        ending = conn.execute(
+            text("UPDATE procrastinate_jobs SET status = 'doing' RETURNING id")
+        ).scalar_one()
+    assert jobs_waiting(app_engine, ws, ending) is False  # the job ending now is no other
+    assert jobs_waiting(app_engine, ws) is True  # a fetched job not yet started
