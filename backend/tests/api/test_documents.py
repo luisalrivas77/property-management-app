@@ -34,9 +34,11 @@ pytestmark = pytest.mark.db
 
 
 def _listed(response) -> list[dict]:
-    """The Dokumente list without each row's section (phase 10 D282), which only the list
-    carries and test_document_sections.py checks; the rest is the document as recorded."""
-    return [{k: v for k, v in row.items() if k != "section"} for row in ok(response)]
+    """The Dokumente list without each row's section (phase 10 D282) and its two flags
+    (§7.37 D506), which only the list carries and test_document_sections.py and
+    tests/db/test_document_list_flags.py check; the rest is the document as recorded."""
+    only_the_list = {"section", "proposal_status", "waits_for_import"}
+    return [{k: v for k, v in row.items() if k not in only_the_list} for row in ok(response)]
 
 
 PDF = b"%PDF-1.7 Kaufvertrag Lindenstrasse"

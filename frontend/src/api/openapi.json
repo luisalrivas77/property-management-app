@@ -23196,6 +23196,21 @@
           },
           "section": {
             "$ref": "#/components/schemas/DocumentSection"
+          },
+          "proposal_status": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProposalStatus"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "waits_for_import": {
+            "type": "boolean",
+            "title": "Waits For Import",
+            "default": false
           }
         },
         "additionalProperties": false,

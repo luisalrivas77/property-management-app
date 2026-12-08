@@ -1716,6 +1716,25 @@ def _without_bookings(document_id: UUID | None = None, *, decided_only: bool = F
     )
 
 
+def documents_waiting_for_import(conn: Connection) -> set[UUID]:
+    """Phase 10 §7.37 (D506): every document `_waits_for_an_import` says yes to, for the
+    Dokumente list at once (two queries, whatever the number of documents): a read that failed
+    with proposal.bank_file_not_read and no import yet, or a statement whose reading gave no
+    bookings and no import. Whether the stored file parses is not read here (that opens the
+    original); the document's panel does it for one document."""
+    from .proposals import PROPOSAL_BANK_FILE_NOT_READ  # proposals imports matching
+
+    p = proposal_table.c
+    refused = select(p.document_id).where(
+        p.status == ProposalStatus.FAILED.value,
+        p.error_code == PROPOSAL_BANK_FILE_NOT_READ,
+        ~exists().where(import_table.c.document_id == p.document_id),
+    )
+    waiting = {row.document_id for row in conn.execute(refused)}
+    waiting.update(row.document_id for row in conn.execute(_without_bookings()))
+    return waiting
+
+
 def statement_without_bookings(conn: Connection, document_id: UUID) -> bool:
     """D434: whether this document is a statement that gave no bookings (its page says so)."""
     return conn.execute(_without_bookings(document_id)).first() is not None
