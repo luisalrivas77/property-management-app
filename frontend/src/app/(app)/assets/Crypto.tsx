@@ -474,7 +474,7 @@ function Crypto({
           <Card
             variant="top"
             tone="accent"
-            link={{ href: "/documents", "aria-label": c.uploadExport }}
+            link={{ href: "/documents#d-hochladen-neu", "aria-label": c.uploadExport }}
           >
             <CardHead icon="B" more>
               {c.uploadExport}

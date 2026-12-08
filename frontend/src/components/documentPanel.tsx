@@ -25,6 +25,15 @@ import { useLoad } from "./useLoad";
 
 /** `directory` is the one the proposal's pickers read; `listItem` is the row the panel was
  * opened from, so its card and chips show at once. */
+/** The amount a waiting suggestion read (its typing record's `amount_total`), as the API's string. */
+export function readAmount(proposal: Proposal | null | undefined): string | undefined {
+  const read =
+    proposal && isPendingReview(proposal)
+      ? (proposal.records ?? []).find((record) => record.key === "typing")?.fields?.amount_total?.value
+      : undefined;
+  return typeof read === "string" && /^-?\d+(\.\d+)?$/.test(read) ? read : undefined;
+}
+
 export function DocumentPanel({
   id,
   listItem,
@@ -44,8 +53,7 @@ export function DocumentPanel({
   const [proposal, setProposal] = useState<Proposal | null | undefined>(undefined);
   // The amount: what the document's reading holds, else what a waiting suggestion read (it sits
   // under the „Vorschlag bereit“ chip, as frame 4 draws it).
-  const read = proposal && isPendingReview(proposal) ? (proposal.records ?? []).find((record) => record.key === "typing")?.fields?.amount_total?.value : undefined;
-  const amount = detail.data?.hand_fields.values.amount_total ?? (typeof read === "string" && /^-?\d+(\.\d+)?$/.test(read) ? read : undefined);
+  const amount = detail.data?.hand_fields.values.amount_total ?? readAmount(proposal);
   // A read that failed or was held back is the card's headline (frame 9), else the amount or the kind.
   const state = stateOf(listItem);
   const headline = amount ? f.money(amount) : state === "unreadable" ? t.stateUnreadable : state === "blocked" ? t.stateBlocked : undefined;

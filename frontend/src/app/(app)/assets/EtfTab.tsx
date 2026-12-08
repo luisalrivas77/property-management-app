@@ -333,7 +333,7 @@ function NoDepot() {
         <span className="k-big2">{e.noDepotTitle}</span>
         <OneLine>{e.noDepotLine}</OneLine>
         <div className="etf-fullbtn">
-          <Button link={{ href: "/documents" }}>{e.uploadStatement}</Button>
+          <Button link={{ href: "/documents#d-hochladen-neu" }}>{e.uploadStatement}</Button>
         </div>
       </Card>
       <IconLinkCard icon="D" tone="accent" link={{ href: "/accounts" }} label={e.createDepotByHand} sub={e.createDepotWhere} />
@@ -576,7 +576,7 @@ function DepotCard({
           <b>{todo}</b>
           <span>{e.gainFollows}</span>
           <Buttons>
-            <Button secondary link={{ href: "/documents" }}>
+            <Button secondary link={{ href: "/documents#d-hochladen-neu" }}>
               {e.upload}
             </Button>
           </Buttons>
@@ -1363,7 +1363,7 @@ function DocumentsPanel({ etf }: { etf: EtfOverview }) {
           <PanelNote>{e.docsNote}</PanelNote>
         </PanelStep>
         <Buttons>
-          <Button link={{ href: "/documents" }}>{e.docsUpload}</Button>
+          <Button link={{ href: "/documents#d-hochladen-neu" }}>{e.docsUpload}</Button>
         </Buttons>
       </PanelBody>
     </>

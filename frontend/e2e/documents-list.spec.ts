@@ -44,6 +44,9 @@ test("Dokumente: section cards, the fold, the search and the old section link", 
 
   // The main card counts them all (D282 order below it: Immobilie first).
   await expect(page.getByRole("heading", { name: "Dokumente", level: 2 })).toBeVisible();
+  // The chip „offen“ counts the document nothing typed yet.
+  await expect(page.getByText("1 offen")).toBeVisible();
+
   // A card with nothing waiting starts folded; opening it is one click on its heading.
   await page.getByRole("button", { name: "Immobilie aufklappen" }).click();
   const property = page.getByRole("region", { name: /Immobilie/ });
@@ -77,13 +80,26 @@ test("Dokumente: the upload panel opens from the head and the page never scrolls
   await page.goto("/documents");
   await expect(page.getByRole("heading", { name: "Dokumente", level: 1 })).toBeVisible();
   await seed(page);
+  const sideways = () => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  // Measured with the cards open (a search opens every card with hits) and with a panel open.
   for (const width of [320, 360, 390]) {
     await page.setViewportSize({ width, height: 800 });
-    await page.goto("/documents");
-    await expect(page.getByRole("heading", { name: "Dokumente", level: 2 })).toBeVisible();
-    const over = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
-    expect(over, `sideways scroll at ${width}px`).toBeLessThanOrEqual(0);
+    await page.goto("/documents?q=Rechnung");
+    await expect(page.getByRole("link", { name: /Rechnung Stadtwerke 6/ })).toBeVisible();
+    expect(await sideways(), `sideways scroll at ${width}px`).toBeLessThanOrEqual(0);
+    await page.getByRole("link", { name: /Rechnung Stadtwerke 6/ }).click();
+    await expect(page.getByRole("dialog")).toBeVisible();
+    expect(await sideways(), `sideways scroll with a panel at ${width}px`).toBeLessThanOrEqual(0);
   }
+  // The top bar's „Hochladen“ opens the upload box, also from a cold load of its address.
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto("/documents#d-hochladen-neu");
+  await expect(page.getByLabel("Datei hochladen")).toBeAttached();
+  await page.goto("/documents");
+  await page.getByRole("link", { name: "Hochladen", exact: true }).click();
+  await expect(page.getByLabel("Datei hochladen")).toBeAttached();
+  await page.setViewportSize({ width: 390, height: 800 });
+  await page.goto("/documents");
   await page.getByRole("button", { name: "Dokumente hochladen" }).click();
   await expect(page.getByLabel("Datei hochladen")).toBeAttached();
   await expect(page.getByLabel("Automatisch auslesen")).toBeVisible();

@@ -272,6 +272,45 @@ a.dk-full {
   margin: 0;
 }
 
+/* --- /capture as cards (frames 13-15): the strip and the session's list in the kit's card look,
+   „Alle Seiten verwerfen“ as a full-width button ------------------------------------------- */
+.dk-capture {
+  --k: var(--kit-cs);
+}
+
+.dk-capture .card {
+  min-width: 0;
+  padding: 14px;
+  border: 1px solid var(--kit-border);
+  border-top: 4px solid var(--k);
+  border-radius: 14px;
+  background: linear-gradient(150deg, color-mix(in srgb, var(--k) 12%, var(--kit-surf)) 0%, var(--kit-surf) 60%);
+}
+
+.dk-capture .capture-strip > h2,
+.dk-capture .capture-session > h2 {
+  margin: 0 0 10px;
+  font-size: 15px;
+  font-weight: 800;
+}
+
+.dk-capture .capture-strip-actions {
+  display: grid;
+  gap: 8px;
+}
+
+.dk-capture .capture-strip-actions .link {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  min-height: 44px;
+  border: 1px solid var(--kit-border);
+  border-radius: 12px;
+  color: var(--kit-down);
+  text-decoration: none;
+  font-weight: 800;
+}
+
 /* The two ticks of the upload card, each with its one grey line (frame 3). */
 .upload-ticks label.inline {
   display: flex;

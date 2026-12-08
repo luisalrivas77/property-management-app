@@ -29,6 +29,7 @@ import { collector, Field, FormBanner, Submit, useFormErrors } from "@/component
 import { shortId } from "@/components/format";
 import { blankToNull, decimalInput, toSignedMoneyString, toYear } from "@/components/input";
 import { DOCUMENT_SUBTYPE, DOCUMENT_TYPE, LINK_TARGET, options, RETENTION_CLASS, RETENTION_HOLD } from "@/components/labels";
+import { readAmount } from "@/components/documentPanel";
 import { Chip, PanelHead } from "@/components/kit";
 import { ProposalSection } from "@/components/proposals";
 import { Facts, Loading, Notice } from "@/components/ui";
@@ -158,7 +159,7 @@ function PageMain({ detail, proposal }: { detail: DocumentDetail; proposal: Prop
   const f = useFormat();
   const t = useT(documentPage);
   const typing = detail.document.typing;
-  const amount = detail.hand_fields.values.amount_total;
+  const amount = detail.hand_fields.values.amount_total ?? readAmount(proposal);
   const day = typing?.document_date ?? null;
   return (
     <PanelHead

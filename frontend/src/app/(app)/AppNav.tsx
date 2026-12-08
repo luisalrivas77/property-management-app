@@ -9,12 +9,13 @@
 // Immobilien and still open by URL. Every route kept (§5.1).
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState, type MouseEvent } from "react";
 
 import { useAuth } from "@/auth/AuthGate";
 import { useT } from "@/i18n";
 import { shell } from "@/i18n/shell";
 import { BrandMark } from "@/lib/BrandMark";
+import { openDetail } from "@/lib/detailHash";
 import { ErrorNotice } from "@/lib/ErrorNotice";
 import { Icon, type IconName } from "@/lib/icons";
 
@@ -108,6 +109,13 @@ function useMoreMenu(pathname: string) {
 export function AppNav() {
   const { me, signOut } = useAuth();
   const pathname = usePathname();
+  // „Hochladen“ opens Dokumente's upload panel (`#d-hochladen-neu`). On Dokumente itself a link
+  // to a hash changes no route, so the panel is opened directly (§7.37).
+  const openUpload = (event: MouseEvent<HTMLAnchorElement>) => {
+    if (pathname !== "/documents") return;
+    event.preventDefault();
+    openDetail("hochladen", "neu");
+  };
   const t = useT(shell);
   const [error, setError] = useState<unknown>(null);
   const openItems = useInboxCount(pathname);
@@ -171,7 +179,14 @@ export function AppNav() {
               </div>
               <ErrorNotice error={error} />
               <div className="more-actions">
-                <Link href="/documents" className="more-action" onClick={closeMore}>
+                <Link
+                  href="/documents#d-hochladen-neu"
+                  className="more-action"
+                  onClick={(event) => {
+                    openUpload(event);
+                    closeMore();
+                  }}
+                >
                   <span className="more-action-icon">
                     <Icon name="upload" />
                   </span>
@@ -218,7 +233,7 @@ export function AppNav() {
         </ul>
       </nav>
       <div className="appbar-actions">
-        <Link href="/documents" className="button-link appbar-upload">
+        <Link href="/documents#d-hochladen-neu" className="button-link appbar-upload" onClick={openUpload}>
           <Icon name="upload" size={18} />
           <span className="appbar-upload-label">{t.upload}</span>
         </Link>
