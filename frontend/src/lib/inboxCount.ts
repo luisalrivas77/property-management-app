@@ -14,6 +14,7 @@
 // reaches the next.
 import { api, ok } from "@/api/client";
 import type { components } from "@/api/types";
+import { answeredUpdating, keepUnlessUpdating } from "@/api/updating";
 
 type InboxItem = components["schemas"]["InboxItem"];
 
@@ -32,6 +33,10 @@ let running: Promise<InboxItem[]> | null = null;
 // this count, never waits for the fixed budget; kept and shared like the list.
 let keptBudget: { items: InboxItem[]; at: number } | null = null;
 let runningBudget: Promise<InboxItem[]> | null = null;
+// Phase 10 §7.34: an answer with the last figures (X-Hausbuch-Updating) is never kept, so it is
+// never reused after a page change without „Wird aktualisiert …“; the menu asks again instead.
+let listUpdating = false;
+let budgetUpdating = false;
 let generation = 0; // bumped by every change; a request sent after it keeps its answer (a GET
 // shared in flight by fetchShared may still be the one sent before)
 
@@ -39,13 +44,15 @@ let generation = 0; // bumped by every change; a request sent after it keeps its
  * answer of a newer one. */
 export function fetchInbox(): Promise<InboxItem[]> {
   const mine = generation;
-  const request = ok(api.GET("/api/inbox"));
+  const call = api.GET("/api/inbox");
+  const request = ok(call);
   running = request;
-  request.then(
-    (items) => {
+  call.then(
+    ({ data, response }) => {
       if (running === request) {
         running = null;
-        if (mine === generation) kept = { items, at: Date.now() };
+        listUpdating = answeredUpdating(response);
+        if (mine === generation) kept = keepUnlessUpdating(data as InboxItem[], response, Date.now());
       }
     },
     () => {
@@ -58,13 +65,17 @@ export function fetchInbox(): Promise<InboxItem[]> {
 /** GET /inbox/budget, the „Budget prüfen“ card (none or one), kept like fetchInbox's list. */
 export function fetchBudgetCards(): Promise<InboxItem[]> {
   const mine = generation;
-  const request = ok(api.GET("/api/inbox/budget"));
+  const call = api.GET("/api/inbox/budget");
+  const request = ok(call);
   runningBudget = request;
-  request.then(
-    (items) => {
+  call.then(
+    ({ data, response }) => {
       if (runningBudget === request) {
         runningBudget = null;
-        if (mine === generation) keptBudget = { items, at: Date.now() };
+        budgetUpdating = answeredUpdating(response);
+        if (mine === generation) {
+          keptBudget = keepUnlessUpdating(data as InboxItem[], response, Date.now());
+        }
       }
     },
     () => {
@@ -107,6 +118,12 @@ export async function recentInbox(maxAgeMs: number = TILE_REUSE_MS): Promise<Inb
   return withBudgetCards(list, cards);
 }
 
+/** Whether the menu's last list or budget card carried the last figures: then it asks again on
+ * the next page instead of waiting INBOX_REUSE_MS (§7.34). */
+export function inboxWasUpdating(): boolean {
+  return listUpdating || budgetUpdating;
+}
+
 /** Forgets the kept list and any running request without announcing a change: at a sign-in and
  * a sign-out, so a list read for one session is never shown in the next. */
 export function resetInbox(): void {
@@ -115,6 +132,8 @@ export function resetInbox(): void {
   running = null;
   keptBudget = null;
   runningBudget = null;
+  listUpdating = false;
+  budgetUpdating = false;
 }
 
 export function notifyInboxChanged(count?: number): void {

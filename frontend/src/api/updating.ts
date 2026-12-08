@@ -36,3 +36,21 @@ export function subscribeUpdating(listener: () => void): () => void {
   listeners.add(listener);
   return () => listeners.delete(listener);
 }
+
+type WithHeaders = { headers: { get(name: string): string | null } };
+
+/** Whether an answer carried the last figures (the header), §7.34 (b). */
+export function answeredUpdating(response: WithHeaders): boolean {
+  return response.headers.get(UPDATING_HEADER) === "1";
+}
+
+/** A copy of an answer to reuse later (the inbox's list for the menu and Übersicht's tile), or
+ * none when it carried the last figures: a reuse after a page change would show them without
+ * „Wird aktualisiert …“, which the new page no longer shows (review of §7.34, finding 2). */
+export function keepUnlessUpdating<T>(
+  items: T,
+  response: WithHeaders,
+  at: number,
+): { items: T; at: number } | null {
+  return answeredUpdating(response) ? null : { items, at };
+}

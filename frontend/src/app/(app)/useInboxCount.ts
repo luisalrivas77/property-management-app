@@ -4,7 +4,13 @@
 // the old sidebar (Sidebar.tsx).
 import { useEffect, useRef, useState } from "react";
 
-import { INBOX_CHANGED, INBOX_REUSE_MS, fetchBudgetCards, fetchInbox } from "@/lib/inboxCount";
+import {
+  INBOX_CHANGED,
+  INBOX_REUSE_MS,
+  fetchBudgetCards,
+  fetchInbox,
+  inboxWasUpdating,
+} from "@/lib/inboxCount";
 
 const COUNT_REFRESH_MS = 60_000;
 const ROUTE_REFRESH_MS = INBOX_REUSE_MS;
@@ -24,7 +30,11 @@ export function useInboxCount(pathname: string): number | null {
   const budgetCards = useRef(0); // the „Budget prüfen“ card, read on its own (§7.23 (d))
 
   useEffect(() => {
-    if (Date.now() - fetchedAt.current >= ROUTE_REFRESH_MS) refreshRef.current?.();
+    // §7.34: a count from an answer with the last figures is asked again on the next page,
+    // whose „Wird aktualisiert …“ starts empty
+    if (Date.now() - fetchedAt.current >= ROUTE_REFRESH_MS || inboxWasUpdating()) {
+      refreshRef.current?.();
+    }
   }, [pathname]);
 
   useEffect(() => {

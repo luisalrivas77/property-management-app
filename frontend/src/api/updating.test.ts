@@ -2,7 +2,15 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { clearUpdating, isUpdating, noteAnswer, subscribeUpdating } from "./updating.ts";
+import {
+  UPDATING_HEADER,
+  answeredUpdating,
+  clearUpdating,
+  isUpdating,
+  keepUnlessUpdating,
+  noteAnswer,
+  subscribeUpdating,
+} from "./updating.ts";
 
 test("a read answered with the last figures shows the line until the same read answers current", () => {
   clearUpdating();
@@ -26,4 +34,14 @@ test("a new page starts without the line", () => {
   assert.equal(isUpdating(), true);
   clearUpdating();
   assert.equal(isUpdating(), false);
+});
+
+test("an answer with the last figures is never kept for a later reuse", () => {
+  const answer = (updating: boolean) => ({
+    headers: new Headers(updating ? { [UPDATING_HEADER]: "1" } : {}),
+  });
+  assert.equal(answeredUpdating(answer(true)), true);
+  assert.equal(answeredUpdating(answer(false)), false);
+  assert.equal(keepUnlessUpdating(["a"], answer(true), 5), null);
+  assert.deepEqual(keepUnlessUpdating(["a"], answer(false), 5), { items: ["a"], at: 5 });
 });
