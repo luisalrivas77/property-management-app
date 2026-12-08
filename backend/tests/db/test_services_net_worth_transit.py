@@ -417,3 +417,49 @@ def test_a_depot_ticked_as_reserve_counts_at_its_value_once(run, read, fresh_wor
             now=NOW,
         )
     assert list(refused.value.codes) == [HOUSEHOLD_SCENARIO_ACCOUNT_INVALID]
+
+
+def test_a_pdf_line_counts_in_transit_by_the_iban_carried_from_its_csv_twin(
+    run, read, fresh_workspaces
+):
+    """Phase 6 D437 amended (2), 8 Dec 2026: a bank PDF prints no counterparty IBAN, so its
+    debit to the depot names no receiver on its own; the IBAN carried from the CSV twin
+    (carried_counterparty) makes it count in transit like the CSV's own line would."""
+    from hausbuch.db.tables import carried_counterparty as carry_table
+
+    ws, _ = fresh_workspaces
+    current = _account(
+        run, ws, "Girokonto", AccountKind.BANK_CURRENT, iban=CURRENT_IBAN, opening="1000.00"
+    )
+    depot = _account(run, ws, "Depot", AccountKind.DEPOT, iban=DEPOT_IBAN)
+
+    def stored(ctx):
+        statement = _import(ctx, current, date(2026, 7, 1), ON)
+        debit = _line(ctx, current, statement, PAID_ON, "-500.00")  # the PDF's: no IBAN
+        cash = _import(ctx, depot, date(2026, 7, 1), date(2026, 10, 20))
+        _line(ctx, depot, cash, date(2026, 10, 1), "200.00")
+        return debit, statement
+
+    debit, statement = run(ws, stored, now=NOW)
+    _book(run, ws, debit, "-500.00", C.INTERNAL_TRANSFER_OUT)
+    assert _moving(read(ws, net_worth.net_worth, ON)) == []  # no receiver named yet
+
+    protected = protect_iban(DEPOT_IBAN, TEST_IBAN_KEY)
+
+    def carry(ctx):
+        ctx.conn.execute(
+            insert(carry_table).values(
+                workspace_id=ctx.workspace_id,
+                transaction_id=debit,
+                source_import_id=statement,
+                iban_hmac=protected.hmac,
+                iban_masked=protected.masked,
+                created_at=ctx.now,
+            )
+        )
+
+    run(ws, carry, now=NOW)
+    seen = read(ws, net_worth.net_worth, ON)
+    [moving] = _moving(seen)
+    assert (moving.account_id, moving.value_eur) == (depot, Decimal("500.00"))
+    assert seen.total == Decimal("1200.00")
