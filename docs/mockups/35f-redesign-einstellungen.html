@@ -1,0 +1,592 @@
+<!DOCTYPE html>
+<html lang="de"><head><meta charset="utf-8"><title>Einstellungen · Redesign</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap">
+<style>
+:root{--pg:#e7ebe8;--pgt:#121a16;--pgm:#4b5650;--pgc:#ffffff;--pgb:#d6ddd8;--pga:#1f6f54;--pgw:#fdf0dc;--pgwt:#6b4200}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){--pg:#0c110f;--pgt:#eef4f0;--pgm:#a9b7af;--pgc:#151d19;--pgb:#2a3530;--pga:#6fd0a6;--pgw:#3a2a10;--pgwt:#ffd79a;color-scheme:dark}}
+:root[data-theme="dark"]{--pg:#0c110f;--pgt:#eef4f0;--pgm:#a9b7af;--pgc:#151d19;--pgb:#2a3530;--pga:#6fd0a6;--pgw:#3a2a10;--pgwt:#ffd79a;color-scheme:dark}
+*,*::before,*::after{box-sizing:border-box}
+body{background:var(--pg);color:var(--pgt);font-family:Manrope,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;font-size:15px;line-height:1.5}
+.wrap{max-width:1180px;margin:0 auto;padding-block:28px 60px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+.eyebrow{font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--pgm);margin:0 0 6px}
+h1{font-size:30px;margin:0 0 8px;text-wrap:balance}section>h2{font-size:22px;margin:0 0 4px;text-wrap:balance}
+.lead{color:var(--pgm);margin:0 0 12px;max-width:68ch}
+.jump{display:flex;flex-wrap:wrap;gap:8px}
+.jump a{color:var(--pga);text-decoration:none;font-weight:700;border:1px solid var(--pgb);background:var(--pgc);padding:6px 12px;border-radius:20px}
+section{margin-top:44px;padding-top:8px;border-top:1px solid var(--pgb)}
+.note{background:var(--pgw);color:var(--pgwt);border-radius:12px;padding:10px 14px;max-width:72ch;margin:0 0 14px;font-weight:600}
+.frames{display:flex;flex-wrap:wrap;gap:22px;justify-content:center;align-items:flex-start;margin-top:10px}
+.fr{display:flex;flex-direction:column;gap:6px;max-width:100%}
+.cap{font-weight:800;font-size:14px;margin:0;max-width:370px}
+.capd{color:var(--pgm);font-size:13px;margin:0;max-width:370px}
+.ph{width:370px;max-width:100%;border-radius:28px;padding:10px;background:#2a302d;box-shadow:0 10px 30px rgba(0,0,0,.18)}
+.ph.w360{width:380px}.ph.w360 .scr{width:360px;max-width:100%}
+.inv{border-collapse:collapse;width:100%;font-size:14px;background:var(--pgc);border:1px solid var(--pgb);border-radius:12px;overflow:hidden}
+.inv th,.inv td{text-align:left;padding:7px 10px;border-top:1px solid var(--pgb);vertical-align:top}
+.inv th{font-size:12px;text-transform:uppercase;letter-spacing:.05em;color:var(--pgm)}
+.tw{overflow-x:auto;margin-top:12px}
+.inv td.drop{color:#b3261e;font-weight:700}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]) .inv td.drop{color:#ff8f9c}}
+:root[data-theme="dark"] .inv td.drop{color:#ff8f9c}
+
+/* the app's screens: Summer (26b) tokens, forced light or dark per frame */
+.L{--bg:#eef2ef;--surf:#ffffff;--surf2:#f5f8f6;--border:#dbe2dd;--text:#101914;--text2:#34403a;--muted:#55615a;--hero:#0f4a37;--herot:#ffffff;--heros:#cde8db;--heroup:#8ff0c2;--herodown:#ffb4c0;--up:#0d7349;--down:#b3261e;--uptint:#e3f4ea;--downtint:#fbe7e6;--accent:#1f6f54;--bar:#ffffff;--op:#1f6f54;--rule:#101914;--res:#eef6f1;--warn:#8a5200;--warntint:#fdf0dc;--track:#e2e8e4;--kp:#c8432a;--kf:#1c74d0;--kc:#b98500;--kb:#0b8a78}
+.D{--bg:#0a0f0d;--surf:#141c18;--surf2:#18221d;--border:#2b3731;--text:#f4f9f6;--text2:#d6e1db;--muted:#b1bfb7;--hero:#0e3a2c;--herot:#ffffff;--heros:#bfe3d2;--heroup:#74f2b6;--herodown:#ff9aa9;--up:#6fe6ab;--down:#ff8f9c;--uptint:#14301f;--downtint:#3a1b1e;--accent:#6fd0a6;--bar:#111815;--op:#6fd0a6;--rule:#f4f9f6;--res:#16271f;--warn:#ffc46b;--warntint:#3a2a10;--track:#26322c;--kp:#ff8a70;--kf:#6cb8ff;--kc:#ffd060;--kb:#38c9b0}
+.scr{background:var(--bg);color:var(--text);border-radius:20px;overflow:hidden;padding:14px 14px 0;display:flex;flex-direction:column;gap:10px}
+.scr.pnl{background:var(--surf);padding:14px 18px 18px;gap:0}
+.top{display:flex;justify-content:space-between;align-items:baseline}.ttl{font-size:20px;font-weight:800}
+.mode{font-size:12px;font-weight:700;color:var(--muted);border:1px solid var(--border);padding:2px 8px;border-radius:12px}
+.tabs{display:flex;gap:4px;background:var(--surf);border:1px solid var(--border);border-radius:12px;padding:3px;font-size:12.5px;font-weight:700}
+.tabs span{flex:1;text-align:center;padding:5px 2px;border-radius:9px;color:var(--muted);white-space:nowrap}
+.tabs .on{background:var(--hero);color:var(--herot)}
+.hero{background:var(--hero);color:var(--herot);border-radius:14px;padding:13px 15px}
+.hk{font-size:13px;font-weight:700;color:var(--heros);display:flex;justify-content:space-between}
+.hv{font-size:30px;font-weight:800;letter-spacing:-.01em;white-space:nowrap;line-height:1.2}
+.hs{font-size:13px;font-weight:700;color:var(--heros);white-space:nowrap}
+.hs .p{color:var(--heroup)}.hs .n{color:var(--herodown)}
+.card{background:var(--surf);border:1px solid var(--border);border-radius:14px;padding:12px 14px;display:flex;flex-direction:column;gap:6px}
+.card.main{border:2px solid var(--accent)}
+.ch{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:13px;font-weight:800;color:var(--text2)}
+.ch .cv{color:var(--muted);font-weight:800}
+.big{font-size:24px;font-weight:800;white-space:nowrap;line-height:1.2}
+.big.s{font-size:20px}
+.one{font-size:13px;color:var(--muted);font-weight:600;margin:0}
+.g2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.g3{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.tile{background:var(--surf);border:1px solid var(--border);border-radius:12px;padding:10px 12px;min-width:0;position:relative;overflow:hidden}
+.tile.edge::before{content:"";position:absolute;left:0;top:0;bottom:0;width:4px;background:var(--k)}
+.tk{display:flex;align-items:center;gap:6px;font-size:12.5px;font-weight:700;color:var(--text2);white-space:nowrap}
+.tv{font-size:18px;font-weight:800;white-space:nowrap;margin:2px 0 0;font-variant-numeric:tabular-nums}
+.ts{font-size:12px;font-weight:700;color:var(--muted);white-space:nowrap}
+.dot{width:10px;height:10px;border-radius:50%;flex:none;display:inline-block;background:var(--k)}
+.chip{display:inline-block;font-size:12px;font-weight:800;padding:1px 7px;border-radius:10px;white-space:nowrap}
+.chip.up{background:var(--uptint);color:var(--up)}.chip.dn{background:var(--downtint);color:var(--down)}
+.chip.warn{background:var(--warntint);color:var(--warn)}
+.chip.neu{background:var(--surf2);color:var(--text2);border:1px dashed var(--muted)}
+.pill{display:inline-flex;align-self:flex-start;font-size:12.5px;font-weight:800;padding:2px 10px;border-radius:12px;background:var(--uptint);color:var(--up)}
+.pill.amber{background:var(--warntint);color:var(--warn)}
+.pill.new{background:var(--surf2);color:var(--text2);border:1px dashed var(--muted)}
+.kbar{display:flex;gap:3px;height:12px;border-radius:7px;overflow:hidden}
+.kbar i{display:block;background:var(--k)}
+.pb{height:10px;border-radius:6px;background:var(--track);overflow:hidden}.pb i{display:block;height:100%;background:var(--accent);border-radius:6px}
+.hero .pb{background:rgba(255,255,255,.18)}.hero .pb i{background:var(--heroup)}
+.pbf{display:flex;justify-content:space-between;font-size:12.5px;font-weight:700;color:var(--muted)}
+.hero .pbf{color:var(--heros)}
+.rows{display:flex;flex-direction:column}
+.rw{display:grid;grid-template-columns:auto 1fr auto auto;align-items:center;gap:8px;padding:7px 0;border-top:1px solid var(--border);font-size:14px}
+.rw:first-child{border-top:0}
+.rw .n{font-weight:700;min-width:0}.rw b{white-space:nowrap;font-variant-numeric:tabular-nums}.rw .m{font-size:12px;color:var(--muted);font-weight:700;white-space:nowrap}
+.rw .c{color:var(--muted);font-weight:800}
+.lev{display:grid;grid-template-columns:1fr auto;gap:4px 8px;align-items:center;padding:8px 0;border-top:1px solid var(--border)}
+.lev:first-of-type{border-top:0}
+.lev .ln{font-size:14px;font-weight:700}
+.step{display:flex;align-items:center;border:1px solid var(--border);border-radius:10px;overflow:hidden;font-weight:800}
+.step span{padding:3px 10px;color:var(--accent)}.step b{padding:3px 8px;min-width:58px;text-align:center;background:var(--surf2);white-space:nowrap}
+.step.chg b{background:var(--warntint);color:var(--warn)}
+.lev .mk{grid-column:1/-1}
+.btns{display:flex;gap:8px;flex-wrap:wrap}
+.btn{font:inherit;font-size:14px;font-weight:800;border-radius:10px;padding:7px 14px;border:0;background:var(--accent);color:var(--surf)}
+.btn.sec{background:transparent;color:var(--accent);border:1.5px solid var(--accent)}
+.btn.full{width:100%}
+.lnk{color:var(--accent);font-weight:800;font-size:14px}
+.ntc{background:var(--warntint);color:var(--warn);border-radius:10px;padding:6px 10px;font-size:12.5px;font-weight:700}
+.chart{width:100%;height:auto;display:block}
+.nav{display:flex;justify-content:space-between;background:var(--bar);border-top:1px solid var(--border);margin:0 -14px;padding:9px 14px 13px;font-size:11px;font-weight:700;color:var(--muted)}
+.nav .on{color:var(--accent)}
+/* today: a miniature of the long page as it is now */
+.old{font-size:12px;line-height:1.35;color:var(--text2)}
+.old .card{gap:3px;padding:9px 11px}
+.old h4{margin:0;font-size:13.5px}
+.old p{margin:0}
+.old .grey{color:var(--muted)}
+.old .tbl{display:grid;grid-template-columns:repeat(6,1fr);gap:2px;font-size:10px;color:var(--muted)}
+.old .tbl i{height:7px;background:var(--track);border-radius:2px}
+.fade{position:relative}.fade::after{content:"↓ goes on for about 6 more screens";display:block;text-align:center;font-size:12px;font-weight:800;color:var(--muted);padding:8px 0 12px}
+/* side panel and the calculation template (27, 31) */
+.pn-top{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px}
+.pn-back{color:var(--accent);font-weight:700;font-size:14px}
+.pn-eyebrow{margin:0;font-size:12px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--muted)}
+.pn-title{margin:0;font-size:20px;font-weight:800}
+.pn-main{margin:4px 0 0;font-size:28px;font-weight:800;white-space:nowrap}
+.pn-sub{margin:0 0 4px;color:var(--text2);font-weight:600}
+.pn-sec{border-top:1px solid var(--border);margin-top:14px;padding-top:12px}
+.pn-sec h3{margin:0 0 8px;font-size:15px;font-weight:800}
+.sh{margin:10px 0 2px;font-size:12px;font-weight:800;letter-spacing:.04em;text-transform:uppercase;color:var(--muted)}
+.cr{display:grid;grid-template-columns:22px 1fr auto;align-items:baseline;gap:8px;padding:7px 0;border-top:1px solid var(--border);font-size:14.5px}
+.calc .cr:first-child{border-top:0}
+.op{font-weight:800;color:var(--op);text-align:center;font-size:17px;line-height:1}
+.cl{display:flex;align-items:center;gap:6px;min-width:0;font-weight:600}
+.cv{font-weight:800;white-space:nowrap;font-variant-numeric:tabular-nums}
+.cr.res{border-top:2px solid var(--rule);background:var(--res);margin:0 -8px;padding:9px 8px;border-radius:0 0 8px 8px}
+.cr.res .cl{font-weight:800}.cr.res .cv{font-size:16px}
+.fn{font-size:10px;font-weight:800;color:var(--op);margin-left:2px;vertical-align:super;line-height:0}
+.legend{list-style:none;margin:10px 0 0;padding:0;font-size:12.5px;line-height:1.45;color:var(--muted)}
+.legend li{display:flex;gap:6px;margin-top:3px}.legend li .fn{vertical-align:baseline;line-height:inherit;margin:0;min-width:8px;font-size:11px}
+.legend li.plain{padding-left:14px}
+.yr{display:grid;grid-template-columns:44px 1fr 1fr;gap:8px;padding:6px 0;border-top:1px solid var(--border);font-size:13.5px;font-variant-numeric:tabular-nums}
+.yr b{text-align:right;white-space:nowrap}.yr.h{font-size:11.5px;font-weight:800;color:var(--muted);text-transform:uppercase;border-top:0}
+.yr.sale{background:var(--res);margin:0 -8px;padding:6px 8px;border-radius:6px;font-weight:800}
+.cmp{display:grid;grid-template-columns:1fr auto auto;gap:6px 12px;align-items:baseline;font-size:14px;font-variant-numeric:tabular-nums}
+.cmp .h{font-size:11.5px;font-weight:800;color:var(--muted);text-transform:uppercase;text-align:right}.cmp .h:first-child{text-align:left}
+.cmp .o{color:var(--muted);text-align:right;white-space:nowrap}.cmp .nw{font-weight:800;text-align:right;white-space:nowrap}
+.cmp .nw.up{color:var(--up)}.cmp .nw.dn{color:var(--down)}.cmp .nw.warn{color:var(--warn)}
+.cmp>span{padding-top:6px;border-top:1px solid var(--border)}.cmp>.h{border-top:0;padding-top:0}
+.delta{font-size:14px;font-weight:800;margin-left:6px}.delta.up{color:var(--up)}.delta.dn{color:var(--down)}
+
+.L{--cwo:#2f6fd6;--cle:#2c9a57;--ces:#e06a1f;--cmo:#7653d6;--cre:#0b98ad;--cve:#5a6b85;--ckl:#cf3f86;--cfr:#b88a00;--cdr:#3e9bd6;--surplus:#e6f5ec;--surplusb:#bfe5cf;--difftint:#fff4e2}
+.D{--cwo:#7fb0ff;--cle:#6fdc98;--ces:#ffa66b;--cmo:#b9a3ff;--cre:#5fd8ea;--cve:#a9b8cf;--ckl:#ff8cc2;--cfr:#ffd060;--cdr:#8fd0ff;--surplus:#13291d;--surplusb:#24533a;--difftint:#2d2212}
+.picker{display:flex;justify-content:space-between;align-items:center;font-size:14px;font-weight:800}
+.picker span{border:1px solid var(--border);background:var(--surf);border-radius:10px;padding:4px 10px}
+.hero .hrow{display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin-top:2px}
+.sbar{display:flex;height:10px;border-radius:6px;overflow:hidden;gap:2px;margin:6px 0 2px}
+.sbar i{display:block;height:100%}
+.hero .sbar{background:rgba(255,255,255,.15)}
+.hleg{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:12px;font-weight:700;color:var(--heros)}
+.hleg span{display:inline-flex;align-items:center;gap:5px}.hleg i{width:8px;height:8px;border-radius:50%;display:inline-block}
+.ic{width:26px;height:26px;border-radius:8px;display:inline-flex;align-items:center;justify-content:center;font-size:12px;font-weight:800;color:#fff;background:var(--k);flex:none}
+.D .ic{color:#0a0f0d}
+.crow{display:grid;grid-template-columns:auto 1fr auto auto;align-items:center;gap:10px;padding:7px 0;border-top:1px solid var(--border);font-size:14px}
+.crow:first-child{border-top:0}.crow .n{font-weight:700;min-width:0}.crow b{white-space:nowrap;font-variant-numeric:tabular-nums}.crow .c{color:var(--muted)}
+.crow .m{display:block;font-size:12px;font-weight:600;color:var(--muted)}
+.big2{font-size:26px;font-weight:800;line-height:1.1;white-space:nowrap}
+.card.surplus{background:var(--surplus);border-color:var(--surplusb)}
+.card.diff{background:var(--difftint)}
+
+.sub{border-top:1px solid var(--border)}.sub:first-of-type{border-top:0}
+.subh{display:grid;grid-template-columns:16px 1fr auto auto;gap:10px;align-items:center;padding:10px 0;font-size:14px}
+.subh .n{font-weight:800}.subh .c{color:var(--muted);font-size:13px;white-space:nowrap}.subh .ar{color:var(--accent);font-weight:800}
+.sub.on{background:var(--surf2);border-radius:10px;padding:0 10px;margin:4px -10px}
+.subl{padding:0 0 6px 26px}.subl .pay{grid-template-columns:48px 1fr auto}
+.bp{position:relative;margin-top:8px}
+.bp .bb{display:flex;align-items:flex-end;gap:8px;height:78px}
+.bp .bb i{flex:1;display:block;border-radius:5px 5px 2px 2px;background:var(--surplusb)}
+.bp .bb i.lo{background:var(--warn);opacity:.75}
+.bp .bb i.est{background:repeating-linear-gradient(135deg,var(--surplusb) 0 5px,transparent 5px 9px);border:1.5px dashed var(--up)}
+.bp .pl{position:absolute;left:0;right:0;border-top:2px dashed var(--text2)}
+.bp .pl span{position:absolute;right:0;top:-18px;font-size:11px;font-weight:800;color:var(--text2);background:var(--surplus);padding:0 4px;border-radius:4px}
+.bp .bl{display:flex;gap:8px;margin-top:3px}.bp .bl span{flex:1;text-align:center;font-size:11px;font-weight:700;color:var(--muted)}.bp .bl .on{color:var(--text)}
+.bars{display:flex;align-items:flex-end;gap:8px;height:74px;margin-top:4px}
+.bars div{flex:1;display:flex;flex-direction:column;align-items:center;gap:3px;height:100%;justify-content:flex-end}
+.bars i{display:block;width:100%;border-radius:5px 5px 2px 2px;background:var(--surplusb)}
+.bars .on i{background:var(--up)}
+.bars span{font-size:11px;font-weight:700;color:var(--muted)}.bars .on span{color:var(--text)}
+.split{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:6px}
+.split div{background:var(--surf);border-radius:10px;padding:7px 10px}
+.split .k{font-size:12px;font-weight:700;color:var(--muted)}.split .v{font-size:17px;font-weight:800}
+.badge{display:inline-flex;font-size:12.5px;font-weight:800;padding:3px 10px;border-radius:12px;background:var(--warntint);color:var(--warn);align-self:flex-start}
+.todo{display:grid;grid-template-columns:1fr auto;gap:8px;align-items:center;padding:8px 0;border-top:1px solid var(--border);font-size:14px;font-weight:700}
+.todo .btn{padding:5px 10px;font-size:13px}
+.cmp3{display:grid;grid-template-columns:1fr auto auto;gap:6px 14px;font-size:14px;font-variant-numeric:tabular-nums}
+.cmp3>span{padding-top:8px;border-top:1px solid var(--border)}.cmp3>.h{border-top:0;padding-top:0;font-size:11.5px;font-weight:800;color:var(--muted);text-transform:uppercase}
+.cmp3 .r{text-align:right;white-space:nowrap}.cmp3 .m{color:var(--muted)}
+.pay{display:grid;grid-template-columns:52px 1fr auto;gap:10px;align-items:center;padding:9px 0;border-top:1px solid var(--border);font-size:14px}
+.pay:first-of-type{border-top:0}.pay .d{color:var(--muted);font-weight:700;white-space:nowrap;font-size:13px}.pay b{white-space:nowrap}
+.pay .t{display:block;font-size:12px;font-weight:700;color:var(--k)}
+/* more room in every calculation (Luis: „more spacing to each calculation“) */
+.calc .cr{padding:11px 0;gap:10px}
+.calc .cr.res{padding:12px 8px}
+.calc+.sh,.calc+.calc{margin-top:18px}
+.pnl .sh{margin:18px 0 4px}
+.pnl .legend{margin-top:14px}
+/* computer width */
+.desk{width:1000px;max-width:none;border-radius:16px;padding:10px;background:#2a302d}
+.desk .scr{border-radius:10px;padding:0;gap:0}
+.dtop{display:flex;align-items:center;gap:18px;padding:12px 20px;background:var(--surf);border-bottom:1px solid var(--border);font-size:13.5px;font-weight:700;color:var(--muted)}
+.dtop b{color:var(--text);font-size:17px;margin-right:10px}.dtop .on{color:var(--accent);border-bottom:2px solid var(--accent);padding-bottom:2px}
+.dbody{display:grid;grid-template-columns:1fr 360px;min-height:560px}
+.dmain{padding:16px 20px;display:flex;flex-direction:column;gap:10px}
+.dside{background:var(--surf);border-left:1px solid var(--border);padding:16px 18px}
+.d2{display:grid;grid-template-columns:1fr 1fr;gap:10px;align-items:start}
+.dcol{display:flex;flex-direction:column;gap:10px}
+.op.carry{font-size:15px;color:var(--accent)}
+.L{--cn:#2f6fd6;--cw:#e06a1f;--cs:#2c9a57;--co:#c8432a}
+.D{--cn:#7fb0ff;--cw:#ffa66b;--cs:#6fdc98;--co:#ff8a70}
+.card.cls{background:color-mix(in srgb,var(--k) 8%,var(--surf));border-left:5px solid var(--k)}
+.card.cls .ch{color:var(--text)}
+.card.cls .big2{color:var(--k)}
+.tbar{position:relative;height:10px;border-radius:6px;background:color-mix(in srgb,var(--k) 18%,var(--surf));margin:7px 0 3px}
+.tbar i{display:block;height:100%;border-radius:6px;background:var(--k)}
+.tbar b{position:absolute;top:-5px;bottom:-5px;width:3px;border-radius:2px;background:var(--text)}
+.hbar{display:flex;height:12px;border-radius:7px;overflow:hidden;gap:2px;margin:8px 0 4px;background:rgba(255,255,255,.2)}
+.hbar i{display:block;height:100%}
+.avg{display:inline-block;font-size:12px;font-weight:800;padding:2px 9px;border-radius:10px;background:var(--surf2);color:var(--text2)}
+.hdr{display:flex;justify-content:space-between;align-items:center}
+.tg{display:inline-block;width:38px;height:22px;border-radius:12px;background:var(--surf2);position:relative;border:1px solid var(--border);flex:none}
+.tg::after{content:"";position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:50%;background:var(--muted)}
+.tg.on{background:var(--co);border-color:transparent}.tg.on::after{left:18px;background:#fff}
+.orow{display:grid;grid-template-columns:auto 1fr auto;gap:10px;align-items:center;padding:10px 0;border-top:1px solid var(--border);font-size:14px}
+.orow .m{display:block;font-size:12px;font-weight:700;color:var(--muted)}.orow .n{font-weight:700}
+.step{display:inline-flex;align-items:center;border:1.5px solid var(--border);border-radius:10px;overflow:hidden;font-weight:800;font-size:14px;white-space:nowrap}
+.step span{padding:4px 10px}.step .pm{color:var(--accent);background:var(--surf2)}
+.trow{display:grid;grid-template-columns:auto 1fr auto;gap:10px;align-items:center;padding:11px 0;border-top:1px solid var(--border);font-size:14px;font-weight:700}
+.trow .m{display:block;font-size:12px;font-weight:700;color:var(--muted)}
+.refs{display:flex;flex-wrap:wrap;gap:8px;margin-top:6px}
+.rchip{border:1.5px solid var(--accent);color:var(--accent);border-radius:12px;padding:5px 11px;font-weight:800;font-size:13px;background:var(--surf)}
+.rsrc{display:block;font-size:11px;font-weight:700;color:var(--muted)}
+.seg{display:inline-flex;border:1px solid var(--border);border-radius:9px;overflow:hidden;font-size:12px;font-weight:800}
+.seg span{padding:4px 9px;color:var(--muted)}.seg .on{background:var(--k);color:#fff}.D .seg .on{color:#0a0f0d}
+.task{background:var(--warntint);border-radius:12px;padding:10px 12px;margin-top:12px;font-size:14px;font-weight:700;display:flex;flex-direction:column;gap:8px}
+.task .btn{padding:5px 11px;font-size:13px}
+.three{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-top:10px}
+.three div{background:var(--surf2);border-radius:10px;padding:7px 9px}.three .k{font-size:11.5px;font-weight:800;color:var(--muted)}.three .v{font-size:16px;font-weight:800;white-space:nowrap}
+.lnkrow{display:flex;justify-content:space-between;font-size:14px;font-weight:800;color:var(--accent);padding:4px 2px}
+.ptot{display:grid;grid-template-columns:1fr auto;padding:10px 8px;margin-top:4px;border-radius:9px;background:color-mix(in srgb,var(--k) 10%,var(--surf));font-weight:800;font-size:14px}
+.L{--cha:#0f8a7a;--cab:#c2410c;--cge:#b0306a;--cel:#4d5fb0}.D{--cha:#5fe0cc;--cab:#ff9f6b;--cge:#ff8cc2;--cel:#9fb0ff}.L{--cwo:#2f6fd6}.D{--cwo:#7fb0ff}.op.carry{font-size:15px;color:var(--accent)}.crow .ar,.cmp3 .ar{color:var(--accent);font-weight:800}.hero .hs .p.pill{background:#fff;color:var(--hero);padding:3px 10px;border-radius:999px;font-weight:800}.orow.mv{grid-template-columns:26px minmax(0,1fr) 152px}.orow.mv .n{overflow-wrap:anywhere}.orow.mv .seg{display:flex;width:152px}.orow.mv .seg span{flex:1;text-align:center;padding:5px 0}.opts{display:flex;flex-wrap:wrap;gap:22px;justify-content:center;margin-top:10px}.opt{display:flex;flex-direction:column;gap:6px;width:330px;max-width:100%}.opt .pair{display:grid;grid-template-columns:1fr 1fr;gap:8px}.opt .scr{padding:10px;border-radius:14px;gap:8px}.opt .big2{font-size:22px}.sw{display:flex;gap:6px;align-items:center;font-size:13px;font-weight:700}.sw i{width:14px;height:14px;border-radius:4px;display:inline-block}
+.L{--cwo:#7653d6;--goal:#eef3ff;--goalb:#cbd9f7;--go:#1c6fd0;--gotint:#e4eefc}
+.D{--cwo:#b9a3ff;--goal:#141d2e;--goalb:#2b3d5e;--go:#8fc0ff;--gotint:#182b45}
+.card.goal{background:var(--goal);border-color:var(--goalb)}
+.gh{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+.gpb{margin-top:8px}.gpb i{background:var(--go)}
+.L{--bh:#1f3b66;--bhs:#d5e1f6}.D{--bh:#18304f;--bhs:#c9d8f0}
+.bhero{background:var(--bh)}
+.hchk{margin-top:10px;border-top:1px solid rgba(255,255,255,.18);padding-top:8px}
+.hck{display:flex;justify-content:space-between;font-size:12px;font-weight:800;letter-spacing:.04em;text-transform:uppercase;color:var(--bhs);margin-bottom:2px}
+.hcr{display:flex;align-items:center;gap:9px;padding:5px 0;font-size:14px;font-weight:700}
+.hcr span{flex:1;min-width:0}.hcr b{font-size:15px;white-space:nowrap}
+.hcr i{width:15px;height:15px;border:2px solid var(--bhs);border-radius:4px;flex:none}
+.hcr.done i{background:var(--heroup);border-color:var(--heroup);position:relative}
+.hcr.done i::after{content:"";position:absolute;left:3px;top:0;width:4px;height:8px;border:solid var(--bh);border-width:0 2px 2px 0;transform:rotate(45deg)}.bhero .hk,.bhero .hs,.bhero .hsplit span{color:var(--bhs)}
+.ghero .hrow span{white-space:normal;overflow:visible}.ghero .gh{margin-top:2px}.ghero .hv{font-size:26px}
+.hero .wchip{background:#fff}
+.hero .hbtn{background:#fff;color:var(--hero);margin-top:10px}
+.hopt{display:flex;align-items:center;gap:8px;padding:6px 0;border-top:1px solid rgba(255,255,255,.12)}.hopt:first-of-type{border-top:0}.hopt>span:first-child{flex:1;min-width:0;display:flex;flex-direction:column;font-size:14px}.hopt .m{font-size:12px;font-weight:600;color:var(--bhs)}.hopt .v{font-size:15px;white-space:nowrap}.hopt .cv{color:var(--bhs);font-weight:800}.bhero .btn{color:var(--bh)}
+.wchip{display:inline-flex;font-size:12.5px;font-weight:800;padding:3px 10px;border-radius:12px;white-space:nowrap}
+.wchip.up{background:var(--uptint);color:var(--up)}.wchip.go{background:var(--gotint);color:var(--go)}.wchip.warn{background:var(--warntint);color:var(--warn)}.wchip.dn{background:var(--downtint);color:var(--down)}
+.hsplit{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
+.hsplit div{background:rgba(255,255,255,.12);border-radius:10px;padding:6px 10px;display:flex;flex-direction:column}
+.hsplit span{font-size:12px;font-weight:700;color:var(--heros)}.hsplit b{font-size:17px}
+.hp{background:rgba(255,255,255,.16);border-radius:10px;padding:0 8px;font-weight:800;color:var(--heroup)}.hp.warn{color:#ffd88a}
+.hnote{margin:10px 0 0;font-size:13px;font-weight:700;color:var(--heros)}
+.hbtn{margin-top:10px;background:#fff;color:var(--hero);width:100%}
+.zch{width:100%;height:auto;display:block;margin-top:4px}.zt{font-size:10px;font-weight:700;fill:var(--muted)}
+.zl{color:var(--muted);margin-top:2px}
+.card.oo{background:var(--downtint);border-color:transparent}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:2px}
+.ach{font-size:12.5px;font-weight:800;padding:3px 9px;border-radius:10px;color:var(--k);background:color-mix(in srgb,var(--k) 14%,transparent)}
+.zrow{display:grid;grid-template-columns:1fr auto auto;gap:10px;align-items:center;padding:8px 0;border-top:1px solid var(--border);font-size:14px}
+.zrow:first-child{border-top:0}.zrow .n{font-weight:700;min-width:0;display:flex;align-items:center;gap:7px}.zrow b{white-space:nowrap}
+.dot{width:9px;height:9px;border-radius:50%;background:var(--k);display:inline-block;flex:none}
+.steps{margin:2px 0 0;padding:0;list-style:none;counter-reset:s;display:flex;flex-direction:column;gap:2px}
+.steps li{counter-increment:s;display:grid;grid-template-columns:26px 1fr;column-gap:8px;padding:7px 0;border-top:1px solid var(--border);font-size:14px;font-weight:600}
+.steps li:first-child{border-top:0}
+.steps li::before{content:counter(s);grid-row:span 2;width:22px;height:22px;border-radius:50%;background:var(--uptint);color:var(--up);font-weight:800;font-size:12.5px;display:flex;align-items:center;justify-content:center}
+.steps .m{grid-column:2;font-size:12px;color:var(--muted);font-weight:600}
+.lnkcard{display:flex;justify-content:space-between;align-items:center;background:var(--surf);border:1px solid var(--border);border-radius:14px;padding:12px 14px;font-size:14px;color:var(--accent);font-weight:800}
+.lnkcard .m{display:block;font-size:12px;color:var(--muted);font-weight:600}
+.lnk{color:var(--accent);font-weight:800;font-size:13px}
+.todo .m{display:block;font-size:12px;color:var(--muted);font-weight:600}
+.wlist{display:flex;flex-direction:column;gap:6px}
+.wrow{display:grid;grid-template-columns:120px 1fr;gap:10px;align-items:center;font-size:13.5px;padding:6px 8px;border-radius:10px}
+.wrow.on{background:var(--surf2);outline:1.5px solid var(--up)}
+.form .fl{margin:12px 0 4px;font-size:12.5px;font-weight:800;color:var(--muted)}
+.seg{display:flex;gap:4px;background:var(--surf2);border-radius:10px;padding:3px;font-size:13px;font-weight:700}
+.seg span{flex:1;text-align:center;padding:6px 2px;border-radius:8px;color:var(--muted)}.seg .on{background:var(--surf);color:var(--text);box-shadow:0 0 0 1px var(--border)}
+.inp{border:1.5px solid var(--border);border-radius:10px;padding:8px 11px;font-weight:800;background:var(--surf)}
+.info{margin-top:14px;background:var(--gotint);color:var(--text2);border-radius:10px;padding:9px 11px;font-size:13px;line-height:1.45}
+.shv{margin-top:6px}.shbar{display:flex;justify-content:space-between;font-size:12.5px;font-weight:700;color:var(--muted)}
+.sw{display:flex;justify-content:space-between;align-items:center;padding:11px 0;border-top:1px solid var(--border);font-weight:700;font-size:14px}
+.sw:first-child{border-top:0}.sw .m{display:block;font-size:12px;color:var(--muted);font-weight:600}
+.tg{width:38px;height:22px;border-radius:12px;background:var(--track);position:relative;flex:none}
+.tg::after{content:"";position:absolute;top:3px;left:3px;width:16px;height:16px;border-radius:50%;background:var(--surf)}
+.tg.on{background:var(--accent)}.tg.on::after{left:19px}
+.desk .dside .pn-main{font-size:24px}
+.three{display:flex!important;gap:8px}.three>div{flex:1 1 auto;min-width:0;text-align:center;display:flex;flex-direction:column;justify-content:center;align-items:center}.three>div>div{background:none!important;padding:0!important}.three .v{white-space:nowrap!important;font-size:16px!important;overflow-wrap:normal}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:4px}.two div{background:var(--surf2);border-radius:10px;padding:7px 10px;display:flex;flex-direction:column;min-width:0}
+.card.oo .two div{background:var(--surf)}
+.two span{font-size:12px;font-weight:800;color:var(--muted)}.two b{font-size:16px;white-space:nowrap}
+.hero .hrow{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px}
+.tg{display:block}
+.lrows{display:flex;flex-direction:column}.lrows div{display:grid;grid-template-columns:104px 1fr;gap:10px;padding:8px 0;border-top:1px solid var(--border);font-size:14px}.lrows div:first-child{border-top:0}.lrows span{color:var(--text2)}
+
+.yt{display:grid;grid-template-columns:minmax(0,1fr) auto auto;column-gap:0;margin-top:10px;font-size:14px;font-weight:600}
+.yt>span{padding:7px 0;border-top:1px solid var(--border);white-space:nowrap}
+.yt .yh{border-top:0;font-size:12px;font-weight:800;color:var(--muted);text-transform:uppercase;letter-spacing:.04em;padding-top:0}
+.yt .yhh{color:var(--cn)}.yt .yhm{color:var(--up)}
+.yt .yv{padding-left:16px;text-align:right;font-variant-numeric:tabular-nums}.yt .ym{font-weight:800}
+.yt .yx{background:var(--res);font-weight:800;border-top:2px solid var(--rule);padding:9px 0}
+.yt .yx.ym{color:var(--up)}.yt .yl{white-space:normal;overflow-wrap:anywhere}.yt .yhh,.yt .yhm{text-align:right;padding-left:16px}
+.ymore{margin:8px 0 0;font-weight:800;color:var(--accent);font-size:14px}
+.L{--cnl:#7fa8e6;--cge:#2c9a57}.D{--cnl:#5b7fb8;--cge:#6fdc98}
+.zrow .n .m{display:block;font-size:12px;color:var(--muted);font-weight:600}
+.zrow .n{flex-wrap:nowrap;align-items:flex-start}.zrow .n .dot{flex:none;margin-top:6px}
+.zrow .n>span:last-child{min-width:0}
+.cv2{color:var(--muted);font-weight:700;padding-top:8px;border-top:1px solid var(--border)}.cmp3.c4{grid-template-columns:minmax(0,1fr) auto auto 8px;column-gap:10px}.cmp3.c4>*{min-width:0}.cmp3.c4>.cv2.h,.cmp3.c4>span.h{border-top:0}.cmp3 .nl{white-space:nowrap}
+.dbtns{display:flex;gap:8px;margin:4px 0 12px}.dbtns .btn{flex:1}
+.stp{display:flex;align-items:center;gap:14px}.stp b{font-size:20px;min-width:28px;text-align:center;white-space:nowrap}
+.srow{display:grid;grid-template-columns:auto 1fr auto 64px auto;gap:8px;align-items:center;padding:7px 0;border-top:1px solid var(--border);font-size:14px;font-weight:700}
+.srow:first-child{border-top:0}.srow .m{display:block;font-size:12px;color:var(--muted);font-weight:600}.srow b{text-align:center;white-space:nowrap}.srow .btn{padding:3px 10px}
+.seg{display:flex;border:1.5px solid var(--border);border-radius:10px;overflow:hidden}.seg span{flex:1;text-align:center;padding:7px;font-weight:800;color:var(--muted)}.seg .on{background:var(--accent);color:#fff}
+.crow.cp{grid-template-rows:auto auto;row-gap:6px}.crow.cp .n .m{display:flex;align-items:center;gap:6px;white-space:nowrap;color:var(--muted);font-size:12.5px;font-weight:600;margin-top:2px}.crow.cp .pb{grid-column:2/5;height:6px;border-radius:3px;background:var(--track);overflow:hidden}.crow.cp .pb i{display:block;height:100%;border-radius:3px}
+.prow{padding:8px 0;border-top:1px solid var(--border)}.prow:first-child{border-top:0}.prow .pt{display:grid;grid-template-columns:1fr auto auto;gap:10px;align-items:center}.prow .n{font-weight:700;display:flex;align-items:center;gap:7px;min-width:0;white-space:nowrap}.prow b{white-space:nowrap}.prow .c{color:var(--muted);font-weight:800}.prow .pb{height:6px;border-radius:3px;background:var(--track);margin-top:6px;overflow:hidden}.prow .pb i{display:block;height:100%;border-radius:3px}
+.lnkcard{margin-top:0}.lnkcard>span:last-child{white-space:nowrap;padding-left:10px}
+.ghero .hk span:last-child{white-space:nowrap}
+.sh.st{margin:18px 0 8px;font-size:15px;font-weight:800;letter-spacing:0;text-transform:none;color:var(--text)}.pn-sec h3{color:var(--text)}.calc:has(.chg) .cr{grid-template-columns:22px minmax(0,1fr) 4.6em}.cl.chg>span{white-space:nowrap}.calc .cr .cv{text-align:right;white-space:nowrap}.cl.chg{display:grid;grid-template-columns:1fr auto;gap:10px}.cl.chg .ca{display:grid;grid-template-columns:2.2em 1.6em 3.2em;align-items:baseline}.cl.chg .ca>span{text-align:right}.cl.chg .ca>span:nth-child(2){text-align:center}.cl.chg .ca{font-variant-numeric:tabular-nums;color:var(--muted);font-weight:600;white-space:nowrap}
+/* 33e v19: the card style of 33a v12, 33c v15 and 33d v5 */
+.card.pc{border-top:4px solid var(--k);background:linear-gradient(150deg,color-mix(in srgb,var(--k) 14%,var(--surf)) 0%,var(--surf) 60%);gap:5px;padding:11px 14px 13px}
+.card.pc .ch{color:var(--text2)}
+.tl{display:inline-flex;align-items:center;gap:8px;min-width:0}
+.tic{width:26px;height:26px;border-radius:8px;display:inline-grid;place-items:center;flex:none;font-size:12px;font-weight:800;background:color-mix(in srgb,var(--k) 22%,var(--surf));color:color-mix(in srgb,var(--k) 80%,var(--text))}
+.card.mainpc .hv{font-size:34px;letter-spacing:-.02em;color:var(--text);line-height:1.15}
+.card.pc .hv{color:var(--text)}
+.chips{display:flex;flex-wrap:nowrap;align-items:center;gap:6px;margin-top:2px}.chips.wrapc{flex-wrap:wrap}
+.chip.nb{background:color-mix(in srgb,var(--k) 14%,var(--surf));color:var(--text2)}
+.chip.up{background:var(--uptint);color:var(--up)}
+.chip.go{background:var(--gotint);color:var(--go)}
+.oneline{font-size:13.5px;font-weight:700;color:var(--text2);margin:0}
+.big3{font-size:24px;font-weight:800;line-height:1.15;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.pgrid{display:flex;flex-direction:column;gap:12px;margin-top:12px}
+.pnl .card{gap:5px}
+.chg{max-width:72ch;margin:6px 0 0;padding-left:20px}
+.chg li{margin:3px 0}
+.card.mainpc .hv.sm{font-size:26px}
+.card.mainpc .chip{white-space:normal;line-height:1.25}
+.gpb{margin-top:8px}.gpb i{background:var(--k)}
+.hbtn{margin-top:8px;width:100%}
+.card.lnk2 .oneline{color:var(--muted);font-weight:600;font-size:13px}
+.card.lnk2 .ch .cv{color:var(--accent)}
+.pnl .card .cr{grid-template-columns:16px minmax(0,1fr) auto;gap:8px;font-size:13.5px}
+.pnl .card .cr .cv{white-space:nowrap;font-variant-numeric:tabular-nums}
+.pnl .card .legend{margin-top:8px}
+.card.form .fl:first-child{margin-top:0}
+.card.form .calc{margin-top:12px}
+.zrow,.card .zrow{grid-template-columns:minmax(0,1fr) auto;column-gap:12px;row-gap:4px}
+.zrow>.n{min-width:0}
+.zrow>b{justify-self:end;text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.zrow>span:nth-child(3){grid-column:1/-1;justify-self:end}
+.zrow>span:nth-child(3):empty{display:none}
+.zrow.za2{grid-template-columns:minmax(0,1fr) auto 10px;column-gap:10px;row-gap:1px}
+.zrow.za2>.n{grid-column:1;grid-row:1;font-weight:700;overflow-wrap:break-word}
+.zrow.za2>.m{grid-column:1/3;grid-row:2;min-width:0;font-size:12px;font-weight:600;color:var(--muted)}
+.zrow.za2.dm>.m{padding-left:16px}
+.zrow.za2.cl2>.n{grid-column:1/3}
+.zrow.za2.cl2>.m{grid-column:1/3;grid-row:2}
+.zrow.za2.cl2>b{grid-column:1;grid-row:3;justify-self:start;margin-top:2px}
+.zrow.za2>.m .chip{white-space:normal;line-height:1.25}
+.zrow.za2>b{grid-column:2;grid-row:1;justify-self:end}
+.zrow.za2>.ar{grid-column:3;grid-row:1/3;align-self:center;justify-self:end;color:var(--accent);font-weight:800}
+.zrow.za2>span:nth-child(3){grid-column:3;justify-self:end}
+.pnl .card .zrow{font-size:13.5px}
+.pnl .card .zrow>b{white-space:nowrap}
+.zrow.g13{column-gap:6px;font-size:12.5px}
+.zrow.g13>b{font-size:12px}
+.zrow.g13s{column-gap:3px;font-size:12px}
+.zrow.g13s>b{font-size:11px}
+.zrow.g13>.n{gap:4px}
+.card.mainpc .pbf{flex-wrap:wrap;column-gap:10px}.card.mainpc .pbf span{white-space:nowrap}
+.card.pc .todo{grid-template-columns:1fr;justify-items:start}
+.scr .tabs{gap:2px}.scr .tabs span{padding:5px 1px}
+.hchk{margin-top:6px;border-top:1px solid var(--border);padding-top:4px}
+.hck{display:flex;justify-content:space-between;font-size:11.5px;font-weight:800;letter-spacing:.05em;text-transform:uppercase;color:var(--muted);margin:4px 0 0}
+.hck span:last-child{color:var(--accent);font-size:13px;letter-spacing:0}
+.hcr{display:flex;align-items:center;gap:9px;padding:6px 0;font-size:14px;font-weight:700;border-top:1px solid var(--border)}
+.hck+.hcr{border-top:0}
+.hcr span{flex:1;min-width:0}.hcr b{font-size:15px;white-space:nowrap;font-variant-numeric:tabular-nums}
+.hcr i{width:16px;height:16px;border:2px solid var(--muted);border-radius:4px;flex:none}
+/* every number black: colour only on chips, icons, dots and edges */
+.big2,.pn-main,.cv{color:var(--text)}
+.ch .cv{color:var(--muted)}
+.yt .yhh,.yt .yhm{color:var(--muted)}
+.yt .yx.ym{color:var(--text)}
+.crow .c{color:var(--accent);font-weight:800}
+.card.pc .lnkrow{margin-top:6px}
+.btns.under{margin:12px 0 4px}.btns.under .btn{flex:1}
+.d2 .btns.under{margin:0}
+
+/* narrower cards inside panels */
+.crow{grid-template-columns:auto minmax(0,1fr) auto auto}
+.crow{gap:8px}
+.crow .n{overflow-wrap:break-word;font-size:13.5px}
+.crow.cp .n .m{flex-wrap:wrap;white-space:normal;row-gap:3px}
+.crow.cp .pb{grid-column:2/5}
+.pnl .card .cl.chg{grid-template-columns:1fr;gap:0}
+.pnl .card .cl.chg .ca{grid-template-columns:auto auto auto;justify-content:start;gap:5px;font-size:12px}
+.pnl .card .cl.chg .ca>span{text-align:left}
+.pnl .card .calc:has(.chg) .cr{grid-template-columns:16px minmax(0,1fr) auto}
+.pnl .card .calc .cr{padding:9px 0;gap:8px}
+.pnl .card .calc .cr.res{padding:10px 8px}
+.pnl .card .yt{font-size:12px;grid-template-columns:auto auto auto;justify-content:space-between}
+.pnl .card .yt .yv,.pnl .card .yt .yhh,.pnl .card .yt .yhm{padding-left:2px}
+.pnl .card .yt .yh{font-size:10.5px;letter-spacing:0}
+.pnl .card .yt>span{white-space:nowrap;overflow-wrap:normal}
+.pnl .card .yt .yx.yl{white-space:normal}
+.pnl .card .yt .yv{font-size:12px}
+.pnl .card .yt .yv,.pnl .card .yt .yhh,.pnl .card .yt .yhm{white-space:nowrap}
+.pnl .card .srow{font-size:13px;grid-template-columns:auto minmax(0,1fr) auto 44px auto;gap:5px}
+.pnl .card .srow .btn{padding:3px 7px}
+.pnl .card .srow .btn{padding:3px 8px}
+.pnl .card .calc:has(.chg){margin-top:6px}
+.pnl .card .one{margin:4px 0 0}
+details.more{display:flex;flex-direction:column}
+details.more>summary{list-style:none;cursor:pointer;display:flex;justify-content:flex-end;font-size:13px;font-weight:800;color:var(--accent);margin-top:6px;order:2}
+details.more>summary::-webkit-details-marker{display:none}
+details.more>.rows{order:1}
+details.more:not([open])>.rows{display:none}
+details.more[open] .mo-o,details.more:not([open]) .mo-c{display:none}
+details.more>.rows>.crow:first-child,details.more>.rows>.crow3:first-child,details.more>.rows>.orow:first-child,details.more>.rows>.erow:first-child{border-top:1px solid var(--border)}
+
+/* version 24: fields on the page, the bar that says nothing is saved */
+.srow.ed b.in{border:1.5px solid var(--border);border-radius:8px;padding:3px 2px;background:var(--surf)}
+.srow.ed.mod b.in{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
+.srow.fx b{color:var(--text2)}
+.mrow{display:grid;grid-template-columns:auto 1fr auto 1fr;gap:6px;align-items:center;padding:4px 0 2px}
+.mrow .inp,.oorow .inp{padding:5px 8px;font-size:13px}
+.oorow{display:grid;grid-template-columns:1fr 84px 96px auto;gap:6px;align-items:center}
+.oorow .inp.r{text-align:right}.oorow .x{color:var(--muted);font-weight:800}
+.savebar{position:sticky;bottom:0;display:flex;flex-direction:column;gap:6px;background:var(--surf);border:1px solid var(--border);border-radius:14px;padding:9px 11px;box-shadow:0 -6px 16px rgba(0,0,0,.08)}
+.savebar .sb-l{display:flex;align-items:center;gap:8px;font-size:13px}
+.savebar .dbtns{margin:0}
+
+/* 34 · planned future events (6 Dec 2026): the new frames' own classes, prefix ev; nothing above is changed */
+.L{--evE:#7653d6;--evA:#c8432a;--evG:#2c9a57;--evK:#e06a1f}
+.D{--evE:#b9a3ff;--evA:#ff8a70;--evG:#6fdc98;--evK:#ffa66b}
+[id^="ev-"] .big3{font-size:24px;font-weight:800;line-height:1.15;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.ev-rs{display:flex;flex-direction:column}
+.ev-r{display:grid;grid-template-columns:26px minmax(0,1fr) auto 12px;column-gap:10px;align-items:center;padding:9px 0;border-top:1px solid var(--border);font-size:14px}
+.ev-rs>.ev-r:first-child{border-top:0}
+.ev-r.na{grid-template-columns:26px minmax(0,1fr) auto}
+.ev-r .n{font-weight:700;min-width:0;overflow-wrap:anywhere}
+.ev-r .m{display:block;font-size:12px;font-weight:600;color:var(--muted)}
+.ev-r b{white-space:nowrap;font-variant-numeric:tabular-nums}
+.ev-r .ar{color:var(--accent);font-weight:800}
+.ev-r2{display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:10px;padding:7px 0;border-top:1px solid var(--border);font-size:14px}
+.ev-rs>.ev-r2:first-child{border-top:0}
+.ev-r2 .n{font-weight:700;min-width:0;display:flex;align-items:center;gap:7px}
+.ev-r2 b{white-space:nowrap;font-variant-numeric:tabular-nums}
+.ev-f .fl{margin:12px 0 4px;font-size:12.5px;font-weight:800;color:var(--muted);display:flex;justify-content:space-between;align-items:center;gap:8px}
+.ev-f .fl:first-child{margin-top:0}
+.ev-in{border:1.5px solid var(--border);border-radius:10px;padding:8px 11px;font-weight:800;background:var(--surf);font-size:14.5px;display:flex;justify-content:space-between;align-items:baseline;gap:6px;white-space:nowrap;min-width:0}
+.ev-in small{font-weight:600;color:var(--muted);font-size:12px}
+.ev-2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.ev-seg{display:flex;gap:4px;background:var(--surf2);border-radius:10px;padding:3px;font-size:13px;font-weight:700}
+.ev-seg span{flex:1;text-align:center;padding:6px 3px;border-radius:8px;color:var(--muted);line-height:1.2;display:flex;align-items:center;justify-content:center;min-width:0}
+.ev-seg .on{background:var(--surf);color:var(--text);box-shadow:0 0 0 1px var(--border)}
+.ev-seg4 span{font-size:15px;font-weight:800}
+.ev-prop{font-size:11.5px;font-weight:800;padding:1px 8px;border-radius:9px;background:var(--gotint);color:var(--go);white-space:nowrap}
+.ev-hint{font-size:12.5px;font-weight:600;color:var(--muted);margin:6px 0 0}
+.ev-tl{margin-top:10px;border-top:1px solid color-mix(in srgb,var(--k) 25%,var(--border));padding-top:8px}
+.ev-tlh{display:flex;justify-content:space-between;font-size:11.5px;font-weight:800;letter-spacing:.05em;text-transform:uppercase;color:var(--muted)}
+.ev-tl svg{width:100%;height:auto;display:block;margin-top:4px}
+.ev-tl text{font-size:10px;font-weight:700;fill:var(--muted);font-family:inherit}
+.ev-lg{display:flex;flex-wrap:wrap;gap:3px 12px;font-size:12px;font-weight:700;color:var(--text2);margin-top:6px}
+.ev-lg span{display:inline-flex;align-items:center;gap:5px}
+.ev-lg i{width:8px;height:8px;border-radius:50%;display:inline-block;background:var(--k)}
+.ev-ss{display:flex;flex-direction:column;margin-top:2px}
+.ev-srow{padding:8px 0;border-top:1px solid var(--border)}
+.ev-srow:first-child{border-top:0}
+.ev-srow .t{display:flex;justify-content:space-between;gap:8px;font-size:14px;font-weight:700}
+.ev-srow .t b{white-space:nowrap;font-variant-numeric:tabular-nums}
+.ev-srow .m{display:block;font-size:12px;font-weight:600;color:var(--muted);margin-top:3px}
+.ev-bar{height:8px;border-radius:5px;background:color-mix(in srgb,var(--k) 18%,var(--surf));overflow:hidden;margin-top:6px}
+.ev-bar i{display:block;height:100%;background:var(--k);border-radius:5px}
+.ev-strip{display:flex;gap:22px;overflow-x:auto;padding:6px 4px 16px;align-items:flex-start}
+.ev-strip .fr{flex:none}
+
+</style>
+<style>
+.wrap{max-width:none}
+.m-strip{display:flex;gap:22px;overflow-x:auto;padding:6px 4px 16px;align-items:flex-start}
+.m-strip .fr{flex:none;width:390px}.m-strip .fr.wide{width:auto}
+.m-strip .ph{width:370px}
+.m-strip .capd{font-size:12.5px}
+.cap .no{color:var(--pgm)}
+.omit{max-width:96ch;margin:0 0 14px;background:var(--pgc);border:1px solid var(--pgb);border-radius:12px;padding:10px 16px;font-size:14px}
+.omit h3{margin:0 0 4px;font-size:15px}.omit ul{margin:4px 0 8px;padding-left:20px}.omit li{margin:3px 0}
+.q{background:var(--pgw);color:var(--pgwt);border-radius:12px;padding:8px 14px;max-width:96ch;margin:0 0 14px;font-weight:600}
+/* palette for cards */
+.L{--m1:#0b8a78;--m2:#1c74d0;--m3:#7653d6;--m4:#b98500;--m5:#c8432a;--m6:#2c9a57;--m7:#cf3f86;--m8:#5a6b85}
+.D{--m1:#38c9b0;--m2:#6cb8ff;--m3:#b9a3ff;--m4:#ffd060;--m5:#ff8a70;--m6:#6fdc98;--m7:#ff8cc2;--m8:#a9b8cf}
+/* rows */
+.m-rs{display:flex;flex-direction:column}
+.m-r{display:grid;grid-template-columns:minmax(0,1fr) auto 12px;column-gap:10px;align-items:center;padding:9px 0;border-top:1px solid var(--border);font-size:14px}
+.m-r.t{grid-template-columns:26px minmax(0,1fr) auto 12px}
+.m-r.na{grid-template-columns:minmax(0,1fr) auto}
+.m-r.t.na{grid-template-columns:26px minmax(0,1fr) auto}
+.m-rs>.m-r:first-child{border-top:0}
+.m-r .n{font-weight:700;min-width:0;overflow-wrap:anywhere}
+.m-r .m{display:block;font-size:12px;font-weight:600;color:var(--muted)}
+.m-r b{white-space:nowrap;font-variant-numeric:tabular-nums}
+.m-r .ar{color:var(--accent);font-weight:800}
+.m-r.flag{background:var(--warntint);margin:2px 0;padding:9px 8px;border-radius:10px;border-top:0}
+.m-r.flag .m{color:var(--warn)}
+.m-kv{display:grid;grid-template-columns:minmax(0,.9fr) minmax(0,1.1fr);column-gap:12px;padding:8px 0;border-top:1px solid var(--border);font-size:13.5px}
+.m-kvs>.m-kv:first-child{border-top:0}
+.m-kv span{color:var(--muted);font-weight:700}.m-kv b{text-align:right;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.m-fold{display:flex;justify-content:flex-end;font-size:13px;font-weight:800;color:var(--accent);padding:8px 0 0;border-top:1px solid var(--border);margin-top:2px}
+.m-top{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.m-top .btn{padding:6px 12px;font-size:13px}
+.m-barw{overflow:hidden;margin:0 -14px 0 0;-webkit-mask-image:linear-gradient(90deg,transparent,#000 4%,#000 90%,transparent);mask-image:linear-gradient(90deg,transparent,#000 4%,#000 90%,transparent)}
+.m-bar{display:flex;gap:6px;width:max-content}
+.m-bar span{flex:none}
+.dk .m-barw{margin:0;-webkit-mask-image:none;mask-image:none;overflow:visible}.dk .m-bar{width:auto;flex-wrap:wrap;transform:none!important}
+.m-bar span{font-size:12.5px;font-weight:800;padding:5px 11px;border-radius:14px;border:1px solid var(--border);background:var(--surf);color:var(--muted)}
+.m-bar .on{background:var(--accent);border-color:var(--accent);color:var(--surf)}
+.m-note{font-size:12.5px;font-weight:600;color:var(--muted);margin:6px 0 0}
+.m-warn{background:var(--warntint);color:var(--warn);border-radius:10px;padding:8px 11px;font-size:13px;font-weight:700;margin-top:8px}
+.m-ok{background:var(--uptint);color:var(--up);border-radius:10px;padding:8px 11px;font-size:13px;font-weight:700;margin-top:8px}
+.m-lk{display:flex;justify-content:space-between;align-items:center;font-size:14px;font-weight:800;color:var(--accent);padding:10px 0 0;border-top:1px solid var(--border);margin-top:6px}
+.m-lk span:last-child{color:var(--accent)}
+.m-t{display:grid;font-size:12.5px;font-variant-numeric:tabular-nums;margin-top:6px}
+.m-t>span{padding:6px 0;border-top:1px solid var(--border);text-align:right;white-space:nowrap}
+.m-t>span:first-child,.m-t>.l{text-align:left}
+.m-t>.h{border-top:0;font-size:10.5px;font-weight:800;color:var(--muted);text-transform:uppercase;letter-spacing:.03em}
+.m-t>.l{font-weight:800}
+.m-sw{display:flex;gap:12px;align-items:flex-start;justify-content:space-between;padding:4px 0}
+.m-sw .t{font-weight:800;font-size:14.5px}
+.m-sw .tg{margin-top:3px}
+.m-txt{font-size:13.5px;font-weight:600;color:var(--text2);margin:6px 0 0;line-height:1.45}
+.m-cb{display:flex;gap:9px;align-items:center;font-size:14px;font-weight:700;margin-top:10px}
+.m-cb i{width:18px;height:18px;border:2px solid var(--muted);border-radius:5px;flex:none;display:inline-block}
+.m-cb i.on{background:var(--accent);border-color:var(--accent);position:relative}
+.m-cb i.on::after{content:"";position:absolute;left:4px;top:0;width:5px;height:9px;border:solid var(--surf);border-width:0 2px 2px 0;transform:rotate(40deg)}
+.m-ta{border:1.5px solid var(--border);border-radius:10px;padding:8px 11px;font-weight:700;background:var(--surf);min-height:70px;line-height:1.5}
+.m-pill{display:inline-flex;font-size:12px;font-weight:800;padding:1px 8px;border-radius:10px;background:color-mix(in srgb,var(--k) 16%,var(--surf));color:color-mix(in srgb,var(--k) 75%,var(--text))}
+.m-pill.w{background:var(--warntint);color:var(--warn)}.m-pill.g{background:var(--uptint);color:var(--up)}.m-pill.r{background:var(--downtint);color:var(--down)}
+.m-dim{width:16px;flex:none;border-radius:14px 0 0 14px;background:linear-gradient(180deg,rgba(0,0,0,.34),rgba(0,0,0,.34)),repeating-linear-gradient(180deg,var(--surf) 0 120px,var(--bg) 120px 134px)}
+.ph.sheet{display:flex;gap:0;padding:10px 10px 10px 10px}
+.ph.sheet .scr.pnl{flex:1;min-width:0;border-radius:20px}
+.ph.sheet .m-dim{margin-right:-4px;position:relative;z-index:0}
+.ph.sheet .scr.pnl{position:relative;z-index:1}
+/* computer frame, 1440 px wide, shown scaled */
+.dkz{zoom:.7;width:1440px}
+.dk{width:1440px;border-radius:18px;padding:12px;background:#2a302d}
+.dk .scr{border-radius:10px;padding:0;gap:0}
+.dk .dtop{font-size:15px;padding:14px 28px;gap:26px}.dk .dtop b{font-size:20px}
+.dk .dbody{display:grid;grid-template-columns:minmax(0,1fr) 440px;min-height:760px}
+.dk .dbody.nop{grid-template-columns:minmax(0,1fr)}
+.dk .dmain{padding:22px 28px;gap:14px}
+.dk .dside{padding:22px 24px;background:var(--surf)}
+.dk .dside .pn-top{margin-bottom:6px}
+.dk .dcols{display:grid;grid-template-columns:1fr 1fr;gap:14px;align-items:start}
+.dk .dcols.c3{grid-template-columns:1fr 1fr 1fr}
+.dk .dcol{display:flex;flex-direction:column;gap:14px}
+.dk .ttl{font-size:26px}
+.dk .card{font-size:15px}
+.dk .big3{font-size:28px}
+.dk .card.mainpc .hv{font-size:40px}
+.dk .pn-title{font-size:24px}
+.dk .m-r,.dk .m-kv{font-size:15px}
+.dk .m-top .btn{font-size:14px;padding:8px 16px}
+.dk .btns .btn{font-size:15px;padding:9px 18px}
+.ev-in{white-space:normal;flex-wrap:wrap}
+.dkw{overflow-x:auto}
+.btns.under.col{flex-direction:column;gap:8px}.btns.under.col .btn{flex:none;width:100%}
+.fr.wide{max-width:none}
+.fr.wide .cap,.fr.wide .capd{max-width:900px}
+.card .tabs{margin:0}
+</style></head><body>
+<div class="wrap"><header><p class="eyebrow">Hausbuch · mockup 35f · Redesign der übrigen Bereiche · 8 Dez 2026 · Beispieldaten · nicht freigegeben, nichts gebaut</p><h1>Redesign: Einstellungen</h1><p class="lead">Einstellungen in der neuen Gestaltung: eine Karte je Gruppe, jede Zeile öffnet ihr Fenster neben der Liste. Oben der Haushalt (Mitglieder, Passkeys, Einladungen). Die Fenster sind aus Karten gebaut: Passkeys und Mitglieder, KI-Schalter, Hinweis-Modus, Erinnerungen per E-Mail (die tägliche Zusammenfassung), Posteingang per Mail und Zugangsschlüssel mit der FinTS-Produkt-ID der Bank. Beispiel: Haushalt mit Luis und Person B.</p><nav class="jump"><a href="#liste">Einstellungen</a><a href="#anmeldung">Anmeldung</a><a href="#ki">KI</a><a href="#mail">E-Mail</a><a href="#schluessel">Zugangsschlüssel</a><a href="#computer">Computer</a><a href="#dunkel">Dunkel</a></nav></header><style>.btn.sm{padding:4px 11px;font-size:12.5px;border-radius:9px}.m-key{padding:10px 0;border-top:1px solid var(--border)}.m-key:first-child{border-top:0}.m-key-h{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}.m-key-h .n{font-weight:800;font-size:14px;min-width:0;overflow-wrap:anywhere}.m-key .btns{margin-top:6px;gap:6px}.m-key p{margin:3px 0 0;font-size:12.5px;font-weight:600;color:var(--muted)}.m-pw{border:1.5px solid var(--border);border-radius:10px;padding:8px 11px;font-weight:800;background:var(--surf);letter-spacing:.2em}</style><div class="omit"><h3>Bewusst weggelassen</h3><ul><li>Die Hinweise unter den Zeilen („Anmelden mit Passkey, Mitglieder einladen“, „KI, Kurse, Bank, E-Mail, ELSTER“) stehen als kleine Zeile unter dem Namen; neu ist rechts der Zustand („2 von 3 an“, „nicht eingerichtet“, „1 nicht lesbar“), den die Seite heute erst im Fenster zeigt.</li><li>Das Umbenennen eines Passkeys (ein Feld „Neuer Name“ in der Zeile) und „Warte auf Passkey …“ beim Hinzufügen sind Zwischenzustände; sie sind nicht einzeln gezeichnet.</li><li>Die Rückfrage vor dem Löschen eines Passkeys, einer Einladung und eines Schlüssels (Browser-Dialog) ist nicht gezeichnet; die Texte stehen unverändert in den Katalogen.</li><li>Die englischen Namen der Schalter und Schlüssel kommen später aus dem Katalog.</li></ul><h3>Verschoben nach …</h3><ul><li>Bankverbindungen (FinTS-Anmeldung, PIN, Bankabruf und sein Status) stehen heute bei jedem Konto, nicht in Einstellungen, und bleiben dort (Konten, 35b). Hier steht nur der Schlüssel der Bank, die FinTS-Produkt-ID (Frame 11).</li><li>Die Zeile „Nächste Termine“ der E-Mail steht auf Übersicht; Einstellungen schaltet nur den Versand.</li></ul></div><div class="q"><b>Fragen an Luis</b><ul style="margin:4px 0 0;padding-left:20px"><li>Bankverbindungen: heute gibt es in Einstellungen keine Bankverbindungen, nur den Schlüssel der Bank. Soll Einstellungen zusätzlich eine Übersicht aller Bankverbindungen (je Konto: Bank, letzter Abruf, Zustand) zeigen, mit einem Knopf zum jeweiligen Konto? Das wäre neu und ist hier nicht gezeichnet.</li><li>Die Zeilen der ersten Seite zeigen jetzt rechts den Zustand. Gefällt das, oder soll es wie heute nur die kleine Zeile unter dem Namen sein?</li></ul></div><section id="liste"><h2>1 · Einstellungen</h2><div class="m-strip"><div class="fr"><p class="cap">1 · Einstellungen</p><p class="capd">Oben euer Haushalt als Karte (Mitglieder, Passkeys, offene Einladung), darunter die Gruppen als Karten mit ihren Zeilen. Jede Zeile öffnet ein Fenster: Frames 2 bis 12.</p><div class="ph"><div class="scr L"><div class="top"><span class="pn-back">‹ Mehr</span><span class="mode">Light</span></div><div class="top" style="margin-top:-4px"><span class="ttl">Einstellungen</span></div><div class="card pc mainpc " style="--k:var(--m3);"><div class="ch"><span class="tl"><span class="tic" style="--k:var(--m3)">H</span><span>Euer Haushalt</span></span><span class="cv">›</span></div><div class="hv">2 Mitglieder</div><div class="chips"><span class="chip nb">2 Passkeys</span><span class="chip warn">1 Einladung offen</span></div><p class="oneline">Beide sehen und bearbeiten dasselbe; das Protokoll hält fest, wer was eingetragen hat.</p></div><div class="card pc " style="--k:var(--m2);"><div class="ch"><span class="tl"><span class="tic" style="--k:var(--m2)">D</span><span>Darstellung & Sprache</span></span><span class="cv"></span></div><div class="m-rs"><div class="m-r t"><span class="tic" style="--k:var(--m2)">☼</span><span class="n">Darstellung<span class="m">hell oder dunkel</span></span><b>Wie das Gerät</b><span class="ar">›</span></div><div class="m-r t"><span class="tic" style="--k:var(--m2)">A</span><span class="n">Sprache<span class="m">Gilt für dieses Gerät.</span></span><b>Deutsch</b><span class="ar">›</span></div></div></div><div class="card pc " style="--k:var(--m3);"><div class="ch"><span class="tl"><span class="tic" style="--k:var(--m3)">A</span><span>Anmeldung</span></span><span class="cv"></span></div><div class="m-rs"><div class="m-r t"><span class="tic" style="--k:var(--m3)">P</span><span class="n">Passkeys und Mitglieder<span class="m">Anmelden mit Passkey, Mitglieder einladen</span></span><b>2 · 2</b><span class="ar">›</span></div></div></div><div class="card pc " style="--k:var(--m1);"><div class="ch"><span class="tl"><span class="tic" style="--k:var(--m1)">K</span><span>KI</span></span><span class="cv"></span></div><div class="m-rs"><div class="m-r t"><span class="tic" style="--k:var(--m1)">S</span><span class="n">KI-Schalter<span class="m">Mieterdokumente, automatisch bestätigen, private Konten</span></span><b>2 von 3 an</b><span class="ar">›</span></div><div class="m-r t"><span class="tic" style="--k:var(--m1)">H</span><span class="n">Hinweis-Modus<span class="m">was die Erklärung des Haushaltsplans nennen darf</span></span><b>Eigene Nutzung</b><span class="ar">›</span></div></div></div><div class="card pc " style="--k:var(--m7);"><div class="ch"><span class="tl"><span class="tic" style="--k:var(--m7)">E</span><span>E-Mail</span></span><span class="cv"></span></div><div class="m-rs"><div class="m-r t"><span class="tic" style="--k:var(--m7)">R</span><span class="n">Erinnerungen per E-Mail<span class="m">Fristen als tägliche E-Mail</span></span><b>an</b><span class="ar">›</span></div><div class="m-r t"><span class="tic" style="--k:var(--m7)">P</span><span class="n">Posteingang per Mail<span class="m">Belege per E-Mail weiterleiten</span></span><b>nicht eingerichtet</b><span class="ar">›</span></div></div></div><div class="card pc " style="--k:var(--m5);"><div class="ch"><span class="tl"><span class="tic" style="--k:var(--m5)">Z</span><span>Zugangsschlüssel</span></span><span class="cv"></span></div><div class="m-rs"><div class="m-r t flag"><span class="tic" style="--k:var(--warn)">Z</span><span class="n">Zugangsschlüssel<span class="m">KI, Kurse, Bank, E-Mail, ELSTER · 1 nicht lesbar</span></span><span></span><span class="ar">›</span></div></div></div><div class="btns under col"><button class="btn sec full">Abmelden</button><button class="btn sec full">Überall abmelden</button></div><p class="m-note">„Überall abmelden“ beendet alle Sitzungen auf allen Geräten.</p><div class="nav"><span class="">Übersicht</span><span class="">Zu prüfen</span><span class="">Haushalt</span><span class="">Anlagen</span><span class="on">Mehr</span></div></div></div></div><div class="fr"><p class="cap">2 · Darstellung & Sprache</p><p class="capd">Hell, dunkel oder wie das Gerät; Deutsch oder English. Beides gilt nur für dieses Gerät.</p><div class="ph sheet"><div class="m-dim L"></div><div class="scr pnl L"><div class="pn-top"><span class="pn-back">‹ Einstellungen</span><span class="mode">Light</span></div><p class="pn-eyebrow">Einstellungen</p><h2 class="pn-title">Darstellung & Sprache</h2><div style="margin-top:10px"></div><div class="card pc mainpc " style="--k:var(--m2);"><div class="hv">Wie das Gerät</div><div class="chips"><span class="chip nb">Deutsch</span></div><p class="oneline">Gilt für dieses Gerät.</p></div><div class="pgrid"><div class="card pc " style="--k:var(--m2);"><div class="ch"><span class="tl"><span class="tic" style="--k:var(--m2)">D</span><span>Darstellung</span></span><span class="cv"></span></div><div class="ev-seg"><span class="on">Wie das Gerät</span><span>Hell</span><span>Dunkel</span></div><p class="m-note">Wie das Gerät: hell oder dunkel, wie das Telefon oder der Computer eingestellt ist.</p></div><div class="card pc " style="--k:var(--m2);"><div class="ch"><span class="tl"><span class="tic" style="--k:var(--m2)">S</span><span>Sprache</span></span><span class="cv"></span></div><div class="ev-seg"><span class="on">Deutsch</span><span>English</span></div><p class="m-note">Papiere an Dritte (Briefe, Ausfüllhilfen) bleiben deutsch.</p></div></div></div></div></div></div></section><section id="anmeldung"><h2>2 · Anmeldung und Mitglieder</h2><div class="m-strip"><div class="fr"><p class="cap">3 · Passkeys</p><p class="capd">Eure Passkeys mit „Umbenennen“ und „Entfernen“; den letzten kann man nicht entfernen. „Mitglieder“ → Frame 4.</p><div class="ph sheet"><div class="m-dim L"></div><div class="scr pnl L"><div class="pn-top"><span class="pn-back">‹ Einstellungen</span><span class="mode">Light</span></div><p class="pn-eyebrow">Einstellungen · Anmeldung</p><h2 class="pn-title">Passkeys und Mitglieder</h2><div style="margin-top:10px"></div><div class="card pc mainpc " style="--k:var(--m3);"><div class="hv">2 Passkeys</div><div class="chips"><span class="chip nb">Luis</span><span class="chip up">beide synchronisiert</span></div><p class="oneline">Mit einem Passkey meldet ihr euch an, ohne Passwort.</p></div><div class="pgrid"><div class="card pc " style="--k:var(--m3);"><div class="ch"><span class="tl"><span class="tic" style="--k:var(--m3)">P</span><span>Eure Passkeys</span></span><span class="cv">2</span></div><div class="m-key"><div class="m-key-h"><span class="n">iPhone Luis <span class="chip up">diese Sitzung</span></span></div><p>Angelegt 3. Nov. 2026 · synchronisiert · zuletzt benutzt heute, 08:12</p><div class="btns"><button class="btn sm sec">Umbenennen</button><button class="btn sm sec">Entfernen</button></div></div><div class="m-key"><div class="m-key-h"><span class="n">Laptop Luis</span></div><p>Angelegt 4. Nov. 2026 · nicht synchronisiert · zuletzt benutzt 6. Dez. 2026, 19:40</p><div class="btns"><button class="btn sm sec">Umbenennen</button><button class="btn sm sec">Entfernen</button></div></div></div><div class="card pc " style="--k:var(--m3);"><div class="ch"><span class="tl"><span class="tic" style="--k:var(--m3)">!</span><span>Der letzte Passkey</span></span><span class="cv"></span></div><p class="oneline">Der letzte Passkey kann nicht entfernt werden. Am besten legt ihr einen zweiten auf einem anderen Gerät an.</p></div><div class="card pc " style="--k:var(--m3);"><div class="ch"><span class="tl"><span class="tic" style="--k:var(--m3)">+</span><span>Passkey hinzufügen</span></span><span class="cv"></span></div><p class="oneline">Zum Beispiel für den Laptop, nachdem der erste Passkey auf dem Telefon liegt.</p></div></div><div class="btns under col"><button class="btn full">Passkey hinzufügen</button></div></div></div></div><div class="fr"><p class="cap">4 · Mitglieder und Einladungen</p><p class="capd">Wer im Haushalt ist, offene Einladungen mit „Zurückziehen“, „Mitglied einladen“. „Einladen“ → Frame 5.</p><div class="ph sheet"><div class="m-dim L"></div><div class="scr pnl L"><div class="pn-top"><span class="pn-back">‹ Passkeys</span><span class="mode">Light</span></div><p class="pn-eyebrow">Einstellungen · Anmeldung</p><h2 class="pn-title">Mitglieder</h2><div class="pgrid"><div class="card pc " style="--k:var(--m3);"><div class="ch"><span class="tl"><span class="tic" style="--k:var(--m3)">M</span><span>Mitglieder</span></span><span class="cv">2</span></div><div class="m-rs"><div class="m-r t na"><span class="tic" style="--k:var(--m3)">L</span><span class="n">Luis (du)<span class="m">luis@example.org · Passkey eingerichtet</span></span><span></span></div><div class="m-r t na"><span class="tic" style="--k:var(--m3)">B</span><span class="n">Person B<span class="m">person.b@example.org · noch keiner (eingeladen)</span></span><span></span></div></div></div><div class="card pc " style="--k:var(--warn);"><div class="ch"><span class="tl"><span class="tic" style="--k:var(--warn)">✉</span><span>Offene Einladungen</span></span><span class="cv">1</span></div><div class="m-key"><div class="m-key-h"><span class="n">Person B</span></div><p>Eingeladen 5. Dez. 2026 · Link gültig bis 12. Dez. 2026</p><div class="btns"><button class="btn sm sec">Zurückziehen</button></div></div></div><div class="card "><div class="ch"><span>Mitglied einladen</span><span class="cv"></span></div><div class="ev-f"><div class="fl">E-Mail (Anmeldename)</div><div class="ev-in">neu@example.org</div></div><p class="m-note">Es wird keine E-Mail verschickt: der Einladungslink erscheint hier, einmalig, zum Weitergeben.</p></div></div><div class="btns under col"><button class="btn full">Einladen</button></div></div></div></div><div class="fr"><p class="cap">5 · Der Einladungslink</p><p class="capd">Er erscheint einmal, zum Weitergeben; es wird keine E-Mail verschickt.</p><div class="ph sheet"><div class="m-dim L"></div><div class="scr pnl L"><div class="pn-top"><span class="pn-back">‹ Mitglieder</span><span class="mode">Light</span></div><p class="pn-eyebrow">Einstellungen · Mitglieder</p><h2 class="pn-title">Einladung</h2><div style="margin-top:10px"></div><div class="card pc mainpc " style="--k:var(--up);"><div class="hv">Link bereit</div><div class="chips"><span class="chip up">für Person B</span><span class="chip nb">gültig bis 12. Dez. 2026</span></div><p class="oneline">Er wird nur jetzt angezeigt und funktioniert einmal.</p></div><div class="pgrid"><div class="card "><div class="ch"><span>Einladungslink</span><span class="cv"></span></div><div class="m-pw" style="letter-spacing:0;font-size:12.5px;overflow-wrap:anywhere">https://hausbuch.example/einladung/7Qx2-pLm9-…</div><p class="m-note">Gebt den Link weiter, zum Beispiel per Nachricht; mit ihm legt Person B den ersten Passkey an.</p></div><div class="card "><div class="ch"><span>Falls das Kopieren nicht geht</span><span class="cv"></span></div><p class="m-txt" style="margin-top:0">Kopieren nicht möglich; bitte den Link markieren.</p></div></div><div class="btns under col"><button class="btn full">Link kopieren</button><button class="btn sec full">Ausblenden</button></div></div></div></div></div></section><section id="ki"><h2>3 · KI</h2><div class="m-strip"><div class="fr"><p class="cap">6 · KI-Schalter</p><p class="capd">Drei Schalter, jeder mit seiner vollen Erklärung; bei „Private Konten“ die Zustimmung je Mitglied.</p><div class="ph sheet"><div class="m-dim L"></div><div class="scr pnl L"><div class="pn-top"><span class="pn-back">‹ Einstellungen</span><span class="mode">Light</span></div><p class="pn-eyebrow">Einstellungen · KI</p><h2 class="pn-title">KI-Schalter</h2><div style="margin-top:10px"></div><div class="card pc mainpc " style="--k:var(--m1);"><div class="hv">2 von 3</div><div class="chips"><span class="chip up">eingeschaltet</span><span class="chip nb">für den Haushalt</span></div><p class="oneline">Was die KI lesen und zuordnen darf.</p></div><div class="pgrid"><div class="card pc " style="--k:var(--m1);"><div class="ch"><span class="tl"><span class="tic" style="--k:var(--m1)">M</span><span>Mieterdokumente von der KI lesen lassen</span></span><span class="cv"><span class="tg"></span></span></div><p class="m-txt" style="margin-top:0">Mietverträge, Übergabeprotokolle, Kautionsnachweise und Briefe von Mietern enthalten personenbezogene Daten. Eingeschaltet, werden sie zum Auslesen an Anthropic (Claude API) gesendet und in den USA verarbeitet (Auftragsverarbeitungsvertrag mit EU-Standardvertragsklauseln; kein Training, Löschung binnen 30 Tagen). Nur einschalten, wenn eure Datenschutzhinweise an die Mieter Anthropic nennen. Jederzeit wieder ausschaltbar; gelesene Dokumente bleiben gelesen.</p></div><div class="card pc " style="--k:var(--m1);"><div class="ch"><span class="tl"><span class="tic" style="--k:var(--m1)">A</span><span>KI-Zuordnungen automatisch bestätigen</span></span><span class="cv"><span class="tg on"></span></span></div><p class="m-txt" style="margin-top:0">Ist die KI sich sicher, wird ein Umsatz ohne Rückfrage gebucht. Miete, Nebenkosten-Vorauszahlung, Darlehensraten, Hausgeld, Überweisungen zwischen eigenen Konten und aufgeteilte Beträge legt sie trotzdem immer zur Prüfung vor. Empfohlen erst ab dem zweiten importierten Monat.</p></div><div class="card pc " style="--k:var(--m1);"><div class="ch"><span class="tl"><span class="tic" style="--k:var(--m1)">P</span><span>Private Konten mit KI zuordnen</span></span><span class="cv"><span class="tg on"></span></span></div><p class="m-txt" style="margin-top:0">Die KI schlägt für Umsätze privater Konten eine Haushaltskategorie vor, wenn keine Regel sie erklärt. Gesendet werden nur Name der Gegenseite, Verwendungszweck, Betrag, Datum, die letzten vier Stellen der IBAN und die Kontoart; verarbeitet bei Anthropic in den USA. Wer es einschaltet, stimmt für den Haushalt zu; ein anderes Mitglied kann seine Zustimmung dazusetzen. Ausgeschaltet kommen solche Umsätze mit allen Haushaltskategorien zur Auswahl unter „Zu prüfen“.</p><div class="m-rs"><div class="m-r t na"><span class="tic" style="--k:var(--up)">✓</span><span class="n">Luis<span class="m">hat zugestimmt</span></span><span></span></div><div class="m-r t na flag"><span class="tic" style="--k:var(--warn)">!</span><span class="n">Person B<span class="m">Zustimmung fehlt</span></span><span></span></div></div><div class="btns" style="margin-top:6px"><button class="btn sm">Ich stimme zu</button></div></div></div></div></div></div><div class="fr"><p class="cap">7 · Hinweis-Modus</p><p class="capd">Zwei Karten, die gewählte mit Haken; die Kennzahlen sind in beiden gleich.</p><div class="ph sheet"><div class="m-dim L"></div><div class="scr pnl L"><div class="pn-top"><span class="pn-back">‹ Einstellungen</span><span class="mode">Light</span></div><p class="pn-eyebrow">Einstellungen · KI</p><h2 class="pn-title">Hinweis-Modus</h2><div style="margin-top:10px"></div><div class="card pc mainpc " style="--k:var(--m1);"><div class="hv">Eigene Nutzung</div><div class="chips"><span class="chip up">Gespeichert</span></div><p class="oneline">Was die Erklärung des Haushaltsplans nennen darf.</p></div><div class="pgrid"><div class="card pc " style="--k:var(--m1);"><div class="ch"><span class="tl"><span class="tic" style="--k:var(--m1)">E</span><span>Eigene Nutzung</span></span><span class="cv">✓</span></div><p class="m-txt" style="margin-top:0">Die KI-Erklärung unter Planung › Haushalt nennt Beträge, Anlageklassen und eure bestehenden Konten, erkannten Sparpläne und Anlagen, nie ein neues Produkt. Die Wege zum Reserveziel zeigen auch Wege, in denen einzelne Sparpläne pausieren.</p></div><div class="card pc " style="--k:var(--m1);"><div class="ch"><span class="tl"><span class="tic" style="--k:var(--m1)">A</span><span>Allgemein</span></span><span class="cv"></span></div><p class="m-txt" style="margin-top:0">Die KI-Erklärung nennt nur Beträge und Anlageklassen, keine Konten und keine Produkte. Die Wege zum Reserveziel zeigen nur „Reserve zuerst“ und „Alles weiter wie bisher“, und die Sparpläne stehen nur zusammen als eine Summe da.</p></div><p class="m-note">Die Kennzahlen, ihre Ampeln und die Rechnung zu eurem Vermögen sind in beiden Modi gleich. In keinem Modus ist es eine Anlageberatung.</p></div><div class="btns under col"><button class="btn sec full">Allgemein wählen</button></div></div></div></div></div></section><section id="mail"><h2>4 · E-Mail</h2><div class="m-strip"><div class="fr"><p class="cap">8a · Erinnerungen per E-Mail</p><p class="capd">Ein Schalter, was in der Mail steht. Die tägliche Mail ist die Zusammenfassung der fälligen Termine.</p><div class="ph sheet"><div class="m-dim L"></div><div class="scr pnl L"><div class="pn-top"><span class="pn-back">‹ Einstellungen</span><span class="mode">Light</span></div><p class="pn-eyebrow">Einstellungen · E-Mail</p><h2 class="pn-title">Erinnerungen per E-Mail</h2><div style="margin-top:10px"></div><div class="card pc mainpc " style="--k:var(--m7);"><div class="hv">An</div><div class="chips"><span class="chip up">höchstens eine am Tag</span></div><p class="oneline">Fristen als tägliche E-Mail, morgens.</p></div><div class="pgrid"><div class="card pc " style="--k:var(--m7);"><div class="ch"><span class="tl"><span class="tic" style="--k:var(--m7)">R</span><span>Erinnerungen per E-Mail</span></span><span class="cv"></span></div><div class="m-sw"><div><div class="t">Eingeschaltet</div><p class="m-txt" style="margin-top:3px">Steht ein Termin an, zum Beispiel eine Grundsteuer-Rate, eine fehlende Miete oder die Abgabe der Steuererklärung, bekommt jedes Mitglied morgens eine E-Mail mit allen fälligen Terminen, höchstens eine am Tag.</p></div><span class="tg on"></span></div></div><div class="card pc " style="--k:var(--m7);"><div class="ch"><span class="tl"><span class="tic" style="--k:var(--m7)">W</span><span>Was in der E-Mail steht</span></span><span class="cv"></span></div><p class="m-txt" style="margin-top:0">Nur die Art des Termins, das Datum und die Bezeichnung der Wohnung oder Einheit, nie ein Betrag oder der Name eines Mieters. Die Einzelheiten stehen auf der Übersicht.</p></div></div></div></div></div><div class="fr"><p class="cap">8b · Erinnerungen · Versand fehlt</p><p class="capd">Ohne Versand-Schlüssel ändert der Schalter nur die Wahl; der Weg zu „Zugangsschlüssel“ ist der Knopf.</p><div class="ph sheet"><div class="m-dim L"></div><div class="scr pnl L"><div class="pn-top"><span class="pn-back">‹ Einstellungen</span><span class="mode">Light</span></div><p class="pn-eyebrow">Einstellungen · E-Mail</p><h2 class="pn-title">Erinnerungen per E-Mail</h2><div style="margin-top:10px"></div><div class="card pc mainpc " style="--k:var(--m7);"><div class="hv">An</div><div class="chips"><span class="chip warn">E-Mail-Versand fehlt</span></div><p class="oneline">Fristen als tägliche E-Mail, morgens.</p></div><div class="pgrid"><div class="card pc " style="--k:var(--m7);"><div class="ch"><span class="tl"><span class="tic" style="--k:var(--m7)">R</span><span>Erinnerungen per E-Mail</span></span><span class="cv"></span></div><div class="m-sw"><div><div class="t">Eingeschaltet</div><p class="m-txt" style="margin-top:3px">Steht ein Termin an, zum Beispiel eine Grundsteuer-Rate, eine fehlende Miete oder die Abgabe der Steuererklärung, bekommt jedes Mitglied morgens eine E-Mail mit allen fälligen Terminen, höchstens eine am Tag.</p></div><span class="tg on"></span></div></div><div class="card pc " style="--k:var(--m7);"><div class="ch"><span class="tl"><span class="tic" style="--k:var(--m7)">W</span><span>Was in der E-Mail steht</span></span><span class="cv"></span></div><p class="m-txt" style="margin-top:0">Nur die Art des Termins, das Datum und die Bezeichnung der Wohnung oder Einheit, nie ein Betrag oder der Name eines Mieters. Die Einzelheiten stehen auf der Übersicht.</p></div><div class="card pc " style="--k:var(--warn);"><div class="ch"><span class="tl"><span class="tic" style="--k:var(--warn)">!</span><span>Versand nicht eingerichtet</span></span><span class="cv"></span></div><p class="m-txt" style="margin-top:0">Der E-Mail-Versand ist noch nicht eingerichtet: dafür unter „Zugangsschlüssel“, Bereich E-Mail, den Schlüssel, das Projekt und die Absenderadresse von Scaleway Transactional Email eintragen. Bis dahin wird keine E-Mail verschickt; die Erinnerungen stehen weiter auf der Übersicht und unter „Zu prüfen“.</p></div></div><div class="btns under col"><button class="btn full">Zugangsschlüssel öffnen</button></div></div></div></div><div class="fr"><p class="cap">9a · Posteingang per Mail · eingerichtet</p><p class="capd">Die Adresse zum Weiterleiten; nur Anhänge werden übernommen.</p><div class="ph sheet"><div class="m-dim L"></div><div class="scr pnl L"><div class="pn-top"><span class="pn-back">‹ Einstellungen</span><span class="mode">Light</span></div><p class="pn-eyebrow">Einstellungen · E-Mail</p><h2 class="pn-title">Posteingang per Mail</h2><div style="margin-top:10px"></div><div class="card pc mainpc " style="--k:var(--up);"><div class="hv">Eingerichtet</div><div class="chips"><span class="chip up">Label Hausbuch</span></div><p class="oneline">Weiterleiten genügt.</p></div><div class="pgrid"><div class="card pc " style="--k:var(--m7);"><div class="ch"><span class="tl"><span class="tic" style="--k:var(--m7)">A</span><span>Adresse</span></span><span class="cv"></span></div><div class="m-pw" style="letter-spacing:0;font-size:13px;overflow-wrap:anywhere">hausbuch+k7f3@example.org</div><div class="btns" style="margin-top:8px"><button class="btn sm">Adresse kopieren</button></div></div><div class="card pc " style="--k:var(--m7);"><div class="ch"><span class="tl"><span class="tic" style="--k:var(--m7)">W</span><span>Was passiert</span></span><span class="cv"></span></div><p class="m-txt" style="margin-top:0">Nur Anhänge werden übernommen; der Text der Mail wird nicht gespeichert. Die App liest nur das Label Hausbuch und verändert nichts im Postfach. Mieterunterlagen besser direkt hochladen, nicht weiterleiten.</p></div></div></div></div></div><div class="fr"><p class="cap">9b · Posteingang per Mail · nicht eingerichtet</p><p class="capd">Was fehlt und der Weg zu „Zugangsschlüssel“.</p><div class="ph sheet"><div class="m-dim L"></div><div class="scr pnl L"><div class="pn-top"><span class="pn-back">‹ Einstellungen</span><span class="mode">Light</span></div><p class="pn-eyebrow">Einstellungen · E-Mail</p><h2 class="pn-title">Posteingang per Mail</h2><div style="margin-top:10px"></div><div class="card pc mainpc " style="--k:var(--warn);"><div class="hv">Offen</div><div class="chips"><span class="chip warn">nicht eingerichtet</span></div><p class="oneline">Belege per E-Mail weiterleiten.</p></div><div class="pgrid"><div class="card pc " style="--k:var(--warn);"><div class="ch"><span class="tl"><span class="tic" style="--k:var(--warn)">!</span><span>Noch nicht eingerichtet</span></span><span class="cv"></span></div><p class="m-txt" style="margin-top:0">Der Posteingang per Mail ist noch nicht eingerichtet. Dafür unter „Zugangsschlüssel“, Bereich E-Mail, das Gmail-Konto, sein App-Passwort, die Weiterleitungsadresse und das Label eintragen. Danach steht hier die Adresse, an die ihr Rechnungen und Kontoauszüge weiterleitet.</p></div></div><div class="btns under col"><button class="btn full">Zugangsschlüssel öffnen</button></div></div></div></div></div></section><section id="schluessel"><h2>5 · Zugangsschlüssel</h2><div class="m-strip"><div class="fr"><p class="cap">10 · Zugangsschlüssel · KI, Kurse</p><p class="capd">Was nicht lesbar ist, steht zuerst; je Schlüssel der Ort des Werts und die Knöpfe „Ändern“, „Löschen“, „Eintragen“, „Neu eintragen“.</p><div class="ph sheet"><div class="m-dim L"></div><div class="scr pnl L"><div class="pn-top"><span class="pn-back">‹ Einstellungen</span><span class="mode">Light</span></div><p class="pn-eyebrow">Einstellungen · Zugangsschlüssel</p><h2 class="pn-title">Zugangsschlüssel (API keys)</h2><div style="margin-top:10px"></div><div class="card pc mainpc " style="--k:var(--m5);"><div class="hv">14 Schlüssel</div><div class="chips"><span class="chip warn">1 nicht lesbar</span><span class="chip nb">6 in der App</span></div><p class="oneline">Ein Wert hier gilt vor der Server-Konfiguration.</p></div><div class="pgrid"><div class="card "><div class="ch"><span>So werden Schlüssel gespeichert</span><span class="cv"></span></div><p class="m-txt" style="margin:0">Schlüssel und Zugangsdaten für die Dienste, die Hausbuch nutzt. Ein hier eingetragener Wert gilt vor dem Wert aus der Server-Konfiguration und wird verschlüsselt gespeichert. Ein Schlüssel wird nach dem Speichern nie wieder angezeigt; „Löschen“ nimmt wieder den Wert aus der Server-Konfiguration, falls dort einer steht.</p></div><div class="card pc " style="--k:var(--warn);"><div class="ch"><span class="tl"><span class="tic" style="--k:var(--warn)">!</span><span>1 Schlüssel nicht lesbar</span></span><span class="cv"></span></div><p class="m-txt" style="margin-top:0">Der Schlüssel des Servers wurde gewechselt. CoinGecko neu eintragen.</p></div><div class="card pc " style="--k:var(--m5);"><div class="ch"><span class="tl"><span class="tic" style="--k:var(--m5)">K</span><span>KI</span></span><span class="cv">1</span></div><div class="m-key"><div class="m-key-h"><span class="n">Anthropic-API-Schlüssel (Claude)</span></div><div style="margin-top:4px"><span class="chip up">In der App gespeichert</span></div><p>Liest hochgeladene Dokumente und schlägt Kategorien für Umsätze vor.</p><div class="btns"><button class="btn sm">Ändern</button><button class="btn sm sec">Löschen</button></div></div></div><div class="card pc " style="--k:var(--m5);"><div class="ch"><span class="tl"><span class="tic" style="--k:var(--m5)">B</span><span>Blockchains & Kurse</span></span><span class="cv">5</span></div><div class="m-key" style="background:var(--warntint);margin:4px 0;padding:10px 8px;border-radius:10px;border-top:0"><div class="m-key-h"><span class="n">CoinGecko</span></div><div style="margin-top:4px"><span class="chip warn">Kann nicht gelesen werden</span></div><p>Tägliche Kurse der Coins. Ohne Schlüssel kommen sie nur von Kraken.</p><div class="btns"><button class="btn sm">Neu eintragen</button><button class="btn sm sec">Löschen</button></div></div><div class="m-key"><div class="m-key-h"><span class="n">Etherscan</span></div><div style="margin-top:4px"><span class="chip up">In der App gespeichert</span></div><p>Liest Ethereum- und Arbitrum-Adressen.</p><div class="btns"><button class="btn sm">Ändern</button><button class="btn sm sec">Löschen</button></div></div><div class="m-key"><div class="m-key-h"><span class="n">Solana-RPC-Adresse</span></div><div style="margin-top:4px"><span class="chip neu">Nicht gesetzt</span></div><p>Liest Solana-Adressen. Ohne Eintrag nutzt Hausbuch den öffentlichen Zugang.</p><div class="btns"><button class="btn sm">Eintragen</button></div></div><div class="m-key"><div class="m-key-h"><span class="n">BNB-Smart-Chain-RPC-Adresse</span></div><div style="margin-top:4px"><span class="chip neu">Nicht gesetzt</span></div><p>Liest Kontostände auf BNB Smart Chain. Ohne Eintrag nutzt Hausbuch den öffentlichen Zugang.</p><div class="btns"><button class="btn sm">Eintragen</button></div></div><div class="m-key"><div class="m-key-h"><span class="n">Helius</span></div><div style="margin-top:4px"><span class="chip neu">Nicht gesetzt</span></div><p>Kurze Beschreibungen von Solana-Transaktionen; wird zurzeit noch nicht genutzt.</p><div class="btns"><button class="btn sm">Eintragen</button></div></div></div></div></div></div></div><div class="fr"><p class="cap">11 · Zugangsschlüssel · Bank, E-Mail, ELSTER</p><p class="capd">Die übrigen Gruppen; E-Mail hat 7 Schlüssel und klappt (4 und „Alle 7“). Die FinTS-Produkt-ID ist der Schlüssel der Bank.</p><div class="ph sheet"><div class="m-dim L"></div><div class="scr pnl L"><div class="pn-top"><span class="pn-back">‹ Einstellungen</span><span class="mode">Light</span></div><p class="pn-eyebrow">Einstellungen · Zugangsschlüssel</p><h2 class="pn-title">Zugangsschlüssel (API keys)</h2><div class="pgrid"><div class="card pc " style="--k:var(--m5);"><div class="ch"><span class="tl"><span class="tic" style="--k:var(--m5)">B</span><span>Bank</span></span><span class="cv">1</span></div><div class="m-key"><div class="m-key-h"><span class="n">FinTS-Produkt-ID</span></div><div style="margin-top:4px"><span class="chip up">In der App gespeichert</span></div><p>Die Registrierungsnummer der Deutschen Kreditwirtschaft; ohne sie ruft Hausbuch keine Kontoumsätze bei der Bank ab.</p><div class="btns"><button class="btn sm">Ändern</button><button class="btn sm sec">Löschen</button></div></div></div><div class="card pc " style="--k:var(--m5);"><div class="ch"><span class="tl"><span class="tic" style="--k:var(--m5)">E</span><span>E-Mail</span></span><span class="cv">7</span></div><div class="m-key"><div class="m-key-h"><span class="n">Scaleway-TEM-Schlüssel</span></div><div style="margin-top:4px"><span class="chip nb" style="--k:var(--muted)">Aus der Server-Konfiguration</span></div><p>Versendet die tägliche Erinnerungs-E-Mail (mit Projekt-ID und Absenderadresse).</p><div class="btns"><button class="btn sm">Eintragen</button></div></div><div class="m-key"><div class="m-key-h"><span class="n">Scaleway-Projekt-ID</span></div><div style="margin-top:4px"><span class="chip nb" style="--k:var(--muted)">Aus der Server-Konfiguration</span></div><p>Das Scaleway-Projekt, über das die Erinnerungs-E-Mail versendet wird.</p><div class="btns"><button class="btn sm">Eintragen</button></div></div><div class="m-key"><div class="m-key-h"><span class="n">Absenderadresse</span></div><div style="margin-top:4px"><span class="chip nb" style="--k:var(--muted)">Aus der Server-Konfiguration</span></div><p>Die Adresse der bestätigten Domain, von der die Erinnerungs-E-Mail kommt.</p><div class="btns"><button class="btn sm">Eintragen</button></div></div><div class="m-key"><div class="m-key-h"><span class="n">Gmail-Konto für den E-Mail-Eingang</span></div><div style="margin-top:4px"><span class="chip neu">Nicht gesetzt</span></div><p>Das Gmail-Konto, dessen Label Hausbuch liest.</p><div class="btns"><button class="btn sm">Eintragen</button></div></div><div class="m-fold">Alle 7 Schlüssel ▾</div></div><div class="card pc " style="--k:var(--m5);"><div class="ch"><span class="tl"><span class="tic" style="--k:var(--m5)">E</span><span>ELSTER</span></span><span class="cv">1</span></div><div class="m-key"><div class="m-key-h"><span class="n">ELSTER-Hersteller-ID</span></div><div style="margin-top:4px"><span class="chip up">In der App gespeichert</span></div><p>Die Nummer, die ELSTER Hausbuch als Software-Hersteller zugeteilt hat; nötig, sobald Hausbuch Steuererklärungen über ELSTER prüft oder sendet (noch nicht gebaut).</p><div class="btns"><button class="btn sm">Ändern</button><button class="btn sm sec">Löschen</button></div></div></div></div></div></div></div><div class="fr"><p class="cap">12 · Einen Schlüssel neu eintragen</p><p class="capd">Ein Passwortfeld; der Wert wird einmal gesendet und nie wieder angezeigt.</p><div class="ph sheet"><div class="m-dim L"></div><div class="scr pnl L"><div class="pn-top"><span class="pn-back">‹ Zugangsschlüssel</span><span class="mode">Light</span></div><p class="pn-eyebrow">Zugangsschlüssel · Blockchains & Kurse</p><h2 class="pn-title">CoinGecko</h2><div style="margin-top:10px"></div><div class="card pc mainpc " style="--k:var(--m5);"><div class="hv">CoinGecko</div><div class="chips"><span class="chip warn">Kann nicht gelesen werden</span><span class="chip nb">Blockchains & Kurse</span></div><p class="oneline">Tägliche Kurse der Coins. Ohne Schlüssel kommen sie nur von Kraken.</p></div><div class="pgrid"><div class="card pc " style="--k:var(--warn);"><div class="ch"><span class="tl"><span class="tic" style="--k:var(--warn)">!</span><span>Schlüssel kann nicht gelesen werden</span></span><span class="cv"></span></div><p class="m-txt" style="margin-top:0">Schlüssel kann nicht gelesen werden, bitte neu eintragen.</p></div><div class="card "><div class="ch"><span>Neu eintragen</span><span class="cv"></span></div><div class="ev-f"><div class="fl">CoinGecko-Schlüssel</div><div class="m-pw">••••••••••••</div></div><p class="m-note">Der Wert geht einmal an den Server, wird verschlüsselt gespeichert und nie wieder angezeigt.</p><p class="m-note">Alternativ als Variable COINGECKO_KEY in der Server-Konfiguration.</p></div></div><div class="btns under col"><button class="btn full">Speichern</button><button class="btn sec full">Abbrechen</button></div></div></div></div></div></section><section id="computer"><h2>6 · Auf dem Computer</h2><div class="m-strip"><div class="fr wide"><p class="cap">13 · Computer · Einstellungen mit Passkeys</p><p class="capd">Die Karten in zwei Spalten, das Fenster rechts (1440 px, hier verkleinert).</p><div class="dkw"><div class="dkz"><div class="dk"><div class="scr L"><div class="dtop"><b>Hausbuch</b><span class="">Übersicht</span><span class="">Zu prüfen</span><span class="">Haushalt</span><span class="">Anlagen</span><span class="on">Mehr ▾</span><span style="margin-left:auto"><span class="mode">Light</span></span></div><div class="dbody"><div class="dmain"><div class="m-top"><span class="ttl">Einstellungen</span></div><div class="dcols"><div class="dcol"><div class="card pc mainpc " style="--k:var(--m3);"><div class="ch"><span class="tl"><span class="tic" style="--k:var(--m3)">H</span><span>Euer Haushalt</span></span><span class="cv">›</span></div><div class="hv">2 Mitglieder</div><div class="chips"><span class="chip nb">2 Passkeys</span><span class="chip warn">1 Einladung offen</span></div><p class="oneline">Beide sehen und bearbeiten dasselbe; das Protokoll hält fest, wer was eingetragen hat.</p></div><div class="card pc " style="--k:var(--m2);"><div class="ch"><span class="tl"><span class="tic" style="--k:var(--m2)">D</span><span>Darstellung & Sprache</span></span><span class="cv"></span></div><div class="m-rs"><div class="m-r t"><span class="tic" style="--k:var(--m2)">☼</span><span class="n">Darstellung<span class="m">hell oder dunkel</span></span><b>Wie das Gerät</b><span class="ar">›</span></div><div class="m-r t"><span class="tic" style="--k:var(--m2)">A</span><span class="n">Sprache<span class="m">Gilt für dieses Gerät.</span></span><b>Deutsch</b><span class="ar">›</span></div></div></div><div class="card pc " style="--k:var(--m3);"><div class="ch"><span class="tl"><span class="tic" style="--k:var(--m3)">A</span><span>Anmeldung</span></span><span class="cv"></span></div><div class="m-rs"><div class="m-r t"><span class="tic" style="--k:var(--m3)">P</span><span class="n">Passkeys und Mitglieder<span class="m">Anmelden mit Passkey, Mitglieder einladen</span></span><b>2 · 2</b><span class="ar">›</span></div></div></div></div><div class="dcol"><div class="card pc " style="--k:var(--m1);"><div class="ch"><span class="tl"><span class="tic" style="--k:var(--m1)">K</span><span>KI</span></span><span class="cv"></span></div><div class="m-rs"><div class="m-r t"><span class="tic" style="--k:var(--m1)">S</span><span class="n">KI-Schalter<span class="m">Mieterdokumente, automatisch bestätigen, private Konten</span></span><b>2 von 3 an</b><span class="ar">›</span></div><div class="m-r t"><span class="tic" style="--k:var(--m1)">H</span><span class="n">Hinweis-Modus<span class="m">was die Erklärung des Haushaltsplans nennen darf</span></span><b>Eigene Nutzung</b><span class="ar">›</span></div></div></div><div class="card pc " style="--k:var(--m7);"><div class="ch"><span class="tl"><span class="tic" style="--k:var(--m7)">E</span><span>E-Mail</span></span><span class="cv"></span></div><div class="m-rs"><div class="m-r t"><span class="tic" style="--k:var(--m7)">R</span><span class="n">Erinnerungen per E-Mail<span class="m">Fristen als tägliche E-Mail</span></span><b>an</b><span class="ar">›</span></div><div class="m-r t"><span class="tic" style="--k:var(--m7)">P</span><span class="n">Posteingang per Mail<span class="m">Belege per E-Mail weiterleiten</span></span><b>nicht eingerichtet</b><span class="ar">›</span></div></div></div><div class="card pc " style="--k:var(--m5);"><div class="ch"><span class="tl"><span class="tic" style="--k:var(--m5)">Z</span><span>Zugangsschlüssel</span></span><span class="cv"></span></div><div class="m-rs"><div class="m-r t flag"><span class="tic" style="--k:var(--warn)">Z</span><span class="n">Zugangsschlüssel<span class="m">KI, Kurse, Bank, E-Mail, ELSTER · 1 nicht lesbar</span></span><span></span><span class="ar">›</span></div></div></div><div class="btns under col"><button class="btn sec full">Abmelden</button><button class="btn sec full">Überall abmelden</button></div><p class="m-note">„Überall abmelden“ beendet alle Sitzungen auf allen Geräten.</p></div></div></div><div class="dside"><div class="pn-top"><span class="pn-back">✕ Schließen</span></div><p class="pn-eyebrow">Einstellungen · Anmeldung</p><h2 class="pn-title">Passkeys und Mitglieder</h2><div style="margin-top:10px"></div><div class="card pc mainpc " style="--k:var(--m3);"><div class="hv">2 Passkeys</div><div class="chips"><span class="chip nb">Luis</span><span class="chip up">beide synchronisiert</span></div><p class="oneline">Mit einem Passkey meldet ihr euch an, ohne Passwort.</p></div><div class="pgrid"><div class="card pc " style="--k:var(--m3);"><div class="ch"><span class="tl"><span class="tic" style="--k:var(--m3)">P</span><span>Eure Passkeys</span></span><span class="cv">2</span></div><div class="m-key"><div class="m-key-h"><span class="n">iPhone Luis <span class="chip up">diese Sitzung</span></span></div><p>Angelegt 3. Nov. 2026 · synchronisiert · zuletzt benutzt heute, 08:12</p><div class="btns"><button class="btn sm sec">Umbenennen</button><button class="btn sm sec">Entfernen</button></div></div><div class="m-key"><div class="m-key-h"><span class="n">Laptop Luis</span></div><p>Angelegt 4. Nov. 2026 · nicht synchronisiert · zuletzt benutzt 6. Dez. 2026, 19:40</p><div class="btns"><button class="btn sm sec">Umbenennen</button><button class="btn sm sec">Entfernen</button></div></div></div><div class="card pc " style="--k:var(--m3);"><div class="ch"><span class="tl"><span class="tic" style="--k:var(--m3)">M</span><span>Mitglieder</span></span><span class="cv">2</span></div><div class="m-rs"><div class="m-r t na"><span class="tic" style="--k:var(--m3)">L</span><span class="n">Luis (du)<span class="m">luis@example.org · Passkey eingerichtet</span></span><span></span></div><div class="m-r t na"><span class="tic" style="--k:var(--m3)">B</span><span class="n">Person B<span class="m">person.b@example.org · eingeladen</span></span><span></span></div></div></div></div><div class="btns under col"><button class="btn full">Passkey hinzufügen</button><button class="btn sec full">Mitglied einladen</button></div></div></div></div></div></div></div></div><div class="fr wide"><p class="cap">14 · Computer · Zugangsschlüssel</p><p class="capd">Dieselbe Seite mit dem Fenster der Zugangsschlüssel.</p><div class="dkw"><div class="dkz"><div class="dk"><div class="scr L"><div class="dtop"><b>Hausbuch</b><span class="">Übersicht</span><span class="">Zu prüfen</span><span class="">Haushalt</span><span class="">Anlagen</span><span class="on">Mehr ▾</span><span style="margin-left:auto"><span class="mode">Light</span></span></div><div class="dbody"><div class="dmain"><div class="m-top"><span class="ttl">Einstellungen</span></div><div class="dcols"><div class="dcol"><div class="card pc mainpc " style="--k:var(--m3);"><div class="ch"><span class="tl"><span class="tic" style="--k:var(--m3)">H</span><span>Euer Haushalt</span></span><span class="cv">›</span></div><div class="hv">2 Mitglieder</div><div class="chips"><span class="chip nb">2 Passkeys</span><span class="chip warn">1 Einladung offen</span></div><p class="oneline">Beide sehen und bearbeiten dasselbe; das Protokoll hält fest, wer was eingetragen hat.</p></div><div class="card pc " style="--k:var(--m2);"><div class="ch"><span class="tl"><span class="tic" style="--k:var(--m2)">D</span><span>Darstellung & Sprache</span></span><span class="cv"></span></div><div class="m-rs"><div class="m-r t"><span class="tic" style="--k:var(--m2)">☼</span><span class="n">Darstellung<span class="m">hell oder dunkel</span></span><b>Wie das Gerät</b><span class="ar">›</span></div><div class="m-r t"><span class="tic" style="--k:var(--m2)">A</span><span class="n">Sprache<span class="m">Gilt für dieses Gerät.</span></span><b>Deutsch</b><span class="ar">›</span></div></div></div><div class="card pc " style="--k:var(--m3);"><div class="ch"><span class="tl"><span class="tic" style="--k:var(--m3)">A</span><span>Anmeldung</span></span><span class="cv"></span></div><div class="m-rs"><div class="m-r t"><span class="tic" style="--k:var(--m3)">P</span><span class="n">Passkeys und Mitglieder<span class="m">Anmelden mit Passkey, Mitglieder einladen</span></span><b>2 · 2</b><span class="ar">›</span></div></div></div></div><div class="dcol"><div class="card pc " style="--k:var(--m1);"><div class="ch"><span class="tl"><span class="tic" style="--k:var(--m1)">K</span><span>KI</span></span><span class="cv"></span></div><div class="m-rs"><div class="m-r t"><span class="tic" style="--k:var(--m1)">S</span><span class="n">KI-Schalter<span class="m">Mieterdokumente, automatisch bestätigen, private Konten</span></span><b>2 von 3 an</b><span class="ar">›</span></div><div class="m-r t"><span class="tic" style="--k:var(--m1)">H</span><span class="n">Hinweis-Modus<span class="m">was die Erklärung des Haushaltsplans nennen darf</span></span><b>Eigene Nutzung</b><span class="ar">›</span></div></div></div><div class="card pc " style="--k:var(--m7);"><div class="ch"><span class="tl"><span class="tic" style="--k:var(--m7)">E</span><span>E-Mail</span></span><span class="cv"></span></div><div class="m-rs"><div class="m-r t"><span class="tic" style="--k:var(--m7)">R</span><span class="n">Erinnerungen per E-Mail<span class="m">Fristen als tägliche E-Mail</span></span><b>an</b><span class="ar">›</span></div><div class="m-r t"><span class="tic" style="--k:var(--m7)">P</span><span class="n">Posteingang per Mail<span class="m">Belege per E-Mail weiterleiten</span></span><b>nicht eingerichtet</b><span class="ar">›</span></div></div></div><div class="card pc " style="--k:var(--m5);"><div class="ch"><span class="tl"><span class="tic" style="--k:var(--m5)">Z</span><span>Zugangsschlüssel</span></span><span class="cv"></span></div><div class="m-rs"><div class="m-r t flag"><span class="tic" style="--k:var(--warn)">Z</span><span class="n">Zugangsschlüssel<span class="m">KI, Kurse, Bank, E-Mail, ELSTER · 1 nicht lesbar</span></span><span></span><span class="ar">›</span></div></div></div><div class="btns under col"><button class="btn sec full">Abmelden</button><button class="btn sec full">Überall abmelden</button></div><p class="m-note">„Überall abmelden“ beendet alle Sitzungen auf allen Geräten.</p></div></div></div><div class="dside"><div class="pn-top"><span class="pn-back">✕ Schließen</span></div><p class="pn-eyebrow">Einstellungen · Zugangsschlüssel</p><h2 class="pn-title">Zugangsschlüssel (API keys)</h2><div style="margin-top:10px"></div><div class="card pc mainpc " style="--k:var(--m5);"><div class="hv">14 Schlüssel</div><div class="chips"><span class="chip warn">1 nicht lesbar</span><span class="chip nb">6 in der App</span></div><p class="oneline">Ein Wert hier gilt vor der Server-Konfiguration.</p></div><div class="pgrid"><div class="card pc " style="--k:var(--warn);"><div class="ch"><span class="tl"><span class="tic" style="--k:var(--warn)">!</span><span>1 Schlüssel nicht lesbar</span></span><span class="cv"></span></div><p class="m-txt" style="margin-top:0">Der Schlüssel des Servers wurde gewechselt. CoinGecko neu eintragen.</p></div><div class="card pc " style="--k:var(--m5);"><div class="ch"><span class="tl"><span class="tic" style="--k:var(--m5)">B</span><span>Blockchains & Kurse</span></span><span class="cv">5</span></div><div class="m-key" style="background:var(--warntint);margin:4px 0;padding:10px 8px;border-radius:10px;border-top:0"><div class="m-key-h"><span class="n">CoinGecko</span></div><div style="margin-top:4px"><span class="chip warn">Kann nicht gelesen werden</span></div><p>Tägliche Kurse der Coins. Ohne Schlüssel kommen sie nur von Kraken.</p><div class="btns"><button class="btn sm">Neu eintragen</button><button class="btn sm sec">Löschen</button></div></div><div class="m-key"><div class="m-key-h"><span class="n">Etherscan</span></div><div style="margin-top:4px"><span class="chip up">In der App gespeichert</span></div><p>Liest Ethereum- und Arbitrum-Adressen.</p><div class="btns"><button class="btn sm">Ändern</button><button class="btn sm sec">Löschen</button></div></div><div class="m-key"><div class="m-key-h"><span class="n">Solana-RPC-Adresse</span></div><div style="margin-top:4px"><span class="chip neu">Nicht gesetzt</span></div><p>Liest Solana-Adressen.</p><div class="btns"><button class="btn sm">Eintragen</button></div></div><div class="m-key"><div class="m-key-h"><span class="n">BNB-Smart-Chain-RPC-Adresse</span></div><div style="margin-top:4px"><span class="chip neu">Nicht gesetzt</span></div><p>Liest Kontostände auf BNB Smart Chain.</p><div class="btns"><button class="btn sm">Eintragen</button></div></div><div class="m-key"><div class="m-key-h"><span class="n">Helius</span></div><div style="margin-top:4px"><span class="chip neu">Nicht gesetzt</span></div><p>Kurze Beschreibungen von Solana-Transaktionen.</p><div class="btns"><button class="btn sm">Eintragen</button></div></div></div></div></div></div></div></div></div></div></div></div></section><section id="dunkel"><h2>7 · Dunkel</h2><div class="m-strip"><div class="fr"><p class="cap">15 · Einstellungen · dunkel</p><p class="capd">Frame 1 im dunklen Modus.</p><div class="ph"><div class="scr D"><div class="top"><span class="pn-back">‹ Mehr</span><span class="mode">Dark</span></div><div class="top" style="margin-top:-4px"><span class="ttl">Einstellungen</span></div><div class="card pc mainpc " style="--k:var(--m3);"><div class="ch"><span class="tl"><span class="tic" style="--k:var(--m3)">H</span><span>Euer Haushalt</span></span><span class="cv">›</span></div><div class="hv">2 Mitglieder</div><div class="chips"><span class="chip nb">2 Passkeys</span><span class="chip warn">1 Einladung offen</span></div><p class="oneline">Beide sehen und bearbeiten dasselbe; das Protokoll hält fest, wer was eingetragen hat.</p></div><div class="card pc " style="--k:var(--m2);"><div class="ch"><span class="tl"><span class="tic" style="--k:var(--m2)">D</span><span>Darstellung & Sprache</span></span><span class="cv"></span></div><div class="m-rs"><div class="m-r t"><span class="tic" style="--k:var(--m2)">☼</span><span class="n">Darstellung<span class="m">hell oder dunkel</span></span><b>Wie das Gerät</b><span class="ar">›</span></div><div class="m-r t"><span class="tic" style="--k:var(--m2)">A</span><span class="n">Sprache<span class="m">Gilt für dieses Gerät.</span></span><b>Deutsch</b><span class="ar">›</span></div></div></div><div class="card pc " style="--k:var(--m3);"><div class="ch"><span class="tl"><span class="tic" style="--k:var(--m3)">A</span><span>Anmeldung</span></span><span class="cv"></span></div><div class="m-rs"><div class="m-r t"><span class="tic" style="--k:var(--m3)">P</span><span class="n">Passkeys und Mitglieder<span class="m">Anmelden mit Passkey, Mitglieder einladen</span></span><b>2 · 2</b><span class="ar">›</span></div></div></div><div class="card pc " style="--k:var(--m1);"><div class="ch"><span class="tl"><span class="tic" style="--k:var(--m1)">K</span><span>KI</span></span><span class="cv"></span></div><div class="m-rs"><div class="m-r t"><span class="tic" style="--k:var(--m1)">S</span><span class="n">KI-Schalter<span class="m">Mieterdokumente, automatisch bestätigen, private Konten</span></span><b>2 von 3 an</b><span class="ar">›</span></div><div class="m-r t"><span class="tic" style="--k:var(--m1)">H</span><span class="n">Hinweis-Modus<span class="m">was die Erklärung des Haushaltsplans nennen darf</span></span><b>Eigene Nutzung</b><span class="ar">›</span></div></div></div><div class="card pc " style="--k:var(--m7);"><div class="ch"><span class="tl"><span class="tic" style="--k:var(--m7)">E</span><span>E-Mail</span></span><span class="cv"></span></div><div class="m-rs"><div class="m-r t"><span class="tic" style="--k:var(--m7)">R</span><span class="n">Erinnerungen per E-Mail<span class="m">Fristen als tägliche E-Mail</span></span><b>an</b><span class="ar">›</span></div><div class="m-r t"><span class="tic" style="--k:var(--m7)">P</span><span class="n">Posteingang per Mail<span class="m">Belege per E-Mail weiterleiten</span></span><b>nicht eingerichtet</b><span class="ar">›</span></div></div></div><div class="card pc " style="--k:var(--m5);"><div class="ch"><span class="tl"><span class="tic" style="--k:var(--m5)">Z</span><span>Zugangsschlüssel</span></span><span class="cv"></span></div><div class="m-rs"><div class="m-r t flag"><span class="tic" style="--k:var(--warn)">Z</span><span class="n">Zugangsschlüssel<span class="m">KI, Kurse, Bank, E-Mail, ELSTER · 1 nicht lesbar</span></span><span></span><span class="ar">›</span></div></div></div><div class="btns under col"><button class="btn sec full">Abmelden</button><button class="btn sec full">Überall abmelden</button></div><p class="m-note">„Überall abmelden“ beendet alle Sitzungen auf allen Geräten.</p><div class="nav"><span class="">Übersicht</span><span class="">Zu prüfen</span><span class="">Haushalt</span><span class="">Anlagen</span><span class="on">Mehr</span></div></div></div></div><div class="fr"><p class="cap">16 · Zugangsschlüssel · dunkel</p><p class="capd">Frame 10 im dunklen Modus.</p><div class="ph sheet"><div class="m-dim D"></div><div class="scr pnl D"><div class="pn-top"><span class="pn-back">‹ Einstellungen</span><span class="mode">Dark</span></div><p class="pn-eyebrow">Einstellungen · Zugangsschlüssel</p><h2 class="pn-title">Zugangsschlüssel (API keys)</h2><div style="margin-top:10px"></div><div class="card pc mainpc " style="--k:var(--m5);"><div class="hv">14 Schlüssel</div><div class="chips"><span class="chip warn">1 nicht lesbar</span><span class="chip nb">6 in der App</span></div><p class="oneline">Ein Wert hier gilt vor der Server-Konfiguration.</p></div><div class="pgrid"><div class="card "><div class="ch"><span>So werden Schlüssel gespeichert</span><span class="cv"></span></div><p class="m-txt" style="margin:0">Schlüssel und Zugangsdaten für die Dienste, die Hausbuch nutzt. Ein hier eingetragener Wert gilt vor dem Wert aus der Server-Konfiguration und wird verschlüsselt gespeichert. Ein Schlüssel wird nach dem Speichern nie wieder angezeigt; „Löschen“ nimmt wieder den Wert aus der Server-Konfiguration, falls dort einer steht.</p></div><div class="card pc " style="--k:var(--warn);"><div class="ch"><span class="tl"><span class="tic" style="--k:var(--warn)">!</span><span>1 Schlüssel nicht lesbar</span></span><span class="cv"></span></div><p class="m-txt" style="margin-top:0">Der Schlüssel des Servers wurde gewechselt. CoinGecko neu eintragen.</p></div><div class="card pc " style="--k:var(--m5);"><div class="ch"><span class="tl"><span class="tic" style="--k:var(--m5)">K</span><span>KI</span></span><span class="cv">1</span></div><div class="m-key"><div class="m-key-h"><span class="n">Anthropic-API-Schlüssel (Claude)</span></div><div style="margin-top:4px"><span class="chip up">In der App gespeichert</span></div><p>Liest hochgeladene Dokumente und schlägt Kategorien für Umsätze vor.</p><div class="btns"><button class="btn sm">Ändern</button><button class="btn sm sec">Löschen</button></div></div></div><div class="card pc " style="--k:var(--m5);"><div class="ch"><span class="tl"><span class="tic" style="--k:var(--m5)">B</span><span>Blockchains & Kurse</span></span><span class="cv">5</span></div><div class="m-key" style="background:var(--warntint);margin:4px 0;padding:10px 8px;border-radius:10px;border-top:0"><div class="m-key-h"><span class="n">CoinGecko</span></div><div style="margin-top:4px"><span class="chip warn">Kann nicht gelesen werden</span></div><p>Tägliche Kurse der Coins. Ohne Schlüssel kommen sie nur von Kraken.</p><div class="btns"><button class="btn sm">Neu eintragen</button><button class="btn sm sec">Löschen</button></div></div><div class="m-key"><div class="m-key-h"><span class="n">Etherscan</span></div><div style="margin-top:4px"><span class="chip up">In der App gespeichert</span></div><p>Liest Ethereum- und Arbitrum-Adressen.</p><div class="btns"><button class="btn sm">Ändern</button><button class="btn sm sec">Löschen</button></div></div><div class="m-key"><div class="m-key-h"><span class="n">Solana-RPC-Adresse</span></div><div style="margin-top:4px"><span class="chip neu">Nicht gesetzt</span></div><p>Liest Solana-Adressen. Ohne Eintrag nutzt Hausbuch den öffentlichen Zugang.</p><div class="btns"><button class="btn sm">Eintragen</button></div></div><div class="m-key"><div class="m-key-h"><span class="n">BNB-Smart-Chain-RPC-Adresse</span></div><div style="margin-top:4px"><span class="chip neu">Nicht gesetzt</span></div><p>Liest Kontostände auf BNB Smart Chain. Ohne Eintrag nutzt Hausbuch den öffentlichen Zugang.</p><div class="btns"><button class="btn sm">Eintragen</button></div></div><div class="m-key"><div class="m-key-h"><span class="n">Helius</span></div><div style="margin-top:4px"><span class="chip neu">Nicht gesetzt</span></div><p>Kurze Beschreibungen von Solana-Transaktionen; wird zurzeit noch nicht genutzt.</p><div class="btns"><button class="btn sm">Eintragen</button></div></div></div></div></div></div></div></div></section></div>
+<script>
+(function(){
+  function fit(){
+    document.querySelectorAll('.dkz').forEach(function(z){
+      var w=z.parentElement.clientWidth;
+      var s=w>1020?Math.min(.8,w/1450):.7;
+      z.style.zoom=s;
+    });
+  }
+  fit();window.addEventListener('resize',fit);
+})();
+</script>
+</body></html>
