@@ -1407,8 +1407,7 @@ function TransferPanel({
           </div>
         </dl>
       </PanelHead>
-      <TransferPick open={open} accounts={accounts} onLinked={onChanged} panel />
-      <WhyCard item={item} />
+      <TransferPick open={open} accounts={accounts} onLinked={onChanged} panel beforeButtons={<WhyCard item={item} />} />
     </div>
   );
 }
@@ -2018,6 +2017,7 @@ function TransferPick({
   accounts,
   onLinked,
   panel = false,
+  beforeButtons,
 }: {
   open: OpenTransfer;
   accounts: Map<string, Account>;
@@ -2025,6 +2025,9 @@ function TransferPick({
   /** §7.35 „Left-outs“ 3, D489 (frame 14): the candidates as tick cards, „Was die App bucht“,
    * the buttons full width. */
   panel?: boolean;
+  /** In the panel: a card between „Was die App bucht“ and the buttons (the item's reason, as
+   * frame 12 places it). */
+  beforeButtons?: ReactNode;
 }) {
   const t = useT(inbox);
   const z = useT(zuPruefen);
@@ -2098,6 +2101,7 @@ function TransferPick({
             </label>
           ) : null}
         </Card>
+        {beforeButtons}
         <div className="row zp-submit zp-two-buttons">
           {button}
           {notTransfer}

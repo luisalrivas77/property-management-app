@@ -260,13 +260,16 @@ label.inbox-head-button.busy {
   align-self: flex-start;
   padding: 2px 0;
   font-weight: 700;
+  text-decoration: none;
 }
 .zp-editor .zp-rest-row {
   flex-wrap: nowrap;
   align-items: center;
 }
 .zp-editor .zp-rest-row > button.link {
+  padding-left: 0;
   font-weight: 800;
+  text-decoration: none;
 }
 .zp-payee {
   margin: 0;
@@ -788,7 +791,14 @@ button.zp-icon-button {
 
 /* §7.35 „Left-outs“ 2–4 (D488–D490, frames 12–14): a kind's own panel; its last buttons share the
    width, each at least half of it, the second outlined. */
-.detail-body .zp-kind-panel .zp-card {
+.detail-body .zp-kind-panel,
+.detail-body .zp-kind-panel > form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.detail-body .zp-kind-panel > *,
+.detail-body .zp-kind-panel > form > * {
   margin-top: 0;
 }
 .zp-two-buttons {
@@ -804,7 +814,34 @@ button.zp-icon-button {
   min-height: 46px;
   text-align: center;
 }
-.zp-kind-panel .zp-submit > a.button-link {
+/* Frame 13: the movement's question bold, its answers compact buttons side by side. */
+.zp-kind-panel .zp-panel-actions > .stack {
+  width: 100%;
+}
+.zp-kind-panel .zp-panel-actions .cell-detail {
+  margin: 0;
+  color: inherit;
+  font-weight: 800;
+}
+.zp-kind-panel .zp-panel-actions .row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.zp-kind-panel .zp-panel-actions .row > button {
+  flex: 0 0 auto;
+  width: auto;
+  min-height: 36px;
+  padding: 0 14px;
+  font-size: 13.5px;
+}
+.zp-kind-panel fieldset.zp-rule {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+.zp-kind-panel .zp-submit:not(.zp-two-buttons) > a.button-link {
   flex: 1 1 100%;
   justify-content: center;
   min-height: 46px;
