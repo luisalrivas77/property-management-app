@@ -235,6 +235,70 @@ def test_every_kept_route_may_be_stale_or_is_named_with_a_reason():
     assert tax == []
 
 
+# A field of these names is a computed tax figure; a stale-allowed answer never carries one.
+# Booked taxes (`tax_withheld_eur`, `distributions_tax_eur`, a payment's `tax_eur`), a label's
+# `tax_year` and an owner's typed `church_tax` / `tax_state` / `tax_id_ref` are not (D446).
+_BOOKED_OR_LABEL = {
+    "refunds",  # the goal's bridge: spending categories whose window mean is below 0
+    "tax_year",
+    "tax_withheld_eur",
+    "distributions_tax_eur",
+    "tax_eur",
+    "church_tax",
+    "tax_state",
+    "tax_id_ref",
+}
+
+
+def test_no_stale_allowed_answer_carries_a_computed_tax_figure(tmp_path):
+    from api_support import FakeResolver, make_settings
+    from sqlalchemy import create_engine
+
+    from hausbuch.api.app import create_app
+    from hausbuch.storage import LocalBlobStore
+
+    engine = create_engine("postgresql+psycopg://")  # never connects
+    app = create_app(
+        make_settings(tmp_path), engine, LocalBlobStore(tmp_path / "blobs"), FakeResolver({})
+    )
+    document = app.openapi()
+    engine.dispose()
+    schemas = document["components"]["schemas"]
+
+    def refs(node, out):
+        if isinstance(node, dict):
+            if "$ref" in node:
+                out.append(node["$ref"].rsplit("/", 1)[-1])
+            for value in node.values():
+                refs(value, out)
+        elif isinstance(node, list):
+            for value in node:
+                refs(value, out)
+
+    def fields(name, seen):
+        if name in seen:
+            return set()
+        seen.add(name)
+        found = set()
+        for field, spec in (schemas[name].get("properties") or {}).items():
+            if any(w in field.lower() for w in ("tax", "refund", "anlage", "afa")):
+                found.add(field)
+            nested: list[str] = []
+            refs(spec, nested)
+            for child in nested:
+                found |= fields(child, seen)
+        return found
+
+    carrying = {}
+    for template in STALE_ROUTES:
+        nested: list[str] = []
+        refs(document["paths"][template]["get"]["responses"]["200"], nested)
+        found = set().union(*(fields(n, set()) for n in nested)) - _BOOKED_OR_LABEL
+        if found:
+            carrying[template] = sorted(found)
+    assert carrying == {}
+
+
 def test_internal_requests_are_never_served_stale(client_a, kept, app_engine, auth_a):
     import asyncio
 
@@ -276,15 +340,49 @@ def test_an_answer_computed_across_a_jobs_commit_is_held_never_kept(
 
 
 def test_the_checks_never_compare_a_held_answer(client_a, kept, app_engine, auth_a):
+    """With a held answer present and nothing in the store, the checks compare nothing; a
+    check's emptying of the store drops the held answers too."""
     import asyncio
 
     ws = auth_a.workspace_id
-    ok(client_a.get("/api/owners"))
     _start(kept, app_engine, ws)
-    _job_write(app_engine, ws)
+    real_stamp = kept.stamp
+    calls = []
+
+    def stamp_then_commit(workspace_id):
+        result = real_stamp(workspace_id)
+        calls.append(result)
+        if len(calls) == 1:
+            _job_write(app_engine, workspace_id, "Während")
+        return result
+
+    kept.stamp = stamp_then_commit
+    ok(client_a.get("/api/owners"))
+    kept.stamp = real_stamp
+    assert len(kept.stale) == 1 and len(kept) == 0
+    assert asyncio.run(kept.compare_all()) == []
+    assert asyncio.run(kept.check(0)) is None
     kept.clear()
     assert len(kept.stale) == 0
-    assert asyncio.run(kept.compare_all()) == []
+
+
+def test_a_real_jobs_batch_serves_flagged_while_it_runs_and_closes_after(
+    client_a, kept, app_engine, auth_a
+):
+    """KeptAnswers.background_job as the worker runs it (jobs/tasks.in_batch): the version read
+    at its start, the queue read at its end (nothing waits), against the real database."""
+    ws = auth_a.workspace_id
+    first = client_a.get("/api/owners")
+    with kept.background_job(ws, "match_import"):
+        assert kept.stale.batch(ws) is not None
+        _job_write(app_engine, ws)
+        during = client_a.get("/api/owners")
+        assert during.headers[HEADER] == "1" and during.content == first.content
+    assert kept.stale.batch(ws) is None
+    after = client_a.get("/api/owners")
+    assert HEADER not in after.headers and _names(after) == ["Vom Job"]
+    with kept.background_job(ws, "kept_answers_warm_now"):  # writes nothing a page reads
+        assert kept.stale.batch(ws) is None
 
 
 # --- Batches -----------------------------------------------------------------------------------

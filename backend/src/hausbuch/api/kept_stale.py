@@ -4,8 +4,8 @@ computation that competes with the jobs and is discarded by their next commit.
 
 The kept answers (api/kept_answers.py) are keyed by the workspace's data version, which every
 commit moves. On 7 Dec 2026 a 42-line import's matching jobs moved it every one or two seconds
-for two minutes, so every page computed from scratch (5–28 s on the quarter vCPU) and 27 of the
-30 answers computed in that time were discarded because a job committed meanwhile.
+for two minutes, so every page computed from scratch (5–28 s on the quarter vCPU) and 26 of the
+29 answers computed in that time were discarded because a job committed meanwhile.
 
 This module holds, apart from the store, the newest answer per kept key less its version (a
 "slot": path, query, workspace, member, both days, language, app and rule version) of the
@@ -62,8 +62,11 @@ WAITING_GRACE = timedelta(seconds=30)
 MAX_HELD_BYTES = 16 * 1024 * 1024
 
 # The kept routes whose answer may be served while updating: the household's pages measured
-# slow during the import of 7 Dec 2026 and their siblings on the same pages, none of them a tax
-# figure, an export or a page polled for a job's progress.
+# slow during the import of 7 Dec 2026 and their siblings on the same pages. None computes a tax
+# figure (a tax, a refund, a taxable or tax-free amount or status) or is an export or a page
+# polled for a job's progress; a tax already booked on a payment (the bank's withheld tax on a
+# distribution) and a tax estimate used as one input of the plan or the goal may be shown
+# (D446; tests/api/test_kept_stale.py reads their answers' schemas for tax fields).
 STALE_ROUTES: frozenset[str] = frozenset(
     {
         # Übersicht and Zu prüfen
@@ -79,7 +82,6 @@ STALE_ROUTES: frozenset[str] = frozenset(
         "/api/household/cashflow",
         "/api/properties",
         "/api/properties/equity",
-        "/api/properties/payback",
         "/api/owners",
         # Konten
         "/api/accounts",
@@ -91,9 +93,6 @@ STALE_ROUTES: frozenset[str] = frozenset(
         "/api/assets/overview",
         "/api/assets/performance",
         "/api/assets/etf",
-        "/api/holdings/crypto",
-        "/api/holdings/crypto/sell-plan",
-        "/api/wallets/holdings",
         # Haushalt: Monat, Ziel, Euer Plan, Durchspielen
         "/api/household-scenarios",
         "/api/household-plan",
@@ -114,6 +113,7 @@ STALE_ROUTES: frozenset[str] = frozenset(
 )
 
 _TAX = "a tax figure, a tax draft's input or an export: never stale (D446)"
+_TAX_IN_ANSWER = "its answer computes a tax figure (a refund, a sale's tax, the tax-free status)"
 _POLLED = "polled for a job's progress (a document read, the plan's explanation): never stale"
 _ACTED_ON = "a list the person acts on item by item; computed at once"
 _RECORD = "one record's page, opened rarely and computed in well under a second"
@@ -129,6 +129,10 @@ NEVER_STALE: dict[str, str] = {
     "/api/owners/{owner_id}/anlage-n": _TAX,
     "/api/owners/{owner_id}/anlage-n/exports": _TAX,
     "/api/tax/return-estimate": _TAX,
+    "/api/properties/payback": _TAX_IN_ANSWER,
+    "/api/holdings/crypto": _TAX_IN_ANSWER,
+    "/api/holdings/crypto/sell-plan": _TAX_IN_ANSWER,
+    "/api/wallets/holdings": _TAX_IN_ANSWER,
     "/api/tax/anlage-n/years": _TAX,
     "/api/tax/questionnaire": _TAX,
     "/api/tax/{tax_year}/guide": _TAX,
