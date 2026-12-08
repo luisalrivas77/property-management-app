@@ -31,6 +31,7 @@ import { Icon } from "@/lib/icons";
 import "@/components/pageRows.css";
 
 import { flatHref } from "@/components/propertyAreas";
+import { IbanProposal } from "@/components/tenantIbanProposal";
 
 import { TenantForm } from "../TenantForm";
 
@@ -79,6 +80,7 @@ export default function TenantPage() {
               ) : (
                 <>
                   {saved ? <Notice>{t.saved}</Notice> : null}
+                  {data.iban_masked ? null : <IbanProposal tenantId={data.id} onTaken={tenant.reload} />}
                   <Facts
                     rows={[
                       [t.email, data.email ?? "–"],

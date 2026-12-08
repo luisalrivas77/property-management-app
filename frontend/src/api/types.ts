@@ -765,6 +765,47 @@ export interface paths {
         patch: operations["tenant_update_api_tenants__tenant_id__patch"];
         trace?: never;
     };
+    "/api/tenants/{tenant_id}/iban-proposal": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Tenant Iban Proposal Get
+         * @description The matched rent payment whose IBAN the tenant could take (§7.38 (e), D536), or null.
+         */
+        get: operations["tenant_iban_proposal_get_api_tenants__tenant_id__iban_proposal_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/tenants/{tenant_id}/iban-from-payment": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Tenant Iban From Payment
+         * @description „Übernehmen“ (D537): the proposal's IBAN on the tenant; 409 tenant.iban_proposal_stale
+         *     when the line is no longer the proposal.
+         */
+        post: operations["tenant_iban_from_payment_api_tenants__tenant_id__iban_from_payment_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/tenants/{tenant_id}/erase": {
         parameters: {
             query?: never;
@@ -21132,6 +21173,43 @@ export interface components {
             /** Iban */
             iban?: string | null;
         };
+        /**
+         * TenantIbanFromPayment
+         * @description POST /tenants/{id}/iban-from-payment (D537): the proposal's line, as the screen showed it.
+         */
+        TenantIbanFromPayment: {
+            /**
+             * Transaction Id
+             * Format: uuid
+             */
+            transaction_id: string;
+        };
+        /**
+         * TenantIbanProposal
+         * @description GET /tenants/{id}/iban-proposal (phase 10 §7.38 (e), D536): the matched rent payment whose
+         *     IBAN the tenant could take; the IBAN only masked, never in full.
+         */
+        TenantIbanProposal: {
+            /**
+             * Transaction Id
+             * Format: uuid
+             */
+            transaction_id: string;
+            /**
+             * Booking Date
+             * Format: date
+             */
+            booking_date: string;
+            /** Amount */
+            amount: string;
+            /** Iban Masked */
+            iban_masked: string;
+            /**
+             * Tenancy Id
+             * Format: uuid
+             */
+            tenancy_id: string;
+        };
         /** TenantPatch */
         TenantPatch: {
             /** Full Name */
@@ -24796,6 +24874,72 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["TenantPatch"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Tenant"];
+                };
+            };
+            /** @description Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5) */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    tenant_iban_proposal_get_api_tenants__tenant_id__iban_proposal_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tenant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TenantIbanProposal"] | null;
+                };
+            };
+            /** @description Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5) */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    tenant_iban_from_payment_api_tenants__tenant_id__iban_from_payment_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tenant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TenantIbanFromPayment"];
             };
         };
         responses: {

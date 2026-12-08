@@ -8,6 +8,7 @@ from sqlalchemy.exc import IntegrityError
 from hausbuch.rules.errors import (
     HOUSEHOLD_SCENARIO_BUDGET_COLLISION,
     HOUSEHOLD_SCENARIO_BUDGET_PROPOSAL_CHANGED,
+    TENANT_IBAN_PROPOSAL_STALE,
     RuleError,
 )
 from hausbuch.schemas.api import BudgetCollision
@@ -75,6 +76,17 @@ class BudgetProposalChangedError(ConflictError):
 
     def __init__(self) -> None:
         super().__init__("the proposal changed since it was read; read it again and save")
+
+
+class IbanProposalStaleError(ConflictError):
+    """tenant.iban_proposal_stale (phase 10 §7.38 (e), D537): „Übernehmen“ named a bank line
+    that is no longer the tenant's IBAN proposal. Nothing was written; the page reads the
+    proposal again."""
+
+    code = TENANT_IBAN_PROPOSAL_STALE
+
+    def __init__(self) -> None:
+        super().__init__("the IBAN proposal changed since it was read; read it again")
 
 
 class TenancyOverlapError(ConflictError):

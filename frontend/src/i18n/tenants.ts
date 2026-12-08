@@ -15,6 +15,12 @@ export const tenants = defineMessages({
     edit: "Bearbeiten",
     editTitle: "Mieter bearbeiten",
     saved: "Gespeichert.",
+    // The IBAN from a matched rent payment (phase 10 §7.38 (e), D536–D537; mockup 35d frame 32)
+    ibanProposalTitle: (date: string) => `IBAN aus der Mietzahlung vom ${date} übernehmen?`,
+    ibanProposalText: (date: string, amount: string, masked: string) =>
+      `Die Mietzahlung vom ${date} (${amount}) kam von ${masked} und wurde diesem Mietverhältnis zugeordnet. Mit der IBAN erkennt Hausbuch die nächsten Zahlungen von allein.`,
+    ibanProposalTake: "Übernehmen",
+    ibanProposalTaking: "Wird übernommen …",
     tenancies: "Mietverhältnisse",
     noTenancy: "Kein Mietverhältnis.",
     property: "Immobilie",
@@ -48,7 +54,7 @@ export const tenants = defineMessages({
     ibanNew: "Neue IBAN (optional)",
     ibanField: "IBAN (optional)",
     ibanStored: (masked: string | null) => `Gespeichert: ${masked ?? "keine"}. Leer lassen, um sie zu behalten.`,
-    ibanHint: "Zum Zuordnen der Mietzahlungen; angezeigt wird danach nur noch eine Maske.",
+    ibanHint: "Optional: wird sonst mit der ersten Mietzahlung übernommen. Zum Zuordnen der Mietzahlungen; angezeigt wird danach nur noch eine Maske.",
     ibanDescription:
       "Die IBAN des Kontos, von dem die Miete kommt, z. B. aus einem Kontoauszug mit einer Mietzahlung. Gespeichert wird sie nur maskiert und als nicht umkehrbarer Prüfwert; daran erkennt Hausbuch die Mietzahlungen.",
     removeIban: "Gespeicherte IBAN entfernen",
@@ -67,6 +73,11 @@ export const tenants = defineMessages({
     edit: "Edit",
     editTitle: "Edit tenant",
     saved: "Saved.",
+    ibanProposalTitle: (date: string) => `Take the IBAN from the rent payment of ${date}?`,
+    ibanProposalText: (date: string, amount: string, masked: string) =>
+      `The rent payment of ${date} (${amount}) came from ${masked} and was matched to this tenancy. With the IBAN, Hausbuch recognises the next payments on its own.`,
+    ibanProposalTake: "Take it",
+    ibanProposalTaking: "Taking it …",
     tenancies: "Tenancies",
     noTenancy: "No tenancy.",
     property: "Property",
@@ -99,7 +110,7 @@ export const tenants = defineMessages({
     ibanNew: "New IBAN (optional)",
     ibanField: "IBAN (optional)",
     ibanStored: (masked: string | null) => `Stored: ${masked ?? "none"}. Leave empty to keep it.`,
-    ibanHint: "To match the rent payments; afterwards only a mask is shown.",
+    ibanHint: "Optional: otherwise taken from the first rent payment. To match the rent payments; afterwards only a mask is shown.",
     ibanDescription:
       "The IBAN of the account the rent comes from, e.g. from a statement with a rent payment. It is stored only masked and as a one-way check value; Hausbuch recognises the rent payments by it.",
     removeIban: "Remove the stored IBAN",

@@ -34,7 +34,7 @@ from .context import CommandContext
 from .erasure_scrub import scrub_for_erasure
 from .errors import ConflictError, NotFoundError, RetentionHoldError
 from .events import append_event
-from .iban import protect_iban
+from .iban import ProtectedIban, protect_iban
 from .lookup import require_row
 from .owners import UNSET, Unset
 from .parties import tenancies_ever_of
@@ -71,19 +71,21 @@ def update_tenant(
     full_name: str | Unset = UNSET,
     email: str | None | Unset = UNSET,
     phone: str | None | Unset = UNSET,
-    iban: str | None | Unset = UNSET,
+    iban: str | ProtectedIban | None | Unset = UNSET,
     iban_key: bytes | None = None,
 ) -> Tenant:
     """Change only the fields passed (None clears email, phone or iban). The event lists the
-    changed field names only. No-op if nothing changes."""
+    changed field names only. No-op if nothing changes. `iban` may come already masked and
+    hashed (a ProtectedIban, taken from a matched rent payment by services/tenant_iban.py; the
+    API's PATCH passes a string only)."""
     contact = {
         name: value
         for name, value in (("full_name", full_name), ("email", email), ("phone", phone))
         if value is not UNSET
     }
     _validate_contact(contact)
-    new_iban = None
-    if iban is not UNSET and iban is not None:
+    new_iban = iban if isinstance(iban, ProtectedIban) else None
+    if isinstance(iban, str):
         if iban_key is None:
             raise ValueError("iban_key is required to change a tenant's IBAN")
         new_iban = protect_iban(iban, iban_key)

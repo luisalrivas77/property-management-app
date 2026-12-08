@@ -39,6 +39,23 @@ class Tenant(MutableRecord):
     erased_at: datetime | None = None
 
 
+class TenantIbanProposal(Schema):
+    """GET /tenants/{id}/iban-proposal (phase 10 §7.38 (e), D536): the matched rent payment whose
+    IBAN the tenant could take; the IBAN only masked, never in full."""
+
+    transaction_id: UUID
+    booking_date: date
+    amount: NonNegativeMoney  # an incoming payment
+    iban_masked: MaskedIban
+    tenancy_id: UUID  # the tenancy the payment was booked to
+
+
+class TenantIbanFromPayment(Schema):
+    """POST /tenants/{id}/iban-from-payment (D537): the proposal's line, as the screen showed it."""
+
+    transaction_id: UUID
+
+
 # --- Tenancy -----------------------------------------------------------------
 
 # Phase 3 D67: the day of the month the rent is due (§556b Abs. 1 BGB's default is the third
