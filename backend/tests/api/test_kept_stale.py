@@ -244,18 +244,23 @@ def test_every_kept_route_may_be_stale_or_is_named_with_a_reason():
     assert tax == []
 
 
-# A field of these names is a computed tax figure; a stale-allowed answer never carries one.
-# Booked taxes (`tax_withheld_eur`, `distributions_tax_eur`, a payment's `tax_eur`), a label's
-# `tax_year` and an owner's typed `church_tax` / `tax_state` / `tax_id_ref` are not (D446).
+# A field whose name says tax, refund, Anlage or AfA is a computed tax figure; a stale-allowed
+# answer never carries one. These exact fields, each of its own schema, are not (D446): a tax
+# already booked on a payment, a label's tax year, an owner's typed tax data, the goal's
+# refunds (spending categories whose window mean is below 0). The same name in another schema
+# is not exempt.
 _BOOKED_OR_LABEL = {
-    "refunds",  # the goal's bridge: spending categories whose window mean is below 0
-    "tax_year",
-    "tax_withheld_eur",
-    "distributions_tax_eur",
-    "tax_eur",
-    "church_tax",
-    "tax_state",
-    "tax_id_ref",
+    ("AssetsPerformance", "distributions_tax_eur"),  # the bank's withheld tax, booked
+    ("EtfDistribution", "tax_eur"),  # the same, per distribution
+    ("EtfDistributionYear", "tax_eur"),  # the same, per year
+    ("ExchangeMovementRow", "tax_withheld_eur"),  # withheld on the movement, booked
+    ("GoalCutsBridge", "refunds"),  # spending categories with a negative mean, no tax
+    ("InboxItem", "tax_year"),  # a card's label
+    ("ProposedOneOff", "tax_year"),  # a label
+    ("TaxInputCreate", "tax_year"),  # a label
+    ("Owner", "church_tax"),  # typed by the owner
+    ("Owner", "tax_state"),  # typed by the owner
+    ("Owner", "tax_id_ref"),  # typed by the owner
 }
 
 
@@ -291,20 +296,23 @@ def test_no_stale_allowed_answer_carries_a_computed_tax_figure(tmp_path):
         found = set()
         for field, spec in (schemas[name].get("properties") or {}).items():
             if any(w in field.lower() for w in ("tax", "refund", "anlage", "afa")):
-                found.add(field)
+                found.add((name, field))
             nested: list[str] = []
             refs(spec, nested)
             for child in nested:
                 found |= fields(child, seen)
         return found
 
-    carrying = {}
+    carrying, untyped = {}, []
     for template in STALE_ROUTES:
         nested: list[str] = []
         refs(document["paths"][template]["get"]["responses"]["200"], nested)
+        if not nested:  # an answer without a schema could carry anything
+            untyped.append(template)
         found = set().union(*(fields(n, set()) for n in nested)) - _BOOKED_OR_LABEL
         if found:
             carrying[template] = sorted(found)
+    assert untyped == []
     assert carrying == {}
 
 
