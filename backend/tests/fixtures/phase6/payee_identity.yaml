@@ -16,7 +16,10 @@
 #      payee is what follows;
 #   4. a payment service (PayPal, Klarna, Google) carries many merchants: its line's payee
 #      is the merchant, read from the card form "… PAYPAL *<MERCHANT> …" (Google's
-#      "GOOGLE *<Merchant> g.co/helppay#", the help page's web address dropped), the debit
+#      "GOOGLE *<Merchant> g.co/helppay#", the help page's web address dropped), DKB's
+#      dotted card text "PAYPAL..<SHOP>.1.6/<ref>" as the name or as the purpose under its
+#      PDF's name "PAYPAL <SHOP> 1 6" (phase 6 §19 (d), D495-D497, 8 Dec 2026: the words
+#      before the first token with a digit, with the debit card form's pattern), the debit
 #      card form
 #      "<Merchant> - PayPal", or a direct debit's purpose after „Ihr Einkauf bei“ (PayPal) or
 #      "Purchase at" (Klarna); a service line whose merchant is not read has no payee;
@@ -162,6 +165,18 @@ same:
     a: {name: "Sky Deutschland Fernsehen GmbH Co. KG", purpose: "40123456 01/26 SKY ABO - MEHR INFO AUF SKY.DE/KONTO"}
     b: {name: "SKY DEUTSCHLAND FERNSEHEN GMBH + CO. KG", purpose: "Ihr Sky Abo - 1234567890 - Zahlung 04/26"}
     same: true
+  - id: paypal_pdf_card_and_csv_debit_card  # phase 6 §19 (d), D495: DKB's two spellings
+    a: {name: "PAYPAL MUSTERSHOP 1 6", purpose: "PAYPAL..MUSTERSHOP.1.6/1234567890/../DE 2026-03-02T10:15 Debitk.12 2031-04 Zahl.System VISA Debit"}
+    b: {name: "Mustershop 1 6 - PayPal"}
+    same: true
+  - id: paypal_pdf_card_and_dotted_csv_name  # D497: DKB's CSV names some by the dotted text
+    a: {name: "PAYPAL MUSTERSHOP 1 6", purpose: "PAYPAL..MUSTERSHOP.1.6/1234567890/../DE 2026-03-02T10:15 Debitk.12 2031-04 Zahl.System VISA Debit"}
+    b: {name: "PAYPAL..MUSTERSHOP.1.6/1234567890"}
+    same: true
+  - id: paypal_pdf_card_and_direct_debit
+    a: {name: "PAYPAL MUSTERSHOP 1 6", purpose: "PAYPAL..MUSTERSHOP.1.6/1234567890/../DE 2026-03-02T10:15 Debitk.12 2031-04 Zahl.System VISA Debit"}
+    b: {name: "PayPal Europe S.a.r.l. et Cie S.C.A", purpose: "1041234567895 PP.1234.PP . Mustershop, Ihr Einkauf bei Mustershop"}
+    same: true
 
 different:
   - id: two_restaurants_at_the
@@ -230,6 +245,10 @@ different:
     note: review F1, two merchants paid through Google Pay; a Netflix rule never books Supercell
     a: {name: "GOOGLE *Netflix g.co/helppay#"}
     b: {name: "GOOGLE *Supercell g.co/helppay#"}
+    same: false
+  - id: paypal_pdf_card_two_shops  # D495: the merchant tells PayPal's card payments apart
+    a: {name: "PAYPAL MUSTERSHOP 1 6", purpose: "PAYPAL..MUSTERSHOP.1.6/1234567890/../DE 2026-03-02T10:15 Debitk.12 2031-04 Zahl.System VISA Debit"}
+    b: {name: "PAYPAL ANDERERSHOP", purpose: "PAYPAL..ANDERERSHOP/1234567890/../DE 2026-03-09T12:30 Debitk.12 2031-04 Zahl.System VISA Debit"}
     same: false
 
 either:
@@ -318,6 +337,54 @@ payees:
     purpose: "GOOGLE PLAY 4711-0815-2233"
     label: null
     unreadable: true
+  - id: paypal_pdf_card  # phase 6 §19 (d), D495, D496: DKB's PDF name over its dotted purpose
+    name: "PAYPAL MUSTERSHOP 1 6"
+    purpose: "PAYPAL..MUSTERSHOP.1.6/1234567890/../DE 2026-03-02T10:15 Debitk.12 2031-04 Zahl.System VISA Debit"
+    label: "PayPal: MUSTERSHOP"
+    name_pattern: '^MUSTERSHOP \- PAYPAL'
+    words: [MUSTERSHOP]
+  - id: paypal_csv_debit_card_same_rule  # D496: the CSV spelling learns the same pattern
+    name: "Mustershop 1 6 - PayPal"
+    label: "PayPal: Mustershop 1 6"
+    name_pattern: '^MUSTERSHOP \- PAYPAL'
+    words: [MUSTERSHOP]
+  - id: paypal_dotted_csv_name  # D497: the dotted text as the name, with or without a purpose
+    name: "PAYPAL..MUSTERSHOP.GMBH/1234567890"
+    label: "PayPal: MUSTERSHOP GMBH"
+    name_pattern: '^MUSTERSHOP GMBH \- PAYPAL'
+    words: [MUSTERSHOP, GMBH]
+  - id: paypal_pdf_card_short_first_word  # Q-O330: a word of 4 letters anywhere in the merchant
+    name: "PAYPAL ABC ONLINE"
+    purpose: "PAYPAL..ABC.ONLINE/1234567890/../DE 2026-03-05T09:45 Debitk.12 2031-04 Zahl.System VISA Debit"
+    label: "PayPal: ABC ONLINE"
+    name_pattern: '^ABC ONLINE \- PAYPAL'
+    words: [ABC, ONLINE]
+  - id: paypal_pdf_card_without_a_shop  # D495: no merchant before the reference
+    name: "PAYPAL"
+    purpose: "PAYPAL../1234567890/../DE 2026-03-05T09:45 Debitk.12 2031-04 Zahl.System VISA Debit"
+    label: null
+    unreadable: true
+  - id: paypal_alone_on_a_transfer  # unchanged: PayPal's name alone names no merchant
+    name: "PAYPAL"
+    purpose: "INSTANT TRANSFER"
+    label: null
+    unreadable: true
+  - id: paypal_name_not_cut_from_its_purpose  # D495: the purpose must be the name's dotted text
+    name: "PAYPAL MUSTERSHOP 1 6"
+    purpose: "PAYPAL..ANDERERSHOP/1234567890/../DE 2026-03-02T10:15 Debitk.12 VISA Debit"
+    label: null
+    unreadable: true
+  - id: paypal_pdf_direct_debit_unchanged  # D495: the company's name keeps its reading
+    name: "PayPal Europe S.a.r.l. et Cie S.C.A"
+    purpose: "PayPal Europe S.a.r.l. et Cie S.C.A 1041234567896/PP.1234.PP/. Mustershop, Ihr Einkauf bei Mustershop, Gläubiger-ID: LU96ZZZ0000000000000000058"
+    label: "PayPal: Mustershop"
+    name_pattern: '^PAYPAL\b'
+    purpose_pattern: 'Ihr Einkauf bei Mustershop(?!\w)'
+  - id: klarna_company_unchanged  # D495: no dotted text, no change
+    name: "Klarna Bank AB"
+    purpose: "Klarna.Bank/1234567890 Debitk.12 VISA Debit"
+    label: null
+    unreadable: true
 
 # How surely two names are one payee (review F2, step 6 above): a rule that hits a line only
 # through a WEAK identity proposes it with „Gleicher Empfänger wie „…“? Bitte bestätigen.“
@@ -399,6 +466,10 @@ strengths:
     b: {name: "ADLERAPOTHEKE MUSTERSTADT"}
     strength: weak
     one_payee: false  # two payees on one IBAN (shared_ibans)
+  - id: paypal_pdf_card_and_csv_debit_card  # phase 6 §19 (d), D495
+    a: {name: "PAYPAL MUSTERSHOP 1 6", purpose: "PAYPAL..MUSTERSHOP.1.6/1234567890/../DE 2026-03-02T10:15 Debitk.12 2031-04 Zahl.System VISA Debit"}
+    b: {name: "Mustershop 1 6 - PayPal"}
+    strength: strong
 
 # Whether an IBAN hash is shared (two payees that are not one payee on its private lines).
 shared_ibans:
@@ -434,3 +505,43 @@ shared_ibans:
       - {name: "PayPal Europe S.a.r.l. et Cie S.C.A", purpose: ", Ihr Einkauf bei DisneyPlus, "}
       - {name: "PayPal Europe S.a.r.l. et Cie S.C.A 22-24 Boulevard Royal", purpose: ", Ihr Einkauf bei DisneyPlus, "}
     shared: false
+  - id: paypal_card_spellings_one_merchant  # phase 6 §19 (d), D495
+    lines:
+      - {name: "PAYPAL MUSTERSHOP 1 6", purpose: "PAYPAL..MUSTERSHOP.1.6/1234567890/../DE 2026-03-02T10:15 Debitk.12 2031-04 Zahl.System VISA Debit"}
+      - {name: "Mustershop 1 6 - PayPal"}
+      - {name: "PAYPAL..MUSTERSHOP.1.6/1234567890"}
+    shared: false
+
+# Phase 6 §19 (d), D496 (8 Dec 2026): the rule a line learns (payee's name and purpose
+# patterns, as „Künftig immer so zuordnen“ stores them) on another line: `hit` is strong (it
+# books), weak (it proposes with a question) or null (it does not hit). One rule for DKB's two
+# spellings of a PayPal card payment, whichever spelling it was learned on.
+rule_hits:
+  - id: csv_learned_rule_hits_the_pdf_spelling
+    learned_from: {name: "Mustershop 1 6 - PayPal"}
+    line: {name: "PAYPAL MUSTERSHOP 1 6", purpose: "PAYPAL..MUSTERSHOP.1.6/1234567890/../DE 2026-03-02T10:15 Debitk.12 2031-04 Zahl.System VISA Debit"}
+    hit: strong
+  - id: pdf_learned_rule_hits_the_csv_spelling
+    learned_from: {name: "PAYPAL MUSTERSHOP 1 6", purpose: "PAYPAL..MUSTERSHOP.1.6/1234567890/../DE 2026-03-02T10:15 Debitk.12 2031-04 Zahl.System VISA Debit"}
+    line: {name: "Mustershop 1 6 - PayPal"}
+    hit: strong
+  - id: pdf_learned_rule_hits_the_next_pdf_line
+    learned_from: {name: "PAYPAL MUSTERSHOP 1 6", purpose: "PAYPAL..MUSTERSHOP.1.6/1234567890/../DE 2026-03-02T10:15 Debitk.12 2031-04 Zahl.System VISA Debit"}
+    line: {name: "PAYPAL MUSTERSHOP 1 6", purpose: "PAYPAL..MUSTERSHOP.1.6/9876543210/../DE 2026-03-16T18:40 Debitk.12 2031-04 Zahl.System VISA Debit"}
+    hit: strong
+  - id: pdf_learned_rule_hits_the_dotted_csv_name
+    learned_from: {name: "PAYPAL MUSTERSHOP 1 6", purpose: "PAYPAL..MUSTERSHOP.1.6/1234567890/../DE 2026-03-02T10:15 Debitk.12 2031-04 Zahl.System VISA Debit"}
+    line: {name: "PAYPAL..MUSTERSHOP.1.6/1234567890"}
+    hit: strong
+  - id: direct_debit_rule_hits_the_pdf_spelling
+    learned_from: {name: "PayPal Europe S.a.r.l. et Cie S.C.A", purpose: "1041234567895 PP.1234.PP . Mustershop, Ihr Einkauf bei Mustershop"}
+    line: {name: "PAYPAL MUSTERSHOP 1 6", purpose: "PAYPAL..MUSTERSHOP.1.6/1234567890/../DE 2026-03-02T10:15 Debitk.12 2031-04 Zahl.System VISA Debit"}
+    hit: strong
+  - id: pdf_learned_rule_misses_another_shop
+    learned_from: {name: "PAYPAL MUSTERSHOP 1 6", purpose: "PAYPAL..MUSTERSHOP.1.6/1234567890/../DE 2026-03-02T10:15 Debitk.12 2031-04 Zahl.System VISA Debit"}
+    line: {name: "PAYPAL ANDERERSHOP", purpose: "PAYPAL..ANDERERSHOP/1234567890/../DE 2026-03-09T12:30 Debitk.12 2031-04 Zahl.System VISA Debit"}
+    hit: null
+  - id: csv_learned_rule_misses_another_shops_pdf_line
+    learned_from: {name: "Mustershop 1 6 - PayPal"}
+    line: {name: "PAYPAL ANDERERSHOP", purpose: "PAYPAL..ANDERERSHOP/1234567890/../DE 2026-03-09T12:30 Debitk.12 2031-04 Zahl.System VISA Debit"}
+    hit: null

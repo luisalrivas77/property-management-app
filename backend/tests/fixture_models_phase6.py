@@ -419,6 +419,17 @@ class PayeeStrength(_Case):
     note: str | None = None
 
 
+class RuleHitCase(_Case):
+    """Phase 6 §19 (d), D496: the rule `learned_from` learns (payee's patterns) on `line`:
+    strong (it books), weak (it proposes with a question) or None (no hit)."""
+
+    id: str
+    learned_from: PayeeLine
+    line: PayeeLine
+    hit: Literal["strong", "weak"] | None
+    note: str | None = None
+
+
 class PayeeIdentityFixture(_Fixture):
     same: list[PayeePair] = Field(min_length=10)
     different: list[PayeePair] = Field(min_length=5)
@@ -426,6 +437,7 @@ class PayeeIdentityFixture(_Fixture):
     payees: list[PayeeCase] = Field(min_length=5)
     shared_ibans: list[SharedIbanCase] = Field(min_length=3)
     strengths: list[PayeeStrength] = Field(min_length=5)
+    rule_hits: list[RuleHitCase] = Field(default_factory=list)
 
     @model_validator(mode="after")
     def _sections(self) -> Self:
