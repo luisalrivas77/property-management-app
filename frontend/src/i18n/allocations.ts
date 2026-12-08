@@ -59,6 +59,11 @@ export const allocationsText = defineMessages({
     suggestionHint: (start: string, waiting: string | null) =>
       `Die Regel gilt für Buchungen, deren Verwendungszweck mit „${start}“ beginnt${waiting ? ` – auch für ${waiting}` : ""}.`,
     waitingSame: (waiting: string, amount: string) => `Die Regel gilt dann auch für ${waiting} über ${amount}.`,
+    // Phase 6 D451: the narrower rule when the payee's name alone is too broad.
+    narrowRule: (payee: string, amount: string) => `${payee} über ${amount}`,
+    narrowHint:
+      "Name und genauer Betrag: passt zu einer festen Rechnung. Weitere Zahlungen dieser Art werden dann ohne Rückfrage so zugeordnet, andere Beträge nicht.",
+    narrowWhole: (payee: string) => `Jede Zahlung an ${payee}: nicht angeboten, die Regel wäre zu breit.`,
     row: (number: number) => `Zeile ${number}`,
     amount: "Betrag (€)",
     amountDescription:
@@ -155,6 +160,10 @@ export const allocationsText = defineMessages({
     suggestionHint: (start: string, waiting: string | null) =>
       `The rule covers transactions whose payment reference starts with “${start}”${waiting ? ` – including ${waiting}` : ""}.`,
     waitingSame: (waiting: string, amount: string) => `The rule then also covers ${waiting} of ${amount}.`,
+    narrowRule: (payee: string, amount: string) => `${payee} of ${amount}`,
+    narrowHint:
+      "Name and exact amount: fits a fixed bill. Further payments of this kind are then categorised like this without asking; other amounts are not.",
+    narrowWhole: (payee: string) => `Every payment to ${payee}: not offered, the rule would be too broad.`,
     row: (number: number) => `Row ${number}`,
     amount: "Amount (€)",
     amountDescription:

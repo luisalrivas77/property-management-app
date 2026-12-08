@@ -23,7 +23,10 @@ pytestmark = pytest.mark.db
 NAME = "Fernwelt Kommunikation GmbH"
 BILL = "Kd-Nr. 4711, Rechnung"
 PAYPAL = "PayPal Europe S.a.r.l. et Cie S.C.A"
-PHONE = "1040000000002 PP.2222.PP . Fernwelt Kommunikation GmbH, Ihr Einkauf bei Fernwelt Kommunikation GmbH"
+PHONE = (
+    "1040000000002 PP.2222.PP . Fernwelt Kommunikation GmbH, "
+    "Ihr Einkauf bei Fernwelt Kommunikation GmbH"
+)
 
 
 @pytest.fixture

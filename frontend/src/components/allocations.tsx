@@ -75,6 +75,14 @@
 //   a private line naming another own account's IBAN (own_iban, D160 amended (5)'s review
 //   fixes): an own IBAN is always a transfer, so no rule is learned there (rule.not_learnable
 //   is the backstop).
+// - Phase 6 D451 (8 Dec 2026): when the payee's name rule is too broad (the name was confirmed
+//   under two categories), the server sends narrow_rule: the same rule „only for payments of
+//   this amount“ (D448). For one row whose category may become a rule (not unlearnable, not
+//   among no_default_rule_categories) and equals narrow_rule.category when that is set, the panel
+//   shows the „Künftig immer so zuordnen“ box naming „<payee> über <Betrag>“, unticked until the
+//   person ticks it, with how many waiting payments of that amount it covers and a line that the
+//   whole payee is not offered. Ticked: learn_rule and same_amount_only true, no pattern. Else
+//   the suggested pattern or the typed field, as before.
 // - Phase 6 D162 amended (8), review (15 Nov 2026): when the line is the out leg of a link to an
 //   exchange's EUR deposit and the exchange could learn the line's IBAN as its deposit account
 //   (deposit_iban_offer, computed by the server), an answer of „Übertrag auf eigenes Konto“
@@ -365,6 +373,8 @@ function AllocationEditor({
   const [rows, setRows] = useState<Row[]>(() => initialRows(view, directory, account));
   // null = not touched: the box follows the rows (see the header).
   const [learnChoice, setLearnChoice] = useState<boolean | null>(null);
+  // D451: the narrower rule's box, unticked until the person ticks it.
+  const [narrowChoice, setNarrowChoice] = useState(false);
   const [rowsEdited, setRowsEdited] = useState(false);
   const [pattern, setPattern] = useState("");
   // The suggested purpose pattern's field, kept apart from the plain one so that a pattern
@@ -411,7 +421,20 @@ function AllocationEditor({
     rows[0]?.category === current[0]?.category
       ? suggestedPattern
       : null;
-  const ruleField = view.can_learn_rule || suggestion !== null ? "learn_rule" : "purpose_pattern";
+  // D451: the narrower rule holds for the one category the payee's lines of this amount carry.
+  const narrowOffer = view.narrow_rule ?? null;
+  const narrowCategory = rows.length === 1 ? (rows[0]?.category ?? "") : "";
+  const narrow =
+    !noRule &&
+    !view.can_learn_rule &&
+    narrowOffer !== null &&
+    narrowCategory !== "" &&
+    !(view.unlearnable_categories ?? []).includes(narrowCategory) &&
+    !view.no_default_rule_categories.includes(narrowCategory) &&
+    (narrowOffer.category == null || narrowOffer.category === narrowCategory)
+      ? narrowOffer
+      : null;
+  const ruleField = view.can_learn_rule || suggestion !== null || narrow !== null ? "learn_rule" : "purpose_pattern";
   const form = useFormErrors(keys, {
     "rule.invalid_pattern": "purpose_pattern",
     "rule.not_learnable": ruleField,
@@ -527,15 +550,17 @@ function AllocationEditor({
         ? false
         : view.can_learn_rule || suggestion !== null
           ? learn
-          : typed !== "" && blocked === null,
-      purpose_pattern: noRule
+          : narrow !== null
+            ? narrowChoice
+            : typed !== "" && blocked === null,
+      purpose_pattern: noRule || narrow !== null
         ? null
         : suggestion !== null
           ? suggested
           : view.can_learn_rule || typed === "" || blocked !== null
             ? null
             : typed,
-      same_amount_only: asked !== null && sameAmountOnly === true,
+      same_amount_only: (asked !== null && sameAmountOnly === true) || (narrow !== null && narrowChoice),
       rebook_earlier: canRebook && rebook,
       learn_deposit_iban: showIbanBox && learnIban,
     };
@@ -693,6 +718,27 @@ function AllocationEditor({
               </div>
             </fieldset>
           ) : null}
+        </div>
+      ) : narrow !== null ? (
+        <div className={form.of("learn_rule").length > 0 ? "field field-invalid" : "field"}>
+          <label className="inline" htmlFor={learnId}>
+            <input
+              id={learnId}
+              type="checkbox"
+              checked={narrowChoice}
+              onChange={(e) => setNarrowChoice(e.target.checked)}
+            />
+            {t.learnRule}
+          </label>
+          <p>
+            <strong>{t.narrowRule(narrow.payee, f.money(unsigned(narrow.amount)))}</strong>
+          </p>
+          <p className="muted hint">
+            {t.narrowHint}
+            {(narrow.waiting ?? 0) > 0 ? ` ${waitingText(t, f, narrow.waiting ?? 0, narrow.amount)}` : null}
+          </p>
+          <p className="muted hint">{t.narrowWhole(narrow.payee)}</p>
+          <FieldErrors messages={form.of("learn_rule")} />
         </div>
       ) : suggestion !== null ? (
         <div className={form.of("learn_rule").length > 0 ? "field field-invalid" : "field"}>
