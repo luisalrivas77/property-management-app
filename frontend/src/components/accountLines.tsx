@@ -524,11 +524,15 @@ function LinePanel({
         <div className="stack">
           {meta}
           {line.returned_with ? <p className="muted">{t.returnedText(f.date(line.returned_with.booking_date))}</p> : null}
+          {/* Zu prüfen's payment panel as built (§7.35, D463–D469: the stacked facts, the cards,
+              the rule card), as mockup 35b draws a booking's panel; the one-off mark stays
+              Konten's own (§7.12), „So zählt die Zahlung“ is Zu prüfen's. */}
           <AllocationPanel
             key={line.id}
             transactionId={line.id}
             reasoning={asked?.reasoning}
             question={asked?.question}
+            inbox
             onSaved={() => {
               setSaves((n) => n + 1);
               onSaved();
