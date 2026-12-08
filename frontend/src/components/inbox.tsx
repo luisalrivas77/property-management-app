@@ -1220,7 +1220,12 @@ function entryText(item: InboxItem, data: InboxData, t: InboxText): EntryText {
     const imp = data.imports.get(item.import_id);
     const impAccount = imp ? data.accounts.get(imp.account_id) : undefined;
     const detail = [imp ? importPeriod(imp) : "", document ? documentLabel(document) : ""].filter(Boolean).join(" · ");
-    return { title: impAccount ? `${t.statement} · ${impAccount.label}` : t.statement, details: detail ? [detail] : [] };
+    // Frame 12: the balance the file names, when it names one, is the panel's figure.
+    return {
+      title: impAccount ? `${t.statement} · ${impAccount.label}` : t.statement,
+      details: detail ? [detail] : [],
+      figure: imp?.stated_closing ? formatMoney(imp.stated_closing) : undefined,
+    };
   }
   if (item.possible_duplicate_id) {
     const line = item.transaction_id ? data.transactions.get(item.transaction_id) : undefined;

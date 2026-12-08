@@ -231,13 +231,13 @@ export function PaymentKindCard({
               : payee === null
                 ? z.aboNoPayee
                 : part.abo_amount != null
-                  ? z.aboScope(payee, f.euro(part.abo_amount))
+                  ? z.aboScope(payee, f.money(part.abo_amount))
                   : z.aboPayee(payee);
         return (
           <Card key={part.allocation_id} variant="top" tone="cs" label={z.kindTitle} className="zp-card">
             <CardHead icon={<ZpIcon name="swap" />} aside={chip(z, part)}>
               {several
-                ? `${z.kindTitle} · ${ALLOCATION_CATEGORY[part.category] ?? part.category}, ${f.euro(part.amount)}`
+                ? `${z.kindTitle} · ${ALLOCATION_CATEGORY[part.category] ?? part.category}, ${f.money(part.amount)}`
                 : z.kindTitle}
             </CardHead>
             <div data-testid="payment-kind">
