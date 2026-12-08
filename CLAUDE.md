@@ -52,7 +52,7 @@ phase; what shipped when (PRs, images, migrations) is recorded in the phase spec
   switched off (the bank refuses 9370).
 - Phase 6, Konten & Vermögen: `phase-6.md`, steps 0–6 live (accounts, transfers, cards, depot,
   BISON and Binance, prices, net worth); step 7 not built; Kraken as the third exchange live
-  since 4 Dec 2026 (HyperEVM, HYPE's chain, read balance-only since 4 Dec 2026); §19, imports from anywhere (exchange exports from Dokumente, DKB PDF statements read by code, wallets read after a withdrawal), live 7 Dec 2026; the CSV's IBAN carried onto DKB PDF lines and the narrower learned rule live 8 Dec 2026.
+  since 4 Dec 2026 (HyperEVM, HYPE's chain, read balance-only since 4 Dec 2026); §19, imports from anywhere (exchange exports from Dokumente, DKB PDF statements read by code, wallets read after a withdrawal), live 7 Dec 2026; the CSV's IBAN carried onto DKB PDF lines (also same-day twins, and a carried IBAN teaches an exchange its deposit IBAN) and the narrower learned rule live 8 Dec 2026.
 - Phase 7, Krypto-Ledger: `phase-7.md`, steps 0–6 live; step 7 (closing) waits for the 31 Dec 2026
   statement.
 - Phase 8, Steuern KAP + SO: `phase-8.md`, specced, deferred by Luis 17 Nov 2026; takes the next
@@ -63,7 +63,7 @@ phase; what shipped when (PRs, images, migrations) is recorded in the phase spec
   Anlagen tabs, Durchspielen and Ziel live); the fixed budget (§7.15) backend,
   the goal plan reading it and Monat's budget screens live; step 5 (closing) started 27 Nov 2026.
   What comes next: `docs/ARCHITECTURE.md` § Build plan from 5 Dec 2026 (points 1–4 live 5 Dec 2026, with the fixes from Luis's test of that day; point 5, speed, live 6 Dec 2026; point 6, planned future events, live 7 Dec 2026; point 7, the left-outs, live 7 Dec 2026; the speed round and the goal's two speed passes live 7 Dec 2026,
-  the goal still above its target; §7.29, the 7 Dec answers and left-outs, live 7 Dec 2026; §7.33, the coin average price, live 7 Dec 2026; §7.34, pages fast while an import's jobs run, live 8 Dec 2026).
+  the goal still above its target; §7.29, the 7 Dec answers and left-outs, live 7 Dec 2026; §7.33, the coin average price, live 7 Dec 2026; §7.34, pages fast while an import's jobs run, live 8 Dec 2026; the rest of the pages redesigned as mockups 35a–35f: Zu prüfen (§7.35) and Konten (§7.36) live 8 Dec 2026, Dokumente, Immobilien, Steuern and Einstellungen being commented).
 - Household finances design (phases 6–9): `docs/design/household-finances.md`; a spec wins over it.
 
 ## UI mockups
