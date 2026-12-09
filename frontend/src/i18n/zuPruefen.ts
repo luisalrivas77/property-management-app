@@ -114,6 +114,7 @@ const de = {
       holds_other: "Das Konto hat schon eine andere IBAN; die App überschreibt sie nicht.",
       own_account: "Diese IBAN gehört schon zu einem anderen eigenen Konto.",
       shared: "Über diese IBAN zahlen auch andere Empfänger.",
+      payee: "Diese IBAN gehört zu einem Zahlungsempfänger mit eigener Zuordnung.",
     })[outcome],
 };
 
@@ -216,6 +217,7 @@ const en: typeof de = {
       holds_other: "The account already has another IBAN; the app does not overwrite it.",
       own_account: "This IBAN already belongs to another own account.",
       shared: "Other payees are paid through this IBAN too.",
+      payee: "This IBAN belongs to a payee with its own booking.",
     })[outcome],
 };
 

@@ -697,6 +697,7 @@ class TransferIbanOutcome(StrEnum):
     HAS_IBAN = "holds_other"
     OWN_ACCOUNT = "own_account"
     SHARED_IBAN = "shared"
+    PAYEE = "payee"  # D592 amended: a learned rule or a confirmed non-transfer line names it
 
 
 class TransferCandidate(Schema):

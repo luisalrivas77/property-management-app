@@ -500,6 +500,7 @@ const EVENT_TYPE_DE: Record<EventType, string> = {
   "transaction.resort_proposed": "Feinere Kategorie vorgeschlagen",
   "rule.created": "Regel angelegt",
   "rule.disabled": "Regel deaktiviert",
+  "rule.enabled": "Regel wieder aktiviert",
 };
 const EVENT_TYPE_EN: Record<EventType, string> = {
   "owner.created": "Owner created",
@@ -643,6 +644,7 @@ const EVENT_TYPE_EN: Record<EventType, string> = {
   "transaction.resort_proposed": "Finer category suggested",
   "rule.created": "Rule created",
   "rule.disabled": "Rule disabled",
+  "rule.enabled": "Rule enabled again",
 };
 export const EVENT_TYPE: Record<EventType, string> = localized(EVENT_TYPE_DE, EVENT_TYPE_EN);
 

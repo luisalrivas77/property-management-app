@@ -36,6 +36,7 @@ from hausbuch.db.tables import account as account_table
 from hausbuch.db.tables import account_ownership as ownership_table
 from hausbuch.db.tables import allocation as allocation_table
 from hausbuch.db.tables import event as event_table
+from hausbuch.db.tables import matching_rule as matching_rule_table
 from hausbuch.db.tables import owner as owner_table
 from hausbuch.db.tables import statement_import as import_table
 from hausbuch.db.tables import transaction as transaction_table
@@ -49,6 +50,7 @@ from hausbuch.rules.errors import (
 from hausbuch.rules.exchange import EXCHANGE_PROVIDERS
 from hausbuch.rules.household import ownership as ownership_rules
 from hausbuch.rules.household.taxonomy import allowed_categories
+from hausbuch.rules.matching import TRANSFER_CATEGORIES
 from hausbuch.rules.statements import (
     EMPTY,
     NO_ACCOUNT_OFFER,
@@ -103,7 +105,7 @@ from .events import append_event, diff_changes
 from .iban import protect_iban, protect_ref
 from .lookup import require_row
 from .owners import UNSET, Unset
-from .rules_learned import disable_rule, enabled_rules
+from .rules_learned import disable_rule, enable_rule, enabled_rules
 from .statements import (
     account_numbered,
     derived_opening,
@@ -1010,9 +1012,50 @@ def learn_exchange_deposit_iban(
 # --- An own account's IBAN from a transfer's tick (phase 10 §7.42, D590–D594) ---------------
 
 
+# D590 amended: the kinds of account that learn only from the bank debit paying them (a
+# deposit into an exchange, a card's settlement), never from a credit (a withdrawal, a refund).
+_DEBIT_ONLY = (AccountKind.EXCHANGE.value, AccountKind.CREDIT_CARD.value)
+
+
+def tick_direction_fits(kind: str, line_amount: Decimal) -> bool:
+    """D590 amended: whether a bank line of `line_amount` may teach an account of `kind` its
+    IBAN; False means no tick at all (an exchange's withdrawal, a card's refund)."""
+    return kind not in _DEBIT_ONLY or line_amount < 0
+
+
+def has_payee_answers(conn: Connection, named: bytes) -> bool:
+    """D592 amended: the IBAN has an enabled learned rule, or a confirmed line naming it (its
+    own IBAN or one carried, D437) is booked as something other than a transfer: a payee's
+    IBAN, which the tick never makes an own account's."""
+    r = matching_rule_table.c
+    if (
+        conn.execute(
+            select(r.id)
+            .where(r.enabled.is_(True), r.matcher["counterparty_iban_hmac"].astext == named.hex())
+            .limit(1)
+        ).first()
+        is not None
+    ):
+        return True
+    a, t = allocation_table.c, transaction_table.c
+    return (
+        conn.execute(
+            select(a.id)
+            .join(transaction_table, t.id == a.transaction_id)
+            .where(
+                carried_iban.has_iban(named),
+                a.status == AllocationStatus.CONFIRMED.value,
+                a.category.not_in(sorted(TRANSFER_CATEGORIES)),
+            )
+            .limit(1)
+        ).first()
+        is not None
+    )
+
+
 def transfer_iban_outcome(
     conn: Connection, account_id: UUID, transaction_id: UUID
-) -> TransferIbanOutcome:
+) -> TransferIbanOutcome | None:
     """What the tick „Künftig solche Überträge automatisch verknüpfen“ does with the bank line
     `transaction_id`'s counterparty IBAN (its own, else the one carried from its CSV twin,
     phase 6 D437) for the own account `account_id`, read only (D590, D591; the guards of
@@ -1021,7 +1064,9 @@ def transfer_iban_outcome(
     private account's and names one, no other own account holds it (its IBAN or a card's
     payment IBAN) and the private lines with it carry one payee (services.matching.
     is_shared_iban). A held IBAN is never overwritten (known when it is the same, has_iban
-    when another). services.transfers._Ticks reads the same from memory for the cards."""
+    when another). D590 amended: None (no tick) when an exchange or a card would learn from a
+    credit; D592 amended: payee when the IBAN is a payee's (has_payee_answers).
+    services.transfers._Ticks reads the same for the cards."""
     from .matching import is_shared_iban  # matching imports services that import this module
 
     acc, t = account_table.c, transaction_table.c
@@ -1029,11 +1074,15 @@ def transfer_iban_outcome(
         select(acc.kind, acc.iban_hmac, acc.payment_iban_hmac).where(acc.id == account_id)
     ).one_or_none()
     line = conn.execute(
-        select(carried_iban.iban_hmac().label("named"), acc.purpose)
+        select(carried_iban.iban_hmac().label("named"), acc.purpose, t.amount)
         .join(account_table, acc.id == t.account_id)
         .where(t.id == transaction_id)
     ).one_or_none()
-    if account is None or line is None or line.named is None:
+    if account is None or line is None:
+        return TransferIbanOutcome.NO_IBAN
+    if not tick_direction_fits(account.kind, line.amount):
+        return None
+    if line.named is None:
         return TransferIbanOutcome.NO_IBAN
     if line.purpose != AccountPurpose.PRIVATE.value:
         return TransferIbanOutcome.NOT_PRIVATE
@@ -1051,6 +1100,8 @@ def transfer_iban_outcome(
         return TransferIbanOutcome.OWN_ACCOUNT
     if is_shared_iban(conn, named):
         return TransferIbanOutcome.SHARED_IBAN
+    if has_payee_answers(conn, named):
+        return TransferIbanOutcome.PAYEE
     return TransferIbanOutcome.LEARNED
 
 
@@ -1064,7 +1115,7 @@ def _held_iban(account: Row) -> bytes | None:
 
 def learn_transfer_iban(
     ctx: CommandContext, account_id: UUID, transaction_id: UUID
-) -> TransferIbanOutcome:
+) -> TransferIbanOutcome | None:
     """D590: POST /transfers with the tick ticked. Under the account's row lock (taken before
     the transfer lock, services.transfers._lock_leg_accounts) the outcome is read again; when
     learned, the line's counterparty IBAN, as the bank stored it (masked + HMAC'd, never read
@@ -1077,6 +1128,14 @@ def learn_transfer_iban(
     outcome = transfer_iban_outcome(ctx.conn, account_id, transaction_id)
     if outcome is not TransferIbanOutcome.LEARNED:
         return outcome
+    named = bytes(
+        ctx.conn.execute(
+            select(carried_iban.iban_hmac()).where(transaction_table.c.id == transaction_id)
+        ).scalar_one()
+    )
+    switched = [  # D593 amended: what _own_iban switches off, recorded to switch back on
+        r.id for r in enabled_rules(ctx.conn) if r.matcher.counterparty_iban_hmac == named.hex()
+    ]
     account = ctx.conn.execute(
         select(account_table.c.kind).where(account_table.c.id == account_id)
     ).one()
@@ -1120,6 +1179,7 @@ def learn_transfer_iban(
             iban_masked=line.counterparty_iban_masked,
             payment=payment,
             transaction_id=transaction_id,
+            rules_switched_off=switched,
         ),
     )
     _own_iban(ctx, account_id, bytes(line.counterparty_iban_hmac))
@@ -1167,7 +1227,8 @@ def forget_learned_iban(ctx: CommandContext, account_id: UUID) -> Account:
     """D593: POST /accounts/{id}/learned-iban/forget. The IBAN the tick learned (and nobody
     forgot or replaced since) is removed from the account, recorded as account.iban_forgotten;
     the account then holds none, as before the tick, and a later transfer naming it waits for
-    a person again. Lines and links booked meanwhile stay as they are (a person re-books one
+    a person again; the rules its learning switched off are switched on again
+    (D593 amended). Lines and links booked meanwhile stay as they are (a person re-books one
     in Konten › Umsätze or ends a link with „Verknüpfung lösen“). 409 when the account holds
     no learned IBAN. Append-only: the learned and the forgotten event both stay."""
     _lock(ctx, account_id)
@@ -1187,11 +1248,16 @@ def forget_learned_iban(ctx: CommandContext, account_id: UUID) -> Account:
         .where(account_table.c.id == account_id)
         .values(**values, updated_at=ctx.now)
     )
+    restored = [UUID(str(r)) for r in row.payload.get("rules_switched_off") or []]
+    for rule_id in restored:
+        enable_rule(ctx, rule_id)
     append_event(
         ctx,
         EventType.ACCOUNT_IBAN_FORGOTTEN,
         account_id,
-        AccountIbanForgotten(iban_masked=row.payload["iban_masked"], payment=payment),
+        AccountIbanForgotten(
+            iban_masked=row.payload["iban_masked"], payment=payment, rules_switched_on=restored
+        ),
     )
     return with_learned_iban(ctx.conn, [_account(ctx.conn, account_id)])[0]
 

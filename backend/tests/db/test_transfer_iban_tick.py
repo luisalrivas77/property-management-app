@@ -271,3 +271,162 @@ def test_a_learned_iban_can_be_forgotten(world, bank):
         )
         == []
     )
+
+
+# --- After review (D590–D593 amended) --------------------------------------------------------
+
+
+def _candidate_tick(world: World, leg_id, candidate_id):
+    """The tick the card of either leg shows on the other as its candidate."""
+    for card in _open(world):
+        for mine, theirs in ((leg_id, candidate_id), (candidate_id, leg_id)):
+            if card.leg.id == mine:
+                for c in card.candidates:
+                    if c.id == theirs:
+                        return c.link_tick
+    raise AssertionError("no card holds the pair")
+
+
+def test_a_withdrawal_shows_no_tick_and_learns_nothing(world, bank, blob_store):
+    """D590 amended: a payout IBAN is never an exchange's deposit IBAN."""
+    from db.test_services_exchange_deposit_fee import PAYOUT_IBAN, _exchange, _export, _movements
+
+    exchange = _exchange(world)
+    _export(world, blob_store, exchange.id, "2026-09-01 08:00:00,Withdraw,-500")
+    withdrawal = _movements(world, exchange.id)[Decimal("-500.00")]
+    credit = bank.line(date(2026, 9, 2), "500.00", name="Binance", iban=PAYOUT_IBAN)
+    assert _candidate_tick(world, withdrawal, credit) is None
+    body = TransferLinkRequest(
+        kind=TransferLinkKind.EXCHANGE_EUR,
+        out_movement_id=withdrawal,
+        in_transaction_id=credit,
+        remember_iban=True,
+    )
+    link = world.cmd(transfers.link_by_hand, body, iban_key=TEST_IBAN_KEY)
+    assert link.iban_learned is None
+    assert _iban(world, exchange.id) is None
+    assert _events(world, "account.iban_learned") == []
+
+
+def test_a_card_and_its_write_agree_on_an_exchange_holding_an_iban(world, bank, blob_store):
+    """D591 amended: the card reads the account's held IBAN as the write does."""
+    from db.test_services_exchange_deposit_fee import DEPOSIT_IBAN, _export, _first_link, _movements
+
+    _, exchange, _, _ = _first_link(world, bank, blob_store)  # it holds its deposit IBAN now
+    out = bank.line(date(2026, 10, 12), "-400.00", name="Binance", iban=FRIEND_IBAN)
+    _export(world, blob_store, exchange.id, "2026-10-13 08:00:00,Deposit,400")
+    deposit = _movements(world, exchange.id)[Decimal("400.00")]
+    shown = _candidate_tick(world, deposit, out)
+    assert shown is T.HAS_IBAN
+    body = TransferLinkRequest(
+        kind=TransferLinkKind.EXCHANGE_EUR,
+        out_transaction_id=out,
+        in_movement_id=deposit,
+        remember_iban=True,
+    )
+    assert world.cmd(transfers.link_by_hand, body, iban_key=TEST_IBAN_KEY).iban_learned is shown
+    assert DEPOSIT_IBAN.endswith(_iban(world, exchange.id)[-4:])
+
+
+def test_a_deposit_with_the_tick_learns_the_deposit_iban_and_the_next_links(
+    world, bank, blob_store
+):
+    from db.test_services_exchange_deposit_fee import (
+        DEPOSIT_IBAN,
+        _exchange,
+        _export,
+        _movements,
+        _propose,
+    )
+
+    exchange = _exchange(world)
+    out = bank.line(date(2026, 9, 7), "-900.00", name="Binance", iban=DEPOSIT_IBAN)
+    _propose(world, out, "-900.00")  # the model's guess: D162 (8)'s own box does not apply
+    _export(world, blob_store, exchange.id, "2026-09-08 08:00:00,Deposit,900")
+    deposit = _movements(world, exchange.id)[Decimal("900.00")]
+    assert not any(r.in_movement_id == deposit for r in _links(world))
+    assert _candidate_tick(world, deposit, out) is T.LEARNED
+    body = TransferLinkRequest(
+        kind=TransferLinkKind.EXCHANGE_EUR,
+        out_transaction_id=out,
+        in_movement_id=deposit,
+        remember_iban=True,
+    )
+    link = world.cmd(transfers.link_by_hand, body, iban_key=TEST_IBAN_KEY)
+    assert link.iban_learned is T.LEARNED
+    assert _iban(world, exchange.id) is not None
+    nxt = bank.line(date(2026, 9, 20), "-300.00", name="Binance", iban=DEPOSIT_IBAN)
+    world.cmd(matching.match_line, nxt, iban_key=TEST_IBAN_KEY, ai_available=False)
+    _export(world, blob_store, exchange.id, "2026-09-21 08:00:00,Deposit,300")
+    second = _movements(world, exchange.id)[Decimal("300.00")]
+    assert any(
+        r.out_transaction_id == nxt and r.in_movement_id == second and r.superseded_by is None
+        for r in _links(world)
+    )
+
+
+def _links(world: World):
+    return world.query(lambda c: c.execute(select(link_table)).all())
+
+
+def test_a_card_refund_learns_nothing(world, bank):
+    """D590 amended: a card learns only from the bank debit paying it."""
+    card = Private.__new__(Private)
+    card.world = world
+    with workspace_transaction(world.engine, world.ws) as conn:
+        card.account_id = world._account(conn, DEPOT_B_IBAN, owner=True)
+        conn.execute(
+            update(account_table)
+            .where(account_table.c.id == card.account_id)
+            .values(kind="credit_card", label="Karte", iban_masked=None, iban_hmac=None)
+        )
+    refund = bank.line(MONDAY, "40.00", name="Kartenbank", iban=DEPOT_IBAN, purpose="Erstattung")
+    out = world.query(accounts.transfer_iban_outcome, card.account_id, refund)
+    assert out is None
+
+
+def test_an_iban_with_a_rule_is_greyed_and_never_learned(world, bank):
+    """D592 amended: a payee's IBAN (an enabled learned rule) never becomes an own account's."""
+    from db.test_services_private_matching import _answer_line
+
+    first = bank.line(date(2026, 9, 1), "-500.00", name="Muster", iban=FRIEND_IBAN, purpose="Miete")
+    _answer_line(world, first, "-500.00", "hh_rent", learn=True)
+    a = _depot(world, "Depot A", DEPOT_IBAN)
+    rent = bank.line(MONDAY, "-500.00", name="Muster", iban=FRIEND_IBAN, purpose="Miete")
+    in_a = a.line(MONDAY, "500.00", purpose="Einzahlung")
+    _book(world, in_a, "500.00", C.INTERNAL_TRANSFER_IN)
+    assert world.query(accounts.transfer_iban_outcome, a.account_id, rent) is T.PAYEE
+    link = _link(world, rent, in_a, tick=True)
+    assert link.iban_learned is T.PAYEE
+    assert _iban(world, a.account_id) is None
+
+
+def test_forgetting_switches_back_on_the_rules_learning_switched_off(world, bank, monkeypatch):
+    """D593 amended: the learn event lists the rules it switched off; forget restores them.
+    D592 amended greys the tick while such a rule is on, so only a rule appearing between the
+    check and the write is switched off: the check is stubbed here to let one through."""
+    from db.test_services_private_matching import _answer_line
+
+    from hausbuch.db.tables import matching_rule as rule_table
+
+    monkeypatch.setattr(accounts, "has_payee_answers", lambda conn, named: False)
+    earlier = bank.line(
+        date(2026, 9, 1), "-500.00", name="Depotbank", iban=DEPOT_IBAN, purpose="Sparplan"
+    )
+    _answer_line(world, earlier, "-500.00", "hh_investment", learn=True)
+    a, _, out, in_a, _ = _ambiguous(world, bank)
+    rules = lambda: world.query(  # noqa: E731
+        lambda c: c.execute(select(rule_table.c.id, rule_table.c.enabled)).all()
+    )
+    [(rule_id, on)] = rules()
+    assert on is True
+    link = _link(world, out, in_a, tick=True)
+    assert link.iban_learned is T.LEARNED
+    assert rules() == [(rule_id, False)]
+    [learned] = _events(world, "account.iban_learned")
+    assert learned.payload["rules_switched_off"] == [str(rule_id)]
+    world.cmd(accounts.forget_learned_iban, a.account_id)
+    assert rules() == [(rule_id, True)]
+    [forgot] = _events(world, "account.iban_forgotten")
+    assert forgot.payload["rules_switched_on"] == [str(rule_id)]
+    assert [e.entity_id for e in _events(world, "rule.enabled")] == [rule_id]

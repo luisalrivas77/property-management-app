@@ -474,14 +474,17 @@ class AccountIbanLearned(Schema):
     iban_masked: MaskedIban
     payment: bool = False
     transaction_id: UUID
+    # D593 amended: the learned rules learning switched off, which forgetting switches on.
+    rules_switched_off: list[UUID] = Field(default_factory=list)
 
 
 class AccountIbanForgotten(Schema):
     """Phase 10 §7.42 (D593): a person forgot an IBAN learned by the tick; the account holds
-    none again (masked only)."""
+    none again (masked only), and the rules its learning switched off are on again."""
 
     iban_masked: MaskedIban
     payment: bool = False
+    rules_switched_on: list[UUID] = Field(default_factory=list)
 
 
 class StatementImported(Schema):
@@ -1731,6 +1734,7 @@ class EventType(StrEnum):
 
     RULE_CREATED = "rule.created"
     RULE_DISABLED = "rule.disabled"
+    RULE_ENABLED = "rule.enabled"  # phase 10 D593 amended: a forgotten tick's rules back on
 
     HEALTH_SNAPSHOT_STORED = "health.snapshot_stored"  # phase 9 D242, §11.6
     HOUSEHOLD_SCENARIO_CREATED = "household_scenario.created"  # phase 9 D248, §11.6
@@ -2038,6 +2042,7 @@ EVENT_CATALOG: dict[EventType, EventSpec] = {
     ),
     E.RULE_CREATED: EventSpec(RuleRecorded, "forbidden", "Matching rule learned"),
     E.RULE_DISABLED: EventSpec(RuleRecorded, "forbidden", "Matching rule disabled"),
+    E.RULE_ENABLED: EventSpec(RuleRecorded, "forbidden", "Matching rule enabled again"),
     # Phase 9
     E.HEALTH_SNAPSHOT_STORED: EventSpec(
         HealthSnapshotStored, "forbidden", "A closed month's key figures stored (D242)"

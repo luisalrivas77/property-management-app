@@ -26324,6 +26324,7 @@
           "transaction.resort_proposed",
           "rule.created",
           "rule.disabled",
+          "rule.enabled",
           "health.snapshot_stored",
           "household_scenario.created",
           "household_scenario.withdrawn",
@@ -56427,7 +56428,8 @@
           "known",
           "holds_other",
           "own_account",
-          "shared"
+          "shared",
+          "payee"
         ],
         "title": "TransferIbanOutcome",
         "description": "Phase 10 §7.42 (D590–D592): what the transfer panel's tick „Künftig solche Überträge\nautomatisch verknüpfen“ does with the counterparty IBAN of the pair's bank line for the\nother leg's account (services.transfers._Ticks, accounts.transfer_iban_outcome).\nlearned: the IBAN becomes that account's (offered; on POST /transfers, it was learned).\nEvery other value greys the tick out with its reason: unnamed (neither leg is a bank line\nnaming an IBAN), not_private (the line is the rental account's), known (the other account\nholds this IBAN already), holds_other (it holds another one, never overwritten),\nown_account (another own account holds it), shared (other payees use it too). No value\nand no field name of a card holds the word „IBAN“: a card never names one (tests/api)."

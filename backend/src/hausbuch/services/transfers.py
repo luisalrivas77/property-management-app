@@ -653,18 +653,29 @@ def _context(
 # --- The IBAN tick (phase 10 §7.42, D590–D592) ---------------------------------------------
 
 
-def _iban_pair(a: _Leg, b: _Leg) -> tuple[_Leg, _Leg] | None:
-    """D591: of two legs, the bank line naming an IBAN and the leg whose account that IBAN
-    would be learned for; None when neither is a bank line naming one. When both are, the one
-    whose other account holds no IBAN (the one the tick can teach), else the first."""
-    pairs = [
-        (x, y)
-        for x, y in ((a, b), (b, a))
-        if x.leg.source is TransferLegSource.TRANSACTION and x.leg.counterparty_iban_hmac
-    ]
+def _iban_pair(a: _Leg, b: _Leg, held: dict[UUID, bytes | None]) -> tuple[_Leg, _Leg] | None:
+    """D591: of two legs, the bank line and the leg whose account its counterparty IBAN would
+    be learned for; None when neither is a bank line. A line naming an IBAN first; of two, the
+    one whose other account holds no IBAN (`held`: per account, a card's payment IBAN, else its
+    IBAN, read from the account rows as the write reads them, D591 amended), else the first."""
+    pairs = [(x, y) for x, y in ((a, b), (b, a)) if x.leg.source is TransferLegSource.TRANSACTION]
     if not pairs:
         return None
-    return next((p for p in pairs if p[1].leg.account_iban_hmac is None), pairs[0])
+    named = [p for p in pairs if p[0].leg.counterparty_iban_hmac] or pairs
+    return next((p for p in named if held.get(p[1].leg.account_id) is None), named[0])
+
+
+def _held_ibans(conn: Connection) -> dict[UUID, tuple[str, bytes | None]]:
+    """Per account its kind and the IBAN a transfer to it names (accounts._held_iban): one
+    read for the cards' ticks and the tick's write."""
+    acc = account_table.c
+    return {
+        r.id: (
+            r.kind,
+            r.payment_iban_hmac if r.kind == AccountKind.CREDIT_CARD.value else r.iban_hmac,
+        )
+        for r in conn.execute(select(acc.id, acc.kind, acc.iban_hmac, acc.payment_iban_hmac))
+    }
 
 
 class _Ticks:
@@ -677,25 +688,37 @@ class _Ticks:
         self._conn = conn
         self._window = window
         self._shared: dict[str, bool] = {}
-        self._held: dict[str, set[UUID]] | None = None
+        self._payee: dict[str, bool] = {}
+        self._own: dict[str, set[UUID]] | None = None
+        self._accounts: dict[UUID, tuple[str, bytes | None]] | None = None
 
     def of(self, leg: _Leg, other: _Leg) -> TransferIbanOutcome | None:
+        from .accounts import has_payee_answers, tick_direction_fits  # accounts imports us
+
         if leg.leg.amount is None or other.leg.amount is None:
             return None  # a coin leg (phase 7): the tick is for EUR transfers
-        pair = _iban_pair(leg, other)
+        if self._accounts is None:
+            self._accounts = _held_ibans(self._conn)
+        held = {k: v[1] for k, v in self._accounts.items()}
+        pair = _iban_pair(leg, other, held)
         if pair is None:
             return TransferIbanOutcome.NO_IBAN
         line, target = pair
+        kind, holds = self._accounts.get(target.leg.account_id, ("", None))
+        assert line.leg.amount is not None
+        if not tick_direction_fits(kind, line.leg.amount):
+            return None  # D590 amended: an exchange's withdrawal, a card's refund
         named = line.leg.counterparty_iban_hmac
-        assert named is not None
+        if named is None:
+            return TransferIbanOutcome.NO_IBAN
         if line.purpose is not AccountPurpose.PRIVATE:
             return TransferIbanOutcome.NOT_PRIVATE
-        held = target.leg.account_iban_hmac  # a card's payment IBAN stands for its IBAN
-        if held is not None:
-            return TransferIbanOutcome.KNOWN if held == named else TransferIbanOutcome.HAS_IBAN
-        if self._held is None:
-            self._held = _own_account_sets_of(self._window.accounts(self._conn))
-        if self._held.get(named, set()) - {target.leg.account_id}:
+        if holds is not None:
+            same = bytes(holds).hex() == named
+            return TransferIbanOutcome.KNOWN if same else TransferIbanOutcome.HAS_IBAN
+        if self._own is None:
+            self._own = _own_account_sets_of(self._window.accounts(self._conn))
+        if self._own.get(named, set()) - {target.leg.account_id}:
             return TransferIbanOutcome.OWN_ACCOUNT
         if named not in self._shared:
             from .matching import is_shared_iban  # matching imports this module
@@ -703,6 +726,10 @@ class _Ticks:
             self._shared[named] = is_shared_iban(self._conn, bytes.fromhex(named))
         if self._shared[named]:
             return TransferIbanOutcome.SHARED_IBAN
+        if named not in self._payee:
+            self._payee[named] = has_payee_answers(self._conn, bytes.fromhex(named))
+        if self._payee[named]:
+            return TransferIbanOutcome.PAYEE
         return TransferIbanOutcome.LEARNED
 
 
@@ -723,13 +750,31 @@ def _lock_leg_accounts(ctx: CommandContext, body: TransferLinkCreate) -> None:
     ).all()
 
 
-def _learn_by_tick(ctx: CommandContext, out: _Leg, in_: _Leg) -> TransferIbanOutcome:
-    """D590: the tick on POST /transfers. The IBAN of the pair's bank line is learned for the
-    other leg's account (accounts.learn_transfer_iban, which reads every guard again from the
-    tables under that account's lock); the outcome is what the link records."""
+def _tick_pair(ctx: CommandContext, out: _Leg, in_: _Leg) -> tuple[_Leg, _Leg] | None:
+    held = {k: v[1] for k, v in _held_ibans(ctx.conn).items()}
+    return _iban_pair(out, in_, held)
+
+
+def _tick_before(ctx: CommandContext, out: _Leg, in_: _Leg) -> TransferIbanOutcome | None:
+    """D592 amended: the tick's outcome before the link is written (a re-booking by the link
+    itself never clears a payee's answers), read as the card reads it."""
     from . import accounts  # accounts imports services that import this module
 
-    pair = _iban_pair(out, in_)
+    pair = _tick_pair(ctx, out, in_)
+    if pair is None:
+        return TransferIbanOutcome.NO_IBAN
+    line, target = pair
+    return accounts.transfer_iban_outcome(ctx.conn, target.leg.account_id, line.leg.id)
+
+
+def _learn_by_tick(ctx: CommandContext, out: _Leg, in_: _Leg) -> TransferIbanOutcome | None:
+    """D590: the tick on POST /transfers. The IBAN of the pair's bank line is learned for the
+    other leg's account (accounts.learn_transfer_iban, which reads every guard again from the
+    tables under that account's lock); the outcome is what the link records (None: no tick
+    on this pair, D590 amended)."""
+    from . import accounts  # accounts imports services that import this module
+
+    pair = _tick_pair(ctx, out, in_)
     if pair is None:
         return TransferIbanOutcome.NO_IBAN
     line, target = pair
@@ -743,12 +788,12 @@ def _lock(ctx: CommandContext) -> None:
     """One linker at a time per workspace, so two lines booked at once never both link the
     same counterpart (released at commit or rollback).
 
-    Lock order (D162 amended (8), fixed 16 Nov 2026): an exchange account's row is always
-    taken before this lock, never after it. An exchange import locks its account's row and
-    then takes this lock in its relink, so a command that may learn an exchange's deposit IBAN
-    (accounts.learn_exchange_deposit_iban locks that row) takes the row first too:
-    link_by_hand through _lock_exchanges, a person's answer with the deposit box ticked through
-    lock_deposit_exchange."""
+    Lock order (D162 amended (8), fixed 16 Nov 2026; phase 10 §7.42 (a)): an account's row
+    is always taken before this lock, never after it. An import locks its account's row and
+    then takes this lock in its relink, so a command that may learn an account's IBAN (it
+    locks that row) takes the row first too: link_by_hand through _lock_exchanges, or with the
+    transfer tick through _lock_leg_accounts (every leg's account); a person's answer with the
+    deposit box ticked through lock_deposit_exchange."""
     key = func.hashtextextended(f"transfer_link:{ctx.workspace_id}", 0)
     ctx.conn.execute(select(func.pg_advisory_xact_lock(key)))
 
@@ -1383,23 +1428,29 @@ def link_by_hand(
 
     The exchange's row is locked before the transfer lock (_lock's lock order, D162 amended
     (8)), so a link by hand and an exchange import never wait for each other in a circle."""
-    tick = bool(getattr(body, "remember_iban", False))
+    from .chain import transfers as chain_transfers  # it imports this module
+
+    coin = chain_transfers.is_coin_link(
+        ctx.conn, body
+    )  # decided first: a coin link keeps its locks
+    tick = not coin and bool(getattr(body, "remember_iban", False))
     if tick:
         _lock_leg_accounts(ctx, body)  # D590: learning locks the other leg's account
     else:
         _lock_exchanges(ctx, (body.out_movement_id, body.in_movement_id))
     _lock(ctx)
-    from .chain import transfers as chain_transfers  # it imports this module
-
-    if chain_transfers.is_coin_link(ctx.conn, body):
+    if coin:
         # Phase 7 step 5 (D184): two coin legs, linked by the chain matcher's rules.
         return chain_transfers.link_by_hand(ctx, body)
     out, in_ = _pair(ctx.conn, body)
+    before = _tick_before(ctx, out, in_) if tick else None
     found = _link_eur_by_hand(ctx, body, out, in_, iban_key)
     if not tick:
         return found
-    # D590: the person's tick, after the link (or the one already there) stands.
-    return found.model_copy(update={"iban_learned": _learn_by_tick(ctx, out, in_)})
+    # D590: the person's tick, after the link (or the one already there) stands; D592
+    # amended: refused when the card's check before the link did not offer it.
+    learned = _learn_by_tick(ctx, out, in_) if before is TransferIbanOutcome.LEARNED else before
+    return found.model_copy(update={"iban_learned": learned})
 
 
 def _link_eur_by_hand(

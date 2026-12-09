@@ -458,6 +458,7 @@ TABLES: dict[str, frozenset[str]] = {
             "event:transaction.reallocated",
             "event:wallet.deposit_looked_up",
             "exchange_withdrawal_pair",
+            "matching_rule",  # phase 10 D592 amended: the tick's payee check
             "movement_group",
             "statement_import",
             "transaction",

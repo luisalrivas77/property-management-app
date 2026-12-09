@@ -434,6 +434,29 @@ def disable_rule(ctx: CommandContext, rule_id: UUID) -> MatchingRule:
     return to_rule(row)
 
 
+def enable_rule(ctx: CommandContext, rule_id: UUID) -> MatchingRule:
+    """Switch a rule on again (rule.enabled; phase 10 D593 amended: forgetting an IBAN the
+    transfer tick learned restores the rules its learning switched off). A no-op for a rule
+    already on."""
+    row = require_row(ctx.conn, rule_table, EntityType.RULE, rule_id, for_update=True)
+    rule = to_rule(row)
+    if rule.enabled:
+        return rule
+    row = ctx.conn.execute(
+        update(rule_table)
+        .where(rule_table.c.id == rule_id)
+        .values(enabled=True, updated_at=ctx.now)
+        .returning(*rule_table.c)
+    ).one()
+    append_event(
+        ctx,
+        EventType.RULE_ENABLED,
+        rule_id,
+        RuleRecorded.of(MatchingRuleCreate.model_validate(rule.model_dump(include=_CREATE))),
+    )
+    return to_rule(row)
+
+
 def record_hit(ctx: CommandContext, rule_id: UUID) -> None:
     ctx.conn.execute(
         update(rule_table)
