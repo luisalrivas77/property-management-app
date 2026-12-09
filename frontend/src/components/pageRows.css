@@ -87,3 +87,9 @@ li.superseded .row-amount {
 .property-anchor {
   scroll-margin-top: calc(var(--topbar-height) + 16px);
 }
+
+/* A replaced row of the Mietstaffel, struck through (mockup 35d frame 20). */
+.rs-struck {
+  text-decoration: line-through;
+  opacity: 0.7;
+}

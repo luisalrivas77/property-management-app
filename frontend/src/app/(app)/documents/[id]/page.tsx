@@ -109,6 +109,7 @@ export default function DocumentPage() {
                       <TypingForm
                         key={`${data.document.updated_at}-${data.extraction?.version ?? 0}`}
                         detail={data}
+                        proposal={proposal}
                         onSubmit={() => setTypingSaved(false)}
                         onSaved={() => {
                           setTypingSaved(true);
@@ -248,7 +249,20 @@ function handValues(
   };
 }
 
-function TypingForm({ detail, onSubmit, onSaved }: { detail: DocumentDetail; onSubmit: () => void; onSaved: () => void }) {
+const HAND_KEYS = ["amount_total", "counterparty", "period_start", "period_end", "reference", "notes"];
+
+function TypingForm({
+  detail,
+  proposal,
+  onSubmit,
+  onSaved,
+}: {
+  detail: DocumentDetail;
+  /** The newest suggestion (undefined while it loads): a read that failed or was held back opens the hand fields. */
+  proposal: Proposal | null | undefined;
+  onSubmit: () => void;
+  onSaved: () => void;
+}) {
   const t = useT(documentPage);
   const typing = detail.document.typing;
   // The hand fields as the API reads them from the current extraction (D37): a manual one's own
@@ -280,6 +294,8 @@ function TypingForm({ detail, onSubmit, onSaved }: { detail: DocumentDetail; onS
   const [notes, setNotes] = useState(initialInputs.notes);
   const [busy, setBusy] = useState(false);
   const form = useFormErrors(TYPING_KEYS);
+  const refusedHand = HAND_KEYS.some((key) => form.of(`fields.${key}`).length > 0);
+  const handOpen = !typing || proposal?.status === "failed" || proposal?.status === "blocked_tenant_data" || refusedHand;
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -380,8 +396,11 @@ function TypingForm({ detail, onSubmit, onSaved }: { detail: DocumentDetail; onS
         </Field>
         )}
       </div>
-      <fieldset className="stack">
-        <legend>{t.handFields}</legend>
+      {/* Mockup 35c frame 12 (§7.44 (b)): the hand fields fold under „Von Hand eingeben“; they open
+          by themselves when the document has no typing yet or the AI could not read it, and when a
+          field was refused (so its message is seen). */}
+      <details className="stack dk-hand" open={handOpen} hidden={available.size === 0 && !extraction}>
+        <summary>{t.byHand}</summary>
         {extraction && aiReading ? (
           <p className="muted">
             {available.size > 0
@@ -455,7 +474,7 @@ function TypingForm({ detail, onSubmit, onSaved }: { detail: DocumentDetail; onS
             ) : null}
           </div>
         ) : null}
-      </fieldset>
+      </details>
       <Submit busy={busy}>{t.saveTyping}</Submit>
       <FormBanner errors={form.errors} />
     </form>

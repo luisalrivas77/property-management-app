@@ -16,6 +16,10 @@ export const owners = defineMessages({
     churchTaxNo: "nein",
     edit: "Bearbeiten",
     income: "Einkommen",
+    // §7.44 (c), mockup 35d frames 29–30: the list as a card, a row opens the form in a panel
+    rowSub: (taxRef: string, church: string) => `Steuer-ID-Referenz: ${taxRef} · Kirchensteuer ${church}`,
+    editEyebrow: "Eigentümer · Bearbeiten",
+    back: "Immobilien",
     incomeMoved:
       "Das erwartete Bruttogehalt, Lohnsteuerbescheinigungen und Gehaltsabrechnungen, ein Bescheid, Kinder und Haushalt stehen unter Steuern › Eure Angaben, zusammen mit allem anderen, was die Anlagen lesen.",
     openYourDetails: "Eure Angaben öffnen ›",
@@ -47,6 +51,9 @@ export const owners = defineMessages({
     churchTaxNo: "no",
     edit: "Edit",
     income: "Income",
+    rowSub: (taxRef: string, church: string) => `Tax ID reference: ${taxRef} · church tax ${church}`,
+    editEyebrow: "Owner · Edit",
+    back: "Properties",
     incomeMoved:
       "The expected gross pay, Lohnsteuerbescheinigungen (annual wage tax certificates) and Gehaltsabrechnungen (payslips), an assessment, children and household are under Taxes › Your details, with everything else the forms read.",
     openYourDetails: "Open your details ›",

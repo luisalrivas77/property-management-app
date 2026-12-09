@@ -17,8 +17,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import { api, ok } from "@/api/client";
 import type { Owner, Tenant } from "@/api/schemas";
-import { DetailLayout, useDetail } from "@/components/DetailPanel";
-import { Card, CardHead, Chip } from "@/components/kit";
+import { DetailLayout, DetailPanel, useDetail } from "@/components/DetailPanel";
+import { Card, CardHead, Chip, LinkCard, LinkRow, PanelBody, RowList } from "@/components/kit";
 import {
   AreaPanel,
   CostPanel,
@@ -175,6 +175,7 @@ function List({
   const milestones = useDetail("kaufmeilen");
   const planShare = useDetail("plananteil");
   const edit = useDetail("bearbeiten");
+  const persons = useDetail("personen");
 
   // The flat whose open panel needs the folded reads (its rows' lines, Dokumente's count).
   const byId = (id: string | null | undefined) =>
@@ -280,6 +281,8 @@ function List({
         onClose={milestones.close}
       />
     );
+  } else if (persons.id) {
+    panel = <PersonsPanel owners={data.owners.length} tenants={data.tenants.length} onClose={persons.close} />;
   } else if (planShare.id && byId(planShare.id)) {
     panel = (
       <PlanSharePanel
@@ -299,6 +302,8 @@ function List({
           {flats.map((flat) => (
             <FlatCard key={flat.property.id} flat={flat} />
           ))}
+          {/* §7.44 (d): one quiet row to the people lists, which no flat's card holds any more. */}
+          <LinkCard link={persons.linkProps("alle")} label={t.allPersons} sub={t.allPersonsLine} />
         </div>
       </div>
     </DetailLayout>
@@ -333,5 +338,23 @@ function FlatCard({ flat }: { flat: Flat }) {
         ) : null}
       </span>
     </Card>
+  );
+}
+
+/** „Alle Personen“: the two people lists, each with its count (§7.44 (d)). */
+function PersonsPanel({ owners, tenants, onClose }: { owners: number; tenants: number; onClose: () => void }) {
+  const t = useT(messages);
+  return (
+    <DetailPanel title={t.allPersons} backLabel={t.title} onClose={onClose}>
+      <PanelBody>
+        <Card variant="top" tone="kb" label={t.allPersons}>
+          <CardHead icon="P">{t.allPersons}</CardHead>
+          <RowList>
+            <LinkRow link={{ href: "/owners" }} label={t.ownersRow} figure={String(owners)} />
+            <LinkRow link={{ href: "/tenants" }} label={t.tenantsRow} figure={String(tenants)} />
+          </RowList>
+        </Card>
+      </PanelBody>
+    </DetailPanel>
   );
 }

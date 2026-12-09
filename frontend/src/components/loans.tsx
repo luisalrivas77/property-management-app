@@ -16,7 +16,8 @@ import { loans } from "@/i18n/loans";
 import { Icon } from "@/lib/icons";
 
 import { DetailPanel, type Detail } from "./DetailPanel";
-import { Facts, Loading } from "./ui";
+import { Calc, Card, CardHead, Chip, FigureRow, PanelBody, PanelHead, RowList } from "./kit";
+import { Loading } from "./ui";
 import { useLoad } from "./useLoad";
 
 import "./pageRows.css";
@@ -141,29 +142,53 @@ export function SchedulePanel({
   rates,
   years,
   backLabel,
+  eyebrow,
 }: {
   schedule: LoanSchedule;
   rates: Detail;
   years: Detail;
   backLabel: string;
+  /** „<flat> · Darlehen“ above the head (frame 15). */
+  eyebrow?: string;
 }) {
   const t = useT(loans);
   const f = useFormat();
   const entry = rates.id ? schedule.entries.find((e) => String(e.number) === rates.id) : undefined;
+  // Frame 15 (§7.44 (c)): the instalment's head with its rate, its due day and „Rate 2 von 120“;
+  // „Aufteilung“ as a sum (Zinsen + Tilgung = Rate, every figure the schedule's), „Restschuld“
+  // before and after, the rate and the interest days.
   if (entry) {
     return (
       <DetailPanel title={t.ratePanel(entry.number, schedule.entries.length)} backLabel={backLabel} onClose={rates.close}>
-        <Facts
-          rows={[
-            [t.due, f.date(entry.due_on)],
-            [t.rate, f.money(entry.payment)],
-            [t.interest, f.money(entry.interest)],
-            [t.principalPart, f.money(entry.principal)],
-            [t.openingBalance, f.money(entry.opening_balance)],
-            [t.closingBalance, f.money(entry.closing_balance)],
-            [t.rateAndDays, `${f.percent(entry.rate)} · ${t.days(entry.interest_days, entry.follow_up_days)}`],
-          ]}
+        <PanelHead
+          eyebrow={eyebrow}
+          number={f.money(entry.payment)}
+          tone="warn"
+          chips={<Chip neutral>{t.rateOf(entry.number, schedule.entries.length)}</Chip>}
+          sub={t.dueOn(f.date(entry.due_on))}
         />
+        <PanelBody>
+          <Card variant="top" tone="kc" label={t.splitTitle}>
+            <CardHead>{t.splitTitle}</CardHead>
+            <Calc
+              label={t.splitTitle}
+              lines={[
+                { op: "", label: t.interest, value: f.money(entry.interest) },
+                { op: "+", label: t.principalPart, value: f.money(entry.principal) },
+                { op: "=", label: t.rate, value: f.money(entry.payment) },
+              ]}
+            />
+            <p className="k-note">{t.deductNote}</p>
+          </Card>
+          <Card variant="top" tone="kc" label={t.balanceTitle}>
+            <CardHead>{t.balanceTitle}</CardHead>
+            <RowList>
+              <FigureRow label={t.before} figure={f.money(entry.opening_balance)} />
+              <FigureRow label={t.after} figure={f.money(entry.closing_balance)} />
+              <FigureRow label={t.rateAndDays} figure={`${f.percent(entry.rate)} · ${t.days(entry.interest_days, entry.follow_up_days)}`} />
+            </RowList>
+          </Card>
+        </PanelBody>
       </DetailPanel>
     );
   }
@@ -171,14 +196,27 @@ export function SchedulePanel({
   if (year) {
     return (
       <DetailPanel title={t.yearPanel(year.year)} backLabel={backLabel} onClose={years.close}>
-        <Facts
-          rows={[
-            [t.interest, f.money(year.interest)],
-            [t.principalPart, f.money(year.principal)],
-            [t.payments, f.money(year.payment)],
-            [t.closingYear, f.money(year.closing_balance)],
-          ]}
-        />
+        <PanelHead eyebrow={eyebrow} number={f.money(year.payment)} tone="warn" chips={<Chip neutral>{t.yearTitle(year.year)}</Chip>} />
+        <PanelBody>
+          <Card variant="top" tone="kc" label={t.splitTitle}>
+            <CardHead>{t.splitTitle}</CardHead>
+            <Calc
+              label={t.splitTitle}
+              lines={[
+                { op: "", label: t.interest, value: f.money(year.interest) },
+                { op: "+", label: t.principalPart, value: f.money(year.principal) },
+                { op: "=", label: t.payments, value: f.money(year.payment) },
+              ]}
+            />
+            <p className="k-note">{t.deductNote}</p>
+          </Card>
+          <Card variant="top" tone="kc" label={t.balanceTitle}>
+            <CardHead>{t.balanceTitle}</CardHead>
+            <RowList>
+              <FigureRow label={t.closingYear} figure={f.money(year.closing_balance)} />
+            </RowList>
+          </Card>
+        </PanelBody>
       </DetailPanel>
     );
   }

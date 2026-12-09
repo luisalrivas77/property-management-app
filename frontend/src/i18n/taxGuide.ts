@@ -89,6 +89,8 @@ export const taxGuide = defineMessages({
     enter: "Eintragen",
     allInputs: (n: number) => `Alle ${n} Angaben ▾`,
     fewerInputs: "Weniger ▴",
+    // §7.44: „Was noch fehlt“ of the steps folds after five rows
+    allPoints: (n: number) => `Alle ${n} Punkte ▾`,
     repairsCounted: "Zählt zur 15-%-Grenze",
     repairsCount: (n: number) => (n === 1 ? "1 Rechnung" : `${n} Rechnungen`),
     repairsSortTitle: "Einordnen",
@@ -310,6 +312,7 @@ export const taxGuide = defineMessages({
     enter: "Enter",
     allInputs: (n: number) => `All ${n} details ▾`,
     fewerInputs: "Fewer ▴",
+    allPoints: (n: number) => `All ${n} points ▾`,
     repairsCounted: "Counts towards the 15 % limit",
     repairsCount: (n: number) => (n === 1 ? "1 invoice" : `${n} invoices`),
     repairsSortTitle: "Sorting",

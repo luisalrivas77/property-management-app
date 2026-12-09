@@ -95,17 +95,29 @@ export function TaxRow({
 }
 
 /** A card's rows (`li`): the first five, the rest under „Alle N ▾“ (the cards rule). */
-export function FoldList({ items, more, fewer }: { items: ReactNode[]; more: (n: number) => string; fewer: string }) {
+export function FoldList({
+  items,
+  more,
+  fewer,
+  todos,
+}: {
+  items: ReactNode[];
+  more: (n: number) => string;
+  fewer: string;
+  /** To-do rows (the kit's `TodoRow`) instead of this file's rows. */
+  todos?: boolean;
+}) {
+  const list = todos ? "k-todos" : "k-rows tax-k-rows tax-k-list";
   return (
     <>
-      <ul className="k-rows tax-k-rows tax-k-list">{items.slice(0, 5)}</ul>
+      <ul className={list}>{items.slice(0, 5)}</ul>
       {items.length > 5 ? (
         <details className="k-fold">
           <summary className="k-fold-toggle">
             <span className="k-fold-o">{more(items.length)}</span>
             <span className="k-fold-c">{fewer}</span>
           </summary>
-          <ul className="k-rows tax-k-rows tax-k-list">{items.slice(5)}</ul>
+          <ul className={list}>{items.slice(5)}</ul>
         </details>
       ) : null}
     </>

@@ -236,3 +236,51 @@ button.tax-k-cash:not(:disabled):hover { background: none; border-color: transpa
 .tax-k-trip .k-seg { align-self: flex-start; max-width: 100%; }
 .tax-k-list { list-style: none; margin: 0; padding: 0; }
 .tax-k-list > li { margin: 0; }
+
+/* A missing item as the first, washed row of the card it belongs to (frame 8, §7.44 (a)). */
+.k-todo.k-todo-warn {
+  margin: 4px -8px;
+  padding: 8px;
+  border-top: 0;
+  border-radius: 10px;
+  background: var(--kit-warntint);
+}
+.k-todo.k-todo-warn .k-sub { color: var(--kit-warn); }
+.k-todo.k-todo-warn + .k-todo { border-top: 0; }
+
+/* Frame 16: a point's actions as buttons under its cards; the first filled, the others outlined. */
+.tax-k-pointacts,
+.tax-k-pointacts .stack,
+.tax-k-pointacts .row { display: flex; flex-direction: column; gap: 8px; width: 100%; }
+.tax-k-pointacts :is(a, button) {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 44px;
+  margin: 0;
+  padding: 8px 14px;
+  border: 1.5px solid var(--kit-accent);
+  border-radius: 12px;
+  background: transparent;
+  color: var(--kit-accent);
+  font: inherit;
+  font-weight: 800;
+  text-align: center;
+  text-decoration: none;
+}
+.tax-k-pointacts > :first-child:is(a, button),
+.tax-k-pointacts > :first-child :is(a, button):first-of-type {
+  background: var(--kit-accent);
+  color: var(--kit-surf);
+}
+.tax-k-col-btns > button.tax-k-later {
+  align-self: center;
+  width: auto;
+  border: 0;
+  background: transparent;
+  color: var(--kit-muted);
+  font-weight: 700;
+  text-decoration: underline;
+}

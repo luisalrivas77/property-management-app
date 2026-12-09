@@ -25,12 +25,13 @@ import { taxGuide as messages } from "@/i18n/taxGuide";
 import { taxDraft } from "@/i18n/taxDraft";
 import { angaben as angabenText } from "@/i18n/angaben";
 import { todosText } from "@/i18n/todos";
+import { common } from "@/i18n/common";
 import { ErrorNotice } from "@/lib/ErrorNotice";
 import { Icon } from "@/lib/icons";
 
 import { DetailLayout, DetailPanel, useDetail } from "./DetailPanel";
-import { openDetail, replaceWithDetail } from "@/lib/detailHash";
-import { Calc, Card, CardHead, Chip, PanelBody, PanelHead } from "./kit";
+import { detailHref, openDetail, replaceWithDetail } from "@/lib/detailHash";
+import { Calc, Card, CardHead, Chip, Count, PanelBody, PanelHead, TodoRow } from "./kit";
 import { FoldList, TaxRow, TaxRows } from "./taxRows";
 import { ReadUpload } from "./documents";
 import { QuestionnaireFlow } from "./questionnaire";
@@ -739,9 +740,52 @@ function usePointScope(
   return { scope, contexts };
 }
 
-/** A step's own points as „Was noch fehlt“ (Eure Angaben and Immobilie). */
-function StepPoints({ entries, empty, loading, titleId }: { entries: TodoEntry[]; empty: string; loading: boolean; titleId: string }) {
-  return <TodoList titleId={titleId} entries={entries} empty={empty} loading={loading} />;
+/** A step's own points as „Was noch fehlt“ (Eure Angaben and Immobilie), as drawn in frame 8 and
+ * on Übersicht's „Jetzt dran“ (§7.44 (a)): a kit card, each point one row (its title, its
+ * property or owner under it, its button) whose „›“ opens the point's own panel on Prüfen und
+ * abgeben (frame 16), where its explanation lives; the first five rows, the rest under „Alle N
+ * Punkte ▾“. No „Warum?“ fold inside the row. */
+function StepPoints({
+  entries,
+  empty,
+  loading,
+  titleId,
+  year,
+}: {
+  entries: TodoEntry[];
+  empty: string;
+  loading: boolean;
+  titleId: string;
+  year: number;
+}) {
+  const t = useT(messages);
+  const n = useT(todosText);
+  const c = useT(common);
+  return (
+    <Card variant="top" tone="warn" label={n.stillMissing}>
+      <CardHead>
+        <span id={titleId}>{n.stillMissing}</span> {entries.length > 0 ? <Count>{entries.length}</Count> : null}
+      </CardHead>
+      {entries.length === 0 ? (
+        <p className="k-oneline">{loading ? c.loading : empty}</p>
+      ) : (
+        <FoldList
+          todos
+          items={entries.map((entry) => (
+            <TodoRow
+              key={entry.key}
+              link={{ href: `${taxStepHref(year, "pruefen")}${detailHref(POINT_DETAIL_KIND, entry.key)}` }}
+              title={entry.title}
+              sub={entry.context}
+              action={entry.action}
+            />
+          ))}
+          more={(count) => t.allPoints(count)}
+          fewer={t.fewerInputs}
+        />
+      )}
+    </Card>
+  );
 }
 
 /** The points of Eure Angaben (phase 10 D290), at the top of Steuern › Eure Angaben. */
@@ -795,7 +839,7 @@ function AngabenPointList({
     .map((p) => pointEntry(p, scope, t))
     .filter((e): e is TodoEntry => e !== null);
   if (entries.length === 0) return null;
-  return <StepPoints titleId="tax-angaben-points" entries={entries} empty={empty} loading={false} />;
+  return <StepPoints titleId="tax-angaben-points" entries={entries} empty={empty} loading={false} year={guide.tax_year} />;
 }
 
 // --- the Immobilie step ----------------------------------------------------------------------
@@ -834,6 +878,9 @@ export function useOpenAnchor() {
     };
   }, []);
 }
+
+/** The point code of a missing comparable rent (rules/tax_guide.py), whose gap sits in its own card. */
+const MARKET_RENT_CODE = "reduced_rent.no_market_rent";
 
 /** The Immobilie step's input panels (frames 8, 10, 11, 12): `#d-<kind>-<property id>`. */
 const INPUT_PANELS = {
@@ -942,7 +989,6 @@ function PropertyStep({
   return (
     <div className="stack tax-guide">
       <StepHead guide={guide} kind="property" propertyId={propertyId} title={t.stepProperty(property?.label ?? t.unknownProperty)} />
-      <p className="muted">{t.propertyIntro}</p>
       <PropertyStepBody key={propertyId} guide={guide} properties={properties} propertyId={propertyId} property={property} onChanged={onChanged} />
     </div>
   );
@@ -982,10 +1028,25 @@ function PropertyStepBody({
   }, [reloadInputs, scopeChanged]);
   useOpenAnchor();
 
+  // Frame 8: what is missing is the first, washed row of the card it belongs to, with its button
+  // in the row (no card of its own for it): the comparable rent in its own card, every other
+  // point at the top of „Angaben zur Immobilie“.
   const entries = (guide.points ?? [])
     .filter((p) => p.step === "property" && p.property_id === propertyId)
-    .map((p) => pointEntry(p, scope, t))
-    .filter((e): e is TodoEntry => e !== null);
+    .map((p) => ({ code: p.code, entry: pointEntry(p, scope, t) }))
+    .filter((e): e is { code: string; entry: TodoEntry } => e.entry !== null);
+  const missingRow = (entry: TodoEntry) => (
+    <TodoRow
+      key={`missing-${entry.key}`}
+      warn
+      link={{ href: `${taxStepHref(year, "pruefen")}${detailHref(POINT_DETAIL_KIND, entry.key)}` }}
+      title={entry.title}
+      sub={entry.context}
+      action={entry.action}
+    />
+  );
+  const rentGap = entries.find((e) => e.code === MARKET_RENT_CODE);
+  const otherGaps = entries.filter((e) => e !== rentGap);
   const live = liveRows(inputs.data ?? []);
   const of = (kind: TaxInput["kind"]) => live.filter((r) => r.kind === kind);
   const usefulLife = of("useful_life")[0];
@@ -1100,45 +1161,45 @@ function PropertyStepBody({
       row: <TaxRow link={repairsDetail.linkProps(propertyId)} letter="R" tone="cre" title={t.rowElections} sub={value(t.electionsValue(elections.length))} />,
     },
     {
-      key: "miete",
-      missing: false,
-      row: (
-        <TaxRow
-          href={areaHref(propertyId, "einheiten")}
-          letter="O"
-          tone="cre"
-          title={t.rowMarketRent}
-          sub={value(
-            marketRents.length > 0
-              ? t.marketRentValue(marketRents.map((r) => ("cold_rent_per_m2" in r.value ? f.money(r.value.cold_rent_per_m2) : "")).join(", "))
-              : t.notEntered,
-          )}
-        />
-      ),
-    },
-    {
       key: "uebergabe",
       missing: false,
       row: <TaxRow href={areaHref(propertyId, "kauf")} letter="Ü" tone="cre" title={t.rowHandover} sub={property ? f.date(property.purchase_date) : "…"} />,
     },
   ];
   const ordered = [...rows.filter((r) => r.missing), ...rows.filter((r) => !r.missing)];
+  const marketRentSub = value(
+    marketRents.length > 0
+      ? t.marketRentValue(marketRents.map((r) => ("cold_rent_per_m2" in r.value ? f.money(r.value.cold_rent_per_m2) : "")).join(", "))
+      : t.notEntered,
+  );
 
   return (
     <DetailLayout panel={panel}>
-      <StepPoints titleId="tax-step-points" entries={entries} empty={t.propertyEmpty} loading={contexts.loading && !contexts.data} />
       <section className="k-card k-top k-tone-cre" aria-labelledby="tax-guide-inputs">
         <CardHead icon="A">
           <span id="tax-guide-inputs">{t.inputsTitle}</span>
         </CardHead>
         <FoldList
-          items={ordered.map((r) => (
-            <li key={r.key}>{r.row}</li>
-          ))}
+          items={[
+            ...otherGaps.map((g) => missingRow(g.entry)),
+            ...ordered.map((r) => (
+              <li key={r.key}>{r.row}</li>
+            )),
+          ]}
           more={(n) => t.allInputs(n)}
           fewer={t.fewerInputs}
         />
         {!draft && contexts.data ? <p className="muted">{t.noDraft}</p> : null}
+      </section>
+      {/* The comparable rent (frame 8): its own card; missing, its gap is the card's first row. */}
+      <section className="k-card k-top k-tone-cre" aria-label={t.rowMarketRent}>
+        {rentGap ? (
+          <ul className="k-todos">{missingRow(rentGap.entry)}</ul>
+        ) : (
+          <TaxRows label={t.rowMarketRent}>
+            <TaxRow href={areaHref(propertyId, "einheiten")} letter="O" tone="cre" title={t.rowMarketRent} sub={marketRentSub} />
+          </TaxRows>
+        )}
       </section>
       {/* The 15 % limit (frames 8 and 9): its own card; „›“ opens the panel with the calculation. */}
       <section id="tax-limit" className="k-card k-top k-tone-cfr" aria-label={t.rowLimit}>
@@ -1716,7 +1777,15 @@ function PointPanel({
   const n = useT(todosText);
   const router = useRouter();
   const entry = point ? pointEntry(point, scope, t) : null;
-  const sentence = point?.warning ? WARNING_TEXT[point.warning.code](point.warning.params ?? {}) : point?.item ? requirementGuide(point.item.code).hint : null;
+  const sentence = point?.warning ? WARNING_TEXT[point.warning.code](point.warning.params ?? {}) : null;
+  // Frame 16 (§7.44 (a)): „Was zu tun ist“ holds the one instruction (the to-do text the guide
+  // already has for this kind, todos.tsx); „Warum?“ is its own card with what the rule found (the
+  // warning's sentence) and, for a checklist row, what its document is for (the requirement's
+  // hint). The actions are buttons under the cards (Q-O400 answered: the finding is the reason).
+  const finding = sentence && sentence !== entry?.title && sentence !== entry?.text ? sentence : null;
+  const instruction = entry?.text ?? null;
+  const hint = point?.item ? requirementGuide(point.item.code).hint : null;
+  const reason = hint && hint !== instruction && hint !== entry?.title && hint !== finding ? hint : null;
 
   function retarget(event: MouseEvent<HTMLDivElement>) {
     const anchor = (event.target as HTMLElement).closest("a");
@@ -1734,17 +1803,17 @@ function PointPanel({
   const buttons = (
     <div className="k-btns tax-k-col-btns">
       {onNext ? (
-        <button type="button" className="k-btn" onClick={onNext}>
+        <button type="button" className="k-btn k-sec" onClick={onNext}>
           {t.nextPoint}
         </button>
       ) : null}
-      <button type="button" className="k-btn k-sec" onClick={onClose}>
+      <button type="button" className="link tax-k-later" onClick={onClose}>
         {t.later}
       </button>
     </div>
   );
-  // Frame 16: the point's place as chips, „Was zu tun ist“ with its one button, „Warum?“ as a
-  // card, then „Nächster Punkt“ and „Später“.
+  // Frame 16: the point's place as chips, „Was zu tun ist“ and „Warum?“ as cards, the actions as
+  // buttons (the first filled), then „Nächster Punkt“ outlined and „Später“ as a plain link.
   return (
     <DetailPanel title={entry?.title ?? t.pointGone} backLabel={t.stepReview} onClose={onClose}>
       {point && entry ? (
@@ -1757,22 +1826,23 @@ function PointPanel({
             sub={entry.context}
           />
           <PanelBody>
-            {(sentence && sentence !== entry.title) || entry.action ? (
+            {instruction ? (
               <Card variant="top" tone="accent" label={t.whatToDo}>
                 <CardHead icon="→">{t.whatToDo}</CardHead>
-                {sentence && sentence !== entry.title ? <p className="k-oneline">{sentence}</p> : null}
-                {entry.action ? (
-                  <div className="row todo-actions" onClickCapture={retarget}>
-                    {entry.action}
-                  </div>
-                ) : null}
+                <p className="k-oneline todo-text">{instruction}</p>
               </Card>
             ) : null}
-            {entry.text ? (
+            {finding || reason ? (
               <Card variant="top" tone="cfr" label={n.why}>
                 <CardHead icon="?">{n.why}</CardHead>
-                <p className="k-oneline todo-text">{entry.text}</p>
+                {finding ? <p className="k-oneline todo-text">{finding}</p> : null}
+                {reason ? <p className="k-oneline todo-text">{reason}</p> : null}
               </Card>
+            ) : null}
+            {entry.action ? (
+              <div className="tax-k-pointacts" onClickCapture={retarget}>
+                {entry.action}
+              </div>
             ) : null}
             {buttons}
           </PanelBody>

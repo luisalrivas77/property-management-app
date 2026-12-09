@@ -248,20 +248,20 @@ function EraseForm({ tenant, onDone }: { tenant: Tenant; onDone: () => void }) {
     }
   }
 
+  // Mockup 35d frame 33 (§7.44 (c)): the question as one card, the reason it cannot be done yet as
+  // a warning card, the one red button under them; the same request, the same checkbox.
   const hold = error instanceof ApiError && error.kind === "retention_hold" ? error.body?.result : null;
   return (
-    <div className="stack">
-      <p>{t.eraseConfirm(tenantName(tenant))}</p>
-      <p className="muted">{t.eraseIntro}</p>
-      <label className="inline">
-        <input type="checkbox" checked={onRequest} onChange={(e) => setOnRequest(e.target.checked)} />
-        {t.onRequest}
-      </label>
-      <div>
-        <button type="button" className="danger" onClick={() => void erase()} disabled={busy}>
-          {busy ? t.erasing : t.eraseNow}
-        </button>
-      </div>
+    <div className="k-stack">
+      <Card variant="top" tone="down" label={t.eraseTitle}>
+        <CardHead>{t.eraseTitle}</CardHead>
+        <OneLine>{t.eraseConfirm(tenantName(tenant))}</OneLine>
+        <OneLine>{t.eraseIntro}</OneLine>
+        <label className="inline">
+          <input type="checkbox" checked={onRequest} onChange={(e) => setOnRequest(e.target.checked)} />
+          {t.onRequest}
+        </label>
+      </Card>
       {hold ? (
         <div className="notice notice-warn" role="alert">
           <p>{t.notYet(retentionExplanation(hold))}</p>
@@ -269,6 +269,9 @@ function EraseForm({ tenant, onDone }: { tenant: Tenant; onDone: () => void }) {
       ) : (
         <ErrorNotice error={error} />
       )}
+      <button type="button" className="k-btn k-full tn-erase" onClick={() => void erase()} disabled={busy}>
+        {busy ? t.erasing : t.eraseNow}
+      </button>
     </div>
   );
 }
