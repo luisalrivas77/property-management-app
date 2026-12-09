@@ -19,6 +19,10 @@ export const questionnaireText = defineMessages({
     title: (year: number) => `Jahresfragen ${year}`,
     reusedFrom: (year: number, from: number) =>
       `Die Fragen für ${year} sind noch nicht festgelegt; es gelten die von ${from}.`,
+    // Phase 10 §7.39 third pass (D565): answers saved after the screen moved on
+    saving: "Wird gespeichert …",
+    saveFailed: "Antwort nicht gespeichert.",
+    retrySave: "Erneut versuchen",
     questionOf: (position: number, total: number) => `Frage ${position} von ${total}`,
     answeredOf: (answered: number, total: number) => `${answered} von ${total} beantwortet`,
     disposalDate: "Bitte das Datum eingeben, seit dem es nicht mehr genutzt wird.",
@@ -87,6 +91,9 @@ export const questionnaireText = defineMessages({
     back: (year: number) => `← Tax year ${year}`,
     title: (year: number) => `Jahresfragen (yearly questions) ${year}`,
     reusedFrom: (year: number, from: number) => `The questions for ${year} are not set yet; those of ${from} apply.`,
+    saving: "Saving …",
+    saveFailed: "Answer not saved.",
+    retrySave: "Try again",
     questionOf: (position: number, total: number) => `Question ${position} of ${total}`,
     answeredOf: (answered: number, total: number) => `${answered} of ${total} answered`,
     disposalDate: "Please enter the date since which it is no longer used.",

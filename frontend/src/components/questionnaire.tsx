@@ -27,6 +27,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 
+import { answerQueueSeq, enqueueAnswer, PENDING_ID, type QueuedAnswer } from "@/api/answerQueue";
 import { api, ok } from "@/api/client";
 import { ApiError, ruleCodes } from "@/api/errors";
 import type { Owner, Property } from "@/api/schemas";
@@ -36,6 +37,7 @@ import { formatter, translate, useFormat, useT } from "@/i18n";
 import { common } from "@/i18n/common";
 import { questionnaireFields, questionnaireText, type QuestionnaireField } from "@/i18n/questionnaire";
 
+import { AnswerSavingNote, useAnswerQueue } from "./answerSaving";
 import { Field, FormBanner, Submit, useFormErrors, type FieldMessages } from "./form";
 import { decimalInput, toDecimalString, toFraction, toMoneyString, type Parsed } from "./input";
 import {
@@ -75,6 +77,8 @@ type Value = Record<string, unknown>;
 // --- loading --------------------------------------------------------------------------------
 
 interface FlowData {
+  /** The save queue's read sequence when this load started (a view the queue read later is newer). */
+  seq: number;
   view: View;
   owners: Owner[];
   properties: Property[];
@@ -82,13 +86,14 @@ interface FlowData {
 }
 
 async function loadFlow(year: number): Promise<FlowData> {
+  const seq = answerQueueSeq();
   const [view, owners, properties, children] = await Promise.all([
     ok(api.GET("/api/tax/questionnaire", { params: { query: { tax_year: year } } })),
     ok(api.GET("/api/owners")),
     ok(api.GET("/api/properties")),
     ok(api.GET("/api/return-inputs", { params: { query: { tax_year: year, kind: "child" } } })),
   ]);
-  return { view, owners, properties, children };
+  return { seq, view, owners, properties, children };
 }
 
 function codesOf(error: unknown): string[] {
@@ -147,25 +152,30 @@ function isOpen(view: View, slot: Slot): boolean {
 }
 
 // --- an answer shown at once, saved in the background (phase 10 §7.13 (c) 3, D315) ------------
+// The queue itself is app-wide (api/answerQueue.ts, §7.39 third pass, D565): it outlives the flow,
+// sends with keepalive, stops at a failed save and keeps the page from being left unsaved.
 
-/** A plain answer (no rows to write) the screen shows before its POST has landed. */
-interface Pending {
-  slot: Pick<Slot, "key" | "owner_id" | "property_id">;
-  body: AnswerBody;
-  shown: Schemas["QuestionnaireAnswer"];
+/** The answer a queued save shows on screen: the stored one's id once it landed. */
+function shownOf(entry: QueuedAnswer): Schemas["QuestionnaireAnswer"] {
+  return {
+    ...entry.body.answer,
+    id: entry.storedId ?? `${PENDING_ID}${entry.slot.key}`,
+    workspace_id: "",
+    recorded_at: entry.recordedAt,
+    recorded_by: null,
+  };
 }
 
-const PENDING_ID = "pending:";
-
-/** The view as it will read once the pending answers are saved: each slot answered, none open. */
-function withPending(view: View, pending: readonly Pending[]): View {
+/** The view as it will read once the queued answers are saved: each slot answered, none open
+ * (the last answer queued for a slot wins). */
+function withPending(view: View, pending: readonly QueuedAnswer[]): View {
   if (pending.length === 0) return view;
-  const mine = (slot: Pick<Slot, "key" | "owner_id" | "property_id">) => pending.find((p) => sameSlot(p.slot, slot));
+  const mine = (slot: Pick<Slot, "key" | "owner_id" | "property_id">) => pending.findLast((p) => sameSlot(p.slot, slot));
   return {
     ...view,
     slots: view.slots.map((slot) => {
       const p = mine(slot);
-      return p ? { ...slot, current_answer: p.shown } : slot;
+      return p ? { ...slot, current_answer: shownOf(p) } : slot;
     }),
     progress: { ...view.progress, open: (view.progress.open ?? []).filter((o) => !mine(o)) },
   };
@@ -669,60 +679,26 @@ export function QuestionnaireFlow({
   const load = useCallback(() => loadFlow(year), [year]);
   const state = useLoad(load);
   const [index, setIndex] = useState<number | null>(null);
-  // A plain answer is shown at once and posted in the background, one POST after the other; once
-  // it landed only the questions are read again (GET /tax/questionnaire), never the whole page.
-  const [pending, setPending] = useState<Pending[]>([]);
-  const [fresh, setFresh] = useState<{ of: FlowData; view: View } | null>(null);
-  const [saveError, setSaveError] = useState<unknown>(null);
-  const queue = useRef<Promise<void>>(Promise.resolve());
-  const latest = useRef<{ data: FlowData | undefined; view: View | undefined }>({ data: undefined, view: undefined });
-  const loadedView = fresh && fresh.of === state.data ? fresh.view : state.data?.view;
+  // A plain answer is shown at once and saved by the app's answer queue, one POST after the other;
+  // once the queue drained only the questions are read again (GET /tax/questionnaire), never the
+  // whole page. That read is used when it is newer than this flow's own load.
+  const queue = useAnswerQueue();
+  const pending = queue.entries.filter((e) => e.body.answer.tax_year === year);
+  const landed = queue.views.get(year);
+  const loadedView = landed && state.data && landed.seq > state.data.seq ? landed.view : state.data?.view;
+  const seenSeq = useRef(landed?.seq ?? 0);
   useEffect(() => {
-    latest.current = { data: state.data, view: loadedView };
-  }, [state.data, loadedView]);
+    if (landed === undefined || landed.seq <= seenSeq.current) return;
+    seenSeq.current = landed.seq;
+    answered?.(false);
+  }, [landed, answered]);
 
-  const saveInBackground = useCallback(
-    (body: AnswerBody, back: number) => {
-      const slot = { key: body.answer.question_key, owner_id: body.answer.owner_id ?? null, property_id: body.answer.property_id ?? null };
-      const entry: Pending = {
-        slot,
-        body,
-        shown: { ...body.answer, id: `${PENDING_ID}${slot.key}`, workspace_id: "", recorded_at: new Date().toISOString(), recorded_by: null },
-      };
-      setSaveError(null);
-      setPending((list) => [...list.filter((p) => !sameSlot(p.slot, slot)), entry]);
-      queue.current = queue.current.then(async () => {
-        // An answer changed again before the first one landed supersedes the one now stored.
-        let answer = body.answer;
-        if (answer.supersedes_id?.startsWith(PENDING_ID)) {
-          const stored = latest.current.view?.slots.find((s) => sameSlot(s, slot))?.current_answer?.id ?? null;
-          answer = { ...answer, supersedes_id: stored };
-        }
-        let failed: unknown = null;
-        try {
-          await ok(api.POST("/api/tax/questionnaire/answers", { body: { ...body, answer } }));
-        } catch (error) {
-          failed = error;
-        }
-        const of = latest.current.data;
-        let view: View | null = null;
-        try {
-          view = await ok(api.GET("/api/tax/questionnaire", { params: { query: { tax_year: year } } }));
-        } catch {
-          view = null;
-        }
-        if (of && view) setFresh({ of, view });
-        setPending((list) => list.filter((p) => p !== entry));
-        if (failed !== null) {
-          setSaveError(failed);
-          setIndex(back);
-        } else {
-          answered?.(false);
-        }
-      });
-    },
-    [year, answered],
-  );
+  const saveInBackground = useCallback((body: AnswerBody) => {
+    enqueueAnswer(
+      { key: body.answer.question_key, owner_id: body.answer.owner_id ?? null, property_id: body.answer.property_id ?? null },
+      body,
+    );
+  }, []);
 
   return (
     <section className={embedded ? "fragen fragen-embedded" : "fragen"}>
@@ -753,7 +729,8 @@ export function QuestionnaireFlow({
           const reload = () => state.reload();
           return (
             <>
-              {saveError != null ? <ErrorNotice error={saveError} /> : null}
+              {queue.failed != null ? <ErrorNotice error={queue.failed} /> : null}
+              <AnswerSavingNote place="flow" />
               {data.view.reused_from != null ? (
                 <p className="notice notice-info">{t.reusedFrom(year, data.view.reused_from)}</p>
               ) : null}
@@ -785,7 +762,7 @@ export function QuestionnaireFlow({
                       : list.findIndex((s, at) => at > current && isOpen(data.view, s.slot));
                     setIndex(next === -1 ? list.length : next);
                     if (body) {
-                      saveInBackground(body, current);
+                      saveInBackground(body);
                     } else {
                       reload();
                       answered?.(true);
