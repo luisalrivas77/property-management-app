@@ -182,6 +182,8 @@ export const RULE_CODE_TEXT_EN: Record<string, string> = {
     "This budget cannot be saved as it is: months are still missing, a category does not fit, or the figures have changed since. Please reload the page.",
   "household_scenario.budget_collision":
     "A planned spending change already sets a different amount for this category. Please choose which amount the budget keeps.",
+  "tenant.iban_proposal_stale":
+    "The payment the IBAN was to come from is no longer the proposal. Please reload the page.",
   "household_scenario.budget_proposal_changed":
     "The proposal has changed in the meantime. Please check it, then adopt it again.",
   "household_scenario.goal_invalid":

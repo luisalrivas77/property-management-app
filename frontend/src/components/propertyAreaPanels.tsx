@@ -1,0 +1,1097 @@
+"use client";
+
+// The flat's panels on the Immobilien list (phase 10 §7.38, D521–D533; mockup 35d frames 2–4,
+// 6–10, 23–27b): the flat's own panel, a tenancy's and an owner's, and one panel per area of
+// „Zur Wohnung“, each opened from its row and closing back to the list. An item inside an area
+// (a unit, a cost row, a split, the Kauf milestones) is a panel on that panel (`useChildLink`).
+// Each panel keeps every card, field and button of the area page it replaces: the forms and
+// corrections are the same components with the same request bodies. The list page
+// (app/(app)/properties/page.tsx) is the one place that renders a panel; every figure is a
+// served one (the card read D535, the purchase summary, the checklist, the flat-rate check, the
+// loan summary); only rows are counted here.
+import { type ReactNode, useCallback, useState } from "react";
+
+import { api, ok } from "@/api/client";
+import type { AcquisitionCost, Owner, PriceSplit, RelatedDocument, Unit } from "@/api/schemas";
+import { DateCorrectionForm } from "@/components/corrections";
+import { DetailPanel, useChildLink, useDetail } from "@/components/DetailPanel";
+import { documentKind, documentLabel, LinkedDocuments } from "@/components/documents";
+import { currentTenancy, partyNames } from "@/components/entities";
+import { formatShare, formatSharePercent, todayIso } from "@/components/format";
+import { correctedFrom, findMilestone, HistoryTimeline, AuditTrail } from "@/components/history";
+import { Button, Buttons, Card, CardHead, Chip, FigureRow, Fold, LinkRow, PanelBody, PanelHead, PanelNote, RowList } from "@/components/kit";
+import { ACQUISITION_COST_KIND, EVENT_TYPE, PRICE_SPLIT_SOURCE, STATE_CODE } from "@/components/labels";
+import { historySubject } from "@/components/propertyContext";
+import { FlatRatePanelBody } from "@/components/propertyFlatRatePanels";
+import { SheetDialog } from "@/components/SheetDialog";
+import { taxFreeFrom } from "@/components/tax";
+import { taxFormHref } from "@/components/taxYear";
+import { ActionDialog, CorrectedNote, Loading } from "@/components/ui";
+import { useLoad } from "@/components/useLoad";
+import { useFormat, useT } from "@/i18n";
+import { owners as ownersText } from "@/i18n/owners";
+import { properties as listText } from "@/i18n/properties";
+import { propertyAreas } from "@/i18n/propertyAreas";
+import { propertyPage } from "@/i18n/propertyPage";
+
+import { ChecklistTab } from "@/app/(app)/properties/[id]/ChecklistTab";
+import { OwnershipTab } from "@/app/(app)/properties/[id]/OwnershipTab";
+import { AfaFigures, CostForm, DocumentRef, loadDocuments, SplitForm, usePurchaseSummary } from "@/app/(app)/properties/[id]/PurchaseTabs";
+import { PropertyForm } from "@/app/(app)/properties/PropertyForm";
+
+import type { AreaKey } from "./propertyAreas";
+import { AreaRow, checklistMissing, type Flat, type FlatExtras, type FlatFolded, Letter, ZurWohnung } from "./propertyAreaRows";
+
+/** A panel's title row and eyebrow: the flat's name over the area's title (frames 6–27b). */
+function AreaFrame({ flat, title, onClose, children }: { flat: Flat; title: string; onClose: () => void; children: ReactNode }) {
+  const l = useT(listText);
+  return (
+    <DetailPanel title={title} backLabel={l.title} onClose={onClose}>
+      <PanelHead eyebrow={flat.property.label} />
+      {children}
+    </DetailPanel>
+  );
+}
+
+// --- The flat's own panel (frame 2, D521) --------------------------------------------------
+
+export function FlatPanel({
+  flat,
+  owners,
+  extras,
+  folded,
+  onOpenFold,
+  onClose,
+}: {
+  flat: Flat;
+  owners: Owner[];
+  extras: FlatExtras | undefined;
+  folded: FlatFolded | undefined;
+  onOpenFold: () => void;
+  onClose: () => void;
+}) {
+  const t = useT(propertyAreas);
+  const l = useT(listText);
+  const f = useFormat();
+  return (
+    <DetailPanel title={flat.property.label} backLabel={l.title} onClose={onClose}>
+      <PanelHead
+        eyebrow={l.title}
+        number={f.area(flat.property.living_area_m2)}
+        tone="kb"
+        chips={
+          <>
+            <Chip neutral>{t.livingArea}</Chip>
+            <Chip neutral>{l.kind(flat.property.kind)}</Chip>
+          </>
+        }
+      />
+      <PanelBody>
+        <ZurWohnung flat={flat} owners={owners} extras={extras} folded={folded} onOpen={onOpenFold} child />
+      </PanelBody>
+    </DetailPanel>
+  );
+}
+
+// --- A tenancy and an owner (frames 3, 4, 38) ----------------------------------------------
+
+export function TenancyPanel({ flat, tenancyId, onClose }: { flat: Flat; tenancyId: string; onClose: () => void }) {
+  const t = useT(propertyAreas);
+  const l = useT(listText);
+  const f = useFormat();
+  const tenancy = flat.tenancies.find((x) => x.id === tenancyId);
+  const entry = flat.card.tenancies.find((x) => x.tenancy_id === tenancyId);
+  if (!tenancy) return null;
+  const unit = flat.units.find((u) => u.id === tenancy.unit_id);
+  const names = partyNames(tenancy, flat.tenants);
+  const primary = tenancy.parties.find((p) => p.role === "primary") ?? tenancy.parties[0];
+  const rent = entry?.rent ?? null;
+  const upcoming = entry?.upcoming ?? tenancy.start_date > todayIso();
+  const term = tenancy.end_date ? l.ended(f.date(tenancy.end_date)) : tenancy.fixed_term_until ? l.fixedUntil(f.date(tenancy.fixed_term_until)) : l.open;
+  return (
+    <DetailPanel title={`${unit?.label ?? "–"} · ${names}`} backLabel={l.title} onClose={onClose}>
+      <PanelHead
+        eyebrow={t.tenancyEyebrow(flat.property.label)}
+        number={rent ? f.money(rent.cold_rent) : "–"}
+        tone="kf"
+        chips={
+          <>
+            <Chip neutral>{l.coldRent}</Chip>
+            <Chip neutral>{upcoming ? t.from(f.date(tenancy.start_date)) : t.running}</Chip>
+          </>
+        }
+        sub={`${upcoming ? l.startsOn(f.date(tenancy.start_date)) : l.since(f.date(tenancy.start_date))} · ${names}`}
+      />
+      <PanelBody>
+        {tenancy.operating_costs_terms !== "included" ? (
+          <Card variant="top" tone="kf" label={t.costsCardTitle}>
+            <CardHead icon={<Letter tone="n">N</Letter>}>{t.costsCardTitle}</CardHead>
+            <p className="k-big2 pa-num">{rent ? f.money(rent.operating_costs_prepayment) : "–"}</p>
+            <PanelNote>{l.terms(tenancy.operating_costs_terms)}</PanelNote>
+          </Card>
+        ) : null}
+        <Card variant="top" tone="kf" label={t.contract}>
+          <CardHead icon={<Letter tone="v">V</Letter>}>{t.contract}</CardHead>
+          <RowList label={t.contract}>
+            <FigureRow label={l.rentModel} figure={l.model(tenancy.rent_model)} />
+            <FigureRow label={l.operatingCosts} figure={l.terms(tenancy.operating_costs_terms)} />
+            {tenancy.rent_due_day ? <FigureRow label={l.dueDay} figure={l.dueDayValue(tenancy.rent_due_day)} /> : null}
+            <FigureRow label={l.deposit} figure={tenancy.deposit_form === "none" ? l.noDeposit : f.money(tenancy.deposit_amount)} />
+            <FigureRow label={t.contract} figure={term} />
+          </RowList>
+        </Card>
+        <Card>
+          <RowList>
+            {primary ? <LinkRow link={{ href: `/tenants/${primary.tenant_id}` }} label={t.tenantRow} sub={t.tenantRowSub} figure={names} /> : null}
+            {unit ? <LinkRow link={{ href: `/units/${unit.id}` }} label={t.unitRow} sub={t.unitRowSub} figure={unit.label} /> : null}
+          </RowList>
+        </Card>
+        <Buttons>
+          <Button link={{ href: `/tenancies/${tenancy.id}` }}>{l.openTenancy}</Button>
+        </Buttons>
+      </PanelBody>
+    </DetailPanel>
+  );
+}
+
+export function OwnerPanel({ flat, owner, onClose }: { flat: Flat; owner: Owner; onClose: () => void }) {
+  const t = useT(propertyAreas);
+  const l = useT(listText);
+  const o = useT(ownersText);
+  const f = useFormat();
+  const share = flat.ownership?.shares.find((s) => s.owner_id === owner.id);
+  if (!share) return null;
+  const purchase = flat.property.purchase_date;
+  return (
+    <DetailPanel title={owner.full_name} backLabel={l.title} onClose={onClose}>
+      <PanelHead
+        eyebrow={t.ownerEyebrow(flat.property.label)}
+        number={formatSharePercent(share.share)}
+        tone="cmo"
+        chips={<Chip neutral>{t.ownerShareIn(flat.property.label)}</Chip>}
+        sub={purchase && purchase <= todayIso() ? l.since(f.date(purchase)) : undefined}
+      />
+      <PanelBody>
+        <Card variant="top" tone="cmo" label={t.forTax}>
+          <CardHead icon={<Letter tone="s">S</Letter>}>{t.forTax}</CardHead>
+          <PanelNote>{l.ownerTaxHint}</PanelNote>
+        </Card>
+        <Card variant="top" tone="cmo" label={t.person}>
+          <CardHead icon={<Letter tone="p">P</Letter>}>{t.person}</CardHead>
+          <RowList label={t.person}>
+            {owner.tax_id_ref ? <FigureRow label={o.colTaxIdRef} figure={owner.tax_id_ref} /> : null}
+            <FigureRow label={o.colChurchTax} figure={owner.church_tax ? o.churchTaxYes(owner.tax_state ? STATE_CODE[owner.tax_state] : "–") : o.churchTaxNo} />
+            {owner.tax_state ? <FigureRow label={o.state} figure={STATE_CODE[owner.tax_state]} /> : null}
+          </RowList>
+        </Card>
+        <Buttons>
+          <Button link={{ href: taxFormHref("angaben", { year: new Date().getFullYear(), propertyId: null, ownerId: owner.id }) }}>
+            {l.ownerTaxLink.replace(" ›", "")}
+          </Button>
+          <Button secondary link={{ href: "/owners" }}>
+            {l.ownerPage}
+          </Button>
+        </Buttons>
+      </PanelBody>
+    </DetailPanel>
+  );
+}
+
+// --- The area panels (D525–D533) -----------------------------------------------------------
+
+export function AreaPanel({
+  flat,
+  area,
+  owners,
+  extras,
+  folded,
+  reload,
+  onClose,
+}: {
+  flat: Flat;
+  area: AreaKey;
+  owners: Owner[];
+  extras: FlatExtras | undefined;
+  folded: FlatFolded | undefined;
+  reload: () => void;
+  onClose: () => void;
+}) {
+  const t = useT(propertyAreas);
+  const title = t[area];
+  const body = (() => {
+    switch (area) {
+      case "stammdaten":
+        return <Stammdaten flat={flat} reload={reload} />;
+      case "anteile":
+        return <Anteile flat={flat} owners={owners} reload={reload} />;
+      case "einheiten":
+        return <Einheiten flat={flat} />;
+      case "mietverhaeltnisse":
+        return <Mietverhaeltnisse flat={flat} />;
+      case "pauschalen":
+        return <FlatRatePanelBody propertyId={flat.property.id} label={flat.property.label} />;
+      case "kauf":
+        return <Kauf flat={flat} extras={extras} reload={reload} />;
+      case "checkliste":
+        return <Checkliste flat={flat} extras={extras} reload={reload} />;
+      case "dokumente":
+        return <Dokumente flat={flat} folded={folded} reload={reload} />;
+      case "verlauf":
+        return <Verlauf flat={flat} />;
+      case "protokoll":
+        return <Protokoll flat={flat} />;
+    }
+  })();
+  return (
+    <AreaFrame flat={flat} title={title} onClose={onClose}>
+      {body}
+    </AreaFrame>
+  );
+}
+
+function useHistory(propertyId: string) {
+  const load = useCallback(() => ok(api.GET("/api/properties/{property_id}/history", { params: { path: { property_id: propertyId } } })), [propertyId]);
+  return useLoad(load);
+}
+
+function useTaxFree(propertyId: string) {
+  const load = useCallback(() => taxFreeFrom(propertyId), [propertyId]);
+  return useLoad(load).data;
+}
+
+function useSplits(propertyId: string) {
+  const load = useCallback(() => ok(api.GET("/api/properties/{property_id}/price-splits", { params: { path: { property_id: propertyId } } })), [propertyId]);
+  return useLoad(load);
+}
+
+/** The two milestone corrections (Notartermin, Übergang); each a correcting event. */
+function MilestoneButtons({ flat, changed }: { flat: Flat; changed: () => void }) {
+  const p = useT(propertyPage);
+  const { property } = flat;
+  const path = { params: { path: { property_id: property.id } } };
+  return (
+    <>
+      <ActionDialog label={p.correctNotarized} title={p.correctNotarized}>
+        {(close) => (
+          <DateCorrectionForm
+            idPrefix="notarized"
+            label={p.rightNotarized}
+            current={property.notarized_on}
+            currentPrice={property.purchase_price}
+            onSubmit={(values) => ok(api.POST("/api/properties/{property_id}/corrections/notarized-on", { ...path, body: values }))}
+            onDone={() => {
+              close();
+              changed();
+            }}
+          />
+        )}
+      </ActionDialog>
+      <ActionDialog label={p.correctPossession} title={p.correctPossession}>
+        {(close) => (
+          <DateCorrectionForm
+            idPrefix="possession"
+            label={p.rightPossession}
+            current={property.purchase_date}
+            onSubmit={(values) => ok(api.POST("/api/properties/{property_id}/corrections/purchase-date", { ...path, body: { new_date: values.new_date } }))}
+            onDone={() => {
+              close();
+              changed();
+            }}
+          />
+        )}
+      </ActionDialog>
+    </>
+  );
+}
+
+/** Stammdaten (frame 6, D525): every fact once, the address last under its own title. */
+function Stammdaten({ flat, reload }: { flat: Flat; reload: () => void }) {
+  const t = useT(propertyAreas);
+  const p = useT(propertyPage);
+  const l = useT(listText);
+  const f = useFormat();
+  const { property } = flat;
+  const history = useHistory(property.id);
+  const splits = useSplits(property.id);
+  const taxFree = useTaxFree(property.id) ?? null;
+  const notarizedFrom = correctedFrom(findMilestone(history.data, "property.purchase_notarized", property.id), property.notarized_on);
+  const possessionFrom = correctedFrom(findMilestone(history.data, "property.possession_transferred", property.id), property.purchase_date);
+  const selected = splits.data?.find((split) => split.id === property.selected_price_split_id);
+  const a = property.address;
+  function changed() {
+    reload();
+    history.reload();
+  }
+  return (
+    <>
+      <PanelHead
+        number={f.area(property.living_area_m2)}
+        tone="kb"
+        chips={
+          <>
+            <Chip neutral>{t.livingArea}</Chip>
+            <Chip neutral>{t.buildYear(property.build_year)}</Chip>
+          </>
+        }
+        sub={`${property.label} · ${l.kind(property.kind)}`}
+      />
+      <PanelBody>
+        <Card variant="top" tone="kb" label={t.facts}>
+          <CardHead icon={<Letter tone="st">A</Letter>}>{t.facts}</CardHead>
+          <RowList label={t.facts}>
+            <FigureRow label={t.livingArea} figure={f.area(property.living_area_m2)} />
+            <FigureRow label={t.price} figure={f.money(property.purchase_price)} />
+            <FigureRow
+              label={t.notarized}
+              figure={
+                <>
+                  {f.date(property.notarized_on)}
+                  {notarizedFrom ? <CorrectedNote original={f.date(notarizedFrom)} /> : null}
+                </>
+              }
+            />
+            <FigureRow
+              label={t.possession}
+              figure={
+                <>
+                  {f.date(property.purchase_date)}
+                  {possessionFrom ? <CorrectedNote original={f.date(possessionFrom)} /> : null}
+                </>
+              }
+            />
+            <FigureRow label={t.afaBasis} figure={selected ? t.afaSelected(PRICE_SPLIT_SOURCE[selected.source], f.percent(selected.building_share)) : t.afaNone} />
+            {taxFree ? <FigureRow label={t.taxFreeFrom} figure={f.date(taxFree)} /> : null}
+            {property.ownership_ended_on ? <FigureRow label={t.ownershipEnded} figure={f.date(property.ownership_ended_on)} /> : null}
+            <div className="k-row pa-address">
+              <span className="pa-address-label">{t.address}</span>
+              <span className="pa-address-value">
+                {a.street} {a.house_number}, {a.postal_code} {a.city}
+              </span>
+            </div>
+          </RowList>
+        </Card>
+        <Buttons>
+          <SheetDialog label={p.edit} title={p.editTitle}>
+            {(close) => (
+              <PropertyForm
+                key={property.updated_at}
+                property={property}
+                onCancel={close}
+                onDone={() => {
+                  close();
+                  changed();
+                }}
+              />
+            )}
+          </SheetDialog>
+          <MilestoneButtons flat={flat} changed={changed} />
+        </Buttons>
+      </PanelBody>
+    </>
+  );
+}
+
+/** Eigentümer & Anteile (frame 7, D526): the shares as the main card, today's form as a card. */
+function Anteile({ flat, owners, reload }: { flat: Flat; owners: Owner[]; reload: () => void }) {
+  const t = useT(propertyAreas);
+  const shares = flat.ownership?.shares ?? [];
+  const name = new Map(owners.map((owner) => [owner.id, owner.full_name]));
+  return (
+    <>
+      <PanelHead
+        number={shares.length > 0 ? "100 %" : "–"}
+        tone="cmo"
+        chips={shares.map((share) => (
+          <Chip key={share.owner_id} neutral>
+            {name.get(share.owner_id) ?? "–"} {formatSharePercent(share.share)}
+          </Chip>
+        ))}
+        sub={shares.length > 0 ? t.sharesTotal : t.sharesNone}
+      />
+      <PanelBody>
+        <Card label={t.sharesForm}>
+          <CardHead icon={<Letter tone="o">A</Letter>}>{t.sharesForm}</CardHead>
+          <OwnershipTab propertyId={flat.property.id} justCreated={false} onSaved={reload} />
+        </Card>
+      </PanelBody>
+    </>
+  );
+}
+
+/** "20 m² · 1 Zimmer · MEA 40/1000", leaving out what the unit has not. */
+function unitParts(unit: Unit, f: ReturnType<typeof useFormat>, t: { roomsChip: (rooms: string) => string; meaChip: (mea: string) => string }): string[] {
+  return [f.area(unit.floor_area_m2), unit.rooms ? t.roomsChip(f.decimal(unit.rooms)) : null, unit.mea ? t.meaChip(formatShare(unit.mea)) : null].filter(
+    (part): part is string => Boolean(part),
+  );
+}
+
+/** Einheiten (frame 8, D527): every unit as a row opening its panel on this one. */
+function Einheiten({ flat }: { flat: Flat }) {
+  const t = useT(propertyAreas);
+  const p = useT(propertyPage);
+  const l = useT(listText);
+  const f = useFormat();
+  const unitLink = useChildLink(useDetail("unit"));
+  const rented = flat.card.tenancies.filter((entry) => !entry.upcoming).map((entry) => entry.unit_id);
+  const vacant = flat.units.length - rented.length;
+  return (
+    <>
+      <PanelHead
+        number={String(flat.units.length)}
+        tone="kf"
+        chips={
+          <>
+            <Chip neutral>{t.unitsMain(flat.units.length)}</Chip>
+            <Chip neutral>{t.rentedChip(rented.length)}</Chip>
+            <Chip neutral>{t.vacantChip(vacant)}</Chip>
+          </>
+        }
+        sub={t.and(flat.units.map((unit) => unit.label))}
+      />
+      <PanelBody>
+        <Card variant="top" tone="kf" label={t.allUnits}>
+          <CardHead icon={<Letter tone="e">E</Letter>} aside={String(flat.units.length)}>
+            {t.allUnits}
+          </CardHead>
+          {flat.units.length === 0 ? (
+            <PanelNote>{p.noUnits}</PanelNote>
+          ) : (
+            <RowList label={t.allUnits}>
+              {flat.units.map((unit, index) => (
+                <AreaRow
+                  key={unit.id}
+                  link={unitLink(unit.id)}
+                  letter={String(index + 1)}
+                  tone="e"
+                  title={unit.label}
+                  line={t.unitSub([...unitParts(unit, f, t), ...(rented.includes(unit.id) ? [] : [l.vacant])])}
+                />
+              ))}
+            </RowList>
+          )}
+        </Card>
+        <Buttons>
+          <Button link={{ href: `/properties/${flat.property.id}/units/new` }}>{t.addUnit}</Button>
+        </Buttons>
+      </PanelBody>
+    </>
+  );
+}
+
+/** A unit (frame 9, D527): opens over Einheiten. */
+export function UnitPanel({ flat, unit, onClose }: { flat: Flat; unit: Unit; onClose: () => void }) {
+  const t = useT(propertyAreas);
+  const l = useT(listText);
+  const f = useFormat();
+  const tenancies = flat.tenancies.filter((tenancy) => tenancy.unit_id === unit.id);
+  const today = todayIso();
+  return (
+    <DetailPanel title={unit.label} backLabel={l.title} onClose={onClose}>
+      <PanelHead
+        eyebrow={`${flat.property.label} · ${t.unitRow}`}
+        number={f.area(unit.floor_area_m2)}
+        tone="kf"
+        chips={
+          <>
+            {unit.rooms ? <Chip neutral>{t.roomsChip(f.decimal(unit.rooms))}</Chip> : null}
+            {unit.mea ? <Chip neutral>{t.meaChip(formatShare(unit.mea))}</Chip> : null}
+          </>
+        }
+        sub={unit.label}
+      />
+      <PanelBody>
+        <Card variant="top" tone="kf" label={t.unitTenancies}>
+          <CardHead icon={<Letter tone="m">M</Letter>} aside={String(tenancies.length)}>
+            {t.unitTenancies}
+          </CardHead>
+          <RowList label={t.unitTenancies}>
+            {tenancies.map((tenancy) => {
+              const state =
+                tenancy.start_date > today ? t.from(f.date(tenancy.start_date)) : tenancy.end_date && tenancy.end_date < today ? t.ended(f.date(tenancy.end_date)) : t.running;
+              // The cold rent the list's card shows for this tenancy (today's, or at its start).
+              const rent = flat.card.tenancies.find((x) => x.tenancy_id === tenancy.id)?.rent ?? null;
+              return (
+                <LinkRow
+                  key={tenancy.id}
+                  link={{ href: `/tenancies/${tenancy.id}` }}
+                  label={partyNames(tenancy, flat.tenants)}
+                  sub={`${l.since(f.date(tenancy.start_date))} · ${state}`}
+                  figure={rent ? f.money(rent.cold_rent) : undefined}
+                />
+              );
+            })}
+            <LinkRow link={{ href: `/tenancies/new?unit=${unit.id}` }} label={t.addTenancyHere} />
+          </RowList>
+        </Card>
+        <Buttons>
+          <Button link={{ href: `/units/${unit.id}/edit` }} secondary>
+            {t.editUnit}
+          </Button>
+          <Button link={{ href: `/units/${unit.id}` }}>{t.openUnit}</Button>
+        </Buttons>
+      </PanelBody>
+    </DetailPanel>
+  );
+}
+
+/** The tenancies' rows of the list's card and of Mietverhältnisse: per unit the tenancy in force
+ * today (else the next), else „leer“, each opening the tenancy's panel. */
+export function TenancyRows({ flat, child = false }: { flat: Flat; child?: boolean }) {
+  const t = useT(propertyAreas);
+  const l = useT(listText);
+  const f = useFormat();
+  const detail = useDetail("tenancy");
+  const childLink = useChildLink(detail);
+  const link = (id: string) => (child ? childLink(id) : detail.linkProps(id));
+  const unitDetail = useDetail("unit");
+  const unitChild = useChildLink(unitDetail);
+  const today = todayIso();
+  // Let units first, the empty ones after them (frame 1); otherwise the units' own order.
+  const rented = new Set(flat.card.tenancies.map((x) => x.unit_id));
+  const units = [...flat.units].sort((a, b) => Number(!rented.has(a.id)) - Number(!rented.has(b.id)));
+  return (
+    <RowList label={t.tenanciesHead}>
+      {units.map((unit, index) => {
+        const entry = flat.card.tenancies.find((x) => x.unit_id === unit.id);
+        const tenancy = entry ? flat.tenancies.find((x) => x.id === entry.tenancy_id) : currentTenancy(flat.tenancies.filter((x) => x.unit_id === unit.id), today)?.tenancy;
+        if (!entry || !tenancy) {
+          return (
+            <AreaRow key={unit.id} link={child ? unitChild(unit.id) : unitDetail.linkProps(unit.id)} letter={String(index + 1)} tone="e" title={unit.label} line={l.vacant} />
+          );
+        }
+        const names = partyNames(tenancy, flat.tenants);
+        const since = entry.upcoming ? l.startsOn(f.date(tenancy.start_date)) : l.since(f.date(tenancy.start_date));
+        const costs = entry.rent && tenancy.operating_costs_terms !== "included" ? f.money(entry.rent.operating_costs_prepayment) : null;
+        return (
+          <AreaRow
+            key={unit.id}
+            link={link(tenancy.id)}
+            letter={String(index + 1)}
+            tone="e"
+            title={`${unit.label} · ${names}`}
+            line={t.tenancySub(since, costs ? l.terms(tenancy.operating_costs_terms).replace(/^./, (c) => c.toUpperCase()) : null, costs)}
+            figure={entry.rent ? f.money(entry.rent.cold_rent) : "–"}
+          />
+        );
+      })}
+    </RowList>
+  );
+}
+
+/** The rent's terms word for the main card's chip: all flat rates, all prepayments, or mixed. */
+export function costsTerms(flat: Flat): "flat_rate" | "prepayment" | "mixed" {
+  const terms = new Set(
+    flat.card.tenancies
+      .filter((entry) => !entry.upcoming)
+      .map((entry) => flat.tenancies.find((x) => x.id === entry.tenancy_id)?.operating_costs_terms)
+      .filter((term) => term && term !== "included"),
+  );
+  if (terms.size === 1) return terms.has("flat_rate") ? "flat_rate" : "prepayment";
+  return "mixed";
+}
+
+/** Mietverhältnisse (frame 10, D528). */
+function Mietverhaeltnisse({ flat }: { flat: Flat }) {
+  const t = useT(propertyAreas);
+  const f = useFormat();
+  const running = flat.card.tenancies.filter((entry) => !entry.upcoming);
+  const unitLabel = new Map(flat.units.map((unit) => [unit.id, unit.label]));
+  const first = flat.units[0];
+  return (
+    <>
+      <PanelHead
+        number={f.money(flat.card.cold_rent_today)}
+        tone="kf"
+        chips={
+          <>
+            <Chip neutral>{t.coldRentMonth}</Chip>
+            <Chip neutral>{t.runningChip(running.length)}</Chip>
+          </>
+        }
+        sub={`${t.plusCosts(f.money(flat.card.operating_costs_today), costsTerms(flat))} · ${t.and(running.map((entry) => unitLabel.get(entry.unit_id) ?? "–"))}`}
+      />
+      <PanelBody>
+        <Card variant="top" tone="kf" label={t.current}>
+          <CardHead icon={<Letter tone="m">M</Letter>}>{t.current}</CardHead>
+          <TenancyRows flat={flat} child />
+        </Card>
+        {first ? (
+          <Buttons>
+            <Button link={{ href: `/tenancies/new?unit=${first.id}` }}>{t.addTenancyHere}</Button>
+          </Buttons>
+        ) : null}
+      </PanelBody>
+    </>
+  );
+}
+
+// --- Kauf & Nebenkosten (frames 23, 24, D531) ------------------------------------------------
+
+function useCosts(propertyId: string) {
+  const load = useCallback(
+    () => ok(api.GET("/api/properties/{property_id}/acquisition-costs", { params: { path: { property_id: propertyId } } })),
+    [propertyId],
+  );
+  return useLoad(load);
+}
+
+function Kauf({ flat, extras, reload }: { flat: Flat; extras: FlatExtras | undefined; reload: () => void }) {
+  const t = useT(propertyAreas);
+  const p = useT(propertyPage);
+  const f = useFormat();
+  const { property } = flat;
+  const costs = useCosts(property.id);
+  const splits = useSplits(property.id);
+  const summary = usePurchaseSummary(property.id);
+  const costLink = useChildLink(useDetail("cost"));
+  const splitLink = useChildLink(useDetail("split"));
+  const milestones = useChildLink(useDetail("kaufmeilen"));
+  const purchase = summary.data ?? extras?.purchase ?? null;
+  function changed() {
+    costs.reload();
+    splits.reload();
+    summary.reload();
+    reload();
+  }
+  return (
+    <>
+      <PanelBody>
+        <Card tone="kp" variant="top" link={milestones(property.id)} className="k-maincard">
+          <CardHead icon={<Letter tone="k">K</Letter>} more>
+            {t.kaufCard}
+          </CardHead>
+          <span className="k-xl">{f.money(property.purchase_price)}</span>
+          <span className="k-chips k-main-chips">
+            <Chip neutral>{t.price}</Chip>
+            {purchase && purchase.acquisition_cost_count > 0 ? <Chip neutral>{t.plusCostsChip(f.money(purchase.acquisition_costs_total))}</Chip> : null}
+          </span>
+          <span className="k-one">{t.kaufSub(f.date(property.notarized_on), f.date(property.purchase_date))}</span>
+        </Card>
+        <Card variant="top" tone="kp" label={t.costsCard}>
+          <CardHead icon={<Letter tone="n">N</Letter>} aside={purchase && purchase.acquisition_cost_count > 0 ? f.money(purchase.acquisition_costs_total) : undefined}>
+            {t.costsCard}
+          </CardHead>
+          <Loading state={costs}>
+            {(list) =>
+              list.length === 0 ? (
+                <PanelNote>{p.noCosts}</PanelNote>
+              ) : (
+                <RowList label={p.tabCosts}>
+                  {list.map((cost) => (
+                    <LinkRow
+                      key={cost.id}
+                      link={costLink(`${property.id}.${cost.id}`)}
+                      label={ACQUISITION_COST_KIND[cost.kind]}
+                      sub={t.costSub([cost.document_id ? p.rowWithReceipt : p.rowWithoutReceipt, ...(cost.paid_on ? [p.rowPaid(f.date(cost.paid_on))] : [])])}
+                      figure={f.money(cost.amount)}
+                    />
+                  ))}
+                </RowList>
+              )
+            }
+          </Loading>
+        </Card>
+        <Card variant="top" tone="kp" label={t.splitsCard}>
+          <CardHead icon={<Letter tone="k">A</Letter>}>{t.splitsCard}</CardHead>
+          <Loading state={splits}>
+            {(list) =>
+              list.length === 0 ? (
+                <PanelNote>{p.noSplit}</PanelNote>
+              ) : (
+                <RowList label={p.splitsList}>
+                  {list.map((split) => (
+                    <LinkRow
+                      key={split.id}
+                      link={splitLink(`${property.id}.${split.id}`)}
+                      label={PRICE_SPLIT_SOURCE[split.source]}
+                      sub={t.splitSub(property.selected_price_split_id === split.id)}
+                      figure={f.percent(split.building_share)}
+                    />
+                  ))}
+                </RowList>
+              )
+            }
+          </Loading>
+          {summary.data ? <AfaFigures summary={summary.data} property={property} /> : null}
+        </Card>
+        <Buttons>
+          <ActionDialog label={p.addCost} title={p.addCostTitle} buttonClass="">
+            {(close) => (
+              <CostForm
+                propertyId={property.id}
+                onDone={() => {
+                  close();
+                  changed();
+                }}
+              />
+            )}
+          </ActionDialog>
+          <ActionDialog label={p.addSplit} title={p.addSplitTitle}>
+            {(close) => (
+              <SplitForm
+                propertyId={property.id}
+                onDone={() => {
+                  close();
+                  changed(); // D133: the first split becomes the AfA basis on its own
+                }}
+              />
+            )}
+          </ActionDialog>
+        </Buttons>
+      </PanelBody>
+    </>
+  );
+}
+
+/** The Kauf milestones (frame 24): opens over Kauf & Nebenkosten. */
+export function KaufMilestonesPanel({ flat, reload, onClose }: { flat: Flat; reload: () => void; onClose: () => void }) {
+  const t = useT(propertyAreas);
+  const l = useT(listText);
+  const f = useFormat();
+  const { property } = flat;
+  const taxFree = useTaxFree(property.id) ?? null;
+  return (
+    <DetailPanel title={t.kaufCard} backLabel={l.title} onClose={onClose}>
+      <PanelHead
+        eyebrow={`${property.label} · ${t.kauf}`}
+        number={f.money(property.purchase_price)}
+        tone="kp"
+        chips={
+          <>
+            <Chip neutral>{t.price}</Chip>
+            <Chip neutral>{t.buildYear(property.build_year)}</Chip>
+          </>
+        }
+        sub={taxFree ? `${t.taxFreeFrom} ${f.date(taxFree)}` : undefined}
+      />
+      <PanelBody>
+        <Card variant="top" tone="kp" label={t.milestones}>
+          <CardHead icon={<Letter tone="k">M</Letter>}>{t.milestones}</CardHead>
+          <RowList label={t.milestones}>
+            <FigureRow label={t.notarized} figure={f.date(property.notarized_on)} />
+            <FigureRow label={t.possessionLong} figure={f.date(property.purchase_date)} />
+          </RowList>
+          <PanelNote>{t.milestonesNote}</PanelNote>
+        </Card>
+        <Buttons>
+          <MilestoneButtons flat={flat} changed={reload} />
+        </Buttons>
+      </PanelBody>
+    </DetailPanel>
+  );
+}
+
+/** A cost row (frame 23's rows): opens over Kauf & Nebenkosten; today's fields and buttons. */
+export function CostPanel({
+  flat,
+  costId,
+  reload,
+  onClose,
+  onBack,
+}: {
+  flat: Flat;
+  costId: string;
+  reload: () => void;
+  onClose: () => void;
+  /** After a removal: back to Kauf & Nebenkosten, which no longer lists the row. */
+  onBack: () => void;
+}) {
+  const p = useT(propertyPage);
+  const l = useT(listText);
+  const f = useFormat();
+  const costs = useCosts(flat.property.id);
+  const documents = useLoad(loadDocuments);
+  const [removing, setRemoving] = useState(false);
+  const [error, setError] = useState<unknown>(null);
+  const cost: AcquisitionCost | undefined = costs.data?.find((c) => c.id === costId);
+  if (!cost) return null;
+  async function remove(row: AcquisitionCost) {
+    const what = p.costWhat(ACQUISITION_COST_KIND[row.kind], f.money(row.amount));
+    if (!window.confirm(p.removeConfirm(what))) return;
+    setRemoving(true);
+    setError(null);
+    try {
+      await ok(api.DELETE("/api/acquisition-costs/{cost_id}", { params: { path: { cost_id: row.id } } }));
+      reload();
+      onBack();
+    } catch (caught) {
+      setError(caught);
+    } finally {
+      setRemoving(false);
+    }
+  }
+  return (
+    <DetailPanel title={ACQUISITION_COST_KIND[cost.kind]} backLabel={l.title} onClose={onClose}>
+      <PanelHead eyebrow={`${flat.property.label} · ${p.tabCosts}`} number={f.money(cost.amount)} tone="kp" chips={<Chip neutral>{ACQUISITION_COST_KIND[cost.kind]}</Chip>} />
+      <PanelBody>
+        <Card label={p.tabCosts}>
+          <RowList label={p.tabCosts}>
+            <FigureRow label={p.paidOn} figure={f.date(cost.paid_on)} />
+            <FigureRow label={p.receipt} figure={<DocumentRef id={cost.document_id} documents={documents.data} />} />
+            <FigureRow label={p.note} figure={cost.note ?? "–"} />
+          </RowList>
+        </Card>
+        {error ? <p className="error">{String((error as Error).message ?? error)}</p> : null}
+        <Buttons>
+          <SheetDialog label={p.edit} title={p.editCostTitle}>
+            {(close) => (
+              <CostForm
+                key={cost.id}
+                propertyId={flat.property.id}
+                cost={cost}
+                onDone={() => {
+                  close();
+                  costs.reload();
+                  reload();
+                }}
+              />
+            )}
+          </SheetDialog>
+          <button type="button" className="link" onClick={() => void remove(cost)} disabled={removing}>
+            {removing ? p.removing : p.remove}
+          </button>
+        </Buttons>
+      </PanelBody>
+    </DetailPanel>
+  );
+}
+
+/** A split (frame 23's rows): opens over Kauf & Nebenkosten; „als AfA-Basis wählen“. */
+export function SplitPanel({ flat, splitId, reload, onClose }: { flat: Flat; splitId: string; reload: () => void; onClose: () => void }) {
+  const p = useT(propertyPage);
+  const l = useT(listText);
+  const f = useFormat();
+  const splits = useSplits(flat.property.id);
+  const documents = useLoad(loadDocuments);
+  const [selecting, setSelecting] = useState(false);
+  const [error, setError] = useState<unknown>(null);
+  const split: PriceSplit | undefined = splits.data?.find((s) => s.id === splitId);
+  if (!split) return null;
+  const selected = flat.property.selected_price_split_id === split.id;
+  async function select() {
+    setSelecting(true);
+    setError(null);
+    try {
+      await ok(
+        api.POST("/api/properties/{property_id}/price-splits/{split_id}/select", {
+          params: { path: { property_id: flat.property.id, split_id: splitId } },
+        }),
+      );
+      reload();
+    } catch (caught) {
+      setError(caught);
+    } finally {
+      setSelecting(false);
+    }
+  }
+  return (
+    <DetailPanel title={PRICE_SPLIT_SOURCE[split.source]} backLabel={l.title} onClose={onClose}>
+      <PanelHead
+        eyebrow={`${flat.property.label} · ${p.tabSplit}`}
+        number={f.percent(split.building_share)}
+        tone="kp"
+        chips={<Chip neutral>{selected ? p.afaBadge : p.buildingShare}</Chip>}
+      />
+      <PanelBody>
+        <Card label={p.tabSplit}>
+          <RowList label={p.tabSplit}>
+            <FigureRow label={p.source} figure={PRICE_SPLIT_SOURCE[split.source]} />
+            <FigureRow label={p.evidence} figure={<DocumentRef id={split.evidence_document_id} documents={documents.data} />} />
+            <FigureRow label={p.note} figure={split.note ?? "–"} />
+            <FigureRow label={p.recorded} figure={f.dateTime(split.recorded_at)} />
+          </RowList>
+        </Card>
+        {error ? <p className="error">{String((error as Error).message ?? error)}</p> : null}
+        {selected ? null : (
+          <Buttons>
+            <Button onClick={() => void select()} disabled={selecting}>
+              {selecting ? p.choosing : p.choose}
+            </Button>
+          </Buttons>
+        )}
+      </PanelBody>
+    </DetailPanel>
+  );
+}
+
+// --- Steuer-Checkliste, Dokumente, Verlauf, Protokoll (frames 25–27b, D532–D533) ----------
+
+function Checkliste({ flat, extras, reload }: { flat: Flat; extras: FlatExtras | undefined; reload: () => void }) {
+  const t = useT(propertyAreas);
+  // A change inside the checklist (a deposit booked from its to-do, an upload) reloads the page,
+  // whose answer carries the head's count, and the checklist itself (its `refresh`).
+  const [refresh, setRefresh] = useState(0);
+  const changed = useCallback(() => {
+    reload();
+    setRefresh((n) => n + 1);
+  }, [reload]);
+  const checklist = extras?.checklist;
+  const counts = checklist ? checklistMissing(checklist) : null;
+  return (
+    <>
+      {checklist && counts ? (
+        <PanelHead
+          number={t.checklistMain(counts.missing.length)}
+          tone={counts.missing.length > 0 ? "warn" : "up"}
+          icon={<Letter tone="s">S</Letter>}
+          label={`${t.checkliste} ${checklist.tax_year}`}
+          chips={<Chip neutral>{t.checklistOf(counts.present, checklist.items.length)}</Chip>}
+          sub={t.checklistFor(checklist.tax_year)}
+        />
+      ) : null}
+      <PanelBody>
+        <ChecklistTab propertyId={flat.property.id} refresh={refresh} onChanged={changed} />
+      </PanelBody>
+    </>
+  );
+}
+
+function Dokumente({ flat, folded, reload }: { flat: Flat; folded: FlatFolded | undefined; reload: () => void }) {
+  const t = useT(propertyAreas);
+  const documents = folded?.documents;
+  // Newest first (received), as „zuletzt“ on the row of „Zur Wohnung“ counts it.
+  const sorted = documents ? [...documents].sort((a, b) => (a.document.received_at < b.document.received_at ? 1 : -1)) : [];
+  const row = (entry: RelatedDocument) => (
+    <LinkRow
+      key={entry.document.id}
+      link={{ href: `/documents/${entry.document.id}` }}
+      lead={<Letter tone="doc">{documentLabel(entry.document).slice(0, 1).toUpperCase()}</Letter>}
+      label={documentLabel(entry.document)}
+      sub={documentKind(entry.document)}
+    />
+  );
+  return (
+    <>
+      <PanelHead
+        number={documents ? String(documents.length) : "…"}
+        tone="accent"
+        chips={
+          <>
+            <Chip neutral>{t.documentsMain}</Chip>
+            {sorted[0] ? <Chip neutral>{t.latest(documentLabel(sorted[0].document))}</Chip> : null}
+          </>
+        }
+        sub={t.documentsFor}
+      />
+      <PanelBody>
+        <Card variant="top" tone="accent" label={t.dokumente}>
+          <CardHead icon={<Letter tone="doc">D</Letter>}>{t.dokumente}</CardHead>
+          {/* Rule 10: more than 5 rows show 4 and fold the rest. */}
+          <Fold
+            openLabel={t.allDocuments(sorted.length)}
+            closeLabel={t.fewer}
+            more={sorted.length > 5 ? <RowList label={t.allDocuments(sorted.length)}>{sorted.slice(4).map(row)}</RowList> : null}
+          >
+            <RowList label={t.dokumente}>{(sorted.length > 5 ? sorted.slice(0, 4) : sorted).map(row)}</RowList>
+          </Fold>
+        </Card>
+        {/* Today's table: linking another document and unlinking one stay here (D533). */}
+        <details className="k-fold">
+          <summary className="k-fold-toggle">
+            <span className="k-fold-o">{t.documentsManage}</span>
+            <span className="k-fold-c">{t.documentsManageClose}</span>
+          </summary>
+          <LinkedDocuments targetType="property" targetId={flat.property.id} onChanged={reload} />
+        </details>
+      </PanelBody>
+    </>
+  );
+}
+
+function Verlauf({ flat }: { flat: Flat }) {
+  const t = useT(propertyAreas);
+  const p = useT(propertyPage);
+  const [unitId, setUnitId] = useState("");
+  const load = useCallback(
+    () =>
+      ok(
+        api.GET("/api/properties/{property_id}/history", {
+          params: { path: { property_id: flat.property.id }, query: unitId ? { unit_id: unitId } : {} },
+        }),
+      ),
+    [flat.property.id, unitId],
+  );
+  const history = useLoad(load);
+  const f = useFormat();
+  const latest = history.data?.length ? [...history.data].sort((x, y) => (x.effective_date < y.effective_date ? 1 : -1))[0] : undefined;
+  const context = { units: flat.units, loans: flat.loans, tenancies: flat.tenancies, tenants: flat.tenants };
+  return (
+    <>
+      <PanelHead
+        number={history.data ? String(history.data.length) : "…"}
+        tone="kf"
+        chips={<Chip neutral>{t.historyMain}</Chip>}
+        sub={latest ? t.latest(`${EVENT_TYPE[latest.type]} · ${f.date(latest.effective_date)}`) : undefined}
+      />
+      <PanelBody>
+        <Card variant="top" tone="kf" label={t.verlauf}>
+          <CardHead icon={<Letter tone="v">V</Letter>}>{t.verlauf}</CardHead>
+          <PanelNote>{p.historyIntro}</PanelNote>
+          {flat.units.length > 1 ? (
+            <label className="pa-select">
+              {p.historyUnit}
+              <select value={unitId} onChange={(e) => setUnitId(e.target.value)}>
+                <option value="">{p.allUnits}</option>
+                {flat.units.map((unit) => (
+                  <option key={unit.id} value={unit.id}>
+                    {unit.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+          ) : null}
+          <Loading state={history}>
+            {(entries) => (
+              // Rule 10: more than 5 entries show 4 and fold the rest.
+              <Fold
+                openLabel={t.allEvents(entries.length)}
+                closeLabel={t.fewer}
+                more={entries.length > 5 ? <HistoryTimeline entries={entries.slice(4)} subject={historySubject(context)} /> : null}
+              >
+                <HistoryTimeline entries={entries.length > 5 ? entries.slice(0, 4) : entries} subject={historySubject(context)} />
+              </Fold>
+            )}
+          </Loading>
+        </Card>
+      </PanelBody>
+    </>
+  );
+}
+
+function Protokoll({ flat }: { flat: Flat }) {
+  const t = useT(propertyAreas);
+  const p = useT(propertyPage);
+  const load = useCallback(() => ok(api.GET("/api/properties/{property_id}/events", { params: { path: { property_id: flat.property.id } } })), [flat.property.id]);
+  const events = useLoad(load);
+  return (
+    <>
+      <PanelHead
+        number={events.data ? String(events.data.length) : "…"}
+        tone="cmo"
+        chips={<Chip neutral>{t.auditMain}</Chip>}
+      />
+      <PanelBody>
+        <Card variant="top" tone="cmo" label={t.protokoll}>
+          <CardHead icon={<Letter tone="p">P</Letter>}>{t.protokoll}</CardHead>
+          <PanelNote>{p.auditIntro}</PanelNote>
+          <Loading state={events}>
+            {(list) => {
+              // Rule 10: more than 5 entries show the first 4, cut where a request's group ends.
+              let cut = list.length;
+              if (list.length > 5) {
+                cut = 4;
+                while (cut < list.length && list[cut]?.correlation_id === list[cut - 1]?.correlation_id) cut += 1;
+              }
+              return (
+                <Fold openLabel={t.allEntries(list.length)} closeLabel={t.fewer} more={cut < list.length ? <AuditTrail events={list.slice(cut)} /> : null}>
+                  <AuditTrail events={list.slice(0, cut)} />
+                </Fold>
+              );
+            }}
+          </Loading>
+        </Card>
+      </PanelBody>
+    </>
+  );
+}
+

@@ -38,6 +38,7 @@ import { recentInbox } from "@/lib/inboxCount";
 import { propertyPlanningHref } from "@/lib/planningRoutes";
 
 import "./overviewTiles.css";
+import { areaHref, flatHref } from "./propertyAreas";
 
 type NetWorth = components["schemas"]["NetWorth"];
 type InboxItem = components["schemas"]["InboxItem"];
@@ -238,9 +239,9 @@ function Gap({ text, href, action }: { text: ReactNode; href?: string | null; ac
 function leftOutGap(p: PropertyPayback, t: T): { href: string | null; action?: string } {
   switch (p.reason) {
     case "no_purchase_price":
-      return { href: `/properties/${p.property_id}`, action: t.enterPrice };
+      return { href: areaHref(p.property_id, "stammdaten"), action: t.enterPrice };
     case "loan_not_valued":
-      return { href: p.loan_id ? `/loans/${p.loan_id}` : `/properties/${p.property_id}`, action: t.openLoan };
+      return { href: p.loan_id ? `/loans/${p.loan_id}` : flatHref(p.property_id), action: t.openLoan };
     case "not_computable":
       return { href: planningHref(p.property_id), action: t.toPropertyPlanning };
     default:
@@ -427,7 +428,7 @@ function PropertyPanel({ netWorth, properties }: { netWorth: Loaded<NetWorth>; p
               [t.propertyLoan, f.money(negated(today.loan_balances))],
             ]}
           />
-          {single ? <Go href={`/properties/${single.id}`}>{t.toProperty}</Go> : <Go href="/properties">{t.toProperties}</Go>}
+          {single ? <Go href={flatHref(single.id)}>{t.toProperty}</Go> : <Go href="/properties">{t.toProperties}</Go>}
           <Go href={single ? planningHref(single.id) : propertyPlanningHref()}>{t.toPlanning}</Go>
         </>
       )}

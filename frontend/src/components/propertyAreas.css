@@ -1,0 +1,74 @@
+/* Immobilien in the card style (phase 10 §7.38, mockup 35d): the letter squares of the flat's
+ * rows, the row that needs something, the address under its own title. Colours are the kit's. */
+.pa-letter {
+  background: color-mix(in srgb, var(--k, var(--kit-muted)) 22%, var(--kit-surf));
+  color: color-mix(in srgb, var(--k, var(--kit-muted)) 80%, var(--kit-text));
+}
+/* A letter inside a card head's square fills it (the head's square takes the letter's tone). */
+.k-ic > .pa-letter { width: 100%; height: 100%; border-radius: inherit; }
+.pa-d { --k: var(--kit-warn); }
+.pa-k { --k: var(--kit-down); }
+.pa-s { --k: var(--kit-cfr); }
+.pa-e { --k: var(--kit-kb); }
+.pa-st { --k: var(--kit-kp); }
+.pa-o { --k: var(--kit-cmo); }
+.pa-m { --k: var(--kit-kc); }
+.pa-n { --k: var(--kit-kf); }
+.pa-doc { --k: var(--kit-cdr); }
+.pa-v { --k: var(--kit-cve); }
+.pa-p { --k: var(--kit-muted); }
+.pa-w { --k: var(--kit-kp); }
+
+.pa-row .k-label > span:last-child { font-weight: 700; }
+.pa-row .k-sub b { color: var(--kit-text); font-weight: 800; }
+/* A row that needs something: a warm wash and a rounded edge (frame 1's Steuer-Checkliste). */
+.pa-row.pa-warn {
+  margin: 4px -8px;
+  padding: 8px;
+  border-top: 0;
+  border-radius: 10px;
+  background: var(--kit-warntint);
+}
+.pa-row.pa-warn + .pa-row { border-top: 0; }
+.pa-warn-text { color: var(--kit-warn); }
+
+/* Stammdaten: the address last, under its own title, left-aligned (D525). */
+.pa-address { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; }
+.pa-address-label { font-size: 12px; font-weight: 700; color: var(--kit-muted); }
+.pa-address-value { font-weight: 700; text-align: left; overflow-wrap: anywhere; }
+
+.pa-select { display: flex; flex-direction: column; gap: 4px; margin: 6px 0; font-size: 13px; font-weight: 700; }
+.pa-num { margin: 2px 0 4px; }
+
+/* The list: one card per flat, then „Wie rechnet sich …“, „Zur Wohnung“, Personen. */
+.pa-list { display: flex; flex-direction: column; gap: 12px; }
+.pa-col-a,
+.pa-col-b { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+/* On a wide list (frame 34): the flat's card and „Wie rechnet …“ on the left, „Zur Wohnung“ and
+   Personen on the right. Measured on the list itself, so an open side panel narrows it back. */
+.pa-wrap { container-type: inline-size; }
+@container (min-width: 720px) {
+  .pa-list { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; }
+  .pa-col-a { grid-column: 1; }
+  .pa-col-b { grid-column: 2; }
+}
+.pa-flat .k-slab-h { margin: 12px 0 2px; font-size: 15px; font-weight: 800; }
+.pa-add-row { color: var(--kit-accent); }
+
+/* Nebenkostenpauschalen (frame 11) and the plan's share (frame 12a). The buttons wrap to their own
+   line and their labels break, so two never overlap and none runs past a 320 px screen. */
+.fr-job { display: flex; flex-direction: column; gap: 4px; margin-top: 6px; }
+.fr-job-text { margin: 0; font-size: 13px; color: var(--kit-text); }
+.fr-job .k-btn,
+.fr-actions .k-btn,
+.fr-share .k-btn { white-space: normal; text-align: center; max-width: 100%; }
+.fr-actions { display: flex; flex-direction: column; gap: 8px; }
+.fr-actions > .k-btn, .fr-actions > a.k-btn { width: 100%; }
+.fr-step { margin: 4px 0; font-size: 13px; }
+.fr-sources { margin-top: 4px; }
+.fr-sources > :not(summary) { margin-top: 8px; }
+/* The full table inside the fold scrolls on its own, never the page. */
+.fr-sources table { display: block; max-width: 100%; overflow-x: auto; }
+/* Frame 11: a room to pick before the letter, as a row (no button chrome). */
+button.k-row.fr-room-pick { width: 100%; grid-template-columns: minmax(0, 1fr) auto; background: none; border: 0; border-top: 1px solid var(--kit-divider); border-radius: 0; padding-left: 0; padding-right: 0; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+button.k-row.fr-room-pick:first-child { border-top: 0; }

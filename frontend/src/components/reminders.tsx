@@ -21,6 +21,7 @@ import { notifyInboxChanged } from "@/lib/inboxCount";
 
 import { todayIso } from "./format";
 import { taxStepHref } from "./taxYear";
+import { areaHref, flatHref } from "./propertyAreas";
 
 export type Reminder = components["schemas"]["Reminder"];
 
@@ -105,7 +106,7 @@ export function reminderLink(reminder: Reminder): { href: string; label: string 
     case "checklist.due":
       return reminder.scope === "loan"
         ? { href: `/loans/${id}`, label: t.openLoan }
-        : { href: `/properties/${id}?tab=dokumente`, label: t.openDocuments };
+        : { href: areaHref(id, "dokumente"), label: t.openDocuments };
     case "tax.return_deadline":
       return { href: `/tax/${arg(reminder, "year")}`, label: t.openTax };
     case "tax.questionnaire_open":
@@ -116,7 +117,7 @@ export function reminderLink(reminder: Reminder): { href: string; label: string 
     case "loan.special_termination":
       return { href: `/loans/${id}`, label: t.openLoan };
     case "property.speculation_end":
-      return { href: `/properties/${id}`, label: t.openProperty };
+      return { href: flatHref(id), label: t.openProperty };
     case "tenancy.settlement_deadline":
     case "tenancy.rent_missing":
       return { href: `/tenancies/${id}`, label: t.openTenancy };

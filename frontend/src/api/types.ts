@@ -325,6 +325,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/properties/page": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Properties Page
+         * @description The Immobilien list's first view in one answer (phase 10 §7.38): per flat its units,
+         *     loans, every unit's tenancies, the card, the ownership (null without shares), the purchase
+         *     summary and the checklist of the default year; with the owners and the tenants.
+         */
+        get: operations["properties_page_api_properties_page_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/properties/payback": {
         parameters: {
             query?: never;
@@ -525,6 +547,28 @@ export interface paths {
         put?: never;
         /** Price Split Select */
         post: operations["price_split_select_api_properties__property_id__price_splits__split_id__select_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/properties/{property_id}/card": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Property Card Get
+         * @description The Immobilien list's card (phase 10 §7.38, D535): the tenancies it shows with their
+         *     rent row, the rent and Pauschalen in force today summed by code, each loan's Restschuld
+         *     today (Berlin).
+         */
+        get: operations["property_card_get_api_properties__property_id__card_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -741,6 +785,47 @@ export interface paths {
         head?: never;
         /** Tenant Update */
         patch: operations["tenant_update_api_tenants__tenant_id__patch"];
+        trace?: never;
+    };
+    "/api/tenants/{tenant_id}/iban-proposal": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Tenant Iban Proposal Get
+         * @description The matched rent payment whose IBAN the tenant could take (§7.38 (e), D536), or null.
+         */
+        get: operations["tenant_iban_proposal_get_api_tenants__tenant_id__iban_proposal_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/tenants/{tenant_id}/iban-from-payment": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Tenant Iban From Payment
+         * @description „Übernehmen“ (D537): the proposal's IBAN on the tenant; 409 tenant.iban_proposal_stale
+         *     when the line is no longer the proposal.
+         */
+        post: operations["tenant_iban_from_payment_api_tenants__tenant_id__iban_from_payment_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/tenants/{tenant_id}/erase": {
@@ -7495,6 +7580,44 @@ export interface components {
             payments?: components["schemas"]["TripPayment"][];
             /** Deductible */
             deductible: string;
+        };
+        /**
+         * CardLoan
+         * @description A loan of the property: its Restschuld on `as_of` (as services.loans.loan_summary
+         *     computes it; None before the payout or for terms that never amortise) and its Zinsbindung.
+         */
+        CardLoan: {
+            /**
+             * Loan Id
+             * Format: uuid
+             */
+            loan_id: string;
+            /** Lender */
+            lender: string;
+            /** Balance Today */
+            balance_today: string | null;
+            /** Fixed Until */
+            fixed_until: string | null;
+        };
+        /**
+         * CardTenancyRent
+         * @description A tenancy the list's card shows (per unit the one in force on `as_of`, else the next to
+         *     start) and its rent row on `as_of`, or on its start when `upcoming`; None before any row.
+         */
+        CardTenancyRent: {
+            /**
+             * Tenancy Id
+             * Format: uuid
+             */
+            tenancy_id: string;
+            /**
+             * Unit Id
+             * Format: uuid
+             */
+            unit_id: string;
+            /** Upcoming */
+            upcoming: boolean;
+            rent?: components["schemas"]["RentRowFigures"] | null;
         };
         /**
          * CarriedField
@@ -17354,6 +17477,33 @@ export interface components {
             /** Ownership Ended On */
             ownership_ended_on?: string | null;
         };
+        /**
+         * PropertyCardFigures
+         * @description GET /properties/{id}/card (phase 10 §7.38, D535): what the Immobilien list's card shows
+         *     that no other read serves, in one answer. `cold_rent_today` and `operating_costs_today`
+         *     are Σ over the tenancies in force on `as_of` (not the upcoming ones) of their rent row's
+         *     cold rent and, for terms other than `included`, its Pauschale or prepayment.
+         */
+        PropertyCardFigures: {
+            /**
+             * Property Id
+             * Format: uuid
+             */
+            property_id: string;
+            /**
+             * As Of
+             * Format: date
+             */
+            as_of: string;
+            /** Tenancies */
+            tenancies: components["schemas"]["CardTenancyRent"][];
+            /** Cold Rent Today */
+            cold_rent_today: string;
+            /** Operating Costs Today */
+            operating_costs_today: string;
+            /** Loans */
+            loans: components["schemas"]["CardLoan"][];
+        };
         /** PropertyCreate */
         PropertyCreate: {
             /** Label */
@@ -17421,6 +17571,37 @@ export interface components {
             property_id: string;
             /** Shares */
             shares: components["schemas"]["OwnerShare"][];
+        };
+        /**
+         * PropertyPage
+         * @description The flats in GET /properties's order, with GET /owners and GET /tenants.
+         */
+        PropertyPage: {
+            /** Flats */
+            flats: components["schemas"]["PropertyPageFlat"][];
+            /** Owners */
+            owners: components["schemas"]["Owner"][];
+            /** Tenants */
+            tenants: components["schemas"]["Tenant"][];
+        };
+        /**
+         * PropertyPageFlat
+         * @description One flat: GET /properties/{id}/units, /loans, /card, /ownership (None where that read
+         *     answers 404: no shares set yet), /purchase-summary and /checklist (the default year); the
+         *     tenancies are every unit's GET /units/{id}/tenancies, in the units' order.
+         */
+        PropertyPageFlat: {
+            property: components["schemas"]["Property"];
+            /** Units */
+            units: components["schemas"]["Unit"][];
+            /** Loans */
+            loans: components["schemas"]["Loan"][];
+            /** Tenancies */
+            tenancies: components["schemas"]["Tenancy"][];
+            card: components["schemas"]["PropertyCardFigures"];
+            ownership: components["schemas"]["PropertyOwnership"] | null;
+            purchase: components["schemas"]["PurchaseSummary"];
+            checklist: components["schemas"]["DocumentChecklist"];
         };
         /**
          * PropertyPaidIn
@@ -18415,6 +18596,16 @@ export interface components {
             operating_costs_prepayment?: string;
             /** Document Id */
             document_id?: string | null;
+        };
+        /**
+         * RentRowFigures
+         * @description The two figures of a rent row (tenancy.rent_schedule) the card shows.
+         */
+        RentRowFigures: {
+            /** Cold Rent */
+            cold_rent: string;
+            /** Operating Costs Prepayment */
+            operating_costs_prepayment: string;
         };
         /**
          * RentScheduleCreate
@@ -20941,6 +21132,8 @@ export interface components {
             recorded_from?: string | null;
             /** Recorded Pauschale */
             recorded_pauschale?: string | null;
+            /** New Pauschale */
+            new_pauschale?: string | null;
         };
         /**
          * TenancyPartiesBody
@@ -21032,6 +21225,43 @@ export interface components {
             phone?: string | null;
             /** Iban */
             iban?: string | null;
+        };
+        /**
+         * TenantIbanFromPayment
+         * @description POST /tenants/{id}/iban-from-payment (D537): the proposal's line, as the screen showed it.
+         */
+        TenantIbanFromPayment: {
+            /**
+             * Transaction Id
+             * Format: uuid
+             */
+            transaction_id: string;
+        };
+        /**
+         * TenantIbanProposal
+         * @description GET /tenants/{id}/iban-proposal (phase 10 §7.38 (e), D536): the matched rent payment whose
+         *     IBAN the tenant could take; the IBAN only masked, never in full.
+         */
+        TenantIbanProposal: {
+            /**
+             * Transaction Id
+             * Format: uuid
+             */
+            transaction_id: string;
+            /**
+             * Booking Date
+             * Format: date
+             */
+            booking_date: string;
+            /** Amount */
+            amount: string;
+            /** Iban Masked */
+            iban_masked: string;
+            /**
+             * Tenancy Id
+             * Format: uuid
+             */
+            tenancy_id: string;
         };
         /** TenantPatch */
         TenantPatch: {
@@ -23788,6 +24018,35 @@ export interface operations {
             };
         };
     };
+    properties_page_api_properties_page_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PropertyPage"];
+                };
+            };
+            /** @description Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5) */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     properties_payback_route_api_properties_payback_get: {
         parameters: {
             query?: never;
@@ -24243,6 +24502,37 @@ export interface operations {
             };
         };
     };
+    property_card_get_api_properties__property_id__card_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                property_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PropertyCardFigures"];
+                };
+            };
+            /** @description Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5) */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     property_purchase_summary_api_properties__property_id__purchase_summary_get: {
         parameters: {
             query?: never;
@@ -24666,6 +24956,72 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["TenantPatch"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Tenant"];
+                };
+            };
+            /** @description Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5) */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    tenant_iban_proposal_get_api_tenants__tenant_id__iban_proposal_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tenant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TenantIbanProposal"] | null;
+                };
+            };
+            /** @description Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5) */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    tenant_iban_from_payment_api_tenants__tenant_id__iban_from_payment_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tenant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TenantIbanFromPayment"];
             };
         };
         responses: {

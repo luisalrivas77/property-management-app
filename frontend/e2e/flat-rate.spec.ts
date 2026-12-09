@@ -18,6 +18,22 @@ import { berlinMonth } from "./berlin";
 
 const run = promisify(execFile);
 
+/** The Nebenkostenpauschalen panel of Immobilien (phase 10 §7.38, frame 11), loaded fresh (a goto
+ * to the same URL with only a hash would not load it again), with its „Kosten und Quellen“ fold
+ * opened: the full table of costs and rooms is in that fold. */
+async function openFlatRates(page: Page, propertyId: string) {
+  await page.goto(`/properties#d-area-${propertyId}.pauschalen`);
+  await page.reload();
+  const panel = page.getByRole("complementary", { name: /Nebenkostenpauschalen/ });
+  await panel.getByText("Kosten und Quellen ▾").click();
+  return panel;
+}
+
+/** The full table inside the panel's opened fold. */
+function sourcesOf(page: Page) {
+  return page.locator(".fr-sources").getByRole("region", { name: "Nebenkostenpauschalen" });
+}
+
 const address = { street: "Teststraße", house_number: "11", postal_code: "10115", city: "Berlin", country_code: "DE" };
 
 function schedule(propertyId: string, documentId: string, year: number, quarter: string) {
@@ -72,9 +88,15 @@ test("a Grundsteuer rise shows the card, the to-do, the pre-filled change and th
   await apiCall(page, "POST", inputs, schedule(property.id, document.id, 2024, "120")); // 40,00 € a month
   await apiCall(page, "POST", inputs, schedule(property.id, document.id, 2025, "186")); // 62,00 € a month
 
-  // The property page (phase 10 §7.6): the card, with the room's verdict.
-  await page.goto(`/properties/${property.id}`);
-  const card = page.getByRole("region", { name: "Nebenkostenpauschalen" });
+  // The Nebenkostenpauschalen panel on Immobilien (phase 10 §7.6, §7.38): the card, with the room's verdict.
+  const panel = await openFlatRates(page, property.id);
+  // Frame 11: the flat's rise once at the top, one „Pro Zimmer“ card with the new Pauschale.
+  await expect(panel.locator(".k-panel-head")).toContainText("+22,00 €");
+  await expect(panel.locator(".k-panel-head")).toContainText("kann steigen");
+  const roomCard = panel.getByRole("region", { name: "Zimmer 1", exact: true });
+  await expect(roomCard).toContainText("122,00 €");
+  await expect(roomCard).toContainText("bisher 100,00 € · +22,00 €");
+  const card = sourcesOf(page);
   await expect(card).toBeVisible();
   await expect(card.getByRole("row").filter({ hasText: "Grundsteuer" }).first()).toContainText("+22,00 €");
   await expect(card.getByRole("row").filter({ hasText: "Zimmer 1" })).toContainText("kann steigen");
@@ -112,8 +134,7 @@ test("a Grundsteuer rise shows the card, the to-do, the pre-filled change and th
   await save.getByRole("button", { name: "Speichern" }).click();
   await expect(save).toBeHidden(); // closed once the row is saved
 
-  await page.goto(`/properties/${property.id}`);
-  await page.reload();
+  await openFlatRates(page, property.id);
   const room = card.getByRole("row").filter({ hasText: "Zimmer 1" });
   await expect(room).toContainText(/Änderung ab \d{2}\.\d{2}\.\d{4} erfasst \(122,00 €\)/);
   await expect(room).not.toContainText("kann steigen");
@@ -222,8 +243,14 @@ test("a decided Wirtschaftsplan without its passable part asks for it, then the 
   });
 
   // The card says the part is missing and proposes nothing; the whole advance never counts.
-  await page.goto(`/properties/${property.id}`);
-  const card = page.getByRole("region", { name: "Nebenkostenpauschalen" });
+  const panel = await openFlatRates(page, property.id);
+  // Frame 12a: „Anteil prüfen“ opens the plan's share on top; it is missing, so it offers the hand entry.
+  await panel.getByRole("link", { name: "Anteil prüfen" }).click();
+  const share = page.getByRole("complementary", { name: /Umlagefähiger Anteil/ });
+  await expect(share).toContainText("fehlt");
+  await expect(share.getByRole("button", { name: "Anteil von Hand eintragen" })).toBeVisible();
+  await openFlatRates(page, property.id);
+  const card = sourcesOf(page);
   await expect(card).toContainText("Für Wirtschaftsplan neu fehlt der umlagefähige Anteil des Hausgelds");
   await expect(card.getByRole("row").filter({ hasText: "Zimmer 1" })).toContainText("offen: der umlagefähige Anteil des Hausgelds fehlt");
   await expect(card.getByRole("row").filter({ hasText: "Zimmer 1" })).not.toContainText("kann steigen");
@@ -271,7 +298,14 @@ test("a decided Wirtschaftsplan without its passable part asks for it, then the 
   expect((await download).suggestedFilename()).toMatch(/\.pdf$/);
   await letter.getByRole("button", { name: "Schließen" }).click();
 
-  await page.goto(`/properties/${property.id}`);
+  // Frame 12a again: the share typed by hand says so, with „Anders eintragen“ for a correction.
+  await page.goto(`/properties#d-plananteil-${property.id}`);
+  await page.reload();
+  const typed = page.getByRole("complementary", { name: /Umlagefähiger Anteil/ });
+  await expect(typed).toContainText("von Hand eingetragen");
+  await expect(typed).toContainText("180,00 €");
+  await expect(typed.getByRole("button", { name: "Anders eintragen" })).toBeVisible();
+  await openFlatRates(page, property.id);
   await expect(card.getByRole("row").filter({ hasText: "Zimmer 1" })).toContainText(`kann steigen, frühestens ab ${start.shown}`);
   await expect(card).toContainText(`gilt ab ${start.shown}`);
 
@@ -284,7 +318,7 @@ test("a decided Wirtschaftsplan without its passable part asks for it, then the 
     hausgeld_ruecklage_monthly: "40.00",
     hausgeld_umlagefaehig_monthly: "190.00",
   });
-  await page.goto(`/properties/${property.id}`);
+  await openFlatRates(page, property.id);
   await expect(card).toContainText("nennen aber verschiedene umlagefähige Anteile");
   await expect(card.getByRole("row").filter({ hasText: "Zimmer 1" })).toContainText("offen");
   await page.goto("/");
@@ -303,7 +337,73 @@ test("a decided Wirtschaftsplan without its passable part asks for it, then the 
   await both.getByRole("button", { name: "Speichern" }).click();
   await reloadedBoth;
   await expect(both).toBeHidden();
-  await page.goto(`/properties/${property.id}`);
+  await openFlatRates(page, property.id);
   await expect(card).not.toContainText("verschiedene umlagefähige Anteile");
   await expect(card.getByRole("row").filter({ hasText: "Zimmer 1" })).toContainText(`kann steigen, frühestens ab ${start.shown}`);
+});
+
+// Review of §7.38: the share typed in its own panel (frame 12a) reloads the page's reads, so the
+// list's „Nebenkostenpauschalen“ row drops its open job without a page load.
+test("the share typed in its panel clears the flat-rate row's open job in place", async ({ page, signedIn }) => {
+  void signedIn;
+  const me = await apiCall<{ workspace: { id: string } }>(page, "GET", "/api/auth/me");
+  const property = await apiCall<{ id: string }>(page, "POST", "/api/properties", {
+    label: "Wohnung Anteil",
+    kind: "etw",
+    address,
+    build_year: 1994,
+    notarized_on: "2024-03-15",
+    purchase_date: "2024-05-01",
+    purchase_price: "289000.00",
+  });
+  const unit = await apiCall<{ id: string }>(page, "POST", "/api/units", { property_id: property.id, label: "Zimmer 1", floor_area_m2: "14.00" });
+  const tenant = await apiCall<{ id: string }>(page, "POST", "/api/tenants", { full_name: "Mieterin Beispiel" });
+  const tenancy = await apiCall<{ id: string }>(page, "POST", "/api/tenancies", {
+    unit_id: unit.id,
+    parties: [{ tenant_id: tenant.id, role: "primary" }],
+    start_date: "2024-07-01",
+    rent_model: "fixed",
+    operating_costs_terms: "flat_rate",
+  });
+  await apiCall(page, "POST", "/api/rent-schedule", {
+    tenancy_id: tenancy.id,
+    effective_from: "2024-07-01",
+    cold_rent: "400.00",
+    operating_costs_prepayment: "100.00",
+    reason: "initial",
+  });
+  await uploadPlan(page, property.id, me.workspace.id, "Wirtschaftsplan 2024", {
+    tax_year: "2024",
+    valid_from: "2024-01-01",
+    hausgeld_total_monthly: "250.00",
+    hausgeld_ruecklage_monthly: "40.00",
+    hausgeld_umlagefaehig_monthly: "150.00",
+  });
+  const start = firstOfMonth(3);
+  await uploadPlan(page, property.id, me.workspace.id, "Wirtschaftsplan neu", {
+    tax_year: start.iso.slice(0, 4),
+    valid_from: start.iso,
+    hausgeld_total_monthly: "250.00",
+    hausgeld_ruecklage_monthly: "40.00",
+  });
+
+  await page.goto("/properties");
+  await page.getByText("Alle 11 Bereiche ▾").click();
+  const row = page.getByRole("link").filter({ hasText: "Nebenkostenpauschalen" });
+  await expect(row).toContainText("1 Pauschale offen");
+  await row.click();
+  await page.getByRole("complementary", { name: /Nebenkostenpauschalen/ }).getByRole("link", { name: "Anteil prüfen" }).click();
+  const share = page.getByRole("complementary", { name: /Umlagefähiger Anteil/ });
+  await share.getByRole("button", { name: "Anteil von Hand eintragen" }).click();
+  const dialog = page.getByRole("dialog", { name: "Umlagefähiger Anteil: Wirtschaftsplan neu" });
+  await dialog.getByLabel("Umlagefähiger Anteil (€ pro Monat)").fill("150,00"); // as before: nothing rises
+  await dialog.getByRole("button", { name: "Speichern" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(share).toContainText("von Hand eingetragen");
+  // Back to the list without a page load: the row no longer counts an open job.
+  await page.evaluate(() => {
+    window.location.hash = "";
+  });
+  await expect(row).toBeVisible();
+  await expect(row).not.toContainText("offen");
 });

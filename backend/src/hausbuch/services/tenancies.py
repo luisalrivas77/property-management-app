@@ -585,6 +585,36 @@ def list_tenancies(conn: Connection, unit_id: UUID) -> list[Tenancy]:
     return [_to_tenancy(conn, r) for r in rows]
 
 
+def list_tenancies_of_units(conn: Connection, unit_ids: list[UUID]) -> dict[UUID, list[Tenancy]]:
+    """`list_tenancies` for several units in two statements (the tenancies, then their
+    parties), each unit's list in the same order (phase 10 §7.38, the Immobilien list's one
+    read). Every unit asked has a list, empty when it has no tenancy."""
+    by_unit: dict[UUID, list[Tenancy]] = {unit_id: [] for unit_id in unit_ids}
+    if not unit_ids:
+        return by_unit
+    rows = conn.execute(
+        select(tenancy_table)
+        .where(tenancy_table.c.unit_id.in_(unit_ids))
+        .order_by(tenancy_table.c.start_date, tenancy_table.c.id)
+    ).all()
+    parties: dict[UUID, list[TenancyParty]] = {row.id: [] for row in rows}
+    if rows:
+        for p in conn.execute(
+            select(party_table.c.tenancy_id, party_table.c.tenant_id, party_table.c.role)
+            .where(party_table.c.tenancy_id.in_(list(parties)))
+            .order_by(
+                party_table.c.tenancy_id,
+                party_table.c.role != TenancyRole.PRIMARY.value,
+                party_table.c.tenant_id,
+            )
+        ):
+            parties[p.tenancy_id].append(TenancyParty(tenant_id=p.tenant_id, role=p.role))
+    for row in rows:
+        values = {k: v for k, v in row._mapping.items() if k != "deposit_iban_hmac"}
+        by_unit[row.unit_id].append(Tenancy.model_validate(values | {"parties": parties[row.id]}))
+    return by_unit
+
+
 def list_tenancies_of_tenant(conn: Connection, tenant_id: UUID) -> list[Tenancy]:
     """Every tenancy the tenant is a party of now, ended ones included, by move-in date.
 
@@ -697,6 +727,29 @@ def list_rent_schedule(conn: Connection, tenancy_id: UUID) -> list[RentScheduleE
         .order_by(rent_table.c.effective_from, rent_table.c.recorded_at, rent_table.c.id)
     )
     return [RentScheduleEntry.model_validate(dict(r._mapping)) for r in rows]
+
+
+def rent_schedules(
+    conn: Connection, tenancy_ids: list[UUID]
+) -> dict[UUID, list[RentScheduleEntry]]:
+    """`list_rent_schedule` for several tenancies in one statement, each list in the same
+    order; every tenancy asked has a list (phase 10 §7.38: no read per tenancy)."""
+    by_tenancy: dict[UUID, list[RentScheduleEntry]] = {t: [] for t in tenancy_ids}
+    if not tenancy_ids:
+        return by_tenancy
+    rows = conn.execute(
+        select(rent_table)
+        .where(rent_table.c.tenancy_id.in_(tenancy_ids))
+        .order_by(
+            rent_table.c.tenancy_id,
+            rent_table.c.effective_from,
+            rent_table.c.recorded_at,
+            rent_table.c.id,
+        )
+    )
+    for r in rows:
+        by_tenancy[r.tenancy_id].append(RentScheduleEntry.model_validate(dict(r._mapping)))
+    return by_tenancy
 
 
 def rent_on(conn: Connection, tenancy_id: UUID, at: date) -> RentScheduleEntry | None:

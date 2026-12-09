@@ -12,8 +12,15 @@ from sqlalchemy import Connection
 from hausbuch.schemas.api import ErasureBody, TenantPatch
 from hausbuch.schemas.document import Document
 from hausbuch.schemas.enums import EntityType, LinkTarget
-from hausbuch.schemas.tenancy import Tenancy, Tenant, TenantCreate
+from hausbuch.schemas.tenancy import (
+    Tenancy,
+    Tenant,
+    TenantCreate,
+    TenantIbanFromPayment,
+    TenantIbanProposal,
+)
 from hausbuch.services.tenancies import list_tenancies_of_tenant
+from hausbuch.services.tenant_iban import take_iban_from_payment, tenant_iban_proposal
 from hausbuch.services.tenants import (
     create_tenant,
     erase_tenant,
@@ -47,6 +54,19 @@ def tenant_get(tenant_id: UUID, cmd: Cmd) -> Tenant:
 @router.patch("/tenants/{tenant_id}")
 def tenant_update(tenant_id: UUID, body: TenantPatch, cmd: Cmd, settings: SettingsDep) -> Tenant:
     return cmd.run(update_tenant, tenant_id, **body.changes(), iban_key=settings.iban_hmac_key)
+
+
+@router.get("/tenants/{tenant_id}/iban-proposal")
+def tenant_iban_proposal_get(tenant_id: UUID, cmd: Cmd) -> TenantIbanProposal | None:
+    """The matched rent payment whose IBAN the tenant could take (§7.38 (e), D536), or null."""
+    return cmd.read(tenant_iban_proposal, tenant_id)
+
+
+@router.post("/tenants/{tenant_id}/iban-from-payment")
+def tenant_iban_from_payment(tenant_id: UUID, body: TenantIbanFromPayment, cmd: Cmd) -> Tenant:
+    """„Übernehmen“ (D537): the proposal's IBAN on the tenant; 409 tenant.iban_proposal_stale
+    when the line is no longer the proposal."""
+    return cmd.run(take_iban_from_payment, tenant_id, body.transaction_id)
 
 
 @router.post("/tenants/{tenant_id}/erase")

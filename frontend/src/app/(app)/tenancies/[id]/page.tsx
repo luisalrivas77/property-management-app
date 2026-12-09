@@ -37,6 +37,7 @@ import { PartiesForm } from "./PartiesForm";
 import { useRentSchedule } from "./RentSchedule";
 
 import "@/components/pageRows.css";
+import { flatHref } from "@/components/propertyAreas";
 
 interface TenancyData {
   tenancy: Tenancy;
@@ -155,7 +156,7 @@ function TenancyDetail({
     <DetailLayout panel={schedule.panel}>
       <Breadcrumbs
         items={[
-          { href: `/properties/${property.id}`, label: property.label },
+          { href: flatHref(property.id), label: property.label },
           { href: `/units/${unit.id}`, label: unit.label },
           { label: t.crumb },
         ]}

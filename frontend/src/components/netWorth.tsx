@@ -19,6 +19,7 @@ import { propertyPlanningHref } from "@/lib/planningRoutes";
 
 import { fromCents, signedMoney, toCents } from "./cashflow";
 import { CryptoRefresh } from "./cryptoRefresh";
+import { flatHref } from "./propertyAreas";
 import { Loading } from "./ui";
 import { useLoad, type Loaded as LoadState } from "./useLoad";
 
@@ -338,7 +339,7 @@ export function slices(figure: NetWorth): Slice[] {
       label: t.sliceProperty,
       value: figure.property_net,
       detail: propertyDetail(figure.lines),
-      href: properties.length === 1 ? `/properties/${properties[0]}` : propertyPlanningHref(),
+      href: properties.length === 1 && properties[0] ? flatHref(properties[0]) : propertyPlanningHref(),
     },
     { key: "depot", label: t.sliceDepot, value: cls("depot"), detail: accountNames(figure.lines, "depot"), href: "/assets" },
     { key: "bank", label: t.sliceBank, value: cls("bank"), detail: accountNames(figure.lines, "bank"), href: "/accounts" },

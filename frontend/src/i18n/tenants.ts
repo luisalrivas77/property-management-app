@@ -15,6 +15,12 @@ export const tenants = defineMessages({
     edit: "Bearbeiten",
     editTitle: "Mieter bearbeiten",
     saved: "Gespeichert.",
+    // The IBAN from a matched rent payment (phase 10 §7.38 (e), D536–D537; mockup 35d frame 32)
+    ibanProposalTitle: (date: string) => `IBAN aus der Mietzahlung vom ${date} übernehmen?`,
+    ibanProposalText: (date: string, amount: string, masked: string) =>
+      `Die Mietzahlung vom ${date} (${amount}) kam von ${masked} und wurde diesem Mietverhältnis zugeordnet. Mit der IBAN erkennt Hausbuch die nächsten Zahlungen von allein.`,
+    ibanProposalTake: "Übernehmen",
+    ibanProposalTaking: "Wird übernommen …",
     tenancies: "Mietverhältnisse",
     noTenancy: "Kein Mietverhältnis.",
     property: "Immobilie",
@@ -27,6 +33,12 @@ export const tenants = defineMessages({
     documents: "Dokumente",
     erase: "Daten löschen",
     eraseButton: "Daten löschen …",
+    eraseLine: "Nach dem Auszug und nach Ablauf der Aufbewahrung kann Hausbuch die Daten eines Mieters löschen (Art. 17 DSGVO).",
+    contact: "Kontakt",
+    notEntered: "noch nicht eingetragen",
+    tenancyChip: (status: string) => `Mietverhältnis ${status}`,
+    headSub: (name: string, role: string, start: string) => `${name} · ${role} seit ${start} · Kaltmiete im Monat`,
+    rowSubShort: (role: string, start: string) => `${role} · Einzug ${start}`,
     eraseTitle: "Mieterdaten löschen",
     eraseIntro:
       "Löscht Name, Kontaktdaten und IBAN. Der Verlauf bleibt, er enthält keine personenbezogenen Daten. Möglich, sobald die Aufbewahrungsfrist (Mietende + 4 Jahre) abgelaufen ist, für Interessenten ohne Mietverhältnis, oder nach dem Auszug auf Wunsch des Mieters.",
@@ -48,7 +60,7 @@ export const tenants = defineMessages({
     ibanNew: "Neue IBAN (optional)",
     ibanField: "IBAN (optional)",
     ibanStored: (masked: string | null) => `Gespeichert: ${masked ?? "keine"}. Leer lassen, um sie zu behalten.`,
-    ibanHint: "Zum Zuordnen der Mietzahlungen; angezeigt wird danach nur noch eine Maske.",
+    ibanHint: "Optional: wird sonst mit der ersten Mietzahlung übernommen. Zum Zuordnen der Mietzahlungen; angezeigt wird danach nur noch eine Maske.",
     ibanDescription:
       "Die IBAN des Kontos, von dem die Miete kommt, z. B. aus einem Kontoauszug mit einer Mietzahlung. Gespeichert wird sie nur maskiert und als nicht umkehrbarer Prüfwert; daran erkennt Hausbuch die Mietzahlungen.",
     removeIban: "Gespeicherte IBAN entfernen",
@@ -67,6 +79,11 @@ export const tenants = defineMessages({
     edit: "Edit",
     editTitle: "Edit tenant",
     saved: "Saved.",
+    ibanProposalTitle: (date: string) => `Take the IBAN from the rent payment of ${date}?`,
+    ibanProposalText: (date: string, amount: string, masked: string) =>
+      `The rent payment of ${date} (${amount}) came from ${masked} and was matched to this tenancy. With the IBAN, Hausbuch recognises the next payments on its own.`,
+    ibanProposalTake: "Take it",
+    ibanProposalTaking: "Taking it …",
     tenancies: "Tenancies",
     noTenancy: "No tenancy.",
     property: "Property",
@@ -79,6 +96,12 @@ export const tenants = defineMessages({
     documents: "Documents",
     erase: "Erase data",
     eraseButton: "Erase data …",
+    eraseLine: "After move-out and once the retention period has passed, Hausbuch can erase a tenant's data (Art. 17 GDPR).",
+    contact: "Contact",
+    notEntered: "not entered yet",
+    tenancyChip: (status: string) => `Tenancy ${status}`,
+    headSub: (name: string, role: string, start: string) => `${name} · ${role} since ${start} · cold rent per month`,
+    rowSubShort: (role: string, start: string) => `${role} · moved in ${start}`,
     eraseTitle: "Erase tenant data",
     eraseIntro:
       "Erases the name, contact details and IBAN. The history stays; it holds no personal data. Possible once the retention period (end of tenancy + 4 years) has passed, for applicants without a tenancy, or after move-out at the tenant's request.",
@@ -99,7 +122,7 @@ export const tenants = defineMessages({
     ibanNew: "New IBAN (optional)",
     ibanField: "IBAN (optional)",
     ibanStored: (masked: string | null) => `Stored: ${masked ?? "none"}. Leave empty to keep it.`,
-    ibanHint: "To match the rent payments; afterwards only a mask is shown.",
+    ibanHint: "Optional: otherwise taken from the first rent payment. To match the rent payments; afterwards only a mask is shown.",
     ibanDescription:
       "The IBAN of the account the rent comes from, e.g. from a statement with a rent payment. It is stored only masked and as a one-way check value; Hausbuch recognises the rent payments by it.",
     removeIban: "Remove the stored IBAN",

@@ -20,6 +20,7 @@ import { ActionDialog, Breadcrumbs, Loading } from "@/components/ui";
 import { useLoad } from "@/components/useLoad";
 import { useT } from "@/i18n";
 import { tenancyNew } from "@/i18n/tenancyNew";
+import { flatHref } from "@/components/propertyAreas";
 
 const KEYS = [
   "unit_id",
@@ -88,7 +89,7 @@ function NewTenancy() {
             <>
               <Breadcrumbs
                 items={[
-                  { href: `/properties/${found.property.id}`, label: found.property.label },
+                  { href: flatHref(found.property.id), label: found.property.label },
                   { href: `/units/${found.unit.id}`, label: found.unit.label },
                   { label: t.title },
                 ]}

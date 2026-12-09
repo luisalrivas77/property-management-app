@@ -29,8 +29,10 @@ test("a Nebenkosten row is edited to attach its Beleg, then removed", async ({ p
   });
   expect(typed.status()).toBe(200);
 
+  // An old link (?tab=nebenkosten) lands on the Kauf & Nebenkosten panel of Immobilien (§7.38,
+  // D524); a cost row opens every field and its buttons in a panel on top of it.
   await page.goto(`/properties/${property.id}?tab=nebenkosten`);
-  // Phase 10 (mockup 25): the costs are rows; a row opens every field and its buttons in the panel.
+  await expect(page).toHaveURL(`/properties#d-area-${property.id}.kauf`);
   const row = page.getByRole("list", { name: "Nebenkosten" }).getByRole("link").filter({ hasText: "Notar" });
   await expect(row).toContainText("2.100,00 €");
   await row.click();
@@ -43,9 +45,12 @@ test("a Nebenkosten row is edited to attach its Beleg, then removed", async ({ p
   await dialog.getByLabel("Beleg").selectOption({ label: "Notarrechnung (Rechnung)" });
   await dialog.getByRole("button", { name: "Speichern" }).click();
   await expect(dialog).toBeHidden();
+  await expect(panel).toContainText("2.100,50 €");
+  await expect(panel.getByRole("link", { name: "Notarrechnung" })).toHaveAttribute("href", `/documents/${document.id}`);
+  // Back on Kauf & Nebenkosten, the row shows the saved amount and its Beleg.
+  await page.goBack();
   await expect(row).toContainText("2.100,50 €");
   await expect(row).toContainText("mit Beleg");
-  await expect(panel.getByRole("link", { name: "Notarrechnung" })).toHaveAttribute("href", `/documents/${document.id}`);
 
   // The Unterlagen checklist reads the row's Beleg.
   await page.goto(`/properties/${property.id}?tab=unterlagen`);

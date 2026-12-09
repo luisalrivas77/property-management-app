@@ -262,6 +262,7 @@ _RECORD = "one record's page, opened rarely and computed in well under a second"
 # neither or both.
 NEVER_STALE: dict[str, str] = {
     "/api/properties/{property_id}/checklist": _TAX,
+    "/api/properties/page": _TAX,
     "/api/properties/{property_id}/flat-rate-check": _TAX,
     "/api/properties/{property_id}/anlage-v": _TAX,
     "/api/properties/{property_id}/anlage-v/sources": _TAX,
@@ -313,6 +314,7 @@ NEVER_STALE: dict[str, str] = {
     "/api/properties/{property_id}/acquisition-costs": _RECORD,
     "/api/properties/{property_id}/price-splits": _RECORD,
     "/api/properties/{property_id}/purchase-summary": _RECORD,
+    "/api/properties/{property_id}/card": _RECORD,
     "/api/properties/{property_id}/documents": _RECORD,
     "/api/properties/{property_id}/performance/actuals": _RECORD,
     "/api/properties/{property_id}/performance/projection": _RECORD,

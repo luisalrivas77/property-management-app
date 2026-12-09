@@ -1,0 +1,159 @@
+"""The Immobilien list's card (phase 10 §7.38, D535): GET /properties/{id}/card. Per unit the
+tenancy in force today (else the next to start) with its rent row, the cold rent and the
+Pauschalen or prepayments in force today summed by code, each loan's Restschuld today as GET
+/loans/{id}/summary serves it. Invented values only."""
+
+from datetime import datetime, timedelta
+from uuid import uuid4
+
+import pytest
+from api_support import create, loan_body, new_property, new_tenancy, new_tenant, new_unit, ok
+
+from hausbuch.services.documents import LOCAL_TIME_ZONE
+
+pytestmark = pytest.mark.db
+
+
+def _card(client, property_id: str) -> dict:
+    return ok(client.get(f"/api/properties/{property_id}/card"))
+
+
+def test_the_card_sums_the_rent_in_force_today_and_names_each_tenancy(client_a):
+    today = datetime.now(LOCAL_TIME_ZONE).date()
+    pid = new_property(client_a)["id"]
+    room1 = new_unit(client_a, pid, label="Zimmer 1")
+    room2 = new_unit(client_a, pid, label="Zimmer 2")
+    room3 = new_unit(client_a, pid, label="Zimmer 3")
+    new_unit(client_a, pid, label="Stellplatz")  # vacant: not on the card
+    tenant = new_tenant(client_a)
+    first = new_tenancy(
+        client_a,
+        room1["id"],
+        tenant["id"],
+        operating_costs_terms="flat_rate",
+        initial_rent={"cold_rent": "520.00", "operating_costs_prepayment": "110.00"},
+    )
+    included = new_tenancy(
+        client_a,
+        room2["id"],
+        tenant["id"],
+        operating_costs_terms="included",
+        initial_rent={"cold_rent": "480.00", "operating_costs_prepayment": "0.00"},
+    )
+    later = (today + timedelta(days=45)).isoformat()
+    upcoming = new_tenancy(
+        client_a,
+        room3["id"],
+        tenant["id"],
+        start_date=later,
+        initial_rent={"cold_rent": "700.00", "operating_costs_prepayment": "90.00"},
+    )
+
+    card = _card(client_a, pid)
+
+    assert card["as_of"] == today.isoformat()
+    by_id = {t["tenancy_id"]: t for t in card["tenancies"]}
+    assert set(by_id) == {first["id"], included["id"], upcoming["id"]}
+    assert by_id[first["id"]] == {
+        "tenancy_id": first["id"],
+        "unit_id": room1["id"],
+        "upcoming": False,
+        "rent": {"cold_rent": "520.00", "operating_costs_prepayment": "110.00"},
+    }
+    assert by_id[upcoming["id"]]["upcoming"] is True
+    assert by_id[upcoming["id"]]["rent"]["cold_rent"] == "700.00"
+    # 520 + 480 in force today; the upcoming 700 is not; an included lease adds no Pauschale.
+    assert card["cold_rent_today"] == "1000.00"
+    assert card["operating_costs_today"] == "110.00"
+    assert card["loans"] == []
+
+
+def test_a_rent_change_counts_from_its_day_and_an_ended_tenancy_gives_way(client_a):
+    today = datetime.now(LOCAL_TIME_ZONE).date()
+    pid = new_property(client_a)["id"]
+    unit = new_unit(client_a, pid)
+    tenant = new_tenant(client_a)
+    ended = new_tenancy(
+        client_a,
+        unit["id"],
+        tenant["id"],
+        start_date="2023-01-01",
+        end_date="2023-12-31",
+        initial_rent={"cold_rent": "300.00"},
+    )
+    running = new_tenancy(
+        client_a,
+        unit["id"],
+        tenant["id"],
+        start_date="2024-01-01",
+        initial_rent={"cold_rent": "400.00", "operating_costs_prepayment": "50.00"},
+    )
+    create(
+        client_a,
+        "/api/rent-schedule",
+        {
+            "tenancy_id": running["id"],
+            "effective_from": (today - timedelta(days=1)).isoformat(),
+            "cold_rent": "420.00",
+            "operating_costs_prepayment": "55.00",
+            "reason": "rent_increase",
+        },
+    )
+    create(
+        client_a,
+        "/api/rent-schedule",
+        {
+            "tenancy_id": running["id"],
+            "effective_from": (today + timedelta(days=30)).isoformat(),
+            "cold_rent": "999.00",
+            "operating_costs_prepayment": "99.00",
+            "reason": "rent_increase",
+        },
+    )
+
+    card = _card(client_a, pid)
+
+    assert [t["tenancy_id"] for t in card["tenancies"]] == [running["id"]]
+    assert ended["id"] not in {t["tenancy_id"] for t in card["tenancies"]}
+    assert card["tenancies"][0]["rent"] == {
+        "cold_rent": "420.00",
+        "operating_costs_prepayment": "55.00",
+    }
+    assert (card["cold_rent_today"], card["operating_costs_today"]) == ("420.00", "55.00")
+
+
+def test_each_loan_carries_the_balance_the_loan_summary_serves(client_a):
+    pid = new_property(client_a)["id"]
+    first = create(client_a, "/api/loans", loan_body(pid))
+    today = datetime.now(LOCAL_TIME_ZONE).date()
+    payout = today + timedelta(days=40)
+    later = create(
+        client_a,
+        "/api/loans",
+        loan_body(
+            pid,
+            lender="Musterbank",
+            disbursed_on=payout.isoformat(),
+            first_payment_on=(payout + timedelta(days=31)).isoformat(),
+            fixed_until=None,
+        ),
+    )
+
+    card = _card(client_a, pid)
+
+    loans = {loan["loan_id"]: loan for loan in card["loans"]}
+    summary = ok(client_a.get(f"/api/loans/{first['id']}/summary"))
+    assert loans[first["id"]] == {
+        "loan_id": first["id"],
+        "lender": "Sparkasse Musterstadt",
+        "balance_today": summary["balance_today"],
+        "fixed_until": "2034-04-30",
+    }
+    assert loans[later["id"]]["balance_today"] is None  # before the payout
+
+
+def test_the_card_of_an_unknown_or_foreign_property_is_404(client_a, client_b):
+    pid = new_property(client_a)["id"]
+    for client, property_id in ((client_a, str(uuid4())), (client_b, pid)):
+        response = client.get(f"/api/properties/{property_id}/card")
+        assert (response.status_code, response.json()["entity_type"]) == (404, "property")

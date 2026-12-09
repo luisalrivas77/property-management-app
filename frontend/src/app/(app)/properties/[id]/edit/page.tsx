@@ -10,6 +10,7 @@ import { useT } from "@/i18n";
 import { propertyPage } from "@/i18n/propertyPage";
 
 import { PropertyForm } from "../../PropertyForm";
+import { areaHref } from "@/components/propertyAreas";
 
 export default function EditPropertyPage() {
   const { id } = useParams<{ id: string }>();
@@ -22,7 +23,7 @@ export default function EditPropertyPage() {
       <Loading state={property}>
         {(data) => (
           <>
-            <Breadcrumbs items={[{ href: `/properties/${data.id}`, label: data.label }, { label: t.edit }]} />
+            <Breadcrumbs items={[{ href: areaHref(data.id, "stammdaten"), label: data.label }, { label: t.edit }]} />
             <h1>{t.editTitle}</h1>
             <div className="card">
               <PropertyForm property={data} />

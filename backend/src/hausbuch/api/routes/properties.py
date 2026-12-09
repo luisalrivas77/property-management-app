@@ -32,10 +32,12 @@ from hausbuch.schemas.property import (
     PriceSplitCreate,
     PropertiesPaidIn,
     Property,
+    PropertyCardFigures,
     PropertyCreate,
     PropertyOwnership,
     Unit,
 )
+from hausbuch.schemas.property_page import PropertyPage
 from hausbuch.schemas.tax import PurchaseSummary
 from hausbuch.services.checklist import document_checklist
 from hausbuch.services.documents import LOCAL_TIME_ZONE
@@ -58,7 +60,9 @@ from hausbuch.services.properties import (
     update_acquisition_cost,
     update_property,
 )
+from hausbuch.services.property_card import property_card
 from hausbuch.services.property_equity import properties_paid_in
+from hausbuch.services.property_page import property_page
 from hausbuch.services.tax import purchase_summary
 from hausbuch.services.units import list_units
 
@@ -88,6 +92,15 @@ def properties_equity(cmd: Cmd) -> PropertiesPaidIn:
     (rules.property_equity). The net worth's „Wert minus Darlehen“ is unchanged."""
     today = datetime.now(LOCAL_TIME_ZONE).date()
     return cmd.read(properties_paid_in, today=today)
+
+
+@router.get("/properties/page")
+def properties_page(cmd: Cmd) -> PropertyPage:
+    """The Immobilien list's first view in one answer (phase 10 §7.38): per flat its units,
+    loans, every unit's tenancies, the card, the ownership (null without shares), the purchase
+    summary and the checklist of the default year; with the owners and the tenants."""
+    today = datetime.now(LOCAL_TIME_ZONE).date()
+    return cmd.read(property_page, today=today)
 
 
 @router.get("/properties/payback")
@@ -188,6 +201,15 @@ def price_split_record(body: PriceSplitCreate, cmd: Cmd) -> PriceSplit:
 @router.post("/properties/{property_id}/price-splits/{split_id}/select")
 def price_split_select(property_id: UUID, split_id: UUID, cmd: Cmd) -> Property:
     return cmd.run(select_price_split, property_id, split_id)
+
+
+@router.get("/properties/{property_id}/card")
+def property_card_get(property_id: UUID, cmd: Cmd) -> PropertyCardFigures:
+    """The Immobilien list's card (phase 10 §7.38, D535): the tenancies it shows with their
+    rent row, the rent and Pauschalen in force today summed by code, each loan's Restschuld
+    today (Berlin)."""
+    today = datetime.now(LOCAL_TIME_ZONE).date()
+    return cmd.read(property_card, property_id, today=today)
 
 
 @router.get("/properties/{property_id}/purchase-summary")

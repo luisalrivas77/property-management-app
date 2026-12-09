@@ -48,6 +48,7 @@ import { useLoad } from "./useLoad";
 import { angabenTopicHref, questionnaireHref, taxFormHref, taxStepHref } from "./taxYear";
 
 import "./tax.css";
+import { areaHref } from "./propertyAreas";
 
 type Params = Record<string, string>;
 
@@ -910,7 +911,7 @@ function SplitAction({ propertyId, onChanged }: { propertyId: string; onChanged?
   const f = useFormat();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
-  const tab = `/properties/${propertyId}?tab=kauf#card-aufteilung`;
+  const tab = areaHref(propertyId, "kauf");
   if (splits.data === undefined) return splits.error != null ? <Link href={tab}>{t.openSplit}</Link> : null;
 
   const list = splits.data;

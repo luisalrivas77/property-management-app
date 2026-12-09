@@ -231,6 +231,8 @@ const RULE_CODE_TEXT_DE: Record<string, string> = {
     "Dieses Budget lässt sich so nicht speichern: es fehlen noch Monate, eine Kategorie passt nicht, oder die Zahlen haben sich inzwischen geändert. Bitte die Seite neu laden.",
   "household_scenario.budget_collision":
     "Für diese Kategorie gibt es schon eine geplante Ausgabenänderung mit einem anderen Betrag. Bitte wählt, welchen Betrag das Budget behält.",
+  "tenant.iban_proposal_stale":
+    "Die Zahlung, aus der die IBAN kommen sollte, ist nicht mehr der Vorschlag. Bitte die Seite neu laden.",
   "household_scenario.budget_proposal_changed":
     "Der Vorschlag hat sich inzwischen geändert. Bitte prüft ihn und übernehmt ihn dann noch einmal.",
   "household_scenario.goal_invalid":

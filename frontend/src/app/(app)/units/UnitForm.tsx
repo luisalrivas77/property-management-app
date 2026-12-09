@@ -13,6 +13,7 @@ import { formatFraction } from "@/components/format";
 import { decimalInput, toDecimalString, toFraction } from "@/components/input";
 import { useT } from "@/i18n";
 import { units } from "@/i18n/units";
+import { areaHref } from "@/components/propertyAreas";
 
 const KEYS = ["label", "floor_area_m2", "rooms", "mea"] as const;
 
@@ -56,7 +57,7 @@ export function UnitForm({
       } else {
         await ok(api.POST("/api/units", { body: { property_id: propertyId, ...fields } }));
         if (onDone) onDone();
-        else router.push(`/properties/${propertyId}?tab=uebersicht#card-einheiten`);
+        else router.push(areaHref(propertyId, "einheiten"));
       }
     } catch (error) {
       form.fail(error);
@@ -111,7 +112,7 @@ export function UnitForm({
             {t.cancel}
           </button>
         ) : (
-          <Link href={unit ? `/units/${unit.id}` : `/properties/${propertyId}?tab=uebersicht#card-einheiten`}>{t.cancel}</Link>
+          <Link href={unit ? `/units/${unit.id}` : areaHref(propertyId, "einheiten")}>{t.cancel}</Link>
         )}
       </div>
       <FormBanner errors={form.errors} />

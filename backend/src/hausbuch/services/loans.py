@@ -248,17 +248,21 @@ def loan_summary(conn: Connection, loan_id: UUID, *, on: date) -> LoanSummary:
     if loan is None:
         raise NotFoundError(EntityType.LOAN, loan_id)
     terms = loan.terms
-    entries = build_schedule(terms).entries
-    balance = (
-        None
-        if on < terms.disbursed_on
-        else loan_balance(entries, terms.principal, terms.disbursed_on, on)
-    )
     return LoanSummary(
-        balance_today=balance,
+        balance_today=balance_on(terms, on),
         balance_on=on,
         initial_repayment_rate=initial_repayment_rate(terms),
     )
+
+
+def balance_on(terms: LoanTerms, on: date) -> Decimal | None:
+    """What is owed on `on` by the schedule of `terms` (rules.net_worth.loan_balance), None
+    before the payout; loan_summary's and the Immobilien card's (phase 10 D535). Raises
+    RuleError like build_schedule for terms that never amortise."""
+    entries = build_schedule(terms).entries
+    if on < terms.disbursed_on:
+        return None
+    return loan_balance(entries, terms.principal, terms.disbursed_on, on)
 
 
 def _flat(loan: Loan) -> dict[str, Any]:

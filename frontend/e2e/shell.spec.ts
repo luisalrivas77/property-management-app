@@ -91,7 +91,8 @@ test("the detail panel opens from a row, keeps its state in the hash and closes 
   const panel = page.getByRole("complementary", { name: "Wohnung Panel" });
   await expect(panel).toBeVisible();
   await expect(panel.getByRole("heading", { name: "Wohnung Panel" })).toBeFocused();
-  await expect(panel).toContainText("15.03.2024");
+  // §7.38 frame 2: the flat's panel is its name, the headline figure and the „Zur Wohnung“ rows; the dates are in Stammdaten.
+  await expect(panel).toContainText("Zur Wohnung");
   await expect(row).toHaveAttribute("aria-current", "true");
 
   // The browser's back button closes it, without leaving the page.

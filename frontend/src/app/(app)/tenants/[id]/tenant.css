@@ -1,0 +1,21 @@
+/* The tenant page (phase 10 §7.38, mockup 35d frame 32): the cards stacked with the kit's gap,
+   „Bearbeiten“ and „Daten löschen …“ full width at the bottom, the second outlined in red. */
+section > .k-card + .k-card,
+section > .k-card + .k-fold,
+section > .k-fold + .k-card,
+section > .k-panel-head + .k-card {
+  margin-top: 12px;
+}
+.tn-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 14px;
+}
+.pa-kp { --k: var(--kit-kp); }
+button.k-btn.tn-danger,
+button.k-btn.tn-danger:not(:disabled):hover {
+  border-color: var(--danger);
+  color: var(--danger);
+  background: transparent;
+}

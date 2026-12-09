@@ -19,6 +19,7 @@ import { blankToNull, decimalInput, percentInput, toMoneyString, toRate } from "
 import { Facts } from "@/components/ui";
 import { useFormat, useT } from "@/i18n";
 import { loans } from "@/i18n/loans";
+import { flatHref } from "@/components/propertyAreas";
 
 const KEYS = [
   "lender",
@@ -285,7 +286,7 @@ export function LoanForm({
             {t.cancel}
           </button>
         ) : (
-          <Link href={loan ? `/loans/${loan.id}` : `/properties/${propertyId}?tab=darlehen`}>{t.cancel}</Link>
+          <Link href={loan ? `/loans/${loan.id}` : flatHref(propertyId)}>{t.cancel}</Link>
         )}
       </div>
       <FormBanner errors={form.errors} />

@@ -37,10 +37,11 @@ test("a loan's instalment opens its interest and repayment in the panel, on a ph
   const { loan } = await propertyWithLoan(page);
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(`/loans/${loan.id}`);
-  await expect(page.getByRole("heading", { level: 1, name: "Darlehen Sparkasse Musterstadt" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Darlehen · Sparkasse Musterstadt" })).toBeVisible();
 
-  await page.getByText(/^Alle \d+ Raten$/).click();
-  const rates = page.getByRole("list", { name: "Tilgungsplan" });
+  // Phase 10 §7.38 (D534): every instalment sits behind „Alle Raten ▾“ under the periods.
+  await page.getByText("Alle Raten ▾").click();
+  const rates = page.getByRole("list", { name: "Tilgungsplan", exact: true });
   const first = rates.getByRole("link").first();
   // The row keeps the due date and the payment only.
   await expect(first).toContainText("30.07.2026");
@@ -95,7 +96,8 @@ test("„Bearbeiten“ slides the loan form in and saves the same PATCH body as 
   ]);
   // The page reloads the loan: the new instalment shows without leaving it.
   await expect(page).toHaveURL(new RegExp(`/loans/${loan.id}$`));
-  await expect(page.getByText("1.200,00 € / Monat")).toBeVisible();
+  const terms = page.getByRole("list", { name: "Konditionen" });
+  await expect(terms.locator(".k-row").filter({ hasText: "Rate im Monat" })).toContainText("1.200,00 €");
 });
 
 test("the tenant page reads in English: contact facts, the tenancy as a row and its panel, the edit sheet", async ({
@@ -122,16 +124,19 @@ test("the tenant page reads in English: contact facts, the tenancy as a row and 
   await expect(page.getByRole("heading", { level: 1, name: "Mieterin B" })).toBeVisible();
   await expect(page.getByText("Email", { exact: true })).toBeVisible();
   await expect(page.getByText("b@example.org")).toBeVisible();
-  await expect(page.getByRole("heading", { level: 2, name: "Tenancies" })).toBeVisible();
-  await expect(page.getByRole("heading", { level: 2, name: "Erase data" })).toBeVisible();
+  // Frame 32 (§7.38): the cards Contact, Tenancies, Documents and Erase data.
+  await expect(page.getByRole("region", { name: "Contact" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Tenancies" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Erase data" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Contact" })).toContainText("not entered yet"); // no IBAN
 
   const row = page.getByRole("list", { name: "Tenancies" }).getByRole("link").filter({ hasText: "Zimmer 2" });
   await expect(row).toContainText("Wohnung Seitenansicht");
-  await expect(row).toContainText(" · from ");
+  await expect(row).toContainText(" · moved in ");
   await row.click();
   const panel = page.getByRole("complementary", { name: "Zimmer 2" });
   await expect(panel.getByText("Move-in", { exact: true })).toBeVisible();
-  await expect(panel.getByRole("link", { name: "Wohnung Seitenansicht" })).toHaveAttribute("href", `/properties/${property.id}`);
+  await expect(panel.getByRole("link", { name: "Wohnung Seitenansicht" })).toHaveAttribute("href", `/properties#d-property-${property.id}`);
   await expect(panel.locator(`a[href="/tenancies/${tenancy.id}"]`)).toBeVisible();
 
   await page.getByRole("button", { name: "Edit", exact: true }).click();
@@ -149,19 +154,19 @@ test("the property pages show the Summe, the AfA line, Restschuld heute and the 
   await apiCall(page, "POST", "/api/acquisition-costs", { property_id: property.id, kind: "real_estate_transfer_tax", amount: "17500.00" });
   await apiCall(page, "POST", "/api/acquisition-costs", { property_id: property.id, kind: "notary", amount: "3500.00" });
 
-  // An old ?tab= key (a bookmark, a stored link; D266) opens its card's section of mockup 25.
+  // An old ?tab= key (a bookmark, a stored link; D266) opens the area's panel on Immobilien
+  // (phase 10 §7.38, D524): Kauf & Nebenkosten, with the Nebenkosten's Summe on its card.
   await page.goto(`/properties/${property.id}?tab=nebenkosten`);
-  const sections = page.getByRole("navigation", { name: "Bereiche" });
-  await expect(sections.getByRole("link", { name: "Kauf & Nebenkosten" })).toHaveAttribute("aria-current", "page");
-  await expect(page.locator("#card-nebenkosten").getByRole("heading", { level: 2, name: "Nebenkosten", exact: true })).toBeVisible();
-  await expect(page.locator("#card-aufteilung")).toBeVisible();
-  const total = page.locator(".page-total");
-  await expect(total).toContainText("Summe");
-  await expect(total).toContainText("21.000,00 €");
+  await expect(page).toHaveURL(`/properties#d-area-${property.id}.kauf`);
+  const kauf = page.getByRole("complementary", { name: "Kauf & Nebenkosten" });
+  await expect(kauf.getByRole("region", { name: "Nebenkosten" })).toContainText("21.000,00 €");
+  await expect(kauf.locator(".k-maincard")).toContainText("plus 21.000,00 € Nebenkosten");
+  await expect(kauf.getByRole("region", { name: "Kaufpreisaufteilung" })).toBeVisible();
 
   // No split yet: a to-do with the buttons' own names, no amount. The split sits beside the
-  // Nebenkosten in the same section, so the old link lands on the same page.
+  // Nebenkosten in the same panel, so the old link lands on the same panel.
   await page.goto(`/properties/${property.id}?tab=kauf#card-aufteilung`);
+  await expect(page).toHaveURL(`/properties#d-area-${property.id}.kauf`);
   await expect(page.getByText(/^Noch keine AfA-Basis\..*„Aufteilung hinzufügen“.*„als AfA-Basis wählen“/)).toBeVisible();
   await expect(page.locator(".page-figs")).toHaveCount(0);
 
@@ -173,17 +178,16 @@ test("the property pages show the Summe, the AfA line, Restschuld heute and the 
   await expect(figures).toContainText("240.750,00 €");
   await expect(figures).toContainText("2 % ab Mai 2026");
 
-  // The Darlehen section's card and the loan page: Restschuld heute; the page also the anfängliche Tilgung.
+  // The old Darlehen section goes to the loan's own page when the flat has one loan (D524):
+  // Restschuld heute and the anfängliche Tilgung.
   await page.goto(`/properties/${property.id}?tab=darlehen`);
-  const card = page.locator("article").filter({ hasText: "Sparkasse Musterstadt" });
-  await expect(card.getByText("Restschuld heute", { exact: true })).toBeVisible();
-  await expect(card.locator(".page-big")).toHaveText(/^[\d.]+,\d\d €$/);
-
-  await page.goto(`/loans/${loan.id}`);
-  const facts = page.locator("dl.facts");
-  await expect(facts.locator("div").filter({ hasText: /^Restschuld heute/ }).locator("dd")).toHaveText(/^[\d.]+,\d\d €$/);
+  await expect(page).toHaveURL(`/loans/${loan.id}`);
+  // Phase 10 §7.38 (D534): Restschuld heute is the main card's number, the anfängliche Tilgung its chip.
+  const main = page.locator(".k-maincard");
+  await expect(main.locator(".k-xl")).toHaveText(/^[\d.]+,\d\d €$/);
+  await expect(main).toContainText("Restschuld heute");
   // 1.130 € × 12 ÷ 240.000 € − 3,65 % = 2 %
-  await expect(facts.locator("div").filter({ hasText: /^Anfängliche Tilgung/ }).locator("dd")).toHaveText("2 %");
+  await expect(main).toContainText("2 % Tilgung");
 
   // A loan not yet paid out has no Restschuld.
   const payout = new Date(Date.now() + 60 * 86_400_000);
@@ -198,5 +202,34 @@ test("the property pages show the Summe, the AfA line, Restschuld heute and the 
     first_payment_on: firstPayment.toISOString().slice(0, 10),
   });
   await page.goto(`/loans/${later.id}`);
-  await expect(page.locator("dl.facts div").filter({ hasText: /^Restschuld heute/ }).locator("dd")).toHaveText("noch nicht ausgezahlt");
+  await expect(page.locator(".k-maincard .k-xl")).toHaveText("noch nicht ausgezahlt");
+});
+
+// Review of §7.38: an unlink in the Dokumente panel's table reloads the page's answer, so the
+// head's count and the rows above change without a page load.
+test("unlinking a document in the Dokumente panel updates its count and rows in place", async ({ page, signedIn }) => {
+  void signedIn;
+  const origin = new URL(page.url()).origin;
+  const { property } = await propertyWithLoan(page);
+  for (const name of ["Notarrechnung", "Grundbuchauszug"]) {
+    const upload = await page.request.post("/api/documents", {
+      multipart: { file: { name: `${name}.pdf`, mimeType: "application/pdf", buffer: Buffer.from(`%PDF-1.4\n% ${name}\n%%EOF\n`) } },
+      headers: { Origin: origin },
+    });
+    expect(upload.status()).toBe(201);
+    const document = (await upload.json()) as { id: string };
+    await apiCall(page, "POST", `/api/documents/${document.id}/links`, { target_type: "property", target_id: property.id });
+  }
+  await page.goto(`/properties#d-area-${property.id}.dokumente`);
+  const panel = page.getByRole("complementary", { name: "Dokumente" });
+  const head = panel.locator(".k-panel-head .k-panel-main");
+  const rows = panel.getByRole("list", { name: "Dokumente" }).getByRole("link");
+  await expect(head).toHaveText("2");
+  await expect(rows).toHaveCount(2);
+  await panel.getByText("Verknüpfen und lösen ▾").click();
+  page.once("dialog", (dialog) => void dialog.accept());
+  await panel.getByRole("button", { name: "Verknüpfung entfernen" }).first().click();
+  // No page.reload(): the head and the rows read the documents again.
+  await expect(head).toHaveText("1");
+  await expect(rows).toHaveCount(1);
 });
