@@ -3327,6 +3327,59 @@
         }
       }
     },
+    "/api/tenancies/{tenancy_id}/recent-rents": {
+      "get": {
+        "summary": "Tenancy Recent Rents Get",
+        "description": "„Letzte Mieten“ (phase 10 §7.41 (d), D584): the last `months` months up to today's, newest\nfirst, each with what came in and what was due.",
+        "operationId": "tenancy_recent_rents_get_api_tenancies__tenancy_id__recent_rents_get",
+        "parameters": [
+          {
+            "name": "tenancy_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Tenancy Id"
+            }
+          },
+          {
+            "name": "months",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 12,
+              "minimum": 1,
+              "default": 3,
+              "title": "Months"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TenancyRecentRents"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/tenancies/{tenancy_id}/documents": {
       "get": {
         "summary": "Tenancy Documents",
@@ -47949,6 +48002,46 @@
         "title": "ReceiptState",
         "description": "What proves one payment of the sources drawer (§7.13 follow-up, rules/receipt_proof.py):\na linked Beleg, a bill the checklist asks for and none linked, a contract or recurring\ndocument of the property, its loan or its tenancy, or the bank statement alone."
       },
+      "RecentRent": {
+        "properties": {
+          "month": {
+            "type": "string",
+            "format": "date",
+            "title": "Month"
+          },
+          "received": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Received"
+          },
+          "due": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]+(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Due"
+          },
+          "paid_in_full": {
+            "type": "boolean",
+            "title": "Paid In Full"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "month",
+          "received",
+          "due",
+          "paid_in_full"
+        ],
+        "title": "RecentRent",
+        "description": "One month of „Letzte Mieten“ (phase 10 §7.41 (d), D584): what came in for the tenancy and\nwhat was due by its rent schedule in force on the month's first day (cold rent, plus the\nPauschale or prepayment unless the costs are included). The month of a payment is its\nservice period's, else its booking date's."
+      },
       "RecurringInterval": {
         "type": "string",
         "enum": [
@@ -55322,6 +55415,24 @@
         "type": "object",
         "title": "TenancyPatch",
         "description": "PATCH /tenancies/{id}: the non-milestone fields. Move-in, move-out, notice and contract\ndate change through their corrections, the parties through PUT .../parties."
+      },
+      "TenancyRecentRents": {
+        "properties": {
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/RecentRent"
+            },
+            "type": "array",
+            "title": "Rows"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "rows"
+        ],
+        "title": "TenancyRecentRents",
+        "description": "GET /tenancies/{id}/recent-rents: the last months of the tenancy up to today's, newest\nfirst; a month before the move-in or after the move-out is not listed."
       },
       "TenancyRole": {
         "type": "string",

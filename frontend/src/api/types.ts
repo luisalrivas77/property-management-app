@@ -1239,6 +1239,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/tenancies/{tenancy_id}/recent-rents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Tenancy Recent Rents Get
+         * @description „Letzte Mieten“ (phase 10 §7.41 (d), D584): the last `months` months up to today's, newest
+         *     first, each with what came in and what was due.
+         */
+        get: operations["tenancy_recent_rents_get_api_tenancies__tenancy_id__recent_rents_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/tenancies/{tenancy_id}/documents": {
         parameters: {
             query?: never;
@@ -18515,6 +18536,26 @@ export interface components {
          */
         ReceiptState: "linked" | "missing" | "contract" | "bank";
         /**
+         * RecentRent
+         * @description One month of „Letzte Mieten“ (phase 10 §7.41 (d), D584): what came in for the tenancy and
+         *     what was due by its rent schedule in force on the month's first day (cold rent, plus the
+         *     Pauschale or prepayment unless the costs are included). The month of a payment is its
+         *     service period's, else its booking date's.
+         */
+        RecentRent: {
+            /**
+             * Month
+             * Format: date
+             */
+            month: string;
+            /** Received */
+            received: string;
+            /** Due */
+            due: string | null;
+            /** Paid In Full */
+            paid_in_full: boolean;
+        };
+        /**
          * RecurringInterval
          * @enum {string}
          */
@@ -21377,6 +21418,15 @@ export interface components {
             /** Rent Due Day */
             rent_due_day?: number;
             operating_costs_terms?: components["schemas"]["OperatingCostsTerms"];
+        };
+        /**
+         * TenancyRecentRents
+         * @description GET /tenancies/{id}/recent-rents: the last months of the tenancy up to today's, newest
+         *     first; a month before the move-in or after the move-out is not listed.
+         */
+        TenancyRecentRents: {
+            /** Rows */
+            rows: components["schemas"]["RecentRent"][];
         };
         /**
          * TenancyRole
@@ -26018,6 +26068,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RentScheduleEntry"];
+                };
+            };
+            /** @description Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5) */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    tenancy_recent_rents_get_api_tenancies__tenancy_id__recent_rents_get: {
+        parameters: {
+            query?: {
+                months?: number;
+            };
+            header?: never;
+            path: {
+                tenancy_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TenancyRecentRents"];
                 };
             };
             /** @description Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5) */

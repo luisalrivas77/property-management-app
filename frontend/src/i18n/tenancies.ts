@@ -4,6 +4,7 @@ import { defineMessages } from "./core";
 
 export const tenancies = defineMessages({
   de: {
+    nowDue: "Jetzt dran",
     crumb: "Mietverhältnis",
     title: (unit: string) => `Mietverhältnis ${unit}`,
     ended: " (beendet)",
@@ -152,6 +153,7 @@ export const tenancies = defineMessages({
     partiesFromDescription: "Ab wann die neue Zusammensetzung gilt, z. B. der Tag, an dem ein Mitmieter laut Vereinbarung ausgeschieden ist.",
   },
   en: {
+    nowDue: "Due now",
     crumb: "Tenancy",
     title: (unit: string) => `Tenancy ${unit}`,
     ended: " (ended)",

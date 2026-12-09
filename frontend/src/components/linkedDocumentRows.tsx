@@ -4,7 +4,7 @@
 // the documents linked to a tenant or a loan as rows, newest first (four, the rest folded), the
 // count in the head; linking another one and unlinking stay in today's table, folded behind
 // „Verknüpfen und lösen ▾“, and a change there reloads the rows.
-import { useCallback } from "react";
+import { type ReactNode, useCallback } from "react";
 
 import { api, ok } from "@/api/client";
 import type { Document } from "@/api/schemas";
@@ -24,7 +24,18 @@ function loadFor(target: Target, id: string): Promise<Document[]> {
   return ok(api.GET("/api/loans/{loan_id}/documents", { params: { path: { loan_id: id } } }));
 }
 
-export function DocumentRowsCard({ target, id, tone = "accent" }: { target: Target; id: string; tone?: Tone }) {
+export function DocumentRowsCard({
+  target,
+  id,
+  tone = "accent",
+  hint,
+}: {
+  target: Target;
+  id: string;
+  tone?: Tone;
+  /** A row under the documents built from the same read (the loan's „Zinsbescheinigung … kommt meist im Januar“). */
+  hint?: (documents: Document[]) => ReactNode;
+}) {
   const t = useT(documentRowsText);
   const load = useCallback(() => loadFor(target, id), [target, id]);
   const documents = useLoad(load);
@@ -53,6 +64,7 @@ export function DocumentRowsCard({ target, id, tone = "accent" }: { target: Targ
         >
           <RowList label={t.documents}>{(sorted.length > 5 ? sorted.slice(0, 4) : sorted).map(row)}</RowList>
         </Fold>
+        {hint && documents.data ? <RowList>{hint(documents.data)}</RowList> : null}
       </Card>
       <details className="k-fold">
         <summary className="k-fold-toggle">

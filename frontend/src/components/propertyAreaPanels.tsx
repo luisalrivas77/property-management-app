@@ -474,6 +474,7 @@ export function TenancyPanel({ flat, tenancyId, onClose }: { flat: Flat; tenancy
             <FigureRow label={t.contract} figure={term} />
           </RowList>
         </Card>
+        <RecentRentsCard tenancyId={tenancy.id} />
         <Card>
           <RowList>
             {primary ? <LinkRow link={{ href: `/tenants/${primary.tenant_id}` }} label={t.tenantRow} sub={t.tenantRowSub} figure={names} /> : null}
@@ -742,6 +743,7 @@ export function UnitPanel({ flat, unit, onClose }: { flat: Flat; unit: Unit; onC
         sub={unit.label}
       />
       <PanelBody>
+        <MarketRentCard flat={flat} unit={unit} />
         <Card variant="top" tone="kf" label={t.unitTenancies}>
           <CardHead icon={<Letter tone="m">M</Letter>} aside={String(tenancies.length)}>
             {t.unitTenancies}
@@ -765,6 +767,7 @@ export function UnitPanel({ flat, unit, onClose }: { flat: Flat; unit: Unit; onC
             <LinkRow link={{ href: `/tenancies/new?unit=${unit.id}` }} label={t.addTenancyHere} />
           </RowList>
         </Card>
+        <UnitDocumentsCard unit={unit} />
         <Buttons>
           <Button link={{ href: `/units/${unit.id}/edit` }} secondary>
             {t.editUnit}
@@ -773,6 +776,106 @@ export function UnitPanel({ flat, unit, onClose }: { flat: Flat; unit: Unit; onC
         </Buttons>
       </PanelBody>
     </DetailPanel>
+  );
+}
+
+// --- The left-outs of §7.38 in the tenancy's and the unit's panels (§7.41 (d)) ------------
+
+/** „Letzte Mieten“ (frame 3, D584): the last three months, newest first, what came in against
+ * what the rent schedule asked; one read, GET /tenancies/{id}/recent-rents. */
+function RecentRentsCard({ tenancyId }: { tenancyId: string }) {
+  const t = useT(propertyAreas);
+  const f = useFormat();
+  const load = useCallback(
+    () => ok(api.GET("/api/tenancies/{tenancy_id}/recent-rents", { params: { path: { tenancy_id: tenancyId } } })),
+    [tenancyId],
+  );
+  const state = useLoad(load);
+  if (state.data && state.data.rows.length === 0) return null;
+  return (
+    <Card variant="top" tone="kf" label={t.recentRents}>
+      <CardHead icon={<Letter tone="m">M</Letter>}>{t.recentRents}</CardHead>
+      <Loading state={state}>
+        {(data) => (
+          <RowList label={t.recentRents}>
+            {data.rows.map((row) => (
+              <FigureRow
+                key={row.month}
+                label={f.month(row.month)}
+                sub={!row.paid_in_full && row.due ? t.rentDue(f.money(row.due)) : undefined}
+                figure={row.paid_in_full ? t.rentPaid(f.money(row.received)) : f.money(row.received)}
+              />
+            ))}
+          </RowList>
+        )}
+      </Loading>
+    </Card>
+  );
+}
+
+/** „Ortsübliche Miete“ (frame 9, D582): the newest value in force, the flat's for a flat or a
+ * house, the unit's for an MFH (D61, D71); with none stored, what is missing and its button. One
+ * read, GET /properties/{id}/tax-inputs?kind=market_rent. */
+function MarketRentCard({ flat, unit }: { flat: Flat; unit: Unit }) {
+  const t = useT(propertyAreas);
+  const f = useFormat();
+  const propertyId = flat.property.id;
+  const scope = flat.property.kind === "mfh" ? unit.id : null;
+  const load = useCallback(
+    () =>
+      ok(api.GET("/api/properties/{property_id}/tax-inputs", { params: { path: { property_id: propertyId }, query: { kind: "market_rent" } } })),
+    [propertyId],
+  );
+  const state = useLoad(load);
+  const href = `/units/${unit.id}#ortsuebliche-miete`;
+  return (
+    <Card variant="top" tone="kf" label={t.marketRent}>
+      <CardHead icon={<Letter tone="o">O</Letter>}>{t.marketRent}</CardHead>
+      <Loading state={state}>
+        {(rows) => {
+          const values = rows
+            .filter((row) => (row.unit_id ?? null) === scope)
+            .map((row) => row.value as { cold_rent_per_m2: string; valid_from: string; source: "mietspiegel" | "gutachten" | "portal" | "other" })
+            .sort((a, b) => (a.valid_from < b.valid_from ? 1 : -1));
+          const newest = values[0];
+          return newest ? (
+            <>
+              <p className="k-big2 pa-num">{t.perM2(f.money(newest.cold_rent_per_m2))}</p>
+              <OneLine>{t.marketRentLine(t.marketSource(newest.source))}</OneLine>
+            </>
+          ) : (
+            <>
+              <PanelNote>{t.marketRentMissing}</PanelNote>
+              <Buttons>
+                <Button link={{ href }}>{t.marketRentEnter}</Button>
+              </Buttons>
+            </>
+          );
+        }}
+      </Loading>
+    </Card>
+  );
+}
+
+/** „Dokumente und Verlauf“ of a unit (frame 9, D583): the unit's documents with their count
+ * (GET /units/{id}/documents, one read) and its history, both on the unit's page. */
+function UnitDocumentsCard({ unit }: { unit: Unit }) {
+  const t = useT(propertyAreas);
+  const load = useCallback(() => ok(api.GET("/api/units/{unit_id}/documents", { params: { path: { unit_id: unit.id } } })), [unit.id]);
+  const documents = useLoad(load);
+  return (
+    <Card variant="top" tone="kf" label={t.unitDocsCard}>
+      <CardHead icon={<Letter tone="doc">D</Letter>}>{t.unitDocsCard}</CardHead>
+      <RowList label={t.unitDocsCard}>
+        <LinkRow
+          link={{ href: `/units/${unit.id}#dokumente` }}
+          label={t.dokumente}
+          sub={t.unitDocsSub}
+          figure={documents.data ? String(documents.data.length) : undefined}
+        />
+        <LinkRow link={{ href: `/units/${unit.id}#verlauf` }} label={t.verlauf} sub={t.unitHistorySub} />
+      </RowList>
+    </Card>
   );
 }
 

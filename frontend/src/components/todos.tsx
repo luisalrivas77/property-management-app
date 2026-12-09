@@ -1751,12 +1751,15 @@ export function TodoList({
   loading,
   titleId,
   limit,
+  title,
 }: {
   entries: TodoEntry[];
   empty: string;
   loading?: boolean;
   titleId: string;
   limit?: number;
+  /** The card's title instead of „Was noch fehlt“ (the tenancy page's „Jetzt dran“, §7.41 (d)). */
+  title?: string;
 }) {
   const t = useT(todosText);
   const c = useT(common);
@@ -1766,7 +1769,7 @@ export function TodoList({
   return (
     <section className="card todo-card" aria-labelledby={titleId}>
       <div className="row todo-head">
-        <h2 id={titleId}>{t.stillMissing}</h2>
+        <h2 id={titleId}>{title ?? t.stillMissing}</h2>
         {entries.length > 0 ? (
           <span className="badge badge-warn" aria-label={t.openCount(entries.length)}>
             {entries.length}

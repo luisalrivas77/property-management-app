@@ -10,6 +10,7 @@ from pydantic import ConfigDict, Field, model_validator
 from .common import (
     IbanInput,
     MaskedIban,
+    Money,
     MutableRecord,
     NonNegativeMoney,
     Schema,
@@ -171,3 +172,22 @@ class InitialRent(Schema):
     operating_costs_prepayment: NonNegativeMoney = Decimal("0")
     effective_from: date | None = None  # default: the tenancy's start_date
     document_id: UUID | None = None
+
+
+class RecentRent(Schema):
+    """One month of „Letzte Mieten“ (phase 10 §7.41 (d), D584): what came in for the tenancy and
+    what was due by its rent schedule in force on the month's first day (cold rent, plus the
+    Pauschale or prepayment unless the costs are included). The month of a payment is its
+    service period's, else its booking date's."""
+
+    month: date  # the first day of the month
+    received: Money
+    due: NonNegativeMoney | None  # None: no rent row in force yet
+    paid_in_full: bool
+
+
+class TenancyRecentRents(Schema):
+    """GET /tenancies/{id}/recent-rents: the last months of the tenancy up to today's, newest
+    first; a month before the move-in or after the move-out is not listed."""
+
+    rows: list[RecentRent]

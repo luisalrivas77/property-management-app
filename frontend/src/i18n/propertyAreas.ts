@@ -177,7 +177,7 @@ export const propertyAreas = defineMessages({
     psStep3: "3 · Nicht dazu gehören Rücklage, Verwaltervergütung, Bankgebühren und Instandhaltung.",
     psAsk: "Steht nur „Vorschuss auf Bewirtschaftung“ im Plan, die Hausverwaltung um den Einzelwirtschaftsplan bitten. Dann „Anteil von Hand eintragen“.",
     psHandButton: "Anteil von Hand eintragen",
-    psOtherButton: "Anders eintragen",
+    psOtherButton: "Ändern",
     psNoPlan: "Kein Wirtschaftsplan unter den Dokumenten.",
     // The flat's panel (§7.41 (b), frames 2, 2b, 2c, 2d)
     surplusMonth: "Überschuss im Monat",
@@ -205,6 +205,20 @@ export const propertyAreas = defineMessages({
     personsTenants: "Mieter",
     personsOwnersLine: "dieser Wohnung · Anteile, Kontakt",
     personsTenantsLine: "dieser Wohnung · Kontakt, Mietverhältnisse",
+    // §7.41 (d): the left-outs of §7.38
+    recentRents: "Letzte Mieten",
+    rentPaid: (amount: string) => `${amount} ✓`,
+    rentDue: (amount: string) => `fällig ${amount}`,
+    marketRent: "Ortsübliche Miete",
+    perM2: (amount: string) => `${amount} je m²`,
+    marketRentLine: (source: string) => `kalt, aus: ${source}`,
+    marketSource: (source: "mietspiegel" | "gutachten" | "portal" | "other") =>
+      ({ mietspiegel: "Mietspiegel", gutachten: "Gutachten", portal: "Mietpreisportal", other: "andere Quelle" })[source],
+    marketRentMissing: "Noch nicht eingetragen: der Mietspiegel-Wert je m², mit dem Mietspiegel als Beleg. Damit prüft die App, ob die Miete hoch genug ist, damit alle Kosten zählen.",
+    marketRentEnter: "Mietspiegel-Wert eintragen",
+    unitDocsCard: "Dokumente und Verlauf",
+    unitDocsSub: "zu dieser Einheit",
+    unitHistorySub: "alle Änderungen mit Datum",
   },
   en: {
     coldRentMonth: "Cold rent per month",
@@ -366,7 +380,7 @@ export const propertyAreas = defineMessages({
     psStep3: "3 · Not included: the reserve, the manager's fee, bank charges and maintenance.",
     psAsk: "If the plan only says „Vorschuss auf Bewirtschaftung“, ask the property manager for the individual plan. Then „Enter the share by hand“.",
     psHandButton: "Enter the share by hand",
-    psOtherButton: "Enter a different figure",
+    psOtherButton: "Change",
     psNoPlan: "No Wirtschaftsplan among the documents.",
     // The flat's panel (§7.41 (b), frames 2, 2b, 2c, 2d)
     surplusMonth: "Surplus this month",
@@ -394,5 +408,19 @@ export const propertyAreas = defineMessages({
     personsTenants: "Tenants",
     personsOwnersLine: "of this flat · shares, contact",
     personsTenantsLine: "of this flat · contact, tenancies",
+    // §7.41 (d): the left-outs of §7.38
+    recentRents: "Recent rents",
+    rentPaid: (amount: string) => `${amount} ✓`,
+    rentDue: (amount: string) => `due ${amount}`,
+    marketRent: "Local comparable rent",
+    perM2: (amount: string) => `${amount} per m²`,
+    marketRentLine: (source: string) => `cold, from: ${source}`,
+    marketSource: (source: "mietspiegel" | "gutachten" | "portal" | "other") =>
+      ({ mietspiegel: "Mietspiegel (rent index)", gutachten: "expert appraisal", portal: "rent price portal", other: "another source" })[source],
+    marketRentMissing: "Not entered yet: the rent index value per m², with the rent index as proof. With it the app checks whether the rent is high enough for all costs to count.",
+    marketRentEnter: "Enter the rent index value",
+    unitDocsCard: "Documents and history",
+    unitDocsSub: "of this unit",
+    unitHistorySub: "every change with its date",
   },
 });
