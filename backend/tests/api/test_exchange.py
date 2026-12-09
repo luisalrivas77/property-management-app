@@ -141,3 +141,34 @@ def test_the_page_of_an_account_that_is_no_exchange_is_refused(client_a):
     )
     response = client_a.get(f"/api/accounts/{bank['id']}/exchange")
     assert response.status_code == 422 and "exchange.not_an_exchange" in response.text
+
+
+def test_an_answer_is_taken_back(client_a, client_b):
+    """Phase 10 §7.43 (a): POST /movements/{id}/undo, „Antwort zurücknehmen“."""
+    account = create(client_a, "/api/accounts", ACCOUNT)
+    ok(_upload(client_a, account["id"]), 201)
+    movements = ok(client_a.get(f"/api/accounts/{account['id']}/movements"))
+    [deposit] = [m for m in movements if m["kind"] == "cashback_reward"]
+    assert (deposit["answered_by"], deposit["undoable"]) == (None, False)
+    answered = ok(
+        client_a.post(
+            f"/api/movements/{deposit['id']}/answer", json={"kind": "internal_transfer_in"}
+        )
+    )["movement_id"]
+    row = next(
+        m
+        for m in ok(client_a.get(f"/api/accounts/{account['id']}/movements"))
+        if m["id"] == answered
+    )
+    assert (row["answered_by"], row["undoable"]) == ("person", True)
+
+    assert client_b.post(f"/api/movements/{answered}/undo").status_code == 404
+    undone = ok(client_a.post(f"/api/movements/{answered}/undo"))["movement_id"]
+    row = next(
+        m for m in ok(client_a.get(f"/api/accounts/{account['id']}/movements")) if m["id"] == undone
+    )
+    assert (row["kind"], row["status"], row["undoable"]) == ("cashback_reward", "proposed", False)
+    again = client_a.post(f"/api/movements/{undone}/undo")
+    assert again.status_code == 422 and again.json()["code"] == "exchange.undo_not_answered"
+    stale = client_a.post(f"/api/movements/{answered}/undo")
+    assert stale.status_code == 422 and stale.json()["code"] == "exchange.undo_stale"

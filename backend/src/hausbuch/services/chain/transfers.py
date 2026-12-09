@@ -89,7 +89,7 @@ from typing import Literal
 from uuid import UUID, uuid4
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import Connection, Engine, and_, func, insert, select, update
+from sqlalchemy import Connection, Engine, Row, and_, func, insert, select, update
 from sqlalchemy.orm import aliased
 
 from hausbuch.db.session import workspace_transaction
@@ -1447,16 +1447,19 @@ def _link_payloads(conn: Connection, link_ids: Sequence[UUID]) -> dict[UUID, dic
     }
 
 
-def learned_links(conn: Connection, movement_ids: Iterable[UUID]) -> dict[UUID, UUID]:
+def learned_links(
+    conn: Connection, movement_ids: Iterable[UUID], *, links: Sequence[Row] | None = None
+) -> dict[UUID, UUID]:
     """movement id → the current link code wrote from a learned row that it is a leg of, or a
     person's pick of an own wallet on a balance-only chain (D181 (c) amended 16 Nov 2026):
-    what „Verknüpfung lösen“ offers on the exchange's movement rows."""
+    what „Verknüpfung lösen“ offers on the exchange's movement rows. `links`: the current
+    links (services.transfers._current_links) when the caller has read them already."""
     from ..transfers import _current_links
 
     ids = set(movement_ids)
     rows = [
         r
-        for r in _current_links(conn)
+        for r in (_current_links(conn) if links is None else links)
         if r.kind == TransferLinkKind.CHAIN.value
         and (r.out_movement_id in ids or r.in_movement_id in ids)
     ]

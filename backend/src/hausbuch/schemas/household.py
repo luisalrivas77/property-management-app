@@ -602,6 +602,16 @@ class ExchangeMovementRow(AssetMovement):
     # D261 (review fixes 16 Nov 2026): the current link the app wrote from a learned deposit
     # address or withdrawal pair, which „Verknüpfung lösen“ (POST /transfers/{id}/release) ends
     learned_link_id: UUID | None = None
+    # Phase 10 §7.43 (a), D600, D603: who confirmed a movement after its last proposal (a
+    # person; the app: an entry under a cent booked by code, §7.42 (c), or a link the matcher
+    # wrote under a job, which holds the movement); None when it was never asked or still is.
+    # `undoable`: „Antwort zurücknehmen“ applies (an answer no current transfer link holds).
+    answered_by: Literal["person", "app"] | None = None
+    undoable: bool = False
+    # D606 amended (§7.43 review): an answer a current transfer link holds (services.transfers
+    # ._current_links), so it cannot be taken back until the link is gone; the row says so in
+    # one quiet line, pointing to „Verknüpfung lösen“ where `learned_link_id` offers it.
+    linked: bool = False
 
 
 # D261: what a ticked box „Adresse als Einzahlungsadresse von <Börse> merken“ or

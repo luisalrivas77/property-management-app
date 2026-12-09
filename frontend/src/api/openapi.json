@@ -9544,6 +9544,47 @@
         }
       }
     },
+    "/api/movements/{movement_id}/undo": {
+      "post": {
+        "summary": "Movement Undo",
+        "description": "„Antwort zurücknehmen“ (phase 10 §7.43 (a)): the answered movement is proposed again as\nit was last proposed; the id of the new proposed row. 422 exchange.undo_not_answered,\nexchange.undo_linked, exchange.undo_stale, exchange.not_an_exchange.",
+        "operationId": "movement_undo_api_movements__movement_id__undo_post",
+        "parameters": [
+          {
+            "name": "movement_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Movement Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MovementAnswered"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/crypto/refresh": {
       "get": {
         "summary": "Crypto Refresh State",
@@ -20063,6 +20104,80 @@
         "title": "CardTenancyRent",
         "description": "A tenancy the list's card shows (per unit the one in force on `as_of`, else the next to\nstart) and its rent row on `as_of`, or on its start when `upcoming`; None before any row."
       },
+      "CardYearAverage": {
+        "properties": {
+          "year": {
+            "type": "integer",
+            "maximum": 2100.0,
+            "minimum": 1800.0,
+            "title": "Year"
+          },
+          "year_net_cash": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Year Net Cash"
+          },
+          "from_month": {
+            "type": "integer",
+            "maximum": 12.0,
+            "minimum": 1.0,
+            "title": "From Month"
+          },
+          "through_month": {
+            "type": "integer",
+            "maximum": 12.0,
+            "minimum": 1.0,
+            "title": "Through Month"
+          },
+          "months": {
+            "type": "integer",
+            "maximum": 12.0,
+            "minimum": 1.0,
+            "title": "Months"
+          },
+          "per_month": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Per Month"
+          },
+          "handover": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Handover"
+          },
+          "ownership_end": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ownership End"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "year",
+          "year_net_cash",
+          "from_month",
+          "through_month",
+          "months",
+          "per_month"
+        ],
+        "title": "CardYearAverage",
+        "description": "The flat's „Überschuss im Monat“ as the running year's monthly average (phase 10 §7.43\n(b), D605 and D607 (9 Dec 2026), amending D579): `year_net_cash` is the running year's cash\nbefore the tax effect, on the basis of `month_plan` (GET …/performance/actuals' running year,\n`rest_of_year.year_net_cash`, plus the year's tax effect: the booked months as booked plus\nthe forecast of the months left); the year is held from `from_month` (the handover's month in\nthe purchase year, else January) to `through_month` (the month the ownership ends in its\nyear, else December); `per_month` = year_net_cash ÷ those months, half-up to the cent;\nD608: `year_net_cash` counts only the lines of those months (none before the handover).\n`handover` and `ownership_end` are given only when they fall in the year („seit Übergabe im\nOktober“)."
+      },
       "CarriedField": {
         "properties": {
           "key": {
@@ -26320,6 +26435,7 @@
           "movement.proposed",
           "movement.confirmed",
           "movement.superseded",
+          "movement.answer_undone",
           "wallet.sync_completed",
           "wallet.sync_failed",
           "wallet.payee_answered",
@@ -26842,6 +26958,31 @@
               }
             ],
             "title": "Learned Link Id"
+          },
+          "answered_by": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "person",
+                  "app"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Answered By"
+          },
+          "undoable": {
+            "type": "boolean",
+            "title": "Undoable",
+            "default": false
+          },
+          "linked": {
+            "type": "boolean",
+            "title": "Linked",
+            "default": false
           }
         },
         "additionalProperties": false,
@@ -45905,6 +46046,16 @@
             "anyOf": [
               {
                 "$ref": "#/components/schemas/CardMonthPlan"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "month_average": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CardYearAverage"
               },
               {
                 "type": "null"

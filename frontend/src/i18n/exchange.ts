@@ -135,6 +135,12 @@ const de = {
   linkedAutomatically: "Automatisch verknüpft (gemerkte Adresse)",
   releasing: "Löst …",
   release: "Verknüpfung lösen",
+  // §7.43 (a), D606: „Antwort zurücknehmen“ on an answered movement (the wallet's words)
+  undoAnswer: "Antwort zurücknehmen",
+  undoing: "Nimmt zurück …",
+  bookedByApp: "Von der App gebucht",
+  linkedFirst: "Verknüpft – zuerst die Verknüpfung lösen",
+  linkedReleaseBelow: "Verknüpft – zuerst unten „Verknüpfung lösen“",
 
   // the movements
   noMovements: "Noch keine Bewegungen.",
@@ -282,6 +288,11 @@ const en: Messages = {
   linkedAutomatically: "Linked automatically (remembered address)",
   releasing: "Undoing …",
   release: "Undo link",
+  undoAnswer: "Undo answer",
+  undoing: "Undoing …",
+  bookedByApp: "Booked by the app",
+  linkedFirst: "Linked – remove the link first",
+  linkedReleaseBelow: "Linked – first „Undo link“ below",
 
   noMovements: "No movements yet.",
   date: "Date",

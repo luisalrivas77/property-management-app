@@ -43,6 +43,8 @@ export interface Formatter {
   date(value: string | null | undefined): string;
   /** A month ("2026-07" or "2026-07-01"): de „Juli 2026“, en „July 2026“. */
   month(value: string | null | undefined): string;
+  /** A month's name alone (1–12): de „Juli“, en „July“. */
+  monthName(month: number): string;
   /** A timestamp in local time, medium date and short time. */
   dateTime(value: string | null | undefined): string;
   /** A timestamp's local time of day: de „14:32“, en „2:32 PM“. */
@@ -100,6 +102,9 @@ export function formatterFor(locale: Locale): Formatter {
       const match = /^(\d{4})-(\d{2})/.exec(value);
       const name = match ? MONTHS[locale][Number(match[2]) - 1] : undefined;
       return match && name ? `${name} ${match[1]}` : value;
+    },
+    monthName(month) {
+      return MONTHS[locale][month - 1] ?? String(month);
     },
     dateTime(value) {
       return value ? dateTimeFormat.format(new Date(value)) : DASH;

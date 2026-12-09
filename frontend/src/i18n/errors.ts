@@ -275,6 +275,10 @@ export const RULE_CODE_TEXT_EN: Record<string, string> = {
   "exchange.provider_unknown": "Please choose BISON, Binance or Kraken as the exchange.",
   "exchange.answer_invalid": "This answer does not fit this movement (incoming or outgoing).",
   "exchange.movement_done": "This movement is already confirmed or answered.",
+  "exchange.undo_not_answered": "Nobody answered this movement; there is no answer to undo.",
+  "exchange.undo_linked":
+    "This movement is linked to a transfer between own accounts; while the link stands, its answer cannot be undone.",
+  "exchange.undo_stale": "This movement has changed in the meantime. Please reload the page.",
   "exchange.unreconciled":
     "The exchange's balance differs from the imported movements. Is part of the export missing, or was a balance misread?",
   "exchange.withdrawal_history_missing":

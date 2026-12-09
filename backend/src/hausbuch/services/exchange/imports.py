@@ -24,6 +24,7 @@ D178; step 5a). The parsers and the pure rules are `bison_csv`, `binance_csv`,
   coin's difference booked by a person, with their reason, when the export misses a movement
   the exchange does not list; then the import is checked again.
 - `confirm_withdrawals`, `confirm_movement`, `answer_movement`: a person's answers.
+- `undo_movement`: „Antwort zurücknehmen“ (phase 10 §7.43 (a)): an answer taken back.
 - `exchange_overview`, `exchange_movements`, `exchange_inbox_items`: the reads.
 
 Never stored (D178 (2)): Binance's User ID and the withdrawal Address; the parsers never
@@ -59,6 +60,7 @@ from hausbuch.schemas.common import TAX_YEAR_MIN
 from hausbuch.schemas.document import Document, DocumentTyping
 from hausbuch.schemas.enums import (
     AccountKind,
+    ActorType,
     DocumentSource,
     DocumentSubtype,
     DocumentType,
@@ -70,6 +72,7 @@ from hausbuch.schemas.events import (
     BalanceCorrected,
     EventType,
     ExchangeTradeGrouped,
+    MovementAnswerUndone,
     MovementImportChecked,
     MovementImportRecorded,
     MovementRecorded,
@@ -1243,6 +1246,167 @@ def confirm_withdrawals(ctx: CommandContext, import_id: UUID) -> WithdrawalsConf
     return WithdrawalsConfirmed(confirmed=len(rows))
 
 
+# --- Taking an answer back (phase 10 §7.43 (a), D600–D604) ------------------------------------
+
+
+@dataclass(frozen=True)
+class _Answer:
+    """What the history says of a current, confirmed exchange movement that was proposed once:
+    the kind it was last proposed as, and whether code booked it (§7.42 (c))."""
+
+    proposed_kind: MovementKind
+    by_app: bool
+
+
+def movement_chains(
+    conn: Connection, account_ids: Sequence[UUID], ids: Sequence[UUID]
+) -> dict[UUID, list[UUID]]:
+    """Per movement of `ids` (of the accounts `account_ids`), itself and every row before it
+    (`superseded_by` walked back), newest first: one read of the accounts' superseded rows (by
+    the account index), walked in memory."""
+    if not ids:
+        return {}
+    m = movement_table.c
+    before_of = {
+        after: before
+        for before, after in conn.execute(
+            select(m.id, m.superseded_by).where(
+                m.account_id.in_(list(set(account_ids))), m.superseded_by.is_not(None)
+            )
+        )
+    }
+    chains = {}
+    for i in ids:
+        chain, seen = [i], {i}
+        while (before := before_of.get(chain[-1])) is not None and before not in seen:
+            chain.append(before)
+            seen.add(before)
+        chains[i] = chain
+    return chains
+
+
+def _answers(conn: Connection, account_id: UUID, ids: Sequence[UUID]) -> dict[UUID, _Answer]:
+    """D600: which of the account's current, confirmed movements `ids` hold an answer: the
+    movement (or a row before it) was proposed, and confirmed after its last proposal. The
+    answer is the first confirmation after that proposal: by the app when its actor is a system
+    one (§7.42 (c)'s booking by code, D596 amended), else by a person. A movement imported
+    confirmed (a trade, a reward, an EUR transfer, D166) or a balance correction was never
+    proposed and holds none. One read for all of them: each movement's chain (`superseded_by`
+    walked back within the account, by the account index) joined to its proposals and
+    confirmations (the event log's entity index), oldest first."""
+    from ..transfers import _among  # transfers imports the statement services
+
+    if not ids:
+        return {}
+    m, e = movement_table.c, event_table.c
+    start = select(m.id.label("head"), m.id.label("row")).where(_among(m.id, list(ids)))
+    chain = start.cte("chain", recursive=True)
+    before = movement_table.alias("before")
+    chain = chain.union_all(
+        select(chain.c.head, before.c.id).where(
+            before.c.account_id == account_id, before.c.superseded_by == chain.c.row
+        )
+    )
+    events = conn.execute(
+        select(chain.c.head, e.type, e.seq, e.actor_type, e.payload["kind"].astext.label("kind"))
+        .join(event_table, e.entity_id == chain.c.row)
+        .where(
+            e.entity_type == EntityType.MOVEMENT.value,
+            e.type.in_([EventType.MOVEMENT_PROPOSED.value, EventType.MOVEMENT_CONFIRMED.value]),
+        )
+        .order_by(e.seq)
+    ).all()
+    proposed: dict[UUID, Row] = {}
+    for event in events:
+        if event.type == EventType.MOVEMENT_PROPOSED.value:
+            proposed[event.head] = event
+    out: dict[UUID, _Answer] = {}
+    for event in events:
+        last = proposed.get(event.head)
+        if (
+            event.type == EventType.MOVEMENT_CONFIRMED.value
+            and last is not None
+            and event.seq > last.seq
+            and event.head not in out
+        ):
+            out[event.head] = _Answer(
+                proposed_kind=MovementKind(last.kind),
+                by_app=event.actor_type == ActorType.SYSTEM.value,
+            )
+    return out
+
+
+def _linked_ids(
+    conn: Connection, ids: Sequence[UUID], *, links: Sequence[Row] | None = None
+) -> set[UUID]:
+    """D603: the movements of `ids` a current transfer link holds (a coin link to a wallet's
+    leg, an EUR leg paired with its bank line, a learned link: link_by_hand, the matchers).
+    Current as services.transfers._current_links counts it (as chain.transfers.learned_links
+    does): a link „Verknüpfung lösen“ ended, or one whose leg was re-booked, no longer holds the
+    movement, though its row is not superseded. One of every page's shared reads (kept per
+    data version)."""
+    if not ids:
+        return set()
+    from ..transfers import _current_links
+
+    wanted = set(ids)
+    return {
+        i
+        for r in (_current_links(conn) if links is None else links)
+        for i in (r.out_movement_id, r.in_movement_id)
+        if i in wanted
+    }
+
+
+def undo_movement(ctx: CommandContext, movement_id: UUID) -> UUID:
+    """POST /movements/{id}/undo: „Antwort zurücknehmen“ (phase 10 §7.43 (a), D600–D604). A
+    new proposed row of the kind the movement was last proposed as replaces the answered one
+    (`_supersede`: its hash, network, fees and amounts stay), so the movement is asked in Zu
+    prüfen again; the answer stays in the history (append-only), and `movement.answer_undone`
+    on the new row marks it, so code never books it again (services.tiny_entries, D602). The
+    lots, the holdings statement and §23 read confirmed movements only, so they follow on the
+    next read (D604). Returns the new row's id.
+
+    Lock order (transfers._lock, tiny_entries.book): the exchange account's row, the transfer
+    lock, then the movement; the link check runs under them. 404 for an unknown movement or
+    one of another workspace; 422 exchange.not_an_exchange for a wallet's or a depot's leg,
+    exchange.undo_stale for a row no longer current, exchange.undo_not_answered for one no
+    person or code answered (imported confirmed, still proposed, a trade's leg),
+    exchange.undo_linked while a transfer link holds it (D603)."""
+    from ..transfers import _lock
+
+    seen = require_row(ctx.conn, movement_table, EntityType.MOVEMENT, movement_id)
+    _require_exchange(ctx.conn, seen.account_id, for_update=True)
+    _lock(ctx)
+    row = require_row(ctx.conn, movement_table, EntityType.MOVEMENT, movement_id, for_update=True)
+    if row.superseded_by is not None:
+        raise RuleError(E.EXCHANGE_UNDO_STALE, "the movement changed since it was read")
+    answer = None
+    if row.status == MovementStatus.CONFIRMED.value and row.group_id is None:
+        answer = _answers(ctx.conn, row.account_id, [row.id]).get(row.id)
+    if answer is None:
+        raise RuleError(E.EXCHANGE_UNDO_NOT_ANSWERED, "no answer to take back")
+    if _linked_ids(ctx.conn, [row.id]):
+        raise RuleError(E.EXCHANGE_UNDO_LINKED, "a transfer link holds the movement")
+    new_id = _supersede(
+        ctx,
+        row.id,
+        {"kind": answer.proposed_kind.value, "status": MovementStatus.PROPOSED.value},
+    )
+    append_event(
+        ctx,
+        EventType.MOVEMENT_ANSWER_UNDONE,
+        new_id,
+        MovementAnswerUndone(
+            undone_movement_id=row.id,
+            answered_kind=MovementKind(row.kind),
+            proposed_kind=answer.proposed_kind,
+            by_app=answer.by_app,
+        ),
+    )
+    return new_id
+
+
 # --- Reads ------------------------------------------------------------------------------------
 
 
@@ -1360,7 +1524,8 @@ _UNSHOWN = frozenset({"counterparty_hmac", "counterparty_masked"})
 
 def exchange_movements(conn: Connection, account_id: UUID) -> list[ExchangeMovementRow]:
     """GET /accounts/{id}/movements: the account's current movements, newest first, each
-    with its symbol and, while proposed, its question and the kinds it may be answered as."""
+    with its symbol and, while proposed, its question and the kinds it may be answered as;
+    once answered, who answered it and whether „Antwort zurücknehmen“ applies (§7.43 (a))."""
     _require_exchange(conn, account_id)
     m, a = movement_table.c, asset_table.c
     rows = conn.execute(
@@ -1370,11 +1535,22 @@ def exchange_movements(conn: Connection, account_id: UUID) -> list[ExchangeMovem
         .order_by(m.occurred_at.desc(), m.id)
     ).all()
     from ..chain import transfers as chain_transfers
+    from ..transfers import _current_links
 
-    released = chain_transfers.learned_links(conn, [r.id for r in rows])
+    # one read of the current links (each kept read checks the data version once) for both
+    # „Verknüpfung lösen“ and the answers a link holds
+    links = _current_links(conn)
+    released = chain_transfers.learned_links(conn, [r.id for r in rows], links=links)
+    # §7.43 (a), D600, D603: who answered each answered movement, and whether a link holds it
+    candidates = [
+        r.id for r in rows if r.status == MovementStatus.CONFIRMED.value and r.group_id is None
+    ]
+    answered = _answers(conn, account_id, candidates)
+    linked = _linked_ids(conn, list(answered), links=links)
     out = []
     for r in rows:
         kind, status = MovementKind(r.kind), MovementStatus(r.status)
+        answer = answered.get(r.id)
         # D261: a chain send's counterparty (HMAC, masked) is the linker's, never shown here
         values = {c.name: getattr(r, c.name) for c in movement_table.c if c.name not in _UNSHOWN}
         out.append(
@@ -1384,6 +1560,9 @@ def exchange_movements(conn: Connection, account_id: UUID) -> list[ExchangeMovem
                 question=_question(kind, status),
                 answers=answers_for(r.quantity) if status is MovementStatus.PROPOSED else [],
                 learned_link_id=released.get(r.id),
+                answered_by=None if answer is None else "app" if answer.by_app else "person",
+                undoable=answer is not None and r.id not in linked,
+                linked=answer is not None and r.id in linked,
             )
         )
     return out

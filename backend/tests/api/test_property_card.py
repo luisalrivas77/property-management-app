@@ -3,7 +3,7 @@ tenancy in force today (else the next to start) with its rent row, the cold rent
 Pauschalen or prepayments in force today summed by code, each loan's Restschuld today as GET
 /loans/{id}/summary serves it. Invented values only."""
 
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from decimal import Decimal
 from uuid import uuid4
 
@@ -199,4 +199,61 @@ def test_no_month_plan_before_the_handover(client_a):
     pid = new_property(client_a, notarized_on=later.isoformat(), purchase_date=later.isoformat())[
         "id"
     ]
-    assert _card(client_a, pid)["month_plan"] is None
+    card = _card(client_a, pid)
+    assert (card["month_plan"], card["month_average"]) == (None, None)
+
+
+def test_the_main_figure_is_the_running_years_cash_before_tax_per_month_held(client_a):
+    """§7.43 (b), D605 and D607 (amend D579): „Überschuss im Monat (Ø <year>)“ is the running
+    year's cash before the tax effect (GET …/performance/actuals' `rest_of_year.year_net_cash`
+    plus the year's tax effect; on 31 December the year's `net_cash` plus it) ÷ the months the
+    flat is held in the year (from the handover's month in the purchase year), half-up to the
+    cent (no line before the handover here, so D608 changes nothing); GET /properties/page
+    serves the same card."""
+    today = datetime.now(LOCAL_TIME_ZONE).date()
+    handover = date(today.year, 7, 1) if today.month >= 7 else date(today.year, 1, 1)
+    pid = new_property(
+        client_a,
+        notarized_on=(handover - timedelta(days=100)).isoformat(),
+        purchase_date=handover.isoformat(),
+    )["id"]
+    room = new_unit(client_a, pid, label="Zimmer 1")
+    new_tenancy(
+        client_a,
+        room["id"],
+        new_tenant(client_a)["id"],
+        start_date=handover.isoformat(),
+        operating_costs_terms="flat_rate",
+        initial_rent={"cold_rent": "520.00", "operating_costs_prepayment": "110.00"},
+    )
+    create(
+        client_a,
+        "/api/loans",
+        loan_body(
+            pid,
+            disbursed_on=(handover - timedelta(days=1)).isoformat(),
+            first_payment_on=(handover + timedelta(days=29)).isoformat(),
+            fixed_until=handover.replace(year=handover.year + 10).isoformat(),
+        ),
+    )
+
+    card = _card(client_a, pid)
+    average = card["month_average"]
+    actuals = ok(client_a.get(f"/api/properties/{pid}/performance/actuals"))
+    (current,) = [y for y in actuals["years"] if y["year"] == today.year]
+    rest = actuals["rest_of_year"]
+    after_tax = Decimal(rest["year_net_cash"] if rest is not None else current["net_cash"])
+    effect = Decimal(current["tax_effect"]["effect"]) if current["tax_effect"] else Decimal(0)
+
+    assert average["year"] == today.year
+    assert Decimal(average["year_net_cash"]) == after_tax + effect
+    months = 13 - handover.month
+    assert (average["from_month"], average["through_month"]) == (handover.month, 12)
+    assert average["months"] == months
+    assert average["handover"] == handover.isoformat() and average["ownership_end"] is None
+    share = (after_tax + effect) / months
+    assert Decimal(average["per_month"]) == share.quantize(Decimal("0.01"), "ROUND_HALF_UP")
+    assert card["month_plan"] is not None  # „Diesen Monat erwartet“ stays on the card
+    page = ok(client_a.get("/api/properties/page"))
+    served = next(f["card"] for f in page["flats"] if f["property"]["id"] == pid)
+    assert served["month_average"] == average

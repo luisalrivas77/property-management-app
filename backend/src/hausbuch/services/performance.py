@@ -29,7 +29,7 @@ from hausbuch.rules.goal import risks
 from hausbuch.rules.goal.series import house_price_series
 from hausbuch.rules.performance import rest_of_year as R
 from hausbuch.rules.performance.flat_rate import flat_rate_check
-from hausbuch.rules.performance.projection import actual_years, project
+from hausbuch.rules.performance.projection import actual_year_before_tax, actual_years, project
 from hausbuch.rules.performance.rest_of_year import LoanRate, loan_rate
 from hausbuch.rules.tax import registry
 from hausbuch.rules.tax._common import RunYears, of_year
@@ -165,6 +165,39 @@ def forecast_rest_of_year(
         net_cash=got.net_cash,
         year_net_cash=so_far + got.net_cash,
     )
+
+
+def running_year_cash(
+    facts: DraftFacts, loans: Mapping[Any, Any], today: date
+) -> tuple[Decimal, int, int] | None:
+    """Phase 10 §7.43 (b), D607 (9 Dec 2026, amends D605): the running year's cash before the tax
+    effect, on the basis of „Diesen Monat erwartet“ (rent and flat rates in, Hausgeld, the loan
+    rate and the other costs out), and the months the flat is held in the year: the year so far
+    (actual_year_before_tax's net_cash: GET …/performance/actuals' `net_cash` of the year plus
+    its tax effect) plus the forecast of the months left (`rest_of_year.net_cash`); on
+    31 December the year's figure alone. The months run from the handover's month (January
+    before the purchase year) to December, or to the month of the end of ownership in its year:
+    (cash, first month, last month). None when the flat is not held in today's year. From the
+    card's own draft facts and loans' terms: no read. Raises RuleError for a loan whose terms
+    never amortise.
+
+    D608 (9 Dec 2026, amends D607): the cash and the months cover the same months: only the
+    lines that belong to the months held (rest_of_year.line_month: a loan payment booked before
+    the handover is left out) and the forecast's rows of those months. The lines before the
+    handover still count everywhere else (the year's actuals, the payback, the sale)."""
+    prop = facts.property
+    year = today.year
+    ended = prop.ownership_ended_on
+    if prop.purchase_date.year > year or (ended is not None and ended.year < year):
+        return None
+    first = prop.purchase_date.month if prop.purchase_date.year == year else 1
+    last = ended.month if ended is not None and ended.year == year else 12
+    rows = R.counted_rows(facts, year)
+    held = R.in_months(rows, year, first, last)
+    current = actual_year_before_tax(facts, year, today, rows=held)
+    found = R.forecast_of(facts, loans, today, rows=rows)
+    rest = R.rest_in_months(found.rest, first, last) if found is not None else Decimal(0)
+    return current.net_cash + rest, first, last
 
 
 def compare_sales(before: Projection, after: Projection) -> SaleCompared:

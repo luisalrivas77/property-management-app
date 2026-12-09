@@ -22,6 +22,7 @@ import type {
 import { formatter, translate, useT } from "@/i18n";
 import { exchange as messages } from "@/i18n/exchange";
 import { ErrorNotice } from "@/lib/ErrorNotice";
+import { notifyInboxChanged } from "@/lib/inboxCount";
 
 import { statementMediaType } from "./accounts";
 import { storeAsDocument, StoredAsDocument, UPLOAD_ACCEPT, type Uploaded as StoredUpload } from "./documents";
@@ -626,6 +627,49 @@ export function MovementAnswers({ movement, onDone }: { movement: ExchangeMoveme
             {busy === kind ? t.saving : MOVEMENT_KIND[kind]}
           </button>
         ))}
+      </div>
+      <ErrorNotice error={error} />
+    </div>
+  );
+}
+
+/** „Antwort zurücknehmen“ (phase 10 §7.43 (a), D606) on an answered movement, a person's
+ * answer or the app's booking of an entry under a cent: the movement is asked in Zu prüfen
+ * again as it was proposed, the answer stays in the history, and the app does not book it again
+ * (POST /movements/{id}/undo). No confirm dialog, as the wallet's button has none. A movement
+ * a transfer link holds (the matcher confirmed most of those by linking them) shows nothing:
+ * the list would repeat one line on every linked row; the API refuses it with its reason. */
+export function UndoMovementAnswer({ movement, onDone }: { movement: ExchangeMovementRow; onDone: () => void }) {
+  const t = useT(messages);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<unknown>(null);
+  if (!movement.answered_by) return null;
+  // D606 amended (§7.43 review): an answer a current link holds says so in one quiet line, and
+  // points to „Verknüpfung lösen“ where this row offers it (learned_link_id); no button where
+  // nothing can be done here, never silence (principle 7).
+  if (movement.linked) return <span className="k-sub">{movement.learned_link_id ? t.linkedReleaseBelow : t.linkedFirst}</span>;
+  if (!movement.undoable) return null;
+
+  async function undo() {
+    setBusy(true);
+    setError(null);
+    try {
+      await ok(api.POST("/api/movements/{movement_id}/undo", { params: { path: { movement_id: movement.id } } }));
+      onDone();
+      notifyInboxChanged();
+    } catch (caught) {
+      setError(caught);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="stack">
+      <div className="row">
+        <button type="button" className="secondary" onClick={() => void undo()} disabled={busy}>
+          {busy ? t.undoing : t.undoAnswer}
+        </button>
       </div>
       <ErrorNotice error={error} />
     </div>

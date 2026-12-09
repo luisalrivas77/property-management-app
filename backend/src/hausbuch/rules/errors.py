@@ -224,6 +224,10 @@ EXCHANGE_PROVIDER_UNKNOWN = "exchange.provider_unknown"  # not Binance, BISON or
 EXCHANGE_NO_ACCOUNT_OFFER = "exchange.no_account_offer"  # no export waits for a new account (§19)
 EXCHANGE_ANSWER_INVALID = "exchange.answer_invalid"  # a kind that does not fit the movement
 EXCHANGE_MOVEMENT_DONE = "exchange.movement_done"  # confirmed or corrected already
+# Phase 10 §7.43 (a), D600–D603: „Antwort zurücknehmen“ on an exchange movement
+EXCHANGE_UNDO_NOT_ANSWERED = "exchange.undo_not_answered"  # no answer to take back
+EXCHANGE_UNDO_LINKED = "exchange.undo_linked"  # a current transfer link holds the movement
+EXCHANGE_UNDO_STALE = "exchange.undo_stale"  # the movement changed since the page was read
 EXCHANGE_BALANCE_MISSING = "exchange.balance_missing"  # an asset held but not typed
 # D178 amended (0030): „Differenz als Korrektur buchen“, refused when ...
 EXCHANGE_CORRECTION_NOT_UNRECONCILED = "exchange.correction_not_unreconciled"  # nothing differs

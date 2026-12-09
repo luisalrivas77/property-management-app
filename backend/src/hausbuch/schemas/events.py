@@ -1208,6 +1208,20 @@ class MovementSuperseded(Schema):
     document_id: UUID | None = None
 
 
+class MovementAnswerUndone(Schema):
+    """movement.answer_undone (phase 10 §7.43 (a), D601, D602), on the new proposed row: a
+    person took back the answer to an exchange movement („Antwort zurücknehmen“). The answered
+    row (`undone_movement_id`, of kind `answered_kind`) is superseded by a proposed row of
+    `proposed_kind`, the kind the movement was last proposed as; `by_app` when the answer taken
+    back was a booking by code (an entry under a cent, §7.42 (c)). The marker that code never
+    books the movement again (services.tiny_entries)."""
+
+    undone_movement_id: UUID
+    answered_kind: MovementKind
+    proposed_kind: MovementKind
+    by_app: bool = False
+
+
 class ExchangeTradeGrouped(Schema):
     """movement_group.trade_recorded: one exchange trade's legs tied as one group (phase 6
     D178 amended (3), migration 0043), by id only: the movements it holds, the export they
@@ -1711,6 +1725,7 @@ class EventType(StrEnum):
     MOVEMENT_PROPOSED = "movement.proposed"  # phase 6
     MOVEMENT_CONFIRMED = "movement.confirmed"
     MOVEMENT_SUPERSEDED = "movement.superseded"
+    MOVEMENT_ANSWER_UNDONE = "movement.answer_undone"  # phase 10 §7.43 (a), D601
 
     WALLET_SYNC_COMPLETED = "wallet.sync_completed"  # phase 7 step 2 (core)
     WALLET_SYNC_FAILED = "wallet.sync_failed"
@@ -1994,6 +2009,9 @@ EVENT_CATALOG: dict[EventType, EventSpec] = {
     E.MOVEMENT_PROPOSED: EventSpec(MovementRecorded, "optional", "Movement proposed"),
     E.MOVEMENT_CONFIRMED: EventSpec(MovementRecorded, "optional", "Movement confirmed"),
     E.MOVEMENT_SUPERSEDED: EventSpec(MovementSuperseded, "forbidden", "Movement corrected"),
+    E.MOVEMENT_ANSWER_UNDONE: EventSpec(
+        MovementAnswerUndone, "forbidden", "Answer to an exchange movement taken back"
+    ),
     E.WALLET_SYNC_COMPLETED: EventSpec(
         WalletSyncRecorded, "forbidden", "Wallet address read from its chain"
     ),
