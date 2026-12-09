@@ -24,6 +24,7 @@ D178; step 5a). The parsers and the pure rules are `bison_csv`, `binance_csv`,
   coin's difference booked by a person, with their reason, when the export misses a movement
   the exchange does not list; then the import is checked again.
 - `confirm_withdrawals`, `confirm_movement`, `answer_movement`: a person's answers.
+- `undo_movement`: „Antwort zurücknehmen“ (phase 10 §7.43 (a)): an answer taken back.
 - `exchange_overview`, `exchange_movements`, `exchange_inbox_items`: the reads.
 
 Never stored (D178 (2)): Binance's User ID and the withdrawal Address; the parsers never

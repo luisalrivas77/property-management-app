@@ -126,7 +126,7 @@ def _accounts(conn: Connection, account_ids: Iterable[UUID] | None) -> list[UUID
 def _exchange_entries(conn: Connection, account_ids: list[UUID]) -> list[_Entry]:
     m, a, t = movement_table.c, account_table.c, asset_table.c
     rows = conn.execute(
-        select(m.id, m.asset_id, m.quantity, m.eur_amount, m.occurred_at, m.tx_hash)
+        select(m.id, m.account_id, m.asset_id, m.quantity, m.eur_amount, m.occurred_at, m.tx_hash)
         .select_from(
             movement_table.join(account_table, a.id == m.account_id).join(
                 asset_table, t.id == m.asset_id
@@ -143,7 +143,7 @@ def _exchange_entries(conn: Connection, account_ids: list[UUID]) -> list[_Entry]
             t.spam.is_(False),
         )
     ).all()
-    undone = _undone_movements(conn, account_ids, [r.id for r in rows])
+    undone = _undone_movements(conn, list({r.account_id for r in rows}), [r.id for r in rows])
     return [
         _Entry(
             wallet=False,
