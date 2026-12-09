@@ -1,0 +1,96 @@
+// A business trip's payment without a booking (phase 10 §7.39, D550; mockup 35e frame 24): on a
+// saved trip, „Zahlung ohne Buchung hinzufügen“ opens a small form (Betrag, Datum, Art); the
+// payment shows as „bar · ohne Buchung“ at once, „Speichern“ saves the trip through
+// POST /return-inputs as a new row, and after a reload the trip's served deductible amount
+// includes it (the server's rule computes it; the screen only shows it). Removing it and saving
+// takes it out again. Synthetic data only.
+import { apiCall, expect, test } from "./support";
+
+const YEAR = 2026;
+
+interface Trip {
+  row: { id: string; value: { costs: { kind: string; amount: string; allocation_id: string | null }[] } };
+  detail: { deductible: string; other: string };
+}
+
+/** "334.00" → "334,00 €", the way the screen formats money. */
+function euro(value: string): string {
+  const [int = "", frac = ""] = value.replace(/^-/, "").split(".");
+  return `${int.replace(/\B(?=(\d{3})+(?!\d))/g, ".")},${frac.padEnd(2, "0")} €`;
+}
+
+test("a cash payment is added to a business trip, counted by the server and removed again", async ({ page, signedIn }) => {
+  void signedIn;
+  const owner = await apiCall<{ id: string }>(page, "POST", "/api/owners", { full_name: "A. Muster", church_tax: false });
+  await apiCall(page, "POST", "/api/income-inputs", {
+    kind: "expected_gross_pay",
+    tax_year: YEAR,
+    owner_id: owner.id,
+    value: { amount: "48000.00" },
+    supersedes_id: null,
+    withdrawn: false,
+  });
+  await apiCall(page, "POST", "/api/return-inputs", {
+    owner_id: owner.id,
+    kind: "business_trip",
+    tax_year: YEAR,
+    value: {
+      label: "Messe Hamburg",
+      reimbursement: "none",
+      first_day: "2026-09-11",
+      last_day: "2026-09-12",
+      costs: [{ kind: "fare", amount: "62.00", paid_on: "2026-09-11" }],
+    },
+  });
+  const trips = async () =>
+    (await apiCall<{ trips: Trip[] }>(page, "GET", `/api/business-trips?tax_year=${YEAR}`)).trips;
+  const [before] = await trips();
+  if (!before) throw new Error("the trip was not saved");
+
+  await page.goto(`/tax/${YEAR}?tab=anlage-n&eigentuemer=${owner.id}`);
+  await page.getByRole("link", { name: "Dienstreisen" }).click();
+  await page.getByRole("link", { name: /Messe Hamburg/ }).click();
+  const payments = page.getByRole("group", { name: "Zahlungen" });
+  await expect(payments).toBeVisible();
+
+  // The small form: amount, date, kind; „Hinzufügen“ puts the row in the list at once.
+  await page.getByRole("button", { name: "+ Zahlung ohne Buchung hinzufügen" }).click();
+  const form = page.getByRole("group", { name: "Zahlung ohne Buchung" });
+  await form.getByLabel("Betrag").fill("24,00");
+  await form.getByLabel("Datum").fill("2026-09-12");
+  await form.getByLabel("Sonstiges").check();
+  await form.getByRole("button", { name: "Hinzufügen" }).click();
+  await expect(form).toBeHidden();
+  await expect(payments).toContainText("Sonstiges · 12.09. · bar · ohne Buchung");
+  await expect(payments).toContainText("24,00 €");
+
+  // „Speichern“ writes a new row; the server's figures include the payment.
+  const saved = page.waitForResponse((r) => r.url().endsWith("/api/return-inputs") && r.request().method() === "POST");
+  await page.getByRole("button", { name: "Speichern" }).click();
+  expect((await saved).status()).toBe(201);
+  await expect.poll(async () => (await trips())[0]?.row.id).not.toBe(before.row.id);
+  const [after] = await trips();
+  if (!after) throw new Error("the trip is gone");
+  expect(after.row.value.costs).toHaveLength(2);
+  expect(after.row.value.costs[1]).toMatchObject({ kind: "other", amount: "24.00", allocation_id: null });
+  expect(Number(after.detail.other)).toBe(24);
+  expect(Number(after.detail.deductible) - Number(before.detail.deductible)).toBeCloseTo(24, 2);
+
+  // After a reload the trip shows the server's deductible amount and the cash row.
+  await page.reload();
+  await page.goto(`/tax/${YEAR}?tab=anlage-n&eigentuemer=${owner.id}`);
+  await page.getByRole("link", { name: "Dienstreisen" }).click();
+  await page.getByRole("link", { name: /Messe Hamburg/ }).click();
+  const calc = page.getByRole("table", { name: "So gerechnet" });
+  await expect(calc).toContainText(euro(after.detail.deductible));
+  await expect(page.getByRole("group", { name: "Zahlungen" })).toContainText("bar · ohne Buchung");
+
+  // Removing it and saving takes it out again.
+  await page.getByRole("button", { name: /^Sonstiges · 12\.09\. · bar · ohne Buchung entfernen$/ }).click();
+  await expect(page.getByRole("group", { name: "Zahlungen" })).not.toContainText("Sonstiges · 12.09.");
+  const again = page.waitForResponse((r) => r.url().endsWith("/api/return-inputs") && r.request().method() === "POST");
+  await page.getByRole("button", { name: "Speichern" }).click();
+  expect((await again).status()).toBe(201);
+  await expect.poll(async () => Number((await trips())[0]?.detail.other)).toBe(0);
+  expect(Number((await trips())[0]?.detail.deductible)).toBe(Number(before.detail.deductible));
+});

@@ -45,6 +45,11 @@ export const tax = defineMessages({
     lineBack: "Anlage N",
     lineProvisional: "vorläufig: das Formular des Jahres ist noch nicht veröffentlicht",
     allSteps: "‹ Alle Schritte",
+    // the head of every tab (phase 10 §7.39, D540, D541)
+    overviewTab: "Überblick",
+    steuern: "Steuern",
+    taxYearOf: (year: number) => `Steuerjahr ${year}`,
+    later: "KAP und SO · später",
   },
   en: {
     forms: "Forms",
@@ -87,5 +92,9 @@ export const tax = defineMessages({
     lineBack: "Anlage N",
     lineProvisional: "provisional: this year's form is not published yet",
     allSteps: "‹ All steps",
+    overviewTab: "Overview",
+    steuern: "Taxes",
+    taxYearOf: (year: number) => `Tax year ${year}`,
+    later: "KAP and SO · later",
   },
 });

@@ -205,7 +205,7 @@ function EstimateView({
 
 /** A "Nicht berücksichtigt" item; the außergewöhnliche Belastungen carry the household's
  * zumutbare Belastung (§33 Abs. 3, a reminder figure the API computes and subtracts nowhere). */
-function notModelledText(code: string, estimate: ReturnEstimate, t: T, f: Formatter): string {
+export function notModelledText(code: string, estimate: ReturnEstimate, t: T, f: Formatter): string {
   const label = notModelledLabel(code);
   return code === "extraordinary_burden" && estimate.extraordinary_threshold != null
     ? t.reasonableBurden(label, f.money(estimate.extraordinary_threshold))
@@ -400,6 +400,53 @@ function Missing({ items, owners, year }: { items: MissingItem[]; owners: Owner[
           </li>
         ))}
       </ul>
+    </div>
+  );
+}
+
+/** What the estimate still lacks, as rows of a card (phase 10 §7.39, D543; mockup 35e frame 2):
+ * the open questions as one row, each missing certificate and benefit letter with its link. */
+export function MissingRows({ items, owners, year }: { items: MissingItem[]; owners: Owner[]; year: number }) {
+  const t = useT(messages);
+  const questions = items.filter((item) => item.kind === "question").length;
+  const others = items.filter((item) => item.kind !== "question");
+  return (
+    <div className="k-rows" role="list" aria-label={t.missing}>
+      {questions > 0 ? (
+        <Link href={questionnaireHref(year)} className="k-row tax-k-flagrow" role="listitem">
+          <span className="k-label">
+            <span>
+              {t.questionsOpen(questions)}
+              <span className="k-sub">{t.answer}</span>
+            </span>
+          </span>
+          <span className="k-more" aria-hidden="true">
+            ›
+          </span>
+        </Link>
+      ) : null}
+      {others.map((item, index) => (
+        <Link
+          key={`${item.kind}-${item.owner_id ?? ""}-${index}`}
+          role="listitem"
+          className="k-row tax-k-flagrow"
+          href={`${taxFormHref(item.kind === "document" ? "n" : "angaben", { year, propertyId: null, ownerId: item.owner_id ?? null })}#${
+            item.kind === "document" ? "tax-n-documents" : "eingabe-replacement_income"
+          }`}
+        >
+          <span className="k-label">
+            <span>
+              {item.kind === "document"
+                ? t.certificateMissing(year, ownerName(owners, item.owner_id, t))
+                : t.benefitMissing(ownerName(owners, item.owner_id, t))}
+              <span className="k-sub">{item.kind === "document" ? t.uploadWhenThere : t.enter}</span>
+            </span>
+          </span>
+          <span className="k-more" aria-hidden="true">
+            ›
+          </span>
+        </Link>
+      ))}
     </div>
   );
 }

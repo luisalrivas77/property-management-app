@@ -7,8 +7,7 @@
 // tapped line opens in the detail panel with „So gerechnet“ and „Ändern in Eure Angaben“. The owner is ?eigentuemer=… (the first one when absent). Every euro figure is
 // the backend's (principle 1): this screen picks, names and formats, it adds nothing up.
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { useCallback, useId } from "react";
+import { useCallback } from "react";
 
 import { api, ok } from "@/api/client";
 import { ApiError, ruleCodes } from "@/api/errors";
@@ -22,15 +21,11 @@ import { TRIPS_DETAIL, TripsCard, TripsPanel, useBusinessTrips } from "./busines
 import { NoPayButton, WithdrawNoPayButton, noPayHint } from "./noPay";
 import { EvidenceFold } from "./returnInputEvidence";
 import { type ReturnInput } from "./returnInputs";
-import {
-  ReturnEstimateCard,
-  useReturnEstimate,
-  type ReturnEstimate,
-} from "./returnEstimate";
+import { useReturnEstimate, type ReturnEstimate } from "./returnEstimate";
 import { ExportCard, SourcesButton, type ExportButton } from "./tax";
 import { WarningActionView, WhatToDo, resolveAction } from "./todos";
 import { DetailLayout, DetailPanel, useDetail } from "./DetailPanel";
-import { questionnaireHref, TaxTabs, taxFormHref, type TaxYearState } from "./taxYear";
+import { questionnaireHref, TaxHead, taxFormHref, type TaxYearState } from "./taxYear";
 import { Loading } from "./ui";
 import { useLoad, type Loaded } from "./useLoad";
 import { formatter, translate, useFormat, useT } from "@/i18n";
@@ -44,9 +39,6 @@ type Payslip = components["schemas"]["Payslip"];
 type WageCertificate = components["schemas"]["WageCertificate"];
 
 const loadOwners = () => ok(api.GET("/api/owners"));
-// The years with an Anlage N rule set (a draft is made only under the year's own one).
-const loadYears = () =>
-  ok(api.GET("/api/tax/anlage-n/years")).then((r) => r.years);
 // The year's questions with their German text (the open ones are listed under Offene Punkte).
 const loadQuestionnaire = (year: number) =>
   ok(
@@ -82,15 +74,7 @@ export function AnlageNScreen({
         if (!owner) {
           return (
             <>
-              <div className="page-head tax-head">
-                <div>
-                  <p className="eyebrow">
-                    {n.eyebrow(year)}
-                  </p>
-                  <h1>Anlage N</h1>
-                </div>
-              </div>
-              <TaxTabs current="n" state={state} />
+              <TaxHead current="n" state={state} />
               <p className="muted">
                 {n.noOwner}{" "}
                 <Link href="/owners">{n.createOwner}</Link>{n.noOwnerRest}
@@ -121,9 +105,6 @@ function OwnerScreen({
   state: TaxYearState;
 }) {
   const year = state.year;
-  const router = useRouter();
-  const ids = useId();
-  const n = useT(anlageN);
   const t = useT(messages);
   const estimate = useReturnEstimate(year);
   const loadDraft = useCallback(async (): Promise<DraftState> => {
@@ -166,61 +147,24 @@ function OwnerScreen({
     reloadTrips();
   }, [reloadRows, reloadDraft, reloadEstimate, reloadTrips]);
 
-  const years = useLoad(loadYears);
-  // The rule set years, plus the year shown when it has none (it then says so).
-  const yearOptions =
-    years.data && !years.data.includes(year)
-      ? [...years.data, year].sort((a, b) => a - b)
-      : (years.data ?? [year]);
-
   return (
     <>
-      <div className="page-head tax-head">
-        <div>
-          <p className="eyebrow">{n.eyebrow(year)}</p>
-          <h1>{owner.full_name}</h1>
-        </div>
-        <span className="spacer" />
-        <div className="row tax-pickers">
-          <label htmlFor={`${ids}-year`} className="inline">
-            {t.taxYear}
-            <select
-              id={`${ids}-year`}
-              value={year}
-              onChange={(event) =>
-                router.push(
-                  taxFormHref("n", {
-                    ...state,
-                    year: Number(event.target.value),
-                  }),
-                )
-              }
-            >
-              {yearOptions.map((y) => (
-                <option key={y} value={y}>
-                  {y}
-                </option>
-              ))}
-            </select>
-          </label>
-        </div>
-      </div>
-      <ReturnEstimateCard year={year} state={estimate} />
-      <TaxTabs current="n" state={state} />
-      {owners.length > 1 ? (
-        <nav aria-label={t.owners} className="row tax-owner-switch">
-          {owners.map((o) => (
-            <Link
-              key={o.id}
-              href={taxFormHref("n", { ...state, ownerId: o.id })}
-              aria-current={o.id === owner.id ? "page" : undefined}
-              scroll={false}
-            >
-              {o.full_name}
-            </Link>
-          ))}
-        </nav>
-      ) : null}
+      <TaxHead current="n" state={state}>
+        {owners.length > 1 ? (
+          <nav aria-label={t.owners} className="tax-k-who">
+            {owners.map((o) => (
+              <Link
+                key={o.id}
+                href={taxFormHref("n", { ...state, ownerId: o.id })}
+                aria-current={o.id === owner.id ? "page" : undefined}
+                scroll={false}
+              >
+                {o.full_name}
+              </Link>
+            ))}
+          </nav>
+        ) : null}
+      </TaxHead>
       <Loading state={draft}>
         {(result) => (
           <DraftView
@@ -290,7 +234,7 @@ function DraftView({
       <DetailLayout
         panel={
           tripsDetail.id ? (
-            <TripsPanel trips={trips} owner={owner} owners={owners} year={year} onChanged={onChanged} />
+            <TripsPanel trips={trips} owner={owner} owners={owners} year={year} amount={draft?.components?.trips?.amount ?? "0.00"} onChanged={onChanged} />
           ) : selectedLine ? (
             <DetailPanel title={routeLabel(selectedLine)} backLabel={t.lineBack} onClose={lineDetail.close}>
               <LinePanel line={selectedLine} ownerId={owner.id} year={year} />

@@ -15,8 +15,10 @@ import type { components } from "@/api/types";
 import { useFormat, useT } from "@/i18n";
 import { businessTrips as messages } from "@/i18n/businessTrips";
 
-import { DetailPanel, useDetail } from "./DetailPanel";
+import { DetailPanel, useChildLink, useDetail } from "./DetailPanel";
 import { decimalInput, toMoneyString } from "./input";
+import { Button, Calc, CardHead, Chip, PanelBody, PanelHead, PanelStep, useKitFormat, type CalcLine } from "./kit";
+import { TaxRow, TaxRows } from "./taxRows";
 import { useLoad, type Loaded } from "./useLoad";
 
 type Trips = components["schemas"]["BusinessTrips"];
@@ -42,7 +44,8 @@ const mine = (trips: Trips, ownerId: string) => (trips.trips ?? []).filter((v) =
 const proposalsFor = (trips: Trips, ownerId: string) =>
   (trips.proposals ?? []).filter((p) => p.owner_id == null || p.owner_id === ownerId);
 
-/** The card in the Werbungskosten column: title, the owner's deductible sum, one line, „›“. */
+/** The card in the Anlage N tab (frame 22): „Dienstreisen ›“, the owner's deductible sum and one
+ * line; the card opens the panel. */
 export function TripsCard({
   trips,
   ownerId,
@@ -63,25 +66,23 @@ export function TripsCard({
   if (own.length === 0 && proposals.length === 0) return null;
   const missing = own.filter((v) => (v.warnings ?? []).some((w) => w.code === "anlage_n.trip_days_missing")).length;
   return (
-    <section className="card tax-lines" id={TRIPS_ANCHOR} aria-labelledby={`${TRIPS_ANCHOR}-h`}>
-      <ul className="tax-line-list">
-        <li className="tax-line">
-          <div className="tax-line-main">
-            <p className="tax-line-label" id={`${TRIPS_ANCHOR}-h`}>
-              <a {...detail.linkProps("list")} className="tax-line-open">
-                {t.title} ›
-              </a>
-            </p>
-            <p className="tax-line-sub">
-              {own.length > 0 ? t.summary(own.length, missing) : t.none}
-              {proposals.length > 0 ? ` · ${t.proposalsWaiting(proposals.length)}` : ""}
-            </p>
-          </div>
-          <div className="tax-line-amount">
-            <span className="num">{f.money(amount)}</span>
-          </div>
-        </li>
-      </ul>
+    <section className="k-card k-top k-tone-cdr" id={TRIPS_ANCHOR} aria-labelledby={`${TRIPS_ANCHOR}-h`}>
+      <a {...detail.linkProps("list")} className="k-head k-head-link" id={`${TRIPS_ANCHOR}-h`}>
+        <span className="k-title">
+          <span className="k-ic" aria-hidden="true">
+            D
+          </span>
+          {t.title}
+        </span>
+        <span className="k-more" aria-hidden="true">
+          ›
+        </span>
+      </a>
+      <span className="k-big3">{f.money(amount)}</span>
+      <p className="k-oneline">
+        {own.length > 0 ? `${t.summary(own.length, missing)} · ${t.deductibleChip}` : t.none}
+        {proposals.length > 0 ? ` · ${t.proposalsWaiting(proposals.length)}` : ""}
+      </p>
     </section>
   );
 }
@@ -130,12 +131,15 @@ export function TripsPanel({
   owner,
   owners,
   year,
+  amount,
   onChanged,
 }: {
   trips: Loaded<Trips>;
   owner: Owner;
   owners: Owner[];
   year: number;
+  /** The owner's deductible sum (the Anlage N draft's components.trips.amount). */
+  amount: string;
   onChanged: () => void;
 }) {
   const t = useT(messages);
@@ -150,7 +154,7 @@ export function TripsPanel({
     const view = own.find((v) => v.row.id === id.slice(2));
     if (view) {
       return (
-        <DetailPanel title={view.detail.label} backLabel={t.back} onClose={detail.close}>
+        <DetailPanel title={t.formTitle} backLabel={t.back} onClose={detail.close}>
           <TripForm
             key={view.row.id}
             view={view}
@@ -158,7 +162,12 @@ export function TripsPanel({
             owners={owners}
             year={year}
             payments={payments}
-            onSaved={() => {
+            onSaved={(rowId) => {
+              onChanged();
+              // A save writes a new row (a correction supersedes): stay on the trip under its new id.
+              detail.open(rowId ? `t-${rowId}` : "list");
+            }}
+            onRemoved={() => {
               onChanged();
               detail.open("list");
             }}
@@ -183,6 +192,10 @@ export function TripsPanel({
               onChanged();
               detail.open("list");
             }}
+            onRemoved={() => {
+              onChanged();
+              detail.open("list");
+            }}
           />
         </DetailPanel>
       );
@@ -190,109 +203,122 @@ export function TripsPanel({
   }
   return (
     <DetailPanel title={t.title} onClose={detail.close}>
-      <TripsList own={own} proposals={proposals} payments={payments} unpaired={data.unpaired_credits ?? []} />
+      <TripsList own={own} proposals={proposals} payments={payments} unpaired={data.unpaired_credits ?? []} owners={owners} amount={amount} />
     </DetailPanel>
   );
 }
 
+/** The panel's list (frame 23): the owner's sum, their trips, the bookings that become trips and
+ * the paybacks without a trip, each as a card. */
 function TripsList({
   own,
   proposals,
   payments,
   unpaired,
+  owners,
+  amount,
 }: {
   own: TripView[];
   proposals: Proposal[];
   payments: Map<string, Payment>;
   unpaired: string[];
+  owners: Owner[];
+  amount: string;
 }) {
   const t = useT(messages);
   const f = useFormat();
   const detail = useDetail(TRIPS_DETAIL);
+  const child = useChildLink(detail);
+  const nameOf = (id: string | null | undefined) => owners.find((o) => o.id === id)?.full_name ?? "";
   return (
-    <div className="stack">
-      <p className="muted">{t.panelHint}</p>
-      {own.length > 0 ? (
-        <section className="stack" aria-label={t.yourTrips}>
-          <h3>{t.yourTrips}</h3>
-          <ul className="tax-line-list">
-            {own.map((v) => {
-              const days = daysOf(v.detail.first_day, v.detail.last_day);
-              return (
-                <li key={v.row.id} className="tax-line">
-                  <div className="tax-line-main">
-                    <p className="tax-line-label">
-                      <a {...detail.childLinkProps(`t-${v.row.id}`, t.title)} className="tax-line-open">
-                        {v.detail.label} ›
-                      </a>
-                    </p>
-                    <p className="tax-line-sub">
-                      {t.tripLine(reimbursementText(v.detail.reimbursement, t), days == null ? t.noDays : t.days(days))}
-                    </p>
-                  </div>
-                  <div className="tax-line-amount">
-                    <span className="num">{f.money(v.detail.deductible)}</span>
-                  </div>
-                </li>
-              );
-            })}
-          </ul>
+    <>
+      <PanelHead
+        number={f.money(amount)}
+        tone="cdr"
+        chips={
+          <>
+            <Chip>{t.tripsCount(own.length)}</Chip>
+            <Chip neutral>{t.deductibleChip}</Chip>
+          </>
+        }
+        sub={t.panelSub}
+      />
+      <PanelBody>
+        <section className="k-card k-top k-tone-cdr" aria-label={t.yourTrips}>
+          <CardHead icon="D" aside={String(own.length)}>
+            {t.yourTrips}
+          </CardHead>
+          {own.length > 0 ? (
+            <TaxRows label={t.yourTrips}>
+              {own.map((v) => {
+                const days = daysOf(v.detail.first_day, v.detail.last_day);
+                return (
+                  <TaxRow
+                    key={v.row.id}
+                    link={child(`t-${v.row.id}`)}
+                    title={v.detail.label}
+                    sub={`${nameOf(v.row.owner_id)} · ${days == null ? t.noDays : t.days(days)} · ${reimbursementText(v.detail.reimbursement, t)}`}
+                    figure={f.money(v.detail.deductible)}
+                  />
+                );
+              })}
+            </TaxRows>
+          ) : (
+            <p className="k-oneline">{t.noneShort}</p>
+          )}
         </section>
-      ) : null}
-      {proposals.length > 0 ? (
-        <section className="stack" aria-label={t.fromBookings}>
-          <h3>{t.fromBookings}</h3>
-          <ul className="tax-line-list">
-            {proposals.map((p, index) => {
-              const dates = p.costs.map((c) => c.paid_on ?? "").filter(Boolean).sort();
-              const from = dates[0] ? f.date(dates[0]) : "";
-              const last = dates[dates.length - 1];
-              const to = last && last !== dates[0] ? f.date(last) : null;
-              return (
-                <li key={index} className="tax-line">
-                  <div className="tax-line-main">
-                    <p className="tax-line-label">
-                      <a {...detail.childLinkProps(`p-${index}`, t.title)} className="tax-line-open">
-                        {t.proposalLabel(from, to)} ›
-                      </a>
-                    </p>
-                    <p className="tax-line-sub">{reimbursementText(p.reimbursement, t)}</p>
-                  </div>
-                  <div className="tax-line-amount">
-                    <span className="num">{f.money(p.costs_total)}</span>
-                  </div>
-                </li>
-              );
-            })}
-          </ul>
+        <section className="k-card k-top k-tone-cfr" aria-label={t.fromBookings}>
+          <CardHead icon="B" aside={String(proposals.length)}>
+            {t.fromBookings}
+          </CardHead>
+          {proposals.length > 0 ? (
+            <TaxRows label={t.fromBookings}>
+              {proposals.map((p, index) => {
+                const dates = p.costs.map((c) => c.paid_on ?? "").filter(Boolean).sort();
+                const from = dates[0] ? f.date(dates[0]) : "";
+                const last = dates[dates.length - 1];
+                const to = last && last !== dates[0] ? f.date(last) : null;
+                return (
+                  <TaxRow
+                    key={index}
+                    link={child(`p-${index}`)}
+                    title={t.proposalLabel(from, to)}
+                    sub={reimbursementText(p.reimbursement, t)}
+                    figure={f.money(p.costs_total)}
+                    warn={!p.reimbursement}
+                  />
+                );
+              })}
+            </TaxRows>
+          ) : (
+            <p className="k-oneline">{t.noneShort}</p>
+          )}
         </section>
-      ) : null}
-      {unpaired.length > 0 ? (
-        <section className="stack" aria-label={t.unpaired}>
-          <h3>{t.unpaired}</h3>
-          <ul className="tax-line-list">
-            {unpaired.map((id) => {
-              const p = payments.get(id);
-              return p ? (
-                <li key={id} className="tax-line">
-                  <div className="tax-line-main">
-                    <p className="tax-line-label">{p.payee ?? t.payback}</p>
-                    <p className="tax-line-sub">{f.date(p.booking_date)}</p>
-                  </div>
-                  <div className="tax-line-amount">
-                    <span className="num">{f.money(p.amount)}</span>
-                  </div>
-                </li>
-              ) : null;
-            })}
-          </ul>
+        <section className="k-card k-top k-tone-cmo" aria-label={t.unpaired}>
+          <CardHead icon="E">{t.unpaired}</CardHead>
+          {unpaired.length > 0 ? (
+            <TaxRows label={t.unpaired}>
+              {unpaired.map((id) => {
+                const p = payments.get(id);
+                return p ? <TaxRow key={id} plain title={p.payee ?? t.payback} sub={f.date(p.booking_date)} figure={f.money(p.amount)} /> : null;
+              })}
+            </TaxRows>
+          ) : (
+            <p className="k-oneline">{t.noneShort}</p>
+          )}
         </section>
-      ) : null}
-    </div>
+        <p className="tax-k-note">{t.panelHint}</p>
+      </PanelBody>
+    </>
   );
 }
 
-type CostState = Cost & { included: boolean };
+/** One payment of the trip in the form: a booking (`allocation_id`) or one paid without a booking
+ * (none; D550). `key` only tells the rows apart on the screen. */
+type CostState = Cost & { included: boolean; key: string };
+
+let costKeys = 0;
+const nextCostKey = () => `c${++costKeys}`;
 
 /** One trip's form: from a saved row (`view`, saved as a correction) or a proposal. */
 function TripForm({
@@ -303,6 +329,7 @@ function TripForm({
   year,
   payments,
   onSaved,
+  onRemoved,
 }: {
   view?: TripView;
   proposal?: Proposal;
@@ -310,10 +337,13 @@ function TripForm({
   owners: Owner[];
   year: number;
   payments: Map<string, Payment>;
-  onSaved: () => void;
+  /** After a save, with the new row's id. */
+  onSaved: (rowId: string | null) => void;
+  onRemoved: () => void;
 }) {
   const t = useT(messages);
   const f = useFormat();
+  const k = useKitFormat();
   const ids = useId();
   const fact = view?.row.value as Fact | undefined;
   const firstPaid = (proposal?.costs ?? []).map((c) => c.paid_on ?? "").filter(Boolean).sort()[0] ?? `${year}-01-01`;
@@ -339,7 +369,7 @@ function TripForm({
   const [abroad, setAbroad] = useState(Boolean(fact?.abroad));
   const [breakfasts, setBreakfasts] = useState(String(fact?.breakfasts ?? 0));
   const [costs, setCosts] = useState<CostState[]>(
-    (fact?.costs ?? proposal?.costs ?? []).map((c) => ({ ...c, included: true })),
+    (fact?.costs ?? proposal?.costs ?? []).map((c) => ({ ...c, included: true, key: nextCostKey() })),
   );
   // §16.9: a paired payback can be released; „Nein“ names none
   const [paybacks, setPaybacks] = useState(
@@ -364,6 +394,29 @@ function TripForm({
   const [error, setError] = useState<string | null>(null);
   const proposedDays = !view && Boolean(proposal?.first_day);
   const oneDay = firstDay !== "" && firstDay === lastDay;
+  // „Zahlung ohne Buchung hinzufügen“ (D550): the small form, open or not, and its fields.
+  const [adding, setAdding] = useState(false);
+  const [cashAmount, setCashAmount] = useState("");
+  const [cashDate, setCashDate] = useState("");
+  const [cashKind, setCashKind] = useState<Cost["kind"]>("fare");
+  const [cashError, setCashError] = useState<string | null>(null);
+
+  function addCash() {
+    const parsed = toMoneyString(cashAmount);
+    if (!parsed.ok || cents(parsed.value) <= 0) {
+      setCashError(parsed.ok ? t.cashAmount : parsed.message);
+      return;
+    }
+    setCosts([
+      ...costs,
+      { kind: cashKind, amount: parsed.value, allocation_id: null, paid_on: cashDate || null, included: true, key: nextCostKey() },
+    ]);
+    setAdding(false);
+    setCashAmount("");
+    setCashDate("");
+    setCashKind("fare");
+    setCashError(null);
+  }
 
   function value(paidBack: string): Fact {
     const days = firstDay && lastDay ? { first_day: firstDay, last_day: lastDay } : {};
@@ -377,7 +430,7 @@ function TripForm({
       breakfasts: Number(breakfasts) || 0,
       costs: costs
         .filter((c) => c.included)
-        .map((c) => ({ kind: c.kind, amount: c.amount, allocation_id: c.allocation_id, paid_on: c.paid_on })),
+        .map((c) => ({ kind: c.kind, amount: c.amount, allocation_id: c.allocation_id ?? null, paid_on: c.paid_on ?? null })),
       reimbursement_allocation_ids: pairedIds,
     } as Fact;
   }
@@ -403,7 +456,7 @@ function TripForm({
     setBusy(true);
     setError(null);
     try {
-      await ok(
+      const row = await ok(
         api.POST("/api/return-inputs", {
           body: {
             owner_id: ownerId,
@@ -415,7 +468,8 @@ function TripForm({
           } as components["schemas"]["ReturnInputCreate"],
         }),
       );
-      onSaved();
+      if (withdrawn) onRemoved();
+      else onSaved(view ? row.id : null);
     } catch (err) {
       const codes = err instanceof ApiError && err.body ? ruleCodes(err.body) : [];
       setError(
@@ -435,201 +489,256 @@ function TripForm({
     (reimbursement !== "partial" || reimbursed !== "") &&
     daysProblem == null;
   const d = view?.detail;
+  const days = daysOf(firstDay, lastDay);
+  const ownerName = owners.find((o) => o.id === ownerId)?.full_name ?? owner.full_name;
+  const calc: CalcLine[] = d
+    ? [
+        { key: "fares", op: "", label: t.fares, value: f.money(d.fares) },
+        { key: "lodging", op: "+", label: t.lodging, value: f.money(d.lodging) },
+        ...(isZero(d.other) ? [] : [{ key: "other", op: "+" as const, label: t.other, value: f.money(d.other) }]),
+        { key: "meals", op: "+", label: t.meals, value: f.money(d.meals) },
+        { key: "reimbursed", op: "−", label: t.minusReimbursed, value: f.money(d.reimbursed) },
+        { key: "deductible", op: "=", label: t.deductible, value: f.money(d.deductible) },
+      ]
+    : [];
   return (
     <form
-      className="stack"
+      className="tax-k-trip"
       onSubmit={(event) => {
         event.preventDefault();
         if (ready) void post(false);
       }}
     >
-      <label htmlFor={`${ids}-label`}>{t.label}</label>
-      <input id={`${ids}-label`} type="text" value={label} onChange={(e) => setLabel(e.target.value)} maxLength={120} />
-      {owners.length > 1 ? (
-        <>
-          <label htmlFor={`${ids}-owner`}>{t.owner}</label>
-          <select
-            id={`${ids}-owner`}
-            value={ownerId}
-            disabled={Boolean(view)}
-            onChange={(e) => setOwnerId(e.target.value)}
-          >
-            <option value="">{t.pickOwner}</option>
-            {owners.map((o) => (
-              <option key={o.id} value={o.id}>
-                {o.full_name}
-              </option>
-            ))}
-          </select>
-        </>
-      ) : null}
-      <fieldset className="stack">
-        <legend>{t.reimbursed}</legend>
-        <div className="row">
-          {(
-            [
-              ["full", t.yes],
-              ["partial", t.partly],
-              ["none", t.no],
-            ] as const
-          ).map(([key, text]) => (
-            <label key={key} className="inline">
-              <input
-                type="radio"
-                name={`${ids}-reimbursement`}
-                checked={reimbursement === key}
-                onChange={() => setReimbursement(key)}
-              />
-              {text}
-            </label>
-          ))}
-        </div>
-        {reimbursement === "partial" ? (
+      <PanelHead
+        number={d ? f.money(d.deductible) : "–"}
+        tone="cdr"
+        chips={
           <>
-            <label htmlFor={`${ids}-amount`}>{t.reimbursedAmount}</label>
-            <input
-              id={`${ids}-amount`}
-              type="text"
-              inputMode="decimal"
-              value={reimbursed}
-              onChange={(e) => setReimbursed(e.target.value)}
-            />
-            {belowPaybacks ? <p className="muted">{t.belowPaybacks(f.money(fromCents(pairedCents)))}</p> : null}
+            <Chip>{t.deductibleChip}</Chip>
+            {days != null ? <Chip neutral>{t.days(days)}</Chip> : null}
           </>
-        ) : null}
-        {reimbursement === "none" && paybacks.length > 0 ? <p className="muted">{t.paybacksReleased}</p> : null}
-      </fieldset>
-      <div className="row">
-        <span className="stack">
-          <label htmlFor={`${ids}-first`}>{t.firstDay}</label>
-          <input id={`${ids}-first`} type="date" value={firstDay} onChange={(e) => setFirstDay(e.target.value)} />
-        </span>
-        <span className="stack">
-          <label htmlFor={`${ids}-last`}>{t.lastDay}</label>
-          <input id={`${ids}-last`} type="date" value={lastDay} onChange={(e) => setLastDay(e.target.value)} />
-        </span>
-      </div>
-      {daysProblem ? <p className="notice notice-error">{daysProblem}</p> : null}
-      {proposedDays ? <p className="muted">{t.daysProposed}</p> : null}
-      {oneDay ? (
-        <label className="inline">
-          <input type="checkbox" checked={over8h} onChange={(e) => setOver8h(e.target.checked)} />
-          {t.over8h}
-        </label>
-      ) : null}
-      <label className="inline">
-        <input type="checkbox" checked={abroad} onChange={(e) => setAbroad(e.target.checked)} />
-        {t.abroad}
-      </label>
-      {abroad ? <p className="muted">{t.abroadNote}</p> : null}
-      <label htmlFor={`${ids}-breakfasts`}>{t.breakfasts}</label>
-      <input
-        id={`${ids}-breakfasts`}
-        type="number"
-        min={0}
-        max={92}
-        value={breakfasts}
-        onChange={(e) => setBreakfasts(e.target.value)}
+        }
+        sub={`${label.trim() || t.formTitle} · ${ownerName}`}
       />
-      {costs.length > 0 || paybacks.length > 0 ? (
-        <fieldset className="stack">
-          <legend>{t.payments}</legend>
-          <p className="muted">{t.paymentsHint}</p>
-          {costs.map((c, index) => {
-            const p = c.allocation_id ? payments.get(c.allocation_id) : undefined;
-            return (
-              <div key={c.allocation_id ?? index} className="row">
-                <label className="inline">
-                  <input
-                    type="checkbox"
-                    checked={c.included}
-                    onChange={(e) =>
-                      setCosts(costs.map((x, i) => (i === index ? { ...x, included: e.target.checked } : x)))
-                    }
-                  />
-                  {p?.payee ?? kindText(t, c.kind)} · {c.paid_on ? f.date(c.paid_on) : ""}
-                </label>
-                <select
-                  aria-label={kindText(t, c.kind)}
-                  value={c.kind}
-                  onChange={(e) =>
-                    setCosts(costs.map((x, i) => (i === index ? { ...x, kind: e.target.value as Cost["kind"] } : x)))
-                  }
-                >
-                  {(["fare", "hotel", "other"] as const).map((k) => (
-                    <option key={k} value={k}>
-                      {kindText(t, k)}
+      <PanelBody>
+        <PanelStep title={t.trip}>
+          <div className="stack tax-k-fields">
+            <label htmlFor={`${ids}-label`}>{t.label}</label>
+            <input id={`${ids}-label`} type="text" value={label} onChange={(e) => setLabel(e.target.value)} maxLength={120} />
+            {owners.length > 1 ? (
+              <>
+                <label htmlFor={`${ids}-owner`}>{t.owner}</label>
+                <select id={`${ids}-owner`} value={ownerId} disabled={Boolean(view)} onChange={(e) => setOwnerId(e.target.value)}>
+                  <option value="">{t.pickOwner}</option>
+                  {owners.map((o) => (
+                    <option key={o.id} value={o.id}>
+                      {o.full_name}
                     </option>
                   ))}
                 </select>
-                <span className="num">{f.money(c.amount)}</span>
+              </>
+            ) : null}
+            <fieldset className="stack">
+              <legend>{t.reimbursed}</legend>
+              <div className="tax-k-seg">
+                {(
+                  [
+                    ["full", t.yes],
+                    ["partial", t.partly],
+                    ["none", t.no],
+                  ] as const
+                ).map(([key, text]) => (
+                  <label key={key} className="inline">
+                    <input
+                      type="radio"
+                      name={`${ids}-reimbursement`}
+                      checked={reimbursement === key}
+                      onChange={() => setReimbursement(key)}
+                    />
+                    {text}
+                  </label>
+                ))}
               </div>
-            );
-          })}
-          {reimbursement === "none"
-            ? null
-            : paybacks.map((pb, index) => {
-                const p = payments.get(pb.id);
-                return p ? (
-                  <div key={pb.id} className="row">
-                    <label className="inline">
-                      <input
-                        type="checkbox"
-                        checked={pb.included}
-                        onChange={(e) =>
-                          setPaybacks(paybacks.map((x, i) => (i === index ? { ...x, included: e.target.checked } : x)))
-                        }
-                      />
-                      {t.payback}: {p.payee ?? ""} · {f.date(p.booking_date)}
-                    </label>
-                    <span className="num">{f.money(p.amount)}</span>
+              {reimbursement === "partial" ? (
+                <>
+                  <label htmlFor={`${ids}-amount`}>{t.reimbursedAmount}</label>
+                  <input
+                    id={`${ids}-amount`}
+                    type="text"
+                    inputMode="decimal"
+                    value={reimbursed}
+                    onChange={(e) => setReimbursed(e.target.value)}
+                  />
+                  {belowPaybacks ? <p className="muted">{t.belowPaybacks(f.money(fromCents(pairedCents)))}</p> : null}
+                </>
+              ) : null}
+              {reimbursement === "none" && paybacks.length > 0 ? <p className="muted">{t.paybacksReleased}</p> : null}
+            </fieldset>
+            <label htmlFor={`${ids}-first`}>{t.firstDay}</label>
+            <input id={`${ids}-first`} type="date" value={firstDay} onChange={(e) => setFirstDay(e.target.value)} />
+            <label htmlFor={`${ids}-last`}>{t.lastDay}</label>
+            <input id={`${ids}-last`} type="date" value={lastDay} onChange={(e) => setLastDay(e.target.value)} />
+            {daysProblem ? <p className="notice notice-error">{daysProblem}</p> : null}
+            {proposedDays ? <p className="muted">{t.daysProposed}</p> : null}
+            {oneDay ? (
+              <label className="inline">
+                <input type="checkbox" checked={over8h} onChange={(e) => setOver8h(e.target.checked)} />
+                {t.over8h}
+              </label>
+            ) : null}
+            <label className="inline">
+              <input type="checkbox" checked={abroad} onChange={(e) => setAbroad(e.target.checked)} />
+              {t.abroad}
+            </label>
+            {abroad ? <p className="muted">{t.abroadNote}</p> : null}
+            <label htmlFor={`${ids}-breakfasts`}>{t.breakfasts}</label>
+            <input
+              id={`${ids}-breakfasts`}
+              type="number"
+              min={0}
+              max={92}
+              value={breakfasts}
+              onChange={(e) => setBreakfasts(e.target.value)}
+            />
+          </div>
+        </PanelStep>
+        <PanelStep title={t.payments}>
+          <div className="tax-k-pays" role="group" aria-label={t.payments}>
+            {costs.map((c, index) => {
+              const p = c.allocation_id ? payments.get(c.allocation_id) : undefined;
+              const kindSelect = (
+                <select
+                  aria-label={t.cashKind}
+                  value={c.kind}
+                  onChange={(e) => setCosts(costs.map((x, i) => (i === index ? { ...x, kind: e.target.value as Cost["kind"] } : x)))}
+                >
+                  {(["fare", "hotel", "other"] as const).map((kind) => (
+                    <option key={kind} value={kind}>
+                      {kindText(t, kind)}
+                    </option>
+                  ))}
+                </select>
+              );
+              if (!c.allocation_id) {
+                // A payment without a booking (D550): its kind and „Entfernen“, no checkbox.
+                return (
+                  <div key={c.key} className="tax-k-pay tax-k-cash">
+                    <span className="tax-k-pay-n">{t.cashLine(kindText(t, c.kind), c.paid_on ? k.numDay(c.paid_on) : "")}</span>
+                    <b>{f.money(c.amount)}</b>
+                    <span className="tax-k-pay-x">
+                      {kindSelect}
+                      <button
+                        type="button"
+                        className="link"
+                        onClick={() => setCosts(costs.filter((_, i) => i !== index))}
+                        aria-label={t.cashRemove(t.cashLine(kindText(t, c.kind), c.paid_on ? k.numDay(c.paid_on) : ""))}
+                      >
+                        {t.cashCancelShort}
+                      </button>
+                    </span>
                   </div>
-                ) : null;
-              })}
-        </fieldset>
-      ) : null}
-      {d ? (
-        <section className="tax-line-calc" aria-label={t.figures}>
-          <h3>{t.figures}</h3>
-          <dl className="facts">
-            <div>
-              <dt>{t.fares}</dt>
-              <dd className="num">{f.money(d.fares)}</dd>
+                );
+              }
+              return (
+                <div key={c.key} className="tax-k-pay">
+                  <label className="inline tax-k-pay-n">
+                    <input
+                      type="checkbox"
+                      checked={c.included}
+                      onChange={(e) => setCosts(costs.map((x, i) => (i === index ? { ...x, included: e.target.checked } : x)))}
+                    />
+                    {p?.payee ?? kindText(t, c.kind)} · {c.paid_on ? f.date(c.paid_on) : ""}
+                  </label>
+                  <b>{f.money(c.amount)}</b>
+                  <span className="tax-k-pay-x">{kindSelect}</span>
+                </div>
+              );
+            })}
+            {reimbursement === "none"
+              ? null
+              : paybacks.map((pb, index) => {
+                  const p = payments.get(pb.id);
+                  return p ? (
+                    <div key={pb.id} className="tax-k-pay">
+                      <label className="inline tax-k-pay-n">
+                        <input
+                          type="checkbox"
+                          checked={pb.included}
+                          onChange={(e) => setPaybacks(paybacks.map((x, i) => (i === index ? { ...x, included: e.target.checked } : x)))}
+                        />
+                        {t.payback}: {p.payee ?? ""} · {f.date(p.booking_date)}
+                      </label>
+                      <b>{f.money(p.amount)}</b>
+                    </div>
+                  ) : null;
+                })}
+          </div>
+          {adding ? (
+            <div className="tax-k-cashform" role="group" aria-label={t.cashTitle}>
+              <label htmlFor={`${ids}-cash-amount`}>{t.cashAmount}</label>
+              <input
+                id={`${ids}-cash-amount`}
+                type="text"
+                inputMode="decimal"
+                value={cashAmount}
+                onChange={(e) => setCashAmount(e.target.value)}
+              />
+              <label htmlFor={`${ids}-cash-date`}>{t.cashDate}</label>
+              <input id={`${ids}-cash-date`} type="date" value={cashDate} onChange={(e) => setCashDate(e.target.value)} />
+              <fieldset className="stack">
+                <legend>{t.cashKind}</legend>
+                <div className="tax-k-seg">
+                  {(
+                    [
+                      ["fare", t.cashFare],
+                      ["hotel", t.kind_hotel],
+                      ["other", t.kind_other],
+                    ] as const
+                  ).map(([key, text]) => (
+                    <label key={key} className="inline">
+                      <input type="radio" name={`${ids}-cash-kind`} checked={cashKind === key} onChange={() => setCashKind(key)} />
+                      {text}
+                    </label>
+                  ))}
+                </div>
+              </fieldset>
+              {cashError ? <p className="notice notice-error">{cashError}</p> : null}
+              <div className="k-btns">
+                <Button onClick={addCash}>{t.cashAdd2}</Button>
+                <Button secondary onClick={() => setAdding(false)}>
+                  {t.cashCancel}
+                </Button>
+              </div>
             </div>
-            <div>
-              <dt>{t.lodging}</dt>
-              <dd className="num">{f.money(d.lodging)}</dd>
-            </div>
-            <div>
-              <dt>{t.other}</dt>
-              <dd className="num">{f.money(d.other)}</dd>
-            </div>
-            <div>
-              <dt>{t.meals}</dt>
-              <dd className="num">{f.money(d.meals)}</dd>
-            </div>
-            <div>
-              <dt>{t.minusReimbursed}</dt>
-              <dd className="num">{f.money(d.reimbursed)}</dd>
-            </div>
-            <div>
-              <dt>{t.deductible}</dt>
-              <dd className="num">{f.money(d.deductible)}</dd>
-            </div>
-          </dl>
-        </section>
-      ) : null}
-      {error ? <p className="notice notice-error">{error}</p> : null}
-      <div className="row">
-        <button type="submit" disabled={!ready || busy}>
-          {busy ? t.saving : t.save}
-        </button>
-        {view ? (
-          <button type="button" className="secondary" disabled={busy} onClick={() => void post(true)}>
-            {t.remove}
-          </button>
+          ) : (
+            <button type="button" className="link tax-k-addcash" onClick={() => setAdding(true)}>
+              {t.cashAdd}
+            </button>
+          )}
+          <p className="tax-k-note">{t.paymentsHint}</p>
+        </PanelStep>
+        {d ? (
+          <PanelStep title={t.figures}>
+            <Calc lines={calc} label={t.figures} />
+            <p className="tax-k-note">{t.savedFirst}</p>
+          </PanelStep>
         ) : null}
-      </div>
+        {error ? <p className="notice notice-error">{error}</p> : null}
+        <div className="k-btns tax-k-col-btns">
+          <button type="submit" className="k-btn" disabled={!ready || busy}>
+            {busy ? t.saving : t.save}
+          </button>
+          {view ? (
+            <button type="button" className="k-btn k-sec" disabled={busy} onClick={() => void post(true)}>
+              {t.remove}
+            </button>
+          ) : null}
+        </div>
+      </PanelBody>
     </form>
   );
+}
+
+function isZero(value: string | null | undefined): boolean {
+  return value == null || /^-?0*(\.0*)?$/.test(value);
 }

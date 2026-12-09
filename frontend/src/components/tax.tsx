@@ -7,7 +7,7 @@
 // category and amount, a counterparty only its masked IBAN.
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { createContext, useCallback, useContext, useEffect, useId, useState, type MouseEvent, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useState, type MouseEvent, type ReactNode } from "react";
 
 import { api, ok } from "@/api/client";
 import { RULE_CODE_TEXT } from "@/api/errors";
@@ -44,11 +44,6 @@ import { areaHref } from "./propertyAreas";
 /** "0", "0.00", "-0.0": a decimal string that is zero. */
 function isZero(value: string | null | undefined): boolean {
   return value == null || /^-?0*(\.0*)?$/.test(value);
-}
-
-function addressLine(property: Property): string {
-  const a = property.address;
-  return `${a.street} ${a.house_number}, ${a.postal_code} ${a.city}`;
 }
 
 /** "07/2026": the month a date falls in. */
@@ -106,33 +101,22 @@ export function AnlageVScreen({
   property,
   properties,
   year,
-  summary,
   tabs,
 }: {
   property: Property;
   properties: Property[];
   year: number;
-  summary?: ReactNode;
+  /** The head of the tax year (TaxHead, D540). */
   tabs?: ReactNode;
 }) {
   const t = useT(taxDraft);
   const router = useRouter();
-  const ids = useId();
   const href = useCallback(
     (y: number, propertyId: string) =>
       taxFormHref("v", { year: y, propertyId: properties.length > 1 ? propertyId : null, ownerId: null }),
     [properties.length],
   );
 
-  // The years come from the checklist (the same available_years the draft is bounded by).
-  const loadYears = useCallback(
-    () =>
-      ok(api.GET("/api/properties/{property_id}/checklist", { params: { path: { property_id: property.id } } })).then(
-        (checklist) => checklist.available_years,
-      ),
-    [property.id],
-  );
-  const years = useLoad(loadYears);
   const loadDraft = useCallback(
     () =>
       ok(
@@ -149,73 +133,26 @@ export function AnlageVScreen({
     const moved = propertyAnchorHref(year, property.id, window.location.hash);
     if (moved) router.replace(moved);
   }, [router, year, property.id]);
-  const yearOptions = years.data && !years.data.includes(year) ? [...years.data, year].sort((a, b) => a - b) : (years.data ?? [year]);
 
   return (
     <>
-      <div className="page-head tax-head">
-        <div>
-          <p className="eyebrow">{t.eyebrow(year)}</p>
-          <h1>{property.label}</h1>
-          <span className="muted">{addressLine(property)}</span>
-        </div>
-        <span className="spacer" />
-        <div className="row tax-pickers">
-          {properties.length > 1 ? (
-            <label htmlFor={`${ids}-property`} className="inline">
-              {t.property}
-              <select
-                id={`${ids}-property`}
-                value={property.id}
-                onChange={(event) => router.push(href(year, event.target.value))}
-              >
-                {properties.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.label}
-                  </option>
-                ))}
-              </select>
-            </label>
-          ) : null}
-          <label htmlFor={`${ids}-year`} className="inline">
-            {t.taxYear}
-            <select id={`${ids}-year`} value={year} onChange={(event) => router.push(href(Number(event.target.value), property.id))}>
-              {yearOptions.map((y) => (
-                <option key={y} value={y}>
-                  {y}
-                </option>
-              ))}
-            </select>
-          </label>
-        </div>
-      </div>
-      {summary}
-      {tabs ?? (
-        <nav aria-label={t.forms} className="tabs">
-          <Link href={href(year, property.id)} aria-current="page" scroll={false}>
-            Anlage V
-          </Link>
-          <span className="tab-disabled" aria-disabled="true">
-            KAP <span className="tab-note">{t.fromPhase8}</span>
-          </span>
-          <span className="tab-disabled" aria-disabled="true">
-            SO <span className="tab-note">{t.fromPhase8}</span>
-          </span>
+      {tabs}
+      {properties.length > 1 ? (
+        <nav aria-label={t.property} className="tax-k-who">
+          {properties.map((p) => (
+            <Link key={p.id} href={href(year, p.id)} aria-current={p.id === property.id ? "page" : undefined} scroll={false}>
+              {p.label}
+            </Link>
+          ))}
         </nav>
-      )}
-      {/* The form is a view since phase 10 D290: its inputs (useful life, kitchen, Grundsteuer
-          schedule, the checklist) live in the guided steps, so a year without a draft still
-          reaches the Grundsteuer schedule through the Immobilie step. */}
-      <div className="notice notice-info" role="note">
-        <p>
-          {t.viewOnly}{" "}
-          <Link href={taxStepHref(year, "immobilie", property.id)}>{t.toPropertyStep}</Link>
-          {" · "}
-          <Link href={taxGuideHref(year)}>{t.toAllSteps}</Link>
-        </p>
-      </div>
+      ) : null}
       <Loading state={draft}>{(data) => <DraftView draft={data} propertyId={property.id} onChanged={draft.reload} />}</Loading>
-      <p className="muted tax-footer">{t.footer}</p>
+      {/* The form is a view since phase 10 D290: its inputs live in the guided steps. */}
+      <p className="muted tax-footer">
+        {t.viewOnly} <Link href={taxStepHref(year, "immobilie", property.id)}>{t.toPropertyStep}</Link>
+        {" · "}
+        <Link href={taxGuideHref(year)}>{t.toAllSteps}</Link> · {t.footer}
+      </p>
     </>
   );
 }

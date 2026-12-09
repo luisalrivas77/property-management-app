@@ -13,11 +13,10 @@ import { Suspense } from "react";
 
 import { api, ok } from "@/api/client";
 import { AnlageNScreen } from "@/components/anlageN";
-import { ReturnEstimateSummary } from "@/components/returnEstimate";
 import { AnlageVScreen } from "@/components/tax";
 import { AngabenScreen } from "@/components/angaben";
 import { TaxGuideScreen } from "@/components/taxGuide";
-import { ANGABEN_PARAM, ANLAGE_N_PARAM, ANLAGE_V_PARAM, type GuideStepParam, STEP_PARAM, TaxTabs, TOPIC_PARAM } from "@/components/taxYear";
+import { ANGABEN_PARAM, ANLAGE_N_PARAM, ANLAGE_V_PARAM, type GuideStepParam, STEP_PARAM, TaxHead, TOPIC_PARAM } from "@/components/taxYear";
 import { Loading, LoadingLine } from "@/components/ui";
 import { useLoad } from "@/components/useLoad";
 import { useT } from "@/i18n";
@@ -86,18 +85,10 @@ function AnlageV({ year, requested, owner }: { year: number; requested: string |
     <Loading state={properties}>
       {(list) => {
         const property = list.find((p) => p.id === requested) ?? list[0];
-        const tabs = <TaxTabs current="v" state={{ year, propertyId: property && requested ? property.id : null, ownerId: owner }} />;
-        const summary = <ReturnEstimateSummary year={year} />;
+        const tabs = <TaxHead current="v" state={{ year, propertyId: property && requested ? property.id : null, ownerId: owner }} />;
         if (!property) {
           return (
             <>
-              <div className="page-head tax-head">
-                <div>
-                  <p className="eyebrow">{t.anlageVEyebrow(year)}</p>
-                  <h1>Anlage V</h1>
-                </div>
-              </div>
-              {summary}
               {tabs}
               <p className="muted">
                 {t.noProperty} <Link href="/properties/new">{t.createProperty}</Link>
@@ -107,7 +98,7 @@ function AnlageV({ year, requested, owner }: { year: number; requested: string |
           );
         }
         return (
-          <AnlageVScreen key={property.id} property={property} properties={list} year={year} summary={summary} tabs={tabs} />
+          <AnlageVScreen key={property.id} property={property} properties={list} year={year} tabs={tabs} />
         );
       }}
     </Loading>

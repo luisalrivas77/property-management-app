@@ -33,7 +33,7 @@ import { QuestionnaireFlow } from "./questionnaire";
 import { decimalInput, toMoneyString } from "./input";
 import { HOUSEHOLD_SERVICE_CLASS, REPLACEMENT_BENEFIT, WARNING_TEXT } from "./labels";
 import { NoPayButton, noPayHint } from "./noPay";
-import { isZeroAmount, ReturnEstimateSummary } from "./returnEstimate";
+import { ReturnEstimateSummary } from "./returnEstimate";
 import { useReturnInputsSync } from "./returnInputsSync";
 import { HandOverCard, LimitCard } from "./tax";
 import {
@@ -55,7 +55,6 @@ import {
   warningEntry,
 } from "./todos";
 import {
-  angabenTopicHref,
   guidePointKey,
   type GuideStepParam,
   POINT_DETAIL_KIND,
@@ -70,6 +69,7 @@ import { useLoad, type Loaded } from "./useLoad";
 
 import "./tax.css";
 import "./taxGuide.css";
+import { TaxOverview } from "./taxOverview";
 import { areaHref } from "./propertyAreas";
 
 type TaxGuide = components["schemas"]["TaxGuide"];
@@ -131,10 +131,6 @@ function ownerName(owners: readonly Owner[], id: string | null | undefined): str
   return owners.find((o) => o.id === id)?.full_name ?? "";
 }
 
-function abs(value: string): string {
-  return value.startsWith("-") ? value.slice(1) : value;
-}
-
 // --- the screen ----------------------------------------------------------------------------
 
 export function TaxGuideScreen({
@@ -164,7 +160,7 @@ export function TaxGuideScreen({
         if (step === "pruefen") {
           return <ReviewStep guide={data} properties={ps} owners={os} onChanged={onChanged} />;
         }
-        return <StartPage guide={data} properties={ps} />;
+        return <StartPage guide={data} properties={ps} owners={os} />;
       }}
     </Loading>
   );
@@ -216,22 +212,6 @@ function StepState({ step }: { step: GuideStep }) {
   return <span className="badge badge-warn">{t.stateOpen(step.open)}</span>;
 }
 
-function EstimateLine({ guide, year }: { guide: TaxGuide; year: number }) {
-  const t = useT(messages);
-  const f = useFormat();
-  const estimate = guide.estimate;
-  let text: string;
-  if (!estimate) text = t.noEstimate;
-  else if (isZeroAmount(estimate.result)) text = t.neither;
-  else if (estimate.result.startsWith("-")) text = t.refund(f.money(abs(estimate.result)));
-  else text = t.backPayment(f.money(estimate.result));
-  return (
-    <Link href={taxStepHref(year, "pruefen")} className="tax-guide-estimate">
-      {text}
-      {estimate ? <span className="muted"> · {estimate.status === "certified" ? t.estimateCertified : t.estimateRough}</span> : null} ›
-    </Link>
-  );
-}
 
 /** Why the year cannot be finished, when a source could not be read (`unavailable`): the
  *  rules for the year are missing (tax.no_rule_set), or some other part refused. */
@@ -241,102 +221,28 @@ function unavailableText(guide: TaxGuide, t: T): string | null {
   return codes.some((c) => c.endsWith(":tax.no_rule_set")) ? t.nowUnavailable(guide.tax_year) : t.nowUnavailableOther(guide.tax_year);
 }
 
-function StartPage({ guide, properties }: { guide: TaxGuide; properties: readonly Property[] }) {
+/** Überblick (phase 10 §7.39, D542; mockup 35e frame 1): the cards of `taxOverview.tsx`, with
+ * the „Jetzt dran“ sentence and button worded here as before. */
+function StartPage({ guide, properties, owners }: { guide: TaxGuide; properties: readonly Property[]; owners: readonly Owner[] }) {
   const t = useT(messages);
   const f = useFormat();
   const year = guide.tax_year;
-  const total = guide.steps.length;
-  const thisYear = new Date().getFullYear();
-  const years = [...new Set([thisYear - 2, thisYear - 1, thisYear, year])].sort((a, b) => a - b);
   const next = guide.next_step != null ? guide.steps[guide.next_step] : null;
-  const a = useT(angabenText);
-  const baseView = next ? stepView(next, year, properties, t) : null;
-  // „Jetzt dran“ on Eure Angaben opens its first open topic (phase 10 D294), not the list.
-  const firstTopic = next?.kind === "angaben" ? (guide.topics ?? []).find((topic) => topic.state === "open") : undefined;
-  const nextView =
-    baseView && firstTopic
-      ? { ...baseView, title: `${baseView.title} › ${a.topic(firstTopic.topic)}`, href: angabenTopicHref(year, firstTopic.topic) }
-      : baseView;
+  const nextView = next ? stepView(next, year, properties, t) : null;
   let now: string;
   if (guide.ready) now = t.nowReady;
   else if (next?.kind === "documents") now = t.nowBelege(next.open);
   else if (next) now = t.nowOpen(next.open);
   // Nothing to do now, yet the year cannot be computed: say so instead of „Alles ist geklärt“.
   else now = unavailableText(guide, t) ?? t.nowWaiting(guide.waiting_from ? f.month(guide.waiting_from) : "…");
+  if ((guide.unavailable ?? []).length > 0 && next) now = `${now} ${t.unavailable}`;
   return (
-    <div className="stack tax-guide">
-      <div className="page-head tax-head">
-        <div>
-          <p className="eyebrow">{t.backLabel}</p>
-          <h1>{t.eyebrow(year)}</h1>
-        </div>
-        <span className="spacer" />
-        <nav className="tax-year-chips" aria-label={t.backLabel}>
-          {years.map((y) => (
-            <Link key={y} href={taxGuideHref(y)} aria-current={y === year ? "page" : undefined} className="tax-chip">
-              {y}
-            </Link>
-          ))}
-        </nav>
-      </div>
-      <section className="card tax-guide-head" aria-label={t.progress(guide.steps_done, total)}>
-        <strong>{t.progress(guide.steps_done, total)}</strong>
-        <div
-          className="tax-bar"
-          role="progressbar"
-          aria-label={t.progress(guide.steps_done, total)}
-          aria-valuemin={0}
-          aria-valuemax={total}
-          aria-valuenow={guide.steps_done}
-        >
-          <span style={{ width: total > 0 ? `${Math.min(100, (guide.steps_done / total) * 100)}%` : "0%" }} />
-        </div>
-        <p className="tax-guide-facts">
-          <span>{t.deadline(f.date(guide.filing_deadline))}</span>
-          <EstimateLine guide={guide} year={year} />
-        </p>
-        {(guide.unavailable ?? []).length > 0 && next ? <p className="muted">{t.unavailable}</p> : null}
-      </section>
-      <section className="card tax-guide-now" aria-labelledby="tax-guide-now">
-        <h2 id="tax-guide-now">{t.nowTitle}</h2>
-        <p>{now}</p>
-        {nextView ? (
-          <Link href={nextView.href} className="button-link">
-            {t.nowOpenStep}: {nextView.title}
-          </Link>
-        ) : null}
-      </section>
-      <section aria-labelledby="tax-guide-steps">
-        <h2 id="tax-guide-steps" className="visually-hidden">
-          {t.stepsLabel}
-        </h2>
-        <ol className="detail-rows tax-guide-steps">
-          {guide.steps.map((step, index) => {
-            const view = stepView(step, year, properties, t);
-            return (
-              <li key={`${step.kind}-${step.property_id ?? ""}`}>
-                <Link href={view.href} className="detail-row" aria-current={index === guide.next_step ? "step" : undefined}>
-                  <span className="tax-guide-number" aria-hidden="true">
-                    {index + 1}
-                  </span>
-                  <span className="detail-row-text">
-                    <span className="detail-row-title">{view.title}</span>
-                    <span className="detail-row-sub">{view.sub}</span>
-                  </span>
-                  <StepState step={step} />
-                  <Icon name="chevronRight" size={18} />
-                </Link>
-              </li>
-            );
-          })}
-        </ol>
-      </section>
-      <p className="tax-guide-forms">
-        {t.formsLine} <Link href={taxFormHref("v", { year, propertyId: null, ownerId: null })}>Anlage V</Link> ·{" "}
-        <Link href={taxFormHref("n", { year, propertyId: null, ownerId: null })}>Anlage N</Link> ·{" "}
-        <span className="muted">{t.kapSoLater}</span>
-      </p>
-    </div>
+    <TaxOverview
+      guide={guide}
+      properties={properties}
+      owners={owners}
+      now={{ text: now, button: nextView ? { label: `${t.nowOpenStep}: ${nextView.title}`, href: nextView.href } : null }}
+    />
   );
 }
 

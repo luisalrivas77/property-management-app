@@ -1,0 +1,166 @@
+/* The head of every tab of a tax year (phase 10 §7.39, D540, D541; mockup 35e frames 1, 18, 22):
+ * the title with „Steuerjahr N“, the year chips with the dashed „KAP und SO · später“, and the
+ * four tabs as one segmented bar of equal parts that fits a 320 px phone. Colours are the kit's. */
+.tax-k-head { display: flex; flex-direction: column; gap: 10px; margin-bottom: 12px; }
+.tax-k-title { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; margin: 0; }
+.tax-k-title h1 { margin: 0; }
+.tax-k-year { font-size: 14px; font-weight: 800; color: var(--kit-muted); white-space: nowrap; }
+.tax-k-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 10px; }
+.tax-k-years { display: flex; gap: 6px; flex-wrap: wrap; }
+.tax-k-years a {
+  padding: 4px 11px;
+  border: 1px solid var(--kit-border);
+  border-radius: 10px;
+  background: var(--kit-surf);
+  color: var(--kit-text2);
+  font-size: 13.5px;
+  font-weight: 800;
+  text-decoration: none;
+}
+.tax-k-years a[aria-current="page"] { background: var(--kit-hero); border-color: var(--kit-hero); color: var(--kit-herot); }
+.tax-k-later {
+  padding: 3px 9px;
+  border: 1px dashed var(--kit-muted);
+  border-radius: 10px;
+  background: var(--kit-surf2);
+  color: var(--kit-text2);
+  font-size: 12px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+.tax-k-tabs {
+  display: flex;
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid var(--kit-border);
+  border-radius: 12px;
+  background: var(--kit-surf);
+}
+.tax-k-tabs a {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 5px 3px;
+  border-radius: 9px;
+  color: var(--kit-muted);
+  font-size: 12.5px;
+  font-weight: 700;
+  text-align: center;
+  white-space: nowrap;
+  text-decoration: none;
+}
+.tax-k-tabs a:hover { color: var(--kit-text); }
+.tax-k-tabs a[aria-current="page"] { background: var(--kit-hero); color: var(--kit-herot); }
+/* A second chip bar under the tabs (Anlage N's owners, Anlage V's properties). */
+.tax-k-who { display: flex; gap: 6px; flex-wrap: wrap; }
+.tax-k-who a {
+  padding: 4px 11px;
+  border: 1px solid var(--kit-border);
+  border-radius: 10px;
+  background: var(--kit-surf);
+  color: var(--kit-text2);
+  font-size: 13.5px;
+  font-weight: 800;
+  text-decoration: none;
+}
+.tax-k-who a[aria-current="page"] { border-color: var(--kit-accent); color: var(--kit-accent); outline: 1px solid var(--kit-accent); }
+
+/* The rows of Steuern's cards (taxRows.tsx): a square with a letter or number, the title and a
+ * grey line, a state and „›“. A row that needs something wears a warm wash (mockup 35e `flag`). */
+.tax-k-row { grid-template-columns: minmax(0, 1fr) auto auto; color: inherit; text-decoration: none; }
+.tax-k-row.tax-k-lead { grid-template-columns: 26px minmax(0, 1fr) auto auto; }
+.tax-k-row.tax-k-plain { grid-template-columns: minmax(0, 1fr) auto; }
+.tax-k-row.tax-k-lead.tax-k-plain { grid-template-columns: 26px minmax(0, 1fr) auto; }
+.tax-k-row:has(> .tax-k-fig):has(> .tax-k-state) { grid-template-columns: minmax(0, 1fr) auto auto auto; }
+.tax-k-row.tax-k-lead:has(> .tax-k-fig):has(> .tax-k-state) { grid-template-columns: 26px minmax(0, 1fr) auto auto auto; }
+.tax-k-ic {
+  width: 26px;
+  height: 26px;
+  border-radius: 8px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  font-weight: 800;
+  background: color-mix(in srgb, var(--k, var(--kit-accent)) 18%, var(--kit-surf));
+  color: color-mix(in srgb, var(--k, var(--kit-accent)) 80%, var(--kit-text));
+}
+.tax-k-n { display: flex; flex-direction: column; min-width: 0; }
+.tax-k-t { font-weight: 700; overflow-wrap: anywhere; }
+.tax-k-fig { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.tax-k-state { font-size: 12.5px; font-weight: 800; color: var(--kit-muted); white-space: nowrap; }
+.tax-k-row.tax-k-warn {
+  margin: 4px -8px;
+  padding: 8px;
+  border-top: 0;
+  border-radius: 10px;
+  background: var(--kit-warntint);
+}
+.tax-k-row.tax-k-warn + .tax-k-row { border-top: 0; }
+.tax-k-row.tax-k-warn .tax-k-state { color: var(--kit-warn); }
+.tax-k-row.tax-k-warn .k-sub { color: var(--kit-warn); }
+.tax-k-flag { margin: 2px 0 0; padding: 8px 10px; border-radius: 10px; background: var(--kit-warntint); color: var(--kit-text); font-weight: 700; font-size: 14px; }
+.tax-k-flag-sub { display: block; font-size: 12.5px; color: var(--kit-warn); font-weight: 600; }
+.k-row.tax-k-flagrow { grid-template-columns: minmax(0, 1fr) auto; color: inherit; text-decoration: none; }
+.tax-k-note { margin: 6px 0 0; font-size: 13px; color: var(--kit-muted); font-weight: 600; }
+
+/* The pages' grids: one column on the phone; from 720 px of page (the panel's column narrows it
+ * back) two columns as the computer frames draw them (D551). */
+.tax-k-wrap { container-type: inline-size; }
+.tax-k-grid { display: flex; flex-direction: column; gap: 12px; }
+.tax-k-col { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+@container (min-width: 720px) {
+  .tax-k-grid.tax-k-overview {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-areas: "main steps" "now steps" "forms steps";
+    align-items: start;
+  }
+  .tax-k-overview > .tax-k-a-main { grid-area: main; }
+  .tax-k-overview > .tax-k-a-now { grid-area: now; }
+  .tax-k-overview > .tax-k-a-steps { grid-area: steps; }
+  .tax-k-overview > .tax-k-a-forms { grid-area: forms; }
+  .tax-k-grid.tax-k-two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; }
+}
+/* The panel's calculation cards (frame 2's pgrid). */
+.tax-k-pgrid { display: flex; flex-direction: column; gap: 10px; }
+
+/* A narrow phone (320–369 px): the tabs a little smaller so the four fit. */
+@media (max-width: 369px) {
+  .tax-k-tabs a { font-size: 11.5px; padding: 5px 2px; }
+  .tax-k-years a { padding: 4px 9px; }
+}
+.tax-k-noterow { display: flex; flex-direction: column; gap: 6px; padding: 8px 0; border-top: 1px solid var(--kit-divider); }
+.tax-k-noterow:first-of-type { border-top: 0; }
+
+/* A business trip's panel (frame 24): its fields, its payments, „So gerechnet“. */
+.tax-k-trip { display: contents; }
+.tax-k-fields label:not(.inline) { font-size: 12.5px; font-weight: 800; color: var(--kit-muted); margin-top: 6px; }
+.tax-k-seg { display: flex; flex-wrap: wrap; gap: 6px 14px; }
+.tax-k-pays { display: flex; flex-direction: column; }
+.tax-k-pay {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 4px 10px;
+  align-items: center;
+  padding: 9px 0;
+  border-top: 1px solid var(--kit-divider);
+  font-size: 14px;
+}
+.tax-k-pay:first-child { border-top: 0; }
+.tax-k-pay b { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.tax-k-pay-n { min-width: 0; overflow-wrap: anywhere; font-weight: 700; }
+.tax-k-pay-x { grid-column: 1 / -1; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.tax-k-pay-x select { width: auto; min-height: 30px; font-size: 13px; }
+.tax-k-addcash { margin-top: 8px; font-weight: 800; color: var(--kit-accent); text-align: left; }
+.tax-k-cashform {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 10px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--kit-surf2);
+}
+.tax-k-cashform label:not(.inline) { font-size: 12.5px; font-weight: 800; color: var(--kit-muted); margin-top: 4px; }
+.tax-k-col-btns { flex-direction: column; }
+.tax-k-col-btns > .k-btn { width: 100%; }
