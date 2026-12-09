@@ -83,7 +83,7 @@ function useSharedPanel(account: Account, onReload: () => void): ReactNode {
   if (subs.data.id === account.id) {
     return (
       <DetailPanel title={c.dataPanelTitle} backLabel={account.label} onClose={subs.data.close}>
-        <FactsPanelBody account={account} />
+        <FactsPanelBody account={account} onChanged={onReload} />
       </DetailPanel>
     );
   }

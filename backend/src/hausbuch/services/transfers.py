@@ -119,6 +119,7 @@ from hausbuch.schemas.household import (
     OpenTransferCode,
     OwnWalletDepositCreate,
     TransferCandidate,
+    TransferIbanOutcome,
     TransferLeg,
     TransferLegSource,
     TransferLegView,
@@ -185,6 +186,7 @@ class _Leg:
         rebook_on_link: bool = False,
         deposit_fee: Decimal | None = None,
         deposit_text: str | None = None,
+        link_tick: TransferIbanOutcome | None = None,
     ) -> TransferLegView:
         return TransferLegView(
             source=self.leg.source,
@@ -204,6 +206,7 @@ class _Leg:
                 if deposit_text is not None or deposit_fee is None
                 else deposit_fee_text(deposit_fee)
             ),
+            link_tick=link_tick,
         )
 
 
@@ -645,6 +648,92 @@ def _context(
         ),
         open_legs=[o.leg for o in others],
     )
+
+
+# --- The IBAN tick (phase 10 §7.42, D590–D592) ---------------------------------------------
+
+
+def _iban_pair(a: _Leg, b: _Leg) -> tuple[_Leg, _Leg] | None:
+    """D591: of two legs, the bank line naming an IBAN and the leg whose account that IBAN
+    would be learned for; None when neither is a bank line naming one. When both are, the one
+    whose other account holds no IBAN (the one the tick can teach), else the first."""
+    pairs = [
+        (x, y)
+        for x, y in ((a, b), (b, a))
+        if x.leg.source is TransferLegSource.TRANSACTION and x.leg.counterparty_iban_hmac
+    ]
+    if not pairs:
+        return None
+    return next((p for p in pairs if p[1].leg.account_iban_hmac is None), pairs[0])
+
+
+class _Ticks:
+    """D591: the tick of each card's candidate, from what open_transfers holds in memory (the
+    legs, and the accounts' IBANs the window read once); only an IBAN that passes every other
+    guard is checked for other payees, one read per IBAN (services.matching.is_shared_iban).
+    accounts.transfer_iban_outcome reads the same from the tables for the write."""
+
+    def __init__(self, conn: Connection, window: _Window) -> None:
+        self._conn = conn
+        self._window = window
+        self._shared: dict[str, bool] = {}
+        self._held: dict[str, set[UUID]] | None = None
+
+    def of(self, leg: _Leg, other: _Leg) -> TransferIbanOutcome | None:
+        if leg.leg.amount is None or other.leg.amount is None:
+            return None  # a coin leg (phase 7): the tick is for EUR transfers
+        pair = _iban_pair(leg, other)
+        if pair is None:
+            return TransferIbanOutcome.NO_IBAN
+        line, target = pair
+        named = line.leg.counterparty_iban_hmac
+        assert named is not None
+        if line.purpose is not AccountPurpose.PRIVATE:
+            return TransferIbanOutcome.NOT_PRIVATE
+        held = target.leg.account_iban_hmac  # a card's payment IBAN stands for its IBAN
+        if held is not None:
+            return TransferIbanOutcome.KNOWN if held == named else TransferIbanOutcome.HAS_IBAN
+        if self._held is None:
+            self._held = _own_account_sets_of(self._window.accounts(self._conn))
+        if self._held.get(named, set()) - {target.leg.account_id}:
+            return TransferIbanOutcome.OWN_ACCOUNT
+        if named not in self._shared:
+            from .matching import is_shared_iban  # matching imports this module
+
+            self._shared[named] = is_shared_iban(self._conn, bytes.fromhex(named))
+        if self._shared[named]:
+            return TransferIbanOutcome.SHARED_IBAN
+        return TransferIbanOutcome.LEARNED
+
+
+def _lock_leg_accounts(ctx: CommandContext, body: TransferLinkCreate) -> None:
+    """D590, the lock order of _lock: with the tick, the rows of both legs' accounts, in id
+    order, before the transfer lock (a superset of _lock_exchanges): learning locks the
+    target's row, which an import of that account takes before the transfer lock."""
+    t, m, acc = transaction_table.c, movement_table.c, account_table.c
+    lines = [i for i in (body.out_transaction_id, body.in_transaction_id) if i is not None]
+    moves = [i for i in (body.out_movement_id, body.in_movement_id) if i is not None]
+    owners = (
+        select(t.account_id)
+        .where(t.id.in_(lines))
+        .union(select(m.account_id).where(m.id.in_(moves)))
+    )
+    ctx.conn.execute(
+        select(acc.id).where(acc.id.in_(owners)).order_by(acc.id).with_for_update()
+    ).all()
+
+
+def _learn_by_tick(ctx: CommandContext, out: _Leg, in_: _Leg) -> TransferIbanOutcome:
+    """D590: the tick on POST /transfers. The IBAN of the pair's bank line is learned for the
+    other leg's account (accounts.learn_transfer_iban, which reads every guard again from the
+    tables under that account's lock); the outcome is what the link records."""
+    from . import accounts  # accounts imports services that import this module
+
+    pair = _iban_pair(out, in_)
+    if pair is None:
+        return TransferIbanOutcome.NO_IBAN
+    line, target = pair
+    return accounts.learn_transfer_iban(ctx, target.leg.account_id, line.leg.id)
 
 
 # --- Writing links --------------------------------------------------------------------------
@@ -1294,7 +1383,11 @@ def link_by_hand(
 
     The exchange's row is locked before the transfer lock (_lock's lock order, D162 amended
     (8)), so a link by hand and an exchange import never wait for each other in a circle."""
-    _lock_exchanges(ctx, (body.out_movement_id, body.in_movement_id))
+    tick = bool(getattr(body, "remember_iban", False))
+    if tick:
+        _lock_leg_accounts(ctx, body)  # D590: learning locks the other leg's account
+    else:
+        _lock_exchanges(ctx, (body.out_movement_id, body.in_movement_id))
     _lock(ctx)
     from .chain import transfers as chain_transfers  # it imports this module
 
@@ -1302,6 +1395,21 @@ def link_by_hand(
         # Phase 7 step 5 (D184): two coin legs, linked by the chain matcher's rules.
         return chain_transfers.link_by_hand(ctx, body)
     out, in_ = _pair(ctx.conn, body)
+    found = _link_eur_by_hand(ctx, body, out, in_, iban_key)
+    if not tick:
+        return found
+    # D590: the person's tick, after the link (or the one already there) stands.
+    return found.model_copy(update={"iban_learned": _learn_by_tick(ctx, out, in_)})
+
+
+def _link_eur_by_hand(
+    ctx: CommandContext,
+    body: TransferLinkCreate,
+    out: _Leg,
+    in_: _Leg,
+    iban_key: bytes | None,
+) -> TransferLink:
+    """link_by_hand for two EUR legs, after the locks."""
     # D162 amended 15 Nov 2026: a private bank line paying a deposit the exchange credited up
     # to 2 € short without a fee row. Linking it books the line as the credited transfer plus
     # the gap as bank fees (the person's answer, whatever `rebook` says) and records the line's
@@ -1799,6 +1907,7 @@ def _open_eur_transfers(conn: Connection, today: date, linked: set[UUID]) -> lis
         moves,
         lines,
     )
+    ticks = _Ticks(conn, window)
     # Read once, only when a leg has no counterpart: each account's first and last bank line,
     # and the account(s) each own IBAN belongs to.
     firsts: dict[UUID, date] | None = None
@@ -1861,18 +1970,24 @@ def _open_eur_transfers(conn: Connection, today: date, linked: set[UUID]) -> lis
                     continue
                 code = OpenTransferCode.UNMATCHED_LEG
             candidates = kept
+        views = []
+        for c in candidates:
+            fee = deposit_gap(*_out_in(leg.leg, c.leg))
+            text = _deposit_text(conn, leg, c, fee)
+            views.append(
+                c.view(
+                    rebook_on_link=_rebook_on_link(c, leg),
+                    deposit_fee=fee,
+                    deposit_text=text,
+                    # D162 amended (8)'s text says what the link does with the IBAN already.
+                    link_tick=None if text is not None else ticks.of(leg, c),
+                )
+            )
         items.append(
             OpenTransfer(
                 code=code,
                 leg=leg.view(),
-                candidates=[
-                    c.view(
-                        rebook_on_link=_rebook_on_link(c, leg),
-                        deposit_fee=(fee := deposit_gap(*_out_in(leg.leg, c.leg))),
-                        deposit_text=_deposit_text(conn, leg, c, fee),
-                    )
-                    for c in candidates
-                ],
+                candidates=views,
                 window_end=transfer_window_end(leg.leg.booked_on),
             )
         )

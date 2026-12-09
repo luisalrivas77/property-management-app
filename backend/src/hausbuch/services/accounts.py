@@ -77,6 +77,8 @@ from hausbuch.schemas.enums import (
 )
 from hausbuch.schemas.events import (
     AccountCreated,
+    AccountIbanForgotten,
+    AccountIbanLearned,
     AccountKindSet,
     AccountOwnershipSet,
     AccountShare,
@@ -88,6 +90,7 @@ from hausbuch.schemas.household import (
     DepositIbanOutcome,
     OwnershipShare,
     SetOwnershipBody,
+    TransferIbanOutcome,
 )
 from hausbuch.storage import BlobStore
 
@@ -1002,6 +1005,195 @@ def learn_exchange_deposit_iban(
     )
     _own_iban(ctx, account_id, bytes(line.counterparty_iban_hmac))
     return DepositIbanOutcome.LEARNED
+
+
+# --- An own account's IBAN from a transfer's tick (phase 10 §7.42, D590–D594) ---------------
+
+
+def transfer_iban_outcome(
+    conn: Connection, account_id: UUID, transaction_id: UUID
+) -> TransferIbanOutcome:
+    """What the tick „Künftig solche Überträge automatisch verknüpfen“ does with the bank line
+    `transaction_id`'s counterparty IBAN (its own, else the one carried from its CSV twin,
+    phase 6 D437) for the own account `account_id`, read only (D590, D591; the guards of
+    deposit_iban_outcome, D162 amended 15 Nov 2026, for every kind of account): learned when
+    the account holds no IBAN of its own (a credit card: no payment IBAN), the line is a
+    private account's and names one, no other own account holds it (its IBAN or a card's
+    payment IBAN) and the private lines with it carry one payee (services.matching.
+    is_shared_iban). A held IBAN is never overwritten (known when it is the same, has_iban
+    when another). services.transfers._Ticks reads the same from memory for the cards."""
+    from .matching import is_shared_iban  # matching imports services that import this module
+
+    acc, t = account_table.c, transaction_table.c
+    account = conn.execute(
+        select(acc.kind, acc.iban_hmac, acc.payment_iban_hmac).where(acc.id == account_id)
+    ).one_or_none()
+    line = conn.execute(
+        select(carried_iban.iban_hmac().label("named"), acc.purpose)
+        .join(account_table, acc.id == t.account_id)
+        .where(t.id == transaction_id)
+    ).one_or_none()
+    if account is None or line is None or line.named is None:
+        return TransferIbanOutcome.NO_IBAN
+    if line.purpose != AccountPurpose.PRIVATE.value:
+        return TransferIbanOutcome.NOT_PRIVATE
+    named = bytes(line.named)
+    held = _held_iban(account)
+    if held is not None:
+        same = hmac.compare_digest(bytes(held), named)
+        return TransferIbanOutcome.KNOWN if same else TransferIbanOutcome.HAS_IBAN
+    other = conn.execute(
+        select(acc.id)
+        .where(acc.id != account_id, or_(acc.iban_hmac == named, acc.payment_iban_hmac == named))
+        .limit(1)
+    ).first()
+    if other is not None:
+        return TransferIbanOutcome.OWN_ACCOUNT
+    if is_shared_iban(conn, named):
+        return TransferIbanOutcome.SHARED_IBAN
+    return TransferIbanOutcome.LEARNED
+
+
+def _held_iban(account: Row) -> bytes | None:
+    """The IBAN a transfer to the account names: a credit card's payment IBAN (D176 (4)),
+    every other kind's own IBAN."""
+    if account.kind == AccountKind.CREDIT_CARD.value:
+        return account.payment_iban_hmac
+    return account.iban_hmac
+
+
+def learn_transfer_iban(
+    ctx: CommandContext, account_id: UUID, transaction_id: UUID
+) -> TransferIbanOutcome:
+    """D590: POST /transfers with the tick ticked. Under the account's row lock (taken before
+    the transfer lock, services.transfers._lock_leg_accounts) the outcome is read again; when
+    learned, the line's counterparty IBAN, as the bank stored it (masked + HMAC'd, never read
+    from a request), becomes the account's IBAN (a credit card's payment IBAN), recorded as
+    account.iban_learned. It then joins the household's own IBANs, so the next transfer
+    naming it is booked by the IBAN and linked by the matcher (D162); the enabled learned
+    rules on it are switched off and the waiting lines naming it matched again (_own_iban).
+    A refusal changes nothing and the link stands."""
+    _lock(ctx, account_id)
+    outcome = transfer_iban_outcome(ctx.conn, account_id, transaction_id)
+    if outcome is not TransferIbanOutcome.LEARNED:
+        return outcome
+    account = ctx.conn.execute(
+        select(account_table.c.kind).where(account_table.c.id == account_id)
+    ).one()
+    payment = account.kind == AccountKind.CREDIT_CARD.value
+    t = transaction_table.c
+    line = ctx.conn.execute(
+        select(
+            carried_iban.iban_hmac().label("counterparty_iban_hmac"),
+            carried_iban.iban_masked().label("counterparty_iban_masked"),
+        ).where(t.id == transaction_id)
+    ).one()
+    if line.counterparty_iban_masked is None:
+        return TransferIbanOutcome.NO_IBAN
+    values = (
+        {
+            "payment_iban_masked": line.counterparty_iban_masked,
+            "payment_iban_hmac": line.counterparty_iban_hmac,
+        }
+        if payment
+        else {
+            "iban_masked": line.counterparty_iban_masked,
+            "iban_hmac": line.counterparty_iban_hmac,
+        }
+    )
+    try:
+        with ctx.conn.begin_nested():
+            ctx.conn.execute(
+                update(account_table)
+                .where(account_table.c.id == account_id)
+                .values(**values, updated_at=ctx.now)
+            )
+    except IntegrityError as exc:
+        if violated_constraint(exc) == _IBAN_TAKEN:
+            return TransferIbanOutcome.OWN_ACCOUNT
+        raise
+    append_event(
+        ctx,
+        EventType.ACCOUNT_IBAN_LEARNED,
+        account_id,
+        AccountIbanLearned(
+            iban_masked=line.counterparty_iban_masked,
+            payment=payment,
+            transaction_id=transaction_id,
+        ),
+    )
+    _own_iban(ctx, account_id, bytes(line.counterparty_iban_hmac))
+    return TransferIbanOutcome.LEARNED
+
+
+def _learned_now(conn: Connection, account_ids: Sequence[UUID] | None = None) -> dict[UUID, Row]:
+    """D593: per account, its newest account.iban_learned or account.iban_forgotten event (one
+    read; the event log's entity index), so an IBAN the tick learned and nobody forgot."""
+    e = event_table.c
+    query = select(e.entity_id, e.type, e.payload).where(
+        e.entity_type == EntityType.ACCOUNT.value,
+        e.type.in_([EventType.ACCOUNT_IBAN_LEARNED.value, EventType.ACCOUNT_IBAN_FORGOTTEN.value]),
+    )
+    if account_ids is not None:
+        query = query.where(e.entity_id.in_(list(account_ids)))
+    newest: dict[UUID, Row] = {}
+    for row in conn.execute(query.order_by(e.seq)):
+        newest[row.entity_id] = row
+    return newest
+
+
+def _still_learned(row: Row | None, account: Account) -> bool:
+    """Whether the account still holds the IBAN its newest account.iban_learned names (a
+    depot's IBAN confirmed from a statement since, say, is no longer the tick's)."""
+    if row is None or row.type != EventType.ACCOUNT_IBAN_LEARNED.value:
+        return False
+    held = account.payment_iban_masked if row.payload.get("payment") else account.iban_masked
+    return held is not None and held == row.payload.get("iban_masked")
+
+
+def with_learned_iban(conn: Connection, accounts: list[Account]) -> list[Account]:
+    """GET /accounts and GET /accounts/{id}: each account's `iban_learned` (D593), from one
+    read of the two events."""
+    if not accounts:
+        return accounts
+    newest = _learned_now(conn, [a.id for a in accounts])
+    return [
+        a.model_copy(update={"iban_learned": True}) if _still_learned(newest.get(a.id), a) else a
+        for a in accounts
+    ]
+
+
+def forget_learned_iban(ctx: CommandContext, account_id: UUID) -> Account:
+    """D593: POST /accounts/{id}/learned-iban/forget. The IBAN the tick learned (and nobody
+    forgot or replaced since) is removed from the account, recorded as account.iban_forgotten;
+    the account then holds none, as before the tick, and a later transfer naming it waits for
+    a person again. Lines and links booked meanwhile stay as they are (a person re-books one
+    in Konten › Umsätze or ends a link with „Verknüpfung lösen“). 409 when the account holds
+    no learned IBAN. Append-only: the learned and the forgotten event both stay."""
+    _lock(ctx, account_id)
+    account = _account(ctx.conn, account_id)
+    row = _learned_now(ctx.conn, [account_id]).get(account_id)
+    if not _still_learned(row, account):
+        raise ConflictError("the account holds no IBAN learned from a transfer")
+    assert row is not None
+    payment = bool(row.payload.get("payment"))
+    values = (
+        {"payment_iban_masked": None, "payment_iban_hmac": None}
+        if payment
+        else {"iban_masked": None, "iban_hmac": None}
+    )
+    ctx.conn.execute(
+        update(account_table)
+        .where(account_table.c.id == account_id)
+        .values(**values, updated_at=ctx.now)
+    )
+    append_event(
+        ctx,
+        EventType.ACCOUNT_IBAN_FORGOTTEN,
+        account_id,
+        AccountIbanForgotten(iban_masked=row.payload["iban_masked"], payment=payment),
+    )
+    return with_learned_iban(ctx.conn, [_account(ctx.conn, account_id)])[0]
 
 
 def _with_statement_facts(conn: Connection, accounts: list[Account]) -> list[Account]:

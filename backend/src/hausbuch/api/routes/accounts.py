@@ -35,11 +35,13 @@ from hausbuch.services.accounts import (
     confirm_depot_iban,
     confirm_payment_iban,
     create_account,
+    forget_learned_iban,
     get_account,
     get_account_ownership,
     list_accounts,
     set_account_ownership,
     update_account,
+    with_learned_iban,
 )
 from hausbuch.services.context import CommandContext
 from hausbuch.services.documents import LOCAL_TIME_ZONE
@@ -58,7 +60,7 @@ router = domain_router()
 def accounts_list(cmd: Cmd) -> list[Account]:
     """Rental accounts first, then the household's private accounts, each by label; each
     with its current owner shares, ownership_missing when none is set (phase 6 D157)."""
-    return cmd.read(list_accounts)
+    return cmd.read(lambda conn: with_learned_iban(conn, list_accounts(conn)))
 
 
 @router.post("/accounts", status_code=201)
@@ -71,7 +73,11 @@ def account_create(
 
 @router.get("/accounts/{account_id}")
 def account_get(account_id: UUID, cmd: Cmd) -> Account:
-    return found(cmd.read(get_account, account_id), EntityType.ACCOUNT, account_id)
+    def read(conn: Connection) -> Account | None:
+        account = get_account(conn, account_id)
+        return None if account is None else with_learned_iban(conn, [account])[0]
+
+    return found(cmd.read(read), EntityType.ACCOUNT, account_id)
 
 
 @router.patch("/accounts/{account_id}")
@@ -112,6 +118,14 @@ def account_payment_iban_confirm(
     none; 404 for an import of another account. Every enabled learned rule on the IBAN is
     switched off, counted in rules_disabled (a payment to the card is a transfer now)."""
     return cmd.run(confirm_payment_iban, store, account_id, body, iban_key=settings.iban_hmac_key)
+
+
+@router.post("/accounts/{account_id}/learned-iban/forget")
+def account_learned_iban_forget(account_id: UUID, cmd: Cmd) -> Account:
+    """„Gelernte IBAN vergessen“ (phase 10 §7.42, D593): the IBAN the transfer tick „Künftig
+    solche Überträge automatisch verknüpfen“ taught the account is removed again (append-only:
+    account.iban_forgotten). 404; 409 when the account holds no learned IBAN."""
+    return cmd.run(forget_learned_iban, account_id)
 
 
 @router.post("/accounts/{account_id}/iban")

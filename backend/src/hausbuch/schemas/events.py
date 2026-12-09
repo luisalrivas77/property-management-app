@@ -466,6 +466,24 @@ class AccountCreated(Schema):
     external_ref_masked: str | None = None
 
 
+class AccountIbanLearned(Schema):
+    """Phase 10 §7.42 (D590, D593): the counterparty IBAN of a bank line became an own
+    account's (its IBAN, or a credit card's payment IBAN when `payment`) by a person's tick
+    „Künftig solche Überträge automatisch verknüpfen“ on a transfer's link; masked only."""
+
+    iban_masked: MaskedIban
+    payment: bool = False
+    transaction_id: UUID
+
+
+class AccountIbanForgotten(Schema):
+    """Phase 10 §7.42 (D593): a person forgot an IBAN learned by the tick; the account holds
+    none again (masked only)."""
+
+    iban_masked: MaskedIban
+    payment: bool = False
+
+
 class StatementImported(Schema):
     account_id: UUID
     document_id: UUID
@@ -1642,6 +1660,8 @@ class EventType(StrEnum):
 
     ACCOUNT_CREATED = "account.created"
     ACCOUNT_UPDATED = "account.updated"
+    ACCOUNT_IBAN_LEARNED = "account.iban_learned"  # phase 10 §7.42 (D590)
+    ACCOUNT_IBAN_FORGOTTEN = "account.iban_forgotten"  # phase 10 §7.42 (D593)
     # Phase 5 (§8 names them bank.*; see the payloads' comment)
     ACCOUNT_CONNECTION_CREATED = "account.connection_created"
     ACCOUNT_CONNECTION_UPDATED = "account.connection_updated"
@@ -1862,6 +1882,13 @@ EVENT_CATALOG: dict[EventType, EventSpec] = {
     E.USER_ENROLLED: EventSpec(UserEnrolled, "forbidden", "Enrolled through a link"),
     E.ACCOUNT_CREATED: EventSpec(AccountCreated, "forbidden", "Bank account recorded"),
     E.ACCOUNT_UPDATED: EventSpec(Updated, "forbidden", "Bank account fields changed"),
+    # Phase 10 §7.42
+    E.ACCOUNT_IBAN_LEARNED: EventSpec(
+        AccountIbanLearned, "forbidden", "An own account's IBAN learned from a transfer's tick"
+    ),
+    E.ACCOUNT_IBAN_FORGOTTEN: EventSpec(
+        AccountIbanForgotten, "forbidden", "An IBAN learned from a transfer's tick forgotten"
+    ),
     # Phase 5
     E.ACCOUNT_CONNECTION_CREATED: EventSpec(
         BankConnectionRecorded, "forbidden", "Bank connection (FinTS) recorded"

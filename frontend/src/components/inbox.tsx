@@ -1903,6 +1903,7 @@ type OpenReturn = components["schemas"]["OpenReturn"];
 type TransferLegView = components["schemas"]["TransferLegView"];
 type TransferLinkRequest = components["schemas"]["TransferLinkRequest"];
 type TransferLinkKind = components["schemas"]["TransferLinkKind"];
+type TransferIbanOutcome = components["schemas"]["TransferIbanOutcome"];
 type TaxInputCreate = components["schemas"]["TaxInputCreate"];
 type PrivateCostValue = components["schemas"]["PrivateCostValue"];
 
@@ -1931,12 +1932,21 @@ function legFigure(leg: TransferLegView): string {
 /** POST /transfers' body: the leg paid out is the out leg, each by its table (D162). A coin
  * candidate carries the kind its link takes (chain, bridge or wrap, from the API), which the
  * accounts alone cannot tell. */
-function linkBody(accounts: Map<string, Account>, leg: TransferLegView, other: TransferLegView, remember = false): TransferLinkRequest {
+function linkBody(
+  accounts: Map<string, Account>,
+  leg: TransferLegView,
+  other: TransferLegView,
+  remember = false,
+  rememberIban = false,
+): TransferLinkRequest {
   const [out, in_] = legSends(leg) ? [leg, other] : [other, leg];
   const learn = learnBox(leg, other);
   return {
     remember_deposit_address: remember && learn?.kind === "deposit",
     remember_withdrawal_pair: remember && learn?.kind === "withdrawal",
+    // §7.42 (D590): the tick, sent only where the server offers it (the IBAN is read from the
+    // stored line, never sent).
+    remember_iban: rememberIban && other.link_tick === "learned",
     rebook: other.rebook_on_link,
     kind: other.link_kind ?? linkKind(accounts, out, in_),
     out_transaction_id: out.source === "transaction" ? out.id : null,
@@ -2039,6 +2049,9 @@ function TransferPick({
   const rebook = chosen?.rebook_on_link === true;
   const learn = chosen ? learnBox(open.leg, chosen) : null;
   const [remember, setRemember] = useState(true);
+  // §7.42 (D590, Q-O385): the IBAN tick starts unticked; only the person's tick learns.
+  const [rememberIban, setRememberIban] = useState(false);
+  const ibanTick = chosen?.link_tick ?? null;
 
   async function link() {
     const other = open.candidates.find((candidate) => candidate.id === choice);
@@ -2046,7 +2059,7 @@ function TransferPick({
     setBusy(true);
     setError(null);
     try {
-      await ok(api.POST("/api/transfers", { body: linkBody(accounts, open.leg, other, remember) }));
+      await ok(api.POST("/api/transfers", { body: linkBody(accounts, open.leg, other, remember, rememberIban) }));
       onLinked();
     } catch (caught) {
       setError(caught);
@@ -2100,6 +2113,7 @@ function TransferPick({
               <input type="checkbox" checked={remember} onChange={(event) => setRemember(event.target.checked)} /> {learn.text}
             </label>
           ) : null}
+          {ibanTick ? <IbanTick outcome={ibanTick} checked={rememberIban} onChange={setRememberIban} /> : null}
         </Card>
         {beforeButtons}
         <div className="row zp-submit zp-two-buttons">
@@ -2131,10 +2145,43 @@ function TransferPick({
           <input type="checkbox" checked={remember} onChange={(event) => setRemember(event.target.checked)} /> {learn.text}
         </label>
       ) : null}
+      {ibanTick ? <IbanTick outcome={ibanTick} checked={rememberIban} onChange={setRememberIban} /> : null}
       {button}
       {notTransfer}
       <ErrorNotice error={error} />
     </fieldset>
+  );
+}
+
+/** §7.42 (D590–D592, mockup 35a frame 14): the tick „Künftig solche Überträge automatisch
+ * verknüpfen“ under „Was die App bucht“. Offered where the server says the IBAN can be learned
+ * (`link_tick` learned); otherwise shown greyed out with one short reason, as the rule card
+ * (D463). */
+function IbanTick({
+  outcome,
+  checked,
+  onChange,
+}: {
+  outcome: TransferIbanOutcome;
+  checked: boolean;
+  onChange: (checked: boolean) => void;
+}) {
+  const z = useT(zuPruefen);
+  const id = useId();
+  if (outcome === "learned") {
+    return (
+      <label className="inline zp-iban-tick" htmlFor={id}>
+        <input id={id} type="checkbox" checked={checked} onChange={(event) => onChange(event.target.checked)} /> {z.ibanTick}
+      </label>
+    );
+  }
+  return (
+    <div className="zp-rule-off zp-iban-tick">
+      <label className="inline" htmlFor={id}>
+        <input id={id} type="checkbox" checked={false} disabled /> {z.ibanTick}
+      </label>
+      <p className="muted hint">{z.ibanTickOff(outcome)}</p>
+    </div>
   );
 }
 

@@ -5345,6 +5345,47 @@
         }
       }
     },
+    "/api/accounts/{account_id}/learned-iban/forget": {
+      "post": {
+        "summary": "Account Learned Iban Forget",
+        "description": "„Gelernte IBAN vergessen“ (phase 10 §7.42, D593): the IBAN the transfer tick „Künftig\nsolche Überträge automatisch verknüpfen“ taught the account is removed again (append-only:\naccount.iban_forgotten). 404; 409 when the account holds no learned IBAN.",
+        "operationId": "account_learned_iban_forget_api_accounts__account_id__learned_iban_forget_post",
+        "parameters": [
+          {
+            "name": "account_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Account Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Account"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/accounts/{account_id}/iban": {
       "post": {
         "summary": "Account Iban Confirm",
@@ -13277,6 +13318,11 @@
                 "type": "null"
               }
             ]
+          },
+          "iban_learned": {
+            "type": "boolean",
+            "title": "Iban Learned",
+            "default": false
           },
           "ownership": {
             "items": {
@@ -26218,6 +26264,8 @@
           "user.enrolled",
           "account.created",
           "account.updated",
+          "account.iban_learned",
+          "account.iban_forgotten",
           "account.connection_created",
           "account.connection_updated",
           "account.sync_started",
@@ -56370,6 +56418,20 @@
         "title": "TransactionAllocations",
         "description": "GET / PUT /transactions/{id}/allocations: the line, its current allocation rows\n(proposed or confirmed; none = not matched) and the rule checkbox.\n\ncan_learn_rule: whether a single-category answer for this line can become a rule\nwithout a typed pattern (false without an IBAN, and for a counterparty a matcher owns,\nD38). learn_rule_default: the checkbox's default for the current rows (off when a rule\ncannot be learned from them, or a category never auto-confirms, review F6).\nno_default_rule_categories: the categories that never auto-confirm (threshold None in\nrules.review.THRESHOLDS), in taxonomy order, so the UI can default the checkbox for rows\nthe person types (on unless one of these is among them, §8.1).\nwaiting_other_amounts (D49): when a rule can be learned, the other amounts of the lines\nstill waiting from the same IBAN hash and sign (reconciled import, not a duplicate, no\nconfirmed row), each with its count, most frequent first, at most five; the panel then\nasks whether those belong to the same category (same_amount_only).\nwaiting_other_count, waiting_same_amount_count: how many such lines wait in all with\nanother amount than this line's and with the same amount, uncapped, so the panel says\nhow many waiting lines the rule would book (a payee with many different amounts showed\nonly five of them, 14 Nov 2026).\nunlearnable_categories: the categories the line's account takes for which a one-row\nanswer can never become a rule, with or without a typed pattern (phase 6 D160 on a\nprivate account as amended (5): uncategorized, the transfer and depot codes, a\nproperty bill, work and education; empty on the rental account), in taxonomy order, so\nthe UI shows no rule box instead of letting rule.not_learnable refuse the answer.\nrule: the rule this PUT created, if any.\nname_history (phase 6 D160): for a private line whose rule would be on its name (no\nIBAN, or a shared one), the payee's other confirmed lines of the same sign by category,\nmost frequent first: what rebook_earlier would re-book. rebook_blockers: with a\nname_history, the payee's earlier confirmed lines rebook_earlier would refuse to re-book\n(rule.rebook_blocked), oldest first, so the panel names them instead of offering it.\nrebooked: how many earlier lines this PUT re-booked.\nsuggested_purpose_pattern (14 Nov 2026, principle 7): for a line without an IBAN whose\nanswer cannot become a rule on its own (can_learn_rule false) and whose current rows are\none row of a category a typed pattern learns on this account, `^` + the purpose's first\nword of at least six letters, regex-escaped, when the rule a PUT with it would create\nhits no line with an IBAN and none confirmed under another category or as a split; the\npanel then offers the rule box with this pattern, and learn_rule_default is computed with\nit. None otherwise. suggested_pattern_waiting: how many waiting lines (as in\nwaiting_amount_counts, this line excluded, on accounts of its purpose) that rule would\nbook.\npayee_label (phase 6 D160 amended (4), 14 Nov 2026): for a payment service's line\n(PayPal, Klarna) the service and the merchant it names („PayPal: DisneyPlus“), whose\nlines the rule books; None for any other line. no_merchant: a payment service's line\nwhose merchant cannot be read, so no rule is learned from it (rule.no_merchant) and the\npanel shows no rule box. own_iban (D160 amended (5), review fixes, 15 Nov 2026): a\nprivate line whose counterparty IBAN is another own account's, always a transfer, so no\nrule is learned from it, typed pattern or not (rule.not_learnable), and the panel shows\nno rule box, no suggested pattern and no pattern field, as for no_merchant.\ndeposit_iban_offer (phase 6 D162 amended (8), review, 15 Nov 2026): what the box „IBAN\nals Einzahlungskonto von <Börse> merken“ names, None when no box is shown (no current link\nto an exchange's deposit, or the IBAN would not be learned: the exchange holds one, it\ncarries other payees, another own account holds it).\nnarrow_rule (phase 6 D451, 8 Dec 2026): when can_learn_rule is false because the payee's\nname rule is too broad (rule.too_broad), the narrower rule „<payee> über <amount>“ a PUT\nwith learn_rule and same_amount_only learns (NarrowRuleOffer); None otherwise. The\nsuggested purpose pattern is then not offered."
       },
+      "TransferIbanOutcome": {
+        "type": "string",
+        "enum": [
+          "learned",
+          "unnamed",
+          "not_private",
+          "known",
+          "holds_other",
+          "own_account",
+          "shared"
+        ],
+        "title": "TransferIbanOutcome",
+        "description": "Phase 10 §7.42 (D590–D592): what the transfer panel's tick „Künftig solche Überträge\nautomatisch verknüpfen“ does with the counterparty IBAN of the pair's bank line for the\nother leg's account (services.transfers._Ticks, accounts.transfer_iban_outcome).\nlearned: the IBAN becomes that account's (offered; on POST /transfers, it was learned).\nEvery other value greys the tick out with its reason: unnamed (neither leg is a bank line\nnaming an IBAN), not_private (the line is the rental account's), known (the other account\nholds this IBAN already), holds_other (it holds another one, never overwritten),\nown_account (another own account holds it), shared (other payees use it too). No value\nand no field name of a card holds the word „IBAN“: a card never names one (tests/api)."
+      },
       "TransferLegSource": {
         "type": "string",
         "enum": [
@@ -56522,6 +56584,16 @@
                 "type": "null"
               }
             ]
+          },
+          "link_tick": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TransferIbanOutcome"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "additionalProperties": false,
@@ -56637,6 +56709,16 @@
               }
             ],
             "title": "Learned"
+          },
+          "iban_learned": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TransferIbanOutcome"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "additionalProperties": false,
@@ -56781,6 +56863,11 @@
           "rebook": {
             "type": "boolean",
             "title": "Rebook",
+            "default": false
+          },
+          "remember_iban": {
+            "type": "boolean",
+            "title": "Remember Iban",
             "default": false
           },
           "remember_deposit_address": {
