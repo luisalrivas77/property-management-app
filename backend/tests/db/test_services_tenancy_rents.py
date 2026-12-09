@@ -47,6 +47,8 @@ def test_no_month_before_the_move_in_and_404_for_an_unknown_tenancy(world):
     tenancy = world.tenancy(start=date(2024, 3, 15))
     got = world.query(tenancy_recent_rents, tenancy, today=date(2024, 4, 2), months=6)
     assert [row.month for row in got.rows] == [date(2024, 4, 1), date(2024, 3, 1)]
+    # The move-in month asks the rent in force from the move-in day.
+    assert got.rows[1].due == Decimal("1280.00")
     before = world.query(tenancy_recent_rents, tenancy, today=date(2024, 2, 2), months=3)
     assert before.rows == []
     with pytest.raises(NotFoundError):

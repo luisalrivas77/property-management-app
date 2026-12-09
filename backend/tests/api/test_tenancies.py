@@ -469,3 +469,20 @@ def test_a_second_tenancy_after_move_out(client_a):
     second = new_tenancy(client_a, setup["unit"]["id"], other["id"], start_date="2025-07-01")
     listed = ok(client_a.get(f"/api/units/{setup['unit']['id']}/tenancies"))
     assert [t["id"] for t in listed] == [setup["tenancy"]["id"], second["id"]]
+
+
+def test_recent_rents_over_http(client_a, client_b):
+    """GET /tenancies/{id}/recent-rents (phase 10 §7.41 (d), D584): the months asked within
+    1–12; 404 for an unknown tenancy or one of another workspace."""
+    pid = new_property(client_a)["id"]
+    unit = new_unit(client_a, pid)
+    tenancy = new_tenancy(client_a, unit["id"], new_tenant(client_a)["id"])
+    rows = ok(client_a.get(f"/api/tenancies/{tenancy['id']}/recent-rents?months=2"))["rows"]
+    assert len(rows) == 2 and rows[0]["month"] > rows[1]["month"]
+    assert rows[0]["received"] == "0.00" and rows[0]["paid_in_full"] is False
+    for months in (0, 13):
+        response = client_a.get(f"/api/tenancies/{tenancy['id']}/recent-rents?months={months}")
+        assert response.status_code == 422
+    for client, tenancy_id in ((client_a, str(uuid4())), (client_b, tenancy["id"])):
+        response = client.get(f"/api/tenancies/{tenancy_id}/recent-rents")
+        assert response.status_code == 404

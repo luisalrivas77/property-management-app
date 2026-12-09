@@ -60,7 +60,8 @@ def tenancy_recent_rents(
     rows = []
     current = last
     while current >= first:
-        entry = rent_at(schedule, current)
+        # The move-in month asks the row in force from the move-in day (a lease starting mid-month).
+        entry = rent_at(schedule, max(current, tenancy.start_date))
         due = (
             None
             if entry is None

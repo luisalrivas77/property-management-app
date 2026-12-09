@@ -176,7 +176,8 @@ class InitialRent(Schema):
 
 class RecentRent(Schema):
     """One month of „Letzte Mieten“ (phase 10 §7.41 (d), D584): what came in for the tenancy and
-    what was due by its rent schedule in force on the month's first day (cold rent, plus the
+    what was due by its rent schedule in force on the month's first day, or on the move-in day in
+    the month of the move-in (cold rent, plus the
     Pauschale or prepayment unless the costs are included). The month of a payment is its
     service period's, else its booking date's."""
 

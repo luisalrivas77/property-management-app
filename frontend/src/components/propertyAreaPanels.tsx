@@ -78,7 +78,6 @@ export function FlatPanel({
   const { property, card } = flat;
   const plan = card.month_plan ?? null;
   const deficit = plan !== null && plan.net_cash.startsWith("-");
-  const editLink = useChildLink(useDetail("bearbeiten"));
   return (
     <DetailPanel title={property.label} backLabel={l.title} onClose={onClose}>
       <PanelHead
@@ -97,9 +96,7 @@ export function FlatPanel({
         <FlatFacts flat={flat} folded={folded} />
       </PanelHead>
       <PanelBody>
-        <Buttons>
-          <Button link={editLink(property.id)}>{t.edit}</Button>
-        </Buttons>
+        <EditButton propertyId={property.id} />
         <Card variant="top" tone="kb" label={t.tenanciesHead}>
           <CardHead icon={<Letter tone="m">M</Letter>}>{t.tenanciesHead}</CardHead>
           <TenancyRows flat={flat} child />
@@ -267,13 +264,26 @@ function FlatPersons({ flat }: { flat: Flat }) {
 /** „Bearbeiten“ (frame 2c): a panel on the flat's panel with the editable facts (PATCH
  * /properties/{id}) and the two dates, each changed date its own correcting event (principle 4).
  * Kaufpreis and AfA-Basis change in Kauf & Nebenkosten. Only what changed is sent. */
+/** „Bearbeiten“: a child of the flat's panel (inside it, so „‹ Wohnung“ and a save return to it). */
+function EditButton({ propertyId }: { propertyId: string }) {
+  const t = useT(propertyAreas);
+  const editLink = useChildLink(useDetail("bearbeiten"));
+  return (
+    <Buttons>
+      <Button link={editLink(propertyId)}>{t.edit}</Button>
+    </Buttons>
+  );
+}
+
 export function FlatEditPanel({ flat, reload, onClose, onBack }: { flat: Flat; reload: () => void; onClose: () => void; onBack: () => void }) {
   const t = useT(propertyAreas);
   return (
     <DetailPanel title={t.edit} backLabel={flat.property.label} onClose={onClose}>
       <PanelHead eyebrow={flat.property.label} />
       <PanelBody>
-        <FlatEditForm key={flat.property.updated_at} flat={flat} reload={reload} onDone={onBack} />
+        {/* No key on the stored row: a save that fails half-way reloads the flat, and the form keeps
+            what was typed and the message of what failed. */}
+        <FlatEditForm flat={flat} reload={reload} onDone={onBack} />
       </PanelBody>
     </DetailPanel>
   );
@@ -333,10 +343,14 @@ function FlatEditForm({ flat, reload, onDone }: { flat: Flat; reload: () => void
     const path = { params: { path: { property_id: property.id } } };
     const steps: (() => Promise<unknown>)[] = [];
     if (Object.keys(patch).length > 0) steps.push(() => ok(api.PATCH("/api/properties/{property_id}", { ...path, body: patch })));
-    if (notarizedOn !== property.notarized_on)
-      steps.push(() => ok(api.POST("/api/properties/{property_id}/corrections/notarized-on", { ...path, body: { new_date: notarizedOn } })));
-    if (purchaseDate !== property.purchase_date)
-      steps.push(() => ok(api.POST("/api/properties/{property_id}/corrections/purchase-date", { ...path, body: { new_date: purchaseDate } })));
+    const notarized = () => ok(api.POST("/api/properties/{property_id}/corrections/notarized-on", { ...path, body: { new_date: notarizedOn } }));
+    const possession = () => ok(api.POST("/api/properties/{property_id}/corrections/purchase-date", { ...path, body: { new_date: purchaseDate } }));
+    const dates: (() => Promise<unknown>)[] = [];
+    if (notarizedOn !== property.notarized_on) dates.push(notarized);
+    if (purchaseDate !== property.purchase_date) dates.push(possession);
+    // The Notartermin never lies after the Übergang: moving both later corrects the Übergang first.
+    if (dates.length === 2 && notarizedOn > property.purchase_date) dates.reverse();
+    steps.push(...dates);
     if (steps.length === 0) return form.invalid({ label: [t.nothingChanged] });
     setBusy(true);
     form.clear();

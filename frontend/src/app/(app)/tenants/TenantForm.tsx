@@ -23,11 +23,14 @@ export function TenantForm({
   tenant,
   idPrefix = "tenant",
   onSaved,
+  onIbansChanged,
   submitLabel,
 }: {
   tenant?: Tenant;
   idPrefix?: string;
   onSaved: (tenant: Tenant) => void;
+  /** After one IBAN was removed: the form stays open (onSaved would close a sheet). */
+  onIbansChanged?: (tenant: Tenant) => void;
   submitLabel?: string;
 }) {
   const t = useT(tenants);
@@ -75,7 +78,7 @@ export function TenantForm({
         api.DELETE("/api/tenants/{tenant_id}/ibans/{tenant_iban_id}", { params: { path: { tenant_id: tenant.id, tenant_iban_id: rowId } } }),
       );
       setIbans(saved.ibans ?? []);
-      onSaved(saved);
+      onIbansChanged?.(saved);
     } catch (error) {
       form.fail(error);
     } finally {
