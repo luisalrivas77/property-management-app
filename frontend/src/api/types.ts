@@ -7858,7 +7858,8 @@ export interface components {
          *     `rest_of_year.year_net_cash`, plus the year's tax effect: the booked months as booked plus
          *     the forecast of the months left); the year is held from `from_month` (the handover's month in
          *     the purchase year, else January) to `through_month` (the month the ownership ends in its
-         *     year, else December); `per_month` = year_net_cash ÷ those months, half-up to the cent.
+         *     year, else December); `per_month` = year_net_cash ÷ those months, half-up to the cent;
+         *     D608: `year_net_cash` counts only the lines of those months (none before the handover).
          *     `handover` and `ownership_end` are given only when they fall in the year („seit Übergabe im
          *     Oktober“).
          */

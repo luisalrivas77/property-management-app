@@ -20176,7 +20176,7 @@
           "per_month"
         ],
         "title": "CardYearAverage",
-        "description": "The flat's „Überschuss im Monat“ as the running year's monthly average (phase 10 §7.43\n(b), D605 and D607 (9 Dec 2026), amending D579): `year_net_cash` is the running year's cash\nbefore the tax effect, on the basis of `month_plan` (GET …/performance/actuals' running year,\n`rest_of_year.year_net_cash`, plus the year's tax effect: the booked months as booked plus\nthe forecast of the months left); the year is held from `from_month` (the handover's month in\nthe purchase year, else January) to `through_month` (the month the ownership ends in its\nyear, else December); `per_month` = year_net_cash ÷ those months, half-up to the cent.\n`handover` and `ownership_end` are given only when they fall in the year („seit Übergabe im\nOktober“)."
+        "description": "The flat's „Überschuss im Monat“ as the running year's monthly average (phase 10 §7.43\n(b), D605 and D607 (9 Dec 2026), amending D579): `year_net_cash` is the running year's cash\nbefore the tax effect, on the basis of `month_plan` (GET …/performance/actuals' running year,\n`rest_of_year.year_net_cash`, plus the year's tax effect: the booked months as booked plus\nthe forecast of the months left); the year is held from `from_month` (the handover's month in\nthe purchase year, else January) to `through_month` (the month the ownership ends in its\nyear, else December); `per_month` = year_net_cash ÷ those months, half-up to the cent;\nD608: `year_net_cash` counts only the lines of those months (none before the handover).\n`handover` and `ownership_end` are given only when they fall in the year („seit Übergabe im\nOktober“)."
       },
       "CarriedField": {
         "properties": {
