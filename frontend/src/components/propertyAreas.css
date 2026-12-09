@@ -40,18 +40,17 @@
 .pa-select { display: flex; flex-direction: column; gap: 4px; margin: 6px 0; font-size: 13px; font-weight: 700; }
 .pa-num { margin: 2px 0 4px; }
 
-/* The list: one card per flat, then „Wie rechnet sich …“, „Zur Wohnung“, Personen. */
+/* The list (§7.41 (b), frames 1 and 34): one card per flat, in two columns on a wide list.
+   Measured on the list itself, so an open side panel narrows it back to one. */
 .pa-list { display: flex; flex-direction: column; gap: 12px; }
-.pa-col-a,
-.pa-col-b { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
-/* On a wide list (frame 34): the flat's card and „Wie rechnet …“ on the left, „Zur Wohnung“ and
-   Personen on the right. Measured on the list itself, so an open side panel narrows it back. */
 .pa-wrap { container-type: inline-size; }
 @container (min-width: 720px) {
   .pa-list { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; }
-  .pa-col-a { grid-column: 1; }
-  .pa-col-b { grid-column: 2; }
 }
+/* The flat's panel (frames 2, 2b, 2d): the month's deficit in the warning colour, the facts'
+   rows and their fold inside the top card. */
+.pa-deficit { color: var(--kit-warn); }
+.pa-facts { margin-top: 8px; }
 .pa-flat .k-slab-h { margin: 12px 0 2px; font-size: 15px; font-weight: 800; }
 .pa-add-row { color: var(--kit-accent); }
 

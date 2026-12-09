@@ -1,12 +1,12 @@
 "use client";
 
-// Immobilien (phase 10 §7.38, D520–D533; mockup 35d frames 1–10, 23–27b, 34–38): one card per
-// flat with its rent today, its tenancies and its owners' shares, „Wie rechnet sich die
-// Wohnung?“, „Zur Wohnung“ with the flat's areas as rows, and Personen. The flat has no page of
-// its own any more: its card's „›“ opens the flat's panel, each area row opens the area as a
-// side panel that closes back to this list, an item inside an area is a panel on that panel, and
-// „Darlehen“ goes to the loan's own page. This page is the one place that renders a panel (only
-// the top panel of the stack is in the hash).
+// Immobilien (phase 10 §7.38 and §7.41, D520–D533, D579–D581; mockup 35d frames 1, 2–2d, 34):
+// one card per flat, its cold rent today; a tap opens the flat's panel, which starts with the
+// flat's monthly surplus (the served month_plan) and its facts, then its tenancies, its owners'
+// shares, „Wie rechnet sich die Wohnung?“, „Zur Wohnung“ with the flat's areas as rows, and the
+// flat's Personen. Each area row opens the area as a side panel; an item inside an area is a
+// panel on that panel, and „Darlehen“ goes to the loan's own page. This page is the one place
+// that renders a panel (only the top panel of the stack is in the hash).
 //
 // Reads: the first view is one request, GET /properties/page (every flat's units, loans,
 // tenancies, shares, card figures, purchase summary and checklist, with the owners and the
@@ -18,34 +18,24 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { api, ok } from "@/api/client";
 import type { Owner, Tenant } from "@/api/schemas";
 import { DetailLayout, useDetail } from "@/components/DetailPanel";
-import { formatSharePercent, todayIso } from "@/components/format";
-import {
-  Card,
-  CardHead,
-  Chip,
-  LinkRow,
-  OneLine,
-  RowList,
-} from "@/components/kit";
+import { Card, CardHead, Chip } from "@/components/kit";
 import {
   AreaPanel,
   CostPanel,
   costsTerms,
+  FlatEditPanel,
   FlatPanel,
   KaufMilestonesPanel,
   OwnerPanel,
   SplitPanel,
   TenancyPanel,
-  TenancyRows,
   UnitPanel,
 } from "@/components/propertyAreaPanels";
 import { PlanSharePanel } from "@/components/propertyFlatRatePanels";
 import {
-  AreaRow,
   type Flat,
   type FlatExtras,
   type FlatFolded,
-  ZurWohnung,
 } from "@/components/propertyAreaRows";
 import { parseAreaId, splitId } from "@/components/propertyAreas";
 import { Breadcrumbs, Loading } from "@/components/ui";
@@ -174,7 +164,7 @@ function List({
   reload: () => void;
 }) {
   const t = useT(messages);
-  const { flats, owners, tenants } = data;
+  const { flats, owners } = data;
   const property = useDetail("property");
   const tenancy = useDetail("tenancy");
   const owner = useDetail("owner");
@@ -184,6 +174,7 @@ function List({
   const split = useDetail("split");
   const milestones = useDetail("kaufmeilen");
   const planShare = useDetail("plananteil");
+  const edit = useDetail("bearbeiten");
 
   // The flat whose open panel needs the folded reads (its rows' lines, Dokumente's count).
   const byId = (id: string | null | undefined) =>
@@ -198,16 +189,28 @@ function List({
   let panel = null;
   const costOpen = splitId(cost.id);
   const splitOpen = splitId(split.id);
-  if (property.id && byId(property.id)) {
-    const flat = byId(property.id)!;
+  // An old link to the flat's Stammdaten opens the flat's panel (§7.41 (b)).
+  const flatOpen =
+    byId(property.id) ??
+    (areaOpen?.area === "stammdaten" ? byId(areaOpen.propertyId) : undefined);
+  if (flatOpen) {
     panel = (
       <FlatPanel
-        flat={flat}
+        flat={flatOpen}
         owners={owners}
-        extras={extras[flat.property.id]}
-        folded={folded[flat.property.id]}
-        onOpenFold={() => askFolded(flat.property.id)}
-        onClose={property.close}
+        extras={extras[flatOpen.property.id]}
+        folded={folded[flatOpen.property.id]}
+        onOpenFold={() => askFolded(flatOpen.property.id)}
+        onClose={property.id ? property.close : area.close}
+      />
+    );
+  } else if (edit.id && byId(edit.id)) {
+    panel = (
+      <FlatEditPanel
+        flat={byId(edit.id)!}
+        reload={reload}
+        onClose={edit.close}
+        onBack={edit.back}
       />
     );
   } else if (areaOpen && byId(areaOpen.propertyId)) {
@@ -294,163 +297,41 @@ function List({
         <div className="pa-list">
           {flats.length === 0 ? <p className="muted">{t.none}</p> : null}
           {flats.map((flat) => (
-            <FlatCards
-              key={flat.property.id}
-              flat={flat}
-              owners={owners}
-              extras={extras[flat.property.id]}
-              folded={folded[flat.property.id]}
-              onOpenFold={() => askFolded(flat.property.id)}
-            />
+            <FlatCard key={flat.property.id} flat={flat} />
           ))}
-          <div className="pa-col-b">
-            <Persons owners={owners.length} tenants={tenants.length} />
-          </div>
         </div>
       </div>
     </DetailLayout>
   );
 }
 
-/** One flat: its card (frame 1), „Wie rechnet sich die Wohnung?“ and „Zur Wohnung“. */
-function FlatCards({
-  flat,
-  owners,
-  extras,
-  folded,
-  onOpenFold,
-}: {
-  flat: Flat;
-  owners: Owner[];
-  extras: FlatExtras | undefined;
-  folded: FlatFolded | undefined;
-  onOpenFold: () => void;
-}) {
+/** One flat (frame 1): its cold rent today and the Pauschalen or prepayments in force; the card
+ * opens the flat's panel (frame 2). */
+function FlatCard({ flat }: { flat: Flat }) {
   const a = useT(propertyAreas);
-  const t = useT(messages);
   const f = useFormat();
   const detail = useDetail("property");
-  const ownerDetail = useDetail("owner");
   const { property, card } = flat;
-  const name = new Map(owners.map((owner) => [owner.id, owner.full_name]));
-  const shares = flat.ownership?.shares ?? [];
-  const today = todayIso();
-  const rented = new Set(card.tenancies.map((entry) => entry.unit_id));
-  const newTenancyUnit =
-    flat.units.find((u) => !rented.has(u.id)) ?? flat.units[0];
   const hasCosts = Number(card.operating_costs_today) > 0;
   return (
-    <>
-      <div className="pa-col-a">
-        <Card
-          variant="top"
-          tone="kb"
-          className="k-maincard pa-flat"
-          label={property.label}
-        >
-          <CardHead icon="W" link={detail.linkProps(property.id)}>
-            {property.label}
-          </CardHead>
-          <span className="k-xl">{f.money(card.cold_rent_today)}</span>
-          <span className="k-chips k-main-chips">
-            <Chip neutral>{a.coldRentMonth}</Chip>
-            {hasCosts ? (
-              <Chip neutral>
-                {a.plusCosts(
-                  f.money(card.operating_costs_today),
-                  costsTerms(flat),
-                )}
-              </Chip>
-            ) : null}
-          </span>
-          <p className="k-slab-h">{a.tenanciesHead}</p>
-          <TenancyRows flat={flat} />
-          {newTenancyUnit ? (
-            <RowList>
-              <LinkRow
-                link={{ href: `/tenancies/new?unit=${newTenancyUnit.id}` }}
-                label={<span className="pa-add-row">{t.addTenancy}</span>}
-              />
-            </RowList>
-          ) : null}
-          <p className="k-slab-h">{a.ownersHead}</p>
-          {shares.length === 0 ? (
-            <RowList>
-              <LinkRow
-                link={{
-                  href: `/properties#d-area-${encodeURIComponent(`${property.id}.anteile`)}`,
-                }}
-                label={a.sharesNone}
-              />
-            </RowList>
-          ) : (
-            <RowList label={a.ownersHead}>
-              {shares.map((share) => {
-                const ownerName = name.get(share.owner_id) ?? "–";
-                return (
-                  <AreaRow
-                    key={share.owner_id}
-                    link={ownerDetail.linkProps(share.owner_id)}
-                    letter={ownerName.slice(0, 1).toUpperCase()}
-                    tone="o"
-                    title={ownerName}
-                    line={
-                      property.purchase_date && property.purchase_date <= today
-                        ? t.since(f.date(property.purchase_date))
-                        : undefined
-                    }
-                    figure={formatSharePercent(share.share)}
-                  />
-                );
-              })}
-            </RowList>
-          )}
-        </Card>
-        <Card variant="top" tone="kb" link={{ href: "/assets?tab=immobilie" }}>
-          <CardHead icon="↗" more>
-            {a.howTitle}
-          </CardHead>
-          <OneLine>{a.howSub}</OneLine>
-        </Card>
-      </div>
-      <div className="pa-col-b">
-        <ZurWohnung
-          flat={flat}
-          owners={owners}
-          extras={extras}
-          folded={folded}
-          onOpen={onOpenFold}
-        />
-      </div>
-    </>
-  );
-}
-
-/** Personen (frame 1): Eigentümer and Mieter, each with its count, to their own pages. */
-function Persons({ owners, tenants }: { owners: number; tenants: number }) {
-  const a = useT(propertyAreas);
-  const t = useT(messages);
-  return (
-    <Card variant="top" tone="cmo" label={a.persons}>
-      <CardHead icon="P">{a.persons}</CardHead>
-      <RowList label={a.persons}>
-        <AreaRow
-          link={{ href: "/owners" }}
-          letter="E"
-          tone="o"
-          title={t.owners}
-          line={t.ownersHint}
-          figure={String(owners)}
-        />
-        <AreaRow
-          link={{ href: "/tenants" }}
-          letter="M"
-          tone="e"
-          title={t.tenants}
-          line={t.tenantsHint}
-          figure={String(tenants)}
-        />
-      </RowList>
+    <Card
+      variant="top"
+      tone="kb"
+      className="k-maincard pa-flat"
+      link={detail.linkProps(property.id)}
+    >
+      <CardHead icon="W" more>
+        {property.label}
+      </CardHead>
+      <span className="k-xl">{f.money(card.cold_rent_today)}</span>
+      <span className="k-chips k-main-chips">
+        <Chip neutral>{a.coldRentMonth}</Chip>
+        {hasCosts ? (
+          <Chip neutral>
+            {a.plusCosts(f.money(card.operating_costs_today), costsTerms(flat))}
+          </Chip>
+        ) : null}
+      </span>
     </Card>
   );
 }

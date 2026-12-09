@@ -9,18 +9,21 @@
 // (app/(app)/properties/page.tsx) is the one place that renders a panel; every figure is a
 // served one (the card read D535, the purchase summary, the checklist, the flat-rate check, the
 // loan summary); only rows are counted here.
-import { type ReactNode, useCallback, useState } from "react";
+import { type FormEvent, type ReactNode, useCallback, useState } from "react";
 
 import { api, ok } from "@/api/client";
-import type { AcquisitionCost, Owner, PriceSplit, RelatedDocument, Unit } from "@/api/schemas";
+import type { AcquisitionCost, Owner, PriceSplit, PropertyKind, RelatedDocument, Unit } from "@/api/schemas";
 import { DateCorrectionForm } from "@/components/corrections";
 import { DetailPanel, useChildLink, useDetail } from "@/components/DetailPanel";
 import { documentKind, documentLabel, LinkedDocuments } from "@/components/documents";
 import { currentTenancy, partyNames } from "@/components/entities";
 import { formatShare, formatSharePercent, todayIso } from "@/components/format";
 import { correctedFrom, findMilestone, HistoryTimeline, AuditTrail } from "@/components/history";
-import { Button, Buttons, Card, CardHead, Chip, FigureRow, Fold, LinkRow, PanelBody, PanelHead, PanelNote, RowList } from "@/components/kit";
-import { ACQUISITION_COST_KIND, EVENT_TYPE, PRICE_SPLIT_SOURCE, STATE_CODE } from "@/components/labels";
+import { Button, Buttons, Card, CardHead, Chip, FigureRow, Fold, LinkRow, OneLine, PanelBody, PanelHead, PanelNote, RowList } from "@/components/kit";
+import { useKitFormat } from "@/components/kit/format";
+import { collector, Field, FormBanner, Submit, useFormErrors } from "@/components/form";
+import { decimalInput, toDecimalString, toYear } from "@/components/input";
+import { ACQUISITION_COST_KIND, EVENT_TYPE, options, PRICE_SPLIT_SOURCE, PROPERTY_KIND, STATE_CODE } from "@/components/labels";
 import { historySubject } from "@/components/propertyContext";
 import { FlatRatePanelBody } from "@/components/propertyFlatRatePanels";
 import { SheetDialog } from "@/components/SheetDialog";
@@ -37,9 +40,8 @@ import { propertyPage } from "@/i18n/propertyPage";
 import { ChecklistTab } from "@/app/(app)/properties/[id]/ChecklistTab";
 import { OwnershipTab } from "@/app/(app)/properties/[id]/OwnershipTab";
 import { AfaFigures, CostForm, DocumentRef, loadDocuments, SplitForm, usePurchaseSummary } from "@/app/(app)/properties/[id]/PurchaseTabs";
-import { PropertyForm } from "@/app/(app)/properties/PropertyForm";
 
-import type { AreaKey } from "./propertyAreas";
+import { type AreaKey, areaId } from "./propertyAreas";
 import { AreaRow, checklistMissing, type Flat, type FlatExtras, type FlatFolded, Letter, ZurWohnung } from "./propertyAreaRows";
 
 /** A panel's title row and eyebrow: the flat's name over the area's title (frames 6–27b). */
@@ -72,25 +74,357 @@ export function FlatPanel({
 }) {
   const t = useT(propertyAreas);
   const l = useT(listText);
-  const f = useFormat();
+  const k = useKitFormat();
+  const { property, card } = flat;
+  const plan = card.month_plan ?? null;
+  const deficit = plan !== null && plan.net_cash.startsWith("-");
+  const editLink = useChildLink(useDetail("bearbeiten"));
   return (
-    <DetailPanel title={flat.property.label} backLabel={l.title} onClose={onClose}>
+    <DetailPanel title={property.label} backLabel={l.title} onClose={onClose}>
       <PanelHead
         eyebrow={l.title}
-        number={f.area(flat.property.living_area_m2)}
+        number={<span className={deficit ? "pa-deficit" : undefined}>{plan ? k.signedEuro(plan.net_cash) : "–"}</span>}
         tone="kb"
         chips={
           <>
-            <Chip neutral>{t.livingArea}</Chip>
-            <Chip neutral>{l.kind(flat.property.kind)}</Chip>
+            <Chip neutral>{t.surplusMonth}</Chip>
+            <Chip neutral>{t.coldRentChip(k.euro(card.cold_rent_today))}</Chip>
+            {plan && Number(plan.loan_payments) > 0 ? <Chip neutral>{t.rateChip(k.euro(plan.loan_payments))}</Chip> : null}
           </>
         }
-      />
+        sub={t.kindYear(l.kind(property.kind), property.build_year)}
+      >
+        <FlatFacts flat={flat} folded={folded} />
+      </PanelHead>
       <PanelBody>
+        <Buttons>
+          <Button link={editLink(property.id)}>{t.edit}</Button>
+        </Buttons>
+        <Card variant="top" tone="kb" label={t.tenanciesHead}>
+          <CardHead icon={<Letter tone="m">M</Letter>}>{t.tenanciesHead}</CardHead>
+          <TenancyRows flat={flat} child />
+          <NewTenancyRow flat={flat} />
+        </Card>
+        <OwnerShares flat={flat} owners={owners} />
+        <Card variant="top" tone="kb" link={{ href: "/assets?tab=immobilie" }}>
+          <CardHead icon="↗" more>
+            {t.howTitle}
+          </CardHead>
+          <OneLine>{t.howSub}</OneLine>
+        </Card>
         <ZurWohnung flat={flat} owners={owners} extras={extras} folded={folded} onOpen={onOpenFold} child />
+        <FlatPersons flat={flat} />
       </PanelBody>
     </DetailPanel>
   );
+}
+
+/** The top card's detail rows (frames 2, 2b): four shown, the rest behind „Alle N Angaben ▾“,
+ * the address last. The fold's AfA basis and tax-free date are their own reads, asked only when
+ * the fold opens. A corrected date names its original from the folded history read. */
+function FlatFacts({ flat, folded }: { flat: Flat; folded: FlatFolded | undefined }) {
+  const t = useT(propertyAreas);
+  const f = useFormat();
+  const kaufLink = useChildLink(useDetail("area"));
+  const [open, setOpen] = useState(false);
+  const { property } = flat;
+  const history = folded?.history ?? undefined;
+  const notarizedFrom = correctedFrom(findMilestone(history, "property.purchase_notarized", property.id), property.notarized_on);
+  const possessionFrom = correctedFrom(findMilestone(history, "property.possession_transferred", property.id), property.purchase_date);
+  const total = 7 + (property.ownership_ended_on ? 1 : 0);
+  return (
+    <div className="pa-facts">
+      <RowList label={t.facts}>
+        <FigureRow label={t.livingArea} figure={f.area(property.living_area_m2)} />
+        <LinkRow link={kaufLink(areaId(property.id, "kauf"))} label={t.price} sub={t.priceLink} figure={f.money(property.purchase_price)} />
+        <FigureRow
+          label={t.notarized}
+          figure={
+            <>
+              {f.date(property.notarized_on)}
+              {notarizedFrom ? <CorrectedNote original={f.date(notarizedFrom)} /> : null}
+            </>
+          }
+        />
+        <FigureRow
+          label={t.possession}
+          figure={
+            <>
+              {f.date(property.purchase_date)}
+              {possessionFrom ? <CorrectedNote original={f.date(possessionFrom)} /> : null}
+            </>
+          }
+        />
+      </RowList>
+      <details className="k-fold" onToggle={(event) => setOpen((event.currentTarget as HTMLDetailsElement).open)}>
+        <summary className="k-fold-toggle">
+          <span className="k-fold-o">{t.allFacts(total)}</span>
+          <span className="k-fold-c">{t.fewer}</span>
+        </summary>
+        {open ? <FoldedFacts flat={flat} /> : null}
+      </details>
+    </div>
+  );
+}
+
+function FoldedFacts({ flat }: { flat: Flat }) {
+  const t = useT(propertyAreas);
+  const f = useFormat();
+  const { property } = flat;
+  const splits = useSplits(property.id);
+  const taxFree = useTaxFree(property.id);
+  const selected = splits.data?.find((split) => split.id === property.selected_price_split_id);
+  const a = property.address;
+  return (
+    <RowList label={t.facts}>
+      <FigureRow
+        label={t.afaBasis}
+        figure={!splits.data ? "…" : selected ? t.afaSelected(PRICE_SPLIT_SOURCE[selected.source], f.percent(selected.building_share)) : t.afaNone}
+      />
+      <FigureRow label={t.taxFreeFrom} figure={taxFree === undefined ? "…" : f.date(taxFree)} />
+      {property.ownership_ended_on ? <FigureRow label={t.ownershipEnded} figure={f.date(property.ownership_ended_on)} /> : null}
+      <div className="k-row pa-address">
+        <span className="pa-address-label">{t.address}</span>
+        <span className="pa-address-value">
+          {a.street} {a.house_number}, {a.postal_code} {a.city}
+        </span>
+      </div>
+    </RowList>
+  );
+}
+
+/** „+ Mietverhältnis“ under the tenancies: for the first empty unit, else the first unit. */
+function NewTenancyRow({ flat }: { flat: Flat }) {
+  const l = useT(listText);
+  const rented = new Set(flat.card.tenancies.map((entry) => entry.unit_id));
+  const unit = flat.units.find((u) => !rented.has(u.id)) ?? flat.units[0];
+  if (!unit) return null;
+  return (
+    <RowList>
+      <LinkRow link={{ href: `/tenancies/new?unit=${unit.id}` }} label={<span className="pa-add-row">{l.addTenancy}</span>} />
+    </RowList>
+  );
+}
+
+/** Eigentümer · Anteile (frame 2): each owner's share, a row to the owner's panel. */
+function OwnerShares({ flat, owners }: { flat: Flat; owners: Owner[] }) {
+  const t = useT(propertyAreas);
+  const l = useT(listText);
+  const f = useFormat();
+  const ownerLink = useChildLink(useDetail("owner"));
+  const areaLink = useChildLink(useDetail("area"));
+  const { property } = flat;
+  const name = new Map(owners.map((owner) => [owner.id, owner.full_name]));
+  const shares = flat.ownership?.shares ?? [];
+  const today = todayIso();
+  return (
+    <Card variant="top" tone="kb" label={t.ownersHead}>
+      <CardHead icon={<Letter tone="o">E</Letter>}>{t.ownersHead}</CardHead>
+      {shares.length === 0 ? (
+        <RowList>
+          <LinkRow link={areaLink(areaId(property.id, "anteile"))} label={t.sharesNone} />
+        </RowList>
+      ) : (
+        <RowList label={t.ownersHead}>
+          {shares.map((share) => {
+            const ownerName = name.get(share.owner_id) ?? "–";
+            return (
+              <AreaRow
+                key={share.owner_id}
+                link={ownerLink(share.owner_id)}
+                letter={ownerName.slice(0, 1).toUpperCase()}
+                tone="o"
+                title={ownerName}
+                line={property.purchase_date && property.purchase_date <= today ? l.since(f.date(property.purchase_date)) : undefined}
+                figure={formatSharePercent(share.share)}
+              />
+            );
+          })}
+        </RowList>
+      )}
+    </Card>
+  );
+}
+
+/** Personen inside the flat (Q-O378, „Inside each flat“): this flat's owners and tenants, each
+ * with its count, to their own pages. */
+function FlatPersons({ flat }: { flat: Flat }) {
+  const t = useT(propertyAreas);
+  const owners = flat.ownership?.shares.length ?? 0;
+  const shown = new Set(flat.card.tenancies.map((entry) => entry.tenancy_id));
+  const tenants = new Set(flat.tenancies.filter((x) => shown.has(x.id)).flatMap((x) => x.parties.map((party) => party.tenant_id))).size;
+  return (
+    <Card variant="top" tone="cmo" label={t.persons}>
+      <CardHead icon="P">{t.persons}</CardHead>
+      <RowList label={t.persons}>
+        <AreaRow link={{ href: "/owners" }} letter="E" tone="o" title={t.personsOwners} line={t.personsOwnersLine} figure={String(owners)} />
+        <AreaRow link={{ href: "/tenants" }} letter="M" tone="e" title={t.personsTenants} line={t.personsTenantsLine} figure={String(tenants)} />
+      </RowList>
+    </Card>
+  );
+}
+
+/** „Bearbeiten“ (frame 2c): a panel on the flat's panel with the editable facts (PATCH
+ * /properties/{id}) and the two dates, each changed date its own correcting event (principle 4).
+ * Kaufpreis and AfA-Basis change in Kauf & Nebenkosten. Only what changed is sent. */
+export function FlatEditPanel({ flat, reload, onClose, onBack }: { flat: Flat; reload: () => void; onClose: () => void; onBack: () => void }) {
+  const t = useT(propertyAreas);
+  return (
+    <DetailPanel title={t.edit} backLabel={flat.property.label} onClose={onClose}>
+      <PanelHead eyebrow={flat.property.label} />
+      <PanelBody>
+        <FlatEditForm key={flat.property.updated_at} flat={flat} reload={reload} onDone={onBack} />
+      </PanelBody>
+    </DetailPanel>
+  );
+}
+
+const EDIT_KEYS = [
+  "label",
+  "kind",
+  "address.street",
+  "address.house_number",
+  "address.postal_code",
+  "address.city",
+  "address",
+  "build_year",
+  "living_area_m2",
+  "notarized_on",
+  "purchase_date",
+] as const;
+
+function FlatEditForm({ flat, reload, onDone }: { flat: Flat; reload: () => void; onDone: () => void }) {
+  const t = useT(propertyAreas);
+  const p = useT(propertyPage);
+  const l = useT(listText);
+  const { property } = flat;
+  const [label, setLabel] = useState(property.label);
+  const [kind, setKind] = useState<PropertyKind>(property.kind);
+  const [street, setStreet] = useState(property.address.street);
+  const [houseNumber, setHouseNumber] = useState(property.address.house_number);
+  const [postalCode, setPostalCode] = useState(property.address.postal_code);
+  const [city, setCity] = useState(property.address.city);
+  const [buildYear, setBuildYear] = useState(String(property.build_year));
+  const [area, setArea] = useState(decimalInput(property.living_area_m2));
+  const [notarizedOn, setNotarizedOn] = useState(property.notarized_on);
+  const [purchaseDate, setPurchaseDate] = useState(property.purchase_date);
+  const [busy, setBusy] = useState(false);
+  const form = useFormErrors(EDIT_KEYS);
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const values = collector();
+    const year = values.take("build_year", toYear(buildYear));
+    const livingArea = values.optional("living_area_m2", area, (raw) => toDecimalString(raw, 2));
+    if (!notarizedOn) values.messages.notarized_on = [p.pfNotarizedMissing];
+    if (!purchaseDate) values.messages.purchase_date = [p.pfPossessionMissing];
+    if (!values.ok || year === undefined || livingArea === undefined) return form.invalid(values.messages);
+    const address = { street: street.trim(), house_number: houseNumber.trim(), postal_code: postalCode.trim(), city: city.trim(), country_code: "DE" };
+    const a = property.address;
+    const addressChanged =
+      address.street !== a.street || address.house_number !== a.house_number || address.postal_code !== a.postal_code || address.city !== a.city;
+    const patch = {
+      ...(label.trim() !== property.label ? { label: label.trim() } : {}),
+      ...(kind !== property.kind ? { kind } : {}),
+      ...(addressChanged ? { address } : {}),
+      ...(year !== property.build_year ? { build_year: year } : {}),
+      ...(!sameDecimal(livingArea, property.living_area_m2) ? { living_area_m2: livingArea } : {}),
+    };
+    const path = { params: { path: { property_id: property.id } } };
+    const steps: (() => Promise<unknown>)[] = [];
+    if (Object.keys(patch).length > 0) steps.push(() => ok(api.PATCH("/api/properties/{property_id}", { ...path, body: patch })));
+    if (notarizedOn !== property.notarized_on)
+      steps.push(() => ok(api.POST("/api/properties/{property_id}/corrections/notarized-on", { ...path, body: { new_date: notarizedOn } })));
+    if (purchaseDate !== property.purchase_date)
+      steps.push(() => ok(api.POST("/api/properties/{property_id}/corrections/purchase-date", { ...path, body: { new_date: purchaseDate } })));
+    if (steps.length === 0) return form.invalid({ label: [t.nothingChanged] });
+    setBusy(true);
+    form.clear();
+    let saved = false;
+    try {
+      for (const step of steps) {
+        await step();
+        saved = true;
+      }
+      reload();
+      onDone();
+    } catch (error) {
+      if (saved) reload(); // what was saved stays saved; the form shows what failed
+      form.fail(error);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <form className="stack" onSubmit={submit} noValidate>
+      <Card variant="top" tone="kb" label={t.editFacts}>
+        <CardHead icon={<Letter tone="st">A</Letter>}>{t.editFacts}</CardHead>
+        <Field id="flat-label" label={t.editName} errors={form.of("label")}>
+          <input type="text" value={label} onChange={(e) => setLabel(e.target.value)} required autoComplete="off" />
+        </Field>
+        <Field id="flat-kind" label={t.editKind} errors={form.of("kind")}>
+          <select value={kind} onChange={(e) => setKind(e.target.value as PropertyKind)}>
+            {options(PROPERTY_KIND).map(([value]) => (
+              <option key={value} value={value}>
+                {l.kind(value)}
+              </option>
+            ))}
+          </select>
+        </Field>
+        <Field id="flat-area" label={t.editArea} description={t.editAreaDesc} errors={form.of("living_area_m2")}>
+          <input type="text" inputMode="decimal" value={area} onChange={(e) => setArea(e.target.value)} autoComplete="off" />
+        </Field>
+        <Field id="flat-year" label={t.editYear} errors={form.of("build_year")}>
+          <input type="text" inputMode="numeric" value={buildYear} onChange={(e) => setBuildYear(e.target.value)} required maxLength={4} />
+        </Field>
+        <Field id="flat-street" label={p.pfStreet} errors={form.of("address.street")}>
+          <input type="text" value={street} onChange={(e) => setStreet(e.target.value)} required autoComplete="address-line1" />
+        </Field>
+        <Field id="flat-house" label={p.pfHouseNumber} errors={form.of("address.house_number")}>
+          <input type="text" value={houseNumber} onChange={(e) => setHouseNumber(e.target.value)} required autoComplete="off" />
+        </Field>
+        <Field id="flat-postal" label={p.pfPostalCode} errors={form.of("address.postal_code")}>
+          <input
+            type="text"
+            inputMode="numeric"
+            value={postalCode}
+            onChange={(e) => setPostalCode(e.target.value)}
+            required
+            maxLength={5}
+            autoComplete="postal-code"
+          />
+        </Field>
+        <Field id="flat-city" label={p.pfCity} errors={form.of("address.city")}>
+          <input type="text" value={city} onChange={(e) => setCity(e.target.value)} required autoComplete="address-level2" />
+        </Field>
+      </Card>
+      <Card variant="top" tone="kb" label={t.editDates}>
+        <CardHead icon={<Letter tone="k">M</Letter>}>{t.editDates}</CardHead>
+        <Field id="flat-notarized" label={t.editNotarized} errors={form.of("notarized_on")}>
+          <input type="date" value={notarizedOn} onChange={(e) => setNotarizedOn(e.target.value)} required />
+        </Field>
+        <Field id="flat-possession" label={t.editPossession} errors={form.of("purchase_date")}>
+          <input type="date" value={purchaseDate} onChange={(e) => setPurchaseDate(e.target.value)} required />
+        </Field>
+        <PanelNote>{t.editCorrection}</PanelNote>
+        <PanelNote>{t.editPriceElsewhere}</PanelNote>
+      </Card>
+      <Buttons>
+        <Submit busy={busy}>{t.save}</Submit>
+        <Button secondary onClick={onDone}>
+          {t.cancel}
+        </Button>
+      </Buttons>
+      <FormBanner errors={form.errors} />
+    </form>
+  );
+}
+
+/** Whether two decimal strings name the same number ("64" and "64.00"); null only equals null. */
+function sameDecimal(a: string | null, b: string | null | undefined): boolean {
+  if (a === null || b === null || b === undefined) return a === (b ?? null);
+  return Number(a) === Number(b);
 }
 
 // --- A tenancy and an owner (frames 3, 4, 38) ----------------------------------------------
@@ -221,7 +555,7 @@ export function AreaPanel({
   const body = (() => {
     switch (area) {
       case "stammdaten":
-        return <Stammdaten flat={flat} reload={reload} />;
+        return null; // §7.41 (b): the facts are the flat's own panel; the list opens that instead
       case "anteile":
         return <Anteile flat={flat} owners={owners} reload={reload} />;
       case "einheiten":
@@ -247,11 +581,6 @@ export function AreaPanel({
       {body}
     </AreaFrame>
   );
-}
-
-function useHistory(propertyId: string) {
-  const load = useCallback(() => ok(api.GET("/api/properties/{property_id}/history", { params: { path: { property_id: propertyId } } })), [propertyId]);
-  return useLoad(load);
 }
 
 function useTaxFree(propertyId: string) {
@@ -300,93 +629,6 @@ function MilestoneButtons({ flat, changed }: { flat: Flat; changed: () => void }
           />
         )}
       </ActionDialog>
-    </>
-  );
-}
-
-/** Stammdaten (frame 6, D525): every fact once, the address last under its own title. */
-function Stammdaten({ flat, reload }: { flat: Flat; reload: () => void }) {
-  const t = useT(propertyAreas);
-  const p = useT(propertyPage);
-  const l = useT(listText);
-  const f = useFormat();
-  const { property } = flat;
-  const history = useHistory(property.id);
-  const splits = useSplits(property.id);
-  const taxFree = useTaxFree(property.id) ?? null;
-  const notarizedFrom = correctedFrom(findMilestone(history.data, "property.purchase_notarized", property.id), property.notarized_on);
-  const possessionFrom = correctedFrom(findMilestone(history.data, "property.possession_transferred", property.id), property.purchase_date);
-  const selected = splits.data?.find((split) => split.id === property.selected_price_split_id);
-  const a = property.address;
-  function changed() {
-    reload();
-    history.reload();
-  }
-  return (
-    <>
-      <PanelHead
-        number={f.area(property.living_area_m2)}
-        tone="kb"
-        chips={
-          <>
-            <Chip neutral>{t.livingArea}</Chip>
-            <Chip neutral>{t.buildYear(property.build_year)}</Chip>
-          </>
-        }
-        sub={`${property.label} · ${l.kind(property.kind)}`}
-      />
-      <PanelBody>
-        <Card variant="top" tone="kb" label={t.facts}>
-          <CardHead icon={<Letter tone="st">A</Letter>}>{t.facts}</CardHead>
-          <RowList label={t.facts}>
-            <FigureRow label={t.livingArea} figure={f.area(property.living_area_m2)} />
-            <FigureRow label={t.price} figure={f.money(property.purchase_price)} />
-            <FigureRow
-              label={t.notarized}
-              figure={
-                <>
-                  {f.date(property.notarized_on)}
-                  {notarizedFrom ? <CorrectedNote original={f.date(notarizedFrom)} /> : null}
-                </>
-              }
-            />
-            <FigureRow
-              label={t.possession}
-              figure={
-                <>
-                  {f.date(property.purchase_date)}
-                  {possessionFrom ? <CorrectedNote original={f.date(possessionFrom)} /> : null}
-                </>
-              }
-            />
-            <FigureRow label={t.afaBasis} figure={selected ? t.afaSelected(PRICE_SPLIT_SOURCE[selected.source], f.percent(selected.building_share)) : t.afaNone} />
-            {taxFree ? <FigureRow label={t.taxFreeFrom} figure={f.date(taxFree)} /> : null}
-            {property.ownership_ended_on ? <FigureRow label={t.ownershipEnded} figure={f.date(property.ownership_ended_on)} /> : null}
-            <div className="k-row pa-address">
-              <span className="pa-address-label">{t.address}</span>
-              <span className="pa-address-value">
-                {a.street} {a.house_number}, {a.postal_code} {a.city}
-              </span>
-            </div>
-          </RowList>
-        </Card>
-        <Buttons>
-          <SheetDialog label={p.edit} title={p.editTitle}>
-            {(close) => (
-              <PropertyForm
-                key={property.updated_at}
-                property={property}
-                onCancel={close}
-                onDone={() => {
-                  close();
-                  changed();
-                }}
-              />
-            )}
-          </SheetDialog>
-          <MilestoneButtons flat={flat} changed={changed} />
-        </Buttons>
-      </PanelBody>
     </>
   );
 }

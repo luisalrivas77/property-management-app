@@ -38,8 +38,8 @@ test("the computer's menu: four tabs and „Mehr“, Mieter and Eigentümer reac
   await navigateTo(page, "Immobilien");
   await expect(page).toHaveURL("/properties");
   await expect(more).toHaveAttribute("data-current", "true");
-  await page.getByRole("link", { name: /^Eigentümer\b/ }).click();
-  await expect(page).toHaveURL("/owners");
+  // §7.41 (b): Eigentümer and Mieter are reached from inside each flat's panel.
+  await page.goto("/owners");
   // A page inside Immobilien marks „Mehr“ as the current area.
   await expect(more).toHaveAttribute("data-current", "true");
   await page.goto("/tenants");
@@ -91,7 +91,8 @@ test("the detail panel opens from a row, keeps its state in the hash and closes 
   const panel = page.getByRole("complementary", { name: "Wohnung Panel" });
   await expect(panel).toBeVisible();
   await expect(panel.getByRole("heading", { name: "Wohnung Panel" })).toBeFocused();
-  // §7.38 frame 2: the flat's panel is its name, the headline figure and the „Zur Wohnung“ rows; the dates are in Stammdaten.
+  // §7.41 frame 2: the flat's panel starts with its monthly surplus and its facts, then „Zur Wohnung“.
+  await expect(panel).toContainText("Überschuss im Monat");
   await expect(panel).toContainText("Zur Wohnung");
   await expect(row).toHaveAttribute("aria-current", "true");
 

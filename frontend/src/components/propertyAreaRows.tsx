@@ -36,7 +36,6 @@ import { CardHead } from "@/components/kit";
 import { EVENT_TYPE } from "@/components/labels";
 import { requirementGuide } from "@/components/todos";
 import { useFormat, useT } from "@/i18n";
-import { properties as listText } from "@/i18n/properties";
 import { propertyAreas } from "@/i18n/propertyAreas";
 
 import { type AreaKey, areaId } from "./propertyAreas";
@@ -159,7 +158,6 @@ export function ZurWohnung({
   child?: boolean;
 }) {
   const t = useT(propertyAreas);
-  const l = useT(listText);
   const f = useFormat();
   const detail = useDetail("area");
   const childLink = useChildLink(detail);
@@ -315,18 +313,6 @@ export function ZurWohnung({
     { key: "einheiten", node: <AreaRow link={link("einheiten")} letter="E" tone="e" title={t.einheiten} line={unitsLine} /> },
   ];
   const more: Row[] = [
-    {
-      key: "stammdaten",
-      node: (
-        <AreaRow
-          link={link("stammdaten")}
-          letter="S"
-          tone="st"
-          title={t.stammdaten}
-          line={t.stammLine(f.area(property.living_area_m2), l.kind(property.kind), property.build_year)}
-        />
-      ),
-    },
     { key: "anteile", node: <AreaRow link={link("anteile")} letter="E" tone="o" title={t.anteile} line={sharesLine} /> },
     { key: "mietverhaeltnisse", node: <AreaRow link={link("mietverhaeltnisse")} letter="M" tone="m" title={t.mietverhaeltnisse} line={tenanciesLine} /> },
     {

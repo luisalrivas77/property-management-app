@@ -387,8 +387,8 @@ test("the share typed in its panel clears the flat-rate row's open job in place"
     hausgeld_ruecklage_monthly: "40.00",
   });
 
-  await page.goto("/properties");
-  await page.getByText("Alle 11 Bereiche ▾").click();
+  await page.goto(`/properties#d-property-${property.id}`);
+  await page.getByText("Alle 10 Bereiche ▾").click();
   const row = page.getByRole("link").filter({ hasText: "Nebenkostenpauschalen" });
   await expect(row).toContainText("1 Pauschale offen");
   await row.click();
