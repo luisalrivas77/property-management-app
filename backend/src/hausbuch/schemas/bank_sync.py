@@ -285,6 +285,52 @@ class BankCredentialSlots(Schema):
     app_slots: list[AppCredential] = Field(default_factory=list)
 
 
+class ConnectionState(StrEnum):
+    """GET /bank-connections: what the account's latest run says (phase 10 §7.40, D557)."""
+
+    OK = "ok"  # done or nothing new
+    REFUSED = "refused"  # the bank refused the run (bank.refused)
+    FAILED = "failed"  # the run failed for another reason
+    RUNNING = "running"  # queued, running or importing
+    WAITING = "waiting"  # waits for the approval in the bank's app
+    NEVER = "never"  # a connection no run has been started for
+
+
+class BankOverviewAccount(Schema):
+    """One connection in the overview: the account it belongs to, its state and, for a refused
+    or failed run, why. `reason` is a short key the screen words (product_not_registered,
+    pin_rejected, access_locked, product_missing, pin_missing, unreachable, approval_missing),
+    null when no short word fits; `reason_text` is the server's sentence for the run (never a
+    PIN, login or the product id). `last_fetch_at` is when the latest run ended, else the
+    connection's last successful run."""
+
+    account_id: UUID
+    account_name: str = Field(max_length=200)
+    state: ConnectionState
+    reason: str | None = Field(default=None, max_length=40)
+    reason_text: str | None = Field(default=None, max_length=1000)
+    last_fetch_at: datetime | None = None
+
+
+class BankOverviewBank(Schema):
+    """One bank of the household: its connections (one per account) and the rollup the first
+    page shows: the newest fetch and the worst state (refused, failed, waiting, running, never,
+    ok)."""
+
+    bank_code: BankCode
+    bank_name: str = Field(max_length=200)
+    state: ConnectionState
+    last_fetch_at: datetime | None = None
+    accounts: list[BankOverviewAccount]
+
+
+class BankConnectionsOverview(Schema):
+    """GET /bank-connections (phase 10 §7.40, D557): every connection of the workspace, read
+    in one pass. Read-only; no login, PIN, product id or client state."""
+
+    banks: list[BankOverviewBank]
+
+
 class BankSync(MutableRecord):
     """One run (bank_sync, §4.2). lines_* are null until the preview ran; import_id is set
     once the run wrote its import (status importing or done), and a run that failed after

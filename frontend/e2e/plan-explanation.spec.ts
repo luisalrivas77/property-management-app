@@ -19,7 +19,7 @@
 import type { Page, Route } from "@playwright/test";
 
 import type { components } from "../src/api/types";
-import { expect, test } from "./support";
+import { apiCall, expect, test } from "./support";
 import { berlinMonth } from "./berlin";
 
 type Health = components["schemas"]["Health"];
@@ -408,11 +408,9 @@ test("switching the Hinweis-Modus shows only that mode's explanation, and the pa
   await ways.locator("[data-path]").first().click();
   await expect(waysPanel.getByText("Weitere Sparpläne ohne eigenen Weg: Fondsdepot C.")).toBeVisible();
 
-  await page.goto("/settings#d-setting-advice");
-  const saved = page.waitForResponse((r) => r.url().endsWith("/api/workspace/settings") && r.request().method() === "PATCH");
-  await page.getByRole("radio", { name: "Allgemein" }).click();
-  expect((await saved).status()).toBe(200);
-  await expect(page.getByTestId("advice-mode-saved")).toHaveText("Gespeichert: Allgemein");
+  // „Allgemein“ is set through the API (setup, not under test): since 9 Dec 2026 (phase 10 §7.40,
+  // D556) Einstellungen no longer shows the Hinweis-Modus, the stored setting and its route stay.
+  await apiCall(page, "PATCH", "/api/workspace/settings", { advice_mode: "generic" });
 
   await page.goto("/household#d-monatsbudget-rest");
   await openExplanation(page);

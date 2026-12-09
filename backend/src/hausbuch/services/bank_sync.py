@@ -85,9 +85,13 @@ from hausbuch.schemas.bank_sync import (
     BankConnection,
     BankConnectionCreate,
     BankConnectionPatch,
+    BankConnectionsOverview,
+    BankOverviewAccount,
+    BankOverviewBank,
     BankParameters,
     BankStatement,
     BankSync,
+    ConnectionState,
     StatementKey,
     StatementsRefusal,
     SyncEvent,
@@ -718,6 +722,164 @@ def list_syncs(conn: Connection, account_id: UUID, limit: int = _LIST_LIMIT) -> 
         .limit(limit)
     )
     return [_to_sync(r) for r in rows]
+
+
+# --- The overview of every connection (phase 10 §7.40, D557) -----------------------------------
+
+_RUNNING = frozenset({_S.QUEUED, _S.RUNNING, _S.IMPORTING})
+# The worst state first: a bank's rollup is the first of its connections' states in this order.
+_WORST_FIRST = (
+    ConnectionState.REFUSED,
+    ConnectionState.FAILED,
+    ConnectionState.WAITING,
+    ConnectionState.RUNNING,
+    ConnectionState.NEVER,
+    ConnectionState.OK,
+)
+_REASON_BY_RESPONSE = {
+    "9078": "product_not_registered",
+    "9942": "pin_rejected",
+    "9340": "pin_rejected",
+    "9910": "pin_rejected",
+    "9930": "access_locked",
+    "9931": "access_locked",
+    "3938": "access_locked",
+}
+_REASON_BY_ERROR = {
+    E.BANK_NOT_CONFIGURED: "product_missing",
+    E.BANK_PIN_MISSING: "pin_missing",
+    E.BANK_PIN_UNREADABLE: "pin_missing",
+    E.BANK_PIN_SERVER_CHANGED: "pin_missing",
+    E.BANK_LOGIN_UNREADABLE: "pin_missing",
+    E.BANK_UNREACHABLE: "unreachable",
+    E.BANK_APPROVAL_TIMEOUT: "approval_missing",
+}
+
+
+def _short_reason(error_code: str | None, response_code: str | None) -> str | None:
+    if error_code == E.BANK_REFUSED and response_code in _REASON_BY_RESPONSE:
+        return _REASON_BY_RESPONSE[response_code]
+    return _REASON_BY_ERROR.get(error_code or "")
+
+
+def _state_of(run: Row | None) -> ConnectionState:
+    if run is None:
+        return ConnectionState.NEVER
+    status = SyncStatus(run.status)
+    if status in (_S.DONE, _S.NOTHING_NEW):
+        return ConnectionState.OK
+    if status is _S.NEEDS_APPROVAL:
+        return ConnectionState.WAITING
+    if status in _RUNNING:
+        return ConnectionState.RUNNING
+    return ConnectionState.REFUSED if run.error_code == E.BANK_REFUSED else ConnectionState.FAILED
+
+
+def connections_overview(conn: Connection) -> BankConnectionsOverview:
+    """Every bank connection of the workspace with its account, its latest run and, for a
+    refused or failed run, the reason: four statements however many accounts there are (the
+    connections with their accounts, the latest run of each account, the bank's code of the
+    failed runs, the bank names the runs recorded), never one per account. No login, PIN,
+    product id or client state is read into the answer."""
+    rows = conn.execute(
+        select(
+            connection_table.c.id,
+            connection_table.c.account_id,
+            connection_table.c.bank_code,
+            connection_table.c.credential_slot,
+            connection_table.c.last_sync_at,
+            account_table.c.label,
+            account_table.c.bank,
+        )
+        .select_from(
+            connection_table.join(
+                account_table, account_table.c.id == connection_table.c.account_id
+            )
+        )
+        .order_by(account_table.c.label, connection_table.c.id)
+    ).all()
+    if not rows:
+        return BankConnectionsOverview(banks=[])
+    runs = {
+        r.account_id: r
+        for r in conn.execute(
+            select(
+                sync_table.c.id,
+                sync_table.c.account_id,
+                sync_table.c.status,
+                sync_table.c.error_code,
+                sync_table.c.finished_at,
+            )
+            .distinct(sync_table.c.account_id)
+            .order_by(
+                sync_table.c.account_id, sync_table.c.created_at.desc(), sync_table.c.id.desc()
+            )
+        )
+    }
+    failed = {r.id: r for r in runs.values() if r.status == _S.FAILED.value}
+    response_codes: dict[str, str | None] = {}
+    if failed:
+        sync_id = event_table.c.payload["sync_id"].astext
+        for found_id, code in conn.execute(
+            select(sync_id, event_table.c.payload["response_code"].astext).where(
+                event_table.c.type == EventType.ACCOUNT_SYNC_FAILED.value,
+                sync_id.in_([str(i) for i in failed]),
+            )
+        ):
+            response_codes[found_id] = code
+    connection_id = event_table.c.payload["connection_id"].astext
+    names: dict[str, str | None] = {}
+    for found_id, payload in conn.execute(
+        select(connection_id, event_table.c.payload)
+        .distinct(connection_id)
+        .where(
+            event_table.c.type == EventType.ACCOUNT_BANK_PARAMETERS_READ.value,
+            connection_id.in_([str(r.id) for r in rows]),
+        )
+        .order_by(connection_id, event_table.c.recorded_at.desc(), event_table.c.id.desc())
+    ):
+        names[found_id] = payload.get("bank_name")
+
+    banks: dict[str, list[tuple[BankOverviewAccount, str]]] = {}
+    for row in rows:
+        run = runs.get(row.account_id)
+        state = _state_of(run)
+        bank_name = names.get(str(row.id)) or row.bank
+        reason = reason_text = None
+        if state in (ConnectionState.REFUSED, ConnectionState.FAILED):
+            code = response_codes.get(str(run.id))
+            reason = _short_reason(run.error_code, code)
+            reason_text = failed_card_text(
+                run.error_code, code, credential_slot=row.credential_slot, bank_name=bank_name
+            )[0]
+        fetched = run.finished_at if run is not None and run.finished_at else row.last_sync_at
+        banks.setdefault(row.bank_code, []).append(
+            (
+                BankOverviewAccount(
+                    account_id=row.account_id,
+                    account_name=row.label,
+                    state=state,
+                    reason=reason,
+                    reason_text=reason_text,
+                    last_fetch_at=fetched,
+                ),
+                bank_name,
+            )
+        )
+    return BankConnectionsOverview(
+        banks=[
+            BankOverviewBank(
+                bank_code=code,
+                bank_name=members[0][1],
+                state=next(s for s in _WORST_FIRST if any(a.state is s for a, _ in members)),
+                last_fetch_at=max(
+                    (a.last_fetch_at for a, _ in members if a.last_fetch_at), default=None
+                ),
+                accounts=[a for a, _ in members],
+            )
+            for code, members in banks.items()
+        ]
+    )
 
 
 def get_sync(conn: Connection, sync_id: UUID) -> BankSync | None:

@@ -5970,6 +5970,35 @@
         }
       }
     },
+    "/api/bank-connections": {
+      "get": {
+        "summary": "Bank Connections",
+        "description": "Signed-in members only, as every domain route; one read, four statements (D557).",
+        "operationId": "bank_connections_api_bank_connections_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BankConnectionsOverview"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/bank-credential-slots": {
       "get": {
         "summary": "Bank Credential Slots",
@@ -16566,6 +16595,24 @@
         "title": "BankConnectionPatch",
         "description": "PATCH /accounts/{id}/bank-connection. A changed URL or login keeps the stored client\nstate only while its MAC verifies (step 1); null is not accepted for any field."
       },
+      "BankConnectionsOverview": {
+        "properties": {
+          "banks": {
+            "items": {
+              "$ref": "#/components/schemas/BankOverviewBank"
+            },
+            "type": "array",
+            "title": "Banks"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "banks"
+        ],
+        "title": "BankConnectionsOverview",
+        "description": "GET /bank-connections (phase 10 §7.40, D557): every connection of the workspace, read\nin one pass. Read-only; no login, PIN, product id or client state."
+      },
       "BankCredentialSlots": {
         "properties": {
           "slots": {
@@ -16588,6 +16635,114 @@
         "type": "object",
         "title": "BankCredentialSlots",
         "description": "GET /bank-credential-slots (phase 6 D163): the slots whose container secret is set,\nnames only, so the Bankabruf card can say which variable is still missing; and (D196) the\nslots whose PIN was typed into the app, so „Bankabruf einrichten“ can say so before a\nconnection exists."
+      },
+      "BankOverviewAccount": {
+        "properties": {
+          "account_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Account Id"
+          },
+          "account_name": {
+            "type": "string",
+            "maxLength": 200,
+            "title": "Account Name"
+          },
+          "state": {
+            "$ref": "#/components/schemas/ConnectionState"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 40
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "reason_text": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 1000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason Text"
+          },
+          "last_fetch_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Fetch At"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "account_id",
+          "account_name",
+          "state"
+        ],
+        "title": "BankOverviewAccount",
+        "description": "One connection in the overview: the account it belongs to, its state and, for a refused\nor failed run, why. `reason` is a short key the screen words (product_not_registered,\npin_rejected, access_locked, product_missing, pin_missing, unreachable, approval_missing),\nnull when no short word fits; `reason_text` is the server's sentence for the run (never a\nPIN, login or the product id). `last_fetch_at` is when the latest run ended, else the\nconnection's last successful run."
+      },
+      "BankOverviewBank": {
+        "properties": {
+          "bank_code": {
+            "type": "string",
+            "pattern": "^[0-9]{8}$",
+            "title": "Bank Code"
+          },
+          "bank_name": {
+            "type": "string",
+            "maxLength": 200,
+            "title": "Bank Name"
+          },
+          "state": {
+            "$ref": "#/components/schemas/ConnectionState"
+          },
+          "last_fetch_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Fetch At"
+          },
+          "accounts": {
+            "items": {
+              "$ref": "#/components/schemas/BankOverviewAccount"
+            },
+            "type": "array",
+            "title": "Accounts"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "bank_code",
+          "bank_name",
+          "state",
+          "accounts"
+        ],
+        "title": "BankOverviewBank",
+        "description": "One bank of the household: its connections (one per account) and the rollup the first\npage shows: the newest fetch and the worst state (refused, failed, waiting, running, never,\nok)."
       },
       "BankPinSet": {
         "properties": {
@@ -21153,6 +21308,19 @@
           "import_id"
         ],
         "title": "ConfirmPaymentIbanBody"
+      },
+      "ConnectionState": {
+        "type": "string",
+        "enum": [
+          "ok",
+          "refused",
+          "failed",
+          "running",
+          "waiting",
+          "never"
+        ],
+        "title": "ConnectionState",
+        "description": "GET /bank-connections: what the account's latest run says (phase 10 §7.40, D557)."
       },
       "CostLevel": {
         "properties": {

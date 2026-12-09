@@ -122,7 +122,7 @@ export function alert(page: Page, text: string | RegExp): Locator {
  */
 export async function apiCall<T = Record<string, unknown>>(
   page: Page,
-  method: "GET" | "POST" | "PUT",
+  method: "GET" | "POST" | "PUT" | "PATCH",
   path: string,
   body?: unknown,
   expected = method === "POST" ? 201 : 200,

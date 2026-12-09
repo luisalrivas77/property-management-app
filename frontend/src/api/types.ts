@@ -2235,6 +2235,26 @@ export interface paths {
         patch: operations["bank_connection_update_api_accounts__account_id__bank_connection_patch"];
         trace?: never;
     };
+    "/api/bank-connections": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Bank Connections
+         * @description Signed-in members only, as every domain route; one read, four statements (D557).
+         */
+        get: operations["bank_connections_api_bank_connections_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/bank-credential-slots": {
         parameters: {
             query?: never;
@@ -6449,6 +6469,15 @@ export interface components {
             credential_slot?: string;
         };
         /**
+         * BankConnectionsOverview
+         * @description GET /bank-connections (phase 10 §7.40, D557): every connection of the workspace, read
+         *     in one pass. Read-only; no login, PIN, product id or client state.
+         */
+        BankConnectionsOverview: {
+            /** Banks */
+            banks: components["schemas"]["BankOverviewBank"][];
+        };
+        /**
          * BankCredentialSlots
          * @description GET /bank-credential-slots (phase 6 D163): the slots whose container secret is set,
          *     names only, so the Bankabruf card can say which variable is still missing; and (D196) the
@@ -6460,6 +6489,48 @@ export interface components {
             slots?: string[];
             /** App Slots */
             app_slots?: components["schemas"]["AppCredential"][];
+        };
+        /**
+         * BankOverviewAccount
+         * @description One connection in the overview: the account it belongs to, its state and, for a refused
+         *     or failed run, why. `reason` is a short key the screen words (product_not_registered,
+         *     pin_rejected, access_locked, product_missing, pin_missing, unreachable, approval_missing),
+         *     null when no short word fits; `reason_text` is the server's sentence for the run (never a
+         *     PIN, login or the product id). `last_fetch_at` is when the latest run ended, else the
+         *     connection's last successful run.
+         */
+        BankOverviewAccount: {
+            /**
+             * Account Id
+             * Format: uuid
+             */
+            account_id: string;
+            /** Account Name */
+            account_name: string;
+            state: components["schemas"]["ConnectionState"];
+            /** Reason */
+            reason?: string | null;
+            /** Reason Text */
+            reason_text?: string | null;
+            /** Last Fetch At */
+            last_fetch_at?: string | null;
+        };
+        /**
+         * BankOverviewBank
+         * @description One bank of the household: its connections (one per account) and the rollup the first
+         *     page shows: the newest fetch and the worst state (refused, failed, waiting, running, never,
+         *     ok).
+         */
+        BankOverviewBank: {
+            /** Bank Code */
+            bank_code: string;
+            /** Bank Name */
+            bank_name: string;
+            state: components["schemas"]["ConnectionState"];
+            /** Last Fetch At */
+            last_fetch_at?: string | null;
+            /** Accounts */
+            accounts: components["schemas"]["BankOverviewAccount"][];
         };
         /**
          * BankPinSet
@@ -8323,6 +8394,12 @@ export interface components {
              */
             import_id: string;
         };
+        /**
+         * ConnectionState
+         * @description GET /bank-connections: what the account's latest run says (phase 10 §7.40, D557).
+         * @enum {string}
+         */
+        ConnectionState: "ok" | "refused" | "failed" | "running" | "waiting" | "never";
         /**
          * CostLevel
          * @description The flat's costs per month in force on `as_of`: one rate per FLAT_RATE_CATEGORIES, in that
@@ -27667,6 +27744,35 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["BankConnection"];
+                };
+            };
+            /** @description Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5) */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    bank_connections_api_bank_connections_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BankConnectionsOverview"];
                 };
             };
             /** @description Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5) */

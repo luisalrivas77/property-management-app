@@ -11,6 +11,9 @@
   the slot's variable name, the bank's name and its approval text, where the slot's PIN comes
   from (`credential_source`: app, server or none, D196) and whether the stored PIN and login
   still decrypt; 404 when the account has none.
+- GET /bank-connections: every connection of the workspace grouped by bank, with the account's
+  name, the latest run's state and, for a refusal or failure, its reason (phase 10 §7.40, D557);
+  read-only, signed-in members only, never a login, PIN or product id.
 - GET /bank-credential-slots: the slots whose PIN secret is set, names only (phase 6 D163),
   and the slots whose PIN was typed into the app, with when (D196).
 - PUT /bank-credentials/{slot}: store the slot's online-banking PIN, encrypted (D196); 200
@@ -43,6 +46,7 @@ from hausbuch.schemas.bank_sync import (
     BankConnection,
     BankConnectionCreate,
     BankConnectionPatch,
+    BankConnectionsOverview,
     BankCredentialSlots,
     BankPinSet,
     BankStatement,
@@ -53,6 +57,7 @@ from hausbuch.services.accounts import get_account
 from hausbuch.services.bank_credentials import app_pins, delete_pin, set_pin
 from hausbuch.services.bank_sync import (
     configured_slots,
+    connections_overview,
     create_connection,
     get_connection,
     get_sync,
@@ -96,6 +101,12 @@ def _connection(conn: Connection, account_id: UUID, settings: Settings) -> BankC
 @router.get("/accounts/{account_id}/bank-connection")
 def bank_connection_get(account_id: UUID, cmd: Cmd, settings: SettingsDep) -> BankConnection:
     return found(cmd.read(_connection, account_id, settings), "bank_connection", account_id)
+
+
+@router.get("/bank-connections")
+def bank_connections(cmd: Cmd) -> BankConnectionsOverview:
+    """Signed-in members only, as every domain route; one read, four statements (D557)."""
+    return cmd.read(connections_overview)
 
 
 @router.get("/bank-credential-slots")

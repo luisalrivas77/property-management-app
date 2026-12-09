@@ -1,27 +1,36 @@
 "use client";
 
-// Erinnerungen (docs/phases/phase-5.md D123): the workspace's `reminder_emails` switch. When it
-// is on, each member gets one digest email on a day a deadline is due: the kind of deadline,
-// its date and the property or unit label, never an amount or a tenant's name. The switch
-// rides PATCH /workspace/settings like the KI switches (one workspace.settings_changed event).
-// `reminder_emails_available` says whether the server can send mail at all; until it can, a
-// plain note says so and the switch only stores the household's choice.
+// Erinnerungen (docs/phases/phase-5.md D123; phase 10 §7.40 D560, mockup 35f frames 7a and 7b):
+// the workspace's `reminder_emails` switch. When it is on, each member gets one digest email on a
+// day a deadline is due: the kind of deadline, its date and the property or unit label, never an
+// amount or a tenant's name. The switch rides PATCH /workspace/settings like the KI switches (one
+// workspace.settings_changed event). `reminder_emails_available` says whether the server can send
+// mail at all; until it can, the status card and a warning card say so, with the way to
+// „Zugangsschlüssel“, and the switch only stores the household's choice.
 import { useState } from "react";
 
 import { api, ok } from "@/api/client";
 import type { WorkspaceSettings } from "@/api/schemas";
+import { Button, Chip, PanelBody, PanelHead, Toggle, type CardLink } from "@/components/kit";
 import { Loading } from "@/components/ui";
-import { useLoad } from "@/components/useLoad";
+import type { Loaded } from "@/components/useLoad";
 import { useT } from "@/i18n";
 import { settingsForms } from "@/i18n/settingsForms";
 import { ErrorNotice } from "@/lib/ErrorNotice";
 
-const loadSettings = () => ok(api.GET("/api/workspace/settings"));
+import { Panel } from "./parts";
 
-export function ReminderSettings() {
+export function ReminderSettings({
+  settings,
+  secretsLink,
+  onChanged,
+}: {
+  settings: Loaded<WorkspaceSettings>;
+  /** The link to the access keys' panel (frame 7b's button). */
+  secretsLink: CardLink;
+  onChanged: (saved: WorkspaceSettings) => void;
+}) {
   const t = useT(settingsForms);
-  const loaded = useLoad(loadSettings);
-  const [saved, setSaved] = useState<WorkspaceSettings | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
 
@@ -29,7 +38,7 @@ export function ReminderSettings() {
     setBusy(true);
     setError(null);
     try {
-      setSaved(await ok(api.PATCH("/api/workspace/settings", { body: { reminder_emails: value } })));
+      onChanged(await ok(api.PATCH("/api/workspace/settings", { body: { reminder_emails: value } })));
     } catch (caught) {
       setError(caught);
     } finally {
@@ -38,33 +47,47 @@ export function ReminderSettings() {
   }
 
   return (
-    <Loading state={loaded}>
-      {(fetched) => {
-        const settings = saved ?? fetched;
-        return (
-          <div className="card stack">
-            <label className="inline">
-              <input
-                type="checkbox"
-                role="switch"
-                aria-checked={settings.reminder_emails}
-                checked={settings.reminder_emails}
-                disabled={busy}
-                onChange={(event) => void change(event.target.checked)}
-              />{" "}
-              <strong>{t.reminders}</strong>
-            </label>
-            <p className="muted">{t.remindersText}</p>
-            <p className="muted">{settings.reminder_emails ? t.on : t.off}</p>
-            {settings.reminder_emails_available ? null : (
-              <p className="muted" data-testid="reminder-emails-unavailable">
-                {t.remindersUnavailable}
-              </p>
+    <Loading state={settings}>
+      {(current) => (
+        <>
+          {current.reminder_emails_available ? (
+            <PanelHead eyebrow={t.eyebrowMail} />
+          ) : (
+            <PanelHead
+              eyebrow={t.eyebrowMail}
+              tone="ckl"
+              number={current.reminder_emails ? t.stateAnShort : t.stateAusShort}
+              chips={<Chip tone="warn">{t.sendingMissing}</Chip>}
+              sub={t.remindersLine}
+            />
+          )}
+          <PanelBody>
+            <Panel tone="ckl" letter="R" title={t.reminders}>
+              <div className="st-switch-row">
+                <strong>{current.reminder_emails ? t.on : t.off}</strong>
+                <Toggle on={current.reminder_emails} label={t.reminders} tone="ckl" disabled={busy} onChange={(value) => void change(value)} />
+              </div>
+              <p className="st-text">{t.remindersText}</p>
+            </Panel>
+            <Panel tone="ckl" letter="W" title={t.remindersContentTitle}>
+              <p className="st-text">{t.remindersContentText}</p>
+            </Panel>
+            {current.reminder_emails_available ? null : (
+              <Panel tone="warn" letter="!" title={t.sendingNotSetUp}>
+                <p className="st-text" data-testid="reminder-emails-unavailable">
+                  {t.remindersUnavailable}
+                </p>
+              </Panel>
             )}
             <ErrorNotice error={error} />
-          </div>
-        );
-      }}
+            {current.reminder_emails_available ? null : (
+              <div className="st-full">
+                <Button link={secretsLink}>{t.openSecrets}</Button>
+              </div>
+            )}
+          </PanelBody>
+        </>
+      )}
     </Loading>
   );
 }

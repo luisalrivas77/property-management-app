@@ -1,59 +1,48 @@
 "use client";
 
-// KI (docs/phases/phase-2.md D16, D26, D42): the workspace's two AI switches, one card each.
-// GET /workspace/settings reads them; a switch sends PATCH with only its own setting, and the
-// API records the change as a workspace.settings_changed event. Both start off.
-// Phase 6 D168 adds a third card, „Private Konten mit KI zuordnen“: switching it on counts as the
-// switching member's consent, the other member consents by their own click (POST
-// /workspace/settings/ai-consent), and the switch takes effect only once both have consented.
+// KI (docs/phases/phase-2.md D16, D26, D42; phase 10 §7.40 D559, mockup 35f frame 6): the
+// workspace's AI switches, one card each with the switch in its head and its explanation. GET
+// /workspace/settings reads them (once, on the page); a switch sends PATCH with only its own
+// setting, and the API records the change as a workspace.settings_changed event. All start off.
+// Phase 6 D168 adds „Private Konten mit KI zuordnen“: switching it on counts as the switching
+// member's consent, the other member consents by their own click (POST
+// /workspace/settings/ai-consent), and the switch takes effect only once every member consented.
 import { useState } from "react";
 
 import { api, ok } from "@/api/client";
 import type { Member, WorkspaceSettings } from "@/api/schemas";
 import { useAuth } from "@/auth/AuthGate";
+import { Button, PanelBody, PanelHead, Toggle } from "@/components/kit";
 import { Loading } from "@/components/ui";
-import { useLoad } from "@/components/useLoad";
+import type { Loaded } from "@/components/useLoad";
 import { useT } from "@/i18n";
 import { settingsForms } from "@/i18n/settingsForms";
 import { ErrorNotice } from "@/lib/ErrorNotice";
 
+import { Letter, Panel } from "./parts";
+
 type Setting = "ai_tenant_documents" | "auto_accept_llm" | "ai_private_accounts"; // reminder_emails: ReminderSettings
 
-const loadSettings = () =>
-  Promise.all([ok(api.GET("/api/workspace/settings")), ok(api.GET("/api/auth/members"))]).then(([settings, members]) => ({
-    settings,
-    members,
-  }));
-
-export function AiSettings() {
+export function AiSettings({
+  settings,
+  members,
+  onChanged,
+}: {
+  settings: Loaded<WorkspaceSettings>;
+  members: Loaded<Member[]>;
+  /** The saved settings, so the first page's „2 von 3 an“ follows at once. */
+  onChanged: (saved: WorkspaceSettings) => void;
+}) {
   const t = useT(settingsForms);
-  const switches: { setting: Setting; label: string; text: string }[] = [
-    { setting: "ai_tenant_documents", label: t.tenantDocuments, text: t.tenantDocumentsText },
-    { setting: "auto_accept_llm", label: t.autoAccept, text: t.autoAcceptText },
-  ];
   const { me } = useAuth();
-  const loaded = useLoad(loadSettings);
-  const [saved, setSaved] = useState<WorkspaceSettings | null>(null);
   const [busy, setBusy] = useState<Setting | "consent" | null>(null);
   const [error, setError] = useState<unknown>(null);
 
-  async function consent() {
-    setBusy("consent");
+  async function save(token: Setting | "consent", request: Promise<WorkspaceSettings>) {
+    setBusy(token);
     setError(null);
     try {
-      setSaved(await ok(api.POST("/api/workspace/settings/ai-consent")));
-    } catch (caught) {
-      setError(caught);
-    } finally {
-      setBusy(null);
-    }
-  }
-
-  async function change(setting: Setting, value: boolean) {
-    setBusy(setting);
-    setError(null);
-    try {
-      setSaved(await ok(api.PATCH("/api/workspace/settings", { body: { [setting]: value } })));
+      onChanged(await request);
     } catch (caught) {
       setError(caught);
     } finally {
@@ -62,47 +51,54 @@ export function AiSettings() {
   }
 
   return (
-    <Loading state={loaded}>
-      {(fetched) => {
-        const settings = saved ?? fetched.settings;
-        return (
-          <div className="stack">
-            {switches.map(({ setting, label, text }) => (
-              <div key={setting} className="card stack">
-                <label className="inline">
-                  <input
-                    type="checkbox"
-                    role="switch"
-                    aria-checked={settings[setting]}
-                    checked={settings[setting]}
+    <Loading state={settings}>
+      {(current) => (
+        <>
+          <PanelHead eyebrow={t.eyebrowAi} />
+          <PanelBody>
+            {(
+              [
+                { setting: "ai_tenant_documents", letter: "M", label: t.tenantDocuments, text: t.tenantDocumentsText },
+                { setting: "auto_accept_llm", letter: "A", label: t.autoAccept, text: t.autoAcceptText },
+              ] as const
+            ).map(({ setting, letter, label, text }) => (
+              <Panel
+                key={setting}
+                tone="kb"
+                letter={letter}
+                title={label}
+                aside={
+                  <Toggle
+                    on={current[setting]}
+                    label={label}
+                    tone="kb"
                     disabled={busy !== null}
-                    onChange={(event) => void change(setting, event.target.checked)}
-                  />{" "}
-                  <strong>{label}</strong>
-                </label>
-                <p className="muted">{text}</p>
-                <p className="muted">{settings[setting] ? t.on : t.off}</p>
-              </div>
+                    onChange={(value) => void save(setting, ok(api.PATCH("/api/workspace/settings", { body: { [setting]: value } })))}
+                  />
+                }
+              >
+                <p className="st-text">{text}</p>
+              </Panel>
             ))}
-            <PrivateAccountsCard
-              settings={settings}
-              members={fetched.members}
+            <PrivateAccounts
+              settings={current}
+              members={members.data ?? []}
               meId={me.user.id}
               busy={busy !== null}
-              onSwitch={(value) => void change("ai_private_accounts", value)}
-              onConsent={() => void consent()}
+              onSwitch={(value) => void save("ai_private_accounts", ok(api.PATCH("/api/workspace/settings", { body: { ai_private_accounts: value } })))}
+              onConsent={() => void save("consent", ok(api.POST("/api/workspace/settings/ai-consent")))}
             />
             <ErrorNotice error={error} />
-          </div>
-        );
-      }}
+          </PanelBody>
+        </>
+      )}
     </Loading>
   );
 }
 
 /** „Private Konten mit KI zuordnen“ (phase 6 D168): the switch, who has consented, and the
  * signed-in member's own „Ich stimme zu“ while the switch is on and their consent is missing. */
-function PrivateAccountsCard({
+function PrivateAccounts({
   settings,
   members,
   meId,
@@ -120,40 +116,47 @@ function PrivateAccountsCard({
   const t = useT(settingsForms);
   const on = settings.ai_private_accounts;
   const consented = new Set(settings.ai_private_accounts_consented_by ?? []);
-  const status = !on ? t.off : settings.ai_private_accounts_active ? t.privateActive : t.privateNoConsent;
+  const enrolled = members.filter((member) => member.has_passkey);
+  const status = !on ? null : settings.ai_private_accounts_active ? t.privateActive : t.privateNoConsent;
   return (
-    <div className="card stack">
-      <label className="inline">
-        <input
-          type="checkbox"
-          role="switch"
-          aria-checked={on}
-          checked={on}
-          disabled={busy}
-          onChange={(event) => onSwitch(event.target.checked)}
-        />{" "}
-        <strong>{t.privateAccounts}</strong>
-      </label>
-      <p className="muted">{t.privateAccountsText}</p>
+    <Panel
+      tone="kb"
+      letter="P"
+      title={t.privateAccounts}
+      aside={<Toggle on={on} label={t.privateAccounts} tone="kb" disabled={busy} onChange={onSwitch} />}
+    >
+      <p className="st-text">{t.privateAccountsText}</p>
       {on ? (
-        <ul>
-          {members.map((member) => (
-            <li key={member.user.id}>
-              {member.user.display_name}
-              {member.user.id === meId ? t.youFormal : ""}:{" "}
-              {consented.has(member.user.id) ? t.consented : t.consentMissing}
-            </li>
-          ))}
-        </ul>
+        <div className="st-items">
+          {enrolled.map((member) => {
+            const done = consented.has(member.user.id);
+            return (
+              <div key={member.user.id} className={done ? "st-row" : "st-row st-warn"}>
+                <div className="k-row k-two">
+                  <span className="k-label">
+                    <Letter tone="kb" warn={!done}>
+                      {done ? "✓" : "!"}
+                    </Letter>
+                    <span>
+                      {member.user.display_name}
+                      {member.user.id === meId ? t.youFormal : ""}
+                      <span className="k-sub">{done ? t.consented : t.consentMissing}</span>
+                    </span>
+                  </span>
+                </div>
+              </div>
+            );
+          })}
+        </div>
       ) : null}
       {on && !consented.has(meId) ? (
         <div>
-          <button type="button" disabled={busy} onClick={onConsent}>
+          <Button disabled={busy} onClick={onConsent}>
             {t.iConsent}
-          </button>
+          </Button>
         </div>
       ) : null}
-      <p className="muted">{status}</p>
-    </div>
+      {status ? <p className="st-plain">{status}</p> : null}
+    </Panel>
   );
 }
