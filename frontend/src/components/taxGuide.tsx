@@ -25,12 +25,13 @@ import { taxGuide as messages } from "@/i18n/taxGuide";
 import { taxDraft } from "@/i18n/taxDraft";
 import { angaben as angabenText } from "@/i18n/angaben";
 import { todosText } from "@/i18n/todos";
+import { common } from "@/i18n/common";
 import { ErrorNotice } from "@/lib/ErrorNotice";
 import { Icon } from "@/lib/icons";
 
 import { DetailLayout, DetailPanel, useDetail } from "./DetailPanel";
-import { openDetail, replaceWithDetail } from "@/lib/detailHash";
-import { Calc, Card, CardHead, Chip, PanelBody, PanelHead } from "./kit";
+import { detailHref, openDetail, replaceWithDetail } from "@/lib/detailHash";
+import { Calc, Card, CardHead, Chip, Count, PanelBody, PanelHead, TodoRow } from "./kit";
 import { FoldList, TaxRow, TaxRows } from "./taxRows";
 import { ReadUpload } from "./documents";
 import { QuestionnaireFlow } from "./questionnaire";
@@ -739,9 +740,52 @@ function usePointScope(
   return { scope, contexts };
 }
 
-/** A step's own points as „Was noch fehlt“ (Eure Angaben and Immobilie). */
-function StepPoints({ entries, empty, loading, titleId }: { entries: TodoEntry[]; empty: string; loading: boolean; titleId: string }) {
-  return <TodoList titleId={titleId} entries={entries} empty={empty} loading={loading} />;
+/** A step's own points as „Was noch fehlt“ (Eure Angaben and Immobilie), as drawn in frame 8 and
+ * on Übersicht's „Jetzt dran“ (§7.44 (a)): a kit card, each point one row (its title, its
+ * property or owner under it, its button) whose „›“ opens the point's own panel on Prüfen und
+ * abgeben (frame 16), where its explanation lives; the first five rows, the rest under „Alle N
+ * Punkte ▾“. No „Warum?“ fold inside the row. */
+function StepPoints({
+  entries,
+  empty,
+  loading,
+  titleId,
+  year,
+}: {
+  entries: TodoEntry[];
+  empty: string;
+  loading: boolean;
+  titleId: string;
+  year: number;
+}) {
+  const t = useT(messages);
+  const n = useT(todosText);
+  const c = useT(common);
+  return (
+    <Card variant="top" tone="warn" label={n.stillMissing}>
+      <CardHead>
+        <span id={titleId}>{n.stillMissing}</span> {entries.length > 0 ? <Count>{entries.length}</Count> : null}
+      </CardHead>
+      {entries.length === 0 ? (
+        <p className="k-oneline">{loading ? c.loading : empty}</p>
+      ) : (
+        <FoldList
+          todos
+          items={entries.map((entry) => (
+            <TodoRow
+              key={entry.key}
+              link={{ href: `${taxStepHref(year, "pruefen")}${detailHref(POINT_DETAIL_KIND, entry.key)}` }}
+              title={entry.title}
+              sub={entry.context}
+              action={entry.action}
+            />
+          ))}
+          more={(count) => t.allPoints(count)}
+          fewer={t.fewerInputs}
+        />
+      )}
+    </Card>
+  );
 }
 
 /** The points of Eure Angaben (phase 10 D290), at the top of Steuern › Eure Angaben. */
@@ -795,7 +839,7 @@ function AngabenPointList({
     .map((p) => pointEntry(p, scope, t))
     .filter((e): e is TodoEntry => e !== null);
   if (entries.length === 0) return null;
-  return <StepPoints titleId="tax-angaben-points" entries={entries} empty={empty} loading={false} />;
+  return <StepPoints titleId="tax-angaben-points" entries={entries} empty={empty} loading={false} year={guide.tax_year} />;
 }
 
 // --- the Immobilie step ----------------------------------------------------------------------
@@ -1126,7 +1170,7 @@ function PropertyStepBody({
 
   return (
     <DetailLayout panel={panel}>
-      <StepPoints titleId="tax-step-points" entries={entries} empty={t.propertyEmpty} loading={contexts.loading && !contexts.data} />
+      <StepPoints titleId="tax-step-points" entries={entries} empty={t.propertyEmpty} loading={contexts.loading && !contexts.data} year={year} />
       <section className="k-card k-top k-tone-cre" aria-labelledby="tax-guide-inputs">
         <CardHead icon="A">
           <span id="tax-guide-inputs">{t.inputsTitle}</span>
@@ -1716,7 +1760,15 @@ function PointPanel({
   const n = useT(todosText);
   const router = useRouter();
   const entry = point ? pointEntry(point, scope, t) : null;
-  const sentence = point?.warning ? WARNING_TEXT[point.warning.code](point.warning.params ?? {}) : point?.item ? requirementGuide(point.item.code).hint : null;
+  const sentence = point?.warning ? WARNING_TEXT[point.warning.code](point.warning.params ?? {}) : null;
+  // Frame 16 (§7.44 (a)): „Was zu tun ist“ holds the one instruction above its button: the to-do
+  // text the guide already has for this kind (todos.tsx), which sat behind „Warum?“ until then.
+  // „Warum?“ is a reason of its own, and only a checklist row has one (what the document is
+  // for, its requirement's hint); no other kind carries a reason text (Q-O400).
+  const finding = sentence && sentence !== entry?.title && sentence !== entry?.text ? sentence : null;
+  const instruction = entry?.text ?? null;
+  const hint = point?.item ? requirementGuide(point.item.code).hint : null;
+  const reason = hint && hint !== instruction && hint !== entry?.title ? hint : null;
 
   function retarget(event: MouseEvent<HTMLDivElement>) {
     const anchor = (event.target as HTMLElement).closest("a");
@@ -1757,10 +1809,11 @@ function PointPanel({
             sub={entry.context}
           />
           <PanelBody>
-            {(sentence && sentence !== entry.title) || entry.action ? (
+            {finding || instruction || entry.action ? (
               <Card variant="top" tone="accent" label={t.whatToDo}>
                 <CardHead icon="→">{t.whatToDo}</CardHead>
-                {sentence && sentence !== entry.title ? <p className="k-oneline">{sentence}</p> : null}
+                {finding ? <p className="k-oneline">{finding}</p> : null}
+                {instruction ? <p className="k-oneline todo-text">{instruction}</p> : null}
                 {entry.action ? (
                   <div className="row todo-actions" onClickCapture={retarget}>
                     {entry.action}
@@ -1768,10 +1821,10 @@ function PointPanel({
                 ) : null}
               </Card>
             ) : null}
-            {entry.text ? (
+            {reason ? (
               <Card variant="top" tone="cfr" label={n.why}>
                 <CardHead icon="?">{n.why}</CardHead>
-                <p className="k-oneline todo-text">{entry.text}</p>
+                <p className="k-oneline todo-text">{reason}</p>
               </Card>
             ) : null}
             {buttons}

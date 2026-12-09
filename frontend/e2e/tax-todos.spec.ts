@@ -46,7 +46,8 @@ test("a missing price split is a to-do with its button, and recording one closes
   await page.goto(step);
   const todos = page.getByRole("region", { name: "Was noch fehlt" });
   const split = todos.getByRole("listitem").filter({ hasText: GAP });
-  await expect(split).toContainText("er steht meist im Kaufvertrag");
+  // No „Warum?“ fold in the row (§7.44 (a)): the sentence is in the row's own panel on Prüfen.
+  await expect(split.getByText("Warum?")).toHaveCount(0);
   await expect(split.getByRole("button", { name: "Kaufvertrag hochladen" })).toBeVisible();
   await expect(split.getByRole("link", { name: "Aufteilung selbst eintragen" })).toHaveAttribute(
     "href",
@@ -76,6 +77,8 @@ test("a missing price split is a to-do with its button, and recording one closes
   await expect(page).toHaveURL(new RegExp(`/tax/${YEAR}\\?schritt=pruefen#d-punkt-`));
   const panel = pointPanel(page, GAP);
   await expect(panel.getByRole("button", { name: "Kaufvertrag hochladen" })).toBeVisible();
+  // Frame 16 (§7.44 (a)): the instruction above the button, in „Was zu tun ist“.
+  await expect(panel.getByRole("region", { name: "Was zu tun ist" })).toContainText("er steht meist im Kaufvertrag");
   // The form as a chip and the property as the line under it (frame 16, §7.39 third pass).
   await expect(panel.locator(".k-panel-chips")).toContainText("Anlage V");
   await expect(panel.locator(".k-panel-sub")).toHaveText("Wohnung To-do");

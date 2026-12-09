@@ -95,7 +95,8 @@ test("Steuern leads through four steps, one point at a time", async ({ page, sig
   await points.first().click();
   const first = pointPanel(page, firstTitle);
   await expect(first).toContainText(`Punkt 1 von ${total}`);
-  await expect(first.getByText("Warum?")).toBeVisible();
+  // Frame 16 (§7.44 (a)): „Was zu tun ist“ holds the instruction above its button.
+  await expect(first.getByText("Was zu tun ist")).toBeVisible();
   // „Später“ closes the panel; nothing is cleared.
   await first.getByRole("button", { name: "Später" }).click();
   await expect(first).toBeHidden();

@@ -148,6 +148,8 @@ test("the done criterion: ETW, loan, tenancy, lease, corrected move-in, History 
     await page.goto(tenancyUrl);
     // The lease is listed among the tenancy's documents.
     await expect(page.getByRole("link", { name: "Mietvertrag WE 3" })).toBeVisible();
+    // The corrections sit under the „Korrigieren (N)“ fold of the card „Ändern“ (§7.44 (c)).
+    await page.getByText(/^Korrigieren \(\d+\)/).click();
     await page.getByRole("button", { name: "Einzug korrigieren" }).click();
     const dialog = page.getByRole("dialog", { name: "Einzugsdatum korrigieren" });
     await dialog.getByLabel("Richtiges Einzugsdatum").fill("2024-07-01");
