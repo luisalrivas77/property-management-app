@@ -315,7 +315,7 @@ function TripsList({
 
 /** One payment of the trip in the form: a booking (`allocation_id`) or one paid without a booking
  * (none; D550). `key` only tells the rows apart on the screen. */
-type CostState = Cost & { included: boolean; key: string; text?: string };
+type CostState = Cost & { included: boolean; key: string };
 
 let costKeys = 0;
 const nextCostKey = () => `c${++costKeys}`;
@@ -400,6 +400,40 @@ function TripForm({
   const [cashDate, setCashDate] = useState("");
   const [cashKind, setCashKind] = useState<Cost["kind"]>("fare");
   const [cashError, setCashError] = useState<string | null>(null);
+  // A cash payment's small edit form (frame 24): opened by a tap on its row, one at a time.
+  const [editing, setEditing] = useState<{ key: string; amount: string; date: string; kind: Cost["kind"] } | null>(null);
+  const [editError, setEditError] = useState<string | null>(null);
+
+  function openEdit(c: CostState) {
+    if (editing?.key === c.key) {
+      setEditing(null);
+      return;
+    }
+    setEditing({ key: c.key, amount: decimalInput(c.amount), date: c.paid_on ?? "", kind: c.kind });
+    setEditError(null);
+  }
+
+  /** „Speichern“ and „Entfernen“ of the small form: the list changes, and a saved trip is saved
+   * with it at once (a new row version), so nothing changed there waits for the trip's own
+   * „Speichern“. A trip not saved yet keeps the change until its first save. */
+  function applyEdit(next: CostState[]) {
+    setCosts(next);
+    setEditing(null);
+    setEditError(null);
+    if (view && ready) void post(false, next);
+  }
+
+  function saveEdit() {
+    if (!editing) return;
+    const parsed = toMoneyString(editing.amount);
+    if (!parsed.ok || cents(parsed.value) <= 0) {
+      setEditError(parsed.ok ? t.cashAmount : parsed.message);
+      return;
+    }
+    applyEdit(
+      costs.map((x) => (x.key === editing.key ? { ...x, amount: parsed.value, paid_on: editing.date || null, kind: editing.kind } : x)),
+    );
+  }
 
   function addCash() {
     const parsed = toMoneyString(cashAmount);
@@ -418,7 +452,7 @@ function TripForm({
     setCashError(null);
   }
 
-  function value(paidBack: string, cash: Map<string, string>): Fact {
+  function value(paidBack: string, list: CostState[]): Fact {
     const days = firstDay && lastDay ? { first_day: firstDay, last_day: lastDay } : {};
     return {
       label: label.trim(),
@@ -428,14 +462,14 @@ function TripForm({
       away_over_8h: oneDay && over8h,
       abroad,
       breakfasts: Number(breakfasts) || 0,
-      costs: costs
+      costs: list
         .filter((c) => c.included)
-        .map((c) => ({ kind: c.kind, amount: cash.get(c.key) ?? c.amount, allocation_id: c.allocation_id ?? null, paid_on: c.paid_on ?? null })),
+        .map((c) => ({ kind: c.kind, amount: c.amount, allocation_id: c.allocation_id ?? null, paid_on: c.paid_on ?? null })),
       reimbursement_allocation_ids: pairedIds,
     } as Fact;
   }
 
-  async function post(withdrawn: boolean) {
+  async function post(withdrawn: boolean, list: CostState[] = costs) {
     let paidBack = "0.00";
     if (!withdrawn && reimbursement === "partial") {
       const parsed = toMoneyString(reimbursed);
@@ -445,20 +479,7 @@ function TripForm({
       }
       paidBack = parsed.value;
     }
-    // A cash payment's typed amount (D550): a money string above zero, or the save stops.
-    const cash = new Map<string, string>();
-    if (!withdrawn) {
-      for (const c of costs) {
-        if (c.allocation_id || !c.included || c.text == null) continue;
-        const parsed = toMoneyString(c.text);
-        if (!parsed.ok || cents(parsed.value) <= 0) {
-          setError(parsed.ok ? t.cashAmount : parsed.message);
-          return;
-        }
-        cash.set(c.key, parsed.value);
-      }
-    }
-    const v = withdrawn && fact ? fact : value(paidBack, cash);
+    const v = withdrawn && fact ? fact : value(paidBack, list);
     // A saved trip keeps its year and owner (a correction supersedes a row of the same scope);
     // a new one takes the year of its first day.
     const taxYear = view ? view.row.tax_year : v.first_day ? Number(v.first_day.slice(0, 4)) : year;
@@ -608,69 +629,87 @@ function TripForm({
         </PanelStep>
         <PanelStep title={t.payments}>
           <div className="tax-k-pays" role="group" aria-label={t.payments}>
-            {costs.map((c, index) => {
-              const p = c.allocation_id ? payments.get(c.allocation_id) : undefined;
-              const kindSelect = (
-                <select
-                  aria-label={t.cashKind}
-                  value={c.kind}
-                  onChange={(e) => setCosts(costs.map((x, i) => (i === index ? { ...x, kind: e.target.value as Cost["kind"] } : x)))}
-                >
-                  {(["fare", "hotel", "other"] as const).map((kind) => (
-                    <option key={kind} value={kind}>
-                      {kindText(t, kind)}
-                    </option>
-                  ))}
-                </select>
-              );
+            {costs.map((c) => {
               if (!c.allocation_id) {
-                // A payment without a booking (D550): its amount, date and kind typed in place,
-                // „Entfernen“, no checkbox; „Speichern“ writes them as a new row version.
+                // A payment without a booking (D550, frame 24): one compact row; a tap opens its
+                // small form (Betrag, Datum, Art, „Speichern“, „Entfernen“).
                 const name = t.cashLine(kindText(t, c.kind), c.paid_on ? k.numDay(c.paid_on) : "");
+                const open = editing?.key === c.key;
                 return (
-                  <div key={c.key} className="tax-k-pay tax-k-cash">
-                    <span className="tax-k-pay-n">{name}</span>
-                    <input
-                      className="tax-k-cash-amount"
-                      type="text"
-                      inputMode="decimal"
-                      aria-label={t.cashAmountOf(name)}
-                      value={c.text ?? decimalInput(c.amount)}
-                      onChange={(e) => setCosts(costs.map((x, i) => (i === index ? { ...x, text: e.target.value } : x)))}
-                    />
-                    <span className="tax-k-pay-x">
-                      <input
-                        type="date"
-                        aria-label={t.cashDateOf(name)}
-                        value={c.paid_on ?? ""}
-                        onChange={(e) => setCosts(costs.map((x, i) => (i === index ? { ...x, paid_on: e.target.value || null } : x)))}
-                      />
-                      {kindSelect}
-                      <button
-                        type="button"
-                        className="link"
-                        onClick={() => setCosts(costs.filter((_, i) => i !== index))}
-                        aria-label={t.cashRemove(t.cashLine(kindText(t, c.kind), c.paid_on ? k.numDay(c.paid_on) : ""))}
-                      >
-                        {t.cashCancelShort}
-                      </button>
-                    </span>
+                  <div key={c.key} className="tax-k-payitem">
+                    <button
+                      type="button"
+                      className="tax-k-pay tax-k-cash"
+                      aria-expanded={open}
+                      aria-label={t.cashEditOf(name, f.money(c.amount))}
+                      onClick={() => openEdit(c)}
+                    >
+                      <span className="tax-k-pay-n">{name}</span>
+                      <b>{f.money(c.amount)}</b>
+                      <span className="k-more" aria-hidden="true">
+                        ›
+                      </span>
+                    </button>
+                    {open && editing ? (
+                      <div className="tax-k-cashform" role="group" aria-label={name}>
+                        <label htmlFor={`${ids}-${c.key}-amount`}>{t.cashAmount}</label>
+                        <input
+                          id={`${ids}-${c.key}-amount`}
+                          type="text"
+                          inputMode="decimal"
+                          value={editing.amount}
+                          onChange={(e) => setEditing({ ...editing, amount: e.target.value })}
+                        />
+                        <label htmlFor={`${ids}-${c.key}-date`}>{t.cashDate}</label>
+                        <input
+                          id={`${ids}-${c.key}-date`}
+                          type="date"
+                          value={editing.date}
+                          onChange={(e) => setEditing({ ...editing, date: e.target.value })}
+                        />
+                        <span className="tax-k-fieldname">{t.cashKind}</span>
+                        <SegSwitch<Cost["kind"]>
+                          label={t.cashKind}
+                          value={editing.kind}
+                          onChange={(kind) => setEditing({ ...editing, kind })}
+                          options={[
+                            { value: "fare", label: t.cashFare },
+                            { value: "hotel", label: t.kind_hotel },
+                            { value: "other", label: t.kind_other },
+                          ]}
+                        />
+                        {editError ? <p className="notice notice-error">{editError}</p> : null}
+                        <div className="k-btns">
+                          <Button onClick={saveEdit} disabled={busy}>
+                            {t.save}
+                          </Button>
+                          <Button secondary onClick={() => applyEdit(costs.filter((x) => x.key !== c.key))} disabled={busy}>
+                            {t.cashCancelShort}
+                          </Button>
+                        </div>
+                      </div>
+                    ) : null}
                   </div>
                 );
               }
+              // A bank payment comes from its booking: no form, only whether it counts for this
+              // trip (one left out stays free for another trip).
+              const p = payments.get(c.allocation_id);
               return (
-                <div key={c.key} className="tax-k-pay">
-                  <label className="inline tax-k-pay-n">
+                <label key={c.key} className="tax-k-pay tax-k-bank">
+                  <span className="tax-k-pay-n">
                     <input
                       type="checkbox"
                       checked={c.included}
-                      onChange={(e) => setCosts(costs.map((x, i) => (i === index ? { ...x, included: e.target.checked } : x)))}
+                      onChange={(e) => setCosts(costs.map((x) => (x.key === c.key ? { ...x, included: e.target.checked } : x)))}
                     />
-                    {p?.payee ?? kindText(t, c.kind)} · {c.paid_on ? f.date(c.paid_on) : ""}
-                  </label>
+                    <span>
+                      {p?.payee ?? kindText(t, c.kind)}
+                      <span className="k-sub">{c.paid_on ? f.date(c.paid_on) : ""}</span>
+                    </span>
+                  </span>
                   <b>{f.money(c.amount)}</b>
-                  <span className="tax-k-pay-x">{kindSelect}</span>
-                </div>
+                </label>
               );
             })}
             {reimbursement === "none"
@@ -678,17 +717,20 @@ function TripForm({
               : paybacks.map((pb, index) => {
                   const p = payments.get(pb.id);
                   return p ? (
-                    <div key={pb.id} className="tax-k-pay">
-                      <label className="inline tax-k-pay-n">
+                    <label key={pb.id} className="tax-k-pay tax-k-bank">
+                      <span className="tax-k-pay-n">
                         <input
                           type="checkbox"
                           checked={pb.included}
                           onChange={(e) => setPaybacks(paybacks.map((x, i) => (i === index ? { ...x, included: e.target.checked } : x)))}
                         />
-                        {t.payback}: {p.payee ?? ""} · {f.date(p.booking_date)}
-                      </label>
+                        <span>
+                          {t.payback}: {p.payee ?? ""}
+                          <span className="k-sub">{f.date(p.booking_date)}</span>
+                        </span>
+                      </span>
                       <b>{f.money(p.amount)}</b>
-                    </div>
+                    </label>
                   ) : null;
                 })}
           </div>

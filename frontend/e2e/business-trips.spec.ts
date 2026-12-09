@@ -1,9 +1,10 @@
 // A business trip's payment without a booking (phase 10 §7.39, D550; mockup 35e frame 24): on a
 // saved trip, „Zahlung ohne Buchung hinzufügen“ opens a small form (Betrag, Datum, Art); the
-// payment shows as „bar · ohne Buchung“ at once, „Speichern“ saves the trip through
+// payment shows as one row „… bar · ohne Buchung“ at once, „Speichern“ saves the trip through
 // POST /return-inputs as a new row, and after a reload the trip's served deductible amount
 // includes it (the server's rule computes it; the screen only shows it). Removing it and saving
-// takes it out again. Synthetic data only.
+// takes it out again; a tap on the row opens its small form, whose „Speichern“ and „Entfernen“
+// save the trip at once. Synthetic data only.
 import { apiCall, expect, test } from "./support";
 
 const YEAR = 2026;
@@ -62,7 +63,10 @@ test("a cash payment is added to a business trip, counted by the server and remo
   await form.getByRole("button", { name: "Hinzufügen" }).click();
   await expect(form).toBeHidden();
   await expect(payments).toContainText("Sonstiges · 12.09. · bar · ohne Buchung");
-  await expect(payments.getByLabel("Betrag: Sonstiges · 12.09. · bar · ohne Buchung")).toHaveValue("24,00");
+  // One compact row (frame 24): no field shown until the row is tapped.
+  await expect(payments.getByRole("button", { name: "Sonstiges · 12.09. · bar · ohne Buchung 24,00 € ändern" })).toBeVisible();
+  await expect(payments.getByRole("textbox")).toHaveCount(0);
+  await expect(payments.locator("select")).toHaveCount(0);
 
   // „Speichern“ writes a new row; the server's figures include the payment.
   const saved = page.waitForResponse((r) => r.url().endsWith("/api/return-inputs") && r.request().method() === "POST");
@@ -85,19 +89,24 @@ test("a cash payment is added to a business trip, counted by the server and remo
   await expect(calc).toContainText(euro(after.detail.deductible));
   await expect(page.getByRole("group", { name: "Zahlungen" })).toContainText("bar · ohne Buchung");
 
-  // Its amount is typed in place; „Speichern“ writes a new row version the server counts.
-  await page.getByLabel("Betrag: Sonstiges · 12.09. · bar · ohne Buchung").fill("30,00");
+  // A tap on the row opens its small form; its „Speichern“ saves the trip at once, a new row
+  // version the server counts.
+  const row = page.getByRole("button", { name: /^Sonstiges · 12\.09\. · bar · ohne Buchung .* ändern$/ });
+  await row.click();
+  const edit = page.getByRole("group", { name: "Sonstiges · 12.09. · bar · ohne Buchung" });
+  await expect(edit.getByLabel("Betrag")).toHaveValue("24,00");
+  await edit.getByLabel("Betrag").fill("30,00");
   const edited = page.waitForResponse((r) => r.url().endsWith("/api/return-inputs") && r.request().method() === "POST");
-  await page.getByRole("button", { name: "Speichern" }).click();
+  await edit.getByRole("button", { name: "Speichern" }).click();
   expect((await edited).status()).toBe(201);
   await expect.poll(async () => Number((await trips())[0]?.detail.other)).toBe(30);
 
-  // Removing it and saving takes it out again.
-  await page.getByRole("button", { name: /^Sonstiges · 12\.09\. · bar · ohne Buchung entfernen$/ }).click();
-  await expect(page.getByRole("group", { name: "Zahlungen" })).not.toContainText("Sonstiges · 12.09.");
+  // „Entfernen“ in the same form takes it out and saves the trip again.
+  await page.getByRole("button", { name: /^Sonstiges · 12\.09\. · bar · ohne Buchung .* ändern$/ }).click();
   const again = page.waitForResponse((r) => r.url().endsWith("/api/return-inputs") && r.request().method() === "POST");
-  await page.getByRole("button", { name: "Speichern" }).click();
+  await page.getByRole("group", { name: "Sonstiges · 12.09. · bar · ohne Buchung" }).getByRole("button", { name: "Entfernen" }).click();
   expect((await again).status()).toBe(201);
+  await expect(page.getByRole("group", { name: "Zahlungen" })).not.toContainText("Sonstiges · 12.09.");
   await expect.poll(async () => Number((await trips())[0]?.detail.other)).toBe(0);
   expect(Number((await trips())[0]?.detail.deductible)).toBe(Number(before.detail.deductible));
 });
