@@ -70,13 +70,17 @@ test("Steuern leads through four steps, one point at a time", async ({ page, sig
   await expect(page.getByRole("heading", { level: 1 })).toContainText(LABEL);
   const inputs = page.getByRole("region", { name: "Angaben zur Immobilie" });
   await expect(inputs).toContainText("Nutzungsdauer des Gebäudes");
-  await inputs.getByLabel("Was „Nutzungsdauer des Gebäudes“ bedeutet").click();
-  await expect(inputs.getByText(/Wie viele Jahre das Gebäude abgeschrieben wird/)).toBeVisible();
+  // Each input is a row that opens its panel (phase 10 §7.39 third pass): the form and „Warum?“.
+  await inputs.getByRole("link", { name: /Nutzungsdauer des Gebäudes/ }).click();
+  const usefulLife = pointPanel(page, "Nutzungsdauer des Gebäudes");
+  await expect(usefulLife.getByText(/Wie viele Jahre das Gebäude abgeschrieben wird/)).toBeVisible();
+  await usefulLife.getByRole("button", { name: "Schließen" }).click();
 
-  // A bookmark to one of these inputs from before D290 (on the Anlage V page) opens the step at it.
+  // A bookmark to one of these inputs from before D290 (on the Anlage V page) opens the step at
+  // it: its panel since the third pass of §7.39 (the old anchor names the panel, D553).
   await page.goto(`/tax/${YEAR}?immobilie=${property.id}#tax-useful-life`);
-  await expect(page).toHaveURL(`/tax/${YEAR}?schritt=immobilie&immobilie=${property.id}#tax-useful-life`);
-  await expect(page.locator("details#tax-useful-life")).toHaveAttribute("open", "");
+  await expect(page).toHaveURL(`/tax/${YEAR}?schritt=immobilie&immobilie=${property.id}#d-nutzung-${property.id}`);
+  await expect(pointPanel(page, "Nutzungsdauer des Gebäudes")).toBeVisible();
 
   // Prüfen und abgeben: every open point in one list, each opened alone in the panel.
   await page.goto(`/tax/${YEAR}?schritt=pruefen`);
@@ -115,7 +119,8 @@ test("Steuern leads through four steps, one point at a time", async ({ page, sig
   });
   await page.reload();
   const ready = page.getByRole("region", { name: "Bereit zum Abgeben" });
-  await expect(ready.locator("ol.tax-guide-ready > li")).toHaveCount(3);
+  // Three numbered rows (mockup 35e frame 17, §7.39 third pass; an ordered list until then).
+  await expect(ready.locator(".tax-k-row")).toHaveCount(3);
   await expect(ready).toContainText("ELSTER-Ausfüllhilfe öffnen");
   await expect(ready).toContainText("In „Mein ELSTER“ übertragen");
   await expect(ready).toContainText("Archiv speichern");

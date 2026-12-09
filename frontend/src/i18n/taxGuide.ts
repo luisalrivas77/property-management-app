@@ -54,7 +54,7 @@ export const taxGuide = defineMessages({
     unknownProperty: "Immobilie",
     // the Immobilie step
     propertyIntro:
-      "Was die App für die Anlage V dieser Immobilie von euch braucht. Jede Zeile zeigt, was gilt; „Ändern“ öffnet sie, ⓘ erklärt sie.",
+      "Was die App für die Anlage V dieser Immobilie von euch braucht. Jede Zeile zeigt, was gilt, und öffnet ihr Formular mit dem Warum.",
     propertyEmpty: "Für diese Immobilie ist in diesem Jahr nichts offen.",
     inputsTitle: "Angaben zur Immobilie",
     rowUsefulLife: "Nutzungsdauer des Gebäudes",
@@ -85,6 +85,13 @@ export const taxGuide = defineMessages({
     limitUsed: (used: string, limit: string) => `${used} von ${limit}`,
     limitNone: "keine Renovierung im Zeitraum",
     limitStep: "Immobilie",
+    // §7.39 third pass: the Immobilie step's rows and panels (frames 8, 10–12)
+    enter: "Eintragen",
+    allInputs: (n: number) => `Alle ${n} Angaben ▾`,
+    fewerInputs: "Weniger ▴",
+    repairsCounted: "Zählt zur 15-%-Grenze",
+    repairsCount: (n: number) => (n === 1 ? "1 Rechnung" : `${n} Rechnungen`),
+    repairsSortTitle: "Einordnen",
     limitOf: (limit: string) => `von ${limit} genutzt`,
     limitUnder: "unter der Grenze",
     limitOver: "über der Grenze",
@@ -158,6 +165,8 @@ export const taxGuide = defineMessages({
     later: "Später",
     nextPoint: "Nächster Punkt ›",
     pointGone: "Dieser Punkt ist erledigt.",
+    whatToDo: "Was zu tun ist",
+    anlageNSheets: "Feldblätter Anlage N",
     formLabel: (form: string) =>
       ({ anlage_v: "Anlage V", anlage_n: "Anlage N", return: "ganze Erklärung" })[form] ?? form,
     rowElections: "Reparaturen und Renovierung",
@@ -267,7 +276,7 @@ export const taxGuide = defineMessages({
     unavailable: "Part of the year cannot be calculated yet: there are no tax rules for this year yet.",
     unknownProperty: "Property",
     propertyIntro:
-      "What the app needs from you for this property's Anlage V. Each row shows what applies; “Change” opens it, ⓘ explains it.",
+      "What the app needs from you for this property's Anlage V. Each row shows what applies and opens its form with the why.",
     propertyEmpty: "Nothing is open for this property this year.",
     inputsTitle: "Property details",
     rowUsefulLife: "Useful life of the building",
@@ -298,6 +307,12 @@ export const taxGuide = defineMessages({
     limitUsed: (used: string, limit: string) => `${used} of ${limit}`,
     limitNone: "no renovation in the period",
     limitStep: "Property",
+    enter: "Enter",
+    allInputs: (n: number) => `All ${n} details ▾`,
+    fewerInputs: "Fewer ▴",
+    repairsCounted: "Counts towards the 15 % limit",
+    repairsCount: (n: number) => (n === 1 ? "1 invoice" : `${n} invoices`),
+    repairsSortTitle: "Sorting",
     limitOf: (limit: string) => `of ${limit} used`,
     limitUnder: "below the limit",
     limitOver: "above the limit",
@@ -367,6 +382,8 @@ export const taxGuide = defineMessages({
     pointOf: (n: number, total: number) => `Point ${n} of ${total}`,
     later: "Later",
     nextPoint: "Next point ›",
+    whatToDo: "What to do",
+    anlageNSheets: "Field sheets Anlage N",
     pointGone: "This point is cleared.",
     formLabel: (form: string) =>
       ({ anlage_v: "Anlage V", anlage_n: "Anlage N", return: "whole return" })[form] ?? form,

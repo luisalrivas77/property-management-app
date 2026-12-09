@@ -202,8 +202,9 @@ test("the old Jahresfragen address opens Eure Angaben at its question", async ({
   await expect(page.locator("details#arbeitslohn")).toHaveAttribute("open", "");
 
   // A property input's old anchor opens the Immobilie step.
+  // (Its panel since §7.39's third pass: the anchor is replaced by the panel's hash, D553.)
   await page.goto(`/tax/${YEAR}?tab=angaben#tax-useful-life`);
-  await expect(page).toHaveURL(`/tax/${YEAR}?schritt=immobilie#tax-useful-life`);
+  await expect(page).toHaveURL(new RegExp(`/tax/${YEAR}\\?schritt=immobilie#d-nutzung-`));
 
   // An old anchor of the one-page form opens the topic of its kind.
   await page.goto(`/tax/${YEAR}?tab=angaben#eingabe-other_insurance`);

@@ -132,6 +132,14 @@ export function openDetail(kind: string, id: string): void {
   notify();
 }
 
+/** An old anchor of the page (`#tax-grundsteuer`) now names a panel: the URL is replaced by the
+ * panel's hash, a stack of one that was not pushed (close then drops the hash). */
+export function replaceWithDetail(kind: string, id: string): void {
+  const target = detailHref(kind, id);
+  window.history.replaceState(withStack({ stack: [target], titles: [], pushed: 0 }), "", window.location.pathname + window.location.search + target);
+  notify();
+}
+
 /** Open a panel from inside the open panel, whose title is `parentTitle`: a new entry on its
  * stack, so „‹ <parentTitle>“ and the browser's back button return to it. Without an open panel
  * it is openDetail. */

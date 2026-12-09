@@ -29,6 +29,7 @@ import { ErrorNotice } from "@/lib/ErrorNotice";
 import { Icon } from "@/lib/icons";
 
 import { DetailLayout, DetailPanel, useDetail } from "./DetailPanel";
+import { openDetail, replaceWithDetail } from "@/lib/detailHash";
 import { Calc, Card, CardHead, Chip, PanelBody, PanelHead } from "./kit";
 import { FoldList, TaxRow, TaxRows } from "./taxRows";
 import { ReadUpload } from "./documents";
@@ -834,43 +835,84 @@ export function useOpenAnchor() {
   }, []);
 }
 
-function InputRow({
-  id,
+/** The Immobilie step's input panels (frames 8, 10, 11, 12): `#d-<kind>-<property id>`. */
+const INPUT_PANELS = {
+  usefulLife: "nutzung",
+  movable: "kueche",
+  renovation: "renovierung",
+  grundsteuer: "grundsteuer",
+  repairs: "reparaturen",
+} as const;
+
+/** The anchors these inputs had while they were inline forms (`<details id=…>`; to-dos,
+ * reminders, bookmarks and the point panel still link them, D553): each opens its panel. */
+const ANCHOR_PANEL: Readonly<Record<string, string>> = {
+  "tax-useful-life": INPUT_PANELS.usefulLife,
+  "tax-movable-asset": INPUT_PANELS.movable,
+  "tax-grundsteuer": INPUT_PANELS.grundsteuer,
+  [PRICE_RENOVATION_ANCHOR]: INPUT_PANELS.renovation,
+};
+
+function panelOfAnchor(hash: string): string | null {
+  const id = decodeURIComponent(hash.replace(/^#/, ""));
+  if (id in ANCHOR_PANEL) return ANCHOR_PANEL[id] ?? null;
+  return id.startsWith(`${PRICE_RENOVATION_ANCHOR}-`) ? INPUT_PANELS.renovation : null;
+}
+
+/** An old anchor on arrival, or a click on a same-page link to one, opens its panel. */
+function useAnchorPanels(propertyId: string) {
+  useEffect(() => {
+    function fromHash() {
+      const kind = panelOfAnchor(window.location.hash);
+      if (kind) replaceWithDetail(kind, propertyId);
+    }
+    fromHash();
+    function onClick(event: globalThis.MouseEvent) {
+      const href = (event.target as Element | null)?.closest?.("a")?.getAttribute("href");
+      const target = href && href.startsWith("#") ? panelOfAnchor(href) : null;
+      if (!target) return;
+      event.preventDefault();
+      openDetail(target, propertyId);
+    }
+    window.addEventListener("hashchange", fromHash);
+    document.addEventListener("click", onClick, true);
+    return () => {
+      window.removeEventListener("hashchange", fromHash);
+      document.removeEventListener("click", onClick, true);
+    };
+  }, [propertyId]);
+}
+
+/** One input of the Immobilie step as a panel (frames 10, 11): its form in a card, „Warum?“ as
+ * a card under it. */
+function InputPanel({
   title,
-  value,
+  eyebrow,
   why,
-  change,
+  onClose,
   children,
 }: {
-  id?: string;
   title: string;
-  value: ReactNode;
+  eyebrow: string;
   why: string;
-  /** A link instead of the inline form (the input lives on another page). */
-  change?: { href: string; label?: string };
-  children?: ReactNode;
+  onClose: () => void;
+  children: ReactNode;
 }) {
   const t = useT(messages);
+  const n = useT(todosText);
   return (
-    <li className="tax-guide-input">
-      <div className="tax-guide-input-head">
-        <span className="detail-row-text">
-          <span className="detail-row-title">{title}</span>
-          <span className="detail-row-sub">{value}</span>
-        </span>
-        <details className="tax-guide-why">
-          <summary aria-label={t.rowWhyLabel(title)}>{t.rowWhy}</summary>
-          <p className="muted">{why}</p>
-        </details>
-        {change ? <Link href={change.href}>{change.label ?? t.rowChange}</Link> : null}
-      </div>
-      {children ? (
-        <details id={id} className="tax-guide-change">
-          <summary>{t.rowChange}</summary>
-          <div className="stack">{children}</div>
-        </details>
-      ) : null}
-    </li>
+    <DetailPanel title={title} backLabel={t.limitStep} onClose={onClose}>
+      <PanelHead eyebrow={eyebrow} />
+      <PanelBody>
+        <Card variant="top" tone="cre" className="tax-k-inpanel" label={title}>
+          {children}
+        </Card>
+        <Card variant="top" tone="cfr" label={n.why}>
+          <CardHead icon="?">{n.why}</CardHead>
+          <p className="k-oneline">{why}</p>
+        </Card>
+      </PanelBody>
+    </DetailPanel>
   );
 }
 
@@ -961,89 +1003,141 @@ function PropertyStepBody({
   const limit = draft?.limit_15 ?? null;
   const value = (v: ReactNode) => (inputs.loading && !inputs.data ? "…" : v);
   const limitDetail = useDetail(LIMIT_DETAIL);
-  const limitPanel =
-    limitDetail.id === propertyId ? (
-      <LimitPanel limit={limit} label={propertyLabel(properties, propertyId, t)} onClose={limitDetail.close} />
-    ) : null;
+  const usefulLifeDetail = useDetail(INPUT_PANELS.usefulLife);
+  const movableDetail = useDetail(INPUT_PANELS.movable);
+  const renovationDetail = useDetail(INPUT_PANELS.renovation);
+  const grundsteuerDetail = useDetail(INPUT_PANELS.grundsteuer);
+  const repairsDetail = useDetail(INPUT_PANELS.repairs);
+  useAnchorPanels(propertyId);
+  const label = propertyLabel(properties, propertyId, t);
+  const eyebrow = `${label} · ${t.limitStep}`;
+  const usefulLifeValue = usefulLife && "years" in usefulLife.value ? t.usefulLifeYears(String(usefulLife.value.years)) : t.usefulLifeStatutory;
+  const movableValue =
+    movable.length > 0
+      ? movable.map((r) => ("amount" in r.value && "useful_life_years" in r.value ? f.money(r.value.amount) : "")).join(", ")
+      : t.none;
+  const renovationValue = renovation && "amount_net" in renovation.value ? f.money(renovation.value.amount) : t.noneClaimed;
+  const grundsteuerValue = schedule && "annual_amount" in schedule.value ? f.money(schedule.value.annual_amount) : null;
+  // Frames 10–12: one panel at a time, each holding its input's own form.
+  let panel: ReactNode = null;
+  if (limitDetail.id === propertyId) {
+    panel = <LimitPanel limit={limit} label={label} onClose={limitDetail.close} />;
+  } else if (usefulLifeDetail.id === propertyId) {
+    panel = (
+      <InputPanel title={t.rowUsefulLife} eyebrow={eyebrow} why={t.usefulLifeWhy} onClose={usefulLifeDetail.close}>
+        <UsefulLifeSection propertyId={propertyId} defaultYear={year} onChanged={changed} />
+      </InputPanel>
+    );
+  } else if (movableDetail.id === propertyId) {
+    panel = (
+      <InputPanel title={t.rowMovableAsset} eyebrow={eyebrow} why={t.movableAssetWhy} onClose={movableDetail.close}>
+        <MovableAssetSection propertyId={propertyId} purchaseYear={draft?.header.transfer_date ? Number(draft.header.transfer_date.slice(0, 4)) : year} onChanged={changed} />
+      </InputPanel>
+    );
+  } else if (renovationDetail.id === propertyId) {
+    panel = (
+      <InputPanel title={t.rowPriceRenovation} eyebrow={eyebrow} why={t.priceRenovationWhy} onClose={renovationDetail.close}>
+        <PriceRenovationSection
+          propertyId={propertyId}
+          title={t.rowPriceRenovation}
+          anchor={`${PRICE_RENOVATION_ANCHOR}-${propertyId}`}
+          onChanged={changed}
+        />
+      </InputPanel>
+    );
+  } else if (grundsteuerDetail.id === propertyId) {
+    panel = (
+      <InputPanel title={t.rowGrundsteuer} eyebrow={eyebrow} why={t.grundsteuerWhy} onClose={grundsteuerDetail.close}>
+        <GrundsteuerSection propertyId={propertyId} defaultYear={year} />
+      </InputPanel>
+    );
+  } else if (repairsDetail.id === propertyId) {
+    panel = (
+      <RepairsPanel
+        limit={limit}
+        elections={elections.length}
+        eyebrow={eyebrow}
+        costsHref={taxFormHref("v", { year, propertyId, ownerId: null })}
+        onClose={repairsDetail.close}
+      />
+    );
+  }
+  // Frame 8: every input one row with its value; a missing one first, washed, with „Eintragen“.
+  const rows: { key: string; missing: boolean; row: ReactNode }[] = [
+    {
+      key: "grundsteuer",
+      missing: grundsteuerValue == null,
+      row: (
+        <TaxRow
+          link={grundsteuerDetail.linkProps(propertyId)}
+          letter="G"
+          tone="cre"
+          title={t.rowGrundsteuer}
+          sub={value(grundsteuerValue ?? t.notEntered)}
+          state={grundsteuerValue == null && inputs.data ? t.enter : undefined}
+          warn={grundsteuerValue == null && Boolean(inputs.data)}
+        />
+      ),
+    },
+    {
+      key: "nutzung",
+      missing: false,
+      row: <TaxRow link={usefulLifeDetail.linkProps(propertyId)} letter="N" tone="cre" title={t.rowUsefulLife} sub={value(usefulLifeValue)} />,
+    },
+    {
+      key: "kueche",
+      missing: false,
+      row: <TaxRow link={movableDetail.linkProps(propertyId)} letter="K" tone="cre" title={t.rowMovableAsset} sub={value(movableValue)} />,
+    },
+    {
+      key: "renovierung",
+      missing: false,
+      row: <TaxRow link={renovationDetail.linkProps(propertyId)} letter="R" tone="cre" title={t.rowPriceRenovation} sub={value(renovationValue)} />,
+    },
+    {
+      key: "reparaturen",
+      missing: false,
+      row: <TaxRow link={repairsDetail.linkProps(propertyId)} letter="R" tone="cre" title={t.rowElections} sub={value(t.electionsValue(elections.length))} />,
+    },
+    {
+      key: "miete",
+      missing: false,
+      row: (
+        <TaxRow
+          href={areaHref(propertyId, "einheiten")}
+          letter="O"
+          tone="cre"
+          title={t.rowMarketRent}
+          sub={value(
+            marketRents.length > 0
+              ? t.marketRentValue(marketRents.map((r) => ("cold_rent_per_m2" in r.value ? f.money(r.value.cold_rent_per_m2) : "")).join(", "))
+              : t.notEntered,
+          )}
+        />
+      ),
+    },
+    {
+      key: "uebergabe",
+      missing: false,
+      row: <TaxRow href={areaHref(propertyId, "kauf")} letter="Ü" tone="cre" title={t.rowHandover} sub={property ? f.date(property.purchase_date) : "…"} />,
+    },
+  ];
+  const ordered = [...rows.filter((r) => r.missing), ...rows.filter((r) => !r.missing)];
 
   return (
-    <DetailLayout panel={limitPanel}>
+    <DetailLayout panel={panel}>
       <StepPoints titleId="tax-step-points" entries={entries} empty={t.propertyEmpty} loading={contexts.loading && !contexts.data} />
       <section className="k-card k-top k-tone-cre" aria-labelledby="tax-guide-inputs">
         <CardHead icon="A">
           <span id="tax-guide-inputs">{t.inputsTitle}</span>
         </CardHead>
-        <ul className="tax-guide-inputs">
-          <InputRow
-            id="tax-useful-life"
-            title={t.rowUsefulLife}
-            why={t.usefulLifeWhy}
-            value={value(
-              usefulLife && "years" in usefulLife.value ? t.usefulLifeYears(String(usefulLife.value.years)) : t.usefulLifeStatutory,
-            )}
-          >
-            <UsefulLifeSection propertyId={propertyId} defaultYear={year} onChanged={changed} />
-          </InputRow>
-          <InputRow
-            id="tax-movable-asset"
-            title={t.rowMovableAsset}
-            why={t.movableAssetWhy}
-            value={value(
-              movable.length > 0
-                ? movable.map((r) => ("amount" in r.value && "useful_life_years" in r.value ? f.money(r.value.amount) : "")).join(", ")
-                : t.none,
-            )}
-          >
-            <MovableAssetSection propertyId={propertyId} purchaseYear={draft?.header.transfer_date ? Number(draft.header.transfer_date.slice(0, 4)) : year} onChanged={changed} />
-          </InputRow>
-          {/* On Eure Angaben until phase 10 §7.8 (b) part 2; the property's own step since, its
-              old anchor kept (PROPERTY_STEP_ANCHORS), so the to-dos and bookmarks land here. */}
-          <InputRow
-            id={PRICE_RENOVATION_ANCHOR}
-            title={t.rowPriceRenovation}
-            why={t.priceRenovationWhy}
-            value={value(renovation && "amount_net" in renovation.value ? f.money(renovation.value.amount) : t.noneClaimed)}
-          >
-            <PriceRenovationSection
-              propertyId={propertyId}
-              title={t.rowPriceRenovation}
-              anchor={`${PRICE_RENOVATION_ANCHOR}-${propertyId}`}
-              onChanged={changed}
-            />
-          </InputRow>
-          <InputRow
-            id="tax-grundsteuer"
-            title={t.rowGrundsteuer}
-            why={t.grundsteuerWhy}
-            value={value(schedule && "annual_amount" in schedule.value ? f.money(schedule.value.annual_amount) : t.notEntered)}
-          >
-            <GrundsteuerSection propertyId={propertyId} defaultYear={year} />
-          </InputRow>
-          <InputRow
-            title={t.rowElections}
-            why={t.electionsWhy}
-            value={value(t.electionsValue(elections.length))}
-            change={{ href: taxFormHref("v", { year, propertyId, ownerId: null }), label: t.viewCosts }}
-          />
-          <InputRow
-            title={t.rowMarketRent}
-            why={t.marketRentWhy}
-            value={value(
-              marketRents.length > 0
-                ? t.marketRentValue(
-                    marketRents.map((r) => ("cold_rent_per_m2" in r.value ? f.money(r.value.cold_rent_per_m2) : "")).join(", "),
-                  )
-                : t.notEntered,
-            )}
-            change={{ href: areaHref(propertyId, "einheiten"), label: t.toUnits }}
-          />
-          <InputRow
-            title={t.rowHandover}
-            why={t.handoverWhy}
-            value={property ? f.date(property.purchase_date) : "…"}
-            change={{ href: areaHref(propertyId, "kauf") }}
-          />
-        </ul>
+        <FoldList
+          items={ordered.map((r) => (
+            <li key={r.key}>{r.row}</li>
+          ))}
+          more={(n) => t.allInputs(n)}
+          fewer={t.fewerInputs}
+        />
         {!draft && contexts.data ? <p className="muted">{t.noDraft}</p> : null}
       </section>
       {/* The 15 % limit (frames 8 and 9): its own card; „›“ opens the panel with the calculation. */}
@@ -1152,6 +1246,77 @@ function LimitPanel({ limit, label, onClose }: { limit: LimitStatus | null; labe
             <CardHead icon="?">{t.limitOverTitle}</CardHead>
           <p className="k-oneline">{t.limitWhy}</p>
         </Card>
+      </PanelBody>
+    </DetailPanel>
+  );
+}
+
+/** Frame 12: the repairs and renovations that count towards the 15 % limit, as the draft serves
+ * them (each by its payment date, its gross and its net), the net used of the limit, and how
+ * many are already sorted (Erhalt or Herstellung, spread or not, left out of the limit). Each
+ * payment is sorted on its own booking (the questions under its cost line), so the panel leads
+ * there; the choice per invoice is not drawn here (§7.39 third pass, left-out). */
+function RepairsPanel({
+  limit,
+  elections,
+  eyebrow,
+  costsHref,
+  onClose,
+}: {
+  limit: LimitStatus | null;
+  elections: number;
+  eyebrow: string;
+  costsHref: string;
+  onClose: () => void;
+}) {
+  const t = useT(messages);
+  const d = useT(taxDraft);
+  const f = useFormat();
+  const counted = limit?.counted ?? [];
+  return (
+    <DetailPanel title={t.rowElections} backLabel={t.limitStep} onClose={onClose}>
+      <PanelHead
+        eyebrow={eyebrow}
+        label={t.repairsCounted}
+        icon="R"
+        tone="cre"
+        number={limit ? f.money(limit.used_net) : "–"}
+        chips={
+          <>
+            <Chip neutral>{t.repairsCount(counted.length)}</Chip>
+            {limit && limit.limit != null ? (
+              <Chip tone={limit.exceeded ? "warn" : "up"}>{limit.exceeded ? t.limitOver : t.limitUnder}</Chip>
+            ) : null}
+          </>
+        }
+        sub={t.electionsValue(elections)}
+      />
+      <PanelBody>
+        {counted.length > 0 ? (
+          <Card variant="top" tone="cre" label={d.limitUsed}>
+            <CardHead icon="N">{d.limitUsed}</CardHead>
+            <TaxRows label={d.limitUsed}>
+              {counted.map((c, index) => (
+                <TaxRow
+                  key={c.allocation_id ?? c.tax_input_id ?? index}
+                  plain
+                  title={c.booking_date ? t.limitPayment(f.date(c.booking_date)) : t.limitOwnInput(c.tax_year)}
+                  sub={c.net_source === "estimated" ? t.limitEstimatedNet(f.money(c.gross)) : t.limitGross(f.money(c.gross))}
+                  figure={f.money(c.net)}
+                />
+              ))}
+            </TaxRows>
+          </Card>
+        ) : null}
+        <Card variant="top" tone="cfr" label={t.repairsSortTitle}>
+          <CardHead icon="?">{t.repairsSortTitle}</CardHead>
+          <p className="k-oneline">{t.electionsWhy}</p>
+        </Card>
+        <div className="k-btns tax-k-col-btns">
+          <Link className="k-btn" href={costsHref}>
+            {t.viewCosts}
+          </Link>
+        </div>
       </PanelBody>
     </DetailPanel>
   );
@@ -1404,6 +1569,7 @@ function ReviewStep({
           ? (openIndex + 1) % points.length
           : -1;
   const nextKey = nextIndex >= 0 ? keys[nextIndex] : undefined;
+  const sheets = (guide.forms ?? []).filter((form) => form.form === "anlage_n" && form.owner_id && form.result != null);
 
   const panel = detail.id ? (
     <PointPanel
@@ -1456,37 +1622,45 @@ function ReviewStep({
         <section aria-label={t.resultTitle}>
           <ResultCard guide={guide} open={stillOpen} />
         </section>
-        <section className="card stack" aria-labelledby="tax-guide-elster">
-          <h2 id="tax-guide-elster">{guide.ready ? t.readyTitle : t.elsterTitle}</h2>
-          {guide.ready ? (
-            <ol className="tax-guide-ready">
-              <li>
-                <strong>{t.ready1}</strong>
-                <p className="muted">{t.ready1Text}</p>
-                {(guide.forms ?? []).map((form) =>
-                  form.form === "anlage_v" && form.property_id ? (
-                    <HandOverCard key={form.property_id} propertyId={form.property_id} taxYear={year} titleId={`tax-guide-v-${form.property_id}`} />
-                  ) : form.form === "anlage_n" && form.owner_id && form.result != null ? (
-                    <p key={form.owner_id}>
-                      {/* the form view decides whether the sheet can be made (a „Kein Arbeitslohn“ year makes none) */}
-                      <Link href={`${taxFormHref("n", { year, propertyId: null, ownerId: form.owner_id })}#tax-n-handover`}>
-                        {t.anlageNSheetOf(ownerName(owners, form.owner_id))}
-                      </Link>
-                    </p>
-                  ) : null,
-                )}
-              </li>
-              <li>
-                <strong>{t.ready2}</strong>
-                <p className="muted">{t.ready2Text}</p>
-              </li>
-              <li>
-                <strong>{t.ready3}</strong>
-                <p className="muted">{t.ready3Text}</p>
-              </li>
-            </ol>
-          ) : (
-            <>
+        {guide.ready ? (
+          <>
+            {/* Frame 17: how to file as three rows, then the exports (the handover cards). */}
+            <section className="k-card k-top k-tone-accent" aria-labelledby="tax-guide-elster">
+              <CardHead icon="S">
+                <span id="tax-guide-elster">{t.readyTitle}</span>
+              </CardHead>
+              <TaxRows label={t.readyTitle}>
+                <TaxRow link={{ href: "#tax-guide-handover" }} letter="1" tone="accent" title={t.ready1} sub={t.ready1Text} />
+                <TaxRow plain letter="2" tone="accent" title={t.ready2} sub={t.ready2Text} />
+                <TaxRow link={{ href: "#tax-guide-handover" }} letter="3" tone="accent" title={t.ready3} sub={t.ready3Text} />
+              </TaxRows>
+            </section>
+            <div id="tax-guide-handover" className="stack tax-k-col">
+              {(guide.forms ?? []).map((form) =>
+                form.form === "anlage_v" && form.property_id ? (
+                  <HandOverCard key={form.property_id} propertyId={form.property_id} taxYear={year} titleId={`tax-guide-v-${form.property_id}`} />
+                ) : null,
+              )}
+              {sheets.length > 0 ? (
+                <section className="k-card k-top k-tone-cdr" aria-label={t.anlageNSheets}>
+                  <CardHead icon="N">{t.anlageNSheets}</CardHead>
+                  <TaxRows label={t.anlageNSheets}>
+                    {/* the form view decides whether the sheet can be made (a „Kein Arbeitslohn“ year makes none) */}
+                    {sheets.map((form) => (
+                      <TaxRow
+                        key={form.owner_id}
+                        href={`${taxFormHref("n", { year, propertyId: null, ownerId: form.owner_id ?? null })}#tax-n-handover`}
+                        title={t.anlageNSheetOf(ownerName(owners, form.owner_id))}
+                      />
+                    ))}
+                  </TaxRows>
+                </section>
+              ) : null}
+            </div>
+          </>
+        ) : (
+          <section className="card stack" aria-labelledby="tax-guide-elster">
+            <h2 id="tax-guide-elster">{t.elsterTitle}</h2>
               <button type="button" disabled aria-describedby="tax-guide-elster-why">
                 {t.elsterButton}
               </button>
@@ -1513,9 +1687,8 @@ function ReviewStep({
                 {" · "}
                 <Link href={taxFormHref("n", { year, propertyId: null, ownerId: null })}>Anlage N</Link>
               </p>
-            </>
-          )}
-        </section>
+          </section>
+        )}
       </div>
     </DetailLayout>
   );
@@ -1558,50 +1731,56 @@ function PointPanel({
     );
   }
 
+  const buttons = (
+    <div className="k-btns tax-k-col-btns">
+      {onNext ? (
+        <button type="button" className="k-btn" onClick={onNext}>
+          {t.nextPoint}
+        </button>
+      ) : null}
+      <button type="button" className="k-btn k-sec" onClick={onClose}>
+        {t.later}
+      </button>
+    </div>
+  );
+  // Frame 16: the point's place as chips, „Was zu tun ist“ with its one button, „Warum?“ as a
+  // card, then „Nächster Punkt“ and „Später“.
   return (
     <DetailPanel title={entry?.title ?? t.pointGone} backLabel={t.stepReview} onClose={onClose}>
       {point && entry ? (
-        <div className="stack tax-guide-point">
-          <p className="muted">
-            {t.pointOf(index + 1, total)} · {t.formLabel(point.form)}
-            {entry.context ? ` · ${entry.context}` : ""}
-          </p>
-          {sentence && sentence !== entry.title ? <p>{sentence}</p> : null}
-          {entry.action ? (
-            <div className="row todo-actions" onClickCapture={retarget}>
-              {entry.action}
-            </div>
-          ) : null}
-          {entry.text ? (
-            <details className="todo-why">
-              <summary>{n.why}</summary>
-              <p className="todo-text">{entry.text}</p>
-            </details>
-          ) : null}
-          <div className="row">
-            <button type="button" className="secondary" onClick={onClose}>
-              {t.later}
-            </button>
-            {onNext ? (
-              <button type="button" onClick={onNext}>
-                {t.nextPoint}
-              </button>
+        <div className="tax-guide-point">
+          <PanelHead
+            eyebrow={t.stepReview}
+            number={t.pointOf(index + 1, total)}
+            tone="warn"
+            chips={<Chip neutral>{t.formLabel(point.form)}</Chip>}
+            sub={entry.context}
+          />
+          <PanelBody>
+            {(sentence && sentence !== entry.title) || entry.action ? (
+              <Card variant="top" tone="accent" label={t.whatToDo}>
+                <CardHead icon="→">{t.whatToDo}</CardHead>
+                {sentence && sentence !== entry.title ? <p className="k-oneline">{sentence}</p> : null}
+                {entry.action ? (
+                  <div className="row todo-actions" onClickCapture={retarget}>
+                    {entry.action}
+                  </div>
+                ) : null}
+              </Card>
             ) : null}
-          </div>
+            {entry.text ? (
+              <Card variant="top" tone="cfr" label={n.why}>
+                <CardHead icon="?">{n.why}</CardHead>
+                <p className="k-oneline todo-text">{entry.text}</p>
+              </Card>
+            ) : null}
+            {buttons}
+          </PanelBody>
         </div>
       ) : (
         <div className="stack tax-guide-point">
           <p className="muted">{t.pointGone}</p>
-          <div className="row">
-            <button type="button" className="secondary" onClick={onClose}>
-              {t.later}
-            </button>
-            {onNext ? (
-              <button type="button" onClick={onNext}>
-                {t.nextPoint}
-              </button>
-            ) : null}
-          </div>
+          {buttons}
         </div>
       )}
     </DetailPanel>

@@ -167,6 +167,8 @@ button.tax-k-cash {
   font-size: 14px;
   cursor: pointer;
 }
+/* A tapped row keeps its colours (the app-wide button:hover would fill it, as kit.css notes). */
+button.tax-k-cash:not(:disabled):hover { background: none; border-color: transparent; color: var(--kit-text); }
 .tax-k-cash .tax-k-pay-n { font-weight: 700; }
 .tax-k-cash .k-more { color: var(--kit-muted); }
 .tax-k-bank { cursor: pointer; }
@@ -187,6 +189,15 @@ button.tax-k-cash {
 .tax-k-cashform label:not(.inline) { font-size: 12.5px; font-weight: 800; color: var(--kit-muted); margin-top: 4px; }
 .tax-k-col-btns { flex-direction: column; }
 .tax-k-col-btns > .k-btn { width: 100%; }
+
+/* Frames 10–11 (§7.39 third pass): an Immobilie input's form inside its panel. A fieldset's rows
+ * (the Grundsteuer's instalments) stack as the mockup's fields: each label over its input, two
+ * columns, no inner frame. */
+.tax-k-inpanel fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
+.tax-k-inpanel fieldset > legend { padding: 0; font-size: 13px; font-weight: 800; color: var(--kit-text); }
+.tax-k-inpanel fieldset > .row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; }
+.tax-k-inpanel fieldset > .row > label.inline { display: flex; flex-direction: column; align-items: stretch; gap: 4px; min-width: 0; font-size: 12.5px; font-weight: 800; color: var(--kit-muted); }
+.tax-k-inpanel fieldset > .row > label.inline > input { width: 100%; min-width: 0; }
 
 /* Anlage V and Anlage N as cards (D546, D548): the total under a card's rows, the draft's bar,
  * the sources list inside a line's panel, and today's cards (open points, the 15 % limit, the
