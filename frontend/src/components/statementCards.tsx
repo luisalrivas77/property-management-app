@@ -218,18 +218,23 @@ function DuplicateLine({ caption, line, imp }: { caption: string; line: Transact
   );
 }
 
-function DuplicateCard({
+/** The two lines and „Zusammenführen“ / „Beide behalten“. `bare` (phase 10 §7.42 (b)): without
+ * its own card, inside Zu prüfen's action card, whose title already asks (no table to scroll
+ * sideways on a phone). */
+export function DuplicateCard({
   pair,
   first,
   later,
   imports,
   onDecided,
+  bare = false,
 }: {
   pair: PossibleDuplicate;
   first: Transaction;
   later: Transaction;
   imports: Map<string, StatementImport>;
   onDecided: () => void;
+  bare?: boolean;
 }) {
   const t = useT(statements);
   const c = useT(accountCards);
@@ -255,9 +260,8 @@ function DuplicateCard({
     }
   }
 
-  return (
-    <Card variant="top" tone="cw">
-      <CardHead icon={<CardIcon name="copy" />}>{c.duplicateTitle}</CardHead>
+  const body = (
+    <>
       <DuplicateLine caption={t.firstImported} line={first} imp={imports.get(first.import_id)} />
       <DuplicateLine caption={t.laterImported} line={later} imp={imports.get(later.import_id)} />
       {pair.status === "open" ? (
@@ -276,6 +280,13 @@ function DuplicateCard({
         </span>
       )}
       <ErrorNotice error={error} />
+    </>
+  );
+  if (bare) return <div className="stack">{body}</div>;
+  return (
+    <Card variant="top" tone="cw">
+      <CardHead icon={<CardIcon name="copy" />}>{c.duplicateTitle}</CardHead>
+      {body}
     </Card>
   );
 }

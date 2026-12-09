@@ -4,6 +4,10 @@
 // the account's kind, as the page showed them before, and the panel that holds them with the
 // note on private accounts and „Bearbeiten“.
 import Link from "next/link";
+import { useState } from "react";
+
+import { api, ok } from "@/api/client";
+import { ErrorNotice } from "@/lib/ErrorNotice";
 
 import type { Account } from "@/api/schemas";
 import { ACCOUNT_KIND, ACCOUNT_PURPOSE } from "@/components/labels";
@@ -73,8 +77,10 @@ export function FactsCard({ account, link }: { account: Account; link: { href: s
   );
 }
 
-/** The facts panel (frame 12): every fact as a row, the note on a private account, „Bearbeiten“. */
-export function FactsPanelBody({ account }: { account: Account }) {
+/** The facts panel (frame 12): every fact as a row, the note on a private account, „Bearbeiten“.
+ * Phase 10 §7.42 (D593): an IBAN learned from a transfer's tick says so, with „Gelernte IBAN
+ * vergessen“. */
+export function FactsPanelBody({ account, onChanged }: { account: Account; onChanged?: () => void }) {
   const t = useT(accountForms);
   const c = useT(accountCards);
   const f = useFormat();
@@ -95,6 +101,7 @@ export function FactsPanelBody({ account }: { account: Account }) {
               </div>
             ))}
           </RowList>
+          {account.iban_learned ? <ForgetLearnedIban account={account} onForgotten={onChanged} /> : null}
         </Card>
         {account.purpose === "private" && !crypto ? <p className="account-private-note">{t.privateNote}</p> : null}
         <Button secondary link={{ href: `/accounts/${account.id}/edit` }}>
@@ -102,6 +109,35 @@ export function FactsPanelBody({ account }: { account: Account }) {
         </Button>
       </PanelBody>
     </>
+  );
+}
+
+/** D593: one line that the IBAN came from a transfer's tick, and the button that forgets it
+ * (POST /accounts/{id}/learned-iban/forget); the account then holds none, as before. */
+function ForgetLearnedIban({ account, onForgotten }: { account: Account; onForgotten?: () => void }) {
+  const c = useT(accountCards);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<unknown>(null);
+  async function forget() {
+    setBusy(true);
+    setError(null);
+    try {
+      await ok(api.POST("/api/accounts/{account_id}/learned-iban/forget", { params: { path: { account_id: account.id } } }));
+      onForgotten?.();
+    } catch (caught) {
+      setError(caught);
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <div className="stack">
+      <span className="k-one">{c.ibanLearned}</span>
+      <Button secondary onClick={() => void forget()} disabled={busy}>
+        {busy ? c.ibanForgetting : c.ibanForget}
+      </Button>
+      <ErrorNotice error={error} />
+    </div>
   );
 }
 

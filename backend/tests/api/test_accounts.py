@@ -362,3 +362,13 @@ def test_another_workspace_cannot_read_or_set_the_shares(client_a, client_b):
     assert client_b.get(url).status_code == 404
     assert client_b.post(url, json=body).status_code == 404
     assert ok(client_a.get(url)) == []
+
+
+def test_forgetting_a_learned_iban_needs_one(client_a, client_b):
+    """Phase 10 §7.42 (D593): an account whose IBAN no transfer tick taught has nothing to
+    forget (409), shows iban_learned false, and another workspace gets 404."""
+    account = create(client_a, "/api/accounts", ACCOUNT)
+    assert account["iban_learned"] is False
+    forget = f"/api/accounts/{account['id']}/learned-iban/forget"
+    assert client_a.post(forget).status_code == 409
+    assert client_b.post(forget).status_code == 404

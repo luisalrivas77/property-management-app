@@ -120,6 +120,11 @@ class Account(MutableRecord):
     # Phase 6 step 4 (depot only): the IBAN the latest cash statement prints while it is not
     # the confirmed iban_masked, read from the statement.imported events.
     iban_proposal: DepotIbanProposal | None = None
+    # Phase 10 §7.42 (D593): the IBAN (a card's payment IBAN) was learned from a transfer's
+    # tick „Künftig solche Überträge automatisch verknüpfen“ and may be forgotten (POST
+    # /accounts/{id}/learned-iban/forget), read from the account.iban_learned and
+    # account.iban_forgotten events.
+    iban_learned: bool = False
     # Phase 6 D157, §4.2: the current owner shares (the reason kept with them); none set is
     # the Konten screen's to-do „Eigentümer festlegen“, never an error.
     # ownership_missing is derived from ownership on every read (never set apart from it).

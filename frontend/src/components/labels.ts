@@ -440,6 +440,8 @@ const EVENT_TYPE_DE: Record<EventType, string> = {
   "user.enrolled": "Mitglied beigetreten",
   "account.created": "Konto angelegt",
   "account.updated": "Konto geändert",
+  "account.iban_learned": "IBAN aus einem Übertrag gelernt",
+  "account.iban_forgotten": "Gelernte IBAN vergessen",
   "account.connection_created": "Bankabruf eingerichtet",
   "account.connection_updated": "Bankabruf geändert",
   "account.sync_started": "Bankabruf gestartet",
@@ -498,6 +500,7 @@ const EVENT_TYPE_DE: Record<EventType, string> = {
   "transaction.resort_proposed": "Feinere Kategorie vorgeschlagen",
   "rule.created": "Regel angelegt",
   "rule.disabled": "Regel deaktiviert",
+  "rule.enabled": "Regel wieder aktiviert",
 };
 const EVENT_TYPE_EN: Record<EventType, string> = {
   "owner.created": "Owner created",
@@ -581,6 +584,8 @@ const EVENT_TYPE_EN: Record<EventType, string> = {
   "user.enrolled": "Member joined",
   "account.created": "Account created",
   "account.updated": "Account changed",
+  "account.iban_learned": "IBAN learned from a transfer",
+  "account.iban_forgotten": "Learned IBAN forgotten",
   "account.connection_created": "Bank sync set up",
   "account.connection_updated": "Bank sync changed",
   "account.sync_started": "Bank sync started",
@@ -639,6 +644,7 @@ const EVENT_TYPE_EN: Record<EventType, string> = {
   "transaction.resort_proposed": "Finer category suggested",
   "rule.created": "Rule created",
   "rule.disabled": "Rule disabled",
+  "rule.enabled": "Rule enabled again",
 };
 export const EVENT_TYPE: Record<EventType, string> = localized(EVENT_TYPE_DE, EVENT_TYPE_EN);
 

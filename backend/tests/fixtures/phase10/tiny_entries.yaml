@@ -1,0 +1,130 @@
+# Phase 10 §7.42 (c), D594: a crypto entry worth less than one cent is booked by code instead of
+# asking: coming in as „Bonus oder Prämie“ (cashback_reward), going out as „Gebühr“ (fee).
+# `rules/tiny_entries.booked_as(legs, day, rule)`: the legs a person would be asked about (one
+# exchange movement, or a wallet transaction's proposed legs other than its fee), each with its
+# signed units and the EUR price of one unit on the movement's Berlin day (null: no stored
+# price of that day), or the EUR amount the movement itself carries (`eur`, which wins over the
+# price, as the lots take a reward's own EUR amount, D188 (1)). The worth is
+# Σ (|eur| or |units| × price), exact (never rounded before the
+# comparison); booked only when every leg is priced, all legs go the same way and the worth is
+# below `below_eur` of the rule version in force on the day (`from` ≤ day, the latest such).
+# Otherwise null: the person is asked as before.
+# Invented coins and figures (never the household's). A case without `rule` reads the shipped
+# rule data (src/hausbuch/rules/tiny_entries.yaml: from 2009-01-03, below 0.01 €, incoming
+# cashback_reward, outgoing fee).
+# tests/rules/test_phase10_tiny_entries.py replays the rule on the same inputs.
+
+cases:
+  # 0.0000001 BTC at 60,000 € = 0.006 €: a deposit worth under a cent is a bonus.
+  - name: incoming_below_one_cent
+    day: "2026-11-03"
+    legs: [{units: "0.0000001", price: "60000"}]
+    expect: cashback_reward
+
+  # The same units going out: a fee.
+  - name: outgoing_below_one_cent
+    day: "2026-11-03"
+    legs: [{units: "-0.0000001", price: "60000"}]
+    expect: fee
+
+  # Exactly one cent is not below one cent: asked.
+  - name: exactly_one_cent
+    day: "2026-11-03"
+    legs: [{units: "0.0000001", price: "100000"}]
+    expect: null
+
+  # 0.00999 €, compared exactly: below.
+  - name: just_under_one_cent
+    day: "2026-11-03"
+    legs: [{units: "0.00000999", price: "1000"}]
+    expect: cashback_reward
+
+  # 18 decimals of units times a price: 0.0099999999999 € is still below.
+  - name: many_decimals
+    day: "2026-11-03"
+    legs: [{units: "0.000000099999999999", price: "100000"}]
+    expect: cashback_reward
+
+  # No stored price of that day: never guessed, still asked.
+  - name: unpriced
+    day: "2026-11-03"
+    legs: [{units: "0.0000001", price: null}]
+    expect: null
+
+  # A token the price source values at 0 €: worth 0 €, below a cent.
+  - name: priced_at_zero
+    day: "2026-11-03"
+    legs: [{units: "250", price: "0"}]
+    expect: cashback_reward
+
+  # A wallet transaction's two receipts the same way: 0.005 € + 0.001 € = 0.006 €.
+  - name: two_legs_in
+    day: "2026-11-03"
+    legs: [{units: "0.5", price: "0.01"}, {units: "0.2", price: "0.005"}]
+    expect: cashback_reward
+
+  # Together 0.012 €: each under a cent, the transaction is not.
+  - name: two_legs_together_not_below
+    day: "2026-11-03"
+    legs: [{units: "0.6", price: "0.01"}, {units: "0.6", price: "0.01"}]
+    expect: null
+
+  # One leg in, one out: what moved is a swap or a payment, never booked as one kind.
+  - name: mixed_directions
+    day: "2026-11-03"
+    legs: [{units: "1", price: "0.001"}, {units: "-1", price: "0.001"}]
+    expect: null
+
+  # One of two legs unpriced: the worth is unknown.
+  - name: one_leg_unpriced
+    day: "2026-11-03"
+    legs: [{units: "0.1", price: "0.01"}, {units: "0.1", price: null}]
+    expect: null
+
+  # No leg (a transaction with only its fee): nothing to book.
+  - name: no_legs
+    day: "2026-11-03"
+    legs: []
+    expect: null
+
+  # The movement's own EUR amount wins over the day's price (the lots' cost, D188 (1)).
+  - name: own_eur_amount_below
+    day: "2026-11-03"
+    legs: [{units: "0.001", price: "60000", eur: "0.004"}]
+    expect: cashback_reward
+
+  - name: own_eur_amount_without_price
+    day: "2026-11-03"
+    legs: [{units: "-0.001", price: null, eur: "-0.02"}]
+    expect: null
+
+  # A real amount.
+  - name: a_real_amount
+    day: "2026-11-03"
+    legs: [{units: "-0.25", price: "2000"}]
+    expect: null
+
+  # Before the first version's day no version is in force: asked.
+  - name: before_the_first_version
+    day: "2009-01-02"
+    legs: [{units: "0.0000001", price: "60000"}]
+    expect: null
+
+  # A later version applies from its own day; the earlier one before it (versioned data).
+  - name: a_later_version_from_its_day
+    day: "2027-02-01"
+    rule:
+      versions:
+        - {from: "2009-01-03", below_eur: "0.01", incoming: cashback_reward, outgoing: fee}
+        - {from: "2027-01-01", below_eur: "0.05", incoming: cashback_reward, outgoing: fee}
+    legs: [{units: "0.0003", price: "100"}]
+    expect: cashback_reward
+
+  - name: the_earlier_version_before_the_later_day
+    day: "2026-12-31"
+    rule:
+      versions:
+        - {from: "2009-01-03", below_eur: "0.01", incoming: cashback_reward, outgoing: fee}
+        - {from: "2027-01-01", below_eur: "0.05", incoming: cashback_reward, outgoing: fee}
+    legs: [{units: "0.0003", price: "100"}]
+    expect: null

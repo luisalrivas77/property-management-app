@@ -35,6 +35,7 @@ from fixture_models_goal_moved import GoalMovedFixture, KindPlanPartsFixture
 from fixture_models_money_weighted import MoneyWeightedFixture
 from fixture_models_payee_subscription import PayeeSubscriptionFixture
 from fixture_models_point7_etf import FundSourcesFixture, RestOfYearFixture
+from fixture_models_tiny_entries import TinyEntriesFixture
 from pydantic import AfterValidator, Field, model_validator
 
 from hausbuch.rules.health.month import cashflow_rows, household_month, rental_month
@@ -1922,6 +1923,7 @@ MODELS: dict[str, type[Schema]] = {
     "sell_plan": SellPlanFixture,  # §7.26 (a), (b)
     "coin_average": CoinAverageFixture,  # §7.33
     "payee_subscription": PayeeSubscriptionFixture,  # §7.35 (a)
+    "tiny_entries": TinyEntriesFixture,  # §7.42 (c)
 }
 
 

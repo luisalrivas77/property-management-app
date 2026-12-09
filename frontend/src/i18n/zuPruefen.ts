@@ -1,7 +1,11 @@
 // The redesign of Zu prüfen (phase 10 §7.35, mockup 35a): the payment panel's facts, the card
 // „So zählt die Zahlung“, the rule card and the list's section cards. German first, English
 // beside it (glossary.md).
+import type { components } from "@/api/types";
+
 import { defineMessages } from "./core";
+
+type IbanOff = Exclude<components["schemas"]["TransferIbanOutcome"], "learned">;
 
 const de = {
   // the payment panel's facts (D469)
@@ -73,6 +77,9 @@ const de = {
   bulkLine: "Eine Zahlung ohne Haken bleibt in der Liste. Es wird keine Regel gelernt.",
   // an item's panel (D466)
   panelReconcile: "Kontoauszug abstimmen",
+  panelHoldings: "Bestand abstimmen",
+  panelWhichIsRight: "Welche Angabe stimmt?",
+  panelPrice: "Kurs",
   panelDuplicate: "Doppelt gebucht?",
   panelCounterpart: "Gegenbuchung",
   panelWhatWasIt: "Was war das?",
@@ -97,6 +104,18 @@ const de = {
   whatAppBooks: "Was die App bucht",
   transferBooks:
     "Beide Buchungen werden als Übertrag zwischen euren eigenen Konten verknüpft: das Geld wechselt nur das Konto und zählt weder als Ausgabe noch als Einnahme.",
+  // §7.42 (D590–D592): the transfer's IBAN tick and why it is greyed out.
+  ibanTick: "Künftig solche Überträge automatisch verknüpfen",
+  ibanTickOff: (outcome: IbanOff) =>
+    ({
+      unnamed: "Die Zahlung nennt keine IBAN, an der die App solche Überträge erkennen könnte.",
+      not_private: "Nur bei Zahlungen von einem privaten Konto.",
+      known: "Die App kennt diese IBAN schon als die des Kontos.",
+      holds_other: "Das Konto hat schon eine andere IBAN; die App überschreibt sie nicht.",
+      own_account: "Diese IBAN gehört schon zu einem anderen eigenen Konto.",
+      shared: "Über diese IBAN zahlen auch andere Empfänger.",
+      payee: "Diese IBAN gehört zu einem Zahlungsempfänger mit eigener Zuordnung.",
+    })[outcome],
 };
 
 const en: typeof de = {
@@ -163,6 +182,9 @@ const en: typeof de = {
   ofTicked: (n, of) => `${n} of ${of}`,
   bulkLine: "A payment without a tick stays in the list. No rule is learned.",
   panelReconcile: "Reconcile the statement",
+  panelHoldings: "Reconcile the holdings",
+  panelWhichIsRight: "Which one is right?",
+  panelPrice: "Price",
   panelDuplicate: "Booked twice?",
   panelCounterpart: "Counterpart",
   panelWhatWasIt: "What was it?",
@@ -186,6 +208,17 @@ const en: typeof de = {
   whatAppBooks: "What the app books",
   transferBooks:
     "Both bookings are linked as a transfer between your own accounts: the money only changes account and counts neither as spending nor as income.",
+  ibanTick: "Link such transfers automatically from now on",
+  ibanTickOff: (outcome: IbanOff) =>
+    ({
+      unnamed: "The payment names no IBAN the app could recognise such transfers by.",
+      not_private: "Only for payments from a private account.",
+      known: "The app already knows this IBAN as the account's.",
+      holds_other: "The account already has another IBAN; the app does not overwrite it.",
+      own_account: "This IBAN already belongs to another own account.",
+      shared: "Other payees are paid through this IBAN too.",
+      payee: "This IBAN belongs to a payee with its own booking.",
+    })[outcome],
 };
 
 export const zuPruefen = defineMessages({ de, en });

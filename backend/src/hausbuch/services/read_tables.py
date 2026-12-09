@@ -454,10 +454,13 @@ TABLES: dict[str, frozenset[str]] = {
             "bank_sync",
             "carried_counterparty",
             "chain_pair",
+            # an unmatched exchange withdrawal's to-do (exchange.imports.withdrawal_history_todo)
+            "event:account.withdrawal_history_checked",
             "event:transaction.allocated",
             "event:transaction.reallocated",
             "event:wallet.deposit_looked_up",
             "exchange_withdrawal_pair",
+            "matching_rule",  # phase 10 D592 amended: the tick's payee check
             "movement_group",
             "statement_import",
             "transaction",

@@ -466,6 +466,27 @@ class AccountCreated(Schema):
     external_ref_masked: str | None = None
 
 
+class AccountIbanLearned(Schema):
+    """Phase 10 §7.42 (D590, D593): the counterparty IBAN of a bank line became an own
+    account's (its IBAN, or a credit card's payment IBAN when `payment`) by a person's tick
+    „Künftig solche Überträge automatisch verknüpfen“ on a transfer's link; masked only."""
+
+    iban_masked: MaskedIban
+    payment: bool = False
+    transaction_id: UUID
+    # D593 amended: the learned rules learning switched off, which forgetting switches on.
+    rules_switched_off: list[UUID] = Field(default_factory=list)
+
+
+class AccountIbanForgotten(Schema):
+    """Phase 10 §7.42 (D593): a person forgot an IBAN learned by the tick; the account holds
+    none again (masked only), and the rules its learning switched off are on again."""
+
+    iban_masked: MaskedIban
+    payment: bool = False
+    rules_switched_on: list[UUID] = Field(default_factory=list)
+
+
 class StatementImported(Schema):
     account_id: UUID
     document_id: UUID
@@ -1642,6 +1663,8 @@ class EventType(StrEnum):
 
     ACCOUNT_CREATED = "account.created"
     ACCOUNT_UPDATED = "account.updated"
+    ACCOUNT_IBAN_LEARNED = "account.iban_learned"  # phase 10 §7.42 (D590)
+    ACCOUNT_IBAN_FORGOTTEN = "account.iban_forgotten"  # phase 10 §7.42 (D593)
     # Phase 5 (§8 names them bank.*; see the payloads' comment)
     ACCOUNT_CONNECTION_CREATED = "account.connection_created"
     ACCOUNT_CONNECTION_UPDATED = "account.connection_updated"
@@ -1711,6 +1734,7 @@ class EventType(StrEnum):
 
     RULE_CREATED = "rule.created"
     RULE_DISABLED = "rule.disabled"
+    RULE_ENABLED = "rule.enabled"  # phase 10 D593 amended: a forgotten tick's rules back on
 
     HEALTH_SNAPSHOT_STORED = "health.snapshot_stored"  # phase 9 D242, §11.6
     HOUSEHOLD_SCENARIO_CREATED = "household_scenario.created"  # phase 9 D248, §11.6
@@ -1862,6 +1886,13 @@ EVENT_CATALOG: dict[EventType, EventSpec] = {
     E.USER_ENROLLED: EventSpec(UserEnrolled, "forbidden", "Enrolled through a link"),
     E.ACCOUNT_CREATED: EventSpec(AccountCreated, "forbidden", "Bank account recorded"),
     E.ACCOUNT_UPDATED: EventSpec(Updated, "forbidden", "Bank account fields changed"),
+    # Phase 10 §7.42
+    E.ACCOUNT_IBAN_LEARNED: EventSpec(
+        AccountIbanLearned, "forbidden", "An own account's IBAN learned from a transfer's tick"
+    ),
+    E.ACCOUNT_IBAN_FORGOTTEN: EventSpec(
+        AccountIbanForgotten, "forbidden", "An IBAN learned from a transfer's tick forgotten"
+    ),
     # Phase 5
     E.ACCOUNT_CONNECTION_CREATED: EventSpec(
         BankConnectionRecorded, "forbidden", "Bank connection (FinTS) recorded"
@@ -2011,6 +2042,7 @@ EVENT_CATALOG: dict[EventType, EventSpec] = {
     ),
     E.RULE_CREATED: EventSpec(RuleRecorded, "forbidden", "Matching rule learned"),
     E.RULE_DISABLED: EventSpec(RuleRecorded, "forbidden", "Matching rule disabled"),
+    E.RULE_ENABLED: EventSpec(RuleRecorded, "forbidden", "Matching rule enabled again"),
     # Phase 9
     E.HEALTH_SNAPSHOT_STORED: EventSpec(
         HealthSnapshotStored, "forbidden", "A closed month's key figures stored (D242)"

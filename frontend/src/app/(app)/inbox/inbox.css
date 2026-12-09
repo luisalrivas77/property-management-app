@@ -814,6 +814,12 @@ button.zp-icon-button {
   min-height: 46px;
   text-align: center;
 }
+/* A label that wraps (320 px: „Keine Überweisung – Zahlung anders zuordnen“ on four lines)
+   keeps clear of the button's border. */
+.zp-two-buttons > a.button-link {
+  padding-block: 8px;
+  line-height: 1.25;
+}
 /* Frame 13: the movement's question bold, its answers compact buttons side by side. */
 .zp-kind-panel .zp-panel-actions > .stack {
   width: 100%;

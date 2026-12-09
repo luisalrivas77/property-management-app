@@ -197,7 +197,7 @@ function AccountOverview({
       </DetailPanel>
     ) : subs.data.id === id ? (
       <DetailPanel title={c.dataPanelTitle} backLabel={data.label} onClose={subs.data.close}>
-        <FactsPanelBody account={data} />
+        <FactsPanelBody account={data} onChanged={onReload} />
       </DetailPanel>
     ) : selectedImport && statements.data ? (
       <DetailPanel title={c.statementPanelTitle} backLabel={data.label} onClose={subs.statement.close}>

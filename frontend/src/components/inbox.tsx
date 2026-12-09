@@ -99,7 +99,8 @@ import { todosText } from "@/i18n/todos";
 import { ErrorNotice } from "@/lib/ErrorNotice";
 import { notifyInboxChanged, withBudgetCards } from "@/lib/inboxCount";
 
-import { BalanceForm, DuplicateCard, OpeningFromClosing } from "./accounts";
+import { BalanceForm, OpeningFromClosing } from "./accounts";
+import { DuplicateCard } from "./statementCards";
 import { documentLabel, ImportStoredExchangeExport, ImportStoredStatement, UploadControl } from "./documents";
 import { ConfirmWithdrawals, ExchangeUnreconciledActions, formatUnits, MovementAnswers } from "./exchange";
 import { ALLOCATION_CATEGORY, APP_SECRETS_ANCHOR, CHAIN, INBOX_ITEM_KIND, STATEMENT_FORMAT } from "./labels";
@@ -154,29 +155,106 @@ type Section = (typeof SECTIONS)[number];
 
 const SECTION_BY_KEY = Object.fromEntries(SECTIONS.map((section) => [section.key, section])) as Record<SectionKey, Section>;
 
+/** §7.42 (b), D599: the panel every kind opens, after mockup 35a's „Nothing lost“ table. `row`: one
+ * button in the list row, no panel (frame 15, IN_ROW); `payment`: the payment panel (frames 4–11);
+ * `statement`: frame 12 (a figure to reconcile); `answers`: frame 13 (what was it, answers as
+ * buttons); `pick`: frame 14 (a counterpart, what the app books); `duplicate`: two lines side by
+ * side. A Record over the API's union: a new kind does not compile until it is placed here. */
+type PanelPattern = "row" | "payment" | "statement" | "answers" | "pick" | "duplicate";
+export const PANEL_PATTERN: Record<InboxItemKind, PanelPattern> = {
+  proposal: "row",
+  read_failed: "row",
+  blocked_tenant_data: "row",
+  statement_no_bookings: "row",
+  email_received: "row",
+  email_failed: "row",
+  email_inbox_failed: "row",
+  reminder: "row",
+  questionnaire_open: "row",
+  budget_check: "row",
+  app_secret_unreadable: "row",
+  bank_approval_needed: "row",
+  bank_sync_failed: "row",
+  bank_balance_drift: "row",
+  bank_statements_refused: "row",
+  wallet_sync: "row",
+  price_source_failed: "row",
+  allocation_proposed: "payment",
+  unmatched: "payment",
+  spending_kind: "payment",
+  import_pending_balance: "statement",
+  import_unreconciled: "statement",
+  exchange_pending_balance: "statement",
+  exchange_unreconciled: "statement",
+  wallet_unreconciled: "statement",
+  wallet_coins_left: "statement",
+  holdings_mismatch: "statement",
+  exchange_movement: "answers",
+  exchange_withdrawals: "answers",
+  wallet_groups: "answers",
+  wallet_change: "answers",
+  wallet_question: "answers",
+  depot_trade_without_units: "answers",
+  depot_statement_trade_differs: "answers",
+  transfer_link: "pick",
+  transfer_unmatched: "pick",
+  returned_payment: "pick",
+  property_cost_row: "pick",
+  property_cost_bill: "pick",
+  property_cost_year: "pick",
+  property_cost_document: "pick",
+  price_no_source: "pick",
+  price_report_differs: "pick",
+  possible_duplicate: "duplicate",
+};
+
 /** §7.35 (c) 1, D466: the kinds whose one button stays in the list row (mockup 35a frame 15 and
  * its „Nothing lost“ table): the document kinds, the mail and bank cards, a reminder, the
  * Jahresfragen, „Budget prüfen“, the keys, a wallet's failed read and a fund's missing price.
- * Every other kind opens its panel on „›“ (`#d-punkt-<item>`), the payments their own. */
-const IN_ROW: ReadonlySet<InboxItemKind> = new Set<InboxItemKind>([
-  "proposal",
-  "read_failed",
-  "blocked_tenant_data",
-  "statement_no_bookings",
-  "email_received",
-  "email_failed",
-  "email_inbox_failed",
-  "reminder",
-  "questionnaire_open",
-  "budget_check",
-  "app_secret_unreadable",
-  "bank_approval_needed",
-  "bank_sync_failed",
-  "bank_balance_drift",
-  "bank_statements_refused",
-  "wallet_sync",
-  "price_source_failed",
-]);
+ * Every other kind opens its panel on „›“ (`#d-punkt-<item>`), the payments their own. Read from
+ * PANEL_PATTERN (§7.42 (b)), the one list. */
+const IN_ROW: ReadonlySet<InboxItemKind> = new Set<InboxItemKind>(
+  (Object.keys(PANEL_PATTERN) as InboxItemKind[]).filter((kind) => PANEL_PATTERN[kind] === "row"),
+);
+
+/** The action card's title and icon per kind of the patterns (frames 12–14), so a kind takes its
+ * frame's words, not its section's: a held balance „Bestand abstimmen“, a property cost „Was die
+ * App bucht“, a price „Kurs“. */
+type ActionTitle =
+  | "panelReconcile"
+  | "panelHoldings"
+  | "panelDuplicate"
+  | "panelCounterpart"
+  | "panelWhatWasIt"
+  | "panelWhichIsRight"
+  | "whatAppBooks"
+  | "panelPrice";
+const KIND_ACTION: Partial<Record<InboxItemKind, { title: ActionTitle; icon: ZpIconName }>> = {
+  import_pending_balance: { title: "panelReconcile", icon: "statement" },
+  import_unreconciled: { title: "panelReconcile", icon: "statement" },
+  exchange_pending_balance: { title: "panelHoldings", icon: "coins" },
+  exchange_unreconciled: { title: "panelHoldings", icon: "coins" },
+  wallet_unreconciled: { title: "panelHoldings", icon: "wallet" },
+  wallet_coins_left: { title: "panelHoldings", icon: "wallet" },
+  holdings_mismatch: { title: "panelHoldings", icon: "statement" },
+  exchange_movement: { title: "panelWhatWasIt", icon: "coins" },
+  exchange_withdrawals: { title: "panelWhatWasIt", icon: "coins" },
+  wallet_groups: { title: "panelWhatWasIt", icon: "wallet" },
+  wallet_change: { title: "panelWhatWasIt", icon: "wallet" },
+  wallet_question: { title: "panelWhatWasIt", icon: "wallet" },
+  depot_trade_without_units: { title: "panelWhatWasIt", icon: "swap" },
+  depot_statement_trade_differs: { title: "panelWhichIsRight", icon: "swap" },
+  transfer_link: { title: "panelCounterpart", icon: "transfer" },
+  transfer_unmatched: { title: "panelCounterpart", icon: "transfer" },
+  returned_payment: { title: "panelCounterpart", icon: "transfer" },
+  property_cost_row: { title: "whatAppBooks", icon: "home" },
+  property_cost_bill: { title: "whatAppBooks", icon: "home" },
+  property_cost_year: { title: "whatAppBooks", icon: "home" },
+  property_cost_document: { title: "whatAppBooks", icon: "home" },
+  price_no_source: { title: "panelPrice", icon: "tag" },
+  price_report_differs: { title: "panelPrice", icon: "tag" },
+  possible_duplicate: { title: "panelDuplicate", icon: "copy" },
+};
 
 /** Whether the item opens a panel of its own (D466); a payment opens the payment panel. */
 export function opensPanel(item: InboxItem): boolean {
@@ -1113,19 +1191,10 @@ function OtherEntry({ item, data, onChanged }: { item: InboxItem; data: InboxDat
   );
 }
 
-/** The action card's title per section (frames 12–14). */
-const ACTION_TITLE: Partial<Record<SectionKey, "panelReconcile" | "panelDuplicate" | "panelCounterpart" | "panelWhatWasIt">> = {
-  imports: "panelReconcile",
-  duplicates: "panelDuplicate",
-  transfers: "panelCounterpart",
-  exchanges: "panelWhatWasIt",
-  wallets: "panelWhatWasIt",
-};
-
 /** An item's panel (`#d-punkt-<item>`). §7.35 „Left-outs“ 5 (D491): the kinds mockup 35a draws
  * have their own layout, frame 12 a statement's balance (StatementPanel), frame 13 an exchange's
- * movement (MovementPanel), frame 14 a transfer to link (TransferPanel); every other kind keeps
- * D466's layout (GenericPanel). */
+ * movement (MovementPanel), frame 14 a transfer to link (TransferPanel); §7.42 (b), D599: every
+ * other kind takes its frame's pattern (KindPanel, PANEL_PATTERN). */
 export function ItemPanel({ item, data, onChanged }: { item: InboxItem; data: InboxData; onChanged: () => void }) {
   const imp =
     (item.kind === "import_pending_balance" || item.kind === "import_unreconciled") && item.import_id
@@ -1138,14 +1207,16 @@ export function ItemPanel({ item, data, onChanged }: { item: InboxItem; data: In
   if (open && open.code !== "transfer.partial" && open.candidates.length > 0) {
     return <TransferPanel item={item} open={open} accounts={data.accounts} onChanged={onChanged} />;
   }
-  return <GenericPanel item={item} data={data} onChanged={onChanged} />;
+  return <KindPanel item={item} data={data} onChanged={onChanged} />;
 }
 
-/** §7.35 (c) 1, D466 (frames 12–14): an item's panel. The main card in its section's colour
- * holds the figure (an amount or units) or the kind, the chips and the details; the action card
- * holds the question and today's buttons and fields, a form inline rather than behind a dialog;
- * „Warum fragt die App?“ the reasoning, a reminder's „Was tun“ and the action's explanations. */
-function GenericPanel({ item, data, onChanged }: { item: InboxItem; data: InboxData; onChanged: () => void }) {
+/** §7.42 (b), D599 (after §7.35 (c) 1, D466): the panel of a kind mockup 35a does not draw, in its
+ * frame's card style (PANEL_PATTERN). What it is: the main card in its section's colour, the figure
+ * (an amount or units) or the kind, the day and the kind as chips, the details. The one question
+ * and today's buttons and fields in the action card, titled by the kind's frame (KIND_ACTION);
+ * „Warum fragt die App?“ its own card: the reasoning, a reminder's „Was tun“ and the action's
+ * explanations. The buttons are EntryAction's, unchanged: what they do and save stays. */
+function KindPanel({ item, data, onChanged }: { item: InboxItem; data: InboxData; onChanged: () => void }) {
   const t = useT(inbox);
   const z = useT(zuPruefen);
   const [slot, setSlot] = useState<HTMLDivElement | null>(null);
@@ -1154,9 +1225,10 @@ function GenericPanel({ item, data, onChanged }: { item: InboxItem; data: InboxD
   const reminder = item.kind === "reminder" && item.reminder_id ? data.reminders.get(item.reminder_id) : undefined;
   const todo = reminder ? reminderTodo(reminder) : null;
   const why = !!item.reasoning || !!todo;
-  const actionTitle = ACTION_TITLE[section.key];
+  const action = KIND_ACTION[item.kind];
+  const actionTitle = action ? z[action.title] : z.panelWhatToDo;
   return (
-    <>
+    <div className={`stack zp-editor zp-kind-panel zp-pattern-${PANEL_PATTERN[item.kind]}`}>
       <PanelHead
         eyebrow={z.sectionEyebrow(t[section.title])}
         tone={section.tone}
@@ -1180,8 +1252,8 @@ function GenericPanel({ item, data, onChanged }: { item: InboxItem; data: InboxD
           </dl>
         ) : null}
       </PanelHead>
-      <Card variant="top" tone={section.tone} label={actionTitle ? z[actionTitle] : z.panelWhatToDo} className="zp-card zp-action">
-        <CardHead icon={<ZpIcon name={section.icon} />}>{actionTitle ? z[actionTitle] : z.panelWhatToDo}</CardHead>
+      <Card variant="top" tone={section.tone} label={actionTitle} className="zp-card zp-action">
+        <CardHead icon={<ZpIcon name={action?.icon ?? section.icon} />}>{actionTitle}</CardHead>
         {/* An exchange movement's answers ask the movement's own question (MovementAnswers). */}
         {item.question && !(item.kind === "exchange_movement" && item.movement_id && data.movements.has(item.movement_id)) ? (
           <p className="zp-question">{item.question}</p>
@@ -1204,7 +1276,7 @@ function GenericPanel({ item, data, onChanged }: { item: InboxItem; data: InboxD
           <div ref={setSlot} />
         </Card>
       ) : null}
-    </>
+    </div>
   );
 }
 
@@ -1635,7 +1707,7 @@ function EntryAction({
       const first = pair ? data.transactions.get(pair.transaction_id) : undefined;
       const later = pair ? data.transactions.get(pair.other_transaction_id) : undefined;
       if (!pair || !first || !later) return null;
-      return <DuplicateCard pair={pair} first={first} later={later} imports={data.imports} onDecided={onChanged} />;
+      return <DuplicateCard pair={pair} first={first} later={later} imports={data.imports} onDecided={onChanged} bare />;
     }
     case "questionnaire_open":
       // phase 4b D110: the one card for last year's open Jahresfragen leads into the flow.
@@ -1903,6 +1975,7 @@ type OpenReturn = components["schemas"]["OpenReturn"];
 type TransferLegView = components["schemas"]["TransferLegView"];
 type TransferLinkRequest = components["schemas"]["TransferLinkRequest"];
 type TransferLinkKind = components["schemas"]["TransferLinkKind"];
+type TransferIbanOutcome = components["schemas"]["TransferIbanOutcome"];
 type TaxInputCreate = components["schemas"]["TaxInputCreate"];
 type PrivateCostValue = components["schemas"]["PrivateCostValue"];
 
@@ -1931,12 +2004,21 @@ function legFigure(leg: TransferLegView): string {
 /** POST /transfers' body: the leg paid out is the out leg, each by its table (D162). A coin
  * candidate carries the kind its link takes (chain, bridge or wrap, from the API), which the
  * accounts alone cannot tell. */
-function linkBody(accounts: Map<string, Account>, leg: TransferLegView, other: TransferLegView, remember = false): TransferLinkRequest {
+function linkBody(
+  accounts: Map<string, Account>,
+  leg: TransferLegView,
+  other: TransferLegView,
+  remember = false,
+  rememberIban = false,
+): TransferLinkRequest {
   const [out, in_] = legSends(leg) ? [leg, other] : [other, leg];
   const learn = learnBox(leg, other);
   return {
     remember_deposit_address: remember && learn?.kind === "deposit",
     remember_withdrawal_pair: remember && learn?.kind === "withdrawal",
+    // §7.42 (D590): the tick, sent only where the server offers it (the IBAN is read from the
+    // stored line, never sent).
+    remember_iban: rememberIban && other.link_tick === "learned",
     rebook: other.rebook_on_link,
     kind: other.link_kind ?? linkKind(accounts, out, in_),
     out_transaction_id: out.source === "transaction" ? out.id : null,
@@ -2039,6 +2121,9 @@ function TransferPick({
   const rebook = chosen?.rebook_on_link === true;
   const learn = chosen ? learnBox(open.leg, chosen) : null;
   const [remember, setRemember] = useState(true);
+  // §7.42 (D590, Q-O385): the IBAN tick starts unticked; only the person's tick learns.
+  const [rememberIban, setRememberIban] = useState(false);
+  const ibanTick = chosen?.link_tick ?? null;
 
   async function link() {
     const other = open.candidates.find((candidate) => candidate.id === choice);
@@ -2046,7 +2131,7 @@ function TransferPick({
     setBusy(true);
     setError(null);
     try {
-      await ok(api.POST("/api/transfers", { body: linkBody(accounts, open.leg, other, remember) }));
+      await ok(api.POST("/api/transfers", { body: linkBody(accounts, open.leg, other, remember, rememberIban) }));
       onLinked();
     } catch (caught) {
       setError(caught);
@@ -2100,6 +2185,7 @@ function TransferPick({
               <input type="checkbox" checked={remember} onChange={(event) => setRemember(event.target.checked)} /> {learn.text}
             </label>
           ) : null}
+          {ibanTick ? <IbanTick outcome={ibanTick} checked={rememberIban} onChange={setRememberIban} /> : null}
         </Card>
         {beforeButtons}
         <div className="row zp-submit zp-two-buttons">
@@ -2131,10 +2217,43 @@ function TransferPick({
           <input type="checkbox" checked={remember} onChange={(event) => setRemember(event.target.checked)} /> {learn.text}
         </label>
       ) : null}
+      {ibanTick ? <IbanTick outcome={ibanTick} checked={rememberIban} onChange={setRememberIban} /> : null}
       {button}
       {notTransfer}
       <ErrorNotice error={error} />
     </fieldset>
+  );
+}
+
+/** §7.42 (D590–D592, mockup 35a frame 14): the tick „Künftig solche Überträge automatisch
+ * verknüpfen“ under „Was die App bucht“. Offered where the server says the IBAN can be learned
+ * (`link_tick` learned); otherwise shown greyed out with one short reason, as the rule card
+ * (D463). */
+function IbanTick({
+  outcome,
+  checked,
+  onChange,
+}: {
+  outcome: TransferIbanOutcome;
+  checked: boolean;
+  onChange: (checked: boolean) => void;
+}) {
+  const z = useT(zuPruefen);
+  const id = useId();
+  if (outcome === "learned") {
+    return (
+      <label className="inline zp-iban-tick" htmlFor={id}>
+        <input id={id} type="checkbox" checked={checked} onChange={(event) => onChange(event.target.checked)} /> {z.ibanTick}
+      </label>
+    );
+  }
+  return (
+    <div className="zp-rule-off zp-iban-tick">
+      <label className="inline" htmlFor={id}>
+        <input id={id} type="checkbox" checked={false} disabled /> {z.ibanTick}
+      </label>
+      <p className="muted hint">{z.ibanTickOff(outcome)}</p>
+    </div>
   );
 }
 

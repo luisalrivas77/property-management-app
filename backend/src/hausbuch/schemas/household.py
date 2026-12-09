@@ -679,6 +679,27 @@ class DepositIbanOutcome(StrEnum):
     OWN_ACCOUNT = "own_account"
 
 
+class TransferIbanOutcome(StrEnum):
+    """Phase 10 §7.42 (D590–D592): what the transfer panel's tick „Künftig solche Überträge
+    automatisch verknüpfen“ does with the counterparty IBAN of the pair's bank line for the
+    other leg's account (services.transfers._Ticks, accounts.transfer_iban_outcome).
+    learned: the IBAN becomes that account's (offered; on POST /transfers, it was learned).
+    Every other value greys the tick out with its reason: unnamed (neither leg is a bank line
+    naming an IBAN), not_private (the line is the rental account's), known (the other account
+    holds this IBAN already), holds_other (it holds another one, never overwritten),
+    own_account (another own account holds it), shared (other payees use it too). No value
+    and no field name of a card holds the word „IBAN“: a card never names one (tests/api)."""
+
+    LEARNED = "learned"
+    NO_IBAN = "unnamed"
+    NOT_PRIVATE = "not_private"
+    KNOWN = "known"
+    HAS_IBAN = "holds_other"
+    OWN_ACCOUNT = "own_account"
+    SHARED_IBAN = "shared"
+    PAYEE = "payee"  # D592 amended: a learned rule or a confirmed non-transfer line names it
+
+
 class TransferCandidate(Schema):
     out_leg: TransferLeg
     in_leg: TransferLeg
@@ -741,6 +762,9 @@ class TransferLinkRequest(TransferLinkCreate):
     the card's confirmed payment IBAN); otherwise transfer.legs_invalid."""
 
     rebook: bool = False
+    # Phase 10 §7.42 (D590): the tick „Künftig solche Überträge automatisch verknüpfen“. The
+    # IBAN is read from the stored bank line, never from the request; ignored for coin legs.
+    remember_iban: bool = False
     # D261 (2), (3), two coin legs only: a wallet send linked to an exchange's deposit teaches
     # the exchange's deposit address on that chain; an exchange's withdrawal linked to a
     # receipt on an own address teaches the pair (exchange, address). Ignored otherwise.
@@ -753,6 +777,8 @@ class TransferLink(TransferLinkCreate, Record):
     superseded_by: UUID | None = None
     # D261: what a remember box of POST /transfers did (None: none ticked, or not applicable).
     learned: LearnOutcome | None = None
+    # Phase 10 §7.42 (D590): what the IBAN tick did (None: not ticked, or a coin link).
+    iban_learned: TransferIbanOutcome | None = None
 
 
 class TransferLegView(Schema):
@@ -790,6 +816,11 @@ class TransferLegView(Schema):
     asset_symbol: str | None = None
     chain: str | None = None
     link_kind: TransferLinkKind | None = None
+    # Phase 10 §7.42 (D591): on a EUR candidate of GET /transfers/open, what the tick „Künftig
+    # solche Überträge automatisch verknüpfen“ would do for this pair (learned: offered; any
+    # other value greys it out with its reason). None on a coin leg, on the waiting leg itself
+    # and where D162 amended (8)'s own text says what the link does with the IBAN.
+    link_tick: TransferIbanOutcome | None = None
 
 
 class TransferLinkView(Schema):

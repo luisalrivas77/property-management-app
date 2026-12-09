@@ -83,7 +83,7 @@ function useSharedPanel(account: Account, onReload: () => void): ReactNode {
   if (subs.data.id === account.id) {
     return (
       <DetailPanel title={c.dataPanelTitle} backLabel={account.label} onClose={subs.data.close}>
-        <FactsPanelBody account={account} />
+        <FactsPanelBody account={account} onChanged={onReload} />
       </DetailPanel>
     );
   }
@@ -684,6 +684,7 @@ export function WalletPage({
               <OwnersCard account={account} owners={owners} link={ownersLink} />
               <HiddenTokens accountId={account.id} version={version} onChanged={changed} />
               <AnsweredGroups accountId={account.id} version={version} onChanged={changed} />
+              <AnsweredGroups accountId={account.id} version={version} onChanged={changed} byApp />
               <FactsCard account={account} link={factsLink} />
             </>
           )}

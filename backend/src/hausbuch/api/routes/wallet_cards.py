@@ -19,6 +19,7 @@ No answer carries an address in full, a transaction hash, a URL or a key (D179).
 
 from datetime import UTC, datetime
 from decimal import Decimal
+from typing import Literal
 from uuid import UUID
 
 from sqlalchemy import Connection
@@ -82,9 +83,12 @@ def wallet_group_answer(group_id: UUID, body: WalletGroupAnswerBody, cmd: Cmd) -
 
 
 @router.get("/wallets/{account_id}/answered")
-def wallet_answered_groups(account_id: UUID, cmd: Cmd) -> list[WalletAnsweredGroup]:
-    """The groups a person answered or confirmed, newest first (at most 50); no spam group."""
-    return cmd.read(wallet_groups.answered_groups, account_id)
+def wallet_answered_groups(
+    account_id: UUID, cmd: Cmd, by: Literal["person", "app"] = "person"
+) -> list[WalletAnsweredGroup]:
+    """The groups a person answered or confirmed, newest first (at most 50); no spam group.
+    `by=app`: the transactions worth under a cent the app booked (phase 10 D598 amended)."""
+    return cmd.read(wallet_groups.answered_groups, account_id, by_app=by == "app")
 
 
 @router.post("/groups/{group_id}/undo")

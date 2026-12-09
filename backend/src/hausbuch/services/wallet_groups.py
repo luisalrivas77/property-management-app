@@ -128,6 +128,9 @@ PERSON_UNDONE = "routing.person_undone"
 # The reason a spam verdict's sweep (demote, promote, the „Spam“ answer's other receipts)
 # records the groups it marks under: no person answered those, so none is listed as answered.
 PERSON_SPAM = "routing.person_spam"
+# Phase 10 §7.42 (c), D596: the reason a transaction worth under a cent booked by code is
+# recorded under (services.tiny_entries); „Antwort zurücknehmen“ takes it back (D598).
+TINY_ENTRY = "routing.tiny_entry"
 _LIMIT = 200
 _ANSWERED_LIMIT = 50
 
@@ -863,16 +866,17 @@ def _waiting_text(label: str, groups: int, coins: list[WaitingCoin], assets: dic
     return f"{text} ({count})."
 
 
-def _answered_by_person():
+def _answered_by_person(reason: str = PERSON):
     """The group carries a person's confirmation or answer (its movement_group.confirmed
-    event under PERSON)."""
+    event under PERSON); with TINY_ENTRY, a booking by code (phase 10 D598 amended: its own
+    fold „Von der App gebucht“)."""
     e, g = event_table.c, group_table.c
     return (
         select(e.id)
         .where(
             e.entity_id == g.id,
             e.type == EventType.MOVEMENT_GROUP_CONFIRMED.value,
-            e.payload["reason"].astext == PERSON,
+            e.payload["reason"].astext == reason,
         )
         .exists()
     )
@@ -909,7 +913,7 @@ def _linked_clause():
 
 
 def answered_groups(
-    conn: Connection, account_id: UUID, *, limit: int = _ANSWERED_LIMIT
+    conn: Connection, account_id: UUID, *, limit: int = _ANSWERED_LIMIT, by_app: bool = False
 ) -> list[WalletAnsweredGroup]:
     """GET /wallets/{id}/answered: the live groups a person answered or confirmed, newest
     first (at most `limit`), each with whether „Antwort zurücknehmen“ applies. A spam group
@@ -932,7 +936,7 @@ def answered_groups(
             g.status == GroupStatus.CONFIRMED.value,
             g.kind != GroupKind.SPAM.value,
             ~_spam_leg_clause(),
-            _answered_by_person(),
+            _answered_by_person(TINY_ENTRY if by_app else PERSON),
         )
         .order_by(g.occurred_at.desc(), g.id)
         .limit(limit)
@@ -1255,6 +1259,23 @@ def answer_group(ctx: CommandContext, group_id: UUID, body: WalletGroupAnswerBod
     return new_id
 
 
+def book_tiny_group(ctx: CommandContext, group_id: UUID, kind: MovementKind) -> UUID:
+    """Phase 10 §7.42 (c), D596: a transaction worth under a cent booked by code
+    (services.tiny_entries picked it under the wallet's lock): its proposed legs as `kind`,
+    its fee legs as fees, in a confirmed group of kind `reward` coming in, `transfer` going
+    out; recorded under TINY_ENTRY, so „Antwort zurücknehmen“ takes it back (D598)."""
+    row, moves = _open_group(ctx, group_id)
+    into = all(m.quantity > 0 for m in moves if m.kind != MovementKind.FEE.value)
+    group_kind = GroupKind.REWARD if into else GroupKind.TRANSFER
+
+    def change(m) -> _Change:
+        if m.kind == MovementKind.FEE.value:
+            return _confirmed(MovementKind.FEE)
+        return _confirmed(kind)
+
+    return _supersede(ctx, row, moves, kind=group_kind, change=change, reason=TINY_ENTRY)
+
+
 def _root_movement(ctx: CommandContext, move):
     """The row the sync wrote for this leg: back along superseded_by to the first one."""
     m = movement_table.c
@@ -1295,7 +1316,7 @@ def undo_group(ctx: CommandContext, group_id: UUID) -> UUID:
         .where(
             e.entity_id == group_id,
             e.type == EventType.MOVEMENT_GROUP_CONFIRMED.value,
-            e.payload["reason"].astext == PERSON,
+            e.payload["reason"].astext.in_((PERSON, TINY_ENTRY)),
         )
         .limit(1)
     ).first()
