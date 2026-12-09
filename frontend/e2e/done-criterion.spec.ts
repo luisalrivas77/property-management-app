@@ -157,9 +157,9 @@ test("the done criterion: ETW, loan, tenancy, lease, corrected move-in, History 
   });
 
   await test.step("the property shows who rents each unit, the tenant shows their tenancy", async () => {
-    // Phase 10 §7.38 (mockup 35d frames 1, 3): the flat's card on Immobilien lists each unit's
-    // tenancy with its cold rent; the row opens the tenancy's panel; a vacant unit reads „leer“.
-    await page.goto("/properties");
+    // Phase 10 §7.41 (mockup 35d frames 2, 3): the flat's panel lists each unit's tenancy with
+    // its cold rent; the row opens the tenancy's panel; a vacant unit reads „leer“.
+    await page.goto(propertyUrl);
     const tenancies = page.getByRole("list", { name: "Mietverhältnisse" });
     const flatRow = tenancies.getByRole("link").filter({ hasText: "WE 3 · Max Muster" });
     await expect(flatRow).toContainText("seit 01.07.2024"); // the corrected move-in
@@ -184,7 +184,8 @@ test("the done criterion: ETW, loan, tenancy, lease, corrected move-in, History 
 
     // Mieter left the menu (phase 10 D266): Immobilien leads to it.
     await navigateTo(page, "Immobilien");
-    await page.getByRole("link", { name: /^Mieter\b/ }).click();
+    await page.getByRole("link", { name: /^Wohnung Lindenstraße/ }).click();
+    await page.getByRole("complementary", { name: "Wohnung Lindenstraße" }).getByRole("link", { name: /^Mieter\b/ }).click();
     // Wait for the list: Immobilien itself has a „Max Muster“ link (a tenancy row opening its
     // panel), which a click made before the navigation lands would hit instead.
     await expect(page.getByRole("heading", { level: 1, name: "Mieter" })).toBeVisible();

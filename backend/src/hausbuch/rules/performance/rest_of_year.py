@@ -309,6 +309,29 @@ def rest_of_year(
     )
 
 
+def month_plan(
+    today: date,
+    first_month: int,
+    tenancies: Sequence[Tenancy],
+    loans: Mapping[Hashable, Sequence[Entry]],
+    costs: Sequence[CostLine],
+) -> RestOfYear:
+    """Today's month as the forecast's bases expect it (phase 10 §7.41 (b), D579): every basis's
+    amount in force in today's month, paid or not; a cost line only in a month on its cadence (a
+    quarterly cost falls in its quarter's month, never averaged). With nothing of today's month
+    paid yet it is exactly the forecast's rows of today's month (rest_of_year). The result's
+    `net_cash` is the flat's „Überschuss im Monat“; its months are today's alone (empty when
+    nothing is expected in it)."""
+    bases = _bases(today.year, today.month, first_month, tenancies, loans, costs)
+    rows = tuple(
+        Row(month, b.category, amount, b.key)
+        for b in bases
+        for month, amount in b.slots
+        if month == today.month
+    )
+    return RestOfYear(through_month=None, months=(today.month,) if rows else (), rows=rows)
+
+
 @dataclass(frozen=True)
 class LoanRate:
     months: int
@@ -377,16 +400,21 @@ class Forecast:
     loan_keys: frozenset[Hashable]
 
 
-def forecast_of(
+@dataclass(frozen=True)
+class _Inputs:
+    first_month: int
+    tenancies: list[Tenancy]
+    entries: dict[Hashable, list[Entry]]
+    costs: list[CostLine]
+
+
+def _inputs_of(
     facts: DraftFacts, loans: Mapping[Hashable, LoanTerms | None], today: date
-) -> Forecast | None:
-    """The running year's forecast of a property from its draft facts and its loans' own terms,
-    or None when the year is over (today is 31 Dec) or the handover is in a later year. A loan
-    without terms has no schedule and is left out, as GET …/performance/actuals leaves it out."""
+) -> _Inputs:
+    """The bases' inputs of a property in today's year: its tenancies' rent rows, its loans'
+    schedule entries due in the year (a loan without terms is left out) and its cost lines."""
     prop = facts.property
     year = today.year
-    if today >= date(year, 12, 31) or prop.purchase_date.year > year:
-        return None
     first = prop.purchase_date.month if prop.purchase_date.year == year else 1
     tenancies = [
         Tenancy(
@@ -426,9 +454,26 @@ def forecast_of(
         )
         for t in cost_templates(facts.allocations, today)
     ]
+    return _Inputs(first, tenancies, entries, costs)
+
+
+def forecast_of(
+    facts: DraftFacts, loans: Mapping[Hashable, LoanTerms | None], today: date
+) -> Forecast | None:
+    """The running year's forecast of a property from its draft facts and its loans' own terms,
+    or None when the year is over (today is 31 Dec) or the handover is in a later year. A loan
+    without terms has no schedule and is left out, as GET …/performance/actuals leaves it out."""
+    prop = facts.property
+    year = today.year
+    if today >= date(year, 12, 31) or prop.purchase_date.year > year:
+        return None
+    got_in = _inputs_of(facts, loans, today)
+    first, tenancies, entries = got_in.first_month, got_in.tenancies, got_in.entries
     rows = counted_rows(facts, year)
     booked_from = first_booked_month(rows, year)
-    got = rest_of_year(today, first, tenancies, entries, _paid(rows, year), costs, booked_from)
+    got = rest_of_year(
+        today, first, tenancies, entries, _paid(rows, year), got_in.costs, booked_from
+    )
     return Forecast(
         first_month=first,
         booked_from=booked_from,
@@ -436,3 +481,21 @@ def forecast_of(
         tenancy_keys=frozenset(t.key for t in tenancies),
         loan_keys=frozenset(entries),
     )
+
+
+def month_plan_of(
+    facts: DraftFacts, loans: Mapping[Hashable, LoanTerms | None], today: date
+) -> RestOfYear | None:
+    """The flat's „Überschuss im Monat“ (phase 10 §7.41 (b), D579): today's month as the
+    forecast's bases expect it (month_plan), from the same inputs as forecast_of; on 31 December
+    too. None before the handover's month and after the ownership ended. Raises RuleError like
+    build_schedule for a loan whose terms never amortise."""
+    prop = facts.property
+    if prop.purchase_date > today or (
+        prop.ownership_ended_on is not None and prop.ownership_ended_on < today
+    ):
+        return None
+    got = _inputs_of(facts, loans, today)
+    if today.year == prop.purchase_date.year and today.month < got.first_month:
+        return None
+    return month_plan(today, got.first_month, got.tenancies, got.entries, got.costs)

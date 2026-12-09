@@ -734,6 +734,85 @@ def health_check(args: argparse.Namespace, environ: Mapping[str, str]) -> int:
     return EXIT_ERROR
 
 
+# --- check-tenant-ibans ------------------------------------------------------------------
+
+
+def check_tenant_ibans(args: argparse.Namespace, environ: Mapping[str, str]) -> int:
+    """The release check of migration 0070 (phase 10 §7.41 (a), D576): applied right before the
+    deploy, the old image still runs a few minutes. Counts only, never a name or an IBAN:
+    tenant.created, .updated and .erased events recorded since `--since` (the time 0070 was
+    applied; until `--until`, default now), tenants whose own IBAN column holds an IBAN that is
+    not in force in their list (one the old image saved there), and IBAN rows of an erased
+    tenant. Read-only: the transaction is rolled back. Exit 0 when all three are 0."""
+    from sqlalchemy import exists, func, select
+
+    from hausbuch.db.session import workspace_transaction
+    from hausbuch.db.tables import event, tenant, tenant_iban
+
+    until = args.until or datetime.now(UTC)
+    if until <= args.since:
+        raise CliError("--until must be after --since")
+    engine = owner_engine(environ)
+    try:
+        try:
+            with workspace_transaction(engine, args.workspace) as conn:
+                events = conn.execute(
+                    select(event.c.type, func.count())
+                    .where(
+                        event.c.type.in_(("tenant.created", "tenant.updated", "tenant.erased")),
+                        event.c.recorded_at >= args.since,
+                        event.c.recorded_at < until,
+                    )
+                    .group_by(event.c.type)
+                ).all()
+                in_force = exists().where(
+                    tenant_iban.c.tenant_id == tenant.c.id,
+                    tenant_iban.c.iban_hmac == tenant.c.iban_hmac,
+                    tenant_iban.c.removed_at.is_(None),
+                )
+                removed = exists().where(
+                    tenant_iban.c.tenant_id == tenant.c.id,
+                    tenant_iban.c.iban_hmac == tenant.c.iban_hmac,
+                    tenant_iban.c.removed_at.is_not(None),
+                )
+                # An old-column IBAN the person removed from the list is not one the old image
+                # saved: removal leaves the column as it was (D576).
+                unlisted = conn.execute(
+                    select(func.count())
+                    .select_from(tenant)
+                    .where(
+                        tenant.c.erased_at.is_(None),
+                        tenant.c.iban_hmac.is_not(None),
+                        ~in_force,
+                        ~removed,
+                    )
+                ).scalar_one()
+                erased_rows = conn.execute(
+                    select(func.count())
+                    .select_from(tenant_iban.join(tenant, tenant.c.id == tenant_iban.c.tenant_id))
+                    .where(tenant.c.erased_at.is_not(None))
+                ).scalar_one()
+                raise _DryRun  # read-only
+        except _DryRun:
+            pass
+    except SQLAlchemyError as exc:
+        detail = type(getattr(exc, "orig", None) or exc).__name__
+        raise CliError(
+            f"could not reach the database ({detail}); check HAUSBUCH_ADMIN_DATABASE_URL and "
+            "that the database accepts this computer's address"
+        ) from None
+    finally:
+        engine.dispose()
+    counts = dict.fromkeys(("tenant.created", "tenant.updated", "tenant.erased"), 0)
+    counts.update({kind: number for kind, number in events})
+    for kind, number in counts.items():
+        print(f"{kind} events in the window: {number}")
+    print(f"tenants with an IBAN only in the old column: {unlisted}")
+    print(f"IBAN rows of an erased tenant: {erased_rows}")
+    clean = sum(counts.values()) == 0 and unlisted == 0 and erased_rows == 0
+    return EXIT_OK if clean else EXIT_ERROR
+
+
 # --- perf-overview --------------------------------------------------------------------
 
 
@@ -840,6 +919,17 @@ def recapture_months(args: argparse.Namespace, environ: Mapping[str, str]) -> in
     if args.dry_run:
         print("Probelauf: nichts gespeichert")
     return EXIT_OK
+
+
+def _aware_datetime(value: str) -> datetime:
+    """An ISO 8601 time with its UTC offset (a time without one is refused, not guessed)."""
+    try:
+        parsed = datetime.fromisoformat(value)
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"not an ISO 8601 time: {value!r}") from None
+    if parsed.tzinfo is None:
+        raise argparse.ArgumentTypeError(f"give the UTC offset too: {value!r}")
+    return parsed
 
 
 def _month(value: str) -> str:
@@ -1717,6 +1807,27 @@ def _parser() -> argparse.ArgumentParser:
         "--to", type=_month, default=None, help="the last month, YYYY-MM (default: last ended)"
     )
     checked.set_defaults(command=health_check, command_name="health-check")
+
+    tenant_ibans = commands.add_parser(
+        "check-tenant-ibans",
+        help="the release check of migration 0070: counts of tenant events recorded since it "
+        "was applied, of IBANs only in the tenant row's old column, and of IBAN rows of an "
+        "erased tenant (read-only, counts only)",
+    )
+    tenant_ibans.add_argument("--workspace", type=UUID, required=True, help="the workspace id")
+    tenant_ibans.add_argument(
+        "--since",
+        type=_aware_datetime,
+        required=True,
+        help="when 0070 was applied, ISO 8601 with its offset (2026-12-10T18:00:00+01:00)",
+    )
+    tenant_ibans.add_argument(
+        "--until",
+        type=_aware_datetime,
+        default=None,
+        help="when the new image went live, ISO 8601 with its offset (default: now)",
+    )
+    tenant_ibans.set_defaults(command=check_tenant_ibans, command_name="check-tenant-ibans")
 
     perf = commands.add_parser(
         "perf-overview",

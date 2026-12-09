@@ -13,6 +13,7 @@ import { collector, Field, FormBanner, Submit, useFormErrors } from "@/component
 import { blankToNull, decimalInput, toMoneyString } from "@/components/input";
 import { DEPOSIT_FORM, NOTICE_GIVEN_BY, options, RENT_MODEL } from "@/components/labels";
 import { RentTermsFields, toDueDay, type OperatingCostsTerms } from "@/components/taxInputs";
+import { Buttons, Card } from "@/components/kit";
 import { useT } from "@/i18n";
 import { tenancies } from "@/i18n/tenancies";
 
@@ -77,84 +78,88 @@ export function EditTenancyForm({ tenancy, onDone }: { tenancy: Tenancy; onDone:
 
   return (
     <form className="stack" onSubmit={submit} noValidate>
-      <Field
-        id="edit-fixed"
-        label={t.fixedField}
-        hint={t.fixedHint}
-        description={t.fixedDescription}
-        errors={form.of("fixed_term_until")}
-      >
-        <input type="date" value={fixedTermUntil} onChange={(e) => setFixedTermUntil(e.target.value)} />
-      </Field>
-      <Field
-        id="edit-model"
-        label={t.rentModel}
-        description={t.rentModelDescription}
-        errors={form.of("rent_model")}
-      >
-        <select value={rentModel} onChange={(e) => setRentModel(e.target.value as RentModel)}>
-          {options(RENT_MODEL).map(([value, text]) => (
-            <option key={value} value={value}>
-              {text}
-            </option>
-          ))}
-        </select>
-      </Field>
-      <RentTermsFields
-        idPrefix="edit"
-        dueDay={dueDay}
-        onDueDay={setDueDay}
-        terms={costTerms}
-        onTerms={setCostTerms}
-        errors={(key) => form.of(key)}
-      />
-      <Field
-        id="edit-deposit-form"
-        label={t.depositForm}
-        description={t.depositFormDescription}
-        errors={form.of("deposit_form")}
-      >
-        <select value={depositForm} onChange={(e) => setDepositForm(e.target.value as DepositKind)}>
-          {options(DEPOSIT_FORM).map(([value, text]) => (
-            <option key={value} value={value}>
-              {text}
-            </option>
-          ))}
-        </select>
-      </Field>
-      <Field
-        id="edit-deposit-amount"
-        label={t.depositAmount}
-        hint={t.depositAmountHint}
-        description={t.depositAmountDescription}
-        errors={form.of("deposit_amount")}
-      >
-        <input type="text" inputMode="decimal" value={depositAmount} onChange={(e) => setDepositAmount(e.target.value)} autoComplete="off" />
-      </Field>
-      <Field
-        id="edit-deposit-bank"
-        label={t.depositBank}
-        description={t.depositBankDescription}
-        errors={form.of("deposit_bank")}
-      >
-        <input type="text" value={depositBank} onChange={(e) => setDepositBank(e.target.value)} autoComplete="off" />
-      </Field>
-      <Field
-        id="edit-deposit-iban"
-        label={t.depositIban}
-        hint={t.depositIbanStored(tenancy.deposit_iban_masked ?? null)}
-        description={t.depositIbanDescription}
-        errors={form.of("deposit_iban")}
-      >
-        <input type="text" value={iban} onChange={(e) => setIban(e.target.value)} autoComplete="off" spellCheck={false} disabled={removeIban} />
-      </Field>
-      {tenancy.deposit_iban_masked ? (
-        <label className="inline">
-          <input type="checkbox" checked={removeIban} onChange={(e) => setRemoveIban(e.target.checked)} />
-          {t.depositIbanRemove}
-        </label>
-      ) : null}
-      <Submit busy={busy}>{t.save}</Submit>
+      <Card variant="top">
+        <Field
+          id="edit-fixed"
+          label={t.fixedField}
+          hint={t.fixedHint}
+          description={t.fixedDescription}
+          errors={form.of("fixed_term_until")}
+        >
+          <input type="date" value={fixedTermUntil} onChange={(e) => setFixedTermUntil(e.target.value)} />
+        </Field>
+        <Field
+          id="edit-model"
+          label={t.rentModel}
+          description={t.rentModelDescription}
+          errors={form.of("rent_model")}
+        >
+          <select value={rentModel} onChange={(e) => setRentModel(e.target.value as RentModel)}>
+            {options(RENT_MODEL).map(([value, text]) => (
+              <option key={value} value={value}>
+                {text}
+              </option>
+            ))}
+          </select>
+        </Field>
+        <RentTermsFields
+          idPrefix="edit"
+          dueDay={dueDay}
+          onDueDay={setDueDay}
+          terms={costTerms}
+          onTerms={setCostTerms}
+          errors={(key) => form.of(key)}
+        />
+        <Field
+          id="edit-deposit-form"
+          label={t.depositForm}
+          description={t.depositFormDescription}
+          errors={form.of("deposit_form")}
+        >
+          <select value={depositForm} onChange={(e) => setDepositForm(e.target.value as DepositKind)}>
+            {options(DEPOSIT_FORM).map(([value, text]) => (
+              <option key={value} value={value}>
+                {text}
+              </option>
+            ))}
+          </select>
+        </Field>
+        <Field
+          id="edit-deposit-amount"
+          label={t.depositAmount}
+          hint={t.depositAmountHint}
+          description={t.depositAmountDescription}
+          errors={form.of("deposit_amount")}
+        >
+          <input type="text" inputMode="decimal" value={depositAmount} onChange={(e) => setDepositAmount(e.target.value)} autoComplete="off" />
+        </Field>
+        <Field
+          id="edit-deposit-bank"
+          label={t.depositBank}
+          description={t.depositBankDescription}
+          errors={form.of("deposit_bank")}
+        >
+          <input type="text" value={depositBank} onChange={(e) => setDepositBank(e.target.value)} autoComplete="off" />
+        </Field>
+        <Field
+          id="edit-deposit-iban"
+          label={t.depositIban}
+          hint={t.depositIbanStored(tenancy.deposit_iban_masked ?? null)}
+          description={t.depositIbanDescription}
+          errors={form.of("deposit_iban")}
+        >
+          <input type="text" value={iban} onChange={(e) => setIban(e.target.value)} autoComplete="off" spellCheck={false} disabled={removeIban} />
+        </Field>
+        {tenancy.deposit_iban_masked ? (
+          <label className="inline">
+            <input type="checkbox" checked={removeIban} onChange={(e) => setRemoveIban(e.target.checked)} />
+            {t.depositIbanRemove}
+          </label>
+        ) : null}
+      </Card>
+      <Buttons>
+        <Submit busy={busy}>{t.save}</Submit>
+      </Buttons>
       <FormBanner errors={form.errors} />
     </form>
   );
@@ -200,26 +205,30 @@ export function DepositForm({ tenancy, receipt, onDone }: { tenancy: Tenancy; re
 
   return (
     <form className="stack" onSubmit={submit} noValidate>
-      <p className="muted">
-        {receipt ? t.depositCorrectionIntro : t.depositIntro}
-      </p>
-      <Field
-        id="deposit-received-amount"
-        label={t.amount}
-        description={t.amountDescription}
-        errors={form.of("amount")}
-      >
-        <input type="text" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} required autoComplete="off" />
-      </Field>
-      <Field
-        id="deposit-received-on"
-        label={t.receivedField}
-        description={t.receivedDescription}
-        errors={form.of("received_on")}
-      >
-        <input type="date" value={receivedOn} onChange={(e) => setReceivedOn(e.target.value)} required />
-      </Field>
-      <Submit busy={busy}>{receipt ? t.saveCorrection : t.save}</Submit>
+      <Card variant="top">
+        <p className="muted">
+          {receipt ? t.depositCorrectionIntro : t.depositIntro}
+        </p>
+        <Field
+          id="deposit-received-amount"
+          label={t.amount}
+          description={t.amountDescription}
+          errors={form.of("amount")}
+        >
+          <input type="text" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} required autoComplete="off" />
+        </Field>
+        <Field
+          id="deposit-received-on"
+          label={t.receivedField}
+          description={t.receivedDescription}
+          errors={form.of("received_on")}
+        >
+          <input type="date" value={receivedOn} onChange={(e) => setReceivedOn(e.target.value)} required />
+        </Field>
+      </Card>
+      <Buttons>
+        <Submit busy={busy}>{receipt ? t.saveCorrection : t.save}</Submit>
+      </Buttons>
       <FormBanner errors={form.errors} />
     </form>
   );
@@ -262,42 +271,46 @@ export function NoticeForm({ tenancy, current, onDone }: { tenancy: Tenancy; cur
 
   return (
     <form className="stack" onSubmit={submit} noValidate>
-      <Field
-        id="notice-by"
-        label={t.givenBy}
-        description={t.givenByDescription}
-        errors={form.of("given_by")}
-      >
-        <select value={givenBy} onChange={(e) => setGivenBy(e.target.value as "tenant" | "landlord")}>
-          {options(NOTICE_GIVEN_BY).map(([value, text]) => (
-            <option key={value} value={value}>
-              {text}
-            </option>
-          ))}
-        </select>
-      </Field>
-      <Field
-        id="notice-on"
-        label={t.givenOn}
-        description={t.givenOnDescription}
-        errors={form.of("given_on")}
-      >
-        <input type="date" value={givenOn} onChange={(e) => setGivenOn(e.target.value)} required />
-      </Field>
-      <Field
-        id="notice-ends"
-        label={t.endsOn}
-        description={t.endsOnDescription}
-        errors={form.of("ends_on")}
-      >
-        <input type="date" value={endsOn} onChange={(e) => setEndsOn(e.target.value)} required />
-      </Field>
-      <p className="muted">
-        {current
-          ? t.noticeCorrectionIntro
-          : t.noticeIntro}
-      </p>
-      <Submit busy={busy}>{current ? t.saveCorrection : t.noticeSave}</Submit>
+      <Card variant="top">
+        <Field
+          id="notice-by"
+          label={t.givenBy}
+          description={t.givenByDescription}
+          errors={form.of("given_by")}
+        >
+          <select value={givenBy} onChange={(e) => setGivenBy(e.target.value as "tenant" | "landlord")}>
+            {options(NOTICE_GIVEN_BY).map(([value, text]) => (
+              <option key={value} value={value}>
+                {text}
+              </option>
+            ))}
+          </select>
+        </Field>
+        <Field
+          id="notice-on"
+          label={t.givenOn}
+          description={t.givenOnDescription}
+          errors={form.of("given_on")}
+        >
+          <input type="date" value={givenOn} onChange={(e) => setGivenOn(e.target.value)} required />
+        </Field>
+        <Field
+          id="notice-ends"
+          label={t.endsOn}
+          description={t.endsOnDescription}
+          errors={form.of("ends_on")}
+        >
+          <input type="date" value={endsOn} onChange={(e) => setEndsOn(e.target.value)} required />
+        </Field>
+        <p className="muted">
+          {current
+            ? t.noticeCorrectionIntro
+            : t.noticeIntro}
+        </p>
+      </Card>
+      <Buttons>
+        <Submit busy={busy}>{current ? t.saveCorrection : t.noticeSave}</Submit>
+      </Buttons>
       <FormBanner errors={form.errors} />
     </form>
   );
@@ -326,16 +339,20 @@ export function EndForm({ tenancy, onDone }: { tenancy: Tenancy; onDone: () => v
 
   return (
     <form className="stack" onSubmit={submit} noValidate>
-      <p className="muted">{t.moveOutIntro}</p>
-      <Field
-        id="end-date"
-        label={t.moveOutField}
-        description={t.moveOutDescription}
-        errors={form.of("end_date")}
-      >
-        <input type="date" value={endDate} onChange={(e) => setEndDate(e.target.value)} required />
-      </Field>
-      <Submit busy={busy}>{t.moveOutSave}</Submit>
+      <Card variant="top">
+        <p className="muted">{t.moveOutIntro}</p>
+        <Field
+          id="end-date"
+          label={t.moveOutField}
+          description={t.moveOutDescription}
+          errors={form.of("end_date")}
+        >
+          <input type="date" value={endDate} onChange={(e) => setEndDate(e.target.value)} required />
+        </Field>
+      </Card>
+      <Buttons>
+        <Submit busy={busy}>{t.moveOutSave}</Submit>
+      </Buttons>
       <FormBanner errors={form.errors} />
     </form>
   );

@@ -10,6 +10,7 @@ import { useState, type FormEvent } from "react";
 import { api, ok } from "@/api/client";
 import type { Owner, StateCode } from "@/api/schemas";
 import { collector, Field, FormBanner, Submit, useFormErrors } from "@/components/form";
+import { Buttons, Card } from "@/components/kit";
 import Link from "next/link";
 
 import { blankToNull } from "@/components/input";
@@ -162,52 +163,54 @@ function OwnerForm({ owner, onDone, onCancel }: { owner?: Owner; onDone: (messag
 
   return (
     <form className="stack" onSubmit={submit} noValidate>
-      <div className="grid">
-        <Field
-          id={`${prefix}-name`}
-          label={t.colName}
-          description={t.nameDescription}
-          errors={form.of("full_name")}
-        >
-          <input type="text" value={fullName} onChange={(e) => setFullName(e.target.value)} required autoComplete="off" />
-        </Field>
-        <Field
-          id={`${prefix}-tax`}
-          label={t.colTaxIdRef}
-          hint={t.taxIdRefHint}
-          description={t.taxIdRefDescription}
-          errors={form.of("tax_id_ref")}
-        >
-          <input type="text" value={taxIdRef} onChange={(e) => setTaxIdRef(e.target.value)} autoComplete="off" />
-        </Field>
-        <Field
-          id={`${prefix}-state`}
-          label={t.state}
-          description={t.stateDescription}
-          errors={form.of("tax_state")}
-        >
-          <select value={taxState} onChange={(e) => setTaxState(e.target.value as StateCode | "")}>
-            <option value="">–</option>
-            {options(STATE_CODE).map(([value, text]) => (
-              <option key={value} value={value}>
-                {text}
-              </option>
-            ))}
-          </select>
-        </Field>
-      </div>
-      <label className="inline">
-        <input type="checkbox" checked={churchTax} onChange={(e) => setChurchTax(e.target.checked)} />
-        {t.paysChurchTax}
-      </label>
-      <div className="row">
+      <Card variant="top">
+        <div className="grid">
+          <Field
+            id={`${prefix}-name`}
+            label={t.colName}
+            description={t.nameDescription}
+            errors={form.of("full_name")}
+          >
+            <input type="text" value={fullName} onChange={(e) => setFullName(e.target.value)} required autoComplete="off" />
+          </Field>
+          <Field
+            id={`${prefix}-tax`}
+            label={t.colTaxIdRef}
+            hint={t.taxIdRefHint}
+            description={t.taxIdRefDescription}
+            errors={form.of("tax_id_ref")}
+          >
+            <input type="text" value={taxIdRef} onChange={(e) => setTaxIdRef(e.target.value)} autoComplete="off" />
+          </Field>
+          <Field
+            id={`${prefix}-state`}
+            label={t.state}
+            description={t.stateDescription}
+            errors={form.of("tax_state")}
+          >
+            <select value={taxState} onChange={(e) => setTaxState(e.target.value as StateCode | "")}>
+              <option value="">–</option>
+              {options(STATE_CODE).map(([value, text]) => (
+                <option key={value} value={value}>
+                  {text}
+                </option>
+              ))}
+            </select>
+          </Field>
+        </div>
+        <label className="inline">
+          <input type="checkbox" checked={churchTax} onChange={(e) => setChurchTax(e.target.checked)} />
+          {t.paysChurchTax}
+        </label>
+      </Card>
+      <Buttons>
         <Submit busy={busy}>{owner ? t.save : t.create}</Submit>
         {onCancel ? (
           <button type="button" className="secondary" onClick={onCancel}>
             {t.cancel}
           </button>
         ) : null}
-      </div>
+      </Buttons>
       <FormBanner errors={form.errors} />
     </form>
   );

@@ -12,6 +12,7 @@ import type { Tenancy, TenancyRole, Tenant } from "@/api/schemas";
 import { tenantName } from "@/components/entities";
 import { Field, FormBanner, Submit, useFormErrors } from "@/components/form";
 import { options, TENANCY_ROLE } from "@/components/labels";
+import { Buttons, Card } from "@/components/kit";
 import { useT } from "@/i18n";
 import { tenancies } from "@/i18n/tenancies";
 
@@ -67,66 +68,70 @@ export function PartiesForm({ tenancy, tenants, onDone }: { tenancy: Tenancy; te
   const partyErrors = form.of("parties");
   return (
     <form className="stack" onSubmit={submit} noValidate>
-      {parties.map((party, index) => (
-        <div key={index} className="grid">
-          <Field
-            id={`parties-${index}-tenant`}
-            label={t.party(index + 1)}
-            description={t.partyDescription}
-          >
-            <select value={party.tenantId} onChange={(e) => setParty(index, { tenantId: e.target.value })}>
-              <option value="">{t.choose}</option>
-              {choices.map((tenant) => (
-                <option key={tenant.id} value={tenant.id}>
-                  {tenantName(tenant)}
-                </option>
-              ))}
-            </select>
-          </Field>
-          <Field
-            id={`parties-${index}-role`}
-            label={t.role}
-            description={t.roleDescription}
-          >
-            <select value={party.role} onChange={(e) => setParty(index, { role: e.target.value as TenancyRole })}>
-              {options(TENANCY_ROLE).map(([value, text]) => (
-                <option key={value} value={value}>
-                  {text}
-                </option>
-              ))}
-            </select>
-          </Field>
-          {parties.length > 1 ? (
-            <div className="wide">
-              <button type="button" className="link" onClick={() => setParties((list) => list.filter((_, i) => i !== index))}>
-                {t.partyRemove(index + 1)}
-              </button>
-            </div>
-          ) : null}
+      <Card variant="top">
+        {parties.map((party, index) => (
+          <div key={index} className="grid">
+            <Field
+              id={`parties-${index}-tenant`}
+              label={t.party(index + 1)}
+              description={t.partyDescription}
+            >
+              <select value={party.tenantId} onChange={(e) => setParty(index, { tenantId: e.target.value })}>
+                <option value="">{t.choose}</option>
+                {choices.map((tenant) => (
+                  <option key={tenant.id} value={tenant.id}>
+                    {tenantName(tenant)}
+                  </option>
+                ))}
+              </select>
+            </Field>
+            <Field
+              id={`parties-${index}-role`}
+              label={t.role}
+              description={t.roleDescription}
+            >
+              <select value={party.role} onChange={(e) => setParty(index, { role: e.target.value as TenancyRole })}>
+                {options(TENANCY_ROLE).map(([value, text]) => (
+                  <option key={value} value={value}>
+                    {text}
+                  </option>
+                ))}
+              </select>
+            </Field>
+            {parties.length > 1 ? (
+              <div className="wide">
+                <button type="button" className="link" onClick={() => setParties((list) => list.filter((_, i) => i !== index))}>
+                  {t.partyRemove(index + 1)}
+                </button>
+              </div>
+            ) : null}
+          </div>
+        ))}
+        {partyErrors.length > 0 ? (
+          <ul className="field-errors">
+            {partyErrors.map((message, i) => (
+              <li key={i}>{message}</li>
+            ))}
+          </ul>
+        ) : null}
+        <div className="row">
+          <button type="button" className="secondary" onClick={() => setParties((list) => [...list, { tenantId: "", role: "co_tenant" }])}>
+            {t.partyAdd}
+          </button>
         </div>
-      ))}
-      {partyErrors.length > 0 ? (
-        <ul className="field-errors">
-          {partyErrors.map((message, i) => (
-            <li key={i}>{message}</li>
-          ))}
-        </ul>
-      ) : null}
-      <div className="row">
-        <button type="button" className="secondary" onClick={() => setParties((list) => [...list, { tenantId: "", role: "co_tenant" }])}>
-          {t.partyAdd}
-        </button>
-      </div>
-      <Field
-        id="parties-effective"
-        label={t.partiesFrom}
-        hint={t.partiesFromHint}
-        description={t.partiesFromDescription}
-        errors={form.of("effective_date")}
-      >
-        <input type="date" value={effectiveDate} onChange={(e) => setEffectiveDate(e.target.value)} />
-      </Field>
-      <Submit busy={busy}>{t.save}</Submit>
+        <Field
+          id="parties-effective"
+          label={t.partiesFrom}
+          hint={t.partiesFromHint}
+          description={t.partiesFromDescription}
+          errors={form.of("effective_date")}
+        >
+          <input type="date" value={effectiveDate} onChange={(e) => setEffectiveDate(e.target.value)} />
+        </Field>
+      </Card>
+      <Buttons>
+        <Submit busy={busy}>{t.save}</Submit>
+      </Buttons>
       <FormBanner errors={form.errors} />
     </form>
   );

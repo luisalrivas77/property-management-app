@@ -787,6 +787,48 @@ export interface paths {
         patch: operations["tenant_update_api_tenants__tenant_id__patch"];
         trace?: never;
     };
+    "/api/tenants/{tenant_id}/ibans": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Tenant Iban Add
+         * @description One more IBAN on the tenant's list (phase 10 §7.41 (a), D575); one already in force is no
+         *     change. Rent from any IBAN in force is the tenant's.
+         */
+        post: operations["tenant_iban_add_api_tenants__tenant_id__ibans_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/tenants/{tenant_id}/ibans/{tenant_iban_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Tenant Iban Remove
+         * @description The IBAN leaves the tenant's list (D575): recorded as a correction (its row keeps the
+         *     removal time, tenant.updated names the field); 404 for one not in force on this tenant.
+         */
+        delete: operations["tenant_iban_remove_api_tenants__tenant_id__ibans__tenant_iban_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/tenants/{tenant_id}/iban-proposal": {
         parameters: {
             query?: never;
@@ -1197,6 +1239,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/tenancies/{tenancy_id}/recent-rents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Tenancy Recent Rents Get
+         * @description „Letzte Mieten“ (phase 10 §7.41 (d), D584): the last `months` months up to today's, newest
+         *     first, each with what came in and what was due.
+         */
+        get: operations["tenancy_recent_rents_get_api_tenancies__tenancy_id__recent_rents_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/tenancies/{tenancy_id}/documents": {
         parameters: {
             query?: never;
@@ -1316,6 +1379,28 @@ export interface paths {
         };
         /** Loan Documents */
         get: operations["loan_documents_api_loans__loan_id__documents_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/loans/{loan_id}/paying-account": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Loan Paying Account Get
+         * @description The own account the instalments are paid from, its name, and while none is chosen the
+         *     proposal from the confirmed instalments (phase 10 §7.41 (a), D577, D578). Choosing one is
+         *     PATCH /loans/{id} with paying_account_id.
+         */
+        get: operations["loan_paying_account_get_api_loans__loan_id__paying_account_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -7669,6 +7754,31 @@ export interface components {
             balance_today: string | null;
             /** Fixed Until */
             fixed_until: string | null;
+        };
+        /**
+         * CardMonthPlan
+         * @description The flat's „Überschuss im Monat“ (phase 10 §7.41 (b), D579): `month` (its first day) as
+         *     the forecast's bases expect it (rules/performance/rest_of_year.month_plan): the cold rent and
+         *     the Pauschalen or prepayments of the tenancies let in it, the loans' instalments due in it
+         *     (interest + principal) and the cost lines on their cadence in it, the sums magnitudes;
+         *     net_cash = rent_in + umlagen_in − loan_payments − other_costs (negative: a deficit).
+         */
+        CardMonthPlan: {
+            /**
+             * Month
+             * Format: date
+             */
+            month: string;
+            /** Rent In */
+            rent_in: string;
+            /** Umlagen In */
+            umlagen_in: string;
+            /** Loan Payments */
+            loan_payments: string;
+            /** Other Costs */
+            other_costs: string;
+            /** Net Cash */
+            net_cash: string;
         };
         /**
          * CardTenancyRent
@@ -14241,6 +14351,8 @@ export interface components {
             /** Account Iban Masked */
             account_iban_masked: string | null;
             terms: components["schemas"]["LoanTerms"];
+            /** Paying Account Id */
+            paying_account_id?: string | null;
         };
         /**
          * LoanContractExtraction
@@ -14355,6 +14467,41 @@ export interface components {
             interest_only_before_first_payment?: boolean;
             /** Account Iban */
             account_iban?: string | null;
+            /** Paying Account Id */
+            paying_account_id?: string | null;
+        };
+        /**
+         * LoanPayingAccount
+         * @description GET /loans/{id}/paying-account (phase 10 §7.41 (a), D577, D578): the account chosen, its
+         *     name, and a proposal while none is chosen (never stored without the person's choice).
+         */
+        LoanPayingAccount: {
+            /** Account Id */
+            account_id: string | null;
+            /** Label */
+            label: string | null;
+            proposal: components["schemas"]["LoanPayingAccountProposal"] | null;
+        };
+        /**
+         * LoanPayingAccountProposal
+         * @description The own account the loan's confirmed instalments were paid from (D578): the one the
+         *     latest of them left, with how many of them left it.
+         */
+        LoanPayingAccountProposal: {
+            /**
+             * Account Id
+             * Format: uuid
+             */
+            account_id: string;
+            /** Label */
+            label: string;
+            /** Instalments */
+            instalments: number;
+            /**
+             * Last Paid On
+             * Format: date
+             */
+            last_paid_on: string;
         };
         /** LoanSchedule */
         LoanSchedule: {
@@ -17580,6 +17727,7 @@ export interface components {
             operating_costs_today: string;
             /** Loans */
             loans: components["schemas"]["CardLoan"][];
+            month_plan?: components["schemas"]["CardMonthPlan"] | null;
         };
         /** PropertyCreate */
         PropertyCreate: {
@@ -18387,6 +18535,27 @@ export interface components {
          * @enum {string}
          */
         ReceiptState: "linked" | "missing" | "contract" | "bank";
+        /**
+         * RecentRent
+         * @description One month of „Letzte Mieten“ (phase 10 §7.41 (d), D584): what came in for the tenancy and
+         *     what was due by its rent schedule in force on the month's first day, or on the move-in day in
+         *     the month of the move-in (cold rent, plus the
+         *     Pauschale or prepayment unless the costs are included). The month of a payment is its
+         *     service period's, else its booking date's.
+         */
+        RecentRent: {
+            /**
+             * Month
+             * Format: date
+             */
+            month: string;
+            /** Received */
+            received: string;
+            /** Due */
+            due: string | null;
+            /** Paid In Full */
+            paid_in_full: boolean;
+        };
         /**
          * RecurringInterval
          * @enum {string}
@@ -21252,13 +21421,24 @@ export interface components {
             operating_costs_terms?: components["schemas"]["OperatingCostsTerms"];
         };
         /**
+         * TenancyRecentRents
+         * @description GET /tenancies/{id}/recent-rents: the last months of the tenancy up to today's, newest
+         *     first; a month before the move-in or after the move-out is not listed.
+         */
+        TenancyRecentRents: {
+            /** Rows */
+            rows: components["schemas"]["RecentRent"][];
+        };
+        /**
          * TenancyRole
          * @enum {string}
          */
         TenancyRole: "primary" | "co_tenant";
         /**
          * Tenant
-         * @description Read shape. After erasure every personal field is null and erased_at is set.
+         * @description Read shape. After erasure every personal field is null, `ibans` is empty and erased_at
+         *     is set. `ibans`: every IBAN in force, oldest first (D575); `iban_masked` is the last of
+         *     them (the one added last), None without one, for the screens that show one IBAN.
          */
         Tenant: {
             /**
@@ -21289,6 +21469,8 @@ export interface components {
             phone: string | null;
             /** Iban Masked */
             iban_masked: string | null;
+            /** Ibans */
+            ibans?: components["schemas"]["TenantIban"][];
             /** Erased At */
             erased_at?: string | null;
         };
@@ -21302,6 +21484,33 @@ export interface components {
             phone?: string | null;
             /** Iban */
             iban?: string | null;
+        };
+        /**
+         * TenantIban
+         * @description One of a tenant's IBANs in force (phase 10 §7.41 (a), D575), masked; `id` names it for
+         *     its removal.
+         */
+        TenantIban: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Iban Masked */
+            iban_masked: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+        };
+        /**
+         * TenantIbanAdd
+         * @description POST /tenants/{id}/ibans (D575): one more IBAN; write-only, stored as mask + HMAC.
+         */
+        TenantIbanAdd: {
+            /** Iban */
+            iban: string;
         };
         /**
          * TenantIbanFromPayment
@@ -25056,6 +25265,73 @@ export interface operations {
             };
         };
     };
+    tenant_iban_add_api_tenants__tenant_id__ibans_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tenant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TenantIbanAdd"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Tenant"];
+                };
+            };
+            /** @description Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5) */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    tenant_iban_remove_api_tenants__tenant_id__ibans__tenant_iban_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tenant_id: string;
+                tenant_iban_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Tenant"];
+                };
+            };
+            /** @description Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5) */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     tenant_iban_proposal_get_api_tenants__tenant_id__iban_proposal_get: {
         parameters: {
             query?: never;
@@ -25806,6 +26082,39 @@ export interface operations {
             };
         };
     };
+    tenancy_recent_rents_get_api_tenancies__tenancy_id__recent_rents_get: {
+        parameters: {
+            query?: {
+                months?: number;
+            };
+            header?: never;
+            path: {
+                tenancy_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TenancyRecentRents"];
+                };
+            };
+            /** @description Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5) */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     tenancy_documents_api_tenancies__tenancy_id__documents_get: {
         parameters: {
             query?: never;
@@ -26051,6 +26360,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Document"][];
+                };
+            };
+            /** @description Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5) */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    loan_paying_account_get_api_loans__loan_id__paying_account_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                loan_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LoanPayingAccount"];
                 };
             };
             /** @description Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5) */

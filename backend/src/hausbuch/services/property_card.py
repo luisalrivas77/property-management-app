@@ -2,6 +2,11 @@
 the next to start) with its rent row, the cold rent and the Pauschalen or prepayments in force
 today summed by code (principle 1), and each loan's Restschuld today. One answer for the card,
 so the list no longer asks one rent read per tenancy; each table is read once.
+
+The flat's „Überschuss im Monat“ (phase 10 §7.41 (b), D579): today's month as the running
+year's forecast expects it (rules/performance/rest_of_year.month_plan), from the same kept
+draft facts GET …/performance/actuals reads (services.tax.draft_facts with today's year and
+day), so with nothing of the month paid yet it equals that forecast's rows of the month.
 """
 
 from collections import defaultdict
@@ -14,14 +19,23 @@ from sqlalchemy import Connection, select
 from hausbuch.db.tables import rent_schedule as rent_table
 from hausbuch.db.tables import tenancy as tenancy_table
 from hausbuch.rules.errors import RuleError
+from hausbuch.rules.performance.rest_of_year import month_plan_of
 from hausbuch.rules.rent import rent_at
 from hausbuch.schemas.enums import EntityType, OperatingCostsTerms
-from hausbuch.schemas.property import CardLoan, CardTenancyRent, PropertyCardFigures, RentRowFigures
+from hausbuch.schemas.loan import Loan
+from hausbuch.schemas.property import (
+    CardLoan,
+    CardMonthPlan,
+    CardTenancyRent,
+    PropertyCardFigures,
+    RentRowFigures,
+)
 from hausbuch.schemas.tenancy import RentScheduleEntry
 
 from .errors import NotFoundError
 from .loans import balance_on, list_loans
 from .properties import get_property
+from .tax import draft_facts
 from .units import list_units
 
 ZERO = Decimal("0.00")
@@ -98,7 +112,8 @@ def property_card(conn: Connection, property_id: UUID, *, today: date) -> Proper
             costs += figures.operating_costs_prepayment
 
     loans = []
-    for loan in list_loans(conn, property_id):
+    stored = list_loans(conn, property_id)
+    for loan in stored:
         try:
             balance = balance_on(loan.terms, today)
         except RuleError:  # terms that never amortise: the loan page says why
@@ -118,4 +133,27 @@ def property_card(conn: Connection, property_id: UUID, *, today: date) -> Proper
         cold_rent_today=cold,
         operating_costs_today=costs,
         loans=loans,
+        month_plan=_month_plan(conn, property_id, stored, today),
+    )
+
+
+def _month_plan(
+    conn: Connection, property_id: UUID, stored: list[Loan], today: date
+) -> CardMonthPlan | None:
+    """D579: today's month of the forecast's bases; None when there is none (before the
+    handover, after the sale) or a loan's terms never amortise (the loan page says why)."""
+    facts = draft_facts(conn, property_id, tax_year=today.year, today=today)
+    try:
+        got = month_plan_of(facts, {loan.id: loan.terms for loan in stored}, today)
+    except RuleError:
+        return None
+    if got is None:
+        return None
+    return CardMonthPlan(
+        month=today.replace(day=1),
+        rent_in=got.rent_in,
+        umlagen_in=got.umlagen_in,
+        loan_payments=got.loan_payments,
+        other_costs=got.other_costs,
+        net_cash=got.net_cash,
     )

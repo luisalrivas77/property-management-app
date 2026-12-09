@@ -6,10 +6,11 @@ is superseded by POST /rent-schedule/{row_id}/corrections, never edited. The mil
 corrections, which append correcting events.
 """
 
-from datetime import date
+from datetime import date, datetime
+from typing import Annotated
 from uuid import UUID
 
-from fastapi import Response
+from fastapi import Query, Response
 from sqlalchemy import Connection
 
 from hausbuch.schemas.api import (
@@ -26,7 +27,13 @@ from hausbuch.schemas.api import (
 from hausbuch.schemas.document import Document
 from hausbuch.schemas.enums import EntityType, LinkTarget
 from hausbuch.schemas.events import DepositReceived, Event
-from hausbuch.schemas.tenancy import RentScheduleCreate, RentScheduleEntry, Tenancy
+from hausbuch.schemas.tenancy import (
+    RentScheduleCreate,
+    RentScheduleEntry,
+    Tenancy,
+    TenancyRecentRents,
+)
+from hausbuch.services.documents import LOCAL_TIME_ZONE
 from hausbuch.services.tenancies import (
     correct_deposit_received,
     correct_move_in,
@@ -46,6 +53,7 @@ from hausbuch.services.tenancies import (
     set_parties,
     update_tenancy,
 )
+from hausbuch.services.tenancy_rents import tenancy_recent_rents
 
 from ..deps import Cmd, SettingsDep, domain_router, found, require
 from .documents import linked_documents
@@ -224,6 +232,16 @@ def rent_row_correct(
     if entry.id == row_id:
         response.status_code = 200
     return entry
+
+
+@router.get("/tenancies/{tenancy_id}/recent-rents")
+def tenancy_recent_rents_get(
+    tenancy_id: UUID, cmd: Cmd, months: Annotated[int, Query(ge=1, le=12)] = 3
+) -> TenancyRecentRents:
+    """„Letzte Mieten“ (phase 10 §7.41 (d), D584): the last `months` months up to today's, newest
+    first, each with what came in and what was due."""
+    today = datetime.now(LOCAL_TIME_ZONE).date()
+    return cmd.read(tenancy_recent_rents, tenancy_id, today=today, months=months)
 
 
 @router.get("/tenancies/{tenancy_id}/documents")

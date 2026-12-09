@@ -298,13 +298,13 @@ test("a decided Wirtschaftsplan without its passable part asks for it, then the 
   expect((await download).suggestedFilename()).toMatch(/\.pdf$/);
   await letter.getByRole("button", { name: "Schließen" }).click();
 
-  // Frame 12a again: the share typed by hand says so, with „Anders eintragen“ for a correction.
+  // Frame 12a again: the share typed by hand says so, with „Ändern“ for a correction.
   await page.goto(`/properties#d-plananteil-${property.id}`);
   await page.reload();
   const typed = page.getByRole("complementary", { name: /Umlagefähiger Anteil/ });
   await expect(typed).toContainText("von Hand eingetragen");
   await expect(typed).toContainText("180,00 €");
-  await expect(typed.getByRole("button", { name: "Anders eintragen" })).toBeVisible();
+  await expect(typed.getByRole("button", { name: "Ändern" })).toBeVisible();
   await openFlatRates(page, property.id);
   await expect(card.getByRole("row").filter({ hasText: "Zimmer 1" })).toContainText(`kann steigen, frühestens ab ${start.shown}`);
   await expect(card).toContainText(`gilt ab ${start.shown}`);
@@ -387,8 +387,8 @@ test("the share typed in its panel clears the flat-rate row's open job in place"
     hausgeld_ruecklage_monthly: "40.00",
   });
 
-  await page.goto("/properties");
-  await page.getByText("Alle 11 Bereiche ▾").click();
+  await page.goto(`/properties#d-property-${property.id}`);
+  await page.getByText("Alle 10 Bereiche ▾").click();
   const row = page.getByRole("link").filter({ hasText: "Nebenkostenpauschalen" });
   await expect(row).toContainText("1 Pauschale offen");
   await row.click();
@@ -400,10 +400,12 @@ test("the share typed in its panel clears the flat-rate row's open job in place"
   await dialog.getByRole("button", { name: "Speichern" }).click();
   await expect(dialog).toBeHidden();
   await expect(share).toContainText("von Hand eingetragen");
-  // Back to the list without a page load: the row no longer counts an open job.
-  await page.evaluate(() => {
-    window.location.hash = "";
-  });
+  // Back to the flat's panel without a page load (§7.41 (b): „Zur Wohnung“ is inside it): the row
+  // no longer counts an open job.
+  await page.evaluate((id) => {
+    window.location.hash = `d-property-${id}`;
+  }, property.id);
+  await page.getByText("Alle 10 Bereiche ▾").click();
   await expect(row).toBeVisible();
   await expect(row).not.toContainText("offen");
 });

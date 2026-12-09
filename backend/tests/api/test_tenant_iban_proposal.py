@@ -225,14 +225,22 @@ def test_a_line_that_is_no_longer_the_proposal_is_refused_409(client_a, world):
     assert stale.json()["code"] == "tenant.iban_proposal_stale"
     assert ok(client_a.get(f"/api/tenants/{world['first']}"))["iban_masked"] is None
 
-    # A tenant who has an IBAN already is never proposed one, and „Übernehmen“ is refused.
+    # Phase 10 §7.41 (a), D575 (Luis: „Yes, several IBANs“): until then a tenant who had an
+    # IBAN was never proposed one; now rent from a second account is proposed and „Übernehmen“
+    # adds it to the list, keeping the first.
     ok(client_a.patch(f"/api/tenants/{world['second']}", json={"iban": OTHER_IBAN}))
-    assert _proposal(client_a, world["second"]) is None
-    refused = client_a.post(
-        f"/api/tenants/{world['second']}/iban-from-payment",
-        json={"transaction_id": world["rent"]["id"]},
+    assert _proposal(client_a, world["second"])["transaction_id"] == world["rent"]["id"]
+    taken = ok(
+        client_a.post(
+            f"/api/tenants/{world['second']}/iban-from-payment",
+            json={"transaction_id": world["rent"]["id"]},
+        )
     )
-    assert refused.status_code == 409
+    assert [i["iban_masked"] for i in taken["ibans"]] == [
+        protect_iban(OTHER_IBAN, TEST_IBAN_KEY).masked,
+        protect_iban(RENT_IBAN, TEST_IBAN_KEY).masked,
+    ]
+    assert _proposal(client_a, world["second"]) is None
 
 
 def test_another_workspace_gets_404(client_a, client_b, world):

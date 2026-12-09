@@ -10,6 +10,7 @@ from pydantic import ConfigDict, Field, model_validator
 from .common import (
     IbanInput,
     MaskedIban,
+    Money,
     MutableRecord,
     NonNegativeMoney,
     Schema,
@@ -29,14 +30,35 @@ class TenantCreate(Schema):
     iban: IbanInput | None = None  # write-only; stored as iban_masked + keyed HMAC
 
 
+class TenantIban(Schema):
+    """One of a tenant's IBANs in force (phase 10 §7.41 (a), D575), masked; `id` names it for
+    its removal."""
+
+    id: UUID
+    iban_masked: MaskedIban
+    created_at: datetime
+
+
 class Tenant(MutableRecord):
-    """Read shape. After erasure every personal field is null and erased_at is set."""
+    """Read shape. After erasure every personal field is null, `ibans` is empty and erased_at
+    is set. `ibans`: every IBAN in force, oldest first (D575); `iban_masked` is the last of
+    them (the one added last), None without one, for the screens that show one IBAN."""
 
     full_name: str | None
     email: str | None
     phone: str | None
     iban_masked: MaskedIban | None
+    ibans: list[TenantIban] = Field(default_factory=list)
     erased_at: datetime | None = None
+
+
+class TenantIbanAdd(Schema):
+    """POST /tenants/{id}/ibans (D575): one more IBAN; write-only, stored as mask + HMAC."""
+
+    # Validation errors never echo input: IBANs must not reach a log or an API error.
+    model_config = ConfigDict(extra="forbid", frozen=True, hide_input_in_errors=True)
+
+    iban: IbanInput
 
 
 class TenantIbanProposal(Schema):
@@ -150,3 +172,23 @@ class InitialRent(Schema):
     operating_costs_prepayment: NonNegativeMoney = Decimal("0")
     effective_from: date | None = None  # default: the tenancy's start_date
     document_id: UUID | None = None
+
+
+class RecentRent(Schema):
+    """One month of „Letzte Mieten“ (phase 10 §7.41 (d), D584): what came in for the tenancy and
+    what was due by its rent schedule in force on the month's first day, or on the move-in day in
+    the month of the move-in (cold rent, plus the
+    Pauschale or prepayment unless the costs are included). The month of a payment is its
+    service period's, else its booking date's."""
+
+    month: date  # the first day of the month
+    received: Money
+    due: NonNegativeMoney | None  # None: no rent row in force yet
+    paid_in_full: bool
+
+
+class TenancyRecentRents(Schema):
+    """GET /tenancies/{id}/recent-rents: the last months of the tenancy up to today's, newest
+    first; a month before the move-in or after the move-out is not listed."""
+
+    rows: list[RecentRent]

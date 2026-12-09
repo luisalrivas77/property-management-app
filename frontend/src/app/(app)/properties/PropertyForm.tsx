@@ -12,6 +12,7 @@ import { useState, type FormEvent } from "react";
 import { api, ok } from "@/api/client";
 import type { Property, PropertyKind } from "@/api/schemas";
 import { collector, Field, FormBanner, Submit, useFormErrors } from "@/components/form";
+import { Buttons, Card } from "@/components/kit";
 import { decimalInput, toMoneyString, toYear } from "@/components/input";
 import { options, PROPERTY_KIND } from "@/components/labels";
 import { Facts } from "@/components/ui";
@@ -114,126 +115,128 @@ export function PropertyForm({
 
   return (
     <form className="stack" onSubmit={submit} noValidate>
-      <div className="grid">
-        <Field
-          id="property-label"
-          label={t.label}
-          hint={t.pfLabelHint}
-          description={t.pfLabelDesc}
-          errors={form.of("label")}
-        >
-          <input type="text" value={label} onChange={(e) => setLabel(e.target.value)} required autoComplete="off" />
-        </Field>
-        <Field
-          id="property-kind"
-          label={t.kindLabel}
-          description={t.pfKindDesc}
-          errors={form.of("kind")}
-        >
-          <select value={kind} onChange={(e) => setKind(e.target.value as PropertyKind)}>
-            {options(PROPERTY_KIND).map(([value]) => (
-              <option key={value} value={value}>
-                {t.kind(value)}
-              </option>
-            ))}
-          </select>
-        </Field>
-        <Field
-          id="property-street"
-          label={t.pfStreet}
-          description={t.pfStreetDesc}
-          errors={form.of("address.street")}
-        >
-          <input type="text" value={street} onChange={(e) => setStreet(e.target.value)} required autoComplete="address-line1" />
-        </Field>
-        <Field
-          id="property-house"
-          label={t.pfHouseNumber}
-          description={t.pfHouseNumberDesc}
-          errors={form.of("address.house_number")}
-        >
-          <input type="text" value={houseNumber} onChange={(e) => setHouseNumber(e.target.value)} required autoComplete="off" />
-        </Field>
-        <Field
-          id="property-postal"
-          label={t.pfPostalCode}
-          description={t.pfPostalCodeDesc}
-          errors={form.of("address.postal_code")}
-        >
-          <input
-            type="text"
-            inputMode="numeric"
-            value={postalCode}
-            onChange={(e) => setPostalCode(e.target.value)}
-            required
-            maxLength={5}
-            autoComplete="postal-code"
-          />
-        </Field>
-        <Field
-          id="property-city"
-          label={t.pfCity}
-          description={t.pfCityDesc}
-          errors={form.of("address.city")}
-        >
-          <input type="text" value={city} onChange={(e) => setCity(e.target.value)} required autoComplete="address-level2" />
-        </Field>
-        <Field
-          id="property-year"
-          label={t.buildYear}
-          hint={t.pfBuildYearHint}
-          description={t.pfBuildYearDesc}
-          errors={form.of("build_year")}
-        >
-          <input type="text" inputMode="numeric" value={buildYear} onChange={(e) => setBuildYear(e.target.value)} required maxLength={4} />
-        </Field>
-        {property ? null : (
-          <>
-            <Field
-              id="property-price"
-              label={t.pfPrice}
-              description={t.pfPriceDesc}
-              errors={form.of("purchase_price")}
-            >
-              <input type="text" inputMode="decimal" value={price} onChange={(e) => setPrice(e.target.value)} required autoComplete="off" />
-            </Field>
-            <Field
-              id="property-notarized"
-              label={t.pfNotarized}
-              hint={t.pfNotarizedHint}
-              description={t.pfNotarizedDesc}
-              errors={form.of("notarized_on")}
-            >
-              <input type="date" value={notarizedOn} onChange={(e) => setNotarizedOn(e.target.value)} required />
-            </Field>
-            <Field
-              id="property-purchase-date"
-              label={t.pfPossession}
-              hint={t.pfPossessionHint}
-              description={t.pfPossessionDesc}
-              errors={form.of("purchase_date")}
-            >
-              <input type="date" value={purchaseDate} onChange={(e) => setPurchaseDate(e.target.value)} required />
-            </Field>
-          </>
-        )}
-      </div>
-      {property ? (
-        <div className="stack">
-          <Facts
-            rows={[
-              [t.notarized, f.date(property.notarized_on)],
-              [t.pfPossessionShort, f.date(property.purchase_date)],
-              [t.price, f.money(property.purchase_price)],
-            ]}
-          />
-          <p className="muted">
-            {t.pfMilestones} <Link href={areaHref(property.id, "stammdaten")}>{t.tabStammdaten}</Link>
-            {t.pfMilestonesEnd}
-          </p>
+      <Card variant="top">
+        <div className="grid">
+          <Field
+            id="property-label"
+            label={t.label}
+            hint={t.pfLabelHint}
+            description={t.pfLabelDesc}
+            errors={form.of("label")}
+          >
+            <input type="text" value={label} onChange={(e) => setLabel(e.target.value)} required autoComplete="off" />
+          </Field>
+          <Field
+            id="property-kind"
+            label={t.kindLabel}
+            description={t.pfKindDesc}
+            errors={form.of("kind")}
+          >
+            <select value={kind} onChange={(e) => setKind(e.target.value as PropertyKind)}>
+              {options(PROPERTY_KIND).map(([value]) => (
+                <option key={value} value={value}>
+                  {t.kind(value)}
+                </option>
+              ))}
+            </select>
+          </Field>
+          <Field
+            id="property-street"
+            label={t.pfStreet}
+            description={t.pfStreetDesc}
+            errors={form.of("address.street")}
+          >
+            <input type="text" value={street} onChange={(e) => setStreet(e.target.value)} required autoComplete="address-line1" />
+          </Field>
+          <Field
+            id="property-house"
+            label={t.pfHouseNumber}
+            description={t.pfHouseNumberDesc}
+            errors={form.of("address.house_number")}
+          >
+            <input type="text" value={houseNumber} onChange={(e) => setHouseNumber(e.target.value)} required autoComplete="off" />
+          </Field>
+          <Field
+            id="property-postal"
+            label={t.pfPostalCode}
+            description={t.pfPostalCodeDesc}
+            errors={form.of("address.postal_code")}
+          >
+            <input
+              type="text"
+              inputMode="numeric"
+              value={postalCode}
+              onChange={(e) => setPostalCode(e.target.value)}
+              required
+              maxLength={5}
+              autoComplete="postal-code"
+            />
+          </Field>
+          <Field
+            id="property-city"
+            label={t.pfCity}
+            description={t.pfCityDesc}
+            errors={form.of("address.city")}
+          >
+            <input type="text" value={city} onChange={(e) => setCity(e.target.value)} required autoComplete="address-level2" />
+          </Field>
+          <Field
+            id="property-year"
+            label={t.buildYear}
+            hint={t.pfBuildYearHint}
+            description={t.pfBuildYearDesc}
+            errors={form.of("build_year")}
+          >
+            <input type="text" inputMode="numeric" value={buildYear} onChange={(e) => setBuildYear(e.target.value)} required maxLength={4} />
+          </Field>
+          {property ? null : (
+            <>
+              <Field
+                id="property-price"
+                label={t.pfPrice}
+                description={t.pfPriceDesc}
+                errors={form.of("purchase_price")}
+              >
+                <input type="text" inputMode="decimal" value={price} onChange={(e) => setPrice(e.target.value)} required autoComplete="off" />
+              </Field>
+              <Field
+                id="property-notarized"
+                label={t.pfNotarized}
+                hint={t.pfNotarizedHint}
+                description={t.pfNotarizedDesc}
+                errors={form.of("notarized_on")}
+              >
+                <input type="date" value={notarizedOn} onChange={(e) => setNotarizedOn(e.target.value)} required />
+              </Field>
+              <Field
+                id="property-purchase-date"
+                label={t.pfPossession}
+                hint={t.pfPossessionHint}
+                description={t.pfPossessionDesc}
+                errors={form.of("purchase_date")}
+              >
+                <input type="date" value={purchaseDate} onChange={(e) => setPurchaseDate(e.target.value)} required />
+              </Field>
+            </>
+          )}
         </div>
-      ) : null}
-      <div className="row">
+        {property ? (
+          <div className="stack">
+            <Facts
+              rows={[
+                [t.notarized, f.date(property.notarized_on)],
+                [t.pfPossessionShort, f.date(property.purchase_date)],
+                [t.price, f.money(property.purchase_price)],
+              ]}
+            />
+            <p className="muted">
+              {t.pfMilestones} <Link href={areaHref(property.id, "stammdaten")}>{t.tabStammdaten}</Link>
+              {t.pfMilestonesEnd}
+            </p>
+          </div>
+        ) : null}
+      </Card>
+      <Buttons>
         <Submit busy={busy}>{property ? t.save : t.pfCreate}</Submit>
         {onCancel ? (
           <button type="button" className="link" onClick={onCancel}>
@@ -242,7 +245,7 @@ export function PropertyForm({
         ) : (
           <Link href={property ? areaHref(property.id, "stammdaten") : "/properties"}>{t.cancel}</Link>
         )}
-      </div>
+      </Buttons>
       <FormBanner errors={form.errors} />
     </form>
   );

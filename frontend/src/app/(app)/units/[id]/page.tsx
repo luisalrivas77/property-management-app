@@ -92,9 +92,9 @@ export default function UnitPage() {
             <UnitTenancies unitId={unit.id} tenants={tenants} />
             <h2 id="ortsuebliche-miete">{t.marketRent}</h2>
             <MarketRentSection propertyId={property.id} unitId={unit.id} perUnit={property.kind === "mfh"} />
-            <h2>{t.history}</h2>
+            <h2 id="verlauf">{t.history}</h2>
             <UnitHistory key={version} propertyId={property.id} unitId={unit.id} />
-            <h2>{t.documents}</h2>
+            <h2 id="dokumente">{t.documents}</h2>
             <LinkedDocuments targetType="unit" targetId={unit.id} />
           </>
         )}

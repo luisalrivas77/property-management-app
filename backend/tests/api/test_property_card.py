@@ -4,6 +4,7 @@ Pauschalen or prepayments in force today summed by code, each loan's Restschuld 
 /loans/{id}/summary serves it. Invented values only."""
 
 from datetime import datetime, timedelta
+from decimal import Decimal
 from uuid import uuid4
 
 import pytest
@@ -157,3 +158,45 @@ def test_the_card_of_an_unknown_or_foreign_property_is_404(client_a, client_b):
     for client, property_id in ((client_a, str(uuid4())), (client_b, pid)):
         response = client.get(f"/api/properties/{property_id}/card")
         assert (response.status_code, response.json()["entity_type"]) == (404, "property")
+
+
+def test_the_month_plan_is_the_forecasts_month_while_nothing_of_it_is_paid(client_a):
+    """§7.41 (b), D579: „Überschuss im Monat“ is today's month as the running year's forecast
+    (GET …/performance/actuals) expects it; with nothing booked, that forecast's rows of the
+    month sum to it."""
+    today = datetime.now(LOCAL_TIME_ZONE).date()
+    # A purchase year with a rule set, so the actuals read answers.
+    pid = new_property(client_a, notarized_on="2026-03-10", purchase_date="2026-07-01")["id"]
+    room = new_unit(client_a, pid, label="Zimmer 1")
+    tenant = new_tenant(client_a)
+    new_tenancy(
+        client_a,
+        room["id"],
+        tenant["id"],
+        operating_costs_terms="flat_rate",
+        initial_rent={"cold_rent": "520.00", "operating_costs_prepayment": "110.00"},
+    )
+    create(client_a, "/api/loans", loan_body(pid))
+
+    plan = _card(client_a, pid)["month_plan"]
+
+    assert plan["month"] == today.replace(day=1).isoformat()
+    assert (plan["rent_in"], plan["umlagen_in"], plan["other_costs"]) == (
+        "520.00",
+        "110.00",
+        "0.00",
+    )
+    rest = ok(client_a.get(f"/api/properties/{pid}/performance/actuals"))["rest_of_year"]
+    if rest is not None:  # on 31 December the forecast is over; the plan is still served
+        rows = [r for r in rest["rows"] if r["month"] == today.month]
+        assert sum(Decimal(r["amount"]) for r in rows) == Decimal(plan["net_cash"])
+        loan = -sum(Decimal(r["amount"]) for r in rows if r["basis"] == "loan")
+        assert Decimal(plan["loan_payments"]) == loan
+
+
+def test_no_month_plan_before_the_handover(client_a):
+    later = datetime.now(LOCAL_TIME_ZONE).date() + timedelta(days=60)
+    pid = new_property(client_a, notarized_on=later.isoformat(), purchase_date=later.isoformat())[
+        "id"
+    ]
+    assert _card(client_a, pid)["month_plan"] is None

@@ -81,6 +81,7 @@ from hausbuch.db.tables import tax_input as tax_input_table
 from hausbuch.db.tables import tenancy as tenancy_table
 from hausbuch.db.tables import tenancy_tenant as party_table
 from hausbuch.db.tables import tenant as tenant_table
+from hausbuch.db.tables import tenant_iban as tenant_iban_table
 from hausbuch.db.tables import transaction as transaction_table
 from hausbuch.db.tables import unit as unit_table
 from hausbuch.db.tables import workspace as workspace_table
@@ -539,10 +540,12 @@ def is_shared_iban(conn: Connection, hmac: bytes | None) -> bool:
 
 def _tenancies(conn: Connection) -> list[TenancyFacts]:
     hmacs: dict[UUID, set[str]] = {}
+    # Every IBAN in force of every party (phase 10 §7.41 (a), D575: a tenant may have several).
+    ti = tenant_iban_table
     for tenancy_id, hmac in conn.execute(
-        select(party_table.c.tenancy_id, tenant_table.c.iban_hmac)
-        .join(tenant_table, tenant_table.c.id == party_table.c.tenant_id)
-        .where(tenant_table.c.iban_hmac.is_not(None))
+        select(party_table.c.tenancy_id, ti.c.iban_hmac)
+        .join(ti, ti.c.tenant_id == party_table.c.tenant_id)
+        .where(ti.c.removed_at.is_(None))
     ):
         hmacs.setdefault(tenancy_id, set()).add(bytes(hmac).hex())
     facts = []
@@ -2235,11 +2238,12 @@ def waiting_lines(conn: Connection, kind: str, entity_id: UUID) -> list[UUID]:
             return []
         query = query.where(t.amount < 0)
     elif kind in (enqueue.TRIGGER_TENANT, enqueue.TRIGGER_TENANCY):
-        hmacs = select(tenant_table.c.iban_hmac).where(tenant_table.c.iban_hmac.is_not(None))
+        ti = tenant_iban_table
+        hmacs = select(ti.c.iban_hmac).where(ti.c.removed_at.is_(None))
         if kind == enqueue.TRIGGER_TENANT:
-            hmacs = hmacs.where(tenant_table.c.id == entity_id)
+            hmacs = hmacs.where(ti.c.tenant_id == entity_id)
         else:
-            hmacs = hmacs.join(party_table, party_table.c.tenant_id == tenant_table.c.id).where(
+            hmacs = hmacs.join(party_table, party_table.c.tenant_id == ti.c.tenant_id).where(
                 party_table.c.tenancy_id == entity_id
             )
         found_hmacs = list(conn.execute(hmacs).scalars())
@@ -2534,9 +2538,12 @@ def _tenant_names(conn: Connection, line: Line) -> tuple[list[str], str | None]:
     tenant's name")."""
     names: set[str] = set()
     own_unit = None
+    # One row per tenant, tenancy and IBAN in force (D575: a tenant may have several).
+    ti = tenant_iban_table
     rows = conn.execute(
-        select(tenant_table.c.full_name, tenant_table.c.iban_hmac, unit_table.c.label)
+        select(tenant_table.c.full_name, ti.c.iban_hmac, unit_table.c.label)
         .select_from(tenant_table)
+        .outerjoin(ti, and_(ti.c.tenant_id == tenant_table.c.id, ti.c.removed_at.is_(None)))
         .outerjoin(party_table, party_table.c.tenant_id == tenant_table.c.id)
         .outerjoin(tenancy_table, tenancy_table.c.id == party_table.c.tenancy_id)
         .outerjoin(unit_table, unit_table.c.id == tenancy_table.c.unit_id)

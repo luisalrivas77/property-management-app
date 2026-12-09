@@ -97,8 +97,8 @@ export default function TenantPage() {
                     <SheetDialog label={t.edit} title={t.editTitle} buttonClass="k-btn k-full">
                       {(close) => (
                         <TenantForm
-                          key={data.updated_at}
                           tenant={data}
+                          onIbansChanged={() => tenant.reload()}
                           onSaved={() => {
                             close();
                             setSaved(true);

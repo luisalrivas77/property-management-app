@@ -51,6 +51,8 @@ class Loan(MutableRecord):
     contract_number: str | None
     account_iban_masked: MaskedIban | None
     terms: LoanTerms
+    # Phase 10 §7.41 (a), D577: the own account the instalments are paid from, as chosen.
+    paying_account_id: UUID | None = None
 
 
 class ScheduleEntry(Schema):
@@ -102,3 +104,22 @@ class LoanSummary(Schema):
     balance_today: Money | None
     balance_on: date
     initial_repayment_rate: Rate | None
+
+
+class LoanPayingAccountProposal(Schema):
+    """The own account the loan's confirmed instalments were paid from (D578): the one the
+    latest of them left, with how many of them left it."""
+
+    account_id: UUID
+    label: str
+    instalments: int = Field(ge=1)
+    last_paid_on: date
+
+
+class LoanPayingAccount(Schema):
+    """GET /loans/{id}/paying-account (phase 10 §7.41 (a), D577, D578): the account chosen, its
+    name, and a proposal while none is chosen (never stored without the person's choice)."""
+
+    account_id: UUID | None
+    label: str | None
+    proposal: LoanPayingAccountProposal | None

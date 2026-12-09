@@ -14,15 +14,16 @@
 // period or an instalment opens the detail panel; the documents; „Bearbeiten“ slides the loan
 // form in (the PATCH body is LoanForm's, unchanged; /loans/{id}/edit stays for a direct link).
 import { useParams } from "next/navigation";
-import { type ReactNode, useCallback } from "react";
+import { type ReactNode, useCallback, useState } from "react";
 
 import { api, ok } from "@/api/client";
-import type { Loan, LoanSchedule, LoanSummary, Property } from "@/api/schemas";
+import type { Document, Loan, LoanSchedule, LoanSummary, Property } from "@/api/schemas";
 import { DateCorrectionForm } from "@/components/corrections";
 import { DetailLayout, useDetail, type Detail } from "@/components/DetailPanel";
 import { DocumentRowsCard } from "@/components/linkedDocumentRows";
 import { correctedFrom, findMilestone } from "@/components/history";
-import { Card, CardHead, Chip, FigureRow, Fold, LinkCard, LinkRow, MainCard, RowList } from "@/components/kit";
+import { Button, Card, CardHead, Chip, FigureRow, Fold, LinkCard, LinkRow, MainCard, RowList } from "@/components/kit";
+import { todayIso } from "@/components/format";
 import { loanPeriods, monthYear } from "@/components/loanPeriods";
 import { EntryRows, scheduleRowOpen, SchedulePanel, useBalanceText, useLoanSchedule, useLoanSummary } from "@/components/loans";
 import { SheetDialog } from "@/components/SheetDialog";
@@ -80,9 +81,9 @@ export default function LoanPage() {
                 <LoanMain loan={loan} property={property} summary={summary.data} />
                 <Loading state={schedule}>{(plan) => <YearsCard schedule={plan} years={years} />}</Loading>
                 <TermsCard loan={loan} payoutFrom={correctedFrom(payout, loan.terms.disbursed_on)} summary={summary.data} />
-                <FixedCard loan={loan} />
+                <FixedCard loan={loan} onChanged={() => data.reload()} />
                 <Loading state={schedule}>{(plan) => <PeriodsCard schedule={plan} rates={rates} />}</Loading>
-                <DocumentRowsCard target="loan" id={id} tone="kc" />
+                <DocumentRowsCard target="loan" id={id} tone="kc" hint={(documents) => <CertificateHint loan={loan} documents={documents} />} />
                 <div className="ln-actions">
                   <SheetDialog label={t.edit} title={t.editTitle} buttonClass="k-btn k-full">
                     {(close) => (
@@ -210,7 +211,7 @@ function TermsCard({ loan, payoutFrom, summary }: { loan: Loan; payoutFrom: stri
   );
 }
 
-function FixedCard({ loan }: { loan: Loan }) {
+function FixedCard({ loan, onChanged }: { loan: Loan; onChanged: () => void }) {
   const t = useT(loans);
   const f = useFormat();
   return (
@@ -224,9 +225,74 @@ function FixedCard({ loan }: { loan: Loan }) {
           figure={t.assumed(f.percent(loan.terms.follow_up_rate ?? loan.terms.nominal_rate))}
         />
         <FigureRow label={t.account} figure={loan.account_iban_masked ?? "–"} />
+        <PayingAccountRow loan={loan} onChanged={onChanged} />
       </RowList>
     </Card>
   );
+}
+
+/** „Bezahlt von“ (frame 13, §7.41 (d), D585): the own account the instalments leave, its name
+ * from GET /loans/{id}/paying-account (one read). While none is chosen, the account the latest
+ * confirmed instalment left is proposed with „Übernehmen“; the choice is a loan.updated (D577). */
+function PayingAccountRow({ loan, onChanged }: { loan: Loan; onChanged: () => void }) {
+  const t = useT(loans);
+  const f = useFormat();
+  const load = useCallback(() => ok(api.GET("/api/loans/{loan_id}/paying-account", { params: { path: { loan_id: loan.id } } })), [loan.id]);
+  const state = useLoad(load);
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const paying = state.data;
+  if (!paying) return <FigureRow label={t.payingAccount} figure="…" />;
+  if (paying.account_id) {
+    return <LinkRow link={{ href: `/accounts/${paying.account_id}` }} label={t.payingAccount} figure={paying.label ?? "–"} />;
+  }
+  const proposal = paying.proposal;
+  if (!proposal) return <FigureRow label={t.payingAccount} sub={t.payingAccountNone} figure="–" />;
+  async function take(accountId: string) {
+    setBusy(true);
+    setFailed(false);
+    try {
+      await ok(api.PATCH("/api/loans/{loan_id}", { params: { path: { loan_id: loan.id } }, body: { paying_account_id: accountId } }));
+      state.reload();
+      onChanged();
+    } catch {
+      setFailed(true);
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <div className="k-row k-two">
+      <span className="k-label">
+        <span>
+          {t.payingAccount}
+          <span className="k-sub">{failed ? t.payingAccountFailed : t.payingAccountProposal(proposal.instalments, f.date(proposal.last_paid_on))}</span>
+        </span>
+      </span>
+      <span className="k-fig">
+        {proposal.label}{" "}
+        <Button secondary disabled={busy} onClick={() => void take(proposal.account_id)}>
+          {t.payingAccountTake}
+        </Button>
+      </span>
+    </div>
+  );
+}
+
+/** „Zinsbescheinigung … kommt meist im Januar“ (frame 14, D586): from December to March, the
+ * bank's interest certificate for the year just ending (December) or just ended (January to
+ * March) while the loan's documents hold none for that year and the loan was paid out by then.
+ * Read from the documents the card already loaded; nothing is stored. */
+function CertificateHint({ loan, documents }: { loan: Loan; documents: Document[] }) {
+  const t = useT(loans);
+  const today = todayIso();
+  const month = Number(today.slice(5, 7));
+  const year = Number(today.slice(0, 4));
+  const certificateYear = month === 12 ? year : month <= 3 ? year - 1 : null;
+  if (certificateYear === null || loan.terms.disbursed_on > `${certificateYear}-12-31`) return null;
+  const has = documents.some((d) => d.typing?.type === "zinsbescheinigung" && d.typing.tax_year === certificateYear);
+  if (has) return null;
+  return <FigureRow label={t.certificateTitle(certificateYear)} sub={t.certificateHint} />;
 }
 
 /** The Tilgungsplan as periods (D534); every instalment behind „Alle Raten ▾“. */

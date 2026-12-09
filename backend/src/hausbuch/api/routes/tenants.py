@@ -16,6 +16,7 @@ from hausbuch.schemas.tenancy import (
     Tenancy,
     Tenant,
     TenantCreate,
+    TenantIbanAdd,
     TenantIbanFromPayment,
     TenantIbanProposal,
 )
@@ -26,6 +27,7 @@ from hausbuch.services.tenants import (
     erase_tenant,
     get_tenant,
     list_tenants,
+    remove_tenant_iban,
     update_tenant,
 )
 
@@ -54,6 +56,22 @@ def tenant_get(tenant_id: UUID, cmd: Cmd) -> Tenant:
 @router.patch("/tenants/{tenant_id}")
 def tenant_update(tenant_id: UUID, body: TenantPatch, cmd: Cmd, settings: SettingsDep) -> Tenant:
     return cmd.run(update_tenant, tenant_id, **body.changes(), iban_key=settings.iban_hmac_key)
+
+
+@router.post("/tenants/{tenant_id}/ibans")
+def tenant_iban_add(
+    tenant_id: UUID, body: TenantIbanAdd, cmd: Cmd, settings: SettingsDep
+) -> Tenant:
+    """One more IBAN on the tenant's list (phase 10 §7.41 (a), D575); one already in force is no
+    change. Rent from any IBAN in force is the tenant's."""
+    return cmd.run(update_tenant, tenant_id, iban=body.iban, iban_key=settings.iban_hmac_key)
+
+
+@router.delete("/tenants/{tenant_id}/ibans/{tenant_iban_id}")
+def tenant_iban_remove(tenant_id: UUID, tenant_iban_id: UUID, cmd: Cmd) -> Tenant:
+    """The IBAN leaves the tenant's list (D575): recorded as a correction (its row keeps the
+    removal time, tenant.updated names the field); 404 for one not in force on this tenant."""
+    return cmd.run(remove_tenant_iban, tenant_id, tenant_iban_id)
 
 
 @router.get("/tenants/{tenant_id}/iban-proposal")

@@ -19,6 +19,7 @@ import { flatRateText } from "@/i18n/flatRate";
 import { formatter } from "@/i18n/format";
 
 import { collector, Field, FormBanner, Submit, useFormErrors } from "./form";
+import { Buttons, Card } from "./kit";
 import { todayIso } from "./format";
 import { decimalInput, toMoneyString } from "./input";
 import { ALLOCATION_CATEGORY } from "./labels";
@@ -276,25 +277,29 @@ function PassableForm({ plans, onSaved }: { plans: FlatRatePlan[]; onSaved: () =
 
   return (
     <form className="stack" onSubmit={submit} noValidate>
-      <p>{t.passableIntro(groupName(plans), f.date(first.valid_from), first.total_monthly ? f.money(first.total_monthly) : null)}</p>
-      {plans.length > 1 ? <p className="muted">{t.passableIntoEach}</p> : null}
-      <ul className="muted">
-        <li>{t.passableWhere1}</li>
-        <li>{t.passableWhere2}</li>
-        <li>{t.passableWhere3}</li>
-        <li>{t.passableWhere4}</li>
-      </ul>
-      <Field
-        id={`passable-${first.document_id}`}
-        label={t.passableLabel}
-        description={t.passableDescription}
-        errors={form.of("passable_monthly")}
-      >
-        <input type="text" inputMode="decimal" value={value} onChange={(e) => setValue(e.target.value)} required />
-      </Field>
-      <Submit busy={busy} busyLabel={t.saving}>
-        {t.save}
-      </Submit>
+      <Card variant="top">
+        <p>{t.passableIntro(groupName(plans), f.date(first.valid_from), first.total_monthly ? f.money(first.total_monthly) : null)}</p>
+        {plans.length > 1 ? <p className="muted">{t.passableIntoEach}</p> : null}
+        <ul className="muted">
+          <li>{t.passableWhere1}</li>
+          <li>{t.passableWhere2}</li>
+          <li>{t.passableWhere3}</li>
+          <li>{t.passableWhere4}</li>
+        </ul>
+        <Field
+          id={`passable-${first.document_id}`}
+          label={t.passableLabel}
+          description={t.passableDescription}
+          errors={form.of("passable_monthly")}
+        >
+          <input type="text" inputMode="decimal" value={value} onChange={(e) => setValue(e.target.value)} required />
+        </Field>
+      </Card>
+      <Buttons>
+        <Submit busy={busy} busyLabel={t.saving}>
+          {t.save}
+        </Submit>
+      </Buttons>
       <FormBanner errors={form.errors} />
     </form>
   );
@@ -424,38 +429,42 @@ export function LetterForm({ tenancyId }: { tenancyId: string }) {
 
   return (
     <form className="stack" onSubmit={submit} noValidate>
-      <Loading state={figures}>{(data) => (data ? <LetterPreview figures={data} /> : null)}</Loading>
-      <Field
-        id="flat-rate-letter-sent-on"
-        label={t.sentOn}
-        description={t.sentOnDescription}
-        errors={form.of("sent_on")}
-      >
-        <input type="date" value={sentOn} onChange={(e) => setSentOn(e.target.value)} required />
-      </Field>
-      <Field
-        id="flat-rate-letter-name"
-        label={t.sender}
-        description={t.senderDescription}
-        errors={form.of("sender_name")}
-      >
-        <input type="text" value={name} onChange={(e) => setTypedName(e.target.value)} maxLength={MAX_LINE} autoComplete="name" />
-      </Field>
-      <Field
-        id="flat-rate-letter-address"
-        label={t.senderAddress}
-        hint={t.senderAddressHint}
-        description={t.senderAddressDescription}
-        errors={form.of("sender_address")}
-      >
-        <textarea rows={3} value={address} onChange={(e) => setAddress(e.target.value)} autoComplete="street-address" />
-      </Field>
-      <label className="inline">
-        <input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} /> {t.rememberAddress}
-      </label>
-      <Submit busy={busy} busyLabel={t.creating}>
-        {t.createPdf}
-      </Submit>
+      <Card variant="top">
+        <Loading state={figures}>{(data) => (data ? <LetterPreview figures={data} /> : null)}</Loading>
+        <Field
+          id="flat-rate-letter-sent-on"
+          label={t.sentOn}
+          description={t.sentOnDescription}
+          errors={form.of("sent_on")}
+        >
+          <input type="date" value={sentOn} onChange={(e) => setSentOn(e.target.value)} required />
+        </Field>
+        <Field
+          id="flat-rate-letter-name"
+          label={t.sender}
+          description={t.senderDescription}
+          errors={form.of("sender_name")}
+        >
+          <input type="text" value={name} onChange={(e) => setTypedName(e.target.value)} maxLength={MAX_LINE} autoComplete="name" />
+        </Field>
+        <Field
+          id="flat-rate-letter-address"
+          label={t.senderAddress}
+          hint={t.senderAddressHint}
+          description={t.senderAddressDescription}
+          errors={form.of("sender_address")}
+        >
+          <textarea rows={3} value={address} onChange={(e) => setAddress(e.target.value)} autoComplete="street-address" />
+        </Field>
+        <label className="inline">
+          <input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} /> {t.rememberAddress}
+        </label>
+      </Card>
+      <Buttons>
+        <Submit busy={busy} busyLabel={t.creating}>
+          {t.createPdf}
+        </Submit>
+      </Buttons>
       {done ? <p className="muted">{t.downloaded(done)}</p> : null}
       <FormBanner errors={form.errors} />
     </form>

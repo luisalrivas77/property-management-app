@@ -76,14 +76,15 @@ def scrub_for_erasure(
     ctx: CommandContext,
     tenant_id: UUID,
     tenancy_ids: list[UUID],
-    tenant_iban_hmac: bytes | None,
+    tenant_iban_hmacs: list[bytes],
 ) -> ScrubCounts:
-    """Scrub everything D42 (3) names for this tenant; the counts for tenant.erased."""
+    """Scrub everything D42 (3) names for this tenant; the counts for tenant.erased.
+    `tenant_iban_hmacs`: every IBAN the tenant has or had (phase 10 §7.41 (a), D575)."""
     document_ids = _documents_in_scope(ctx, tenant_id, tenancy_ids)
     return ScrubCounts(
         proposals_scrubbed=_scrub_proposals(ctx, document_ids),
-        ai_calls_scrubbed=_scrub_ai_calls(ctx, document_ids, tenant_iban_hmac),
-        rules_disabled=_disable_rules(ctx, tenancy_ids, tenant_iban_hmac),
+        ai_calls_scrubbed=_scrub_ai_calls(ctx, document_ids, tenant_iban_hmacs),
+        rules_disabled=_disable_rules(ctx, tenancy_ids, tenant_iban_hmacs),
     )
 
 
@@ -137,15 +138,15 @@ def _scrub_proposals(ctx: CommandContext, document_ids: list[UUID]) -> int:
 
 
 def _scrub_ai_calls(
-    ctx: CommandContext, document_ids: list[UUID], tenant_iban_hmac: bytes | None
+    ctx: CommandContext, document_ids: list[UUID], tenant_iban_hmacs: list[bytes]
 ) -> int:
     a, t = ai_call_table, transaction_table
     sources = []
     if document_ids:
         sources.append(a.c.document_id.in_(document_ids))
-    if tenant_iban_hmac is not None:
+    if tenant_iban_hmacs:
         # Phase 6 D437: a line whose carried IBAN is the tenant's too.
-        from_tenant = select(t.c.id).where(carried.has_iban(tenant_iban_hmac))
+        from_tenant = select(t.c.id).where(carried.iban_in(tenant_iban_hmacs))
         sources.append(a.c.transaction_id.in_(from_tenant))
     if not sources:
         return 0
@@ -158,12 +159,13 @@ def _scrub_ai_calls(
 
 
 def _disable_rules(
-    ctx: CommandContext, tenancy_ids: list[UUID], tenant_iban_hmac: bytes | None
+    ctx: CommandContext, tenancy_ids: list[UUID], tenant_iban_hmacs: list[bytes]
 ) -> int:
     r = rule_table
     holds = []
-    if tenant_iban_hmac is not None:
-        holds.append(r.c.matcher["counterparty_iban_hmac"].astext == tenant_iban_hmac.hex())
+    if tenant_iban_hmacs:
+        hexes = [h.hex() for h in tenant_iban_hmacs]
+        holds.append(r.c.matcher["counterparty_iban_hmac"].astext.in_(hexes))
     if tenancy_ids:
         holds.append(r.c.tenancy_id.in_(tenancy_ids))
     if not holds:

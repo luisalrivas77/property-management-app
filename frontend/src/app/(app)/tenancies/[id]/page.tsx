@@ -179,7 +179,8 @@ function TenancyDetail({
           )}
         </SheetDialog>
       </div>
-      {todos.length > 0 ? <TodoList titleId="tenancy-todos" entries={todos} empty="" /> : null}
+      {/* „Jetzt dran“ (mockup 35d frame 20, §7.41 (d), D587): what is due on this tenancy now, at the top. */}
+      {todos.length > 0 ? <TodoList titleId="tenancy-todos" title={t.nowDue} entries={todos} empty="" /> : null}
       <Facts
         rows={[
           [

@@ -5,6 +5,11 @@ Principal and disbursement date are the loan.disbursed milestone, so update_loan
 they change only through correct_disbursement, which appends a correcting loan.disbursed.
 Loan events carry the property's History scope. Creating a loan, or changing what the loan
 matcher reads, queues rematch_waiting for the instalments already waiting in the inbox.
+
+The paying account (phase 10 §7.41 (a), D577, D578): the own bank account the instalments
+leave from, chosen by the person through update_loan (a loan.updated with the old and new
+account id, so a change is a correction on the record) and proposed by loan_paying_account
+from the confirmed instalments while none is chosen; never stored without that choice.
 """
 
 from datetime import date
@@ -12,16 +17,27 @@ from decimal import Decimal
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import Connection, Row, insert, select, update
+from sqlalchemy import Connection, Row, func, insert, select, update
 
+from hausbuch.db.tables import account as account_table
+from hausbuch.db.tables import allocation as allocation_table
 from hausbuch.db.tables import loan as loan_table
 from hausbuch.db.tables import property_ as property_table
+from hausbuch.db.tables import transaction as transaction_table
 from hausbuch.jobs import enqueue
 from hausbuch.rules.loan_schedule import build_schedule, initial_repayment_rate
 from hausbuch.rules.net_worth import loan_balance
-from hausbuch.schemas.enums import EntityType
+from hausbuch.schemas.enums import BANK_ACCOUNT_KINDS, EntityType
 from hausbuch.schemas.events import EventType, LoanCreated, LoanDisbursed, Updated
-from hausbuch.schemas.loan import Loan, LoanCreate, LoanSchedule, LoanSummary, LoanTerms
+from hausbuch.schemas.loan import (
+    Loan,
+    LoanCreate,
+    LoanPayingAccount,
+    LoanPayingAccountProposal,
+    LoanSchedule,
+    LoanSummary,
+    LoanTerms,
+)
 
 from .context import CommandContext
 from .errors import NotFoundError
@@ -99,10 +115,12 @@ def update_loan(
     follow_up_rate: Decimal | None | Unset = UNSET,
     interest_only_before_first_payment: bool | Unset = UNSET,
     account_iban: str | None | Unset = UNSET,
+    paying_account_id: UUID | None | Unset = UNSET,
     iban_key: bytes | None = None,
 ) -> Loan:
     """Change only the fields passed (None clears an optional one). The account IBAN shows in
-    the event as its mask only. No-op if nothing changes."""
+    the event as its mask only. No-op if nothing changes. `paying_account_id` (D577) must name
+    an own bank account (current or savings) of the workspace; it books no waiting line."""
     requested = {
         name: value
         for name, value in (
@@ -133,6 +151,10 @@ def update_loan(
     values = new.model_dump(include=fields)
     if not diff_changes(old, values):
         values = {}
+    if paying_account_id is not UNSET and paying_account_id != row.paying_account_id:
+        if paying_account_id is not None:
+            _require_bank_account(ctx.conn, paying_account_id)
+        values["paying_account_id"] = paying_account_id
     if account_iban is not UNSET:
         new_hmac = None if account is None else account.hmac
         if new_hmac != row.account_iban_hmac:
@@ -149,8 +171,15 @@ def update_loan(
     ).one()
     updated = _to_loan(updated_row)
     shown = fields | ({"account_iban_masked"} if "account_iban_hmac" in values else set())
-    before = flat | {"account_iban_masked": current.account_iban_masked}
-    after = _flat(updated) | {"account_iban_masked": updated.account_iban_masked}
+    shown |= {"paying_account_id"} & set(values)
+    before = flat | {
+        "account_iban_masked": current.account_iban_masked,
+        "paying_account_id": current.paying_account_id,
+    }
+    after = _flat(updated) | {
+        "account_iban_masked": updated.account_iban_masked,
+        "paying_account_id": updated.paying_account_id,
+    }
     changes = diff_changes(
         {name: before[name] for name in shown}, {name: after[name] for name in shown}
     )
@@ -255,6 +284,62 @@ def loan_summary(conn: Connection, loan_id: UUID, *, on: date) -> LoanSummary:
     )
 
 
+def loan_paying_account(conn: Connection, loan_id: UUID) -> LoanPayingAccount:
+    """GET /loans/{id}/paying-account (D577, D578): the account chosen and its name, and while
+    none is chosen the proposal: the own account the latest confirmed instalment of this loan
+    left (a confirmed allocation naming the loan on an outgoing line), with how many of the
+    loan's confirmed instalments left it. Instalments from two accounts propose the one paid
+    from last. Two statements."""
+    row = require_row(conn, loan_table, EntityType.LOAN, loan_id)
+    if row.paying_account_id is not None:
+        label = conn.execute(
+            select(account_table.c.label).where(account_table.c.id == row.paying_account_id)
+        ).scalar_one()
+        return LoanPayingAccount(account_id=row.paying_account_id, label=label, proposal=None)
+    a, t, acc = allocation_table, transaction_table, account_table
+    paid = (
+        select(
+            t.c.account_id,
+            func.count(func.distinct(t.c.id)).label("instalments"),
+            func.max(t.c.booking_date).label("last_paid_on"),
+        )
+        .select_from(a.join(t, t.c.id == a.c.transaction_id))
+        .where(
+            a.c.loan_id == loan_id,
+            a.c.status == "confirmed",
+            t.c.amount < 0,
+            t.c.excluded_as_duplicate_of.is_(None),
+        )
+        .group_by(t.c.account_id)
+        .subquery()
+    )
+    found = conn.execute(
+        select(paid.c.account_id, paid.c.instalments, paid.c.last_paid_on, acc.c.label)
+        .join(acc, acc.c.id == paid.c.account_id)
+        .where(acc.c.kind.in_([k.value for k in BANK_ACCOUNT_KINDS]))
+        .order_by(paid.c.last_paid_on.desc(), paid.c.instalments.desc(), paid.c.account_id)
+        .limit(1)
+    ).first()
+    proposal = (
+        None
+        if found is None
+        else LoanPayingAccountProposal(
+            account_id=found.account_id,
+            label=found.label,
+            instalments=found.instalments,
+            last_paid_on=found.last_paid_on,
+        )
+    )
+    return LoanPayingAccount(account_id=None, label=None, proposal=proposal)
+
+
+def _require_bank_account(conn: Connection, account_id: UUID) -> None:
+    """The paying account is an own current or savings account of this workspace (D577)."""
+    found = require_row(conn, account_table, EntityType.ACCOUNT, account_id)
+    if found.kind not in {k.value for k in BANK_ACCOUNT_KINDS}:
+        raise ValueError("a loan is paid from a current or savings account")
+
+
 def balance_on(terms: LoanTerms, on: date) -> Decimal | None:
     """What is owed on `on` by the schedule of `terms` (rules.net_worth.loan_balance), None
     before the payout; loan_summary's and the Immobilien card's (phase 10 D535). Raises
@@ -284,7 +369,8 @@ def _to_loan(row: Row) -> Loan:
 # The loan matcher reads the account IBAN hash, the lender's name and the schedule terms; a
 # change to anything else (the contract number, the mask beside the hash) books no waiting
 # line.
-_NOT_MATCHED = frozenset({"contract_number", "account_iban_masked"})
+# The paying account (D577) is the household's side of the line: the matcher never reads it.
+_NOT_MATCHED = frozenset({"contract_number", "account_iban_masked", "paying_account_id"})
 
 
 def _rematch_waiting(ctx: CommandContext, loan_id: UUID) -> None:

@@ -13,6 +13,7 @@ import { TenantForm } from "@/app/(app)/tenants/TenantForm";
 import { DocumentPicker } from "@/components/documents";
 import { tenantName } from "@/components/entities";
 import { collector, Field, FormBanner, Submit, useFormErrors } from "@/components/form";
+import { Buttons, Card } from "@/components/kit";
 import { blankToNull, toMoneyString } from "@/components/input";
 import { DEPOSIT_FORM, options, RENT_MODEL, TENANCY_ROLE } from "@/components/labels";
 import { RentTermsFields, toDueDay, type OperatingCostsTerms } from "@/components/taxInputs";
@@ -199,245 +200,253 @@ function TenancyForm({ unit }: { unit: Unit; property: Property }) {
   return (
     <div className="stack">
       <form className="stack" onSubmit={submit} noValidate>
-        <fieldset className="stack">
-          <legend>{t.parties}</legend>
-          <Loading state={tenants}>
-            {(list) => (
-              <div className="stack">
-                {parties.map((party, index) => (
-                  <div key={index} className="grid">
-                    <Field
-                      id={`party-${index}-tenant`}
-                      label={t.tenantN(index + 1)}
-                      description={t.tenantDescription}
-                    >
-                      <select value={party.tenantId} onChange={(e) => setParty(index, { tenantId: e.target.value })}>
-                        <option value="">{t.choose}</option>
-                        {[...list, ...created.filter((tenant) => !list.some((other) => other.id === tenant.id))]
-                          .filter((tenant) => !tenant.erased_at)
-                          .map((tenant) => (
-                            <option key={tenant.id} value={tenant.id}>
-                              {tenantName(tenant)}
+        <Card variant="top">
+          <fieldset className="stack">
+            <legend>{t.parties}</legend>
+            <Loading state={tenants}>
+              {(list) => (
+                <div className="stack">
+                  {parties.map((party, index) => (
+                    <div key={index} className="grid">
+                      <Field
+                        id={`party-${index}-tenant`}
+                        label={t.tenantN(index + 1)}
+                        description={t.tenantDescription}
+                      >
+                        <select value={party.tenantId} onChange={(e) => setParty(index, { tenantId: e.target.value })}>
+                          <option value="">{t.choose}</option>
+                          {[...list, ...created.filter((tenant) => !list.some((other) => other.id === tenant.id))]
+                            .filter((tenant) => !tenant.erased_at)
+                            .map((tenant) => (
+                              <option key={tenant.id} value={tenant.id}>
+                                {tenantName(tenant)}
+                              </option>
+                            ))}
+                        </select>
+                      </Field>
+                      <Field
+                        id={`party-${index}-role`}
+                        label={t.role}
+                        description={t.roleDescription}
+                      >
+                        <select value={party.role} onChange={(e) => setParty(index, { role: e.target.value as TenancyRole })}>
+                          {options(TENANCY_ROLE).map(([value, text]) => (
+                            <option key={value} value={value}>
+                              {text}
                             </option>
                           ))}
-                      </select>
-                    </Field>
-                    <Field
-                      id={`party-${index}-role`}
-                      label={t.role}
-                      description={t.roleDescription}
-                    >
-                      <select value={party.role} onChange={(e) => setParty(index, { role: e.target.value as TenancyRole })}>
-                        {options(TENANCY_ROLE).map(([value, text]) => (
-                          <option key={value} value={value}>
-                            {text}
-                          </option>
-                        ))}
-                      </select>
-                    </Field>
-                    {parties.length > 1 ? (
-                      <div className="wide">
-                        <button type="button" className="link" onClick={() => setParties((current) => current.filter((_, i) => i !== index))}>
-                          {t.removeTenant(index + 1)}
-                        </button>
-                      </div>
-                    ) : null}
-                  </div>
-                ))}
-              </div>
-            )}
-          </Loading>
-          {partyErrors.length > 0 ? (
-            <ul className="field-errors">
-              {partyErrors.map((message, i) => (
-                <li key={i}>{message}</li>
-              ))}
-            </ul>
-          ) : null}
-          <div className="row">
-            <button
-              type="button"
-              className="secondary"
-              onClick={() => setParties((current) => [...current, { tenantId: "", role: "co_tenant" }])}
-            >
-              {t.addParty}
-            </button>
-            <ActionDialog label={t.createTenant} title={t.createTenant}>
-              {(close) => (
-                <TenantForm
-                  idPrefix="inline-tenant"
-                  onSaved={(tenant) => {
-                    addCreatedTenant(tenant);
-                    close();
-                  }}
-                />
+                        </select>
+                      </Field>
+                      {parties.length > 1 ? (
+                        <div className="wide">
+                          <button type="button" className="link" onClick={() => setParties((current) => current.filter((_, i) => i !== index))}>
+                            {t.removeTenant(index + 1)}
+                          </button>
+                        </div>
+                      ) : null}
+                    </div>
+                  ))}
+                </div>
               )}
-            </ActionDialog>
-          </div>
-        </fieldset>
-
-        <fieldset className="stack">
-          <legend>{t.contract}</legend>
-          <div className="grid">
-            <Field
-              id="tenancy-signed"
-              label={t.signed}
-              description={t.signedDescription}
-              errors={form.of("signed_on")}
-            >
-              <input type="date" value={signedOn} onChange={(e) => setSignedOn(e.target.value)} />
-            </Field>
-            <Field
-              id="tenancy-start"
-              label={t.start}
-              description={t.startDescription}
-              errors={form.of("start_date")}
-            >
-              <input type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} required />
-            </Field>
-            <Field
-              id="tenancy-fixed"
-              label={t.fixed}
-              hint={t.fixedHint}
-              description={t.fixedDescription}
-              errors={form.of("fixed_term_until")}
-            >
-              <input type="date" value={fixedTermUntil} onChange={(e) => setFixedTermUntil(e.target.value)} />
-            </Field>
-            <Field
-              id="tenancy-model"
-              label={t.model}
-              description={t.modelDescription}
-              errors={form.of("rent_model")}
-            >
-              <select value={rentModel} onChange={(e) => setRentModel(e.target.value as RentModel)}>
-                {options(RENT_MODEL).map(([value, text]) => (
-                  <option key={value} value={value}>
-                    {text}
-                  </option>
+            </Loading>
+            {partyErrors.length > 0 ? (
+              <ul className="field-errors">
+                {partyErrors.map((message, i) => (
+                  <li key={i}>{message}</li>
                 ))}
-              </select>
-            </Field>
-            <Field
-              id="tenancy-end"
-              label={t.end}
-              hint={t.endHint}
-              description={t.endDescription}
-              errors={form.of("end_date")}
-            >
-              <input type="date" value={endDate} onChange={(e) => setEndDate(e.target.value)} />
-            </Field>
-            <RentTermsFields
-              idPrefix="tenancy"
-              dueDay={dueDay}
-              onDueDay={setDueDay}
-              terms={costTerms}
-              onTerms={setCostTerms}
-              errors={(key) => form.of(key)}
-            />
-          </div>
-        </fieldset>
+              </ul>
+            ) : null}
+            <div className="row">
+              <button
+                type="button"
+                className="secondary"
+                onClick={() => setParties((current) => [...current, { tenantId: "", role: "co_tenant" }])}
+              >
+                {t.addParty}
+              </button>
+              <ActionDialog label={t.createTenant} title={t.createTenant}>
+                {(close) => (
+                  <TenantForm
+                    idPrefix="inline-tenant"
+                    onSaved={(tenant) => {
+                      addCreatedTenant(tenant);
+                      close();
+                    }}
+                  />
+                )}
+              </ActionDialog>
+            </div>
+          </fieldset>
+        </Card>
 
-        <fieldset className="stack">
-          <legend>{t.deposit}</legend>
-          <div className="grid">
-            <Field
-              id="deposit-form"
-              label={t.depositForm}
-              description={t.depositFormDescription}
-              errors={form.of("deposit_form")}
-            >
-              <select value={depositForm} onChange={(e) => setDepositForm(e.target.value as DepositForm)}>
-                {options(DEPOSIT_FORM).map(([value, text]) => (
-                  <option key={value} value={value}>
-                    {text}
-                  </option>
-                ))}
-              </select>
-            </Field>
-            <Field
-              id="deposit-amount"
-              label={t.depositAmount}
-              description={t.depositAmountDescription}
-              errors={form.of("deposit_amount")}
-            >
-              <input type="text" inputMode="decimal" value={depositAmount} onChange={(e) => setDepositAmount(e.target.value)} autoComplete="off" />
-            </Field>
-            <Field
-              id="deposit-bank"
-              label={t.depositBank}
-              description={t.depositBankDescription}
-              errors={form.of("deposit_bank")}
-            >
-              <input type="text" value={depositBank} onChange={(e) => setDepositBank(e.target.value)} autoComplete="off" />
-            </Field>
-            <Field
-              id="deposit-iban"
-              label={t.depositIban}
-              description={t.depositIbanDescription}
-              errors={form.of("deposit_iban")}
-            >
-              <input type="text" value={depositIban} onChange={(e) => setDepositIban(e.target.value)} autoComplete="off" spellCheck={false} />
-            </Field>
-          </div>
-        </fieldset>
-
-        <fieldset className="stack">
-          <legend>{t.initialRent}</legend>
-          <label className="inline">
-            <input type="checkbox" checked={withRent} onChange={(e) => setWithRent(e.target.checked)} />
-            {t.withRent}
-          </label>
-          {withRent ? (
+        <Card variant="top">
+          <fieldset className="stack">
+            <legend>{t.contract}</legend>
             <div className="grid">
               <Field
-                id="rent-cold"
-                label={t.cold}
-                description={t.coldDescription}
-                errors={form.of("initial_rent.cold_rent")}
+                id="tenancy-signed"
+                label={t.signed}
+                description={t.signedDescription}
+                errors={form.of("signed_on")}
               >
-                <input type="text" inputMode="decimal" value={coldRent} onChange={(e) => setColdRent(e.target.value)} required autoComplete="off" />
+                <input type="date" value={signedOn} onChange={(e) => setSignedOn(e.target.value)} />
               </Field>
               <Field
-                id="rent-prepayment"
-                label={t.prepayment}
-                description={t.prepaymentDescription}
-                errors={form.of("initial_rent.operating_costs_prepayment")}
+                id="tenancy-start"
+                label={t.start}
+                description={t.startDescription}
+                errors={form.of("start_date")}
               >
-                <input type="text" inputMode="decimal" value={prepayment} onChange={(e) => setPrepayment(e.target.value)} autoComplete="off" />
+                <input type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} required />
               </Field>
               <Field
-                id="rent-from"
-                label={t.rentFrom}
-                hint={t.rentFromHint}
-                description={t.rentFromDescription}
-                errors={form.of("initial_rent.effective_from")}
+                id="tenancy-fixed"
+                label={t.fixed}
+                hint={t.fixedHint}
+                description={t.fixedDescription}
+                errors={form.of("fixed_term_until")}
               >
-                <input type="date" value={rentFrom} onChange={(e) => setRentFrom(e.target.value)} />
+                <input type="date" value={fixedTermUntil} onChange={(e) => setFixedTermUntil(e.target.value)} />
               </Field>
               <Field
-                id="rent-document"
-                label={t.rentDocument}
-                description={t.rentDocumentDescription}
-                errors={form.of("initial_rent.document_id")}
+                id="tenancy-model"
+                label={t.model}
+                description={t.modelDescription}
+                errors={form.of("rent_model")}
               >
-                <DocumentPicker value={rentDocument} onChange={setRentDocument} />
+                <select value={rentModel} onChange={(e) => setRentModel(e.target.value as RentModel)}>
+                  {options(RENT_MODEL).map(([value, text]) => (
+                    <option key={value} value={value}>
+                      {text}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+              <Field
+                id="tenancy-end"
+                label={t.end}
+                hint={t.endHint}
+                description={t.endDescription}
+                errors={form.of("end_date")}
+              >
+                <input type="date" value={endDate} onChange={(e) => setEndDate(e.target.value)} />
+              </Field>
+              <RentTermsFields
+                idPrefix="tenancy"
+                dueDay={dueDay}
+                onDueDay={setDueDay}
+                terms={costTerms}
+                onTerms={setCostTerms}
+                errors={(key) => form.of(key)}
+              />
+            </div>
+          </fieldset>
+        </Card>
+
+        <Card variant="top">
+          <fieldset className="stack">
+            <legend>{t.deposit}</legend>
+            <div className="grid">
+              <Field
+                id="deposit-form"
+                label={t.depositForm}
+                description={t.depositFormDescription}
+                errors={form.of("deposit_form")}
+              >
+                <select value={depositForm} onChange={(e) => setDepositForm(e.target.value as DepositForm)}>
+                  {options(DEPOSIT_FORM).map(([value, text]) => (
+                    <option key={value} value={value}>
+                      {text}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+              <Field
+                id="deposit-amount"
+                label={t.depositAmount}
+                description={t.depositAmountDescription}
+                errors={form.of("deposit_amount")}
+              >
+                <input type="text" inputMode="decimal" value={depositAmount} onChange={(e) => setDepositAmount(e.target.value)} autoComplete="off" />
+              </Field>
+              <Field
+                id="deposit-bank"
+                label={t.depositBank}
+                description={t.depositBankDescription}
+                errors={form.of("deposit_bank")}
+              >
+                <input type="text" value={depositBank} onChange={(e) => setDepositBank(e.target.value)} autoComplete="off" />
+              </Field>
+              <Field
+                id="deposit-iban"
+                label={t.depositIban}
+                description={t.depositIbanDescription}
+                errors={form.of("deposit_iban")}
+              >
+                <input type="text" value={depositIban} onChange={(e) => setDepositIban(e.target.value)} autoComplete="off" spellCheck={false} />
               </Field>
             </div>
-          ) : null}
-          {form.of("initial_rent").length > 0 ? (
-            <ul className="field-errors">
-              {form.of("initial_rent").map((message, i) => (
-                <li key={i}>{message}</li>
-              ))}
-            </ul>
-          ) : null}
-        </fieldset>
+          </fieldset>
+        </Card>
 
-        <div className="row">
+        <Card variant="top">
+          <fieldset className="stack">
+            <legend>{t.initialRent}</legend>
+            <label className="inline">
+              <input type="checkbox" checked={withRent} onChange={(e) => setWithRent(e.target.checked)} />
+              {t.withRent}
+            </label>
+            {withRent ? (
+              <div className="grid">
+                <Field
+                  id="rent-cold"
+                  label={t.cold}
+                  description={t.coldDescription}
+                  errors={form.of("initial_rent.cold_rent")}
+                >
+                  <input type="text" inputMode="decimal" value={coldRent} onChange={(e) => setColdRent(e.target.value)} required autoComplete="off" />
+                </Field>
+                <Field
+                  id="rent-prepayment"
+                  label={t.prepayment}
+                  description={t.prepaymentDescription}
+                  errors={form.of("initial_rent.operating_costs_prepayment")}
+                >
+                  <input type="text" inputMode="decimal" value={prepayment} onChange={(e) => setPrepayment(e.target.value)} autoComplete="off" />
+                </Field>
+                <Field
+                  id="rent-from"
+                  label={t.rentFrom}
+                  hint={t.rentFromHint}
+                  description={t.rentFromDescription}
+                  errors={form.of("initial_rent.effective_from")}
+                >
+                  <input type="date" value={rentFrom} onChange={(e) => setRentFrom(e.target.value)} />
+                </Field>
+                <Field
+                  id="rent-document"
+                  label={t.rentDocument}
+                  description={t.rentDocumentDescription}
+                  errors={form.of("initial_rent.document_id")}
+                >
+                  <DocumentPicker value={rentDocument} onChange={setRentDocument} />
+                </Field>
+              </div>
+            ) : null}
+            {form.of("initial_rent").length > 0 ? (
+              <ul className="field-errors">
+                {form.of("initial_rent").map((message, i) => (
+                  <li key={i}>{message}</li>
+                ))}
+              </ul>
+            ) : null}
+          </fieldset>
+        </Card>
+
+        <Buttons>
           <Submit busy={busy}>{t.title}</Submit>
           <Link href={`/units/${unit.id}`}>{t.cancel}</Link>
-        </div>
+        </Buttons>
         <FormBanner errors={form.errors} />
       </form>
     </div>
