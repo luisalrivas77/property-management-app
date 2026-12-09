@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 
 import { AuthGate } from "@/auth/AuthGate";
+import { AnswerSavingNote } from "@/components/answerSaving";
 
 import { AppNav } from "./AppNav";
 import { UpdatingNote } from "./UpdatingNote";
@@ -15,6 +16,7 @@ export default function AppLayout({ children }: { children: ReactNode }) {
         <main className="content">
           <div className="content-inner">
             <UpdatingNote />
+            <AnswerSavingNote place="page" />
             {children}
           </div>
         </main>

@@ -151,20 +151,10 @@ test("the 2026 questions are walked to all answered, and 2027 carries and reconf
     }
     throw new Error("the questions did not end");
   };
-  // An answer is saved in the background after the screen has moved on; a page.goto right after
-  // the last one can abort its request. Wait until the saves have landed before leaving a page.
-  let inflight = 0;
-  const isSave = (url: string) => url.includes("/api/tax/questionnaire");
-  page.on("request", (r) => {
-    if (isSave(r.url())) inflight += 1;
-  });
-  page.on("requestfinished", (r) => {
-    if (isSave(r.url())) inflight -= 1;
-  });
-  page.on("requestfailed", (r) => {
-    if (isSave(r.url())) inflight -= 1;
-  });
-  const settled = () => expect.poll(() => inflight, { timeout: 30_000 }).toBe(0);
+  // An answer is saved in the background after the screen has moved on; the pages are left right
+  // after the last answer, as a person would (no wait for the saves): the app keeps every answer
+  // (phase 10 §7.39 third pass, D565). A dialog asking before leaving is accepted.
+  page.on("dialog", (dialog) => void dialog.accept());
   await walk();
   // The topic's end: the one question left open, reachable from there.
   await expect(page.locator("p.fragen-question")).toHaveText("1 Frage noch offen");
@@ -173,14 +163,12 @@ test("the 2026 questions are walked to all answered, and 2027 carries and reconf
   await expect(page.locator("p.fragen-question")).toHaveText("Alle Fragen dieses Themas sind beantwortet.");
 
   for (const topic of ["couple", "work_costs", "insurance", "benefits", "children", "household"]) {
-    await settled();
     await page.goto(`/tax/${YEAR}?tab=angaben&thema=${topic}`);
     await expect(page.locator("h2.fragen-question, p.fragen-question").first()).toBeVisible();
     await walk();
     await expect(page.locator("p.fragen-question")).toHaveText("Alle Fragen dieses Themas sind beantwortet.");
   }
   // The property's questions, in its Immobilie step.
-  await settled();
   const properties = await apiCall<{ id: string }[]>(page, "GET", "/api/properties");
   await page.goto(`/tax/${YEAR}?schritt=immobilie&immobilie=${properties[0]!.id}`);
   const yearQuestions = page.getByRole("region", { name: "Fragen zum Jahr" });
@@ -189,7 +177,6 @@ test("the 2026 questions are walked to all answered, and 2027 carries and reconf
   expect([...seen].sort()).toEqual(["Fragen für A", "Fragen für B", "Fragen für den Haushalt", "Fragen zur Immobilie Wohnung Fragen"]);
   // Back to the Werbungskosten, whose questions are all answered, with what a „Ja“ leaves to type
   // by hand.
-  await settled();
   await page.goto(`/tax/${YEAR}?tab=angaben&thema=work_costs`);
   await expect(page.locator("p.fragen-question")).toHaveText("Alle Fragen dieses Themas sind beantwortet.");
   await expect(page.getByText("Berufliche Umzugskosten von Hand in der Anlage N eintragen.")).toBeVisible();
@@ -224,13 +211,10 @@ test("the 2026 questions are walked to all answered, and 2027 carries and reconf
   await page.getByRole("button", { name: "Zurück" }).click();
   await expect(page.getByText("Ihre Antwort: Nein")).toBeVisible();
 
-  await settled();
-  const view = await apiCall<{ progress: { answered: number; total: number } }>(
-    page,
-    "GET",
-    `/api/tax/questionnaire?tax_year=${YEAR}`,
-  );
-  expect(view.progress).toMatchObject({ answered: 42, total: 42 });
+  // The server's own answer, read until the last save has landed.
+  await expect
+    .poll(async () => (await apiCall<{ progress: { answered: number; total: number } }>(page, "GET", `/api/tax/questionnaire?tax_year=${YEAR}`)).progress)
+    .toMatchObject({ answered: 42, total: 42 });
   const commute = await apiCall<Row[]>(page, "GET", `/api/return-inputs?tax_year=${YEAR}&kind=commute&owner_id=${ownerA.id}`);
   expect(commute).toHaveLength(1);
   expect(commute[0]?.supersedes_id).not.toBeNull();
@@ -286,4 +270,66 @@ test("the 2026 questions are walked to all answered, and 2027 carries and reconf
   const equipment = await apiCall<Row[]>(page, "GET", `/api/return-inputs?tax_year=${YEAR}&kind=work_equipment&owner_id=${ownerA.id}`);
   const disposal = equipment.find((row) => row.supersedes_id !== null);
   expect(disposal?.value).toMatchObject({ label: "Schreibtisch", item_class: "furniture", disposed_on: "2027-06-30" });
+});
+
+// Phase 10 §7.39 third pass (D565): an answer saved in the background is never lost. The save is
+// slowed (the route holds it 2 s) and the page is left right after the answer: by a link of the
+// app (it waits, shows „Wird gespeichert …“, then follows the link), and by a full navigation
+// (the save already sent lands with keepalive; a dialog that asks first is accepted). A failed
+// save stays on screen with „Erneut versuchen“ and is sent again. Each answer is counted on the
+// server, not on the screen.
+test("an answer given just before leaving the page is stored", async ({ page, signedIn }) => {
+  void signedIn;
+  test.setTimeout(120_000);
+  await apiCall(page, "POST", "/api/owners", { full_name: "A", church_tax: false });
+  const answered = async () =>
+    (await apiCall<{ progress: { answered: number } }>(page, "GET", `/api/tax/questionnaire?tax_year=${YEAR}`)).progress.answered;
+  let failNext = false;
+  await page.route("**/api/tax/questionnaire/answers", async (route) => {
+    if (failNext) {
+      failNext = false;
+      await route.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ error: "internal" }) });
+      return;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 2_000));
+    await route.continue();
+  });
+  page.on("dialog", (dialog) => void dialog.accept());
+  await page.goto(`/tax/${YEAR}?tab=angaben&thema=pay`);
+  await screen(page);
+  const before = await answered();
+
+  // 1. A link of the app right after the answer: it waits for the save, then follows.
+  await answer(page, "Nein");
+  await page.getByRole("link", { name: "Überblick", exact: true }).click();
+  await expect(page.getByTestId("answer-saving")).toBeVisible();
+  await expect(page).toHaveURL(new RegExp(`/tax/${YEAR}$`), { timeout: 15_000 });
+  await expect(page.getByTestId("answer-saving")).toHaveCount(0);
+  expect(await answered()).toBe(before + 1);
+
+  // 2. A full navigation right after two answers: the first save is on its way (it lands with
+  // keepalive), the second still waits behind it (it is sent as the page goes).
+  await page.goto(`/tax/${YEAR}?tab=angaben&thema=work_costs`);
+  const { position } = await screen(page);
+  const sent = page.waitForRequest((r) => r.url().includes("/api/tax/questionnaire/answers"));
+  await answer(page, "Nein");
+  await sent;
+  await waitPast(page, position);
+  const next = (await screen(page)).position;
+  await answer(page, "Nein");
+  await waitPast(page, next);
+  await page.goto("/");
+  await expect.poll(answered, { timeout: 15_000 }).toBe(before + 3);
+
+  // 3. A failed save stays with „Erneut versuchen“ and is sent again.
+  await page.goto(`/tax/${YEAR}?tab=angaben&thema=insurance`);
+  await screen(page);
+  failNext = true;
+  await answer(page, "Trifft nicht zu");
+  const failed = page.getByTestId("answer-save-failed");
+  await expect(failed).toBeVisible();
+  expect(await answered()).toBe(before + 3);
+  await failed.getByRole("button", { name: "Erneut versuchen" }).click();
+  await expect(failed).toHaveCount(0);
+  await expect.poll(answered, { timeout: 15_000 }).toBe(before + 4);
 });
