@@ -198,3 +198,9 @@
 }
 .tax-k-steppage .card h2 { font-size: 15px; font-weight: 800; margin: 0 0 6px; color: var(--kit-text); }
 .tax-k-steppage .muted { color: var(--kit-muted); }
+.tax-k-cash-amount { width: 7.5em; min-height: 32px; justify-self: end; text-align: right; font-variant-numeric: tabular-nums; }
+.tax-k-pay-x input[type="date"] { width: auto; min-height: 30px; font-size: 13px; }
+.tax-k-fieldname { font-size: 12.5px; font-weight: 800; color: var(--kit-muted); margin-top: 4px; }
+.tax-k-trip .k-seg { align-self: flex-start; max-width: 100%; }
+.tax-k-list { list-style: none; margin: 0; padding: 0; }
+.tax-k-list > li { margin: 0; }

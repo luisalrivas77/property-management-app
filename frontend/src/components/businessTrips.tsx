@@ -17,7 +17,7 @@ import { businessTrips as messages } from "@/i18n/businessTrips";
 
 import { DetailPanel, useChildLink, useDetail } from "./DetailPanel";
 import { decimalInput, toMoneyString } from "./input";
-import { Button, Calc, CardHead, Chip, PanelBody, PanelHead, PanelStep, useKitFormat, type CalcLine } from "./kit";
+import { Button, Calc, CardHead, Chip, PanelBody, PanelHead, PanelStep, SegSwitch, useKitFormat, type CalcLine } from "./kit";
 import { TaxRow, TaxRows } from "./taxRows";
 import { useLoad, type Loaded } from "./useLoad";
 
@@ -315,7 +315,7 @@ function TripsList({
 
 /** One payment of the trip in the form: a booking (`allocation_id`) or one paid without a booking
  * (none; D550). `key` only tells the rows apart on the screen. */
-type CostState = Cost & { included: boolean; key: string };
+type CostState = Cost & { included: boolean; key: string; text?: string };
 
 let costKeys = 0;
 const nextCostKey = () => `c${++costKeys}`;
@@ -418,7 +418,7 @@ function TripForm({
     setCashError(null);
   }
 
-  function value(paidBack: string): Fact {
+  function value(paidBack: string, cash: Map<string, string>): Fact {
     const days = firstDay && lastDay ? { first_day: firstDay, last_day: lastDay } : {};
     return {
       label: label.trim(),
@@ -430,7 +430,7 @@ function TripForm({
       breakfasts: Number(breakfasts) || 0,
       costs: costs
         .filter((c) => c.included)
-        .map((c) => ({ kind: c.kind, amount: c.amount, allocation_id: c.allocation_id ?? null, paid_on: c.paid_on ?? null })),
+        .map((c) => ({ kind: c.kind, amount: cash.get(c.key) ?? c.amount, allocation_id: c.allocation_id ?? null, paid_on: c.paid_on ?? null })),
       reimbursement_allocation_ids: pairedIds,
     } as Fact;
   }
@@ -445,7 +445,20 @@ function TripForm({
       }
       paidBack = parsed.value;
     }
-    const v = withdrawn && fact ? fact : value(paidBack);
+    // A cash payment's typed amount (D550): a money string above zero, or the save stops.
+    const cash = new Map<string, string>();
+    if (!withdrawn) {
+      for (const c of costs) {
+        if (c.allocation_id || !c.included || c.text == null) continue;
+        const parsed = toMoneyString(c.text);
+        if (!parsed.ok || cents(parsed.value) <= 0) {
+          setError(parsed.ok ? t.cashAmount : parsed.message);
+          return;
+        }
+        cash.set(c.key, parsed.value);
+      }
+    }
+    const v = withdrawn && fact ? fact : value(paidBack, cash);
     // A saved trip keeps its year and owner (a correction supersedes a row of the same scope);
     // a new one takes the year of its first day.
     const taxYear = view ? view.row.tax_year : v.first_day ? Number(v.first_day.slice(0, 4)) : year;
@@ -540,25 +553,16 @@ function TripForm({
             ) : null}
             <fieldset className="stack">
               <legend>{t.reimbursed}</legend>
-              <div className="tax-k-seg">
-                {(
-                  [
-                    ["full", t.yes],
-                    ["partial", t.partly],
-                    ["none", t.no],
-                  ] as const
-                ).map(([key, text]) => (
-                  <label key={key} className="inline">
-                    <input
-                      type="radio"
-                      name={`${ids}-reimbursement`}
-                      checked={reimbursement === key}
-                      onChange={() => setReimbursement(key)}
-                    />
-                    {text}
-                  </label>
-                ))}
-              </div>
+              <SegSwitch<Reimbursement>
+                label={t.reimbursed}
+                value={reimbursement === "" ? null : reimbursement}
+                onChange={setReimbursement}
+                options={[
+                  { value: "full", label: t.yes },
+                  { value: "partial", label: t.partly },
+                  { value: "none", label: t.no },
+                ]}
+              />
               {reimbursement === "partial" ? (
                 <>
                   <label htmlFor={`${ids}-amount`}>{t.reimbursedAmount}</label>
@@ -620,12 +624,27 @@ function TripForm({
                 </select>
               );
               if (!c.allocation_id) {
-                // A payment without a booking (D550): its kind and „Entfernen“, no checkbox.
+                // A payment without a booking (D550): its amount, date and kind typed in place,
+                // „Entfernen“, no checkbox; „Speichern“ writes them as a new row version.
+                const name = t.cashLine(kindText(t, c.kind), c.paid_on ? k.numDay(c.paid_on) : "");
                 return (
                   <div key={c.key} className="tax-k-pay tax-k-cash">
-                    <span className="tax-k-pay-n">{t.cashLine(kindText(t, c.kind), c.paid_on ? k.numDay(c.paid_on) : "")}</span>
-                    <b>{f.money(c.amount)}</b>
+                    <span className="tax-k-pay-n">{name}</span>
+                    <input
+                      className="tax-k-cash-amount"
+                      type="text"
+                      inputMode="decimal"
+                      aria-label={t.cashAmountOf(name)}
+                      value={c.text ?? decimalInput(c.amount)}
+                      onChange={(e) => setCosts(costs.map((x, i) => (i === index ? { ...x, text: e.target.value } : x)))}
+                    />
                     <span className="tax-k-pay-x">
+                      <input
+                        type="date"
+                        aria-label={t.cashDateOf(name)}
+                        value={c.paid_on ?? ""}
+                        onChange={(e) => setCosts(costs.map((x, i) => (i === index ? { ...x, paid_on: e.target.value || null } : x)))}
+                      />
                       {kindSelect}
                       <button
                         type="button"
@@ -685,23 +704,17 @@ function TripForm({
               />
               <label htmlFor={`${ids}-cash-date`}>{t.cashDate}</label>
               <input id={`${ids}-cash-date`} type="date" value={cashDate} onChange={(e) => setCashDate(e.target.value)} />
-              <fieldset className="stack">
-                <legend>{t.cashKind}</legend>
-                <div className="tax-k-seg">
-                  {(
-                    [
-                      ["fare", t.cashFare],
-                      ["hotel", t.kind_hotel],
-                      ["other", t.kind_other],
-                    ] as const
-                  ).map(([key, text]) => (
-                    <label key={key} className="inline">
-                      <input type="radio" name={`${ids}-cash-kind`} checked={cashKind === key} onChange={() => setCashKind(key)} />
-                      {text}
-                    </label>
-                  ))}
-                </div>
-              </fieldset>
+              <span className="tax-k-fieldname">{t.cashKind}</span>
+              <SegSwitch<Cost["kind"]>
+                label={t.cashKind}
+                value={cashKind}
+                onChange={setCashKind}
+                options={[
+                  { value: "fare", label: t.cashFare },
+                  { value: "hotel", label: t.kind_hotel },
+                  { value: "other", label: t.kind_other },
+                ]}
+              />
               {cashError ? <p className="notice notice-error">{cashError}</p> : null}
               <div className="k-btns">
                 <Button onClick={addCash}>{t.cashAdd2}</Button>
