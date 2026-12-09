@@ -17,8 +17,8 @@ import { taxOverview as messages } from "@/i18n/taxOverview";
 import { returnEstimate as estimateText } from "@/i18n/returnEstimate";
 
 import { DetailLayout, DetailPanel, useDetail } from "./DetailPanel";
-import { Button, Calc, Card, CardHead, Chip, MainCard, PanelBody, PanelHead, PanelStep, useKitFormat, type CalcLine, type Tone } from "./kit";
-import { isZeroAmount, MissingRows, notModelledText, taxClassSentence, useReturnEstimate, type ReturnEstimate } from "./returnEstimate";
+import { Button, Calc, Card, CardHead, Chip, Fold, MainCard, PanelBody, PanelHead, PanelStep, useKitFormat, type CalcLine, type Tone } from "./kit";
+import { Breakdown, isZeroAmount, MissingRows, notModelledText, taxClassSentence, useReturnEstimate, type ReturnEstimate } from "./returnEstimate";
 import { WARNING_TEXT } from "./labels";
 import { angabenTopicHref, TaxHead, taxFormHref, taxStepHref } from "./taxYear";
 import { WarningActionView, WhatToDo } from "./todos";
@@ -408,6 +408,12 @@ function EstimateBody({
             {(estimate.not_modelled ?? []).length > 0 ? <p className="k-one">{e.notConsidered((estimate.not_modelled ?? []).map((code) => notModelledText(code, estimate, e, f)).join(", "))}</p> : null}
           </Card>
         ) : null}
+        <Card label={t.linesTitle}>
+          <CardHead>{t.linesTitle}</CardHead>
+          <Fold openLabel={t.linesOpen} closeLabel={t.linesClose} more={<Breakdown estimate={estimate} owners={[...owners]} properties={[...properties]} />}>
+            {null}
+          </Fold>
+        </Card>
         <p className="tax-k-note">{t.note}</p>
       </PanelBody>
     </>

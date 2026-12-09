@@ -28,6 +28,7 @@ import { DetailLayout, DetailPanel, useDetail } from "./DetailPanel";
 import { questionnaireHref, TaxHead, taxFormHref, type TaxYearState } from "./taxYear";
 import { Loading } from "./ui";
 import { useLoad, type Loaded } from "./useLoad";
+import { CardHead, Chip } from "./kit";
 import { formatter, translate, useFormat, useT } from "@/i18n";
 import { anlageN } from "@/i18n/anlageN";
 import { tax as messages } from "@/i18n/tax";
@@ -539,23 +540,20 @@ function PayCard({
     line.key.startsWith("pay."),
   );
   return (
-    <section className="card tax-lines" aria-label={n.pay}>
-      <div className="row">
-        <h2>{n.pay}</h2>
-        <span className="badge">{ANLAGE_N_STATUS[draft.status]}</span>
-      </div>
-      <p className="muted tax-subline">{grossSource(draft, rows)}</p>
+    <section className="k-card k-top k-tone-cmo tax-k-lines" aria-label={n.pay}>
+      <CardHead icon="L" aside={<Chip neutral>{ANLAGE_N_STATUS[draft.status]}</Chip>}>
+        {n.pay}
+      </CardHead>
+      <p className="k-oneline">{grossSource(draft, rows)}</p>
       <ul className="tax-line-list">
         {lines.map((line) => (
           <LineItem key={line.key} line={line} />
         ))}
       </ul>
-      <div className="tax-line tax-total">
-        <p className="tax-line-label">
-          {n.employmentIncome}
-        </p>
-        <span className="num">{f.money(draft.result)}</span>
-      </div>
+      <p className="tax-k-kv">
+        <span>{n.employmentIncome}</span>
+        <b>{f.money(draft.result)}</b>
+      </p>
     </section>
   );
 }
@@ -594,8 +592,8 @@ function CostsCard({ draft }: { draft: AnlageNDraft }) {
   const blocks = draft.components;
   const n = useT(anlageN);
   return (
-    <section className="card tax-lines" aria-label={n.costs}>
-      <h2>{n.costs}</h2>
+    <section className="k-card k-top k-tone-cfr tax-k-lines" aria-label={n.costs}>
+      <CardHead icon="W">{n.costs}</CardHead>
       {hasBlocks(blocks) ? (
         <BlockRows blocks={blocks} year={draft.tax_year} />
       ) : (
@@ -608,7 +606,7 @@ function CostsCard({ draft }: { draft: AnlageNDraft }) {
           <LineItem key={line.key} line={line} />
         ))}
       </ul>
-      <p className="tax-subline">{comparison(draft)}</p>
+      <p className="tax-k-note">{comparison(draft)}</p>
       {items.length > 0 ? (
         <details className="tax-form-lines">
           <summary>{n.formLines}</summary>

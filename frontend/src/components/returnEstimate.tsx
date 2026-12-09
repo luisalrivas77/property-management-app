@@ -258,7 +258,7 @@ function childrenLabel(estimate: ReturnEstimate, t: T, f: Formatter): string {
 }
 
 /** The chain from the Einkünfte to the result, every figure as the API sent it. */
-function Breakdown({ estimate, owners, properties }: { estimate: ReturnEstimate; owners: Owner[]; properties: Property[] }) {
+export function Breakdown({ estimate, owners, properties }: { estimate: ReturnEstimate; owners: Owner[]; properties: Property[] }) {
   const t = useT(messages);
   const f = useFormat();
   const a = estimate.assessed;

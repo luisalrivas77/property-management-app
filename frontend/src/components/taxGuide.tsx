@@ -151,14 +151,27 @@ export function TaxGuideScreen({
         const ps = properties.data ?? [];
         const os = owners.data ?? [];
         const onChanged = guide.reload;
+        // A step's page (D545): its head, then its sections as cards in one column.
         if (step === "immobilie") {
-          return <PropertyStep guide={data} properties={ps} propertyParam={propertyParam} onChanged={onChanged} />;
+          return (
+            <div className="tax-k-steppage">
+              <PropertyStep guide={data} properties={ps} propertyParam={propertyParam} onChanged={onChanged} />
+            </div>
+          );
         }
         if (step === "belege") {
-          return <DocumentsStep guide={data} properties={ps} owners={os} onChanged={onChanged} />;
+          return (
+            <div className="tax-k-steppage">
+              <DocumentsStep guide={data} properties={ps} owners={os} onChanged={onChanged} />
+            </div>
+          );
         }
         if (step === "pruefen") {
-          return <ReviewStep guide={data} properties={ps} owners={os} onChanged={onChanged} />;
+          return (
+            <div className="tax-k-steppage">
+              <ReviewStep guide={data} properties={ps} owners={os} onChanged={onChanged} />
+            </div>
+          );
         }
         return <StartPage guide={data} properties={ps} owners={os} />;
       }}
@@ -267,16 +280,15 @@ function StepHead({
   const index = guide.steps.findIndex((s) => s.kind === kind && (kind !== "property" || s.property_id === propertyId));
   const step = index >= 0 ? guide.steps[index] : null;
   return (
-    <div className="page-head tax-head">
-      <div>
-        <p className="eyebrow">
-          <Link href={taxGuideHref(guide.tax_year)}>{t.back}</Link>
-          {index >= 0 ? <> · {t.stepNumber(index + 1, guide.steps.length)}</> : null}
-        </p>
+    <div className="tax-k-head tax-k-stephead">
+      <Link href={taxGuideHref(guide.tax_year)} className="tax-k-back">
+        {t.back}
+      </Link>
+      <p className="tax-k-year">{index >= 0 ? t.stepNumber(index + 1, guide.steps.length) : null}</p>
+      <div className="tax-k-steptitle">
         <h1>{title}</h1>
+        {listed ? <span className="badge badge-warn">{t.stateOpen(listed)}</span> : step ? <StepState step={step} /> : null}
       </div>
-      <span className="spacer" />
-      {listed ? <span className="badge badge-warn">{t.stateOpen(listed)}</span> : step ? <StepState step={step} /> : null}
     </div>
   );
 }

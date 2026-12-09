@@ -58,6 +58,9 @@ export const taxOverview = defineMessages({
     retry: "Erneut versuchen",
     filingTitle: "Abgabe",
     furtherTitle: "Außerdem",
+    linesTitle: "Zeilen und Quellen",
+    linesOpen: "Jede Zeile mit ihren Quellen ▾",
+    linesClose: "Weniger ▴",
     notesTitle: "Zu prüfen",
   },
   en: {
@@ -113,6 +116,9 @@ export const taxOverview = defineMessages({
     retry: "Try again",
     filingTitle: "Filing",
     furtherTitle: "Also",
+    linesTitle: "Lines and sources",
+    linesOpen: "Every line with its sources ▾",
+    linesClose: "Fewer ▴",
     notesTitle: "To check",
   },
 });

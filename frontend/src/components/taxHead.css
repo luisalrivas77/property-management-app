@@ -164,3 +164,37 @@
 .tax-k-cashform label:not(.inline) { font-size: 12.5px; font-weight: 800; color: var(--kit-muted); margin-top: 4px; }
 .tax-k-col-btns { flex-direction: column; }
 .tax-k-col-btns > .k-btn { width: 100%; }
+
+/* Anlage V and Anlage N as cards (D546, D548): the total under a card's rows, the draft's bar,
+ * the sources list inside a line's panel, and today's cards (open points, the 15 % limit, the
+ * handover) sitting in the same column as cards. */
+.tax-k-kv { display: flex; justify-content: space-between; gap: 10px; margin: 6px 0 0; padding-top: 8px; border-top: 2px solid var(--kit-rule, var(--kit-text)); font-weight: 800; font-size: 14px; }
+.tax-k-kv b { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.tax-k-bar { margin-top: 6px; }
+.tax-k-pbf { display: flex; justify-content: space-between; gap: 8px; margin: 4px 0 0; font-size: 12.5px; font-weight: 700; color: var(--kit-muted); }
+.tax-k-sources { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.tax-k-sources > li { border-top: 1px solid var(--kit-divider); padding-top: 8px; }
+.tax-k-sources > li:first-child { border-top: 0; padding-top: 0; }
+.tax-k-col > .card { margin: 0; border-radius: 14px; border: 1px solid var(--kit-border); background: var(--kit-surf); box-shadow: none; }
+.tax-k-col > .card h2 { font-size: 13px; font-weight: 800; color: var(--kit-text2); margin: 0 0 6px; }
+.tax-k-lines .tax-line-list { margin: 4px 0 0; }
+.tax-k-lines .tax-line { border-color: var(--kit-divider); }
+
+/* A step's page (D545): „‹ Alle Schritte“, „Schritt N von 4“, the title with its state; every
+ * section a card of the kit's look, in one column (two from 720 px). */
+.tax-k-back { font-size: 13px; font-weight: 800; color: var(--kit-accent); text-decoration: none; }
+.tax-k-stephead .tax-k-year { margin: 6px 0 0; }
+.tax-k-steptitle { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.tax-k-steptitle h1 { margin: 0; font-size: 24px; font-weight: 900; color: var(--kit-text); overflow-wrap: anywhere; }
+.tax-k-steppage { container-type: inline-size; display: flex; flex-direction: column; gap: 12px; }
+.tax-k-steppage .card {
+  margin: 0;
+  border-radius: 14px;
+  border: 1px solid var(--kit-border);
+  border-top: 3px solid var(--kit-accent);
+  background: var(--kit-surf);
+  box-shadow: none;
+  color: var(--kit-text);
+}
+.tax-k-steppage .card h2 { font-size: 15px; font-weight: 800; margin: 0 0 6px; color: var(--kit-text); }
+.tax-k-steppage .muted { color: var(--kit-muted); }

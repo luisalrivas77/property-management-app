@@ -43,6 +43,7 @@ import { AngabenPoints, PaymentsDialog, ProposalForm, proposalTexts, useGuide, u
 import {
   angabenTopicHref,
   propertyAnchorHref,
+  questionnaireHref,
   taxFormHref,
   taxStepHref,
   topicOfAnchor,
@@ -50,6 +51,8 @@ import {
   type TaxYearState,
 } from "./taxYear";
 import { ActionDialog, Loading, Notice } from "./ui";
+import { CardHead, type Tone } from "./kit";
+import { TaxRow, TaxRows } from "./taxRows";
 import { useLoad } from "./useLoad";
 
 import "./tax.css";
@@ -226,17 +229,22 @@ function TopicList({ year, guide, owners, onChanged }: { year: number; guide: Ta
   const [shown, setShown] = useState(proposals.length > 0);
   if (proposals.length > 0 && !shown) setShown(true);
   return (
-    <div className="stack angaben">
+    <div className="stack angaben tax-k-col">
       {shown ? <ProposalsBox proposals={proposals} owners={owners} onChanged={onChanged} /> : null}
-      <section className="card stack" aria-labelledby="angaben-topics">
-        <h2 id="angaben-topics">{a.topicsLabel}</h2>
-        <ul className="angaben-topics">
-          {(guide.topics ?? []).map((topic) => (
-            <li key={topic.topic}>
-              <TopicRow year={year} topic={topic} owners={owners} />
-            </li>
-          ))}
-        </ul>
+      <TopicCards year={year} topics={guide.topics ?? []} owners={owners} />
+      <section className="k-card" aria-label={a.questionsCard}>
+        <Link href={questionnaireHref(year)} className="k-head k-head-link">
+          <span className="k-title">
+            <span className="k-ic" aria-hidden="true">
+              F
+            </span>
+            {a.questionsCard}
+          </span>
+          <span className="k-more" aria-hidden="true">
+            ›
+          </span>
+        </Link>
+        <p className="k-oneline">{questionsLine(guide.topics ?? [], a)}</p>
       </section>
       {/* The guide's points of this step that belong to no topic (none today; a new rule's
           point stays visible here until it is given one). */}
@@ -279,20 +287,72 @@ function TopicRow({ year, topic, owners }: { year: number; topic: GuideTopic; ow
   } else {
     line = a.nothingYet;
   }
-  const stateText = topic.state === "done" ? a.stateDone : topic.state === "not_needed" ? a.stateNotNeeded : a.stateOpen(topic.open);
+  const stateText = topic.state === "done" ? `✓ ${a.stateDone}` : topic.state === "not_needed" ? a.stateNotNeeded : a.stateOpen(topic.open);
   return (
-    <Link href={angabenTopicHref(year, topic.topic)} className="detail-row angaben-topic">
-      <span className="angaben-topic-head">
-        <strong>{a.topic(topic.topic)}</strong>
-        <span className={topic.state === "done" ? "badge" : topic.state === "not_needed" ? "badge badge-muted" : "badge badge-warn"}>
-          {topic.state === "done" ? "✓ " : null}
-          {stateText}
-        </span>
-      </span>
-      {line ? <span className="muted angaben-topic-line">{line}</span> : null}
-    </Link>
+    <TaxRow
+      href={angabenTopicHref(year, topic.topic)}
+      letter={a.topic(topic.topic).slice(0, 1)}
+      tone={TOPIC_TONES[topic.topic] ?? "cmo"}
+      title={a.topic(topic.topic)}
+      sub={line || undefined}
+      state={stateText}
+      warn={isOpenTopic(topic)}
+    />
   );
 }
+
+const TOPIC_TONES: Record<string, Tone> = {
+  couple: "cmo",
+  pay: "cre",
+  work_costs: "cfr",
+  insurance: "cdr",
+  benefits: "cmo",
+  children: "cre",
+  household: "cfr",
+};
+
+function isOpenTopic(topic: GuideTopic): boolean {
+  return topic.state !== "done" && topic.state !== "not_needed";
+}
+
+/** „Themen“ (frame 3): the open topics first, then the finished ones folded under „Alle N
+ * Themen ▾“, each group in the server's order. */
+function TopicCards({ year, topics, owners }: { year: number; topics: readonly GuideTopic[]; owners: readonly Owner[] }) {
+  const a = useT(messages);
+  const open = topics.filter(isOpenTopic);
+  const rest = topics.filter((topic) => !isOpenTopic(topic));
+  return (
+    <section className="k-card k-top k-tone-accent" aria-labelledby="angaben-topics">
+      <CardHead icon="T" aside={open.length > 0 ? a.stateOpen(open.length) : undefined}>
+        <span id="angaben-topics">{a.topicsLabel}</span>
+      </CardHead>
+      <TaxRows label={a.topicsLabel}>
+        {(open.length > 0 ? open : rest).map((topic) => (
+          <TopicRow key={topic.topic} year={year} topic={topic} owners={owners} />
+        ))}
+        {open.length > 0 && rest.length > 0 ? (
+          <details className="k-fold">
+            <summary className="k-fold-toggle">
+              <span className="k-fold-o">{a.allTopicsFold(topics.length)}</span>
+              <span className="k-fold-c">{a.fewerTopics}</span>
+            </summary>
+            {rest.map((topic) => (
+              <TopicRow key={topic.topic} year={year} topic={topic} owners={owners} />
+            ))}
+          </details>
+        ) : null}
+      </TaxRows>
+    </section>
+  );
+}
+
+/** „Fragen zum Jahr“'s line: how many of the year's questions are answered, over all topics. */
+function questionsLine(topics: readonly GuideTopic[], a: { questionsCardLine: (answered: number, total: number) => string }): string {
+  const total = topics.reduce((sum, topic) => sum + topic.questions_total, 0);
+  const open = topics.reduce((sum, topic) => sum + topic.questions_open, 0);
+  return a.questionsCardLine(total - open, total);
+}
+
 
 /** „Aus euren Konten: N Vorschläge“ and „Der Reihe nach prüfen“: the proposals one at a time,
  * each through the same ProposalForm as the to-do's „Übernehmen“ (taxGuide.tsx). */
@@ -300,13 +360,24 @@ function ProposalsBox({ proposals, owners, onChanged }: { proposals: BookedPropo
   const a = useT(messages);
   const t = useT(guideText);
   const f = useFormat();
-  const line = proposals.map((p) => `${proposalTexts(p, t)[0]}`).join(" · ");
   return (
-    <section className="card stack angaben-proposals" aria-labelledby="angaben-proposals">
-      <h2 id="angaben-proposals">{proposals.length > 0 ? a.proposalsTitle(proposals.length) : a.proposalsDone}</h2>
-      {proposals.length > 0 ? <p className="muted">{line || a.proposalsLine}</p> : null}
-      <div className="row" hidden={proposals.length === 0}>
-        <ActionDialog label={a.proposalsWalk} title={a.proposalsWalk} buttonClass="">
+    <section className="k-card k-top k-tone-cre angaben-proposals" aria-label={proposals.length > 0 ? a.proposalsTitle(proposals.length) : a.proposalsDone}>
+      <CardHead icon="K" aside={proposals.length > 0 ? String(proposals.length) : undefined}>
+        <span id="angaben-proposals">{a.fromAccountsTitle}</span>
+      </CardHead>
+      {proposals.length > 0 ? (
+        <TaxRows label={a.fromAccountsTitle}>
+          {proposals.map((p) => {
+            const [title, sub] = proposalTexts(p, t);
+            return <TaxRow key={proposalKey(p)} plain title={title} sub={sub} />;
+          })}
+        </TaxRows>
+      ) : (
+        <p className="k-oneline">{a.proposalsDone}</p>
+      )}
+      {proposals.length > 0 ? <p className="tax-k-note">{a.proposalsNotYet}</p> : null}
+      <div className="k-btns" hidden={proposals.length === 0}>
+        <ActionDialog label={a.proposalsWalk} title={a.proposalsWalk} buttonClass="k-btn">
           {(close) => <ProposalWalk proposals={proposals} owners={owners} onChanged={onChanged} onClose={close} money={f.money} />}
         </ActionDialog>
       </div>
