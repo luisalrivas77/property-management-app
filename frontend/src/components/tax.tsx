@@ -395,7 +395,7 @@ function LinePanel({
         tone="cre"
         chips={
           <>
-            {line.zeile ? <Chip>{`${v.zeile(line.zeile)} · ${line.label}`}</Chip> : null}
+            {line.zeile ? <Chip>{v.zeile(line.zeile)}</Chip> : null}
             {missing > 0 ? <Chip tone="warn">{v.receiptsMissing(missing)}</Chip> : <Chip neutral>{v.sources(refs.length)}</Chip>}
           </>
         }
