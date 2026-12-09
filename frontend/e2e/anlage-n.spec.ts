@@ -292,7 +292,7 @@ test("the Anlage N tab names the open questions, the estimate panel the tax clas
   await open
     .getByRole("listitem")
     .filter({ hasText: "Leben Kinder im Haushalt" })
-    .getByRole("link", { name: "Beantworten" })
+    .getByRole("link", { name: /Beantworten/ })
     .click();
   await expect(page).toHaveURL(new RegExp(`/tax/${YEAR}/fragen\\?frage=household\\.children$`));
   await expect(page.locator("h2.fragen-question")).toHaveText("Leben Kinder im Haushalt, und kam in diesem Jahr ein Kind dazu?");

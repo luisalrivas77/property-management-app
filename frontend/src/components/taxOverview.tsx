@@ -20,7 +20,7 @@ import { DetailLayout, DetailPanel, useDetail } from "./DetailPanel";
 import { Button, Calc, Card, CardHead, Chip, Fold, MainCard, PanelBody, PanelHead, PanelStep, useKitFormat, type CalcLine, type Tone } from "./kit";
 import { Breakdown, isZeroAmount, MissingRows, notModelledText, taxClassSentence, useReturnEstimate, type ReturnEstimate } from "./returnEstimate";
 import { WARNING_TEXT } from "./labels";
-import { angabenTopicHref, TaxHead, taxFormHref, taxStepHref } from "./taxYear";
+import { angabenTopicHref, TaxHead, taxFormHref, taxGuideHref, taxStepHref } from "./taxYear";
 import { WarningActionView, WhatToDo } from "./todos";
 import { TaxRow, TaxRows } from "./taxRows";
 
@@ -417,5 +417,36 @@ function EstimateBody({
         <p className="tax-k-note">{t.note}</p>
       </PanelBody>
     </>
+  );
+}
+
+/** Prüfen und abgeben's „Ergebnis“ (frame 15): the guide's estimate with its direction and the
+ * open points; „›“ opens the estimate's panel on Überblick. */
+export function ResultCard({ guide, open }: { guide: TaxGuide; open: number }) {
+  const g = useT(guideText);
+  const t = useT(messages);
+  const f = useFormat();
+  const year = guide.tax_year;
+  const estimate = guide.estimate;
+  return (
+    <MainCard
+      icon="E"
+      title={t.resultTitle}
+      link={estimate ? { href: `${taxGuideHref(year)}#d-${ESTIMATE_DETAIL}-${year}` } : undefined}
+      number={estimate ? f.money(magnitude(estimate.result)) : "–"}
+      chips={
+        estimate ? (
+          <>
+            <Chip tone={estimate.result.startsWith("-") ? "up" : isZeroAmount(estimate.result) ? undefined : "down"}>
+              {direction(estimate.result, t)}
+            </Chip>
+            {open > 0 ? <Chip tone="warn">{t.pointsOpen(open)}</Chip> : <Chip neutral>{t.allClear}</Chip>}
+          </>
+        ) : (
+          <Chip neutral>{t.noEstimate}</Chip>
+        )
+      }
+      sub={guide.ready ? g.resultFinal : g.resultChanges}
+    />
   );
 }

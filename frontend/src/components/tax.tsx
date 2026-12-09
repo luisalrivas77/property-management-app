@@ -36,7 +36,7 @@ import { ALLOCATION_CATEGORY, DOCUMENT_SUBTYPE, DOCUMENT_TYPE, TAX_SOURCE_KIND, 
 import { ActionDialog, Loading } from "./ui";
 import { DetailLayout, DetailPanel, useDetail } from "./DetailPanel";
 import { Calc, Card, CardHead, Chip, MainCard, PanelBody, PanelHead, PanelStep, type CalcLine } from "./kit";
-import { TaxRow, TaxRows } from "./taxRows";
+import { FoldList, TaxRow, TaxRows } from "./taxRows";
 import { guidePointHref, propertyAnchorHref, taxFormHref, taxGuideHref, taxStepHref } from "./taxYear";
 import { type GuideContext, isTodo, WarningActionView, WhatToDo, resolveAction } from "./todos";
 import { useLoad, type Loaded } from "./useLoad";
@@ -214,8 +214,12 @@ function DraftView({
   const { months_owned: owned, months_covered: covered, covered_through: through } = draft.coverage;
   const ownerName = (id: string) => owners.data?.find((o) => o.id === id)?.full_name ?? t.owner;
   const open = lines.find((line) => line.key === detail.id);
+  const pointDetail = useDetail(POINT_DETAIL);
+  const openPoint = sortedPoints(warnings).find((w, index) => pointKey(w, index) === pointDetail.id);
   const panel = open ? (
     <LinePanel line={open} draft={draft} propertyId={propertyId} propertyLabel={propertyLabel} onClose={detail.close} />
+  ) : openPoint ? (
+    <OpenPointPanel warning={openPoint} ctx={ctx} onChanged={changed} onClose={pointDetail.close} />
   ) : null;
   const lineRow = (line: DraftLine) => (
     <TaxRow
@@ -324,7 +328,7 @@ function DraftView({
                 </Card>
               ) : null}
               <NotDeductible draft={draft} propertyId={propertyId} />
-              <OpenPoints warnings={warnings} ctx={ctx} onChanged={changed} />
+              <OpenPoints warnings={warnings} />
               <LimitCard limit={draft.limit_15 ?? null} />
               <HandOverCard key={draft.tax_year} propertyId={propertyId} taxYear={draft.tax_year} />
             </div>
@@ -555,52 +559,58 @@ function NotDeductible({ draft, propertyId }: { draft: AnlageVDraft; propertyId:
   const preHandover = draft.pre_handover ?? [];
   const preHandoverWarning = (draft.warnings ?? []).find((w) => w.code === "income.pre_handover");
   if (tracked.length === 0 && moved.length === 0 && preHandover.length === 0) return null;
+  // Three cards (frame 19): booked but not deductible this year, moved by the ten-day rule, and
+  // before the handover; each row with its served amount and its sources.
   return (
-    <section className="card tax-tracked" aria-label={t.notDeductible}>
+    <>
       {tracked.length > 0 ? (
-        <div>
-          <p className="tax-tracked-head">{t.trackedHead}</p>
-          <ul>
+        <section className="k-card k-top k-tone-cre" aria-label={t.notDeductible}>
+          <CardHead icon="N">{t.trackedHead}</CardHead>
+          <TaxRows label={t.trackedHead}>
             {tracked.map((item) => (
-              <li key={item.category}>
-                <span>
-                  {ALLOCATION_CATEGORY[item.category]} · {t.payments(item.count)}
-                </span>
-                <span className="num">{f.money(item.amount)}</span>
-                <SourcesButton refs={item.sources ?? []} title={ALLOCATION_CATEGORY[item.category]} propertyId={propertyId} />
-              </li>
+              <TaxRow
+                key={item.category}
+                plain
+                title={ALLOCATION_CATEGORY[item.category]}
+                sub={<SourcesButton refs={item.sources ?? []} title={ALLOCATION_CATEGORY[item.category]} propertyId={propertyId} />}
+                figure={f.money(item.amount)}
+              />
             ))}
-          </ul>
-        </div>
+          </TaxRows>
+        </section>
       ) : null}
       {moved.length > 0 ? (
-        <div>
-          <p className="tax-tracked-head">{t.movedHead}</p>
-          <ul>
+        <section className="k-card k-top k-tone-cre" aria-label={t.movedHead}>
+          <CardHead icon="Z" aside={String(moved.length)}>
+            {t.movedHead}
+          </CardHead>
+          <TaxRows label={t.movedHead}>
             {moved.map((m) => (
-              <li key={m.allocation_id}>
-                <span>
-                  {f.date(m.booking_date)} · {ALLOCATION_CATEGORY[m.category]} · {t.countsIn(m.tax_year)}
-                </span>
-                <span className="num">{f.money(m.amount)}</span>
-              </li>
+              <TaxRow
+                key={m.allocation_id}
+                plain
+                title={ALLOCATION_CATEGORY[m.category]}
+                sub={`${f.date(m.booking_date)} · ${t.countsIn(m.tax_year)}`}
+                figure={f.money(m.amount)}
+              />
             ))}
-          </ul>
-        </div>
+          </TaxRows>
+        </section>
       ) : null}
       {preHandover.length > 0 ? (
-        <div>
-          <p className="tax-tracked-head">{t.preHandoverHead}</p>
-          <ul>
-            <li>
-              <span>{t.preHandoverIncome(preHandover.length)}</span>
-              <span className="num">{preHandoverWarning?.params?.amount ? f.money(preHandoverWarning.params.amount) : ""}</span>
-              <SourcesButton refs={preHandover} title={t.preHandoverHead} propertyId={propertyId} />
-            </li>
-          </ul>
-        </div>
+        <section className="k-card k-top k-tone-cre" aria-label={t.preHandoverHead}>
+          <CardHead icon="V">{t.preHandoverHead}</CardHead>
+          <TaxRows label={t.preHandoverHead}>
+            <TaxRow
+              plain
+              title={t.preHandoverIncome(preHandover.length)}
+              sub={<SourcesButton refs={preHandover} title={t.preHandoverHead} propertyId={propertyId} />}
+              figure={preHandoverWarning?.params?.amount ? f.money(preHandoverWarning.params.amount) : undefined}
+            />
+          </TaxRows>
+        </section>
       ) : null}
-    </section>
+    </>
   );
 }
 
@@ -771,19 +781,67 @@ const NOT_A_POINT: ReadonlySet<string> = new Set([
   "hausgeld.abrechnung_pending",
 ]);
 
-function OpenPoints({
-  warnings,
+/** The panel's kind of one open point of Anlage V (`#d-vpunkt-<index>-<code>`). */
+const POINT_DETAIL = "vpunkt";
+
+/** Warnings first, then information; within each, the order the draft gave. */
+function sortedPoints(warnings: DraftWarning[]): DraftWarning[] {
+  return [...warnings.filter((w) => w.severity === "warning"), ...warnings.filter((w) => w.severity === "info")];
+}
+
+function pointKey(warning: DraftWarning, index: number): string {
+  return `${index}-${warning.code}`;
+}
+
+/** „Offene Punkte“ (frame 19, D548): a short row per point, more than five folded; a row opens
+ * the point's panel with what to do and its button. */
+function OpenPoints({ warnings }: { warnings: DraftWarning[] }) {
+  const t = useT(taxDraft);
+  const v = useT(anlageVCards);
+  const detail = useDetail(POINT_DETAIL);
+  const sorted = sortedPoints(warnings);
+  return (
+    <section className={`k-card k-top ${sorted.length > 0 ? "k-tone-warn" : "k-tone-up"}`} aria-labelledby="tax-open-title">
+      <CardHead icon={sorted.length > 0 ? "!" : "✓"} aside={sorted.length > 0 ? String(sorted.length) : undefined}>
+        <span id="tax-open-title">{t.openPoints}</span>
+      </CardHead>
+      {sorted.length === 0 ? (
+        <p className="k-oneline">{t.noOpenPoints}</p>
+      ) : (
+        <FoldList
+          items={sorted.map((warning, index) => (
+            <li key={pointKey(warning, index)}>
+              <TaxRow
+                link={detail.linkProps(pointKey(warning, index))}
+                title={WARNING_TEXT[warning.code](warning.params ?? {})}
+                state={warning.severity === "warning" ? t.check : t.note}
+                warn={warning.severity === "warning"}
+              />
+            </li>
+          ))}
+          more={(n) => v.allPoints(n)}
+          fewer={v.fewer}
+        />
+      )}
+    </section>
+  );
+}
+
+/** One open point's panel: its text, „Was tun“ and its action (a to-do opens on Prüfen und
+ * abgeben, D290; a note keeps its action here). */
+function OpenPointPanel({
+  warning,
   ctx,
   onChanged,
+  onClose,
 }: {
-  warnings: DraftWarning[];
+  warning: DraftWarning;
   ctx: GuideContext & { propertyId: string };
   onChanged: () => void;
+  onClose: () => void;
 }) {
   const t = useT(taxDraft);
   const router = useRouter();
-  // Warnings first, then information; within each, the order the draft gave.
-  const sorted = [...warnings.filter((w) => w.severity === "warning"), ...warnings.filter((w) => w.severity === "info")];
   // A note's link to an input that moved to the Immobilie step (D290) opens it there.
   function retarget(event: MouseEvent<HTMLElement>) {
     const href = (event.target as HTMLElement).closest("a")?.getAttribute("href");
@@ -792,54 +850,46 @@ function OpenPoints({
     event.preventDefault();
     router.push(moved);
   }
+  const text = WARNING_TEXT[warning.code](warning.params ?? {});
+  const point = isTodo(warning) && !NOT_A_POINT.has(warning.code);
+  const guided = !point && resolveAction(warning, ctx) !== null;
+  const fallback = point || guided ? null : refAction(warning, ctx.propertyId);
+  const payments = (warning.refs ?? []).filter((ref) => ref.kind === "allocation");
   return (
-    <section className="card tax-open" aria-labelledby="tax-open-title" onClickCapture={retarget}>
-      <h2 id="tax-open-title">{t.openPoints}</h2>
-      {sorted.length === 0 ? (
-        <p className="muted">{t.noOpenPoints}</p>
-      ) : (
-        <ul className="tax-open-list">
-          {sorted.map((warning, index) => {
-            // A to-do is a point of the guided path (D290): the form names it and opens it on
-            // Prüfen und abgeben, where its action is. A note keeps its action here.
-            const point = isTodo(warning) && !NOT_A_POINT.has(warning.code);
-            const guided = !point && resolveAction(warning, ctx) !== null;
-            const fallback = point || guided ? null : refAction(warning, ctx.propertyId);
-            const payments = (warning.refs ?? []).filter((ref) => ref.kind === "allocation");
-            return (
-              <li key={`${warning.code}-${index}`} className={`tax-open-item tax-open-${warning.severity}`}>
-                <span className={warning.severity === "warning" ? "badge badge-warn" : "badge badge-info"}>
-                  {warning.severity === "warning" ? t.check : t.note}
-                </span>
-                <p>{WARNING_TEXT[warning.code](warning.params ?? {})}</p>
-                <WhatToDo warning={warning} />
-                {point || guided || fallback || payments.length > 0 ? (
-                  <div className="row tax-open-actions">
-                    {point ? (
-                      <Link
-                        href={guidePointHref(ctx.year, {
-                          code: warning.code,
-                          property_id: ctx.propertyId,
-                          params: warning.params,
-                          refs: warning.refs,
-                        })}
-                      >
-                        {t.openPointInGuide}
-                      </Link>
-                    ) : null}
-                    {guided ? <WarningActionView warning={warning} ctx={ctx} onChanged={onChanged} /> : null}
-                    {fallback ? <Link href={fallback.href}>{fallback.label}</Link> : null}
-                    {payments.length > 0 ? (
-                      <SourcesButton refs={warning.refs ?? []} title={t.openPoint} propertyId={ctx.propertyId} />
-                    ) : null}
-                  </div>
-                ) : null}
-              </li>
-            );
-          })}
-        </ul>
-      )}
-    </section>
+    <DetailPanel title={t.openPoint} backLabel={t.openPoints} onClose={onClose}>
+      <PanelHead
+        eyebrow={t.openPoints}
+        number={t.openPoint}
+        tone={warning.severity === "warning" ? "warn" : undefined}
+        chips={<Chip tone={warning.severity === "warning" ? "warn" : undefined}>{warning.severity === "warning" ? t.check : t.note}</Chip>}
+        sub={text}
+      />
+      <PanelBody>
+        <div className="stack" onClickCapture={retarget}>
+          <WhatToDo warning={warning} />
+          {point || guided || fallback || payments.length > 0 ? (
+            <div className="k-btns tax-k-col-btns">
+              {point ? (
+                <Link
+                  className="k-btn"
+                  href={guidePointHref(ctx.year, {
+                    code: warning.code,
+                    property_id: ctx.propertyId,
+                    params: warning.params,
+                    refs: warning.refs,
+                  })}
+                >
+                  {t.openPointInGuide}
+                </Link>
+              ) : null}
+              {guided ? <WarningActionView warning={warning} ctx={ctx} onChanged={onChanged} /> : null}
+              {fallback ? <Link href={fallback.href}>{fallback.label}</Link> : null}
+              {payments.length > 0 ? <SourcesButton refs={warning.refs ?? []} title={t.openPoint} propertyId={ctx.propertyId} /> : null}
+            </div>
+          ) : null}
+        </div>
+      </PanelBody>
+    </DetailPanel>
   );
 }
 
@@ -850,10 +900,12 @@ export function LimitCard({ limit }: { limit: LimitStatus | null }) {
   const estimated = (limit.counted ?? []).some((c) => c.net_source === "estimated");
   const ratio = limit.ratio_percent;
   return (
-    <section className="card tax-limit" aria-labelledby="tax-limit-title">
-      <h2 id="tax-limit-title">{t.limitTitle}</h2>
+    <section className="k-card k-top k-tone-cfr tax-limit" aria-labelledby="tax-limit-title">
+      <CardHead icon="%" aside={limit.exceeded ? <Chip tone="warn">{t.limitOverChip}</Chip> : undefined}>
+        <span id="tax-limit-title">{t.limitTitle}</span>
+      </CardHead>
       {limit.limit == null ? (
-        <p className="muted">{t.limitNoSplit}</p>
+        <p className="k-oneline">{t.limitNoSplit}</p>
       ) : (
         <>
           <div
@@ -866,27 +918,13 @@ export function LimitCard({ limit }: { limit: LimitStatus | null }) {
           >
             <span style={{ width: ratio == null ? "0%" : `${Math.min(100, Number(ratio))}%` }} />
           </div>
-          <dl className="facts tax-limit-facts">
-            <div>
-              <dt>{t.limitUsed}</dt>
-              <dd>
-                {f.money(limit.used_net)}
-                {ratio != null ? t.limitRatio(f.decimal(ratio)) : ""}
-              </dd>
-            </div>
-            <div>
-              <dt>{t.limit}</dt>
-              <dd>{f.money(limit.limit)}</dd>
-            </div>
-            <div>
-              <dt>{t.limitWindow}</dt>
-              <dd>{t.limitWindowRange(f.date(limit.window_start), f.date(limit.window_end))}</dd>
-            </div>
-          </dl>
-          {limit.exceeded ? (
-            <p className="tax-limit-note">{t.limitExceeded(limit.exceeded_in_year ?? null)}</p>
-          ) : null}
-          {estimated ? <p className="muted tax-limit-note">{t.limitEstimated}</p> : null}
+          <TaxRows label={t.limitTitle}>
+            <TaxRow plain title={t.limitUsed} figure={`${f.money(limit.used_net)}${ratio != null ? t.limitRatio(f.decimal(ratio)) : ""}`} />
+            <TaxRow plain title={t.limit} figure={f.money(limit.limit)} />
+            <TaxRow plain title={t.limitWindow} sub={t.limitWindowRange(f.date(limit.window_start), f.date(limit.window_end))} />
+          </TaxRows>
+          {limit.exceeded ? <p className="tax-k-note tax-limit-note">{t.limitExceeded(limit.exceeded_in_year ?? null)}</p> : null}
+          {estimated ? <p className="tax-k-note tax-limit-note">{t.limitEstimated}</p> : null}
         </>
       )}
     </section>
@@ -1034,17 +1072,20 @@ export function ExportCard({
     }
   }
 
+  const v = useT(anlageVCards);
   const busy = pending !== null || disabled;
   const items = history.data ?? [];
   return (
-    <section className="card tax-handover" aria-labelledby={titleId}>
-      <h2 id={titleId}>{t.handOver}</h2>
-      <div className="row">
+    <section className="k-card k-top k-tone-cdr tax-handover" aria-labelledby={titleId}>
+      <CardHead icon="⇩">
+        <span id={titleId}>{t.handOver}</span>
+      </CardHead>
+      <div className="k-btns">
         {buttons.map((button) => (
           <button
             key={button.kind}
             type="button"
-            className={button.secondary ? "secondary" : undefined}
+            className={button.secondary ? "k-btn k-sec" : "k-btn"}
             disabled={busy}
             onClick={() => void start(button.kind)}
           >
@@ -1052,7 +1093,7 @@ export function ExportCard({
           </button>
         ))}
       </div>
-      <p className="muted tax-handover-note">{note}</p>
+      <p className="tax-k-note tax-handover-note">{note}</p>
       {pending ? (
         <p className="tax-handover-status" role="status">
           {t.exportRunning(EXPORT_KIND[pending.kind])}
@@ -1067,21 +1108,24 @@ export function ExportCard({
       {items.length > 0 ? (
         <>
           <h3 className="tax-handover-history-title">{t.previousExports}</h3>
-          <ul className="tax-handover-list">
-            {items.map((item) => (
-              <li key={item.id} className="tax-handover-item">
-                <div>
-                  <p>
-                    {EXPORT_KIND[item.kind]} · {f.dateTime(item.created_at)}
-                  </p>
-                  <p className="muted">{exportVersion(item)}</p>
-                </div>
-                <button type="button" className="link" onClick={() => void download(item.id)}>
-                  {t.download}
-                </button>
+          <FoldList
+            items={items.map((item) => (
+              <li key={item.id}>
+                <TaxRow
+                  plain
+                  title={`${EXPORT_KIND[item.kind]} · ${f.dateTime(item.created_at)}`}
+                  sub={exportVersion(item)}
+                  state={
+                    <button type="button" className="link" onClick={() => void download(item.id)}>
+                      {t.download}
+                    </button>
+                  }
+                />
               </li>
             ))}
-          </ul>
+            more={(n) => v.allOf(n)}
+            fewer={v.fewer}
+          />
         </>
       ) : null}
     </section>

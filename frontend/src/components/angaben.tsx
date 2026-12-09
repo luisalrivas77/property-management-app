@@ -18,7 +18,7 @@
 // questions cannot be read) the page is the one-page form of before (taxAngaben.tsx).
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { api, ok } from "@/api/client";
 import type { DocumentDetail, Owner, StateCode } from "@/api/schemas";
@@ -59,6 +59,7 @@ import "./tax.css";
 
 type TaxGuide = components["schemas"]["TaxGuide"];
 type GuideTopic = components["schemas"]["GuideTopic"];
+type GuideTopicOwner = components["schemas"]["GuideTopicOwner"];
 type BookedProposal = components["schemas"]["BookedProposal"];
 
 const TOPICS: readonly AngabenTopic[] = ["couple", "pay", "work_costs", "insurance", "benefits", "children", "household"];
@@ -317,32 +318,69 @@ function isOpenTopic(topic: GuideTopic): boolean {
 
 /** „Themen“ (frame 3): the open topics first, then the finished ones folded under „Alle N
  * Themen ▾“, each group in the server's order. */
+/** One row of „Themen“: a topic, or Arbeitslohn once per person (frame 3; each from its own
+ * entry of the topic's `owners`, as the server serves it). */
+interface TopicEntry {
+  key: string;
+  open: boolean;
+  row: ReactNode;
+}
+
+function topicEntries(year: number, topics: readonly GuideTopic[], owners: readonly Owner[]): TopicEntry[] {
+  return topics.flatMap((topic): TopicEntry[] => {
+    if (topic.topic === "pay" && (topic.owners ?? []).length > 0) {
+      return (topic.owners ?? []).map((o) => ({
+        key: `pay-${o.owner_id}`,
+        open: o.open > 0,
+        row: <PayRow key={`pay-${o.owner_id}`} year={year} entry={o} owners={owners} />,
+      }));
+    }
+    return [{ key: topic.topic, open: isOpenTopic(topic), row: <TopicRow key={topic.topic} year={year} topic={topic} owners={owners} /> }];
+  });
+}
+
 function TopicCards({ year, topics, owners }: { year: number; topics: readonly GuideTopic[]; owners: readonly Owner[] }) {
   const a = useT(messages);
-  const open = topics.filter(isOpenTopic);
-  const rest = topics.filter((topic) => !isOpenTopic(topic));
+  const entries = topicEntries(year, topics, owners);
+  const open = entries.filter((e) => e.open);
+  const rest = entries.filter((e) => !e.open);
   return (
     <section className="k-card k-top k-tone-accent" aria-labelledby="angaben-topics">
       <CardHead icon="T" aside={open.length > 0 ? a.stateOpen(open.length) : undefined}>
         <span id="angaben-topics">{a.topicsLabel}</span>
       </CardHead>
       <TaxRows label={a.topicsLabel}>
-        {(open.length > 0 ? open : rest).map((topic) => (
-          <TopicRow key={topic.topic} year={year} topic={topic} owners={owners} />
-        ))}
+        {(open.length > 0 ? open : rest).map((e) => e.row)}
         {open.length > 0 && rest.length > 0 ? (
           <details className="k-fold">
             <summary className="k-fold-toggle">
-              <span className="k-fold-o">{a.allTopicsFold(topics.length)}</span>
+              <span className="k-fold-o">{a.allTopicsFold(entries.length)}</span>
               <span className="k-fold-c">{a.fewerTopics}</span>
             </summary>
-            {rest.map((topic) => (
-              <TopicRow key={topic.topic} year={year} topic={topic} owners={owners} />
-            ))}
+            {rest.map((e) => e.row)}
           </details>
         ) : null}
       </TaxRows>
     </section>
+  );
+}
+
+/** Arbeitslohn for one person: their gross pay and where it comes from, or that nothing is
+ * entered yet; „n offen“ or „✓ fertig“ from their own open count. */
+function PayRow({ year, entry, owners }: { year: number; entry: GuideTopicOwner; owners: readonly Owner[] }) {
+  const a = useT(messages);
+  const f = useFormat();
+  const name = owners.find((o) => o.id === entry.owner_id)?.full_name ?? "";
+  return (
+    <TaxRow
+      href={angabenTopicHref(year, "pay", { ownerId: entry.owner_id })}
+      letter={a.topic("pay").slice(0, 1)}
+      tone={TOPIC_TONES.pay ?? "cre"}
+      title={a.topic("pay")}
+      sub={entry.gross_source ? a.payLine(name, entry.gross ? f.money(entry.gross) : null, a.payFrom(entry.gross_source)) : a.payNone(name)}
+      state={entry.open > 0 ? a.stateOpen(entry.open) : `✓ ${a.stateDone}`}
+      warn={entry.open > 0}
+    />
   );
 }
 
