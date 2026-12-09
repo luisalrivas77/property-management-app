@@ -112,3 +112,29 @@
     padding: 24px 28px;
   }
 }
+
+/* Phase 10 §7.39 third pass (mockup 35e frames 6 and 7): a question as a card of the kit — a
+ * coloured top edge, the progress as a chip-sized line, „Warum:“ in its own washed card, the
+ * answers as the kit's buttons (the first filled, the others outlined). */
+.fragen-embedded .fragen-card,
+.angaben-topic-screen .fragen-card {
+  border: 1px solid var(--kit-border, var(--border));
+  border-top: 3px solid var(--kit-accent, var(--accent));
+  border-radius: 14px;
+  background: var(--kit-surf, var(--surface));
+  padding: 14px 14px 12px;
+}
+.angaben-topic-screen .fragen-card > * + * { margin-top: 0.75rem; }
+.angaben-topic-screen .fragen-group { font-size: 12.5px; font-weight: 800; color: var(--kit-muted, var(--text-2)); text-transform: none; }
+.angaben-topic-screen .fragen-question { font-size: 20px; font-weight: 900; color: var(--kit-text, var(--text)); }
+.angaben-topic-screen .fragen-why {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--kit-surf2, var(--surface-2));
+  color: var(--kit-text2, var(--text-2));
+  font-size: 13.5px;
+}
+.angaben-topic-screen .fragen-why strong { display: block; color: var(--kit-text, var(--text)); }
+.angaben-topic-screen .fragen-answers > button { min-height: 46px; border-radius: 12px; font-weight: 800; }
+.angaben-topic-screen .fragen-nav { border-top-color: var(--kit-divider, var(--border)); }

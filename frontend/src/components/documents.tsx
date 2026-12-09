@@ -210,10 +210,14 @@ export function UploadControl({
   prefill = false,
   proofFor,
   card = false,
+  button = false,
 }: {
   onUploaded: (result: Uploaded) => void;
   label?: string;
   prefill?: boolean;
+  /** Phase 10 §7.39 third pass (mockup 35e frame 4): one button that opens the file chooser;
+   * with `prefill` the file is read automatically (the box's default ticks). */
+  button?: boolean;
   /** Phase 10 §7.37 (mockup 35c frame 3): the box as a card, its dashed area the whole click
    * target and each tick with its explanation; the upload still starts when files are chosen. */
   card?: boolean;
@@ -251,6 +255,27 @@ export function UploadControl({
       setBusy(false);
       if (input.current) input.current.value = "";
     }
+  }
+
+  if (button) {
+    const title = label ?? t.upload;
+    return (
+      <>
+        <label className={busy ? "k-btn upload-button is-busy" : "k-btn upload-button"}>
+          {busy ? t.uploading : title}
+          <input
+            ref={input}
+            type="file"
+            className="visually-hidden"
+            aria-label={title}
+            accept={UPLOAD_ACCEPT}
+            disabled={busy}
+            onChange={(event: ChangeEvent<HTMLInputElement>) => void upload(event.target.files)}
+          />
+        </label>
+        <ErrorNotice error={error} />
+      </>
+    );
   }
 
   if (card) {

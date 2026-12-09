@@ -773,3 +773,57 @@ button.link.tax-sources-button {
   color: var(--accent-strong);
   margin: 8px 0;
 }
+
+/* Phase 10 §7.39 third pass (mockup 35e frames 4 and 7): a topic of Eure Angaben in the kit's
+ * look — the eyebrow over its title, every section a card with a coloured top edge, the pay's
+ * head and its two buttons. */
+.angaben-topic-screen > h2 { margin: 0; font-size: 24px; font-weight: 900; color: var(--kit-text, var(--text)); }
+.angaben-topic-screen > .k-eyebrow { margin: 0; }
+.angaben-topic-screen > .card,
+.angaben-topic-screen .card.angaben-without {
+  margin: 0;
+  border-radius: 14px;
+  border: 1px solid var(--kit-border, var(--border));
+  border-top: 3px solid var(--kit-accent, var(--accent));
+  background: var(--kit-surf, var(--surface));
+  box-shadow: none;
+  color: var(--kit-text, var(--text));
+}
+.angaben-topic-screen > .card h3 { font-size: 15px; font-weight: 800; margin: 0 0 6px; }
+.angaben-topic-screen .angaben-without > summary { font-weight: 800; cursor: pointer; }
+.angaben-topic-screen .k-btns.tax-k-col-btns { display: flex; flex-direction: column; gap: 8px; }
+.upload-button { position: relative; display: flex; align-items: center; justify-content: center; text-align: center; cursor: pointer; }
+.upload-button:focus-within { outline: 2px solid var(--kit-accent, var(--accent)); outline-offset: 2px; }
+.upload-button.is-busy { opacity: 0.7; cursor: progress; }
+/* „Ohne Dokument eintragen“ is the button above; the inputs show once it (or the „Kein
+ * Arbeitslohn“ row, or the #arbeitslohn anchor) opens them. */
+.angaben-topic-screen .angaben-without:not([open]) { display: none; }
+/* Frame 7: a topic's entries in one card — no card inside the card, each kind one line with its
+ * button on the right, its saved rows under it. */
+.angaben-topic-screen .tax-inputs { border: 0; padding: 0; margin: 0; background: none; box-shadow: none; }
+.angaben-topic-screen .tax-inputs > h2 { font-size: 13px; font-weight: 800; color: var(--kit-muted, var(--text-2)); margin: 0; }
+.angaben-topic-screen .tax-inputs > p.muted { font-size: 12.5px; margin: 0; }
+.angaben-topic-screen .tax-input-block {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  padding: 10px 0;
+  border-top: 1px solid var(--kit-divider, var(--divider));
+}
+.angaben-topic-screen .tax-input-block > h3 { flex: 1 1 10em; margin: 0; font-size: 14px; font-weight: 800; }
+.angaben-topic-screen .tax-input-block > button.secondary {
+  flex: none;
+  min-height: 34px;
+  padding: 4px 12px;
+  border-radius: 10px;
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--kit-accent, var(--accent));
+  border-color: var(--kit-border, var(--border));
+  max-width: 100%;
+  white-space: normal;
+}
+.angaben-topic-screen .tax-input-block > .tax-input-rows,
+.angaben-topic-screen .tax-input-block > form,
+.angaben-topic-screen .tax-input-block > .notice { flex: 1 1 100%; }

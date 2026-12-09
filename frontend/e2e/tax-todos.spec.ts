@@ -76,7 +76,9 @@ test("a missing price split is a to-do with its button, and recording one closes
   await expect(page).toHaveURL(new RegExp(`/tax/${YEAR}\\?schritt=pruefen#d-punkt-`));
   const panel = pointPanel(page, GAP);
   await expect(panel.getByRole("button", { name: "Kaufvertrag hochladen" })).toBeVisible();
-  await expect(panel).toContainText("Anlage V · Wohnung To-do");
+  // The form as a chip and the property as the line under it (frame 16, §7.39 third pass).
+  await expect(panel.locator(".k-panel-chips")).toContainText("Anlage V");
+  await expect(panel.locator(".k-panel-sub")).toHaveText("Wohnung To-do");
 
   // Übersicht gathers the household's to-dos, each with its property and the same action.
   await page.goto("/");
