@@ -287,13 +287,13 @@ def test_a_released_link_no_longer_holds_the_answer(dbname, run, read, fresh_wor
 
     link = run(ws, _own_wallet(answered.id, seed.address))
     [held] = _of_kind(read, ws, seed.exchange, "internal_transfer_out")
-    assert (held.answered_by, held.undoable) == ("person", False)
+    assert (held.answered_by, held.undoable, held.linked) == ("person", False, True)
     assert _code(run, ws, held.id) == "exchange.undo_linked"
 
     run(ws, lambda ctx: transfers.release(ctx, link.id))
     assert _current(read, ws) == []
     [freed] = _of_kind(read, ws, seed.exchange, "internal_transfer_out")
-    assert (freed.answered_by, freed.undoable) == ("person", True)
+    assert (freed.answered_by, freed.undoable, freed.linked) == ("person", True, False)
     asked = run(ws, imports.undo_movement, freed.id)
     shown = _moves(read, ws, seed.exchange)[asked]
     assert (shown.status.value, shown.answered_by, shown.undoable) == ("proposed", None, False)
