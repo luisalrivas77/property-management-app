@@ -99,7 +99,8 @@ import { todosText } from "@/i18n/todos";
 import { ErrorNotice } from "@/lib/ErrorNotice";
 import { notifyInboxChanged, withBudgetCards } from "@/lib/inboxCount";
 
-import { BalanceForm, DuplicateCard, OpeningFromClosing } from "./accounts";
+import { BalanceForm, OpeningFromClosing } from "./accounts";
+import { DuplicateCard } from "./statementCards";
 import { documentLabel, ImportStoredExchangeExport, ImportStoredStatement, UploadControl } from "./documents";
 import { ConfirmWithdrawals, ExchangeUnreconciledActions, formatUnits, MovementAnswers } from "./exchange";
 import { ALLOCATION_CATEGORY, APP_SECRETS_ANCHOR, CHAIN, INBOX_ITEM_KIND, STATEMENT_FORMAT } from "./labels";
@@ -1706,7 +1707,7 @@ function EntryAction({
       const first = pair ? data.transactions.get(pair.transaction_id) : undefined;
       const later = pair ? data.transactions.get(pair.other_transaction_id) : undefined;
       if (!pair || !first || !later) return null;
-      return <DuplicateCard pair={pair} first={first} later={later} imports={data.imports} onDecided={onChanged} />;
+      return <DuplicateCard pair={pair} first={first} later={later} imports={data.imports} onDecided={onChanged} bare />;
     }
     case "questionnaire_open":
       // phase 4b D110: the one card for last year's open Jahresfragen leads into the flow.
