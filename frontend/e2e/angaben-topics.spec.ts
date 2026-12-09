@@ -200,6 +200,13 @@ test("the old Jahresfragen address opens Eure Angaben at its question", async ({
   await page.goto(`/tax/${YEAR}?tab=angaben&eigentuemer=${b.id}#arbeitslohn`);
   await expect(page).toHaveURL(`/tax/${YEAR}?tab=angaben&thema=pay&eigentuemer=${b.id}#arbeitslohn`);
   await expect(page.locator("details#arbeitslohn")).toHaveAttribute("open", "");
+  // On the page itself (frame 4, §7.39 third pass) the inputs stay hidden until „Ohne Dokument
+  // eintragen“ or the „Kein Arbeitslohn“ row opens them.
+  await page.goto(`/tax/${YEAR}?tab=angaben&thema=pay&eigentuemer=${b.id}`);
+  await expect(page.locator("details#arbeitslohn")).toBeHidden();
+  await page.getByRole("link", { name: /Kein Arbeitslohn/ }).first().click();
+  await expect(page.locator("details#arbeitslohn")).toHaveAttribute("open", "");
+  await expect(page.locator("details#arbeitslohn")).toBeVisible();
 
   // A property input's old anchor opens the Immobilie step.
   // (Its panel since §7.39's third pass: the anchor is replaced by the panel's hash, D553.)

@@ -795,7 +795,15 @@ function PayEntries({
       </section>
       <section className="k-card k-top k-tone-cre" aria-label={a.noPayTitle}>
         <TaxRows label={a.noPayTitle}>
-          <TaxRow link={{ href: "#arbeitslohn" }} letter="K" tone="cre" title={a.noPayTitle} sub={a.noPayLine(year)} />
+          <TaxRow
+            link={{
+              href: "#arbeitslohn",
+              onClick: (event) => {
+                event.preventDefault(); // the inputs are hidden until opened: open them, then scroll
+                openWithout();
+              },
+            }}
+            letter="K" tone="cre" title={a.noPayTitle} sub={a.noPayLine(year)} />
         </TaxRows>
       </section>
       <p className="tax-k-note">{a.payWhy}</p>
