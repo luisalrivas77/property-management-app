@@ -51,7 +51,7 @@ import {
   type TaxYearState,
 } from "./taxYear";
 import { ActionDialog, Loading, Notice } from "./ui";
-import { CardHead, type Tone } from "./kit";
+import { CardHead, Chip, type Tone } from "./kit";
 import { TaxRow, TaxRows } from "./taxRows";
 import { useLoad } from "./useLoad";
 
@@ -547,6 +547,8 @@ function TopicScreen({
     [mine, owners, onChanged],
   );
   const kinds = OWNER_KINDS[topic];
+  // The person whose page this is (frames 4 and 7: „Eure Angaben · <Name>“), for a topic per person.
+  const eyebrowOwner = topic === "pay" || kinds ? (owners.find((o) => o.id === ownerParam) ?? owners[0] ?? null) : null;
   useHashTarget(topic);
   // Phase 10 §7.13 (c) 1, D315: the end of a topic offers the next one and waits for the click
   // (Luis: „Wait to click next“); the last topic leads back to the list.
@@ -566,7 +568,9 @@ function TopicScreen({
       <p className="fragen-back">
         <Link href={taxFormHref("angaben", { year, propertyId: null, ownerId: null })}>{a.back}</Link>
       </p>
+      <p className="k-eyebrow">{eyebrowOwner ? a.eyebrowOf(eyebrowOwner.full_name) : a.eyebrow}</p>
       <h2>{a.topic(topic)}</h2>
+      {topic === "pay" ? <PayEntries year={year} guide={guide} owners={owners} ownerParam={ownerParam} onChanged={onChanged} /> : null}
       {topic === "couple" ? (
         owners.map((owner) => (
           <OwnerTaxCard
@@ -581,7 +585,6 @@ function TopicScreen({
       ) : null}
       <QuestionnaireFlow year={year} topic={topic} embedded start={start} extra={extra} end={end} onAnswered={(rows) => (rows ? onChanged() : undefined)} />
       <AngabenPoints year={year} topic={topic} />
-      {topic === "pay" ? <PayEntries year={year} owners={owners} onChanged={onChanged} /> : null}
       {kinds ? <OwnerEntries year={year} topic={topic} kinds={kinds} owners={owners} ownerParam={ownerParam} /> : null}
       {topic === "children" || topic === "household" ? (
         <section className="card stack" aria-labelledby="angaben-entries">
@@ -747,25 +750,68 @@ function OwnerTaxCard({ owner, onSaved }: { owner: Owner; onSaved: () => void })
   );
 }
 
-/** Arbeitslohn, upload first (frames 4a, 4b): the Lohnsteuerbescheinigung read by the same
- * upload and suggestion form as on the document page (phase 4b step 2), its values shown with
- * their line and saved with „Stimmt so“; „Ohne Dokument eintragen“ opens the pay inputs
- * (income.tsx: expected gross pay, a Bescheid's zvE, a typed rate, „Kein Arbeitslohn“). */
-function PayEntries({ year, owners, onChanged }: { year: number; owners: readonly Owner[]; onChanged: () => void }) {
+/** Arbeitslohn of one person (mockup 35e frame 4): the gross pay as the guide serves it (its
+ * source as a chip), „Kein Arbeitslohn“ as a row (it opens the inputs below), „Warum?“ in one
+ * line, then „Lohnsteuerbescheinigung hochladen“ (read by the same upload and suggestion form as
+ * on the document page, phase 4b step 2; its values shown with their line and saved with „Stimmt
+ * so“) and „Ohne Dokument eintragen“ (the pay inputs, income.tsx: expected gross pay, a Bescheid's
+ * zvE, a typed rate, „Kein Arbeitslohn“). */
+function PayEntries({
+  year,
+  guide,
+  owners,
+  ownerParam,
+  onChanged,
+}: {
+  year: number;
+  guide: TaxGuide;
+  owners: readonly Owner[];
+  ownerParam: string | null;
+  onChanged: () => void;
+}) {
   const a = useT(messages);
+  const f = useFormat();
   const [uploaded, setUploaded] = useState<Uploaded | null>(null);
+  const without = useRef<HTMLDetailsElement>(null);
+  const owner = owners.find((o) => o.id === ownerParam) ?? owners[0] ?? null;
+  const entry = (guide.topics ?? []).find((t) => t.topic === "pay")?.owners?.find((o) => o.owner_id === owner?.id) ?? null;
+  function openWithout() {
+    if (!without.current) return;
+    without.current.open = true;
+    without.current.scrollIntoView({ block: "start" });
+  }
   return (
     <>
-      <section className="card stack" aria-labelledby="angaben-pay-upload">
-        <h3 id="angaben-pay-upload">{a.payUploadTitle}</h3>
-        <p className="muted">{a.payUploadLine}</p>
-        {uploaded ? (
-          <ReadCertificate uploaded={uploaded} onApplied={onChanged} onAnother={() => setUploaded(null)} />
-        ) : (
-          <UploadControl label={a.payUpload} prefill onUploaded={setUploaded} />
-        )}
+      <section className="k-card k-top k-panel-head k-tone-cre angaben-pay-head" aria-labelledby="angaben-pay-head">
+        <CardHead icon="L">
+          <span id="angaben-pay-head">{a.payHeadTitle(year)}</span>
+        </CardHead>
+        <p className="k-panel-main">{entry?.gross ? f.money(entry.gross) : "–"}</p>
+        <span className="k-chips k-panel-chips">
+          {entry?.gross_source ? <Chip tone={entry.gross_source === "certificate" ? "up" : "warn"}>{a.payFrom(entry.gross_source)}</Chip> : null}
+          {owner ? <Chip neutral>{owner.full_name}</Chip> : null}
+        </span>
+        <p className="k-panel-sub">{entry?.gross_source === "certificate" ? a.payHeadRead : entry?.gross_source ? a.payHeadUntil : a.payHeadNone}</p>
       </section>
-      <details id="arbeitslohn" className="card stack angaben-without">
+      <section className="k-card k-top k-tone-cre" aria-label={a.noPayTitle}>
+        <TaxRows label={a.noPayTitle}>
+          <TaxRow link={{ href: "#arbeitslohn" }} letter="K" tone="cre" title={a.noPayTitle} sub={a.noPayLine(year)} />
+        </TaxRows>
+      </section>
+      <p className="tax-k-note">{a.payWhy}</p>
+      {uploaded ? (
+        <section className="card stack" aria-labelledby="angaben-pay-upload">
+          <h3 id="angaben-pay-upload">{a.payUploadTitle}</h3>
+          <ReadCertificate uploaded={uploaded} onApplied={onChanged} onAnother={() => setUploaded(null)} />
+        </section>
+      ) : null}
+      <div className="k-btns tax-k-col-btns">
+        <UploadControl button label={a.payUpload} prefill onUploaded={setUploaded} />
+        <button type="button" className="k-btn k-sec" onClick={openWithout}>
+          {a.payWithout}
+        </button>
+      </div>
+      <details id="arbeitslohn" ref={without} className="card stack angaben-without">
         <summary>{a.payWithout}</summary>
         <IncomeSection owners={[...owners]} fixedYear={year} />
       </details>
