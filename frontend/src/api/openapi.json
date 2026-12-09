@@ -48040,7 +48040,7 @@
           "paid_in_full"
         ],
         "title": "RecentRent",
-        "description": "One month of „Letzte Mieten“ (phase 10 §7.41 (d), D584): what came in for the tenancy and\nwhat was due by its rent schedule in force on the month's first day (cold rent, plus the\nPauschale or prepayment unless the costs are included). The month of a payment is its\nservice period's, else its booking date's."
+        "description": "One month of „Letzte Mieten“ (phase 10 §7.41 (d), D584): what came in for the tenancy and\nwhat was due by its rent schedule in force on the month's first day, or on the move-in day in\nthe month of the move-in (cold rent, plus the\nPauschale or prepayment unless the costs are included). The month of a payment is its\nservice period's, else its booking date's."
       },
       "RecurringInterval": {
         "type": "string",
