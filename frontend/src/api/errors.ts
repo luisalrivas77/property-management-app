@@ -341,6 +341,11 @@ const RULE_CODE_TEXT_DE: Record<string, string> = {
   "exchange.provider_unknown": "Bitte als Börse BISON, Binance oder Kraken wählen.",
   "exchange.answer_invalid": "Diese Antwort passt nicht zu dieser Bewegung (Eingang oder Ausgang).",
   "exchange.movement_done": "Diese Bewegung ist schon bestätigt oder beantwortet.",
+  // Phase 10 §7.43 (a): „Antwort zurücknehmen“ on an exchange movement
+  "exchange.undo_not_answered": "Diese Bewegung hat niemand beantwortet; es gibt keine Antwort zurückzunehmen.",
+  "exchange.undo_linked":
+    "Diese Bewegung ist mit einer Übertragung zwischen eigenen Konten verknüpft; solange die Verknüpfung besteht, lässt sich die Antwort nicht zurücknehmen.",
+  "exchange.undo_stale": "Diese Bewegung wurde inzwischen geändert. Bitte die Seite neu laden.",
   "exchange.unreconciled":
     "Der Bestand laut Börse weicht von den eingelesenen Bewegungen ab. Fehlt ein Teil des Exports, oder wurde ein Bestand falsch abgelesen?",
   "exchange.withdrawal_history_missing":

@@ -143,3 +143,11 @@ def movement_answer(movement_id: UUID, body: AnswerMovementBody, cmd: Cmd) -> Mo
     """What the proposed movement really was, and the id of the movement that now stands for
     it. 422 exchange.answer_invalid, exchange.movement_done."""
     return MovementAnswered(movement_id=cmd.run(imports.answer_movement, movement_id, body))
+
+
+@router.post("/movements/{movement_id}/undo")
+def movement_undo(movement_id: UUID, cmd: Cmd) -> MovementAnswered:
+    """„Antwort zurücknehmen“ (phase 10 §7.43 (a)): the answered movement is proposed again as
+    it was last proposed; the id of the new proposed row. 422 exchange.undo_not_answered,
+    exchange.undo_linked, exchange.undo_stale, exchange.not_an_exchange."""
+    return MovementAnswered(movement_id=cmd.run(imports.undo_movement, movement_id))

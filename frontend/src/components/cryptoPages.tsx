@@ -28,6 +28,7 @@ import {
   TIME_ZONE_UNKNOWN,
   MovementAnswers,
   ReleaseLearnedLink,
+  UndoMovementAnswer,
   day,
   formatUnits,
   importPeriod,
@@ -355,9 +356,12 @@ function MovementsCard({ movements, onChanged }: { movements: ExchangeMovementRo
             {movement.fee_quantity && !/^0*\.?0*$/.test(movement.fee_quantity) ? ` · ${t.fee(formatUnits(movement.fee_quantity), movement.symbol)}` : ""}
             {movement.network ? ` · ${t.network(movement.network)}` : ""}{" "}
             {movement.status === "confirmed" ? null : <Chip tone="warn">{c.moveToAnswer}</Chip>}
+            {movement.answered_by === "app" ? <Chip neutral>{t.bookedByApp}</Chip> : null}
           </span>
           {movement.note ? <span className="k-sub">{t.noteReason(movement.note)}</span> : null}
           {movement.status === "confirmed" ? null : <MovementAnswers movement={movement} onDone={onChanged} />}
+          {/* §7.43 (a): an answered movement (a person's or the app's) can be taken back */}
+          <UndoMovementAnswer movement={movement} onDone={onChanged} />
           {movement.learned_link_id ? (
             <ReleaseLearnedLink linkId={movement.learned_link_id} deposit={!movement.quantity.startsWith("-")} onDone={onChanged} />
           ) : null}

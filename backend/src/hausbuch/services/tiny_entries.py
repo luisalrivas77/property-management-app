@@ -46,7 +46,8 @@ from hausbuch.rules import tiny_entries as rule
 from hausbuch.rules import valuation
 from hausbuch.rules.chain.solana import QUESTION_UNREADABLE
 from hausbuch.rules.lots import berlin_day
-from hausbuch.schemas.enums import AccountKind, ActorType
+from hausbuch.schemas.enums import AccountKind, ActorType, EntityType
+from hausbuch.schemas.events import EventType
 from hausbuch.schemas.household import AssetKind, MovementKind, MovementStatus
 from hausbuch.schemas.prices import PricePoint, PriceSourceKind
 
@@ -142,6 +143,7 @@ def _exchange_entries(conn: Connection, account_ids: list[UUID]) -> list[_Entry]
             t.spam.is_(False),
         )
     ).all()
+    undone = _undone_movements(conn, account_ids, [r.id for r in rows])
     return [
         _Entry(
             wallet=False,
@@ -151,7 +153,32 @@ def _exchange_entries(conn: Connection, account_ids: list[UUID]) -> list[_Entry]
             legs=[_Leg(r.id, r.asset_id, r.quantity, r.eur_amount)],
         )
         for r in rows
+        if r.id not in undone
     ]
+
+
+def _undone_movements(conn: Connection, account_ids: list[UUID], ids: list[UUID]) -> set[UUID]:
+    """Phase 10 §7.43 (a), D602: the open exchange movements a person took an answer back on
+    (`movement.answer_undone` on the movement or on any row before it in its chain, as D598
+    amended looks across a wallet transaction's groups): left to the person, never booked by
+    code again. Two reads: the accounts' superseded rows, the marker events by the entity
+    index."""
+    if not ids:
+        return set()
+    from .exchange.imports import movement_chains
+    from .transfers import _among
+
+    chains = movement_chains(conn, account_ids, ids)
+    head = {row: current for current, rows in chains.items() for row in rows}
+    e = event_table.c
+    marked = conn.execute(
+        select(e.entity_id).where(
+            e.entity_type == EntityType.MOVEMENT.value,
+            _among(e.entity_id, list(head)),
+            e.type == EventType.MOVEMENT_ANSWER_UNDONE.value,
+        )
+    ).scalars()
+    return {head[i] for i in marked}
 
 
 def _chains(conn: Connection, ids: list[UUID]) -> dict[UUID, set[UUID]]:
