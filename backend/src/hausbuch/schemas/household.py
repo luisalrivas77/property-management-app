@@ -602,10 +602,10 @@ class ExchangeMovementRow(AssetMovement):
     # D261 (review fixes 16 Nov 2026): the current link the app wrote from a learned deposit
     # address or withdrawal pair, which „Verknüpfung lösen“ (POST /transfers/{id}/release) ends
     learned_link_id: UUID | None = None
-    # Phase 10 §7.43 (a), D600, D603: who answered a movement that was proposed (a person, or
-    # the app booking an entry under a cent, §7.42 (c)); None when it was never asked or still
-    # is. `undoable`: „Antwort zurücknehmen“ applies (an answer, and no current transfer link
-    # holds the movement).
+    # Phase 10 §7.43 (a), D600, D603: who confirmed a movement after its last proposal (a
+    # person; the app: an entry under a cent booked by code, §7.42 (c), or a link the matcher
+    # wrote under a job, which holds the movement); None when it was never asked or still is.
+    # `undoable`: „Antwort zurücknehmen“ applies (an answer no current transfer link holds).
     answered_by: Literal["person", "app"] | None = None
     undoable: bool = False
 

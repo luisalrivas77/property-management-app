@@ -139,7 +139,6 @@ const de = {
   undoAnswer: "Antwort zurücknehmen",
   undoing: "Nimmt zurück …",
   bookedByApp: "Von der App gebucht",
-  linkedNotUndoable: "mit einem Übertrag verknüpft, nicht zurücknehmbar",
 
   // the movements
   noMovements: "Noch keine Bewegungen.",
@@ -290,7 +289,6 @@ const en: Messages = {
   undoAnswer: "Undo answer",
   undoing: "Undoing …",
   bookedByApp: "Booked by the app",
-  linkedNotUndoable: "linked to a transfer, cannot be undone",
 
   noMovements: "No movements yet.",
   date: "Date",

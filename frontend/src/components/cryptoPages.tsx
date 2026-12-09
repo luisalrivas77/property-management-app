@@ -356,7 +356,7 @@ function MovementsCard({ movements, onChanged }: { movements: ExchangeMovementRo
             {movement.fee_quantity && !/^0*\.?0*$/.test(movement.fee_quantity) ? ` · ${t.fee(formatUnits(movement.fee_quantity), movement.symbol)}` : ""}
             {movement.network ? ` · ${t.network(movement.network)}` : ""}{" "}
             {movement.status === "confirmed" ? null : <Chip tone="warn">{c.moveToAnswer}</Chip>}
-            {movement.answered_by === "app" ? <Chip neutral>{t.bookedByApp}</Chip> : null}
+            {movement.answered_by === "app" && movement.undoable ? <Chip neutral>{t.bookedByApp}</Chip> : null}
           </span>
           {movement.note ? <span className="k-sub">{t.noteReason(movement.note)}</span> : null}
           {movement.status === "confirmed" ? null : <MovementAnswers movement={movement} onDone={onChanged} />}

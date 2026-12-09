@@ -636,14 +636,14 @@ export function MovementAnswers({ movement, onDone }: { movement: ExchangeMoveme
 /** „Antwort zurücknehmen“ (phase 10 §7.43 (a), D606) on an answered movement, a person's
  * answer or the app's booking of an entry under a cent: the movement is asked in Zu prüfen
  * again as it was proposed, the answer stays in the history, and the app does not book it again
- * (POST /movements/{id}/undo). No confirm dialog, as the wallet's button has none. While a
- * transfer link holds the movement, one plain line instead of the button. */
+ * (POST /movements/{id}/undo). No confirm dialog, as the wallet's button has none. A movement
+ * a transfer link holds (the matcher confirmed most of those by linking them) shows nothing:
+ * the list would repeat one line on every linked row; the API refuses it with its reason. */
 export function UndoMovementAnswer({ movement, onDone }: { movement: ExchangeMovementRow; onDone: () => void }) {
   const t = useT(messages);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
-  if (!movement.answered_by) return null;
-  if (!movement.undoable) return <span className="k-sub">{t.linkedNotUndoable}</span>;
+  if (!movement.answered_by || !movement.undoable) return null;
 
   async function undo() {
     setBusy(true);
