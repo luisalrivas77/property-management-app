@@ -273,6 +273,29 @@ function CapturedRow({ entry, properties }: { entry: Captured; properties: Prope
   const { proposal, error, retry } = useNewestProposal(document.id);
   const pill = proposal === undefined ? null : statusPill(proposal, t);
   const href = `/documents/${document.id}`;
+  const [reading, setReading] = useState(false);
+  const [readError, setReadError] = useState<unknown>(null);
+
+  // „Erneut versuchen“ on a reading that failed: the same read as „Neu auslesen“ on the
+  // document's page (POST /documents/{id}/proposals, the tenant-data flag kept), then the
+  // row follows the new proposal (§7.44 (b)).
+  async function readAgain() {
+    setReading(true);
+    setReadError(null);
+    try {
+      await ok(
+        api.POST("/api/documents/{document_id}/proposals", {
+          params: { path: { document_id: document.id } },
+          body: { contains_tenant_data: proposal?.contains_tenant_data ?? false },
+        }),
+      );
+      retry();
+    } catch (caught) {
+      setReadError(caught);
+    } finally {
+      setReading(false);
+    }
+  }
 
   let detail = null;
   if (proposal === null) {
@@ -304,6 +327,12 @@ function CapturedRow({ entry, properties }: { entry: Captured; properties: Prope
           {t.reviewSuggestion}
         </Link>
       ) : null}
+      {proposal?.status === "failed" ? (
+        <button type="button" className="link" disabled={reading} onClick={() => void readAgain()}>
+          {reading ? t.retrying : t.retry}
+        </button>
+      ) : null}
+      <ErrorNotice error={readError} />
       {error != null ? (
         <div>
           <ErrorNotice error={error} />
@@ -674,6 +703,8 @@ export function CaptureScreen() {
   const strip = usePageStrip();
   const [captured, setCaptured] = useState<Captured[]>([]);
   const [pending, setPending] = useState<Pending[]>([]);
+  // „Hochgeladen: N Seiten als ein Dokument.“ (frame 15): the pages of the last upload.
+  const [uploadedPages, setUploadedPages] = useState<number | null>(null);
   const properties = useLoad(loadProperties);
   const counter = useRef(0);
 
@@ -692,9 +723,12 @@ export function CaptureScreen() {
     if (strip.pages.length === 0) return;
     const key = nextKey();
     const fileName = captureName();
+    const pageCount = strip.pages.length;
+    setUploadedPages(null);
     setPending((current) => [{ key, fileName, error: null }, ...current]);
     try {
       const { document, existed } = await strip.upload(fileName);
+      setUploadedPages(pageCount);
       setPending((current) => current.filter((entry) => entry.key !== key));
       setCaptured((current) => {
         const next = [{ key, document, existed }, ...current];
@@ -743,6 +777,11 @@ export function CaptureScreen() {
       {strip.notice ? (
         <div className="notice notice-warn" role="alert">
           <p>{strip.notice}</p>
+        </div>
+      ) : null}
+      {uploadedPages !== null ? (
+        <div className="notice notice-ok" role="status">
+          <p>{t.uploadedAs(t.pageCount(uploadedPages))}</p>
         </div>
       ) : null}
 

@@ -65,7 +65,7 @@ import {
 import { DocumentExplanationBox, ImportStoredExchangeExport, ImportStoredStatement, NO_TAX_YEAR } from "./documents";
 import { CardIcon } from "./cardIcon";
 import { FieldHelpNote } from "./fieldHelp";
-import { Card, CardHead } from "./kit";
+import { Card, CardHead, FigureRow } from "./kit";
 import { isHelpForm } from "./returnInputFields";
 import type { Directory } from "./entities";
 import { targets, tenantName } from "./entities";
@@ -940,7 +940,10 @@ export function ProposalSection({
   onPendingLinksChange,
   onProposalChange,
   applyLabel,
+  readFirst,
 }: {
+  /** Dokumente's panel: the ready suggestion is read first (§7.44 (b), frame 4). */
+  readFirst?: boolean;
   detail: DocumentDetail;
   directory: Directory | null;
   onApplied: () => void;
@@ -1054,6 +1057,7 @@ export function ProposalSection({
         <ProposalReview
         key={proposal.id}
         applyLabel={applyLabel}
+        readFirst={readFirst}
         proposal={proposal}
         detail={detail}
         directory={directory}
@@ -1436,6 +1440,7 @@ function ProposalReview({
   onRerun,
   busy: rerunBusy,
   applyLabel,
+  readFirst,
 }: {
   proposal: Proposal;
   detail: DocumentDetail;
@@ -1444,10 +1449,15 @@ function ProposalReview({
   onRerun: (() => void) | null;
   busy: boolean;
   applyLabel?: string;
+  /** Dokumente's panel (§7.44 (b), frame 4): the suggestion as two read-only cards first; „Ändern“
+   * opens this same pre-filled form in place. „Übernehmen“ sends what the form would send. */
+  readFirst?: boolean;
 }) {
   const t = useT(proposalsText);
   const records = useMemo(() => proposal.records ?? [], [proposal.records]);
   const [state, setState] = useState(() => initialState(records));
+  const [editing, setEditing] = useState(false);
+  const reading = readFirst === true && !editing;
   const [busy, setBusy] = useState<"apply" | "reject" | null>(null);
   const keys = useMemo(
     () => records.flatMap((record) => [record.key, ...rowsOf(record).map(([name]) => `${record.key}.${name}`)]),
@@ -1502,8 +1512,9 @@ function ProposalReview({
   return (
     <form className="stack proposal" onSubmit={apply} noValidate aria-label={t.reviewForm}>
       <DocumentExplanationBox explanation={proposal.explanation} />
-      <p className="muted review-intro">{t.reviewIntro}</p>
-      <div className="proposal-records">
+      {reading ? null : <p className="muted review-intro">{t.reviewIntro}</p>}
+      {reading ? <ProposalRead records={records} state={state} directory={directory} fixed={fixed} /> : null}
+      <div className="proposal-records" hidden={reading}>
         {records.map((record) => {
           const recordState = state[record.key];
           if (!recordState) return null;
@@ -1531,6 +1542,11 @@ function ProposalReview({
         <button type="button" className="secondary" disabled={busy !== null} onClick={() => void reject()}>
           {busy === "reject" ? t.rejecting : t.reject}
         </button>
+        {reading ? (
+          <button type="button" className="secondary" disabled={busy !== null} onClick={() => setEditing(true)}>
+            {t.change}
+          </button>
+        ) : null}
         {onRerun ? (
           <button type="button" className="secondary" disabled={busy !== null || rerunBusy} onClick={onRerun}>
             {t.readAgain}
@@ -1538,6 +1554,75 @@ function ProposalReview({
         ) : null}
       </div>
     </form>
+  );
+}
+
+/** Frame 4 (§7.44 (b)): what the AI read and what „Übernehmen“ makes of it, both read-only, from the
+ * same records and the same starting state as the form below „Ändern“; nothing is computed here. */
+const TYPING_IN_HEAD = new Set(["type", "subtype", "title", "document_date"]);
+
+function ProposalRead({
+  records,
+  state,
+  directory,
+  fixed,
+}: {
+  records: ProposalRecord[];
+  state: Record<string, RecordState>;
+  directory: Directory | null;
+  fixed: (value: unknown) => string;
+}) {
+  const t = useT(proposalsText);
+  const shown = records.filter((record) => !(isYearMove(record) && proofMovesDeclined(records, state)));
+  const typing = shown.find((record) => prefixOf(record.key)[0] === "typing");
+  const type = scalar(typing?.fields?.type?.value);
+  const day = scalar(typing?.fields?.document_date?.value);
+  // The fields the AI gave a value to, per record; a link or a proof's bill has none of its own.
+  const read = shown
+    .filter((record) => record.entity_type !== "link" && !isProofLink(record))
+    .map((record) => ({
+      record,
+      // The typing's kind, title and date already sit in the document's main card (frame 4).
+      rows: rowsOf(record).filter(
+        (row): row is [string, ExtractedValue] =>
+          row[1] !== null && row[1].value !== null && row[1].value !== "" && !(record.entity_type === "typing" && TYPING_IN_HEAD.has(row[0])),
+      ),
+    }))
+    .filter((entry) => entry.rows.length > 0);
+  const several = read.length > 1;
+  return (
+    <>
+      <Card variant="top" tone="kf" label={t.readByAi}>
+        <CardHead icon={<CardIcon name="info" />}>{t.readByAi}</CardHead>
+        {type ? (
+          <p className="proposal-recognized">
+            <span className="ai-badge">{t.aiBadge}</span>
+            {t.recognizedAs(lookup(DOCUMENT_TYPE, type), day ? formatDate(day) : null)}
+          </p>
+        ) : null}
+        {read.map(({ record, rows }) => (
+          <div key={record.key} className="k-rows">
+            {several ? <p className="proposal-read-title">{recordTitle(record)}</p> : null}
+            {rows.map(([name, value]) => {
+              const spec = specFor(record, name);
+              return <FigureRow key={name} label={spec.label} figure={display(spec, value.value, fixed)} />;
+            })}
+          </div>
+        ))}
+      </Card>
+      <Card variant="top" tone="kb" label={t.becomes}>
+        <CardHead icon={<CardIcon name="list" />}>{t.becomes}</CardHead>
+        <div className="k-rows">
+          {shown.map((record) => (
+            <FigureRow
+              key={record.key}
+              label={recordTitle(record)}
+              sub={record.entity_type === "link" && !isProofLink(record) ? linkTarget(record, directory) : RECORD_MODE[record.mode]}
+            />
+          ))}
+        </div>
+      </Card>
+    </>
   );
 }
 

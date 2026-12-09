@@ -438,3 +438,57 @@ a.dk-full {
   font-size: 15px;
   font-weight: 800;
 }
+
+/* The page's hand fields under „Von Hand eingeben ▾“ (mockup 35c frame 12, §7.44 (b)). */
+.dk-hand {
+  min-width: 0;
+}
+
+.dk-hand > summary {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin: 4px 0;
+  color: var(--kit-accent);
+  font-size: 14px;
+  font-weight: 800;
+  list-style: none;
+  cursor: pointer;
+}
+
+.dk-hand > summary::-webkit-details-marker {
+  display: none;
+}
+
+.dk-hand > summary::after {
+  content: "▾";
+}
+
+.dk-hand[open] > summary::after {
+  content: "▴";
+}
+
+/* The suggestion read first (mockup 35c frame 4, §7.44 (b)): the two read-only cards. */
+.proposal-records[hidden] {
+  display: none;
+}
+
+.proposal-recognized {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 6px;
+  font-weight: 600;
+}
+
+.proposal-read-title {
+  margin: 8px 0 0;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--kit-muted, inherit);
+}
+.dk-hand[hidden] {
+  display: none;
+}

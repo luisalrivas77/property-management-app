@@ -83,6 +83,7 @@ export function DocumentPanel({
               <ProposalSection
                 detail={data}
                 directory={directory}
+                readFirst
                 onApplied={() => {
                   detail.reload();
                   onChanged();

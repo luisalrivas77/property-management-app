@@ -46,6 +46,7 @@ export const documentPage = defineMessages({
     taxYearDescription:
       "Das Jahr, für das das Dokument gilt, z. B. 2026 bei der Zinsbescheinigung 2026. Die Unterlagen-Checkliste ordnet Jahresunterlagen danach zu, und die Aufbewahrungsfrist zählt ab diesem Jahr.",
     handFields: "Felder (von Hand)",
+    byHand: "Von Hand eingeben",
     aiReadingValues: (handChanged: boolean, version: number, date: string) =>
       `Die Werte stammen aus der KI-Auslesung${handChanged ? ", von Hand geändert" : ""} (Version ${version} vom ${date}). Eine Änderung legt eine neue Version an; die übrigen gelesenen Felder bleiben erhalten.`,
     aiReadingNoHandFields: (version: number) =>
@@ -143,6 +144,7 @@ export const documentPage = defineMessages({
     taxYearDescription:
       "The year the document is for, e.g. 2026 for the 2026 interest certificate. The paperwork checklist files yearly documents by it, and the retention period counts from this year.",
     handFields: "Fields (by hand)",
+    byHand: "Enter by hand",
     aiReadingValues: (handChanged: boolean, version: number, date: string) =>
       `The values come from the AI reading${handChanged ? ", changed by hand" : ""} (version ${version} of ${date}). A change creates a new version; the other fields read stay as they are.`,
     aiReadingNoHandFields: (version: number) =>
@@ -249,6 +251,9 @@ export const capture = defineMessages({
     thisSession: "In dieser Sitzung",
     noneYet: "Noch keine Belege. Hochgeladene Belege erscheinen hier mit dem Stand des Auslesens.",
     uploadedReceipts: "Hochgeladene Belege",
+    // §7.44 (b): the notice after an upload (frame 15)
+    uploadedAs: (pages: string) => `Hochgeladen: ${pages} als ein Dokument.`,
+    retrying: "Versucht erneut …",
     uploadingPill: "Lädt hoch",
     error: "Fehler",
     dismiss: "Ausblenden",
@@ -301,6 +306,8 @@ export const capture = defineMessages({
     thisSession: "In this session",
     noneYet: "No receipts yet. Uploaded receipts appear here with how far their reading has got.",
     uploadedReceipts: "Uploaded receipts",
+    uploadedAs: (pages: string) => `Uploaded: ${pages} as one document.`,
+    retrying: "Trying again …",
     uploadingPill: "Uploading",
     error: "Error",
     dismiss: "Hide",
