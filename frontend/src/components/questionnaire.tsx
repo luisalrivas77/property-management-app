@@ -693,10 +693,11 @@ export function QuestionnaireFlow({
     answered?.(false);
   }, [landed, answered]);
 
-  const saveInBackground = useCallback((body: AnswerBody) => {
+  const saveInBackground = useCallback((body: AnswerBody, label: string) => {
     enqueueAnswer(
       { key: body.answer.question_key, owner_id: body.answer.owner_id ?? null, property_id: body.answer.property_id ?? null },
       body,
+      label,
     );
   }, []);
 
@@ -729,7 +730,7 @@ export function QuestionnaireFlow({
           const reload = () => state.reload();
           return (
             <>
-              {queue.failed != null ? <ErrorNotice error={queue.failed} /> : null}
+              {queue.failed?.kind === "retry" ? <ErrorNotice error={queue.failed.error} /> : null}
               <AnswerSavingNote place="flow" />
               {data.view.reused_from != null ? (
                 <p className="notice notice-info">{t.reusedFrom(year, data.view.reused_from)}</p>
@@ -762,7 +763,7 @@ export function QuestionnaireFlow({
                       : list.findIndex((s, at) => at > current && isOpen(data.view, s.slot));
                     setIndex(next === -1 ? list.length : next);
                     if (body) {
-                      saveInBackground(body);
+                      saveInBackground(body, list[current]!.question.question_de);
                     } else {
                       reload();
                       answered?.(true);

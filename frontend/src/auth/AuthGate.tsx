@@ -7,11 +7,13 @@
 import { useRouter } from "next/navigation";
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 
+import { answersSaved, clearAnswers } from "@/api/answerQueue";
 import { api, ok, setUnauthorizedHandler } from "@/api/client";
 import { ApiError } from "@/api/errors";
 import type { Me } from "@/api/schemas";
 import { LoadingLine } from "@/components/ui";
 import { useT } from "@/i18n";
+import { questionnaireText } from "@/i18n/questionnaire";
 import { shared } from "@/i18n/shared";
 import { resetInbox } from "@/lib/inboxCount";
 import { ErrorNotice } from "@/lib/ErrorNotice";
@@ -66,13 +68,18 @@ export function AuthGate({ children }: { children: ReactNode }) {
     };
   }, [attempt]);
 
+  const q = useT(questionnaireText);
   const signOut = useCallback(
     async (everywhere = false) => {
+      // An explicit sign-out forgets the yearly questions' unsaved answers, after asking (phase 10
+      // §7.39 third pass, D565 (f)); a 401 keeps them for „Erneut versuchen“ after signing in.
+      if (!answersSaved() && !window.confirm(q.signOutUnsaved)) return;
       await ok(api.POST(everywhere ? "/api/auth/logout-all" : "/api/auth/logout"));
+      clearAnswers();
       resetInbox();
       router.replace("/login");
     },
-    [router],
+    [router, q],
   );
 
   const value = useMemo(

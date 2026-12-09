@@ -450,3 +450,32 @@ def test_the_field_help_is_served_per_form_and_field_in_both_languages(client_a,
     refused = client_a.get("/api/tax/2025/field-help")
     assert refused.status_code == 422 and refused.json()["code"] == "tax.no_rule_set"
     assert anonymous.get("/api/tax/2026/field-help").status_code == 401
+
+
+def test_a_second_identical_answer_is_refused_so_a_repeated_save_writes_no_twin(client_a):
+    """The answer queue sends an answer again on pagehide while its first POST may still be on its
+    way (phase 10 §7.39 third pass, D565): the server must refuse the twin, both for a first
+    answer and for a correction, so the slot keeps one current answer."""
+    owner = _owner_with_pay(client_a)
+    first = {
+        "answer": {
+            "question_key": "owner.telecom",
+            "tax_year": 2026,
+            "owner_id": owner["id"],
+            "answer": "no",
+        }
+    }
+    stored = ok(client_a.post("/api/tax/questionnaire/answers", json=first), 201)
+    twin = client_a.post("/api/tax/questionnaire/answers", json=first)
+    assert (twin.status_code, twin.json()["codes"]) == (422, ["questionnaire.not_current"])
+
+    correction = {"answer": {**first["answer"], "answer": "yes", "supersedes_id": stored["id"]}}
+    ok(client_a.post("/api/tax/questionnaire/answers", json=correction), 201)
+    twin = client_a.post("/api/tax/questionnaire/answers", json=correction)
+    assert (twin.status_code, twin.json()["codes"]) == (422, ["questionnaire.not_current"])
+
+    view = ok(client_a.get("/api/tax/questionnaire", params={"tax_year": 2026}))
+    (slot,) = [
+        s for s in view["slots"] if s["key"] == "owner.telecom" and s["owner_id"] == owner["id"]
+    ]
+    assert slot["current_answer"]["answer"] == "yes"

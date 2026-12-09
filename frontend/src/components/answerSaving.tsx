@@ -6,6 +6,8 @@ import { useEffect, useSyncExternalStore } from "react";
 import {
   answerQueueState,
   countFlowNote,
+  discardFailedAnswer,
+  keepOtherAnswer,
   retryAnswers,
   setAnswerNavigator,
   subscribeAnswerQueue,
@@ -35,13 +37,32 @@ export function AnswerSavingNote({ place }: { place: "flow" | "page" }) {
     return () => setAnswerNavigator(null);
   }, [place, router]);
   if (place === "page" && queue.flowNotes > 0) return null;
-  if (queue.failed !== null) {
+  const failed = queue.failed;
+  if (failed !== null) {
+    // D565 (b)–(d): a passing failure is tried again; an answer given elsewhere meanwhile is
+    // replaced only on „Meine Antwort übernehmen“; a refusal for good is dropped on „Antwort
+    // verwerfen“ so the later answers can go.
     return (
       <p className="notice notice-error answer-saving" role="alert" data-testid="answer-save-failed">
-        {t.saveFailed}{" "}
-        <button type="button" className="link" onClick={retryAnswers}>
-          {t.retrySave}
-        </button>
+        {failed.kind === "conflict" ? t.changedElsewhere : failed.kind === "final" ? t.refusedFor(failed.label) : t.saveFailed}{" "}
+        {failed.kind === "conflict" ? (
+          <>
+            <button type="button" className="link" onClick={retryAnswers}>
+              {t.keepMine}
+            </button>{" "}
+            <button type="button" className="link" onClick={keepOtherAnswer}>
+              {t.keepOther}
+            </button>
+          </>
+        ) : failed.kind === "final" ? (
+          <button type="button" className="link" onClick={discardFailedAnswer}>
+            {t.discardAnswer}
+          </button>
+        ) : (
+          <button type="button" className="link" onClick={retryAnswers}>
+            {t.retrySave}
+          </button>
+        )}
       </p>
     );
   }
