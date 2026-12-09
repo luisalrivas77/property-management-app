@@ -328,7 +328,11 @@ interface TopicEntry {
 
 function topicEntries(year: number, topics: readonly GuideTopic[], owners: readonly Owner[]): TopicEntry[] {
   return topics.flatMap((topic): TopicEntry[] => {
-    if (topic.topic === "pay" && (topic.owners ?? []).length > 0) {
+    // One row per person only when the people's own open counts make up the topic's: a proposal
+    // or a point without an owner keeps the one topic row, so nothing open reads „✓ fertig“.
+    const people = topic.owners ?? [];
+    const split = people.length > 0 && topic.proposals === 0 && people.reduce((n, o) => n + o.open, 0) === topic.open;
+    if (topic.topic === "pay" && split) {
       return (topic.owners ?? []).map((o) => ({
         key: `pay-${o.owner_id}`,
         open: o.open > 0,
