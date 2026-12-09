@@ -55,7 +55,8 @@ export function DocumentPanel({
   // under the „Vorschlag bereit“ chip, as frame 4 draws it).
   const amount = detail.data?.hand_fields.values.amount_total ?? readAmount(proposal);
   // A read that failed or was held back is the card's headline (frame 9), else the amount or the kind.
-  const state = stateOf(listItem);
+  // The chip „Vorschlag bereit“ also shows when the served proposal is waiting (frame 4), before the list knows.
+  const state = stateOf(listItem) ?? (proposal && isPendingReview(proposal) ? "ready" : null);
   const headline = amount ? f.money(amount) : state === "unreadable" ? t.stateUnreadable : state === "blocked" ? t.stateBlocked : undefined;
   const tone = state === "unreadable" ? "down" : state === "blocked" ? "warn" : "cre";
 

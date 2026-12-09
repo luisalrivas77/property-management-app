@@ -1201,8 +1201,8 @@ export function ProposalSection({
   }
 
   return (
-    <section aria-labelledby="vorschlag" className="stack">
-      <h2 id="vorschlag">
+    <section aria-labelledby="vorschlag" className={readFirst && proposal?.status === "ready" ? "stack proposal-bare" : "stack"}>
+      <h2 id="vorschlag" className={readFirst && proposal?.status === "ready" ? "visually-hidden" : undefined}>
         {t.suggestion}
         {proposal?.kind ? <span className="tag proposal-kind">{EXTRACTION_KIND[proposal.kind]}</span> : null}
       </h2>
@@ -1590,6 +1590,14 @@ function ProposalRead({
     }))
     .filter((entry) => entry.rows.length > 0);
   const several = read.length > 1;
+  // The two ends of a period are one row (frame 4: „01.11. – 30.11.2026“).
+  const periodOf = (rows: [string, ExtractedValue][]): string | null => {
+    const from = scalar(rows.find(([name]) => name === "period_start")?.[1].value);
+    const to = scalar(rows.find(([name]) => name === "period_end")?.[1].value);
+    if (!from || !to) return null;
+    const start = formatDate(from);
+    return `${/\.\d{4}$/.test(start) && from.slice(0, 4) === to.slice(0, 4) ? start.slice(0, -4) : start} – ${formatDate(to)}`;
+  };
   return (
     <>
       <Card variant="top" tone="kf" label={t.readByAi}>
@@ -1604,6 +1612,9 @@ function ProposalRead({
           <div key={record.key} className="k-rows">
             {several ? <p className="proposal-read-title">{recordTitle(record)}</p> : null}
             {rows.map(([name, value]) => {
+              const period = periodOf(rows);
+              if (period && name === "period_end") return null;
+              if (period && name === "period_start") return <FigureRow key={name} label={t.period} figure={period} />;
               const spec = specFor(record, name);
               return <FigureRow key={name} label={spec.label} figure={display(spec, value.value, fixed)} />;
             })}
@@ -1616,8 +1627,16 @@ function ProposalRead({
           {shown.map((record) => (
             <FigureRow
               key={record.key}
-              label={recordTitle(record)}
-              sub={record.entity_type === "link" && !isProofLink(record) ? linkTarget(record, directory) : RECORD_MODE[record.mode]}
+              label={record.entity_type === "typing" ? t.typed : record.entity_type === "link" && !isProofLink(record) ? t.linkedTo : recordTitle(record)}
+              sub={
+                record.entity_type === "typing"
+                  ? type
+                    ? lookup(DOCUMENT_TYPE, type)
+                    : undefined
+                  : record.entity_type === "link" && !isProofLink(record)
+                    ? linkTarget(record, directory)
+                    : RECORD_MODE[record.mode]
+              }
             />
           ))}
         </div>

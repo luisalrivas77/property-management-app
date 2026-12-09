@@ -647,6 +647,8 @@ export const proposalsText = defineMessages({
     apply: "Übernehmen",
     // §7.44 (b), mockup 35c frame 4: the suggestion read first, the form behind „Ändern“
     readByAi: "Was die KI gelesen hat",
+    linkedTo: "Verknüpft mit",
+    period: "Zeitraum",
     becomes: "Was daraus wird",
     recognizedAs: (type: string, date: string | null) => `Erkannt als ${type}${date ? ` vom ${date}` : ""}`,
     aiBadge: "KI",
@@ -803,6 +805,8 @@ export const proposalsText = defineMessages({
     applying: "Applying …",
     apply: "Apply",
     readByAi: "What the AI read",
+    linkedTo: "Linked with",
+    period: "Period",
     becomes: "What comes of it",
     recognizedAs: (type: string, date: string | null) => `Recognised as ${type}${date ? ` dated ${date}` : ""}`,
     aiBadge: "AI",

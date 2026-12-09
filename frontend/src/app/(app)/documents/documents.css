@@ -492,3 +492,11 @@ a.dk-full {
 .dk-hand[hidden] {
   display: none;
 }
+
+/* The ready suggestion read first has no wrapper card: its two cards sit under the main card (frame 4). */
+.dk-scope > section.proposal-bare {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+}
