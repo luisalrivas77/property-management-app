@@ -645,3 +645,36 @@ def test_erasure_deletes_every_iban_and_scrubs_by_each(run, read, app_engine, fr
     assert (left, enabled) == (0, False)
     with pytest.raises(ConflictError, match="erased"):
         run(a, update_tenant, anna.id, iban=IBAN, iban_key=TEST_IBAN_KEY)
+
+
+def test_a_list_change_leaves_the_old_column_and_erasure_nulls_it(
+    run, read, app_engine, fresh_workspaces
+):
+    """D576 (review of §7.41 (a)): the tenant row's IBAN columns from before 0070 stay as they
+    were when the list changes, so an image rolled back still finds the IBAN; erasure nulls
+    them."""
+    a, _ = fresh_workspaces
+    anna = _create(run, a)
+    old = iban_hmac(IBAN, TEST_IBAN_KEY)
+    with workspace_transaction(app_engine, a) as conn:  # as 0070's copy left a tenant
+        conn.execute(
+            text("UPDATE tenant SET iban_masked = 'DE89 **** 3000', iban_hmac = :h WHERE id = :id"),
+            {"h": old, "id": anna.id},
+        )
+
+    def column():
+        with workspace_transaction(app_engine, a) as conn:
+            return tuple(
+                conn.execute(
+                    text("SELECT iban_masked, iban_hmac FROM tenant WHERE id = :id"),
+                    {"id": anna.id},
+                ).one()
+            )
+
+    both = run(a, update_tenant, anna.id, iban=OTHER_IBAN, iban_key=TEST_IBAN_KEY, now=LATER)
+    run(a, remove_tenant_iban, anna.id, both.ibans[0].id, now=LATER)
+    assert column() == ("DE89 **** 3000", old)
+    run(a, update_tenant, anna.id, iban=None, now=LATER)
+    assert column() == ("DE89 **** 3000", old)
+    run(a, erase_tenant, anna.id, now=LATER)
+    assert column() == (None, None)

@@ -11,8 +11,9 @@ rows (D5: the personal data goes, the events stay). An IBAN is in force at most 
 copied in (a tenant not erased, with an IBAN), stamped with the tenant row's `updated_at`.
 
 `tenant.iban_masked` and `tenant.iban_hmac` stay in this migration, unchanged: it is applied
-before the release, and the running image still reads them. The new code never reads them; it
-nulls them on the tenant whose list changes and on erasure (as before), and a later migration
+before the release, and the running image still reads them. The new code never reads them and
+writes them only on erasure (it nulls them, as before); a change of a tenant's list leaves them
+as they were, so an image rolled back after it still finds the IBAN there. A later migration
 drops them once the release is live (D576).
 
 `loan.paying_account_id`: the household's own account the instalments leave from, chosen by

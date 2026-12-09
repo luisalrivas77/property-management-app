@@ -5,8 +5,9 @@
   A tenant has a list of them (`tenant_iban`, phase 10 §7.41 (a), D575): a typed IBAN or one
   taken from a rent payment is added; one is removed by setting its removed_at (the row stays,
   with the event), never overwritten. The tenant row's own iban_masked/iban_hmac (before 0070)
-  are no longer read; they are nulled when the tenant's list changes and on erasure, and a
-  later migration drops them (D576).
+  are no longer read and no longer written, except that erasure nulls them; a list change
+  leaves them as they were, so an image rolled back still finds an IBAN there. A later
+  migration drops them (D576).
 - Erasure nulls the personal columns in place and sets erased_at; the PII-free events stay.
   It respects retention holds (end of the last tenancy + 4 years by default).
 - Tenant events carry no History scope: a tenant may rent in several properties, or none.
@@ -139,12 +140,12 @@ def _save(
     *,
     iban_changed: bool,
 ) -> Tenant:
-    """Write the contact changes (and, when the IBAN list changed, null the row's own columns
-    from before 0070), the one tenant.updated event, and the rematch an added IBAN needs."""
+    """Write the contact changes, the one tenant.updated event, and the rematch an added IBAN
+    needs. The row's own IBAN columns from before 0070 are left as they were (D576): an image
+    rolled back after a list change still finds the tenant's IBAN there; only erasure nulls them."""
     changed = [TenantField(name) for name in _CONTACT_FIELDS if name in values]
     if iban_changed:
         changed.append(TenantField.IBAN)
-        values = values | {"iban_masked": None, "iban_hmac": None}
     ibans = _ibans_of(ctx.conn, [tenant_id]).get(tenant_id, [])
     if not changed:
         return _to_tenant(current, ibans)
