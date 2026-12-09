@@ -2,6 +2,7 @@
 
 import re
 from datetime import date, datetime
+from decimal import ROUND_HALF_UP, Decimal
 from typing import Literal, Self
 from uuid import UUID
 
@@ -250,6 +251,25 @@ class CardMonthPlan(Schema):
         return self
 
 
+class CardYearAverage(Schema):
+    """The flat's „Überschuss im Monat“ as the running year's monthly average (phase 10 §7.43
+    (b), D605, amending D579): `year_net_cash` is the running year's net cash as GET
+    …/performance/actuals serves it (`rest_of_year.year_net_cash`: the year's booked months as
+    booked, after the year's tax effect, plus the forecast of the months left; on 31 December
+    the year's `net_cash`); `per_month` = year_net_cash ÷ 12, half-up to the cent."""
+
+    year: Year
+    year_net_cash: Money
+    per_month: Money
+
+    @model_validator(mode="after")
+    def _twelfth(self) -> Self:
+        twelfth = (self.year_net_cash / 12).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+        if self.per_month != twelfth + 0:
+            raise ValueError("per_month = year_net_cash ÷ 12, half-up to the cent")
+        return self
+
+
 class PropertyCardFigures(Schema):
     """GET /properties/{id}/card (phase 10 §7.38, D535): what the Immobilien list's card shows
     that no other read serves, in one answer. `cold_rent_today` and `operating_costs_today`
@@ -265,3 +285,7 @@ class PropertyCardFigures(Schema):
     # §7.41 (b), D579: None before the handover, after the sale, or when the plan cannot be
     # counted (a loan whose terms never amortise; the loan page says why).
     month_plan: CardMonthPlan | None = None
+    # §7.43 (b), D605: the card's main figure, the running year's net cash ÷ 12. None where
+    # month_plan is None, and where the year's figure cannot be counted (no rule set or tariff
+    # file for the year, a loan that never amortises).
+    month_average: CardYearAverage | None = None

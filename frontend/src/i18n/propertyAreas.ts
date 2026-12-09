@@ -180,7 +180,9 @@ export const propertyAreas = defineMessages({
     psOtherButton: "Ändern",
     psNoPlan: "Kein Wirtschaftsplan unter den Dokumenten.",
     // The flat's panel (§7.41 (b), frames 2, 2b, 2c, 2d)
-    surplusMonth: "Überschuss im Monat",
+    // §7.43 (b), D605: the running year's monthly average; this month's plan as a detail row
+    surplusAverage: (year: number) => `Überschuss im Monat (Ø ${year})`,
+    expectedThisMonth: "Diesen Monat erwartet",
     coldRentChip: (amount: string) => `Kaltmiete ${amount}`,
     rateChip: (amount: string) => `Rate ${amount}`,
     kindYear: (kind: string, year: number) => `${kind} · Baujahr ${year}`,
@@ -383,7 +385,8 @@ export const propertyAreas = defineMessages({
     psOtherButton: "Change",
     psNoPlan: "No Wirtschaftsplan among the documents.",
     // The flat's panel (§7.41 (b), frames 2, 2b, 2c, 2d)
-    surplusMonth: "Surplus this month",
+    surplusAverage: (year: number) => `Monthly surplus (avg. ${year})`,
+    expectedThisMonth: "Expected this month",
     coldRentChip: (amount: string) => `Cold rent ${amount}`,
     rateChip: (amount: string) => `Instalment ${amount}`,
     kindYear: (kind: string, year: number) => `${kind} · built ${year}`,

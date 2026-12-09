@@ -76,23 +76,31 @@ export function FlatPanel({
   const l = useT(listText);
   const k = useKitFormat();
   const { property, card } = flat;
+  // §7.43 (b), D605: the main figure is the running year's net cash ÷ 12 (served, never counted
+  // here); this month as the forecast expects it is the detail row „Diesen Monat erwartet“.
   const plan = card.month_plan ?? null;
-  const deficit = plan !== null && plan.net_cash.startsWith("-");
+  const average = card.month_average ?? null;
+  const deficit = average !== null && average.per_month.startsWith("-");
   return (
     <DetailPanel title={property.label} backLabel={l.title} onClose={onClose}>
       <PanelHead
         eyebrow={l.title}
-        number={<span className={deficit ? "pa-deficit" : undefined}>{plan ? k.signedEuro(plan.net_cash) : "–"}</span>}
+        number={<span className={deficit ? "pa-deficit" : undefined}>{average ? k.signedEuro(average.per_month) : "–"}</span>}
         tone="kb"
         chips={
           <>
-            <Chip neutral>{t.surplusMonth}</Chip>
+            <Chip neutral>{t.surplusAverage(average?.year ?? Number(card.as_of.slice(0, 4)))}</Chip>
             <Chip neutral>{t.coldRentChip(k.euro(card.cold_rent_today))}</Chip>
             {plan && Number(plan.loan_payments) > 0 ? <Chip neutral>{t.rateChip(k.euro(plan.loan_payments))}</Chip> : null}
           </>
         }
         sub={t.kindYear(l.kind(property.kind), property.build_year)}
       >
+        {plan ? (
+          <RowList label={t.expectedThisMonth}>
+            <FigureRow label={t.expectedThisMonth} figure={k.signedEuro(plan.net_cash)} />
+          </RowList>
+        ) : null}
         <FlatFacts flat={flat} folded={folded} />
       </PanelHead>
       <PanelBody>

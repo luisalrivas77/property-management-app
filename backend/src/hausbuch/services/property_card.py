@@ -7,9 +7,16 @@ The flat's „Überschuss im Monat“ (phase 10 §7.41 (b), D579): today's month
 year's forecast expects it (rules/performance/rest_of_year.month_plan), from the same kept
 draft facts GET …/performance/actuals reads (services.tax.draft_facts with today's year and
 day), so with nothing of the month paid yet it equals that forecast's rows of the month.
+
+Since §7.43 (b) (D605, amending D579) the card's main figure is `month_average`: the running
+year's net cash as GET …/performance/actuals serves it (services.performance
+.running_year_net_cash) ÷ 12; `month_plan` stays on the card as the detail „Diesen Monat
+erwartet“. The household's tax inputs it needs (the owners, the income inputs, the return
+inputs) are workspace-wide: GET /properties/page reads them once for every flat (`TaxInputs`).
 """
 
 from collections import defaultdict
+from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
 from uuid import UUID
@@ -21,28 +28,54 @@ from hausbuch.db.tables import tenancy as tenancy_table
 from hausbuch.rules.errors import RuleError
 from hausbuch.rules.performance.rest_of_year import month_plan_of
 from hausbuch.rules.rent import rent_at
+from hausbuch.rules.tax.rounding import cents
 from hausbuch.schemas.enums import EntityType, OperatingCostsTerms
 from hausbuch.schemas.loan import Loan
 from hausbuch.schemas.property import (
     CardLoan,
     CardMonthPlan,
     CardTenancyRent,
+    CardYearAverage,
     PropertyCardFigures,
     RentRowFigures,
 )
 from hausbuch.schemas.tenancy import RentScheduleEntry
 
 from .errors import NotFoundError
+from .income_inputs import income_facts, owner_profiles
 from .loans import balance_on, list_loans
+from .performance import running_year_net_cash
 from .properties import get_property
+from .return_inputs import tax_contexts
 from .tax import draft_facts
 from .units import list_units
 
 ZERO = Decimal("0.00")
 
 
-def property_card(conn: Connection, property_id: UUID, *, today: date) -> PropertyCardFigures:
-    """NotFoundError for an unknown property (or one of another workspace)."""
+@dataclass(frozen=True)
+class TaxInputs:
+    """The household's inputs of the year's tax effect (as performance_actuals reads them),
+    read once per request and handed to every flat's card."""
+
+    owners: list
+    inputs: list
+    contexts: object
+
+
+def tax_inputs(conn: Connection) -> TaxInputs:
+    return TaxInputs(owner_profiles(conn), income_facts(conn), tax_contexts(conn))
+
+
+def property_card(
+    conn: Connection,
+    property_id: UUID,
+    *,
+    today: date,
+    household: TaxInputs | None = None,
+) -> PropertyCardFigures:
+    """NotFoundError for an unknown property (or one of another workspace). `household`: the
+    tax inputs read once by the caller (GET /properties/page), else read here."""
     if get_property(conn, property_id) is None:
         raise NotFoundError(EntityType.PROPERTY, property_id)
     units = list_units(conn, property_id)
@@ -133,23 +166,30 @@ def property_card(conn: Connection, property_id: UUID, *, today: date) -> Proper
         cold_rent_today=cold,
         operating_costs_today=costs,
         loans=loans,
-        month_plan=_month_plan(conn, property_id, stored, today),
+        **_month_figures(conn, property_id, stored, today, household),
     )
 
 
-def _month_plan(
-    conn: Connection, property_id: UUID, stored: list[Loan], today: date
-) -> CardMonthPlan | None:
+def _month_figures(
+    conn: Connection,
+    property_id: UUID,
+    stored: list[Loan],
+    today: date,
+    household: TaxInputs | None,
+) -> dict:
     """D579: today's month of the forecast's bases; None when there is none (before the
-    handover, after the sale) or a loan's terms never amortise (the loan page says why)."""
+    handover, after the sale) or a loan's terms never amortise (the loan page says why).
+    D605: the running year's monthly average, None where the month plan is None or the year's
+    figure cannot be counted (no rule set or tariff file for the year)."""
     facts = draft_facts(conn, property_id, tax_year=today.year, today=today)
+    terms = {loan.id: loan.terms for loan in stored}
     try:
-        got = month_plan_of(facts, {loan.id: loan.terms for loan in stored}, today)
+        got = month_plan_of(facts, terms, today)
     except RuleError:
-        return None
+        return {"month_plan": None, "month_average": None}
     if got is None:
-        return None
-    return CardMonthPlan(
+        return {"month_plan": None, "month_average": None}
+    plan = CardMonthPlan(
         month=today.replace(day=1),
         rent_in=got.rent_in,
         umlagen_in=got.umlagen_in,
@@ -157,3 +197,12 @@ def _month_plan(
         other_costs=got.other_costs,
         net_cash=got.net_cash,
     )
+    inputs = household if household is not None else tax_inputs(conn)
+    try:
+        year = running_year_net_cash(
+            facts, terms, today, inputs.owners, inputs.inputs, inputs.contexts
+        )
+    except RuleError:
+        return {"month_plan": plan, "month_average": None}
+    average = CardYearAverage(year=today.year, year_net_cash=year, per_month=cents(year / 12))
+    return {"month_plan": plan, "month_average": average}

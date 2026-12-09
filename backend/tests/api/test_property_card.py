@@ -199,4 +199,37 @@ def test_no_month_plan_before_the_handover(client_a):
     pid = new_property(client_a, notarized_on=later.isoformat(), purchase_date=later.isoformat())[
         "id"
     ]
-    assert _card(client_a, pid)["month_plan"] is None
+    card = _card(client_a, pid)
+    assert (card["month_plan"], card["month_average"]) == (None, None)
+
+
+def test_the_main_figure_is_the_running_years_net_cash_divided_by_twelve(client_a):
+    """§7.43 (b), D605 (amends D579): „Überschuss im Monat (Ø <year>)“ is the running year's
+    net cash GET …/performance/actuals serves (`rest_of_year.year_net_cash`, on 31 December the
+    year's `net_cash`) ÷ 12, half-up to the cent; GET /properties/page serves the same card."""
+    today = datetime.now(LOCAL_TIME_ZONE).date()
+    pid = new_property(client_a, notarized_on="2026-03-10", purchase_date="2026-07-01")["id"]
+    room = new_unit(client_a, pid, label="Zimmer 1")
+    new_tenancy(
+        client_a,
+        room["id"],
+        new_tenant(client_a)["id"],
+        operating_costs_terms="flat_rate",
+        initial_rent={"cold_rent": "520.00", "operating_costs_prepayment": "110.00"},
+    )
+    create(client_a, "/api/loans", loan_body(pid))
+
+    card = _card(client_a, pid)
+    average = card["month_average"]
+    actuals = ok(client_a.get(f"/api/properties/{pid}/performance/actuals"))
+    rest = actuals["rest_of_year"]
+    year = rest["year_net_cash"] if rest is not None else actuals["years"][-1]["net_cash"]
+
+    assert average["year"] == today.year
+    assert average["year_net_cash"] == year
+    twelfth = (Decimal(year) / 12).quantize(Decimal("0.01"), rounding="ROUND_HALF_UP")
+    assert Decimal(average["per_month"]) == twelfth
+    assert card["month_plan"] is not None  # „Diesen Monat erwartet“ stays on the card
+    page = ok(client_a.get("/api/properties/page"))
+    served = next(f["card"] for f in page["flats"] if f["property"]["id"] == pid)
+    assert served["month_average"] == average

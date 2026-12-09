@@ -7829,6 +7829,22 @@ export interface components {
             rent?: components["schemas"]["RentRowFigures"] | null;
         };
         /**
+         * CardYearAverage
+         * @description The flat's „Überschuss im Monat“ as the running year's monthly average (phase 10 §7.43
+         *     (b), D605, amending D579): `year_net_cash` is the running year's net cash as GET
+         *     …/performance/actuals serves it (`rest_of_year.year_net_cash`: the year's booked months as
+         *     booked, after the year's tax effect, plus the forecast of the months left; on 31 December
+         *     the year's `net_cash`); `per_month` = year_net_cash ÷ 12, half-up to the cent.
+         */
+        CardYearAverage: {
+            /** Year */
+            year: number;
+            /** Year Net Cash */
+            year_net_cash: string;
+            /** Per Month */
+            per_month: string;
+        };
+        /**
          * CarriedField
          * @description A field of another record of the same proposal (D132): its record key and field name,
          *     dotted as the apply body names it ("tax_input:interest_certified", "value.amount").
@@ -17756,6 +17772,7 @@ export interface components {
             /** Loans */
             loans: components["schemas"]["CardLoan"][];
             month_plan?: components["schemas"]["CardMonthPlan"] | null;
+            month_average?: components["schemas"]["CardYearAverage"] | null;
         };
         /** PropertyCreate */
         PropertyCreate: {

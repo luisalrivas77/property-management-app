@@ -20063,6 +20063,35 @@
         "title": "CardTenancyRent",
         "description": "A tenancy the list's card shows (per unit the one in force on `as_of`, else the next to\nstart) and its rent row on `as_of`, or on its start when `upcoming`; None before any row."
       },
+      "CardYearAverage": {
+        "properties": {
+          "year": {
+            "type": "integer",
+            "maximum": 2100.0,
+            "minimum": 1800.0,
+            "title": "Year"
+          },
+          "year_net_cash": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Year Net Cash"
+          },
+          "per_month": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Per Month"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "year",
+          "year_net_cash",
+          "per_month"
+        ],
+        "title": "CardYearAverage",
+        "description": "The flat's „Überschuss im Monat“ as the running year's monthly average (phase 10 §7.43\n(b), D605, amending D579): `year_net_cash` is the running year's net cash as GET\n…/performance/actuals serves it (`rest_of_year.year_net_cash`: the year's booked months as\nbooked, after the year's tax effect, plus the forecast of the months left; on 31 December\nthe year's `net_cash`); `per_month` = year_net_cash ÷ 12, half-up to the cent."
+      },
       "CarriedField": {
         "properties": {
           "key": {
@@ -45905,6 +45934,16 @@
             "anyOf": [
               {
                 "$ref": "#/components/schemas/CardMonthPlan"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "month_average": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CardYearAverage"
               },
               {
                 "type": "null"
