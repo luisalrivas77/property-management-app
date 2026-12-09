@@ -7,9 +7,10 @@ Eure Angaben into its topics (rules/angaben_topics.py, phase 10 §7.8 (b), D294)
 that cannot be read for the year (a year without a rule set: `tax.no_rule_set`) is named in
 `unavailable` and the rest is still served, so the guide never answers 422 as a whole.
 
-Cost: the estimate drafts every property's Anlage V once more (services/return_inputs.py
-property_results), so a property is drafted twice per request; the answer is kept while
-nothing changes (api/kept_answers.py KEPT_ROUTES).
+Cost: each property's Anlage V and the owners' facts are read once and handed to the estimate
+(services/return_inputs.py property_results, owner_facts; until 9 Dec 2026 the estimate drafted
+every property again); the answer is kept while nothing changes (api/kept_answers.py
+KEPT_ROUTES).
 """
 
 from datetime import date
@@ -37,6 +38,7 @@ from .return_inputs import (
     booked_input_proposals,
     current_rows,
     household_return_estimate,
+    owner_facts,
 )
 from .tax import anlage_v_draft
 
@@ -66,8 +68,12 @@ def tax_guide(conn: Connection, *, tax_year: int, today: date) -> TaxGuide:
     estimate_failed = False
     estimate_refused = None
     benefit_owners: set[UUID] = set()
+    # The owners' facts once, for the estimate and every owner's Anlage N below.
+    facts = owner_facts(conn, tax_year)
     try:
-        full = household_return_estimate(conn, tax_year=tax_year, today=today)
+        full = household_return_estimate(
+            conn, tax_year=tax_year, today=today, drafts=v_drafts, facts=facts
+        )
     except RuleError as exc:
         unavailable.append(f"estimate:{exc.code}")
         estimate_failed = True
@@ -87,7 +93,7 @@ def tax_guide(conn: Connection, *, tax_year: int, today: date) -> TaxGuide:
     for owner in owner_records:
         benefit_missing = owner.id in benefit_owners
         try:
-            n = anlage_n_draft(conn, owner.id, tax_year=tax_year)
+            n = anlage_n_draft(conn, owner.id, tax_year=tax_year, facts=facts)
         except RuleError as exc:
             n_drafts[owner.id] = exc.code
             no_pay = exc.code == ANLAGE_N_NO_PAY

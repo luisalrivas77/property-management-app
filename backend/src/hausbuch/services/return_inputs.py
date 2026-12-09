@@ -46,6 +46,7 @@ the D98 contexts phase 4's tax effect reads (spec §5.9: called per year by
 services/income_inputs.tax_rate and services/performance).
 """
 
+from collections.abc import Mapping
 from datetime import date
 from typing import Any
 from uuid import UUID
@@ -112,6 +113,7 @@ from hausbuch.schemas.enums import (
 )
 from hausbuch.schemas.events import EventType, ReturnInputRecorded
 from hausbuch.schemas.performance import IncomeInputFact
+from hausbuch.schemas.tax import AnlageVDraft
 
 from .allocations import user_id
 from .context import CommandContext
@@ -256,22 +258,41 @@ NOT_MODELLED = (
 )
 
 
-def anlage_n_draft(conn: Connection, owner_id: UUID, *, tax_year: int) -> AnlageNDraft:
+def anlage_n_draft(
+    conn: Connection,
+    owner_id: UUID,
+    *,
+    tax_year: int,
+    facts: list[OwnerReturnFacts] | None = None,
+) -> AnlageNDraft:
     """One owner's Anlage N for `tax_year`, computed now (D59). NotFoundError for an unknown
     owner; RuleError tax.no_rule_set before 2026 (the year's own rule set: a draft is never
     made under another year's), anlage_n.no_pay without any pay source, and the rules'
-    other refusals."""
+    other refusals. `facts`: owner_facts(conn, tax_year) when the caller has read it already
+    (the guide drafts every owner and the estimate in one request)."""
     require_row(conn, owner_table, EntityType.OWNER, owner_id)
     rs = registry.anlage_n(tax_year)
-    facts = next(f for f in owner_facts(conn, tax_year) if f.owner_id == owner_id)
-    return draft_n(facts, tax_year, rs, registry.tariff(tax_year))
+    every = facts if facts is not None else owner_facts(conn, tax_year)
+    mine = next(f for f in every if f.owner_id == owner_id)
+    return draft_n(mine, tax_year, rs, registry.tariff(tax_year))
 
 
-def property_results(conn: Connection, tax_year: int, today: date) -> list[PropertyIncome]:
+def property_results(
+    conn: Connection,
+    tax_year: int,
+    today: date,
+    drafts: Mapping[UUID, object] | None = None,
+) -> list[PropertyIncome]:
     """Every property's Anlage V result of `tax_year`; a property not owned that year (no
-    draft for it: tax.year_not_available) has none."""
+    draft for it: tax.year_not_available) has none. `drafts`: the drafts of this year and day
+    the caller has made already (the guide), by property; a property without one there (or
+    with a refusal) is drafted here as before, so the answer is the same."""
     out = []
     for prop in list_properties(conn):
+        known = drafts.get(prop.id) if drafts is not None else None
+        if isinstance(known, AnlageVDraft):
+            out.append(PropertyIncome(property_id=prop.id, result=known.totals.result))
+            continue
         try:
             result = anlage_v_draft(conn, prop.id, tax_year=tax_year, today=today).totals.result
         except RuleError as exc:
@@ -282,10 +303,19 @@ def property_results(conn: Connection, tax_year: int, today: date) -> list[Prope
     return out
 
 
-def household_return_estimate(conn: Connection, *, tax_year: int, today: date) -> ReturnEstimate:
+def household_return_estimate(
+    conn: Connection,
+    *,
+    tax_year: int,
+    today: date,
+    drafts: Mapping[UUID, object] | None = None,
+    facts: list[OwnerReturnFacts] | None = None,
+) -> ReturnEstimate:
     """GET /tax/return-estimate (D101): the household's whole return for `tax_year`, computed
     now from the owners' rows, the household rows, every property's Anlage V result and the
-    year's questionnaire. RuleError tax.no_rule_set before the first Anlage N rule set."""
+    year's questionnaire. RuleError tax.no_rule_set before the first Anlage N rule set.
+    `drafts` and `facts`: what the guide has read already in the same request (property_results,
+    owner_facts); the answer is the same with or without them."""
     from .questionnaire import current_answers, questionnaire_progress
 
     rs = rules_for(tax_year)
@@ -294,9 +324,9 @@ def household_return_estimate(conn: Connection, *, tax_year: int, today: date) -
     return return_estimate(
         tax_year,
         owner_profiles(conn),
-        owner_facts(conn, tax_year),
+        facts if facts is not None else owner_facts(conn, tax_year),
         household_rows(conn),
-        property_results(conn, tax_year, today),
+        property_results(conn, tax_year, today, drafts),
         questionnaire_progress(conn, tax_year),
         answers,
         registry.tariff(tax_year),
