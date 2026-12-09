@@ -1,19 +1,118 @@
-/* Einstellungen: groups as rows, each opening in the detail panel (phase 10 mockup 24). */
+/* Einstellungen in the card style (phase 10 §7.40, mockup 35f): the first page's cards with their
+ * rows and the state on the right, and the panels' small parts. Colours are the kit's tokens, so
+ * light and dark follow globals.css. */
 
-.settings-groups {
-  max-width: 640px;
+/* The page: one column on a phone; two columns once the list itself is wide enough (frame 13),
+   measured on the list, so an open side panel narrows it back to one. */
+.st-wrap { container-type: inline-size; }
+.st-list { display: flex; flex-direction: column; gap: 12px; }
+.st-col { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+@container (min-width: 720px) {
+  .st-list { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; }
 }
 
-.settings-group-title {
-  margin: 0 0 6px 4px;
-  font-size: 0.78rem;
-  font-weight: 700;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--text-2);
+/* The letter square before a row's title: tinted by the group's tone (the mockup's `.tic`). */
+.st-letter {
+  background: color-mix(in srgb, var(--k, var(--kit-muted)) 22%, var(--kit-surf));
+  color: color-mix(in srgb, var(--k, var(--kit-muted)) 80%, var(--kit-text));
+}
+.k-tone-warn.st-letter { background: color-mix(in srgb, var(--kit-warn) 24%, var(--kit-surf)); color: var(--kit-warn); }
+
+/* Rows: a divider between two, the state right of the name, no divider inside a flagged row. */
+.st-rows { display: flex; flex-direction: column; }
+.st-rows > .st-row + .st-row > .k-row,
+.st-items > .st-row + .st-row > .k-row { border-top: 1px solid var(--kit-divider); }
+.st-row .k-row .k-label { font-weight: 700; }
+.st-row .k-row .k-fig { font-weight: 800; }
+.st-row .k-label .k-sub { font-weight: 600; }
+.st-row.st-warn {
+  margin: 4px 0;
+  padding: 2px 8px;
+  border-radius: 10px;
+  background: var(--kit-warntint);
+}
+.st-row.st-warn .k-sub { color: var(--kit-warn); }
+.st-row.st-warn .k-row { border-top: 0; }
+.st-row.st-warn + .st-row > .k-row { border-top: 0; }
+
+/* A bank on the first page: its state or „Zum Konto“ on the right; a broken one's chip under it. */
+.st-bank-row .k-chip { align-self: flex-start; margin: 0 0 6px 36px; white-space: normal; }
+.st-bank .k-btn.st-small { padding: 4px 11px; font-size: 12.5px; border-radius: 9px; }
+
+/* Plain lines inside a panel. */
+.st-text { margin: 0; font-size: 13.5px; font-weight: 600; color: var(--kit-text2); line-height: 1.45; overflow-wrap: anywhere; }
+.st-plain { margin: 0; font-size: 13px; font-weight: 600; color: var(--kit-muted); line-height: 1.45; overflow-wrap: anywhere; }
+.st-plain-title { margin: 0; font-size: 14px; font-weight: 800; }
+.st-names { white-space: normal; text-align: right; overflow-wrap: anywhere; }
+
+/* A passkey, an invitation: its title, its grey line and its buttons, one under the other. */
+.st-items { display: flex; flex-direction: column; }
+.st-item { padding: 10px 0; border-top: 1px solid var(--kit-divider); }
+.st-item:first-of-type { border-top: 0; }
+.st-item-title { margin: 0; font-weight: 800; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.st-item-meta { margin: 2px 0 0; font-size: 12.5px; font-weight: 600; color: var(--kit-muted); }
+.st-item .k-btns { margin-top: 6px; gap: 6px; }
+.st-item .k-btn { padding: 5px 12px; font-size: 13px; }
+
+/* A button on its own line, full width (the mockup's `btn full`). */
+.st-full { display: flex; flex-direction: column; gap: 8px; }
+.st-full > .k-btn, .st-full > a.k-btn { width: 100%; white-space: normal; text-align: center; }
+.st-signout { display: flex; flex-direction: column; gap: 8px; margin-top: 4px; }
+.st-signout > .k-btn { width: 100%; }
+.k-panel-body > .k-btns > .k-btn { flex: 1 1 100%; white-space: normal; text-align: center; }
+.st-form { display: flex; flex-direction: column; gap: 10px; }
+.st-form .k-btns > .k-btn { flex: 1 1 100%; white-space: normal; }
+.st-form .field { margin: 0; }
+.st-form input { width: 100%; }
+
+/* The invitation link and the address: one bold line in a bordered box, breaking anywhere. */
+.st-link {
+  margin: 0;
+  padding: 9px 12px;
+  border: 1.5px solid var(--kit-border);
+  border-radius: 10px;
+  background: var(--kit-surf);
+  font-weight: 800;
+  font-size: 14px;
+  overflow-wrap: anywhere;
 }
 
-.settings-passkey-meta {
-  display: block;
-  font-size: 0.85rem;
+/* A card whose head carries a switch: the title wraps, the switch stays on the right. */
+.k-head .k-toggle { flex: none; }
+.st-switch-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+
+/* Darstellung & Sprache (frame 2): the segmented choice across the card, the chosen word white. */
+.st-choice .k-seg {
+  display: flex;
+  width: 100%;
+  padding: 3px;
+  gap: 2px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--kit-surf2);
+  font-size: 13.5px;
 }
+.st-choice .k-seg > button { flex: 1 1 0; padding: 8px 6px; border-radius: 8px; white-space: normal; }
+.st-choice .k-seg > button[aria-checked="true"] {
+  background: var(--kit-surf);
+  color: var(--kit-text);
+  box-shadow: 0 0 0 1px var(--kit-border);
+}
+
+/* An access key: its name, the place of its value as a chip, its purpose and its buttons. */
+.st-key { padding: 10px 0; border-top: 1px solid var(--kit-divider); display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
+.st-key:first-child { border-top: 0; }
+.st-key.st-warn { margin: 0 -6px; padding: 10px 8px; border-radius: 10px; background: var(--kit-warntint); border-top: 0; }
+.st-key-name { margin: 0; font-weight: 800; font-size: 14px; overflow-wrap: anywhere; }
+.st-key-purpose { margin: 0; font-size: 13px; font-weight: 600; color: var(--kit-text2); overflow-wrap: anywhere; }
+.st-key-value { margin: 0; font-size: 13px; font-weight: 800; overflow-wrap: anywhere; }
+.st-key .k-btns { margin-top: 2px; gap: 6px; }
+.st-key .k-btn { padding: 5px 12px; font-size: 13px; }
+.k-fold-wrap .k-fold-toggle { color: var(--kit-accent); }
+
+/* A refusal's reason inside the bank's card (frame 9). */
+.st-reason { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; padding-top: 4px; }
+.st-reason .k-chip { white-space: normal; }
+
+/* The panel's own eyebrow already names the group, so a card head's count sits right. */
+.k-head .k-aside { font-weight: 800; color: var(--kit-muted); }

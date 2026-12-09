@@ -1,43 +1,54 @@
 "use client";
 
-// Einstellungen (§9.1, §6.7; phase 10 mockup 24): the groups as rows, each opening its forms in
-// the detail panel (D267): Darstellung and Sprache (D283, D284), the user's passkeys and the
-// household's members (invite → one-time enrollment link), the AI switches (docs/phases/phase-2.md
-// D42) and the Hinweis-Modus of the household plan (docs/phases/phase-9.md D251), the reminder
-// email switch (docs/phases/phase-5.md D123), the email-in address (docs/phases/phase-5.md §5.2),
-// the provider keys typed in the app (docs/phases/phase-6.md D260), and signing out below the
-// rows. The old anchors `#ki` and `#zugangsschluessel` (links from Zu prüfen and Planung) open
-// their group's panel and keep their URL; closing that panel drops the anchor.
-import { useCallback, useEffect, useState, useSyncExternalStore, type FormEvent, type ReactNode } from "react";
+// Einstellungen (§9.1, §6.7; phase 10 mockup 24, redesigned as mockup 35f, §7.40): the household as
+// a card on top (members, passkeys, open invitations), then one card per group with its rows, the
+// state of each on the right („an“, „Deutsch“, „2 von 3 an“, „1 · 2“), and the bank connections
+// and access keys as cards. Every row opens its panel beside the list (D267): Darstellung and
+// Sprache (D283, D284), the passkeys and members (invite → one-time enrollment link), the AI
+// switches (docs/phases/phase-2.md D42), the reminder email switch (docs/phases/phase-5.md D123),
+// the email-in address (docs/phases/phase-5.md §5.2), the bank connections (§7.40 D557) and the
+// provider keys typed in the app (docs/phases/phase-6.md D260), each key opening its own panel.
+// „Hinweis-Modus“ is gone from the screen (D556). What the first page shows is read once, here,
+// and handed to the panels, so a change in a panel moves the state on the right at once. The old
+// anchors `#ki` and `#zugangsschluessel` (links from Zu prüfen and Planung) open their group's
+// panel and keep their URL; closing that panel drops the anchor.
+import { useState, useSyncExternalStore, type ReactNode } from "react";
 
 import { api, ok } from "@/api/client";
-import type { Passkey } from "@/api/schemas";
+import type { Invite, WorkspaceSettings } from "@/api/schemas";
 import { useAuth } from "@/auth/AuthGate";
-import { addPasskey, defaultPasskeyLabel } from "@/auth/passkeys";
 import { DetailLayout, DetailPanel, useDetail } from "@/components/DetailPanel";
+import { Button, Chip, MainCard } from "@/components/kit";
 import { AI_SETTINGS_ANCHOR, APP_SECRETS_ANCHOR } from "@/components/labels";
-import { useFormat, useLocale, useT } from "@/i18n";
-import { common } from "@/i18n/common";
+import { useLoad, type Loaded } from "@/components/useLoad";
+import { useLocale, useT } from "@/i18n";
 import { settings as messages } from "@/i18n/settings";
 import { settingsForms } from "@/i18n/settingsForms";
 import { ErrorNotice } from "@/lib/ErrorNotice";
-import { Icon, type IconName } from "@/lib/icons";
+import { openChildDetail } from "@/lib/detailHash";
 import { useTheme } from "@/lib/theme";
 
-import { AdviceModeSettings } from "./AdviceModeSettings";
-import { AppearanceSettings } from "./AppearanceSettings";
 import { AiSettings } from "./AiSettings";
-import { AppSecrets } from "./AppSecrets";
+import { AppearanceSettings } from "./AppearanceSettings";
+import { AppSecrets, SecretPanel, secretPanelId, unreadableKeys } from "./AppSecrets";
+import { BanksCard, BanksPanel } from "./BankConnections";
 import { InboxAddress } from "./InboxAddress";
-import { Members } from "./Members";
+import { InvitationPanel, MembersPanel } from "./Members";
+import { Panel, StateRow } from "./parts";
+import { PasskeysPanel } from "./Passkeys";
 import { ReminderSettings } from "./ReminderSettings";
-import { RenamePasskey } from "./RenamePasskey";
-import "./settings.css";
 
-const MAX_LABEL_LENGTH = 100; // auth_passkey.label CHECK
+const loadSettings = () => ok(api.GET("/api/workspace/settings"));
+const loadMembers = () => ok(api.GET("/api/auth/members"));
+const loadPasskeys = () => ok(api.GET("/api/auth/passkeys"));
+const loadInvites = () => ok(api.GET("/api/auth/invites"));
+const loadSecrets = () => ok(api.GET("/api/app-secrets"));
+const loadInbox = () => ok(api.GET("/api/inbound-mail/address"));
+const loadBanks = () => ok(api.GET("/api/bank-connections"));
 
-type Group = "theme" | "language" | "passkeys" | "ai" | "advice" | "reminders" | "inbox" | "secrets";
-const GROUPS: readonly Group[] = ["theme", "language", "passkeys", "ai", "advice", "reminders", "inbox", "secrets"];
+type Group = "theme" | "language" | "passkeys" | "members" | "invitation" | "ai" | "reminders" | "inbox" | "banks" | "secrets";
+const GROUPS: readonly Group[] = ["theme", "language", "passkeys", "members", "invitation", "ai", "reminders", "inbox", "banks", "secrets"];
+const KEY_PREFIX = "key-";
 
 /** The old in-page anchors, which other screens still link to. */
 const LEGACY: Record<string, Group> = { [AI_SETTINGS_ANCHOR]: "ai", [APP_SECRETS_ANCHOR]: "secrets" };
@@ -66,290 +77,240 @@ function dropLegacyAnchor(): void {
 
 export default function SettingsPage() {
   const t = useT(messages);
+  const forms = useT(settingsForms);
   const { signOut } = useAuth();
   const theme = useTheme();
   const locale = useLocale();
   const detail = useDetail("setting");
   const legacy = useLegacyGroup();
   const [signOutError, setSignOutError] = useState<unknown>(null);
-  const selected = (GROUPS as readonly string[]).includes(detail.id ?? "") ? (detail.id as Group) : legacy;
+  const [created, setCreated] = useState<Invite | null>(null);
+
+  // What the first page shows, read once (seven small reads in parallel) and handed to the panels.
+  const settingsLoad = useLoad(loadSettings);
+  const [savedSettings, setSavedSettings] = useState<WorkspaceSettings | null>(null);
+  const settings: Loaded<WorkspaceSettings> = { ...settingsLoad, data: savedSettings ?? settingsLoad.data };
+  const members = useLoad(loadMembers);
+  const passkeys = useLoad(loadPasskeys);
+  const invites = useLoad(loadInvites);
+  const secrets = useLoad(loadSecrets);
+  const inbox = useLoad(loadInbox);
+  const banks = useLoad(loadBanks);
+
+  const secretRows = secrets.data?.secrets;
+  const selectedKey = detail.id?.startsWith(KEY_PREFIX) ? detail.id.slice(KEY_PREFIX.length) : null;
+  const keyRow = selectedKey ? secretRows?.find((row) => row.name === selectedKey) : undefined;
+  const fromDetail = (GROUPS as readonly string[]).includes(detail.id ?? "") ? (detail.id as Group) : null;
+  // The invitation's link exists only in this page view (it is shown once): after a reload the
+  // panel is the members' again.
+  const selected: Group | "key" | null = keyRow ? "key" : fromDetail === "invitation" && !created ? "members" : (fromDetail ?? legacy);
   const close = legacy && !detail.id ? dropLegacyAnchor : detail.close;
 
+  const enrolled = members.data?.filter((member) => member.has_passkey);
+  const aiOn = settings.data
+    ? [settings.data.ai_tenant_documents, settings.data.auto_accept_llm, settings.data.ai_private_accounts_active].filter(Boolean).length
+    : null;
+  const unreadable = secretRows ? unreadableKeys(secretRows).length : 0;
   const themeLabel = theme === "light" ? t.themeLight : theme === "dark" ? t.themeDark : t.themeSystem;
-  const groups: { title: string; rows: { id: Group; icon: IconName; title: string; hint: string }[] }[] = [
-    {
-      title: t.appearanceGroup,
-      rows: [
-        { id: "theme", icon: "settings", title: t.appearance, hint: themeLabel },
-        { id: "language", icon: "overview", title: t.language, hint: locale === "de" ? t.languageGerman : t.languageEnglish },
-      ],
-    },
-    { title: t.signInGroup, rows: [{ id: "passkeys", icon: "household", title: t.passkeys, hint: t.passkeysHint }] },
-    {
-      title: t.aiGroup,
-      rows: [
-        { id: "ai", icon: "settings", title: t.aiSwitches, hint: t.aiSwitchesHint },
-        { id: "advice", icon: "planning", title: t.adviceMode, hint: t.adviceModeHint },
-      ],
-    },
-    {
-      title: t.mailGroup,
-      rows: [
-        { id: "reminders", icon: "inbox", title: t.reminders, hint: t.remindersHint },
-        { id: "inbox", icon: "upload", title: t.inbox, hint: t.inboxHint },
-      ],
-    },
-    { title: t.secretsGroup, rows: [{ id: "secrets", icon: "accounts", title: t.secrets, hint: t.secretsHint }] },
-  ];
+
   const titles: Record<Group, string> = {
     theme: t.appearanceGroup,
     language: t.appearanceGroup,
     passkeys: t.passkeys,
+    members: forms.members,
+    invitation: forms.invitation,
     ai: t.aiSwitches,
-    advice: t.adviceMode,
     reminders: t.reminders,
     inbox: t.inbox,
+    banks: t.banksTitle,
     secrets: t.secretsTitle,
   };
+  // Panels opened from inside a panel stack on it; their „‹ …“ names this panel.
+  const child = (id: string, parent: string) => detail.childLinkProps(id, parent);
 
+  let title: ReactNode = "";
   let body: ReactNode = null;
   switch (selected) {
     case "theme":
     case "language":
+      title = titles[selected];
       body = <AppearanceSettings />;
       break;
     case "passkeys":
-      body = <PasskeysAndMembers />;
+      title = titles.passkeys;
+      body = <PasskeysPanel passkeys={passkeys} members={members} onInvite={() => openChildDetail("setting", "members", titles.passkeys)} />;
+      break;
+    case "members":
+      title = titles.members;
+      body = (
+        <MembersPanel
+          members={members}
+          invites={invites}
+          onInvited={(invite) => {
+            setCreated(invite);
+            invites.reload();
+            members.reload();
+            openChildDetail("setting", "invitation", titles.members);
+          }}
+        />
+      );
+      break;
+    case "invitation":
+      title = titles.invitation;
+      body = created ? (
+        <InvitationPanel
+          invite={created}
+          onHide={() => {
+            setCreated(null);
+            detail.back();
+          }}
+        />
+      ) : null;
       break;
     case "ai":
+      title = titles.ai;
       body = (
         <div id={AI_SETTINGS_ANCHOR}>
-          <AiSettings />
+          <AiSettings settings={settings} members={members} onChanged={setSavedSettings} />
         </div>
       );
       break;
-    case "advice":
-      body = <AdviceModeSettings />;
-      break;
     case "reminders":
-      body = <ReminderSettings />;
+      title = titles.reminders;
+      body = <ReminderSettings settings={settings} secretsLink={child("secrets", titles.reminders)} onChanged={setSavedSettings} />;
       break;
     case "inbox":
-      body = <InboxAddress />;
+      title = titles.inbox;
+      body = <InboxAddress inbox={inbox} secretsLink={child("secrets", titles.inbox)} />;
+      break;
+    case "banks":
+      title = titles.banks;
+      body = <BanksPanel banks={banks} />;
       break;
     case "secrets":
-      body = <AppSecrets />;
+      title = titles.secrets;
+      body = <AppSecrets secrets={secrets} keyLink={(name) => child(secretPanelId(name), titles.secrets)} />;
+      break;
+    case "key":
+      title = keyRow?.label ?? "";
+      body = keyRow ? <SecretPanel row={keyRow} onSaved={secrets.reload} onClose={detail.back} /> : null;
       break;
   }
-  const panel = selected ? (
-    <DetailPanel title={titles[selected]} backLabel={t.title} onClose={close}>
-      {body}
-    </DetailPanel>
-  ) : null;
+  const panel =
+    selected && body ? (
+      <DetailPanel title={title} backLabel={t.title} onClose={close}>
+        {body}
+      </DetailPanel>
+    ) : null;
+
+  const link = (id: Group) => detail.linkProps(id);
 
   return (
     <section>
       <h1>{t.title}</h1>
       <DetailLayout panel={panel}>
-        <div className="stack settings-groups">
-          {groups.map((group) => (
-            <section key={group.title} aria-label={group.title}>
-              <h2 className="settings-group-title">{group.title}</h2>
-              <ul className="detail-rows card">
-                {group.rows.map((row) => (
-                  <li key={row.id}>
-                    <a
-                      {...detail.linkProps(row.id)}
-                      aria-current={selected === row.id ? "true" : undefined}
-                      className="detail-row"
-                    >
-                      <Icon name={row.icon} />
-                      <span className="detail-row-text">
-                        <span className="detail-row-title">{row.title}</span>
-                        <span className="detail-row-sub">{row.hint}</span>
-                      </span>
-                      <Icon name="chevronRight" size={18} />
-                    </a>
-                  </li>
-                ))}
-              </ul>
-            </section>
-          ))}
-          <div className="row">
-            <button type="button" className="secondary" onClick={() => signOut().catch(setSignOutError)}>
-              {t.signOut}
-            </button>
-            <button type="button" className="secondary" onClick={() => signOut(true).catch(setSignOutError)}>
-              {t.signOutEverywhere}
-            </button>
+        <div className="st-wrap">
+          <div className="st-list">
+            <div className="st-col">
+              <MainCard
+                title={t.householdTitle}
+                icon="H"
+                tone="cmo"
+                number={enrolled ? t.members(enrolled.length) : "–"}
+                chips={
+                  <>
+                    {passkeys.data ? <Chip nb>{t.passkeyCount(passkeys.data.length)}</Chip> : null}
+                    {invites.data && invites.data.length > 0 ? <Chip tone="warn">{t.invitesOpen(invites.data.length)}</Chip> : null}
+                  </>
+                }
+                sub={t.householdLine}
+                link={link("passkeys")}
+              />
+              <Panel tone="kf" letter="D" title={t.appearanceGroup}>
+                <div className="st-rows">
+                  <StateRow link={link("theme")} tone="kf" letter="☼" title={t.appearance} hint={t.appearanceHint} state={themeLabel} />
+                  <StateRow
+                    link={link("language")}
+                    tone="kf"
+                    letter="A"
+                    title={t.language}
+                    hint={t.deviceOnly}
+                    state={locale === "de" ? t.languageGerman : t.languageEnglish}
+                  />
+                </div>
+              </Panel>
+              <Panel tone="cmo" letter="A" title={t.signInGroup}>
+                <div className="st-rows">
+                  <StateRow
+                    link={link("passkeys")}
+                    tone="cmo"
+                    letter="P"
+                    title={t.passkeys}
+                    hint={t.passkeysHint}
+                    state={enrolled && passkeys.data ? `${enrolled.length} · ${passkeys.data.length}` : undefined}
+                  />
+                </div>
+              </Panel>
+            </div>
+            <div className="st-col">
+              <Panel tone="kb" letter="K" title={t.aiGroup}>
+                <div className="st-rows">
+                  <StateRow
+                    link={link("ai")}
+                    tone="kb"
+                    letter="S"
+                    title={t.aiSwitches}
+                    hint={t.aiSwitchesHint}
+                    state={aiOn === null ? undefined : t.aiState(aiOn, 3)}
+                  />
+                </div>
+              </Panel>
+              <Panel tone="ckl" letter="E" title={t.mailGroup}>
+                <div className="st-rows">
+                  <StateRow
+                    link={link("reminders")}
+                    tone="ckl"
+                    letter="R"
+                    title={t.reminders}
+                    hint={t.remindersHint}
+                    state={settings.data ? (settings.data.reminder_emails ? t.stateOn : t.stateOff) : undefined}
+                  />
+                  <StateRow
+                    link={link("inbox")}
+                    tone="ckl"
+                    letter="P"
+                    title={t.inbox}
+                    state={inbox.data ? (inbox.data.configured ? t.stateOn : t.stateOff) : undefined}
+                  />
+                </div>
+              </Panel>
+              <BanksCard banks={banks} link={link("banks")} />
+              <Panel tone="kp" letter="Z" title={t.secretsGroup}>
+                <div className="st-rows">
+                  <StateRow
+                    link={link("secrets")}
+                    tone="kp"
+                    letter="Z"
+                    title={t.secrets}
+                    hint={`${t.secretsHint}${unreadable > 0 ? t.secretsUnreadable(unreadable) : ""}`}
+                    warn={unreadable > 0}
+                  />
+                </div>
+              </Panel>
+              <div className="st-signout">
+                <Button secondary onClick={() => signOut().catch(setSignOutError)}>
+                  {t.signOut}
+                </Button>
+                <Button secondary onClick={() => signOut(true).catch(setSignOutError)}>
+                  {t.signOutEverywhere}
+                </Button>
+              </div>
+              <p className="st-plain">{t.signOutNote}</p>
+              <ErrorNotice error={signOutError} />
+            </div>
           </div>
-          <p className="muted">{t.signOutNote}</p>
-          <ErrorNotice error={signOutError} />
         </div>
       </DetailLayout>
     </section>
-  );
-}
-
-function PasskeysAndMembers() {
-  const t = useT(settingsForms);
-  const c = useT(common);
-  const f = useFormat();
-  const { me } = useAuth();
-  const [passkeys, setPasskeys] = useState<Passkey[] | null>(null);
-  const [listError, setListError] = useState<unknown>(null);
-  const [rowError, setRowError] = useState<unknown>(null);
-  const [removing, setRemoving] = useState<string | null>(null);
-  const [renaming, setRenaming] = useState<string | null>(null);
-
-  const reload = useCallback(() => {
-    return ok(api.GET("/api/auth/passkeys")).then(
-      (list) => {
-        setPasskeys(list);
-        setListError(null);
-      },
-      (error: unknown) => setListError(error),
-    );
-  }, []);
-
-  useEffect(() => {
-    void reload();
-  }, [reload]);
-
-  async function remove(passkey: Passkey) {
-    const current = passkey.id === me.session.passkey_id;
-    const question = current ? t.removeCurrent(passkey.label) : t.removeOther(passkey.label);
-    if (!window.confirm(question)) return;
-    setRemoving(passkey.id);
-    setRowError(null);
-    try {
-      await ok(api.DELETE("/api/auth/passkeys/{passkey_id}", { params: { path: { passkey_id: passkey.id } } }));
-      await reload(); // a 401 here (it was this session's passkey) goes to /login
-    } catch (error) {
-      setRowError(error);
-    } finally {
-      setRemoving(null);
-    }
-  }
-
-  return (
-    <div className="stack">
-      <h3>{t.passkeys}</h3>
-      <ErrorNotice error={listError} />
-      {passkeys === null && listError == null ? <p className="muted">{c.loading}</p> : null}
-      {passkeys !== null ? (
-        <div className="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th>{t.name}</th>
-                <th>{t.lastUsed}</th>
-                <th />
-              </tr>
-            </thead>
-            <tbody>
-              {passkeys.map((passkey) => (
-                <tr key={passkey.id}>
-                  <td>
-                    {renaming === passkey.id ? (
-                      <RenamePasskey
-                        passkey={passkey}
-                        onDone={async (changed) => {
-                          setRenaming(null);
-                          if (changed) await reload();
-                        }}
-                      />
-                    ) : (
-                      <>
-                        {passkey.label}
-                        {passkey.id === me.session.passkey_id ? <span className="muted">{t.thisSession}</span> : null}
-                        <span className="muted settings-passkey-meta">
-                          {t.created}
-                          {f.dateTime(passkey.created_at)} ·{" "}
-                          {passkey.backed_up ? t.synced : t.notSynced}
-                        </span>
-                      </>
-                    )}
-                  </td>
-                  <td>{f.dateTime(passkey.last_used_at)}</td>
-                  <td className="row">
-                    <button
-                      type="button"
-                      className="secondary"
-                      onClick={() => setRenaming(passkey.id)}
-                      disabled={renaming !== null || removing !== null}
-                    >
-                      {t.rename}
-                    </button>
-                    <button
-                      type="button"
-                      className="danger"
-                      onClick={() => remove(passkey)}
-                      disabled={removing !== null || passkeys.length === 1}
-                      title={passkeys.length === 1 ? t.lastPasskey : undefined}
-                    >
-                      {removing === passkey.id ? t.removing : t.remove}
-                    </button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      ) : null}
-      {passkeys?.length === 1 ? (
-        <p className="muted">{t.lastPasskeyHint}</p>
-      ) : null}
-      <ErrorNotice error={rowError} />
-
-      <AddPasskey onAdded={reload} />
-
-      <h3>{t.members}</h3>
-      <Members />
-    </div>
-  );
-}
-
-function AddPasskey({ onAdded }: { onAdded: () => Promise<void> }) {
-  const t = useT(settingsForms);
-  // Rendered only after the AuthGate resolved the session, i.e. on the client.
-  const [label, setLabel] = useState(() => defaultPasskeyLabel().slice(0, MAX_LABEL_LENGTH));
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<unknown>(null);
-
-  async function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    setBusy(true);
-    setError(null);
-    try {
-      await addPasskey(label.trim());
-      await onAdded();
-    } catch (caught) {
-      setError(caught);
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  return (
-    <form className="stack" onSubmit={submit}>
-      <div>
-        <label htmlFor="new-passkey-label">{t.addPasskey}</label>
-        <input
-          id="new-passkey-label"
-          type="text"
-          value={label}
-          onChange={(event) => setLabel(event.target.value)}
-          required
-          maxLength={MAX_LABEL_LENGTH}
-          autoComplete="off"
-        />
-        <p className="muted">{t.addPasskeyHint}</p>
-      </div>
-      <button type="submit" disabled={busy || label.trim() === ""}>
-        {busy ? t.waitingForPasskey : t.addPasskey}
-      </button>
-      <ErrorNotice error={error} />
-    </form>
   );
 }

@@ -1,57 +1,55 @@
 "use client";
 
-// Einstellungen › „Darstellung & Sprache“ (phase 10 D283, D284, mockup 24): light or dark and
-// the language, both stored on this device only (localStorage), so each phone or computer keeps
-// its own. The page's palette and language change at once; the root layout's script applies
-// them before the first paint on the next load.
-import { useId } from "react";
-
+// Einstellungen › „Darstellung & Sprache“ (phase 10 D283, D284, §7.40 D562, mockup 35f frame 2):
+// light or dark and the language as two cards, both stored on this device only (localStorage),
+// so each phone or computer keeps its own. The page's palette and language change at once; the
+// root layout's script applies them before the first paint on the next load.
+import { PanelBody, PanelHead, SegSwitch } from "@/components/kit";
 import { setLocale, useLocale, useT } from "@/i18n";
 import { settings } from "@/i18n/settings";
-import { setTheme, useTheme } from "@/lib/theme";
+import { settingsForms } from "@/i18n/settingsForms";
+import { setTheme, useTheme, type Theme } from "@/lib/theme";
 
-import "./appearance.css";
+import { Panel } from "./parts";
 
 export function AppearanceSettings() {
   const t = useT(settings);
+  const forms = useT(settingsForms);
   const theme = useTheme();
   const locale = useLocale();
-  const id = useId();
 
   return (
-    <section className="card stack" aria-labelledby={`${id}-title`}>
-      <h2 id={`${id}-title`}>{t.appearanceGroup}</h2>
-      <fieldset className="choice-group">
-        <legend>{t.appearance}</legend>
-        <label className="choice">
-          <input type="radio" name={`${id}-theme`} checked={theme === "system"} onChange={() => setTheme("system")} />
-          <span>
-            {t.themeSystem}
-            <span className="muted choice-hint">{t.themeSystemHint}</span>
-          </span>
-        </label>
-        <label className="choice">
-          <input type="radio" name={`${id}-theme`} checked={theme === "light"} onChange={() => setTheme("light")} />
-          <span>{t.themeLight}</span>
-        </label>
-        <label className="choice">
-          <input type="radio" name={`${id}-theme`} checked={theme === "dark"} onChange={() => setTheme("dark")} />
-          <span>{t.themeDark}</span>
-        </label>
-        <p className="muted choice-note">{t.deviceOnly}</p>
-      </fieldset>
-      <fieldset className="choice-group">
-        <legend>{t.language}</legend>
-        <label className="choice">
-          <input type="radio" name={`${id}-locale`} checked={locale === "de"} onChange={() => setLocale("de")} />
-          <span lang="de">{t.languageGerman}</span>
-        </label>
-        <label className="choice">
-          <input type="radio" name={`${id}-locale`} checked={locale === "en"} onChange={() => setLocale("en")} />
-          <span lang="en">{t.languageEnglish}</span>
-        </label>
-        <p className="muted choice-note">{t.languageNote}</p>
-      </fieldset>
-    </section>
+    <>
+      <PanelHead eyebrow={forms.eyebrowSettings} />
+      <PanelBody>
+        <Panel tone="kf" letter="D" title={t.appearance} className="st-choice">
+          <SegSwitch<Theme>
+            label={t.appearance}
+            value={theme}
+            onChange={setTheme}
+            tone="kf"
+            options={[
+              { value: "system", label: t.themeSystem },
+              { value: "light", label: t.themeLight },
+              { value: "dark", label: t.themeDark },
+            ]}
+          />
+          <p className="st-text">{t.themeNote}</p>
+        </Panel>
+        <Panel tone="kf" letter="S" title={t.language} className="st-choice">
+          <SegSwitch<"de" | "en">
+            label={t.language}
+            value={locale}
+            onChange={setLocale}
+            tone="kf"
+            options={[
+              { value: "de", label: <span lang="de">{t.languageGerman}</span> },
+              { value: "en", label: <span lang="en">{t.languageEnglish}</span> },
+            ]}
+          />
+          <p className="st-text">{t.languageNote}</p>
+        </Panel>
+      </PanelBody>
+    </>
   );
 }

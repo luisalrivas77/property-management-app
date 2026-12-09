@@ -1,52 +1,48 @@
-// Einstellungen' forms in the detail panel (phase 10 step 4c): the passkeys in settings/page.tsx,
-// Members, RenamePasskey, AiSettings, AdviceModeSettings, ReminderSettings, InboxAddress and
-// AppSecrets. The rows and the group names are in settings.ts.
+// Einstellungen' panels (phase 10 step 4c, redesigned as mockup 35f, §7.40): the passkeys and
+// members, the AI switches, the reminder email switch, the inbox address, the bank connections
+// and the access keys. The rows and the cards of the first page are in settings.ts. „Hinweis-
+// Modus“ is gone from the screen (D556).
 import { defineMessages } from "./core";
 
 export const settingsForms = defineMessages({
   de: {
-    // shared by the forms
+    // shared by the panels
     on: "Eingeschaltet",
     off: "Ausgeschaltet",
     copied: "Kopiert.",
     saving: "Speichert …",
+    eyebrowSignIn: "Einstellungen · Anmeldung",
+    eyebrowMembers: "Einstellungen · Mitglieder",
+    eyebrowAi: "Einstellungen · KI",
+    eyebrowMail: "Einstellungen · E-Mail",
+    eyebrowBanks: "Einstellungen · Bankverbindungen",
+    eyebrowSecrets: "Einstellungen · Zugangsschlüssel",
+    eyebrowKey: (group: string) => `Zugangsschlüssel · ${group}`,
+    eyebrowSettings: "Einstellungen",
 
-    // page.tsx: passkeys
+    // passkeys and members
     passkeys: "Passkeys",
+    yourPasskeys: "Eure Passkeys",
     name: "Name",
-    lastUsed: "Zuletzt benutzt",
-    thisSession: " (diese Sitzung)",
-    created: "Angelegt ",
-    synced: "synchronisiert",
-    notSynced: "nicht synchronisiert",
+    thisSession: "diese Sitzung",
+    passkeyMeta: (created: string, synced: boolean, lastUsed: string) =>
+      `Angelegt ${created} · ${synced ? "synchronisiert" : "nicht synchronisiert"} · zuletzt benutzt ${lastUsed}`,
     rename: "Umbenennen",
     removing: "Entfernt …",
     remove: "Entfernen",
     lastPasskey: "Der letzte Passkey kann nicht entfernt werden.",
     lastPasskeyHint:
-      "Der letzte Passkey kann nicht entfernt werden. Am besten einen zweiten auf einem anderen Gerät anlegen.",
+      "Der letzte Passkey kann nicht entfernt werden. Am besten legt ihr einen zweiten auf einem anderen Gerät an.",
     removeCurrent: (label: string) => `Passkey „${label}“ entfernen? Damit endet auch diese Sitzung.`,
     removeOther: (label: string) => `Passkey „${label}“ entfernen? Sitzungen, die damit angemeldet wurden, enden.`,
     members: "Mitglieder",
     addPasskey: "Passkey hinzufügen",
-    addPasskeyHint: "Zum Beispiel für den Laptop, nachdem der erste Passkey auf dem Telefon liegt.",
     waitingForPasskey: "Warte auf Passkey …",
-
-    // RenamePasskey.tsx
     newName: "Neuer Name",
-
-    // Members.tsx
-    membersIntro: "Beide im Haushalt sehen und bearbeiten dasselbe; das Protokoll hält fest, wer was eingetragen hat.",
-    member: "Mitglied",
-    email: "E-Mail",
-    passkey: "Passkey",
     you: " (du)",
-    passkeySet: "eingerichtet",
-    passkeyNone: "noch keiner (eingeladen)",
+    memberLine: (email: string) => `${email} · Passkey eingerichtet`,
     openInvites: "Offene Einladungen",
-    noOpenInvites: "Keine offenen Einladungen.",
-    invited: "Eingeladen",
-    linkValidUntil: "Link gültig bis",
+    invitedLine: (invited: string, until: string) => `Eingeladen ${invited} · Link gültig bis ${until}`,
     revoke: "Zurückziehen",
     revokeQuestion: (name: string) => `Einladung für ${name} zurückziehen? Der Link funktioniert dann nicht mehr.`,
     inviteMember: "Mitglied einladen",
@@ -54,79 +50,121 @@ export const settingsForms = defineMessages({
     inviteHint: "Es wird keine E-Mail verschickt: der Einladungslink erscheint hier, einmalig, zum Weitergeben.",
     inviting: "Lädt ein …",
     invite: "Einladen",
-    linkFor: (name: string, until: string) => `Einladungslink für ${name}, gültig bis ${until}. Er wird `,
-    onlyNow: "nur jetzt",
-    linkOnce: "angezeigt und funktioniert einmal.",
+    invitation: "Einladung",
+    linkReady: "Link bereit",
+    forPerson: (name: string) => `für ${name}`,
+    validUntil: (date: string) => `gültig bis ${date}`,
+    shownOnce: "Er wird nur jetzt angezeigt und funktioniert einmal.",
+    inviteLinkTitle: "Einladungslink",
+    inviteLinkHint: (name: string) =>
+      `Gebt den Link weiter, zum Beispiel per Nachricht; mit ihm legt ${name} den ersten Passkey an.`,
+    copyFailedTitle: "Falls das Kopieren nicht geht",
     copyLink: "Link kopieren",
     hide: "Ausblenden",
     copyLinkFailed: "Kopieren nicht möglich; bitte den Link markieren.",
 
-    // AiSettings.tsx
+    // the AI switches
     tenantDocuments: "Mieterdokumente von der KI lesen lassen",
     tenantDocumentsText:
-      "Mietverträge, Übergabeprotokolle, Kautionsnachweise und Briefe von Mietern enthalten personenbezogene Daten Ihrer Mieter. " +
-      "Ist dies eingeschaltet, werden diese Dokumente zum Auslesen an Anthropic (Claude API) gesendet und in den USA verarbeitet, " +
-      "auf Grundlage des Auftragsverarbeitungsvertrags mit EU-Standardvertragsklauseln. Anthropic verwendet sie nicht zum Training " +
-      "und löscht sie innerhalb von 30 Tagen. Schalten Sie es nur ein, wenn Ihre Datenschutzhinweise an die Mieter Anthropic als " +
-      "Auftragsverarbeiter nennen. Sie können es jederzeit wieder ausschalten; bereits gelesene Dokumente bleiben gelesen.",
+      "Mietverträge, Übergabeprotokolle, Kautionsnachweise und Briefe von Mietern enthalten personenbezogene Daten. " +
+      "Eingeschaltet, werden sie zum Auslesen an Anthropic (Claude API) gesendet und in den USA verarbeitet " +
+      "(Auftragsverarbeitungsvertrag mit EU-Standardvertragsklauseln; kein Training, Löschung binnen 30 Tagen). " +
+      "Nur einschalten, wenn eure Datenschutzhinweise an die Mieter Anthropic nennen. " +
+      "Jederzeit wieder ausschaltbar; gelesene Dokumente bleiben gelesen.",
     autoAccept: "KI-Zuordnungen automatisch bestätigen",
     autoAcceptText:
-      "Ist die KI sich sicher, wird ein Umsatz ohne Rückfrage gebucht. Miete, Nebenkosten-Vorauszahlung, Darlehensraten, Hausgeld, " +
-      "Überweisungen zwischen Ihren eigenen Konten und aufgeteilte Beträge legt die KI trotzdem immer zur Prüfung vor. " +
+      "Ist die KI sich sicher, wird ein Umsatz ohne Rückfrage gebucht. Miete, Nebenkosten-Vorauszahlung, Darlehensraten, " +
+      "Hausgeld, Überweisungen zwischen eigenen Konten und aufgeteilte Beträge legt sie trotzdem immer zur Prüfung vor. " +
       "Empfohlen erst ab dem zweiten importierten Monat.",
     privateAccounts: "Private Konten mit KI zuordnen",
     privateAccountsText:
-      "Ist dies eingeschaltet, schlägt die KI für Umsätze Ihrer privaten Konten eine Haushaltskategorie vor, wenn keine Regel und " +
-      "kein Abgleich sie erklärt. Gesendet werden nur Name der Gegenseite, Verwendungszweck, Betrag, Datum, die letzten vier Stellen " +
-      "der IBAN und die Kontoart, nie der Name des Kontos oder seiner Eigentümer; verarbeitet bei Anthropic (Claude API) in den USA wie " +
-      "die übrigen Dokumente. Umsätze können Gehalt, Einkäufe und Zahlungen an Kirche, Gewerkschaft, Apotheke oder " +
-      "Arzt. Wer es einschaltet, stimmt damit für den Haushalt zu; ein anderes Mitglied kann seine Zustimmung hier dazusetzen. " +
-      "Solange es ausgeschaltet ist, kommen solche Umsätze mit allen Haushaltskategorien zur Auswahl unter „Zu prüfen“.",
+      "Die KI schlägt für Umsätze privater Konten eine Haushaltskategorie vor, wenn keine Regel sie erklärt. " +
+      "Gesendet werden nur Name der Gegenseite, Verwendungszweck, Betrag, Datum, die letzten vier Stellen der IBAN und die " +
+      "Kontoart; verarbeitet bei Anthropic in den USA. Wer es einschaltet, stimmt für den Haushalt zu; ein anderes Mitglied " +
+      "kann seine Zustimmung dazusetzen. Ausgeschaltet kommen solche Umsätze mit allen Haushaltskategorien zur Auswahl " +
+      "unter „Zu prüfen“.",
     privateActive: "Eingeschaltet: die KI ordnet private Umsätze zu.",
     privateNoConsent: "Eingeschaltet, aber noch ohne Zustimmung. Bitte einmal aus- und wieder einschalten.",
-    youFormal: " (Sie)",
+    youFormal: " (du)",
     consented: "hat zugestimmt",
     consentMissing: "Zustimmung fehlt",
     iConsent: "Ich stimme zu",
 
-    // AdviceModeSettings.tsx
-    adviceMode: "Hinweis-Modus",
-    ownUse: "Eigene Nutzung",
-    ownUseText:
-      "Die KI-Erklärung unter Planung › Haushalt nennt Beträge, Anlageklassen und eure bestehenden Konten, erkannten Sparpläne " +
-      "und Anlagen, nie ein neues Produkt. Die Wege zum Reserveziel zeigen auch Wege, in denen einzelne Sparpläne pausieren.",
-    generic: "Allgemein",
-    genericText:
-      "Die KI-Erklärung nennt nur Beträge und Anlageklassen, keine Konten und keine Produkte. Die Wege zum Reserveziel zeigen nur " +
-      "„Reserve zuerst“ und „Alles weiter wie bisher“, und die Sparpläne stehen nur zusammen als eine Summe da.",
-    adviceSame:
-      "Die Kennzahlen, ihre Ampeln und die Rechnung zu eurem Vermögen sind in beiden Modi gleich. In keinem Modus ist es eine Anlageberatung.",
-    savedAs: (label: string) => `Gespeichert: ${label}`,
-
-    // ReminderSettings.tsx
+    // reminders
     reminders: "Erinnerungen per E-Mail",
     remindersText:
       "Steht ein Termin an, zum Beispiel eine Grundsteuer-Rate, eine fehlende Miete oder die Abgabe der Steuererklärung, " +
-      "bekommt jedes Mitglied morgens eine E-Mail mit allen fälligen Terminen, höchstens eine am Tag. Sie nennt nur die Art " +
-      "des Termins, das Datum und die Bezeichnung der Wohnung oder Einheit, nie einen Betrag oder den Namen eines Mieters; " +
-      "die Einzelheiten stehen auf der Übersicht.",
+      "bekommt jedes Mitglied morgens eine E-Mail mit allen fälligen Terminen, höchstens eine am Tag.",
+    remindersContentTitle: "Was in der E-Mail steht",
+    remindersContentText:
+      "Nur die Art des Termins, das Datum und die Bezeichnung der Wohnung oder Einheit, nie ein Betrag oder der Name eines " +
+      "Mieters. Die Einzelheiten stehen auf der Übersicht.",
+    remindersLine: "Fristen als tägliche E-Mail, morgens.",
+    sendingMissing: "E-Mail-Versand fehlt",
+    sendingNotSetUp: "Versand nicht eingerichtet",
     remindersUnavailable:
-      "Der E-Mail-Versand ist noch nicht eingerichtet: dafür unter „Zugangsschlüssel“ (unten, Bereich E-Mail) den Schlüssel, " +
-      "das Projekt und die Absenderadresse von Scaleway Transactional Email eintragen. Bis dahin wird keine E-Mail verschickt; " +
+      "Der E-Mail-Versand ist noch nicht eingerichtet: dafür unter „Zugangsschlüssel“, Bereich E-Mail, den Schlüssel, das " +
+      "Projekt und die Absenderadresse von Scaleway Transactional Email eintragen. Bis dahin wird keine E-Mail verschickt; " +
       "die Erinnerungen stehen weiter auf der Übersicht und unter „Zu prüfen“.",
+    openSecrets: "Zugangsschlüssel öffnen",
+    stateAnShort: "An",
+    stateAusShort: "Aus",
 
-    // InboxAddress.tsx
+    // the inbox
+    inboxSetUp: "Eingerichtet",
+    inboxOpen: "Offen",
+    inboxLabelChip: (label: string) => `Label ${label}`,
+    inboxForward: "Weiterleiten genügt.",
+    inboxNotSetState: "nicht eingerichtet",
+    inboxNotSetLine: "Belege per E-Mail weiterleiten.",
+    inboxAddressTitle: "Adresse",
+    inboxWhat: "Was passiert",
+    inboxNotSetTitle: "Noch nicht eingerichtet",
     inboxNotSet:
-      "Der Posteingang per Mail ist noch nicht eingerichtet. Dafür unter „Zugangsschlüssel“ (unten, Bereich E-Mail) das " +
-      "Gmail-Konto, sein App-Passwort, die Weiterleitungsadresse und das Label eintragen. Danach steht hier die Adresse, an die " +
-      "Sie Rechnungen und Kontoauszüge weiterleiten.",
+      "Der Posteingang per Mail ist noch nicht eingerichtet. Dafür unter „Zugangsschlüssel“, Bereich E-Mail, das " +
+      "Gmail-Konto, sein App-Passwort, die Weiterleitungsadresse und das Label eintragen. Danach steht hier die Adresse, " +
+      "an die ihr Rechnungen und Kontoauszüge weiterleitet.",
     copyAddress: "Adresse kopieren",
     copyAddressFailed: "Kopieren nicht möglich; bitte die Adresse markieren.",
     inboxNote: (label: string) =>
-      `Nur Anhänge werden übernommen; der Text der Mail wird nicht gespeichert. Die App liest nur das Label ${label} und verändert ` +
-      "nichts im Postfach. Mieterunterlagen besser direkt hochladen, nicht weiterleiten.",
+      `Nur Anhänge werden übernommen; der Text der Mail wird nicht gespeichert. Die App liest nur das Label ${label} und ` +
+      "verändert nichts im Postfach. Mieterunterlagen besser direkt hochladen, nicht weiterleiten.",
 
-    // AppSecrets.tsx
+    // the bank connections
+    banksNote: "Der Bankabruf holt täglich am Morgen die neuen Umsätze.",
+    banksCount: (n: number) => (n === 1 ? "1 Bank" : `${n} Banken`),
+    chipOk: "in Ordnung",
+    chipRefused: "abgelehnt",
+    chipFailed: "fehlgeschlagen",
+    chipRunning: "läuft",
+    chipWaiting: "wartet auf Freigabe",
+    chipNever: "noch nicht abgerufen",
+    accountLabel: (n: number): string => (n === 1 ? "Konto" : "Konten"),
+    lastFetch: "Letzter Abruf",
+    stateLabel: "Zustand",
+    refusedWith: (state: string, reason: string) => `${state} · ${reason}`,
+    reasonWord: (reason: string): string =>
+      (({
+      product_not_registered: "Produkt nicht registriert",
+      pin_rejected: "PIN abgelehnt",
+      access_locked: "Zugang gesperrt",
+      product_missing: "Produkt-ID fehlt",
+      pin_missing: "PIN neu eingeben",
+      unreachable: "Bank nicht erreichbar",
+      approval_missing: "Freigabe fehlt",
+      }) as Record<string, string>)[reason] ?? "",
+    reasonText: (reason: string): string =>
+      (({
+      product_not_registered:
+        "Die Bank hat den Abruf abgelehnt, weil die FinTS-Produkt-ID bei ihr nicht eingetragen ist. Die Produkt-ID steht unter Zugangsschlüssel.",
+      pin_rejected:
+        "Die Bank hat die PIN abgelehnt. Nicht einfach erneut abrufen: nach drei falschen PINs sperrt die Bank den Zugang. Die PIN steht beim Konto im Bankabruf.",
+      access_locked:
+        "Die Bank hat den Zugang gesperrt, meist nach falschen PINs. Einmal selbst im Online-Banking anmelden und die Sperre dort aufheben; erst danach beim Konto erneut abrufen.",
+      }) as Record<string, string>)[reason] ?? "",
+    toAccountNamed: (name: string) => `Zum Konto ${name}`,
+
+    // the access keys
     groupAi: "KI",
     groupChains: "Blockchains & Kurse",
     groupBank: "Bank",
@@ -136,17 +174,27 @@ export const settingsForms = defineMessages({
     sourceContainer: "Aus der Server-Konfiguration",
     sourceNone: "Nicht gesetzt",
     sourceUnreadable: "Kann nicht gelesen werden",
+    notReadable: "Nicht lesbar",
+    secretsHowTitle: "So werden Schlüssel gespeichert",
     secretsIntro:
       "Schlüssel und Zugangsdaten für die Dienste, die Hausbuch nutzt. Ein hier eingetragener Wert gilt vor dem Wert aus der " +
       "Server-Konfiguration und wird verschlüsselt gespeichert. Ein Schlüssel wird nach dem Speichern nie wieder angezeigt; " +
       "„Löschen“ nimmt wieder den Wert aus der Server-Konfiguration, falls dort einer steht.",
+    unreadableTitle: (n: number) => (n === 1 ? "1 Schlüssel nicht lesbar" : `${n} Schlüssel nicht lesbar`),
+    unreadableText: (names: string) => `Der Schlüssel des Servers wurde gewechselt. ${names} neu eintragen.`,
+    allKeys: (n: number) => `Alle ${n} Schlüssel`,
+    fewerKeys: "Weniger anzeigen",
     deleteSecret: (label: string) =>
       `„${label}“ aus der App löschen? Danach gilt der Wert aus der Server-Konfiguration, falls dort einer steht.`,
     unreadable: "Schlüssel kann nicht gelesen werden, bitte neu eintragen.",
-    typedOn: (when: string) => `Eingetragen am ${when}`,
+    unreadableShort: "Schlüssel kann nicht gelesen werden",
     change: "Ändern",
     enter: "Eintragen",
     delete: "Löschen",
+    enterAgain: "Neu eintragen",
+    newValue: "Neuer Wert",
+    enterValue: "Wert eintragen",
+    sentOnce: "Der Wert geht einmal an den Server, wird verschlüsselt gespeichert und nie wieder angezeigt.",
     orVariable: (variable: string) => `Alternativ als Variable ${variable} in der Server-Konfiguration.`,
   },
   en: {
@@ -154,14 +202,21 @@ export const settingsForms = defineMessages({
     off: "Off",
     copied: "Copied.",
     saving: "Saving …",
+    eyebrowSignIn: "Settings · Sign-in",
+    eyebrowMembers: "Settings · Members",
+    eyebrowAi: "Settings · AI",
+    eyebrowMail: "Settings · Email",
+    eyebrowBanks: "Settings · Bank connections",
+    eyebrowSecrets: "Settings · Access keys",
+    eyebrowKey: (group) => `Access keys · ${group}`,
+    eyebrowSettings: "Settings",
 
     passkeys: "Passkeys",
+    yourPasskeys: "Your passkeys",
     name: "Name",
-    lastUsed: "Last used",
-    thisSession: " (this session)",
-    created: "Created ",
-    synced: "synced",
-    notSynced: "not synced",
+    thisSession: "this session",
+    passkeyMeta: (created, synced, lastUsed) =>
+      `Created ${created} · ${synced ? "synced" : "not synced"} · last used ${lastUsed}`,
     rename: "Rename",
     removing: "Removing …",
     remove: "Remove",
@@ -171,22 +226,12 @@ export const settingsForms = defineMessages({
     removeOther: (label) => `Remove passkey “${label}”? Sessions signed in with it end.`,
     members: "Members",
     addPasskey: "Add a passkey",
-    addPasskeyHint: "For example for the laptop, once the first passkey is on the phone.",
     waitingForPasskey: "Waiting for the passkey …",
-
     newName: "New name",
-
-    membersIntro: "Both members of the household see and edit the same data; the log records who entered what.",
-    member: "Member",
-    email: "Email",
-    passkey: "Passkey",
     you: " (you)",
-    passkeySet: "set up",
-    passkeyNone: "none yet (invited)",
+    memberLine: (email) => `${email} · passkey set up`,
     openInvites: "Open invitations",
-    noOpenInvites: "No open invitations.",
-    invited: "Invited",
-    linkValidUntil: "Link valid until",
+    invitedLine: (invited, until) => `Invited ${invited} · link valid until ${until}`,
     revoke: "Withdraw",
     revokeQuestion: (name) => `Withdraw the invitation for ${name}? The link then stops working.`,
     inviteMember: "Invite a member",
@@ -194,20 +239,25 @@ export const settingsForms = defineMessages({
     inviteHint: "No email is sent: the invitation link appears here, once, for you to pass on.",
     inviting: "Inviting …",
     invite: "Invite",
-    linkFor: (name, until) => `Invitation link for ${name}, valid until ${until}. It is shown `,
-    onlyNow: "only now",
-    linkOnce: "and works once.",
+    invitation: "Invitation",
+    linkReady: "Link ready",
+    forPerson: (name) => `for ${name}`,
+    validUntil: (date) => `valid until ${date}`,
+    shownOnce: "It is shown only now and works once.",
+    inviteLinkTitle: "Invitation link",
+    inviteLinkHint: (name) => `Pass the link on, for example in a message; ${name} creates their first passkey with it.`,
+    copyFailedTitle: "If copying does not work",
     copyLink: "Copy link",
     hide: "Hide",
     copyLinkFailed: "Copying is not possible; please select the link.",
 
     tenantDocuments: "Let the AI read tenant documents",
     tenantDocumentsText:
-      "Leases, handover reports, Kaution (rent deposit) proofs and letters from tenants hold your tenants' personal data. " +
-      "When this is on, these documents are sent to Anthropic (Claude API) to be read and are processed in the USA, " +
-      "under the data processing agreement with the EU standard contractual clauses. Anthropic does not use them for training " +
-      "and deletes them within 30 days. Only switch it on if your privacy notice to the tenants names Anthropic as a " +
-      "processor. You can switch it off again at any time; documents already read stay read.",
+      "Leases, handover reports, Kaution (rent deposit) proofs and letters from tenants hold personal data. " +
+      "Switched on, they are sent to Anthropic (Claude API) to be read and processed in the USA " +
+      "(data processing agreement with the EU standard contractual clauses; no training, deleted within 30 days). " +
+      "Only switch it on if your privacy notice to the tenants names Anthropic. " +
+      "You can switch it off again at any time; documents already read stay read.",
     autoAccept: "Confirm AI categorisations automatically",
     autoAcceptText:
       "When the AI is sure, a transaction is booked without asking. Rent, service charge prepayments, loan payments, Hausgeld " +
@@ -215,12 +265,11 @@ export const settingsForms = defineMessages({
       "put to you for review. Recommended only from the second imported month.",
     privateAccounts: "Categorise private accounts with AI",
     privateAccountsText:
-      "When this is on, the AI suggests a household category for transactions on your private accounts when no rule and " +
-      "no match explains them. Only the counterparty's name, the payment reference, the amount, the date, the last four digits " +
-      "of the IBAN and the kind of account are sent, never the name of the account or its owners; processed at Anthropic " +
-      "(Claude API) in the USA like the other documents. Transactions can reveal salary, purchases and payments to a church, " +
-      "trade union, pharmacy or doctor. Whoever switches it on consents for the household; another member can add their " +
-      "consent here. While it is off, such transactions come up under “To review” with every household category to choose from.",
+      "The AI suggests a household category for transactions on private accounts when no rule explains them. Only the " +
+      "counterparty's name, the payment reference, the amount, the date, the last four digits of the IBAN and the kind of " +
+      "account are sent; processed at Anthropic in the USA. Whoever switches it on consents for the household; another " +
+      "member can add their consent. While it is off, such transactions come up under “To review” with every household " +
+      "category to choose from.",
     privateActive: "On: the AI categorises private transactions.",
     privateNoConsent: "On, but without consent yet. Please switch it off and on again once.",
     youFormal: " (you)",
@@ -228,37 +277,75 @@ export const settingsForms = defineMessages({
     consentMissing: "consent missing",
     iConsent: "I consent",
 
-    adviceMode: "Advice mode",
-    ownUse: "Own use",
-    ownUseText:
-      "The AI explanation under Planning › Household names amounts, asset classes and your existing accounts, detected savings " +
-      "plans and investments, never a new product. The paths to the reserve target also show paths in which single savings plans pause.",
-    generic: "General",
-    genericText:
-      "The AI explanation names only amounts and asset classes, no accounts and no products. The paths to the reserve target " +
-      "show only “Reserve first” and “Everything as before”, and the savings plans appear only together as one sum.",
-    adviceSame:
-      "The key figures, their marks and the calculation of your net worth are the same in both modes. In neither mode is it investment advice.",
-    savedAs: (label) => `Saved: ${label}`,
-
     reminders: "Reminders by email",
     remindersText:
       "When a date is coming up, for example a Grundsteuer (property tax) instalment, a missing rent or filing the tax return, " +
-      "each member gets one email in the morning with every date due, at most one a day. It names only the kind of date, " +
-      "the date and the name of the flat or unit, never an amount or a tenant's name; the details are on the Overview.",
+      "each member gets one email in the morning with every date due, at most one a day.",
+    remindersContentTitle: "What the email says",
+    remindersContentText:
+      "Only the kind of date, the date and the name of the flat or unit, never an amount or a tenant's name. The details are " +
+      "on the Overview.",
+    remindersLine: "Deadlines as a daily email, in the morning.",
+    sendingMissing: "Email sending missing",
+    sendingNotSetUp: "Sending not set up",
     remindersUnavailable:
       "Sending email is not set up yet: for that, enter the key, the project and the sender address of Scaleway " +
-      "Transactional Email under “Access keys” (below, Email section). Until then no email is sent; the reminders stay " +
+      "Transactional Email under “Access keys”, Email section. Until then no email is sent; the reminders stay " +
       "on the Overview and under “To review”.",
+    openSecrets: "Open access keys",
+    stateAnShort: "On",
+    stateAusShort: "Off",
 
+    inboxSetUp: "Set up",
+    inboxOpen: "Open",
+    inboxLabelChip: (label) => `Label ${label}`,
+    inboxForward: "Forwarding is enough.",
+    inboxNotSetState: "not set up",
+    inboxNotSetLine: "Forward receipts by email.",
+    inboxAddressTitle: "Address",
+    inboxWhat: "What happens",
+    inboxNotSetTitle: "Not set up yet",
     inboxNotSet:
       "The inbox by email is not set up yet. For that, enter the Gmail account, its app password, the forwarding address and " +
-      "the label under “Access keys” (below, Email section). The address you forward invoices and statements to then appears here.",
+      "the label under “Access keys”, Email section. The address you forward invoices and statements to then appears here.",
     copyAddress: "Copy address",
     copyAddressFailed: "Copying is not possible; please select the address.",
     inboxNote: (label) =>
       `Only attachments are taken; the text of the mail is not stored. The app reads only the label ${label} and changes ` +
       "nothing in the mailbox. Tenant papers are better uploaded directly than forwarded.",
+
+    banksNote: "The bank fetch brings the new transactions every morning.",
+    banksCount: (n) => (n === 1 ? "1 bank" : `${n} banks`),
+    chipOk: "all good",
+    chipRefused: "refused",
+    chipFailed: "failed",
+    chipRunning: "running",
+    chipWaiting: "waiting for approval",
+    chipNever: "not fetched yet",
+    accountLabel: (n) => (n === 1 ? "Account" : "Accounts"),
+    lastFetch: "Last fetch",
+    stateLabel: "State",
+    refusedWith: (state, reason) => `${state} · ${reason}`,
+    reasonWord: (reason: string): string =>
+      (({
+      product_not_registered: "Product not registered",
+      pin_rejected: "PIN refused",
+      access_locked: "Access locked",
+      product_missing: "Product ID missing",
+      pin_missing: "Enter the PIN again",
+      unreachable: "Bank not reachable",
+      approval_missing: "Approval missing",
+      }) as Record<string, string>)[reason] ?? "",
+    reasonText: (reason: string): string =>
+      (({
+      product_not_registered:
+        "The bank refused the fetch because the FinTS product ID is not registered with it. The product ID is under Access keys.",
+      pin_rejected:
+        "The bank refused the PIN. Do not simply fetch again: after three wrong PINs the bank locks the access. The PIN is at the account, in its bank fetch.",
+      access_locked:
+        "The bank has locked the access, mostly after wrong PINs. Sign in to online banking yourself once and lift the lock there; only then fetch again at the account.",
+      }) as Record<string, string>)[reason] ?? "",
+    toAccountNamed: (name) => `To the account ${name}`,
 
     groupAi: "AI",
     groupChains: "Blockchains & prices",
@@ -269,16 +356,26 @@ export const settingsForms = defineMessages({
     sourceContainer: "From the server configuration",
     sourceNone: "Not set",
     sourceUnreadable: "Cannot be read",
+    notReadable: "Not readable",
+    secretsHowTitle: "How keys are stored",
     secretsIntro:
       "Keys and credentials for the services Hausbuch uses. A value entered here takes precedence over the value from the " +
       "server configuration and is stored encrypted. A key is never shown again after it is saved; " +
       "“Delete” goes back to the value from the server configuration, if there is one.",
+    unreadableTitle: (n) => (n === 1 ? "1 key not readable" : `${n} keys not readable`),
+    unreadableText: (names) => `The server's key was changed. Enter ${names} again.`,
+    allKeys: (n) => `All ${n} keys`,
+    fewerKeys: "Show fewer",
     deleteSecret: (label) => `Delete “${label}” from the app? The value from the server configuration then applies, if there is one.`,
     unreadable: "The key cannot be read, please enter it again.",
-    typedOn: (when) => `Entered on ${when}`,
+    unreadableShort: "The key cannot be read",
     change: "Change",
     enter: "Enter",
     delete: "Delete",
+    enterAgain: "Enter again",
+    newValue: "New value",
+    enterValue: "Enter a value",
+    sentOnce: "The value goes to the server once, is stored encrypted and is never shown again.",
     orVariable: (variable) => `Alternatively as the variable ${variable} in the server configuration.`,
   },
 });

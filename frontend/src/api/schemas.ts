@@ -17,6 +17,7 @@ export type Member = Schemas["Member"];
 export type InviteCreate = Schemas["InviteCreate"];
 export type WorkspaceSettings = Schemas["WorkspaceSettings"];
 export type WorkspaceSettingsPatch = Schemas["WorkspaceSettingsPatch"];
+export type InboxAddressRead = Schemas["InboxAddress"];
 // provider keys typed in the app (phase 6 D260); a secret's value is never returned
 export type AppSecretState = Schemas["AppSecretState"];
 export type AppSecretGroup = Schemas["AppSecretGroup"];

@@ -208,8 +208,6 @@ const de = {
   noPlanFound: "Kein Sparplan erkannt: kein Ziel bekam in jedem der letzten drei Monate Geld von euch.",
   plansGeneric:
     "Im Hinweis-Modus „Allgemein“ zeigt die App die Sparpläne nur zusammen. Einen einzelnen ändern oder nicht mitrechnen könnt ihr im Modus „Eigene Nutzung“",
-  settingsLink: "Einstellungen",
-  adviceModeName: "„Hinweis-Modus“",
   planFound: (months: string) => `erkannt aus euren Überweisungen: ${months}`,
   planChanged: "Betrag von euch geändert",
   notCounted: "nicht mitgerechnet",
@@ -507,8 +505,6 @@ export const planning = defineMessages({
     noPlanFound: "No savings plan found: no destination got money from you in each of the last three months.",
     plansGeneric:
       "In the advice mode “General” the app shows the savings plans only as a total. You can change or leave out a single one in the mode “Own use”",
-    settingsLink: "Settings",
-    adviceModeName: "“Advice mode”",
     planFound: (months: string) => `found in your transfers: ${months}`,
     planChanged: "amount changed by you",
     notCounted: "not counted",

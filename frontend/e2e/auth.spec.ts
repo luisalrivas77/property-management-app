@@ -37,23 +37,28 @@ test("enroll from the bootstrap link, sign in again, add and remove a second pas
     await navigateTo(page, "Einstellungen");
     await expect(page.getByRole("heading", { name: "Einstellungen" })).toBeVisible();
     await page.getByRole("link", { name: /^Passkeys und Mitglieder/ }).click();
-    await page.getByLabel("Passkey hinzufügen").fill("Telefon");
+    // One button, no name field (phase 10 §7.40, D558): the passkey gets the device's name and is
+    // renamed in its row.
     await page.getByRole("button", { name: "Passkey hinzufügen" }).click();
-    const rows = page.getByRole("table").first().getByRole("row");
-    await expect(rows).toHaveCount(3); // header + two passkeys
-    await expect(rows.filter({ hasText: "Laptop" })).toContainText("(diese Sitzung)");
-    await expect(rows.filter({ hasText: "Telefon" })).toBeVisible();
+    const items = page.locator('[data-testid^="passkey-"]');
+    await expect(items).toHaveCount(2);
+    await expect(items.filter({ hasText: "Laptop" })).toContainText("diese Sitzung");
+    const added = items.filter({ hasNotText: "Laptop" });
+    await added.getByRole("button", { name: "Umbenennen" }).click();
+    await added.getByLabel("Neuer Name").fill("Telefon");
+    await added.getByRole("button", { name: "Speichern" }).click();
+    await expect(items.filter({ hasText: "Telefon" })).toBeVisible();
   });
 
   await test.step("remove the second passkey", async () => {
-    const telefon = page.getByRole("row").filter({ hasText: "Telefon" });
+    const items = page.locator('[data-testid^="passkey-"]');
+    const telefon = items.filter({ hasText: "Telefon" });
     acceptNextConfirm(page);
     await telefon.getByRole("button", { name: "Entfernen" }).click();
     await expect(telefon).toHaveCount(0);
-    const rows = page.getByRole("table").first().getByRole("row");
-    await expect(rows).toHaveCount(2);
+    await expect(items).toHaveCount(1);
     // The last passkey cannot be removed (409 in the API; the button is disabled here).
-    await expect(rows.filter({ hasText: "Laptop" }).getByRole("button", { name: "Entfernen" })).toBeDisabled();
+    await expect(items.filter({ hasText: "Laptop" }).getByRole("button", { name: "Entfernen" })).toBeDisabled();
   });
 
   await test.step("the removed passkey no longer signs in", async () => {

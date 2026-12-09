@@ -1195,7 +1195,7 @@ export function SavingsPlans({ data, draft, setDraft }: { data: PlanData; draft:
         )}
         {plans.length > 0 || dropped.length > 0 ? (
           <p className="muted">
-            {t.plansGeneric} (<Link href="/settings">{t.settingsLink}</Link> › {t.adviceModeName}).
+            {t.plansGeneric}.
           </p>
         ) : null}
       </div>
