@@ -44,7 +44,7 @@ test("a missing price split is a to-do with its button, and recording one closes
   const step = `/tax/${YEAR}?schritt=immobilie&immobilie=${property.id}`;
 
   await page.goto(step);
-  const todos = page.getByRole("region", { name: "Was noch fehlt" });
+  const todos = page.getByRole("main");
   const split = todos.getByRole("listitem").filter({ hasText: GAP });
   // No „Warum?“ fold in the row (§7.44 (a)): the sentence is in the row's own panel on Prüfen.
   await expect(split.getByText("Warum?")).toHaveCount(0);
@@ -79,6 +79,8 @@ test("a missing price split is a to-do with its button, and recording one closes
   await expect(panel.getByRole("button", { name: "Kaufvertrag hochladen" })).toBeVisible();
   // Frame 16 (§7.44 (a)): the instruction above the button, in „Was zu tun ist“.
   await expect(panel.getByRole("region", { name: "Was zu tun ist" })).toContainText("er steht meist im Kaufvertrag");
+  // „Warum?“ is its own card with what the rule found (Q-O400 answered).
+  await expect(panel.getByRole("region", { name: "Warum?" })).toContainText("ohne Gebäudeanteil");
   // The form as a chip and the property as the line under it (frame 16, §7.39 third pass).
   await expect(panel.locator(".k-panel-chips")).toContainText("Anlage V");
   await expect(panel.locator(".k-panel-sub")).toHaveText("Wohnung To-do");
@@ -171,7 +173,7 @@ test("a missing market rent is one to-do, not two", async ({ page, signedIn }) =
   });
 
   await page.goto(`/tax/${YEAR}?schritt=immobilie&immobilie=${property.id}`);
-  const todos = page.getByRole("region", { name: "Was noch fehlt" });
+  const todos = page.getByRole("main");
   const gap = todos.getByRole("listitem").filter({ hasText: "Ortsübliche Miete fehlt" });
   await expect(gap).toHaveCount(1);
   await expect(gap.getByRole("link", { name: "Mietspiegel-Wert eintragen" })).toBeVisible();

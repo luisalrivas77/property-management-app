@@ -56,11 +56,14 @@ export function TodoRow({
   title,
   sub,
   action,
+  warn,
 }: {
   link?: CardLink;
   title: ReactNode;
   sub?: ReactNode;
   action?: ReactNode;
+  /** A gap that belongs to the card it sits in: washed in the warning tint (Steuern frame 8). */
+  warn?: boolean;
 }) {
   const text = (
     <>
@@ -82,7 +85,7 @@ export function TodoRow({
     );
   }
   return (
-    <li className="k-todo">
+    <li className={warn ? "k-todo k-todo-warn" : "k-todo"}>
       {head}
       <span className="k-todo-action">{action}</span>
       <span className="k-more" aria-hidden="true">
