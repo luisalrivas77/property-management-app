@@ -52,7 +52,7 @@ test("the Einkommen section shows the pay source and adds a child and household 
   });
 
   await page.goto(`/tax/${YEAR}?tab=angaben&thema=pay`);
-  await page.getByText("Ohne Dokument eintragen").click();
+  await page.getByRole("button", { name: "Ohne Dokument eintragen" }).click();
   const income = page.getByRole("table").filter({ hasText: `Erwartetes Bruttogehalt ${YEAR}` });
   const rowA = income.getByRole("row").filter({ hasText: /^A/ });
   await expect(rowA).toContainText("Schätzung");
@@ -67,7 +67,7 @@ test("the Einkommen section shows the pay source and adds a child and household 
   await chips.getByRole("link", { name: String(next), exact: true }).click();
   await expect(page).toHaveURL(new RegExp(`/tax/${next}\\?tab=angaben`));
   await page.goto(`/tax/${next}?tab=angaben&thema=pay`);
-  await page.getByText("Ohne Dokument eintragen").click();
+  await page.getByRole("button", { name: "Ohne Dokument eintragen" }).click();
   await expect(page.getByRole("table").filter({ hasText: `Erwartetes Bruttogehalt ${next}` })).toBeVisible();
 
   await page.goto(`/tax/${YEAR}?tab=angaben&thema=children`);
