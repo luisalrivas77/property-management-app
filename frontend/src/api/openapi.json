@@ -19867,6 +19867,52 @@
         "title": "CardLoan",
         "description": "A loan of the property: its Restschuld on `as_of` (as services.loans.loan_summary\ncomputes it; None before the payout or for terms that never amortise) and its Zinsbindung."
       },
+      "CardMonthPlan": {
+        "properties": {
+          "month": {
+            "type": "string",
+            "format": "date",
+            "title": "Month"
+          },
+          "rent_in": {
+            "type": "string",
+            "pattern": "^[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Rent In"
+          },
+          "umlagen_in": {
+            "type": "string",
+            "pattern": "^[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Umlagen In"
+          },
+          "loan_payments": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Loan Payments"
+          },
+          "other_costs": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Other Costs"
+          },
+          "net_cash": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Net Cash"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "month",
+          "rent_in",
+          "umlagen_in",
+          "loan_payments",
+          "other_costs",
+          "net_cash"
+        ],
+        "title": "CardMonthPlan",
+        "description": "The flat's „Überschuss im Monat“ (phase 10 §7.41 (b), D579): `month` (its first day) as\nthe forecast's bases expect it (rules/performance/rest_of_year.month_plan): the cold rent and\nthe Pauschalen or prepayments of the tenancies let in it, the loans' instalments due in it\n(interest + principal) and the cost lines on their cadence in it, the sums magnitudes;\nnet_cash = rent_in + umlagen_in − loan_payments − other_costs (negative: a deficit)."
+      },
       "CardTenancyRent": {
         "properties": {
           "tenancy_id": {
@@ -45738,6 +45784,16 @@
             },
             "type": "array",
             "title": "Loans"
+          },
+          "month_plan": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CardMonthPlan"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "additionalProperties": false,

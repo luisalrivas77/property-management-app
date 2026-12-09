@@ -229,6 +229,27 @@ class CardLoan(Schema):
     fixed_until: date | None
 
 
+class CardMonthPlan(Schema):
+    """The flat's „Überschuss im Monat“ (phase 10 §7.41 (b), D579): `month` (its first day) as
+    the forecast's bases expect it (rules/performance/rest_of_year.month_plan): the cold rent and
+    the Pauschalen or prepayments of the tenancies let in it, the loans' instalments due in it
+    (interest + principal) and the cost lines on their cadence in it, the sums magnitudes;
+    net_cash = rent_in + umlagen_in − loan_payments − other_costs (negative: a deficit)."""
+
+    month: date
+    rent_in: NonNegativeMoney
+    umlagen_in: NonNegativeMoney
+    loan_payments: Money
+    other_costs: Money
+    net_cash: Money
+
+    @model_validator(mode="after")
+    def _sums(self) -> Self:
+        if self.net_cash != self.rent_in + self.umlagen_in - self.loan_payments - self.other_costs:
+            raise ValueError("net_cash = rent + NK − loan − costs")
+        return self
+
+
 class PropertyCardFigures(Schema):
     """GET /properties/{id}/card (phase 10 §7.38, D535): what the Immobilien list's card shows
     that no other read serves, in one answer. `cold_rent_today` and `operating_costs_today`
@@ -241,3 +262,6 @@ class PropertyCardFigures(Schema):
     cold_rent_today: NonNegativeMoney
     operating_costs_today: NonNegativeMoney
     loans: list[CardLoan]
+    # §7.41 (b), D579: None before the handover, after the sale, or when the plan cannot be
+    # counted (a loan whose terms never amortise; the loan page says why).
+    month_plan: CardMonthPlan | None = None

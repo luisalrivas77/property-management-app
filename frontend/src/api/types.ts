@@ -7735,6 +7735,31 @@ export interface components {
             fixed_until: string | null;
         };
         /**
+         * CardMonthPlan
+         * @description The flat's „Überschuss im Monat“ (phase 10 §7.41 (b), D579): `month` (its first day) as
+         *     the forecast's bases expect it (rules/performance/rest_of_year.month_plan): the cold rent and
+         *     the Pauschalen or prepayments of the tenancies let in it, the loans' instalments due in it
+         *     (interest + principal) and the cost lines on their cadence in it, the sums magnitudes;
+         *     net_cash = rent_in + umlagen_in − loan_payments − other_costs (negative: a deficit).
+         */
+        CardMonthPlan: {
+            /**
+             * Month
+             * Format: date
+             */
+            month: string;
+            /** Rent In */
+            rent_in: string;
+            /** Umlagen In */
+            umlagen_in: string;
+            /** Loan Payments */
+            loan_payments: string;
+            /** Other Costs */
+            other_costs: string;
+            /** Net Cash */
+            net_cash: string;
+        };
+        /**
          * CardTenancyRent
          * @description A tenancy the list's card shows (per unit the one in force on `as_of`, else the next to
          *     start) and its rent row on `as_of`, or on its start when `upcoming`; None before any row.
@@ -17681,6 +17706,7 @@ export interface components {
             operating_costs_today: string;
             /** Loans */
             loans: components["schemas"]["CardLoan"][];
+            month_plan?: components["schemas"]["CardMonthPlan"] | null;
         };
         /** PropertyCreate */
         PropertyCreate: {
