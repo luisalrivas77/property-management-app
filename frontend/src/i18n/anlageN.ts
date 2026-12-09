@@ -48,6 +48,8 @@ export const anlageN = defineMessages({
     formLinesNote:
       "Die Entfernungs- und die Homeoffice-Pauschale stehen nur als Tage und Kilometer auf dem Formular; ihr Betrag ist im Einzelnachweis enthalten.",
     openPoints: "Offene Punkte",
+    allPoints: (n: number) => `Alle ${n} Punkte ▾`,
+    fewerPoints: "Weniger ▴",
     noOpenPoints: "Keine offenen Punkte.",
     householdQuestion: "Frage Haushalt",
     question: "Frage",
@@ -111,6 +113,8 @@ export const anlageN = defineMessages({
     formLinesNote:
       "The commuting and home-office allowances appear on the form only as days and kilometres; their amount is included in the itemised costs.",
     openPoints: "Open points",
+    allPoints: (n: number) => `All ${n} items ▾`,
+    fewerPoints: "Fewer ▴",
     noOpenPoints: "No open points.",
     householdQuestion: "Household question",
     question: "Question",

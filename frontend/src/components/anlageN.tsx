@@ -28,7 +28,7 @@ import { DetailLayout, DetailPanel, useDetail } from "./DetailPanel";
 import { questionnaireHref, TaxHead, taxFormHref, type TaxYearState } from "./taxYear";
 import { Loading } from "./ui";
 import { useLoad, type Loaded } from "./useLoad";
-import { CardHead, Chip } from "./kit";
+import { CardHead, Chip, MainCard } from "./kit";
 import { formatter, translate, useFormat, useT } from "@/i18n";
 import { anlageN } from "@/i18n/anlageN";
 import { tax as messages } from "@/i18n/tax";
@@ -206,6 +206,7 @@ function DraftView({
 }) {
   const t = useT(messages);
   const n = useT(anlageN);
+  const f = useFormat();
   const lineDetail = useDetail("nline");
   const tripsDetail = useDetail(TRIPS_DETAIL);
   const draft = "draft" in result ? result.draft : null;
@@ -263,6 +264,7 @@ function DraftView({
             </div>
           ) : draft ? (
             <>
+              <MainCard icon="N" tone="cre" title={`Anlage N · ${owner.full_name}`} number={f.money(draft.result)} />
               <PayCard draft={draft} rows={list} />
               <CostsCard draft={draft} />
               <TripsCard trips={trips} ownerId={owner.id} amount={draft.components?.trips?.amount ?? "0.00"} />
@@ -660,14 +662,7 @@ function OpenPoints({
   const text = new Map(
     (view.data?.questions ?? []).map((q) => [q.key, q.question_de]),
   );
-  return (
-    <section className="card tax-open" aria-labelledby="tax-n-open">
-      <h2 id="tax-n-open">{n.openPoints}</h2>
-      {sorted.length === 0 && open.length === 0 ? (
-        <p className="muted">{n.noOpenPoints}</p>
-      ) : (
-        <ul className="tax-open-list">
-          {open.map((q) => (
+  const questionItems = open.map((q) => (
             <li
               key={`${q.key}-${q.owner_id ?? "household"}`}
               className="tax-open-item tax-open-info"
@@ -687,8 +682,8 @@ function OpenPoints({
                 </Link>
               </p>
             </li>
-          ))}
-          {sorted.map((warning, index) => (
+          ));
+  const warningItems = sorted.map((warning, index) => (
             <li
               key={`${warning.code}-${index}`}
               className={`tax-open-item tax-open-${warning.severity}`}
@@ -720,8 +715,28 @@ function OpenPoints({
                 </div>
               ) : null}
             </li>
-          ))}
-        </ul>
+          ));
+  const items = [...warningItems, ...questionItems];
+  return (
+    <section className="k-card k-top k-tone-warn tax-open" aria-labelledby="tax-n-open">
+      <CardHead icon="!" aside={items.length > 0 ? String(items.length) : undefined}>
+        <span id="tax-n-open">{n.openPoints}</span>
+      </CardHead>
+      {items.length === 0 ? (
+        <p className="k-oneline">{n.noOpenPoints}</p>
+      ) : (
+        <>
+          <ul className="tax-open-list">{items.slice(0, 5)}</ul>
+          {items.length > 5 ? (
+            <details className="k-fold">
+              <summary className="k-fold-toggle">
+                <span className="k-fold-o">{n.allPoints(items.length)}</span>
+                <span className="k-fold-c">{n.fewerPoints}</span>
+              </summary>
+              <ul className="tax-open-list">{items.slice(5)}</ul>
+            </details>
+          ) : null}
+        </>
       )}
     </section>
   );

@@ -287,6 +287,9 @@ test("the Anlage N tab names the open questions, the estimate panel the tax clas
 
   // A question's link opens the Jahresfragen at that question.
   await page.goto(`/tax/${YEAR}?tab=anlage-n`);
+  // More than five points fold under „Alle N Punkte ▾“ (phase 10 §7.39, D548).
+  const more = open.getByText(/^Alle \d+ Punkte ▾$/);
+  if (await more.isVisible()) await more.click();
   await open
     .getByRole("listitem")
     .filter({ hasText: "Leben Kinder im Haushalt" })
