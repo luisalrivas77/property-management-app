@@ -1,0 +1,16 @@
+# Crypto entries worth less than a cent (docs/phases/phase-10.md §7.42 (c), D594, 9 Dec 2026):
+# an exchange's or a wallet's movement a person would be asked about is booked by code when its
+# worth is below `below_eur` at the price of its Berlin day (the lots' price: that day's stored
+# row, never a spot read, D188 (4), D291), or the EUR amount the movement carries. Coming in it
+# is booked as `incoming` („Bonus oder Prämie“), going out as `outgoing` („Gebühr“). Without a
+# price of its day it is asked as before (never guessed).
+#
+# Rule data (principle 5), versioned by day: a new limit is a new version with its own `from`,
+# never an edit of an old one. The version in force on a movement's day is the latest whose
+# `from` is not after it. The first version starts with Bitcoin's first block, so it covers
+# every coin's history.
+versions:
+  - from: "2009-01-03"
+    below_eur: "0.01"
+    incoming: cashback_reward
+    outgoing: fee
