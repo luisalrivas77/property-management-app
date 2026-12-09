@@ -357,12 +357,16 @@ function LinePanel({
   const payments = useContext(PaymentsContext);
   const refs = line.sources ?? [];
   const facts = refs.map((ref) => (ref.kind === "allocation" && ref.id ? payments?.data?.get(ref.id) : undefined));
-  const parts = refs.map((ref) => centsOf(ref.amount));
+  // A source's part in this line: the amount the rule stated, else the whole payment's served amount.
+  const partOf = (index: number): string | null => refs[index]?.amount ?? facts[index]?.amount ?? null;
+  const parts = refs.map((_, index) => centsOf(partOf(index)));
   const total = centsOf(line.amount);
   const addsUp =
     refs.length > 0 &&
     total != null &&
     parts.every((p) => p != null) &&
+    // one direction only: a refund among the costs would need a „−“ the sum does not draw
+    (parts.every((p) => (p ?? 0) >= 0) || parts.every((p) => (p ?? 0) <= 0)) &&
     Math.abs(parts.reduce<number>((sum, p) => sum + (p ?? 0), 0)) === Math.abs(total);
   const sourceLabel = (index: number): string => {
     const ref = refs[index];
@@ -376,7 +380,7 @@ function LinePanel({
           key: `${ref.kind}-${ref.id ?? "rule"}-${index}`,
           op: (index === 0 ? "" : "+") as CalcLine["op"],
           label: sourceLabel(index),
-          value: f.money(String(ref.amount ?? "0").replace(/^-/, "")),
+          value: f.money(String(partOf(index) ?? "0").replace(/^-/, "")),
         })),
         { key: "line", op: "=", label: line.label, value: f.money(String(line.amount ?? "0").replace(/^-/, "")) },
       ]
