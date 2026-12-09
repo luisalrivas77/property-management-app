@@ -18,13 +18,14 @@ from hausbuch.rules.loan_schedule import build_schedule
 from hausbuch.schemas.api import DisbursementCorrection, ErrorKind, LoanCreateRequest, LoanPatch
 from hausbuch.schemas.document import Document
 from hausbuch.schemas.enums import EntityType, LinkTarget
-from hausbuch.schemas.loan import Loan, LoanSchedule, LoanSummary, LoanTerms
+from hausbuch.schemas.loan import Loan, LoanPayingAccount, LoanSchedule, LoanSummary, LoanTerms
 from hausbuch.services.context import CommandContext
 from hausbuch.services.documents import LOCAL_TIME_ZONE
 from hausbuch.services.loans import (
     correct_disbursement,
     create_loan,
     get_loan,
+    loan_paying_account,
     loan_schedule,
     loan_summary,
     update_loan,
@@ -110,3 +111,11 @@ def loan_summary_get(loan_id: UUID, cmd: Cmd) -> LoanSummary:
 @router.get("/loans/{loan_id}/documents")
 def loan_documents(loan_id: UUID, cmd: Cmd) -> list[Document]:
     return cmd.read(linked_documents(LinkTarget.LOAN, get_loan), loan_id)
+
+
+@router.get("/loans/{loan_id}/paying-account")
+def loan_paying_account_get(loan_id: UUID, cmd: Cmd) -> LoanPayingAccount:
+    """The own account the instalments are paid from, its name, and while none is chosen the
+    proposal from the confirmed instalments (phase 10 §7.41 (a), D577, D578). Choosing one is
+    PATCH /loans/{id} with paying_account_id."""
+    return cmd.read(loan_paying_account, loan_id)

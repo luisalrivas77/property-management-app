@@ -112,6 +112,8 @@ MIGRATION_TABLES = {
     "workspace_table_version_pending",
     # Phase 6 §19 (b″) (migration 0068)
     "carried_counterparty",
+    # Phase 10 §7.41 (a) (migration 0070)
+    "tenant_iban",
 }
 # Procrastinate's own tables (0005): not RLS'd, no workspace_id (D20). The one exclusion.
 QUEUE_TABLE_PREFIX = "procrastinate_"

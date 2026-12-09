@@ -269,6 +269,20 @@ tenant = Table(
     _updated_at(),
 )
 
+# Phase 10 §7.41 (a), D575 (migration 0070): a tenant's IBANs, mask + HMAC. In force while
+# removed_at is null; erasure deletes the rows. tenant.iban_masked/iban_hmac are no longer read.
+tenant_iban = Table(
+    "tenant_iban",
+    metadata,
+    _id(),
+    _workspace_id(),
+    _uuid("tenant_id"),
+    _text("iban_masked"),
+    Column("iban_hmac", LargeBinary, nullable=False),
+    _timestamp("removed_at", nullable=True, default=False),
+    _created_at(),
+)
+
 # --- Tenancy -----------------------------------------------------------------
 
 tenancy = Table(
@@ -345,6 +359,8 @@ loan = Table(
     Column(
         "interest_only_before_first_payment", Boolean, nullable=False, server_default=text("false")
     ),
+    # 0070 (phase 10 §7.41 (a), D577): the own account the instalments leave from.
+    _uuid("paying_account_id", nullable=True),
 )
 
 # --- Document links ----------------------------------------------------------

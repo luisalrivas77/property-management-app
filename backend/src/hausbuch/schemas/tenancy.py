@@ -29,14 +29,35 @@ class TenantCreate(Schema):
     iban: IbanInput | None = None  # write-only; stored as iban_masked + keyed HMAC
 
 
+class TenantIban(Schema):
+    """One of a tenant's IBANs in force (phase 10 §7.41 (a), D575), masked; `id` names it for
+    its removal."""
+
+    id: UUID
+    iban_masked: MaskedIban
+    created_at: datetime
+
+
 class Tenant(MutableRecord):
-    """Read shape. After erasure every personal field is null and erased_at is set."""
+    """Read shape. After erasure every personal field is null, `ibans` is empty and erased_at
+    is set. `ibans`: every IBAN in force, oldest first (D575); `iban_masked` is the last of
+    them (the one added last), None without one, for the screens that show one IBAN."""
 
     full_name: str | None
     email: str | None
     phone: str | None
     iban_masked: MaskedIban | None
+    ibans: list[TenantIban] = Field(default_factory=list)
     erased_at: datetime | None = None
+
+
+class TenantIbanAdd(Schema):
+    """POST /tenants/{id}/ibans (D575): one more IBAN; write-only, stored as mask + HMAC."""
+
+    # Validation errors never echo input: IBANs must not reach a log or an API error.
+    model_config = ConfigDict(extra="forbid", frozen=True, hide_input_in_errors=True)
+
+    iban: IbanInput
 
 
 class TenantIbanProposal(Schema):

@@ -315,7 +315,10 @@ TABLES: dict[str, frozenset[str]] = {
     ),
     "match_evidence": frozenset({"document", "document_extraction", "document_link", "loan"}),
     "match_loans": frozenset({"loan"}),
-    "match_tenancies": frozenset({"rent_schedule", "tenancy", "tenancy_tenant", "tenant", "unit"}),
+    # §7.41 (a), D575: the parties' IBANs from tenant_iban, no longer from tenant.
+    "match_tenancies": frozenset(
+        {"rent_schedule", "tenancy", "tenancy_tenant", "tenant_iban", "unit"}
+    ),
     "month_facts": frozenset(
         {
             "account",

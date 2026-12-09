@@ -12,6 +12,12 @@ from sqlalchemy import text
 from hausbuch.db.session import workspace_transaction
 from hausbuch.rules.errors import RuleError
 from hausbuch.rules.iban import BAD_CHECKSUM, iban_hmac
+from hausbuch.schemas.allocation import (
+    AllocationCategory,
+    MatchingRuleCreate,
+    RuleMatcher,
+    SplitMethod,
+)
 from hausbuch.schemas.document import RetentionPolicy
 from hausbuch.schemas.enums import (
     ActorType,
@@ -28,8 +34,16 @@ from hausbuch.services.errors import ConflictError, NotFoundError, RetentionHold
 from hausbuch.services.events import list_events
 from hausbuch.services.parties import tenancies_ever_of
 from hausbuch.services.properties import create_property
+from hausbuch.services.rules_learned import create_rule
 from hausbuch.services.tenancies import create_tenancy, end_tenancy, set_parties
-from hausbuch.services.tenants import create_tenant, erase_tenant, get_tenant, update_tenant
+from hausbuch.services.tenants import (
+    create_tenant,
+    erase_tenant,
+    get_tenant,
+    list_tenants,
+    remove_tenant_iban,
+    update_tenant,
+)
 from hausbuch.services.units import create_unit
 
 CREATED_AT = datetime(2026, 11, 5, 16, 0, tzinfo=UTC)
@@ -60,15 +74,26 @@ def _events(read, ws, tenant_id):
 
 
 def _stored(app_engine, ws, tenant_id):
-    """The raw row and every event about it, as text, to search for leaked data."""
+    """The raw row with its IBAN rows (phase 10 §7.41 (a), D575: the IBANs moved to
+    tenant_iban), the hash of the IBAN in force added last (None without one), and every event
+    about it, as text, to search for leaked data."""
     with workspace_transaction(app_engine, ws) as conn:
         row = conn.execute(
-            text("SELECT t::text, t.iban_hmac FROM tenant t WHERE id = :id"), {"id": tenant_id}
-        ).one()
+            text("SELECT t::text FROM tenant t WHERE id = :id"), {"id": tenant_id}
+        ).scalar_one()
+        ibans = conn.execute(
+            text(
+                "SELECT i::text, i.iban_hmac, i.removed_at FROM tenant_iban i"
+                " WHERE tenant_id = :id ORDER BY created_at, id"
+            ),
+            {"id": tenant_id},
+        ).all()
         events = conn.execute(
             text("SELECT e::text FROM event e WHERE entity_id = :id"), {"id": tenant_id}
         ).scalars()
-        return row[0], row[1], " ".join(events)
+        in_force = [i.iban_hmac for i in ibans if i.removed_at is None]
+        rows = " ".join([row, *(i[0] for i in ibans)])
+        return rows, (in_force[-1] if in_force else None), " ".join(events)
 
 
 def test_create_stores_mask_and_hmac_never_the_plaintext(app_engine, fresh_workspaces, read):
@@ -529,3 +554,94 @@ def test_the_event_log_lookup_stays_in_its_workspace(app_engine, run, fresh_work
         assert tenancies_ever_of(conn, [ben.id]) == {tenancy.id}
     with workspace_transaction(app_engine, a) as conn:
         assert tenancies_ever_of(conn, [ben.id]) == set()
+
+
+# --- Several IBANs per tenant (phase 10 §7.41 (a), D575) ------------------------------------
+
+
+def test_a_second_iban_is_added_and_the_first_kept(run, read, fresh_workspaces):
+    a, _ = fresh_workspaces
+    anna = _create(run, a)
+    both = run(a, update_tenant, anna.id, iban=OTHER_IBAN, iban_key=TEST_IBAN_KEY, now=LATER)
+    assert [i.iban_masked for i in both.ibans] == ["DE89 **** 3000", "AT61 **** 3201"]
+    assert both.iban_masked == "AT61 **** 3201"  # the one added last
+    assert read(a, get_tenant, anna.id) == both
+    assert read(a, list_tenants) == [both]
+    # The same IBAN again, in another spelling, is no change and no event.
+    spelled = "de89 3704 0044 0532 0130 00"
+    assert run(a, update_tenant, anna.id, iban=spelled, iban_key=TEST_IBAN_KEY) == both
+    assert [e.type for e in _events(read, a, anna.id)] == [
+        EventType.TENANT_CREATED,
+        EventType.TENANT_UPDATED,
+    ]
+
+
+def test_removing_one_iban_is_a_correction_on_the_record(run, read, app_engine, fresh_workspaces):
+    a, _ = fresh_workspaces
+    anna = _create(run, a)
+    both = run(a, update_tenant, anna.id, iban=OTHER_IBAN, iban_key=TEST_IBAN_KEY, now=LATER)
+    first = both.ibans[0]
+
+    left = run(a, remove_tenant_iban, anna.id, first.id, now=LATER)
+    assert [i.iban_masked for i in left.ibans] == ["AT61 **** 3201"]
+    changed = _events(read, a, anna.id)[-1]
+    assert changed.type is EventType.TENANT_UPDATED
+    assert changed.payload == {"changed_fields": ["iban"]}
+    # The removed row stays, with the time of its removal; nothing is overwritten.
+    with workspace_transaction(app_engine, a) as conn:
+        rows = conn.execute(
+            text(
+                "SELECT id, removed_at FROM tenant_iban WHERE tenant_id = :id"
+                " ORDER BY created_at, removed_at NULLS LAST"
+            ),
+            {"id": anna.id},
+        ).all()
+    assert [(r.id, r.removed_at) for r in rows] == [(first.id, LATER), (both.ibans[1].id, None)]
+    # Removing it again, or naming another tenant's, is not found and writes nothing.
+    bert = _create(run, a, TenantCreate(full_name="Bert Beispiel"))
+    for tenant_id, iban_id in ((anna.id, first.id), (bert.id, both.ibans[1].id)):
+        with pytest.raises(NotFoundError):
+            run(a, remove_tenant_iban, tenant_id, iban_id)
+    assert len(_events(read, a, anna.id)) == 3
+    # A removed IBAN may be added again.
+    back = run(a, update_tenant, anna.id, iban=IBAN, iban_key=TEST_IBAN_KEY, now=LATER)
+    assert sorted(i.iban_masked for i in back.ibans) == ["AT61 **** 3201", "DE89 **** 3000"]
+
+
+def test_erasure_deletes_every_iban_and_scrubs_by_each(run, read, app_engine, fresh_workspaces):
+    """Every IBAN the tenant has or had (a removed one too) leaves with the erasure, and the
+    learned rules on any of them are disabled."""
+    a, _ = fresh_workspaces
+    anna = _create(run, a)
+    both = run(a, update_tenant, anna.id, iban=OTHER_IBAN, iban_key=TEST_IBAN_KEY)
+    run(a, remove_tenant_iban, anna.id, both.ibans[0].id)
+    rules = [
+        run(
+            a,
+            create_rule,
+            MatchingRuleCreate(
+                matcher=RuleMatcher(
+                    counterparty_iban_hmac=iban_hmac(iban, TEST_IBAN_KEY).hex(),
+                    amount_sign="credit",
+                ),
+                split_method=SplitMethod.SINGLE_CATEGORY,
+                category=AllocationCategory.RENT_COLD,
+            ),
+        ).id
+        for iban in (IBAN, OTHER_IBAN)
+    ]
+
+    erased = run(a, erase_tenant, anna.id, now=LATER)
+    assert (erased.ibans, erased.iban_masked) == ([], None)
+    assert _events(read, a, anna.id)[-1].payload == _erased("no_tenancy") | {"rules_disabled": 2}
+    with workspace_transaction(app_engine, a) as conn:
+        left = conn.execute(
+            text("SELECT count(*) FROM tenant_iban WHERE tenant_id = :id"), {"id": anna.id}
+        ).scalar_one()
+        enabled = conn.execute(
+            text("SELECT bool_or(enabled) FROM matching_rule WHERE id = ANY(:ids)"),
+            {"ids": rules},
+        ).scalar_one()
+    assert (left, enabled) == (0, False)
+    with pytest.raises(ConflictError, match="erased"):
+        run(a, update_tenant, anna.id, iban=IBAN, iban_key=TEST_IBAN_KEY)

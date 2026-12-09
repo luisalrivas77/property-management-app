@@ -2144,6 +2144,108 @@
         }
       }
     },
+    "/api/tenants/{tenant_id}/ibans": {
+      "post": {
+        "summary": "Tenant Iban Add",
+        "description": "One more IBAN on the tenant's list (phase 10 §7.41 (a), D575); one already in force is no\nchange. Rent from any IBAN in force is the tenant's.",
+        "operationId": "tenant_iban_add_api_tenants__tenant_id__ibans_post",
+        "parameters": [
+          {
+            "name": "tenant_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Tenant Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TenantIbanAdd"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Tenant"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/tenants/{tenant_id}/ibans/{tenant_iban_id}": {
+      "delete": {
+        "summary": "Tenant Iban Remove",
+        "description": "The IBAN leaves the tenant's list (D575): recorded as a correction (its row keeps the\nremoval time, tenant.updated names the field); 404 for one not in force on this tenant.",
+        "operationId": "tenant_iban_remove_api_tenants__tenant_id__ibans__tenant_iban_id__delete",
+        "parameters": [
+          {
+            "name": "tenant_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Tenant Id"
+            }
+          },
+          {
+            "name": "tenant_iban_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Tenant Iban Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Tenant"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/tenants/{tenant_id}/iban-proposal": {
       "get": {
         "summary": "Tenant Iban Proposal Get",
@@ -3554,6 +3656,47 @@
                     "$ref": "#/components/schemas/Document"
                   },
                   "title": "Response Loan Documents Api Loans  Loan Id  Documents Get"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/loans/{loan_id}/paying-account": {
+      "get": {
+        "summary": "Loan Paying Account Get",
+        "description": "The own account the instalments are paid from, its name, and while none is chosen the\nproposal from the confirmed instalments (phase 10 §7.41 (a), D577, D578). Choosing one is\nPATCH /loans/{id} with paying_account_id.",
+        "operationId": "loan_paying_account_get_api_loans__loan_id__paying_account_get",
+        "parameters": [
+          {
+            "name": "loan_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Loan Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LoanPayingAccount"
                 }
               }
             }
@@ -37180,6 +37323,18 @@
           },
           "terms": {
             "$ref": "#/components/schemas/LoanTerms"
+          },
+          "paying_account_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Paying Account Id"
           }
         },
         "additionalProperties": false,
@@ -37497,11 +37652,102 @@
               }
             ],
             "title": "Account Iban"
+          },
+          "paying_account_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Paying Account Id"
           }
         },
         "additionalProperties": false,
         "type": "object",
         "title": "LoanPatch"
+      },
+      "LoanPayingAccount": {
+        "properties": {
+          "account_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Account Id"
+          },
+          "label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Label"
+          },
+          "proposal": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LoanPayingAccountProposal"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "account_id",
+          "label",
+          "proposal"
+        ],
+        "title": "LoanPayingAccount",
+        "description": "GET /loans/{id}/paying-account (phase 10 §7.41 (a), D577, D578): the account chosen, its\nname, and a proposal while none is chosen (never stored without the person's choice)."
+      },
+      "LoanPayingAccountProposal": {
+        "properties": {
+          "account_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Account Id"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "instalments": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Instalments"
+          },
+          "last_paid_on": {
+            "type": "string",
+            "format": "date",
+            "title": "Last Paid On"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "account_id",
+          "label",
+          "instalments",
+          "last_paid_on"
+        ],
+        "title": "LoanPayingAccountProposal",
+        "description": "The own account the loan's confirmed instalments were paid from (D578): the one the\nlatest of them left, with how many of them left it."
       },
       "LoanSchedule": {
         "properties": {
@@ -55096,6 +55342,13 @@
             ],
             "title": "Iban Masked"
           },
+          "ibans": {
+            "items": {
+              "$ref": "#/components/schemas/TenantIban"
+            },
+            "type": "array",
+            "title": "Ibans"
+          },
           "erased_at": {
             "anyOf": [
               {
@@ -55122,7 +55375,7 @@
           "iban_masked"
         ],
         "title": "Tenant",
-        "description": "Read shape. After erasure every personal field is null and erased_at is set."
+        "description": "Read shape. After erasure every personal field is null, `ibans` is empty and erased_at\nis set. `ibans`: every IBAN in force, oldest first (D575); `iban_masked` is the last of\nthem (the one added last), None without one, for the screens that show one IBAN."
       },
       "TenantCreate": {
         "properties": {
@@ -55173,6 +55426,51 @@
           "full_name"
         ],
         "title": "TenantCreate"
+      },
+      "TenantIban": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "iban_masked": {
+            "type": "string",
+            "pattern": "^[A-Z]{2}[0-9]{2} \\*{4} [A-Z0-9]{4}$",
+            "title": "Iban Masked"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "iban_masked",
+          "created_at"
+        ],
+        "title": "TenantIban",
+        "description": "One of a tenant's IBANs in force (phase 10 §7.41 (a), D575), masked; `id` names it for\nits removal."
+      },
+      "TenantIbanAdd": {
+        "properties": {
+          "iban": {
+            "type": "string",
+            "maxLength": 42,
+            "minLength": 15,
+            "title": "Iban"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "iban"
+        ],
+        "title": "TenantIbanAdd",
+        "description": "POST /tenants/{id}/ibans (D575): one more IBAN; write-only, stored as mask + HMAC."
       },
       "TenantIbanFromPayment": {
         "properties": {

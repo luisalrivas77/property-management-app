@@ -223,6 +223,8 @@ class LoanPatch(Patch):
     follow_up_rate: Rate | None = None
     interest_only_before_first_payment: bool = Field(default=None)
     account_iban: IbanInput | None = None  # write-only; null removes it
+    # Phase 10 §7.41 (a), D577: the own account the instalments leave from; null clears it.
+    paying_account_id: UUID | None = None
 
 
 class TenancyPatch(Patch):

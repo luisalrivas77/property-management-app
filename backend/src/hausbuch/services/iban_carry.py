@@ -21,7 +21,7 @@ from hausbuch.db.tables import allocation as allocation_table
 from hausbuch.db.tables import carried_counterparty as carry_table
 from hausbuch.db.tables import matching_rule as rule_table
 from hausbuch.db.tables import statement_import as import_table
-from hausbuch.db.tables import tenant as tenant_table
+from hausbuch.db.tables import tenant_iban as tenant_iban_table
 from hausbuch.db.tables import transaction as transaction_table
 from hausbuch.jobs import enqueue
 from hausbuch.rules import statements as rules
@@ -219,9 +219,14 @@ def rematch_carried(
         triggers += [
             (enqueue.TRIGGER_TENANT, tenant_id)
             for tenant_id in conn.execute(
-                select(tenant_table.c.id)
-                .where(tenant_table.c.iban_hmac.in_(hmacs))
-                .order_by(tenant_table.c.id)
+                # D575: any IBAN in force of the tenant's list.
+                select(tenant_iban_table.c.tenant_id)
+                .where(
+                    tenant_iban_table.c.iban_hmac.in_(hmacs),
+                    tenant_iban_table.c.removed_at.is_(None),
+                )
+                .distinct()
+                .order_by(tenant_iban_table.c.tenant_id)
             ).scalars()
         ]
         acc = account_table.c
