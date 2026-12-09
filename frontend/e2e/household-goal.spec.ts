@@ -43,6 +43,14 @@ function monthsAhead(ahead: number): string {
 }
 
 const TODAY = berlinToday();
+// A date the page writes comes from the browser's own clock (todayIso), which on CI is UTC: for
+// the first hour after midnight in Berlin it is still yesterday there, so compare with that.
+const browserToday = (page: Page) =>
+  page.evaluate(() => {
+    const d = new Date();
+    const pad = (n: number) => String(n).padStart(2, "0");
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  });
 
 function emptyGoal(): HouseholdGoal {
   return { word: "none", goal: null, choice: null, issue: null, scenarios: [], unreachable: null, todos: [] };
@@ -225,7 +233,7 @@ test("no goal: Übersicht leads to the form, saving the goal shows its word ther
   expect(body.levers.goal?.kind).toBe("net_worth");
   expect(body.levers.goal?.target).toBe("500000.00");
   expect(body.levers.goal?.due_month).toBe(`${year}-12`);
-  expect(body.levers.goal?.set_on).toBe(TODAY);
+  expect(body.levers.goal?.set_on).toBe(await browserToday(page));
   expect(body.levers.goal_choice ?? null).toBeNull();
 
   // The panel closes; the tab shows the word and the two monthly figures.
@@ -336,7 +344,7 @@ test("a spending scenario is adopted as the budget after the in-page confirmatio
   expect(body.levers.goal).toEqual(goal);
   expect(body.levers.spending_changes).toEqual(SCENARIOS[0]!.spending_changes);
   expect(body.levers.goal_choice?.spending).toBe("wants_only");
-  expect(body.levers.goal_choice?.spending_chosen_on).toBe(TODAY);
+  expect(body.levers.goal_choice?.spending_chosen_on).toBe(await browserToday(page));
 
   await expect(panel).toHaveCount(0);
   await expect(card).toContainText("Mit eurem Budget „Nur Wünsche kürzen“ erreicht ihr es");
@@ -504,7 +512,7 @@ test("„Diesem Weg folgen“ saves the route's return with its day, and „Nich
   expect(first.levers.goal).toEqual(goal);
   expect(first.levers.spending_changes).toEqual([]);
   expect(first.levers.goal_choice?.investment).toBe("more_return");
-  expect(first.levers.goal_choice?.investment_chosen_on).toBe(TODAY);
+  expect(first.levers.goal_choice?.investment_chosen_on).toBe(await browserToday(page));
   expect(first.levers.goal_choice?.spending ?? null).toBeNull();
 
   await expect(follow).toContainText("ihr folgt ihm");

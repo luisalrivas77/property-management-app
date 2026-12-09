@@ -779,6 +779,12 @@ button.link.tax-sources-button {
  * head and its two buttons. */
 .angaben-topic-screen > h2 { margin: 0; font-size: 24px; font-weight: 900; color: var(--kit-text, var(--text)); }
 .angaben-topic-screen > .k-eyebrow { margin: 0; }
+/* One 12px gap between the topic screen's blocks. Before, the question card (.fragen-embedded)
+ * and the cards had a margin of 0, which beat the stack's spacing, so on the pay step the buttons,
+ * the question card and „Was noch fehlt“ touched (Luis's phone, 9 Dec 2026). */
+.stack.angaben-topic-screen { display: flex; flex-direction: column; gap: 12px; }
+.stack.angaben-topic-screen > * { margin: 0; }
+.stack.angaben-topic-screen > .k-eyebrow + h2 { margin-top: -8px; }
 .angaben-topic-screen > .card,
 .angaben-topic-screen .card.angaben-without {
   margin: 0;
