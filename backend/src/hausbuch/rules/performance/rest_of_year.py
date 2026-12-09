@@ -359,6 +359,25 @@ def _in_year(day: date, year: int) -> int:
     return day.month if day.year == year else (1 if day.year < year else 12)
 
 
+def line_month(a: AllocationFact, year: int) -> int:
+    """The month of `year` a counted line belongs to: its service month, else its booking
+    month; January for a line of an earlier year counted in this one (§7.28 (g))."""
+    return _in_year(a.service_period.start if a.service_period else a.booking_date, year)
+
+
+def in_months(
+    rows: Iterable[AllocationFact], year: int, first: int, last: int
+) -> list[AllocationFact]:
+    """The counted lines of `year` that belong to the months `first`..`last` (line_month)."""
+    return [a for a in rows if first <= line_month(a, year) <= last]
+
+
+def rest_in_months(rest: RestOfYear, first: int, last: int) -> Decimal:
+    """The forecast's net cash of the months `first`..`last` only."""
+    rows = tuple(row for row in rest.rows if first <= row.month <= last)
+    return RestOfYear(through_month=rest.through_month, months=(), rows=rows).net_cash
+
+
 def first_booked_month(rows: Iterable[AllocationFact], year: int) -> int | None:
     """§7.28 (g): the first month a line counted in `year` belongs to (its service month, else
     its booking month; January for a line of an earlier year counted in this one)."""

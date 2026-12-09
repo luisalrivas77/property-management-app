@@ -208,7 +208,8 @@ def test_the_main_figure_is_the_running_years_cash_before_tax_per_month_held(cli
     year's cash before the tax effect (GET …/performance/actuals' `rest_of_year.year_net_cash`
     plus the year's tax effect; on 31 December the year's `net_cash` plus it) ÷ the months the
     flat is held in the year (from the handover's month in the purchase year), half-up to the
-    cent; GET /properties/page serves the same card."""
+    cent (no line before the handover here, so D608 changes nothing); GET /properties/page
+    serves the same card."""
     today = datetime.now(LOCAL_TIME_ZONE).date()
     handover = date(today.year, 7, 1) if today.month >= 7 else date(today.year, 1, 1)
     pid = new_property(

@@ -179,7 +179,12 @@ def running_year_cash(
     before the purchase year) to December, or to the month of the end of ownership in its year:
     (cash, first month, last month). None when the flat is not held in today's year. From the
     card's own draft facts and loans' terms: no read. Raises RuleError for a loan whose terms
-    never amortise."""
+    never amortise.
+
+    D608 (9 Dec 2026, amends D607): the cash and the months cover the same months: only the
+    lines that belong to the months held (rest_of_year.line_month: a loan payment booked before
+    the handover is left out) and the forecast's rows of those months. The lines before the
+    handover still count everywhere else (the year's actuals, the payback, the sale)."""
     prop = facts.property
     year = today.year
     ended = prop.ownership_ended_on
@@ -188,9 +193,10 @@ def running_year_cash(
     first = prop.purchase_date.month if prop.purchase_date.year == year else 1
     last = ended.month if ended is not None and ended.year == year else 12
     rows = R.counted_rows(facts, year)
-    current = actual_year_before_tax(facts, year, today, rows=rows)
+    held = R.in_months(rows, year, first, last)
+    current = actual_year_before_tax(facts, year, today, rows=held)
     found = R.forecast_of(facts, loans, today, rows=rows)
-    rest = found.rest.net_cash if found is not None else Decimal(0)
+    rest = R.rest_in_months(found.rest, first, last) if found is not None else Decimal(0)
     return current.net_cash + rest, first, last
 
 

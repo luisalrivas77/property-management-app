@@ -1285,56 +1285,60 @@ def movement_chains(
     return chains
 
 
-def _events(conn: Connection, ids: Iterable[UUID], event_type: EventType) -> list[Row]:
-    """The movement events of one type on the rows `ids`, oldest first (the entity index)."""
-    from ..transfers import _among  # transfers imports the statement services
-
-    e = event_table.c
-    wanted = list(set(ids))
-    if not wanted:
-        return []
-    return conn.execute(
-        select(e.entity_id, e.seq, e.actor_type, e.payload["kind"].astext.label("kind"))
-        .where(
-            e.entity_type == EntityType.MOVEMENT.value,
-            _among(e.entity_id, wanted),
-            e.type == event_type.value,
-        )
-        .order_by(e.seq)
-    ).all()
-
-
 def _answers(conn: Connection, account_id: UUID, ids: Sequence[UUID]) -> dict[UUID, _Answer]:
     """D600: which of the account's current, confirmed movements `ids` hold an answer: the
     movement (or a row before it) was proposed, and confirmed after its last proposal. The
     answer is the first confirmation after that proposal: by the app when its actor is a system
     one (§7.42 (c)'s booking by code, D596 amended), else by a person. A movement imported
     confirmed (a trade, a reward, an EUR transfer, D166) or a balance correction was never
-    proposed and holds none. Three reads for all of them: the chains, the proposals, and the
-    confirmations of the chains that were proposed."""
-    chains = movement_chains(conn, [account_id], ids)
-    head = {row: current for current, rows in chains.items() for row in rows}
-    last_proposed: dict[UUID, Row] = {}
-    for event in _events(conn, head, EventType.MOVEMENT_PROPOSED):
-        last_proposed[head[event.entity_id]] = event
-    if not last_proposed:
+    proposed and holds none. One read for all of them: each movement's chain (`superseded_by`
+    walked back within the account, by the account index) joined to its proposals and
+    confirmations (the event log's entity index), oldest first."""
+    from ..transfers import _among  # transfers imports the statement services
+
+    if not ids:
         return {}
-    rows = [row for current in last_proposed for row in chains[current]]
-    first_confirmed: dict[UUID, Row] = {}
-    for event in _events(conn, rows, EventType.MOVEMENT_CONFIRMED):
-        current = head[event.entity_id]
-        if event.seq > last_proposed[current].seq and current not in first_confirmed:
-            first_confirmed[current] = event
-    return {
-        current: _Answer(
-            proposed_kind=MovementKind(last_proposed[current].kind),
-            by_app=confirmed.actor_type == ActorType.SYSTEM.value,
+    m, e = movement_table.c, event_table.c
+    start = select(m.id.label("head"), m.id.label("row")).where(_among(m.id, list(ids)))
+    chain = start.cte("chain", recursive=True)
+    before = movement_table.alias("before")
+    chain = chain.union_all(
+        select(chain.c.head, before.c.id).where(
+            before.c.account_id == account_id, before.c.superseded_by == chain.c.row
         )
-        for current, confirmed in first_confirmed.items()
-    }
+    )
+    events = conn.execute(
+        select(chain.c.head, e.type, e.seq, e.actor_type, e.payload["kind"].astext.label("kind"))
+        .join(event_table, e.entity_id == chain.c.row)
+        .where(
+            e.entity_type == EntityType.MOVEMENT.value,
+            e.type.in_([EventType.MOVEMENT_PROPOSED.value, EventType.MOVEMENT_CONFIRMED.value]),
+        )
+        .order_by(e.seq)
+    ).all()
+    proposed: dict[UUID, Row] = {}
+    for event in events:
+        if event.type == EventType.MOVEMENT_PROPOSED.value:
+            proposed[event.head] = event
+    out: dict[UUID, _Answer] = {}
+    for event in events:
+        last = proposed.get(event.head)
+        if (
+            event.type == EventType.MOVEMENT_CONFIRMED.value
+            and last is not None
+            and event.seq > last.seq
+            and event.head not in out
+        ):
+            out[event.head] = _Answer(
+                proposed_kind=MovementKind(last.kind),
+                by_app=event.actor_type == ActorType.SYSTEM.value,
+            )
+    return out
 
 
-def _linked_ids(conn: Connection, ids: Sequence[UUID]) -> set[UUID]:
+def _linked_ids(
+    conn: Connection, ids: Sequence[UUID], *, links: Sequence[Row] | None = None
+) -> set[UUID]:
     """D603: the movements of `ids` a current transfer link holds (a coin link to a wallet's
     leg, an EUR leg paired with its bank line, a learned link: link_by_hand, the matchers).
     Current as services.transfers._current_links counts it (as chain.transfers.learned_links
@@ -1348,7 +1352,7 @@ def _linked_ids(conn: Connection, ids: Sequence[UUID]) -> set[UUID]:
     wanted = set(ids)
     return {
         i
-        for r in _current_links(conn)
+        for r in (_current_links(conn) if links is None else links)
         for i in (r.out_movement_id, r.in_movement_id)
         if i in wanted
     }
@@ -1531,14 +1535,18 @@ def exchange_movements(conn: Connection, account_id: UUID) -> list[ExchangeMovem
         .order_by(m.occurred_at.desc(), m.id)
     ).all()
     from ..chain import transfers as chain_transfers
+    from ..transfers import _current_links
 
-    released = chain_transfers.learned_links(conn, [r.id for r in rows])
+    # one read of the current links (each kept read checks the data version once) for both
+    # „Verknüpfung lösen“ and the answers a link holds
+    links = _current_links(conn)
+    released = chain_transfers.learned_links(conn, [r.id for r in rows], links=links)
     # §7.43 (a), D600, D603: who answered each answered movement, and whether a link holds it
     candidates = [
         r.id for r in rows if r.status == MovementStatus.CONFIRMED.value and r.group_id is None
     ]
     answered = _answers(conn, account_id, candidates)
-    linked = _linked_ids(conn, list(answered))
+    linked = _linked_ids(conn, list(answered), links=links)
     out = []
     for r in rows:
         kind, status = MovementKind(r.kind), MovementStatus(r.status)
