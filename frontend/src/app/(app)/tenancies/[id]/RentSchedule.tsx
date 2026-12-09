@@ -16,7 +16,7 @@ import { DocumentPicker } from "@/components/documents";
 import { loadPauschaleChange, type PauschaleChange } from "@/components/flatRate";
 import { collector, Field, FormBanner, Submit, useFormErrors } from "@/components/form";
 import { DetailPanel, useDetail } from "@/components/DetailPanel";
-import { Buttons, Card } from "@/components/kit";
+import { Buttons, Card, CardHead, Chip, LinkRow, OneLine, RowList } from "@/components/kit";
 import { todayIso } from "@/components/format";
 import { decimalInput, toMoneyString } from "@/components/input";
 import { RENT_CHANGE_REASON } from "@/components/labels";
@@ -24,7 +24,6 @@ import { ActionDialog, Facts, Loading, Notice } from "@/components/ui";
 import { useLoad } from "@/components/useLoad";
 import { useFormat, useT } from "@/i18n";
 import { tenancies } from "@/i18n/tenancies";
-import { Icon } from "@/lib/icons";
 
 import "@/components/pageRows.css";
 
@@ -52,7 +51,7 @@ export function useRentSchedule({
   prefillPauschale?: boolean;
   /** Called once a pre-filled change was saved, so the page can drop the link's parameter. */
   onPrefillDone?: () => void;
-}): { body: ReactNode; panel: ReactNode } {
+}): { body: ReactNode; panel: ReactNode; current: RentScheduleEntry | null | undefined } {
   const t = useT(tenancies);
   const f = useFormat();
   const detail = useDetail("rentrow");
@@ -129,62 +128,61 @@ export function useRentSchedule({
     </DetailPanel>
   ) : null;
 
+  // Mockup 35d frame 20 (§7.44 (c)): the Mietstaffel as a card of rows; a row opens its panel.
   const body = (
-    <div className="stack">
+    <Card variant="top" tone="cs" label={t.schedule}>
+      <CardHead icon="S" aside={schedule.data ? String(rows.length) : undefined}>
+        {t.schedule}
+      </CardHead>
       {note ? <Notice>{note}</Notice> : null}
       <Loading state={schedule}>
         {({ rows: list, current }) =>
           list.length === 0 ? (
-            <p className="muted">{t.noRent}</p>
+            <OneLine>{t.noRent}</OneLine>
           ) : (
-            <ul className="detail-rows" aria-label={t.schedule}>
+            <RowList label={t.schedule}>
               {list.map((row) => (
-                <li key={row.id} className={superseded.has(row.id) ? "superseded" : undefined}>
-                  <a {...detail.linkProps(row.id)} className="detail-row">
-                    <span className="detail-row-text">
-                      <span className="detail-row-title">
-                        {t.rowTitle(f.date(row.effective_from))}
-                        {current?.id === row.id ? <span className="badge">{t.currentBadge}</span> : null}
-                      </span>
-                      <span className="detail-row-sub">
-                        {superseded.has(row.id) ? t.replaced : RENT_CHANGE_REASON[row.reason]}
-                      </span>
+                <LinkRow
+                  key={row.id}
+                  link={detail.linkProps(row.id)}
+                  label={
+                    <span className={superseded.has(row.id) ? "rs-struck" : undefined}>
+                      {t.rowTitle(f.date(row.effective_from))}
+                      {current?.id === row.id ? <Chip neutral>{t.currentBadge.trim()}</Chip> : null}
                     </span>
-                    <span className="num row-amount">{t.rowAmount(f.money(row.cold_rent), f.money(row.operating_costs_prepayment))}</span>
-                    <Icon name="chevronRight" size={18} />
-                  </a>
-                </li>
+                  }
+                  sub={superseded.has(row.id) ? t.replaced : RENT_CHANGE_REASON[row.reason]}
+                  figure={<span className={superseded.has(row.id) ? "rs-struck" : undefined}>{t.rowAmount(f.money(row.cold_rent), f.money(row.operating_costs_prepayment))}</span>}
+                />
               ))}
-            </ul>
+            </RowList>
           )
         }
       </Loading>
-      <div>
-        <ActionDialog
-          key={prefillReady ? "prefill" : "plain"}
-          label={t.rentChange}
-          title={t.rentChangeTitle}
-          buttonClass=""
-          disabled={tenancy.end_date !== null && tenancy.end_date < today}
-          initialOpen={prefillReady}
-        >
-          {(close) => (
-            <RentChangeForm
-              tenancy={tenancy}
-              latest={latest}
-              initial={prefillReady ? (prefill.data ?? undefined) : undefined}
-              onDone={() => {
-                close();
-                changed(t.rentChangeSaved);
-                if (prefillReady) onPrefillDone?.();
-              }}
-            />
-          )}
-        </ActionDialog>
-      </div>
-    </div>
+      <ActionDialog
+        key={prefillReady ? "prefill" : "plain"}
+        label={t.rentChange}
+        title={t.rentChangeTitle}
+        buttonClass="k-btn k-sec"
+        disabled={tenancy.end_date !== null && tenancy.end_date < today}
+        initialOpen={prefillReady}
+      >
+        {(close) => (
+          <RentChangeForm
+            tenancy={tenancy}
+            latest={latest}
+            initial={prefillReady ? (prefill.data ?? undefined) : undefined}
+            onDone={() => {
+              close();
+              changed(t.rentChangeSaved);
+              if (prefillReady) onPrefillDone?.();
+            }}
+          />
+        )}
+      </ActionDialog>
+    </Card>
   );
-  return { body, panel };
+  return { body, panel, current: schedule.data?.current };
 }
 
 /** The row in force last: the latest effective_from among the rows no correction replaced. */

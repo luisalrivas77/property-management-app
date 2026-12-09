@@ -64,7 +64,15 @@ export default function LoanPage() {
   }
 
   const panel =
-    schedule.data && scheduleRowOpen(schedule.data, rates, years) ? <SchedulePanel schedule={schedule.data} rates={rates} years={years} backLabel={t.schedule} /> : null;
+    schedule.data && scheduleRowOpen(schedule.data, rates, years) ? (
+      <SchedulePanel
+        schedule={schedule.data}
+        rates={rates}
+        years={years}
+        backLabel={t.schedule}
+        eyebrow={data.data ? `${data.data.property.label} · ${t.loanEyebrow}` : undefined}
+      />
+    ) : null;
 
   return (
     <section className="loan-page">

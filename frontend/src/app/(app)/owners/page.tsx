@@ -10,7 +10,9 @@ import { useState, type FormEvent } from "react";
 import { api, ok } from "@/api/client";
 import type { Owner, StateCode } from "@/api/schemas";
 import { collector, Field, FormBanner, Submit, useFormErrors } from "@/components/form";
-import { Buttons, Card } from "@/components/kit";
+import { DetailLayout, DetailPanel, useDetail } from "@/components/DetailPanel";
+import { Buttons, Card, CardHead, LinkRow, PanelHead, RowList } from "@/components/kit";
+import { Letter } from "@/components/propertyAreaRows";
 import Link from "next/link";
 
 import { blankToNull } from "@/components/input";
@@ -27,97 +29,96 @@ const KEYS = ["full_name", "tax_id_ref", "church_tax", "tax_state"] as const;
 export default function OwnersPage() {
   const t = useT(ownersText);
   const owners = useLoad(loadOwners);
-  const [editing, setEditing] = useState<string | null>(null);
+  const detail = useDetail("eigentuemer");
   const [saved, setSaved] = useState<string | null>(null);
+  const open = detail.id ? owners.data?.find((owner) => owner.id === detail.id) : undefined;
+
+  // Mockup 35d frames 29 and 30 (§7.44 (c)): the owners as one card of rows; a row opens the same
+  // form (same fields, same save) in a panel. The create form keeps its place and its anchor.
+  const panel = open ? (
+    <DetailPanel title={open.full_name} backLabel={t.back} onClose={detail.close}>
+      <PanelHead eyebrow={t.editEyebrow} />
+      <OwnerForm
+        key={open.id}
+        owner={open}
+        onDone={(message) => {
+          detail.close();
+          setSaved(message);
+          owners.reload();
+        }}
+        onCancel={detail.close}
+      />
+    </DetailPanel>
+  ) : null;
 
   return (
-    <section>
-      <h1>{t.title}</h1>
-      <p className="muted">{t.intro}</p>
-      {saved ? <Notice>{saved}</Notice> : null}
-      <Loading state={owners}>
-        {(list) =>
-          list.length === 0 ? (
-            <p className="muted">
-              {t.noneYetBefore}
-              <a href="#eigentuemer-anlegen">{t.createOwner}</a>
-              {t.noneYetAfter}
+    <DetailLayout panel={panel}>
+      <section>
+        <div className="page-head">
+          <h1>{t.title}</h1>
+          <span className="spacer" />
+          <a href="#eigentuemer-anlegen" className="button-link">
+            {t.createOwner}
+          </a>
+        </div>
+        <p className="muted">{t.intro}</p>
+        {saved ? <Notice>{saved}</Notice> : null}
+        <div className="k-stack">
+          <Loading state={owners}>
+            {(list) =>
+              list.length === 0 ? (
+                <p className="muted">
+                  {t.noneYetBefore}
+                  <a href="#eigentuemer-anlegen">{t.createOwner}</a>
+                  {t.noneYetAfter}
+                </p>
+              ) : (
+                <Card variant="top" tone="kb" label={t.title}>
+                  <CardHead icon="E" aside={String(list.length)}>
+                    {t.title}
+                  </CardHead>
+                  <RowList label={t.title}>
+                    {list.map((owner) => (
+                      <LinkRow
+                        key={owner.id}
+                        link={detail.linkProps(owner.id)}
+                        lead={<Letter tone="e">{owner.full_name.slice(0, 1).toUpperCase()}</Letter>}
+                        label={owner.full_name}
+                        sub={t.rowSub(
+                          owner.tax_id_ref ?? "–",
+                          owner.church_tax && owner.tax_state ? t.churchTaxYes(STATE_CODE[owner.tax_state]) : t.churchTaxNo,
+                        )}
+                      />
+                    ))}
+                  </RowList>
+                </Card>
+              )
+            }
+          </Loading>
+          <Card variant="top" tone="cfe" label={t.income}>
+            <CardHead icon="E">
+              <span id="einkommen">{t.income}</span>
+            </CardHead>
+            <p id="kinder" className="k-oneline">
+              {t.incomeMoved}
             </p>
-          ) : (
-            <div className="table-wrap">
-              <table>
-                <thead>
-                  <tr>
-                    <th>{t.colName}</th>
-                    <th>{t.colTaxIdRef}</th>
-                    <th>{t.colChurchTax}</th>
-                    <th />
-                  </tr>
-                </thead>
-                <tbody>
-                  {list.map((owner) =>
-                    editing === owner.id ? (
-                      <tr key={owner.id}>
-                        <td colSpan={4}>
-                          <OwnerForm
-                            owner={owner}
-                            onDone={(message) => {
-                              setEditing(null);
-                              setSaved(message);
-                              owners.reload();
-                            }}
-                            onCancel={() => setEditing(null)}
-                          />
-                        </td>
-                      </tr>
-                    ) : (
-                      <tr key={owner.id}>
-                        <td>{owner.full_name}</td>
-                        <td>{owner.tax_id_ref ?? "–"}</td>
-                        <td>{owner.church_tax && owner.tax_state ? t.churchTaxYes(STATE_CODE[owner.tax_state]) : t.churchTaxNo}</td>
-                        <td>
-                          <button
-                            type="button"
-                            className="link"
-                            onClick={() => {
-                              setSaved(null);
-                              setEditing(owner.id);
-                            }}
-                          >
-                            {t.edit}
-                          </button>
-                        </td>
-                      </tr>
-                    ),
-                  )}
-                </tbody>
-              </table>
-            </div>
-          )
-        }
-      </Loading>
-      <h2 id="einkommen">{t.income}</h2>
-      <div className="card stack">
-        <p id="kinder" className="muted">
-          {t.incomeMoved}
-        </p>
-        <p id="haushalt">
-          <Link className="button-link" href={taxFormHref("angaben", { year: new Date().getFullYear(), propertyId: null, ownerId: null })}>
-            {t.openYourDetails}
-          </Link>
-        </p>
-      </div>
-      <h2 id="eigentuemer-anlegen">{t.createOwner}</h2>
-      <div className="card">
-        <OwnerForm
-          key={owners.data?.length ?? 0}
-          onDone={(message) => {
-            setSaved(message);
-            owners.reload();
-          }}
-        />
-      </div>
-    </section>
+            <p id="haushalt">
+              <Link className="button-link" href={taxFormHref("angaben", { year: new Date().getFullYear(), propertyId: null, ownerId: null })}>
+                {t.openYourDetails}
+              </Link>
+            </p>
+          </Card>
+          <h2 id="eigentuemer-anlegen">{t.createOwner}</h2>
+          <OwnerForm
+            key={owners.data?.length ?? 0}
+            onDone={(message) => {
+              setSaved(message);
+              owners.reload();
+            }}
+          />
+        </div>
+      </section>
+    </DetailLayout>
   );
 }
 

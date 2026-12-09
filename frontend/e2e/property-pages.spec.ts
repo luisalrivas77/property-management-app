@@ -51,9 +51,11 @@ test("a loan's instalment opens its interest and repayment in the panel, on a ph
 
   const panel = page.getByRole("dialog", { name: /^Tilgungsplan · Rate 1 von \d+$/ });
   await expect(panel).toBeVisible();
-  for (const label of ["Zinsen", "Tilgung", "Restschuld vorher", "Restschuld nachher", "Zinssatz · Zinstage"]) {
+  // Frame 15 (§7.44 (c)): „Aufteilung“ as a sum, „Restschuld“ before and after.
+  for (const label of ["Aufteilung", "Zinsen", "Restschuld", "vorher", "nachher", "Zinssatz · Zinstage"]) {
     await expect(panel.getByText(label, { exact: true })).toBeVisible();
   }
+  await expect(panel.getByRole("rowheader", { name: /Tilgung$/ })).toBeVisible();
   await expect(panel.getByText("240.000,00 €", { exact: true })).toBeVisible(); // the balance before the first instalment
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
 
