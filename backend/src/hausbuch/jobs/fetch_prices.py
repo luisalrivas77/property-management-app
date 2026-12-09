@@ -41,6 +41,7 @@ from hausbuch.services.context import Actor
 from hausbuch.services.prices.coingecko import CoinGeckoDaily
 from hausbuch.services.prices.fetch import Sources, run_workspace
 from hausbuch.services.prices.http import Fetch, urllib_fetch
+from hausbuch.services.tiny_entries import book_after
 
 from .document_read import JobDeps
 from .sell_marks import record_sell_marks
@@ -150,6 +151,8 @@ def run_fetch_prices(
             continue
         if out.sources:
             result.workspaces += 1
+        if new:  # phase 10 §7.42 (c), D596: a day's price may decide an entry under a cent
+            book_after(deps.engine, ws, actor=SYSTEM_ACTOR, clock=deps.clock)
         # Phase 10 §7.26 (b), D372: the coins that entered or left „bereit“ with these prices
         marks = record_sell_marks(deps.engine, ws, SYSTEM_ACTOR, now)
         if marks is None:

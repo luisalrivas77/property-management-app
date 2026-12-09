@@ -737,6 +737,9 @@ def _relink_after_import(ctx: CommandContext, account_id: UUID) -> None:
     relink(ctx, account_id)  # an EUR deposit or withdrawal finds its bank leg (D162)
     chain_transfers.relink(ctx)  # a coin withdrawal or deposit finds its chain leg (D184)
     queue_deposit_lookups(ctx)  # D181 (c) amended: a BSC withdrawal's deposit, read by hash
+    from .. import tiny_entries
+
+    tiny_entries.book(ctx, [account_id])  # phase 10 §7.42 (c): its entries under a cent
 
 
 def _read_wallets_after(ctx: CommandContext, new: Sequence[ExchangeMovement]) -> None:
@@ -1198,15 +1201,20 @@ def answer_movement(ctx: CommandContext, movement_id: UUID, body: AnswerMovement
         )
     from ..chain import transfers as chain_transfers
 
-    if body.kind.value == row.kind:
-        _confirm(ctx, row)
-        chain_transfers.relink_after_answer(ctx)  # D184: a confirmed leg may link now
-        return row.id
-    new_id = _supersede(
-        ctx, row.id, {"kind": body.kind.value, "status": MovementStatus.CONFIRMED.value}
-    )
-    chain_transfers.relink_after_answer(ctx)
+    new_id = book_as(ctx, row, body.kind)
+    chain_transfers.relink_after_answer(ctx)  # D184: a confirmed leg may link now
     return new_id
+
+
+def book_as(ctx: CommandContext, row: Row, kind: MovementKind) -> UUID:
+    """The proposed movement `row` (locked) booked as `kind`: the same kind confirms it,
+    another replaces it by a confirmed row of that kind; the current movement's id. A
+    person's answer (answer_movement) and a movement worth under a cent booked by code
+    (services.tiny_entries, phase 10 §7.42 (c)) write the same."""
+    if kind.value == row.kind:
+        _confirm(ctx, row)
+        return row.id
+    return _supersede(ctx, row.id, {"kind": kind.value, "status": MovementStatus.CONFIRMED.value})
 
 
 def confirm_withdrawals(ctx: CommandContext, import_id: UUID) -> WithdrawalsConfirmed:

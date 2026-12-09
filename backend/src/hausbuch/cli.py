@@ -62,6 +62,10 @@ finer answer goes back to Zu prüfen as a proposal. --category names the fallbac
 (repeatable; e.g. hh_investment after migration 0036), by default every group's fallback.
 --dry-run prints what it would take and what it leaves alone, by reason.
 
+`book-tiny-entries` books once, with the same owner URL, the crypto entries waiting for a
+person that are worth under a cent (phase 10 §7.42 (c), D596); --dry-run only reads and prints
+counts.
+
 `relink-transfers` runs services.transfers.relink_all once for a workspace, with the same owner
 URL (phase 6 D162 amended 15 Nov 2026): on every account, each transfer leg is linked where one
 counterpart fits now, and a depot's cash line that a bank debit names by the depot's IBAN is
@@ -573,6 +577,43 @@ def carry_ibans(args: argparse.Namespace, environ: Mapping[str, str]) -> int:
         print(f"import {import_id}: its stored original could not be read; skipped")
     if args.dry_run:
         print("dry run: nothing written or queued")
+    return EXIT_OK
+
+
+# --- book-tiny-entries ----------------------------------------------------------------
+
+
+def book_tiny_entries(args: argparse.Namespace, environ: Mapping[str, str]) -> int:
+    """services.tiny_entries.book once for a workspace (phase 10 §7.42 (c), D596): the crypto
+    entries waiting for a person that are worth under a cent, booked as „Bonus oder Prämie“
+    coming in and „Gebühr“ going out. `--dry-run` only reads (services.tiny_entries.plan) and
+    prints how many it would book of each, never an amount, a coin or a name."""
+    from hausbuch.db.session import workspace_transaction
+    from hausbuch.schemas.enums import ActorType
+    from hausbuch.services.context import Actor, new_command
+    from hausbuch.services.tiny_entries import book, plan
+
+    engine = owner_engine(environ)
+    try:
+        with workspace_transaction(engine, args.workspace) as conn:
+            if args.dry_run:
+                counts = plan(conn).counts()
+            else:
+                actor = Actor(ActorType.SYSTEM, "cli:book-tiny-entries")
+                counts = book(new_command(conn, args.workspace, actor)).counts()
+    except SQLAlchemyError as exc:
+        detail = type(getattr(exc, "orig", None) or exc).__name__
+        raise CliError(
+            f"could not reach the database ({detail}); check HAUSBUCH_ADMIN_DATABASE_URL and "
+            "that the database accepts this computer's address"
+        ) from None
+    finally:
+        engine.dispose()
+    verb = "would book" if args.dry_run else "booked"
+    for where in ("exchange", "wallet"):
+        what = "exchange movement(s)" if where == "exchange" else "wallet transaction(s)"
+        print(f"{verb} {counts[f'{where}_in']} {what} coming in as a bonus (cashback_reward)")
+        print(f"{verb} {counts[f'{where}_out']} {what} going out as a fee")
     return EXIT_OK
 
 
@@ -1773,6 +1814,15 @@ def _parser() -> argparse.ArgumentParser:
     periods.add_argument("--workspace", type=UUID, required=True, help="the workspace id")
     periods.add_argument("--dry-run", action="store_true", help="count only, change nothing")
     periods.set_defaults(command=repair_periods, command_name="repair-periods")
+
+    tiny = commands.add_parser(
+        "book-tiny-entries",
+        help="book the crypto entries waiting for a person that are worth under a cent, as a "
+        "bonus coming in and a fee going out (once, after the deploy of phase 10 §7.42 (c))",
+    )
+    tiny.add_argument("--workspace", type=UUID, required=True, help="the workspace id")
+    tiny.add_argument("--dry-run", action="store_true", help="count only, change nothing")
+    tiny.set_defaults(command=book_tiny_entries, command_name="book-tiny-entries")
 
     relinked = commands.add_parser(
         "relink-transfers",

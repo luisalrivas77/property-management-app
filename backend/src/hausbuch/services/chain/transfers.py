@@ -1305,7 +1305,8 @@ def relink_after_sync(
 ) -> None:
     """The hook after a wallet sync job's addresses ran (services.chain.sync.sync_wallets): one
     relink in its own transaction, so the linker never fails a sync; a failure is logged by
-    its class name and the next run tries again."""
+    its class name and the next run tries again. Then, in a transaction of its own, the
+    entries worth under a cent are booked (services.tiny_entries, phase 10 §7.42 (c))."""
     try:
         with workspace_transaction(engine, workspace_id) as conn:
             relink(new_command(conn, workspace_id, actor, now=clock()))
@@ -1314,6 +1315,9 @@ def relink_after_sync(
             "chain transfers not relinked",
             extra={"fields": {"event": "chain_relink_failed", "exc_type": type(exc).__name__}},
         )
+    from ..tiny_entries import book_after
+
+    book_after(engine, workspace_id, actor=actor, clock=clock)  # phase 10 §7.42 (c), D596
 
 
 # --- A link by hand -------------------------------------------------------------------------
