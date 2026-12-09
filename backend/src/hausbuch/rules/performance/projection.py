@@ -71,7 +71,7 @@ from hausbuch.schemas.tax import (
 )
 
 from .income import in_force, year_tax_effect
-from .rest_of_year import INCOME, LOAN, Forecast, forecast_of
+from .rest_of_year import INCOME, LOAN, Forecast, counted_rows, forecast_of
 from .sale import SaleFacts, sale
 from .synthesize import NAMESPACE, synthesize
 from .year_figures import year_figures
@@ -160,6 +160,33 @@ def actual_year(
         of_year(facts.allocations, year, rule_set, drafts.years(rule_set)),
         year_draft,
         effect,
+        tenancies=facts.tenancies,
+        purchase_year=facts.property.purchase_date.year,
+        handover=facts.property.purchase_date,
+        until=today,
+    )
+
+
+def actual_year_before_tax(
+    facts: DraftFacts,
+    year: int,
+    today: date,
+    *,
+    rows: Sequence[AllocationFact] | None = None,
+) -> YearFigures:
+    """The cash of `actual_year` without the year's tax effect (phase 10 §7.43 (b), D607): the
+    same year figures from the same counted lines (`rows`, rest_of_year.counted_rows, given when
+    the caller has them), `tax_effect` None, so `net_cash` is actual_year's net_cash + its tax
+    effect. No draft: the draft only moves pre-handover income from other income into the rent
+    row (D63), and net_cash adds both, so the cash figures are the same without it (result and
+    AfA are None here). Needs no tax inputs and no tariff file."""
+    counted = counted_rows(facts, year) if rows is None else rows
+    return year_figures(
+        year,
+        year_kind(year, today),
+        counted,
+        None,
+        None,
         tenancies=facts.tenancies,
         purchase_year=facts.property.purchase_date.year,
         handover=facts.property.purchase_date,

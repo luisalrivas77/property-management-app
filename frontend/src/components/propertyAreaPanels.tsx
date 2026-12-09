@@ -76,11 +76,19 @@ export function FlatPanel({
   const l = useT(listText);
   const k = useKitFormat();
   const { property, card } = flat;
-  // §7.43 (b), D605: the main figure is the running year's net cash ÷ 12 (served, never counted
-  // here); this month as the forecast expects it is the detail row „Diesen Monat erwartet“.
+  // §7.43 (b), D605 and D607: the main figure is the running year's cash before tax ÷ the months
+  // the flat is held in it (served, never counted here); in a purchase or sale year one muted
+  // line names the month; this month as the forecast expects it is the row „Diesen Monat erwartet“.
   const plan = card.month_plan ?? null;
   const average = card.month_average ?? null;
   const deficit = average !== null && average.per_month.startsWith("-");
+  const f = useFormat();
+  const held = average
+    ? [
+        average.handover ? t.heldSince(f.monthName(average.from_month)) : null,
+        average.ownership_end ? t.heldUntil(f.monthName(average.through_month)) : null,
+      ].filter(Boolean)
+    : [];
   return (
     <DetailPanel title={property.label} backLabel={l.title} onClose={onClose}>
       <PanelHead
@@ -96,6 +104,7 @@ export function FlatPanel({
         }
         sub={t.kindYear(l.kind(property.kind), property.build_year)}
       >
+        {held.length > 0 ? <OneLine>{held.join(" · ")}</OneLine> : null}
         {plan ? (
           <RowList label={t.expectedThisMonth}>
             <FigureRow label={t.expectedThisMonth} figure={k.signedEuro(plan.net_cash)} />

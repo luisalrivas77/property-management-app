@@ -253,20 +253,39 @@ class CardMonthPlan(Schema):
 
 class CardYearAverage(Schema):
     """The flat's „Überschuss im Monat“ as the running year's monthly average (phase 10 §7.43
-    (b), D605, amending D579): `year_net_cash` is the running year's net cash as GET
-    …/performance/actuals serves it (`rest_of_year.year_net_cash`: the year's booked months as
-    booked, after the year's tax effect, plus the forecast of the months left; on 31 December
-    the year's `net_cash`); `per_month` = year_net_cash ÷ 12, half-up to the cent."""
+    (b), D605 and D607 (9 Dec 2026), amending D579): `year_net_cash` is the running year's cash
+    before the tax effect, on the basis of `month_plan` (GET …/performance/actuals' running year,
+    `rest_of_year.year_net_cash`, plus the year's tax effect: the booked months as booked plus
+    the forecast of the months left); the year is held from `from_month` (the handover's month in
+    the purchase year, else January) to `through_month` (the month the ownership ends in its
+    year, else December); `per_month` = year_net_cash ÷ those months, half-up to the cent.
+    `handover` and `ownership_end` are given only when they fall in the year („seit Übergabe im
+    Oktober“)."""
 
     year: Year
     year_net_cash: Money
+    from_month: int = Field(ge=1, le=12)
+    through_month: int = Field(ge=1, le=12)
+    months: int = Field(ge=1, le=12)
     per_month: Money
+    handover: date | None = None
+    ownership_end: date | None = None
 
     @model_validator(mode="after")
-    def _twelfth(self) -> Self:
-        twelfth = (self.year_net_cash / 12).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
-        if self.per_month != twelfth + 0:
-            raise ValueError("per_month = year_net_cash ÷ 12, half-up to the cent")
+    def _average(self) -> Self:
+        if self.months != self.through_month - self.from_month + 1:
+            raise ValueError("months = through_month − from_month + 1")
+        share = (self.year_net_cash / self.months).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+        if self.per_month != share + 0:
+            raise ValueError("per_month = year_net_cash ÷ months, half-up to the cent")
+        for day, month in (
+            (self.handover, self.from_month),
+            (self.ownership_end, self.through_month),
+        ):
+            if day is not None and (day.year != self.year or day.month != month):
+                raise ValueError(
+                    "handover and ownership_end lie in the year, on its first and last month"
+                )
         return self
 
 

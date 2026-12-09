@@ -458,7 +458,11 @@ def _inputs_of(
 
 
 def forecast_of(
-    facts: DraftFacts, loans: Mapping[Hashable, LoanTerms | None], today: date
+    facts: DraftFacts,
+    loans: Mapping[Hashable, LoanTerms | None],
+    today: date,
+    *,
+    rows: Sequence[AllocationFact] | None = None,
 ) -> Forecast | None:
     """The running year's forecast of a property from its draft facts and its loans' own terms,
     or None when the year is over (today is 31 Dec) or the handover is in a later year. A loan
@@ -469,7 +473,8 @@ def forecast_of(
         return None
     got_in = _inputs_of(facts, loans, today)
     first, tenancies, entries = got_in.first_month, got_in.tenancies, got_in.entries
-    rows = counted_rows(facts, year)
+    if rows is None:
+        rows = counted_rows(facts, year)
     booked_from = first_booked_month(rows, year)
     got = rest_of_year(
         today, first, tenancies, entries, _paid(rows, year), got_in.costs, booked_from

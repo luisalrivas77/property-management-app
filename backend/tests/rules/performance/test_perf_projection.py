@@ -10,7 +10,7 @@ from fixture_models_phase4 import ProjectionFixture, load
 from test_perf_actuals import assert_year
 from test_perf_sale import assert_sale
 
-from hausbuch.rules.performance.projection import actual_year, project
+from hausbuch.rules.performance.projection import actual_year, actual_year_before_tax, project
 from hausbuch.rules.performance.rest_of_year import INCOME, LOAN, counted_rows, forecast_of
 from hausbuch.rules.performance.synthesize import snap_cadence, synthesize
 from hausbuch.rules.tax import registry
@@ -278,6 +278,45 @@ def test_the_running_year_s_forecast_months_count_in_the_sale():
     )
     assert on_31_december.rest_of_year_cash is None
     assert on_31_december.rest_of_year_split is None
+
+
+def test_the_flat_s_running_year_before_tax_and_its_months():
+    """Phase 10 §7.43 (b), D607: the card's year is the year so far before the tax
+    effect (actual_year's net_cash + its tax effect) plus the forecast's net_cash, on the basis
+    of „Diesen Monat erwartet“; it is held from the handover's month in the purchase year (else
+    January) to the month the ownership ends in its year (else December)."""
+    from hausbuch.services.performance import running_year_cash
+
+    case = _case("baseline_no_growth_tax_free_sale")
+    loans = {loan.loan_id: loan.terms for loan in case.loans}
+    today = date(2026, 11, 20)
+    facts = _booked_through(case.facts.resolve(), today)
+    after_tax = actual_year(facts, 2026, today, case.owners, case.income_inputs)
+    before_tax = actual_year_before_tax(facts, 2026, today)
+    assert after_tax.tax_effect is not None and after_tax.tax_effect.effect != 0
+    assert before_tax.tax_effect is None
+    assert before_tax.net_cash == after_tax.net_cash + after_tax.tax_effect.effect
+    found = forecast_of(facts, loans, today)
+    assert found is not None
+    cash = before_tax.net_cash + found.rest.net_cash
+    handover = facts.property.purchase_date
+    first = handover.month if handover.year == 2026 else 1
+    assert running_year_cash(facts, loans, today) == (cash, first, 12)
+
+    def held(update):
+        prop = facts.property.model_copy(update=update)
+        return running_year_cash(facts.model_copy(update={"property": prop}), loans, today)
+
+    assert held({"ownership_ended_on": date(2026, 11, 30)})[1:] == (first, 11)
+    assert held({"purchase_date": date(2026, 10, 2)})[1:] == (10, 12)
+    assert held({"purchase_date": date(2027, 1, 5)}) is None
+    assert held({"ownership_ended_on": date(2025, 6, 30)}) is None
+    on_31_december = running_year_cash(case.facts.resolve(), loans, date(2026, 12, 31))
+    assert on_31_december is not None
+    assert (
+        on_31_december[0]
+        == actual_year_before_tax(case.facts.resolve(), 2026, date(2026, 12, 31)).net_cash
+    )
 
 
 def test_no_step_at_new_year():
