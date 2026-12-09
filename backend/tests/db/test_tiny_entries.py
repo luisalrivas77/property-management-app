@@ -169,17 +169,20 @@ def test_a_linked_leg_is_never_booked(run, read, fresh_workspaces):
 # --- a wallet's transaction ----------------------------------------------------------------
 
 
-def _dust(ctx, *, units="0.00002", price="150"):
-    """A wallet with a real receipt of 3 SOL and a stranger's receipt of `units` SOL."""
+def _dust(ctx, *, units="0.00002", price="150", kind="internal_transfer_in"):
+    """A wallet with a real receipt of 3 SOL and a receipt of `units` SOL read as `kind`
+    (uncategorized: a stranger's receipt D262 flags as dust)."""
     account = _account(ctx, AccountKind.WALLET, "Staubwallet")
     sol = _coin(ctx, "SOL", "Solana")
     address = _address(ctx, account)
     _group(ctx, account, [(sol, "3", "internal_transfer_in")], status="confirmed", address=address)
-    dust = _group(
-        ctx, account, [(sol, units, "uncategorized")], at=AT.replace(minute=1), address=address
-    )
+    dust = _group(ctx, account, [(sol, units, kind)], at=AT.replace(minute=1), address=address)
     _price(ctx, sol, DAY, price)
     return account, sol, dust
+
+
+def _by_app(conn, account):
+    return answered_groups(conn, account, by_app=True)
 
 
 def _legs(conn, group_id):
@@ -194,7 +197,16 @@ def _legs(conn, group_id):
     ]
 
 
-def test_a_strangers_receipt_under_a_cent_is_booked_as_a_bonus(run, read, fresh_workspaces):
+def test_a_strangers_dust_keeps_its_warning_card(run, read, fresh_workspaces):
+    """D597 amended: a receipt D262 flags as address-poisoning dust is never booked by code."""
+    ws, _ = fresh_workspaces
+    account, _, dust = run(ws, lambda ctx: _dust(ctx, kind="uncategorized"))
+    assert run(ws, tiny_entries.book).bookings == []
+    [card] = read(ws, list_groups, account)
+    assert card.id == dust and "Adress-Spam" in card.text
+
+
+def test_a_receipt_under_a_cent_is_booked_as_a_bonus(run, read, fresh_workspaces):
     ws, _ = fresh_workspaces
     account, sol, dust = run(ws, _dust)
     booked = run(ws, tiny_entries.book)
@@ -202,7 +214,8 @@ def test_a_strangers_receipt_under_a_cent_is_booked_as_a_bonus(run, read, fresh_
         (True, dust, "cashback_reward")
     ]
     assert read(ws, list_groups, account) == []
-    [group] = read(ws, answered_groups, account)
+    assert read(ws, answered_groups, account) == []  # a person's answers only (D598 amended)
+    [group] = read(ws, _by_app, account)
     assert read(ws, _legs, group.id) == [("cashback_reward", "confirmed", Decimal("0.00002"))]
 
     def reason(conn):
@@ -211,10 +224,7 @@ def test_a_strangers_receipt_under_a_cent_is_booked_as_a_bonus(run, read, fresh_
             select(e.payload["reason"].astext, e.actor_type).where(e.entity_id == group.id)
         ).one()
 
-    assert tuple(read(ws, reason)) == (
-        TINY_ENTRY,
-        "user",
-    )  # the command's actor (the test user here)
+    assert tuple(read(ws, reason)) == (TINY_ENTRY, "system")  # D596 amended
     kind = read(
         ws,
         lambda conn: conn.execute(
@@ -253,7 +263,7 @@ def test_a_send_under_a_cent_and_its_fee_are_fees(run, read, fresh_workspaces):
     assert [(b.entry_id, b.kind.value, b.incoming) for b in booked.bookings] == [
         (send, "fee", False)
     ]
-    [group] = read(ws, answered_groups, account)
+    [group] = read(ws, _by_app, account)
     assert read(ws, _legs, group.id) == [
         ("fee", "confirmed", Decimal("-0.00001")),
         ("fee", "confirmed", Decimal("-0.000005")),
@@ -293,7 +303,7 @@ def test_the_hook_after_a_wallet_sync_books_them(run, read, fresh_workspaces, ap
     )
     assert read(ws, list_groups, account) == []
     assert read(ws, tiny_entries.plan).bookings == []
-    [group] = read(ws, answered_groups, account)
+    [group] = read(ws, _by_app, account)
     assert group.id != dust  # a new group supersedes the sync's
 
     def actor(conn):
@@ -357,3 +367,83 @@ def test_an_exchange_import_books_its_own_entries(run, read, blob_store, fresh_w
     upload(BUY + DEPOSIT, 2)
     [deposit] = [m for m in read(ws, imports.exchange_movements, account) if m.id != buy.id]
     assert (deposit.kind.value, deposit.status.value) == ("cashback_reward", "confirmed")
+
+
+# --- After review (D594–D598 amended) --------------------------------------------------------
+
+
+def test_a_persons_answer_between_plan_and_booking_stands(
+    run, read, fresh_workspaces, app_engine, monkeypatch
+):
+    """D596 amended: a person's answer committed after the plan was read is never replaced."""
+    from hausbuch.db.session import workspace_transaction
+    from hausbuch.services.context import new_command
+    from hausbuch.services.exchange import imports
+
+    ws, _ = fresh_workspaces
+    _, _, out = run(ws, lambda ctx: _exchange(ctx, "-0.0000001", "internal_transfer_out"))
+    real_plan = tiny_entries._plan
+
+    def plan_then_person_answers(conn, ids):
+        found = real_plan(conn, ids)
+        with workspace_transaction(app_engine, ws) as other:
+            person = Actor(ActorType.USER, "user:person")
+            imports.confirm_movement(new_command(other, ws, person), out)
+        return found
+
+    monkeypatch.setattr(tiny_entries, "_plan", plan_then_person_answers)
+    assert run(ws, tiny_entries.book).bookings == []  # skipped, out of the counts
+    assert _current(read, ws, out) == ("internal_transfer_out", "confirmed")
+
+
+def test_taken_back_stays_taken_back_across_the_chain(run, read, fresh_workspaces):
+    """D598 amended: undo, then spam and „Kein Spam“ re-propose it: never booked again."""
+    from hausbuch.services.wallet_groups import demote_token, promote_token
+
+    ws, _ = fresh_workspaces
+
+    def setup(ctx):
+        account = _account(ctx, AccountKind.WALLET, "Tokenwallet")
+        usdc = _coin(
+            ctx, "USDC", "USD Coin", contract="UsdcTestMintXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX"
+        )
+        _group(
+            ctx, account, [(usdc, "0.002", "internal_transfer_in")], address=_address(ctx, account)
+        )
+        _price(ctx, usdc, DAY, "0.9")
+        return account, usdc
+
+    account, usdc = run(ws, setup)
+    assert len(run(ws, tiny_entries.book).bookings) == 1
+    [group] = read(ws, _by_app, account)
+    run(ws, undo_group, group.id)
+    assert run(ws, tiny_entries.book).bookings == []
+    run(ws, demote_token, usdc)
+    run(ws, promote_token, usdc)
+    assert read(ws, list_groups, account) != []  # a card again
+    assert run(ws, tiny_entries.book).bookings == []
+
+
+def test_code_bookings_never_crowd_a_persons_answers(run, read, fresh_workspaces):
+    """D598 amended: the answered list holds a person's answers; code's have their own."""
+    from hausbuch.services.wallet_groups import confirm_group
+
+    ws, _ = fresh_workspaces
+    account, sol, mine = run(ws, lambda ctx: _dust(ctx, units="5"))
+    mine_booked = run(ws, confirm_group, mine)
+
+    def more(ctx):
+        address = _address(ctx, account)
+        for n in range(3):
+            _group(
+                ctx,
+                account,
+                [(sol, "0.00002", "internal_transfer_in")],
+                at=AT.replace(hour=3, minute=n),
+                address=address,
+            )
+
+    run(ws, more)
+    assert len(run(ws, tiny_entries.book).bookings) == 3
+    assert [g.id for g in read(ws, answered_groups, account)] == [mine_booked]
+    assert len(read(ws, _by_app, account)) == 3

@@ -568,17 +568,29 @@ export function HiddenTokens({ accountId, version, onChanged }: { accountId: str
 
 /** The transactions a person answered or confirmed (newest first). „Antwort zurücknehmen“
  * keeps the answer in the history and proposes the transaction again as the sync first read
- * it, so the card shows above once more; not while a transfer link uses its legs. */
-export function AnsweredGroups({ accountId, version, onChanged }: { accountId: string; version: number; onChanged: () => void }) {
+ * it, so the card shows above once more; not while a transfer link uses its legs. `byApp`
+ * (phase 10 §7.42 (c), D598 amended): the transactions under a cent the app booked, in their
+ * own fold „Von der App gebucht“ with the same button. */
+export function AnsweredGroups({
+  accountId,
+  version,
+  onChanged,
+  byApp = false,
+}: {
+  accountId: string;
+  version: number;
+  onChanged: () => void;
+  byApp?: boolean;
+}) {
   const load = useCallback(
     () =>
       ok(
         api.GET("/api/wallets/{account_id}/answered", {
-          params: { path: { account_id: accountId } },
+          params: { path: { account_id: accountId }, query: { by: byApp ? "app" : "person" } },
         }),
       ),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [accountId, version],
+    [accountId, version, byApp],
   );
   const groups = useLoad(load);
   const t = useT(wallet);
@@ -610,9 +622,9 @@ export function AnsweredGroups({ accountId, version, onChanged }: { accountId: s
         list.length === 0 ? null : (
           <details className="k-card k-top k-tone-cn wallet-fold">
             <summary>
-              <strong>{t.answeredTransactions(list.length)}</strong>
+              <strong>{byApp ? t.appBookedTransactions(list.length) : t.answeredTransactions(list.length)}</strong>
             </summary>
-            <p className="muted">{t.answeredIntro}</p>
+            <p className="muted">{byApp ? t.appBookedIntro : t.answeredIntro}</p>
             <ul className="checklist-items">
               {list.map((group) => (
                 <li key={group.id} className="checklist-item">

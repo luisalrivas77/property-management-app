@@ -10439,7 +10439,7 @@
     "/api/wallets/{account_id}/answered": {
       "get": {
         "summary": "Wallet Answered Groups",
-        "description": "The groups a person answered or confirmed, newest first (at most 50); no spam group.",
+        "description": "The groups a person answered or confirmed, newest first (at most 50); no spam group.\n`by=app`: the transactions worth under a cent the app booked (phase 10 D598 amended).",
         "operationId": "wallet_answered_groups_api_wallets__account_id__answered_get",
         "parameters": [
           {
@@ -10450,6 +10450,20 @@
               "type": "string",
               "format": "uuid",
               "title": "Account Id"
+            }
+          },
+          {
+            "name": "by",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "person",
+                "app"
+              ],
+              "type": "string",
+              "default": "person",
+              "title": "By"
             }
           }
         ],

@@ -4107,6 +4107,7 @@ export interface paths {
         /**
          * Wallet Answered Groups
          * @description The groups a person answered or confirmed, newest first (at most 50); no spam group.
+         *     `by=app`: the transactions worth under a cent the app booked (phase 10 D598 amended).
          */
         get: operations["wallet_answered_groups_api_wallets__account_id__answered_get"];
         put?: never;
@@ -31413,7 +31414,9 @@ export interface operations {
     };
     wallet_answered_groups_api_wallets__account_id__answered_get: {
         parameters: {
-            query?: never;
+            query?: {
+                by?: "person" | "app";
+            };
             header?: never;
             path: {
                 account_id: string;

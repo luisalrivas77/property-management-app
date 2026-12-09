@@ -7,9 +7,11 @@ D594–D598).
   `priced_as` asset, never spot) or the EUR amount the movement carries. The guards (D595):
   no live transfer link on a leg, no other live movement carrying the transaction's hash (a
   transfer between own accounts, the matcher's), no spam asset or spam leg, no unreadable
-  transaction, no leg confirmed already, no transaction a person took an answer back on.
+  transaction, no leg confirmed already, no transaction a person took an answer back on (in
+  its whole chain of groups), no stranger's dust D262 flags (D597 amended).
 - `book(ctx, account_ids)`: the plan written, as a person's answer would be, under the
-  command's actor. The accounts' rows are locked in id order before the transfer lock
+  system actor (D596 amended), skipping an exchange movement answered since the plan.
+  The accounts' rows are locked in id order before the transfer lock
   (services.transfers._lock's order); an exchange's import calls it for its own account
   inside its command, after its relink, holding both already.
 - `book_after(engine, workspace_id, actor, clock)`: the hook after a wallet sync's relink and
@@ -21,6 +23,7 @@ groups and their legs, the links on them, the movements sharing their hashes, th
 groups' events and the prices of their days.
 """
 
+import dataclasses
 import logging
 from collections import Counter, defaultdict
 from collections.abc import Callable, Iterable, Sequence
@@ -43,13 +46,17 @@ from hausbuch.rules import tiny_entries as rule
 from hausbuch.rules import valuation
 from hausbuch.rules.chain.solana import QUESTION_UNREADABLE
 from hausbuch.rules.lots import berlin_day
-from hausbuch.schemas.enums import AccountKind
+from hausbuch.schemas.enums import AccountKind, ActorType
 from hausbuch.schemas.household import AssetKind, MovementKind, MovementStatus
 from hausbuch.schemas.prices import PricePoint, PriceSourceKind
 
 from .context import Actor, CommandContext, new_command
 
 logger = logging.getLogger("hausbuch.services.tiny_entries")
+
+# D596 amended: the actor every booking by code is written under, unless the caller's own
+# actor is a system one already (a job, the command line).
+SYSTEM_ACTOR = Actor(ActorType.SYSTEM, "tiny_entries")
 
 # The exchange kinds a person is asked about (rules.exchange.review_needed, for a coin).
 _ASKED = (
@@ -147,12 +154,36 @@ def _exchange_entries(conn: Connection, account_ids: list[UUID]) -> list[_Entry]
     ]
 
 
+def _chains(conn: Connection, ids: list[UUID]) -> dict[UUID, set[UUID]]:
+    """D598 amended: per open group, the group and every group before it in its transaction's
+    chain (`superseded_by` walked back, as wallet_groups._root_group does), one read per step."""
+    g = group_table.c
+    root_of = {i: i for i in ids}
+    chain: dict[UUID, set[UUID]] = {i: {i} for i in ids}
+    frontier = list(ids)
+    while frontier:
+        rows = conn.execute(
+            select(g.id, g.superseded_by).where(g.superseded_by.in_(frontier))
+        ).all()
+        frontier = []
+        for before, after in rows:
+            if before in root_of:
+                continue  # a cycle never exists; a guard all the same
+            root_of[before] = root_of[after]
+            chain[root_of[after]].add(before)
+            frontier.append(before)
+    return chain
+
+
 def _wallet_entries(conn: Connection, account_ids: list[UUID]) -> list[_Entry]:
-    from .wallet_groups import PERSON_UNDONE, open_clause
+    from hausbuch.schemas.household import MovementKind as K
+    from hausbuch.schemas.household import MovementStatus as S
+
+    from .wallet_groups import PERSON_UNDONE, _dust_candidate, dust_groups, open_clause
 
     g, m, t, e = group_table.c, movement_table.c, asset_table.c, event_table.c
     groups = conn.execute(
-        select(g.id, g.occurred_at, g.tx_hash, g.question).where(
+        select(g.id, g.occurred_at, g.tx_hash, g.question, g.status, g.kind).where(
             open_clause(), g.account_id.in_(account_ids)
         )
     ).all()
@@ -160,13 +191,16 @@ def _wallet_entries(conn: Connection, account_ids: list[UUID]) -> list[_Entry]:
     if not groups:
         return []
     ids = [r.id for r in groups]
-    undone = set(
+    chains = _chains(conn, ids)
+    marked = set(
         conn.execute(
             select(e.entity_id).where(
-                e.entity_id.in_(ids), e.payload["reason"].astext == PERSON_UNDONE
+                e.entity_id.in_({i for c in chains.values() for i in c}),
+                e.payload["reason"].astext == PERSON_UNDONE,
             )
         ).scalars()
     )
+    undone = {i for i, c in chains.items() if c & marked}
     legs: dict[UUID, list] = defaultdict(list)
     for r in conn.execute(
         select(m.id, m.group_id, m.asset_id, m.kind, m.status, m.quantity, m.eur_amount, t.spam)
@@ -174,12 +208,29 @@ def _wallet_entries(conn: Connection, account_ids: list[UUID]) -> list[_Entry]:
         .where(m.group_id.in_(ids), m.superseded_by.is_(None))
     ).all():
         legs[r.group_id].append(r)
+    # D597 amended: a stranger's receipt D262 flags as dust keeps its warning card.
+    candidates = [
+        found
+        for r in groups
+        if (
+            found := _dust_candidate(
+                r,
+                [
+                    (x.id, x.asset_id, K(x.kind), S(x.status), x.quantity)
+                    for x in legs.get(r.id, [])
+                ],
+            )
+        )
+        is not None
+    ]
+    dust = dust_groups(conn, candidates)
     out = []
     for r in groups:
         rows = legs.get(r.id, [])
         moving = [x for x in rows if x.kind != _FEE]
         if (
             r.id in undone
+            or r.id in dust
             or not moving
             or any(x.status != _PROPOSED for x in rows)
             or any(x.kind == _SPAM or x.spam for x in moving)
@@ -331,11 +382,15 @@ def plan(conn: Connection, account_ids: Iterable[UUID] | None = None) -> TinyPla
 
 def book(ctx: CommandContext, account_ids: Iterable[UUID] | None = None) -> TinyPlan:
     """The plan booked (D596). The accounts' rows are locked in id order before the transfer
-    lock, the order of services.transfers._lock; the plan is read under both."""
+    lock, the order of services.transfers._lock; the plan is read under both. Written under the
+    system actor (D596 amended); an exchange movement a person answered since the plan was read
+    is skipped and left out of the answer (D596 amended)."""
     from . import wallet_groups
     from .exchange import imports
     from .transfers import _lock
 
+    if ctx.actor.actor_type is not ActorType.SYSTEM:
+        ctx = dataclasses.replace(ctx, actor=SYSTEM_ACTOR)
     ids = _accounts(ctx.conn, account_ids)
     if not ids:
         return TinyPlan()
@@ -343,15 +398,20 @@ def book(ctx: CommandContext, account_ids: Iterable[UUID] | None = None) -> Tiny
     ctx.conn.execute(select(a.id).where(a.id.in_(ids)).order_by(a.id).with_for_update()).all()
     _lock(ctx)
     found = _plan(ctx.conn, ids)
+    booked = TinyPlan()
     for booking in found.bookings:
         if booking.wallet:
             wallet_groups.book_tiny_group(ctx, booking.entry_id, booking.kind)
+            booked.bookings.append(booking)
             continue
         row = ctx.conn.execute(
             select(movement_table).where(m.id == booking.entry_id).with_for_update()
         ).one()
+        if row.superseded_by is not None or row.status != _PROPOSED or row.kind not in _ASKED:
+            continue  # a person's answer since the plan was read stands
         imports.book_as(ctx, row, booking.kind)
-    return found
+        booked.bookings.append(booking)
+    return booked
 
 
 def book_after(

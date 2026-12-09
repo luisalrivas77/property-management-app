@@ -684,6 +684,7 @@ export function WalletPage({
               <OwnersCard account={account} owners={owners} link={ownersLink} />
               <HiddenTokens accountId={account.id} version={version} onChanged={changed} />
               <AnsweredGroups accountId={account.id} version={version} onChanged={changed} />
+              <AnsweredGroups accountId={account.id} version={version} onChanged={changed} byApp />
               <FactsCard account={account} link={factsLink} />
             </>
           )}

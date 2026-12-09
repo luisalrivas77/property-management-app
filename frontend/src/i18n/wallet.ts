@@ -119,6 +119,10 @@ export const wallet = defineMessages({
     notSpam: "Kein Spam",
     // AnsweredGroups
     answeredTransactions: (n: number) => `Beantwortete Transaktionen (${n})`,
+    // §7.42 (c), D598 amended: the transactions under a cent the app booked
+    appBookedTransactions: (n: number) => `Von der App gebucht (${n})`,
+    appBookedIntro:
+      "Transaktionen, die weniger als 1 Cent wert waren, hat die App selbst gebucht: hereinkommend als Bonus oder Prämie, ausgehend als Gebühr. Stimmt eine nicht, „Antwort zurücknehmen“ wählen: sie erscheint oben wieder zum Prüfen, und die App bucht sie nicht noch einmal.",
     answeredIntro:
       "Hier stehen die Transaktionen, die Sie bestätigt oder beantwortet haben. War eine Antwort falsch, „Antwort zurücknehmen“ wählen: die Transaktion erscheint dann oben wieder zum Prüfen; Ihre frühere Antwort bleibt im Verlauf.",
     undoAnswer: "Antwort zurücknehmen",
@@ -239,6 +243,9 @@ export const wallet = defineMessages({
     notSpam: "Not spam",
     // AnsweredGroups
     answeredTransactions: (n: number) => `Answered transactions (${n})`,
+    appBookedTransactions: (n: number) => `Booked by the app (${n})`,
+    appBookedIntro:
+      "Transactions worth less than 1 cent were booked by the app itself: coming in as a bonus or reward, going out as a fee. If one is wrong, choose “Undo answer”: it appears above again for review, and the app does not book it again.",
     answeredIntro:
       "These are the transactions you confirmed or answered. If an answer was wrong, choose “Undo answer”: the transaction then appears above again for review; your earlier answer stays in the history.",
     undoAnswer: "Undo answer",

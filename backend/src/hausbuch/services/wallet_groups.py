@@ -866,16 +866,17 @@ def _waiting_text(label: str, groups: int, coins: list[WaitingCoin], assets: dic
     return f"{text} ({count})."
 
 
-def _answered_by_person():
+def _answered_by_person(reason: str = PERSON):
     """The group carries a person's confirmation or answer (its movement_group.confirmed
-    event under PERSON, or TINY_ENTRY: booked by code, phase 10 D598)."""
+    event under PERSON); with TINY_ENTRY, a booking by code (phase 10 D598 amended: its own
+    fold „Von der App gebucht“)."""
     e, g = event_table.c, group_table.c
     return (
         select(e.id)
         .where(
             e.entity_id == g.id,
             e.type == EventType.MOVEMENT_GROUP_CONFIRMED.value,
-            e.payload["reason"].astext.in_((PERSON, TINY_ENTRY)),
+            e.payload["reason"].astext == reason,
         )
         .exists()
     )
@@ -912,7 +913,7 @@ def _linked_clause():
 
 
 def answered_groups(
-    conn: Connection, account_id: UUID, *, limit: int = _ANSWERED_LIMIT
+    conn: Connection, account_id: UUID, *, limit: int = _ANSWERED_LIMIT, by_app: bool = False
 ) -> list[WalletAnsweredGroup]:
     """GET /wallets/{id}/answered: the live groups a person answered or confirmed, newest
     first (at most `limit`), each with whether „Antwort zurücknehmen“ applies. A spam group
@@ -935,7 +936,7 @@ def answered_groups(
             g.status == GroupStatus.CONFIRMED.value,
             g.kind != GroupKind.SPAM.value,
             ~_spam_leg_clause(),
-            _answered_by_person(),
+            _answered_by_person(TINY_ENTRY if by_app else PERSON),
         )
         .order_by(g.occurred_at.desc(), g.id)
         .limit(limit)
