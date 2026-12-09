@@ -675,7 +675,7 @@ class DepositIbanOutcome(StrEnum):
     another own account holds it."""
 
     LEARNED = "learned"
-    SHARED_IBAN = "shared"
+    SHARED_IBAN = "shared_iban"
     OWN_ACCOUNT = "own_account"
 
 
