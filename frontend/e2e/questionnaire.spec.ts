@@ -151,6 +151,20 @@ test("the 2026 questions are walked to all answered, and 2027 carries and reconf
     }
     throw new Error("the questions did not end");
   };
+  // An answer is saved in the background after the screen has moved on; a page.goto right after
+  // the last one can abort its request. Wait until the saves have landed before leaving a page.
+  let inflight = 0;
+  const isSave = (url: string) => url.includes("/api/tax/questionnaire");
+  page.on("request", (r) => {
+    if (isSave(r.url())) inflight += 1;
+  });
+  page.on("requestfinished", (r) => {
+    if (isSave(r.url())) inflight -= 1;
+  });
+  page.on("requestfailed", (r) => {
+    if (isSave(r.url())) inflight -= 1;
+  });
+  const settled = () => expect.poll(() => inflight, { timeout: 30_000 }).toBe(0);
   await walk();
   // The topic's end: the one question left open, reachable from there.
   await expect(page.locator("p.fragen-question")).toHaveText("1 Frage noch offen");
@@ -159,12 +173,14 @@ test("the 2026 questions are walked to all answered, and 2027 carries and reconf
   await expect(page.locator("p.fragen-question")).toHaveText("Alle Fragen dieses Themas sind beantwortet.");
 
   for (const topic of ["couple", "work_costs", "insurance", "benefits", "children", "household"]) {
+    await settled();
     await page.goto(`/tax/${YEAR}?tab=angaben&thema=${topic}`);
     await expect(page.locator("h2.fragen-question, p.fragen-question").first()).toBeVisible();
     await walk();
     await expect(page.locator("p.fragen-question")).toHaveText("Alle Fragen dieses Themas sind beantwortet.");
   }
   // The property's questions, in its Immobilie step.
+  await settled();
   const properties = await apiCall<{ id: string }[]>(page, "GET", "/api/properties");
   await page.goto(`/tax/${YEAR}?schritt=immobilie&immobilie=${properties[0]!.id}`);
   const yearQuestions = page.getByRole("region", { name: "Fragen zum Jahr" });
@@ -173,6 +189,7 @@ test("the 2026 questions are walked to all answered, and 2027 carries and reconf
   expect([...seen].sort()).toEqual(["Fragen für A", "Fragen für B", "Fragen für den Haushalt", "Fragen zur Immobilie Wohnung Fragen"]);
   // Back to the Werbungskosten, whose questions are all answered, with what a „Ja“ leaves to type
   // by hand.
+  await settled();
   await page.goto(`/tax/${YEAR}?tab=angaben&thema=work_costs`);
   await expect(page.locator("p.fragen-question")).toHaveText("Alle Fragen dieses Themas sind beantwortet.");
   await expect(page.getByText("Berufliche Umzugskosten von Hand in der Anlage N eintragen.")).toBeVisible();
@@ -207,6 +224,7 @@ test("the 2026 questions are walked to all answered, and 2027 carries and reconf
   await page.getByRole("button", { name: "Zurück" }).click();
   await expect(page.getByText("Ihre Antwort: Nein")).toBeVisible();
 
+  await settled();
   const view = await apiCall<{ progress: { answered: number; total: number } }>(
     page,
     "GET",
