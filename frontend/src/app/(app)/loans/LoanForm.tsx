@@ -15,6 +15,7 @@ import { useId, useState, type FormEvent } from "react";
 import { api, ok } from "@/api/client";
 import type { Loan, LoanPatch } from "@/api/schemas";
 import { collector, Field, FieldDescription, FormBanner, InfoToggle, Submit, useFormErrors } from "@/components/form";
+import { Buttons, Card } from "@/components/kit";
 import { blankToNull, decimalInput, percentInput, toMoneyString, toRate } from "@/components/input";
 import { Facts } from "@/components/ui";
 import { useFormat, useT } from "@/i18n";
@@ -135,151 +136,153 @@ export function LoanForm({
 
   return (
     <form className="stack" onSubmit={submit} noValidate>
-      <div className="grid">
-        <Field
-          id="loan-lender"
-          label={t.lender}
-          description={t.lenderDescription}
-          errors={form.of("lender")}
-        >
-          <input type="text" value={lender} onChange={(e) => setLender(e.target.value)} required autoComplete="off" />
-        </Field>
-        <Field
-          id="loan-contract"
-          label={t.contract}
-          description={t.contractDescription}
-          errors={form.of("contract_number")}
-        >
-          <input type="text" value={contractNumber} onChange={(e) => setContractNumber(e.target.value)} autoComplete="off" />
-        </Field>
-        {loan ? null : (
+      <Card variant="top">
+        <div className="grid">
           <Field
-            id="loan-principal"
-            label={t.principalField}
-            description={t.principalDescription}
-            errors={form.of("principal")}
+            id="loan-lender"
+            label={t.lender}
+            description={t.lenderDescription}
+            errors={form.of("lender")}
           >
-            <input type="text" inputMode="decimal" value={principal} onChange={(e) => setPrincipal(e.target.value)} required autoComplete="off" />
+            <input type="text" value={lender} onChange={(e) => setLender(e.target.value)} required autoComplete="off" />
           </Field>
-        )}
-        <Field
-          id="loan-rate"
-          label={t.rateField}
-          hint={t.rateHint}
-          description={t.rateDescription}
-          errors={form.of("nominal_rate")}
-        >
-          <input type="text" inputMode="decimal" value={rate} onChange={(e) => setRate(e.target.value)} required autoComplete="off" />
-        </Field>
-        <Field
-          id="loan-payment"
-          label={t.paymentField}
-          hint={t.paymentHint}
-          description={t.paymentDescription}
-          errors={form.of("monthly_payment")}
-        >
-          <input type="text" inputMode="decimal" value={payment} onChange={(e) => setPayment(e.target.value)} required autoComplete="off" />
-        </Field>
-        {loan ? null : (
           <Field
-            id="loan-disbursed"
-            label={t.disbursedField}
-            description={t.disbursedDescription}
-            errors={form.of("disbursed_on")}
+            id="loan-contract"
+            label={t.contract}
+            description={t.contractDescription}
+            errors={form.of("contract_number")}
           >
-            <input type="date" value={disbursedOn} onChange={(e) => setDisbursedOn(e.target.value)} required />
+            <input type="text" value={contractNumber} onChange={(e) => setContractNumber(e.target.value)} autoComplete="off" />
           </Field>
-        )}
-        <Field
-          id="loan-first"
-          label={t.firstField}
-          description={t.firstDescription}
-          errors={form.of("first_payment_on")}
-        >
-          <input type="date" value={firstPaymentOn} onChange={(e) => setFirstPaymentOn(e.target.value)} required />
-        </Field>
-        <Field
-          id="loan-fixed"
-          label={t.fixedField}
-          description={t.fixedDescription}
-          errors={form.of("fixed_until")}
-        >
-          <input type="date" value={fixedUntil} onChange={(e) => setFixedUntil(e.target.value)} />
-        </Field>
-        <Field
-          id="loan-follow-up"
-          label={t.followUpField}
-          hint={t.followUpHint}
-          description={t.followUpDescription}
-          errors={form.of("follow_up_rate")}
-        >
-          <input type="text" inputMode="decimal" value={followUpRate} onChange={(e) => setFollowUpRate(e.target.value)} autoComplete="off" />
-        </Field>
-        <Field
-          id="loan-iban"
-          label={loan ? t.ibanNew : t.iban}
-          hint={loan ? t.ibanStored(loan.account_iban_masked ?? null) : t.ibanHint}
-          description={t.ibanDescription}
-          errors={form.of("account_iban")}
-        >
-          <input type="text" value={iban} onChange={(e) => setIban(e.target.value)} autoComplete="off" spellCheck={false} disabled={removeIban} />
-        </Field>
-        {loan ? null : (
+          {loan ? null : (
+            <Field
+              id="loan-principal"
+              label={t.principalField}
+              description={t.principalDescription}
+              errors={form.of("principal")}
+            >
+              <input type="text" inputMode="decimal" value={principal} onChange={(e) => setPrincipal(e.target.value)} required autoComplete="off" />
+            </Field>
+          )}
           <Field
-            id="loan-signed"
-            label={t.signedField}
-            description={t.signedDescription}
-            errors={form.of("signed_on")}
+            id="loan-rate"
+            label={t.rateField}
+            hint={t.rateHint}
+            description={t.rateDescription}
+            errors={form.of("nominal_rate")}
           >
-            <input type="date" value={signedOn} onChange={(e) => setSignedOn(e.target.value)} />
+            <input type="text" inputMode="decimal" value={rate} onChange={(e) => setRate(e.target.value)} required autoComplete="off" />
           </Field>
-        )}
-      </div>
-      <div>
-        <div className="field-head">
-          <label className="inline">
-            <input
-              type="checkbox"
-              checked={interestOnly}
-              onChange={(e) => setInterestOnly(e.target.checked)}
-              aria-describedby={interestOnlyInfo ? interestOnlyDescription : undefined}
-            />
-            {t.interestOnlyField}
-          </label>
-          <InfoToggle
-            open={interestOnlyInfo}
-            onToggle={() => setInterestOnlyInfo((open) => !open)}
-            controls={interestOnlyDescription}
-            label={t.interestOnlyField}
-          />
+          <Field
+            id="loan-payment"
+            label={t.paymentField}
+            hint={t.paymentHint}
+            description={t.paymentDescription}
+            errors={form.of("monthly_payment")}
+          >
+            <input type="text" inputMode="decimal" value={payment} onChange={(e) => setPayment(e.target.value)} required autoComplete="off" />
+          </Field>
+          {loan ? null : (
+            <Field
+              id="loan-disbursed"
+              label={t.disbursedField}
+              description={t.disbursedDescription}
+              errors={form.of("disbursed_on")}
+            >
+              <input type="date" value={disbursedOn} onChange={(e) => setDisbursedOn(e.target.value)} required />
+            </Field>
+          )}
+          <Field
+            id="loan-first"
+            label={t.firstField}
+            description={t.firstDescription}
+            errors={form.of("first_payment_on")}
+          >
+            <input type="date" value={firstPaymentOn} onChange={(e) => setFirstPaymentOn(e.target.value)} required />
+          </Field>
+          <Field
+            id="loan-fixed"
+            label={t.fixedField}
+            description={t.fixedDescription}
+            errors={form.of("fixed_until")}
+          >
+            <input type="date" value={fixedUntil} onChange={(e) => setFixedUntil(e.target.value)} />
+          </Field>
+          <Field
+            id="loan-follow-up"
+            label={t.followUpField}
+            hint={t.followUpHint}
+            description={t.followUpDescription}
+            errors={form.of("follow_up_rate")}
+          >
+            <input type="text" inputMode="decimal" value={followUpRate} onChange={(e) => setFollowUpRate(e.target.value)} autoComplete="off" />
+          </Field>
+          <Field
+            id="loan-iban"
+            label={loan ? t.ibanNew : t.iban}
+            hint={loan ? t.ibanStored(loan.account_iban_masked ?? null) : t.ibanHint}
+            description={t.ibanDescription}
+            errors={form.of("account_iban")}
+          >
+            <input type="text" value={iban} onChange={(e) => setIban(e.target.value)} autoComplete="off" spellCheck={false} disabled={removeIban} />
+          </Field>
+          {loan ? null : (
+            <Field
+              id="loan-signed"
+              label={t.signedField}
+              description={t.signedDescription}
+              errors={form.of("signed_on")}
+            >
+              <input type="date" value={signedOn} onChange={(e) => setSignedOn(e.target.value)} />
+            </Field>
+          )}
         </div>
-        <FieldDescription id={interestOnlyDescription} open={interestOnlyInfo}>
-          {t.interestOnlyDescription}
-        </FieldDescription>
-        {form.of("interest_only_before_first_payment").length > 0 ? (
-          <ul className="field-errors">
-            {form.of("interest_only_before_first_payment").map((message, index) => (
-              <li key={index}>{message}</li>
-            ))}
-          </ul>
+        <div>
+          <div className="field-head">
+            <label className="inline">
+              <input
+                type="checkbox"
+                checked={interestOnly}
+                onChange={(e) => setInterestOnly(e.target.checked)}
+                aria-describedby={interestOnlyInfo ? interestOnlyDescription : undefined}
+              />
+              {t.interestOnlyField}
+            </label>
+            <InfoToggle
+              open={interestOnlyInfo}
+              onToggle={() => setInterestOnlyInfo((open) => !open)}
+              controls={interestOnlyDescription}
+              label={t.interestOnlyField}
+            />
+          </div>
+          <FieldDescription id={interestOnlyDescription} open={interestOnlyInfo}>
+            {t.interestOnlyDescription}
+          </FieldDescription>
+          {form.of("interest_only_before_first_payment").length > 0 ? (
+            <ul className="field-errors">
+              {form.of("interest_only_before_first_payment").map((message, index) => (
+                <li key={index}>{message}</li>
+              ))}
+            </ul>
+          ) : null}
+        </div>
+        {loan?.account_iban_masked ? (
+          <label className="inline">
+            <input type="checkbox" checked={removeIban} onChange={(e) => setRemoveIban(e.target.checked)} />
+            {t.removeIban}
+          </label>
         ) : null}
-      </div>
-      {loan?.account_iban_masked ? (
-        <label className="inline">
-          <input type="checkbox" checked={removeIban} onChange={(e) => setRemoveIban(e.target.checked)} />
-          {t.removeIban}
-        </label>
-      ) : null}
-      {loan ? (
-        <Facts
-          rows={[
-            [t.principal, f.money(loan.terms.principal)],
-            [t.payout, f.date(loan.terms.disbursed_on)],
-          ]}
-        />
-      ) : null}
-      {loan ? <p className="muted">{t.milestonesNote}</p> : null}
-      <div className="row">
+        {loan ? (
+          <Facts
+            rows={[
+              [t.principal, f.money(loan.terms.principal)],
+              [t.payout, f.date(loan.terms.disbursed_on)],
+            ]}
+          />
+        ) : null}
+        {loan ? <p className="muted">{t.milestonesNote}</p> : null}
+      </Card>
+      <Buttons>
         <Submit busy={busy}>{loan ? t.save : t.create}</Submit>
         {onCancel ? (
           <button type="button" className="link" onClick={onCancel}>
@@ -288,7 +291,7 @@ export function LoanForm({
         ) : (
           <Link href={loan ? `/loans/${loan.id}` : flatHref(propertyId)}>{t.cancel}</Link>
         )}
-      </div>
+      </Buttons>
       <FormBanner errors={form.errors} />
     </form>
   );

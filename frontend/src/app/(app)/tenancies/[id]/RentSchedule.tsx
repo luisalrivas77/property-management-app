@@ -16,6 +16,7 @@ import { DocumentPicker } from "@/components/documents";
 import { loadPauschaleChange, type PauschaleChange } from "@/components/flatRate";
 import { collector, Field, FormBanner, Submit, useFormErrors } from "@/components/form";
 import { DetailPanel, useDetail } from "@/components/DetailPanel";
+import { Buttons, Card } from "@/components/kit";
 import { todayIso } from "@/components/format";
 import { decimalInput, toMoneyString } from "@/components/input";
 import { RENT_CHANGE_REASON } from "@/components/labels";
@@ -253,58 +254,62 @@ function RentChangeForm({
 
   return (
     <form className="stack" onSubmit={submit} noValidate>
-      {initial ? (
-        <p className="muted">{t.prefillPauschale}</p>
-      ) : latest ? (
-        <p className="muted">{t.prefillLatest(f.date(latest.effective_from))}</p>
-      ) : null}
-      <Field
-        id="rent-change-from"
-        label={t.validFrom}
-        description={t.validFromDescription}
-        errors={form.of("effective_from")}
-      >
-        <input type="date" value={effectiveFrom} onChange={(e) => setEffectiveFrom(e.target.value)} required />
-      </Field>
-      <Field
-        id="rent-change-cold"
-        label={t.coldField}
-        description={t.coldDescription}
-        errors={form.of("cold_rent")}
-      >
-        <input type="text" inputMode="decimal" value={cold} onChange={(e) => setCold(e.target.value)} required autoComplete="off" />
-      </Field>
-      <Field
-        id="rent-change-prepayment"
-        label={flatRate ? t.flatRateField : t.prepaymentField}
-        description={flatRate ? t.flatRateDescription : t.prepaymentDescription}
-        errors={form.of("operating_costs_prepayment")}
-      >
-        <input type="text" inputMode="decimal" value={prepayment} onChange={(e) => setPrepayment(e.target.value)} autoComplete="off" />
-      </Field>
-      <Field
-        id="rent-change-reason"
-        label={t.reason}
-        description={t.reasonDescription}
-        errors={form.of("reason")}
-      >
-        <select value={reason} onChange={(e) => setReason(e.target.value as RentChangeReason)}>
-          {CHANGE_REASONS.map((value) => (
-            <option key={value} value={value}>
-              {RENT_CHANGE_REASON[value]}
-            </option>
-          ))}
-        </select>
-      </Field>
-      <Field
-        id="rent-change-document"
-        label={t.receiptField}
-        description={t.receiptDescription}
-        errors={form.of("document_id")}
-      >
-        <DocumentPicker value={documentId} onChange={setDocumentId} />
-      </Field>
-      <Submit busy={busy}>{t.save}</Submit>
+      <Card variant="top">
+        {initial ? (
+          <p className="muted">{t.prefillPauschale}</p>
+        ) : latest ? (
+          <p className="muted">{t.prefillLatest(f.date(latest.effective_from))}</p>
+        ) : null}
+        <Field
+          id="rent-change-from"
+          label={t.validFrom}
+          description={t.validFromDescription}
+          errors={form.of("effective_from")}
+        >
+          <input type="date" value={effectiveFrom} onChange={(e) => setEffectiveFrom(e.target.value)} required />
+        </Field>
+        <Field
+          id="rent-change-cold"
+          label={t.coldField}
+          description={t.coldDescription}
+          errors={form.of("cold_rent")}
+        >
+          <input type="text" inputMode="decimal" value={cold} onChange={(e) => setCold(e.target.value)} required autoComplete="off" />
+        </Field>
+        <Field
+          id="rent-change-prepayment"
+          label={flatRate ? t.flatRateField : t.prepaymentField}
+          description={flatRate ? t.flatRateDescription : t.prepaymentDescription}
+          errors={form.of("operating_costs_prepayment")}
+        >
+          <input type="text" inputMode="decimal" value={prepayment} onChange={(e) => setPrepayment(e.target.value)} autoComplete="off" />
+        </Field>
+        <Field
+          id="rent-change-reason"
+          label={t.reason}
+          description={t.reasonDescription}
+          errors={form.of("reason")}
+        >
+          <select value={reason} onChange={(e) => setReason(e.target.value as RentChangeReason)}>
+            {CHANGE_REASONS.map((value) => (
+              <option key={value} value={value}>
+                {RENT_CHANGE_REASON[value]}
+              </option>
+            ))}
+          </select>
+        </Field>
+        <Field
+          id="rent-change-document"
+          label={t.receiptField}
+          description={t.receiptDescription}
+          errors={form.of("document_id")}
+        >
+          <DocumentPicker value={documentId} onChange={setDocumentId} />
+        </Field>
+      </Card>
+      <Buttons>
+        <Submit busy={busy}>{t.save}</Submit>
+      </Buttons>
       <FormBanner errors={form.errors} />
     </form>
   );
@@ -349,40 +354,44 @@ function CorrectRowForm({ row, flatRate, onDone }: { row: RentScheduleEntry; fla
 
   return (
     <form className="stack" onSubmit={submit} noValidate>
-      <p className="muted">{t.correctIntro(f.date(row.effective_from))}</p>
-      <Field
-        id={`correct-${row.id}-from`}
-        label={t.validFrom}
-        description={t.correctFromDescription}
-        errors={form.of("effective_from")}
-      >
-        <input type="date" value={effectiveFrom} onChange={(e) => setEffectiveFrom(e.target.value)} required />
-      </Field>
-      <Field
-        id={`correct-${row.id}-cold`}
-        label={t.coldField}
-        description={t.correctColdDescription}
-        errors={form.of("cold_rent")}
-      >
-        <input type="text" inputMode="decimal" value={cold} onChange={(e) => setCold(e.target.value)} required autoComplete="off" />
-      </Field>
-      <Field
-        id={`correct-${row.id}-prepayment`}
-        label={flatRate ? t.flatRateField : t.prepaymentField}
-        description={flatRate ? t.correctFlatRateDescription : t.correctPrepaymentDescription}
-        errors={form.of("operating_costs_prepayment")}
-      >
-        <input type="text" inputMode="decimal" value={prepayment} onChange={(e) => setPrepayment(e.target.value)} autoComplete="off" />
-      </Field>
-      <Field
-        id={`correct-${row.id}-document`}
-        label={t.receiptField}
-        description={t.correctReceiptDescription}
-        errors={form.of("document_id")}
-      >
-        <DocumentPicker value={documentId} onChange={setDocumentId} />
-      </Field>
-      <Submit busy={busy}>{t.saveCorrection}</Submit>
+      <Card variant="top">
+        <p className="muted">{t.correctIntro(f.date(row.effective_from))}</p>
+        <Field
+          id={`correct-${row.id}-from`}
+          label={t.validFrom}
+          description={t.correctFromDescription}
+          errors={form.of("effective_from")}
+        >
+          <input type="date" value={effectiveFrom} onChange={(e) => setEffectiveFrom(e.target.value)} required />
+        </Field>
+        <Field
+          id={`correct-${row.id}-cold`}
+          label={t.coldField}
+          description={t.correctColdDescription}
+          errors={form.of("cold_rent")}
+        >
+          <input type="text" inputMode="decimal" value={cold} onChange={(e) => setCold(e.target.value)} required autoComplete="off" />
+        </Field>
+        <Field
+          id={`correct-${row.id}-prepayment`}
+          label={flatRate ? t.flatRateField : t.prepaymentField}
+          description={flatRate ? t.correctFlatRateDescription : t.correctPrepaymentDescription}
+          errors={form.of("operating_costs_prepayment")}
+        >
+          <input type="text" inputMode="decimal" value={prepayment} onChange={(e) => setPrepayment(e.target.value)} autoComplete="off" />
+        </Field>
+        <Field
+          id={`correct-${row.id}-document`}
+          label={t.receiptField}
+          description={t.correctReceiptDescription}
+          errors={form.of("document_id")}
+        >
+          <DocumentPicker value={documentId} onChange={setDocumentId} />
+        </Field>
+      </Card>
+      <Buttons>
+        <Submit busy={busy}>{t.saveCorrection}</Submit>
+      </Buttons>
       <FormBanner errors={form.errors} />
     </form>
   );
