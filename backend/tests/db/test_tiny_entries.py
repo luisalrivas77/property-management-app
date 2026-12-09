@@ -325,7 +325,9 @@ BUY = "tx-buy-0001; Buy; Eur; Btc; 250.00; 0.004; 62500.0000000000; 0; 2026-03-0
 DEPOSIT = "tx-dep-0002; Deposit; ; Btc; ; 0.0000001; ; 0.0000000000; 2026-03-10 07:00:00\n"
 
 
-def test_an_exchange_import_books_its_own_entries(run, read, blob_store, fresh_workspaces):
+def test_an_exchange_import_books_its_own_entries(
+    run, read, blob_store, fresh_workspaces, monkeypatch
+):
     from db.db_support import TEST_IBAN_KEY
 
     from hausbuch.schemas.bank import AccountCreate
@@ -367,6 +369,18 @@ def test_an_exchange_import_books_its_own_entries(run, read, blob_store, fresh_w
     upload(BUY + DEPOSIT, 2)
     [deposit] = [m for m in read(ws, imports.exchange_movements, account) if m.id != buy.id]
     assert (deposit.kind.value, deposit.status.value) == ("cashback_reward", "confirmed")
+
+    # A failure while booking never fails the upload (a savepoint): the entry stays asked.
+    def boom(*_args, **_kwargs):
+        raise RuntimeError("boom")
+
+    monkeypatch.setattr(tiny_entries, "book", boom)
+    later = DEPOSIT.replace("tx-dep-0002", "tx-dep-0003").replace("03-10", "03-11")
+    upload(BUY + DEPOSIT + later, 3)
+    [new] = [
+        m for m in read(ws, imports.exchange_movements, account) if m.id not in (buy.id, deposit.id)
+    ]
+    assert new.status.value == "proposed"
 
 
 # --- After review (D594–D598 amended) --------------------------------------------------------

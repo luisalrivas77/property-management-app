@@ -414,6 +414,20 @@ def book(ctx: CommandContext, account_ids: Iterable[UUID] | None = None) -> Tiny
     return booked
 
 
+def book_inside(ctx: CommandContext, account_ids: Iterable[UUID]) -> TinyPlan | None:
+    """The exchange import's hook: `book` inside a savepoint of the import's command, so a
+    failure here never fails the upload; None after a failure (logged by class name)."""
+    try:
+        with ctx.conn.begin_nested():
+            return book(ctx, account_ids)
+    except Exception as exc:  # noqa: BLE001 - class name only: a message can quote data
+        logger.error(
+            "tiny entries not booked",
+            extra={"fields": {"event": "tiny_entries_failed", "exc_type": type(exc).__name__}},
+        )
+        return None
+
+
 def book_after(
     engine: Engine, workspace_id: UUID, *, actor: Actor, clock: Callable[[], datetime]
 ) -> TinyPlan | None:
@@ -430,4 +444,4 @@ def book_after(
         return None
 
 
-__all__ = ["Booking", "TinyPlan", "book", "book_after", "plan"]
+__all__ = ["Booking", "TinyPlan", "book", "book_after", "book_inside", "plan"]

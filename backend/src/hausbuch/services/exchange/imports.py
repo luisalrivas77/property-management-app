@@ -739,7 +739,7 @@ def _relink_after_import(ctx: CommandContext, account_id: UUID) -> None:
     queue_deposit_lookups(ctx)  # D181 (c) amended: a BSC withdrawal's deposit, read by hash
     from .. import tiny_entries
 
-    tiny_entries.book(ctx, [account_id])  # phase 10 §7.42 (c): its entries under a cent
+    tiny_entries.book_inside(ctx, [account_id])  # §7.42 (c): entries under a cent, never failing it
 
 
 def _read_wallets_after(ctx: CommandContext, new: Sequence[ExchangeMovement]) -> None:
