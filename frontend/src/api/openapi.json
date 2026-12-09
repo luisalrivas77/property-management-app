@@ -20117,10 +20117,52 @@
             "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
             "title": "Year Net Cash"
           },
+          "from_month": {
+            "type": "integer",
+            "maximum": 12.0,
+            "minimum": 1.0,
+            "title": "From Month"
+          },
+          "through_month": {
+            "type": "integer",
+            "maximum": 12.0,
+            "minimum": 1.0,
+            "title": "Through Month"
+          },
+          "months": {
+            "type": "integer",
+            "maximum": 12.0,
+            "minimum": 1.0,
+            "title": "Months"
+          },
           "per_month": {
             "type": "string",
             "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
             "title": "Per Month"
+          },
+          "handover": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Handover"
+          },
+          "ownership_end": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ownership End"
           }
         },
         "additionalProperties": false,
@@ -20128,10 +20170,13 @@
         "required": [
           "year",
           "year_net_cash",
+          "from_month",
+          "through_month",
+          "months",
           "per_month"
         ],
         "title": "CardYearAverage",
-        "description": "The flat's „Überschuss im Monat“ as the running year's monthly average (phase 10 §7.43\n(b), D605, amending D579): `year_net_cash` is the running year's net cash as GET\n…/performance/actuals serves it (`rest_of_year.year_net_cash`: the year's booked months as\nbooked, after the year's tax effect, plus the forecast of the months left; on 31 December\nthe year's `net_cash`); `per_month` = year_net_cash ÷ 12, half-up to the cent."
+        "description": "The flat's „Überschuss im Monat“ as the running year's monthly average (phase 10 §7.43\n(b), D605 and D607 (9 Dec 2026), amending D579): `year_net_cash` is the running year's cash\nbefore the tax effect, on the basis of `month_plan` (GET …/performance/actuals' running year,\n`rest_of_year.year_net_cash`, plus the year's tax effect: the booked months as booked plus\nthe forecast of the months left); the year is held from `from_month` (the handover's month in\nthe purchase year, else January) to `through_month` (the month the ownership ends in its\nyear, else December); `per_month` = year_net_cash ÷ those months, half-up to the cent.\n`handover` and `ownership_end` are given only when they fall in the year („seit Übergabe im\nOktober“)."
       },
       "CarriedField": {
         "properties": {
@@ -26932,6 +26977,11 @@
           "undoable": {
             "type": "boolean",
             "title": "Undoable",
+            "default": false
+          },
+          "linked": {
+            "type": "boolean",
+            "title": "Linked",
             "default": false
           }
         },

@@ -608,6 +608,10 @@ class ExchangeMovementRow(AssetMovement):
     # `undoable`: „Antwort zurücknehmen“ applies (an answer no current transfer link holds).
     answered_by: Literal["person", "app"] | None = None
     undoable: bool = False
+    # D606 amended (§7.43 review): an answer a current transfer link holds (services.transfers
+    # ._current_links), so it cannot be taken back until the link is gone; the row says so in
+    # one quiet line, pointing to „Verknüpfung lösen“ where `learned_link_id` offers it.
+    linked: bool = False
 
 
 # D261: what a ticked box „Adresse als Einzahlungsadresse von <Börse> merken“ or

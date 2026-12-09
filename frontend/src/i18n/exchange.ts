@@ -139,6 +139,8 @@ const de = {
   undoAnswer: "Antwort zurücknehmen",
   undoing: "Nimmt zurück …",
   bookedByApp: "Von der App gebucht",
+  linkedFirst: "Verknüpft – zuerst die Verknüpfung lösen",
+  linkedReleaseBelow: "Verknüpft – zuerst unten „Verknüpfung lösen“",
 
   // the movements
   noMovements: "Noch keine Bewegungen.",
@@ -289,6 +291,8 @@ const en: Messages = {
   undoAnswer: "Undo answer",
   undoing: "Undoing …",
   bookedByApp: "Booked by the app",
+  linkedFirst: "Linked – remove the link first",
+  linkedReleaseBelow: "Linked – first „Undo link“ below",
 
   noMovements: "No movements yet.",
   date: "Date",

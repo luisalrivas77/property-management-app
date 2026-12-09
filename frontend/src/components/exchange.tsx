@@ -643,7 +643,12 @@ export function UndoMovementAnswer({ movement, onDone }: { movement: ExchangeMov
   const t = useT(messages);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
-  if (!movement.answered_by || !movement.undoable) return null;
+  if (!movement.answered_by) return null;
+  // D606 amended (§7.43 review): an answer a current link holds says so in one quiet line, and
+  // points to „Verknüpfung lösen“ where this row offers it (learned_link_id); no button where
+  // nothing can be done here, never silence (principle 7).
+  if (movement.linked) return <span className="k-sub">{movement.learned_link_id ? t.linkedReleaseBelow : t.linkedFirst}</span>;
+  if (!movement.undoable) return null;
 
   async function undo() {
     setBusy(true);

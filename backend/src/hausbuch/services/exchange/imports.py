@@ -48,7 +48,6 @@ from hausbuch.db.tables import event as event_table
 from hausbuch.db.tables import holding_statement as holding_table
 from hausbuch.db.tables import movement_group as group_table
 from hausbuch.db.tables import movement_import as import_table
-from hausbuch.db.tables import transfer_link as link_table
 from hausbuch.db.tables import wallet_address as address_table
 from hausbuch.db.tables import wallet_sync as sync_table
 from hausbuch.rules import errors as E
@@ -1337,20 +1336,22 @@ def _answers(conn: Connection, account_id: UUID, ids: Sequence[UUID]) -> dict[UU
 
 def _linked_ids(conn: Connection, ids: Sequence[UUID]) -> set[UUID]:
     """D603: the movements of `ids` a current transfer link holds (a coin link to a wallet's
-    leg, an EUR leg paired with its bank line, a learned link: link_by_hand, the matchers)."""
+    leg, an EUR leg paired with its bank line, a learned link: link_by_hand, the matchers).
+    Current as services.transfers._current_links counts it (as chain.transfers.learned_links
+    does): a link „Verknüpfung lösen“ ended, or one whose leg was re-booked, no longer holds the
+    movement, though its row is not superseded. One of every page's shared reads (kept per
+    data version)."""
     if not ids:
         return set()
-    k = link_table.c
-    from ..transfers import _among
+    from ..transfers import _current_links
 
-    rows = conn.execute(
-        select(k.out_movement_id, k.in_movement_id).where(
-            k.superseded_by.is_(None),
-            _among(k.out_movement_id, ids) | _among(k.in_movement_id, ids),
-        )
-    ).all()
     wanted = set(ids)
-    return {i for r in rows for i in (r.out_movement_id, r.in_movement_id) if i in wanted}
+    return {
+        i
+        for r in _current_links(conn)
+        for i in (r.out_movement_id, r.in_movement_id)
+        if i in wanted
+    }
 
 
 def undo_movement(ctx: CommandContext, movement_id: UUID) -> UUID:
@@ -1553,6 +1554,7 @@ def exchange_movements(conn: Connection, account_id: UUID) -> list[ExchangeMovem
                 learned_link_id=released.get(r.id),
                 answered_by=None if answer is None else "app" if answer.by_app else "person",
                 undoable=answer is not None and r.id not in linked,
+                linked=answer is not None and r.id in linked,
             )
         )
     return out

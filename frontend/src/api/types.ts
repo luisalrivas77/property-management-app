@@ -7853,18 +7853,32 @@ export interface components {
         /**
          * CardYearAverage
          * @description The flat's „Überschuss im Monat“ as the running year's monthly average (phase 10 §7.43
-         *     (b), D605, amending D579): `year_net_cash` is the running year's net cash as GET
-         *     …/performance/actuals serves it (`rest_of_year.year_net_cash`: the year's booked months as
-         *     booked, after the year's tax effect, plus the forecast of the months left; on 31 December
-         *     the year's `net_cash`); `per_month` = year_net_cash ÷ 12, half-up to the cent.
+         *     (b), D605 and D607 (9 Dec 2026), amending D579): `year_net_cash` is the running year's cash
+         *     before the tax effect, on the basis of `month_plan` (GET …/performance/actuals' running year,
+         *     `rest_of_year.year_net_cash`, plus the year's tax effect: the booked months as booked plus
+         *     the forecast of the months left); the year is held from `from_month` (the handover's month in
+         *     the purchase year, else January) to `through_month` (the month the ownership ends in its
+         *     year, else December); `per_month` = year_net_cash ÷ those months, half-up to the cent.
+         *     `handover` and `ownership_end` are given only when they fall in the year („seit Übergabe im
+         *     Oktober“).
          */
         CardYearAverage: {
             /** Year */
             year: number;
             /** Year Net Cash */
             year_net_cash: string;
+            /** From Month */
+            from_month: number;
+            /** Through Month */
+            through_month: number;
+            /** Months */
+            months: number;
             /** Per Month */
             per_month: string;
+            /** Handover */
+            handover?: string | null;
+            /** Ownership End */
+            ownership_end?: string | null;
         };
         /**
          * CarriedField
@@ -10528,6 +10542,11 @@ export interface components {
              * @default false
              */
             undoable: boolean;
+            /**
+             * Linked
+             * @default false
+             */
+            linked: boolean;
         };
         /**
          * ExchangeOverview

@@ -256,6 +256,52 @@ def test_a_linked_movement_is_refused_until_its_link_ends(run, read, blob_store,
     run(ws, imports.undo_movement, out.id)
 
 
+def test_a_released_link_no_longer_holds_the_answer(dbname, run, read, fresh_workspaces):
+    """D603 (a current link, §7.43 review fix A): „Stimmt“, then „An eigene Wallet“, then
+    „Verknüpfung lösen“: the release ends the link without superseding its row, so only
+    services.transfers._current_links tells it no longer holds the withdrawal. Refused while
+    the pick's link stands; undoable and taken back once it is released; the matcher's next
+    relink writes no new link for the row asked again (the pair is forgotten)."""
+    from db.test_wallet_sync_bsc_deposits import Seed, _current, _own_wallet, _relink
+
+    from hausbuch.schemas.events import EventType, MovementRecorded
+    from hausbuch.schemas.household import MovementSource
+    from hausbuch.services import transfers
+    from hausbuch.services.events import append_event
+
+    ws, _ = fresh_workspaces
+    seed = Seed(dbname, ws)
+    withdrawal = seed.withdrawal(
+        "2.001", fee="0.001", tx_hash=None, network=None, status="proposed"
+    )
+    payload = MovementRecorded(
+        account_id=seed.exchange,
+        asset_id=seed.bnb,
+        kind=MovementKind.INTERNAL_TRANSFER_OUT,
+        source=MovementSource.CSV,
+    )
+    run(ws, lambda ctx: append_event(ctx, EventType.MOVEMENT_PROPOSED, withdrawal, payload))
+    run(ws, imports.confirm_movement, withdrawal)
+    [answered] = _of_kind(read, ws, seed.exchange, "internal_transfer_out")
+    assert (answered.answered_by, answered.undoable) == ("person", True)
+
+    link = run(ws, _own_wallet(answered.id, seed.address))
+    [held] = _of_kind(read, ws, seed.exchange, "internal_transfer_out")
+    assert (held.answered_by, held.undoable) == ("person", False)
+    assert _code(run, ws, held.id) == "exchange.undo_linked"
+
+    run(ws, lambda ctx: transfers.release(ctx, link.id))
+    assert _current(read, ws) == []
+    [freed] = _of_kind(read, ws, seed.exchange, "internal_transfer_out")
+    assert (freed.answered_by, freed.undoable) == ("person", True)
+    asked = run(ws, imports.undo_movement, freed.id)
+    shown = _moves(read, ws, seed.exchange)[asked]
+    assert (shown.status.value, shown.answered_by, shown.undoable) == ("proposed", None, False)
+
+    assert run(ws, _relink).written == 0
+    assert _current(read, ws) == []
+
+
 def test_a_booking_by_code_taken_back_is_never_booked_again(
     run, read, blob_store, fresh_workspaces
 ):
