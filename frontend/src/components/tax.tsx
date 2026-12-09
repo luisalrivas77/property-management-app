@@ -260,7 +260,8 @@ function DraftView({
                   </>
                 }
                 sub={[
-                  provisional ? v.formNotPublished(draft.rule_set.form_year) : null,
+                  provisional ? v.formNotPublished(draft.tax_year) : null,
+                  draft.header.transfer_date.slice(0, 4) === String(draft.tax_year) ? t.ownedSince(f.month(draft.header.transfer_date.slice(0, 7))) : null,
                   owned > 0 && covered >= owned ? t.complete : through ? t.reconciledThrough(f.date(through)) : t.noReconciled,
                 ]
                   .filter(Boolean)
@@ -283,6 +284,8 @@ function DraftView({
                   {draft.excluded_open.count > 0 ? <Link href="/inbox">{t.excludedOpen(draft.excluded_open.count)}</Link> : null}
                 </p>
                 <TaxEffectLine propertyId={draft.property_id} taxYear={draft.tax_year} result={draft.totals.result} />
+                {draft.header.sold ? <p className="tax-k-note">{t.sold(f.date(draft.header.sold))}</p> : null}
+                {draft.tax_free_from ? <p className="tax-k-note">{t.taxFreeFrom(f.date(draft.tax_free_from))}</p> : null}
               </Card>
               <Card variant="top" tone="up" label={t.income}>
                 <CardHead icon="E">{t.income}</CardHead>
@@ -318,8 +321,6 @@ function DraftView({
                       />
                     ))}
                   </TaxRows>
-                  {draft.header.sold ? <p className="tax-k-note">{t.sold(f.date(draft.header.sold))}</p> : null}
-                  {draft.tax_free_from ? <p className="tax-k-note">{t.taxFreeFrom(f.date(draft.tax_free_from))}</p> : null}
                 </Card>
               ) : null}
               <NotDeductible draft={draft} propertyId={propertyId} />
