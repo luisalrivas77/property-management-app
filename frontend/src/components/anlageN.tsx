@@ -7,8 +7,7 @@
 // tapped line opens in the detail panel with „So gerechnet“ and „Ändern in Eure Angaben“. The owner is ?eigentuemer=… (the first one when absent). Every euro figure is
 // the backend's (principle 1): this screen picks, names and formats, it adds nothing up.
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { useCallback, useId } from "react";
+import { useCallback } from "react";
 
 import { api, ok } from "@/api/client";
 import { ApiError, ruleCodes } from "@/api/errors";
@@ -22,17 +21,14 @@ import { TRIPS_DETAIL, TripsCard, TripsPanel, useBusinessTrips } from "./busines
 import { NoPayButton, WithdrawNoPayButton, noPayHint } from "./noPay";
 import { EvidenceFold } from "./returnInputEvidence";
 import { type ReturnInput } from "./returnInputs";
-import {
-  ReturnEstimateCard,
-  useReturnEstimate,
-  type ReturnEstimate,
-} from "./returnEstimate";
+import { useReturnEstimate, type ReturnEstimate } from "./returnEstimate";
 import { ExportCard, SourcesButton, type ExportButton } from "./tax";
 import { WarningActionView, WhatToDo, resolveAction } from "./todos";
 import { DetailLayout, DetailPanel, useDetail } from "./DetailPanel";
-import { questionnaireHref, TaxTabs, taxFormHref, type TaxYearState } from "./taxYear";
+import { questionnaireHref, TaxHead, taxFormHref, type TaxYearState } from "./taxYear";
 import { Loading } from "./ui";
 import { useLoad, type Loaded } from "./useLoad";
+import { CardHead, Chip, MainCard } from "./kit";
 import { formatter, translate, useFormat, useT } from "@/i18n";
 import { anlageN } from "@/i18n/anlageN";
 import { tax as messages } from "@/i18n/tax";
@@ -44,9 +40,6 @@ type Payslip = components["schemas"]["Payslip"];
 type WageCertificate = components["schemas"]["WageCertificate"];
 
 const loadOwners = () => ok(api.GET("/api/owners"));
-// The years with an Anlage N rule set (a draft is made only under the year's own one).
-const loadYears = () =>
-  ok(api.GET("/api/tax/anlage-n/years")).then((r) => r.years);
 // The year's questions with their German text (the open ones are listed under Offene Punkte).
 const loadQuestionnaire = (year: number) =>
   ok(
@@ -82,15 +75,7 @@ export function AnlageNScreen({
         if (!owner) {
           return (
             <>
-              <div className="page-head tax-head">
-                <div>
-                  <p className="eyebrow">
-                    {n.eyebrow(year)}
-                  </p>
-                  <h1>Anlage N</h1>
-                </div>
-              </div>
-              <TaxTabs current="n" state={state} />
+              <TaxHead current="n" state={state} />
               <p className="muted">
                 {n.noOwner}{" "}
                 <Link href="/owners">{n.createOwner}</Link>{n.noOwnerRest}
@@ -121,9 +106,6 @@ function OwnerScreen({
   state: TaxYearState;
 }) {
   const year = state.year;
-  const router = useRouter();
-  const ids = useId();
-  const n = useT(anlageN);
   const t = useT(messages);
   const estimate = useReturnEstimate(year);
   const loadDraft = useCallback(async (): Promise<DraftState> => {
@@ -166,61 +148,24 @@ function OwnerScreen({
     reloadTrips();
   }, [reloadRows, reloadDraft, reloadEstimate, reloadTrips]);
 
-  const years = useLoad(loadYears);
-  // The rule set years, plus the year shown when it has none (it then says so).
-  const yearOptions =
-    years.data && !years.data.includes(year)
-      ? [...years.data, year].sort((a, b) => a - b)
-      : (years.data ?? [year]);
-
   return (
     <>
-      <div className="page-head tax-head">
-        <div>
-          <p className="eyebrow">{n.eyebrow(year)}</p>
-          <h1>{owner.full_name}</h1>
-        </div>
-        <span className="spacer" />
-        <div className="row tax-pickers">
-          <label htmlFor={`${ids}-year`} className="inline">
-            {t.taxYear}
-            <select
-              id={`${ids}-year`}
-              value={year}
-              onChange={(event) =>
-                router.push(
-                  taxFormHref("n", {
-                    ...state,
-                    year: Number(event.target.value),
-                  }),
-                )
-              }
-            >
-              {yearOptions.map((y) => (
-                <option key={y} value={y}>
-                  {y}
-                </option>
-              ))}
-            </select>
-          </label>
-        </div>
-      </div>
-      <ReturnEstimateCard year={year} state={estimate} />
-      <TaxTabs current="n" state={state} />
-      {owners.length > 1 ? (
-        <nav aria-label={t.owners} className="row tax-owner-switch">
-          {owners.map((o) => (
-            <Link
-              key={o.id}
-              href={taxFormHref("n", { ...state, ownerId: o.id })}
-              aria-current={o.id === owner.id ? "page" : undefined}
-              scroll={false}
-            >
-              {o.full_name}
-            </Link>
-          ))}
-        </nav>
-      ) : null}
+      <TaxHead current="n" state={state}>
+        {owners.length > 1 ? (
+          <nav aria-label={t.owners} className="tax-k-who">
+            {owners.map((o) => (
+              <Link
+                key={o.id}
+                href={taxFormHref("n", { ...state, ownerId: o.id })}
+                aria-current={o.id === owner.id ? "page" : undefined}
+                scroll={false}
+              >
+                {o.full_name}
+              </Link>
+            ))}
+          </nav>
+        ) : null}
+      </TaxHead>
       <Loading state={draft}>
         {(result) => (
           <DraftView
@@ -261,6 +206,7 @@ function DraftView({
 }) {
   const t = useT(messages);
   const n = useT(anlageN);
+  const f = useFormat();
   const lineDetail = useDetail("nline");
   const tripsDetail = useDetail(TRIPS_DETAIL);
   const draft = "draft" in result ? result.draft : null;
@@ -290,7 +236,7 @@ function DraftView({
       <DetailLayout
         panel={
           tripsDetail.id ? (
-            <TripsPanel trips={trips} owner={owner} owners={owners} year={year} onChanged={onChanged} />
+            <TripsPanel trips={trips} owner={owner} owners={owners} year={year} amount={draft?.components?.trips?.amount ?? "0.00"} onChanged={onChanged} />
           ) : selectedLine ? (
             <DetailPanel title={routeLabel(selectedLine)} backLabel={t.lineBack} onClose={lineDetail.close}>
               <LinePanel line={selectedLine} ownerId={owner.id} year={year} />
@@ -318,6 +264,7 @@ function DraftView({
             </div>
           ) : draft ? (
             <>
+              <MainCard icon="N" tone="cre" title={`Anlage N · ${owner.full_name}`} number={f.money(draft.result)} />
               <PayCard draft={draft} rows={list} />
               <CostsCard draft={draft} />
               <TripsCard trips={trips} ownerId={owner.id} amount={draft.components?.trips?.amount ?? "0.00"} />
@@ -595,23 +542,20 @@ function PayCard({
     line.key.startsWith("pay."),
   );
   return (
-    <section className="card tax-lines" aria-label={n.pay}>
-      <div className="row">
-        <h2>{n.pay}</h2>
-        <span className="badge">{ANLAGE_N_STATUS[draft.status]}</span>
-      </div>
-      <p className="muted tax-subline">{grossSource(draft, rows)}</p>
+    <section className="k-card k-top k-tone-cmo tax-k-lines" aria-label={n.pay}>
+      <CardHead icon="L" aside={<Chip neutral>{ANLAGE_N_STATUS[draft.status]}</Chip>}>
+        {n.pay}
+      </CardHead>
+      <p className="k-oneline">{grossSource(draft, rows)}</p>
       <ul className="tax-line-list">
         {lines.map((line) => (
           <LineItem key={line.key} line={line} />
         ))}
       </ul>
-      <div className="tax-line tax-total">
-        <p className="tax-line-label">
-          {n.employmentIncome}
-        </p>
-        <span className="num">{f.money(draft.result)}</span>
-      </div>
+      <p className="tax-k-kv">
+        <span>{n.employmentIncome}</span>
+        <b>{f.money(draft.result)}</b>
+      </p>
     </section>
   );
 }
@@ -650,8 +594,8 @@ function CostsCard({ draft }: { draft: AnlageNDraft }) {
   const blocks = draft.components;
   const n = useT(anlageN);
   return (
-    <section className="card tax-lines" aria-label={n.costs}>
-      <h2>{n.costs}</h2>
+    <section className="k-card k-top k-tone-cfr tax-k-lines" aria-label={n.costs}>
+      <CardHead icon="W">{n.costs}</CardHead>
       {hasBlocks(blocks) ? (
         <BlockRows blocks={blocks} year={draft.tax_year} />
       ) : (
@@ -664,7 +608,7 @@ function CostsCard({ draft }: { draft: AnlageNDraft }) {
           <LineItem key={line.key} line={line} />
         ))}
       </ul>
-      <p className="tax-subline">{comparison(draft)}</p>
+      <p className="tax-k-note">{comparison(draft)}</p>
       {items.length > 0 ? (
         <details className="tax-form-lines">
           <summary>{n.formLines}</summary>
@@ -718,14 +662,7 @@ function OpenPoints({
   const text = new Map(
     (view.data?.questions ?? []).map((q) => [q.key, q.question_de]),
   );
-  return (
-    <section className="card tax-open" aria-labelledby="tax-n-open">
-      <h2 id="tax-n-open">{n.openPoints}</h2>
-      {sorted.length === 0 && open.length === 0 ? (
-        <p className="muted">{n.noOpenPoints}</p>
-      ) : (
-        <ul className="tax-open-list">
-          {open.map((q) => (
+  const questionItems = open.map((q) => (
             <li
               key={`${q.key}-${q.owner_id ?? "household"}`}
               className="tax-open-item tax-open-info"
@@ -745,8 +682,8 @@ function OpenPoints({
                 </Link>
               </p>
             </li>
-          ))}
-          {sorted.map((warning, index) => (
+          ));
+  const warningItems = sorted.map((warning, index) => (
             <li
               key={`${warning.code}-${index}`}
               className={`tax-open-item tax-open-${warning.severity}`}
@@ -778,8 +715,28 @@ function OpenPoints({
                 </div>
               ) : null}
             </li>
-          ))}
-        </ul>
+          ));
+  const items = [...warningItems, ...questionItems];
+  return (
+    <section className="k-card k-top k-tone-warn tax-open" aria-labelledby="tax-n-open">
+      <CardHead icon="!" aside={items.length > 0 ? String(items.length) : undefined}>
+        <span id="tax-n-open">{n.openPoints}</span>
+      </CardHead>
+      {items.length === 0 ? (
+        <p className="k-oneline">{n.noOpenPoints}</p>
+      ) : (
+        <>
+          <ul className="tax-open-list">{items.slice(0, 5)}</ul>
+          {items.length > 5 ? (
+            <details className="k-fold">
+              <summary className="k-fold-toggle">
+                <span className="k-fold-o">{n.allPoints(items.length)}</span>
+                <span className="k-fold-c">{n.fewerPoints}</span>
+              </summary>
+              <ul className="tax-open-list">{items.slice(5)}</ul>
+            </details>
+          ) : null}
+        </>
       )}
     </section>
   );

@@ -174,3 +174,34 @@ def test_the_write_refuses_long_cross_year_and_released_paybacks(client_a):
     released = post({"reimbursement_allocation_ids": [str(uuid4())]})
     assert released.status_code == 422, released.text
     assert len(_trips(client_a)["trips"]) == 1
+
+
+def test_a_cost_paid_without_a_booking_counts_and_goes_with_a_correction(client_a):
+    """Phase 10 D552 (mockup 35e frame 24): a cost paid in cash or never on a bank account is a
+    TripCost without `allocation_id`, saved through POST /return-inputs like any trip; the
+    server's rule counts it in the trip's figures, and a correction without it removes it."""
+    owner = create(client_a, "/api/owners", {"full_name": "Person A"})["id"]
+    cash = {"kind": "other", "amount": "24.00", "paid_on": "2026-09-12"}
+    value = {
+        "label": "Messe Hamburg",
+        "reimbursement": "none",
+        "first_day": "2026-09-11",
+        "last_day": "2026-09-12",
+        "costs": [{"kind": "fare", "amount": "62.00", "paid_on": "2026-09-11"}, cash],
+    }
+    body = {"owner_id": owner, "kind": "business_trip", "tax_year": 2026, "value": value}
+    row = ok(client_a.post("/api/return-inputs", json=body), 201)
+    (trip,) = _trips(client_a)["trips"]
+    assert trip["row"]["value"]["costs"][1] == cash | {"allocation_id": None}
+    detail = trip["detail"]
+    assert Decimal(detail["fares"]) == Decimal("62.00")
+    assert Decimal(detail["other"]) == Decimal("24.00")
+    with_cash = Decimal(detail["deductible"])
+    assert with_cash == Decimal("62.00") + Decimal("24.00") + Decimal(detail["meals"])
+
+    fixed = body | {"value": value | {"costs": value["costs"][:1]}, "supersedes_id": row["id"]}
+    ok(client_a.post("/api/return-inputs", json=fixed), 201)
+    (trip,) = _trips(client_a)["trips"]
+    assert len(trip["row"]["value"]["costs"]) == 1
+    assert Decimal(trip["detail"]["other"]) == Decimal("0.00")
+    assert Decimal(trip["detail"]["deductible"]) == with_cash - Decimal("24.00")

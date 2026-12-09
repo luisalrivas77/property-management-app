@@ -20,7 +20,6 @@ import { useT } from "@/i18n";
 import { tax as messages } from "@/i18n/tax";
 import { taxInputsText } from "@/i18n/taxInputs";
 
-import { todayIso } from "./format";
 import { IncomeSection } from "./income";
 import { STATE_CODE } from "./labels";
 import { InputsPanel } from "./returnInputs";
@@ -28,14 +27,13 @@ import { ReturnEstimateCard, useReturnEstimate } from "./returnEstimate";
 import { ReturnInputsSync, useReturnInputsSync } from "./returnInputsSync";
 import { AngabenPoints } from "./taxGuide";
 import { PRICE_RENOVATION_ANCHOR, PriceRenovationSection } from "./taxInputs";
-import { questionnaireHref, TaxTabs, taxFormHref, type TaxYearState } from "./taxYear";
+import { questionnaireHref, TaxHead, taxFormHref, type TaxYearState } from "./taxYear";
 import { Loading } from "./ui";
 import { useLoad } from "./useLoad";
 
 import "./tax.css";
 
 const loadOwners = () => ok(api.GET("/api/owners"));
-const loadYears = () => ok(api.GET("/api/tax/anlage-n/years")).then((r) => r.years);
 const loadProperties = () => ok(api.GET("/api/properties"));
 
 export function TaxInputsScreen({
@@ -83,40 +81,9 @@ export function TaxInputsScreen({
 /** The year chips: two years back to next year (the range the Eigentümer page offered, so next
  * year's expected pay and a carried Bescheid stay one tap away), the years with a rule set and the
  * year shown. */
-function angabenYears(thisYear: number, ruleYears: readonly number[], shown: number): number[] {
-  const years = new Set<number>([thisYear - 2, thisYear - 1, thisYear, thisYear + 1, ...ruleYears, shown]);
-  return [...years].sort((a, b) => a - b);
-}
-
-/** „Steuern 2026“, the year chips and the tabs. */
+/** The head of Eure Angaben (D540): the tax year's head with this tab current. */
 export function TaxInputsHead({ state }: { state: TaxYearState }) {
-  const t = useT(messages);
-  const years = useLoad(loadYears);
-  const choices = angabenYears(Number(todayIso().slice(0, 4)), years.data ?? [], state.year);
-  return (
-    <>
-      <div className="page-head tax-head">
-        <div>
-          <p className="eyebrow">{t.inputsTab}</p>
-          <h1>{t.title(state.year)}</h1>
-        </div>
-      </div>
-      <nav aria-label={t.years} className="tax-year-chips">
-        {choices.map((y) => (
-          <Link
-            key={y}
-            href={taxFormHref("angaben", { ...state, year: y })}
-            aria-current={y === state.year ? "page" : undefined}
-            className="tax-chip"
-            scroll={false}
-          >
-            {y}
-          </Link>
-        ))}
-      </nav>
-      <TaxTabs current="angaben" state={state} />
-    </>
-  );
+  return <TaxHead current="angaben" state={state} />;
 }
 
 function TaxInputs({ owner, owners, state }: { owner: Owner; owners: Owner[]; state: TaxYearState }) {

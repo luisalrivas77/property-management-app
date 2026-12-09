@@ -70,23 +70,27 @@ test("Eure Angaben: the topics, one question at a time, every field's help and a
 
   // „Jetzt dran“ opens the first open topic, not the list.
   await page.goto(`/tax/${YEAR}`);
-  const next = page.getByRole("region", { name: "Jetzt dran" }).getByRole("link", { name: /^Weiter: Eure Angaben › / });
+  const next = page.getByRole("region", { name: "Jetzt dran" }).getByRole("link", { name: "Der Reihe nach prüfen" });
   await expect(next).toHaveAttribute("href", new RegExp(`^/tax/${YEAR}\\?tab=angaben&thema=`));
   await expect(page.getByRole("region", { name: "Schritte", exact: true }).getByRole("link").first()).toHaveAttribute(
     "href",
     `/tax/${YEAR}?tab=angaben`,
   );
 
-  // The list: the proposals box and the seven topics in the server's order, each with its state.
+  // The list: the proposals box and the seven topics, the open ones first and the finished ones
+  // folded under „Alle 7 Themen ▾“ (phase 10 §7.39, D544), each with its state.
   await page.goto(`/tax/${YEAR}?tab=angaben`);
   const box = page.getByRole("region", { name: "Aus euren Konten: 1 Vorschlag" });
   await expect(box).toBeVisible();
-  const topics = page.getByRole("region", { name: "Themen" }).getByRole("link");
+  const region = page.getByRole("region", { name: "Themen" });
+  const fold = region.getByText("Alle 7 Themen ▾");
+  if (await fold.isVisible()) await fold.click();
+  const topics = region.getByRole("link");
   await expect(topics).toHaveCount(7);
   const names = ["Ihr beide", "Arbeitslohn", "Werbungskosten", "Versicherungen", "Lohnersatzleistungen", "Kinder", "Haushalt und Spenden"];
-  for (const [at, name] of names.entries()) await expect(topics.nth(at)).toContainText(name);
-  await expect(topics.nth(0)).toContainText("A. Muster: Bundesland fehlt");
-  await expect(topics.nth(4)).toContainText("1 Vorschlag aus euren Konten");
+  for (const name of names) await expect(topics.filter({ hasText: name })).toHaveCount(1);
+  await expect(topics.filter({ hasText: "Ihr beide" })).toContainText("A. Muster: Bundesland fehlt");
+  await expect(topics.filter({ hasText: "Lohnersatzleistungen" })).toContainText("1 Vorschlag aus euren Konten");
   // „Der Reihe nach prüfen“ walks the proposals one at a time.
   await box.getByRole("button", { name: "Der Reihe nach prüfen" }).click();
   const walk = page.getByRole("dialog", { name: "Der Reihe nach prüfen" });
@@ -98,7 +102,7 @@ test("Eure Angaben: the topics, one question at a time, every field's help and a
   await walk.getByRole("button", { name: "Schließen" }).last().click();
 
   // A topic: one question at a time, „Überspringen“ and „Zurück“ as drawn.
-  await topics.nth(2).click();
+  await topics.filter({ hasText: "Werbungskosten" }).click();
   await expect(page).toHaveURL(`/tax/${YEAR}?tab=angaben&thema=work_costs`);
   await expect(page.getByRole("heading", { level: 2, name: "Werbungskosten" })).toBeVisible();
   const question = page.locator("h2.fragen-question");
@@ -132,7 +136,7 @@ test("Eure Angaben: the topics, one question at a time, every field's help and a
 
   // Lohnersatzleistungen: the booked line is its question's pre-filled answer.
   await page.goto(`/tax/${YEAR}?tab=angaben`);
-  await topics.nth(4).click();
+  await topics.filter({ hasText: "Lohnersatzleistungen" }).click();
   await expect(question).toHaveText("Gab es Lohnersatzleistungen, etwa Elterngeld, Mutterschaftsgeld oder Krankengeld?");
   const prefill = page.locator(".angaben-prefill");
   await expect(prefill).toContainText("aus euren Konten");

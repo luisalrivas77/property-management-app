@@ -7,7 +7,7 @@
 // category and amount, a counterparty only its masked IBAN.
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { createContext, useCallback, useContext, useEffect, useId, useState, type MouseEvent, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useState, type MouseEvent, type ReactNode } from "react";
 
 import { api, ok } from "@/api/client";
 import { RULE_CODE_TEXT } from "@/api/errors";
@@ -16,7 +16,6 @@ import type {
   DraftLine,
   DraftWarning,
   LimitStatus,
-  Owner,
   Property,
   TaxExport,
   TaxExportKind,
@@ -26,6 +25,7 @@ import type {
 } from "@/api/schemas";
 import { formatter, localized, translate, useFormat, useT } from "@/i18n";
 import { common } from "@/i18n/common";
+import { anlageVCards } from "@/i18n/anlageVCards";
 import { taxDraft } from "@/i18n/taxDraft";
 import { ErrorNotice } from "@/lib/ErrorNotice";
 
@@ -34,6 +34,9 @@ import { ReadUpload } from "./documents";
 import { TaxEffectLine } from "./income";
 import { ALLOCATION_CATEGORY, DOCUMENT_SUBTYPE, DOCUMENT_TYPE, TAX_SOURCE_KIND, WARNING_TEXT, taxNote } from "./labels";
 import { ActionDialog, Loading } from "./ui";
+import { DetailLayout, DetailPanel, useDetail } from "./DetailPanel";
+import { Calc, Card, CardHead, Chip, MainCard, PanelBody, PanelHead, PanelStep, type CalcLine } from "./kit";
+import { TaxRow, TaxRows } from "./taxRows";
 import { guidePointHref, propertyAnchorHref, taxFormHref, taxGuideHref, taxStepHref } from "./taxYear";
 import { type GuideContext, isTodo, WarningActionView, WhatToDo, resolveAction } from "./todos";
 import { useLoad, type Loaded } from "./useLoad";
@@ -46,17 +49,7 @@ function isZero(value: string | null | undefined): boolean {
   return value == null || /^-?0*(\.0*)?$/.test(value);
 }
 
-function addressLine(property: Property): string {
-  const a = property.address;
-  return `${a.street} ${a.house_number}, ${a.postal_code} ${a.city}`;
-}
-
 /** "07/2026": the month a date falls in. */
-function monthYear(iso: string): string {
-  const match = /^(\d{4})-(\d{2})/.exec(iso);
-  return match ? `${match[2]}/${match[1]}` : iso;
-}
-
 interface Action {
   href: string;
   label: string;
@@ -106,33 +99,22 @@ export function AnlageVScreen({
   property,
   properties,
   year,
-  summary,
   tabs,
 }: {
   property: Property;
   properties: Property[];
   year: number;
-  summary?: ReactNode;
+  /** The head of the tax year (TaxHead, D540). */
   tabs?: ReactNode;
 }) {
   const t = useT(taxDraft);
   const router = useRouter();
-  const ids = useId();
   const href = useCallback(
     (y: number, propertyId: string) =>
       taxFormHref("v", { year: y, propertyId: properties.length > 1 ? propertyId : null, ownerId: null }),
     [properties.length],
   );
 
-  // The years come from the checklist (the same available_years the draft is bounded by).
-  const loadYears = useCallback(
-    () =>
-      ok(api.GET("/api/properties/{property_id}/checklist", { params: { path: { property_id: property.id } } })).then(
-        (checklist) => checklist.available_years,
-      ),
-    [property.id],
-  );
-  const years = useLoad(loadYears);
   const loadDraft = useCallback(
     () =>
       ok(
@@ -149,87 +131,64 @@ export function AnlageVScreen({
     const moved = propertyAnchorHref(year, property.id, window.location.hash);
     if (moved) router.replace(moved);
   }, [router, year, property.id]);
-  const yearOptions = years.data && !years.data.includes(year) ? [...years.data, year].sort((a, b) => a - b) : (years.data ?? [year]);
 
   return (
     <>
-      <div className="page-head tax-head">
-        <div>
-          <p className="eyebrow">{t.eyebrow(year)}</p>
-          <h1>{property.label}</h1>
-          <span className="muted">{addressLine(property)}</span>
-        </div>
-        <span className="spacer" />
-        <div className="row tax-pickers">
-          {properties.length > 1 ? (
-            <label htmlFor={`${ids}-property`} className="inline">
-              {t.property}
-              <select
-                id={`${ids}-property`}
-                value={property.id}
-                onChange={(event) => router.push(href(year, event.target.value))}
-              >
-                {properties.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.label}
-                  </option>
-                ))}
-              </select>
-            </label>
-          ) : null}
-          <label htmlFor={`${ids}-year`} className="inline">
-            {t.taxYear}
-            <select id={`${ids}-year`} value={year} onChange={(event) => router.push(href(Number(event.target.value), property.id))}>
-              {yearOptions.map((y) => (
-                <option key={y} value={y}>
-                  {y}
-                </option>
-              ))}
-            </select>
-          </label>
-        </div>
-      </div>
-      {summary}
-      {tabs ?? (
-        <nav aria-label={t.forms} className="tabs">
-          <Link href={href(year, property.id)} aria-current="page" scroll={false}>
-            Anlage V
-          </Link>
-          <span className="tab-disabled" aria-disabled="true">
-            KAP <span className="tab-note">{t.fromPhase8}</span>
-          </span>
-          <span className="tab-disabled" aria-disabled="true">
-            SO <span className="tab-note">{t.fromPhase8}</span>
-          </span>
+      {tabs}
+      {properties.length > 1 ? (
+        <nav aria-label={t.property} className="tax-k-who">
+          {properties.map((p) => (
+            <Link key={p.id} href={href(year, p.id)} aria-current={p.id === property.id ? "page" : undefined} scroll={false}>
+              {p.label}
+            </Link>
+          ))}
         </nav>
-      )}
-      {/* The form is a view since phase 10 D290: its inputs (useful life, kitchen, Grundsteuer
-          schedule, the checklist) live in the guided steps, so a year without a draft still
-          reaches the Grundsteuer schedule through the Immobilie step. */}
-      <div className="notice notice-info" role="note">
-        <p>
-          {t.viewOnly}{" "}
-          <Link href={taxStepHref(year, "immobilie", property.id)}>{t.toPropertyStep}</Link>
-          {" · "}
-          <Link href={taxGuideHref(year)}>{t.toAllSteps}</Link>
-        </p>
-      </div>
-      <Loading state={draft}>{(data) => <DraftView draft={data} propertyId={property.id} onChanged={draft.reload} />}</Loading>
-      <p className="muted tax-footer">{t.footer}</p>
+      ) : null}
+      <Loading state={draft}>{(data) => <DraftView draft={data} propertyId={property.id} propertyLabel={property.label} onChanged={draft.reload} />}</Loading>
+      {/* The form is a view since phase 10 D290: its inputs live in the guided steps. */}
+      <p className="muted tax-footer">
+        {t.viewOnly} <Link href={taxStepHref(year, "immobilie", property.id)}>{t.toPropertyStep}</Link>
+        {" · "}
+        <Link href={taxGuideHref(year)}>{t.toAllSteps}</Link> · {t.footer}
+      </p>
     </>
   );
 }
 
 const loadOwners = () => ok(api.GET("/api/owners"));
 
-function DraftView({ draft, propertyId, onChanged }: { draft: AnlageVDraft; propertyId: string; onChanged: () => void }) {
+/** The panel's kind of one Anlage V line: `#d-zeile-<line key>` (D547). */
+export const LINE_DETAIL = "zeile";
+
+/** Whole cents of a money string, only to check that a line's sources add up to its amount
+ * before the panel draws them as a sum (the figures shown are the server's). */
+function centsOf(value: string | null | undefined): number | null {
+  if (value == null) return null;
+  const match = /^(-?)(\d+)(?:\.(\d{1,2}))?$/.exec(value.trim());
+  if (!match) return null;
+  const whole = Number(match[2]) * 100 + Number(((match[3] ?? "") + "00").slice(0, 2));
+  return match[1] ? -whole : whole;
+}
+
+function DraftView({
+  draft,
+  propertyId,
+  propertyLabel,
+  onChanged,
+}: {
+  draft: AnlageVDraft;
+  propertyId: string;
+  propertyLabel: string;
+  onChanged: () => void;
+}) {
   const t = useT(taxDraft);
+  const v = useT(anlageVCards);
+  const f = useFormat();
   const owners = useLoad(loadOwners);
+  const detail = useDetail(LINE_DETAIL);
   const lines = draft.lines ?? [];
-  const income = lines.filter((line) => line.key.startsWith("income.") && line.key !== "income.total");
-  const costs = lines.filter((line) => line.key.startsWith("wk.") && line.key !== "wk.total");
-  const incomeTotal = lines.find((line) => line.key === "income.total");
-  const costsTotal = lines.find((line) => line.key === "wk.total");
+  const income = lines.filter((line) => line.key.startsWith("income.") && line.key !== "income.total" && shown(line));
+  const costs = lines.filter((line) => line.key.startsWith("wk.") && line.key !== "wk.total" && shown(line));
   const warnings = (draft.warnings ?? []).filter((w) => w.code !== "draft.form_provisional");
   const loadPayments = useCallback(
     () =>
@@ -250,126 +209,249 @@ function DraftView({ draft, propertyId, onChanged }: { draft: AnlageVDraft; prop
     onChanged();
   }, [onChanged, reloadPayments]);
   const ctx = { year: draft.tax_year, propertyId, draft, payments: payments.data };
+  const result = draft.totals.result;
+  const provisional = draft.rule_set.form_status === "provisional";
+  const { months_owned: owned, months_covered: covered, covered_through: through } = draft.coverage;
+  const ownerName = (id: string) => owners.data?.find((o) => o.id === id)?.full_name ?? t.owner;
+  const open = lines.find((line) => line.key === detail.id);
+  const panel = open ? (
+    <LinePanel line={open} draft={draft} propertyId={propertyId} propertyLabel={propertyLabel} onClose={detail.close} />
+  ) : null;
+  const lineRow = (line: DraftLine) => (
+    <TaxRow
+      key={line.key}
+      link={detail.linkProps(line.key)}
+      title={line.zeile ? `Z. ${line.zeile} · ${line.label}` : line.label}
+      sub={lineSublabel(line, draft).join(" · ") || undefined}
+      figure={line.amount == null ? (line.ticked ? t.ticked : "–") : f.money(line.amount)}
+      warn={(line.sources ?? []).some((ref) => ref.kind === "allocation" && ref.id != null && payments.data?.get(ref.id)?.receipt_missing)}
+    />
+  );
+  const foldRows = (rows: DraftLine[], label: string) => (
+    <TaxRows label={label}>
+      {rows.slice(0, 5).map(lineRow)}
+      {rows.length > 5 ? (
+        <details className="k-fold">
+          <summary className="k-fold-toggle">
+            <span className="k-fold-o">{v.allLines(rows.length)}</span>
+            <span className="k-fold-c">{v.fewer}</span>
+          </summary>
+          {rows.slice(5).map(lineRow)}
+        </details>
+      ) : null}
+    </TaxRows>
+  );
 
   return (
     <PaymentsContext.Provider value={payments}>
-      <div className="stack">
-        {draft.rule_set.form_status === "provisional" ? (
-          <div className="notice notice-info" role="status">
-            <p>{t.provisional(draft.tax_year, draft.rule_set.version)}</p>
+      <DetailLayout panel={panel}>
+        <div className="tax-k-wrap">
+          <div className="tax-k-grid tax-k-two">
+            <div className="tax-k-col">
+              <MainCard
+                icon="V"
+                tone="cre"
+                title={`Anlage V · ${propertyLabel}`}
+                number={f.money(result)}
+                chips={
+                  <>
+                    <Chip tone={result.startsWith("-") ? "down" : "up"}>{result.startsWith("-") ? v.loss : v.surplus}</Chip>
+                    {provisional ? <Chip tone="warn">{t.provisionalBadge}</Chip> : null}
+                  </>
+                }
+                sub={[
+                  provisional ? v.formNotPublished(draft.tax_year) : null,
+                  draft.header.transfer_date.slice(0, 4) === String(draft.tax_year) ? t.ownedSince(f.month(draft.header.transfer_date.slice(0, 7))) : null,
+                  owned > 0 && covered >= owned ? t.complete : through ? t.reconciledThrough(f.date(through)) : t.noReconciled,
+                ]
+                  .filter(Boolean)
+                  .join(" · ")}
+              />
+              <Card variant="top" tone="cdr" label={t.progressLabel}>
+                <CardHead icon="S">{t.progressLabel}</CardHead>
+                <div
+                  className="k-bar tax-k-bar"
+                  role="progressbar"
+                  aria-label={t.reconciledMonths}
+                  aria-valuemin={0}
+                  aria-valuemax={owned}
+                  aria-valuenow={covered}
+                >
+                  <i style={{ width: owned > 0 ? `${Math.min(100, (covered / owned) * 100)}%` : "0%" }} />
+                </div>
+                <p className="tax-k-pbf">
+                  <span>{t.monthsReconciled(covered, owned)}</span>
+                  {draft.excluded_open.count > 0 ? <Link href="/inbox">{t.excludedOpen(draft.excluded_open.count)}</Link> : null}
+                </p>
+                <TaxEffectLine propertyId={draft.property_id} taxYear={draft.tax_year} result={draft.totals.result} />
+                {draft.header.sold ? <p className="tax-k-note">{t.sold(f.date(draft.header.sold))}</p> : null}
+                {draft.tax_free_from ? <p className="tax-k-note">{t.taxFreeFrom(f.date(draft.tax_free_from))}</p> : null}
+              </Card>
+              <Card variant="top" tone="up" label={t.income}>
+                <CardHead icon="E">{t.income}</CardHead>
+                {income.length === 0 ? <p className="k-oneline">{t.noAmounts(draft.tax_year)}</p> : foldRows(income, t.income)}
+                {income.some((line) => line.key === "income.rent_units" || line.key === "income.rent_total") ? (
+                  <UnitRows draft={draft} propertyId={propertyId} />
+                ) : null}
+                <p className="tax-k-kv">
+                  <span>{v.incomeTotal}</span>
+                  <b>{f.money(draft.totals.income)}</b>
+                </p>
+              </Card>
+              <Card variant="top" tone="down" label={t.costs}>
+                <CardHead icon="W">{t.costs}</CardHead>
+                {costs.length === 0 ? <p className="k-oneline">{t.noAmounts(draft.tax_year)}</p> : foldRows(costs, t.costs)}
+                <p className="tax-k-kv">
+                  <span>{v.costsTotal}</span>
+                  <b>{f.money(draft.totals.costs)}</b>
+                </p>
+              </Card>
+            </div>
+            <div className="tax-k-col">
+              {(draft.owners ?? []).length > 0 ? (
+                <Card variant="top" tone="cmo" label={v.owners}>
+                  <CardHead icon="E">{v.owners}</CardHead>
+                  <TaxRows label={v.owners}>
+                    {(draft.owners ?? []).map((owner) => (
+                      <TaxRow
+                        key={owner.owner_id}
+                        plain
+                        title={t.ownerShare(ownerName(owner.owner_id), formatShare(owner.share))}
+                        figure={f.money(owner.amount)}
+                      />
+                    ))}
+                  </TaxRows>
+                </Card>
+              ) : null}
+              <NotDeductible draft={draft} propertyId={propertyId} />
+              <OpenPoints warnings={warnings} ctx={ctx} onChanged={changed} />
+              <LimitCard limit={draft.limit_15 ?? null} />
+              <HandOverCard key={draft.tax_year} propertyId={propertyId} taxYear={draft.tax_year} />
+            </div>
           </div>
-        ) : null}
-        <div className="tax-layout">
-          <div className="stack tax-main">
-            <ProgressCard draft={draft} owners={owners.data} />
-            <LinesCard
-              title={t.income}
-              lines={income}
-              total={incomeTotal}
-              totalAmount={draft.totals.income}
-              draft={draft}
-              propertyId={propertyId}
-            />
-            <LinesCard
-              title={t.costs}
-              lines={costs}
-              total={costsTotal}
-              totalAmount={draft.totals.costs}
-              draft={draft}
-              propertyId={propertyId}
-            />
-            <NotDeductible draft={draft} propertyId={propertyId} />
-          </div>
-          <aside className="stack tax-side" aria-label={t.sideLabel}>
-            <OpenPoints warnings={warnings} ctx={ctx} onChanged={changed} />
-            <LimitCard limit={draft.limit_15 ?? null} />
-            <HandOverCard key={draft.tax_year} propertyId={propertyId} taxYear={draft.tax_year} />
-          </aside>
-      </div>
-    </div>
+        </div>
+      </DetailLayout>
     </PaymentsContext.Provider>
+  );
+}
+
+/** One line of Anlage V as a panel (frames 20, 21; D547): its amount, „So gerechnet“ (each
+ * source's served amount in this line, „=“ the line's amount, drawn only when they add up),
+ * „Belege und Quellen“ (each payment with its part in this line, its bank line and what proves
+ * it; the other sources with their links). */
+function LinePanel({
+  line,
+  draft,
+  propertyId,
+  propertyLabel,
+  onClose,
+}: {
+  line: DraftLine;
+  draft: AnlageVDraft;
+  propertyId: string;
+  propertyLabel: string;
+  onClose: () => void;
+}) {
+  const t = useT(taxDraft);
+  const v = useT(anlageVCards);
+  const f = useFormat();
+  const payments = useContext(PaymentsContext);
+  const refs = line.sources ?? [];
+  const facts = refs.map((ref) => (ref.kind === "allocation" && ref.id ? payments?.data?.get(ref.id) : undefined));
+  // A source's part in this line: the amount the rule stated, else the whole payment's served amount.
+  const partOf = (index: number): string | null => refs[index]?.amount ?? facts[index]?.amount ?? null;
+  const parts = refs.map((_, index) => centsOf(partOf(index)));
+  const total = centsOf(line.amount);
+  const addsUp =
+    refs.length > 0 &&
+    total != null &&
+    parts.every((p) => p != null) &&
+    // one direction only: a refund among the costs would need a „−“ the sum does not draw
+    (parts.every((p) => (p ?? 0) >= 0) || parts.every((p) => (p ?? 0) <= 0)) &&
+    Math.abs(parts.reduce<number>((sum, p) => sum + (p ?? 0), 0)) === Math.abs(total);
+  const sourceLabel = (index: number): string => {
+    const ref = refs[index];
+    const fact = facts[index];
+    if (fact) return `${ALLOCATION_CATEGORY[fact.category]} ${f.date(fact.booking_date)}`;
+    return ref ? TAX_SOURCE_KIND[ref.kind] : "";
+  };
+  const calc: CalcLine[] = addsUp
+    ? [
+        ...refs.map((ref, index) => ({
+          key: `${ref.kind}-${ref.id ?? "rule"}-${index}`,
+          op: (index === 0 ? "" : "+") as CalcLine["op"],
+          label: sourceLabel(index),
+          value: f.money(String(partOf(index) ?? "0").replace(/^-/, "")),
+        })),
+        { key: "line", op: "=", label: line.label, value: f.money(String(line.amount ?? "0").replace(/^-/, "")) },
+      ]
+    : [];
+  const missing = facts.filter((fact) => fact?.receipt_missing).length;
+  return (
+    <DetailPanel title={line.label} backLabel="Anlage V" onClose={onClose}>
+      <PanelHead
+        eyebrow={`Anlage V · ${propertyLabel}`}
+        number={line.amount == null ? (line.ticked ? t.ticked : "–") : f.money(line.amount)}
+        tone="cre"
+        chips={
+          <>
+            {line.zeile ? <Chip>{v.zeile(line.zeile)}</Chip> : null}
+            {missing > 0 ? <Chip tone="warn">{v.receiptsMissing(missing)}</Chip> : <Chip neutral>{v.sources(refs.length)}</Chip>}
+          </>
+        }
+        sub={[propertyLabel, v.taxYear(draft.tax_year), line.provisional ? t.provisionalBadge : null].filter(Boolean).join(" · ")}
+      />
+      <PanelBody>
+        {addsUp ? (
+          <PanelStep title={v.calculated}>
+            <Calc lines={calc} label={v.calculated} />
+            {lineSublabel(line, draft).map((text, index) => (
+              <p key={index} className="tax-k-note">
+                {text}
+              </p>
+            ))}
+          </PanelStep>
+        ) : lineSublabel(line, draft).length > 0 ? (
+          <PanelStep title={v.calculated}>
+            {lineSublabel(line, draft).map((text, index) => (
+              <p key={index} className="k-one">
+                {text}
+              </p>
+            ))}
+          </PanelStep>
+        ) : null}
+        <PanelStep title={v.receipts}>
+          {refs.length === 0 ? <p className="k-oneline">{v.noSources}</p> : null}
+          {payments?.error != null ? <ErrorNotice error={payments.error} /> : null}
+          <ul className="tax-sources tax-k-sources">
+            {refs.map((ref, index) => {
+              const key = `${ref.kind}-${ref.id ?? "rule"}-${index}`;
+              if (ref.kind === "allocation") {
+                return (
+                  <li key={key}>
+                    <PaymentSource source={ref} fact={facts[index]} />
+                  </li>
+                );
+              }
+              const link = linkFor(ref, propertyId);
+              return (
+                <li key={key}>
+                  <span>{TAX_SOURCE_KIND[ref.kind]}</span>
+                  {ref.amount != null ? <span className="num">{f.money(ref.amount)}</span> : null}
+                  {link ? <Link href={link.href}>{link.label}</Link> : null}
+                </li>
+              );
+            })}
+          </ul>
+        </PanelStep>
+        {formRef(line) ? <p className="tax-k-note">{formRef(line)}</p> : null}
+      </PanelBody>
+    </DetailPanel>
   );
 }
 
 // --- Progress and the three figures -------------------------------------------------------
 
-function ProgressCard({ draft, owners }: { draft: AnlageVDraft; owners: Owner[] | undefined }) {
-  const t = useT(taxDraft);
-  const f = useFormat();
-  const { months_owned: owned, months_covered: covered, covered_through: through } = draft.coverage;
-  const complete = owned > 0 && covered >= owned;
-  const parts: ReactNode[] = [];
-  const transfer = draft.header.transfer_date;
-  if (transfer.slice(0, 4) === String(draft.tax_year)) parts.push(t.ownedSince(monthYear(transfer)));
-  if (draft.header.sold) parts.push(t.sold(f.date(draft.header.sold)));
-  if (!complete) parts.push(through ? t.reconciledThrough(f.date(through)) : t.noReconciled);
-  if (draft.excluded_open.count > 0) {
-    const n = draft.excluded_open.count;
-    parts.push(
-      <Link key="open" href="/inbox">
-        {t.excludedOpen(n)}
-      </Link>,
-    );
-  }
-  const ownerName = (id: string) => owners?.find((o) => o.id === id)?.full_name ?? t.owner;
-
-  return (
-    <section className="card tax-progress" aria-label={t.progressLabel}>
-      <div className="row">
-        <strong>{t.monthsReconciled(covered, owned)}</strong>
-        {complete ? <span className="badge">{t.complete}</span> : null}
-      </div>
-      <div
-        className="tax-bar"
-        role="progressbar"
-        aria-label={t.reconciledMonths}
-        aria-valuemin={0}
-        aria-valuemax={owned}
-        aria-valuenow={covered}
-      >
-        <span style={{ width: owned > 0 ? `${Math.min(100, (covered / owned) * 100)}%` : "0%" }} />
-      </div>
-      {parts.length > 0 ? (
-        <p className="muted tax-subline">
-          {parts.map((part, index) => (
-            <span key={index}>
-              {index > 0 ? " · " : null}
-              {part}
-            </span>
-          ))}
-        </p>
-      ) : null}
-      <dl className="tax-figures">
-        <div>
-          <dt>{t.income}</dt>
-          <dd>{f.money(draft.totals.income)}</dd>
-        </div>
-        <div>
-          <dt>{t.costs}</dt>
-          <dd>{f.money(draft.totals.costs)}</dd>
-        </div>
-        <div>
-          <dt>{t.result}</dt>
-          <dd className={draft.totals.result.startsWith("-") ? "tax-negative" : undefined}>{f.money(draft.totals.result)}</dd>
-        </div>
-      </dl>
-      <TaxEffectLine propertyId={draft.property_id} taxYear={draft.tax_year} result={draft.totals.result} />
-      {(draft.owners ?? []).length > 0 ? (
-        <ul className="tax-owners">
-          {(draft.owners ?? []).map((owner) => (
-            <li key={owner.owner_id}>
-              <span>{t.ownerShare(ownerName(owner.owner_id), formatShare(owner.share))}</span>
-              <span className="num">{f.money(owner.amount)}</span>
-            </li>
-          ))}
-        </ul>
-      ) : null}
-      {draft.tax_free_from ? (
-        <p className="muted tax-subline">{t.taxFreeFrom(f.date(draft.tax_free_from))}</p>
-      ) : null}
-    </section>
-  );
-}
 
 // --- Lines --------------------------------------------------------------------------------
 
@@ -424,63 +506,6 @@ function formRef(line: DraftLine): string | null {
   return [zeile, kennzahl].filter(Boolean).join(" · ") || null;
 }
 
-function LinesCard({
-  title,
-  lines,
-  total,
-  totalAmount,
-  draft,
-  propertyId,
-}: {
-  title: string;
-  lines: DraftLine[];
-  total: DraftLine | undefined;
-  totalAmount: string;
-  draft: AnlageVDraft;
-  propertyId: string;
-}) {
-  const t = useT(taxDraft);
-  const f = useFormat();
-  const visible = lines.filter(shown);
-  // The Z13 rows go under the per-unit rent line, or under the rent total without one.
-  const unitRowsUnder = visible.some((line) => line.key === "income.rent_units") ? "income.rent_units" : "income.rent_total";
-  return (
-    <section className="card tax-lines" aria-label={title}>
-      <h2>{title}</h2>
-      {visible.length === 0 ? (
-        <p className="muted">{t.noAmounts(draft.tax_year)}</p>
-      ) : (
-        <ul className="tax-line-list">
-          {visible.map((line) => (
-            <li key={line.key} className="tax-line">
-              <div className="tax-line-main">
-                <p className="tax-line-label">
-                  {line.label}
-                  {line.provisional ? <span className="badge badge-warn">{t.provisionalBadge}</span> : null}
-                </p>
-                {lineSublabel(line, draft).map((text, index) => (
-                  <p key={index} className="tax-line-sub">
-                    {text}
-                  </p>
-                ))}
-                {formRef(line) ? <p className="tax-line-ref">{formRef(line)}</p> : null}
-                {line.key === unitRowsUnder ? <UnitRows draft={draft} propertyId={propertyId} /> : null}
-              </div>
-              <div className="tax-line-amount">
-                <span className="num">{line.amount == null ? (line.ticked ? t.ticked : "–") : f.money(line.amount)}</span>
-                <SourcesButton refs={line.sources ?? []} title={line.label} propertyId={propertyId} />
-              </div>
-            </li>
-          ))}
-        </ul>
-      )}
-      <div className="tax-line tax-total">
-        <p className="tax-line-label">{total?.label ?? t.total(title)}</p>
-        <span className="num">{f.money(total?.amount ?? totalAmount)}</span>
-      </div>
-    </section>
-  );
-}
 
 /** The Z13 rows (D71): one per Wohnung, with its rooms and the part booked before the
  * handover. */

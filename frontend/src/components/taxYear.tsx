@@ -9,10 +9,13 @@
 // more; ?thema=… opens a topic). The chosen property and owner travel along, so
 // switching back keeps them.
 import Link from "next/link";
+import type { ReactNode } from "react";
 
 import { useT } from "@/i18n";
 import { tax as messages } from "@/i18n/tax";
 import { detailHref } from "@/lib/detailHash";
+
+import "./taxHead.css";
 
 export type TaxForm = "angaben" | "v" | "n";
 
@@ -219,28 +222,51 @@ export function questionnaireHref(year: number, target?: QuestionTarget): string
   return `${base}?${query.toString()}`;
 }
 
-export function TaxTabs({ current, state }: { current: TaxForm; state: TaxYearState }) {
+/** The years shown as chips (D541): one before and one after this calendar year, and the shown
+ * year when it is outside them. */
+export function taxYearChoices(shown: number, thisYear: number = new Date().getFullYear()): number[] {
+  return [...new Set([thisYear - 1, thisYear, thisYear + 1, shown])].sort((a, b) => a - b);
+}
+
+/** The head of every tab of a tax year (phase 10 §7.39, D540, D541; mockup 35e frames 1, 18, 22):
+ * „Steuern“ with „Steuerjahr N“, the year chips and the dashed „KAP und SO · später“, and the
+ * tabs Überblick, Anlage V, Anlage N, Eure Angaben. A year chip keeps the tab, the property and
+ * the owner; `children` go between the year bar and the tabs' content (Anlage N's owner chips). */
+export function TaxHead({ current, state, children }: { current: TaxForm | "guide"; state: TaxYearState; children?: ReactNode }) {
   const t = useT(messages);
+  const yearHref = (year: number) => (current === "guide" ? taxGuideHref(year) : taxFormHref(current, { ...state, year }));
+  const tabs: { key: TaxForm | "guide"; label: string; href: string }[] = [
+    { key: "guide", label: t.overviewTab, href: taxGuideHref(state.year) },
+    { key: "v", label: "Anlage V", href: taxFormHref("v", state) },
+    { key: "n", label: "Anlage N", href: taxFormHref("n", state) },
+    { key: "angaben", label: t.inputsTab, href: taxFormHref("angaben", state) },
+  ];
   return (
-    <nav aria-label={t.forms} className="tabs">
-      <Link href={taxGuideHref(state.year)} scroll={false}>
-        {t.allSteps}
-      </Link>
-      <Link href={taxFormHref("angaben", state)} aria-current={current === "angaben" ? "page" : undefined} scroll={false}>
-        {t.inputsTab}
-      </Link>
-      <Link href={taxFormHref("v", state)} aria-current={current === "v" ? "page" : undefined} scroll={false}>
-        Anlage V
-      </Link>
-      <Link href={taxFormHref("n", state)} aria-current={current === "n" ? "page" : undefined} scroll={false}>
-        Anlage N
-      </Link>
-      <span className="tab-disabled" aria-disabled="true">
-        KAP <span className="tab-note">{t.fromPhase8}</span>
-      </span>
-      <span className="tab-disabled" aria-disabled="true">
-        SO <span className="tab-note">{t.fromPhase8}</span>
-      </span>
-    </nav>
+    <div className="tax-k-head">
+      <div className="page-head tax-k-title">
+        <h1>{t.steuern}</h1>
+        <span className="tax-k-year">{t.taxYearOf(state.year)}</span>
+      </div>
+      <div className="tax-k-bar">
+        <nav aria-label={t.years} className="tax-k-years">
+          {taxYearChoices(state.year).map((y) => (
+            <Link key={y} href={yearHref(y)} aria-current={y === state.year ? "page" : undefined} scroll={false}>
+              {y}
+            </Link>
+          ))}
+        </nav>
+        <span className="tax-k-later" aria-disabled="true">
+          {t.later}
+        </span>
+      </div>
+      <nav aria-label={t.forms} className="tax-k-tabs">
+        {tabs.map((tab) => (
+          <Link key={tab.key} href={tab.href} aria-current={tab.key === current ? "page" : undefined} scroll={false}>
+            {tab.label}
+          </Link>
+        ))}
+      </nav>
+      {children}
+    </div>
   );
 }
