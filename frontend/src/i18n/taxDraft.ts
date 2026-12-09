@@ -115,6 +115,7 @@ export const taxDraft = defineMessages({
     openPoint: "Offener Punkt",
     // 15 % limit
     limitTitle: "15 %-Grenze",
+    limitOverChip: "überschritten",
     limitNoSplit: "Ohne gewählte Kaufpreisaufteilung lässt sich die Grenze nicht berechnen.",
     limitUsedLabel: "Genutzter Anteil der 15 %-Grenze",
     limitUsed: "Genutzt (netto)",
@@ -215,6 +216,7 @@ export const taxDraft = defineMessages({
     note: "Note",
     openPoint: "Open point",
     limitTitle: "15% limit",
+    limitOverChip: "exceeded",
     limitNoSplit: "Without a chosen purchase price split, the limit cannot be computed.",
     limitUsedLabel: "Used share of the 15% limit",
     limitUsed: "Used (net)",

@@ -58,11 +58,11 @@ test("a cash payment is added to a business trip, counted by the server and remo
   const form = page.getByRole("group", { name: "Zahlung ohne Buchung" });
   await form.getByLabel("Betrag").fill("24,00");
   await form.getByLabel("Datum").fill("2026-09-12");
-  await form.getByLabel("Sonstiges").check();
+  await form.getByRole("radio", { name: "Sonstiges" }).click();
   await form.getByRole("button", { name: "Hinzufügen" }).click();
   await expect(form).toBeHidden();
   await expect(payments).toContainText("Sonstiges · 12.09. · bar · ohne Buchung");
-  await expect(payments).toContainText("24,00 €");
+  await expect(payments.getByLabel("Betrag: Sonstiges · 12.09. · bar · ohne Buchung")).toHaveValue("24,00");
 
   // „Speichern“ writes a new row; the server's figures include the payment.
   const saved = page.waitForResponse((r) => r.url().endsWith("/api/return-inputs") && r.request().method() === "POST");
@@ -84,6 +84,13 @@ test("a cash payment is added to a business trip, counted by the server and remo
   const calc = page.getByRole("table", { name: "So gerechnet" });
   await expect(calc).toContainText(euro(after.detail.deductible));
   await expect(page.getByRole("group", { name: "Zahlungen" })).toContainText("bar · ohne Buchung");
+
+  // Its amount is typed in place; „Speichern“ writes a new row version the server counts.
+  await page.getByLabel("Betrag: Sonstiges · 12.09. · bar · ohne Buchung").fill("30,00");
+  const edited = page.waitForResponse((r) => r.url().endsWith("/api/return-inputs") && r.request().method() === "POST");
+  await page.getByRole("button", { name: "Speichern" }).click();
+  expect((await edited).status()).toBe(201);
+  await expect.poll(async () => Number((await trips())[0]?.detail.other)).toBe(30);
 
   // Removing it and saving takes it out again.
   await page.getByRole("button", { name: /^Sonstiges · 12\.09\. · bar · ohne Buchung entfernen$/ }).click();

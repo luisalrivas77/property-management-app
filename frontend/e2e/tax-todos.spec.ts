@@ -8,7 +8,7 @@
 // closes the to-do. Synthetic data only.
 import path from "node:path";
 
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 
 import { openTodo, overviewTodos } from "./overviewTodos";
 import { apiCall, expect, test } from "./support";
@@ -19,6 +19,13 @@ const address = { street: "Teststraße", house_number: "9", postal_code: "10115"
 const GAP = "Gebäudeanteil am Kaufpreis fehlt";
 
 /** The point panel of Prüfen und abgeben: beside the list on the computer, a sheet on the phone. */
+/** A card's rows past five fold under „Alle N ▾“ (phase 10 §7.39): open it before looking for one. */
+async function unfold(card: Locator): Promise<void> {
+  await expect(card).toBeVisible();
+  const more = card.locator(".k-fold-o");
+  if ((await more.count()) > 0 && (await more.first().isVisible())) await more.first().click();
+}
+
 function pointPanel(page: Page, name: string | RegExp) {
   return page.getByRole("complementary", { name }).or(page.getByRole("dialog", { name }));
 }
@@ -52,6 +59,7 @@ test("a missing price split is a to-do with its button, and recording one closes
   // sends it; the price split is a value, not a Beleg, so it is not listed there.
   await page.goto(`/tax/${YEAR}?schritt=belege`);
   const missing = page.getByRole("region", { name: "Fehlt noch" });
+  await unfold(missing);
   await expect(missing.getByRole("listitem").filter({ hasText: "Grundsteuerbescheid" })).toContainText("von der Gemeinde");
   await expect(missing.getByRole("listitem").filter({ hasText: "Kaufpreisaufteilung" })).toHaveCount(0);
 
@@ -59,7 +67,10 @@ test("a missing price split is a to-do with its button, and recording one closes
   // abgeben, alone in the panel with its button.
   await page.goto(`/tax/${YEAR}?tab=anlage-v&immobilie=${property.id}`);
   const open = page.getByRole("region", { name: "Offene Punkte" });
-  const named = open.getByRole("listitem").filter({ hasText: "Gebäudeanteil" }).first();
+  await unfold(open);
+  // A point is one short row (phase 10 §7.39); its „Was tun“ and its link sit in its panel.
+  await open.getByRole("listitem").filter({ hasText: "Gebäudeanteil" }).first().getByRole("link").click();
+  const named = pointPanel(page, "Offener Punkt");
   await expect(named).toContainText("Was tun:");
   await named.getByRole("link", { name: "Im Schritt klären" }).click();
   await expect(page).toHaveURL(new RegExp(`/tax/${YEAR}\\?schritt=pruefen#d-punkt-`));
@@ -163,6 +174,7 @@ test("a missing market rent is one to-do, not two", async ({ page, signedIn }) =
 
   await page.goto(`/tax/${YEAR}?schritt=belege`);
   const missing = page.getByRole("region", { name: "Fehlt noch" });
+  await unfold(missing);
   await expect(missing.getByRole("listitem").filter({ hasText: "Grundsteuerbescheid" })).toBeVisible();
   await expect(missing.getByRole("listitem").filter({ hasText: "Ortsübliche Miete" })).toHaveCount(0);
 
@@ -389,9 +401,12 @@ test("one deposit line is split to three tenancies from the to-do", async ({ pag
   // A deposit record is a Beleg (phase 10 D290): under Belege › Fehlt noch, with the same button.
   await page.goto(`/tax/${YEAR}?schritt=belege`);
   const missing = page.getByRole("region", { name: "Fehlt noch" });
+  await unfold(missing);
   const deposits = missing.getByRole("listitem").filter({ hasText: "Kautionsnachweis" });
   await expect(deposits).toHaveCount(3);
-  await deposits.first().getByRole("button", { name: "Kaution aus Bankumsatz zuordnen" }).click();
+  // A row opens its panel (frame 14) with the document's button.
+  await deposits.first().getByRole("link").click();
+  await page.getByRole("button", { name: "Kaution aus Bankumsatz zuordnen" }).click();
   const dialog = page.getByRole("dialog", { name: "Kaution zuordnen" });
   await expect(dialog).toContainText(
     "Die Zahlung vom 28.09.2026 (Kaution erhalten, 600,00 €) auf 3 Mietverhältnisse aufteilen: je 200,00 €?",
@@ -416,6 +431,7 @@ test("one deposit line is split to three tenancies from the to-do", async ({ pag
   // No page.reload(): the three move to Schon da, and the property's full checklist (behind „Alle
   // Unterlagen“) names the bank line as the proof.
   await expect(deposits).toHaveCount(0);
+  await unfold(page.getByRole("region", { name: "Schon da" }));
   await expect(page.getByRole("region", { name: "Schon da" }).getByRole("listitem").filter({ hasText: "Kautionsnachweis" })).toHaveCount(3);
   await page.getByText(`Alle Unterlagen: ${label}`).click();
   const unterlagen = page.getByRole("region", { name: "Unterlagen für die Steuererklärung" });

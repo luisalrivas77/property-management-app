@@ -67,6 +67,7 @@ export const anlageN = defineMessages({
     payslips: "Gehaltsabrechnungen",
     noPayslips: (year: number) => `Noch keine für ${year}.`,
     missingBadge: "fehlt",
+    allMonths: (n: number) => `Alle ${n} Monate ▾`,
     receipts: "Belege zu den Eingaben",
   },
   en: {
@@ -131,6 +132,7 @@ export const anlageN = defineMessages({
     openDocument: "Open document",
     payslips: "Payslips",
     noPayslips: (year: number) => `None for ${year} yet.`,
+    allMonths: (n: number) => `All ${n} months ▾`,
     missingBadge: "missing",
     receipts: "Receipts for the inputs",
   },

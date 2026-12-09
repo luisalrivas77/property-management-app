@@ -83,12 +83,17 @@ test("Eure Angaben: the topics, one question at a time, every field's help and a
   const box = page.getByRole("region", { name: "Aus euren Konten: 1 Vorschlag" });
   await expect(box).toBeVisible();
   const region = page.getByRole("region", { name: "Themen" });
-  const fold = region.getByText("Alle 7 Themen ▾");
+  // Arbeitslohn is one row per person (phase 10 §7.39, frame 3): seven topics, eight rows.
+  const fold = region.getByText("Alle 8 Themen ▾");
   if (await fold.isVisible()) await fold.click();
   const topics = region.getByRole("link");
-  await expect(topics).toHaveCount(7);
-  const names = ["Ihr beide", "Arbeitslohn", "Werbungskosten", "Versicherungen", "Lohnersatzleistungen", "Kinder", "Haushalt und Spenden"];
+  await expect(topics).toHaveCount(8);
+  const names = ["Ihr beide", "Werbungskosten", "Versicherungen", "Lohnersatzleistungen", "Kinder", "Haushalt und Spenden"];
   for (const name of names) await expect(topics.filter({ hasText: name })).toHaveCount(1);
+  const pay = topics.filter({ hasText: "Arbeitslohn" });
+  await expect(pay).toHaveCount(2);
+  await expect(pay.filter({ hasText: "A. Muster" })).toHaveCount(1);
+  await expect(pay.filter({ hasText: "B. Muster" })).toHaveCount(1);
   await expect(topics.filter({ hasText: "Ihr beide" })).toContainText("A. Muster: Bundesland fehlt");
   await expect(topics.filter({ hasText: "Lohnersatzleistungen" })).toContainText("1 Vorschlag aus euren Konten");
   // „Der Reihe nach prüfen“ walks the proposals one at a time.

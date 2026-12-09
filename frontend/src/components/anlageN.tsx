@@ -28,7 +28,8 @@ import { DetailLayout, DetailPanel, useDetail } from "./DetailPanel";
 import { questionnaireHref, TaxHead, taxFormHref, type TaxYearState } from "./taxYear";
 import { Loading } from "./ui";
 import { useLoad, type Loaded } from "./useLoad";
-import { CardHead, Chip, MainCard } from "./kit";
+import { CardHead, Chip, MainCard, PanelBody, PanelHead } from "./kit";
+import { FoldList, TaxRow, TaxRows } from "./taxRows";
 import { formatter, translate, useFormat, useT } from "@/i18n";
 import { anlageN } from "@/i18n/anlageN";
 import { tax as messages } from "@/i18n/tax";
@@ -209,6 +210,7 @@ function DraftView({
   const f = useFormat();
   const lineDetail = useDetail("nline");
   const tripsDetail = useDetail(TRIPS_DETAIL);
+  const pointDetail = useDetail(N_POINT_DETAIL);
   const draft = "draft" in result ? result.draft : null;
   const list = rows.data ?? [];
   if ("missing" in result && result.missing === "no_rule_set") {
@@ -222,6 +224,7 @@ function DraftView({
   const warnings = (draft?.warnings ?? []).filter(
     (w) => w.code !== "anlage_n.form_provisional",
   );
+  const openPoint = sortedPoints(warnings).find((w, index) => nPointKey(w, index) === pointDetail.id) ?? null;
   // „Kein Arbeitslohn in <Jahr>“ (phase 4b D195): no Anlage N, so no form lines to show.
   const declared = draft?.gross_source === "declared_none";
   return (
@@ -237,6 +240,8 @@ function DraftView({
         panel={
           tripsDetail.id ? (
             <TripsPanel trips={trips} owner={owner} owners={owners} year={year} amount={draft?.components?.trips?.amount ?? "0.00"} onChanged={onChanged} />
+          ) : openPoint ? (
+            <NPointPanel warning={openPoint} ownerId={owner.id} year={year} onChanged={onChanged} onClose={pointDetail.close} />
           ) : selectedLine ? (
             <DetailPanel title={routeLabel(selectedLine)} backLabel={t.lineBack} onClose={lineDetail.close}>
               <LinePanel line={selectedLine} ownerId={owner.id} year={year} />
@@ -302,13 +307,7 @@ function DraftView({
           className="stack tax-side"
           aria-label={n.sideLabel}
         >
-          <OpenPoints
-            warnings={warnings}
-            estimate={estimate}
-            ownerId={owner.id}
-            year={year}
-            onChanged={onChanged}
-          />
+          <OpenPoints warnings={warnings} estimate={estimate} ownerId={owner.id} year={year} />
           <Documents rows={list} year={year} />
           <AnlageNHandOver
             ownerId={owner.id}
@@ -470,30 +469,15 @@ function LineItem({ line, label }: { line: DraftLine; label?: string }) {
   const detail = useDetail("nline");
   const n = useT(anlageN);
   const f = useFormat();
+  const sub = [formRef(line), line.provisional ? n.provisionalBadge : null].filter(Boolean).join(" · ");
   return (
-    <li className="tax-line">
-      <div className="tax-line-main">
-        <p className="tax-line-label">
-          <a {...detail.linkProps(line.key)} className="tax-line-open">
-            {label ?? line.label}
-          </a>
-          {line.provisional ? (
-            <span className="badge badge-warn">{n.provisionalBadge}</span>
-          ) : null}
-        </p>
-        {formRef(line) ? <p className="tax-line-ref">{formRef(line)}</p> : null}
-      </div>
-      <div className="tax-line-amount">
-        <span className="num">
-          {line.amount == null
-            ? "–"
-            : count
-              ? f.decimal(line.amount)
-              : f.money(line.amount)}
-        </span>
-        <SourcesButton refs={line.sources ?? []} title={label ?? line.label} />
-      </div>
-    </li>
+    <TaxRow
+      link={detail.linkProps(line.key)}
+      title={label ?? line.label}
+      sub={sub || undefined}
+      figure={line.amount == null ? "–" : count ? f.decimal(line.amount) : f.money(line.amount)}
+      warn={line.provisional}
+    />
   );
 }
 
@@ -547,11 +531,11 @@ function PayCard({
         {n.pay}
       </CardHead>
       <p className="k-oneline">{grossSource(draft, rows)}</p>
-      <ul className="tax-line-list">
+      <TaxRows>
         {lines.map((line) => (
           <LineItem key={line.key} line={line} />
         ))}
-      </ul>
+      </TaxRows>
       <p className="tax-k-kv">
         <span>{n.employmentIncome}</span>
         <b>{f.money(draft.result)}</b>
@@ -603,20 +587,20 @@ function CostsCard({ draft }: { draft: AnlageNDraft }) {
           {n.noCosts}
         </p>
       )}
-      <ul className="tax-line-list">
+      <TaxRows>
         {totals.map((line) => (
           <LineItem key={line.key} line={line} />
         ))}
-      </ul>
+      </TaxRows>
       <p className="tax-k-note">{comparison(draft)}</p>
       {items.length > 0 ? (
         <details className="tax-form-lines">
           <summary>{n.formLines}</summary>
-          <ul className="tax-line-list">
+          <TaxRows>
             {items.map((line) => (
               <LineItem key={line.key} line={line} label={routeLabel(line)} />
             ))}
-          </ul>
+          </TaxRows>
           <p className="muted tax-subline">
             {n.formLinesNote}
           </p>
@@ -628,25 +612,70 @@ function CostsCard({ draft }: { draft: AnlageNDraft }) {
 
 // --- right column ---------------------------------------------------------------------------
 
+/** The panel's kind of one open point of Anlage N (`#d-npunkt-<index>-<code>`). */
+const N_POINT_DETAIL = "npunkt";
+
+/** Warnings first, then information; within each, the order the draft gave. */
+function sortedPoints(warnings: DraftWarning[]): DraftWarning[] {
+  return [...warnings.filter((w) => w.severity === "warning"), ...warnings.filter((w) => w.severity === "info")];
+}
+
+function nPointKey(warning: DraftWarning, index: number): string {
+  return `${index}-${warning.code}`;
+}
+
+/** One open point's panel: its text, „Was tun“, its button and its sources. */
+function NPointPanel({
+  warning,
+  ownerId,
+  year,
+  onChanged,
+  onClose,
+}: {
+  warning: DraftWarning;
+  ownerId: string;
+  year: number;
+  onChanged: () => void;
+  onClose: () => void;
+}) {
+  const n = useT(anlageN);
+  const ctx = { year, ownerId };
+  const warn = warning.severity === "warning";
+  return (
+    <DetailPanel title={n.openPoint} backLabel={n.openPoints} onClose={onClose}>
+      <PanelHead
+        eyebrow={n.openPoints}
+        number={n.openPoint}
+        tone={warn ? "warn" : undefined}
+        chips={<Chip tone={warn ? "warn" : undefined}>{warn ? n.check : n.hint}</Chip>}
+        sub={WARNING_TEXT[warning.code](warning.params ?? {})}
+      />
+      <PanelBody>
+        <WhatToDo warning={warning} />
+        {resolveAction(warning, ctx) || (warning.refs ?? []).length > 0 ? (
+          <div className="k-btns tax-k-col-btns">
+            <WarningActionView warning={warning} ctx={ctx} onChanged={onChanged} />
+            {(warning.refs ?? []).length > 0 ? <SourcesButton refs={warning.refs ?? []} title={n.openPoint} /> : null}
+          </div>
+        ) : null}
+      </PanelBody>
+    </DetailPanel>
+  );
+}
+
 function OpenPoints({
   warnings,
   estimate,
   ownerId,
   year,
-  onChanged,
 }: {
   warnings: DraftWarning[];
   estimate: ReturnEstimate | null;
   ownerId: string;
   year: number;
-  onChanged: () => void;
 }) {
-  const ctx = { year, ownerId };
   const n = useT(anlageN);
-  const sorted = [
-    ...warnings.filter((w) => w.severity === "warning"),
-    ...warnings.filter((w) => w.severity === "info"),
-  ];
+  const detail = useDetail(N_POINT_DETAIL);
   const load = useCallback(() => loadQuestionnaire(year), [year]);
   const view = useLoad(load);
   // This person's open slots, then the household's (no owner, no property); the property
@@ -663,59 +692,27 @@ function OpenPoints({
     (view.data?.questions ?? []).map((q) => [q.key, q.question_de]),
   );
   const questionItems = open.map((q) => (
-            <li
-              key={`${q.key}-${q.owner_id ?? "household"}`}
-              className="tax-open-item tax-open-info"
-            >
-              <span className="badge badge-info">
-                {q.owner_id == null ? n.householdQuestion : n.question}
-              </span>
-              <p>{text.get(q.key) ?? n.questionOpen}</p>
-              <p className="tax-open-actions">
-                <Link
-                  href={questionnaireHref(year, {
-                    key: q.key,
-                    ownerId: q.owner_id,
-                  })}
-                >
-                  {n.answer}
-                </Link>
-              </p>
-            </li>
-          ));
-  const warningItems = sorted.map((warning, index) => (
-            <li
-              key={`${warning.code}-${index}`}
-              className={`tax-open-item tax-open-${warning.severity}`}
-            >
-              <span
-                className={
-                  warning.severity === "warning"
-                    ? "badge badge-warn"
-                    : "badge badge-info"
-                }
-              >
-                {warning.severity === "warning" ? n.check : n.hint}
-              </span>
-              <p>{WARNING_TEXT[warning.code](warning.params ?? {})}</p>
-              <WhatToDo warning={warning} />
-              {resolveAction(warning, ctx) || (warning.refs ?? []).length > 0 ? (
-                <div className="row tax-open-actions">
-                  <WarningActionView
-                    warning={warning}
-                    ctx={ctx}
-                    onChanged={onChanged}
-                  />
-                  {(warning.refs ?? []).length > 0 ? (
-                    <SourcesButton
-                      refs={warning.refs ?? []}
-                      title={n.openPoint}
-                    />
-                  ) : null}
-                </div>
-              ) : null}
-            </li>
-          ));
+    <li key={`${q.key}-${q.owner_id ?? "household"}`}>
+      <TaxRow
+        href={questionnaireHref(year, { key: q.key, ownerId: q.owner_id })}
+        title={text.get(q.key) ?? n.questionOpen}
+        sub={q.owner_id == null ? n.householdQuestion : n.question}
+        state={n.answer}
+      />
+    </li>
+  ));
+  // A warning is one short row (phase 10 §7.39, D548); its „Was tun“, button and sources sit in
+  // its panel (NPointPanel).
+  const warningItems = sortedPoints(warnings).map((warning, index) => (
+    <li key={nPointKey(warning, index)}>
+      <TaxRow
+        link={detail.linkProps(nPointKey(warning, index))}
+        title={WARNING_TEXT[warning.code](warning.params ?? {})}
+        state={warning.severity === "warning" ? n.check : n.hint}
+        warn={warning.severity === "warning"}
+      />
+    </li>
+  ));
   const items = [...warningItems, ...questionItems];
   return (
     <section className="k-card k-top k-tone-warn tax-open" aria-labelledby="tax-n-open">
@@ -725,18 +722,7 @@ function OpenPoints({
       {items.length === 0 ? (
         <p className="k-oneline">{n.noOpenPoints}</p>
       ) : (
-        <>
-          <ul className="tax-open-list">{items.slice(0, 5)}</ul>
-          {items.length > 5 ? (
-            <details className="k-fold">
-              <summary className="k-fold-toggle">
-                <span className="k-fold-o">{n.allPoints(items.length)}</span>
-                <span className="k-fold-c">{n.fewerPoints}</span>
-              </summary>
-              <ul className="tax-open-list">{items.slice(5)}</ul>
-            </details>
-          ) : null}
-        </>
+        <FoldList items={items} more={(count) => n.allPoints(count)} fewer={n.fewerPoints} />
       )}
     </section>
   );
@@ -787,99 +773,98 @@ function Documents({ rows, year }: { rows: ReturnInput[]; year: number }) {
   );
 
   return (
-    <section
-      className="card stack tax-n-documents"
-      aria-labelledby="tax-n-documents"
-    >
-      <h2 id="tax-n-documents">{n.documents}</h2>
-      <ReadUpload label={n.uploadPayDocument} />
-      <div>
-        <p className="tax-tracked-head">{n.certificate}</p>
+    <section className="k-card k-top k-tone-cdr tax-n-documents" aria-labelledby="tax-n-documents">
+      <CardHead icon="U">
+        <span id="tax-n-documents">{n.documents}</span>
+      </CardHead>
+      <TaxRows label={n.certificate}>
         {certificates.length === 0 ? (
-          <p className="muted">
-            {n.noCertificate(year)}
-          </p>
+          <TaxRow plain title={n.certificate} sub={n.noCertificate(year)} state={n.missingBadge} warn />
         ) : (
-          <ul className="tax-estimate-list">
-            {certificates.map((row) => {
-              const value = row.value as WageCertificate;
-              return (
-                <li key={row.id}>
-                  {value.employer} · {f.date(value.period_from)} {n.until}{" "}
-                  {f.date(value.period_to)}
-                  {row.document_id ? (
-                    <>
-                      {" · "}
-                      <Link href={`/documents/${row.document_id}`}>
-                        {n.openDocument}
-                      </Link>
-                      <EvidenceFold returnInputId={row.id} />
-                    </>
-                  ) : null}
-                </li>
-              );
-            })}
-          </ul>
+          certificates.map((row) => {
+            const value = row.value as WageCertificate;
+            return (
+              <TaxRow
+                key={row.id}
+                plain
+                title={`${n.certificate} · ${value.employer}`}
+                sub={
+                  <>
+                    {f.date(value.period_from)} {n.until} {f.date(value.period_to)}
+                    {row.document_id ? (
+                      <>
+                        {" · "}
+                        <Link href={`/documents/${row.document_id}`}>{n.openDocument}</Link>
+                        <EvidenceFold returnInputId={row.id} />
+                      </>
+                    ) : null}
+                  </>
+                }
+                state="✓"
+              />
+            );
+          })
         )}
-      </div>
-      <div>
-        <p className="tax-tracked-head">{n.payslips}</p>
+      </TaxRows>
+      <TaxRows label={n.payslips}>
         {byEmployer.size === 0 ? (
-          <p className="muted">{n.noPayslips(year)}</p>
+          <TaxRow plain title={n.payslips} sub={n.noPayslips(year)} />
         ) : (
           [...byEmployer.entries()].map(([employer, months]) => {
             const keys = [...months.keys()].sort();
-            const range = monthRange(
-              keys[0] ?? "",
-              keys[keys.length - 1] ?? "",
-            );
+            const range = monthRange(keys[0] ?? "", keys[keys.length - 1] ?? "");
+            const gaps = range.filter((month) => !months.has(month)).length;
             return (
               <div key={employer}>
-                <p className="tax-subline">{employer}</p>
-                <ul className="tax-estimate-list tax-payslip-months">
-                  {range.map((month) => {
-                    const row = months.get(month);
-                    return row ? (
-                      <li key={month}>
-                        {monthLabel(month)}
-                        {row.document_id ? (
-                          <>
-                            {" · "}
-                            <Link href={`/documents/${row.document_id}`}>
-                              {n.openDocument}
-                            </Link>
-                            <EvidenceFold returnInputId={row.id} />
-                          </>
-                        ) : null}
-                      </li>
-                    ) : (
-                      <li key={month}>
-                        {monthLabel(month)}{" "}
-                        <span className="badge badge-warn">{n.missingBadge}</span>
-                      </li>
-                    );
-                  })}
-                </ul>
+                <TaxRow
+                  plain
+                  title={`${n.payslips} · ${employer}`}
+                  sub={`${monthLabel(range[0] ?? "")} – ${monthLabel(range[range.length - 1] ?? "")}`}
+                  state={gaps > 0 ? `${gaps} ${n.missingBadge}` : "✓"}
+                  warn={gaps > 0}
+                />
+                <details className="k-fold">
+                  <summary className="k-fold-toggle">
+                    <span className="k-fold-o">{n.allMonths(range.length)}</span>
+                    <span className="k-fold-c">{n.fewerPoints}</span>
+                  </summary>
+                  <ul className="tax-estimate-list tax-payslip-months">
+                    {range.map((month) => {
+                      const row = months.get(month);
+                      return row ? (
+                        <li key={month}>
+                          {monthLabel(month)}
+                          {row.document_id ? (
+                            <>
+                              {" · "}
+                              <Link href={`/documents/${row.document_id}`}>{n.openDocument}</Link>
+                              <EvidenceFold returnInputId={row.id} />
+                            </>
+                          ) : null}
+                        </li>
+                      ) : (
+                        <li key={month}>
+                          {monthLabel(month)} <span className="badge badge-warn">{n.missingBadge}</span>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </details>
               </div>
             );
           })
         )}
-      </div>
+      </TaxRows>
       {receipts.length > 0 ? (
-        <div>
-          <p className="tax-tracked-head">{n.receipts}</p>
-          <ul className="tax-estimate-list">
-            {receipts.map((row) => (
-              <li key={row.id}>
-                {RETURN_INPUT_KIND[row.kind]} ·{" "}
-                <Link href={`/documents/${row.document_id}`}>
-                  {n.openDocument}
-                </Link>
-              </li>
-            ))}
-          </ul>
-        </div>
+        <TaxRows label={n.receipts}>
+          {receipts.map((row) => (
+            <TaxRow key={row.id} href={`/documents/${row.document_id}`} title={RETURN_INPUT_KIND[row.kind]} sub={n.openDocument} />
+          ))}
+        </TaxRows>
       ) : null}
+      <div className="k-btns">
+        <ReadUpload label={n.uploadPayDocument} />
+      </div>
     </section>
   );
 }

@@ -22,20 +22,22 @@ import { ChecklistTab } from "@/app/(app)/properties/[id]/ChecklistTab";
 import { formatter, translate, useFormat, useT } from "@/i18n";
 import { getLocale } from "@/i18n/locale";
 import { taxGuide as messages } from "@/i18n/taxGuide";
+import { taxDraft } from "@/i18n/taxDraft";
 import { angaben as angabenText } from "@/i18n/angaben";
 import { todosText } from "@/i18n/todos";
 import { ErrorNotice } from "@/lib/ErrorNotice";
 import { Icon } from "@/lib/icons";
 
 import { DetailLayout, DetailPanel, useDetail } from "./DetailPanel";
+import { Calc, Card, CardHead, Chip, PanelBody, PanelHead } from "./kit";
+import { FoldList, TaxRow, TaxRows } from "./taxRows";
 import { ReadUpload } from "./documents";
 import { QuestionnaireFlow } from "./questionnaire";
 import { decimalInput, toMoneyString } from "./input";
 import { HOUSEHOLD_SERVICE_CLASS, REPLACEMENT_BENEFIT, WARNING_TEXT } from "./labels";
 import { NoPayButton, noPayHint } from "./noPay";
-import { ReturnEstimateSummary } from "./returnEstimate";
 import { useReturnInputsSync } from "./returnInputsSync";
-import { HandOverCard, LimitCard } from "./tax";
+import { HandOverCard } from "./tax";
 import {
   GrundsteuerSection,
   MovableAssetSection,
@@ -69,10 +71,11 @@ import { useLoad, type Loaded } from "./useLoad";
 
 import "./tax.css";
 import "./taxGuide.css";
-import { TaxOverview } from "./taxOverview";
+import { ResultCard, TaxOverview } from "./taxOverview";
 import { areaHref } from "./propertyAreas";
 
 type TaxGuide = components["schemas"]["TaxGuide"];
+type LimitStatus = components["schemas"]["LimitStatus"];
 type GuideStep = components["schemas"]["GuideStep"];
 type GuidePoint = components["schemas"]["GuidePoint"];
 type GuideDocument = components["schemas"]["GuideDocument"];
@@ -957,12 +960,19 @@ function PropertyStepBody({
   const draft = contexts.data?.get(propertyId)?.draft ?? null;
   const limit = draft?.limit_15 ?? null;
   const value = (v: ReactNode) => (inputs.loading && !inputs.data ? "…" : v);
+  const limitDetail = useDetail(LIMIT_DETAIL);
+  const limitPanel =
+    limitDetail.id === propertyId ? (
+      <LimitPanel limit={limit} label={propertyLabel(properties, propertyId, t)} onClose={limitDetail.close} />
+    ) : null;
 
   return (
-    <>
+    <DetailLayout panel={limitPanel}>
       <StepPoints titleId="tax-step-points" entries={entries} empty={t.propertyEmpty} loading={contexts.loading && !contexts.data} />
-      <section className="card stack" aria-labelledby="tax-guide-inputs">
-        <h2 id="tax-guide-inputs">{t.inputsTitle}</h2>
+      <section className="k-card k-top k-tone-cre" aria-labelledby="tax-guide-inputs">
+        <CardHead icon="A">
+          <span id="tax-guide-inputs">{t.inputsTitle}</span>
+        </CardHead>
         <ul className="tax-guide-inputs">
           <InputRow
             id="tax-useful-life"
@@ -1002,14 +1012,6 @@ function PropertyStepBody({
             />
           </InputRow>
           <InputRow
-            id="tax-limit"
-            title={t.rowLimit}
-            why={t.limitWhy}
-            value={limit && limit.limit != null ? t.limitUsed(f.money(limit.used_net), f.money(limit.limit)) : t.limitNone}
-          >
-            <LimitCard limit={limit} />
-          </InputRow>
-          <InputRow
             id="tax-grundsteuer"
             title={t.rowGrundsteuer}
             why={t.grundsteuerWhy}
@@ -1044,6 +1046,24 @@ function PropertyStepBody({
         </ul>
         {!draft && contexts.data ? <p className="muted">{t.noDraft}</p> : null}
       </section>
+      {/* The 15 % limit (frames 8 and 9): its own card; „›“ opens the panel with the calculation. */}
+      <section id="tax-limit" className="k-card k-top k-tone-cfr" aria-label={t.rowLimit}>
+        <TaxRows label={t.rowLimit}>
+          <TaxRow
+            link={limitDetail.linkProps(propertyId)}
+            letter="%"
+            tone="cfr"
+            title={t.rowLimit}
+            sub={
+              limit && limit.limit != null
+                ? `${t.limitOf(f.money(limit.limit))}${limit.ratio_percent != null ? ` · ${f.decimal(limit.ratio_percent)} %` : ""}`
+                : t.limitNone
+            }
+            figure={limit && limit.limit != null ? f.money(limit.used_net) : undefined}
+            warn={limit?.exceeded === true}
+          />
+        </TaxRows>
+      </section>
       {/* The property's questions of the year (trips, privately paid costs), the Jahresfragen
           until phase 10 §7.8 (b): the same questionnaire, this property's slots only. */}
       <section className="card stack" aria-labelledby="tax-year-questions">
@@ -1057,7 +1077,83 @@ function PropertyStepBody({
           onAnswered={changed}
         />
       </section>
-    </>
+    </DetailLayout>
+  );
+}
+
+/** The panel's kind of the 15 % limit (frame 9): `#d-grenze-<property id>`. */
+const LIMIT_DETAIL = "grenze";
+
+/** Frame 9: the limit, used and left, as the draft serves it: the building's cost basis × 15 %
+ * = the limit (both served), each counted cost's net and the used sum (served; nothing summed
+ * here), the three-year window and what happens above the limit. */
+function LimitPanel({ limit, label, onClose }: { limit: LimitStatus | null; label: string; onClose: () => void }) {
+  const t = useT(messages);
+  const d = useT(taxDraft);
+  const f = useFormat();
+  const over = limit?.exceeded === true;
+  return (
+    <DetailPanel title={t.rowLimit} backLabel={t.limitStep} onClose={onClose}>
+      <PanelHead
+        eyebrow={`${label} · ${t.limitStep}`}
+        number={limit && limit.limit != null ? f.money(limit.used_net) : "–"}
+        tone={over ? "warn" : undefined}
+        chips={limit && limit.limit != null ? <Chip tone={over ? "warn" : "up"}>{over ? t.limitOver : t.limitUnder}</Chip> : null}
+        sub={
+          limit && limit.limit != null
+            ? `${t.limitOf(f.money(limit.limit))}${limit.ratio_percent != null ? ` · ${f.decimal(limit.ratio_percent)} %` : ""}`
+            : limit
+              ? d.limitNoSplit
+              : t.limitNone
+        }
+      />
+      <PanelBody>
+        {limit && limit.limit != null && limit.basis_building_cost != null ? (
+          <Card variant="top" tone="cfr" label={t.limitThe}>
+            <CardHead icon="=">{t.limitThe}</CardHead>
+            <Calc
+              label={t.limitThe}
+              lines={[
+                { key: "building", op: "", label: t.limitBuilding, value: f.money(limit.basis_building_cost) },
+                { key: "rate", op: "×", label: d.limit, value: "15 %" },
+                { key: "limit", op: "=", label: d.limit, value: f.money(limit.limit) },
+              ]}
+            />
+          </Card>
+        ) : null}
+        {limit && (limit.counted ?? []).length > 0 ? (
+          <Card variant="top" tone="cfr" label={d.limitUsed}>
+            <CardHead icon="N">{d.limitUsed}</CardHead>
+            <TaxRows label={d.limitUsed}>
+              {(limit.counted ?? []).map((c, index) => (
+                <TaxRow
+                  key={c.allocation_id ?? c.tax_input_id ?? index}
+                  plain
+                  title={c.booking_date ? t.limitPayment(f.date(c.booking_date)) : t.limitOwnInput(c.tax_year)}
+                  sub={c.net_source === "estimated" ? t.limitEstimatedNet(f.money(c.gross)) : t.limitGross(f.money(c.gross))}
+                  figure={f.money(c.net)}
+                />
+              ))}
+            </TaxRows>
+            <p className="tax-k-kv">
+              <span>{t.limitSum}</span>
+              <b>{f.money(limit.used_net)}</b>
+            </p>
+          </Card>
+        ) : null}
+        {limit ? (
+          <p className="tax-k-note">
+            {d.limitWindow}: {d.limitWindowRange(f.date(limit.window_start), f.date(limit.window_end))}
+          </p>
+        ) : null}
+        {over ? <p className="tax-k-note">{d.limitExceeded(limit?.exceeded_in_year ?? null)}</p> : null}
+        {(limit?.counted ?? []).some((c) => c.net_source === "estimated") ? <p className="tax-k-note">{d.limitEstimated}</p> : null}
+        <Card variant="top" tone="warn" label={t.limitOverTitle}>
+            <CardHead icon="?">{t.limitOverTitle}</CardHead>
+          <p className="k-oneline">{t.limitWhy}</p>
+        </Card>
+      </PanelBody>
+    </DetailPanel>
   );
 }
 
@@ -1112,69 +1208,119 @@ function DocumentsStep({
     .filter((e): e is TodoEntry => e !== null);
   const stepPropertyIds = guide.steps.filter((s) => s.kind === "property" && s.property_id).map((s) => s.property_id as string);
 
+  const docDetail = useDetail(DOC_DETAIL);
+  const openDoc = missing.find((doc) => docKey(doc) === docDetail.id) ?? null;
+  const docPanel = openDoc ? (
+    <DetailPanel title={documentTitle(openDoc, year, t)} backLabel={t.stepBelege} onClose={docDetail.close}>
+      <PanelHead
+        eyebrow={t.belegeOf(year)}
+        number={documentTitle(openDoc, year, t)}
+        tone="warn"
+        chips={
+          <>
+            <Chip tone="warn">{t.missingTitle}</Chip>
+            <DocumentWhen doc={openDoc} />
+          </>
+        }
+        sub={[context(openDoc), openDoc.sender ? t.sender(openDoc.sender) : null].filter(Boolean).join(" · ")}
+      />
+      <PanelBody>
+        <div className="k-btns tax-k-col-btns">
+          {openDoc.item && openDoc.property_id
+            ? checklistAction(openDoc.item, {
+                propertyId: openDoc.property_id,
+                payments: scope.contexts?.get(openDoc.property_id)?.payments,
+                items: scope.items(openDoc.property_id),
+                onChanged: scope.onChanged,
+              })
+            : <ReadUpload label={t.uploadWageCertificate} onUploaded={scope.onChanged} />}
+        </div>
+        {openDoc.property_id ? (
+          <Link className="tax-k-back" href={`${taxStepHref(year, "belege")}#alle-${openDoc.property_id}`}>
+            {t.allDocumentsOf(propertyLabel(properties, openDoc.property_id, t))}
+          </Link>
+        ) : null}
+      </PanelBody>
+    </DetailPanel>
+  ) : null;
+
   return (
+    <DetailLayout panel={docPanel}>
     <div className="stack tax-guide">
       <StepHead guide={guide} kind="documents" title={t.stepBelege} />
       <p className="muted">{t.belegeIntro}</p>
-      <section className="card stack" aria-labelledby="tax-guide-missing">
-        <h2 id="tax-guide-missing">{t.missingTitle}</h2>
+      {/* Fehlt noch (frame 13): a row per document, more than five folded; a row opens its
+          panel (frame 14) with what proves it and its button. */}
+      <section className="k-card k-top k-tone-warn" aria-labelledby="tax-guide-missing">
+        <CardHead icon="!" aside={missing.length > 0 ? String(missing.length) : undefined}>
+          <span id="tax-guide-missing">{t.missingTitle}</span>
+        </CardHead>
         {missing.length === 0 ? (
-          <p className="muted">{t.noneMissing}</p>
+          <p className="k-oneline">{t.noneMissing}</p>
         ) : (
-          <ul className="tax-guide-docs">
-            {missing.map((doc) => (
-              <li key={`${doc.kind}-${doc.property_id ?? doc.owner_id ?? ""}-${doc.item?.scope.id ?? ""}`} className="tax-guide-doc">
-                <div className="tax-guide-doc-head">
-                  <span className="detail-row-text">
-                    <span className="detail-row-title">
-                      {documentTitle(doc, year, t)}
-                      {context(doc) ? <span className="muted"> · {context(doc)}</span> : null}
-                    </span>
-                    {doc.sender ? <span className="detail-row-sub">{t.sender(doc.sender)}</span> : null}
-                  </span>
-                  <DocumentWhen doc={doc} />
-                </div>
-                <div className="row todo-actions">
-                  {doc.item && doc.property_id
-                    ? checklistAction(doc.item, {
-                        propertyId: doc.property_id,
-                        payments: scope.contexts?.get(doc.property_id)?.payments,
-                        items: scope.items(doc.property_id),
-                        onChanged: scope.onChanged,
-                      })
-                    : <ReadUpload label={t.uploadWageCertificate} onUploaded={scope.onChanged} />}
-                </div>
+          <FoldList
+            items={missing.map((doc) => (
+              <li key={docKey(doc)}>
+                <TaxRow
+                  link={docDetail.linkProps(docKey(doc))}
+                  title={`${documentTitle(doc, year, t)}${context(doc) ? ` · ${context(doc)}` : ""}`}
+                  sub={
+                    <>
+                      {doc.sender ? `${t.sender(doc.sender)} ` : null}
+                      <DocumentWhen doc={doc} />
+                    </>
+                  }
+                  warn
+                />
               </li>
             ))}
-          </ul>
+            more={(n) => t.allOf(n)}
+            fewer={t.fewer}
+          />
         )}
       </section>
       {proofs.length > 0 ? <TodoList titleId="tax-guide-proofs" entries={proofs} empty={t.noneMissing} /> : null}
-      <section className="card stack" aria-labelledby="tax-guide-present">
-        <h2 id="tax-guide-present">{t.presentTitle}</h2>
+      <section className="k-card k-top k-tone-up" aria-labelledby="tax-guide-present">
+        <CardHead icon="✓" aside={present.length > 0 ? String(present.length) : undefined}>
+          <span id="tax-guide-present">{t.presentTitle}</span>
+        </CardHead>
         {present.length === 0 ? (
-          <p className="muted">{t.nonePresent}</p>
+          <p className="k-oneline">{t.nonePresent}</p>
         ) : (
-          <ul className="tax-guide-present">
-            {present.map((doc) => (
-              <li key={`${doc.kind}-${doc.property_id ?? doc.owner_id ?? ""}-${doc.item?.scope.id ?? ""}`}>
-                <span aria-hidden="true">✓</span> {documentTitle(doc, year, t)}
-                {context(doc) ? <span className="muted"> · {context(doc)}</span> : null}
+          <FoldList
+            items={present.map((doc) => (
+              <li key={docKey(doc)}>
+                <TaxRow plain title={`${documentTitle(doc, year, t)}${context(doc) ? ` · ${context(doc)}` : ""}`} state="✓" />
               </li>
             ))}
-          </ul>
+            more={(n) => t.allOf(n)}
+            fewer={t.fewer}
+          />
         )}
-        <ReadUpload label={t.uploadBeleg} onUploaded={scope.onChanged} />
+        <div className="k-btns">
+          <ReadUpload label={t.uploadBeleg} onUploaded={scope.onChanged} />
+        </div>
+        <p className="tax-k-note">{t.uploadNote}</p>
       </section>
       {stepPropertyIds.map((id) => (
-        <details key={id} className="card tax-guide-all">
+        <details key={id} id={`alle-${id}`} className="card tax-guide-all">
           <summary>{t.allDocumentsOf(propertyLabel(properties, id, t))}</summary>
           <ChecklistTab propertyId={id} year={year} refresh={refresh} payments={scope.contexts?.get(id)?.payments} onChanged={scope.onChanged} />
         </details>
       ))}
     </div>
+    </DetailLayout>
   );
 }
+
+/** The panel's kind of one missing document on Belege (frame 14): `#d-beleg-<key>`. */
+const DOC_DETAIL = "beleg";
+
+/** A document's key in the list and its panel: its kind and what it belongs to. */
+function docKey(doc: GuideDocument): string {
+  return [doc.kind, doc.property_id ?? doc.owner_id ?? "", doc.item?.scope.id ?? ""].join("-");
+}
+
 
 // --- Prüfen und abgeben ----------------------------------------------------------------------
 
@@ -1307,10 +1453,8 @@ function ReviewStep({
             ))}
           </ul>
         </section>
-        <section aria-labelledby="tax-guide-result" className="stack">
-          <h2 id="tax-guide-result">{t.resultTitle}</h2>
-          <ReturnEstimateSummary year={year} />
-          <p className="muted">{guide.ready ? t.resultFinal : t.resultChanges}</p>
+        <section aria-label={t.resultTitle}>
+          <ResultCard guide={guide} open={stillOpen} />
         </section>
         <section className="card stack" aria-labelledby="tax-guide-elster">
           <h2 id="tax-guide-elster">{guide.ready ? t.readyTitle : t.elsterTitle}</h2>

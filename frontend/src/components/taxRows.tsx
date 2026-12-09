@@ -93,3 +93,21 @@ export function TaxRow({
     </Link>
   );
 }
+
+/** A card's rows (`li`): the first five, the rest under „Alle N ▾“ (the cards rule). */
+export function FoldList({ items, more, fewer }: { items: ReactNode[]; more: (n: number) => string; fewer: string }) {
+  return (
+    <>
+      <ul className="k-rows tax-k-rows tax-k-list">{items.slice(0, 5)}</ul>
+      {items.length > 5 ? (
+        <details className="k-fold">
+          <summary className="k-fold-toggle">
+            <span className="k-fold-o">{more(items.length)}</span>
+            <span className="k-fold-c">{fewer}</span>
+          </summary>
+          <ul className="k-rows tax-k-rows tax-k-list">{items.slice(5)}</ul>
+        </details>
+      ) : null}
+    </>
+  );
+}
