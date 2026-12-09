@@ -64,6 +64,17 @@
 .st-form .k-btns > .k-btn { flex: 1 1 100%; white-space: normal; }
 .st-form .field { margin: 0; }
 .st-form input { width: 100%; }
+/* A key's field is a password field, which globals.css does not style like the other fields. */
+.st-form input[type="password"] {
+  min-height: 44px;
+  padding: 0 12px;
+  font: inherit;
+  font-size: 15px;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+}
 
 /* The invitation link and the address: one bold line in a bordered box, breaking anywhere. */
 .st-link {
@@ -77,8 +88,11 @@
   overflow-wrap: anywhere;
 }
 
-/* A card whose head carries a switch: the title wraps, the switch stays on the right. */
+/* A card whose head carries a switch: the title wraps, the switch stays on the right. The switches
+   of these panels are the app green on every card, as drawn (frames 6, 7a); the kit's toggle
+   would take the card's tone. */
 .k-head .k-toggle { flex: none; }
+.detail-body .k-toggle[aria-checked="true"] { background: var(--kit-accent); }
 .st-switch-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 
 /* Darstellung & Sprache (frame 2): the segmented choice across the card, the chosen word white. */
@@ -107,7 +121,7 @@
 .st-key-purpose { margin: 0; font-size: 13px; font-weight: 600; color: var(--kit-text2); overflow-wrap: anywhere; }
 .st-key-value { margin: 0; font-size: 13px; font-weight: 800; overflow-wrap: anywhere; }
 .st-key .k-btns { margin-top: 2px; gap: 6px; }
-.st-key .k-btn { padding: 5px 12px; font-size: 13px; }
+.st-key .k-btn, .st-small-btns .k-btn { padding: 5px 12px; font-size: 13px; }
 .k-fold-wrap .k-fold-toggle { color: var(--kit-accent); }
 
 /* A refusal's reason inside the bank's card (frame 9). */

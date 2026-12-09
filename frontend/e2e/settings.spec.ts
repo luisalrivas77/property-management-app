@@ -278,7 +278,7 @@ test("inviting a member shows the link once, and the open invitation can be with
   await page.getByRole("button", { name: "Mitglied einladen" }).click();
   const panel = page.getByRole("complementary", { name: "Mitglieder" });
   await panel.getByLabel("Name", { exact: true }).fill("Person B");
-  await panel.getByLabel("E-Mail (Anmeldename)").fill("b@example.org");
+  await panel.getByLabel("E-Mail (Anmeldename)").fill(`b-${Date.now()}@example.org`);
   await panel.getByRole("button", { name: "Einladen" }).click();
 
   const link = page.getByRole("complementary", { name: "Einladung" });

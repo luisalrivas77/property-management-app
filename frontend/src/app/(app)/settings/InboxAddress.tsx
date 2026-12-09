@@ -71,9 +71,11 @@ function ConfiguredAddress({ address, label }: { address: string; label: string 
           <p className="st-link" data-testid="inbox-address">
             {address}
           </p>
-          <Buttons>
-            <Button onClick={() => void copy()}>{t.copyAddress}</Button>
-          </Buttons>
+          <div className="st-small-btns">
+            <Buttons>
+              <Button onClick={() => void copy()}>{t.copyAddress}</Button>
+            </Buttons>
+          </div>
           {copied === true ? <p className="st-plain">{t.copied}</p> : null}
           {copied === false ? <p className="st-plain">{t.copyAddressFailed}</p> : null}
         </Panel>
