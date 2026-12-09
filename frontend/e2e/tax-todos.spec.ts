@@ -243,7 +243,7 @@ test("an Einnahme ohne Zuordnung is booked as rent from its to-do", async ({ pag
   await expect(rows.first()).toContainText("Anlage V · Wohnung Verkäufermiete");
   // The Prüfen head counts the list it shows, whichever step clears a point.
   const listed = await page.getByRole("region", { name: /noch zu klären$/ }).getByRole("link").count();
-  await expect(page.locator(".page-head .badge")).toHaveText(`${listed} offen`);
+  await expect(page.locator(".tax-k-stephead .badge")).toHaveText(`${listed} offen`);
   await rows.first().click();
   const panel = pointPanel(page, "Einnahme ohne Zuordnung");
   await expect(panel).toContainText(/Punkt \d+ von \d+/);

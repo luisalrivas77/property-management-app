@@ -31,12 +31,15 @@ test("Steuern leads through four steps, one point at a time", async ({ page, sig
 
   // The start page.
   await page.goto(`/tax/${YEAR}`);
-  await expect(page.getByRole("heading", { level: 1, name: `Eure Steuererklärung ${YEAR}` })).toBeVisible();
-  const bar = page.getByRole("progressbar", { name: /von 4 Schritten erledigt$/ });
-  await expect(bar).toHaveAttribute("aria-valuemax", "4");
-  await expect(page.getByText(/^abgeben bis \d/)).toBeVisible();
+  // Überblick (phase 10 §7.39, D540, D542): the head „Steuern“ with the year chips and the tabs,
+  // then the result card, „Jetzt dran“, the four steps and the forms.
+  await expect(page.getByRole("heading", { level: 1, name: "Steuern" })).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "Formulare" }).getByRole("link", { name: "Überblick" })).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
+  await expect(page.getByText(/abgeben bis \d.* von 4 Schritten erledigt$/)).toBeVisible();
   const now = page.getByRole("region", { name: "Jetzt dran" });
-  await expect(now.getByRole("link", { name: /^Weiter: / })).toBeVisible();
   const steps = page.getByRole("region", { name: "Schritte", exact: true }).getByRole("link");
   await expect(steps).toHaveCount(4);
   await expect(steps.nth(0)).toContainText("Eure Angaben");
@@ -46,12 +49,20 @@ test("Steuern leads through four steps, one point at a time", async ({ page, sig
   // The household's yearly questions are open in „Eure Angaben“, so it comes first; the
   // property's two yearly questions (trips, privately paid costs) count in its step.
   await expect(steps.nth(1)).toContainText("3 offen");
-  await expect(now.getByRole("link", { name: "Weiter: Eure Angaben" })).toBeVisible();
+  // Eure Angaben's topics are open, so „Jetzt dran“ names them and walks them in order.
+  await expect(now).toContainText(/Eure Angaben: \d+ Themen? offen/);
+  await expect(now.getByRole("link", { name: "Der Reihe nach prüfen" })).toHaveAttribute(
+    "href",
+    new RegExp(`^/tax/${YEAR}\\?tab=angaben&thema=`),
+  );
   await expect(steps.nth(0)).toHaveAttribute("href", `/tax/${YEAR}?tab=angaben`);
-  const forms = page.locator(".tax-guide-forms");
-  await expect(forms.getByRole("link", { name: "Anlage V" })).toHaveAttribute("href", `/tax/${YEAR}?tab=anlage-v`);
-  await expect(forms.getByRole("link", { name: "Anlage N" })).toHaveAttribute("href", `/tax/${YEAR}?tab=anlage-n`);
+  const forms = page.getByRole("region", { name: "Formulare ansehen" });
+  await expect(forms.getByRole("link", { name: new RegExp(`^Anlage V · ${LABEL}`) })).toHaveAttribute(
+    "href",
+    `/tax/${YEAR}?tab=anlage-v&immobilie=${property.id}`,
+  );
   await expect(forms).toContainText("KAP und SO folgen später");
+  await expect(page.getByText("KAP und SO · später")).toBeVisible();
 
   // The Immobilie step: the property's inputs as short rows, each explained behind its ⓘ.
   await steps.nth(1).click();
@@ -117,13 +128,13 @@ test("Steuern leads through four steps, one point at a time", async ({ page, sig
   await page.goto(`/tax/${YEAR}?tab=anlage-v&immobilie=${property.id}`);
   await expect(page.getByText("Ausfüllhilfe PDF").first()).toBeVisible();
   await expect(page.getByText("Archiv ZIP").first()).toBeVisible();
-  await page.getByRole("link", { name: "‹ Alle Schritte" }).click();
+  await page.getByRole("link", { name: "Alle Schritte", exact: true }).click();
   await expect(page).toHaveURL(`/tax/${YEAR}`);
 
   // In English (phase 10 D284).
   await page.evaluate(() => window.localStorage.setItem("hausbuch.locale", "en"));
   await page.reload();
-  await expect(page.getByRole("progressbar", { name: /of 4 steps done$/ })).toBeVisible();
+  await expect(page.getByText(/of 4 steps done$/)).toBeVisible();
   await expect(page.getByRole("region", { name: "Next up" })).toBeVisible();
   await expect(page.getByRole("region", { name: "Steps", exact: true }).getByRole("link").nth(3)).toContainText("Check and file");
   await page.goto(`/tax/${YEAR}?schritt=pruefen`);

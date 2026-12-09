@@ -1,7 +1,7 @@
 // Steuern › Anlage N (phase-4b.md §10, step 3): the tab shows one owner's draft as the API
 // computes it, every Eingaben block saves an append-only return_input row (a change
 // supersedes the row, Entfernen withdraws it), the owner switch changes only the URL, and the
-// Gesamt card above the tabs renders the whole-return estimate the API computed. Synthetic
+// estimate panel on Überblick (phase 10 §7.39, D543; the Gesamt card until then) renders the whole-return estimate the API computed. Synthetic
 // data only (owners "A" and "B", invented amounts).
 import { readFileSync } from "node:fs";
 import path from "node:path";
@@ -62,7 +62,7 @@ test("the Anlage N tab saves every kind of input, switches owner and shows the e
   await expectedPay(page, b.id, "38000.00");
 
   await page.goto(`/tax/${YEAR}?tab=anlage-n`);
-  await expect(page.getByRole("heading", { level: 1, name: "A. Muster" })).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "Eigentümer" }).getByRole("link", { name: "A. Muster" })).toHaveAttribute("aria-current", "page");
   const tabs = page.getByRole("navigation", { name: "Formulare" });
   await expect(tabs.getByRole("link", { name: "Anlage N" })).toHaveAttribute("aria-current", "page");
   await expect(page.getByRole("region", { name: "Arbeitslohn" })).toContainText("aus dem erwarteten Bruttolohn");
@@ -89,7 +89,8 @@ test("the Anlage N tab saves every kind of input, switches owner and shows the e
   await expect(page.getByRole("region", { name: "Eingaben", exact: true })).toHaveCount(0);
   await tabs.getByRole("link", { name: "Eure Angaben" }).click();
   await expect(page).toHaveURL(new RegExp(`/tax/${YEAR}\\?tab=angaben`));
-  await expect(page.getByRole("heading", { level: 1, name: `Steuern ${YEAR}` })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Steuern" })).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "Steuerjahre" }).getByRole("link", { name: String(YEAR) })).toHaveAttribute("aria-current", "page");
   // Eure Angaben is a list of topics since phase 10 §7.8 (b) (D294); the Werbungskosten blocks
   // are entered in their topic, under „Weitere Einträge“.
   await page.getByRole("link", { name: /^Werbungskosten/ }).click();
@@ -165,7 +166,7 @@ test("the Anlage N tab saves every kind of input, switches owner and shows the e
   // the form lines (route 1 as days and km) fold out below. A line opens in the panel with
   // „So gerechnet“ and the way back to its input.
   await tabs.getByRole("link", { name: "Anlage N" }).click();
-  await expect(page.getByRole("heading", { level: 1, name: "A. Muster" })).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "Eigentümer" }).getByRole("link", { name: "A. Muster" })).toHaveAttribute("aria-current", "page");
   const costs = page.getByRole("region", { name: "Werbungskosten", exact: true });
   await expect(costs).toContainText("Werk Nord: Auto: 200 Tage × 20 km × 0,38 € = 1.520,00 €");
   await expect(costs).toContainText("40 Tage × 6,00 € = 240,00 €");
@@ -219,26 +220,22 @@ test("the Anlage N tab saves every kind of input, switches owner and shows the e
   await expect(panel.getByRole("button", { name: "Arbeitsweg hinzufügen" })).toBeVisible();
   await expect(panel.getByRole("group", { name: "Arbeitsweg", exact: true })).not.toContainText("Werk Nord");
 
-  // The Gesamt card (on the form tabs since Eure Angaben became topics) renders the API's
-  // estimate, the figures as sent.
-  await page.goto(`/tax/${YEAR}?tab=anlage-n`);
+  // Überblick's main card renders the API's estimate (phase 10 §7.39, D542, D543: the Gesamt
+  // card left the form tabs); its panel „So rechnet die Schätzung“ shows the figures as sent.
+  await page.goto(`/tax/${YEAR}#d-schaetzung-${YEAR}`);
   const estimate = await apiCall<Estimate>(page, "GET", `/api/tax/return-estimate?tax_year=${YEAR}`);
-  const card = page.getByRole("region", { name: "Gesamt" });
-  await expect(card).toContainText(
-    estimate.result.startsWith("-") ? "Voraussichtliche Erstattung" : "Voraussichtliche Nachzahlung",
-  );
+  await expect(page.locator(".tax-k-a-main")).toContainText(estimate.result.startsWith("-") ? "Erstattung" : "Nachzahlung");
+  await expect(page.locator(".tax-k-a-main")).toContainText(euro(estimate.result.replace(/^-/, "")));
+  const card = page.getByLabel("So rechnet die Schätzung", { exact: true });
   await expect(card).toContainText(euro(estimate.result.replace(/^-/, "")));
-  await expect(card).toContainText(
-    `Jahresfragen ${YEAR}: ${estimate.questionnaire.answered} von ${estimate.questionnaire.total} beantwortet`,
-  );
-  await card.getByText("So rechnet die Schätzung").click();
-  await expect(card).toContainText("Anlage N A. Muster");
   await expect(card).toContainText(euro(estimate.zve));
+  await card.getByText("Jede Zeile mit ihren Quellen").click();
+  await expect(card).toContainText("Anlage N A. Muster");
 
-  // The Anlage V tab keeps the card, and says there is no property yet.
+  // The Anlage V tab says there is no property yet.
+  await page.goto(`/tax/${YEAR}?tab=anlage-n`);
   await page.getByRole("navigation", { name: "Formulare" }).getByRole("link", { name: "Anlage V" }).click();
   await expect(page.getByText("Noch keine Immobilie.")).toBeVisible();
-  await expect(page.getByRole("region", { name: "Gesamt" })).toContainText(euro(estimate.result.replace(/^-/, "")));
 });
 
 async function taxClass(page: Page, ownerId: string, choice: string): Promise<void> {
@@ -247,7 +244,7 @@ async function taxClass(page: Page, ownerId: string, choice: string): Promise<vo
   });
 }
 
-test("the Anlage N tab names the open questions, the Gesamt card the tax classes and each line's sources", async ({
+test("the Anlage N tab names the open questions, the estimate panel the tax classes and each line's sources", async ({
   page,
   signedIn,
 }) => {
@@ -261,7 +258,7 @@ test("the Anlage N tab names the open questions, the Gesamt card the tax classes
   await taxClass(page, b.id, "v");
 
   await page.goto(`/tax/${YEAR}?tab=anlage-n`);
-  await expect(page.getByRole("heading", { level: 1, name: "A. Muster" })).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "Eigentümer" }).getByRole("link", { name: "A. Muster" })).toHaveAttribute("aria-current", "page");
 
   // Offene Punkte: A's open questions and the household's, by their text; the answered tax
   // class is not among them, nor a property question.
@@ -270,12 +267,14 @@ test("the Anlage N tab names the open questions, the Gesamt card the tax classes
   await expect(open).toContainText("Leben Kinder im Haushalt, und kam in diesem Jahr ein Kind dazu?");
   await expect(open).not.toContainText("Welche Steuerklasse gilt?");
 
-  // The Gesamt card explains the refund or back-payment by the classes; no figure depends on it.
-  const card = page.getByRole("region", { name: "Gesamt" });
+  // The estimate's panel on Überblick explains the refund or back-payment by the classes; no
+  // figure depends on it.
+  await page.goto(`/tax/${YEAR}#d-schaetzung-${YEAR}`);
+  const card = page.getByLabel("So rechnet die Schätzung", { exact: true });
   await expect(card).toContainText("Steuerklassen III/V: die Erstattung oder Nachzahlung gleicht den Lohnsteuerabzug aus.");
 
   // Each line of the fold-out opens its own sources: Vorsorge from each owner's expected pay.
-  await card.getByText("So rechnet die Schätzung").click();
+  await card.getByText("Jede Zeile mit ihren Quellen").click();
   const vorsorge = card.getByRole("listitem").filter({ hasText: "Vorsorgeaufwendungen" });
   await vorsorge.getByRole("button").click();
   const sources = page.getByRole("dialog", { name: "Quellen: Vorsorgeaufwendungen" });
@@ -287,6 +286,7 @@ test("the Anlage N tab names the open questions, the Gesamt card the tax classes
   await expect(card.getByRole("listitem").filter({ hasText: /^Einkommensteuer/ }).getByRole("button", { name: "2 Quellen" })).toBeVisible();
 
   // A question's link opens the Jahresfragen at that question.
+  await page.goto(`/tax/${YEAR}?tab=anlage-n`);
   await open
     .getByRole("listitem")
     .filter({ hasText: "Leben Kinder im Haushalt" })
@@ -340,10 +340,11 @@ test("a booked Lohnersatz line is proposed under Eure Angaben and taken over onc
   });
   expect(booked.status()).toBe(200);
 
-  // The Gesamt card's to-do opens the topic Lohnersatzleistungen of Eure Angaben for A (topics
-  // since phase 10 §7.8 (b), D294), where the proposal waits among the topic's points.
-  await page.goto(`/tax/${YEAR}?tab=anlage-n&eigentuemer=${a.id}`);
-  const card = page.getByRole("region", { name: "Gesamt" });
+  // The estimate panel's to-do (Überblick, phase 10 §7.39 D543) opens the topic
+  // Lohnersatzleistungen of Eure Angaben for A (topics since phase 10 §7.8 (b), D294), where the
+  // proposal waits among the topic's points.
+  await page.goto(`/tax/${YEAR}#d-schaetzung-${YEAR}`);
+  const card = page.getByLabel("So rechnet die Schätzung", { exact: true });
   await expect(card).toContainText("Bei Krankengeld zeigt die Bescheinigung der Krankenkasse einen höheren Betrag");
   await card.getByRole("link", { name: "Vorschlag ansehen" }).click();
   await expect(page).toHaveURL(new RegExp(`tab=angaben&thema=benefits&eigentuemer=${a.id}$`));
@@ -365,8 +366,8 @@ test("a booked Lohnersatz line is proposed under Eure Angaben and taken over onc
   await dialog.getByRole("button", { name: "Übernehmen" }).click();
   await expect(dialog).toBeHidden();
   await expect(page.getByRole("listitem").filter({ hasText: "Lohnersatzleistung aus dem Konto" })).toHaveCount(0);
-  await page.goto(`/tax/${YEAR}?tab=anlage-n&eigentuemer=${a.id}`);
-  await expect(card).toContainText("Voraussichtliche");
+  await page.goto(`/tax/${YEAR}#d-schaetzung-${YEAR}`);
+  await expect(card).toContainText("Festzusetzen");
   await expect(card.getByRole("link", { name: "Vorschlag ansehen" })).toHaveCount(0);
 
   const rows = await apiCall<Row[]>(page, "GET", `/api/return-inputs?tax_year=${YEAR}&owner_id=${a.id}`);
