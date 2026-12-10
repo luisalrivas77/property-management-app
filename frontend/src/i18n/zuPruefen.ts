@@ -115,6 +115,7 @@ const de = {
       own_account: "Diese IBAN gehört schon zu einem anderen eigenen Konto.",
       shared: "Über diese IBAN zahlen auch andere Empfänger.",
       payee: "Diese IBAN gehört zu einem Zahlungsempfänger mit eigener Zuordnung.",
+      statement_other: "Die Kontoauszüge des Depots nennen eine andere IBAN.",
     })[outcome],
 };
 
@@ -218,6 +219,7 @@ const en: typeof de = {
       own_account: "This IBAN already belongs to another own account.",
       shared: "Other payees are paid through this IBAN too.",
       payee: "This IBAN belongs to a payee with its own booking.",
+      statement_other: "The depot's own statements name another IBAN.",
     })[outcome],
 };
 

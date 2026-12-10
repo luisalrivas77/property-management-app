@@ -146,3 +146,39 @@ test("Steuern leads through four steps, one point at a time", async ({ page, sig
   await page.goto(`/tax/${YEAR}?schritt=pruefen`);
   await expect(page.getByRole("button", { name: "Make the ELSTER filling aid" })).toBeDisabled();
 });
+
+// §7.45 4: on the phone the cards of a step page never touch. Before, the Immobilie step's cards
+// sat in the detail layout's main column with no gap, and on Belege and Prüfen the step page's
+// `.card { margin: 0 }` beat the stack's spacing for „Alle Unterlagen“ and the ELSTER card.
+test("a step page's cards keep a gap between them on the phone", async ({ page, signedIn }) => {
+  void signedIn;
+  const property = await apiCall<{ id: string }>(page, "POST", "/api/properties", {
+    label: LABEL,
+    kind: "etw",
+    address,
+    build_year: 1994,
+    notarized_on: "2024-03-15",
+    purchase_date: "2024-05-01",
+    purchase_price: "289000.00",
+  });
+  await page.setViewportSize({ width: 390, height: 844 });
+  for (const step of [`immobilie&immobilie=${property.id}`, "belege", "pruefen"]) {
+    await page.goto(`/tax/${YEAR}?schritt=${step}`);
+    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+    const cards = page.locator(".tax-k-steppage :is(.card, .k-card):not(:is(.card, .k-card) *)");
+    await expect(cards.nth(1)).toBeVisible();
+    const boxes = await cards.evaluateAll((all) =>
+      all
+        .filter((c) => (c as HTMLElement).offsetParent !== null)
+        .map((c) => {
+          const r = c.getBoundingClientRect();
+          return { top: r.top, bottom: r.bottom };
+        }),
+    );
+    expect(boxes.length, step).toBeGreaterThan(1);
+    for (let i = 1; i < boxes.length; i += 1) {
+      const gap = boxes[i]!.top - boxes[i - 1]!.bottom;
+      expect(gap, `${step}: card ${i} below card ${i - 1}`).toBeGreaterThanOrEqual(8);
+    }
+  }
+});

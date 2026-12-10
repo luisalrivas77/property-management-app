@@ -1065,7 +1065,9 @@ def transfer_iban_outcome(
     payment IBAN) and the private lines with it carry one payee (services.matching.
     is_shared_iban). A held IBAN is never overwritten (known when it is the same, has_iban
     when another). D590 amended: None (no tick) when an exchange or a card would learn from a
-    credit; D592 amended: payee when the IBAN is a payee's (has_payee_answers).
+    credit; D592 amended: payee when the IBAN is a payee's (has_payee_answers). §7.45 (D625):
+    statement_other when the account is a depot whose imported statements print another IBAN
+    (depot_printed_ibans, by mask), which the import would then refuse as another account's.
     services.transfers._Ticks reads the same for the cards."""
     from .matching import is_shared_iban  # matching imports services that import this module
 
@@ -1074,7 +1076,12 @@ def transfer_iban_outcome(
         select(acc.kind, acc.iban_hmac, acc.payment_iban_hmac).where(acc.id == account_id)
     ).one_or_none()
     line = conn.execute(
-        select(carried_iban.iban_hmac().label("named"), acc.purpose, t.amount)
+        select(
+            carried_iban.iban_hmac().label("named"),
+            carried_iban.iban_masked().label("named_masked"),
+            acc.purpose,
+            t.amount,
+        )
         .join(account_table, acc.id == t.account_id)
         .where(t.id == transaction_id)
     ).one_or_none()
@@ -1091,6 +1098,10 @@ def transfer_iban_outcome(
     if held is not None:
         same = hmac.compare_digest(bytes(held), named)
         return TransferIbanOutcome.KNOWN if same else TransferIbanOutcome.HAS_IBAN
+    if account.kind == AccountKind.DEPOT.value and statement_prints_other(
+        depot_printed_ibans(conn, [account_id]).get(account_id), line.named_masked
+    ):
+        return TransferIbanOutcome.STATEMENT_OTHER
     other = conn.execute(
         select(acc.id)
         .where(acc.id != account_id, or_(acc.iban_hmac == named, acc.payment_iban_hmac == named))
@@ -1103,6 +1114,41 @@ def transfer_iban_outcome(
     if has_payee_answers(conn, named):
         return TransferIbanOutcome.PAYEE
     return TransferIbanOutcome.LEARNED
+
+
+def depot_printed_ibans(
+    conn: Connection, account_ids: Sequence[UUID] | None = None
+) -> dict[UUID, frozenset[str]]:
+    """§7.45 (D625): per depot, the IBANs its imported cash statements print, masked: the import
+    keeps the printed IBAN only so, in its statement.imported event (account_iban_masked, the
+    read of _with_depot_facts' proposal). One read; a depot whose statements print none is
+    absent. `account_ids` narrows it to those accounts."""
+    i, e = import_table.c, event_table.c
+    printed = e.payload["account_iban_masked"].astext
+    query = (
+        select(i.account_id, printed.label("masked"))
+        .join(
+            event_table,
+            and_(e.entity_id == i.id, e.type == EventType.STATEMENT_IMPORTED.value),
+        )
+        .where(i.format == StatementFormat.DEPOT_PDF.value, printed.is_not(None))
+        .distinct()
+    )
+    if account_ids is not None:
+        query = query.where(i.account_id.in_(list(account_ids)))
+    found: dict[UUID, set[str]] = {}
+    for row in conn.execute(query):
+        found.setdefault(row.account_id, set()).add(row.masked)
+    return {k: frozenset(v) for k, v in found.items()}
+
+
+def statement_prints_other(printed: frozenset[str] | None, named_masked: str | None) -> bool:
+    """D625: whether a depot's statements (depot_printed_ibans) print an IBAN other than the one
+    a bank line names. Compared by mask (country, check digits, last four), the only form the
+    import keeps; a line whose IBAN has no mask is treated as another."""
+    if not printed:
+        return False
+    return any(masked != named_masked for masked in printed)
 
 
 def _held_iban(account: Row) -> bytes | None:

@@ -69,7 +69,7 @@ import { Card, CardHead, FigureRow } from "./kit";
 import { isHelpForm } from "./returnInputFields";
 import type { Directory } from "./entities";
 import { targets, tenantName } from "./entities";
-import { FieldDescription, FormBanner, InfoToggle, useFormErrors, type FieldMessages } from "./form";
+import { FieldDescription, FormBanner, InfoToggle, splitErrors, useFormErrors, type FieldMessages } from "./form";
 import { formatFraction, formatShare, todayIso } from "./format";
 
 // Shown values follow the chosen language, read at call time (the German is the legacy
@@ -1456,7 +1456,11 @@ function ProposalReview({
   const t = useT(proposalsText);
   const records = useMemo(() => proposal.records ?? [], [proposal.records]);
   const [state, setState] = useState(() => initialState(records));
-  const [editing, setEditing] = useState(false);
+  // §7.45 2 (D627): read first opens the form at once when a payment proof's bill is not picked (the
+  // record starts skipped), so the picker is seen before „Übernehmen“ links nothing.
+  const [editing, setEditing] = useState(() =>
+    records.some((record) => isProofLink(record) && (state[record.key]?.fields.target_id?.raw ?? "") === ""),
+  );
   const reading = readFirst === true && !editing;
   const [busy, setBusy] = useState<"apply" | "reject" | null>(null);
   const keys = useMemo(
@@ -1477,7 +1481,10 @@ function ProposalReview({
   async function apply(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const built = buildApply(records, state);
-    if (!built.ok) return form.invalid(built.messages);
+    if (!built.ok) {
+      setEditing(true); // §7.45 2: field messages show on the form, never on hidden fields
+      return form.invalid(built.messages);
+    }
     form.clear();
     setBusy("apply");
     try {
@@ -1489,6 +1496,7 @@ function ProposalReview({
       );
       onDecided(result);
     } catch (caught) {
+      if (Object.keys(splitErrors(caught, keys).fields).length > 0) setEditing(true); // §7.45 2
       form.fail(caught);
     } finally {
       setBusy(null);

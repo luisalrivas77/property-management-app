@@ -462,7 +462,7 @@ test("„Was als einmalig zählt“ explains how the app finds one-offs and has 
 
 // --- the fixed payments inside Notwendiges and Wünsche (§7.10 (c), D300) ---------------------------
 
-test("Wünsche asks about a fixed payment that may have ended: „Läuft weiter“ only closes the question, „Ja, beendet“ hides it", async ({
+test("Wünsche asks about a fixed payment that may have ended: „Läuft weiter“ is stored, „Ja, beendet“ hides it", async ({
   page,
   signedIn,
 }) => {
@@ -471,22 +471,36 @@ test("Wünsche asks about a fixed payment that may have ended: „Läuft weiter�
   // payment the recurring read thinks may have ended; the list of every fixed payment is gone.
   const all = recurringSeries();
   const { posted } = await recurringApi(page, all);
-  await budgetApi(page, false, fixedOf(all));
+  const fixed = fixedOf(all);
+  await budgetApi(page, false, fixed);
   await page.goto("/household#d-budget-want");
   const panel = detail(page, "Wünsche");
   await expect(panel.getByText("Zeitschrift Muster beendet?")).toBeVisible();
   // One question: the streaming service and the gym run on.
   await expect(panel.getByText(/beendet\?$/)).toHaveCount(1);
+  // §7.45 7 (D626): „Läuft weiter“ posts `running` once, as the payment panel's „Läuft noch“ does.
   await panel.getByRole("button", { name: "Läuft weiter" }).click();
   await expect(panel.getByText("Zeitschrift Muster beendet?")).toHaveCount(0);
-  expect(posted).toHaveLength(0);
+  await expect.poll(() => posted.length).toBe(1);
+  expect(posted[0]).toEqual({ key: "zeitschrift-muster", interval: "monthly", answer: "running" });
 
-  // On a fresh load it asks again; „Ja, beendet“ posts `hidden`.
+  // The server keeps the answer (the series is active again), so a fresh load asks nothing.
+  const asked = (state: "active" | "maybe_ended") => {
+    fixed.want = fixed.want.map((row) => (row.label === "Zeitschrift Muster" ? { ...row, state } : row));
+  };
+  asked("active");
+  await page.reload();
+  await expect(panel.getByRole("link", { name: /Streamingdienst Beispiel/ }).first()).toBeVisible();
+  await expect(panel.getByText(/beendet\?$/)).toHaveCount(0);
+  expect(posted).toHaveLength(1);
+
+  // A month later still without a debit it asks again; „Ja, beendet“ posts `hidden`.
+  asked("maybe_ended");
   await page.reload();
   await expect(panel.getByText("Zeitschrift Muster beendet?")).toBeVisible();
   await panel.getByRole("button", { name: "Ja, beendet" }).click();
-  await expect.poll(() => posted.length).toBe(1);
-  expect(posted[0]).toEqual({ key: "zeitschrift-muster", interval: "monthly", answer: "hidden" });
+  await expect.poll(() => posted.length).toBe(2);
+  expect(posted[1]).toEqual({ key: "zeitschrift-muster", interval: "monthly", answer: "hidden" });
 
   // Notwendiges asks nothing: its insurance runs on.
   await page.goto("/household#d-budget-need");

@@ -110,3 +110,67 @@ test("a cash payment is added to a business trip, counted by the server and remo
   await expect.poll(async () => Number((await trips())[0]?.detail.other)).toBe(0);
   expect(Number((await trips())[0]?.detail.deductible)).toBe(Number(before.detail.deductible));
 });
+
+// §7.45 3: Enter in the small forms runs their own button, never the trip's „Speichern“. Before,
+// Enter in „Betrag“ submitted the whole trip without the typed payment.
+test("Enter in a cash payment's fields adds or saves that payment, never the trip", async ({ page, signedIn }) => {
+  void signedIn;
+  const owner = await apiCall<{ id: string }>(page, "POST", "/api/owners", { full_name: "B. Muster", church_tax: false });
+  await apiCall(page, "POST", "/api/income-inputs", {
+    kind: "expected_gross_pay",
+    tax_year: YEAR,
+    owner_id: owner.id,
+    value: { amount: "48000.00" },
+    supersedes_id: null,
+    withdrawn: false,
+  });
+  await apiCall(page, "POST", "/api/return-inputs", {
+    owner_id: owner.id,
+    kind: "business_trip",
+    tax_year: YEAR,
+    value: {
+      label: "Kundentermin Bremen",
+      reimbursement: "none",
+      first_day: "2026-10-05",
+      last_day: "2026-10-05",
+      costs: [{ kind: "fare", amount: "40.00", paid_on: "2026-10-05" }],
+    },
+  });
+  let posts = 0;
+  page.on("request", (request) => {
+    if (request.url().endsWith("/api/return-inputs") && request.method() === "POST") posts += 1;
+  });
+  const trips = async () =>
+    (await apiCall<{ trips: Trip[] }>(page, "GET", `/api/business-trips?tax_year=${YEAR}`)).trips;
+
+  await page.goto(`/tax/${YEAR}?tab=anlage-n&eigentuemer=${owner.id}`);
+  await page.getByRole("link", { name: "Dienstreisen" }).click();
+  await page.getByRole("link", { name: /Kundentermin Bremen/ }).click();
+  const payments = page.getByRole("group", { name: "Zahlungen" });
+  await expect(payments).toBeVisible();
+
+  // Enter in „Betrag“ adds the payment to the list; nothing is posted, and the row says it counts
+  // once the trip is saved.
+  await page.getByRole("button", { name: "+ Zahlung ohne Buchung hinzufügen" }).click();
+  const form = page.getByRole("group", { name: "Zahlung ohne Buchung" });
+  await form.getByLabel("Betrag").fill("18,50");
+  await form.getByLabel("Betrag").press("Enter");
+  await expect(form).toBeHidden();
+  const added = payments.getByRole("button", { name: /bar · ohne Buchung 18,50 € ändern$/ });
+  await expect(added).toBeVisible();
+  await expect(payments.getByText("Bar bezahlt oder nie über ein Konto: zählt nach dem Speichern mit.")).toBeVisible();
+  await page.waitForTimeout(500);
+  expect(posts).toBe(0);
+
+  // Enter in the row's own „Betrag“ saves that change (a saved trip saves with it at once).
+  await added.click();
+  const edit = payments.getByRole("group").filter({ has: page.getByLabel("Betrag") });
+  await edit.getByLabel("Betrag").fill("19,00");
+  const saved = page.waitForResponse((r) => r.url().endsWith("/api/return-inputs") && r.request().method() === "POST");
+  await edit.getByLabel("Betrag").press("Enter");
+  expect((await saved).status()).toBe(201);
+  expect(posts).toBe(1);
+  await expect.poll(async () => (await trips())[0]?.row.value.costs.map((c) => c.amount)).toEqual(["40.00", "19.00"]);
+  // Stored now: the note is gone.
+  await expect(payments.getByText("Bar bezahlt oder nie über ein Konto: zählt nach dem Speichern mit.")).toHaveCount(0);
+});

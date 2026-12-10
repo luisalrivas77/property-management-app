@@ -793,7 +793,7 @@ function LinePanel({
 
 /** „Handyvertrag beendet?“ (frame 13): a fixed payment the recurring read thinks may have ended,
  * answered as on the recurring card (D296): „Ja, beendet“ hides the series, „Läuft weiter“ keeps
- * it and only drops the question here. */
+ * it and stores `running` (§7.45 7, D626), so the question is not asked again. */
 function EndedQuestion({
   row,
   month,
@@ -825,6 +825,23 @@ function EndedQuestion({
       setBusy(false);
     }
   }
+  // §7.45 7 (D626): „Läuft weiter“ is stored as the payment panel's „Läuft noch“ is (`running`), so
+  // the question is not asked again on the next load; hidden at once, back with the error on failure.
+  async function running() {
+    if (!series) return;
+    setKept(true);
+    setBusy(true);
+    setError(null);
+    try {
+      await postSeriesMark(series, "running");
+      onChanged();
+    } catch (caught) {
+      setKept(false);
+      setError(caught);
+    } finally {
+      setBusy(false);
+    }
+  }
   return (
     <Card variant="top" tone="warn" label={b.endedAsk(row.label)}>
       <CardHead icon="?">{b.endedAsk(row.label)}</CardHead>
@@ -840,7 +857,7 @@ function EndedQuestion({
         >
           {b.yesEnded}
         </Button>
-        <Button secondary disabled={busy} onClick={() => setKept(true)}>
+        <Button secondary disabled={busy || !series} onClick={() => void running()}>
           {b.stillRunning}
         </Button>
       </Buttons>

@@ -467,20 +467,20 @@ const en: Messages = {
   sellUnits: "Amount",
   sellFromPrice: "From price",
   sellReadyRule:
-    "Ready: tax-free and the price at least the „ab“ (from) price.",
+    "Ready: tax-free and the price at least the “from” price.",
   sellTaxFreeRule: "Tax-free: one year after the purchase, to the day.",
   sellPlain:
-    "A calculation from your own goal, not advice: what the goal still needs from crypto today is shared between the coins by the money paid in, and per coin between its purchases; „ab“ (from) is that share ÷ the purchase's amount.",
+    "A calculation from your own goal, not advice: what the goal still needs from crypto today is shared between the coins by the money paid in, and per coin between its purchases; “from” is that share ÷ the purchase's amount.",
   sellNoGoal:
-    "Without a goal there is no „ab“ (from) price. You set a goal under Household › Goal.",
+    "Without a goal there is no “from” price. You set a goal under Household › Goal.",
   sellNotTracked:
-    "We calculate the „ab“ (from) price from the plan you follow. Adopt a plan under Household › Goal and it shows here.",
+    "We calculate the “from” price from the plan you follow. Adopt a plan under Household › Goal and it shows here.",
   sellPlanCheck:
-    "Your plan has moved. Under Household › Goal, “Check plan” („Plan prüfen“); then the „ab“ (from) price shows here again.",
+    "Your plan has moved. Under Household › Goal, “Check plan”; then the “from” price shows here again.",
   sellReserveGoal:
-    "Your goal counts the reserve, not crypto: so no „ab“ (from) price.",
+    "Your goal counts the reserve, not crypto: so no “from” price.",
   sellNoWalk:
-    "Your plan does not reach the goal's month: so no „ab“ (from) price.",
+    "Your plan does not reach the goal's month: so no “from” price.",
   sellNoLead:
     "No lead: your plan needs everything, crypto included, to reach the goal. So nothing is ready to sell until the plan is above the goal again.",
   sellNoLeadLine: "No lead: your plan needs everything",

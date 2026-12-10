@@ -456,6 +456,8 @@ TABLES: dict[str, frozenset[str]] = {
             "chain_pair",
             # an unmatched exchange withdrawal's to-do (exchange.imports.withdrawal_history_todo)
             "event:account.withdrawal_history_checked",
+            # a depot's printed IBAN for the tick (accounts.depot_printed_ibans, D625)
+            "event:statement.imported",
             "event:transaction.allocated",
             "event:transaction.reallocated",
             "event:wallet.deposit_looked_up",
