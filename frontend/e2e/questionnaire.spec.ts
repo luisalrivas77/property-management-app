@@ -114,6 +114,8 @@ async function answerScreen(page: Page, question: string, group: string): Promis
   }
 }
 
+const ALL_ANSWERED = /^Alle Fragen (dieses Themas sind beantwortet\.|beantwortet – es (fehlt noch 1 Angabe|fehlen noch \d+ Angaben), siehe unten\.)$/;
+
 test("the 2026 questions are walked to all answered, and 2027 carries and reconfirms", async ({ page, signedIn }) => {
   void signedIn;
   test.setTimeout(360_000);
@@ -160,13 +162,16 @@ test("the 2026 questions are walked to all answered, and 2027 carries and reconf
   await expect(page.locator("p.fragen-question")).toHaveText("1 Frage noch offen");
   await page.getByRole("button", { name: /^Fragen für A: Liegt die Lohnsteuerbescheinigung/ }).click();
   await answer(page, "Nein");
-  await expect(page.locator("p.fragen-question")).toHaveText("Alle Fragen dieses Themas sind beantwortet.");
+  // Every question answered, but both owners' pay is still missing below: the summary says so
+  // instead of reading as done (Luis, 10 Dec 2026).
+  await expect(page.locator("p.fragen-question")).toHaveText("Alle Fragen beantwortet – es fehlen noch 2 Angaben, siehe unten.");
 
   for (const topic of ["couple", "work_costs", "insurance", "benefits", "children", "household"]) {
     await page.goto(`/tax/${YEAR}?tab=angaben&thema=${topic}`);
     await expect(page.locator("h2.fragen-question, p.fragen-question").first()).toBeVisible();
     await walk();
-    await expect(page.locator("p.fragen-question")).toHaveText("Alle Fragen dieses Themas sind beantwortet.");
+    // Done, or done with what „Was noch fehlt“ still lists below (a topic's points depend on the seed).
+    await expect(page.locator("p.fragen-question")).toHaveText(ALL_ANSWERED);
   }
   // The property's questions, in its Immobilie step.
   const properties = await apiCall<{ id: string }[]>(page, "GET", "/api/properties");
@@ -178,7 +183,7 @@ test("the 2026 questions are walked to all answered, and 2027 carries and reconf
   // Back to the Werbungskosten, whose questions are all answered, with what a „Ja“ leaves to type
   // by hand.
   await page.goto(`/tax/${YEAR}?tab=angaben&thema=work_costs`);
-  await expect(page.locator("p.fragen-question")).toHaveText("Alle Fragen dieses Themas sind beantwortet.");
+  await expect(page.locator("p.fragen-question")).toHaveText(ALL_ANSWERED);
   await expect(page.getByText("Berufliche Umzugskosten von Hand in der Anlage N eintragen.")).toBeVisible();
 
   // Change two answers. An answered slot shows its answer and "Antwort ändern".

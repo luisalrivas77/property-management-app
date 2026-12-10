@@ -660,6 +660,7 @@ export function QuestionnaireFlow({
   embedded = false,
   extra,
   end,
+  missing = 0,
   onAnswered: answered,
 }: {
   year: number;
@@ -674,6 +675,9 @@ export function QuestionnaireFlow({
   /** The embedded summary's way on (Eure Angaben's „Weiter: <next topic>“, phase 10 §7.13 (c) 1,
    * D315): shown at the end of the topic's questions and followed only on a click. */
   end?: ReactNode;
+  /** How many items the topic's „Was noch fehlt“ still lists below: with every question answered,
+   * the summary says so instead of reading as if the topic were done. */
+  missing?: number;
 }) {
   const t = useT(questionnaireText);
   const load = useCallback(() => loadFlow(year), [year]);
@@ -737,7 +741,7 @@ export function QuestionnaireFlow({
               ) : null}
               {current >= list.length ? (
                 embedded ? (
-                  <TopicSummary data={data} steps={list} onJump={setIndex} end={end} />
+                  <TopicSummary data={data} steps={list} onJump={setIndex} end={end} missing={missing} />
                 ) : (
                   <Summary year={year} data={data} steps={list} onJump={setIndex} />
                 )
@@ -1237,11 +1241,13 @@ function TopicSummary({
   steps: list,
   onJump,
   end,
+  missing,
 }: {
   data: FlowData;
   steps: Step[];
   onJump: (index: number) => void;
   end?: ReactNode;
+  missing: number;
 }) {
   const t = useT(questionnaireText);
   const open = list.map((s, at) => [s, at] as const).filter(([s]) => isOpen(data.view, s.slot));
@@ -1254,7 +1260,7 @@ function TopicSummary({
   const reminders = data.view.reminders.filter((text) => own.has(text));
   return (
     <div className="fragen-card stack">
-      <p className="fragen-question">{open.length === 0 ? t.topicDone : t.stillOpen(open.length)}</p>
+      <p className="fragen-question">{open.length > 0 ? t.stillOpen(open.length) : missing > 0 ? t.topicDoneMissing(missing) : t.topicDone}</p>
       {open.length > 0 ? (
         <ul className="fragen-standing">
           {open.map(([s, at]) => (

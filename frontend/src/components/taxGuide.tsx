@@ -791,6 +791,14 @@ function StepPoints({
 /** The points of Eure Angaben (phase 10 D290), at the top of Steuern › Eure Angaben. */
 /** The points of the Eure Angaben step: all of them, one topic's (`topic`), or with
  * `topic: null` those no topic holds (the topic list shows them below the topics). */
+/** The Angaben step's points of one topic (undefined: all; null: those of no topic), as „Was noch
+ * fehlt“ lists them; the topic's question summary names their count (Luis, 10 Dec 2026). */
+export function angabenTopicPoints(guide: TaxGuide, topic?: string | null): GuidePoint[] {
+  return (guide.points ?? []).filter(
+    (p) => p.step === "angaben" && (topic === undefined || (topic === null ? !p.topic : p.topic === topic)),
+  );
+}
+
 export function AngabenPoints({ year, topic }: { year: number; topic?: string | null }) {
   const t = useT(messages);
   const guide = useGuide(year);
@@ -830,9 +838,7 @@ function AngabenPointList({
    * the points of no topic. */
   topic?: string | null;
 }) {
-  const points = (guide.points ?? []).filter(
-    (p) => p.step === "angaben" && (topic === undefined || (topic === null ? !p.topic : p.topic === topic)),
-  );
+  const points = angabenTopicPoints(guide, topic);
   const { scope } = usePointScope(guide, properties, owners, onChanged, propertyIdsOf(points));
   const t = useT(messages);
   const entries = points
