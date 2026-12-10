@@ -2723,6 +2723,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/transactions/{transaction_id}/purpose-starts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Transaction Purpose Starts Get
+         * @description Phase 10 §7.46 (3), D630: the starts of the purpose for another category than the line's
+         *     current one, asked by Zu prüfen's panel when a category is picked.
+         */
+        get: operations["transaction_purpose_starts_get_api_transactions__transaction_id__purpose_starts_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/transfers": {
         parameters: {
             query?: never;
@@ -18332,6 +18353,20 @@ export interface components {
              */
             waiting: number;
         };
+        /**
+         * PurposeStarts
+         * @description GET /transactions/{id}/purpose-starts?category= (phase 10 §7.46 (3), D630): the starts
+         *     of the purpose offered to tick for another category than the line's current one (or for a
+         *     line with no row yet), checked as the card's own `suggested_purpose_starts`, and the rule
+         *     card's refusal for that category (None while a rule is offered).
+         */
+        PurposeStarts: {
+            category: components["schemas"]["AllocationCategory"];
+            /** Starts */
+            starts?: components["schemas"]["PurposeStart"][];
+            /** Rule Refusal */
+            rule_refusal?: string | null;
+        };
         /** Question */
         Question: {
             /** Key */
@@ -28961,6 +28996,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TransactionAllocations"];
+                };
+            };
+            /** @description Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5) */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    transaction_purpose_starts_get_api_transactions__transaction_id__purpose_starts_get: {
+        parameters: {
+            query: {
+                category: components["schemas"]["AllocationCategory"];
+            };
+            header?: never;
+            path: {
+                transaction_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PurposeStarts"];
                 };
             };
             /** @description Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5) */

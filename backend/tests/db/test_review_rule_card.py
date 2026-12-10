@@ -111,3 +111,71 @@ def test_a_learnable_line_has_no_refusal(world, private):
     tx = private.line(date(2026, 10, 5), "-27.50", name="LIEFERDIENST BEISPIEL 4711")
     view = _view(world, tx)
     assert (view.can_learn_rule, view.rule_refusal) == (True, None)
+
+
+def _starts_for(world, tx, category: str):
+    from hausbuch.schemas.allocation import AllocationCategory
+
+    return world.query(
+        lambda c: review.purpose_starts(
+            c, tx, category=AllocationCategory(category), iban_key=TEST_IBAN_KEY, today=NOW.date()
+        )
+    )
+
+
+def test_the_starts_are_offered_for_another_category_and_learn_it(world, private):
+    """Phase 10 §7.46 (3), D630: a line proposed as one category offers its starts for another
+    the person picks, checked as the card's own; the PUT with that category and a start learns
+    the rule for it (the PUT's pattern check unchanged)."""
+    first = _fee(private, 3)
+    _propose(world, first, "-4.95", "bank_fees")
+    _fee(private, 4)  # waiting, no rows
+    picked = _starts_for(world, first, "hh_fees")
+    assert [(s.pattern, s.text, s.waiting) for s in picked.starts] == [
+        ("^Entgeltabrechnung", "Entgeltabrechnung", 1),
+        (TWO, "Entgeltabrechnung siehe", 1),
+    ]
+    assert (picked.category.value, picked.rule_refusal) == ("hh_fees", None)
+
+    learned = world.cmd(
+        review.allocate_transaction,
+        first,
+        ConfirmAllocationsBody(
+            allocation_set=_user_set(first, "-4.95", "hh_fees"),
+            learn_rule=True,
+            purpose_pattern=TWO,
+        ),
+        iban_key=TEST_IBAN_KEY,
+    )
+    assert learned.rule is not None and learned.rule.matcher.purpose_pattern == TWO
+    assert learned.rule.category is not None and learned.rule.category.value == "hh_fees"
+
+
+def test_a_line_with_no_row_gets_starts_once_a_category_is_picked(world, private):
+    """§7.46 (3), D630: the card has no starts for a line without a row (none to check them
+    for); picked, the category's starts are offered."""
+    tx = _fee(private, 3)
+    _fee(private, 4)
+    assert _view(world, tx).suggested_purpose_starts == []
+    picked = _starts_for(world, tx, "bank_fees")
+    assert [s.text for s in picked.starts] == ["Entgeltabrechnung", "Entgeltabrechnung siehe"]
+    assert picked.rule_refusal is None
+
+
+def test_no_starts_for_a_matcher_category_or_one_that_never_auto_confirms(world, private):
+    """§7.46 (3), D630: the gates of the card's own starts hold for the picked category: none
+    for a category a deterministic matcher owns (D40's floor) or one without a threshold, and
+    the card's refusal is said instead."""
+    tx = _fee(private, 3)
+    _propose(world, tx, "-4.95", "bank_fees")
+    for category in ("loan_interest", "other_expense", "hh_other"):
+        picked = _starts_for(world, tx, category)
+        assert picked.starts == [] and picked.rule_refusal is not None, category
+
+
+def test_a_learnable_line_offers_no_starts_for_any_category(world, private):
+    """§7.46 (3), D630: a line that becomes a rule on its own (an IBAN or a name) needs no start,
+    whatever category is picked."""
+    tx = private.line(date(2026, 10, 5), "-27.50", name="LIEFERDIENST BEISPIEL 4711")
+    picked = _starts_for(world, tx, "hh_dining")
+    assert (picked.starts, picked.rule_refusal) == ([], None)

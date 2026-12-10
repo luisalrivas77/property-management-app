@@ -76,6 +76,7 @@ from hausbuch.schemas.api import (
     NameCategoryCount,
     NarrowRuleOffer,
     PurposeStart,
+    PurposeStarts,
     RebookBlocker,
     RebookBlockReason,
     TransactionAllocations,
@@ -526,25 +527,7 @@ def _response(
 ) -> TransactionAllocations:
     tx = line.tx
     transaction_id = tx.id
-    probe = AllocationSet(
-        transaction_id=transaction_id,
-        allocations=[AllocationDraft(amount=tx.amount, category=_probe_category(line))],
-        method=AllocationMethod.USER,
-        confidence=USER_CONFIDENCE,
-    )
-    probed, refusal = rules_learned.proposed_rule_or_refusal(tx, probe, context, names=names)
-    # rule.conflicts depends on the answer (another category may be learned); too_broad not.
-    can_learn = probed is not None or refusal == RULE_CONFLICTS
-    # D160 amended (5), review fixes: a line naming an own IBAN learns no rule at all, so no
-    # box, no suggested pattern and no pattern field (the test the matching order uses).
-    own_iban = line.private and matchers.own_rule_blind(tx, context)
-    # Phase 6 D451: the narrower rule when the payee's name rule is too broad; the suggested
-    # purpose pattern only when there is none.
-    narrow = (
-        _narrow_offer(conn, line, names)
-        if line.private and refusal == RULE_TOO_BROAD and not own_iban
-        else None
-    )
+    can_learn, refusal, own_iban, narrow = _probe(conn, line, context, names)
     default = False
     suggestion: _Suggestion | None = None
     starts: list[_Suggestion] = []
@@ -593,6 +576,73 @@ def _response(
         deposit_iban_offer=_deposit_iban_offer(conn, line),
         narrow_rule=narrow,
         suggested_purpose_starts=[
+            PurposeStart(pattern=s.pattern or "", text=s.text, waiting=s.waiting) for s in starts
+        ],
+        rule_refusal=_refusal(refusal, own_iban, can_learn or narrow is not None or bool(starts)),
+    )
+
+
+def _probe(
+    conn: Connection, line: matching.Line, context: MatchContext, names: list[NameHistory]
+) -> tuple[bool, str | None, bool, NarrowRuleOffer | None]:
+    """What the rule card offers whatever the answer: whether the line can become a rule on its
+    own (can_learn), the probe's refusal, whether it names an own IBAN, and the narrower rule's
+    offer. The card (_response) and the starts for another category (purpose_starts) read it
+    the same way."""
+    tx = line.tx
+    probe = AllocationSet(
+        transaction_id=tx.id,
+        allocations=[AllocationDraft(amount=tx.amount, category=_probe_category(line))],
+        method=AllocationMethod.USER,
+        confidence=USER_CONFIDENCE,
+    )
+    probed, refusal = rules_learned.proposed_rule_or_refusal(tx, probe, context, names=names)
+    # rule.conflicts depends on the answer (another category may be learned); too_broad not.
+    can_learn = probed is not None or refusal == RULE_CONFLICTS
+    # D160 amended (5), review fixes: a line naming an own IBAN learns no rule at all, so no
+    # box, no suggested pattern and no pattern field (the test the matching order uses).
+    own_iban = line.private and matchers.own_rule_blind(tx, context)
+    # Phase 6 D451: the narrower rule when the payee's name rule is too broad; the suggested
+    # purpose pattern only when there is none.
+    narrow = (
+        _narrow_offer(conn, line, names)
+        if line.private and refusal == RULE_TOO_BROAD and not own_iban
+        else None
+    )
+    return can_learn, refusal, own_iban, narrow
+
+
+def purpose_starts(
+    conn: Connection,
+    transaction_id: UUID,
+    *,
+    category: AllocationCategory,
+    iban_key: bytes,
+    today: date,
+) -> PurposeStarts | None:
+    """GET /transactions/{id}/purpose-starts?category= (phase 10 §7.46 (3), D630): the starts
+    the card would offer if the line's one row were `category` over its whole amount, checked
+    exactly as the card's own (_suggested_starts, under the same gates: no rule on the line's
+    own, no own IBAN, no narrower rule), and the card's refusal for it. None for an unknown
+    line. Reads what the card reads, without the card's other parts."""
+    line = matching.load_line(conn, transaction_id)
+    if line is None:
+        return None
+    context = _context(conn, today, line, iban_key)
+    names = _names(conn, line)
+    can_learn, refusal, own_iban, narrow = _probe(conn, line, context, names)
+    starts: list[_Suggestion] = []
+    if not can_learn and not own_iban and narrow is None:
+        picked = AllocationSet(
+            transaction_id=transaction_id,
+            allocations=[AllocationDraft(amount=line.tx.amount, category=category)],
+            method=AllocationMethod.USER,
+            confidence=USER_CONFIDENCE,
+        )
+        starts = _suggested_starts(conn, line, picked, context, names)
+    return PurposeStarts(
+        category=category,
+        starts=[
             PurposeStart(pattern=s.pattern or "", text=s.text, waiting=s.waiting) for s in starts
         ],
         rule_refusal=_refusal(refusal, own_iban, can_learn or narrow is not None or bool(starts)),

@@ -7106,6 +7106,55 @@
         }
       }
     },
+    "/api/transactions/{transaction_id}/purpose-starts": {
+      "get": {
+        "summary": "Transaction Purpose Starts Get",
+        "description": "Phase 10 §7.46 (3), D630: the starts of the purpose for another category than the line's\ncurrent one, asked by Zu prüfen's panel when a category is picked.",
+        "operationId": "transaction_purpose_starts_get_api_transactions__transaction_id__purpose_starts_get",
+        "parameters": [
+          {
+            "name": "transaction_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Transaction Id"
+            }
+          },
+          {
+            "name": "category",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/AllocationCategory"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PurposeStarts"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/transfers": {
       "get": {
         "summary": "Transfers List",
@@ -47417,6 +47466,38 @@
         ],
         "title": "PurposeStart",
         "description": "Phase 10 §7.35 (b) 2, D464: one start of a purpose without an IBAN a rule may be learned\non: `pattern` what the PUT sends as purpose_pattern, `text` the start as the person reads it,\n`waiting` how many waiting lines it books (rules.matching.pattern_waiting)."
+      },
+      "PurposeStarts": {
+        "properties": {
+          "category": {
+            "$ref": "#/components/schemas/AllocationCategory"
+          },
+          "starts": {
+            "items": {
+              "$ref": "#/components/schemas/PurposeStart"
+            },
+            "type": "array",
+            "title": "Starts"
+          },
+          "rule_refusal": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rule Refusal"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "category"
+        ],
+        "title": "PurposeStarts",
+        "description": "GET /transactions/{id}/purpose-starts?category= (phase 10 §7.46 (3), D630): the starts\nof the purpose offered to tick for another category than the line's current one (or for a\nline with no row yet), checked as the card's own `suggested_purpose_starts`, and the rule\ncard's refusal for that category (None while a rule is offered)."
       },
       "Question": {
         "properties": {
