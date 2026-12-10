@@ -682,6 +682,9 @@ class _Ticks:
     """D591: the tick of each card's candidate, from what open_transfers holds in memory (the
     legs, and the accounts' IBANs the window read once); only an IBAN that passes every other
     guard is checked for other payees, one read per IBAN (services.matching.is_shared_iban).
+    §7.45 (D625): a depot without an IBAN is checked against what its statements print, the
+    depots' printed IBANs read once (accounts.depot_printed_ibans) and the line's masked IBAN
+    read only for a depot whose statements print one, once per line.
     accounts.transfer_iban_outcome reads the same from the tables for the write."""
 
     def __init__(self, conn: Connection, window: _Window) -> None:
@@ -691,6 +694,8 @@ class _Ticks:
         self._payee: dict[str, bool] = {}
         self._own: dict[str, set[UUID]] | None = None
         self._accounts: dict[UUID, tuple[str, bytes | None]] | None = None
+        self._printed: dict[UUID, frozenset[str]] | None = None
+        self._masked: dict[UUID, str | None] = {}
 
     def of(self, leg: _Leg, other: _Leg) -> TransferIbanOutcome | None:
         from .accounts import has_payee_answers, tick_direction_fits  # accounts imports us
@@ -716,6 +721,8 @@ class _Ticks:
         if holds is not None:
             same = bytes(holds).hex() == named
             return TransferIbanOutcome.KNOWN if same else TransferIbanOutcome.HAS_IBAN
+        if kind == AccountKind.DEPOT.value and self._prints_other(target.leg.account_id, line):
+            return TransferIbanOutcome.STATEMENT_OTHER
         if self._own is None:
             self._own = _own_account_sets_of(self._window.accounts(self._conn))
         if self._own.get(named, set()) - {target.leg.account_id}:
@@ -731,6 +738,21 @@ class _Ticks:
         if self._payee[named]:
             return TransferIbanOutcome.PAYEE
         return TransferIbanOutcome.LEARNED
+
+    def _prints_other(self, depot_id: UUID, line: _Leg) -> bool:
+        """D625: whether the depot's statements print an IBAN other than the line names."""
+        from .accounts import depot_printed_ibans, statement_prints_other  # accounts imports us
+
+        if self._printed is None:
+            self._printed = depot_printed_ibans(self._conn)
+        printed = self._printed.get(depot_id)
+        if not printed:
+            return False
+        if line.leg.id not in self._masked:
+            self._masked[line.leg.id] = self._conn.execute(
+                select(carried.iban_masked()).where(transaction_table.c.id == line.leg.id)
+            ).scalar_one_or_none()
+        return statement_prints_other(printed, self._masked[line.leg.id])
 
 
 def _lock_leg_accounts(ctx: CommandContext, body: TransferLinkCreate) -> None:

@@ -21976,11 +21976,13 @@ export interface components {
          *     Every other value greys the tick out with its reason: unnamed (neither leg is a bank line
          *     naming an IBAN), not_private (the line is the rental account's), known (the other account
          *     holds this IBAN already), holds_other (it holds another one, never overwritten),
-         *     own_account (another own account holds it), shared (other payees use it too). No value
-         *     and no field name of a card holds the word „IBAN“: a card never names one (tests/api).
+         *     own_account (another own account holds it), shared (other payees use it too),
+         *     statement_other (§7.45, D625: the other account is a depot whose imported statements print
+         *     another one; learning it would make the import refuse them). No value and no field name of
+         *     a card holds the word „IBAN“: a card never names one (tests/api).
          * @enum {string}
          */
-        TransferIbanOutcome: "learned" | "unnamed" | "not_private" | "known" | "holds_other" | "own_account" | "shared" | "payee";
+        TransferIbanOutcome: "learned" | "unnamed" | "not_private" | "known" | "holds_other" | "own_account" | "shared" | "payee" | "statement_other";
         /**
          * TransferLegSource
          * @description Which table a transfer leg is a row of (phase 6 D162).

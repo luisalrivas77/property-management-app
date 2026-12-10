@@ -697,8 +697,10 @@ class TransferIbanOutcome(StrEnum):
     Every other value greys the tick out with its reason: unnamed (neither leg is a bank line
     naming an IBAN), not_private (the line is the rental account's), known (the other account
     holds this IBAN already), holds_other (it holds another one, never overwritten),
-    own_account (another own account holds it), shared (other payees use it too). No value
-    and no field name of a card holds the word „IBAN“: a card never names one (tests/api)."""
+    own_account (another own account holds it), shared (other payees use it too),
+    statement_other (§7.45, D625: the other account is a depot whose imported statements print
+    another one; learning it would make the import refuse them). No value and no field name of
+    a card holds the word „IBAN“: a card never names one (tests/api)."""
 
     LEARNED = "learned"
     NO_IBAN = "unnamed"
@@ -708,6 +710,7 @@ class TransferIbanOutcome(StrEnum):
     OWN_ACCOUNT = "own_account"
     SHARED_IBAN = "shared"
     PAYEE = "payee"  # D592 amended: a learned rule or a confirmed non-transfer line names it
+    STATEMENT_OTHER = "statement_other"  # D625: a depot's own statements print another one
 
 
 class TransferCandidate(Schema):
