@@ -485,6 +485,8 @@ export const LABEL_EN: Record<string, string> = {
   "Beleg unter Nebenkosten zuordnen": "Assign the receipt under Nebenkosten",
   "Darlehen ansehen": "View loans",
   "Darlehen öffnen": "Open loan",
+  "Dienstreisen ansehen": "View business trips",
+  "Dienstreisen prüfen": "Check business trips",
   "Eigentümer öffnen": "Open Owners",
   "Einbauküche prüfen": "Check the fitted kitchen",
   "Eingaben ansehen": "View inputs",

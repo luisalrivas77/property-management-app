@@ -344,6 +344,13 @@ export const settingsForms = defineMessages({
         "The bank refused the PIN. Do not simply fetch again: after three wrong PINs the bank locks the access. The PIN is at the account, in its bank fetch.",
       access_locked:
         "The bank has locked the access, mostly after wrong PINs. Sign in to online banking yourself once and lift the lock there; only then fetch again at the account.",
+      product_missing:
+        "The bank fetch is not set up: the FinTS product ID is missing, or the one stored in the app can no longer be read. Enter it under Access keys, then fetch again.",
+      pin_missing:
+        "The PIN has to be entered again: none is stored, or the stored one can no longer be read. Enter it at the account, in its bank fetch, then fetch again.",
+      unreachable: "The bank could not be reached. Fetch again later; if it persists, check the FinTS address.",
+      approval_missing:
+        "The approval in the bank's app did not come within five minutes. Fetch again and approve the request in the app.",
       }) as Record<string, string>)[reason] ?? "",
     toAccountNamed: (name) => `To the account ${name}`,
 

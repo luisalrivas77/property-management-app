@@ -292,7 +292,7 @@ const en: Messages = {
   undoing: "Undoing …",
   bookedByApp: "Booked by the app",
   linkedFirst: "Linked – remove the link first",
-  linkedReleaseBelow: "Linked – first „Undo link“ below",
+  linkedReleaseBelow: "Linked – first “Undo link” below",
 
   noMovements: "No movements yet.",
   date: "Date",
