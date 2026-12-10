@@ -23,7 +23,13 @@ from hausbuch.rules.tax.anlage_n._base import rules_for
 from hausbuch.rules.tax.anlage_n.trips import trip_result
 from hausbuch.rules.tax.business_trips import trip_proposals
 from hausbuch.schemas.allocation import AllocationCategory, AllocationStatus
-from hausbuch.schemas.business_trips import BusinessTrips, BusinessTripView, TripLine, TripPayment
+from hausbuch.schemas.business_trips import (
+    BusinessTrips,
+    BusinessTripView,
+    TripLine,
+    TripPayment,
+    TripProposal,
+)
 from hausbuch.schemas.employment import BusinessTripFact, ReturnInputFact
 from hausbuch.schemas.enums import AccountPurpose, ReturnInputKind
 
@@ -91,6 +97,17 @@ def _payment(line: TripLine) -> TripPayment:
         amount=line.amount,
         payee=line.payee,
     )
+
+
+def unassigned_trips(conn: Connection, tax_year: int) -> list[TripProposal]:
+    """Phase 10 §7.46 (2), D629: the trips proposed from the year's „Dienstreisen“ bookings that
+    no current trip names (any year's trip may name a line), for the guide's to-do. The same
+    two reads as GET /business-trips' proposals, without the trips' figures."""
+    every = list_return_inputs(conn, kind=ReturnInputKind.BUSINESS_TRIP)
+    taken = {
+        i for r in every if isinstance(r.value, BusinessTripFact) for i in r.value.booking_ids()
+    }
+    return trip_proposals(trip_lines(conn, tax_year=tax_year), taken).proposals
 
 
 def business_trips(conn: Connection, tax_year: int) -> BusinessTrips:

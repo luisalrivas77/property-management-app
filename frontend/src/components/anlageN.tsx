@@ -293,6 +293,9 @@ function DraftView({
               <p className="muted">{noPayHint()}</p>
             </div>
           )}
+          {/* §7.46 (2), D629: the trips card with no Anlage N draft too, so a trip paid only in
+              cash can be entered („+ Dienstreise“); no deductible sum without a draft. */}
+          {!draft || declared ? <TripsCard trips={trips} ownerId={owner.id} amount={null} /> : null}
           {rows.error != null && rows.data === undefined ? (
             <p className="notice notice-error">
               {n.rowsFailed}

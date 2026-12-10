@@ -29,6 +29,7 @@ from hausbuch.schemas.employment import AnlageNDraft, OpenQuestion
 from hausbuch.schemas.tax import AnlageVDraft
 from hausbuch.schemas.tax_guide import GuideEstimate, GuideFormResult, TaxGuide
 
+from .business_trips import unassigned_trips
 from .checklist import checklist_facts, document_checklist
 from .owners import list_owners
 from .properties import list_properties
@@ -133,8 +134,13 @@ def tax_guide(conn: Connection, *, tax_year: int, today: date) -> TaxGuide:
         unavailable.append(f"proposals:{exc.code}")
         proposals = None
 
+    # §7.46 (2), D629: the trips still in the bookings, one point of Eure Angaben
+    trips = unassigned_trips(conn, tax_year)
+    trip_owners = {p.owner_id for p in trips}
     result = rule.guide(
         rule.GuideInput(
+            trips_unassigned=len(trips),
+            trips_owner=next(iter(trip_owners)) if len(trip_owners) == 1 else None,
             proposals=proposals,
             estimate_failed=estimate_failed,
             estimate_refused=estimate_refused,

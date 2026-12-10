@@ -683,3 +683,25 @@ def test_two_overlapping_pairs_and_twins_are_one_point_each():
     codes = [p.code for p in result.points]
     assert codes.count("anlage_n.periods_overlap") == 2
     assert codes.count("return.kindergeld_apply") == 2
+
+
+def test_trips_still_in_the_bookings_are_one_blocking_point_of_eure_angaben():
+    """Phase 10 §7.46 (2), D629: the trips proposed from „Dienstreisen“ bookings no trip names
+    are one point of Eure Angaben with their count and their one owner; it holds the step (so
+    it is in „Jetzt dran“) and the year is not ready until they are saved as trips."""
+    owners = [rule.OwnerFacts(A, "certified", [])]
+    result = rule.guide(replace(facts(owners=owners), trips_unassigned=2, trips_owner=A))
+    [point] = result.points
+    assert (point.step, point.form, point.code, point.owner_id) == (
+        "angaben",
+        "anlage_n",
+        "anlage_n.trips_unassigned",
+        A,
+    )
+    assert point.blocking and point.warning is not None
+    assert point.warning.params == {"count": "2"}
+    assert (result.steps[0].state, result.steps[0].open, result.next_step) == ("open", 1, 0)
+    assert result.ready is False
+    unowned = rule.guide(replace(facts(owners=owners), trips_unassigned=1))
+    assert unowned.points[0].owner_id is None
+    assert rule.guide(facts(owners=owners)).points == []

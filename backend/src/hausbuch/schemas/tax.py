@@ -742,6 +742,9 @@ class WarningCode(StrEnum):
     ANLAGE_N_TRIP_COST_OTHER_YEAR = "anlage_n.trip_cost_other_year"
     # §16.9 (7 Dec 2026): a trip paid back above its total, never netted with another trip
     ANLAGE_N_TRIP_OVER_REIMBURSED = "anlage_n.trip_over_reimbursed"
+    # Phase 10 §7.46 (2), D629: „Dienstreisen“ bookings no trip names yet (the guide's point;
+    # params `count`, the trips proposed from them)
+    ANLAGE_N_TRIPS_UNASSIGNED = "anlage_n.trips_unassigned"
     RETURN_PROGRESSION_PROVISIONAL = "return.progression_provisional"
     RETURN_BENEFIT_POSSIBLE_DOUBLE = "return.benefit_possible_double"
     # Phase 6 D159 amended (8) 15 Nov 2026: confirmed wage-replacement payments on the
@@ -816,6 +819,7 @@ WARNING_SEVERITY: dict[WarningCode, Severity] = {
     W.ANLAGE_N_TRIP_ABROAD_RATE_MISSING: "info",
     W.ANLAGE_N_TRIP_COST_OTHER_YEAR: "info",
     W.ANLAGE_N_TRIP_OVER_REIMBURSED: "warning",
+    W.ANLAGE_N_TRIPS_UNASSIGNED: "warning",
     W.RETURN_PROGRESSION_PROVISIONAL: "info",
     W.RETURN_BENEFIT_POSSIBLE_DOUBLE: "warning",
     W.RETURN_BENEFIT_BOOKED: "warning",

@@ -205,3 +205,38 @@ def test_a_cost_paid_without_a_booking_counts_and_goes_with_a_correction(client_
     assert len(trip["row"]["value"]["costs"]) == 1
     assert Decimal(trip["detail"]["other"]) == Decimal("0.00")
     assert Decimal(trip["detail"]["deductible"]) == with_cash - Decimal("24.00")
+
+
+def _trip_points(client, year=2026) -> list[dict]:
+    guide = ok(client.get(f"/api/tax/{year}/guide"))
+    return [p for p in guide["points"] if p["code"] == "anlage_n.trips_unassigned"]
+
+
+def test_a_booking_no_trip_names_is_a_to_do_of_eure_angaben(client_a, client_b):
+    """Phase 10 §7.46 (2), D629: „Dienstreisen“ bookings no trip names raise one point of Eure
+    Angaben on GET /tax/{year}/guide (the to-do „N Dienstreisen aus euren Buchungen
+    zuordnen“), with the proposed trips' count and their owner; saved as a trip, it goes."""
+    owner, debits = _setup(client_a)
+    assert _trip_points(client_a) == []
+    line = debits[0]
+    _book(client_a, line)
+
+    (point,) = _trip_points(client_a)
+    assert (point["step"], point["form"], point["owner_id"], point["blocking"]) == (
+        "angaben",
+        "anlage_n",
+        owner,
+        True,
+    )
+    assert point["warning"]["params"] == {"count": "1"}
+    assert _trip_points(client_b) == []  # another workspace sees nothing (RLS)
+
+    (proposal,) = _trips(client_a)["proposals"]
+    trip = {
+        "owner_id": owner,
+        "kind": "business_trip",
+        "tax_year": 2026,
+        "value": {"label": "Dienstreise", "reimbursement": "none", "costs": proposal["costs"]},
+    }
+    create(client_a, "/api/return-inputs", trip)
+    assert _trip_points(client_a) == []

@@ -2055,6 +2055,9 @@ const WARNING_TEXT_DE: Record<WarningCode, (params: Params) => string> = {
     `Dienstreise „${p.label ?? ""}“: mehr erstattet als die Reise gekostet hat. Hat der Arbeitgeber auch die Verpflegung bezahlt? Dann bei „Erstattet?“ „Ja, alles (auch Verpflegung)“ wählen. Sonst: gehört die Erstattung zu mehreren Reisen, oder fehlt eine Zahlung?`,
   "anlage_n.trip_cost_other_year": (p) =>
     `Dienstreise „${p.label ?? ""}“: eine Zahlung fiel in ein anderes Jahr; sie zählt hier mit der Reise.`,
+  // Phase 10 §7.46 (2), D629: bookings no trip names yet.
+  "anlage_n.trips_unassigned": (p) =>
+    `${p.count ?? ""} ${p.count === "1" ? "Dienstreise" : "Dienstreisen"} aus den Buchungen in „Dienstreisen“ noch keiner Reise zugeordnet.`,
   // Phase 4b D195: a pay document of the year beats „Kein Arbeitslohn“.
   "anlage_n.no_pay_overruled": () =>
     "Für dieses Jahr ist „Kein Arbeitslohn“ angegeben, aber eine Lohnsteuerbescheinigung oder Gehaltsabrechnung liegt vor: sie zählt. Die Angabe bitte aufheben.",
@@ -2185,6 +2188,8 @@ const WARNING_TEXT_EN: Record<WarningCode, (params: Params) => string> = {
     `Business trip “${p.label ?? ""}”: more was paid back than the trip cost. Did the employer also pay for meals? Then choose “Yes, everything (meals too)” under “Paid back?”. Otherwise: does the payback cover several trips, or is a payment missing?`,
   "anlage_n.trip_cost_other_year": (p) =>
     `Business trip “${p.label ?? ""}”: a payment fell in another year; it counts here with the trip.`,
+  "anlage_n.trips_unassigned": (p) =>
+    `${p.count ?? ""} business ${p.count === "1" ? "trip" : "trips"} from the bookings in “Dienstreisen” not yet assigned to a trip.`,
   "anlage_n.no_pay_overruled": () =>
     "“No pay” is stated for this year, but a Lohnsteuerbescheinigung or payslip exists: it counts. Please withdraw the statement.",
   "return.progression_provisional": () =>

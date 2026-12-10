@@ -5,9 +5,12 @@
 // includes it (the server's rule computes it; the screen only shows it). Removing it and saving
 // takes it out again; a tap on the row opens its small form, whose „Speichern“ and „Entfernen“
 // save the trip at once. Synthetic data only.
+import path from "node:path";
+
 import { apiCall, expect, test } from "./support";
 
 const YEAR = 2026;
+const ZIP = path.resolve(import.meta.dirname, "..", "..", "backend", "tests", "fixtures", "phase2", "bank_samples", "camt052.zip");
 
 interface Trip {
   row: { id: string; value: { costs: { kind: string; amount: string; allocation_id: string | null }[] } };
@@ -174,3 +177,52 @@ test("Enter in a cash payment's fields adds or saves that payment, never the tri
   // Stored now: the note is gone.
   await expect(payments.getByText("Bar bezahlt oder nie über ein Konto: zählt nach dem Speichern mit.")).toHaveCount(0);
 });
+
+// Phase 10 §7.46 (2), D629: a „Dienstreisen“ booking no trip names is a to-do of Eure Angaben's
+// pay topic („1 Dienstreise aus euren Buchungen zuordnen“); its button lands on the trips card
+// of the Anlage N tab, which is there even with no trip, and „+ Dienstreise“ opens an empty
+// trip form. The owner has no pay source, so there is no Anlage N draft: the card is there too.
+test("a booking no trip names is a to-do whose button lands on the trips card", async ({ page, signedIn }) => {
+  void signedIn;
+  const owner = await apiCall<{ id: string }>(page, "POST", "/api/owners", { full_name: "A. Muster", church_tax: false });
+  const account = await apiCall<{ id: string }>(page, "POST", "/api/accounts", {
+    label: "Girokonto",
+    bank: "Sparkasse",
+    iban: "DE50100000000000000001",
+    purpose: "private",
+    opening_balance: "0.00",
+    opening_balance_on: "2026-03-31",
+  });
+  await apiCall(page, "POST", `/api/accounts/${account.id}/ownership`, {
+    shares: [{ owner_id: owner.id, share_numerator: 1, share_denominator: 1 }],
+  }, 200);
+  await page.goto(`/accounts/${account.id}`);
+  await page.getByLabel("Kontoauszug hochladen").setInputFiles(ZIP);
+  await expect(page.getByRole("status").filter({ hasText: "Importiert: camt052.zip" })).toContainText("abgestimmt");
+  const lines = await apiCall<{ id: string; amount: string }[]>(page, "GET", `/api/accounts/${account.id}/transactions`);
+  const debit = lines.find((line) => line.amount.startsWith("-"));
+  if (!debit) throw new Error("the sample has no payment");
+  await apiCall(page, "PUT", `/api/transactions/${debit.id}/allocations`, {
+    allocation_set: {
+      transaction_id: debit.id,
+      allocations: [{ amount: debit.amount, category: "hh_business_travel" }],
+      method: "user",
+      confidence: "1.000",
+    },
+    learn_rule: false,
+  });
+
+  await page.goto(`/tax/${YEAR}?tab=angaben&thema=pay`);
+  const todo = page.getByText("1 Dienstreise aus euren Buchungen zuordnen");
+  await expect(todo.first()).toBeVisible();
+  const button = page.getByRole("link", { name: "Dienstreisen zuordnen" }).first();
+  await expect(button).toHaveAttribute("href", new RegExp(`tab=anlage-n.*#tax-n-trips$`));
+  await button.click();
+  const card = page.locator("#tax-n-trips");
+  await expect(card).toBeInViewport();
+  await expect(card).toContainText("1 Reise aus den Buchungen zuzuordnen");
+  await card.getByRole("link", { name: "+ Dienstreise" }).click();
+  await expect(page.getByLabel("Bezeichnung")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Speichern" })).toBeVisible();
+});
+
