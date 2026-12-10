@@ -16,6 +16,7 @@ import { useFormat, useLocale, useT } from "@/i18n";
 import { LOCALE_TAG } from "@/i18n/core";
 import { settings as pageText } from "@/i18n/settings";
 import { settingsForms } from "@/i18n/settingsForms";
+import { ErrorNotice } from "@/lib/ErrorNotice";
 
 import { Letter, Panel } from "./parts";
 
@@ -57,7 +58,16 @@ export function BanksCard({ banks, link }: { banks: Loaded<BankConnectionsOvervi
   const word = useStateWord();
   const shortDate = useShortDate();
   const list = banks.data?.banks;
-  if (list === undefined) return null; // loading, or the read failed: the panel shows why
+  // §7.45 6: a failed read keeps the card and says so (the members card's pattern); nothing while
+  // loading.
+  if (list === undefined) {
+    if (banks.error == null) return null;
+    return (
+      <Panel tone="cle" letter="B" title={t.banksTitle} link={link}>
+        <ErrorNotice error={banks.error} />
+      </Panel>
+    );
+  }
   const rows = list.map((bank) => {
     const broken = needsAttention(bank.state) ? brokenAccount(bank) : undefined;
     return (

@@ -244,6 +244,20 @@ test("the bank connections show each bank, and a refused one with its reason and
   await expect(page.locator("body")).not.toContainText("loginname-xyz");
 });
 
+// §7.45 6: when GET /bank-connections fails, the card stays and says the read failed (before, it
+// vanished without a word).
+test("the bank connections card stays and says so when its read fails", async ({ page, signedIn }) => {
+  void signedIn;
+  await page.route(
+    (url) => url.pathname === "/api/bank-connections",
+    (route) => route.fulfill({ status: 500, json: { error: "internal" } }),
+  );
+  await page.goto("/settings");
+  const card = page.locator("section.k-card", { hasText: "Bankverbindungen" });
+  await expect(card).toBeVisible();
+  await expect(card.getByRole("alert")).toBeVisible();
+});
+
 // Zugangsschlüssel (D561, frames 10 and 12): „Eintragen“ opens the key's panel with a password
 // field; the value goes to the server once and is never shown again; „Löschen“ takes it back.
 test("a key typed in the app is stored, never shown again, and can be deleted", async ({ page, signedIn }) => {
