@@ -323,7 +323,8 @@ def test_the_flat_s_running_year_before_tax_and_its_months():
     assert held({"purchase_date": date(2026, 10, 2)})[1:] == (11, 12)
     assert held({"purchase_date": date(2026, 10, 1)})[1:] == (10, 12)
     assert held({"purchase_date": date(2026, 12, 15)}) is None
-    assert held({"purchase_date": date(2026, 11, 2), "ownership_ended_on": date(2026, 11, 30)}) is None
+    sold = {"purchase_date": date(2026, 11, 2), "ownership_ended_on": date(2026, 11, 30)}
+    assert held(sold) is None
     assert held({"purchase_date": date(2025, 12, 15)})[1:] == (1, 12)
     assert held({"purchase_date": date(2027, 1, 5)}) is None
     assert held({"ownership_ended_on": date(2025, 6, 30)}) is None

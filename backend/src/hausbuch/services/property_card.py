@@ -13,6 +13,9 @@ running year's cash before the tax effect (services.performance.running_year_cas
 basis of `month_plan`) ÷ the months the flat is held in the year; `month_plan` stays on the
 card as the detail „Diesen Monat erwartet“. Both come from the same draft facts and loans the
 card already reads: no read of their own.
+
+§7.46 (5), D632: the average's months start with the first whole month held; until that month
+has begun the card serves `average_starts` instead of an average.
 """
 
 from collections import defaultdict
@@ -42,7 +45,7 @@ from hausbuch.schemas.tenancy import RentScheduleEntry
 
 from .errors import NotFoundError
 from .loans import balance_on, list_loans
-from .performance import running_year_cash
+from .performance import first_full_month, running_year_cash
 from .properties import get_property
 from .tax import draft_facts
 from .units import list_units
@@ -155,7 +158,8 @@ def _month_figures(
     """D579: today's month of the forecast's bases; None when there is none (before the
     handover, after the sale) or a loan's terms never amortise (the loan page says why).
     D607: the running year's monthly average before tax, over the months held, None
-    where the month plan is None."""
+    where the month plan is None. D632: from the first whole month held; before it has begun,
+    `average_starts` (its 1st) and no average."""
     facts = draft_facts(conn, property_id, tax_year=today.year, today=today)
     terms = {loan.id: loan.terms for loan in stored}
     try:
@@ -172,6 +176,10 @@ def _month_figures(
         other_costs=got.other_costs,
         net_cash=got.net_cash,
     )
+    prop = facts.property
+    starts = first_full_month(prop.purchase_date)
+    if starts > today:
+        return {"month_plan": plan, "month_average": None, "average_starts": starts}
     try:
         got_year = running_year_cash(facts, terms, today)
     except RuleError:
@@ -179,7 +187,6 @@ def _month_figures(
     if got_year is None:
         return {"month_plan": plan, "month_average": None}
     year, first, last = got_year
-    prop = facts.property
     ended = prop.ownership_ended_on
     average = CardYearAverage(
         year=today.year,

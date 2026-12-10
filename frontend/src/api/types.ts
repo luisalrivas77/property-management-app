@@ -7860,8 +7860,9 @@ export interface components {
          *     the purchase year, else January) to `through_month` (the month the ownership ends in its
          *     year, else December); `per_month` = year_net_cash ÷ those months, half-up to the cent;
          *     D608: `year_net_cash` counts only the lines of those months (none before the handover).
-         *     `handover` and `ownership_end` are given only when they fall in the year („seit Übergabe im
-         *     Oktober“).
+         *     `handover` and `ownership_end` are given only when they fall in the year. D632 (§7.46 (5)):
+         *     `from_month` is the first whole month held in the purchase year („seit November“): the
+         *     handover's month for a handover on the 1st, else the month after.
          */
         CardYearAverage: {
             /** Year */
@@ -17822,6 +17823,8 @@ export interface components {
             loans: components["schemas"]["CardLoan"][];
             month_plan?: components["schemas"]["CardMonthPlan"] | null;
             month_average?: components["schemas"]["CardYearAverage"] | null;
+            /** Average Starts */
+            average_starts?: string | null;
         };
         /** PropertyCreate */
         PropertyCreate: {

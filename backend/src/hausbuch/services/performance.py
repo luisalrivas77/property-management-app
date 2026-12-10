@@ -167,6 +167,16 @@ def forecast_rest_of_year(
     )
 
 
+def first_full_month(handover: date) -> date:
+    """Phase 10 §7.46 (5), D632: the first whole calendar month a flat is held, as its 1st: the
+    handover's month when the handover is on the 1st, else the month after."""
+    if handover.day == 1:
+        return handover
+    if handover.month == 12:
+        return date(handover.year + 1, 1, 1)
+    return date(handover.year, handover.month + 1, 1)
+
+
 def running_year_cash(
     facts: DraftFacts, loans: Mapping[Any, Any], today: date
 ) -> tuple[Decimal, int, int] | None:
@@ -184,14 +194,24 @@ def running_year_cash(
     D608 (9 Dec 2026, amends D607): the cash and the months cover the same months: only the
     lines that belong to the months held (rest_of_year.line_month: a loan payment booked before
     the handover is left out) and the forecast's rows of those months. The lines before the
-    handover still count everywhere else (the year's actuals, the payback, the sale)."""
+    handover still count everywhere else (the year's actuals, the payback, the sale).
+
+    D632 (10 Dec 2026, §7.46 (5), amends D607 and D608): the months start with the first whole
+    calendar month held (first_full_month), so a handover after the 1st leaves its own month's
+    lines and forecast out of this average as well. None when that month is not in today's
+    year (a handover after 1 December) or comes after the month the ownership ends."""
     prop = facts.property
     year = today.year
     ended = prop.ownership_ended_on
     if prop.purchase_date.year > year or (ended is not None and ended.year < year):
         return None
-    first = prop.purchase_date.month if prop.purchase_date.year == year else 1
+    full = first_full_month(prop.purchase_date)
+    if full.year > year:
+        return None
+    first = full.month if full.year == year else 1
     last = ended.month if ended is not None and ended.year == year else 12
+    if first > last:
+        return None
     rows = R.counted_rows(facts, year)
     held = R.in_months(rows, year, first, last)
     current = actual_year_before_tax(facts, year, today, rows=held)

@@ -79,9 +79,13 @@ export function FlatPanel({
   // §7.43 (b), D605 and D607: the main figure is the running year's cash before tax ÷ the months
   // the flat is held in it (served, never counted here); in a purchase or sale year one muted
   // line names the month; this month as the forecast expects it is the row „Diesen Monat erwartet“.
+  // §7.46 (5), D632: the average runs from the first whole month held („seit November“); until
+  // that month has begun (`average_starts`) this month's expected figure is the main figure.
   const plan = card.month_plan ?? null;
   const average = card.month_average ?? null;
-  const deficit = average !== null && average.per_month.startsWith("-");
+  const waiting = average === null && plan !== null && card.average_starts ? card.average_starts : null;
+  const main = average ? average.per_month : waiting && plan ? plan.net_cash : null;
+  const deficit = main !== null && main.startsWith("-");
   const f = useFormat();
   const held = average
     ? [
@@ -93,11 +97,11 @@ export function FlatPanel({
     <DetailPanel title={property.label} backLabel={l.title} onClose={onClose}>
       <PanelHead
         eyebrow={l.title}
-        number={<span className={deficit ? "pa-deficit" : undefined}>{average ? k.signedEuro(average.per_month) : "–"}</span>}
+        number={<span className={deficit ? "pa-deficit" : undefined}>{main !== null ? k.signedEuro(main) : "–"}</span>}
         tone="kb"
         chips={
           <>
-            <Chip neutral>{t.surplusAverage(average?.year ?? Number(card.as_of.slice(0, 4)))}</Chip>
+            <Chip neutral>{waiting ? t.expectedThisMonth : t.surplusAverage(average?.year ?? Number(card.as_of.slice(0, 4)))}</Chip>
             <Chip neutral>{t.coldRentChip(k.euro(card.cold_rent_today))}</Chip>
             {plan && Number(plan.loan_payments) > 0 ? <Chip neutral>{t.rateChip(k.euro(plan.loan_payments))}</Chip> : null}
           </>
@@ -105,7 +109,8 @@ export function FlatPanel({
         sub={t.kindYear(l.kind(property.kind), property.build_year)}
       >
         {held.length > 0 ? <OneLine>{held.join(" · ")}</OneLine> : null}
-        {plan ? (
+        {waiting ? <OneLine>{t.noFullMonth(f.monthName(Number(waiting.slice(5, 7))))}</OneLine> : null}
+        {plan && !waiting ? (
           <RowList label={t.expectedThisMonth}>
             <FigureRow label={t.expectedThisMonth} figure={k.signedEuro(plan.net_cash)} />
           </RowList>
