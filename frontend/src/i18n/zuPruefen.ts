@@ -115,7 +115,7 @@ const de = {
       own_account: "Diese IBAN gehört schon zu einem anderen eigenen Konto.",
       shared: "Über diese IBAN zahlen auch andere Empfänger.",
       payee: "Diese IBAN gehört zu einem Zahlungsempfänger mit eigener Zuordnung.",
-      statement_other: "Die Abrechnungen des Depots nennen eine andere IBAN.",
+      statement_other: "Die Kontoauszüge des Depots nennen eine andere IBAN.",
     })[outcome],
 };
 

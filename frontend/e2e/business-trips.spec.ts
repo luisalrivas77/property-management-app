@@ -171,4 +171,6 @@ test("Enter in a cash payment's fields adds or saves that payment, never the tri
   expect((await saved).status()).toBe(201);
   expect(posts).toBe(1);
   await expect.poll(async () => (await trips())[0]?.row.value.costs.map((c) => c.amount)).toEqual(["40.00", "19.00"]);
+  // Stored now: the note is gone.
+  await expect(payments.getByText("Bar bezahlt oder nie über ein Konto: zählt nach dem Speichern mit.")).toHaveCount(0);
 });

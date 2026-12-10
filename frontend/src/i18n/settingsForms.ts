@@ -347,7 +347,7 @@ export const settingsForms = defineMessages({
       product_missing:
         "The bank fetch is not set up: the FinTS product ID is missing, or the one stored in the app can no longer be read. Enter it under Access keys, then fetch again.",
       pin_missing:
-        "The PIN has to be entered again: none is stored, or the stored one can no longer be read. Enter it at the account, in its bank fetch, then fetch again.",
+        "The PIN (or the login name) has to be entered again: none is stored, or the stored one can no longer be read. Enter it at the account, in its bank fetch, then fetch again.",
       unreachable: "The bank could not be reached. Fetch again later; if it persists, check the FinTS address.",
       approval_missing:
         "The approval in the bank's app did not come within five minutes. Fetch again and approve the request in the app.",
