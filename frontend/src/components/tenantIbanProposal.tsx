@@ -1,8 +1,9 @@
 "use client";
 
 // „IBAN aus der Mietzahlung vom … übernehmen?“ (phase 10 §7.38 (e), D536–D537; mockup 35d frame
-// 32): on a tenant without an IBAN, the latest rent payment booked to their tenancy whose IBAN
-// no tenant has yet (GET /tenants/{id}/iban-proposal; only the mask is served). „Übernehmen“
+// 32): on every tenant not erased (§7.45 1: also one with an IBAN, whose rent may come from a second
+// account), the latest rent payment booked to their tenancy whose IBAN no tenant has yet
+// (GET /tenants/{id}/iban-proposal; only the mask is served). „Übernehmen“
 // stores it through the tenant update (POST …/iban-from-payment with the line the card showed;
 // 409 tenant.iban_proposal_stale when it is no longer the proposal, then the card reads again).
 import { useCallback, useState } from "react";

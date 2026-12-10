@@ -69,7 +69,8 @@ export default function TenantPage() {
                 <>
                   {saved ? <Notice>{t.saved}</Notice> : null}
                   <TenantHead tenant={data} rows={rows.data} />
-                  {data.iban_masked ? null : <IbanProposal tenantId={data.id} onTaken={tenant.reload} />}
+                  {/* §7.45 1: asked for every tenant, also one with an IBAN (a rent from a second account). */}
+                  <IbanProposal tenantId={data.id} onTaken={tenant.reload} />
                   <Card variant="top" tone="kf" label={t.contact}>
                     <CardHead icon={<Letter tone="n">K</Letter>}>{t.contact}</CardHead>
                     <RowList>
