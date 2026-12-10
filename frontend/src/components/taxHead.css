@@ -230,6 +230,13 @@ button.tax-k-cash:not(:disabled):hover { background: none; border-color: transpa
   box-shadow: none;
   color: var(--kit-text);
 }
+/* One 12px gap between a step page's cards (§7.45 4, as tax.css does for Eure Angaben's topic
+ * screen). The Immobilie step's cards sit in the detail layout's main column, which has no gap;
+ * on Belege and Prüfen the `.card { margin: 0 }` above beat the stack's spacing for the old
+ * cards („Alle Unterlagen“, the ELSTER card), so they touched the card above on the phone. */
+.tax-k-steppage .detail-main { display: flex; flex-direction: column; gap: 12px; }
+.tax-k-steppage .detail-main > * { margin: 0; }
+.tax-k-steppage .stack.tax-guide > * + .card { margin-top: 12px; }
 .tax-k-steppage .card h2 { font-size: 15px; font-weight: 800; margin: 0 0 6px; color: var(--kit-text); }
 .tax-k-steppage .muted { color: var(--kit-muted); }
 .tax-k-fieldname { font-size: 12.5px; font-weight: 800; color: var(--kit-muted); margin-top: 4px; }
