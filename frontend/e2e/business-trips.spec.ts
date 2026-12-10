@@ -179,7 +179,7 @@ test("Enter in a cash payment's fields adds or saves that payment, never the tri
 });
 
 // Phase 10 §7.46 (2), D629: a „Dienstreisen“ booking no trip names is a to-do of Eure Angaben's
-// pay topic („1 Dienstreise aus euren Buchungen zuordnen“); its button lands on the trips card
+// Werbungskosten topic („1 Dienstreise aus euren Buchungen zuordnen“), beside the other trip to-dos; its button lands on the trips card
 // of the Anlage N tab, which is there even with no trip, and „+ Dienstreise“ opens an empty
 // trip form. The owner has no pay source, so there is no Anlage N draft: the card is there too.
 test("a booking no trip names is a to-do whose button lands on the trips card", async ({ page, signedIn }) => {
@@ -212,7 +212,7 @@ test("a booking no trip names is a to-do whose button lands on the trips card", 
     learn_rule: false,
   });
 
-  await page.goto(`/tax/${YEAR}?tab=angaben&thema=pay`);
+  await page.goto(`/tax/${YEAR}?tab=angaben&thema=work_costs`);
   const todo = page.getByText("1 Dienstreise aus euren Buchungen zuordnen");
   await expect(todo.first()).toBeVisible();
   const button = page.getByRole("link", { name: "Dienstreisen zuordnen" }).first();

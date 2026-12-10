@@ -117,8 +117,7 @@ POINT_TOPIC: dict[str, GuideTopicKind] = {
     "anlage_n.days_implausible": "work_costs",
     "anlage_n.trip_days_missing": "work_costs",  # phase 4b D402
     "anlage_n.trip_over_reimbursed": "work_costs",  # phase 4b §16.9
-    # phase 10 §7.46 (2), D629: Luis's „Was noch fehlt“ of the pay topic
-    "anlage_n.trips_unassigned": "pay",
+    "anlage_n.trips_unassigned": "work_costs",  # phase 10 §7.46 (2), D629
     "return.kindergeld_apply": "children",
     # notes (never blocking, listed only)
     "anlage_n.work_room_centre": "work_costs",
