@@ -635,6 +635,10 @@ The review of the trip rule (migration 0065 and the household figures clean, eve
 
 Q-O245 (a) answered by Luis, 7 Dec 2026: „Leave it“ — a payback inside the salary stays counted as income.
 
+### 16.10 Amendment of 10 Dec 2026: a to-do for the trips in the bookings (phase 10 §7.46, D629)
+
+Luis chose „A to-do on the tax page“ (10 Dec 2026). Until then the trip to-dos of D402 fired only on saved trips, so „Dienstreisen“ bookings no trip names stayed silent. The guide (`services/tax_guide.py`) reads the year's proposals (§16.4) and raises one point of Eure Angaben with the warning code `anlage_n.trips_unassigned` (`count`: the proposed trips; the owner when they name one), blocking, in the topic „Arbeitslohn“ (`pay`): „N Dienstreisen aus euren Buchungen zuordnen“, its button opening Steuern › Anlage N at the trips card. Paybacks without a trip alone raise none. D403 amended: the trips card is always on the Anlage N tab, with no trips, no proposals and with no Anlage N draft, with „+ Dienstreise“ for an empty trip form (a trip paid only in cash). The trip rule and its figures (§16.3) are unchanged.
+
 ### 16.8 As built
 
 Built 7 Dec 2026 in commits 56e869d4, 73c4d915 and the fixes after it (each trip named in its warnings, the payback parsed as money, an edited trip kept in its year and owner, a test that the field sheet builds with a trip) on the branch of the spec commit f54be741, not pushed, not deployed; migration `0065_business_trips` (chained to `0063_sell_ready_scope`) is not applied to the live database yet.

@@ -169,6 +169,21 @@ cases:
       children: {state: open, open: 1, proposals: 0, questions_open: 0, questions_total: 2}
       household: {state: open, open: 1, proposals: 0, questions_open: 0, questions_total: 4}
 
+  - name: trips from the bookings open pay (phase 10 §7.46, D629)
+    owners:
+      - {id: A, church_tax: false, tax_state: BY, status: certified, gross_source: certificate, gross: "54000.00"}
+      - {id: B, church_tax: false, tax_state: BY, status: certified, gross_source: certificate, gross: "41500.00"}
+    answer_all: "no"
+    points:
+      - {code: anlage_n.trips_unassigned, owner: A}
+    expect:
+      pay: {state: open, open: 1, proposals: 0, questions_open: 0, questions_total: 2}
+      work_costs: {state: not_needed, open: 0, proposals: 0, questions_open: 0, questions_total: 24}
+    owner_facts:
+      pay:
+        - {id: A, open: 1, pay_status: certified, gross_source: certificate, gross: "54000.00"}
+        - {id: B, open: 0, pay_status: certified, gross_source: certificate, gross: "41500.00"}
+
   - name: an owner without any pay is open in pay
     owners:
       - {id: A, church_tax: false, tax_state: NW, status: null, gross_source: null, gross: null}

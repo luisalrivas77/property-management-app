@@ -16,7 +16,8 @@ test("a row's state is the first that holds", () => {
   assert.equal(stateOf(row("a", { proposal_status: "ready", waits_for_import: true })), "ready");
   assert.equal(stateOf(row("a", { proposal_status: "failed" })), "unreadable");
   assert.equal(stateOf(row("a", { proposal_status: "blocked_tenant_data" })), "blocked");
-  assert.equal(stateOf(row("a", { waits_for_import: true, proposal_status: "failed" })), "unreadable");
+  // §7.46 (6), D633: a file waiting for „Auf Konto importieren“ is never „Nicht lesbar“
+  assert.equal(stateOf(row("a", { waits_for_import: true, proposal_status: "failed" })), "import");
   assert.equal(stateOf(row("a", { waits_for_import: true })), "import");
   assert.equal(stateOf(row("a", { proposal_status: "running" })), "reading");
   assert.equal(stateOf(row("a", { proposal_status: "applied" })), null);
@@ -71,8 +72,10 @@ test("the counts never count a document twice", () => {
     row("c", { proposal_status: "failed", typing: null }),
     row("d", { typing: null }),
     row("e"),
+    row("f", { proposal_status: "failed", waits_for_import: true, typing: null }),
+    row("g", { waits_for_import: true }),
   ]);
-  assert.deepEqual(counts, { ready: 2, unreadable: 1, open: 1 });
+  assert.deepEqual(counts, { ready: 2, unreadable: 1, toImport: 2, open: 1 });
 });
 
 test("a card starts open when something waits in it", () => {

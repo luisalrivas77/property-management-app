@@ -317,7 +317,14 @@ def test_the_flat_s_running_year_before_tax_and_its_months():
         return running_year_cash(facts.model_copy(update={"property": prop}), loans, today)
 
     assert held({"ownership_ended_on": date(2026, 11, 30)})[1:] == (first, 11)
-    assert held({"purchase_date": date(2026, 10, 2)})[1:] == (10, 12)
+    # §7.46 (5), D632: the average starts with the first whole month held (a handover on the
+    # 1st: that month; else the month after); none in the year when that is past December or
+    # after the month the ownership ends
+    assert held({"purchase_date": date(2026, 10, 2)})[1:] == (11, 12)
+    assert held({"purchase_date": date(2026, 10, 1)})[1:] == (10, 12)
+    assert held({"purchase_date": date(2026, 12, 15)}) is None
+    assert held({"purchase_date": date(2026, 11, 2), "ownership_ended_on": date(2026, 11, 30)}) is None
+    assert held({"purchase_date": date(2025, 12, 15)})[1:] == (1, 12)
     assert held({"purchase_date": date(2027, 1, 5)}) is None
     assert held({"ownership_ended_on": date(2025, 6, 30)}) is None
     whole = case.facts.resolve()
@@ -369,6 +376,32 @@ def test_the_flat_s_average_leaves_out_the_lines_before_the_handover():
     expected += rest_in_months(found.rest, first, 11)
     assert rest_in_months(found.rest, 12, 12) != 0  # December's forecast is left out
     assert running_year_cash(sold, loans, today) == (expected, first, 11)
+
+
+def test_the_flat_s_average_leaves_out_the_handover_month_after_its_first():
+    """Phase 10 §7.46 (5), D632 (amends D607, D608): a handover after the 1st leaves its month
+    out of the average, as D608 leaves out the months before: case A handed over on
+    15 Jun 2026 averages July to December, its June lines and forecast left out; the year's
+    actuals still count them."""
+    from hausbuch.services.performance import running_year_cash
+
+    case = _case("baseline_no_growth_tax_free_sale")
+    loans = {loan.loan_id: loan.terms for loan in case.loans}
+    today = date(2026, 11, 20)
+    booked = _booked_through(case.facts.resolve(), today)
+    prop = booked.property.model_copy(update={"purchase_date": date(2026, 6, 15)})
+    facts = booked.model_copy(update={"property": prop})
+    rows = counted_rows(facts, 2026)
+    june = [a for a in rows if line_month(a, 2026) == 6]
+    assert june and sum((a.amount for a in june), Decimal(0)) != 0
+    held = [a for a in rows if line_month(a, 2026) >= 7]
+    found = forecast_of(facts, loans, today)
+    assert found is not None
+    expected = actual_year_before_tax(facts, 2026, today, rows=held).net_cash
+    expected += rest_in_months(found.rest, 7, 12)
+    assert running_year_cash(facts, loans, today) == (expected, 7, 12)
+    with_june = actual_year_before_tax(facts, 2026, today, rows=held + june).net_cash
+    assert with_june != actual_year_before_tax(facts, 2026, today, rows=held).net_cash
 
 
 def test_no_step_at_new_year():
