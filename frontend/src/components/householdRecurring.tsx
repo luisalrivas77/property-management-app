@@ -100,11 +100,13 @@ export function FixedPayments({ line, onChanged }: { line: BudgetLine; onChanged
     ...(state.data?.series ?? []).filter((s) => hiddenNow.has(seriesId(s))),
   ];
 
-  async function answer(s: RecurringSeries, next: "hidden" | "shown") {
+  // §7.45 7 (D626): „Läuft weiter“ stores `running` as the payment panel's „Läuft noch“ does, so the
+  // question is not asked again on the next load; `kept` hides it at once.
+  async function answer(s: RecurringSeries, next: "hidden" | "shown" | "running") {
     const id = seriesId(s);
     if (inFlight.current.has(id)) return;
     inFlight.current.add(id);
-    const mark = next === "hidden" ? setHiddenNow : setShownNow;
+    const mark = next === "hidden" ? setHiddenNow : next === "shown" ? setShownNow : setKept;
     setBusy((previous) => withId(previous, id, true));
     mark((previous) => withId(previous, id, true));
     setError(null);
@@ -144,7 +146,7 @@ export function FixedPayments({ line, onChanged }: { line: BudgetLine; onChanged
                 asked={!kept.has(row.key)}
                 busy={busy.has(row.key)}
                 onEnded={(s) => void answer(s, "hidden")}
-                onKept={() => setKept((previous) => withId(previous, row.key, true))}
+                onKept={(s) => void answer(s, "running")}
               />
             ))}
           </ul>
@@ -212,7 +214,7 @@ function FixedRow({
   asked: boolean;
   busy: boolean;
   onEnded: (series: RecurringSeries) => void;
-  onKept: () => void;
+  onKept: (series: RecurringSeries) => void;
 }) {
   const t = useT(catalogue);
   const m = useT(monthBudget);
@@ -244,7 +246,7 @@ function FixedRow({
             <button type="button" className="secondary" disabled={busy} onClick={() => onEnded(series)}>
               {m.yesEnded}
             </button>
-            <button type="button" className="secondary" disabled={busy} onClick={onKept}>
+            <button type="button" className="secondary" disabled={busy} onClick={() => onKept(series)}>
               {m.stillRunning}
             </button>
           </div>
