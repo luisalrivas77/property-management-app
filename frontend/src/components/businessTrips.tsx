@@ -6,7 +6,7 @@
 // same panel, which asks only what the bank cannot know („Erstattet?“, the days, abroad, the
 // breakfasts) and saves through POST /return-inputs. Every euro figure is the API's (principle
 // 1): GET /business-trips computes each trip; the form never adds anything up.
-import { useCallback, useId, useState } from "react";
+import { useCallback, useId, useState, type KeyboardEvent } from "react";
 
 import { api, ok } from "@/api/client";
 import { ApiError, ruleCodes } from "@/api/errors";
@@ -315,7 +315,18 @@ function TripsList({
 
 /** One payment of the trip in the form: a booking (`allocation_id`) or one paid without a booking
  * (none; D550). `key` only tells the rows apart on the screen. */
-type CostState = Cost & { included: boolean; key: string };
+/** `unsaved`: a cash payment added in the form and not stored yet (§7.45 3: it shows cashNote). */
+type CostState = Cost & { included: boolean; key: string; unsaved?: boolean };
+
+/** §7.45 3: Enter in a small cash form's field runs that form's own button (`run`), never the
+ * trip's „Speichern“ (the browser's implicit submit of the enclosing form). */
+function enterRuns(run: () => void) {
+  return (event: KeyboardEvent<HTMLDivElement>) => {
+    if (event.key !== "Enter" || !(event.target instanceof HTMLInputElement)) return;
+    event.preventDefault();
+    run();
+  };
+}
 
 let costKeys = 0;
 const nextCostKey = () => `c${++costKeys}`;
@@ -443,7 +454,15 @@ function TripForm({
     }
     setCosts([
       ...costs,
-      { kind: cashKind, amount: parsed.value, allocation_id: null, paid_on: cashDate || null, included: true, key: nextCostKey() },
+      {
+        kind: cashKind,
+        amount: parsed.value,
+        allocation_id: null,
+        paid_on: cashDate || null,
+        included: true,
+        key: nextCostKey(),
+        unsaved: true,
+      },
     ]);
     setAdding(false);
     setCashAmount("");
@@ -650,8 +669,9 @@ function TripForm({
                         ›
                       </span>
                     </button>
+                    {c.unsaved ? <p className="tax-k-note">{t.cashNote}</p> : null}
                     {open && editing ? (
-                      <div className="tax-k-cashform" role="group" aria-label={name}>
+                      <div className="tax-k-cashform" role="group" aria-label={name} onKeyDown={enterRuns(() => (busy ? undefined : saveEdit()))}>
                         <label htmlFor={`${ids}-${c.key}-amount`}>{t.cashAmount}</label>
                         <input
                           id={`${ids}-${c.key}-amount`}
@@ -735,7 +755,7 @@ function TripForm({
                 })}
           </div>
           {adding ? (
-            <div className="tax-k-cashform" role="group" aria-label={t.cashTitle}>
+            <div className="tax-k-cashform" role="group" aria-label={t.cashTitle} onKeyDown={enterRuns(addCash)}>
               <label htmlFor={`${ids}-cash-amount`}>{t.cashAmount}</label>
               <input
                 id={`${ids}-cash-amount`}
