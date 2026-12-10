@@ -368,16 +368,19 @@ function blankEvent(kind: Kind, model: PlayModel): PlannedEvent {
 }
 
 /** §7.25 (a): a stored income change noted as a parental leave, as the leave form starts it
- * („Als Elternzeit planen“): its months, the net pay it nets in as what stops. */
+ * („Als Elternzeit planen“): its months. §7.46 (1), D628: „Nettogehalt fällt weg“ is the person's
+ * net pay as the app knows it (the payslip's, else the wage certificate's, as a fresh leave
+ * starts) and Elterngeld the app's proposal, never the change's amount, which has the Elterngeld
+ * netted in already (taking it counted the Elterngeld twice); no net pay known: typed. */
 function leaveFromIncome(change: IncomeChange, model: PlayModel): PlannedEvent {
-  const lost = change.monthly_net.startsWith("-") ? change.monthly_net.slice(1) : change.monthly_net;
+  const person = firstPerson(model);
   return {
     kind: "parental_leave",
-    owner_id: firstPerson(model)?.owner_id ?? null,
+    owner_id: person?.owner_id ?? null,
     from_month: change.from_month,
     to_month: change.to_month ?? plus(change.from_month, 11),
-    lost_net: lost,
-    elterngeld: null,
+    lost_net: person?.net_monthly ?? null,
+    elterngeld: person?.elterngeld ?? null,
     kindergeld: null,
     kindergeld_from: null,
   };
@@ -589,6 +592,8 @@ function EventForm({ model, event: start, index, incomeIndex }: { model: PlayMod
   // one POST /household-events/alone per typed state: the card and the leave's proposals
   const alone = useAlone(ready);
   const proposals = alone.answer?.row.proposals ?? null;
+  // the stored income change „Als Elternzeit planen“ replaces (§7.46 (1), D628)
+  const replaced = incomeIndex !== null ? ((model.draft.income ?? model.start.savedIncome)[incomeIndex] ?? null) : null;
   const seenEg = proposals?.elterngeld ?? null;
   if (egAuto && seenEg != null && seenEg !== proposedEg) setProposedEg(seenEg);
 
@@ -704,6 +709,12 @@ function EventForm({ model, event: start, index, incomeIndex }: { model: PlayMod
           ) : null}
           <p className="ev-hint">{t.proposalNote}</p>
           {incomeIndex !== null ? <p className="ev-hint">{t.asLeaveNote}</p> : null}
+          {replaced ? (
+            // §7.46 (1), D628: the leave's monthly effect (the server's) beside the old row's
+            <p className="ev-hint" data-testid="leave-compare">
+              {t.leaveCompare(alone.answer?.row.monthly != null ? kf.signedEuro(alone.answer.row.monthly) : "…", kf.signedEuro(replaced.monthly_net))}
+            </p>
+          ) : null}
         </>
       );
       break;
