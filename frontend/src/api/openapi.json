@@ -26983,6 +26983,34 @@
             "type": "boolean",
             "title": "Linked",
             "default": false
+          },
+          "link_releasable": {
+            "type": "boolean",
+            "title": "Link Releasable",
+            "default": false
+          },
+          "linked_account_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Linked Account Id"
+          },
+          "linked_account_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Linked Account Name"
           }
         },
         "additionalProperties": false,

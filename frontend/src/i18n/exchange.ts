@@ -139,7 +139,10 @@ const de = {
   undoAnswer: "Antwort zurücknehmen",
   undoing: "Nimmt zurück …",
   bookedByApp: "Von der App gebucht",
-  linkedFirst: "Verknüpft – zuerst die Verknüpfung lösen",
+  // §7.46 (4), D631: a link that cannot be released here says why, with no instruction
+  linked: "Verknüpft",
+  linkedWith: "Verknüpft mit",
+  linkedFixed: "diese Antwort steht fest",
   linkedReleaseBelow: "Verknüpft – zuerst unten „Verknüpfung lösen“",
 
   // the movements
@@ -291,7 +294,9 @@ const en: Messages = {
   undoAnswer: "Undo answer",
   undoing: "Undoing …",
   bookedByApp: "Booked by the app",
-  linkedFirst: "Linked – remove the link first",
+  linked: "Linked",
+  linkedWith: "Linked with",
+  linkedFixed: "this answer is fixed",
   linkedReleaseBelow: "Linked – first “Undo link” below",
 
   noMovements: "No movements yet.",

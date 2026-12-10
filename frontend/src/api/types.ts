@@ -10549,6 +10549,15 @@ export interface components {
              * @default false
              */
             linked: boolean;
+            /**
+             * Link Releasable
+             * @default false
+             */
+            link_releasable: boolean;
+            /** Linked Account Id */
+            linked_account_id?: string | null;
+            /** Linked Account Name */
+            linked_account_name?: string | null;
         };
         /**
          * ExchangeOverview

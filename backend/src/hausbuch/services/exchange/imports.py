@@ -48,6 +48,7 @@ from hausbuch.db.tables import event as event_table
 from hausbuch.db.tables import holding_statement as holding_table
 from hausbuch.db.tables import movement_group as group_table
 from hausbuch.db.tables import movement_import as import_table
+from hausbuch.db.tables import transaction as tx_table
 from hausbuch.db.tables import wallet_address as address_table
 from hausbuch.db.tables import wallet_sync as sync_table
 from hausbuch.rules import errors as E
@@ -1547,6 +1548,7 @@ def exchange_movements(conn: Connection, account_id: UUID) -> list[ExchangeMovem
     ]
     answered = _answers(conn, account_id, candidates)
     linked = _linked_ids(conn, list(answered), links=links)
+    other = _other_side_accounts(conn, linked, links)
     out = []
     for r in rows:
         kind, status = MovementKind(r.kind), MovementStatus(r.status)
@@ -1563,8 +1565,63 @@ def exchange_movements(conn: Connection, account_id: UUID) -> list[ExchangeMovem
                 answered_by=None if answer is None else "app" if answer.by_app else "person",
                 undoable=answer is not None and r.id not in linked,
                 linked=answer is not None and r.id in linked,
+                link_releasable=(
+                    answer is not None and r.id in linked and released.get(r.id) is not None
+                ),
+                linked_account_id=other.get(r.id, (None, None))[0] if answer else None,
+                linked_account_name=other.get(r.id, (None, None))[1] if answer else None,
             )
         )
+    return out
+
+
+def _other_side_accounts(
+    conn: Connection, ids: set[UUID], links: Sequence[Row]
+) -> dict[UUID, tuple[UUID, str]]:
+    """Phase 10 §7.46 (4), D631: movement id → the account (id, label) of the other side of the
+    current link that holds it (a bank line's account, or the other movement's: a wallet, a
+    depot, another exchange). At most two reads, whatever the number of movements: the bank
+    lines' accounts and the other movements' accounts, each joined with its label."""
+    if not ids:
+        return {}
+    side_tx: dict[UUID, UUID] = {}
+    side_mv: dict[UUID, UUID] = {}
+    for r in links:
+        for mine, tx, mv in (
+            (r.out_movement_id, r.in_transaction_id, r.in_movement_id),
+            (r.in_movement_id, r.out_transaction_id, r.out_movement_id),
+        ):
+            if mine is None or mine not in ids or mine in side_tx or mine in side_mv:
+                continue
+            if tx is not None:
+                side_tx[mine] = tx
+            elif mv is not None:
+                side_mv[mine] = mv
+    acc = account_table.c
+    of_tx: dict[UUID, tuple[UUID, str]] = {}
+    if side_tx:
+        t = tx_table.c
+        of_tx = {
+            r.id: (r.account_id, r.label)
+            for r in conn.execute(
+                select(t.id, t.account_id, acc.label)
+                .join(account_table, acc.id == t.account_id)
+                .where(t.id.in_(set(side_tx.values())))
+            )
+        }
+    of_mv: dict[UUID, tuple[UUID, str]] = {}
+    if side_mv:
+        m = movement_table.c
+        of_mv = {
+            r.id: (r.account_id, r.label)
+            for r in conn.execute(
+                select(m.id, m.account_id, acc.label)
+                .join(account_table, acc.id == m.account_id)
+                .where(m.id.in_(set(side_mv.values())))
+            )
+        }
+    out = {mine: of_tx[tx] for mine, tx in side_tx.items() if tx in of_tx}
+    out.update({mine: of_mv[mv] for mine, mv in side_mv.items() if mv in of_mv})
     return out
 
 
