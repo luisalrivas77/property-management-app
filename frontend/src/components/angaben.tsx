@@ -39,7 +39,7 @@ import { QuestionnaireFlow, type SlotExtra } from "./questionnaire";
 import { InputsPanel } from "./returnInputs";
 import { ReturnInputsSync, useReturnInputsSync } from "./returnInputsSync";
 import { TaxInputsHead, TaxInputsScreen } from "./taxAngaben";
-import { AngabenPoints, PaymentsDialog, ProposalForm, proposalTexts, useGuide, useOpenAnchor } from "./taxGuide";
+import { AngabenPoints, angabenTopicPoints, PaymentsDialog, ProposalForm, proposalTexts, useGuide, useOpenAnchor } from "./taxGuide";
 import {
   angabenTopicHref,
   propertyAnchorHref,
@@ -583,7 +583,7 @@ function TopicScreen({
           />
         ))
       ) : null}
-      <QuestionnaireFlow year={year} topic={topic} embedded start={start} extra={extra} end={end} onAnswered={(rows) => (rows ? onChanged() : undefined)} />
+      <QuestionnaireFlow year={year} topic={topic} embedded start={start} extra={extra} end={end} missing={angabenTopicPoints(guide, topic).length} onAnswered={(rows) => (rows ? onChanged() : undefined)} />
       <AngabenPoints year={year} topic={topic} />
       {kinds ? <OwnerEntries year={year} topic={topic} kinds={kinds} owners={owners} ownerParam={ownerParam} /> : null}
       {topic === "children" || topic === "household" ? (

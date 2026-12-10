@@ -83,6 +83,7 @@ export const questionnaireText = defineMessages({
     toFirst: "Zur ersten Frage",
     skip: "Überspringen",
     topicDone: "Alle Fragen dieses Themas sind beantwortet.",
+    topicDoneMissing: (n: number) => `Alle Fragen beantwortet – es ${n === 1 ? "fehlt noch 1 Angabe" : `fehlen noch ${n} Angaben`}, siehe unten.`,
   },
   en: {
     groupOwner: (name: string) => `Questions for ${name}`,
@@ -160,6 +161,7 @@ export const questionnaireText = defineMessages({
     toFirst: "To the first question",
     skip: "Skip",
     topicDone: "Every question of this topic is answered.",
+    topicDoneMissing: (n: number) => `All questions answered – ${n === 1 ? "1 entry is" : `${n} entries are`} still missing, see below.`,
   },
 });
 

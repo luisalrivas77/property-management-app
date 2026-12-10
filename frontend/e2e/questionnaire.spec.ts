@@ -160,7 +160,9 @@ test("the 2026 questions are walked to all answered, and 2027 carries and reconf
   await expect(page.locator("p.fragen-question")).toHaveText("1 Frage noch offen");
   await page.getByRole("button", { name: /^Fragen für A: Liegt die Lohnsteuerbescheinigung/ }).click();
   await answer(page, "Nein");
-  await expect(page.locator("p.fragen-question")).toHaveText("Alle Fragen dieses Themas sind beantwortet.");
+  // Every question answered, but both owners' pay is still missing below: the summary says so
+  // instead of reading as done (Luis, 10 Dec 2026).
+  await expect(page.locator("p.fragen-question")).toHaveText("Alle Fragen beantwortet – es fehlen noch 2 Angaben, siehe unten.");
 
   for (const topic of ["couple", "work_costs", "insurance", "benefits", "children", "household"]) {
     await page.goto(`/tax/${YEAR}?tab=angaben&thema=${topic}`);
