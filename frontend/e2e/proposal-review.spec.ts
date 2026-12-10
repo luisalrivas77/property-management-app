@@ -668,3 +668,94 @@ test("a Wohnflächenberechnung of several flats: Übernehmen without a click kee
   expect(sent[0]?.key).toBe("property");
   expect(sent[0]?.values ?? {}).not.toHaveProperty("living_area_m2");
 });
+
+// --- Dokumente's panel: the proposal read first (§7.44 (b), D612; §7.45 2, D627) -------------------
+
+const BILL_A = "00000000-0000-4000-8000-0000000000d1";
+const BILL_B = "00000000-0000-4000-8000-0000000000d2";
+
+/** A Zahlungsnachweis whose amount fits neither waiting bill: the code picked none (D149). */
+const PROOF_RECORDS = [
+  {
+    key: "typing",
+    entity_type: "typing",
+    mode: "create",
+    fields: {
+      type: cited("other", 1, "Überweisung"),
+      subtype: cited("payment_proof", 1, "Überweisung"),
+      document_date: cited("2026-11-20", 1, "Erstellt am 20.11.2026"),
+    },
+    notes: [],
+  },
+  {
+    key: "link:document",
+    entity_type: "link",
+    mode: "create",
+    fields: { target_id: { value: null, source: null, derived_from: [], checks: [], confidence: "low" } },
+    options: {
+      target_id: [
+        { value: BILL_A, label: "Rechnung Malerarbeiten vom 03.11.2026, 595,00 € – Betrag passt nicht" },
+        { value: BILL_B, label: "Rechnung Hausmeisterdienst vom 15.10.2026, 357,00 € – Betrag passt nicht" },
+      ],
+    },
+    notes: ["Bitte eine Rechnung wählen oder „keine dieser Rechnungen“."],
+  },
+];
+
+function documentPanel(page: Page) {
+  return page.getByRole("complementary").or(page.getByRole("dialog"));
+}
+
+test("Dokumente's panel opens the form at once when a payment proof's bill is not picked", async ({ page, signedIn }) => {
+  void signedIn;
+  const documentId = await uploadPdf(page, "Zahlungsnachweis-ohne-Rechnung.pdf");
+  const mock: Mock = {
+    list: [proposal(documentId, { kind: "payment_proof", target_mode: "create", records: PROOF_RECORDS })],
+    poll: null,
+    polls: 0,
+    applies: [],
+    apply: () => ({ status: 409, json: { error: "conflict", code: "proposal.already_decided", message: "already decided" } }),
+  };
+  await mockProposals(page, mock);
+
+  await page.goto(`/documents#d-document-${documentId}`);
+  const form = documentPanel(page).getByRole("form", { name: "Vorschlag prüfen" });
+  // Not the read-only cards: the picker is seen before „Übernehmen“.
+  const picker = form.getByRole("radiogroup", { name: "Welche Rechnung dieser Nachweis bezahlt" });
+  await expect(picker).toBeVisible();
+  await expect(picker.getByRole("radio", { name: "keine dieser Rechnungen" })).toBeChecked();
+  await expect(form.getByRole("button", { name: "Ändern" })).toHaveCount(0);
+});
+
+test("Dokumente's panel switches to the form when „Übernehmen“ returns field messages", async ({ page, signedIn }) => {
+  void signedIn;
+  const documentId = await uploadPdf(page, "Kaufvertrag-Panel.pdf");
+  const mock: Mock = {
+    list: [proposal(documentId, { status: "ready", records: CREATE_RECORDS })],
+    poll: null,
+    polls: 0,
+    applies: [],
+    apply: () => ({
+      status: 422,
+      json: {
+        error: "validation",
+        message: "Request validation failed",
+        detail: [{ loc: ["unit", "floor_area_m2"], msg: "Bitte die Wohnfläche angeben.", type: "missing" }],
+      },
+    }),
+  };
+  await mockProposals(page, mock);
+
+  await page.goto(`/documents#d-document-${documentId}`);
+  const form = documentPanel(page).getByRole("form", { name: "Vorschlag prüfen" });
+  // Read first: the two read-only cards and „Ändern“; the records' form is hidden.
+  await expect(form.getByRole("button", { name: "Ändern" })).toBeVisible();
+  const unit = form.getByRole("region", { name: "Einheit WE 3" });
+  await expect(unit).toBeHidden();
+  await form.getByRole("button", { name: "Übernehmen" }).click();
+  await expect.poll(() => mock.applies.length).toBe(1);
+  // The message is shown at its field: the form is open.
+  await expect(unit.getByText("Bitte die Wohnfläche angeben.")).toBeVisible();
+  await expect(unit.getByLabel("Fläche (m²)")).toHaveAttribute("aria-invalid", "true");
+  await expect(form.getByRole("button", { name: "Ändern" })).toHaveCount(0);
+});
