@@ -155,8 +155,9 @@ export function TripsPanel({
   owner: Owner;
   owners: Owner[];
   year: number;
-  /** The owner's deductible sum (the Anlage N draft's components.trips.amount). */
-  amount: string;
+  /** The owner's deductible sum (the Anlage N draft's components.trips.amount); null without
+   * a draft (§7.46 (2), D629: no sum is shown then, never 0,00 €). */
+  amount: string | null;
   onChanged: () => void;
 }) {
   const t = useT(messages);
@@ -261,7 +262,7 @@ function TripsList({
   payments: Map<string, Payment>;
   unpaired: string[];
   owners: Owner[];
-  amount: string;
+  amount: string | null;
 }) {
   const t = useT(messages);
   const f = useFormat();
@@ -271,7 +272,7 @@ function TripsList({
   return (
     <>
       <PanelHead
-        number={f.money(amount)}
+        number={amount !== null ? f.money(amount) : undefined}
         tone="cdr"
         chips={
           <>

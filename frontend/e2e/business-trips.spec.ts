@@ -217,12 +217,29 @@ test("a booking no trip names is a to-do whose button lands on the trips card", 
   await expect(todo.first()).toBeVisible();
   const button = page.getByRole("link", { name: "Dienstreisen zuordnen" }).first();
   await expect(button).toHaveAttribute("href", new RegExp(`tab=anlage-n.*#tax-n-trips$`));
+  // A short window, so the card starts below the fold and only the landing brings it in view.
+  await page.setViewportSize({ width: 1280, height: 360 });
   await button.click();
   const card = page.locator("#tax-n-trips");
   await expect(card).toBeInViewport();
   await expect(card).toContainText("1 Reise aus den Buchungen zuzuordnen");
+
+  // „+ Dienstreise“: an empty form; a trip paid only in cash is saved (no Anlage N draft: the
+  // panel shows no sum).
+  await page.setViewportSize({ width: 1280, height: 900 });
   await card.getByRole("link", { name: "+ Dienstreise" }).click();
-  await expect(page.getByLabel("Bezeichnung")).toBeVisible();
-  await expect(page.getByRole("button", { name: "Speichern" })).toBeVisible();
+  await page.getByLabel("Bezeichnung").fill("Kundentermin bar");
+  await page.getByRole("radio", { name: "Nein" }).click();
+  await page.getByRole("button", { name: "+ Zahlung ohne Buchung hinzufügen" }).click();
+  const cash = page.getByRole("group", { name: "Zahlung ohne Buchung" });
+  await cash.getByLabel("Betrag").fill("38,00");
+  await cash.getByLabel("Datum").fill("2026-10-07");
+  await cash.getByRole("button", { name: "Hinzufügen" }).click();
+  const saved = page.waitForResponse((r) => r.url().endsWith("/api/return-inputs") && r.request().method() === "POST");
+  await page.getByRole("button", { name: "Speichern" }).click();
+  expect((await saved).status()).toBe(201);
+  const trips = await apiCall<{ trips: Trip[] }>(page, "GET", `/api/business-trips?tax_year=${YEAR}`);
+  expect(trips.trips).toHaveLength(1);
+  expect(trips.trips[0]?.row.value.costs[0]).toMatchObject({ kind: "fare", amount: "38.00", allocation_id: null });
 });
 

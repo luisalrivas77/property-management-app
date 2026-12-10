@@ -239,7 +239,14 @@ function DraftView({
       <DetailLayout
         panel={
           tripsDetail.id ? (
-            <TripsPanel trips={trips} owner={owner} owners={owners} year={year} amount={draft?.components?.trips?.amount ?? "0.00"} onChanged={onChanged} />
+            <TripsPanel
+              trips={trips}
+              owner={owner}
+              owners={owners}
+              year={year}
+              amount={draft && !declared ? (draft.components?.trips?.amount ?? "0.00") : null}
+              onChanged={onChanged}
+            />
           ) : openPoint ? (
             <NPointPanel warning={openPoint} ownerId={owner.id} year={year} onChanged={onChanged} onClose={pointDetail.close} />
           ) : selectedLine ? (
