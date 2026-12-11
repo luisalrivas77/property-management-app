@@ -215,7 +215,7 @@ def running_year_cash(
     rows = R.counted_rows(facts, year)
     held = R.in_months(rows, year, first, last)
     current = actual_year_before_tax(facts, year, today, rows=held)
-    found = R.forecast_of(facts, loans, today, rows=rows)
+    found = R.forecast_of(facts, loans, today, rows=held)
     rest = R.rest_in_months(found.rest, first, last) if found is not None else Decimal(0)
     return current.net_cash + rest, first, last
 

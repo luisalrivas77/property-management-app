@@ -405,6 +405,32 @@ def test_the_flat_s_average_leaves_out_the_handover_month_after_its_first():
     assert with_june != actual_year_before_tax(facts, 2026, today, rows=held).net_cash
 
 
+def test_a_first_rent_paid_before_the_first_full_month_is_still_forecast():
+    """Phase 10 §7.46 (5), D632 (review of PR #1043): the forecast reads the same months as the
+    actuals. Handed over on 15 Oct 2026, let from 1 Nov at 850.00 + 180.00; the first rent
+    was paid on 28 Oct with no month in its text, so it counts in October, which the average
+    leaves out. On 20 Nov the average is November and December at 1,030.00 each; the forecast
+    of every row (October's payment taken as paid) had left November out (515.00 a month)."""
+    from hausbuch.services.performance import running_year_cash
+
+    whole = _case("baseline_no_growth_tax_free_sale").facts.resolve()
+    tenancy = whole.tenancies[0]
+    rent = tenancy.rents[0].model_copy(update={"effective_from": date(2026, 11, 1)})
+    tenancy = tenancy.model_copy(update={"start_date": date(2026, 11, 1), "rents": [rent]})
+    paid = [
+        a.model_copy(update={"booking_date": date(2026, 10, 28), "value_date": None})
+        for a in whole.allocations
+        if a.booking_date == date(2026, 7, 2)
+        and a.category in {C.RENT_COLD, C.OPERATING_COSTS_PREPAYMENT}
+    ]
+    assert sum((a.amount for a in paid), Decimal(0)) == Decimal("1030.00")
+    prop = whole.property.model_copy(update={"purchase_date": date(2026, 10, 15)})
+    facts = whole.model_copy(
+        update={"property": prop, "tenancies": [tenancy], "allocations": paid, "loans": []}
+    )
+    assert running_year_cash(facts, {}, date(2026, 11, 20)) == (Decimal("2060.00"), 11, 12)
+
+
 def test_no_step_at_new_year():
     """§7.29 (f) 2 (the review measured +330.00 here): on 31 Dec 2026 case A's 2027 is a
     projected year; on 1 Jan 2027 it is the year so far (January's rent, paid on 29 Dec) plus
