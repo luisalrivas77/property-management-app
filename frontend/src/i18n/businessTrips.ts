@@ -61,6 +61,8 @@ export const businessTrips = defineMessages({
     remove: "Reise entfernen",
     taken: "Eine dieser Zahlungen gehört schon zu einer anderen Reise. Bitte neu laden.",
     failed: "Speichern fehlgeschlagen.",
+    // Phase 4b §16.10 (review of PR #1043): a payment whose booking is no Dienstreise any more
+    gone: "Zählt nicht mehr – diese Zahlung ist keine Dienstreise mehr. Bitte abwählen.",
     otherYear: (year: number) =>
       `Diese Reise gehört zu ${year}. Für eine Reise in einem anderen Jahr bitte diese entfernen und dort neu anlegen.`,
     pickOwner: "Bitte wählen",
@@ -149,6 +151,7 @@ export const businessTrips = defineMessages({
     remove: "Remove trip",
     taken: "One of these payments already belongs to another trip. Please reload.",
     failed: "Saving failed.",
+    gone: "No longer counts – this payment is no longer a business trip. Please untick it.",
     otherYear: (year: number) =>
       `This trip belongs to ${year}. For a trip in another year, remove this one and add it there.`,
     pickOwner: "Please choose",

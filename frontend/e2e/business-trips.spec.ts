@@ -243,3 +243,73 @@ test("a booking no trip names is a to-do whose button lands on the trips card", 
   expect(trips.trips[0]?.row.value.costs[0]).toMatchObject({ kind: "fare", amount: "38.00", allocation_id: null });
 });
 
+
+// Phase 4b §16.10 (review of PR #1043): a payment whose booking was booked away from
+// „Dienstreisen“ counts nothing; the trip's form marks it „Zählt nicht mehr …“, a save that keeps
+// it is refused with that same sentence (not „Speichern fehlgeschlagen.“), and unticking it saves.
+test("a payment booked away from Dienstreisen is marked in the trip form and must be unticked", async ({ page, signedIn }) => {
+  void signedIn;
+  const gone = "Zählt nicht mehr – diese Zahlung ist keine Dienstreise mehr. Bitte abwählen.";
+  const owner = await apiCall<{ id: string }>(page, "POST", "/api/owners", { full_name: "A. Muster", church_tax: false });
+  await apiCall(page, "POST", "/api/income-inputs", {
+    kind: "expected_gross_pay",
+    tax_year: YEAR,
+    owner_id: owner.id,
+    value: { amount: "48000.00" },
+    supersedes_id: null,
+    withdrawn: false,
+  });
+  const account = await apiCall<{ id: string }>(page, "POST", "/api/accounts", {
+    label: "Girokonto",
+    bank: "Sparkasse",
+    iban: "DE50100000000000000001",
+    purpose: "private",
+    opening_balance: "0.00",
+    opening_balance_on: "2026-03-31",
+  });
+  await apiCall(page, "POST", `/api/accounts/${account.id}/ownership`, {
+    shares: [{ owner_id: owner.id, share_numerator: 1, share_denominator: 1 }],
+  }, 200);
+  await page.goto(`/accounts/${account.id}`);
+  await page.getByLabel("Kontoauszug hochladen").setInputFiles(ZIP);
+  await expect(page.getByRole("status").filter({ hasText: "Importiert: camt052.zip" })).toContainText("abgestimmt");
+  const lines = await apiCall<{ id: string; amount: string }[]>(page, "GET", `/api/accounts/${account.id}/transactions`);
+  const debit = lines.find((line) => line.amount.startsWith("-"));
+  if (!debit) throw new Error("the sample has no payment");
+  const book = (category: string) =>
+    apiCall(page, "PUT", `/api/transactions/${debit.id}/allocations`, {
+      allocation_set: {
+        transaction_id: debit.id,
+        allocations: [{ amount: debit.amount, category }],
+        method: "user",
+        confidence: "1.000",
+      },
+      learn_rule: false,
+    });
+  await book("hh_business_travel");
+  const { proposals } = await apiCall<{ proposals: { costs: unknown[] }[] }>(page, "GET", `/api/business-trips?tax_year=${YEAR}`);
+  await apiCall(page, "POST", "/api/return-inputs", {
+    owner_id: owner.id,
+    kind: "business_trip",
+    tax_year: YEAR,
+    value: { label: "Kundentermin Bahn", reimbursement: "none", costs: proposals[0]?.costs ?? [] },
+  });
+  await book("hh_other"); // booked away: the trip's payment counts nothing now
+
+  await page.goto(`/tax/${YEAR}?tab=anlage-n&eigentuemer=${owner.id}`);
+  await page.getByRole("link", { name: "Dienstreisen", exact: true }).click();
+  await page.getByRole("link", { name: /^Kundentermin Bahn/ }).click();
+  const payments = page.getByRole("group", { name: "Zahlungen" });
+  await expect(payments).toContainText(gone);
+
+  const refused = page.waitForResponse((r) => r.url().endsWith("/api/return-inputs") && r.request().method() === "POST");
+  await page.getByRole("button", { name: "Speichern" }).click();
+  expect((await refused).status()).toBe(422);
+  await expect(page.locator(".notice-error").filter({ hasText: gone })).toBeVisible();
+  await expect(page.getByText("Speichern fehlgeschlagen.")).toHaveCount(0);
+
+  await payments.getByRole("checkbox").first().uncheck();
+  const saved = page.waitForResponse((r) => r.url().endsWith("/api/return-inputs") && r.request().method() === "POST");
+  await page.getByRole("button", { name: "Speichern" }).click();
+  expect((await saved).status()).toBe(201);
+});

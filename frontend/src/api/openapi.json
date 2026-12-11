@@ -446,7 +446,7 @@
       },
       "post": {
         "summary": "Return Input Create",
-        "description": "One new row and its event (owner.return_input_recorded, or\nworkspace.return_input_recorded for the household kinds). 422 return_input.scope_invalid,\nreturn_input.not_current, return_input.carried_from_invalid,\nreturn_input.work_room_conflict, return.childcare_age, return.household_services_cash,\nanlage_n.useful_life_missing, tax.no_rule_set (a yearly row before 2026); 404 for an\nunknown owner, document or referenced row; 409 return_input.trip_booking_taken (a booking\nanother current trip names, phase 4b D398).",
+        "description": "One new row and its event (owner.return_input_recorded, or\nworkspace.return_input_recorded for the household kinds). 422 return_input.scope_invalid,\nreturn_input.not_current, return_input.carried_from_invalid,\nreturn_input.work_room_conflict, return.childcare_age, return.household_services_cash,\nanlage_n.useful_life_missing, tax.no_rule_set (a yearly row before 2026),\nreturn_input.trip_booking_gone (a booking that is no Dienstreisen line any more) and\nreturn_input.trip_booking_twice (two bookings that are one line now; phase 4b §16.10);\n404 for an unknown owner, document or referenced row; 409 return_input.trip_booking_taken\n(a booking another current trip names, phase 4b D398).",
         "operationId": "return_input_create_api_return_inputs_post",
         "requestBody": {
           "required": true,
@@ -19960,6 +19960,14 @@
             },
             "type": "array",
             "title": "Warnings"
+          },
+          "gone_booking_ids": {
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "type": "array",
+            "title": "Gone Booking Ids"
           }
         },
         "additionalProperties": false,

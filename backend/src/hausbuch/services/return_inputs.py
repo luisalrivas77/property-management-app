@@ -679,6 +679,12 @@ def _check_work_room(conn: Connection, data: ReturnInputCreate) -> None:
 
 
 TRIP_BOOKING_TAKEN = "return_input.trip_booking_taken"
+# Phase 4b §16.10 (review of PR #1043): a booking the trip names stands for no Dienstreisen row
+# any more (booked away, none free on its transaction): 422, the form says „Bitte abwählen“
+TRIP_BOOKING_GONE = "return_input.trip_booking_gone"
+# §16.10: two bookings of the trip stand for the same row (a superseded booking and its
+# successor): 422, it would count twice
+TRIP_BOOKING_TWICE = "return_input.trip_booking_twice"
 
 
 def _check_trip(conn: Connection, data: ReturnInputCreate) -> None:
@@ -708,27 +714,52 @@ def _check_trip(conn: Connection, data: ReturnInputCreate) -> None:
         for row in list_return_inputs(conn, kind=K.BUSINESS_TRIP)
         if row.id != data.supersedes_id and isinstance(row.value, BusinessTripFact)
     ]
-    now = resolve_bookings(conn, {*ids, *(i for _, t in others for i in t.booking_ids())})
+    # the other trips first: a free row of a line merged back stays the trip that had it
+    now = resolve_bookings(conn, [*(t for _, t in others), v])
 
     def line_of(i: UUID) -> tuple[Decimal | None, list[Decimal]]:
         """The booking's own amount while it is a current line, and its rows' amounts."""
         rows = now.get(i, [])
         return next((amount for x, amount in rows if x == i), None), [a for _, a in rows]
 
+    # §16.10: two bookings of the trip that are one row now would count it twice: a superseded
+    # booking and its successor (by the chain), or a superseded booking that found no row of
+    # its own beside another booking of the trip on the same line (a split merged back)
+    seen: dict[UUID, UUID] = {}
+    for i in ids:
+        for x in {i, *(x for x, _ in now.get(i, []))}:
+            if seen.setdefault(x, i) != i:
+                raise _violation(
+                    TRIP_BOOKING_TWICE, f"bookings {seen[x]} and {i} are the same line now"
+                )
+    for i in ids:
+        if i not in now.superseded or now.get(i):
+            continue
+        line = now.transaction_of.get(i)
+        if any(now.transaction_of.get(x) == line for j in ids if j != i for x, _ in now[j]):
+            raise _violation(TRIP_BOOKING_TWICE, f"booking {i} is another booking's line now")
+
     for cost in v.costs:
         if cost.allocation_id is None:
             continue
         line, amounts = line_of(cost.allocation_id)
-        # superseded (line None): a payment among its successors, the cost capped when read
-        paid = any(a < 0 for a in amounts)
-        if not (line < 0 and cost.amount <= -line if line is not None else paid):
+        if cost.allocation_id in now.superseded:
+            # a payment among the rows it stands for passes, the cost capped when read
+            if not any(a < 0 for a in amounts):
+                raise _violation(
+                    TRIP_BOOKING_GONE,
+                    f"booking {cost.allocation_id} is no Dienstreisen payment any more",
+                )
+        elif line is None or line >= 0 or cost.amount > -line:
             raise _violation(
                 RETURN_INPUT_SCOPE_INVALID,
                 f"booking {cost.allocation_id} is no Dienstreisen payment of at least the cost",
             )
     for i in v.reimbursement_allocation_ids:
         line, amounts = line_of(i)
-        if not (line > 0 if line is not None else any(a > 0 for a in amounts)):
+        if i in now.superseded and not any(a > 0 for a in amounts):
+            raise _violation(TRIP_BOOKING_GONE, f"booking {i} is no Dienstreisen payback any more")
+        if i not in now.superseded and (line is None or line <= 0):
             raise _violation(RETURN_INPUT_SCOPE_INVALID, f"booking {i} is no Dienstreisen payback")
     taken = named_now(v, now)
     for other_id, other in others:

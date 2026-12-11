@@ -434,6 +434,8 @@ function TripForm({
     })),
   );
   const pairedIds = reimbursement === "none" ? [] : paybacks.filter((p) => p.included).map((p) => p.id);
+  // §16.10: the bookings of this trip that are no Dienstreise any more (served ids only)
+  const gone = new Set(view?.gone_booking_ids ?? []);
   const pairedCents = pairedIds.reduce((sum, id) => sum + cents(payments.get(id)?.amount), 0);
   const typed = reimbursement === "partial" ? toMoneyString(reimbursed) : null;
   const belowPaybacks = typed != null && typed.ok && cents(typed.value) < pairedCents;
@@ -569,10 +571,15 @@ function TripForm({
       else onSaved(view ? row.id : null);
     } catch (err) {
       const codes = err instanceof ApiError && err.body ? ruleCodes(err.body) : [];
+      const goneKept = [...costs.filter((c) => c.included).map((c) => c.allocation_id), ...pairedIds].some(
+        (id) => id != null && gone.has(id),
+      );
       setError(
         err instanceof ApiError && (err.status === 409 || codes.includes("return_input.trip_booking_taken"))
           ? t.taken
-          : t.failed,
+          : codes.includes("return_input.trip_booking_gone") || (err instanceof ApiError && err.status === 422 && goneKept)
+            ? t.gone
+            : t.failed,
       );
     } finally {
       setBusy(false);
@@ -770,6 +777,7 @@ function TripForm({
                     <span>
                       {p?.payee ?? kindText(t, c.kind)}
                       <span className="k-sub">{c.paid_on ? f.date(c.paid_on) : ""}</span>
+                      {gone.has(c.allocation_id) ? <span className="k-sub tax-k-gone">{t.gone}</span> : null}
                     </span>
                   </span>
                   <b>{f.money(c.amount)}</b>
@@ -780,7 +788,8 @@ function TripForm({
               ? null
               : paybacks.map((pb, index) => {
                   const p = payments.get(pb.id);
-                  return p ? (
+                  const lost = gone.has(pb.id);
+                  return p || lost ? (
                     <label key={pb.id} className="tax-k-pay tax-k-bank">
                       <span className="tax-k-pay-n">
                         <input
@@ -789,11 +798,12 @@ function TripForm({
                           onChange={(e) => setPaybacks(paybacks.map((x, i) => (i === index ? { ...x, included: e.target.checked } : x)))}
                         />
                         <span>
-                          {t.payback}: {p.payee ?? ""}
-                          <span className="k-sub">{f.date(p.booking_date)}</span>
+                          {t.payback}: {p?.payee ?? ""}
+                          <span className="k-sub">{p ? f.date(p.booking_date) : ""}</span>
+                          {lost ? <span className="k-sub tax-k-gone">{t.gone}</span> : null}
                         </span>
                       </span>
-                      <b>{f.money(p.amount)}</b>
+                      {p ? <b>{f.money(p.amount)}</b> : null}
                     </label>
                   ) : null;
                 })}

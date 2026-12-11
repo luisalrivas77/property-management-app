@@ -324,3 +324,73 @@ def test_a_trip_follows_its_booking_when_the_line_is_split(client_a):
     assert "anlage_n.trip_booking_gone" in {p["code"] for p in guide["points"]}
     again = client_a.post("/api/return-inputs", json=trip | {"supersedes_id": saved["id"]})
     assert again.status_code == 422, again.text
+    assert "return_input.trip_booking_gone" in again.text  # the form's „Bitte abwählen“
+    (view,) = _trips(client_a)["trips"]
+    assert view["gone_booking_ids"] == [proposal["costs"][0]["allocation_id"]]
+
+
+@pytest.mark.parametrize("dienst_first", [True, False], ids=["dienst_first", "private_first"])
+def test_a_trip_keeps_its_part_when_the_line_is_reordered_or_merged_back(
+    client_a, monkeypatch, dienst_first
+):
+    """Phase 4b §16.10 (second review of PR #1043): the chain is positional (a new set's row i
+    names old row i), so a split re-saved in another order, or merged back to one row, may
+    link the trip's booking to the private part or to nothing. The booking then takes the
+    Dienstreisen row of its transaction no trip takes: the trip keeps its saved 250-like part
+    (capped by its saved cost), no to-do, no second proposal, nothing gone; both orders of the
+    old rows. A trip naming the superseded part and its successor is refused (counts twice)."""
+    from test_anlage_n_exports import _pay
+
+    from hausbuch.services import allocations as service
+
+    real = service.current_allocations
+
+    def ordered(conn, transaction_id):
+        rows = real(conn, transaction_id)
+        return sorted(rows, key=lambda a: (a.category == "hh_business_travel") != dienst_first)
+
+    monkeypatch.setattr(service, "current_allocations", ordered)
+    owner, debits = _setup(client_a)
+    line = next(d for d in debits if Decimal(d["amount"]) <= Decimal("-6.00"))
+    whole = -Decimal(line["amount"])
+    private = Decimal("5.00")
+    part = whole - private
+    _pay(client_a, owner, "40000.00")
+    _split(client_a, line, [(str(-part), "hh_business_travel"), (str(-private), "hh_other")])
+    (proposal,) = _trips(client_a)["proposals"]
+    trip = {
+        "owner_id": owner,
+        "kind": "business_trip",
+        "tax_year": 2026,
+        "value": {"label": "Dienstreise", "reimbursement": "none", "costs": proposal["costs"]},
+    }
+    create(client_a, "/api/return-inputs", trip)
+    named = proposal["costs"][0]["allocation_id"]
+
+    def unchanged(cost: Decimal) -> dict:
+        got = _trips(client_a)
+        assert got["proposals"] == []
+        (view,) = got["trips"]
+        assert view["gone_booking_ids"] == []
+        assert Decimal(view["detail"]["deductible"]) == cost
+        codes = {p["code"] for p in ok(client_a.get("/api/tax/2026/guide"))["points"]}
+        assert not codes & {"anlage_n.trips_unassigned", "anlage_n.trip_booking_gone"}
+        assert _trip_costs(client_a, owner) == cost
+        return view
+
+    # the split re-saved with its rows the other way round (finding 6's shape)
+    _split(client_a, line, [(str(-private), "hh_other"), (str(-part), "hh_business_travel")])
+    unchanged(part)
+    # merged back to one Dienstreisen row: the trip keeps its saved cost, the row is taken
+    _split(client_a, line, [(line["amount"], "hh_business_travel")])
+    view = unchanged(part)
+    (cost,) = view["row"]["value"]["costs"]
+    assert cost["allocation_id"] != named and Decimal(cost["amount"]) == part
+
+    twice = trip | {
+        "supersedes_id": view["row"]["id"],
+        "value": trip["value"] | {"costs": [proposal["costs"][0], cost]},
+    }
+    refused = client_a.post("/api/return-inputs", json=twice)
+    assert refused.status_code == 422, refused.text
+    assert "return_input.trip_booking_twice" in refused.text

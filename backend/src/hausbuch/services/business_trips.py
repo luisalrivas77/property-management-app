@@ -14,9 +14,15 @@ line supersedes its rows with new ids (services/allocations.record_set, each new
 old one in `supersedes_id`), so a booking a trip names stands for the current „Dienstreisen“
 rows its chain leads to on the same transaction: itself while it is one, its successors that
 are one after a change, none when the line was booked away (gone: the cost counts nothing, the
-trip says so with anlage_n.trip_booking_gone). A cost on a superseded booking moves to its
-successors, at most their amount (`current_trip`), so a split of 300 into 250 Dienstreisen and
-50 private counts 250; the taken set, the figures, the write's checks and its 409 all read it.
+trip says so with anlage_n.trip_booking_gone). The chain is positional (row i of a new set
+names old row i, extra rows the last old one), so a booking whose chain reaches no Dienstreisen
+row falls back to the Dienstreisen rows of its transaction no trip takes (by name or by chain,
+earlier trips first): a split line merged back, or re-saved in another order, stays the trip's.
+A cost on a superseded booking moves to those rows, at most their amount and never above the
+cost as saved (`current_trip`), so a split of 300 into 250 Dienstreisen and 50 private counts
+250, and so does the trip after the line is merged back to 300 (the difference is the user's to
+adjust; the row is taken, no second proposal). The taken set, the figures, the write's checks
+and its 409 all read it.
 """
 
 from collections.abc import Iterable, Mapping, Sequence
@@ -77,20 +83,40 @@ def _lines_query():
     ).where(_is_trip_line())
 
 
-def resolve_bookings(
-    conn: Connection, ids: Iterable[UUID]
-) -> dict[UUID, list[tuple[UUID, Decimal]]]:
-    """Every id → the current Dienstreisen rows it stands for (module doc), in the order they
-    were written: one query over every allocation row of the transactions holding the ids,
-    the chain walked here. An id unknown or booked away maps to []."""
-    wanted = sorted(set(ids), key=str)
+class Resolved(dict[UUID, list[tuple[UUID, Decimal]]]):
+    """resolve_bookings' answer; `superseded`: the named bookings a changed answer replaced
+    (a gone one of these is „keine Dienstreise mehr“: return_input.trip_booking_gone);
+    `transaction_of`: every row read → its transaction (the write's twice check)."""
+
+    superseded: frozenset[UUID] = frozenset()
+    transaction_of: Mapping[UUID, UUID] = {}
+
+
+def resolve_bookings(conn: Connection, trips: Iterable[BusinessTripFact]) -> Resolved:
+    """Every booking the trips name → the current Dienstreisen rows it stands for (module doc),
+    in the order they were written: one query over every allocation row of the transactions
+    holding the bookings, the chain walked here. A booking whose chain reaches no row of its
+    sign (a payment for a cost, a credit for a payback) takes the rows of that sign on its
+    transaction that no trip takes, in the trips' order (earlier trips first); with none, or
+    unknown, it maps to [] (gone)."""
+    trips = list(trips)
+    costs = [c.allocation_id for t in trips for c in t.costs if c.allocation_id is not None]
+    paybacks = [i for t in trips for i in t.reimbursement_allocation_ids]
+    wanted = sorted({*costs, *paybacks}, key=str)
     if not wanted:
-        return {}
+        return Resolved()
     a = allocation_table.c
     held = select(a.transaction_id).where(a.id.in_(wanted))
     rows = conn.execute(
         _joined(
-            select(a.id, a.supersedes_id, a.status, a.amount, _is_trip_line().label("trip_line"))
+            select(
+                a.id,
+                a.transaction_id,
+                a.supersedes_id,
+                a.status,
+                a.amount,
+                _is_trip_line().label("trip_line"),
+            )
         )
         .where(a.transaction_id.in_(held))
         .order_by(a.recorded_at, a.id)
@@ -101,15 +127,46 @@ def resolve_bookings(
         if r.supersedes_id is not None:
             after.setdefault(r.supersedes_id, []).append(r.id)
 
-    def now(i: UUID) -> list[tuple[UUID, Decimal]]:
+    def chain(i: UUID) -> list[tuple[UUID, Decimal]]:
         r = by_id.get(i)
         if r is None:
             return []
         if r.status != AllocationStatus.SUPERSEDED.value:
             return [(r.id, r.amount)] if r.trip_line else []
-        return [x for s in after.get(i, []) for x in now(s)]
+        return [x for s in after.get(i, []) for x in chain(s)]
 
-    return {i: now(i) for i in wanted}
+    now = Resolved((i, chain(i)) for i in wanted)
+    now.superseded = frozenset(
+        i for i in wanted if i in by_id and by_id[i].status == AllocationStatus.SUPERSEDED.value
+    )
+    now.transaction_of = {r.id: r.transaction_id for r in rows}
+    taken = {*wanted, *(x for found in now.values() for x, _ in found)}
+    credit = set(paybacks)
+    # the trips' order, each booking once; only a superseded booking falls back (a current row
+    # that is no Dienstreisen line is gone: the line itself was never a trip's)
+    for i in dict.fromkeys(i for t in trips for i in t.booking_ids()):
+
+        def fits(amount: Decimal, i: UUID = i) -> bool:
+            return amount > 0 if i in credit else amount < 0
+
+        known = by_id.get(i)
+        if known is None or known.status != AllocationStatus.SUPERSEDED.value:
+            continue
+        if any(fits(amount) for _, amount in now[i]):
+            continue
+        tx = known.transaction_id
+        free = [
+            (r.id, r.amount)
+            for r in rows
+            if r.transaction_id == tx
+            and r.trip_line
+            and r.status != AllocationStatus.SUPERSEDED.value
+            and r.id not in taken
+            and fits(r.amount)
+        ]
+        now[i] = free
+        taken |= {x for x, _ in free}
+    return now
 
 
 def current_trip(fact: BusinessTripFact, now: Bookings) -> tuple[BusinessTripFact, set[UUID]]:
@@ -164,8 +221,7 @@ def current_trips[Row: ReturnInputFact](
 ) -> tuple[list[Row], set[UUID]]:
     """`rows` with every business trip on the current rows (`current_trip`) and the bookings
     gone; one read (`resolve_bookings`), none when no trip names a booking."""
-    trips = [r for r in rows if isinstance(r.value, BusinessTripFact)]
-    now = resolve_bookings(conn, (i for r in trips for i in r.value.booking_ids()))  # type: ignore[union-attr]
+    now = resolve_bookings(conn, (r.value for r in rows if isinstance(r.value, BusinessTripFact)))
     if not now:
         return list(rows), set()
     gone: set[UUID] = set()
@@ -238,7 +294,7 @@ def unassigned_trips(conn: Connection, tax_year: int) -> list[TripProposal]:
 def _taken(conn: Connection, every: Sequence[ReturnInput]) -> set[UUID]:
     """The bookings the current trips take, on the current rows (`named_now`)."""
     trips = [r.value for r in every if isinstance(r.value, BusinessTripFact)]
-    now = resolve_bookings(conn, (i for t in trips for i in t.booking_ids()))
+    now = resolve_bookings(conn, trips)
     return {i for t in trips for i in named_now(t, now)}
 
 
@@ -250,7 +306,7 @@ def business_trips(conn: Connection, tax_year: int) -> BusinessTrips:
     rs = rules_for(tax_year)
     every = list_return_inputs(conn, kind=ReturnInputKind.BUSINESS_TRIP)
     trips = [r.value for r in every if isinstance(r.value, BusinessTripFact)]
-    now = resolve_bookings(conn, (i for t in trips for i in t.booking_ids()))
+    now = resolve_bookings(conn, trips)
     taken = {i for t in trips for i in named_now(t, now)}
     lines = trip_lines(conn, tax_year=tax_year)
     proposed = trip_proposals(lines, taken)
@@ -266,7 +322,14 @@ def business_trips(conn: Connection, tax_year: int) -> BusinessTrips:
             row.model_dump(exclude={"workspace_id", "recorded_at", "recorded_by"})
         )
         result = trip_result(fact, tax_year, rs, gone)
-        views.append(BusinessTripView(row=row, detail=result.detail, warnings=result.warnings))
+        views.append(
+            BusinessTripView(
+                row=row,
+                detail=result.detail,
+                warnings=result.warnings,
+                gone_booking_ids=sorted(gone, key=str),
+            )
+        )
     named = {i for r in rows for i in r.value.booking_ids()}  # type: ignore[union-attr]
     by_id = {x.allocation_id: x for x in lines}
     missing = named - set(by_id)

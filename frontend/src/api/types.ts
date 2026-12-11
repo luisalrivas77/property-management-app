@@ -118,9 +118,11 @@ export interface paths {
          *     workspace.return_input_recorded for the household kinds). 422 return_input.scope_invalid,
          *     return_input.not_current, return_input.carried_from_invalid,
          *     return_input.work_room_conflict, return.childcare_age, return.household_services_cash,
-         *     anlage_n.useful_life_missing, tax.no_rule_set (a yearly row before 2026); 404 for an
-         *     unknown owner, document or referenced row; 409 return_input.trip_booking_taken (a booking
-         *     another current trip names, phase 4b D398).
+         *     anlage_n.useful_life_missing, tax.no_rule_set (a yearly row before 2026),
+         *     return_input.trip_booking_gone (a booking that is no Dienstreisen line any more) and
+         *     return_input.trip_booking_twice (two bookings that are one line now; phase 4b §16.10);
+         *     404 for an unknown owner, document or referenced row; 409 return_input.trip_booking_taken
+         *     (a booking another current trip names, phase 4b D398).
          */
         post: operations["return_input_create_api_return_inputs_post"];
         delete?: never;
@@ -7788,6 +7790,8 @@ export interface components {
             detail: components["schemas"]["TripDetail"];
             /** Warnings */
             warnings?: components["schemas"]["DraftWarning"][];
+            /** Gone Booking Ids */
+            gone_booking_ids?: string[];
         };
         /**
          * BusinessTrips
