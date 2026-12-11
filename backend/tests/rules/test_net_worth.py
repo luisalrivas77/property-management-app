@@ -228,3 +228,18 @@ def test_payouts_take_a_depot_at_most_to_zero():
     assert net_worth.payout_counted([d("50")], d("200")) == [d("50")]
     assert net_worth.payout_counted([d("50")], d("0")) == [d("0")]
     assert net_worth.payout_counted([d("50")], d("-5")) == [d("0")]
+
+
+def test_a_payout_the_depots_own_debit_already_holds_is_booked():
+    """D644 amended: a debit of the same euros on the credit's day or up to three banking days
+    before stands for one payout; another amount, an older day or a used debit does not."""
+    thu = date(2026, 10, 29)
+    debits = [(date(2026, 10, 27), Decimal("150.00"))]
+    assert net_worth.payouts_booked([(thu, Decimal("150.00"))], debits) == [True]
+    assert net_worth.payouts_booked([(thu, Decimal("149.00"))], debits) == [False]
+    assert net_worth.payouts_booked(
+        [(thu, Decimal("150.00"))], [(date(2026, 10, 23), Decimal("150.00"))]
+    ) == [False]
+    two = [(thu, Decimal("150.00")), (thu, Decimal("150.00"))]
+    assert net_worth.payouts_booked(two, debits) == [True, False]
+    assert net_worth.payouts_booked([(thu, Decimal("150.00"))], []) == [False]

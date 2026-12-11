@@ -103,6 +103,7 @@ from hausbuch.db.tables import statement_import as import_table
 from hausbuch.db.tables import transaction as transaction_table
 from hausbuch.db.tables import valuation_snapshot as snapshot_table
 from hausbuch.rules import errors as E
+from hausbuch.rules import matching as rules_matching
 from hausbuch.rules import net_worth as rules
 from hausbuch.rules import valuation
 from hausbuch.rules.errors import RuleError
@@ -290,7 +291,10 @@ def _transfers_out(conn: Connection) -> list[_Transit]:
 
     Phase 10 §7.47 11 (D644): the same query also reads the credits whose live rows are all
     confirmed transfers in and whose counterparty IBAN (an extra IBAN of §7.47 2 included)
-    names exactly one own depot other than its own account (`payout`)."""
+    names exactly one own depot other than its own account (`payout`). D644 amended
+    (11 Dec 2026): a payout whose cash-out the depot's own lines already hold
+    (rules.payouts_booked) is left out, so it is never taken off the depot twice; one more
+    read, only when a payout is found."""
     t, a, imp = transaction_table.c, allocation_table.c, import_table.c
     out_rows = select(a.transaction_id).where(
         a.status == AllocationStatus.CONFIRMED.value,
@@ -368,7 +372,43 @@ def _transfers_out(conn: Connection) -> list[_Transit]:
                 payout=payout,
             )
         )
-    return found
+    return _without_booked_payouts(conn, found)
+
+
+def _without_booked_payouts(conn: Connection, found: list[_Transit]) -> list[_Transit]:
+    """D644 amended: the payouts whose cash-out a reconciled line of their depot already
+    holds, left out (rules.payouts_booked). One read of the depots' debits over the payouts'
+    days, only when there is a payout not linked (a linked one counts nowhere anyway)."""
+    open_payouts = [m for m in found if m.payout and not m.linked]
+    if not open_payouts:
+        return found
+    t, imp = transaction_table.c, import_table.c
+    first = rules_matching.subtract_banking_days(
+        min(m.paid_on for m in open_payouts), rules_matching.TRANSFER_WINDOW_BANKING_DAYS
+    )
+    debits: dict[UUID, list[tuple[date, Decimal]]] = defaultdict(list)
+    for r in conn.execute(
+        select(t.account_id, t.booking_date, t.amount)
+        .join(import_table, imp.id == t.import_id)
+        .where(
+            t.account_id.in_(sorted({m.receiver for m in open_payouts}, key=str)),
+            t.amount < 0,
+            t.excluded_as_duplicate_of.is_(None),
+            imp.status == ImportStatus.RECONCILED.value,
+            t.booking_date >= first,
+            t.booking_date <= max(m.paid_on for m in open_payouts),
+        )
+    ):
+        debits[r.account_id].append((r.booking_date, -r.amount))
+    booked: set[UUID] = set()
+    by_depot: dict[UUID, list[_Transit]] = defaultdict(list)
+    for move in open_payouts:
+        by_depot[move.receiver].append(move)
+    for depot_id, moves in by_depot.items():
+        moves.sort(key=lambda m: (m.paid_on, str(m.transaction_id)))
+        held = rules.payouts_booked([(m.paid_on, m.amount) for m in moves], debits[depot_id])
+        booked |= {m.transaction_id for m, b in zip(moves, held, strict=True) if b}
+    return [m for m in found if m.transaction_id not in booked]
 
 
 def transit_label(receiver: str) -> str:

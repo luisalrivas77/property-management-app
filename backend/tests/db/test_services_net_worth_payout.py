@@ -114,3 +114,38 @@ def test_a_depot_statement_covering_the_payout_takes_nothing_off(run, read, fres
     seen = read(ws, net_worth.net_worth, ON)
     assert _paid(seen) == []
     assert seen.total == Decimal("1200.00")  # the depot's own statement holds the debit
+
+
+def test_a_cash_out_the_depots_statement_already_holds_is_not_taken_off_again(
+    run, read, fresh_workspaces
+):
+    """D644 amended (11 Dec 2026): the depot's statement ends on 27 Oct and holds the 150 €
+    cash-out that day; the current account's credit is booked on 29 Oct, after the depot's
+    history ends. The depot's value already lacks the money, so no „ausgezahlt“ line takes it
+    off a second time."""
+    ws, _ = fresh_workspaces
+    current = _account(
+        run, ws, "Girokonto", AccountKind.BANK_CURRENT, iban=CURRENT_IBAN, opening="1000.00"
+    )
+    depot = _account(run, ws, "Depot", AccountKind.DEPOT, iban=DEPOT_IBAN)
+    cashed_out = date(2026, 10, 27)
+
+    def stored(ctx):
+        statement = _import(ctx, current, date(2026, 7, 1), ON)
+        credit = _line(ctx, current, statement, CREDITED_ON, "150.00", iban=DEPOT_IBAN)
+        cash = _import(ctx, depot, date(2026, 7, 1), cashed_out)
+        _line(ctx, depot, cash, date(2026, 10, 1), "200.00")
+        _line(ctx, depot, cash, cashed_out, "-150.00")
+        return credit
+
+    credit = run(ws, stored, now=NOW)
+    _book(run, ws, credit, "150.00", C.INTERNAL_TRANSFER_IN)
+    seen = read(ws, net_worth.net_worth, ON)
+    assert _paid(seen) == []
+    balances = {
+        line.account_id: line.value_eur
+        for line in seen.lines
+        if line.kind is NetWorthLineKind.ACCOUNT
+    }
+    assert balances == {current: Decimal("1150.00"), depot: Decimal("50.00")}
+    assert seen.total == Decimal("1200.00")  # the 150 € taken off once
