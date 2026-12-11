@@ -1552,9 +1552,13 @@ def choose_portfolio(
     """§7.47 12 (D645): POST /transactions/{id}/portfolio, the answer to „Aus welchem
     Portfolio?“: transaction.portfolio_chosen on the line (append-only; a later answer
     supersedes it), then the line is matched against the chosen depot's legs at once
-    (services.transfers.link_leg), so a statement already there links it. 404 for an unknown
+    (services.transfers.link_after_answer, which then tries the transfer legs near it on the
+    depots holding the IBAN), so a statement already there links it. 404 for an unknown
     line; 409 when the line names no IBAN that depot shares with others, or is linked already."""
-    from .transfers import link_leg, shared_ibans  # transfers imports this module's callers
+    from .transfers import (  # transfers imports this module's callers
+        link_after_answer,
+        shared_ibans,
+    )
 
     t = transaction_table.c
     line = ctx.conn.execute(
@@ -1578,7 +1582,7 @@ def choose_portfolio(
         TransactionPortfolioChosen(account_id=body.account_id),
         effective_date=line.booking_date,
     )
-    return PortfolioChosen(linked=link_leg(ctx, transaction_id) is not None)
+    return PortfolioChosen(linked=link_after_answer(ctx, transaction_id, holders))
 
 
 def _depot_checks(conn: Connection) -> list[tuple[Row, Row]]:

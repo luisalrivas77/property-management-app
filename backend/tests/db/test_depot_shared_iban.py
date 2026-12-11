@@ -183,3 +183,76 @@ def test_a_debits_tick_teaches_one_depot_only(world, bank, portfolios):
     _book(world, deposit, "-250.00", C.INTERNAL_TRANSFER_OUT)
     assert _link(world, deposit, cash_in, tick=True).iban_learned is T.LEARNED
     assert [len(_extras(world, d)) for d in (rente, kinder, reise)] == [0, 1, 0]
+
+
+def _pairs(world: World) -> set[tuple]:
+    from hausbuch.db.tables import transfer_link as link_table
+
+    k = link_table.c
+    return set(
+        world.query(
+            lambda c: (
+                c.execute(
+                    select(k.out_transaction_id, k.in_transaction_id).where(
+                        k.superseded_by.is_(None)
+                    )
+                )
+                .tuples()
+                .all()
+            )
+        )
+    )
+
+
+def test_two_equal_payouts_from_two_portfolios_link_after_both_answers(world, bank, portfolios):
+    """Review of 11 Dec 2026: two payouts of 500 € a day apart, from two portfolios whose
+    cash-outs are booked. After both answers both pairs are linked, whichever answer settles
+    which (the answer tries the transfer legs near the payout on the depots holding the IBAN)
+    and no transfer card is left."""
+    from datetime import timedelta
+
+    from hausbuch.schemas.api import PortfolioChosenBody
+    from hausbuch.services import transfers
+
+    rente, kinder, _reise, _ = portfolios
+    _payout_ticked(world, bank, rente, amount="77.00")
+    before = _pairs(world)
+    day = date(2026, 11, 9)
+    out_rente = rente.line(day, "-500.00", purpose="Auszahlung")
+    out_kinder = kinder.line(day, "-500.00", purpose="Auszahlung")
+    for tx in (out_rente, out_kinder):
+        _book(world, tx, "-500.00", C.INTERNAL_TRANSFER_OUT)
+    first = bank.line(day, "500.00", name="quirion", iban=CLEARING, purpose="Auszahlung")
+    second = bank.line(day + timedelta(days=1), "500.00", name="quirion", iban=CLEARING)
+    for tx in (first, second):
+        _book(world, tx, "500.00", C.INTERNAL_TRANSFER_IN)
+    assert _pairs(world) == before
+    world.cmd(accounts.choose_portfolio, first, PortfolioChosenBody(account_id=rente.account_id))
+    world.cmd(accounts.choose_portfolio, second, PortfolioChosenBody(account_id=kinder.account_id))
+    assert _pairs(world) - before == {(out_rente, first), (out_kinder, second)}
+    assert world.query(transfers.open_transfers, date(2027, 1, 15)) == []
+    assert world.query(accounts.portfolio_items) == []
+
+
+def test_an_answered_payout_books_the_chosen_depots_unbooked_cash_out(world, bank, portfolios):
+    """Review of 11 Dec 2026: the answered payout names the chosen depot as its own IBAN would,
+    so that depot's cash-out, not booked yet, is booked as the transfer's leg and linked when
+    the depot's statement is imported (relink)."""
+    from db.test_services_transfer_named_leg import _booked
+
+    from hausbuch.schemas.api import PortfolioChosenBody
+    from hausbuch.services import transfers
+
+    rente, kinder, _reise, _ = portfolios
+    _payout_ticked(world, bank, rente, amount="77.00")
+    day = date(2026, 11, 9)
+    payout = bank.line(day, "640.00", name="quirion", iban=CLEARING, purpose="Auszahlung")
+    _book(world, payout, "640.00", C.INTERNAL_TRANSFER_IN)
+    chosen = world.cmd(
+        accounts.choose_portfolio, payout, PortfolioChosenBody(account_id=kinder.account_id)
+    )
+    assert chosen.linked is False
+    cash_out = kinder.line(day, "-640.00", purpose="Auszahlung")  # no rows yet
+    assert world.cmd(transfers.relink, kinder.account_id) == 1
+    assert _linked_to(world, cash_out) == [payout]
+    assert [b[0] for b in _booked(world, cash_out)] == ["internal_transfer_out"]

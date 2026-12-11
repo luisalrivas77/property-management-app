@@ -268,9 +268,31 @@ def test_a_payout_from_one_of_several_portfolios_waits_for_the_answer(run, read,
     assert (paid.account_id, paid.value_eur) == (kinder, Decimal("-150.00"))
     assert seen.total == Decimal("1600.00")
 
+    # Review of 11 Dec 2026: „Vergessen“ on the chosen depot (two holders left): the answer
+    # names no holder any more, so the question is back and no depot is charged
+    x = account_extra_iban.c
+    extra = read(
+        ws,
+        lambda c: c.execute(
+            select(x.id).where(x.account_id == kinder, x.removed_at.is_(None))
+        ).scalar_one(),
+    )
+    run(ws, accounts.forget_extra_iban, kinder, extra, now=NOW)
+    [card] = read(ws, accounts.portfolio_items)
+    assert card.transaction_id == credit
+    assert [c.label for c in card.portfolios] == ["Reise", "Rente"]
+    assert credit not in {o.leg.id for o in read(ws, transfers.open_transfers, later)}
+    seen = read(ws, net_worth.net_worth, ON)
+    assert _paid(seen) == []
+    rente = depots[0]
+    run(ws, accounts.choose_portfolio, credit, PortfolioChosenBody(account_id=rente), now=NOW)
+    assert read(ws, accounts.portfolio_items) == []
+    [paid] = _paid(read(ws, net_worth.net_worth, ON))
+    assert (paid.account_id, paid.value_eur) == (rente, Decimal("-150.00"))
+
     def statement_follows(ctx):
-        cash = _import(ctx, kinder, date(2026, 10, 21), ON)
-        return _line(ctx, kinder, cash, CREDITED_ON, "-150.00", iban=CURRENT_IBAN)
+        cash = _import(ctx, rente, date(2026, 10, 21), ON)
+        return _line(ctx, rente, cash, CREDITED_ON, "-150.00", iban=CURRENT_IBAN)
 
     cash_out = run(ws, statement_follows, now=NOW)
     _book(run, ws, cash_out, "-150.00", C.INTERNAL_TRANSFER_OUT)

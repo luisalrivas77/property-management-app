@@ -741,7 +741,9 @@ def _portfolio_fits(
 def waiting_payouts(conn: Connection) -> list[tuple[_Leg, frozenset[UUID]]]:
     """§7.47 12 (D645): the bank credits naming a clearing IBAN several depots share, booked as
     a transfer in, no leg of a current link and not answered, each with the depots holding the
-    IBAN; oldest first. Two reads besides the kept ones, none when no IBAN is shared."""
+    IBAN; oldest first. Two reads besides the kept ones, none when no IBAN is shared. Review
+    of 11 Dec 2026: an answer counts only while the depot it names still holds the IBAN (one
+    „Vergessen“ since brings the question back; the answer stays in the event log)."""
     shared = shared_ibans(conn)
     if not shared:
         return []
@@ -755,7 +757,7 @@ def waiting_payouts(conn: Connection) -> list[tuple[_Leg, frozenset[UUID]]]:
         holders = payout_holders(leg.leg, shared)
         if holders is None or leg.booked is None:
             continue
-        if leg.leg.id in linked or leg.leg.id in answers:
+        if leg.leg.id in linked or answers.get(leg.leg.id) in holders:
             continue
         found.append((leg, holders))
     return found
@@ -1453,6 +1455,18 @@ def _split_and_link(
     return _write(ctx, pair.out_leg, pair.in_leg, pair.kind, TransferMatchedBy.MATCHER)
 
 
+def _answered_for(conn: Connection, payout: TransferLeg, depot: TransferLeg) -> bool:
+    """§7.47 12 (D645), review of 11 Dec 2026: whether `payout` is a bank credit naming a
+    clearing IBAN several depots share, answered („Aus welchem Portfolio?“) for `depot`'s
+    account, which holds the IBAN: it then names that depot as its own IBAN would. A debit
+    naming a shared IBAN never does (its pair stays a proposed card)."""
+    shared = shared_ibans(conn)
+    holders = payout_holders(payout, shared) if shared else None
+    if holders is None or depot.account_id not in holders:
+        return False
+    return portfolio_answers(conn).get(payout.id) == depot.account_id
+
+
 def _book_named_leg(
     ctx: CommandContext, leg: _Leg, other: _Leg, pair: TransferCandidate
 ) -> TransferLink | None:
@@ -1473,7 +1487,10 @@ def _book_named_leg(
     )
     names_other = (
         leg.leg.counterparty_iban_hmac is not None
-        and leg.leg.counterparty_iban_hmac == other.leg.account_iban_hmac
+        and (
+            leg.leg.counterparty_iban_hmac == other.leg.account_iban_hmac
+            or _answered_for(ctx.conn, leg.leg, other.leg)
+        )
         and leg.leg.amount == -other.leg.amount
     )
     # D162 amended 15 Nov 2026: an exchange's deposit row and the bank line that names the
@@ -1536,9 +1553,22 @@ def after_booking(
     leg = _one_leg(ctx.conn, TransferLegSource.TRANSACTION, transaction_id)
     if leg is None:
         return
-    linked = _linked_ids(ctx.conn)
-    if transaction_id in linked:
+    if transaction_id in _linked_ids(ctx.conn):
         return
+    _try_around(ctx, leg, until=transaction_id)
+
+
+def _try_around(
+    ctx: CommandContext,
+    leg: _Leg,
+    *,
+    on: frozenset[UUID] | None = None,
+    until: UUID | None = None,
+) -> None:
+    """after_booking's search: each unlinked leg booked as a transfer near `leg`'s day on
+    another account (only on the accounts `on`, when given) is tried (link_leg), until the
+    line `until` is linked."""
+    linked = _linked_ids(ctx.conn)
     # Only a leg booked as a transfer is tried below, so the window reads those lines only.
     around = _legs_between(
         ctx.conn,
@@ -1549,6 +1579,8 @@ def after_booking(
     for other in around:
         if other.leg.account_id == leg.leg.account_id or other.booked is None:
             continue
+        if on is not None and other.leg.account_id not in on:
+            continue
         if other.leg.id in linked:
             continue
         found = link_leg(ctx, other.leg.id, other.leg.source)
@@ -1556,10 +1588,23 @@ def after_booking(
             continue
         # D162 amended 15 Nov 2026: another leg's link may book and link a third line it
         # names (_book_named_leg), so the search goes on until this line is linked.
-        if transaction_id in (found.out_transaction_id, found.in_transaction_id):
+        if until is not None and until in (found.out_transaction_id, found.in_transaction_id):
             _complete_twins(ctx, found)
             return
         linked = _linked_ids(ctx.conn)
+
+
+def link_after_answer(ctx: CommandContext, transaction_id: UUID, holders: frozenset[UUID]) -> bool:
+    """§7.47 12 (D645): after „Aus welchem Portfolio?“ is answered, the payout is matched against
+    the chosen depot's legs (link_leg), and then the other unlinked transfer legs near it on the
+    depots holding the IBAN are tried (_try_around), since the answer may also settle another
+    payout's pair (review of 11 Dec 2026: two equal payouts from two portfolios). Whether the
+    payout is linked now."""
+    link_leg(ctx, transaction_id)
+    leg = _one_leg(ctx.conn, TransferLegSource.TRANSACTION, transaction_id)
+    if leg is not None:
+        _try_around(ctx, leg, on=holders)
+    return transaction_id in _linked_ids(ctx.conn)
 
 
 def _complete_twins(ctx: CommandContext, link: TransferLink) -> None:
