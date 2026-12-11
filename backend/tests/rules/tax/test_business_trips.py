@@ -36,7 +36,8 @@ _PROPOSALS = load("business_trip_proposals").cases
 @pytest.mark.rule
 @pytest.mark.parametrize("case", _TRIPS, ids=[c.id for c in _TRIPS])
 def test_trip(case):
-    got = trip_result(_row(case.fact, case.tax_year), case.tax_year, rules_for(case.tax_year))
+    row, year = _row(case.fact, case.tax_year), case.tax_year
+    got = trip_result(row, year, rules_for(year), set(case.gone))
     d, e = got.detail, case.expect
     for name in ("fares", "lodging", "other", "meals", "total", "reimbursed", "deductible"):
         assert getattr(d, name) == getattr(e, name), f"{case.id}: {name}"

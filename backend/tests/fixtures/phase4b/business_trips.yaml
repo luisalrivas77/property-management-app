@@ -228,6 +228,25 @@ trips:
   expect: {fares: '180.00', lodging: '90.00', other: '0.00', meals: '28.00', total: '298.00',
            reimbursed: '0.00', deductible: '298.00',
            warnings: [{code: anlage_n.trip_cost_other_year}]}
+- id: booking_gone
+  description: >-
+    §16.10 (amended 11 Dec 2026, review of PR #1043): the hotel's booking is no „Dienstreisen“
+    line any more (`gone`, from the service: booked away, no free Dienstreisen row left on its
+    transaction); its cost counts nothing and the trip says so; the fare typed without a
+    booking and the Pauschalen still count
+  tax_year: 2026
+  gone: [0000004b-7100-4000-8000-000000000051]
+  fact:
+    label: Dienstreise Mai 2026
+    reimbursement: none
+    first_day: 2026-05-04
+    last_day: 2026-05-05
+    costs:
+    - {kind: fare, amount: '120.00'}
+    - {kind: hotel, amount: '95.00', allocation_id: 0000004b-7100-4000-8000-000000000051}
+  expect: {fares: '120.00', lodging: '0.00', other: '0.00', meals: '28.00', total: '148.00',
+           reimbursed: '0.00', deductible: '148.00',
+           warnings: [{code: anlage_n.trip_booking_gone}]}
 
 refused:
 - id: across_new_year
