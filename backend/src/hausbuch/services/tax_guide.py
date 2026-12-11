@@ -134,8 +134,14 @@ def tax_guide(conn: Connection, *, tax_year: int, today: date) -> TaxGuide:
         unavailable.append(f"proposals:{exc.code}")
         proposals = None
 
-    # §7.46 (2), D629: the trips still in the bookings, one point of Eure Angaben
-    trips = unassigned_trips(conn, tax_year)
+    # §7.46 (2), D629: the trips still in the bookings, one point of Eure Angaben; none for a
+    # year before the first Anlage N rule set (its trips are not read, as GET /business-trips
+    # refuses it)
+    try:
+        trips = unassigned_trips(conn, tax_year)
+    except RuleError as exc:
+        unavailable.append(f"trips:{exc.code}")
+        trips = []
     trip_owners = {p.owner_id for p in trips}
     result = rule.guide(
         rule.GuideInput(

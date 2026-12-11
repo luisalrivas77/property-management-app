@@ -48,6 +48,7 @@ services/income_inputs.tax_rate and services/performance).
 
 from collections.abc import Mapping
 from datetime import date
+from decimal import Decimal
 from typing import Any
 from uuid import UUID
 
@@ -217,20 +218,35 @@ def _expected_pay(inputs: list[IncomeInputFact], owner_id: UUID, tax_year: int):
 
 def owner_facts(conn: Connection, tax_year: int | None = None) -> list[OwnerReturnFacts]:
     """Every owner's current rows (all years; the rules pick the year's), church tax flag and,
-    with tax_year, the expected-pay row that applies to it. In the owners' name order."""
-    rows = current_rows(conn)
+    with tax_year, the expected-pay row that applies to it. In the owners' name order. The
+    business trips on the current rows of the lines they name, with the bookings gone (phase 10
+    §7.46 (2): services/business_trips.current_trips, one read when a trip names a line)."""
+    from .business_trips import current_trips  # business_trips reads this module's rows
+
+    rows, gone = current_trips(conn, current_rows(conn))
     incomes = income_facts(conn) if tax_year is not None else []
-    return [
-        OwnerReturnFacts(
-            owner_id=p.owner_id,
-            church_tax=p.church_tax,
-            inputs=[r for r in rows if r.owner_id == p.owner_id],
-            expected_gross_pay=(
-                _expected_pay(incomes, p.owner_id, tax_year) if tax_year is not None else None
-            ),
+
+    def gone_of(mine: list[ReturnInputFact]) -> list[UUID]:
+        named = {
+            i for r in mine if isinstance(r.value, BusinessTripFact) for i in r.value.booking_ids()
+        }
+        return sorted(named & gone, key=str)
+
+    out = []
+    for p in owner_profiles(conn):
+        mine = [r for r in rows if r.owner_id == p.owner_id]
+        out.append(
+            OwnerReturnFacts(
+                owner_id=p.owner_id,
+                church_tax=p.church_tax,
+                inputs=mine,
+                expected_gross_pay=(
+                    _expected_pay(incomes, p.owner_id, tax_year) if tax_year is not None else None
+                ),
+                trip_bookings_gone=gone_of(mine),
+            )
         )
-        for p in owner_profiles(conn)
-    ]
+    return out
 
 
 def tax_contexts(conn: Connection) -> TaxContexts:
@@ -668,10 +684,17 @@ TRIP_BOOKING_TAKEN = "return_input.trip_booking_taken"
 def _check_trip(conn: Connection, data: ReturnInputCreate) -> None:
     """Phase 4b D398: a trip no longer than the year's rule data allows; every booking it names
     a confirmed Dienstreisen line on a private account (a cost a payment, at most its amount;
-    a payback a credit); and no booking named by another current trip (409)."""
+    a payback a credit); and no booking named by another current trip (409).
+
+    Phase 10 §7.46 (2) (review of PR #1043): a booking stands for the current rows it leads to
+    (services/business_trips.resolve_bookings, one read for this trip's and every other
+    trip's). A superseded booking passes while one of its successors is a Dienstreisen
+    payment (a credit for a payback), its cost capped at their amount when read, so a trip
+    saved before its line was split saves unchanged; the 409 compares the bookings and the
+    rows they stand for, so a booking is never counted by two trips."""
     from hausbuch.rules.tax.anlage_n.trips import TRIP_TOO_LONG, trip_too_long
 
-    from .business_trips import trip_lines  # business_trips reads this module's rows
+    from .business_trips import named_now, resolve_bookings  # it reads this module's rows
 
     v = data.value
     assert isinstance(v, BusinessTripFact)
@@ -680,26 +703,39 @@ def _check_trip(conn: Connection, data: ReturnInputCreate) -> None:
     ids = v.booking_ids()
     if not ids:
         return
-    lines = {x.allocation_id: x for x in trip_lines(conn, ids=set(ids))}
+    others = [
+        (row.id, row.value)
+        for row in list_return_inputs(conn, kind=K.BUSINESS_TRIP)
+        if row.id != data.supersedes_id and isinstance(row.value, BusinessTripFact)
+    ]
+    now = resolve_bookings(conn, {*ids, *(i for _, t in others for i in t.booking_ids())})
+
+    def line_of(i: UUID) -> tuple[Decimal | None, list[Decimal]]:
+        """The booking's own amount while it is a current line, and its rows' amounts."""
+        rows = now.get(i, [])
+        return next((amount for x, amount in rows if x == i), None), [a for _, a in rows]
+
     for cost in v.costs:
-        line = lines.get(cost.allocation_id) if cost.allocation_id else None
-        if cost.allocation_id is not None and (
-            line is None or line.amount >= 0 or cost.amount > -line.amount
-        ):
+        if cost.allocation_id is None:
+            continue
+        line, amounts = line_of(cost.allocation_id)
+        # superseded (line None): a payment among its successors, the cost capped when read
+        paid = any(a < 0 for a in amounts)
+        if not (line < 0 and cost.amount <= -line if line is not None else paid):
             raise _violation(
                 RETURN_INPUT_SCOPE_INVALID,
                 f"booking {cost.allocation_id} is no Dienstreisen payment of at least the cost",
             )
     for i in v.reimbursement_allocation_ids:
-        if i not in lines or lines[i].amount <= 0:
+        line, amounts = line_of(i)
+        if not (line > 0 if line is not None else any(a > 0 for a in amounts)):
             raise _violation(RETURN_INPUT_SCOPE_INVALID, f"booking {i} is no Dienstreisen payback")
-    for row in list_return_inputs(conn, kind=K.BUSINESS_TRIP):
-        if row.id == data.supersedes_id or not isinstance(row.value, BusinessTripFact):
-            continue
-        both = set(ids) & set(row.value.booking_ids())
+    taken = named_now(v, now)
+    for other_id, other in others:
+        both = taken & named_now(other, now)
         if both:
             raise ConflictError(
-                f"booking {sorted(both, key=str)[0]} belongs to trip {row.id} already",
+                f"booking {sorted(both, key=str)[0]} belongs to trip {other_id} already",
                 constraint=TRIP_BOOKING_TAKEN,
             )
 

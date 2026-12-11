@@ -20,16 +20,20 @@ Warnings: anlage_n.trip_days_missing (not paid back in full, no days), the to-do
 anlage_n.trip_abroad_rate_missing (not paid back in full, abroad; `breakfast_cut` when a hotel
 breakfast was cut at the domestic rate); anlage_n.trip_cost_other_year (a cost paid in another
 year than the row's, counted with the trip, Q-O245); anlage_n.trip_over_reimbursed (partial,
-paid back above the total: several trips, or a payment missing?).
+paid back above the total: several trips, or a payment missing?); anlage_n.trip_booking_gone
+(phase 10 §7.46 (2)): a booking the trip names is no „Dienstreisen“ line any more (`gone`, from
+the service); a cost on it counts nothing.
 
 trip_too_long: the write's bound of S. 6, a last day on or after the same date
 `max_trip_months` calendar months after the first day (1 Feb → 30 Apr is the longest; §16.9).
 """
 
 import calendar
+from collections.abc import Collection
 from dataclasses import dataclass, field
 from datetime import date
 from decimal import Decimal
+from uuid import UUID
 
 from hausbuch.rules.tax._common import warning
 from hausbuch.schemas.employment import (
@@ -69,13 +73,23 @@ def _sum(fact: BusinessTripFact, kind: str) -> Decimal:
     return sum((c.amount for c in fact.costs if c.kind == kind), ZERO)
 
 
-def trip_result(row: ReturnInputFact, tax_year: int, rs: AnlageNRuleSet) -> TripResult:
-    """One trip row's figures (module doc)."""
+def trip_result(
+    row: ReturnInputFact,
+    tax_year: int,
+    rs: AnlageNRuleSet,
+    gone: Collection[UUID] = frozenset(),
+) -> TripResult:
+    """One trip row's figures (module doc). `gone`: the bookings that are no „Dienstreisen“
+    line any more; a cost on one counts nothing."""
     fact = row.value
     assert isinstance(fact, BusinessTripFact)
     r = rs.business_trip
     refs = [SourceRef(kind="return_input", id=row.id)]
     warnings: list[DraftWarning] = []
+    if any(i in gone for i in fact.booking_ids()):
+        warnings.append(warning(WarningCode.ANLAGE_N_TRIP_BOOKING_GONE, refs, label=fact.label))
+        kept = [c for c in fact.costs if c.allocation_id is None or c.allocation_id not in gone]
+        fact = fact.model_copy(update={"costs": kept})
     paid_back = fact.reimbursement == "full"
     fares, hotel, other = _sum(fact, "fare"), _sum(fact, "hotel"), _sum(fact, "other")
     cut = fact.breakfasts * cents(r.breakfast_share * r.meal_rate_full_day)
@@ -169,6 +183,11 @@ class Trips:
         return [w for t in self.results for w in t.warnings]
 
 
-def trips_of(rows: list[ReturnInputFact], tax_year: int, rs: AnlageNRuleSet) -> Trips:
+def trips_of(
+    rows: list[ReturnInputFact],
+    tax_year: int,
+    rs: AnlageNRuleSet,
+    gone: Collection[UUID] = frozenset(),
+) -> Trips:
     """Every current business_trip row of the year, in the order given."""
-    return Trips([trip_result(r, tax_year, rs) for r in rows])
+    return Trips([trip_result(r, tax_year, rs, gone) for r in rows])

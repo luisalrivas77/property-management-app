@@ -135,6 +135,41 @@ def test_fact_refuses(change, problem):
 
 
 @pytest.mark.rule
+def test_a_cost_on_a_booking_gone_counts_nothing_and_says_so():
+    """Phase 10 §7.46 (2), review of PR #1043: a booking the trip names that is no
+    „Dienstreisen“ line any more (`trip_bookings_gone`) leaves its cost out of the trip and of
+    Anlage N, with anlage_n.trip_booking_gone; a cost typed without a booking still counts."""
+    case = next(
+        c
+        for c in _DRAFTS
+        if any(isinstance(r.value, BusinessTripFact) and r.value.costs for r in c.facts.inputs)
+    )
+    rs, tariff = rules_for(case.tax_year), registry.tariff(case.tax_year)
+    gone = uuid4()
+    inputs, trip = [], None
+    for r in case.facts.inputs:
+        if trip is None and isinstance(r.value, BusinessTripFact) and r.value.costs:
+            first = r.value.costs[0].model_copy(update={"allocation_id": gone})
+            value = r.value.model_copy(update={"costs": [first, *r.value.costs[1:]]})
+            r = trip = r.model_copy(update={"value": value})
+        inputs.append(r)
+    assert trip is not None
+    lost = trip.value.costs[0].amount  # type: ignore[union-attr]
+    before = trip_result(trip, case.tax_year, rs)
+    after = trip_result(trip, case.tax_year, rs, {gone})
+    sums = ("fares", "hotel", "other")
+    assert sum(getattr(before.detail, n) for n in sums) - lost == sum(
+        getattr(after.detail, n) for n in sums
+    )
+    assert "anlage_n.trip_booking_gone" in [w.code for w in after.warnings]
+    assert "anlage_n.trip_booking_gone" not in [w.code for w in before.warnings]
+    facts = case.facts.model_copy(update={"inputs": inputs, "trip_bookings_gone": [gone]})
+    assert "anlage_n.trip_booking_gone" in [
+        w.code for w in draft_n(facts, case.tax_year, rs, tariff).warnings
+    ]
+
+
+@pytest.mark.rule
 def test_one_booking_named_once():
     a = uuid4()
     with pytest.raises(ValueError, match="named once"):

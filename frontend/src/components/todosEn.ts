@@ -259,6 +259,11 @@ export const WARNING_EN: Record<string, WarningEn> = {
   "anlage_n.trip_cost_other_year": {
     text: () => "The payment counts with the trip; check that it belongs to this trip.",
   },
+  "anlage_n.trip_booking_gone": {
+    title: () => "Check a business trip: a booking is no business trip any more",
+    text: () =>
+      "A booking of this trip is no longer in the category “Dienstreisen” (business trips), so its cost no longer counts. If it was a business trip, book it as “Dienstreisen” again; otherwise take the payment out of the trip.",
+  },
   "anlage_n.trips_unassigned": {
     title: (p) => {
       const n = Number(p.count ?? "1");

@@ -705,3 +705,20 @@ def test_trips_still_in_the_bookings_are_one_blocking_point_of_eure_angaben():
     unowned = rule.guide(replace(facts(owners=owners), trips_unassigned=1))
     assert unowned.points[0].owner_id is None
     assert rule.guide(facts(owners=owners)).points == []
+
+
+def test_trips_of_no_one_owner_are_open_in_every_anlage_n_form():
+    """Phase 10 §7.46 (2), review of PR #1043: the trips point of a joint account (or of two
+    owners' proposals) has no owner; it is open in each owner's Anlage N form, never in an
+    Anlage V form."""
+    owners = [rule.OwnerFacts(A, "certified", []), rule.OwnerFacts(B, "certified", [])]
+    result = rule.guide(replace(facts(owners=owners), trips_unassigned=2))
+    assert [p.owner_id for p in result.points] == [None]
+    assert result.form_open("anlage_n", owner_id=A) == 1
+    assert result.form_open("anlage_n", owner_id=B) == 1
+    assert result.form_open("anlage_v", property_id=uuid4()) == 0
+    owned = rule.guide(replace(facts(owners=owners), trips_unassigned=2, trips_owner=A))
+    assert (owned.form_open("anlage_n", owner_id=A), owned.form_open("anlage_n", owner_id=B)) == (
+        1,
+        0,
+    )

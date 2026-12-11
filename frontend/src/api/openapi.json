@@ -59828,6 +59828,7 @@
           "anlage_n.trip_abroad_rate_missing",
           "anlage_n.trip_cost_other_year",
           "anlage_n.trip_over_reimbursed",
+          "anlage_n.trip_booking_gone",
           "anlage_n.trips_unassigned",
           "return.progression_provisional",
           "return.benefit_possible_double",

@@ -125,6 +125,7 @@ POINT_TOPIC: dict[str, GuideTopicKind] = {
     "anlage_n.first_workplace_check": "work_costs",
     "anlage_n.trip_abroad_rate_missing": "work_costs",
     "anlage_n.trip_cost_other_year": "work_costs",
+    "anlage_n.trip_booking_gone": "work_costs",  # phase 10 §7.46 (2), review of PR #1043
     "return.children_mismatch": "children",
     "return.child_over_18": "children",
     "return.childcare_until_14": "children",

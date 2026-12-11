@@ -450,6 +450,10 @@ WARNING_TEXT: dict[WarningCode, Callable[[dict[str, str]], str]] = {
     WarningCode.ANLAGE_N_TRIP_COST_OTHER_YEAR: lambda p: (
         "Eine Zahlung dieser Dienstreise fiel in ein anderes Jahr: sie zählt hier mit der Reise."
     ),
+    WarningCode.ANLAGE_N_TRIP_BOOKING_GONE: lambda p: (
+        "Eine Buchung dieser Dienstreise steht nicht mehr in „Dienstreisen“: ihre Kosten zählen "
+        "nicht mehr mit."
+    ),
     # Phase 10 §7.46 (2), D629
     WarningCode.ANLAGE_N_TRIPS_UNASSIGNED: lambda p: (
         f"{p.get('count', '')} "

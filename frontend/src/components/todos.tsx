@@ -573,6 +573,14 @@ export const WARNING_GUIDE: Partial<Record<WarningCode, Guide>> = {
       "Buchungen in der Kategorie „Dienstreisen“ gehören noch zu keiner Reise. Jeden Vorschlag unter „Aus den Buchungen“ öffnen, „Erstattet?“ beantworten und die Reisetage eintragen; erstattet der Arbeitgeber alles, „Ja, alles (auch Verpflegung)“ wählen.",
     action: anlageN("tax-n-trips", "Dienstreisen zuordnen"),
   },
+  // Phase 10 §7.46 (2), review of PR #1043: a booking a trip names was booked away
+  "anlage_n.trip_booking_gone": {
+    todo: true,
+    title: () => "Dienstreise prüfen: eine Buchung ist keine Dienstreise mehr",
+    text: () =>
+      "Eine Buchung dieser Reise steht nicht mehr in der Kategorie „Dienstreisen“, ihre Kosten zählen nicht mehr. War sie eine Dienstreise, die Buchung wieder als „Dienstreisen“ buchen; sonst die Zahlung aus der Reise nehmen.",
+    action: anlageN("tax-n-trips", "Dienstreisen prüfen"),
+  },
   "anlage_n.trip_cost_other_year": {
     todo: false,
     text: () => "Die Zahlung zählt mit der Reise; prüfen, ob sie zu dieser Reise gehört.",
