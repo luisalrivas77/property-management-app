@@ -103,6 +103,7 @@ replaces (supersedes_id); services/household_scenarios.py holds the checks.
   for an unknown, superseded or withdrawn scenario.
 """
 
+import logging
 from datetime import date, datetime
 from typing import Annotated
 from uuid import UUID
@@ -154,12 +155,14 @@ from hausbuch.services import household_scenarios as scenarios
 from hausbuch.services import plan as plan_service
 from hausbuch.services import plan_page as plan_page_service
 from hausbuch.services import play_effects as play_effects_service
+from hausbuch.services import sell_plan as sell_plan_service
 from hausbuch.services.documents import LOCAL_TIME_ZONE
 from hausbuch.services.todo_texts import english
 
 from ..deps import Cmd, domain_router
 
 router = domain_router()
+logger = logging.getLogger("hausbuch.api.household_plan")
 
 
 @router.get("/household-scenarios")
@@ -169,12 +172,33 @@ def household_scenarios_list(cmd: Cmd, include_history: bool = False) -> list[Ho
 
 @router.post("/household-scenarios", status_code=201)
 def household_scenario_create(body: HouseholdScenarioCreate, cmd: Cmd) -> HouseholdScenario:
-    return cmd.run(scenarios.create_scenario, body)
+    old = (
+        None if body.supersedes_id is None else cmd.read(scenarios.get_scenario, body.supersedes_id)
+    )
+    row = cmd.run(scenarios.create_scenario, body)
+    if sell_plan_service.plan_changed(old, row):
+        _sell_marks(cmd)
+    return row
 
 
 @router.post("/household-scenarios/{scenario_id}/withdraw", status_code=201)
 def household_scenario_withdraw(scenario_id: UUID, cmd: Cmd) -> HouseholdScenario:
-    return cmd.run(scenarios.withdraw_scenario, scenario_id)
+    row = cmd.run(scenarios.withdraw_scenario, scenario_id)
+    if row.is_default:
+        _sell_marks(cmd)
+    return row
+
+
+def _sell_marks(cmd: Cmd, goal: HouseholdGoal | None = None) -> None:
+    """Phase 10 §7.47 3 (D636): the sell plan's ready marks right after a plan change, in their
+    own transaction after the plan's write committed (services.sell_plan.record_marks; `goal`
+    the answer the route already computed). A failure is logged by its class name and never
+    undoes the plan write; the next price run records the change."""
+    try:
+        cmd.run(sell_plan_service.record_marks, _today(), goal)
+    except Exception as exc:  # noqa: BLE001 - class name only: a message can quote data
+        fields = {"event": "sell_marks_failed", "exc_type": type(exc).__name__}
+        logger.error("the sell plan's ready marks were not recorded", extra={"fields": fields})
 
 
 def _today() -> date:
@@ -319,6 +343,7 @@ def household_goal_path_adopt(
     # The goal built exactly as GET /household-goal builds it, in its own read after the write
     # committed, so the answer equals the next GET (phase 10 §7.13 (d) 7).
     goal = english(cmd.read(goal_service.goal, _today()))
+    _sell_marks(cmd, goal)  # §7.47 3 (D636): from this answer, no second goal
     return HouseholdScenarioAdopted(**dict(row), goal=goal)
 
 

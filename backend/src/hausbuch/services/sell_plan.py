@@ -7,10 +7,11 @@ with „Nachkaufen senkt den Schnitt“ (phase 10 §7.33 (c), D422–D425, `rule
 the same two: the adopted plan's monthly crypto amount and each coin's average. Read only.
 
 `record_marks` appends a coin's `asset.sell_ready` / `asset.sell_unready` event when its state
-changed since its last mark (D372). It writes, so only the jobs call it: after the daily
-price fetch (jobs.fetch_prices) and after „Jetzt aktualisieren“ (jobs.refresh_crypto); never
-a GET. The reminder `crypto.sell_ready` is computed on read from those marks
-(services.reminders.sell_ready_coins).
+changed since its last mark (D372). It writes, so never a GET: after the daily price fetch
+(jobs.fetch_prices), after „Jetzt aktualisieren“ (jobs.refresh_crypto) and right after a plan
+change (§7.47 3, D636: the adopt, a scenario write that changes the default's plan, a
+withdraw; api.routes.household_plan). The reminder `crypto.sell_ready` is computed on read
+from those marks (services.reminders.sell_ready_coins).
 """
 
 from collections import defaultdict
@@ -23,7 +24,7 @@ from hausbuch.rules import sell_plan as S
 from hausbuch.schemas.events import EventType, SellReadyMarked
 from hausbuch.schemas.goal import HouseholdGoal
 from hausbuch.schemas.holdings import CryptoHoldings
-from hausbuch.schemas.plan import GoalKind
+from hausbuch.schemas.plan import GoalKind, HouseholdScenario
 from hausbuch.schemas.sell_plan import CoinRebuy, SellNoGoal, SellPlan, SellRebuy
 
 from .context import CommandContext
@@ -33,11 +34,12 @@ from .holdings import crypto_holdings
 from .reminders import last_sell_marks
 
 
-def sell_plan(conn: Connection, today: date) -> SellPlan:
+def sell_plan(conn: Connection, today: date, goal: HouseholdGoal | None = None) -> SellPlan:
     """GET /holdings/crypto/sell-plan on the Berlin day `today`, with „Nachkaufen senkt den
-    Schnitt“ (phase 10 §7.33 (c)) from the same holdings and goal."""
+    Schnitt“ (phase 10 §7.33 (c)) from the same holdings and goal; `goal` one the caller has
+    already computed on the same data (§7.47 3: the adopt's answer)."""
     holdings = crypto_holdings(conn, today, today=today)
-    goal = household_goal(conn, today)
+    goal = goal if goal is not None else household_goal(conn, today)
     plan, reason, check = _plan_of(goal)
     answer = S.sell_plan(
         today, plan, _coins(holdings), holdings.total_eur, no_goal=reason, plan_check=check
@@ -77,10 +79,25 @@ def _rebuy(holdings: CryptoHoldings, answer: HouseholdGoal) -> SellRebuy:
     return SellRebuy(monthly_eur=monthly, none=none, coins=coins)
 
 
-def record_marks(ctx: CommandContext, today: date) -> int:
+def plan_changed(old: HouseholdScenario | None, new: HouseholdScenario) -> bool:
+    """Phase 10 §7.47 3 (D636): whether a household scenario write changes the plan the sell
+    plan reads: a default row whose goal, adopted path or goal choice differs from the row it
+    supersedes, or that withdraws or replaces another default."""
+    if not new.is_default and (old is None or not old.is_default):
+        return False
+    if old is None or new.withdrawn or old.is_default != new.is_default:
+        return True
+    a, b = old.levers, new.levers
+    return (a.goal, a.goal_path, a.goal_choice) != (b.goal, b.goal_path, b.goal_choice)
+
+
+def record_marks(ctx: CommandContext, today: date, goal: HouseholdGoal | None = None) -> int:
     """The ready marks that changed, appended (D372); returns how many. A household holding
     no tax-free purchase computes no goal (the goal is the costly read, and only a tax-free
     purchase can be ready).
+
+    Phase 10 §7.47 3 (D636): also right after a plan change (api.routes.household_plan), with
+    `goal` the adopt's own answer when it has one, so no second goal is computed.
 
     One recorder at a time per workspace (released at commit or rollback): the daily fetch and
     „Jetzt aktualisieren“ hold different job locks and may overlap, and two recorders reading
@@ -89,7 +106,7 @@ def record_marks(ctx: CommandContext, today: date) -> int:
     last = {coin: is_ready for coin, (is_ready, _) in last_sell_marks(ctx.conn).items()}
     held = crypto_holdings(ctx.conn, today, today=today).coins
     free = any(lot.tax_free and lot.units_open > 0 for coin in held for lot in coin.lots)
-    ready = S.ready_coins(sell_plan(ctx.conn, today)) if free else set()
+    ready = S.ready_coins(sell_plan(ctx.conn, today, goal)) if free else set()
     changes = S.marks(last, ready)
     for coin, is_ready in changes:
         append_event(
