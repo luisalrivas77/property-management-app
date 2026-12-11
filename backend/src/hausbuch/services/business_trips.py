@@ -142,6 +142,17 @@ def resolve_bookings(conn: Connection, trips: Iterable[BusinessTripFact]) -> Res
     now.transaction_of = {r.id: r.transaction_id for r in rows}
     taken = {*wanted, *(x for found in now.values() for x, _ in found)}
     credit = set(paybacks)
+    # §7.47 10 (D643): which trips take each row, by name or by chain, so a split merged back
+    # into one row only one trip takes resolves every booking of that trip to it
+    takers: dict[UUID, set[int]] = {}
+    for n, t in enumerate(trips):
+        for i in t.booking_ids():
+            for x in {i, *(x for x, _ in now.get(i, []))}:
+                takers.setdefault(x, set()).add(n)
+    trip_of: dict[UUID, set[int]] = {}
+    for n, t in enumerate(trips):
+        for i in t.booking_ids():
+            trip_of.setdefault(i, set()).add(n)
     # the trips' order, each booking once; only a superseded booking falls back (a current row
     # that is no Dienstreisen line is gone: the line itself was never a trip's)
     for i in dict.fromkeys(i for t in trips for i in t.booking_ids()):
@@ -164,6 +175,20 @@ def resolve_bookings(conn: Connection, trips: Iterable[BusinessTripFact]) -> Res
             and r.id not in taken
             and fits(r.amount)
         ]
+        if not free and len(trip_of.get(i, set())) == 1:
+            # D643: the line merged back into a row another booking of this trip already
+            # stands for, and no other trip takes: the trip follows it (current_trip counts the
+            # row once, at its full amount)
+            mine = trip_of[i]
+            free = [
+                (r.id, r.amount)
+                for r in rows
+                if r.transaction_id == tx
+                and r.trip_line
+                and r.status != AllocationStatus.SUPERSEDED.value
+                and takers.get(r.id) == mine
+                and fits(r.amount)
+            ]
         now[i] = free
         taken |= {x for x, _ in free}
     return now
@@ -195,6 +220,7 @@ def current_trip(fact: BusinessTripFact, now: Bookings) -> tuple[BusinessTripFac
             left -= part
             if left <= 0:
                 break
+    costs = _merged_back(fact, costs, now)
     paybacks = []
     for i in fact.reimbursement_allocation_ids:
         rows = now.get(i, [])
@@ -208,6 +234,31 @@ def current_trip(fact: BusinessTripFact, now: Bookings) -> tuple[BusinessTripFac
         paybacks += [x for x in credits if x not in paybacks]
     resolved = fact.model_copy(update={"costs": costs, "reimbursement_allocation_ids": paybacks})
     return resolved, gone
+
+
+def _merged_back(fact: BusinessTripFact, costs: list, now: Bookings) -> list:
+    """§7.47 10 (D643): costs of two or more named bookings that now stand for one row (a split
+    merged back) become one cost on that row at its full amount, the first's kind and day:
+    the row is counted once, never capped at one part's saved amount."""
+    full = {x: -amount for i in fact.booking_ids() for x, amount in now.get(i, []) if amount < 0}
+    origins: dict[UUID, set[UUID]] = {}
+    for cost in fact.costs:
+        if cost.allocation_id is None:
+            continue
+        for x, amount in now.get(cost.allocation_id, []):
+            if amount < 0 and x != cost.allocation_id:
+                origins.setdefault(x, set()).add(cost.allocation_id)
+    merged = {x for x, named in origins.items() if len(named) > 1 and x in full}
+    if not merged:
+        return costs
+    out, done = [], set()
+    for cost in costs:
+        if cost.allocation_id not in merged:
+            out.append(cost)
+        elif cost.allocation_id not in done:
+            done.add(cost.allocation_id)
+            out.append(cost.model_copy(update={"amount": full[cost.allocation_id]}))
+    return out
 
 
 def named_now(fact: BusinessTripFact, now: Bookings) -> set[UUID]:

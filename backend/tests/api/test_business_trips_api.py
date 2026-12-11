@@ -394,3 +394,60 @@ def test_a_trip_keeps_its_part_when_the_line_is_reordered_or_merged_back(
     refused = client_a.post("/api/return-inputs", json=twice)
     assert refused.status_code == 422, refused.text
     assert "return_input.trip_booking_twice" in refused.text
+
+
+@pytest.mark.parametrize("first_big", [True, False], ids=["big_first", "small_first"])
+def test_a_trip_naming_both_parts_follows_the_line_merged_back(client_a, monkeypatch, first_big):
+    """Phase 10 §7.47 10 (D643, Luis: „The trip follows by itself“): one trip naming both
+    Dienstreisen parts of a split line resolves to the merged row once, at its full amount,
+    after the line is merged back: nothing gone, no to-do, counted once; both orders of the old
+    rows; the trip as served saves again."""
+    from test_anlage_n_exports import _pay
+
+    from hausbuch.services import allocations as service
+
+    real = service.current_allocations
+
+    def ordered(conn, transaction_id):
+        rows = real(conn, transaction_id)
+        return sorted(rows, key=lambda a: (abs(a.amount) > 5) != first_big)
+
+    monkeypatch.setattr(service, "current_allocations", ordered)
+    owner, debits = _setup(client_a)
+    line = next(d for d in debits if Decimal(d["amount"]) <= Decimal("-6.00"))
+    whole = -Decimal(line["amount"])
+    small = Decimal("5.00")
+    _pay(client_a, owner, "40000.00")
+    _split(
+        client_a,
+        line,
+        [(str(-(whole - small)), "hh_business_travel"), (str(-small), "hh_business_travel")],
+    )
+    got = _trips(client_a)
+    costs = [c for p in got["proposals"] for c in p["costs"]]
+    assert sorted(Decimal(c["amount"]) for c in costs) == sorted([whole - small, small])
+    trip = {
+        "owner_id": owner,
+        "kind": "business_trip",
+        "tax_year": 2026,
+        "value": {"label": "Dienstreise", "reimbursement": "none", "costs": costs},
+    }
+    create(client_a, "/api/return-inputs", trip)
+    assert _trip_costs(client_a, owner) == whole
+
+    _split(client_a, line, [(line["amount"], "hh_business_travel")])
+    got = _trips(client_a)
+    assert got["proposals"] == []
+    (view,) = got["trips"]
+    assert view["gone_booking_ids"] == []
+    assert Decimal(view["detail"]["deductible"]) == whole
+    (cost,) = view["row"]["value"]["costs"]
+    assert Decimal(cost["amount"]) == whole
+    assert cost["allocation_id"] not in {c["allocation_id"] for c in costs}
+    codes = {p["code"] for p in ok(client_a.get("/api/tax/2026/guide"))["points"]}
+    assert not codes & {"anlage_n.trips_unassigned", "anlage_n.trip_booking_gone"}
+    assert _trip_costs(client_a, owner) == whole
+    # the trip as the form shows it saves again, still counted once
+    again = trip | {"supersedes_id": view["row"]["id"], "value": view["row"]["value"]}
+    create(client_a, "/api/return-inputs", again)
+    assert _trip_costs(client_a, owner) == whole
