@@ -303,6 +303,31 @@ def test_no_depot_no_button(run, read, fresh_workspaces):
     assert _offer(read, ws, credit) is None
 
 
+def test_a_credit_booked_as_a_transfer_already_learns_and_answers(run, read, fresh_workspaces):
+    """A line a person booked as a transfer in already: the booking stays (the same answer),
+    the IBAN and the portfolio are still recorded, and the payout comes off the chosen one."""
+    ws, _ = fresh_workspaces
+    _current, depots, credit = _household(
+        run, ws, [("Rente", "Anbieter A"), ("Kinder", "Anbieter A"), ("Reise", "Anbieter A")]
+    )
+    _answer(run, ws, credit, "150.00", C.INTERNAL_TRANSFER_IN)
+    assert _offer(read, ws, credit) is not None
+    reise = depots[2]
+    view = run(
+        ws,
+        accounts.paid_out_from_depot,
+        credit,
+        PaidOutFromDepotBody(account_id=reise),
+        iban_key=TEST_IBAN_KEY,
+        now=NOW,
+    )
+    assert [a.category for a in view.allocations] == [C.INTERNAL_TRANSFER_IN]
+    assert _extras(read, ws) == sorted(depots)
+    assert [(tx, p["account_id"]) for tx, p in _chosen(read, ws)] == [(credit, str(reise))]
+    [paid] = _paid(read(ws, net_worth.net_worth, ON))
+    assert (paid.account_id, paid.value_eur) == (reise, Decimal("-150.00"))
+
+
 def test_an_equal_cash_out_on_another_portfolio_is_not_linked(run, read, fresh_workspaces):
     """The IBAN and the answer are written before the booking, so the booking's own matching
     and the answer's search look at the chosen portfolio only: an equal cash-out on another
