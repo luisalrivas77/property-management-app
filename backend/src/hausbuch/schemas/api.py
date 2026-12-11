@@ -621,6 +621,38 @@ class DepositIbanOffer(Schema):
     text: str
 
 
+class DepotPayoutChoice(Schema):
+    """One depot the button „Aus eigenem Depot ausgezahlt“ offers (phase 10 §7.48, D646)."""
+
+    account_id: UUID
+    label: str
+
+
+class DepotPayoutProvider(Schema):
+    """The depots of one provider (`provider` as typed on the first of them, trimmed; None for
+    the depots without a provider, listed last), by label."""
+
+    provider: str | None = None
+    depots: list[DepotPayoutChoice]
+
+
+class DepotPayoutOffer(Schema):
+    """Phase 10 §7.48 (D646): the button „Aus eigenem Depot ausgezahlt“ on a private current
+    account's credit of a reconciled import (not excluded, no open duplicate) naming an IBAN no
+    account holds (its IBAN, payment IBAN or an extra IBAN in force), no leg of a current
+    transfer link, while the household has a depot: the depots to choose from, grouped by
+    provider (compared trimmed and case-folded, as D645 does)."""
+
+    providers: list[DepotPayoutProvider]
+
+
+class PaidOutFromDepotBody(Schema):
+    """POST /transactions/{id}/paid-out-from-depot (phase 10 §7.48, D646): the depot the payout
+    came from."""
+
+    account_id: UUID
+
+
 class TransactionAllocations(Schema):
     """GET / PUT /transactions/{id}/allocations: the line, its current allocation rows
     (proposed or confirmed; none = not matched) and the rule checkbox.
@@ -676,7 +708,9 @@ class TransactionAllocations(Schema):
     narrow_rule (phase 6 D451, 8 Dec 2026): when can_learn_rule is false because the payee's
     name rule is too broad (rule.too_broad), the narrower rule „<payee> über <amount>“ a PUT
     with learn_rule and same_amount_only learns (NarrowRuleOffer); None otherwise. The
-    suggested purpose pattern is then not offered."""
+    suggested purpose pattern is then not offered.
+    depot_payout_offer (phase 10 §7.48, D646): the button „Aus eigenem Depot ausgezahlt“ and
+    its depots (DepotPayoutOffer); None when it is not offered."""
 
     transaction: Transaction
     allocations: list[Allocation]
@@ -698,6 +732,7 @@ class TransactionAllocations(Schema):
     own_iban: bool = False
     deposit_iban_offer: DepositIbanOffer | None = None
     narrow_rule: NarrowRuleOffer | None = None
+    depot_payout_offer: DepotPayoutOffer | None = None
     # Phase 10 §7.35 (b), D463, D464: the starts of the purpose offered to tick (the first is
     # suggested_purpose_pattern), and why no rule can be learned when none is offered
     suggested_purpose_starts: list[PurposeStart] = Field(default_factory=list)

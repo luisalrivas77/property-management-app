@@ -16,7 +16,13 @@ from fastapi import File, Query, Response, UploadFile
 from sqlalchemy import Connection
 from starlette.concurrency import run_in_threadpool
 
-from hausbuch.schemas.api import AccountPatch, PortfolioChosen, PortfolioChosenBody
+from hausbuch.schemas.api import (
+    AccountPatch,
+    PaidOutFromDepotBody,
+    PortfolioChosen,
+    PortfolioChosenBody,
+    TransactionAllocations,
+)
 from hausbuch.schemas.bank import (
     Account,
     AccountCreate,
@@ -42,6 +48,7 @@ from hausbuch.services.accounts import (
     get_account_ownership,
     keep_learned_as_clearing,
     list_accounts,
+    paid_out_from_depot,
     set_account_ownership,
     update_account,
     with_learned_iban,
@@ -150,6 +157,18 @@ def transaction_portfolio(
     supersedes it), matched against that depot's legs at once. 404; 409 when the line is no
     such payout of that depot, or is linked already."""
     return cmd.run(choose_portfolio, transaction_id, body)
+
+
+@router.post("/transactions/{transaction_id}/paid-out-from-depot")
+def transaction_paid_out_from_depot(
+    transaction_id: UUID, body: PaidOutFromDepotBody, cmd: Cmd, settings: SettingsDep
+) -> TransactionAllocations:
+    """„Aus eigenem Depot ausgezahlt“ (phase 10 §7.48, D646): the bank credit is booked as a
+    transfer in from the chosen depot, its IBAN becomes an extra IBAN of every depot of that
+    provider, the portfolio is recorded when several hold it, and it is matched at once. Answers
+    with the line's panel. 404; 409 when the account is no depot or the line is no such payout
+    (a debit, another kind of account, no IBAN or an own one, linked)."""
+    return cmd.run(paid_out_from_depot, transaction_id, body, iban_key=settings.iban_hmac_key)
 
 
 @router.post("/accounts/{account_id}/extra-ibans/{extra_id}/forget")

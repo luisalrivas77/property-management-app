@@ -25,7 +25,7 @@ from collections.abc import Sequence
 from datetime import date
 from decimal import Decimal
 from fractions import Fraction
-from typing import Any
+from typing import TYPE_CHECKING, Any
 from uuid import UUID
 
 from pydantic import ValidationError, create_model
@@ -59,12 +59,24 @@ from hausbuch.rules.statements import (
     NO_PAYMENT_IBAN,
     OPENING_NOT_DERIVABLE,
 )
+from hausbuch.schemas.allocation import (
+    AllocationCategory,
+    AllocationDraft,
+    AllocationMethod,
+    AllocationSet,
+)
 from hausbuch.schemas.api import (
+    ConfirmAllocationsBody,
+    DepotPayoutChoice,
+    DepotPayoutOffer,
+    DepotPayoutProvider,
     InboxItem,
     InboxItemKind,
+    PaidOutFromDepotBody,
     PortfolioChoice,
     PortfolioChosen,
     PortfolioChosenBody,
+    TransactionAllocations,
 )
 from hausbuch.schemas.bank import (
     Account,
@@ -86,6 +98,7 @@ from hausbuch.schemas.enums import (
     AccountPurpose,
     AllocationStatus,
     EntityType,
+    ImportStatus,
 )
 from hausbuch.schemas.events import (
     AccountCreated,
@@ -134,6 +147,9 @@ from .statements import (
     statement_file_identity,
     statement_file_kind,
 )
+
+if TYPE_CHECKING:
+    from .matching import Line
 
 # Every column the Account read shape has; the HMACs are for matching and never leave.
 _HMAC_COLUMNS = {"iban_hmac", "external_ref_hmac", "payment_iban_hmac"}
@@ -1575,14 +1591,140 @@ def choose_portfolio(
 
     if transaction_id in _linked_ids(ctx.conn):
         raise ConflictError("the payout is linked already")
+    _record_portfolio(ctx, transaction_id, body.account_id, line.booking_date)
+    return PortfolioChosen(linked=link_after_answer(ctx, transaction_id, holders))
+
+
+def _record_portfolio(
+    ctx: CommandContext, transaction_id: UUID, account_id: UUID, booking_date: date
+) -> None:
+    """D645: transaction.portfolio_chosen on the line, naming the depot (append-only)."""
     append_event(
         ctx,
         EventType.TRANSACTION_PORTFOLIO_CHOSEN,
         transaction_id,
-        TransactionPortfolioChosen(account_id=body.account_id),
-        effective_date=line.booking_date,
+        TransactionPortfolioChosen(account_id=account_id),
+        effective_date=booking_date,
     )
-    return PortfolioChosen(linked=link_after_answer(ctx, transaction_id, holders))
+
+
+def _payout_refusal(conn: Connection, line: "Line") -> str | None:
+    """§7.48 (D646): why the bank line (a services.matching.Line) is no payout „Aus eigenem
+    Depot ausgezahlt“ may book, None when it is one: a credit on a private current account, of
+    a reconciled import, not excluded and not the later line of an open possible duplicate,
+    naming an IBAN (its own, else the carried one) that is no account's IBAN, payment IBAN or
+    extra IBAN in force, and no leg of a current transfer link. The offer and the command read
+    the same test. Kept reads only, besides the line."""
+    from .transfers import _linked_ids, own_account_hmacs  # it imports this module's callers
+
+    if line.tx.amount <= 0:
+        return "the line is no credit"
+    if line.account_kind != AccountKind.BANK_CURRENT.value or not line.private:
+        return "the line is not on a private current account"
+    if line.import_status is not ImportStatus.RECONCILED or line.excluded:
+        return "the line's import is not reconciled, or the line is excluded"
+    if line.awaiting_duplicate:
+        return "the line waits for a duplicate decision"
+    if line.counterparty_iban_hmac is None:
+        return "the line names no IBAN"
+    if bytes(line.counterparty_iban_hmac).hex() in own_account_hmacs(conn):
+        return "the line names an own account's IBAN"
+    if line.tx.id in _linked_ids(conn):
+        return "the line is linked already"
+    return None
+
+
+def depot_payout_offer(conn: Connection, line: "Line") -> DepotPayoutOffer | None:
+    """§7.48 (D646): the button „Aus eigenem Depot ausgezahlt“ for the bank line (a
+    services.matching.Line) and the household's depots grouped by provider (compared trimmed
+    and case-folded, as provider_groups; shown as typed on the first depot by label; the depots
+    without a provider last), each by label; None when the line is no such payout or the
+    household has no depot. One read of the depots, only for a line that passes the test."""
+    if _payout_refusal(conn, line) is not None:
+        return None
+    acc = account_table.c
+    depots = conn.execute(
+        select(acc.id, acc.label, acc.provider)
+        .where(acc.kind == AccountKind.DEPOT.value)
+        .order_by(acc.label, acc.id)
+    ).all()
+    if not depots:
+        return None
+    groups: dict[str, tuple[str | None, list[DepotPayoutChoice]]] = {}
+    for d in depots:
+        typed = (d.provider or "").strip()
+        named, choices = groups.setdefault(typed.casefold(), (typed or None, []))
+        choices.append(DepotPayoutChoice(account_id=d.id, label=d.label))
+    return DepotPayoutOffer(
+        providers=[
+            DepotPayoutProvider(provider=named, depots=choices)
+            for key, (named, choices) in sorted(groups.items(), key=lambda g: (not g[0], g[0]))
+        ]
+    )
+
+
+def paid_out_from_depot(
+    ctx: CommandContext, transaction_id: UUID, body: PaidOutFromDepotBody, *, iban_key: bytes
+) -> TransactionAllocations:
+    """§7.48 (D646): POST /transactions/{id}/paid-out-from-depot, „Aus eigenem Depot
+    ausgezahlt“. Under the rows of the chosen depot's provider group (locked in id order before
+    the line and the transfer lock, as the tick's link takes them):
+    (b) the line's counterparty IBAN, as the bank stored it, becomes an extra IBAN of the
+    chosen depot and of every other depot of its provider (_add_extra_iban, D645's fan-out; one
+    account.iban_added each), its enabled learned rules switched off and the waiting lines
+    naming it matched again, as the tick does; (c) when several depots then hold it,
+    transaction.portfolio_chosen names the chosen one (D645's answer); (a) the line is booked
+    as one internal_transfer_in row, the person's answer (review.allocate_transaction: method
+    user, the earlier rows superseded, no rule learned), after (b) and (c) so its own matching
+    sees the IBAN as the chosen depot's; (d) transfers.link_after_answer. Returns the line's
+    panel as the booking answered it. 404 for an unknown line or account; 409 for an account
+    that is no depot, and for a line _payout_refusal names (nothing written). The tick's payee
+    and shared-IBAN guards do not apply: the person says it is the household's own money."""
+    from . import matching, review  # both import modules that import this one
+    from .transfers import link_after_answer
+
+    acc = account_table.c
+    depot = ctx.conn.execute(select(acc.kind).where(acc.id == body.account_id)).scalar_one_or_none()
+    if depot is None:
+        raise NotFoundError(EntityType.ACCOUNT, body.account_id)
+    if depot != AccountKind.DEPOT.value:
+        raise ConflictError("the account is no depot")
+    group = _provider_group(ctx.conn, body.account_id)
+    for locked in group:
+        _lock(ctx, locked)
+    line = matching.load_line(ctx.conn, transaction_id, lock=True)
+    if line is None:
+        raise NotFoundError(EntityType.TRANSACTION, transaction_id)
+    refusal = _payout_refusal(ctx.conn, line)
+    if refusal is not None:
+        raise ConflictError(refusal)
+    named = bytes(line.counterparty_iban_hmac)
+    masked = ctx.conn.execute(
+        select(carried_iban.iban_masked()).where(transaction_table.c.id == transaction_id)
+    ).scalar_one()
+    switched = [
+        r.id for r in enabled_rules(ctx.conn) if r.matcher.counterparty_iban_hmac == named.hex()
+    ]
+    others = [i for i in group if i != body.account_id]
+    _add_extra_iban(ctx, body.account_id, masked, named, transaction_id, switched, also=others)
+    if others:
+        _record_portfolio(ctx, transaction_id, body.account_id, line.tx.booking_date)
+    answer = AllocationSet(
+        transaction_id=transaction_id,
+        allocations=[
+            AllocationDraft(amount=line.tx.amount, category=AllocationCategory.INTERNAL_TRANSFER_IN)
+        ],
+        method=AllocationMethod.USER,
+        confidence=Decimal(1),
+    )
+    view = review.allocate_transaction(
+        ctx,
+        transaction_id,
+        ConfirmAllocationsBody(allocation_set=answer, learn_rule=False),
+        iban_key=iban_key,
+    )
+    link_after_answer(ctx, transaction_id, frozenset(group))
+    return view
 
 
 def _depot_checks(conn: Connection) -> list[tuple[Row, Row]]:

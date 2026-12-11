@@ -380,3 +380,15 @@ def test_forgetting_a_learned_iban_needs_one(client_a, client_b):
     extra = f"/api/accounts/{account['id']}/extra-ibans/{account['id']}/forget"
     assert client_a.post(extra).status_code == 404
     assert client_b.post(extra).status_code == 404
+
+
+def test_paid_out_from_depot_needs_a_depot_and_a_line(client_a, client_b):
+    """Phase 10 §7.48 (D646): „Aus eigenem Depot ausgezahlt“ answers 404 for an unknown line
+    or another workspace's depot, 409 for an account that is no depot."""
+    depot = create(client_a, "/api/accounts", {**ACCOUNT, "iban": None, "kind": "depot"})
+    current = create(client_a, "/api/accounts", ACCOUNT)
+    unknown = "00000000-0000-4000-8000-000000000001"
+    url = f"/api/transactions/{unknown}/paid-out-from-depot"
+    assert client_a.post(url, json={"account_id": depot["id"]}).status_code == 404
+    assert client_a.post(url, json={"account_id": current["id"]}).status_code == 409
+    assert client_b.post(url, json={"account_id": depot["id"]}).status_code == 404
