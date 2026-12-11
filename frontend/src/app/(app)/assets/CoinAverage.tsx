@@ -9,7 +9,10 @@
 // here but the display's rounding, and a „=“ row is drawn only when the server's parts add up.
 import type { components } from "@/api/types";
 import type { DetailLinkProps } from "@/components/DetailPanel";
+import { createContext } from "react";
+
 import {
+  Button,
   Calc,
   type CalcLine,
   Card,
@@ -89,6 +92,24 @@ export function AverageStep({
 }
 
 /** „Nachkaufen senkt den Schnitt ›“ in a coin's panel (frame 16), only on a coin with the chip. */
+/** §7.47 4 (D637): set while GET /holdings/crypto/sell-plan failed, to the function that asks
+ * it again; null while it answered. Where the sell plan or its „Nachkaufen“ card would stand,
+ * SellPlanUnavailable stands instead, with no tax-free or sell figure. */
+export const SellPlanFailed = createContext<(() => void) | null>(null);
+
+/** „Verkaufsplan gerade nicht verfügbar“ with „Erneut laden“ (D637). */
+export function SellPlanUnavailable({ onReload }: { onReload: () => void }) {
+  const c = useT(cryptoText);
+  return (
+    <Card variant="top" tone="accent" label={c.sellUnavailable}>
+      <CardHead icon="!">{c.sellUnavailable}</CardHead>
+      <Button secondary onClick={onReload}>
+        {c.sellReload}
+      </Button>
+    </Card>
+  );
+}
+
 export function RebuyCard({ link, plan }: { link: DetailLinkProps; plan: SellRebuy }) {
   const c = useT(cryptoText);
   return (

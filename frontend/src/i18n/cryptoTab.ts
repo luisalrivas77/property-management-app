@@ -239,6 +239,9 @@ const de = {
     "Ø ist der Schnitt, den ihr je Coin bezahlt habt, für die Coins, die ihr noch haltet.",
   avgChipRule: "Der Chip erscheint, sobald der Kurs mehr als 10 % darunter liegt.",
   rebuyTitle: "Nachkaufen senkt den Schnitt",
+  // §7.47 4 (D637): the sell plan's read failed
+  sellUnavailable: "Verkaufsplan gerade nicht verfügbar",
+  sellReload: "Erneut laden",
   rebuyCardRows: "1 bis 6 Monate Krypto-Sparen",
   rebuyCardNone: "Was ein Kauf am Schnitt ändert",
   rebuyEyebrow: (coin: string) => `Anlagen · ${coin}`,
@@ -504,6 +507,8 @@ const en: Messages = {
   avgAllCoins: "avg is the average you paid per coin, for the coins you still hold.",
   avgChipRule: "The chip appears once the price is more than 10% below it.",
   rebuyTitle: "Buying more lowers the average",
+  sellUnavailable: "Sell plan not available right now",
+  sellReload: "Reload",
   rebuyCardRows: "1 to 6 months of crypto saving",
   rebuyCardNone: "What a purchase does to the average",
   rebuyEyebrow: (coin) => `Investments · ${coin}`,
