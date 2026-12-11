@@ -190,6 +190,7 @@ export const PANEL_PATTERN: Record<InboxItemKind, PanelPattern> = {
   wallet_coins_left: "statement",
   holdings_mismatch: "statement",
   depot_iban_check: "row",
+  payout_portfolio: "row",
   exchange_movement: "answers",
   exchange_withdrawals: "answers",
   wallet_groups: "answers",
@@ -314,6 +315,8 @@ const SECTION_OF: Record<InboxItemKind, SectionKey> = {
   holdings_mismatch: "other",
   // Phase 10 §7.47 9 (D642): a depot whose statement prints another IBAN than the tick taught.
   depot_iban_check: "other",
+  // Phase 10 §7.47 12 (D645): a payout naming a clearing IBAN several portfolios share.
+  payout_portfolio: "transfers",
   statement_no_bookings: "unread",
   // Phase 6 D292: a trade line of a depot's cash statement without ISIN or units.
   depot_trade_without_units: "other",
@@ -417,6 +420,7 @@ const PILL_CLASS: Record<InboxItemKind, string> = {
   property_cost_document: "badge badge-warn",
   holdings_mismatch: "badge badge-warn",
   depot_iban_check: "badge badge-warn",
+  payout_portfolio: "badge badge-warn",
   statement_no_bookings: "badge badge-warn",
   depot_trade_without_units: "badge badge-warn",
   depot_statement_trade_differs: "badge badge-warn",
@@ -1150,6 +1154,10 @@ function PanelEntry({ item, data, pressed, onOpen }: { item: InboxItem; data: In
   );
 }
 
+/** Phase 10 §7.47 12 (D645): kinds whose one reasoning line is a detail of the card itself (what
+ * holds until the answer), not behind „Warum?“. */
+const REASON_ON_CARD: ReadonlySet<InboxItemKind> = new Set<InboxItemKind>(["payout_portfolio"]);
+
 /** An item with one button (D466, frame 15): stacked, its title, then its detail or date with
  * the kind's chip and question, then its button on its own line; „Warum?“, closed, holds the
  * reasoning, a reminder's „Was tun“ and the action's own explanations (WhyNote). */
@@ -1158,7 +1166,7 @@ function OtherEntry({ item, data, onChanged }: { item: InboxItem; data: InboxDat
   const [slot, setSlot] = useState<HTMLDivElement | null>(null);
   const reminder = item.kind === "reminder" && item.reminder_id ? data.reminders.get(item.reminder_id) : undefined;
   const todo = reminder ? reminderTodo(reminder) : null;
-  const why = !!item.reasoning || !!todo || NOTE_KINDS.has(item.kind);
+  const why = (!!item.reasoning && !REASON_ON_CARD.has(item.kind)) || !!todo || NOTE_KINDS.has(item.kind);
   const text = entryText(item, data, t);
   return (
     <div className="inbox-entry zp-row zp-row-stacked">
@@ -1566,6 +1574,19 @@ function entryText(item: InboxItem, data: InboxData, t: InboxText): EntryText {
       figure: legFigure(leg),
     };
   }
+  if (item.kind === "payout_portfolio") {
+    // Phase 10 §7.47 12 (D645): the payout's line, and what holds until the answer.
+    const line = item.transaction_id ? data.transactions.get(item.transaction_id) : undefined;
+    const lineAccount = line ? data.accounts.get(line.account_id) : undefined;
+    return {
+      title: line ? `${line.counterparty_name ?? t.transaction} · ${signedMoney(line.amount)}` : t.transaction,
+      details: [
+        line ? [formatDate(line.booking_date), lineAccount?.label ?? ""].filter(Boolean).join(" · ") : formatDay(item.created_at),
+        ...(item.reasoning ? [item.reasoning] : []),
+      ],
+      figure: line ? signedMoney(line.amount) : undefined,
+    };
+  }
   if (item.kind.startsWith("property_cost_")) {
     const line = item.transaction_id ? data.transactions.get(item.transaction_id) : undefined;
     const lineAccount = line ? data.accounts.get(line.account_id) : undefined;
@@ -1840,6 +1861,11 @@ function EntryAction({
     case "wallet_unreconciled":
     case "wallet_coins_left":
       return item.account_id ? <Link href={`/accounts/${item.account_id}`}>{t.toWallet}</Link> : null;
+    case "payout_portfolio":
+      // Phase 10 §7.47 12 (D645): one button per portfolio sharing the clearing IBAN.
+      return item.transaction_id ? (
+        <PortfolioAnswers transactionId={item.transaction_id} portfolios={item.portfolios ?? []} onDone={onChanged} />
+      ) : null;
     case "depot_iban_check":
       // Phase 10 §7.47 9 (D642): keep the learned IBAN as the clearing account, or forget it.
       return item.account_id ? (
@@ -1945,6 +1971,57 @@ function StatementTradeButtons({ transactionId, onDone }: { transactionId: strin
  * (review of 15 Nov 2026: their holdings would not match the report) survives the reload. */
 /** Phase 10 §7.47 9 (D642): „Verrechnungskonto behalten“ (POST /accounts/{id}/learned-iban/keep)
  * or „Vergessen“ (POST /accounts/{id}/learned-iban/forget); either answer ends the card. */
+/** Phase 10 §7.47 12 (D645): „Aus welchem Portfolio?“, one button per depot holding the clearing
+ * IBAN; the answer is stored on the line (POST /transactions/{id}/portfolio). */
+function PortfolioAnswers({
+  transactionId,
+  portfolios,
+  onDone,
+}: {
+  transactionId: string;
+  portfolios: { account_id: string; label: string }[];
+  onDone: () => void;
+}) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<unknown>(null);
+
+  async function choose(accountId: string) {
+    setBusy(true);
+    setError(null);
+    try {
+      await ok(
+        api.POST("/api/transactions/{transaction_id}/portfolio", {
+          params: { path: { transaction_id: transactionId } },
+          body: { account_id: accountId },
+        }),
+      );
+      notifyInboxChanged();
+      onDone();
+    } catch (caught) {
+      setError(caught);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <>
+      {portfolios.map((p, index) => (
+        <button
+          key={p.account_id}
+          type="button"
+          className={index === 0 ? undefined : "secondary"}
+          onClick={() => void choose(p.account_id)}
+          disabled={busy}
+        >
+          {p.label}
+        </button>
+      ))}
+      <ErrorNotice error={error} />
+    </>
+  );
+}
+
 function DepotIbanAnswers({ accountId, onDone }: { accountId: string; onDone: () => void }) {
   const t = useT(inbox);
   const [busy, setBusy] = useState(false);

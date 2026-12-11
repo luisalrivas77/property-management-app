@@ -501,6 +501,7 @@ const EVENT_TYPE_DE: Record<EventType, string> = {
   "transaction.allocated": "Umsatz zugeordnet",
   "transaction.reallocated": "Zuordnung korrigiert",
   "transaction.resort_proposed": "Feinere Kategorie vorgeschlagen",
+  "transaction.portfolio_chosen": "Portfolio der Auszahlung gewählt",
   "rule.created": "Regel angelegt",
   "rule.disabled": "Regel deaktiviert",
   "rule.enabled": "Regel wieder aktiviert",
@@ -648,6 +649,7 @@ const EVENT_TYPE_EN: Record<EventType, string> = {
   "transaction.allocated": "Transaction categorised",
   "transaction.reallocated": "Categorisation corrected",
   "transaction.resort_proposed": "Finer category suggested",
+  "transaction.portfolio_chosen": "Payout's portfolio chosen",
   "rule.created": "Rule created",
   "rule.disabled": "Rule disabled",
   "rule.enabled": "Rule enabled again",
@@ -1514,6 +1516,8 @@ const INBOX_ITEM_KIND_DE: Record<InboxItemKind, string> = {
   // phase 6 step 4
   holdings_mismatch: "Bestand weicht ab",
   depot_iban_check: "IBAN prüfen",
+  // phase 10 §7.47 12 (D645)
+  payout_portfolio: "Portfolio wählen",
   statement_no_bookings: "Keine Buchungen gelesen",
   // phase 6 D292
   depot_trade_without_units: "Kauf ohne Stückzahl",
@@ -1570,6 +1574,7 @@ const INBOX_ITEM_KIND_EN: Record<InboxItemKind, string> = {
   property_cost_document: "Check receipt",
   holdings_mismatch: "Holding differs",
   depot_iban_check: "Check the IBAN",
+  payout_portfolio: "Choose the portfolio",
   statement_no_bookings: "No bookings read",
   depot_trade_without_units: "Purchase without units",
   depot_statement_trade_differs: "Statement and confirmation differ",
