@@ -63,6 +63,7 @@ from sqlalchemy.dialects.postgresql import UUID as PG_UUID
 
 from hausbuch import i18n
 from hausbuch.db.tables import account as account_table
+from hausbuch.db.tables import account_extra_iban as extra_iban_table
 from hausbuch.db.tables import allocation as allocation_table
 from hausbuch.db.tables import asset_movement as movement_table
 from hausbuch.db.tables import bank_sync as sync_table
@@ -419,6 +420,12 @@ def _line_legs(conn: Connection, *where) -> list[_Leg]:  # noqa: ANN002
     ).all()
     categories = _one_category(conn, [r.id for r in rows])
     booked = {i: c for i, c in categories.items() if c in TRANSFER_CATEGORIES}
+    canon, unheld = _canonical_ibans(conn) if rows else ({}, {})
+
+    def named(value: bytes | None) -> str | None:
+        found = _hex(value)
+        return canon.get(found, found) if found is not None else None
+
     return [
         _Leg(
             TransferLeg(
@@ -428,11 +435,14 @@ def _line_legs(conn: Connection, *where) -> list[_Leg]:  # noqa: ANN002
                 account_kind=AccountKind(r.kind),
                 # D176 (4): a card account is paid to its confirmed payment IBAN, which
                 # stands for its account IBAN here, so the paying debit names it (ibans_agree,
-                # match_transfer's counterpart filter).
-                account_iban_hmac=_hex(r.iban_hmac or r.payment_iban_hmac),
+                # match_transfer's counterpart filter). §7.47 2 (D635): an account without
+                # either stands for its oldest extra IBAN, and a counterparty IBAN that is an
+                # extra IBAN is read as its account's (_canonical_ibans).
+                account_iban_hmac=_hex(r.iban_hmac or r.payment_iban_hmac)
+                or unheld.get(r.account_id),
                 booked_on=r.booking_date,
                 amount=r.amount,
-                counterparty_iban_hmac=_hex(r.counterparty_iban_hmac),
+                counterparty_iban_hmac=named(r.counterparty_iban_hmac),
                 category=booked.get(r.id),
                 account_purpose=AccountPurpose(r.purpose),
             ),
@@ -607,21 +617,68 @@ def _one_leg(conn: Connection, source: TransferLegSource, leg_id: UUID) -> _Leg 
 
 def own_account_hmacs(conn: Connection, *, except_account: UUID | None = None) -> list[str]:
     """D162 with D176 (4): the IBAN of every own account and the confirmed payment IBAN of every
-    card account, hex, except those of `except_account`, without repeats."""
+    card account, hex, except those of `except_account`, without repeats. Phase 10 §7.47 2
+    (D635): every extra (clearing) IBAN in force too."""
     acc = account_table.c
     query = select(func.coalesce(acc.iban_hmac, acc.payment_iban_hmac)).where(
         or_(acc.iban_hmac.is_not(None), acc.payment_iban_hmac.is_not(None))
     )
     if except_account is not None:
         query = query.where(acc.id != except_account)
-    return sorted({bytes(h).hex() for h in conn.execute(query).scalars()})
+    found = {bytes(h).hex() for h in conn.execute(query).scalars()}
+    found |= {bytes(r.iban_hmac).hex() for r in extra_ibans(conn) if r.account_id != except_account}
+    return sorted(found)
+
+
+def extra_ibans(conn: Connection) -> list[Row]:
+    """Phase 10 §7.47 2 (D635): every extra (clearing) IBAN in force (`account_extra_iban`,
+    removed_at null): id, account_id, iban_masked, iban_hmac, oldest first; one read per
+    request (kept)."""
+    return plan_inputs.keep(conn, ("extra_ibans",), _read_extra_ibans)
+
+
+def _read_extra_ibans(conn: Connection) -> list[Row]:
+    x = extra_iban_table.c
+    return conn.execute(
+        select(x.id, x.account_id, x.iban_masked, x.iban_hmac, x.transaction_id)
+        .where(x.removed_at.is_(None))
+        .order_by(x.created_at, x.id)
+    ).all()
 
 
 def _account_ibans(conn: Connection) -> list[Row]:
     """Every account's id, IBAN and payment IBAN (HMACs), read once so own_account_hmacs per
-    account (_hmacs_of), _own_accounts and _own_account_sets need no read of their own."""
+    account (_hmacs_of), _own_accounts and _own_account_sets need no read of their own.
+    Phase 10 §7.47 2 (D635): an extra IBAN in force is one more (id, IBAN, None) row of its
+    account, so each of them reads it as an own IBAN of that account."""
     acc = account_table.c
-    return conn.execute(select(acc.id, acc.iban_hmac, acc.payment_iban_hmac)).all()
+    rows: list = list(conn.execute(select(acc.id, acc.iban_hmac, acc.payment_iban_hmac)).all())
+    rows += [(r.account_id, r.iban_hmac, None) for r in extra_ibans(conn)]
+    return rows
+
+
+def _canonical_ibans(conn: Connection) -> tuple[dict[str, str], dict[UUID, str]]:
+    """Phase 10 §7.47 2 (D635): how a transfer leg reads an extra IBAN: each extra IBAN (hex) →
+    the IBAN its account stands for (its own, else a card's payment IBAN, else its oldest extra
+    IBAN), and per account without an own IBAN its oldest extra one. So a line naming a depot's
+    clearing IBAN names that depot's IBAN (ibans_agree, match_transfer's filter), from the one
+    kept read; empty when no account has one."""
+    extras = extra_ibans(conn)
+    if not extras:
+        return {}, {}
+    acc = account_table.c
+    ids = sorted({r.account_id for r in extras}, key=str)
+    own = {
+        r.id: _hex(r.iban_hmac or r.payment_iban_hmac)
+        for r in conn.execute(
+            select(acc.id, acc.iban_hmac, acc.payment_iban_hmac).where(acc.id.in_(ids))
+        )
+    }
+    first: dict[UUID, str] = {}
+    for r in extras:
+        first.setdefault(r.account_id, bytes(r.iban_hmac).hex())
+    canon = {bytes(r.iban_hmac).hex(): own.get(r.account_id) or first[r.account_id] for r in extras}
+    return canon, {k: v for k, v in first.items() if own.get(k) is None}
 
 
 def _hmacs_of(rows: Sequence[Row], *, except_account: UUID) -> list[str]:
@@ -687,9 +744,8 @@ class _Ticks:
     """D591: the tick of each card's candidate, from what open_transfers holds in memory (the
     legs, and the accounts' IBANs the window read once); only an IBAN that passes every other
     guard is checked for other payees, one read per IBAN (services.matching.is_shared_iban).
-    §7.45 (D625): a depot without an IBAN is checked against what its statements print, the
-    depots' printed IBANs read once (accounts.depot_printed_ibans) and the line's masked IBAN
-    read only for a depot whose statements print one, once per line.
+    §7.47 2 (D635, replacing §7.45's statement_other): a depot learns another IBAN as an extra
+    one, so it is checked only against the accounts' IBANs and the extra IBANs (one kept read).
     accounts.transfer_iban_outcome reads the same from the tables for the write."""
 
     def __init__(self, conn: Connection, window: _Window) -> None:
@@ -699,8 +755,6 @@ class _Ticks:
         self._payee: dict[str, bool] = {}
         self._own: dict[str, set[UUID]] | None = None
         self._accounts: dict[UUID, tuple[str, bytes | None]] | None = None
-        self._printed: dict[UUID, frozenset[str]] | None = None
-        self._masked: dict[UUID, str | None] = {}
 
     def of(self, leg: _Leg, other: _Leg) -> TransferIbanOutcome | None:
         from .accounts import has_payee_answers, tick_direction_fits  # accounts imports us
@@ -723,11 +777,16 @@ class _Ticks:
             return TransferIbanOutcome.NO_IBAN
         if line.purpose is not AccountPurpose.PRIVATE:
             return TransferIbanOutcome.NOT_PRIVATE
-        if holds is not None:
-            same = bytes(holds).hex() == named
-            return TransferIbanOutcome.KNOWN if same else TransferIbanOutcome.HAS_IBAN
-        if kind == AccountKind.DEPOT.value and self._prints_other(target.leg.account_id, line):
-            return TransferIbanOutcome.STATEMENT_OTHER
+        # §7.47 2 (D635): a line naming an extra IBAN reads as its account's (_line_legs), so
+        # an extra IBAN of this account is known; a depot learns another IBAN as an extra one
+        # (no has_iban, no statement_other any more)
+        mine = {bytes(r.iban_hmac).hex() for r in extra_ibans(self._conn)}
+        if holds is not None and bytes(holds).hex() == named:
+            return TransferIbanOutcome.KNOWN
+        if holds is None and named in mine and target.leg.account_iban_hmac == named:
+            return TransferIbanOutcome.KNOWN
+        if holds is not None and kind != AccountKind.DEPOT.value:
+            return TransferIbanOutcome.HAS_IBAN
         if self._own is None:
             self._own = _own_account_sets_of(self._window.accounts(self._conn))
         if self._own.get(named, set()) - {target.leg.account_id}:
@@ -743,21 +802,6 @@ class _Ticks:
         if self._payee[named]:
             return TransferIbanOutcome.PAYEE
         return TransferIbanOutcome.LEARNED
-
-    def _prints_other(self, depot_id: UUID, line: _Leg) -> bool:
-        """D625: whether the depot's statements print an IBAN other than the line names."""
-        from .accounts import depot_printed_ibans, statement_prints_other  # accounts imports us
-
-        if self._printed is None:
-            self._printed = depot_printed_ibans(self._conn)
-        printed = self._printed.get(depot_id)
-        if not printed:
-            return False
-        if line.leg.id not in self._masked:
-            self._masked[line.leg.id] = self._conn.execute(
-                select(carried.iban_masked()).where(transaction_table.c.id == line.leg.id)
-            ).scalar_one_or_none()
-        return statement_prints_other(printed, self._masked[line.leg.id])
 
 
 def _lock_leg_accounts(ctx: CommandContext, body: TransferLinkCreate) -> None:

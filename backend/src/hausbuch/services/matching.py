@@ -65,6 +65,7 @@ from sqlalchemy import Connection, Row, Select, and_, exists, func, or_, select,
 
 from hausbuch.ai.requests import load_prompt
 from hausbuch.db.tables import account as account_table
+from hausbuch.db.tables import account_extra_iban as extra_iban_table
 from hausbuch.db.tables import ai_call as ai_call_table
 from hausbuch.db.tables import allocation as allocation_table
 from hausbuch.db.tables import carried_counterparty as carry_table
@@ -2254,16 +2255,22 @@ def waiting_lines(conn: Connection, kind: str, entity_id: UUID) -> list[UUID]:
         # A card account's confirmed payment IBAN counts as its own (D176 (4)): confirming
         # it re-checks the debits to it that wait.
         own_iban = func.coalesce(account_table.c.iban_hmac, account_table.c.payment_iban_hmac)
-        owner = conn.execute(
+        found = conn.execute(
             select(own_iban).where(
                 account_table.c.id == entity_id,
                 account_table.c.purpose == AccountPurpose.PRIVATE.value,
-                own_iban.is_not(None),
             )
-        ).scalar_one_or_none()
-        if owner is None:
+        ).one_or_none()
+        if found is None:
             return []
-        query = query.where(carried.has_iban(owner))
+        # §7.47 2 (D635): the account's extra IBANs too, a forgotten one included (its lines
+        # wait for a person again)
+        x = extra_iban_table.c
+        ibans = [found[0]] if found[0] is not None else []
+        ibans += conn.execute(select(x.iban_hmac).where(x.account_id == entity_id)).scalars()
+        if not ibans:
+            return []
+        query = query.where(carried.iban_in(ibans))
     elif kind == enqueue.TRIGGER_PRIVATE_LINES:
         private = conn.execute(
             select(account_table.c.id).where(

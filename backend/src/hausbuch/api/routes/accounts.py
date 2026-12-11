@@ -35,6 +35,7 @@ from hausbuch.services.accounts import (
     confirm_depot_iban,
     confirm_payment_iban,
     create_account,
+    forget_extra_iban,
     forget_learned_iban,
     get_account,
     get_account_ownership,
@@ -126,6 +127,14 @@ def account_learned_iban_forget(account_id: UUID, cmd: Cmd) -> Account:
     solche Überträge automatisch verknüpfen“ taught the account is removed again (append-only:
     account.iban_forgotten). 404; 409 when the account holds no learned IBAN."""
     return cmd.run(forget_learned_iban, account_id)
+
+
+@router.post("/accounts/{account_id}/extra-ibans/{extra_id}/forget")
+def account_extra_iban_forget(account_id: UUID, extra_id: UUID, cmd: Cmd) -> Account:
+    """„Vergessen“ on a depot's extra (clearing) IBAN (phase 10 §7.47 2, D635): it is no own
+    IBAN any more (append-only: removed_at and account.iban_removed), its rules are on again
+    and the lines naming it that wait are matched again. 404 for one not in force."""
+    return cmd.run(forget_extra_iban, account_id, extra_id)
 
 
 @router.post("/accounts/{account_id}/iban")
