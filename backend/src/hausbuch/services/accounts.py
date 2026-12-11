@@ -327,7 +327,9 @@ def update_account(
     Phase 6 D156: is_owner_account no longer decides the purpose (the flag is true on every
     account since migration 0025), and an account with imports may be any purpose. kind,
     purpose and provider are recorded as account.kind_set with their new values; a new
-    purpose or a new own account re-checks the lines waiting in the inbox."""
+    purpose or a new own account re-checks the lines waiting in the inbox. §7.49 (D647): a
+    depot given a provider takes the extra IBANs the provider's other depots hold
+    (_join_provider_ibans)."""
     requested = {
         name: value
         for name, value in (
@@ -399,7 +401,54 @@ def update_account(
         recheck_account(ctx, account_id)
     if "purpose" in changes or ("is_owner_account" in changes and updated.is_owner_account):
         _rematch_waiting(ctx, account_id)
+    if (
+        "provider" in changes
+        and before.kind is AccountKind.DEPOT
+        and _provider_key(new_values["provider"]) not in ("", _provider_key(before.provider))
+    ):
+        _join_provider_ibans(ctx, account_id, current.iban_hmac)
     return updated
+
+
+def _provider_key(provider: str | None) -> str:
+    """A provider as provider_groups compares it: trimmed and case-folded, "" for none."""
+    return (provider or "").strip().casefold()
+
+
+def _join_provider_ibans(ctx: CommandContext, account_id: UUID, own: bytes | None) -> int:
+    """§7.49 (D647): a depot that has just been given a provider (or another one) takes every
+    extra IBAN the other depots of that provider hold in force, as the payout tick's fan-out
+    would have given it (D645): one account_extra_iban row and one account.iban_added each
+    (_add_extra_iban, naming the oldest holder's line and the learned rules still on for the
+    IBAN, normally none), its rules switched off and the waiting lines naming it matched again;
+    an IBAN the depot holds already, or as its own, is skipped. Two reads (the kept provider
+    groups and extra IBANs, read through since the transaction has written) and nothing more
+    when the provider has no other depot or they hold none. Only the depot's own rows are
+    written, under its row lock (taken first by update_account); the others' are read, not
+    locked, so a tick committing on them meanwhile is not joined (the next payout's fan-out
+    or the provider set again reaches it). Changing the provider away or clearing it removes
+    nothing („Vergessen“ on Konten does). Returns how many IBANs the depot took."""
+    from .transfers import provider_groups  # transfers imports this module's callers
+
+    group = provider_groups(ctx.conn).get(account_id, frozenset()) - {account_id}
+    if not group:
+        return 0
+    rows = _extra_rows(ctx.conn)
+    held = {bytes(r.iban_hmac) for r in rows if r.account_id == account_id}
+    if own is not None:
+        held.add(bytes(own))
+    sources: dict[bytes, Row] = {}
+    for r in rows:  # oldest first: the line that first taught the IBAN
+        named = bytes(r.iban_hmac)
+        if r.account_id in group and named not in held:
+            sources.setdefault(named, r)
+    if not sources:
+        return 0
+    rules = enabled_rules(ctx.conn)
+    for named, source in sources.items():
+        switched = [r.id for r in rules if r.matcher.counterparty_iban_hmac == named.hex()]
+        _add_extra_iban(ctx, account_id, source.iban_masked, named, source.transaction_id, switched)
+    return len(sources)
 
 
 def opening_from_closing(ctx: CommandContext, import_id: UUID) -> StatementImport:

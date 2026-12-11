@@ -392,3 +392,29 @@ def test_paid_out_from_depot_needs_a_depot_and_a_line(client_a, client_b):
     assert client_a.post(url, json={"account_id": depot["id"]}).status_code == 404
     assert client_a.post(url, json={"account_id": current["id"]}).status_code == 409
     assert client_b.post(url, json={"account_id": depot["id"]}).status_code == 404
+
+
+def test_a_depot_given_its_provider_takes_the_providers_extra_iban(client_a, dbname):
+    """Phase 10 §7.49 (D647): POST and PATCH take a depot's provider; a PATCH naming a provider
+    whose other depot holds an extra IBAN gives the depot that IBAN too (one account.iban_added),
+    read back through GET /accounts/{id}; the same PATCH again adds nothing."""
+    body = {**ACCOUNT, "iban": None, "kind": "depot"}
+    nord = create(client_a, "/api/accounts", body | {"label": "Nord", "provider": "Quirion"})
+    assert nord["provider"] == "Quirion"
+    west = create(client_a, "/api/accounts", body | {"label": "West"})
+    assert west["provider"] is None
+    with _admin(dbname) as conn:  # the IBAN a payout's tick taught the provider's depot
+        conn.execute(
+            "INSERT INTO account_extra_iban (workspace_id, account_id, iban_masked, iban_hmac)"
+            " VALUES (%s, %s, 'DE00 **** 4711', %s)",
+            (nord["workspace_id"], nord["id"], bytes(range(32))),
+        )
+    url = f"/api/accounts/{west['id']}"
+    assert ok(client_a.patch(url, json={"provider": "quirion "}))["provider"] == "quirion "
+    held = ok(client_a.get(url))["extra_ibans"]
+    assert [x["iban_masked"] for x in held] == ["DE00 **** 4711"]
+    assert len(_events(client_a, west["id"], "account.iban_added")) == 1
+    (kind_set,) = _events(client_a, west["id"], "account.kind_set")
+    assert kind_set["payload"]["provider"] == "quirion "
+    ok(client_a.patch(url, json={"provider": "quirion "}))
+    assert len(_events(client_a, west["id"], "account.iban_added")) == 1
