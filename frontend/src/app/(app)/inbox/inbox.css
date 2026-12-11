@@ -223,6 +223,21 @@ label.inbox-head-button.busy {
   margin: 0;
   font-size: 13px;
 }
+/* Phase 10 §7.48 (D646): „Aus eigenem Depot ausgezahlt“ and its depot chooser. */
+.zp-payout-open {
+  align-self: flex-start;
+  margin-top: 4px;
+}
+.zp-payout-provider {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-2);
+}
+.zp-payout-depots {
+  flex-wrap: wrap;
+  gap: 8px;
+}
 .zp-editor .zp-rule-off label,
 .zp-editor .zp-rule-off .hint {
   opacity: 0.6;

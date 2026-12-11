@@ -98,6 +98,13 @@
 //   value (or the one amount is not the line's), a row's category needs a property (any on a
 //   rental account, frame 8; „Kosten der Immobilie, privat bezahlt“ on a private one) or a save
 //   was refused naming a folded field. „Zeile hinzufügen“ opens it.
+// - Phase 10 §7.48 (D646): when the server sends depot_payout_offer (a private current account's
+//   credit naming an IBAN no account holds, not linked, a depot in the household), the Zuordnung
+//   card ends with the quiet button „Aus eigenem Depot ausgezahlt“. It opens the card „Aus
+//   welchem Depot?“: one short line, „Warum?“, then the offer's depots grouped by provider, one
+//   button each. A tap is POST /transactions/{id}/paid-out-from-depot, which answers with the
+//   line's panel as a save does (onSaved). Whether it is offered is the server's, never decided
+//   here.
 // - Phase 3 (§11 "Inputs"): under a confirmed line, its repairs and renovation rows get their
 //   tax questions (components/taxInputs.tsx), in their own form beside this one.
 import Link from "next/link";
@@ -108,6 +115,8 @@ import type { components } from "@/api/types";
 import { type Formatter, localized, useFormat, useT } from "@/i18n";
 import { allocationsText } from "@/i18n/allocations";
 import { common } from "@/i18n/common";
+import { inbox as inboxText } from "@/i18n/inbox";
+import { ErrorNotice } from "@/lib/ErrorNotice";
 import { zuPruefen } from "@/i18n/zuPruefen";
 
 import { DocumentPicker } from "./documents";
@@ -131,6 +140,7 @@ export type Allocation = Schemas["Allocation"];
 export type AllocationCategory = Schemas["AllocationCategory"];
 export type AllocationDraft = Schemas["AllocationDraft"];
 export type TransactionAllocations = Schemas["TransactionAllocations"];
+type DepotPayoutOffer = Schemas["DepotPayoutOffer"];
 export type ConfirmAllocationsBody = Schemas["ConfirmAllocationsBody"];
 type RebookBlocker = Schemas["RebookBlocker"];
 type RebookBlockReason = Schemas["RebookBlockReason"];
@@ -415,6 +425,9 @@ function AllocationEditor({
   const shownQuestion = (proposed ? current[0]?.question : null) ?? question ?? null;
 
   const [rows, setRows] = useState<Row[]>(() => initialRows(view, directory, account));
+  // §7.48 (D646): the depot chooser, opened by „Aus eigenem Depot ausgezahlt“
+  const payoutOffer = view.depot_payout_offer ?? null;
+  const [payoutOpen, setPayoutOpen] = useState(false);
   // null = not touched: the box follows the rows (see the header).
   const [learnChoice, setLearnChoice] = useState<boolean | null>(null);
   // D451: the narrower rule's box, unticked until the person ticks it.
@@ -849,7 +862,21 @@ function AllocationEditor({
       </div>
       {rest === null ? <p className="muted">{t.amountsInvalid}</p> : null}
       {rest !== null && !balanced ? <p className="muted">{t.notBalanced(f.money(line.amount))}</p> : null}
+      {payoutOffer !== null && !payoutOpen ? (
+        <button type="button" className="link zp-payout-open" onClick={() => setPayoutOpen(true)}>
+          {t.payoutOpen}
+        </button>
+      ) : null}
       </InboxCard>
+      {payoutOffer !== null && payoutOpen ? (
+        <DepotPayoutChooser
+          inbox={inbox}
+          transactionId={line.id}
+          offer={payoutOffer}
+          onCancel={() => setPayoutOpen(false)}
+          onSaved={onSaved}
+        />
+      ) : null}
       {inbox ? kindSlot : null}
 
       <InboxCard inbox={inbox} title={z.rule} tone="accent" icon="link">
@@ -1116,6 +1143,79 @@ function AllocationEditor({
       </div>
       <FormBanner errors={form.errors} />
     </form>
+  );
+}
+
+/** Phase 10 §7.48 (D646): „Aus welchem Depot?“, the depots the server offers grouped by provider,
+ * one button each; a tap books the payout from that depot (POST
+ * /transactions/{id}/paid-out-from-depot) and hands the line's new panel to onSaved. */
+function DepotPayoutChooser({
+  inbox,
+  transactionId,
+  offer,
+  onCancel,
+  onSaved,
+}: {
+  inbox: boolean;
+  transactionId: string;
+  offer: DepotPayoutOffer;
+  onCancel: () => void;
+  onSaved: (result: TransactionAllocations) => void;
+}) {
+  const t = useT(allocationsText);
+  const w = useT(inboxText);
+  const c = useT(common);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<unknown>(null);
+
+  async function choose(accountId: string) {
+    setBusy(true);
+    setError(null);
+    try {
+      const result = await ok(
+        api.POST("/api/transactions/{transaction_id}/paid-out-from-depot", {
+          params: { path: { transaction_id: transactionId } },
+          body: { account_id: accountId },
+        }),
+      );
+      onSaved(result);
+    } catch (caught) {
+      setError(caught);
+      setBusy(false);
+    }
+  }
+
+  return (
+    <InboxCard inbox={inbox} title={t.payoutTitle} tone="kf" icon="transfer">
+      {inbox ? null : <h3 className="allocation-title">{t.payoutTitle}</h3>}
+      <p className="muted zp-line">{busy ? t.payoutBusy : t.payoutLine}</p>
+      <details className="inbox-why-fold zp-payout-why">
+        <summary>{w.why}</summary>
+        <p>{t.payoutWhy}</p>
+      </details>
+      {offer.providers.map((group) => (
+        <div key={group.provider ?? ""} className="stack zp-payout-group">
+          <p className="zp-payout-provider">{group.provider ?? t.payoutNoProvider}</p>
+          <div className="row zp-payout-depots">
+            {group.depots.map((depot) => (
+              <button
+                key={depot.account_id}
+                type="button"
+                className="secondary"
+                disabled={busy}
+                onClick={() => void choose(depot.account_id)}
+              >
+                {depot.label}
+              </button>
+            ))}
+          </div>
+        </div>
+      ))}
+      <button type="button" className="link" disabled={busy} onClick={onCancel}>
+        {c.cancel}
+      </button>
+      <ErrorNotice error={error} />
+    </InboxCard>
   );
 }
 
