@@ -637,9 +637,14 @@ def _hmacs_of(rows: Sequence[Row], *, except_account: UUID) -> list[str]:
 
 
 def _context(
-    conn: Connection, leg: _Leg, others: Iterable[_Leg], window: _Window | None = None
+    conn: Connection,
+    leg: _Leg,
+    others: Iterable[_Leg],
+    window: _Window | None = None,
+    twins: Iterable[_Leg] = (),
 ) -> MatchContext:
     return MatchContext(
+        twin_legs=[o.leg for o in twins],
         account_purpose=leg.purpose,
         own_account_hmacs=(
             window.hmacs(conn, leg.leg.account_id)
@@ -1996,7 +2001,16 @@ def _open_eur_transfers(conn: Connection, today: date, linked: set[UUID]) -> lis
             if o.leg.id not in linked and o.leg.account_id != leg.leg.account_id
         ]
         near = [o for o in others if abs(o.leg.booked_on - leg.leg.booked_on) <= _AROUND]
-        found = match_transfer(leg.leg, _context(conn, leg, near, window), today=today)
+        # D634: the leg's own account's open legs, so equal twins pair by date order
+        twins = [
+            o
+            for o in window.between(leg.leg.booked_on - _AROUND, leg.leg.booked_on + _AROUND)
+            if o.leg.id not in linked
+            and o.leg.account_id == leg.leg.account_id
+            and o.leg.amount == leg.leg.amount
+            and o.leg.id != leg.leg.id
+        ]
+        found = match_transfer(leg.leg, _context(conn, leg, near, window, twins), today=today)
         by_id = {o.leg.id: o for o in others}
         if found.link is not None and not _both_ways(conn, leg, found.link, linked, today, window):
             continue  # one of several equal legs: the counterpart's card asks which

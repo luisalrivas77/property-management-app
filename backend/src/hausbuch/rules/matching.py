@@ -2707,6 +2707,63 @@ def transfer_category(leg: TransferLeg, context: MatchContext) -> AllocationCate
     return None
 
 
+def _equal_key(leg: TransferLeg) -> tuple:
+    return (
+        leg.source,
+        leg.account_id,
+        leg.amount,
+        leg.counterparty_iban_hmac,
+        leg.account_iban_hmac,
+        leg.category,
+    )
+
+
+def _twin_fit(a: TransferLeg, b: TransferLeg) -> bool:
+    """Two legs that could be one transfer to the cent (D634): other accounts, opposite signs,
+    IBANs that agree, and the window of legs_fit."""
+    if a.account_id == b.account_id or (a.amount > 0) == (b.amount > 0):
+        return False
+    return ibans_agree(a, b) and legs_fit(*_ordered(a, b), exact=True)
+
+
+def _twin_pair(
+    leg: TransferLeg, fitting: Sequence[TransferLeg], context: MatchContext
+) -> TransferLeg | None:
+    """Phase 10 §7.47 1 (D634, Luis: „Pair them by date order“): the leg's counterpart among
+    several fitting legs when they form a complete block with the leg's twins, else None (the
+    card asks). The block: every fitting leg on one account with the leg's amount reversed to
+    the cent and the same source, IBANs and category; the twins (the open legs on the leg's
+    own account equal to it, the leg included) that fit any of them exactly as many; each
+    twin's fits among every leg seen are exactly the fitting legs, and each fitting leg's
+    exactly the twins. Then the k-th earliest twin (booking day, ties by id) pairs with the
+    k-th earliest fitting leg, so either side, and a re-run after one pair is linked, finds
+    the same pairs. The IBAN filter has already chosen the account; this only orders equal
+    legs that share it."""
+    first = fitting[0]
+    if first.amount != -leg.amount or any(_equal_key(o) != _equal_key(first) for o in fitting):
+        return None
+    seen: dict[UUID, TransferLeg] = {leg.id: leg}
+    for o in (*context.open_legs, *context.twin_legs):
+        seen.setdefault(o.id, o)
+    every = list(seen.values())
+    want = {o.id for o in fitting}
+    twins = [
+        o
+        for o in every
+        if _equal_key(o) == _equal_key(leg) and any(_twin_fit(o, c) for c in fitting)
+    ]
+    if len(twins) != len(fitting) or leg.id not in {o.id for o in twins}:
+        return None
+    twin_ids = {o.id for o in twins}
+    if any({c.id for c in every if _twin_fit(x, c)} != want for x in twins):
+        return None
+    if any({x.id for x in every if _twin_fit(x, c)} != twin_ids for c in fitting):
+        return None
+    order = [o.id for o in sorted(twins, key=lambda o: (o.booked_on, o.id))]
+    partners = sorted(fitting, key=lambda o: (o.booked_on, o.id))
+    return partners[order.index(leg.id)]
+
+
 def match_transfer(leg: TransferLeg, context: MatchContext, *, today: date) -> TransferMatch:
     """D162: one leg of a possible transfer against the other own accounts' open legs
     (context.open_legs; the line's own account is context.account_purpose's). A leg booked by
@@ -2748,6 +2805,9 @@ def match_transfer(leg: TransferLeg, context: MatchContext, *, today: date) -> T
     result = TransferMatch(category=category, confidence=EXACT)
     if len(fitting) == 1:
         return result.model_copy(update={"link": _candidate(leg, fitting[0])})
+    paired = _twin_pair(leg, fitting, context) if len(fitting) > 1 else None
+    if paired is not None:
+        return result.model_copy(update={"link": _candidate(leg, paired)})
     if len(fitting) > 1:
         return result.model_copy(
             update={"card": TRANSFER_AMBIGUOUS, "candidates": sorted(o.id for o in fitting)}
