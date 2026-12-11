@@ -320,9 +320,7 @@ function PayingAccountRow({ loan, onChanged }: { loan: Loan; onChanged: () => vo
       <span className="k-label">
         <span>
           {t.payingAccount}
-          <span className="k-sub">
-            {proposal.label} <Chip neutral>{t.payingAccountMarked}</Chip>
-          </span>
+          <span className="k-sub">{proposal.label}</span>
           <span className="k-sub">{failed ? t.payingAccountFailed : t.payingAccountProposal(proposal.instalments, f.date(proposal.last_paid_on))}</span>
         </span>
       </span>
