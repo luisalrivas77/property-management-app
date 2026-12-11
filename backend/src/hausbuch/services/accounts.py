@@ -1631,6 +1631,12 @@ def _payout_refusal(conn: Connection, line: "Line") -> str | None:
         return "the line names an own account's IBAN"
     if line.tx.id in _linked_ids(conn):
         return "the line is linked already"
+    # Review of §7.48: an IBAN the household's lines already show with two payees (D160) is
+    # not taught, so other payees' lines never become own transfers by the matcher.
+    from .matching import is_shared_iban
+
+    if is_shared_iban(conn, bytes(line.counterparty_iban_hmac)):
+        return "the IBAN is used by several payees"
     return None
 
 

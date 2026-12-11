@@ -4,6 +4,8 @@ statements end before it. The button books it as a transfer in from the chosen d
 the IBAN to every depot of that provider, records the portfolio when several hold it, and links
 it once the depot's statement brings the cash-out. Invented IBANs, names and amounts only."""
 
+import hashlib
+import uuid
 from datetime import date
 from decimal import Decimal
 
@@ -11,13 +13,14 @@ import pytest
 from db.db_support import TEST_IBAN_KEY
 from db.test_services_net_worth import NOW, ON, _account, _import
 from db.test_services_net_worth_transit import CURRENT_IBAN, _book, _line
-from sqlalchemy import select, update
+from sqlalchemy import insert, select, update
 
 from hausbuch.db.tables import account as account_table
 from hausbuch.db.tables import account_extra_iban
 from hausbuch.db.tables import allocation as allocation_table
 from hausbuch.db.tables import event as event_table
 from hausbuch.db.tables import matching_rule as rule_table
+from hausbuch.db.tables import transaction as transaction_table
 from hausbuch.schemas.allocation import (
     AllocationCategory,
     AllocationDraft,
@@ -29,6 +32,7 @@ from hausbuch.schemas.enums import AccountKind
 from hausbuch.schemas.household import TransferLinkKind, TransferLinkRequest
 from hausbuch.services import accounts, net_worth, review, transfers
 from hausbuch.services.errors import ConflictError
+from hausbuch.services.iban import protect_iban
 
 pytestmark = pytest.mark.db
 
@@ -356,3 +360,56 @@ def test_an_equal_cash_out_on_another_portfolio_is_not_linked(run, read, fresh_w
     assert read(ws, transfers._current_links) == []
     [paid] = _paid(read(ws, net_worth.net_worth, ON))
     assert paid.account_id == kinder
+
+
+def test_an_iban_two_payees_use_gets_no_button(run, read, fresh_workspaces):
+    """Review of §7.48: the lines already show the IBAN with two payees (D160), so teaching it
+    would let the matcher book the other payee's lines as own transfers: no button, 409."""
+    ws, _ = fresh_workspaces
+    current, depots, credit = _household(run, ws, [("Rente", "Anbieter A")])
+    [depot] = depots
+    shared = _iban(7733)
+
+    def stored(ctx):
+        statement = _import(ctx, current, date(2026, 7, 1), ON)
+        protected = protect_iban(shared, TEST_IBAN_KEY)
+        ids = []
+        for day, amount, name in (
+            (2, "40.00", "Erika Beispiel"),
+            (3, "55.00", "Muster Handel GmbH"),
+        ):
+            ids.append(
+                ctx.conn.execute(
+                    insert(transaction_table)
+                    .values(
+                        workspace_id=ctx.workspace_id,
+                        account_id=current,
+                        import_id=statement,
+                        line_hash=hashlib.sha256(uuid.uuid4().bytes).digest(),
+                        booking_date=date(2026, 10, day),
+                        value_date=date(2026, 10, day),
+                        amount=Decimal(amount),
+                        counterparty_name=name,
+                        counterparty_iban_masked=protected.masked,
+                        counterparty_iban_hmac=protected.hmac,
+                        purpose="Gutschrift",
+                        created_at=ctx.now,
+                    )
+                    .returning(transaction_table.c.id)
+                ).scalar_one()
+            )
+        return ids[0]
+
+    first = run(ws, stored, now=NOW)
+    assert _offer(read, ws, credit) is not None  # the clearing IBAN itself is not shared
+    assert _offer(read, ws, first) is None
+    with pytest.raises(ConflictError):
+        run(
+            ws,
+            accounts.paid_out_from_depot,
+            first,
+            PaidOutFromDepotBody(account_id=depot),
+            iban_key=TEST_IBAN_KEY,
+            now=NOW,
+        )
+    assert _extras(read, ws) == []
