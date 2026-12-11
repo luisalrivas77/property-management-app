@@ -507,3 +507,70 @@ cases:
       confidence: "1.000"
       card: {code: transfer.ambiguous}
       candidates: [00000e60-0000-4000-8000-000000001522, 00000e60-0000-4000-8000-000000001523]
+
+  # Phase 10 §7.47 1 (D634, Luis 11 Dec 2026: „Pair them by date order“): two equal debits to
+  # one own IBAN and two equal credits on that account inside one window form a complete block
+  # (one account each side, equal amounts to the cent, the same IBANs, as many on each side,
+  # every twin fitting every candidate): the k-th earliest is linked with the k-th earliest
+  # (booking day, ties by id), no card. The twins on the leg's own account are open legs too
+  # (MatchContext.twin_legs in the service).
+  - id: equal_twins_paired_by_date_first
+    pending: "phase 10 §7.47 (equal twin transfers, D634)"
+    leg: {id: 00000e60-0000-4000-8000-000000001531, account: owner_a, booked_on: 2026-03-23,
+          amount: "-250.00", counterparty_iban_hmac: *H_S}
+    open_legs:
+      - {id: 00000e60-0000-4000-8000-000000001532, account: owner_a, booked_on: 2026-03-24,
+         amount: "-250.00", counterparty_iban_hmac: *H_S}
+      - {id: 00000e60-0000-4000-8000-000000001533, account: savings, booked_on: 2026-03-24,
+         amount: "250.00"}
+      - {id: 00000e60-0000-4000-8000-000000001534, account: savings, booked_on: 2026-03-25,
+         amount: "250.00"}
+    today: 2026-03-26
+    expect:
+      category: internal_transfer_out
+      confidence: "1.000"
+      link: {out_leg: 00000e60-0000-4000-8000-000000001531,
+             in_leg: 00000e60-0000-4000-8000-000000001533, kind: bank}
+
+  - id: equal_twins_paired_by_date_second
+    description: the same block seen from the later debit pairs it with the later credit
+    pending: "phase 10 §7.47 (equal twin transfers, D634)"
+    leg: {id: 00000e60-0000-4000-8000-000000001532, account: owner_a, booked_on: 2026-03-24,
+          amount: "-250.00", counterparty_iban_hmac: *H_S}
+    open_legs:
+      - {id: 00000e60-0000-4000-8000-000000001531, account: owner_a, booked_on: 2026-03-23,
+         amount: "-250.00", counterparty_iban_hmac: *H_S}
+      - {id: 00000e60-0000-4000-8000-000000001534, account: savings, booked_on: 2026-03-25,
+         amount: "250.00"}
+      - {id: 00000e60-0000-4000-8000-000000001533, account: savings, booked_on: 2026-03-24,
+         amount: "250.00"}
+    today: 2026-03-26
+    expect:
+      category: internal_transfer_out
+      confidence: "1.000"
+      link: {out_leg: 00000e60-0000-4000-8000-000000001532,
+             in_leg: 00000e60-0000-4000-8000-000000001534, kind: bank}
+
+  - id: equal_twins_count_differs_ambiguous
+    description: >
+      two equal debits, three equal credits: the pairing would leave one over, so the card
+      still asks which
+    pending: "phase 10 §7.47 (equal twin transfers, D634)"
+    leg: {id: 00000e60-0000-4000-8000-000000001541, account: owner_a, booked_on: 2026-03-23,
+          amount: "-260.00", counterparty_iban_hmac: *H_S}
+    open_legs:
+      - {id: 00000e60-0000-4000-8000-000000001542, account: owner_a, booked_on: 2026-03-24,
+         amount: "-260.00", counterparty_iban_hmac: *H_S}
+      - {id: 00000e60-0000-4000-8000-000000001543, account: savings, booked_on: 2026-03-24,
+         amount: "260.00"}
+      - {id: 00000e60-0000-4000-8000-000000001544, account: savings, booked_on: 2026-03-25,
+         amount: "260.00"}
+      - {id: 00000e60-0000-4000-8000-000000001545, account: savings, booked_on: 2026-03-25,
+         amount: "260.00"}
+    today: 2026-03-26
+    expect:
+      category: internal_transfer_out
+      confidence: "1.000"
+      card: {code: transfer.ambiguous}
+      candidates: [00000e60-0000-4000-8000-000000001543, 00000e60-0000-4000-8000-000000001544,
+                   00000e60-0000-4000-8000-000000001545]

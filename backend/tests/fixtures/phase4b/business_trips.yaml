@@ -248,6 +248,24 @@ trips:
            reimbursed: '0.00', deductible: '148.00',
            warnings: [{code: anlage_n.trip_booking_gone}]}
 
+- id: split_merged_back
+  description: >-
+    §16.10 amended 11 Dec 2026 (phase 10 §7.47 10, D643): the trip named the hotel's two
+    Dienstreisen parts of one line (200.00 + 100.00); the line was merged back into one
+    Dienstreisen row of 300.00 that no other trip takes. The service hands the trip over on the
+    merged row once, at its full amount, nothing gone: no „Bitte abwählen“, counted once
+  tax_year: 2026
+  fact:
+    label: Dienstreise Mai 2026
+    reimbursement: none
+    first_day: 2026-05-04
+    last_day: 2026-05-05
+    costs:
+    - {kind: fare, amount: '120.00'}
+    - {kind: hotel, amount: '300.00', allocation_id: 0000004b-7100-4000-8000-000000000053}
+  expect: {fares: '120.00', lodging: '300.00', other: '0.00', meals: '28.00', total: '448.00',
+           reimbursed: '0.00', deductible: '448.00'}
+
 refused:
 - id: across_new_year
   description: 30 Dec 2026 to 2 Jan 2027 → refused, each year's return counts its own days

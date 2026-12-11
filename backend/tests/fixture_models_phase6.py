@@ -746,6 +746,9 @@ class TransfersFixture(_Fixture):
         if len(fitting) == 1:
             return result.model_copy(update={"link": self._link(leg, fitting[0])})
         if len(fitting) > 1:
+            paired = self._twin_pair(case, leg, fitting)
+            if paired is not None:
+                return result.model_copy(update={"link": self._link(leg, paired)})
             return result.model_copy(
                 update={
                     "card": RuleErrorExpect(code=E.TRANSFER_AMBIGUOUS),
@@ -764,6 +767,39 @@ class TransfersFixture(_Fixture):
     @staticmethod
     def _ordered(a: LegRow, b: LegRow) -> tuple[LegRow, LegRow]:
         return (a, b) if a.amount < 0 else (b, a)
+
+    def _twin_pair(self, case: TransferCase, leg: LegRow, fitting: list[LegRow]) -> LegRow | None:
+        """Phase 10 §7.47 1 (D634): several fitting legs that form a complete block with the
+        leg's twins on its own account (one account each side, the leg's amount reversed to the
+        cent, the same source, IBANs and category; as many twins fitting any candidate as
+        candidates; each twin's and each candidate's fits are exactly the other side) pair by
+        date order, the k-th earliest with the k-th earliest (ties by id); None otherwise."""
+        accounts = self.accounts
+
+        def same(o: LegRow) -> tuple:
+            return (o.source, o.account, o.amount, o.counterparty_iban_hmac, o.booked_as)
+
+        def fit(a: LegRow, b: LegRow) -> bool:
+            if a.account == b.account or (a.amount > 0) == (b.amount > 0):
+                return False
+            return _fits(*self._ordered(a, b), accounts, exact=True)
+
+        first = fitting[0]
+        if first.amount != -leg.amount or any(same(o) != same(first) for o in fitting):
+            return None
+        every = [leg, *(o for o in case.open_legs if o.id != leg.id)]
+        ids = {o.id for o in fitting}
+        twins = [o for o in every if same(o) == same(leg) and any(fit(o, c) for c in fitting)]
+        if len(twins) != len(fitting) or leg not in twins:
+            return None
+        twin_ids = {o.id for o in twins}
+        if any({c.id for c in every if fit(x, c)} != ids for x in twins):
+            return None
+        if any({x.id for x in every if fit(x, c)} != twin_ids for c in fitting):
+            return None
+        order = sorted(twins, key=lambda o: (o.booked_on, o.id))
+        partners = sorted(fitting, key=lambda o: (o.booked_on, o.id))
+        return partners[order.index(leg)]
 
     def _link(self, a: LegRow, b: LegRow) -> LinkExpect:
         out, in_ = self._ordered(a, b)
