@@ -32,6 +32,7 @@ from pydantic import ValidationError, create_model
 from sqlalchemy import Connection, Row, and_, insert, or_, select, update
 from sqlalchemy.exc import IntegrityError
 
+from hausbuch import i18n
 from hausbuch.db.tables import account as account_table
 from hausbuch.db.tables import account_extra_iban as extra_iban_table
 from hausbuch.db.tables import account_ownership as ownership_table
@@ -58,6 +59,7 @@ from hausbuch.rules.statements import (
     NO_PAYMENT_IBAN,
     OPENING_NOT_DERIVABLE,
 )
+from hausbuch.schemas.api import InboxItem, InboxItemKind
 from hausbuch.schemas.bank import (
     Account,
     AccountCreate,
@@ -1388,6 +1390,138 @@ def _still_learned(row: Row | None, account: Account) -> bool:
         return False
     held = account.payment_iban_masked if row.payload.get("payment") else account.iban_masked
     return held is not None and held == row.payload.get("iban_masked")
+
+
+def iban_tick_learned(conn: Connection, account_id: UUID, iban_masked: str | None) -> bool:
+    """§7.47 9 (D642): whether the account's own IBAN (`iban_masked`) is still the one the
+    transfer tick taught it (D593's account.iban_learned, not forgotten or replaced since)."""
+    row = _learned_now(conn, [account_id]).get(account_id)
+    return _tick_taught(row, iban_masked)
+
+
+def _tick_taught(row: Row | None, iban_masked: str | None) -> bool:
+    if row is None or row.type != EventType.ACCOUNT_IBAN_LEARNED.value:
+        return False
+    if row.payload.get("payment"):
+        return False
+    return iban_masked is not None and iban_masked == row.payload.get("iban_masked")
+
+
+TEXTS = i18n.Texts(
+    "accounts",
+    {
+        # §7.47 9 (D642): a depot's statement prints another IBAN than the tick taught it
+        "depot_iban": (
+            "Hausbuch hat die IBAN dieses Depots aus einer Überweisung gelernt; sein "
+            "Kontoauszug nennt eine andere.",
+            "Hausbuch learned this depot's IBAN from a transfer; its statement names another.",
+        ),
+        "depot_iban.question": (
+            "Welche IBAN gehört zum Depot? „Verrechnungskonto behalten“: die gelernte bleibt als "
+            "Verrechnungskonto, die des Auszugs wird die des Depots. „Vergessen“: die gelernte "
+            "wird vergessen.",
+            "Which IBAN is the depot's? “Keep as clearing account” („Verrechnungskonto "
+            "behalten“): the learned one stays as the clearing account, the statement's becomes "
+            "the depot's. “Forget” („Vergessen“): the learned one is forgotten.",
+        ),
+    },
+)
+
+
+def _depot_checks(conn: Connection) -> list[tuple[Row, Row]]:
+    """§7.47 9 (D642): each depot whose own IBAN is still the tick's and whose imported
+    statements print another one, with its learned event. Three reads at most, one when no
+    depot holds an IBAN."""
+    acc = account_table.c
+    depots = conn.execute(
+        select(acc.id, acc.iban_masked, acc.updated_at).where(
+            acc.kind == AccountKind.DEPOT.value, acc.iban_hmac.is_not(None)
+        )
+    ).all()
+    if not depots:
+        return []
+    newest = _learned_now(conn, [d.id for d in depots])
+    learned = [(d, newest[d.id]) for d in depots if _tick_taught(newest.get(d.id), d.iban_masked)]
+    if not learned:
+        return []
+    printed = depot_printed_ibans(conn, [d.id for d, _ in learned])
+    return [
+        (d, event)
+        for d, event in learned
+        if statement_prints_other(printed.get(d.id), d.iban_masked)
+    ]
+
+
+def depot_iban_items(conn: Connection) -> list[InboxItem]:
+    """§7.47 9 (D642): one Zu prüfen card per depot whose statement prints an IBAN other than
+    the one the transfer tick taught it, computed on read („Welche IBAN gehört zum Depot?“),
+    answered by POST /accounts/{id}/learned-iban/keep („Verrechnungskonto behalten“) or
+    /learned-iban/forget („Vergessen“); either answer ends it. Texts quote no IBAN."""
+    return [
+        InboxItem(
+            kind=InboxItemKind.DEPOT_IBAN_CHECK,
+            created_at=depot.updated_at,
+            reasoning=TEXTS("depot_iban"),
+            question=TEXTS("depot_iban.question"),
+            account_id=depot.id,
+        )
+        for depot, _event in _depot_checks(conn)
+    ]
+
+
+def keep_learned_as_clearing(
+    ctx: CommandContext, store: BlobStore, account_id: UUID, *, iban_key: bytes
+) -> Account:
+    """§7.47 9 (D642): „Verrechnungskonto behalten“. The IBAN the tick taught the depot becomes
+    its extra (clearing) IBAN (account.iban_added, its rules kept off), and the IBAN the
+    latest statement prints, read again from that statement's original, becomes the depot's
+    own (confirm_depot_iban: account.updated). 409 when the depot's IBAN is not the tick's
+    or no statement prints another."""
+    _lock(ctx, account_id)
+    found = next((c for c in _depot_checks(ctx.conn) if c[0].id == account_id), None)
+    if found is None:
+        raise ConflictError("the depot's IBAN is not the tick's, or no statement prints another")
+    _depot, event = found
+    acc = account_table.c
+    held = ctx.conn.execute(
+        select(acc.iban_masked, acc.iban_hmac).where(acc.id == account_id)
+    ).one()
+    ctx.conn.execute(
+        update(account_table)
+        .where(acc.id == account_id)
+        .values(iban_masked=None, iban_hmac=None, updated_at=ctx.now)
+    )
+    # the learned IBAN leaves the depot's own (account.iban_forgotten, its rules stay off:
+    # they move with it to the extra IBAN) ...
+    append_event(
+        ctx,
+        EventType.ACCOUNT_IBAN_FORGOTTEN,
+        account_id,
+        AccountIbanForgotten(iban_masked=held.iban_masked, payment=False, rules_switched_on=[]),
+    )
+    proposal = _with_depot_facts(ctx.conn, [_account(ctx.conn, account_id)])[0].iban_proposal
+    if proposal is None:
+        raise ConflictError("no statement prints another IBAN")
+    tx = event.payload.get("transaction_id")
+    switched = [UUID(str(r)) for r in event.payload.get("rules_switched_off") or []]
+    outcome = _add_extra_iban(
+        ctx,
+        account_id,
+        held.iban_masked,
+        bytes(held.iban_hmac),
+        UUID(tx) if tx else None,
+        switched,
+    )
+    if outcome is not TransferIbanOutcome.LEARNED:
+        raise ConflictError("another account holds the learned IBAN")
+    confirm_depot_iban(
+        ctx,
+        store,
+        account_id,
+        ConfirmPaymentIbanBody(import_id=proposal.import_id),
+        iban_key=iban_key,
+    )
+    return with_learned_iban(ctx.conn, [_account(ctx.conn, account_id)])[0]
 
 
 def with_learned_iban(conn: Connection, accounts: list[Account]) -> list[Account]:

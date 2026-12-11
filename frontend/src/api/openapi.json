@@ -5386,6 +5386,47 @@
         }
       }
     },
+    "/api/accounts/{account_id}/learned-iban/keep": {
+      "post": {
+        "summary": "Account Learned Iban Keep",
+        "description": "„Verrechnungskonto behalten“ (phase 10 §7.47 9, D642): the IBAN the transfer tick\ntaught the depot stays as its clearing account (an extra IBAN), the one its statement\nprints becomes the depot's. 404; 409 when there is nothing to decide.",
+        "operationId": "account_learned_iban_keep_api_accounts__account_id__learned_iban_keep_post",
+        "parameters": [
+          {
+            "name": "account_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Account Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Account"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/accounts/{account_id}/extra-ibans/{extra_id}/forget": {
       "post": {
         "summary": "Account Extra Iban Forget",
@@ -36046,6 +36087,7 @@
           "property_cost_document",
           "statement_no_bookings",
           "holdings_mismatch",
+          "depot_iban_check",
           "depot_trade_without_units",
           "depot_statement_trade_differs",
           "price_source_failed",

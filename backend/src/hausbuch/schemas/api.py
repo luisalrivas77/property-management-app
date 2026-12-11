@@ -760,6 +760,10 @@ class InboxItemKind(StrEnum):
     # `document_id` is the statement.
     STATEMENT_NO_BOOKINGS = "statement_no_bookings"
     HOLDINGS_MISMATCH = "holdings_mismatch"
+    # Phase 10 §7.47 9 (D642), computed on read: a depot whose IBAN the transfer tick taught
+    # and whose statement prints another; `account_id` is the depot („Verrechnungskonto
+    # behalten“ or „Vergessen“).
+    DEPOT_IBAN_CHECK = "depot_iban_check"
     # D292 (1): a trade line of a depot's cash statement whose ISIN or units cannot be read
     # and whose trade no movement carries („Kauf ohne Stückzahl“).
     DEPOT_TRADE_WITHOUT_UNITS = "depot_trade_without_units"

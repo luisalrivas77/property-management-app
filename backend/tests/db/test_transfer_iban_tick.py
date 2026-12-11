@@ -22,6 +22,7 @@ from hausbuch.db.tables import account as account_table
 from hausbuch.db.tables import allocation as allocation_table
 from hausbuch.db.tables import event as event_table
 from hausbuch.db.tables import transfer_link as link_table
+from hausbuch.rules.errors import RuleError
 from hausbuch.schemas.allocation import (
     AllocationCategory,
     AllocationDraft,
@@ -35,7 +36,7 @@ from hausbuch.schemas.household import (
     TransferLinkRequest,
     TransferMatchedBy,
 )
-from hausbuch.services import accounts, allocations, matching, statements, transfers
+from hausbuch.services import accounts, allocations, matching, review, statements, transfers
 from hausbuch.services.errors import ConflictError, NotFoundError
 from hausbuch.services.iban import protect_iban
 
@@ -561,3 +562,89 @@ def test_a_depot_whose_statements_print_no_iban_learns_it(world, bank, blob_stor
     assert _candidate_tick(world, out, in_a) is T.LEARNED
     assert _link(world, out, in_a, tick=True).iban_learned is T.LEARNED
     assert _iban(world, a.account_id) is not None
+
+
+# --- §7.47 9 (D642): a tick on a depot without statements, checked by its first statement -----
+
+
+def _learned_then_statement(world, bank, blob_store, printed):
+    """Depot A has no statement; the tick teaches it DEPOT_IBAN as its own; then its first
+    statement, printing `printed`, is imported."""
+    a, _b, out, in_a, _in_b = _ambiguous(world, bank)
+    assert _link(world, out, in_a, tick=True).iban_learned is T.LEARNED
+    _statement(world, blob_store, a.account_id, printed)
+    return a, out
+
+
+def _depot_cards(world: World):
+    return world.query(accounts.depot_iban_items)
+
+
+def test_a_first_statement_printing_another_iban_imports_and_asks(
+    world, bank, blob_store, quiet_imports
+):
+    from test_depot_pdf import IBAN as PRINTED
+
+    a, out = _learned_then_statement(world, bank, blob_store, PRINTED)  # no account_mismatch
+    [card] = _depot_cards(world)
+    assert card.account_id == a.account_id and card.kind == "depot_iban_check"
+    assert [i for i in world.query(review.inbox, TODAY) if i.kind == "depot_iban_check"] == [card]
+    assert "IBAN" in card.question and "DE" not in card.reasoning  # quotes no IBAN
+
+    shown = world.cmd(
+        accounts.keep_learned_as_clearing, blob_store, a.account_id, iban_key=TEST_IBAN_KEY
+    )
+    assert shown.iban_masked == protect_iban(PRINTED, TEST_IBAN_KEY).masked
+    assert [x.iban_masked for x in shown.extra_ibans] == [
+        protect_iban(DEPOT_IBAN, TEST_IBAN_KEY).masked
+    ]
+    assert shown.iban_learned is False
+    assert _depot_cards(world) == []
+    [added] = _events(world, "account.iban_added")
+    assert added.payload["transaction_id"] == str(out)
+    with pytest.raises(ConflictError):  # nothing to decide any more
+        world.cmd(
+            accounts.keep_learned_as_clearing, blob_store, a.account_id, iban_key=TEST_IBAN_KEY
+        )
+    # the next statement imports by its own IBAN; a payment naming the clearing IBAN is A's
+    nxt = _statement(world, blob_store, a.account_id, PRINTED, salt="next")
+    assert nxt.account_id == a.account_id
+    later_in = a.line(date(2026, 11, 2), "300.00", purpose="Einzahlung")
+    _book(world, later_in, "300.00", C.INTERNAL_TRANSFER_IN)
+    later = bank.line(date(2026, 11, 2), "-300.00", name="Depotbank", iban=DEPOT_IBAN)
+    world.cmd(matching.match_line, later, iban_key=TEST_IBAN_KEY, ai_available=False)
+    assert _linked_to(world, later) == [later_in]
+
+
+def test_forgetting_the_learned_iban_ends_the_card(world, bank, blob_store, quiet_imports):
+    from test_depot_pdf import IBAN as PRINTED
+
+    a, _out = _learned_then_statement(world, bank, blob_store, PRINTED)
+    assert len(_depot_cards(world)) == 1
+    world.cmd(accounts.forget_learned_iban, a.account_id)
+    assert _iban(world, a.account_id) is None
+    assert _depot_cards(world) == []
+
+
+def test_a_first_statement_printing_the_learned_iban_asks_nothing(
+    world, bank, blob_store, quiet_imports
+):
+    _learned_then_statement(world, bank, blob_store, DEPOT_IBAN)
+    assert _depot_cards(world) == []
+
+
+def test_a_confirmed_iban_still_refuses_another_statement(world, bank, blob_store, quiet_imports):
+    """The import is relaxed only while the depot's IBAN is the tick's."""
+    from test_depot_pdf import IBAN as PRINTED
+
+    a, _b, _out, _in_a, _in_b = _ambiguous(world, bank)
+    own = protect_iban(FRIEND_IBAN, TEST_IBAN_KEY)
+    _set_iban(world, a.account_id, own.masked, own.hmac)
+    with pytest.raises(RuleError):
+        _statement(world, blob_store, a.account_id, PRINTED)
+
+
+def _keep(world: World, blob_store, depot: Private):
+    return world.cmd(
+        accounts.keep_learned_as_clearing, blob_store, depot.account_id, iban_key=TEST_IBAN_KEY
+    )

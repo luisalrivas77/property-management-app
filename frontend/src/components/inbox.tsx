@@ -189,6 +189,7 @@ export const PANEL_PATTERN: Record<InboxItemKind, PanelPattern> = {
   wallet_unreconciled: "statement",
   wallet_coins_left: "statement",
   holdings_mismatch: "statement",
+  depot_iban_check: "row",
   exchange_movement: "answers",
   exchange_withdrawals: "answers",
   wallet_groups: "answers",
@@ -311,6 +312,8 @@ const SECTION_OF: Record<InboxItemKind, SectionKey> = {
   property_cost_document: "property_costs",
   // Phase 6 step 4: a depot report that disagrees with the booked trades.
   holdings_mismatch: "other",
+  // Phase 10 §7.47 9 (D642): a depot whose statement prints another IBAN than the tick taught.
+  depot_iban_check: "other",
   statement_no_bookings: "unread",
   // Phase 6 D292: a trade line of a depot's cash statement without ISIN or units.
   depot_trade_without_units: "other",
@@ -413,6 +416,7 @@ const PILL_CLASS: Record<InboxItemKind, string> = {
   property_cost_year: "badge badge-info",
   property_cost_document: "badge badge-warn",
   holdings_mismatch: "badge badge-warn",
+  depot_iban_check: "badge badge-warn",
   statement_no_bookings: "badge badge-warn",
   depot_trade_without_units: "badge badge-warn",
   depot_statement_trade_differs: "badge badge-warn",
@@ -1530,7 +1534,12 @@ function entryText(item: InboxItem, data: InboxData, t: InboxText): EntryText {
     };
   }
   if (item.kind.startsWith("wallet_")) return { title: named(t.wallet), details: [] };
-  if (item.kind === "holdings_mismatch" || item.kind === "depot_trade_without_units" || item.kind === "depot_statement_trade_differs") {
+  if (
+    item.kind === "holdings_mismatch" ||
+    item.kind === "depot_trade_without_units" ||
+    item.kind === "depot_statement_trade_differs" ||
+    item.kind === "depot_iban_check"
+  ) {
     return { title: named(t.depotHoldings), details: [] };
   }
   if (item.kind === "price_source_failed" || item.kind === "price_no_source" || item.kind === "price_report_differs") {
@@ -1831,6 +1840,14 @@ function EntryAction({
     case "wallet_unreconciled":
     case "wallet_coins_left":
       return item.account_id ? <Link href={`/accounts/${item.account_id}`}>{t.toWallet}</Link> : null;
+    case "depot_iban_check":
+      // Phase 10 §7.47 9 (D642): keep the learned IBAN as the clearing account, or forget it.
+      return item.account_id ? (
+        <>
+          <DepotIbanAnswers accountId={item.account_id} onDone={onChanged} />
+          <Link href={`/accounts/${item.account_id}`}>{t.toDepot}</Link>
+        </>
+      ) : null;
     case "holdings_mismatch":
       return (
         <>
@@ -1926,6 +1943,42 @@ function StatementTradeButtons({ transactionId, onDone }: { transactionId: strin
  * reports themselves (POST /accounts/{id}/report-trades); the server finds them again. It
  * stays mounted when nothing is left to book, so the sentence naming the funds it left out
  * (review of 15 Nov 2026: their holdings would not match the report) survives the reload. */
+/** Phase 10 §7.47 9 (D642): „Verrechnungskonto behalten“ (POST /accounts/{id}/learned-iban/keep)
+ * or „Vergessen“ (POST /accounts/{id}/learned-iban/forget); either answer ends the card. */
+function DepotIbanAnswers({ accountId, onDone }: { accountId: string; onDone: () => void }) {
+  const t = useT(inbox);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<unknown>(null);
+
+  async function answer(keep: boolean) {
+    setBusy(true);
+    setError(null);
+    try {
+      const path = { params: { path: { account_id: accountId } } };
+      if (keep) await ok(api.POST("/api/accounts/{account_id}/learned-iban/keep", path));
+      else await ok(api.POST("/api/accounts/{account_id}/learned-iban/forget", path));
+      notifyInboxChanged();
+      onDone();
+    } catch (caught) {
+      setError(caught);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <>
+      <button type="button" onClick={() => void answer(true)} disabled={busy}>
+        {t.keepAsClearing}
+      </button>
+      <button type="button" className="secondary" onClick={() => void answer(false)} disabled={busy}>
+        {t.forgetLearnedIban}
+      </button>
+      <ErrorNotice error={error} />
+    </>
+  );
+}
+
 function ReportTradesButton({ accountId, count, onDone }: { accountId: string; count: number; onDone: () => void }) {
   const t = useT(inbox);
   const [busy, setBusy] = useState(false);

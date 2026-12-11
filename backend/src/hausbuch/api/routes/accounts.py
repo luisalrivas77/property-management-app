@@ -39,6 +39,7 @@ from hausbuch.services.accounts import (
     forget_learned_iban,
     get_account,
     get_account_ownership,
+    keep_learned_as_clearing,
     list_accounts,
     set_account_ownership,
     update_account,
@@ -127,6 +128,16 @@ def account_learned_iban_forget(account_id: UUID, cmd: Cmd) -> Account:
     solche Überträge automatisch verknüpfen“ taught the account is removed again (append-only:
     account.iban_forgotten). 404; 409 when the account holds no learned IBAN."""
     return cmd.run(forget_learned_iban, account_id)
+
+
+@router.post("/accounts/{account_id}/learned-iban/keep")
+def account_learned_iban_keep(
+    account_id: UUID, cmd: Cmd, store: StoreDep, settings: SettingsDep
+) -> Account:
+    """„Verrechnungskonto behalten“ (phase 10 §7.47 9, D642): the IBAN the transfer tick
+    taught the depot stays as its clearing account (an extra IBAN), the one its statement
+    prints becomes the depot's. 404; 409 when there is nothing to decide."""
+    return cmd.run(keep_learned_as_clearing, store, account_id, iban_key=settings.iban_hmac_key)
 
 
 @router.post("/accounts/{account_id}/extra-ibans/{extra_id}/forget")

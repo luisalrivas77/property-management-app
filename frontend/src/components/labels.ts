@@ -441,6 +441,8 @@ const EVENT_TYPE_DE: Record<EventType, string> = {
   "account.created": "Konto angelegt",
   "account.updated": "Konto geändert",
   "account.iban_learned": "IBAN aus einem Übertrag gelernt",
+  "account.iban_added": "Verrechnungskonto aus einem Übertrag gelernt",
+  "account.iban_removed": "Verrechnungskonto vergessen",
   "account.iban_forgotten": "Gelernte IBAN vergessen",
   "account.connection_created": "Bankabruf eingerichtet",
   "account.connection_updated": "Bankabruf geändert",
@@ -586,6 +588,8 @@ const EVENT_TYPE_EN: Record<EventType, string> = {
   "account.created": "Account created",
   "account.updated": "Account changed",
   "account.iban_learned": "IBAN learned from a transfer",
+  "account.iban_added": "Clearing account learned from a transfer",
+  "account.iban_removed": "Clearing account forgotten",
   "account.iban_forgotten": "Learned IBAN forgotten",
   "account.connection_created": "Bank sync set up",
   "account.connection_updated": "Bank sync changed",
@@ -1509,6 +1513,7 @@ const INBOX_ITEM_KIND_DE: Record<InboxItemKind, string> = {
   property_cost_document: "Beleg prüfen",
   // phase 6 step 4
   holdings_mismatch: "Bestand weicht ab",
+  depot_iban_check: "Welche IBAN gehört zum Depot?",
   statement_no_bookings: "Keine Buchungen gelesen",
   // phase 6 D292
   depot_trade_without_units: "Kauf ohne Stückzahl",
@@ -1564,6 +1569,7 @@ const INBOX_ITEM_KIND_EN: Record<InboxItemKind, string> = {
   property_cost_year: "Year of payment",
   property_cost_document: "Check receipt",
   holdings_mismatch: "Holding differs",
+  depot_iban_check: "Which IBAN is the depot's?",
   statement_no_bookings: "No bookings read",
   depot_trade_without_units: "Purchase without units",
   depot_statement_trade_differs: "Statement and confirmation differ",

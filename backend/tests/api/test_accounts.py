@@ -372,3 +372,11 @@ def test_forgetting_a_learned_iban_needs_one(client_a, client_b):
     forget = f"/api/accounts/{account['id']}/learned-iban/forget"
     assert client_a.post(forget).status_code == 409
     assert client_b.post(forget).status_code == 404
+    # §7.47 9 (D642) and 2 (D635): nothing to keep, no extra IBAN to forget
+    assert account["extra_ibans"] == []
+    keep = f"/api/accounts/{account['id']}/learned-iban/keep"
+    assert client_a.post(keep).status_code == 409
+    assert client_b.post(keep).status_code == 404
+    extra = f"/api/accounts/{account['id']}/extra-ibans/{account['id']}/forget"
+    assert client_a.post(extra).status_code == 404
+    assert client_b.post(extra).status_code == 404
