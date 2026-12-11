@@ -154,3 +154,43 @@ test("the same payments in CSV and camt become possible duplicates to merge", as
   await expect(page.getByRole("button", { name: "Alle 44" })).toBeVisible();
   await expect(page.getByText("Doppelbuchung, zählt nicht")).toHaveCount(1);
 });
+
+test("a depot's form shows „Anbieter“ and saves it (§7.49)", async ({ page, signedIn }) => {
+  void signedIn;
+  // A depot created without a provider, as the one portfolio the payout chooser listed under
+  // „Kein Anbieter“. Invented names only.
+  const depot = await apiCall<{ id: string; provider: string | null }>(page, "POST", "/api/accounts", {
+    label: "Portfolio Beispiel",
+    bank: "Depotbank",
+    kind: "depot",
+    opening_balance: "0.00",
+    opening_balance_on: "2026-03-31",
+  });
+  expect(depot.provider).toBeNull();
+  await page.goto(`/accounts/${depot.id}/edit`);
+  const field = page.getByLabel("Anbieter", { exact: true });
+  await expect(field).toBeVisible();
+  await expect(field).toHaveValue("");
+  await expect(page.getByText("Optional, z. B. Quirion.")).toBeVisible();
+  await field.fill("Beispielanbieter ");
+  // With HAUSBUCH_SHOTS_DIR set, the form is photographed there, phone and computer.
+  const dir = process.env.HAUSBUCH_SHOTS_DIR;
+  if (dir) {
+    for (const [size, viewport] of [
+      ["phone", { width: 390, height: 844 }],
+      ["computer", { width: 1440, height: 900 }],
+    ] as const) {
+      await page.setViewportSize(viewport);
+      await field.scrollIntoViewIfNeeded();
+      await page.screenshot({ path: path.join(dir, `depot-provider-${size}.png`), fullPage: true });
+    }
+    await page.setViewportSize({ width: 1280, height: 800 });
+  }
+  await page.getByRole("button", { name: "Speichern" }).click();
+  await expect(page).toHaveURL(new RegExp(`/accounts/${depot.id}$`));
+  const saved = await apiCall<{ provider: string | null }>(page, "GET", `/api/accounts/${depot.id}`);
+  expect(saved.provider).toBe("Beispielanbieter");
+  // Opened again, the field shows it.
+  await page.goto(`/accounts/${depot.id}/edit`);
+  await expect(page.getByLabel("Anbieter", { exact: true })).toHaveValue("Beispielanbieter");
+});

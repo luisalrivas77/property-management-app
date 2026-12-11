@@ -66,6 +66,9 @@ export const accountForms = defineMessages({
     bankDescriptionCard: "Die Bank, die die Karte herausgibt, wie auf der Abrechnung.",
     bankDescriptionDepot: "Die Bank, bei der das Depot geführt wird, wie auf seinem Kontoauszug.",
     bankDescriptionBank: "Die Bank, bei der das Konto geführt wird, wie auf dem Kontoauszug.",
+    depotProviderHint: "Optional, z. B. Quirion.",
+    depotProviderDescription:
+      "Der Anbieter, der das Depot verwaltet. Depots eines Anbieters teilen ihr Auszahlungskonto: Kennt eines davon die IBAN, von der Auszahlungen kommen, kennt sie dieses Depot auch.",
     cardProviderHint: "Optional, z. B. der Markenname der Karte.",
     cardProviderDescription:
       "Der Name, unter dem die Karte auftritt, wenn er von der Bank abweicht. Die Karte hat keine eigene IBAN: Hausbuch erkennt ihre Abrechnungen an der Kundennummer, die die erste Abrechnung mitbringt.",
@@ -214,6 +217,9 @@ export const accountForms = defineMessages({
     bankDescriptionCard: "The bank that issues the card, as on the statement.",
     bankDescriptionDepot: "The bank that holds the securities account, as on its statement.",
     bankDescriptionBank: "The bank that holds the account, as on the statement.",
+    depotProviderHint: "Optional, e.g. Quirion.",
+    depotProviderDescription:
+      "The provider that manages the securities account. A provider's securities accounts share their payout account: once one of them knows the IBAN payouts come from, this one knows it too.",
     cardProviderHint: "Optional, e.g. the card's brand name.",
     cardProviderDescription:
       "The name the card goes by, if it differs from the bank. The card has no IBAN of its own: Hausbuch recognises its statements by the customer number the first statement brings.",

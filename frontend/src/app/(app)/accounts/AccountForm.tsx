@@ -169,7 +169,7 @@ export function AccountForm({ account, initialKind }: { account?: Account; initi
         const body: AccountPatch = { ...common };
         if (kind !== account.kind) body.kind = kind;
         if (purpose !== account.purpose) body.purpose = purpose;
-        if ((card || wallet) && provider.trim() !== (account.provider ?? "")) body.provider = provider.trim() || null;
+        if ((card || wallet || depot) && provider.trim() !== (account.provider ?? "")) body.provider = provider.trim() || null;
         await ok(api.PATCH("/api/accounts/{account_id}", { params: { path: { account_id: account.id } }, body }));
         router.push(`/accounts/${account.id}`);
       } else {
@@ -185,7 +185,7 @@ export function AccountForm({ account, initialKind }: { account?: Account; initi
               { ...common, is_owner_account: true, kind, purpose: "private" as const, provider: provider.trim() }
           : depot
             ? // A depot is always private; its IBAN is optional (its cash statement offers it, D156).
-              { ...common, iban: iban.trim() || null, is_owner_account: true, kind, purpose: "private" as const }
+              { ...common, iban: iban.trim() || null, is_owner_account: true, kind, purpose: "private" as const, provider: provider.trim() || null }
             : { ...common, iban: iban.trim(), is_owner_account: true, kind, purpose };
         const created = await ok(api.POST("/api/accounts", { body }));
         if (wallet && ownerChoice !== null) {
@@ -319,12 +319,14 @@ export function AccountForm({ account, initialKind }: { account?: Account; initi
               <input type="text" value={bank} onChange={(e) => setBank(e.target.value)} required autoComplete="off" />
             </Field>
           )}
-          {card ? (
+          {card || depot ? (
+            // §7.49 (D647): a depot's provider groups it with the provider's other depots,
+            // which share their payout IBAN.
             <Field
               id="account-provider"
               label={t.provider}
-              hint={t.cardProviderHint}
-              description={t.cardProviderDescription}
+              hint={depot ? t.depotProviderHint : t.cardProviderHint}
+              description={depot ? t.depotProviderDescription : t.cardProviderDescription}
               errors={form.of("provider")}
             >
               <input type="text" value={provider} onChange={(e) => setProvider(e.target.value)} maxLength={100} autoComplete="off" />
