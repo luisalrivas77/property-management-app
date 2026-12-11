@@ -57,7 +57,7 @@ class NetWorthLine(Schema):
     # account's balance (`as_of` None, the day in `note`). A stored month-end folds it into
     # the account's balance row (services.net_worth.merge_transit).
     in_transit: bool = False
-    # Phase 10 §7.47 11 (D644, amends D292 (3)): money paid out of the depot or exchange
+    # Phase 10 §7.47 11 (D644, amends D292 (3)): money paid out of the depot
     # (`account_id`) into an own account whose balance holds it, while the depot's statements
     # do not reach the credit's day yet, „Von „<Depot>“ ausgezahlt, Auszug folgt“: a negative
     # line of its own beside the depot's lines (`as_of` None, the day in `note`), at most the

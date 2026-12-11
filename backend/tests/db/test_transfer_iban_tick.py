@@ -648,3 +648,36 @@ def _keep(world: World, blob_store, depot: Private):
     return world.cmd(
         accounts.keep_learned_as_clearing, blob_store, depot.account_id, iban_key=TEST_IBAN_KEY
     )
+
+
+def test_forgetting_an_extra_iban_switches_back_on_the_rules_its_learning_switched_off(
+    world, bank, monkeypatch
+):
+    """§7.47 2 (D635): the account.iban_added event lists the rules the learning switched off;
+    „Vergessen“ on the extra IBAN switches them on again (rule.enabled)."""
+    from db.test_services_private_matching import _answer_line
+
+    from hausbuch.db.tables import matching_rule as rule_table
+
+    monkeypatch.setattr(accounts, "has_payee_answers", lambda conn, named: False)
+    earlier = bank.line(
+        date(2026, 9, 1), "-500.00", name="Depotbank", iban=DEPOT_IBAN, purpose="Sparplan"
+    )
+    _answer_line(world, earlier, "-500.00", "hh_investment", learn=True)
+    a, _, out, in_a, _ = _ambiguous(world, bank)
+    own = protect_iban(FRIEND_IBAN, TEST_IBAN_KEY)
+    _set_iban(world, a.account_id, own.masked, own.hmac)
+    rules = lambda: world.query(  # noqa: E731
+        lambda c: c.execute(select(rule_table.c.id, rule_table.c.enabled)).all()
+    )
+    [(rule_id, on)] = rules()
+    assert on is True
+    assert _link(world, out, in_a, tick=True).iban_learned is T.LEARNED
+    assert rules() == [(rule_id, False)]
+    [added] = _events(world, "account.iban_added")
+    assert added.payload["rules_switched_off"] == [str(rule_id)]
+    [extra] = _account(world, a.account_id).extra_ibans
+    world.cmd(accounts.forget_extra_iban, a.account_id, extra.id)
+    assert rules() == [(rule_id, True)]
+    [removed] = _events(world, "account.iban_removed")
+    assert removed.payload["rules_switched_on"] == [str(rule_id)]

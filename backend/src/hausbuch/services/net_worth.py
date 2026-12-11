@@ -252,14 +252,14 @@ class _Item:
 class _Transit:
     """A booked transfer from an own account to another (phase 6 D292 (3)): the debit, the
     euros it sent and the one own account its counterparty IBAN names. With `payout` (phase 10
-    §7.47 11, D644) the credit of a payout from a depot or exchange: `account_id` is then the
-    account the credit is booked on and `receiver` the depot or exchange its IBAN names."""
+    §7.47 11, D644) the credit of a payout from a depot: `account_id` is then the
+    account the credit is booked on and `receiver` the depot its IBAN names."""
 
     transaction_id: UUID
     account_id: UUID  # the sending account (with `payout`: the receiving one)
     paid_on: date
     amount: Decimal  # positive: the transfer rows of the line, a deposit fee left out
-    receiver: UUID  # the account named (with `payout`: the depot or exchange that paid)
+    receiver: UUID  # the account named (with `payout`: the depot that paid)
     linked: bool  # a leg of a current transfer link
     payout: bool = False
 
@@ -270,8 +270,10 @@ _TRANSFER_OUT = frozenset(
 _TRANSFER_IN = frozenset(
     {AllocationCategory.INTERNAL_TRANSFER_IN.value, AllocationCategory.OWNER_TRANSFER_IN.value}
 )
-# §7.47 11 (D644): the accounts a payout can come from
-_PAYERS = frozenset({AccountKind.DEPOT.value, AccountKind.EXCHANGE.value})
+# §7.47 11 (D644): the accounts a payout can come from. A depot only: an exchange's history
+# end (transfers._last_days) reads statement lines, and an exchange has none (its movements
+# come from its own export), so rules.paid_out would never count one.
+_PAYERS = frozenset({AccountKind.DEPOT.value})
 
 
 def _transfers_out(conn: Connection) -> list[_Transit]:
@@ -288,7 +290,7 @@ def _transfers_out(conn: Connection) -> list[_Transit]:
 
     Phase 10 §7.47 11 (D644): the same query also reads the credits whose live rows are all
     confirmed transfers in and whose counterparty IBAN (an extra IBAN of §7.47 2 included)
-    names exactly one own depot or exchange other than its own account (`payout`)."""
+    names exactly one own depot other than its own account (`payout`)."""
     t, a, imp = transaction_table.c, allocation_table.c, import_table.c
     out_rows = select(a.transaction_id).where(
         a.status == AllocationStatus.CONFIRMED.value,
@@ -724,8 +726,8 @@ def _in_transit(
 
 
 def _paid_out(balances: list[_Item], positions: list[_Item], reads: _Reads) -> list[_Item]:
-    """Phase 10 §7.47 11 (D644, amends phase 6 D292 (3)): a payout from an own depot or
-    exchange (a `payout` of the kept transit read) whose credit the receiving account's balance
+    """Phase 10 §7.47 11 (D644, amends phase 6 D292 (3)): a payout from an own depot (a
+    `payout` of the kept transit read) whose credit the receiving account's balance
     holds while the depot's history ends before the credit's day (rules.net_worth.paid_out)
     is taken off the depot as „Von „<Depot>“ ausgezahlt, Auszug folgt“, one negative line per
     payout after the depot's lines, at most down to the depot's value (its balance and

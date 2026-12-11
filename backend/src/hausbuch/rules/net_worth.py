@@ -288,7 +288,7 @@ def paid_out(
     linked: bool,
 ) -> bool:
     """Phase 10 §7.47 11 (D644, amends phase 6 D292 (3)), 11 Dec 2026: whether a booked
-    transfer credit from an own depot or exchange counts in the net worth as money „von <Depot>
+    transfer credit from an own depot counts in the net worth as money „von <Depot>
     ausgezahlt, Auszug folgt“, taken off the depot. The mirror of `in_transit`, the roles
     turned: `credited_on` is the credit's booking day on the receiving account, `opened_on` and
     `through` that account's anchor day and the last day its balance counts (bank_balance),
