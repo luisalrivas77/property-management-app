@@ -453,3 +453,69 @@ def test_no_step_at_new_year():
     assert abs(flow_2027(after) - flow_2027(before)) <= Decimal("0.01")
     assert abs(after.sale.profit - before.sale.profit) <= Decimal("0.01")
     assert after.sale.irr == before.sale.irr
+
+
+def test_the_flat_s_average_splits_into_rows_that_add_up_exactly():
+    """Phase 10 §7.47 8 (D641): the parts of the running year's cash (rent, flat rates, other
+    income, Hausgeld, other costs, the loan) add up exactly to it, each its booked lines of
+    the months held plus its share of the forecast, and their monthly averages add up exactly
+    to the card's per_month (largest remainder). On the fixture's booked case and on the same
+    flat handed over in June (lines before it left out), for every day of the year's second
+    half (so every split of booked and forecast)."""
+    from hausbuch.rules.performance import average_parts
+    from hausbuch.rules.tax.rounding import cents
+    from hausbuch.services.performance import running_year
+
+    case = _case("baseline_no_growth_tax_free_sale")
+    loans = {loan.loan_id: loan.terms for loan in case.loans}
+    whole = case.facts.resolve()
+    for day in range(1, 32, 3):
+        for month in (7, 9, 11, 12):
+            try:
+                today = date(2026, month, day)
+            except ValueError:
+                continue
+            booked = _booked_through(whole, today)
+            for facts in (
+                booked,
+                booked.model_copy(
+                    update={
+                        "property": booked.property.model_copy(
+                            update={"purchase_date": date(2026, 6, 1)}
+                        )
+                    }
+                ),
+            ):
+                got = running_year(facts, loans, today)
+                assert got is not None
+                year, first, last, parts = got
+                assert sum((p.year_amount for p in parts), Decimal(0)) == year
+                keys = [p.key for p in parts]
+                assert keys == [k for k in average_parts.PARTS if k in keys]
+                assert {"rent_in", "loan"} <= set(keys)
+                for part in parts:
+                    assert sum((a.amount for a in part.lines), Decimal(0)) == part.booked
+                    assert all(
+                        average_parts.booked_part(a.category) == part.key for a in part.lines
+                    )
+                months = last - first + 1
+                average = cents(year / months)
+                monthly = average_parts.per_month([p.year_amount for p in parts], months, average)
+                assert sum(monthly, Decimal(0)) == average
+                for part, each in zip(parts, monthly, strict=True):
+                    assert abs(each - part.year_amount / months) < Decimal("0.01")
+
+
+def test_monthly_averages_round_by_the_largest_remainder():
+    from hausbuch.rules.performance.average_parts import per_month
+
+    d = Decimal
+    # 100/3 = 33.333…, 200/3 = 66.666…, -50/3 = -16.666…: Σ = 250/3 = 83.33 half-up
+    assert per_month([d("100"), d("200"), d("-50")], 3, d("83.33")) == [
+        d("33.33"),
+        d("66.67"),
+        d("-16.67"),
+    ]
+    # ties go to the parts' order: 0.005 each, one cent left
+    assert per_month([d("0.01"), d("0.01")], 2, d("0.01")) == [d("0.01"), d("0.00")]
+    assert per_month([d("12.00")], 4, d("3.00")) == [d("3.00")]

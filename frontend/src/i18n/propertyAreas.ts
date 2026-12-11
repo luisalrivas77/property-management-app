@@ -183,6 +183,23 @@ export const propertyAreas = defineMessages({
     // §7.43 (b), D605: the running year's monthly average; this month's plan as a detail row
     surplusAverage: (year: number) => `Überschuss im Monat (Ø ${year})`,
     expectedThisMonth: "Diesen Monat erwartet",
+    // §7.47 8 (D641): the rows behind the surplus
+    surplusParts: "Woraus er sich ergibt",
+    surplusMonths: (months: number) => (months === 1 ? "1 Monat" : `${months} Monate`),
+    surplusPart: (key: string) =>
+      (({      rent_in: "Kaltmiete",
+      umlagen_in: "Nebenkosten der Mieter",
+      other_income: "Sonstige Einnahmen",
+      hausgeld: "Hausgeld",
+      other_costs: "Sonstige Kosten",
+      loan: "Darlehensrate",
+    }) as Record<string, string>)[key] ?? key,
+    surplusPartYear: (year: string, forecast: string | null) =>
+      forecast ? `im Jahr ${year}, davon ${forecast} erwartet` : `im Jahr ${year}`,
+    surplusBookings: "Gebuchte Umsätze",
+    surplusNoBookings: "Noch nichts gebucht",
+    surplusForecast: "Erwartet für die restlichen Monate",
+    surplusMore: (n: number) => `Alle ${n} Umsätze`,
     heldSince: (month: string) => `seit ${month}`,
     noFullMonth: (month: string) => `Noch kein voller Monat: der Durchschnitt beginnt im ${month}.`,
     heldUntil: (month: string) => `bis Verkauf im ${month}`,
@@ -390,6 +407,22 @@ export const propertyAreas = defineMessages({
     // The flat's panel (§7.41 (b), frames 2, 2b, 2c, 2d)
     surplusAverage: (year: number) => `Monthly surplus (avg. ${year})`,
     expectedThisMonth: "Expected this month",
+    surplusParts: "What it is made of",
+    surplusMonths: (months: number) => (months === 1 ? "1 month" : `${months} months`),
+    surplusPart: (key: string) =>
+      (({      rent_in: "Cold rent",
+      umlagen_in: "Tenants' service charges",
+      other_income: "Other income",
+      hausgeld: "Hausgeld",
+      other_costs: "Other costs",
+      loan: "Loan rate",
+    }) as Record<string, string>)[key] ?? key,
+    surplusPartYear: (year: string, forecast: string | null) =>
+      forecast ? `in the year ${year}, of which ${forecast} expected` : `in the year ${year}`,
+    surplusBookings: "Booked transactions",
+    surplusNoBookings: "Nothing booked yet",
+    surplusForecast: "Expected for the remaining months",
+    surplusMore: (n: number) => `All ${n} transactions`,
     heldSince: (month: string) => `since ${month}`,
     noFullMonth: (month: string) => `No full month yet: the average starts in ${month}.`,
     heldUntil: (month: string) => `until the sale in ${month}`,

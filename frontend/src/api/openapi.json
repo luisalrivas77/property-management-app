@@ -16637,6 +16637,142 @@
         "title": "AutoRateAccount",
         "description": "A private bank account's confirmed allocations of the month, by the line's booking\nday (lines excluded as duplicates left out): `auto` those the app booked without a\nperson (D172 amended 15 Nov 2026): the method is rule, matcher_transfer, document_match\nor llm and no person confirmed it (confirmed_by null); `by_routing` splits them by who\nconfirmed (auto_confirm: no person, person: a member). `first_import`: of `confirmed`,\nthose on lines of the account's first import (the history, D26: the model never\nauto-confirms there), which D172 leaves out of the criterion."
       },
+      "AverageBooking": {
+        "properties": {
+          "allocation_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Allocation Id"
+          },
+          "transaction_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Transaction Id"
+          },
+          "account_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Account Id"
+          },
+          "account_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Account Label"
+          },
+          "booking_date": {
+            "type": "string",
+            "format": "date",
+            "title": "Booking Date"
+          },
+          "counterparty": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Counterparty"
+          },
+          "category": {
+            "$ref": "#/components/schemas/AllocationCategory"
+          },
+          "amount": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Amount"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "allocation_id",
+          "booking_date",
+          "category",
+          "amount"
+        ],
+        "title": "AverageBooking",
+        "description": "One booked row behind a part: its allocation and bank line, the line's account, booking\nday and counterparty, and the row's signed amount."
+      },
+      "AveragePart": {
+        "properties": {
+          "key": {
+            "$ref": "#/components/schemas/AveragePartKey"
+          },
+          "year_amount": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Year Amount"
+          },
+          "booked": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Booked"
+          },
+          "forecast": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Forecast"
+          },
+          "per_month": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Per Month"
+          },
+          "bookings": {
+            "items": {
+              "$ref": "#/components/schemas/AverageBooking"
+            },
+            "type": "array",
+            "title": "Bookings"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "key",
+          "year_amount",
+          "booked",
+          "forecast",
+          "per_month"
+        ],
+        "title": "AveragePart",
+        "description": "Phase 10 §7.47 8 (D641): one row of the flat's „Überschuss im Monat“. `year_amount` is\nsigned (income +, costs −): `booked` (the rows of the months held, `bookings`) plus\n`forecast` (the forecast's share of the months left); `per_month` its monthly average,\nrounded so the parts add up to the average's `per_month`."
+      },
+      "AveragePartKey": {
+        "type": "string",
+        "enum": [
+          "rent_in",
+          "umlagen_in",
+          "other_income",
+          "hausgeld",
+          "other_costs",
+          "loan"
+        ],
+        "title": "AveragePartKey",
+        "description": "Phase 10 §7.47 8 (D641): a row of the average's basis (rules.performance.average_parts)."
+      },
       "BalanceCorrectionBody": {
         "properties": {
           "asset_id": {
@@ -20343,6 +20479,13 @@
               }
             ],
             "title": "Ownership End"
+          },
+          "parts": {
+            "items": {
+              "$ref": "#/components/schemas/AveragePart"
+            },
+            "type": "array",
+            "title": "Parts"
           }
         },
         "additionalProperties": false,

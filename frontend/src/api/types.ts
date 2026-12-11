@@ -6478,6 +6478,60 @@ export interface components {
             first_import_auto: number;
         };
         /**
+         * AverageBooking
+         * @description One booked row behind a part: its allocation and bank line, the line's account, booking
+         *     day and counterparty, and the row's signed amount.
+         */
+        AverageBooking: {
+            /**
+             * Allocation Id
+             * Format: uuid
+             */
+            allocation_id: string;
+            /** Transaction Id */
+            transaction_id?: string | null;
+            /** Account Id */
+            account_id?: string | null;
+            /** Account Label */
+            account_label?: string | null;
+            /**
+             * Booking Date
+             * Format: date
+             */
+            booking_date: string;
+            /** Counterparty */
+            counterparty?: string | null;
+            category: components["schemas"]["AllocationCategory"];
+            /** Amount */
+            amount: string;
+        };
+        /**
+         * AveragePart
+         * @description Phase 10 §7.47 8 (D641): one row of the flat's „Überschuss im Monat“. `year_amount` is
+         *     signed (income +, costs −): `booked` (the rows of the months held, `bookings`) plus
+         *     `forecast` (the forecast's share of the months left); `per_month` its monthly average,
+         *     rounded so the parts add up to the average's `per_month`.
+         */
+        AveragePart: {
+            key: components["schemas"]["AveragePartKey"];
+            /** Year Amount */
+            year_amount: string;
+            /** Booked */
+            booked: string;
+            /** Forecast */
+            forecast: string;
+            /** Per Month */
+            per_month: string;
+            /** Bookings */
+            bookings?: components["schemas"]["AverageBooking"][];
+        };
+        /**
+         * AveragePartKey
+         * @description Phase 10 §7.47 8 (D641): a row of the average's basis (rules.performance.average_parts).
+         * @enum {string}
+         */
+        AveragePartKey: "rent_in" | "umlagen_in" | "other_income" | "hausgeld" | "other_costs" | "loan";
+        /**
          * BalanceCorrectionBody
          * @description POST /movement-imports/{id}/corrections: „Differenz als Korrektur buchen“ (D178
          *     amended, 0030). The coin whose typed balance differs, and why, in the person's words
@@ -7957,6 +8011,8 @@ export interface components {
             handover?: string | null;
             /** Ownership End */
             ownership_end?: string | null;
+            /** Parts */
+            parts?: components["schemas"]["AveragePart"][];
         };
         /**
          * CarriedField
