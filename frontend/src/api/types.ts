@@ -2077,6 +2077,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/transactions/{transaction_id}/paid-out-from-depot": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Transaction Paid Out From Depot
+         * @description „Aus eigenem Depot ausgezahlt“ (phase 10 §7.48, D646): the bank credit is booked as a
+         *     transfer in from the chosen depot, its IBAN becomes an extra IBAN of every depot of that
+         *     provider, the portfolio is recorded when several hold it, and it is matched at once. Answers
+         *     with the line's panel. 404; 409 when the account is no depot or the line is no such payout
+         *     (a debit, another kind of account, no IBAN or an own one, linked).
+         */
+        post: operations["transaction_paid_out_from_depot_api_transactions__transaction_id__paid_out_from_depot_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/accounts/{account_id}/extra-ibans/{extra_id}/forget": {
         parameters: {
             query?: never;
@@ -9406,6 +9430,42 @@ export interface components {
             iban_masked: string;
         };
         /**
+         * DepotPayoutChoice
+         * @description One depot the button „Aus eigenem Depot ausgezahlt“ offers (phase 10 §7.48, D646).
+         */
+        DepotPayoutChoice: {
+            /**
+             * Account Id
+             * Format: uuid
+             */
+            account_id: string;
+            /** Label */
+            label: string;
+        };
+        /**
+         * DepotPayoutOffer
+         * @description Phase 10 §7.48 (D646): the button „Aus eigenem Depot ausgezahlt“ on a private current
+         *     account's credit of a reconciled import (not excluded, no open duplicate) naming an IBAN no
+         *     account holds (its IBAN, payment IBAN or an extra IBAN in force), no leg of a current
+         *     transfer link, while the household has a depot: the depots to choose from, grouped by
+         *     provider (compared trimmed and case-folded, as D645 does).
+         */
+        DepotPayoutOffer: {
+            /** Providers */
+            providers: components["schemas"]["DepotPayoutProvider"][];
+        };
+        /**
+         * DepotPayoutProvider
+         * @description The depots of one provider (`provider` as typed on the first of them, trimmed; None for
+         *     the depots without a provider, listed last), by label.
+         */
+        DepotPayoutProvider: {
+            /** Provider */
+            provider?: string | null;
+            /** Depots */
+            depots: components["schemas"]["DepotPayoutChoice"][];
+        };
+        /**
          * DepotReportExtraction
          * @description Quartalsbericht (depot_report, D165 (3)): the positions on a date and the trades the
          *     report lists, from which code proposes holding_statement rows. The list of trades runs
@@ -16413,6 +16473,18 @@ export interface components {
             reason?: string | null;
         };
         /**
+         * PaidOutFromDepotBody
+         * @description POST /transactions/{id}/paid-out-from-depot (phase 10 §7.48, D646): the depot the payout
+         *     came from.
+         */
+        PaidOutFromDepotBody: {
+            /**
+             * Account Id
+             * Format: uuid
+             */
+            account_id: string;
+        };
+        /**
          * PassableFrom
          * @description Where a Wirtschaftsplan's passable monthly part came from (D155 (g1)), in precedence.
          * @enum {string}
@@ -22141,6 +22213,8 @@ export interface components {
          *     name rule is too broad (rule.too_broad), the narrower rule „<payee> über <amount>“ a PUT
          *     with learn_rule and same_amount_only learns (NarrowRuleOffer); None otherwise. The
          *     suggested purpose pattern is then not offered.
+         *     depot_payout_offer (phase 10 §7.48, D646): the button „Aus eigenem Depot ausgezahlt“ and
+         *     its depots (DepotPayoutOffer); None when it is not offered.
          */
         TransactionAllocations: {
             transaction: components["schemas"]["Transaction"];
@@ -22197,6 +22271,7 @@ export interface components {
             own_iban: boolean;
             deposit_iban_offer?: components["schemas"]["DepositIbanOffer"] | null;
             narrow_rule?: components["schemas"]["NarrowRuleOffer"] | null;
+            depot_payout_offer?: components["schemas"]["DepotPayoutOffer"] | null;
             /** Suggested Purpose Starts */
             suggested_purpose_starts?: components["schemas"]["PurposeStart"][];
             /** Rule Refusal */
@@ -27968,6 +28043,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PortfolioChosen"];
+                };
+            };
+            /** @description Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5) */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    transaction_paid_out_from_depot_api_transactions__transaction_id__paid_out_from_depot_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                transaction_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PaidOutFromDepotBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TransactionAllocations"];
                 };
             };
             /** @description Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5) */

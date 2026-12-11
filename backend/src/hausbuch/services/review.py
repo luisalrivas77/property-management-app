@@ -70,6 +70,7 @@ from hausbuch.schemas.api import (
     ConfirmCategoryResult,
     ConfirmCategorySkip,
     DepositIbanOffer,
+    DepotPayoutOffer,
     InboxItem,
     InboxItemKind,
     InboxLines,
@@ -439,6 +440,16 @@ def _deposit_iban_offer(conn: Connection, line: matching.Line) -> DepositIbanOff
     return transfers.deposit_iban_offer(conn, line.tx.id)
 
 
+def _depot_payout_offer(conn: Connection, line: matching.Line) -> DepotPayoutOffer | None:
+    """Phase 10 §7.48 (D646): the button „Aus eigenem Depot ausgezahlt“ (accounts.
+    depot_payout_offer); only a private bank credit reads further."""
+    if not line.private or line.tx.amount <= 0:
+        return None
+    from . import accounts  # accounts imports services that import this module
+
+    return accounts.depot_payout_offer(conn, line)
+
+
 def _booked_by_rule(current: list[Allocation]) -> UUID | None:
     """The rule whose booking an answer with another split corrects (D49, review F2): the
     line's current rows are all confirmed and all carry that rule's id. None for an open
@@ -574,6 +585,7 @@ def _response(
         no_merchant=line.private and refusal == RULE_NO_MERCHANT,
         own_iban=own_iban,
         deposit_iban_offer=_deposit_iban_offer(conn, line),
+        depot_payout_offer=_depot_payout_offer(conn, line),
         narrow_rule=narrow,
         suggested_purpose_starts=[
             PurposeStart(pattern=s.pattern or "", text=s.text, waiting=s.waiting) for s in starts

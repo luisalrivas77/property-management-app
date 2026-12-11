@@ -51,6 +51,14 @@ export const allocationsText = defineMessages({
     patternDescription:
       "Ein Text aus dem Verwendungszweck, an dem sich diese Art Buchung erkennen lässt, z. B. „Abschluss“ bei der Kontoabrechnung der Bank.",
     learnIban: (exchange: string) => `IBAN als Einzahlungskonto von ${exchange} merken`,
+    // Phase 10 §7.48 (D646): a payout from an own depot whose clearing IBAN Hausbuch does not know
+    payoutOpen: "Aus eigenem Depot ausgezahlt",
+    payoutTitle: "Aus welchem Depot?",
+    payoutLine: "Wird als Übertrag vom gewählten Depot gebucht.",
+    payoutWhy:
+      "Die Zahlung kommt vom Verrechnungskonto eines Depot-Anbieters, das Hausbuch noch nicht kennt. Mit einem Tipp bucht Hausbuch sie als Übertrag vom gewählten Depot, merkt sich die IBAN für alle Depots dieses Anbieters und zieht die Auszahlung beim gewählten Depot ab, bis dessen Kontoauszug sie enthält. Rückgängig: die Zahlung hier anders zuordnen; die IBAN unter Konten beim Depot „Vergessen“.",
+    payoutNoProvider: "Ohne Anbieter",
+    payoutBusy: "Wird gebucht …",
     confirming: "Bestätigt …",
     restNotZero: "Erst wenn der Rest 0,00 € ist.",
     answerFirst: "Erst die Frage zu den weiteren Zahlungen beantworten.",
@@ -152,6 +160,13 @@ export const allocationsText = defineMessages({
     patternDescription:
       "A text from the payment reference that identifies this kind of transaction, e.g. “Abschluss” for the bank's account statement charges.",
     learnIban: (exchange: string) => `Remember the IBAN as ${exchange}'s deposit account`,
+    payoutOpen: "Paid out from my own depot",
+    payoutTitle: "From which depot?",
+    payoutLine: "Booked as a transfer from the chosen depot.",
+    payoutWhy:
+      "The payment comes from a depot provider's clearing account that Hausbuch does not know yet. With one tap Hausbuch books it as a transfer from the chosen depot, remembers the IBAN for all of that provider's depots and takes the payout off the chosen depot until its statement holds it. To undo: categorise the payment differently here; forget the IBAN under Konten at the depot („Vergessen“).",
+    payoutNoProvider: "No provider",
+    payoutBusy: "Booking …",
     confirming: "Confirming …",
     restNotZero: "Only once the remainder is €0.00.",
     answerFirst: "First answer the question about the other payments.",
