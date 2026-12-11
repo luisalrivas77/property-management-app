@@ -1118,9 +1118,9 @@ def transfer_iban_outcome(
         .where(acc.id != account_id, or_(acc.iban_hmac == named, acc.payment_iban_hmac == named))
         .limit(1)
     ).first()
-    if other is not None or any(
-        r.account_id != account_id and bytes(r.iban_hmac) == named for r in extras
-    ):
+    holders = {r.account_id for r in extras if bytes(r.iban_hmac) == named} - {account_id}
+    # §7.47 12 (D645): the depots of one provider may share an extra IBAN, no other account
+    if other is not None or (holders and not _shares_with(conn, account_id, holders)):
         return TransferIbanOutcome.OWN_ACCOUNT
     if is_shared_iban(conn, named):
         return TransferIbanOutcome.SHARED_IBAN
@@ -1170,6 +1170,20 @@ def _extra_rows(conn: Connection) -> list[Row]:
     return extra_ibans(conn)
 
 
+def _shares_with(conn: Connection, account_id: UUID, holders: set[UUID]) -> bool:
+    from .transfers import shares_with  # transfers imports this module's callers
+
+    return shares_with(conn, account_id, holders)
+
+
+def _provider_group(conn: Connection, account_id: UUID) -> list[UUID]:
+    """§7.47 12 (D645): the depots of the account's provider, itself included, in id order (the
+    lock order); [account_id] for an account in no provider group."""
+    from .transfers import provider_groups  # transfers imports this module's callers
+
+    return sorted(provider_groups(conn).get(account_id, frozenset()) | {account_id})
+
+
 def learns_extra(
     conn: Connection, account_id: UUID, kind: str, held: bytes | None, named_masked: str | None
 ) -> bool:
@@ -1205,8 +1219,16 @@ def learn_transfer_iban(
     account.iban_learned. It then joins the household's own IBANs, so the next transfer
     naming it is booked by the IBAN and linked by the matcher (D162); the enabled learned
     rules on it are switched off and the waiting lines naming it matched again (_own_iban).
-    A refusal changes nothing and the link stands."""
-    _lock(ctx, account_id)
+    A refusal changes nothing and the link stands.
+
+    §7.47 12 (D645): on a payout (the line a credit) from a depot whose provider has other
+    depots, the IBAN becomes an extra IBAN of every depot of that provider (one
+    account.iban_added each); an IBAN other depots of the provider hold already is learned as
+    an extra IBAN too, never as the depot's own. The provider's depots are locked in id order
+    (services.transfers._lock_leg_accounts took them already when called from a link)."""
+    group = _provider_group(ctx.conn, account_id)
+    for locked in group:
+        _lock(ctx, locked)
     outcome = transfer_iban_outcome(ctx.conn, account_id, transaction_id)
     if outcome is not TransferIbanOutcome.LEARNED:
         return outcome
@@ -1229,12 +1251,22 @@ def learn_transfer_iban(
         select(
             carried_iban.iban_hmac().label("counterparty_iban_hmac"),
             carried_iban.iban_masked().label("counterparty_iban_masked"),
+            t.amount,
         ).where(t.id == transaction_id)
     ).one()
     if line.counterparty_iban_masked is None:
         return TransferIbanOutcome.NO_IBAN
-    if learns_extra(
-        ctx.conn, account_id, account.kind, account.iban_hmac, line.counterparty_iban_masked
+    # §7.47 12 (D645): a payout's tick reaches every depot of the provider
+    fan = [i for i in group if i != account_id] if line.amount > 0 else []
+    shared = any(
+        bytes(r.iban_hmac) == named and r.account_id != account_id for r in _extra_rows(ctx.conn)
+    )
+    if (
+        fan
+        or shared
+        or learns_extra(
+            ctx.conn, account_id, account.kind, account.iban_hmac, line.counterparty_iban_masked
+        )
     ):
         return _add_extra_iban(
             ctx,
@@ -1243,6 +1275,7 @@ def learn_transfer_iban(
             bytes(line.counterparty_iban_hmac),
             transaction_id,
             switched,
+            also=fan,
         )
     values = (
         {
@@ -1288,43 +1321,52 @@ def _add_extra_iban(
     iban_hmac: bytes,
     transaction_id: UUID | None,
     switched: list[UUID],
+    *,
+    also: Sequence[UUID] = (),
 ) -> TransferIbanOutcome:
     """§7.47 2 (D635): the IBAN joins the depot's extra IBANs (account.iban_added), becomes
     an own IBAN for matching, and _own_iban switches its learned rules off and matches the
-    waiting lines naming it again. own_account when another account took it meanwhile (the
-    partial UNIQUE index)."""
+    waiting lines naming it again. §7.47 12 (D645): also the depots `also` (the provider's
+    other depots, on a payout's tick), one row and one account.iban_added each for a depot
+    that does not hold it yet, each naming the rules switched off (so whichever of them is
+    forgotten last switches them back on); the rules and the waiting lines are done once.
+    known when the depot holds it already (the partial UNIQUE index, per account)."""
     x = extra_iban_table.c
-    try:
-        with ctx.conn.begin_nested():
-            extra_id = ctx.conn.execute(
-                insert(extra_iban_table)
-                .values(
-                    workspace_id=ctx.workspace_id,
-                    account_id=account_id,
-                    iban_masked=masked,
-                    iban_hmac=iban_hmac,
-                    transaction_id=transaction_id,
-                    created_at=ctx.now,
-                )
-                .returning(x.id)
-            ).scalar_one()
-    except IntegrityError as exc:
-        if violated_constraint(exc) == _EXTRA_TAKEN:
-            return TransferIbanOutcome.OWN_ACCOUNT
-        raise
-    append_event(
-        ctx,
-        EventType.ACCOUNT_IBAN_ADDED,
-        account_id,
-        AccountIbanAdded(
-            extra_iban_id=extra_id,
-            iban_masked=masked,
-            transaction_id=transaction_id,
-            rules_switched_off=switched,
-        ),
-    )
+    outcome = TransferIbanOutcome.LEARNED
+    for target in (account_id, *also):
+        try:
+            with ctx.conn.begin_nested():
+                extra_id = ctx.conn.execute(
+                    insert(extra_iban_table)
+                    .values(
+                        workspace_id=ctx.workspace_id,
+                        account_id=target,
+                        iban_masked=masked,
+                        iban_hmac=iban_hmac,
+                        transaction_id=transaction_id,
+                        created_at=ctx.now,
+                    )
+                    .returning(x.id)
+                ).scalar_one()
+        except IntegrityError as exc:
+            if violated_constraint(exc) != _EXTRA_TAKEN:
+                raise
+            if target == account_id:
+                outcome = TransferIbanOutcome.KNOWN
+            continue
+        append_event(
+            ctx,
+            EventType.ACCOUNT_IBAN_ADDED,
+            target,
+            AccountIbanAdded(
+                extra_iban_id=extra_id,
+                iban_masked=masked,
+                transaction_id=transaction_id,
+                rules_switched_off=switched,
+            ),
+        )
     _own_iban(ctx, account_id, iban_hmac)
-    return TransferIbanOutcome.LEARNED
+    return outcome
 
 
 def forget_extra_iban(ctx: CommandContext, account_id: UUID, extra_id: UUID) -> Account:
@@ -1333,26 +1375,58 @@ def forget_extra_iban(ctx: CommandContext, account_id: UUID, extra_id: UUID) -> 
     stay), the rules its learning switched off are on again, and the lines naming it that wait
     in Zu prüfen are matched again (they wait for a person). Lines and links booked meanwhile
     stay as they are, as for a forgotten learned IBAN (D593). 404 for an extra IBAN not in
-    force on this account."""
-    _lock(ctx, account_id)
+    force on this account.
+
+    §7.47 12 (D645): an IBAN several depots of one provider hold is removed from this depot
+    only; the rules are switched back on only when no depot holds it any more, then those every
+    depot's learning switched off while this one held it. The holders are locked in id order."""
     x = extra_iban_table.c
+    named = ctx.conn.execute(
+        select(x.iban_hmac).where(x.id == extra_id, x.account_id == account_id)
+    ).scalar_one_or_none()
+    holders = (
+        set(
+            ctx.conn.execute(
+                select(x.account_id).where(x.iban_hmac == named, x.removed_at.is_(None))
+            ).scalars()
+        )
+        if named is not None
+        else set()
+    )
+    for locked in sorted(holders | {account_id}):
+        _lock(ctx, locked)
     row = ctx.conn.execute(
-        select(x.id, x.iban_masked).where(
+        select(x.id, x.iban_masked, x.iban_hmac, x.created_at).where(
             x.id == extra_id, x.account_id == account_id, x.removed_at.is_(None)
         )
     ).one_or_none()
     if row is None:
         raise NotFoundError(EntityType.ACCOUNT, extra_id)
     ctx.conn.execute(update(extra_iban_table).where(x.id == extra_id).values(removed_at=ctx.now))
-    e = event_table.c
-    added = ctx.conn.execute(
-        select(e.payload).where(
-            e.entity_id == account_id,
-            e.type == EventType.ACCOUNT_IBAN_ADDED.value,
-            e.payload["extra_iban_id"].astext == str(extra_id),
-        )
-    ).scalar_one_or_none()
-    restored = [UUID(str(r)) for r in (added or {}).get("rules_switched_off") or []]
+    still = ctx.conn.execute(
+        select(x.id).where(x.iban_hmac == row.iban_hmac, x.removed_at.is_(None)).limit(1)
+    ).first()
+    restored: list[UUID] = []
+    if still is None:
+        # the rows of this IBAN in force while this one was (this one included)
+        cohort = ctx.conn.execute(
+            select(x.id).where(
+                x.iban_hmac == row.iban_hmac,
+                or_(x.removed_at.is_(None), x.removed_at >= row.created_at),
+            )
+        ).scalars()
+        e = event_table.c
+        for payload in ctx.conn.execute(
+            select(e.payload)
+            .where(
+                e.type == EventType.ACCOUNT_IBAN_ADDED.value,
+                e.payload["extra_iban_id"].astext.in_([str(i) for i in cohort]),
+            )
+            .order_by(e.seq)
+        ).scalars():
+            for found in payload.get("rules_switched_off") or []:
+                if UUID(str(found)) not in restored:
+                    restored.append(UUID(str(found)))
     for rule_id in restored:
         enable_rule(ctx, rule_id)
     append_event(

@@ -7,8 +7,10 @@ clearing account at its bank), one row per IBAN, mask + keyed HMAC as `account.i
 the plaintext), with the bank line the tick learned it from. Matching reads an extra IBAN in
 force (`removed_at IS NULL`) as an own IBAN of that account. „Vergessen“ sets `removed_at`
 (the row stays, with the `account.iban_removed` event, so a removal is a correction, never a
-silent overwrite). An IBAN is in force at most once in a workspace (a partial UNIQUE index);
-that it is no account's own IBAN or payment IBAN is checked by the write
+silent overwrite). An IBAN is in force at most once per account (a partial UNIQUE index);
+§7.47 12 (D645, amended before 0071 went live): several depots of one provider may hold the
+same one (quirion pays every portfolio out of one clearing account), which the write checks,
+as it checks that the IBAN is no account's own IBAN or payment IBAN
 (services.accounts.transfer_iban_outcome), which locks the depot's row only: a concurrent
 create or confirm of another account with the same IBAN is not blocked by it (a known limit,
 docs/phases/phase-10.md §7.47 as built).
@@ -50,8 +52,10 @@ CREATE TABLE account_extra_iban (
     FOREIGN KEY (workspace_id, transaction_id) REFERENCES transaction (workspace_id, id),
     CHECK (removed_at IS NULL OR removed_at >= created_at)
 );
--- One IBAN in force once per workspace; a removed one may be learned again.
-CREATE UNIQUE INDEX account_extra_iban_in_force ON account_extra_iban (workspace_id, iban_hmac)
+-- One IBAN in force once per account (D645: depots of one provider may share it, which the
+-- write checks); a removed one may be learned again.
+CREATE UNIQUE INDEX account_extra_iban_in_force
+    ON account_extra_iban (workspace_id, account_id, iban_hmac)
     WHERE removed_at IS NULL;
 COMMENT ON TABLE account_extra_iban IS
     'Phase 10 §7.47 2, D635: an account''s extra (clearing) IBANs, learned by the transfer tick '

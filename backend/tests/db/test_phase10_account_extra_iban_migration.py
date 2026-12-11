@@ -1,5 +1,5 @@
 """Migration 0071 (docs/phases/phase-10.md §7.47 2, D635): `account_extra_iban`, a depot's extra
-(clearing) IBANs. The grants, one IBAN in force per workspace, the mask and hash checks,
+(clearing) IBANs. The grants, one IBAN in force per account (D645), the mask and hash checks,
 workspace isolation, and the downgrade guard.
 
 RLS, workspace_id and the table list are covered for every table by test_migration.py, the
@@ -43,18 +43,21 @@ def test_app_role_may_read_add_and_remove_but_never_delete(connect):
     assert granted == {"SELECT", "INSERT", "UPDATE"}
 
 
-def test_an_iban_is_in_force_once_per_workspace_and_may_come_back_after_its_removal(
+def test_an_iban_is_in_force_once_per_account_and_may_come_back_after_its_removal(
     connect, workspaces
 ):
+    """§7.47 12 (D645, 0071 amended before it went live): once per account; several depots
+    (of one provider, which the write checks) may hold the same IBAN."""
     a, _ = workspaces
     with connect(APP, a) as conn:
         depot, other = _account(conn, a), _account(conn, a)
         first = _insert(conn, TABLE, _row(a, depot))
         _insert(conn, TABLE, _row(a, depot, iban_hmac=_hmac(b"second")))
         with pytest.raises(errors.UniqueViolation), conn.transaction():
-            _insert(conn, TABLE, _row(a, other))
-        conn.execute(f"UPDATE {TABLE} SET removed_at = now() WHERE id = %s", (first,))
+            _insert(conn, TABLE, _row(a, depot))
         _insert(conn, TABLE, _row(a, other))
+        conn.execute(f"UPDATE {TABLE} SET removed_at = now() WHERE id = %s", (first,))
+        _insert(conn, TABLE, _row(a, depot))
 
 
 @pytest.mark.parametrize(

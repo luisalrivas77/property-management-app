@@ -618,6 +618,10 @@ class TransferLeg(Schema):
     # credited short (rules.matching.deposit_gap) is read only from a private bank line, never
     # the rental account's. None (a caller that does not say) never fits such a gap.
     account_purpose: AccountPurpose | None = None
+    # Phase 10 §7.47 12 (D645): the extra IBANs the leg's account shares with the other depots
+    # of its provider (one clearing account for several portfolios): a counterparty naming one
+    # names each of them (rules.matching.names_account).
+    shared_iban_hmacs: list[HmacHex] = Field(default_factory=list)
 
 
 class MatchContext(Schema):

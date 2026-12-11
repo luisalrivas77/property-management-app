@@ -86,6 +86,7 @@ from hausbuch.rules.matching import (
     legs_fit,
     match_transfer,
     named_transfer_set,
+    names_account,
     names_the_other,
     transfer_link_kind,
     transfer_window_end,
@@ -163,7 +164,7 @@ def _among(column, ids):  # noqa: ANN001, ANN202
 class _Leg:
     """A leg with what the screens show of it (kept apart from the rule's TransferLeg)."""
 
-    __slots__ = ("leg", "label", "name", "purpose", "booked", "category")
+    __slots__ = ("leg", "label", "name", "purpose", "booked", "category", "raw_iban")
 
     def __init__(
         self,
@@ -180,6 +181,9 @@ class _Leg:
         self.purpose = purpose
         self.booked = booked  # the line's current transfer category, None when booked otherwise
         self.category = booked or category  # its one live category of any kind, None for a split
+        # §7.47 12 (D645): the counterparty IBAN (hex) as the line names it, before
+        # _canonical_ibans reads an extra IBAN as its depot's; None for a movement
+        self.raw_iban: str | None = None
 
     def view(
         self,
@@ -420,13 +424,13 @@ def _line_legs(conn: Connection, *where) -> list[_Leg]:  # noqa: ANN002
     ).all()
     categories = _one_category(conn, [r.id for r in rows])
     booked = {i: c for i, c in categories.items() if c in TRANSFER_CATEGORIES}
-    canon, unheld = _canonical_ibans(conn) if rows else ({}, {})
+    canon, unheld, shared = _canonical_ibans(conn) if rows else ({}, {}, {})
 
     def named(value: bytes | None) -> str | None:
         found = _hex(value)
         return canon.get(found, found) if found is not None else None
 
-    return [
+    legs = [
         _Leg(
             TransferLeg(
                 source=TransferLegSource.TRANSACTION,
@@ -445,6 +449,8 @@ def _line_legs(conn: Connection, *where) -> list[_Leg]:  # noqa: ANN002
                 counterparty_iban_hmac=named(r.counterparty_iban_hmac),
                 category=booked.get(r.id),
                 account_purpose=AccountPurpose(r.purpose),
+                # §7.47 12 (D645): the extra IBANs it shares with its provider's depots
+                shared_iban_hmacs=shared.get(r.account_id, []),
             ),
             r.label,
             r.counterparty_name,
@@ -454,6 +460,9 @@ def _line_legs(conn: Connection, *where) -> list[_Leg]:  # noqa: ANN002
         )
         for r in rows
     ]
+    for leg, r in zip(legs, rows, strict=True):
+        leg.raw_iban = _hex(r.counterparty_iban_hmac)
+    return legs
 
 
 def _window_lines(
@@ -646,6 +655,30 @@ def _read_extra_ibans(conn: Connection) -> list[Row]:
     ).all()
 
 
+def provider_groups(conn: Connection) -> dict[UUID, frozenset[UUID]]:
+    """Phase 10 §7.47 12 (D645): per depot with a provider, every depot of that provider, itself
+    included (`account.provider` compared trimmed and case-folded; a depot without one is in no
+    group); one kept read."""
+    return plan_inputs.keep(conn, ("provider_groups",), _read_provider_groups)
+
+
+def _read_provider_groups(conn: Connection) -> dict[UUID, frozenset[UUID]]:
+    acc = account_table.c
+    groups: dict[str, set[UUID]] = {}
+    for r in conn.execute(select(acc.id, acc.provider).where(acc.kind == AccountKind.DEPOT.value)):
+        key = (r.provider or "").strip().casefold()
+        if key:
+            groups.setdefault(key, set()).add(r.id)
+    return {i: frozenset(ids) for ids in groups.values() for i in ids}
+
+
+def shares_with(conn: Connection, account_id: UUID, holders: set[UUID]) -> bool:
+    """D645: whether every other holder of an extra IBAN is a depot of `account_id`'s provider
+    (so the account may hold it too); False for an account in no provider group."""
+    group = provider_groups(conn).get(account_id, frozenset())
+    return holders - {account_id} <= group
+
+
 def _account_ibans(conn: Connection) -> list[Row]:
     """Every account's id, IBAN and payment IBAN (HMACs), read once so own_account_hmacs per
     account (_hmacs_of), _own_accounts and _own_account_sets need no read of their own.
@@ -657,16 +690,26 @@ def _account_ibans(conn: Connection) -> list[Row]:
     return rows
 
 
-def _canonical_ibans(conn: Connection) -> tuple[dict[str, str], dict[UUID, str]]:
+def _canonical_ibans(
+    conn: Connection,
+) -> tuple[dict[str, str], dict[UUID, str], dict[UUID, list[str]]]:
     """Phase 10 §7.47 2 (D635): how a transfer leg reads an extra IBAN: each extra IBAN (hex) →
     the IBAN its account stands for (its own, else a card's payment IBAN, else its oldest extra
     IBAN), and per account without an own IBAN its oldest extra one. So a line naming a depot's
     clearing IBAN names that depot's IBAN (ibans_agree, match_transfer's filter), from the one
-    kept read; empty when no account has one."""
+    kept read; empty when no account has one. §7.47 12 (D645): an extra IBAN several depots
+    hold (one provider's clearing account) is read as none of theirs: it stays as the line
+    names it, and each holder lists it among its shared IBANs (the third map, per account,
+    TransferLeg.shared_iban_hmacs), which match for any of them (rules.matching.names_account);
+    an account standing for its oldest extra IBAN takes its oldest one not shared."""
     extras = extra_ibans(conn)
     if not extras:
-        return {}, {}
+        return {}, {}, {}
     acc = account_table.c
+    holders: dict[str, set[UUID]] = {}
+    for r in extras:
+        holders.setdefault(bytes(r.iban_hmac).hex(), set()).add(r.account_id)
+    shared_hex = {h for h, held in holders.items() if len(held) > 1}
     ids = sorted({r.account_id for r in extras}, key=str)
     own = {
         r.id: _hex(r.iban_hmac or r.payment_iban_hmac)
@@ -675,10 +718,19 @@ def _canonical_ibans(conn: Connection) -> tuple[dict[str, str], dict[UUID, str]]
         )
     }
     first: dict[UUID, str] = {}
+    shared: dict[UUID, list[str]] = {}
     for r in extras:
-        first.setdefault(r.account_id, bytes(r.iban_hmac).hex())
-    canon = {bytes(r.iban_hmac).hex(): own.get(r.account_id) or first[r.account_id] for r in extras}
-    return canon, {k: v for k, v in first.items() if own.get(k) is None}
+        found = bytes(r.iban_hmac).hex()
+        if found in shared_hex:
+            shared.setdefault(r.account_id, []).append(found)
+        else:
+            first.setdefault(r.account_id, found)
+    canon = {
+        bytes(r.iban_hmac).hex(): own.get(r.account_id) or first[r.account_id]
+        for r in extras
+        if bytes(r.iban_hmac).hex() not in shared_hex
+    }
+    return canon, {k: v for k, v in first.items() if own.get(k) is None}, shared
 
 
 def _hmacs_of(rows: Sequence[Row], *, except_account: UUID) -> list[str]:
@@ -789,8 +841,18 @@ class _Ticks:
             return TransferIbanOutcome.HAS_IBAN
         if self._own is None:
             self._own = _own_account_sets_of(self._window.accounts(self._conn))
-        if self._own.get(named, set()) - {target.leg.account_id}:
+        raw = line.raw_iban or named
+        holders = self._own.get(named, set()) | self._own.get(raw, set())
+        held_extra = {r.account_id for r in extra_ibans(self._conn) if _hex(r.iban_hmac) == raw}
+        if target.leg.account_id in held_extra:
+            return TransferIbanOutcome.KNOWN
+        others = holders - {target.leg.account_id}
+        # §7.47 12 (D645): an extra IBAN the depots of the target's provider hold is shared
+        if others and not (
+            others <= held_extra and shares_with(self._conn, target.leg.account_id, others)
+        ):
             return TransferIbanOutcome.OWN_ACCOUNT
+        named = raw
         if named not in self._shared:
             from .matching import is_shared_iban  # matching imports this module
 
@@ -816,8 +878,13 @@ def _lock_leg_accounts(ctx: CommandContext, body: TransferLinkCreate) -> None:
         .where(t.id.in_(lines))
         .union(select(m.account_id).where(m.id.in_(moves)))
     )
+    found = ctx.conn.execute(select(acc.id).where(acc.id.in_(owners))).scalars().all()
+    # §7.47 12 (D645): the tick on a payout adds the IBAN to every depot of the provider, so
+    # those rows are locked too, all in id order
+    groups = provider_groups(ctx.conn)
+    every = sorted({*found, *(i for f in found for i in groups.get(f, ()))})
     ctx.conn.execute(
-        select(acc.id).where(acc.id.in_(owners)).order_by(acc.id).with_for_update()
+        select(acc.id).where(acc.id.in_(every)).order_by(acc.id).with_for_update()
     ).all()
 
 
@@ -2133,7 +2200,9 @@ def _open_eur_transfers(conn: Connection, today: date, linked: set[UUID]) -> lis
                         and deposit_gap(*_out_in(leg.leg, o.leg)) is not None
                     )
                 )
-                and (named is None or o.leg.account_iban_hmac in (None, named))
+                and (
+                    named is None or o.leg.account_iban_hmac is None or names_account(named, o.leg)
+                )
             ]
             if not same:
                 if firsts is None:

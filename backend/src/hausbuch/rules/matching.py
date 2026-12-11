@@ -2606,9 +2606,7 @@ def names_the_other(a: TransferLeg, b: TransferLeg) -> bool:
     """Whether one leg names the other's account by its IBAN (its counterparty IBAN is the
     other's account IBAN, both known): the pair is a transfer by an own IBAN, not only by its
     amount and date."""
-    return (
-        a.counterparty_iban_hmac is not None and a.counterparty_iban_hmac == b.account_iban_hmac
-    ) or (b.counterparty_iban_hmac is not None and b.counterparty_iban_hmac == a.account_iban_hmac)
+    return names_account(a.counterparty_iban_hmac, b) or names_account(b.counterparty_iban_hmac, a)
 
 
 # D162 amended 15 Nov 2026 (T4): what an exchange may keep of a bank deposit without recording
@@ -2666,6 +2664,13 @@ def legs_fit(out: TransferLeg, in_: TransferLeg, *, exact: bool = False, gap: bo
     return Decimal("0") <= kept <= fee
 
 
+def names_account(iban: str | None, leg: TransferLeg) -> bool:
+    """Whether a counterparty IBAN names `leg`'s account: its account IBAN, or (phase 10
+    §7.47 12, D645) an extra IBAN it shares with the other depots of its provider
+    (`shared_iban_hmacs`), which names each of them."""
+    return iban is not None and (iban == leg.account_iban_hmac or iban in leg.shared_iban_hmacs)
+
+
 def ibans_agree(a: TransferLeg, b: TransferLeg) -> bool:
     """D162: two legs may be one transfer only when neither names another account: a leg's
     counterparty IBAN, when known, is the other leg's account IBAN, when that is known. So a
@@ -2675,8 +2680,8 @@ def ibans_agree(a: TransferLeg, b: TransferLeg) -> bool:
     def names_other(x: TransferLeg, y: TransferLeg) -> bool:
         return (
             x.counterparty_iban_hmac is not None
-            and y.account_iban_hmac is not None
-            and x.counterparty_iban_hmac != y.account_iban_hmac
+            and (y.account_iban_hmac is not None or bool(y.shared_iban_hmacs))
+            and not names_account(x.counterparty_iban_hmac, y)
         )
 
     return not names_other(a, b) and not names_other(b, a)
@@ -2793,7 +2798,7 @@ def match_transfer(leg: TransferLeg, context: MatchContext, *, today: date) -> T
         proposed = _candidate(leg, fitting[0]) if len(fitting) == 1 else None
         return TransferMatch(proposed_link=proposed)
     if leg.counterparty_iban_hmac in context.own_account_hmacs:
-        other = [o for o in other if o.account_iban_hmac == leg.counterparty_iban_hmac]
+        other = [o for o in other if names_account(leg.counterparty_iban_hmac, o)]
     # D162 amended 15 Nov 2026: a deposit the exchange credited short without a fee is linked
     # only when the bank line names the exchange's deposit IBAN; otherwise it is proposed.
     fitting = [
