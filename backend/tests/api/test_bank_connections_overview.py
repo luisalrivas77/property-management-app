@@ -72,6 +72,11 @@ def _run(
             " %s::timestamptz, %s::timestamptz) RETURNING id",
             (ws, account["id"], connection["id"], status, error, finished, finished),
         ).fetchone()
+        if status in ("done", "nothing_new"):  # a successful run stamps its connection
+            conn.execute(
+                "UPDATE bank_connection SET last_sync_at = %s::timestamptz WHERE id = %s",
+                (finished, connection["id"]),
+            )
         return str(sync_id)
 
 
@@ -140,8 +145,13 @@ def test_two_banks_one_fetched_fine_one_refused_with_its_reason(client_a, client
     broken = banks["20000000"]
     assert broken["bank_name"] == "Beispielbank"  # the account's own bank name until then
     assert broken["state"] == "refused"
-    assert _at(broken["last_fetch_at"]) == datetime(2026, 12, 6, 2, 0, tzinfo=UTC)
+    # §7.47 5 (D638): the last successful fetch, the refused latest run apart
+    assert _at(broken["last_fetch_at"]) == datetime(2026, 12, 5, 2, 0, tzinfo=UTC)
+    assert _at(broken["refused_at"]) == datetime(2026, 12, 6, 2, 0, tzinfo=UTC)
+    assert fine["refused_at"] is None
     (account,) = broken["accounts"]
+    assert _at(account["last_fetch_at"]) == datetime(2026, 12, 5, 2, 0, tzinfo=UTC)
+    assert _at(account["refused_at"]) == datetime(2026, 12, 6, 2, 0, tzinfo=UTC)
     assert account["account_id"] == giro_b["id"]
     assert account["state"] == "refused" and account["reason"] == "product_not_registered"
     assert "Produkt-ID" in account["reason_text"]

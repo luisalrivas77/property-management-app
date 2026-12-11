@@ -6654,8 +6654,9 @@ export interface components {
          *     or failed run, why. `reason` is a short key the screen words (product_not_registered,
          *     pin_rejected, access_locked, product_missing, pin_missing, unreachable, approval_missing),
          *     null when no short word fits; `reason_text` is the server's sentence for the run (never a
-         *     PIN, login or the product id). `last_fetch_at` is when the latest run ended, else the
-         *     connection's last successful run.
+         *     PIN, login or the product id). `last_fetch_at` is the connection's last successful run
+         *     (phase 10 §7.47 5, D638; the latest run's end until then); `refused_at` the end of the
+         *     latest run when it was refused or failed, null otherwise.
          */
         BankOverviewAccount: {
             /**
@@ -6672,6 +6673,8 @@ export interface components {
             reason_text?: string | null;
             /** Last Fetch At */
             last_fetch_at?: string | null;
+            /** Refused At */
+            refused_at?: string | null;
         };
         /**
          * BankOverviewBank
@@ -6687,6 +6690,8 @@ export interface components {
             state: components["schemas"]["ConnectionState"];
             /** Last Fetch At */
             last_fetch_at?: string | null;
+            /** Refused At */
+            refused_at?: string | null;
             /** Accounts */
             accounts: components["schemas"]["BankOverviewAccount"][];
         };

@@ -17032,6 +17032,18 @@
               }
             ],
             "title": "Last Fetch At"
+          },
+          "refused_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Refused At"
           }
         },
         "additionalProperties": false,
@@ -17042,7 +17054,7 @@
           "state"
         ],
         "title": "BankOverviewAccount",
-        "description": "One connection in the overview: the account it belongs to, its state and, for a refused\nor failed run, why. `reason` is a short key the screen words (product_not_registered,\npin_rejected, access_locked, product_missing, pin_missing, unreachable, approval_missing),\nnull when no short word fits; `reason_text` is the server's sentence for the run (never a\nPIN, login or the product id). `last_fetch_at` is when the latest run ended, else the\nconnection's last successful run."
+        "description": "One connection in the overview: the account it belongs to, its state and, for a refused\nor failed run, why. `reason` is a short key the screen words (product_not_registered,\npin_rejected, access_locked, product_missing, pin_missing, unreachable, approval_missing),\nnull when no short word fits; `reason_text` is the server's sentence for the run (never a\nPIN, login or the product id). `last_fetch_at` is the connection's last successful run\n(phase 10 §7.47 5, D638; the latest run's end until then); `refused_at` the end of the\nlatest run when it was refused or failed, null otherwise."
       },
       "BankOverviewBank": {
         "properties": {
@@ -17070,6 +17082,18 @@
               }
             ],
             "title": "Last Fetch At"
+          },
+          "refused_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Refused At"
           },
           "accounts": {
             "items": {

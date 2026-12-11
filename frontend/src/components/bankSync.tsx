@@ -278,7 +278,9 @@ export function BankSyncCard({
 
   if (summary) {
     const connection = state.data?.connection ?? null;
-    const lastAt = latest ? (latest.finished_at ?? latest.created_at) : null;
+    // §7.47 5 (D638): the last successful fetch, as Einstellungen shows it (the latest run's
+    // outcome is the sync page's chip)
+    const lastAt = connection?.last_sync_at ?? null;
     return (
       <Card variant="top" tone="cre" className="sync-card">
         <CardHead icon={<CardIcon name="sync" />} link={summary}>

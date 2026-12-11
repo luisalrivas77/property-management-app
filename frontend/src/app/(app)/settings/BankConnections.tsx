@@ -79,7 +79,9 @@ export function BanksCard({ banks, link }: { banks: Loaded<BankConnectionsOvervi
             </Letter>
             <span>
               {bank.bank_name}
-              {bank.last_fetch_at ? <span className="k-sub">{t.lastFetchShort(shortDate(bank.last_fetch_at))}</span> : null}
+              {/* §7.47 5 (D638): the last successful fetch; a refused latest run apart */}
+              <span className="k-sub">{bank.last_fetch_at ? t.lastFetchShort(shortDate(bank.last_fetch_at)) : t.noFetchShort}</span>
+              {bank.refused_at ? <span className="k-sub st-refused-at">{t.refusedShort(shortDate(bank.refused_at))}</span> : null}
             </span>
           </span>
           {broken ? (
@@ -155,6 +157,7 @@ function BankCard({ bank, stateWord }: { bank: BankOverviewBank; stateWord: (sta
       <Panel tone={broken.length > 0 ? "warn" : "cle"} letter={bank.bank_name.slice(0, 1).toUpperCase()} title={bank.bank_name}>
         <FigureRow label={t.accountLabel(bank.accounts.length)} figure={<span className="st-names">{bank.accounts.map((a) => a.account_name).join(", ")}</span>} />
         <FigureRow label={t.lastFetch} figure={bank.last_fetch_at ? f.dateTime(bank.last_fetch_at) : "–"} />
+        {bank.refused_at ? <FigureRow label={t.refusedOn} figure={f.dateTime(bank.refused_at)} /> : null}
         {broken.length === 0 ? <FigureRow label={t.stateLabel} figure={stateWord(bank.state)} /> : null}
         {broken.map((account) => {
           const reason = account.reason ?? "";
