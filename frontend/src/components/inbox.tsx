@@ -1537,11 +1537,11 @@ function entryText(item: InboxItem, data: InboxData, t: InboxText): EntryText {
   if (
     item.kind === "holdings_mismatch" ||
     item.kind === "depot_trade_without_units" ||
-    item.kind === "depot_statement_trade_differs" ||
-    item.kind === "depot_iban_check"
+    item.kind === "depot_statement_trade_differs"
   ) {
     return { title: named(t.depotHoldings), details: [] };
   }
+  if (item.kind === "depot_iban_check") return { title: named(t.depotAccount), details: [] };
   if (item.kind === "price_source_failed" || item.kind === "price_no_source" || item.kind === "price_report_differs") {
     return { title: t.assetPrice, details: [] };
   }

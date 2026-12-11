@@ -94,6 +94,7 @@ const de = {
   exchange: "Börse",
   wallet: "Wallet",
   depotHoldings: "Depotbestand",
+  depotAccount: "Depot", // §7.47 9: the depot IBAN check names the depot, not its holdings
   assetPrice: "Kurs einer Anlage",
   bankSync: "Bankabruf",
   dueOn: (date: string) => `fällig am ${date}`,
@@ -279,6 +280,7 @@ const en: Messages = {
   exchange: "Exchange",
   wallet: "Wallet",
   depotHoldings: "Depot holdings",
+  depotAccount: "Depot",
   assetPrice: "Price of an investment",
   bankSync: "Bank sync",
   dueOn: (date) => `due on ${date}`,
