@@ -290,11 +290,14 @@ function PayingAccountRow({ loan, onChanged }: { loan: Loan; onChanged: () => vo
     return (
       <div className="k-row k-two" data-testid="paying-account">
         <span className="k-label">
-          <span>{t.payingAccount}</span>
+          <span>
+            {t.payingAccount}
+            <span className="k-sub">
+              <a href={`/accounts/${paying.account_id}`}>{paying.label ?? "–"}</a>
+            </span>
+          </span>
         </span>
-        <span className="k-fig">
-          <a href={`/accounts/${paying.account_id}`}>{paying.label ?? "–"}</a> {change(t.payingAccountChange)}
-        </span>
+        <span className="k-fig">{change(t.payingAccountChange)}</span>
       </div>
     );
   }
@@ -317,11 +320,13 @@ function PayingAccountRow({ loan, onChanged }: { loan: Loan; onChanged: () => vo
       <span className="k-label">
         <span>
           {t.payingAccount}
+          <span className="k-sub">
+            {proposal.label} <Chip neutral>{t.payingAccountMarked}</Chip>
+          </span>
           <span className="k-sub">{failed ? t.payingAccountFailed : t.payingAccountProposal(proposal.instalments, f.date(proposal.last_paid_on))}</span>
         </span>
       </span>
       <span className="k-fig">
-        {proposal.label} <Chip neutral>{t.payingAccountMarked}</Chip>{" "}
         <Button secondary disabled={busy} onClick={() => void take(proposal.account_id)}>
           {t.payingAccountTake}
         </Button>{" "}
