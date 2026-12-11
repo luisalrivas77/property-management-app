@@ -372,13 +372,17 @@ def _transfers_out(conn: Connection) -> list[_Transit]:
                 payout=payout,
             )
         )
-    return _without_booked_payouts(conn, found)
+    return _without_booked_payouts(conn, found, linked)
 
 
-def _without_booked_payouts(conn: Connection, found: list[_Transit]) -> list[_Transit]:
+def _without_booked_payouts(
+    conn: Connection, found: list[_Transit], linked: set[UUID]
+) -> list[_Transit]:
     """D644 amended: the payouts whose cash-out a reconciled line of their depot already
     holds, left out (rules.payouts_booked). One read of the depots' debits over the payouts'
-    days, only when there is a payout not linked (a linked one counts nowhere anyway)."""
+    days, only when there is a payout not linked (a linked one counts nowhere anyway). A
+    debit that is a leg of a current transfer link (`linked`) is another payout's and stands
+    for none of these (review, 11 Dec 2026)."""
     open_payouts = [m for m in found if m.payout and not m.linked]
     if not open_payouts:
         return found
@@ -388,7 +392,7 @@ def _without_booked_payouts(conn: Connection, found: list[_Transit]) -> list[_Tr
     )
     debits: dict[UUID, list[tuple[date, Decimal]]] = defaultdict(list)
     for r in conn.execute(
-        select(t.account_id, t.booking_date, t.amount)
+        select(t.id, t.account_id, t.booking_date, t.amount)
         .join(import_table, imp.id == t.import_id)
         .where(
             t.account_id.in_(sorted({m.receiver for m in open_payouts}, key=str)),
@@ -399,7 +403,8 @@ def _without_booked_payouts(conn: Connection, found: list[_Transit]) -> list[_Tr
             t.booking_date <= max(m.paid_on for m in open_payouts),
         )
     ):
-        debits[r.account_id].append((r.booking_date, -r.amount))
+        if r.id not in linked:
+            debits[r.account_id].append((r.booking_date, -r.amount))
     booked: set[UUID] = set()
     by_depot: dict[UUID, list[_Transit]] = defaultdict(list)
     for move in open_payouts:

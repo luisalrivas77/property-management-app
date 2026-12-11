@@ -8,8 +8,10 @@ the plaintext), with the bank line the tick learned it from. Matching reads an e
 force (`removed_at IS NULL`) as an own IBAN of that account. „Vergessen“ sets `removed_at`
 (the row stays, with the `account.iban_removed` event, so a removal is a correction, never a
 silent overwrite). An IBAN is in force at most once in a workspace (a partial UNIQUE index);
-that it is no account's own IBAN or payment IBAN is checked by the write, under the account's
-row lock, as the learned IBAN is (services.accounts.transfer_iban_outcome).
+that it is no account's own IBAN or payment IBAN is checked by the write
+(services.accounts.transfer_iban_outcome), which locks the depot's row only: a concurrent
+create or confirm of another account with the same IBAN is not blocked by it (a known limit,
+docs/phases/phase-10.md §7.47 as built).
 
 Forced row-level security on `workspace_id`, both data-version mark sets (0050's and 0062's),
 the app role may SELECT, INSERT and UPDATE (removal); nothing deletes a row (the IBAN is the

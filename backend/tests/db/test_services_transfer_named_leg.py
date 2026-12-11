@@ -167,9 +167,36 @@ def test_depot_first_then_the_bank_line(world, bank):
     _assert_linked(world, out, in_)
 
 
-def test_a_later_model_answer_never_replaces_the_matchers_booking(world, bank):
+CLEARING_IBAN = "DE89370400440532013000"
+
+
+def _extra_iban(world: World, depot: Private, iban: str = CLEARING_IBAN) -> None:
+    """§7.47 2 (D635): the depot holds `iban` as an extra (clearing) IBAN."""
+    from sqlalchemy import insert
+
+    from hausbuch.db.tables import account_extra_iban
+    from hausbuch.services.iban import protect_iban
+
+    held = protect_iban(iban, TEST_IBAN_KEY)
+    with workspace_transaction(world.engine, world.ws) as conn:
+        conn.execute(
+            insert(account_extra_iban).values(
+                workspace_id=world.ws,
+                account_id=depot.account_id,
+                iban_masked=held.masked,
+                iban_hmac=held.hmac,
+                created_at=world.now,
+            )
+        )
+
+
+@pytest.mark.parametrize("named", [DEPOT_IBAN, CLEARING_IBAN], ids=["own_iban", "extra_iban"])
+def test_a_later_model_answer_never_replaces_the_matchers_booking(world, bank, named):
+    """Also with the depot's extra IBAN named (§7.47 2, review 11 Dec 2026): the depot
+    import's relink reads the lines naming its extra IBANs too."""
     depot = _depot(world)
-    out = bank.line(FRIDAY, "-600.00", iban=DEPOT_IBAN)
+    _extra_iban(world, depot)
+    out = bank.line(FRIDAY, "-600.00", iban=named)
     _match(world, out)
     in_ = depot.line(FRIDAY, "600.00")  # no rows yet: the categorize job is still asking
     assert world.cmd(transfers.relink, depot.account_id) == 1

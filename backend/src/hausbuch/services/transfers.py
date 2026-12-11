@@ -1369,8 +1369,11 @@ def after_booking(
     """services.allocations.record_set's hook: a line booked as a transfer is linked; it
     may also be the late counterpart of another account's unlinked transfer leg near its
     date, which is tried then (link_leg links two transfer legs only)."""
-    if categories & TRANSFER_CATEGORIES and link_leg(ctx, transaction_id) is not None:
-        return
+    if categories & TRANSFER_CATEGORIES:
+        found = link_leg(ctx, transaction_id)
+        if found is not None:
+            _complete_twins(ctx, found)
+            return
     leg = _one_leg(ctx.conn, TransferLegSource.TRANSACTION, transaction_id)
     if leg is None:
         return
@@ -1395,8 +1398,48 @@ def after_booking(
         # D162 amended 15 Nov 2026: another leg's link may book and link a third line it
         # names (_book_named_leg), so the search goes on until this line is linked.
         if transaction_id in (found.out_transaction_id, found.in_transaction_id):
+            _complete_twins(ctx, found)
             return
         linked = _linked_ids(ctx.conn)
+
+
+def _complete_twins(ctx: CommandContext, link: TransferLink) -> None:
+    """Phase 10 §7.47 1, D634 review (11 Dec 2026): after a link, the other unlinked legs of
+    its twin block (booked as a transfer, on the link's two accounts, of its amount either way,
+    near its days) are tried in the same command, so whichever leg's job comes last completes
+    every pair, in any order of the jobs (before, only the last out's job linked them all)."""
+    if link.out_transaction_id is None or link.in_transaction_id is None:
+        return
+    ends = [
+        _one_leg(ctx.conn, TransferLegSource.TRANSACTION, i)
+        for i in (link.out_transaction_id, link.in_transaction_id)
+    ]
+    if any(e is None for e in ends):
+        return
+    legs = [e for e in ends if e is not None]
+    accounts = {e.leg.account_id for e in legs}
+    amounts = {e.leg.amount for e in legs}
+    days = [e.leg.booked_on for e in legs]
+    around = _legs_between(
+        ctx.conn, min(days) - _AROUND, max(days) + _AROUND, transfer_booked_only=True
+    )
+    block = [
+        o
+        for o in around
+        if o.leg.account_id in accounts and o.leg.amount in amounts and o.booked is not None
+    ]
+    if len(block) <= 2:
+        return
+    progress = True
+    while progress:
+        progress = False
+        linked = _linked_ids(ctx.conn)
+        for other in block:
+            if other.leg.id in linked:
+                continue
+            if link_leg(ctx, other.leg.id, other.leg.source) is not None:
+                progress = True
+                break
 
 
 def relink(ctx: CommandContext, account_id: UUID) -> int:
@@ -1411,8 +1454,14 @@ def relink(ctx: CommandContext, account_id: UUID) -> int:
     iban = ctx.conn.execute(
         select(func.coalesce(acc.iban_hmac, acc.payment_iban_hmac)).where(acc.id == account_id)
     ).scalar_one_or_none()
-    if iban is not None:
-        legs += _line_legs(ctx.conn, t.account_id != account_id, carried.has_iban(iban))
+    # §7.47 2 (D635), review 11 Dec 2026: the lines naming its extra IBANs in force too
+    x = extra_iban_table.c
+    ibans = [iban] if iban is not None else []
+    ibans += ctx.conn.execute(
+        select(x.iban_hmac).where(x.account_id == account_id, x.removed_at.is_(None))
+    ).scalars()
+    if ibans:
+        legs += _line_legs(ctx.conn, t.account_id != account_id, carried.iban_in(ibans))
     linked = _linked_ids(ctx.conn)
     count = 0
     for leg in legs:
@@ -2057,7 +2106,15 @@ def _open_eur_transfers(conn: Connection, today: date, linked: set[UUID]) -> lis
         found = match_transfer(leg.leg, _context(conn, leg, near, window, twins), today=today)
         by_id = {o.leg.id: o for o in others}
         if found.link is not None and not _both_ways(conn, leg, found.link, linked, today, window):
-            continue  # one of several equal legs: the counterpart's card asks which
+            if not twins:
+                continue  # one of several equal legs: the counterpart's card asks which
+            # D634 review (11 Dec 2026): a date-order pair the counterpart does not confirm
+            # (it is not booked as a transfer yet) is no pair: the card asks as before D634.
+            found = match_transfer(leg.leg, _context(conn, leg, near, window), today=today)
+            if found.link is not None and not _both_ways(
+                conn, leg, found.link, linked, today, window
+            ):
+                continue
         if found.link is not None or found.proposed_link is not None:
             pair = found.link or found.proposed_link
             other = pair.in_leg if pair.out_leg.id == leg.leg.id else pair.out_leg

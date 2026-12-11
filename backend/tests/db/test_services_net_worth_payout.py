@@ -149,3 +149,55 @@ def test_a_cash_out_the_depots_statement_already_holds_is_not_taken_off_again(
     }
     assert balances == {current: Decimal("1150.00"), depot: Decimal("50.00")}
     assert seen.total == Decimal("1200.00")  # the 150 € taken off once
+
+
+def test_a_depot_debit_linked_to_one_payout_does_not_cover_another(run, read, fresh_workspaces):
+    """Review of D644 amended (11 Dec 2026): two payouts of 150 € (credited 28 and 29 Oct);
+    the depot's statement ends on 27 Oct with one cash-out of 150 €, linked to the first. That
+    debit is the first payout's, so the second still counts as „ausgezahlt“."""
+    from db.db_support import TEST_IBAN_KEY
+
+    from hausbuch.schemas.household import TransferLinkCreate, TransferLinkKind
+    from hausbuch.services import transfers
+
+    ws, _ = fresh_workspaces
+    current = _account(
+        run, ws, "Girokonto", AccountKind.BANK_CURRENT, iban=CURRENT_IBAN, opening="1000.00"
+    )
+    depot = _account(run, ws, "Depot", AccountKind.DEPOT, iban=DEPOT_IBAN)
+
+    def stored(ctx):
+        statement = _import(ctx, current, date(2026, 7, 1), ON)
+        first = _line(ctx, current, statement, date(2026, 10, 28), "150.00", iban=DEPOT_IBAN)
+        second = _line(ctx, current, statement, CREDITED_ON, "150.00", iban=DEPOT_IBAN)
+        cash = _import(ctx, depot, date(2026, 7, 1), date(2026, 10, 27))
+        _line(ctx, depot, cash, date(2026, 10, 1), "400.00")
+        debit = _line(ctx, depot, cash, date(2026, 10, 27), "-150.00", iban=CURRENT_IBAN)
+        return first, second, debit
+
+    first, second, debit = run(ws, stored, now=NOW)
+    _book(run, ws, first, "150.00", C.INTERNAL_TRANSFER_IN)
+    _book(run, ws, debit, "-150.00", C.INTERNAL_TRANSFER_OUT)
+
+    def links():
+        return {
+            (k.out_transaction_id, k.in_transaction_id) for k in read(ws, transfers._current_links)
+        }
+
+    if (debit, first) not in links():
+        run(
+            ws,
+            transfers.link_by_hand,
+            TransferLinkCreate(
+                kind=TransferLinkKind.DEPOT_CASH, out_transaction_id=debit, in_transaction_id=first
+            ),
+            iban_key=TEST_IBAN_KEY,
+            now=NOW,
+        )
+    _book(run, ws, second, "150.00", C.INTERNAL_TRANSFER_IN)
+    assert links() == {(debit, first)}
+    seen = read(ws, net_worth.net_worth, ON)
+    [paid] = _paid(seen)
+    assert (paid.account_id, paid.value_eur) == (depot, Decimal("-150.00"))
+    assert "29.10.2026" in paid.note
+    assert seen.total == Decimal("1400.00")  # 1,300 € on the bank, 100 € left in the depot
