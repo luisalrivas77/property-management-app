@@ -15524,6 +15524,11 @@ export interface components {
              * @default false
              */
             in_transit: boolean;
+            /**
+             * Paid Out
+             * @default false
+             */
+            paid_out: boolean;
             /** Not Valued Reason */
             not_valued_reason?: string | null;
         };

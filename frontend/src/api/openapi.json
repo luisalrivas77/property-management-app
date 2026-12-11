@@ -40247,6 +40247,11 @@
             "title": "In Transit",
             "default": false
           },
+          "paid_out": {
+            "type": "boolean",
+            "title": "Paid Out",
+            "default": false
+          },
           "not_valued_reason": {
             "anyOf": [
               {

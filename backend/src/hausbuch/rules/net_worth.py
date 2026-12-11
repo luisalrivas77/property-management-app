@@ -279,12 +279,48 @@ def transit_counted(amounts: Sequence[Decimal], card_balance: Decimal | None) ->
     return out
 
 
+def paid_out(
+    credited_on: date,
+    opened_on: date,
+    through: date,
+    sender_history: date | None,
+    *,
+    linked: bool,
+) -> bool:
+    """Phase 10 §7.47 11 (D644, amends phase 6 D292 (3)), 11 Dec 2026: whether a booked
+    transfer credit from an own depot or exchange counts in the net worth as money „von <Depot>
+    ausgezahlt, Auszug folgt“, taken off the depot. The mirror of `in_transit`, the roles
+    turned: `credited_on` is the credit's booking day on the receiving account, `opened_on` and
+    `through` that account's anchor day and the last day its balance counts (bank_balance),
+    `sender_history` the day the depot's imported history reaches. It counts when the
+    receiving balance holds the credit while the depot's history ends before the credit's day,
+    so both would count the money; a linked credit never counts (the depot's debit is booked),
+    nor one from a depot without any history (its value reads nothing of its own)."""
+    return in_transit(credited_on, opened_on, through, sender_history, linked=linked)
+
+
+def payout_counted(amounts: Sequence[Decimal], depot_value: Decimal) -> list[Decimal]:
+    """Phase 10 §7.47 11 (D644): what each payout of one depot takes off its value, `amounts`
+    (positive) in payment order: each in full until the depot's value (its other lines'
+    sum) reaches 0, the one crossing 0 in part, the later ones 0. A depot at or below 0 gives
+    nothing, so a payout never makes a depot a debt."""
+    room = max(depot_value, Decimal("0"))
+    out = []
+    for amount in amounts:
+        take = min(amount, room)
+        out.append(take)
+        room -= take
+    return out
+
+
 __all__ = [
     "Part",
     "Totals",
     "bank_balance",
     "class_of",
     "in_transit",
+    "paid_out",
+    "payout_counted",
     "transit_counted",
     "loan_balance",
     "split",

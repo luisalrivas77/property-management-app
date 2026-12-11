@@ -599,6 +599,7 @@ TABLES: dict[str, frozenset[str]] = {
     "transit": frozenset(
         {
             "account",
+            "account_extra_iban",  # §7.47 2 and 11: an extra IBAN names its depot
             "allocation",
             "asset_movement",
             "carried_counterparty",

@@ -243,6 +243,18 @@ NET_WORTH_NOTES = i18n.Patterns(
             "Sent from “{sender}” on {d}; counts here only as far as it pays off the card's"
             " known debt, until a statement of this account covers that day",
         ),
+        (  # phase 10 §7.47 11 (D644)
+            "Am {d:date} auf „{receiver}“ gutgeschrieben; zählt hier ab, bis ein Kontoauszug"
+            " dieses Depots den Tag abdeckt",
+            "Credited to “{receiver}” on {d}; taken off here until a statement of this depot"
+            " covers that day",
+        ),
+        (
+            "Am {d:date} auf „{receiver}“ gutgeschrieben; zählt hier nur bis zum Wert des"
+            " Depots, bis ein Kontoauszug dieses Depots den Tag abdeckt",
+            "Credited to “{receiver}” on {d}; taken off here only down to the depot's value,"
+            " until a statement of this depot covers that day",
+        ),
     ],
 )
 NET_WORTH_LABELS = i18n.Patterns(
@@ -251,6 +263,8 @@ NET_WORTH_LABELS = i18n.Patterns(
         ("Anzahlung Kaufpreis – {label}", "Purchase price paid in advance – {label}"),
         ("Wertpapier", "Security"),
         ("Unterwegs zu „{label}“", "In transit to “{label}”"),  # phase 6 D292 (3)
+        # phase 10 §7.47 11 (D644)
+        ("Von „{label}“ ausgezahlt, Auszug folgt", "Paid out from “{label}”, statement to follow"),
     ],
 )
 
@@ -259,7 +273,7 @@ def _net_worth_line(line: NetWorthLine) -> NetWorthLine:
     update: dict[str, Any] = {}
     if line.note is not None:
         update["note"] = NET_WORTH_NOTES.translate(line.note)
-    if line.kind.value in ("property", "position") or line.in_transit:
+    if line.kind.value in ("property", "position") or line.in_transit or line.paid_out:
         update["label"] = NET_WORTH_LABELS.translate(line.label)
     return line.model_copy(update=update)
 
