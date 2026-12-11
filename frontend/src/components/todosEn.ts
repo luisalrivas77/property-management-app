@@ -259,6 +259,19 @@ export const WARNING_EN: Record<string, WarningEn> = {
   "anlage_n.trip_cost_other_year": {
     text: () => "The payment counts with the trip; check that it belongs to this trip.",
   },
+  "anlage_n.trip_booking_gone": {
+    title: () => "Check a business trip: a booking is no business trip any more",
+    text: () =>
+      "A booking of this trip is no longer in the category “Dienstreisen” (business trips), so its cost no longer counts. If it was a business trip, book it as “Dienstreisen” again; otherwise take the payment out of the trip.",
+  },
+  "anlage_n.trips_unassigned": {
+    title: (p) => {
+      const n = Number(p.count ?? "1");
+      return `Assign ${n} business ${n === 1 ? "trip" : "trips"} from your bookings`;
+    },
+    text: () =>
+      "Bookings in the category “Dienstreisen” (business trips) belong to no trip yet. Open each proposal under “Aus den Buchungen” (from the bookings), answer “Erstattet?” (paid back?) and enter the travel days; if the employer paid everything back, choose “Ja, alles (auch Verpflegung)” (yes, everything, meals too).",
+  },
   "anlage_n.trip_over_reimbursed": {
     title: () => "Check a business trip's payback",
     text: () =>
@@ -487,6 +500,7 @@ export const LABEL_EN: Record<string, string> = {
   "Darlehen öffnen": "Open loan",
   "Dienstreisen ansehen": "View business trips",
   "Dienstreisen prüfen": "Check business trips",
+  "Dienstreisen zuordnen": "Assign business trips",
   "Eigentümer öffnen": "Open Owners",
   "Einbauküche prüfen": "Check the fitted kitchen",
   "Eingaben ansehen": "View inputs",

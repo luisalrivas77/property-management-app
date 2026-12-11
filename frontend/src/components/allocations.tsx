@@ -101,7 +101,7 @@
 // - Phase 3 (§11 "Inputs"): under a confirmed line, its repairs and renovation rows get their
 //   tax questions (components/taxInputs.tsx), in their own form beside this one.
 import Link from "next/link";
-import { useCallback, useId, useMemo, useState, type FormEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useId, useMemo, useState, type FormEvent, type ReactNode } from "react";
 
 import { api, ok } from "@/api/client";
 import type { components } from "@/api/types";
@@ -464,15 +464,23 @@ function AllocationEditor({
   // naming another own account's IBAN, always a transfer (own_iban, D160 amended (5)).
   const noRule = (view.no_merchant ?? false) || (view.own_iban ?? false);
   // §7.35 (b) 2, D464: in Zu prüfen the purpose's starts replace the one suggestion's field.
+  // §7.46 (3), D630: for another category than the line's one current row (or a line with no
+  // row yet) the starts are the server's for that category (GET …/purpose-starts), asked once
+  // the category is picked; while they load, the card says no „keine Regel“.
+  const sameCategory = current.length === 1 && rows.length === 1 && rows[0]?.category === current[0]?.category;
+  const pickedCategory = rows.length === 1 ? (rows[0]?.category ?? "") : "";
+  const askOther = Boolean(inbox) && !noRule && !view.can_learn_rule && !sameCategory && pickedCategory !== "";
+  const other = useCategoryStarts(line.id, askOther ? pickedCategory : null);
+  const otherLoading = askOther && other.pending;
   const starts =
-    inbox &&
-    !noRule &&
-    !view.can_learn_rule &&
-    current.length === 1 &&
-    rows.length === 1 &&
-    rows[0]?.category === current[0]?.category
-      ? (view.suggested_purpose_starts ?? [])
+    inbox && !noRule && !view.can_learn_rule
+      ? sameCategory
+        ? (view.suggested_purpose_starts ?? [])
+        : askOther
+          ? (other.answer?.starts ?? [])
+          : []
       : [];
+  const refusal = askOther ? (other.answer?.rule_refusal ?? null) : (view.rule_refusal ?? null);
   const start = starts.find((offer) => offer.pattern === startChoice) ?? starts[0] ?? null;
   const useStarts = start !== null;
   const suggestion =
@@ -690,13 +698,13 @@ function AllocationEditor({
   const offReason =
     blocked !== null
       ? z.ruleOffCategory
-      : view.rule_refusal === "rule.too_broad"
+      : refusal === "rule.too_broad"
         ? z.ruleOffTooBroad
-        : view.rule_refusal === "rule.no_merchant"
+        : refusal === "rule.no_merchant"
           ? z.ruleOffNoMerchant
-          : view.rule_refusal === "rule.own_iban"
+          : refusal === "rule.own_iban"
             ? z.ruleOffOwnIban
-            : view.rule_refusal === "rule.no_payee"
+            : refusal === "rule.no_payee"
               ? z.ruleOffNoPayee
               : z.ruleOffOther;
   // D160: the payee's earlier payments and the re-booking; in Zu prüfen its own card after the
@@ -853,7 +861,7 @@ function AllocationEditor({
             <input id={learnId} type="checkbox" checked={false} disabled />
             {t.learnRule}
           </label>
-          <p className="muted hint">{offReason}</p>
+          {otherLoading ? null : <p className="muted hint">{offReason}</p>}
           <FieldErrors messages={[...form.of("learn_rule"), ...(otherStart ? [] : form.of("purpose_pattern"))]} />
           {noRule || blocked !== null ? null : otherStart ? (
             typedField
@@ -1485,4 +1493,34 @@ function RebookBlocked({ blockers, payee }: { blockers: RebookBlocker[]; payee: 
       {more > 0 ? <p className="muted">{t.more(more)}</p> : null}
     </div>
   );
+}
+
+type PurposeStarts = components["schemas"]["PurposeStarts"];
+
+/** §7.46 (3), D630: GET /transactions/{id}/purpose-starts for a picked category, 300 ms after
+ * the last change (one read per change); an answer for another category than the one now picked
+ * is never shown. `pending` while the picked category's answer has not come. */
+function useCategoryStarts(transactionId: string, category: string | null): { answer: PurposeStarts | null; pending: boolean } {
+  const [state, setState] = useState<{ key: string; answer: PurposeStarts | null } | null>(null);
+  const key = category === null ? null : `${transactionId}:${category}`;
+  useEffect(() => {
+    if (key === null || category === null) return;
+    let cancelled = false;
+    const timer = setTimeout(() => {
+      ok(
+        api.GET("/api/transactions/{transaction_id}/purpose-starts", {
+          params: { path: { transaction_id: transactionId }, query: { category: category as AllocationCategory } },
+        }),
+      ).then(
+        (answer) => !cancelled && setState({ key, answer }),
+        () => !cancelled && setState({ key, answer: null }),
+      );
+    }, 300);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [key, transactionId, category]);
+  const currentAnswer = state && state.key === key ? state : null;
+  return { answer: currentAnswer?.answer ?? null, pending: key !== null && currentAnswer === null };
 }

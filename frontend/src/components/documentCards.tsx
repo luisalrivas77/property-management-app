@@ -114,6 +114,7 @@ export function DocumentsMainCard({ items, query }: { items: ListItem[]; query: 
         <>
           {counts.ready > 0 ? <Chip tone="warn">{t.chipReady(counts.ready)}</Chip> : null}
           {counts.unreadable > 0 ? <Chip tone="down">{t.chipUnreadable(counts.unreadable)}</Chip> : null}
+          {counts.toImport > 0 ? <Chip tone="warn">{t.chipImport(counts.toImport)}</Chip> : null}
           {counts.open > 0 ? <Chip neutral>{t.chipOpen(counts.open)}</Chip> : null}
         </>
       }

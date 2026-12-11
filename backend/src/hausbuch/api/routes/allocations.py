@@ -27,6 +27,7 @@ from uuid import UUID
 
 from fastapi import Request
 
+from hausbuch.schemas.allocation import AllocationCategory
 from hausbuch.schemas.api import (
     AiRetryResult,
     ConfirmAllocationsBody,
@@ -34,6 +35,7 @@ from hausbuch.schemas.api import (
     ConfirmCategoryResult,
     InboxItem,
     InboxLines,
+    PurposeStarts,
     TransactionAllocations,
 )
 from hausbuch.schemas.enums import EntityType
@@ -115,6 +117,22 @@ def transaction_allocations_get(
     view = cmd.read(
         review.transaction_allocations,
         transaction_id,
+        iban_key=settings.iban_hmac_key,
+        today=datetime.now(UTC).date(),
+    )
+    return found(view, EntityType.TRANSACTION, transaction_id)
+
+
+@router.get("/transactions/{transaction_id}/purpose-starts")
+def transaction_purpose_starts_get(
+    transaction_id: UUID, category: AllocationCategory, cmd: Cmd, settings: SettingsDep
+) -> PurposeStarts:
+    """Phase 10 §7.46 (3), D630: the starts of the purpose for another category than the line's
+    current one, asked by Zu prüfen's panel when a category is picked."""
+    view = cmd.read(
+        review.purpose_starts,
+        transaction_id,
+        category=category,
         iban_key=settings.iban_hmac_key,
         today=datetime.now(UTC).date(),
     )

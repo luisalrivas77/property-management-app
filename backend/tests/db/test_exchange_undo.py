@@ -204,8 +204,11 @@ def test_a_linked_movement_is_refused_until_its_link_ends(run, read, blob_store,
     run(ws, imports.confirm_withdrawals, upload.movement_import.id)
     [out] = _of_kind(read, ws, account, "internal_transfer_out")
 
+    wallets = []
+
     def link(ctx):
         wallet = _account(ctx, AccountKind.WALLET, "Eigene Wallet")
+        wallets.append(wallet)
         btc = _coin(ctx, "BTC", "Bitcoin")
         group = _group(ctx, wallet, [(btc, "0.0005", "internal_transfer_in")])
         m = movement_table.c
@@ -226,6 +229,9 @@ def test_a_linked_movement_is_refused_until_its_link_ends(run, read, blob_store,
     link_id = run(ws, link)
     shown = _moves(read, ws, account)[out.id]
     assert (shown.answered_by, shown.undoable) == ("person", False)
+    # §7.46 (4), D631: a person's link is fixed here; the row names the wallet on its other side
+    assert (shown.linked, shown.link_releasable) == (True, False)
+    assert (shown.linked_account_id, shown.linked_account_name) == (wallets[0], "Eigene Wallet")
     assert _code(run, ws, out.id) == "exchange.undo_linked"
 
     def end(ctx):
@@ -288,12 +294,15 @@ def test_a_released_link_no_longer_holds_the_answer(dbname, run, read, fresh_wor
     link = run(ws, _own_wallet(answered.id, seed.address))
     [held] = _of_kind(read, ws, seed.exchange, "internal_transfer_out")
     assert (held.answered_by, held.undoable, held.linked) == ("person", False, True)
+    # §7.46 (4), D631: an own-wallet pick on a balance-only chain can be released here
+    assert held.link_releasable is True and held.linked_account_name is not None
     assert _code(run, ws, held.id) == "exchange.undo_linked"
 
     run(ws, lambda ctx: transfers.release(ctx, link.id))
     assert _current(read, ws) == []
     [freed] = _of_kind(read, ws, seed.exchange, "internal_transfer_out")
     assert (freed.answered_by, freed.undoable, freed.linked) == ("person", True, False)
+    assert (freed.link_releasable, freed.linked_account_id) == (False, None)
     asked = run(ws, imports.undo_movement, freed.id)
     shown = _moves(read, ws, seed.exchange)[asked]
     assert (shown.status.value, shown.answered_by, shown.undoable) == ("proposed", None, False)

@@ -5,9 +5,12 @@
 // includes it (the server's rule computes it; the screen only shows it). Removing it and saving
 // takes it out again; a tap on the row opens its small form, whose „Speichern“ and „Entfernen“
 // save the trip at once. Synthetic data only.
+import path from "node:path";
+
 import { apiCall, expect, test } from "./support";
 
 const YEAR = 2026;
+const ZIP = path.resolve(import.meta.dirname, "..", "..", "backend", "tests", "fixtures", "phase2", "bank_samples", "camt052.zip");
 
 interface Trip {
   row: { id: string; value: { costs: { kind: string; amount: string; allocation_id: string | null }[] } };
@@ -173,4 +176,140 @@ test("Enter in a cash payment's fields adds or saves that payment, never the tri
   await expect.poll(async () => (await trips())[0]?.row.value.costs.map((c) => c.amount)).toEqual(["40.00", "19.00"]);
   // Stored now: the note is gone.
   await expect(payments.getByText("Bar bezahlt oder nie über ein Konto: zählt nach dem Speichern mit.")).toHaveCount(0);
+});
+
+// Phase 10 §7.46 (2), D629: a „Dienstreisen“ booking no trip names is a to-do of Eure Angaben's
+// Werbungskosten topic („1 Dienstreise aus euren Buchungen zuordnen“), beside the other trip to-dos; its button lands on the trips card
+// of the Anlage N tab, which is there even with no trip, and „+ Dienstreise“ opens an empty
+// trip form. The owner has no pay source, so there is no Anlage N draft: the card is there too.
+test("a booking no trip names is a to-do whose button lands on the trips card", async ({ page, signedIn }) => {
+  void signedIn;
+  const owner = await apiCall<{ id: string }>(page, "POST", "/api/owners", { full_name: "A. Muster", church_tax: false });
+  const account = await apiCall<{ id: string }>(page, "POST", "/api/accounts", {
+    label: "Girokonto",
+    bank: "Sparkasse",
+    iban: "DE50100000000000000001",
+    purpose: "private",
+    opening_balance: "0.00",
+    opening_balance_on: "2026-03-31",
+  });
+  await apiCall(page, "POST", `/api/accounts/${account.id}/ownership`, {
+    shares: [{ owner_id: owner.id, share_numerator: 1, share_denominator: 1 }],
+  }, 200);
+  await page.goto(`/accounts/${account.id}`);
+  await page.getByLabel("Kontoauszug hochladen").setInputFiles(ZIP);
+  await expect(page.getByRole("status").filter({ hasText: "Importiert: camt052.zip" })).toContainText("abgestimmt");
+  const lines = await apiCall<{ id: string; amount: string }[]>(page, "GET", `/api/accounts/${account.id}/transactions`);
+  const debit = lines.find((line) => line.amount.startsWith("-"));
+  if (!debit) throw new Error("the sample has no payment");
+  await apiCall(page, "PUT", `/api/transactions/${debit.id}/allocations`, {
+    allocation_set: {
+      transaction_id: debit.id,
+      allocations: [{ amount: debit.amount, category: "hh_business_travel" }],
+      method: "user",
+      confidence: "1.000",
+    },
+    learn_rule: false,
+  });
+
+  await page.goto(`/tax/${YEAR}?tab=angaben&thema=work_costs`);
+  const todo = page.getByText("1 Dienstreise aus euren Buchungen zuordnen");
+  await expect(todo.first()).toBeVisible();
+  const button = page.getByRole("link", { name: "Dienstreisen zuordnen" }).first();
+  await expect(button).toHaveAttribute("href", new RegExp(`tab=anlage-n.*#tax-n-trips$`));
+  // A short window, so the card starts below the fold and only the landing brings it in view.
+  await page.setViewportSize({ width: 1280, height: 360 });
+  await button.click();
+  const card = page.locator("#tax-n-trips");
+  await expect(card).toBeInViewport();
+  await expect(card).toContainText("1 Reise aus den Buchungen zuzuordnen");
+
+  // „+ Dienstreise“: an empty form; a trip paid only in cash is saved (no Anlage N draft: the
+  // panel shows no sum).
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await card.getByRole("link", { name: "+ Dienstreise" }).click();
+  await page.getByLabel("Bezeichnung").fill("Kundentermin bar");
+  await page.getByRole("radio", { name: "Nein" }).click();
+  await page.getByRole("button", { name: "+ Zahlung ohne Buchung hinzufügen" }).click();
+  const cash = page.getByRole("group", { name: "Zahlung ohne Buchung" });
+  await cash.getByLabel("Betrag").fill("38,00");
+  await cash.getByLabel("Datum").fill("2026-10-07");
+  await cash.getByRole("button", { name: "Hinzufügen" }).click();
+  const saved = page.waitForResponse((r) => r.url().endsWith("/api/return-inputs") && r.request().method() === "POST");
+  await page.getByRole("button", { name: "Speichern" }).click();
+  expect((await saved).status()).toBe(201);
+  const trips = await apiCall<{ trips: Trip[] }>(page, "GET", `/api/business-trips?tax_year=${YEAR}`);
+  expect(trips.trips).toHaveLength(1);
+  expect(trips.trips[0]?.row.value.costs[0]).toMatchObject({ kind: "fare", amount: "38.00", allocation_id: null });
+});
+
+
+// Phase 4b §16.10 (review of PR #1043): a payment whose booking was booked away from
+// „Dienstreisen“ counts nothing; the trip's form marks it „Zählt nicht mehr …“, a save that keeps
+// it is refused with that same sentence (not „Speichern fehlgeschlagen.“), and unticking it saves.
+test("a payment booked away from Dienstreisen is marked in the trip form and must be unticked", async ({ page, signedIn }) => {
+  void signedIn;
+  const gone = "Zählt nicht mehr – diese Zahlung ist keine Dienstreise mehr. Bitte abwählen.";
+  const owner = await apiCall<{ id: string }>(page, "POST", "/api/owners", { full_name: "A. Muster", church_tax: false });
+  await apiCall(page, "POST", "/api/income-inputs", {
+    kind: "expected_gross_pay",
+    tax_year: YEAR,
+    owner_id: owner.id,
+    value: { amount: "48000.00" },
+    supersedes_id: null,
+    withdrawn: false,
+  });
+  const account = await apiCall<{ id: string }>(page, "POST", "/api/accounts", {
+    label: "Girokonto",
+    bank: "Sparkasse",
+    iban: "DE50100000000000000001",
+    purpose: "private",
+    opening_balance: "0.00",
+    opening_balance_on: "2026-03-31",
+  });
+  await apiCall(page, "POST", `/api/accounts/${account.id}/ownership`, {
+    shares: [{ owner_id: owner.id, share_numerator: 1, share_denominator: 1 }],
+  }, 200);
+  await page.goto(`/accounts/${account.id}`);
+  await page.getByLabel("Kontoauszug hochladen").setInputFiles(ZIP);
+  await expect(page.getByRole("status").filter({ hasText: "Importiert: camt052.zip" })).toContainText("abgestimmt");
+  const lines = await apiCall<{ id: string; amount: string }[]>(page, "GET", `/api/accounts/${account.id}/transactions`);
+  const debit = lines.find((line) => line.amount.startsWith("-"));
+  if (!debit) throw new Error("the sample has no payment");
+  const book = (category: string) =>
+    apiCall(page, "PUT", `/api/transactions/${debit.id}/allocations`, {
+      allocation_set: {
+        transaction_id: debit.id,
+        allocations: [{ amount: debit.amount, category }],
+        method: "user",
+        confidence: "1.000",
+      },
+      learn_rule: false,
+    });
+  await book("hh_business_travel");
+  const { proposals } = await apiCall<{ proposals: { costs: unknown[] }[] }>(page, "GET", `/api/business-trips?tax_year=${YEAR}`);
+  await apiCall(page, "POST", "/api/return-inputs", {
+    owner_id: owner.id,
+    kind: "business_trip",
+    tax_year: YEAR,
+    value: { label: "Kundentermin Bahn", reimbursement: "none", costs: proposals[0]?.costs ?? [] },
+  });
+  await book("hh_other"); // booked away: the trip's payment counts nothing now
+
+  await page.goto(`/tax/${YEAR}?tab=anlage-n&eigentuemer=${owner.id}`);
+  await page.getByRole("link", { name: "Dienstreisen", exact: true }).click();
+  await page.getByRole("link", { name: /^Kundentermin Bahn/ }).click();
+  const payments = page.getByRole("group", { name: "Zahlungen" });
+  await expect(payments).toContainText(gone);
+
+  const refused = page.waitForResponse((r) => r.url().endsWith("/api/return-inputs") && r.request().method() === "POST");
+  await page.getByRole("button", { name: "Speichern" }).click();
+  expect((await refused).status()).toBe(422);
+  await expect(page.locator(".notice-error").filter({ hasText: gone })).toBeVisible();
+  await expect(page.getByText("Speichern fehlgeschlagen.")).toHaveCount(0);
+
+  await payments.getByRole("checkbox").first().uncheck();
+  const saved = page.waitForResponse((r) => r.url().endsWith("/api/return-inputs") && r.request().method() === "POST");
+  await page.getByRole("button", { name: "Speichern" }).click();
+  expect((await saved).status()).toBe(201);
 });

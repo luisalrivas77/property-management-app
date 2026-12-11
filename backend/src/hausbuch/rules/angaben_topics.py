@@ -117,6 +117,7 @@ POINT_TOPIC: dict[str, GuideTopicKind] = {
     "anlage_n.days_implausible": "work_costs",
     "anlage_n.trip_days_missing": "work_costs",  # phase 4b D402
     "anlage_n.trip_over_reimbursed": "work_costs",  # phase 4b §16.9
+    "anlage_n.trips_unassigned": "work_costs",  # phase 10 §7.46 (2), D629
     "return.kindergeld_apply": "children",
     # notes (never blocking, listed only)
     "anlage_n.work_room_centre": "work_costs",
@@ -124,6 +125,7 @@ POINT_TOPIC: dict[str, GuideTopicKind] = {
     "anlage_n.first_workplace_check": "work_costs",
     "anlage_n.trip_abroad_rate_missing": "work_costs",
     "anlage_n.trip_cost_other_year": "work_costs",
+    "anlage_n.trip_booking_gone": "work_costs",  # phase 10 §7.46 (2), review of PR #1043
     "return.children_mismatch": "children",
     "return.child_over_18": "children",
     "return.childcare_until_14": "children",

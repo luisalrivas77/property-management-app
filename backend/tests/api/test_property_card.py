@@ -257,3 +257,53 @@ def test_the_main_figure_is_the_running_years_cash_before_tax_per_month_held(cli
     page = ok(client_a.get("/api/properties/page"))
     served = next(f["card"] for f in page["flats"] if f["property"]["id"] == pid)
     assert served["month_average"] == average
+
+
+def _flat_with_rent(client, handover: date) -> str:
+    pid = new_property(
+        client,
+        notarized_on=(handover - timedelta(days=100)).isoformat(),
+        purchase_date=handover.isoformat(),
+    )["id"]
+    room = new_unit(client, pid, label="Zimmer 1")
+    new_tenancy(
+        client,
+        room["id"],
+        new_tenant(client)["id"],
+        start_date=handover.isoformat(),
+        operating_costs_terms="flat_rate",
+        initial_rent={"cold_rent": "520.00", "operating_costs_prepayment": "110.00"},
+    )
+    return pid
+
+
+def test_the_average_starts_with_the_first_whole_month_held(client_a):
+    """§7.46 (5), D632 (amends D607, D608): a handover after the 1st leaves its own month out of
+    the average; it runs from the month after (`from_month`), the handover still named."""
+    today = datetime.now(LOCAL_TIME_ZONE).date()
+    if today.month < 3:
+        pytest.skip("needs two whole months of the running year before this one")
+    handover = date(today.year, today.month - 2, 15)
+    pid = _flat_with_rent(client_a, handover)
+    card = _card(client_a, pid)
+    average = card["month_average"]
+    assert average is not None and card["average_starts"] is None
+    assert (average["from_month"], average["through_month"]) == (handover.month + 1, 12)
+    assert average["months"] == 12 - handover.month
+    assert average["handover"] == handover.isoformat()
+    share = Decimal(average["year_net_cash"]) / average["months"]
+    assert Decimal(average["per_month"]) == share.quantize(Decimal("0.01"), "ROUND_HALF_UP")
+
+
+def test_before_the_first_whole_month_the_card_says_when_the_average_starts(client_a):
+    """§7.46 (5), D632: handed over today (after the 1st), no whole month is held yet: no
+    average, `average_starts` names the next month's 1st, „Diesen Monat erwartet“ is served."""
+    today = datetime.now(LOCAL_TIME_ZONE).date()
+    if today.day == 1:
+        pytest.skip("a handover on the 1st holds its month whole")
+    pid = _flat_with_rent(client_a, today)
+    card = _card(client_a, pid)
+    nxt = date(today.year + 1, 1, 1) if today.month == 12 else date(today.year, today.month + 1, 1)
+    assert card["month_average"] is None
+    assert card["average_starts"] == nxt.isoformat()
+    assert card["month_plan"] is not None

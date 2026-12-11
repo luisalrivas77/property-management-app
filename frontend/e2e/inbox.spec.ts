@@ -5,7 +5,7 @@
 // no rule, matcher or Beleg fits.
 import path from "node:path";
 
-import type { Page } from "@playwright/test";
+import type { Page, Route } from "@playwright/test";
 
 import { apiCall, expect, mainNav, navigateTo, test } from "./support";
 
@@ -194,6 +194,37 @@ test("a line without an IBAN offers no rule box, only a purpose pattern", async 
   // §7.35 (b) 1, D463: the rule card stays, greyed out with its reason; the typed pattern is
   // one tap further, „Anderen Anfang eintragen …“.
   await expect(panel.getByLabel("Künftig immer so zuordnen")).toBeDisabled();
+  // §7.46 (3), D630: a category picked for a line with no row asks the server for that
+  // category's starts (GET …/purpose-starts, one read per change) and offers them to tick; while
+  // the answer loads the card names no reason. The sample's purposes all start with the same
+  // word, so no start of theirs is safe (tests/db/test_review_rule_card.py checks the server's
+  // answer); the one for „Kontoführung und Bankgebühren“ is a shape for the screen, answered
+  // late, and every other category gets the server's own answer.
+  const asked: string[] = [];
+  await page.route(
+    (url) => url.pathname.endsWith("/purpose-starts"),
+    async (route: Route) => {
+      const category = new URL(route.request().url()).searchParams.get("category") ?? "";
+      asked.push(category);
+      if (category !== "bank_fees") return route.fallback();
+      await new Promise((resolve) => setTimeout(resolve, 1500));
+      return route.fulfill({
+        json: { category, starts: [{ pattern: "^Verwendungszweck", text: "Verwendungszweck", waiting: 0 }], rule_refusal: null },
+      });
+    },
+  );
+  const category = panel.getByRole("group", { name: "Zeile 1" }).getByLabel("Kategorie");
+  const reason = panel.getByText("Die Zahlung nennt keinen Empfänger", { exact: false });
+  await expect(reason).toBeVisible();
+  await category.selectOption({ label: "Kontoführung und Bankgebühren" });
+  await expect(reason).toHaveCount(0);
+  await expect(panel.locator(".zp-starts")).toContainText("„Verwendungszweck …“");
+  await expect(panel.getByLabel("Künftig immer so zuordnen")).toBeEnabled();
+  await category.selectOption({ label: "Sonstige Einnahme" });
+  await expect(panel.locator(".zp-starts")).toHaveCount(0);
+  await expect(panel.getByLabel("Künftig immer so zuordnen")).toBeDisabled();
+  await expect(reason).toBeVisible();
+  expect(asked).toEqual(["bank_fees", "other_income"]);
   await panel.getByRole("button", { name: "Anderen Anfang eintragen …" }).click();
   const pattern = panel.getByLabel("Muster im Verwendungszweck (optional)");
   await expect(pattern).toBeVisible();

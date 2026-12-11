@@ -1639,12 +1639,17 @@ class QuestionnaireFixture(_Fixture):
 # --- business_trips.yaml (§16.3, D399, D400) -----------------------------------------------
 
 
-def _trip(fact: BusinessTripFact, year: int, rs: AnlageNRuleSet) -> dict:
+def _trip(fact: BusinessTripFact, year: int, rs: AnlageNRuleSet, gone=frozenset()) -> dict:
     """One trip: the costs by kind, the Pauschalen by the days, the breakfast out of a paid
-    hotel or out of the Pauschalen, less what was paid back (§16.3)."""
+    hotel or out of the Pauschalen, less what was paid back (§16.3); a cost whose booking is
+    gone counts nothing, noted (§16.10, review of PR #1043)."""
     r = rs.business_trip
     full = fact.reimbursement == "full"
     warnings: list[Warn] = []
+    if set(fact.booking_ids()) & set(gone):
+        warnings.append(("anlage_n.trip_booking_gone", {}))
+        kept = [c for c in fact.costs if c.allocation_id is None or c.allocation_id not in gone]
+        fact = fact.model_copy(update={"costs": kept})
     fares, hotel, other = (
         sum((c.amount for c in fact.costs if c.kind == k), ZERO) for k in ("fare", "hotel", "other")
     )
@@ -1704,10 +1709,12 @@ class TripCase(Lenient):
     tax_year: TaxYear
     fact: BusinessTripFact
     expect: TripExpect
+    # §16.10 (review of PR #1043): the bookings the service found gone (no Dienstreisen row)
+    gone: list[UUID] = Field(default_factory=list)
 
     @model_validator(mode="after")
     def _arithmetic(self) -> Self:
-        got = _trip(self.fact, self.tax_year, anlage_n_rules(self.tax_year))
+        got = _trip(self.fact, self.tax_year, anlage_n_rules(self.tax_year), set(self.gone))
         e = self.expect
         for name in ("fares", "lodging", "other", "meals", "total", "reimbursed", "deductible"):
             _check(f"{self.id}: {name}", getattr(e, name), got[name])

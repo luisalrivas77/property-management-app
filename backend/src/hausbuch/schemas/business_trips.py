@@ -69,6 +69,9 @@ class BusinessTripView(Schema):
     row: ReturnInput
     detail: TripDetail
     warnings: list[DraftWarning] = Field(default_factory=list)
+    # Phase 4b §16.10 (review of PR #1043): the bookings the row names that are no Dienstreisen
+    # line any more (their costs count nothing; the form asks to untick them). Ids only.
+    gone_booking_ids: list[UUID] = Field(default_factory=list)
 
 
 class BusinessTrips(Schema):

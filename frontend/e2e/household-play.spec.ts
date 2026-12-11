@@ -980,3 +980,78 @@ test("§7.25: a planned event is typed in its form, previewed with the draft and
   await expect.poll(() => mocks.saves.length).toBe(1);
   expect(mocks.saves[0]?.events?.[0]).toMatchObject({ kind: "purchase", label: "Küche", amount: "8000.00" });
 });
+
+// Phase 10 §7.46 (1), D628: „Als Elternzeit planen“ on a saved income change noted as a parental
+// leave starts the form from the person's real net pay and the app's Elterngeld proposal, never
+// from the change's amount (which has the Elterngeld netted in), and shows the old row's figure
+// beside the leave's new monthly effect. The answers are shapes for the screen (the server
+// computes them).
+test("§7.46 D628: a saved parental-leave income change opens the leave form from the real net pay", async ({ page, signedIn }) => {
+  void signedIn;
+  await mockPlay(page);
+  const from = HORIZON[2] ?? FIRST;
+  const to = HORIZON[5] ?? LAST;
+  const levers: HouseholdLevers = {
+    ...LEVERS,
+    income_changes: [{ monthly_net: "-1500.00", from_month: from, to_month: to, note_code: "parental_leave" }],
+  };
+  await page.route(
+    (url) => url.pathname === "/api/household-scenarios",
+    (route: Route) => (route.request().method() === "GET" ? route.fulfill({ json: [savedDefault(levers)] }) : route.fallback()),
+  );
+  await serve(page, "/api/household-plan", () => plan(levers, SAVED_ID));
+  await serve(page, "/api/household-events", () => ({
+    newest_closed: monthsBack(1),
+    events: [],
+    legacy: [],
+    people: [
+      {
+        owner_id: "00000000-0000-4000-8000-0000000000a1",
+        name: "Person A",
+        net_monthly: "2800.00",
+        net_source: "payslip",
+        net_month: monthsBack(1),
+        elterngeld: "1800.00",
+      },
+    ],
+    months: [],
+    set_aside_now: "0.00",
+    kindergeld: "259.00",
+    sources: [],
+  }));
+  const alone: { event: Record<string, unknown> }[] = [];
+  await page.route(
+    (url) => url.pathname === "/api/household-events/alone",
+    (route: Route) => {
+      const body = route.request().postDataJSON() as { event: Record<string, unknown> };
+      alone.push(body);
+      return route.fulfill({
+        json: {
+          month: "2031-06",
+          without: "2031-04",
+          months_later: 2,
+          row: {
+            index: 0,
+            event: body.event,
+            monthly: "-1000.00",
+            months: 4,
+            last_month: to,
+            proposals: { lost_net: "2800.00", elterngeld: "1800.00", kindergeld: "259.00" },
+          },
+        },
+      });
+    },
+  );
+  await page.goto("/household?tab=durchspielen");
+  await page.getByTestId("legacy-row").filter({ hasText: "Elternzeit" }).click();
+  await expect(page).toHaveURL(/ereignis-aus-0/);
+  const form = playPanel(page, "Elternzeit");
+  await expect(form.getByLabel("Nettogehalt fällt weg", { exact: true })).toHaveValue(/2\.?800/);
+  await expect(form.getByLabel("Elterngeld im Monat", { exact: true })).toHaveValue(/1\.?800/);
+  await expect.poll(() => alone.at(-1)?.event).toMatchObject({ kind: "parental_leave", lost_net: "2800.00", elterngeld: "1800.00" });
+  const compare = form.getByTestId("leave-compare");
+  await expect(compare).toContainText(/Neu: [-−]1\.000\s€ im Monat/);
+  await expect(compare).toContainText(/bisher: [-−]1\.500\s€ im Monat/);
+  // the monthly effect is never positive: the leave costs net pay
+  await expect(compare).not.toContainText(/Neu: \+/);
+});

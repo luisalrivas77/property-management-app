@@ -260,8 +260,9 @@ class CardYearAverage(Schema):
     the purchase year, else January) to `through_month` (the month the ownership ends in its
     year, else December); `per_month` = year_net_cash ÷ those months, half-up to the cent;
     D608: `year_net_cash` counts only the lines of those months (none before the handover).
-    `handover` and `ownership_end` are given only when they fall in the year („seit Übergabe im
-    Oktober“)."""
+    `handover` and `ownership_end` are given only when they fall in the year. D632 (§7.46 (5)):
+    `from_month` is the first whole month held in the purchase year („seit November“): the
+    handover's month for a handover on the 1st, else the month after."""
 
     year: Year
     year_net_cash: Money
@@ -279,14 +280,16 @@ class CardYearAverage(Schema):
         share = (self.year_net_cash / self.months).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
         if self.per_month != share + 0:
             raise ValueError("per_month = year_net_cash ÷ months, half-up to the cent")
-        for day, month in (
-            (self.handover, self.from_month),
-            (self.ownership_end, self.through_month),
+        if self.handover is not None and (
+            self.handover.year != self.year
+            or self.from_month != self.handover.month + (0 if self.handover.day == 1 else 1)
         ):
-            if day is not None and (day.year != self.year or day.month != month):
-                raise ValueError(
-                    "handover and ownership_end lie in the year, on its first and last month"
-                )
+            raise ValueError(
+                "handover lies in the year, from_month is its first whole month (D632)"
+            )
+        end = self.ownership_end
+        if end is not None and (end.year != self.year or end.month != self.through_month):
+            raise ValueError("ownership_end lies in the year, on its last month")
         return self
 
 
@@ -309,3 +312,7 @@ class PropertyCardFigures(Schema):
     # month_plan is None, and where the year's figure cannot be counted (no rule set or tariff
     # file for the year, a loan that never amortises).
     month_average: CardYearAverage | None = None
+    # §7.46 (5), D632: the 1st of the first whole month held while it has not begun yet (a
+    # handover after the 1st, today still in its month or before): no average yet, the screen
+    # shows month_plan as the main figure and says when the average starts. None otherwise.
+    average_starts: date | None = None

@@ -838,6 +838,11 @@ class OwnerReturnFacts(Schema):
     church_tax: bool = False
     inputs: list[ReturnInputFact] = Field(default_factory=list)
     expected_gross_pay: IncomeInputFact | None = None
+    # Phase 10 §7.46 (2) (review of PR #1043): the bookings the owner's trips name that are no
+    # current „Dienstreisen“ line any more (re-categorised, or their successor is not one);
+    # their costs count nothing and the trip says so (anlage_n.trip_booking_gone). Set by
+    # services/return_inputs.owner_facts, which also points the trips at the current rows.
+    trip_bookings_gone: list[UUID] = Field(default_factory=list)
 
     @model_validator(mode="after")
     def _owner(self) -> Self:

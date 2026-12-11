@@ -239,7 +239,14 @@ function DraftView({
       <DetailLayout
         panel={
           tripsDetail.id ? (
-            <TripsPanel trips={trips} owner={owner} owners={owners} year={year} amount={draft?.components?.trips?.amount ?? "0.00"} onChanged={onChanged} />
+            <TripsPanel
+              trips={trips}
+              owner={owner}
+              owners={owners}
+              year={year}
+              amount={draft && !declared ? (draft.components?.trips?.amount ?? "0.00") : null}
+              onChanged={onChanged}
+            />
           ) : openPoint ? (
             <NPointPanel warning={openPoint} ownerId={owner.id} year={year} onChanged={onChanged} onClose={pointDetail.close} />
           ) : selectedLine ? (
@@ -293,6 +300,9 @@ function DraftView({
               <p className="muted">{noPayHint()}</p>
             </div>
           )}
+          {/* §7.46 (2), D629: the trips card with no Anlage N draft too, so a trip paid only in
+              cash can be entered („+ Dienstreise“); no deductible sum without a draft. */}
+          {!draft || declared ? <TripsCard trips={trips} ownerId={owner.id} amount={null} /> : null}
           {rows.error != null && rows.data === undefined ? (
             <p className="notice notice-error">
               {n.rowsFailed}

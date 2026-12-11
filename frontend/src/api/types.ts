@@ -118,9 +118,11 @@ export interface paths {
          *     workspace.return_input_recorded for the household kinds). 422 return_input.scope_invalid,
          *     return_input.not_current, return_input.carried_from_invalid,
          *     return_input.work_room_conflict, return.childcare_age, return.household_services_cash,
-         *     anlage_n.useful_life_missing, tax.no_rule_set (a yearly row before 2026); 404 for an
-         *     unknown owner, document or referenced row; 409 return_input.trip_booking_taken (a booking
-         *     another current trip names, phase 4b D398).
+         *     anlage_n.useful_life_missing, tax.no_rule_set (a yearly row before 2026),
+         *     return_input.trip_booking_gone (a booking that is no Dienstreisen line any more) and
+         *     return_input.trip_booking_twice (two bookings that are one line now; phase 4b §16.10);
+         *     404 for an unknown owner, document or referenced row; 409 return_input.trip_booking_taken
+         *     (a booking another current trip names, phase 4b D398).
          */
         post: operations["return_input_create_api_return_inputs_post"];
         delete?: never;
@@ -2716,6 +2718,27 @@ export interface paths {
         get: operations["transaction_allocations_get_api_transactions__transaction_id__allocations_get"];
         /** Transaction Allocations Put */
         put: operations["transaction_allocations_put_api_transactions__transaction_id__allocations_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/transactions/{transaction_id}/purpose-starts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Transaction Purpose Starts Get
+         * @description Phase 10 §7.46 (3), D630: the starts of the purpose for another category than the line's
+         *     current one, asked by Zu prüfen's panel when a category is picked.
+         */
+        get: operations["transaction_purpose_starts_get_api_transactions__transaction_id__purpose_starts_get"];
+        put?: never;
         post?: never;
         delete?: never;
         options?: never;
@@ -7767,6 +7790,8 @@ export interface components {
             detail: components["schemas"]["TripDetail"];
             /** Warnings */
             warnings?: components["schemas"]["DraftWarning"][];
+            /** Gone Booking Ids */
+            gone_booking_ids?: string[];
         };
         /**
          * BusinessTrips
@@ -7860,8 +7885,9 @@ export interface components {
          *     the purchase year, else January) to `through_month` (the month the ownership ends in its
          *     year, else December); `per_month` = year_net_cash ÷ those months, half-up to the cent;
          *     D608: `year_net_cash` counts only the lines of those months (none before the handover).
-         *     `handover` and `ownership_end` are given only when they fall in the year („seit Übergabe im
-         *     Oktober“).
+         *     `handover` and `ownership_end` are given only when they fall in the year. D632 (§7.46 (5)):
+         *     `from_month` is the first whole month held in the purchase year („seit November“): the
+         *     handover's month for a handover on the 1st, else the month after.
          */
         CardYearAverage: {
             /** Year */
@@ -10548,6 +10574,15 @@ export interface components {
              * @default false
              */
             linked: boolean;
+            /**
+             * Link Releasable
+             * @default false
+             */
+            link_releasable: boolean;
+            /** Linked Account Id */
+            linked_account_id?: string | null;
+            /** Linked Account Name */
+            linked_account_name?: string | null;
         };
         /**
          * ExchangeOverview
@@ -17822,6 +17857,8 @@ export interface components {
             loans: components["schemas"]["CardLoan"][];
             month_plan?: components["schemas"]["CardMonthPlan"] | null;
             month_average?: components["schemas"]["CardYearAverage"] | null;
+            /** Average Starts */
+            average_starts?: string | null;
         };
         /** PropertyCreate */
         PropertyCreate: {
@@ -18319,6 +18356,20 @@ export interface components {
              * @default 0
              */
             waiting: number;
+        };
+        /**
+         * PurposeStarts
+         * @description GET /transactions/{id}/purpose-starts?category= (phase 10 §7.46 (3), D630): the starts
+         *     of the purpose offered to tick for another category than the line's current one (or for a
+         *     line with no row yet), checked as the card's own `suggested_purpose_starts`, and the rule
+         *     card's refusal for that category (None while a rule is offered).
+         */
+        PurposeStarts: {
+            category: components["schemas"]["AllocationCategory"];
+            /** Starts */
+            starts?: components["schemas"]["PurposeStart"][];
+            /** Rule Refusal */
+            rule_refusal?: string | null;
         };
         /** Question */
         Question: {
@@ -23257,7 +23308,7 @@ export interface components {
          * WarningCode
          * @enum {string}
          */
-        WarningCode: "year_end_straddle" | "afa.no_split" | "afa.cost_row_unpaid" | "afa.acquisition_cost_without_row" | "afa.purchase_price_mismatch" | "afa.useful_life_report" | "afa.movable_asset_no_evidence" | "afa.movable_asset_exceeds_building" | "limit.exceeded" | "limit.prior_year_amendment" | "limit.estimated_net" | "limit.private_cost_undated" | "limit.private_cost_after_window" | "anschaffungsnah.performance_date_check" | "renovation.undecided" | "interest.certificate_mismatch" | "hausgeld.abrechnung_pending" | "income.other_review" | "income.pre_handover" | "income.living_area_missing" | "umlagen.mixed_terms" | "reduced_rent.no_market_rent" | "reduced_rent.prognosis_needed" | "reduced_rent.partial" | "draft.open_lines_excluded" | "draft.form_provisional" | "draft.allocation_without_property" | "archive.finanzamt_copy_needed" | "tax.travel_frequency" | "tax.private_cost_paid_from_account" | "payment_proof.missing" | "tax.price_renovation_ask" | "tax.price_renovation_not_applied" | "anlage_n.certificate_missing" | "anlage_n.church_mismatch" | "anlage_n.tax_class_6" | "anlage_n.periods_overlap" | "anlage_n.days_implausible" | "anlage_n.home_office_capped" | "anlage_n.too_many_routes" | "anlage_n.receipt_missing" | "anlage_n.form_provisional" | "anlage_n.payslip_gap" | "anlage_n.payslip_no_ytd" | "anlage_n.work_room_records" | "anlage_n.work_room_centre" | "anlage_n.work_room_partial" | "anlage_n.first_workplace_check" | "anlage_n.no_pay_overruled" | "anlage_n.trip_days_missing" | "anlage_n.trip_abroad_rate_missing" | "anlage_n.trip_cost_other_year" | "anlage_n.trip_over_reimbursed" | "return.progression_provisional" | "return.benefit_possible_double" | "return.benefit_booked" | "return.children_mismatch" | "return.kindergeld_apply" | "return.child_over_18" | "return.childcare_until_14" | "return.donation_over_cap" | "return.filing_required" | "return.questionnaire_open" | "return.not_modelled" | "questionnaire_provisional" | "tax_export.questions_open";
+        WarningCode: "year_end_straddle" | "afa.no_split" | "afa.cost_row_unpaid" | "afa.acquisition_cost_without_row" | "afa.purchase_price_mismatch" | "afa.useful_life_report" | "afa.movable_asset_no_evidence" | "afa.movable_asset_exceeds_building" | "limit.exceeded" | "limit.prior_year_amendment" | "limit.estimated_net" | "limit.private_cost_undated" | "limit.private_cost_after_window" | "anschaffungsnah.performance_date_check" | "renovation.undecided" | "interest.certificate_mismatch" | "hausgeld.abrechnung_pending" | "income.other_review" | "income.pre_handover" | "income.living_area_missing" | "umlagen.mixed_terms" | "reduced_rent.no_market_rent" | "reduced_rent.prognosis_needed" | "reduced_rent.partial" | "draft.open_lines_excluded" | "draft.form_provisional" | "draft.allocation_without_property" | "archive.finanzamt_copy_needed" | "tax.travel_frequency" | "tax.private_cost_paid_from_account" | "payment_proof.missing" | "tax.price_renovation_ask" | "tax.price_renovation_not_applied" | "anlage_n.certificate_missing" | "anlage_n.church_mismatch" | "anlage_n.tax_class_6" | "anlage_n.periods_overlap" | "anlage_n.days_implausible" | "anlage_n.home_office_capped" | "anlage_n.too_many_routes" | "anlage_n.receipt_missing" | "anlage_n.form_provisional" | "anlage_n.payslip_gap" | "anlage_n.payslip_no_ytd" | "anlage_n.work_room_records" | "anlage_n.work_room_centre" | "anlage_n.work_room_partial" | "anlage_n.first_workplace_check" | "anlage_n.no_pay_overruled" | "anlage_n.trip_days_missing" | "anlage_n.trip_abroad_rate_missing" | "anlage_n.trip_cost_other_year" | "anlage_n.trip_over_reimbursed" | "anlage_n.trip_booking_gone" | "anlage_n.trips_unassigned" | "return.progression_provisional" | "return.benefit_possible_double" | "return.benefit_booked" | "return.children_mismatch" | "return.kindergeld_apply" | "return.child_over_18" | "return.childcare_until_14" | "return.donation_over_cap" | "return.filing_required" | "return.questionnaire_open" | "return.not_modelled" | "questionnaire_provisional" | "tax_export.questions_open";
         /** WerbungskostenComponents */
         WerbungskostenComponents: {
             commute?: components["schemas"]["CommuteComponent"] | null;
@@ -28949,6 +29000,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TransactionAllocations"];
+                };
+            };
+            /** @description Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5) */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    transaction_purpose_starts_get_api_transactions__transaction_id__purpose_starts_get: {
+        parameters: {
+            query: {
+                category: components["schemas"]["AllocationCategory"];
+            };
+            header?: never;
+            path: {
+                transaction_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PurposeStarts"];
                 };
             };
             /** @description Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5) */

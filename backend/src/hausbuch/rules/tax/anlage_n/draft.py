@@ -179,7 +179,7 @@ def itemise(facts: OwnerReturnFacts, tax_year: int, rs: AnlageNRuleSet, tariff: 
     other_parts = other_expense_items(other_rows, rs)
     other = sum((amount for _, amount in other_parts), ZERO)
     trip_rows = of(K.BUSINESS_TRIP)
-    trips = trips_of(trip_rows, tax_year, rs)
+    trips = trips_of(trip_rows, tax_year, rs, frozenset(facts.trip_bookings_gone))
     warnings += trips.warnings
     components = Components(
         commute=commute.deductible,

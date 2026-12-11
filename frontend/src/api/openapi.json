@@ -446,7 +446,7 @@
       },
       "post": {
         "summary": "Return Input Create",
-        "description": "One new row and its event (owner.return_input_recorded, or\nworkspace.return_input_recorded for the household kinds). 422 return_input.scope_invalid,\nreturn_input.not_current, return_input.carried_from_invalid,\nreturn_input.work_room_conflict, return.childcare_age, return.household_services_cash,\nanlage_n.useful_life_missing, tax.no_rule_set (a yearly row before 2026); 404 for an\nunknown owner, document or referenced row; 409 return_input.trip_booking_taken (a booking\nanother current trip names, phase 4b D398).",
+        "description": "One new row and its event (owner.return_input_recorded, or\nworkspace.return_input_recorded for the household kinds). 422 return_input.scope_invalid,\nreturn_input.not_current, return_input.carried_from_invalid,\nreturn_input.work_room_conflict, return.childcare_age, return.household_services_cash,\nanlage_n.useful_life_missing, tax.no_rule_set (a yearly row before 2026),\nreturn_input.trip_booking_gone (a booking that is no Dienstreisen line any more) and\nreturn_input.trip_booking_twice (two bookings that are one line now; phase 4b §16.10);\n404 for an unknown owner, document or referenced row; 409 return_input.trip_booking_taken\n(a booking another current trip names, phase 4b D398).",
         "operationId": "return_input_create_api_return_inputs_post",
         "requestBody": {
           "required": true,
@@ -7089,6 +7089,55 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/TransactionAllocations"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/transactions/{transaction_id}/purpose-starts": {
+      "get": {
+        "summary": "Transaction Purpose Starts Get",
+        "description": "Phase 10 §7.46 (3), D630: the starts of the purpose for another category than the line's\ncurrent one, asked by Zu prüfen's panel when a category is picked.",
+        "operationId": "transaction_purpose_starts_get_api_transactions__transaction_id__purpose_starts_get",
+        "parameters": [
+          {
+            "name": "transaction_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Transaction Id"
+            }
+          },
+          {
+            "name": "category",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/AllocationCategory"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PurposeStarts"
                 }
               }
             }
@@ -19911,6 +19960,14 @@
             },
             "type": "array",
             "title": "Warnings"
+          },
+          "gone_booking_ids": {
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "type": "array",
+            "title": "Gone Booking Ids"
           }
         },
         "additionalProperties": false,
@@ -20176,7 +20233,7 @@
           "per_month"
         ],
         "title": "CardYearAverage",
-        "description": "The flat's „Überschuss im Monat“ as the running year's monthly average (phase 10 §7.43\n(b), D605 and D607 (9 Dec 2026), amending D579): `year_net_cash` is the running year's cash\nbefore the tax effect, on the basis of `month_plan` (GET …/performance/actuals' running year,\n`rest_of_year.year_net_cash`, plus the year's tax effect: the booked months as booked plus\nthe forecast of the months left); the year is held from `from_month` (the handover's month in\nthe purchase year, else January) to `through_month` (the month the ownership ends in its\nyear, else December); `per_month` = year_net_cash ÷ those months, half-up to the cent;\nD608: `year_net_cash` counts only the lines of those months (none before the handover).\n`handover` and `ownership_end` are given only when they fall in the year („seit Übergabe im\nOktober“)."
+        "description": "The flat's „Überschuss im Monat“ as the running year's monthly average (phase 10 §7.43\n(b), D605 and D607 (9 Dec 2026), amending D579): `year_net_cash` is the running year's cash\nbefore the tax effect, on the basis of `month_plan` (GET …/performance/actuals' running year,\n`rest_of_year.year_net_cash`, plus the year's tax effect: the booked months as booked plus\nthe forecast of the months left); the year is held from `from_month` (the handover's month in\nthe purchase year, else January) to `through_month` (the month the ownership ends in its\nyear, else December); `per_month` = year_net_cash ÷ those months, half-up to the cent;\nD608: `year_net_cash` counts only the lines of those months (none before the handover).\n`handover` and `ownership_end` are given only when they fall in the year. D632 (§7.46 (5)):\n`from_month` is the first whole month held in the purchase year („seit November“): the\nhandover's month for a handover on the 1st, else the month after."
       },
       "CarriedField": {
         "properties": {
@@ -26983,6 +27040,34 @@
             "type": "boolean",
             "title": "Linked",
             "default": false
+          },
+          "link_releasable": {
+            "type": "boolean",
+            "title": "Link Releasable",
+            "default": false
+          },
+          "linked_account_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Linked Account Id"
+          },
+          "linked_account_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Linked Account Name"
           }
         },
         "additionalProperties": false,
@@ -46061,6 +46146,18 @@
                 "type": "null"
               }
             ]
+          },
+          "average_starts": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Average Starts"
           }
         },
         "additionalProperties": false,
@@ -47377,6 +47474,38 @@
         ],
         "title": "PurposeStart",
         "description": "Phase 10 §7.35 (b) 2, D464: one start of a purpose without an IBAN a rule may be learned\non: `pattern` what the PUT sends as purpose_pattern, `text` the start as the person reads it,\n`waiting` how many waiting lines it books (rules.matching.pattern_waiting)."
+      },
+      "PurposeStarts": {
+        "properties": {
+          "category": {
+            "$ref": "#/components/schemas/AllocationCategory"
+          },
+          "starts": {
+            "items": {
+              "$ref": "#/components/schemas/PurposeStart"
+            },
+            "type": "array",
+            "title": "Starts"
+          },
+          "rule_refusal": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rule Refusal"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "category"
+        ],
+        "title": "PurposeStarts",
+        "description": "GET /transactions/{id}/purpose-starts?category= (phase 10 §7.46 (3), D630): the starts\nof the purpose offered to tick for another category than the line's current one (or for a\nline with no row yet), checked as the card's own `suggested_purpose_starts`, and the rule\ncard's refusal for that category (None while a rule is offered)."
       },
       "Question": {
         "properties": {
@@ -59707,6 +59836,8 @@
           "anlage_n.trip_abroad_rate_missing",
           "anlage_n.trip_cost_other_year",
           "anlage_n.trip_over_reimbursed",
+          "anlage_n.trip_booking_gone",
+          "anlage_n.trips_unassigned",
           "return.progression_provisional",
           "return.benefit_possible_double",
           "return.benefit_booked",

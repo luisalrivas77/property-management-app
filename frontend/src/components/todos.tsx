@@ -562,6 +562,25 @@ export const WARNING_GUIDE: Partial<Record<WarningCode, Guide>> = {
       "Mehr erstattet als die Reise gekostet hat. Hat der Arbeitgeber auch die Verpflegung bezahlt? Dann bei „Erstattet?“ „Ja, alles (auch Verpflegung)“ wählen. Sonst: gehört die Erstattung zu mehreren Reisen, oder fehlt eine Zahlung?",
     action: anlageN("tax-n-trips", "Dienstreisen prüfen"),
   },
+  // Phase 10 §7.46 (2), D629: „Dienstreisen“ bookings no trip names yet (the guide's point)
+  "anlage_n.trips_unassigned": {
+    todo: true,
+    title: (p) => {
+      const n = Number(p.count ?? "1");
+      return `${n} ${n === 1 ? "Dienstreise" : "Dienstreisen"} aus euren Buchungen zuordnen`;
+    },
+    text: () =>
+      "Buchungen in der Kategorie „Dienstreisen“ gehören noch zu keiner Reise. Jeden Vorschlag unter „Aus den Buchungen“ öffnen, „Erstattet?“ beantworten und die Reisetage eintragen; erstattet der Arbeitgeber alles, „Ja, alles (auch Verpflegung)“ wählen.",
+    action: anlageN("tax-n-trips", "Dienstreisen zuordnen"),
+  },
+  // Phase 10 §7.46 (2), review of PR #1043: a booking a trip names was booked away
+  "anlage_n.trip_booking_gone": {
+    todo: true,
+    title: () => "Dienstreise prüfen: eine Buchung ist keine Dienstreise mehr",
+    text: () =>
+      "Eine Buchung dieser Reise steht nicht mehr in der Kategorie „Dienstreisen“, ihre Kosten zählen nicht mehr. War sie eine Dienstreise, die Buchung wieder als „Dienstreisen“ buchen; sonst die Zahlung aus der Reise nehmen.",
+    action: anlageN("tax-n-trips", "Dienstreisen prüfen"),
+  },
   "anlage_n.trip_cost_other_year": {
     todo: false,
     text: () => "Die Zahlung zählt mit der Reise; prüfen, ob sie zu dieser Reise gehört.",

@@ -612,6 +612,13 @@ class ExchangeMovementRow(AssetMovement):
     # ._current_links), so it cannot be taken back until the link is gone; the row says so in
     # one quiet line, pointing to „Verknüpfung lösen“ where `learned_link_id` offers it.
     linked: bool = False
+    # Phase 10 §7.46 (4), D631: for a `linked` movement, whether „Verknüpfung lösen“ can end its
+    # link here (learned_link_id set: a link code wrote from a learned row, a balance rise or an
+    # own-wallet pick), and the account of the link's other side, named in „Verknüpft mit … –
+    # diese Antwort steht fest“ with a link to it when the link is fixed.
+    link_releasable: bool = False
+    linked_account_id: UUID | None = None
+    linked_account_name: str | None = None
 
 
 # D261: what a ticked box „Adresse als Einzahlungsadresse von <Börse> merken“ or

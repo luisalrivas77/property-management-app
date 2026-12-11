@@ -27,6 +27,7 @@ import { notifyInboxChanged } from "@/lib/inboxCount";
 import { statementMediaType } from "./accounts";
 import { storeAsDocument, StoredAsDocument, UPLOAD_ACCEPT, type Uploaded as StoredUpload } from "./documents";
 import { collector, Field, FormBanner, Submit, useFormErrors } from "./form";
+import { linkedLine } from "./exchangeLinked";
 import { formatDecimal } from "./format";
 import { toDecimalString } from "./input";
 import { MOVEMENT_KIND } from "./labels";
@@ -645,9 +646,25 @@ export function UndoMovementAnswer({ movement, onDone }: { movement: ExchangeMov
   const [error, setError] = useState<unknown>(null);
   if (!movement.answered_by) return null;
   // D606 amended (§7.43 review): an answer a current link holds says so in one quiet line, and
-  // points to „Verknüpfung lösen“ where this row offers it (learned_link_id); no button where
-  // nothing can be done here, never silence (principle 7).
-  if (movement.linked) return <span className="k-sub">{movement.learned_link_id ? t.linkedReleaseBelow : t.linkedFirst}</span>;
+  // points to „Verknüpfung lösen“ where this row offers it (link_releasable); §7.46 (4), D631:
+  // a link nothing here can end says why, naming the other side with a link to it, and gives
+  // no instruction; never silence (principle 7).
+  const held = linkedLine(movement);
+  if (held?.kind === "release") return <span className="k-sub">{t.linkedReleaseBelow}</span>;
+  if (held?.kind === "fixed") {
+    return (
+      <span className="k-sub" data-testid="linked-fixed">
+        {held.name && held.href ? (
+          <>
+            {t.linkedWith} <Link href={held.href}>{held.name}</Link>
+          </>
+        ) : (
+          t.linked
+        )}
+        {` – ${t.linkedFixed}`}
+      </span>
+    );
+  }
   if (!movement.undoable) return null;
 
   async function undo() {

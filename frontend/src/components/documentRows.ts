@@ -12,12 +12,14 @@ export interface RowFacts {
 }
 
 /** What a row says about itself, the first that holds (D506): a ready suggestion, a read that
- * failed, tenant data held back, a file waiting for „Auf Konto importieren“, a read in flight. */
+ * failed, tenant data held back, a file waiting for „Auf Konto importieren“, a read in flight.
+ * §7.46 (6), D633: a failed read of a file waiting for the import is that file's import, never
+ * „Nicht lesbar“ (only a file nothing can read is). */
 export type RowState = "ready" | "unreadable" | "blocked" | "import" | "reading" | null;
 
 export function stateOf(row: RowFacts): RowState {
   if (row.proposal_status === "ready") return "ready";
-  if (row.proposal_status === "failed") return "unreadable";
+  if (row.proposal_status === "failed") return row.waits_for_import ? "import" : "unreadable";
   if (row.proposal_status === "blocked_tenant_data") return "blocked";
   if (row.waits_for_import) return "import";
   if (row.proposal_status === "queued" || row.proposal_status === "running") return "reading";
@@ -61,19 +63,21 @@ export function shownRows<T extends RowFacts>(rows: readonly T[]): T[] {
   return rows.filter((row, index) => index < SHOWN_ROWS || isFlagged(row));
 }
 
-/** What the main card counts from the one list answer (D509, Q-O338): the three never count a
- * document twice. */
-export function stateCounts(rows: readonly RowFacts[]): { ready: number; unreadable: number; open: number } {
+/** What the main card counts from the one list answer (D509, Q-O338): the four never count a
+ * document twice; a file waiting for the import counts under „zu importieren“ (§7.46 (6), D633). */
+export function stateCounts(rows: readonly RowFacts[]): { ready: number; unreadable: number; toImport: number; open: number } {
   let ready = 0;
   let unreadable = 0;
+  let toImport = 0;
   let open = 0;
   for (const row of rows) {
     const state = stateOf(row);
     if (state === "ready") ready += 1;
     else if (state === "unreadable") unreadable += 1;
+    else if (state === "import") toImport += 1;
     else if (!row.typing) open += 1;
   }
-  return { ready, unreadable, open };
+  return { ready, unreadable, toImport, open };
 }
 
 /** Whether a card starts open (D508): a flagged row is in it. */

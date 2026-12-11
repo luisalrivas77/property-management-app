@@ -6,7 +6,7 @@
 // same panel, which asks only what the bank cannot know („Erstattet?“, the days, abroad, the
 // breakfasts) and saves through POST /return-inputs. Every euro figure is the API's (principle
 // 1): GET /business-trips computes each trip; the form never adds anything up.
-import { useCallback, useId, useState, type KeyboardEvent } from "react";
+import { useCallback, useEffect, useId, useState, type KeyboardEvent } from "react";
 
 import { api, ok } from "@/api/client";
 import { ApiError, ruleCodes } from "@/api/errors";
@@ -31,6 +31,8 @@ type Reimbursement = "full" | "partial" | "none";
 
 export const TRIPS_DETAIL = "trips";
 export const TRIPS_ANCHOR = "tax-n-trips";
+/** §7.46 (2), D629: the panel's id of an empty trip form („+ Dienstreise“). */
+const NEW_TRIP = "neu";
 
 export function useBusinessTrips(year: number): Loaded<Trips> {
   const load = useCallback(
@@ -45,7 +47,9 @@ const proposalsFor = (trips: Trips, ownerId: string) =>
   (trips.proposals ?? []).filter((p) => p.owner_id == null || p.owner_id === ownerId);
 
 /** The card in the Anlage N tab (frame 22): „Dienstreisen ›“, the owner's deductible sum and one
- * line; the card opens the panel. */
+ * line; the card opens the panel. §7.46 (2), D629: always there once the trips are read, also
+ * with no trip, no proposal and no Anlage N draft (`amount` null: no sum), with „+ Dienstreise“
+ * for an empty trip form; a to-do's link to `#tax-n-trips` lands on it once it has loaded. */
 export function TripsCard({
   trips,
   ownerId,
@@ -53,17 +57,25 @@ export function TripsCard({
 }: {
   trips: Loaded<Trips>;
   ownerId: string;
-  /** The owner's deductible sum, the Anlage N draft's own figure (components.trips.amount). */
-  amount: string;
+  /** The owner's deductible sum, the Anlage N draft's own figure (components.trips.amount);
+   * null without a draft. */
+  amount: string | null;
 }) {
   const t = useT(messages);
   const f = useFormat();
   const detail = useDetail(TRIPS_DETAIL);
   const data = trips.data;
+  const loaded = data !== undefined;
+  // The to-dos link here by its anchor; the card renders after its read, so the browser's own
+  // jump to the hash may have happened before it existed (taxInputs.tsx's pattern).
+  useEffect(() => {
+    if (loaded && typeof window !== "undefined" && window.location.hash === `#${TRIPS_ANCHOR}`) {
+      document.getElementById(TRIPS_ANCHOR)?.scrollIntoView();
+    }
+  }, [loaded]);
   if (!data) return null;
   const own = mine(data, ownerId);
   const proposals = proposalsFor(data, ownerId);
-  if (own.length === 0 && proposals.length === 0) return null;
   const missing = own.filter((v) => (v.warnings ?? []).some((w) => w.code === "anlage_n.trip_days_missing")).length;
   return (
     <section className="k-card k-top k-tone-cdr" id={TRIPS_ANCHOR} aria-labelledby={`${TRIPS_ANCHOR}-h`}>
@@ -78,10 +90,15 @@ export function TripsCard({
           ›
         </span>
       </a>
-      <span className="k-big3">{f.money(amount)}</span>
+      {amount !== null ? <span className="k-big3">{f.money(amount)}</span> : null}
       <p className="k-oneline">
         {own.length > 0 ? `${t.summary(own.length, missing)} · ${t.deductibleChip}` : t.none}
         {proposals.length > 0 ? ` · ${t.proposalsWaiting(proposals.length)}` : ""}
+      </p>
+      <p className="k-oneline">
+        <a {...detail.linkProps(NEW_TRIP)} className="link">
+          {t.newTrip}
+        </a>
       </p>
     </section>
   );
@@ -138,8 +155,9 @@ export function TripsPanel({
   owner: Owner;
   owners: Owner[];
   year: number;
-  /** The owner's deductible sum (the Anlage N draft's components.trips.amount). */
-  amount: string;
+  /** The owner's deductible sum (the Anlage N draft's components.trips.amount); null without
+   * a draft (§7.46 (2), D629: no sum is shown then, never 0,00 €). */
+  amount: string | null;
   onChanged: () => void;
 }) {
   const t = useT(messages);
@@ -175,6 +193,27 @@ export function TripsPanel({
         </DetailPanel>
       );
     }
+  }
+  if (id === NEW_TRIP) {
+    return (
+      <DetailPanel title={t.formTitle} backLabel={t.back} onClose={detail.close}>
+        <TripForm
+          key={id}
+          owner={owner}
+          owners={owners}
+          year={year}
+          payments={payments}
+          onSaved={(rowId) => {
+            onChanged();
+            detail.open(rowId ? `t-${rowId}` : "list");
+          }}
+          onRemoved={() => {
+            onChanged();
+            detail.open("list");
+          }}
+        />
+      </DetailPanel>
+    );
   }
   if (id.startsWith("p-")) {
     const proposal = proposals[Number(id.slice(2))];
@@ -223,7 +262,7 @@ function TripsList({
   payments: Map<string, Payment>;
   unpaired: string[];
   owners: Owner[];
-  amount: string;
+  amount: string | null;
 }) {
   const t = useT(messages);
   const f = useFormat();
@@ -233,7 +272,7 @@ function TripsList({
   return (
     <>
       <PanelHead
-        number={f.money(amount)}
+        number={amount !== null ? f.money(amount) : undefined}
         tone="cdr"
         chips={
           <>
@@ -266,6 +305,11 @@ function TripsList({
           ) : (
             <p className="k-oneline">{t.noneShort}</p>
           )}
+          <p className="k-oneline">
+            <a {...child(NEW_TRIP)} className="link">
+              {t.newTrip}
+            </a>
+          </p>
         </section>
         <section className="k-card k-top k-tone-cfr" aria-label={t.fromBookings}>
           <CardHead icon="B" aside={String(proposals.length)}>
@@ -390,6 +434,8 @@ function TripForm({
     })),
   );
   const pairedIds = reimbursement === "none" ? [] : paybacks.filter((p) => p.included).map((p) => p.id);
+  // §16.10: the bookings of this trip that are no Dienstreise any more (served ids only)
+  const gone = new Set(view?.gone_booking_ids ?? []);
   const pairedCents = pairedIds.reduce((sum, id) => sum + cents(payments.get(id)?.amount), 0);
   const typed = reimbursement === "partial" ? toMoneyString(reimbursed) : null;
   const belowPaybacks = typed != null && typed.ok && cents(typed.value) < pairedCents;
@@ -525,10 +571,15 @@ function TripForm({
       else onSaved(view ? row.id : null);
     } catch (err) {
       const codes = err instanceof ApiError && err.body ? ruleCodes(err.body) : [];
+      const goneKept = [...costs.filter((c) => c.included).map((c) => c.allocation_id), ...pairedIds].some(
+        (id) => id != null && gone.has(id),
+      );
       setError(
         err instanceof ApiError && (err.status === 409 || codes.includes("return_input.trip_booking_taken"))
           ? t.taken
-          : t.failed,
+          : codes.includes("return_input.trip_booking_gone") || (err instanceof ApiError && err.status === 422 && goneKept)
+            ? t.gone
+            : t.failed,
       );
     } finally {
       setBusy(false);
@@ -726,6 +777,7 @@ function TripForm({
                     <span>
                       {p?.payee ?? kindText(t, c.kind)}
                       <span className="k-sub">{c.paid_on ? f.date(c.paid_on) : ""}</span>
+                      {gone.has(c.allocation_id) ? <span className="k-sub tax-k-gone">{t.gone}</span> : null}
                     </span>
                   </span>
                   <b>{f.money(c.amount)}</b>
@@ -736,7 +788,8 @@ function TripForm({
               ? null
               : paybacks.map((pb, index) => {
                   const p = payments.get(pb.id);
-                  return p ? (
+                  const lost = gone.has(pb.id);
+                  return p || lost ? (
                     <label key={pb.id} className="tax-k-pay tax-k-bank">
                       <span className="tax-k-pay-n">
                         <input
@@ -745,11 +798,12 @@ function TripForm({
                           onChange={(e) => setPaybacks(paybacks.map((x, i) => (i === index ? { ...x, included: e.target.checked } : x)))}
                         />
                         <span>
-                          {t.payback}: {p.payee ?? ""}
-                          <span className="k-sub">{f.date(p.booking_date)}</span>
+                          {t.payback}: {p?.payee ?? ""}
+                          <span className="k-sub">{p ? f.date(p.booking_date) : ""}</span>
+                          {lost ? <span className="k-sub tax-k-gone">{t.gone}</span> : null}
                         </span>
                       </span>
-                      <b>{f.money(p.amount)}</b>
+                      {p ? <b>{f.money(p.amount)}</b> : null}
                     </label>
                   ) : null;
                 })}

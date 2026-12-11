@@ -66,6 +66,7 @@ const de = {
   remove: "Entfernen",
   asLeave: "Als Elternzeit planen",
   asLeaveNote: "Ersetzt die Einkommensänderung, die schon als Elternzeit im Plan steht.",
+  leaveCompare: (now: string, before: string) => `Neu: ${now} im Monat · bisher: ${before} im Monat`,
   netSourcePayslip: (month: string) => `aus der Gehaltsabrechnung ${month}`,
   netSourceCertificate: (month: string) => `aus der Lohnsteuerbescheinigung bis ${month}`,
   proposalNote:
@@ -225,6 +226,7 @@ const en: Messages = {
   remove: "Remove",
   asLeave: "Plan as parental leave",
   asLeaveNote: "Replaces the income change already in the plan as a parental leave.",
+  leaveCompare: (now: string, before: string) => `New: ${now} a month · before: ${before} a month`,
   netSourcePayslip: (month: string) => `from the payslip ${month}`,
   netSourceCertificate: (month: string) => `from the wage certificate to ${month}`,
   proposalNote:

@@ -704,6 +704,17 @@ class TransactionAllocations(Schema):
     rule_refusal: str | None = None
 
 
+class PurposeStarts(Schema):
+    """GET /transactions/{id}/purpose-starts?category= (phase 10 §7.46 (3), D630): the starts
+    of the purpose offered to tick for another category than the line's current one (or for a
+    line with no row yet), checked as the card's own `suggested_purpose_starts`, and the rule
+    card's refusal for that category (None while a rule is offered)."""
+
+    category: AllocationCategory
+    starts: list[PurposeStart] = Field(default_factory=list)
+    rule_refusal: str | None = None
+
+
 class InboxItemKind(StrEnum):
     """GET /inbox (§8.3): one list, newest first."""
 

@@ -31,7 +31,7 @@ from typing import Literal
 from hausbuch.schemas.booked_inputs import BookedGroup, BookedProposal
 from hausbuch.schemas.checklist import ChecklistStatus, DocumentChecklistItem, RequirementCode
 from hausbuch.schemas.employment import OpenQuestion
-from hausbuch.schemas.tax import DraftWarning
+from hausbuch.schemas.tax import DraftWarning, WarningCode
 from hausbuch.schemas.tax_guide import (
     GuideDocument,
     GuidePoint,
@@ -56,6 +56,10 @@ STEP_OF_WARNING: dict[str, GuideStepKind] = {
     "anlage_n.trip_days_missing": "angaben",
     # §16.9: a trip paid back above its total
     "anlage_n.trip_over_reimbursed": "angaben",
+    # phase 10 §7.46 (2), review of PR #1043: a booking a trip names was booked away
+    "anlage_n.trip_booking_gone": "angaben",
+    # phase 10 §7.46 (2), D629: „Dienstreisen“ bookings no trip names yet (the guide's own)
+    "anlage_n.trips_unassigned": "angaben",
     "return.progression_provisional": "angaben",
     "return.benefit_possible_double": "angaben",
     "return.benefit_booked": "angaben",
@@ -276,6 +280,11 @@ class GuideInput:
     # Angaben, are unknown), and the code when it refused an input (REFUSAL_CODES).
     estimate_failed: bool = False
     estimate_refused: str | None = None
+    # Phase 10 §7.46 (2), D629: the trips proposed from the year's „Dienstreisen“ bookings no
+    # current trip names (rules/tax/business_trips.trip_proposals): their count, and their one
+    # owner (None when they name several or none). 0: none, or not read.
+    trips_unassigned: int = 0
+    trips_owner: object | None = None
 
 
 @dataclass(frozen=True)
@@ -294,17 +303,22 @@ class GuideResult:
         for the form, its Belege not there yet (the property's checklist documents, the owner's
         wage certificate) and the open Jahresfragen about that owner or property. A point a
         missing Beleg stands for is not listed while the Beleg is missing (`_covered`), so
-        nothing counts twice."""
+        nothing counts twice. An Anlage N point of no one owner (the trips still in the
+        bookings of a joint account, or of two owners: phase 10 §7.46 (2)) is open in every
+        owner's form."""
 
         def mine(p_id, o_id) -> bool:
             if form == "anlage_v":
                 return property_id is not None and p_id == property_id
             return owner_id is not None and o_id == owner_id
 
+        def everyones(p: GuidePoint) -> bool:
+            return form == "anlage_n" and owner_id is not None and p.owner_id is None
+
         points = sum(
             1
             for p in self.points
-            if p.blocking and p.form == form and mine(p.property_id, p.owner_id)
+            if p.blocking and p.form == form and (mine(p.property_id, p.owner_id) or everyones(p))
         )
         belege = sum(
             1 for d in self.documents if d.status != "present" and mine(d.property_id, d.owner_id)
@@ -462,6 +476,18 @@ def points(facts: GuideInput, docs: list[GuideDocument]) -> list[GuidePoint]:
             )
         for warning in owner.warnings:
             add(warning, "anlage_n", owner_id=owner.owner_id)
+    # §7.46 (2), D629: one point for every trip still in the bookings, blocking, so it is in
+    # „Jetzt dran“ until each is saved as a trip. Of no one owner (a joint account, or trips
+    # of two owners) it is open in every Anlage N form (GuideResult.form_open).
+    if facts.trips_unassigned > 0:
+        add(
+            DraftWarning(
+                code=WarningCode.ANLAGE_N_TRIPS_UNASSIGNED,
+                params={"count": str(facts.trips_unassigned)},
+            ),
+            "anlage_n",
+            owner_id=facts.trips_owner,
+        )
     # The estimate drafts every Anlage N too: a refusal an owner's point already names is not
     # a second point.
     owners_refused = {o.refused for o in facts.owners if o.refused}
