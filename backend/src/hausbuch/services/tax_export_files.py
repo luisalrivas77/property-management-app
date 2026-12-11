@@ -450,6 +450,12 @@ WARNING_TEXT: dict[WarningCode, Callable[[dict[str, str]], str]] = {
     WarningCode.ANLAGE_N_TRIP_COST_OTHER_YEAR: lambda p: (
         "Eine Zahlung dieser Dienstreise fiel in ein anderes Jahr: sie zählt hier mit der Reise."
     ),
+    # Phase 10 §7.46 (2), D629
+    WarningCode.ANLAGE_N_TRIPS_UNASSIGNED: lambda p: (
+        f"{p.get('count', '')} "
+        f"{'Dienstreise' if p.get('count') == '1' else 'Dienstreisen'} aus den Buchungen in "
+        "„Dienstreisen“ noch keiner Reise zugeordnet."
+    ),
     WarningCode.ANLAGE_N_NO_PAY_OVERRULED: lambda p: (
         "Für dieses Jahr ist „Kein Arbeitslohn“ angegeben, aber eine Lohnsteuerbescheinigung "
         "oder Gehaltsabrechnung liegt vor: sie zählt. Die Angabe bitte aufheben."
