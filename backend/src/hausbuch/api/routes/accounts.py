@@ -16,7 +16,7 @@ from fastapi import File, Query, Response, UploadFile
 from sqlalchemy import Connection
 from starlette.concurrency import run_in_threadpool
 
-from hausbuch.schemas.api import AccountPatch
+from hausbuch.schemas.api import AccountPatch, PortfolioChosen, PortfolioChosenBody
 from hausbuch.schemas.bank import (
     Account,
     AccountCreate,
@@ -32,6 +32,7 @@ from hausbuch.schemas.prices import EtfToday
 from hausbuch.services import depot
 from hausbuch.services.account_month import account_month
 from hausbuch.services.accounts import (
+    choose_portfolio,
     confirm_depot_iban,
     confirm_payment_iban,
     create_account,
@@ -138,6 +139,17 @@ def account_learned_iban_keep(
     taught the depot stays as its clearing account (an extra IBAN), the one its statement
     prints becomes the depot's. 404; 409 when there is nothing to decide."""
     return cmd.run(keep_learned_as_clearing, store, account_id, iban_key=settings.iban_hmac_key)
+
+
+@router.post("/transactions/{transaction_id}/portfolio")
+def transaction_portfolio(
+    transaction_id: UUID, body: PortfolioChosenBody, cmd: Cmd
+) -> PortfolioChosen:
+    """„Aus welchem Portfolio?“ (phase 10 §7.47 12, D645): the depot a payout naming a clearing
+    IBAN several depots share came from (transaction.portfolio_chosen; a later answer
+    supersedes it), matched against that depot's legs at once. 404; 409 when the line is no
+    such payout of that depot, or is linked already."""
+    return cmd.run(choose_portfolio, transaction_id, body)
 
 
 @router.post("/accounts/{account_id}/extra-ibans/{extra_id}/forget")

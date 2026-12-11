@@ -13,9 +13,10 @@ import pytest
 from db.db_support import TEST_IBAN_KEY
 from db.test_services_net_worth import NOW, ON, _account, _import, _snapshot_rows
 from db.test_services_net_worth_transit import CURRENT_IBAN, DEPOT_IBAN, _book, _line
-from sqlalchemy import insert
+from sqlalchemy import insert, select
 
 from hausbuch.db.tables import account_extra_iban
+from hausbuch.db.tables import transaction as transaction_table
 from hausbuch.schemas.allocation import AllocationCategory
 from hausbuch.schemas.enums import AccountKind
 from hausbuch.schemas.net_worth import NetWorthLineKind, SnapshotOutcome
@@ -201,3 +202,99 @@ def test_a_depot_debit_linked_to_one_payout_does_not_cover_another(run, read, fr
     assert (paid.account_id, paid.value_eur) == (depot, Decimal("-150.00"))
     assert "29.10.2026" in paid.note
     assert seen.total == Decimal("1400.00")  # 1,300 € on the bank, 100 € left in the depot
+
+
+def _iban(account_number: int) -> str:
+    """A valid German IBAN on the Bundesbank's test bank code (invented)."""
+    bban = f"10000000{account_number:010d}"
+    return f"DE{98 - int(f'{bban}131400') % 97:02d}{bban}"
+
+
+def test_a_payout_from_one_of_several_portfolios_waits_for_the_answer(run, read, fresh_workspaces):
+    """§7.47 12 (D645): three portfolios share one clearing IBAN. A payout naming it is taken
+    off no portfolio until „Aus welchem Portfolio?“ is answered (one card, three buttons, no
+    transfer card); then off the chosen one only; the chosen portfolio's statement with the
+    cash-out links it and the line is gone."""
+    from hausbuch.schemas.api import InboxItemKind, PortfolioChosenBody
+    from hausbuch.services import accounts, transfers
+
+    ws, _ = fresh_workspaces
+    current = _account(
+        run, ws, "Girokonto", AccountKind.BANK_CURRENT, iban=CURRENT_IBAN, opening="1000.00"
+    )
+    depots = [
+        _account(run, ws, label, AccountKind.DEPOT, iban=_iban(number))
+        for label, number in (("Rente", 601), ("Kinder", 602), ("Reise", 603))
+    ]
+
+    def stored(ctx):
+        clearing = protect_iban(CLEARING_IBAN, TEST_IBAN_KEY)
+        for depot in depots:
+            ctx.conn.execute(
+                insert(account_extra_iban).values(
+                    workspace_id=ctx.workspace_id,
+                    account_id=depot,
+                    iban_masked=clearing.masked,
+                    iban_hmac=clearing.hmac,
+                    created_at=ctx.now,
+                )
+            )
+            cash = _import(ctx, depot, date(2026, 7, 1), date(2026, 10, 20))
+            _line(ctx, depot, cash, date(2026, 10, 1), "200.00")
+        statement = _import(ctx, current, date(2026, 7, 1), ON)
+        return _line(ctx, current, statement, CREDITED_ON, "150.00", iban=CLEARING_IBAN)
+
+    credit = run(ws, stored, now=NOW)
+    _book(run, ws, credit, "150.00", C.INTERNAL_TRANSFER_IN)
+
+    seen = read(ws, net_worth.net_worth, ON)
+    assert _paid(seen) == []
+    assert seen.total == Decimal("1750.00")  # 1,150 € + 3 × 200 €: unanswered, counted twice
+    [card] = read(ws, accounts.portfolio_items)
+    assert (card.kind, card.transaction_id) == (InboxItemKind.PAYOUT_PORTFOLIO, credit)
+    assert card.question == "Aus welchem Portfolio?"
+    assert [c.label for c in card.portfolios] == ["Kinder", "Reise", "Rente"]
+    later = date(2026, 12, 1)  # past the window: it would be transfer.unmatched_leg
+    assert credit not in {o.leg.id for o in read(ws, transfers.open_transfers, later)}
+
+    kinder = depots[1]
+    chosen = run(
+        ws, accounts.choose_portfolio, credit, PortfolioChosenBody(account_id=kinder), now=NOW
+    )
+    assert chosen.linked is False
+    assert read(ws, accounts.portfolio_items) == []
+    seen = read(ws, net_worth.net_worth, ON)
+    [paid] = _paid(seen)
+    assert (paid.account_id, paid.value_eur) == (kinder, Decimal("-150.00"))
+    assert seen.total == Decimal("1600.00")
+
+    def statement_follows(ctx):
+        cash = _import(ctx, kinder, date(2026, 10, 21), ON)
+        return _line(ctx, kinder, cash, CREDITED_ON, "-150.00", iban=CURRENT_IBAN)
+
+    cash_out = run(ws, statement_follows, now=NOW)
+    _book(run, ws, cash_out, "-150.00", C.INTERNAL_TRANSFER_OUT)
+    links = {
+        (k.out_transaction_id, k.in_transaction_id) for k in read(ws, transfers._current_links)
+    }
+    assert links == {(cash_out, credit)}
+    seen = read(ws, net_worth.net_worth, ON)
+    assert _paid(seen) == []
+    assert seen.total == Decimal("1600.00")
+
+
+def test_the_portfolio_answer_is_refused_for_a_depot_without_the_iban(run, read, fresh_workspaces):
+    from hausbuch.schemas.api import PortfolioChosenBody
+    from hausbuch.services import accounts
+    from hausbuch.services.errors import ConflictError
+
+    ws, _ = fresh_workspaces
+    current, depot = _world(run, ws, "150.00", iban=CLEARING_IBAN)
+    credit = read(
+        ws,
+        lambda c: c.execute(
+            select(transaction_table.c.id).where(transaction_table.c.account_id == current)
+        ).scalar_one(),
+    )
+    with pytest.raises(ConflictError):  # the IBAN is one depot's, nothing to choose
+        run(ws, accounts.choose_portfolio, credit, PortfolioChosenBody(account_id=depot), now=NOW)

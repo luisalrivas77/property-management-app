@@ -59,7 +59,13 @@ from hausbuch.rules.statements import (
     NO_PAYMENT_IBAN,
     OPENING_NOT_DERIVABLE,
 )
-from hausbuch.schemas.api import InboxItem, InboxItemKind
+from hausbuch.schemas.api import (
+    InboxItem,
+    InboxItemKind,
+    PortfolioChoice,
+    PortfolioChosen,
+    PortfolioChosenBody,
+)
 from hausbuch.schemas.bank import (
     Account,
     AccountCreate,
@@ -91,6 +97,7 @@ from hausbuch.schemas.events import (
     AccountOwnershipSet,
     AccountShare,
     EventType,
+    TransactionPortfolioChosen,
     Updated,
 )
 from hausbuch.schemas.household import (
@@ -1497,8 +1504,81 @@ TEXTS = i18n.Texts(
             "the learned one is forgotten and the payments naming it are matched again.",
         ),
         "depot_iban.question": ("Welche IBAN gehört zum Depot?", "Which IBAN is the depot's?"),
+        # §7.47 12 (D645): a payout naming a clearing IBAN several depots share
+        "payout_portfolio": (
+            "Bis zur Antwort zieht Hausbuch die Auszahlung bei keinem Portfolio ab.",
+            "Until you answer, Hausbuch takes the payout off no portfolio.",
+        ),
+        "payout_portfolio.question": ("Aus welchem Portfolio?", "From which portfolio?"),
     },
 )
+
+
+def portfolio_items(conn: Connection) -> list[InboxItem]:
+    """§7.47 12 (D645): one Zu prüfen card per payout naming a clearing IBAN several depots of
+    one provider share, booked as a transfer in, not linked and not answered, computed on read
+    („Aus welchem Portfolio?“, one button per depot, POST /transactions/{id}/portfolio). Its
+    one line says that until the answer the payout is taken off no portfolio. One read of the
+    depots' labels besides services.transfers.waiting_payouts."""
+    from datetime import UTC, datetime, time
+
+    from .transfers import waiting_payouts  # transfers imports this module's callers
+
+    found = waiting_payouts(conn)
+    if not found:
+        return []
+    acc = account_table.c
+    ids = sorted({i for _, holders in found for i in holders})
+    labels = dict(conn.execute(select(acc.id, acc.label).where(acc.id.in_(ids))).tuples().all())
+    return [
+        InboxItem(
+            kind=InboxItemKind.PAYOUT_PORTFOLIO,
+            created_at=datetime.combine(leg.leg.booked_on, time(), tzinfo=UTC),
+            reasoning=TEXTS("payout_portfolio"),
+            question=TEXTS("payout_portfolio.question"),
+            transaction_id=leg.leg.id,
+            portfolios=sorted(
+                (PortfolioChoice(account_id=i, label=labels.get(i, "")) for i in holders),
+                key=lambda c: (c.label, str(c.account_id)),
+            ),
+        )
+        for leg, holders in found
+    ]
+
+
+def choose_portfolio(
+    ctx: CommandContext, transaction_id: UUID, body: PortfolioChosenBody
+) -> PortfolioChosen:
+    """§7.47 12 (D645): POST /transactions/{id}/portfolio, the answer to „Aus welchem
+    Portfolio?“: transaction.portfolio_chosen on the line (append-only; a later answer
+    supersedes it), then the line is matched against the chosen depot's legs at once
+    (services.transfers.link_leg), so a statement already there links it. 404 for an unknown
+    line; 409 when the line names no IBAN that depot shares with others, or is linked already."""
+    from .transfers import link_leg, shared_ibans  # transfers imports this module's callers
+
+    t = transaction_table.c
+    line = ctx.conn.execute(
+        select(t.id, t.amount, t.booking_date, carried_iban.iban_hmac().label("named")).where(
+            t.id == transaction_id
+        )
+    ).one_or_none()
+    if line is None:
+        raise NotFoundError(EntityType.TRANSACTION, transaction_id)
+    holders = shared_ibans(ctx.conn).get(bytes(line.named).hex()) if line.named else None
+    if line.amount <= 0 or holders is None or body.account_id not in holders:
+        raise ConflictError("the line is no payout naming an IBAN this depot shares")
+    from .transfers import _linked_ids  # transfers imports this module's callers
+
+    if transaction_id in _linked_ids(ctx.conn):
+        raise ConflictError("the payout is linked already")
+    append_event(
+        ctx,
+        EventType.TRANSACTION_PORTFOLIO_CHOSEN,
+        transaction_id,
+        TransactionPortfolioChosen(account_id=body.account_id),
+        effective_date=line.booking_date,
+    )
+    return PortfolioChosen(linked=link_leg(ctx, transaction_id) is not None)
 
 
 def _depot_checks(conn: Connection) -> list[tuple[Row, Row]]:

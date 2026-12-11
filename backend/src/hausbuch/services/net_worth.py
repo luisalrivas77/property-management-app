@@ -140,7 +140,7 @@ from .loans import list_loans
 from .prices.overview import kept_positions
 from .reminders import idle_cards
 from .scenarios import estimate_on_day
-from .transfers import _current_links, _own_account_sets
+from .transfers import _current_links, _own_account_sets, portfolio_answers
 from .transfers import _last_days as history_ends  # D162 amended (9)'s history end
 
 C = NetWorthClass
@@ -338,6 +338,7 @@ def _transfers_out(conn: Connection) -> list[_Transit]:
         if leg is not None
     }
     payers: set[UUID] | None = None
+    answers: dict[UUID, UUID] | None = None
     found = []
     for tx_id, parts in by_line.items():
         if any(p.status != AllocationStatus.CONFIRMED.value for p in parts):
@@ -350,6 +351,13 @@ def _transfers_out(conn: Connection) -> list[_Transit]:
             continue
         amount = abs(sum((p.amount for p in parts if p.category in kinds), ZERO))
         named = owners.get(bytes(first.counterparty_iban_hmac).hex(), set()) - {first.account_id}
+        if payout and len(named) > 1:
+            # §7.47 12 (D645): a clearing IBAN several depots share names the one the person
+            # chose („Aus welchem Portfolio?“), none while unanswered
+            if answers is None:
+                answers = portfolio_answers(conn)
+            chosen = answers.get(tx_id)
+            named = {chosen} if chosen in named else set()
         if amount <= 0 or len(named) != 1:
             continue
         other = next(iter(named))

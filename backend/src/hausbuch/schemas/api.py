@@ -764,6 +764,10 @@ class InboxItemKind(StrEnum):
     # and whose statement prints another; `account_id` is the depot („Verrechnungskonto
     # behalten“ or „Vergessen“).
     DEPOT_IBAN_CHECK = "depot_iban_check"
+    # Phase 10 §7.47 12 (D645), computed on read: a payout naming a clearing IBAN several
+    # depots share, not linked and not answered; `transaction_id` is the bank line,
+    # `portfolios` the depots holding the IBAN („Aus welchem Portfolio?“).
+    PAYOUT_PORTFOLIO = "payout_portfolio"
     # D292 (1): a trade line of a depot's cash statement whose ISIN or units cannot be read
     # and whose trade no movement carries („Kauf ohne Stückzahl“).
     DEPOT_TRADE_WITHOUT_UNITS = "depot_trade_without_units"
@@ -815,6 +819,26 @@ class InboxItemKind(StrEnum):
     SPENDING_KIND = "spending_kind"
 
 
+class PortfolioChoice(Schema):
+    """One depot a payout_portfolio card offers (phase 10 §7.47 12, D645)."""
+
+    account_id: UUID
+    label: str
+
+
+class PortfolioChosenBody(Schema):
+    """POST /transactions/{id}/portfolio (phase 10 §7.47 12, D645): the depot the payout came
+    from."""
+
+    account_id: UUID
+
+
+class PortfolioChosen(Schema):
+    """The answer's result: whether the payout was linked to the chosen depot's cash-out."""
+
+    linked: bool
+
+
 class InboxItem(Schema):
     """One thing to act on, with a one-line reasoning and one question. Exactly the ids its
     action endpoint needs are set."""
@@ -854,6 +878,8 @@ class InboxItem(Schema):
     report_trades: int | None = None
     # the phase 7 wallet cards: wallet_change and wallet_question's movement group
     group_id: UUID | None = None
+    # payout_portfolio (phase 10 §7.47 12, D645): the depots to choose from, one button each
+    portfolios: list[PortfolioChoice] = Field(default_factory=list)
 
 
 class InboxLines(Schema):

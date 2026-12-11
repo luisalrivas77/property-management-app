@@ -5427,6 +5427,57 @@
         }
       }
     },
+    "/api/transactions/{transaction_id}/portfolio": {
+      "post": {
+        "summary": "Transaction Portfolio",
+        "description": "„Aus welchem Portfolio?“ (phase 10 §7.47 12, D645): the depot a payout naming a clearing\nIBAN several depots share came from (transaction.portfolio_chosen; a later answer\nsupersedes it), matched against that depot's legs at once. 404; 409 when the line is no\nsuch payout of that depot, or is linked already.",
+        "operationId": "transaction_portfolio_api_transactions__transaction_id__portfolio_post",
+        "parameters": [
+          {
+            "name": "transaction_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Transaction Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PortfolioChosenBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PortfolioChosen"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/accounts/{account_id}/extra-ibans/{extra_id}/forget": {
       "post": {
         "summary": "Account Extra Iban Forget",
@@ -26777,6 +26828,7 @@
           "transaction.allocated",
           "transaction.reallocated",
           "transaction.resort_proposed",
+          "transaction.portfolio_chosen",
           "rule.created",
           "rule.disabled",
           "rule.enabled",
@@ -36191,6 +36243,13 @@
               }
             ],
             "title": "Group Id"
+          },
+          "portfolios": {
+            "items": {
+              "$ref": "#/components/schemas/PortfolioChoice"
+            },
+            "type": "array",
+            "title": "Portfolios"
           }
         },
         "additionalProperties": false,
@@ -36231,6 +36290,7 @@
           "statement_no_bookings",
           "holdings_mismatch",
           "depot_iban_check",
+          "payout_portfolio",
           "depot_trade_without_units",
           "depot_statement_trade_differs",
           "price_source_failed",
@@ -44921,6 +44981,58 @@
         ],
         "title": "PlayedChange",
         "description": "One change of the levers with what it plans (§7.6 (3)): `planned` per month while it is\nin force, `delta` = planned − the code's mean."
+      },
+      "PortfolioChoice": {
+        "properties": {
+          "account_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Account Id"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "account_id",
+          "label"
+        ],
+        "title": "PortfolioChoice",
+        "description": "One depot a payout_portfolio card offers (phase 10 §7.47 12, D645)."
+      },
+      "PortfolioChosen": {
+        "properties": {
+          "linked": {
+            "type": "boolean",
+            "title": "Linked"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "linked"
+        ],
+        "title": "PortfolioChosen",
+        "description": "The answer's result: whether the payout was linked to the chosen depot's cash-out."
+      },
+      "PortfolioChosenBody": {
+        "properties": {
+          "account_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Account Id"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "account_id"
+        ],
+        "title": "PortfolioChosenBody",
+        "description": "POST /transactions/{id}/portfolio (phase 10 §7.47 12, D645): the depot the payout came\nfrom."
       },
       "PortfolioFigures": {
         "properties": {

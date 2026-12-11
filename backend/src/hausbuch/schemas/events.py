@@ -596,6 +596,14 @@ class TransactionResortProposed(TransactionReallocated):
     prompt_version: str | None = None
 
 
+class TransactionPortfolioChosen(Schema):
+    """transaction.portfolio_chosen (phase 10 §7.47 12, D645): a person's answer to „Aus welchem
+    Portfolio?“: the depot a payout naming a clearing IBAN several depots share came from. A
+    later answer supersedes it (append-only)."""
+
+    account_id: UUID
+
+
 class RuleRecorded(Schema):
     """rule.created / .disabled. Never an amount (D25), and never a pattern: a pattern is
     free text the user typed or the model inferred (it can name a person), and events are
@@ -1767,6 +1775,7 @@ class EventType(StrEnum):
     TRANSACTION_ALLOCATED = "transaction.allocated"
     TRANSACTION_REALLOCATED = "transaction.reallocated"
     TRANSACTION_RESORT_PROPOSED = "transaction.resort_proposed"
+    TRANSACTION_PORTFOLIO_CHOSEN = "transaction.portfolio_chosen"  # phase 10 §7.47 12 (D645)
 
     RULE_CREATED = "rule.created"
     RULE_DISABLED = "rule.disabled"
@@ -2085,6 +2094,11 @@ EVENT_CATALOG: dict[EventType, EventSpec] = {
         TransactionResortProposed,
         "required",
         "Finer category proposed by the re-sort (date = booking date)",
+    ),
+    E.TRANSACTION_PORTFOLIO_CHOSEN: EventSpec(
+        TransactionPortfolioChosen,
+        "required",
+        "A payout's portfolio chosen (date = booking date)",
     ),
     E.RULE_CREATED: EventSpec(RuleRecorded, "forbidden", "Matching rule learned"),
     E.RULE_DISABLED: EventSpec(RuleRecorded, "forbidden", "Matching rule disabled"),
