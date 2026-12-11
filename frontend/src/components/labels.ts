@@ -1513,7 +1513,7 @@ const INBOX_ITEM_KIND_DE: Record<InboxItemKind, string> = {
   property_cost_document: "Beleg prüfen",
   // phase 6 step 4
   holdings_mismatch: "Bestand weicht ab",
-  depot_iban_check: "Welche IBAN gehört zum Depot?",
+  depot_iban_check: "IBAN prüfen",
   statement_no_bookings: "Keine Buchungen gelesen",
   // phase 6 D292
   depot_trade_without_units: "Kauf ohne Stückzahl",
@@ -1569,7 +1569,7 @@ const INBOX_ITEM_KIND_EN: Record<InboxItemKind, string> = {
   property_cost_year: "Year of payment",
   property_cost_document: "Check receipt",
   holdings_mismatch: "Holding differs",
-  depot_iban_check: "Which IBAN is the depot's?",
+  depot_iban_check: "Check the IBAN",
   statement_no_bookings: "No bookings read",
   depot_trade_without_units: "Purchase without units",
   depot_statement_trade_differs: "Statement and confirmation differ",

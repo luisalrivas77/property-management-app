@@ -681,3 +681,33 @@ def test_forgetting_an_extra_iban_switches_back_on_the_rules_its_learning_switch
     assert rules() == [(rule_id, True)]
     [removed] = _events(world, "account.iban_removed")
     assert removed.payload["rules_switched_on"] == [str(rule_id)]
+
+
+def test_forgetting_the_learned_iban_matches_its_waiting_lines_again(world, bank):
+    """§7.47 9 (D642), and every D593 forget: the lines naming the forgotten IBAN that wait in
+    Zu prüfen are matched again. The account trigger reads the IBAN from the learned event's
+    line (the job names the account, never an IBAN), so it still finds them once the account
+    holds none; linked and booked lines stay as they are."""
+    from sqlalchemy import text
+
+    from hausbuch.jobs import enqueue
+
+    a, _b, out, in_a, _in_b = _ambiguous(world, bank)
+    _link(world, out, in_a, tick=True)
+    waiting = bank.line(date(2026, 11, 3), "-120.00", name="Depotbank", iban=DEPOT_IBAN)
+    world.query(lambda c: c.execute(text("DELETE FROM procrastinate_jobs")))
+    world.cmd(accounts.forget_learned_iban, a.account_id)
+    assert _iban(world, a.account_id) is None
+    found = world.query(matching.waiting_lines, enqueue.TRIGGER_ACCOUNT, a.account_id)
+    assert found == [waiting]
+    queued = world.query(
+        lambda c: list(
+            c.execute(
+                text(
+                    "SELECT args->>'trigger' FROM procrastinate_jobs"
+                    " WHERE task_name = 'rematch_waiting' AND status = 'todo'"
+                )
+            ).scalars()
+        )
+    )
+    assert queued == [enqueue.waiting_trigger(enqueue.TRIGGER_ACCOUNT, a.account_id)]

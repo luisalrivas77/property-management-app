@@ -1410,20 +1410,19 @@ def _tick_taught(row: Row | None, iban_masked: str | None) -> bool:
 TEXTS = i18n.Texts(
     "accounts",
     {
-        # §7.47 9 (D642): a depot's statement prints another IBAN than the tick taught it
+        # §7.47 9 (D642): a depot's statement prints another IBAN than the tick taught it. The
+        # card is the question and its buttons; the two answers are explained behind „Warum?“.
         "depot_iban": (
             "Hausbuch hat die IBAN dieses Depots aus einer Überweisung gelernt; sein "
-            "Kontoauszug nennt eine andere.",
-            "Hausbuch learned this depot's IBAN from a transfer; its statement names another.",
-        ),
-        "depot_iban.question": (
-            "Welche IBAN gehört zum Depot? „Verrechnungskonto behalten“: die gelernte bleibt als "
+            "Kontoauszug nennt eine andere. „Verrechnungskonto behalten“: die gelernte bleibt als "
             "Verrechnungskonto, die des Auszugs wird die des Depots. „Vergessen“: die gelernte "
-            "wird vergessen.",
-            "Which IBAN is the depot's? “Keep as clearing account” („Verrechnungskonto "
-            "behalten“): the learned one stays as the clearing account, the statement's becomes "
-            "the depot's. “Forget” („Vergessen“): the learned one is forgotten.",
+            "wird vergessen, die Zahlungen mit ihr werden neu zugeordnet.",
+            "Hausbuch learned this depot's IBAN from a transfer; its statement names another. "
+            "“Keep as clearing account” („Verrechnungskonto behalten“): the learned one stays as "
+            "the clearing account, the statement's becomes the depot's. “Forget” („Vergessen“): "
+            "the learned one is forgotten and the payments naming it are matched again.",
         ),
+        "depot_iban.question": ("Welche IBAN gehört zum Depot?", "Which IBAN is the depot's?"),
     },
 )
 
@@ -1549,9 +1548,11 @@ def forget_learned_iban(ctx: CommandContext, account_id: UUID) -> Account:
     forgot or replaced since) is removed from the account, recorded as account.iban_forgotten;
     the account then holds none, as before the tick, and a later transfer naming it waits for
     a person again; the rules its learning switched off are switched on again
-    (D593 amended). Lines and links booked meanwhile stay as they are (a person re-books one
-    in Konten › Umsätze or ends a link with „Verknüpfung lösen“). 409 when the account holds
-    no learned IBAN. Append-only: the learned and the forgotten event both stay."""
+    (D593 amended). The lines naming it that wait in Zu prüfen are matched again (§7.47 9,
+    D642: matching.waiting_lines reads the IBAN from the learned event's line). Lines and links
+    booked meanwhile stay as they are (a person re-books one in Konten › Umsätze or ends a link
+    with „Verknüpfung lösen“). 409 when the account holds no learned IBAN. Append-only: the
+    learned and the forgotten event both stay."""
     _lock(ctx, account_id)
     account = _account(ctx.conn, account_id)
     row = _learned_now(ctx.conn, [account_id]).get(account_id)
@@ -1580,6 +1581,7 @@ def forget_learned_iban(ctx: CommandContext, account_id: UUID) -> Account:
             iban_masked=row.payload["iban_masked"], payment=payment, rules_switched_on=restored
         ),
     )
+    _rematch_waiting(ctx, account_id)
     return with_learned_iban(ctx.conn, [_account(ctx.conn, account_id)])[0]
 
 

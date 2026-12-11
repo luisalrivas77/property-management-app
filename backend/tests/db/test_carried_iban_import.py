@@ -635,3 +635,69 @@ def test_the_command_runs_where_the_store_is_and_prints_counts_only(
     assert len(_carries(read, ws)) == 1
     assert cli.main(argv, environ) == cli.EXIT_OK  # a second run writes nothing
     assert "carried an IBAN onto 0 line(s)" in capsys.readouterr().out
+
+
+def test_a_carried_iban_a_depot_holds_as_its_extra_iban_queues_that_depot(
+    run, read, blob_store, fresh_workspaces
+):
+    """§7.47 2 (D635): an account holding the carried IBAN as its extra (clearing) IBAN is a
+    trigger too; its waiting_lines finds the carried line."""
+    from hausbuch.db.tables import account_extra_iban as extra_table
+
+    ws, _ = fresh_workspaces
+    rental = run(
+        ws,
+        create_account,
+        AccountCreate(
+            label="Mietkonto DKB",
+            bank="DKB",
+            iban="DE91100000000123456789",
+            opening_balance=Decimal("2500.00"),
+            opening_balance_on=date(2025, 3, 14),
+            purpose=AccountPurpose.RENTAL,
+            provider="DKB",
+        ),
+        iban_key=TEST_IBAN_KEY,
+        now=T0,
+    )
+    depot = run(
+        ws,
+        create_account,
+        AccountCreate(
+            label="Depot",
+            bank="Beispielbank",
+            iban=OTHER,
+            opening_balance=Decimal("0.00"),
+            opening_balance_on=date(2025, 1, 1),
+            purpose=AccountPurpose.PRIVATE,
+        ),
+        iban_key=TEST_IBAN_KEY,
+        now=T0,
+    )
+    clearing = protect_iban(WALLET, TEST_IBAN_KEY)
+    read(
+        ws,
+        lambda c: c.execute(
+            extra_table.insert().values(
+                workspace_id=ws,
+                account_id=depot.id,
+                iban_masked=clearing.masked,
+                iban_hmac=clearing.hmac,
+            )
+        ),
+    )
+    _import(run, blob_store, ws, rental.id, PDF, "application/pdf")
+    _clear_jobs(read, ws)
+    _import(
+        run,
+        blob_store,
+        ws,
+        rental.id,
+        _csv(("24.03.25", "-750,00", "Owner A", WALLET)),
+        "text/csv",
+        1,
+    )
+    line = _line(read, ws, rental.id, date(2025, 3, 24), "-750.00")
+    trigger = enqueue.waiting_trigger(enqueue.TRIGGER_ACCOUNT, depot.id)
+    assert _queued(read, ws) == [trigger]
+    assert read(ws, matching.waiting_lines, enqueue.TRIGGER_ACCOUNT, depot.id) == [line.id]

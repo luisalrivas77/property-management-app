@@ -62,6 +62,7 @@ from typing import Any, Literal
 from uuid import UUID
 
 from sqlalchemy import Connection, Row, Select, and_, exists, func, or_, select, union
+from sqlalchemy.dialects.postgresql import UUID as PG_UUID
 
 from hausbuch.ai.requests import load_prompt
 from hausbuch.db.tables import account as account_table
@@ -72,6 +73,7 @@ from hausbuch.db.tables import carried_counterparty as carry_table
 from hausbuch.db.tables import document as document_table
 from hausbuch.db.tables import document_extraction as extraction_table
 from hausbuch.db.tables import document_link as link_table
+from hausbuch.db.tables import event as event_table
 from hausbuch.db.tables import loan as loan_table
 from hausbuch.db.tables import matching_rule as rule_table
 from hausbuch.db.tables import possible_duplicate as duplicate_table
@@ -135,6 +137,7 @@ from hausbuch.schemas.enums import (
     ExtractionKind,
     ImportStatus,
 )
+from hausbuch.schemas.events import EventType
 from hausbuch.schemas.loan import LoanTerms
 from hausbuch.schemas.tax import TaxInputKind
 
@@ -2268,6 +2271,22 @@ def waiting_lines(conn: Connection, kind: str, entity_id: UUID) -> list[UUID]:
         x = extra_iban_table.c
         ibans = [found[0]] if found[0] is not None else []
         ibans += conn.execute(select(x.iban_hmac).where(x.account_id == entity_id)).scalars()
+        # §7.47 9 (D642): the IBANs the transfer tick taught it, a forgotten one included (its
+        # lines are matched again after „Vergessen“): the IBAN of each account.iban_learned's
+        # line, as the payload names the trigger, never an IBAN (enqueue)
+        e = event_table.c
+        learned = select(e.payload["transaction_id"].astext.cast(PG_UUID(as_uuid=True))).where(
+            e.entity_id == entity_id,
+            e.type == EventType.ACCOUNT_IBAN_LEARNED.value,
+        )
+        taught = transaction_table
+        ibans += [
+            h
+            for h in conn.execute(
+                select(carried.iban_hmac(taught)).where(taught.c.id.in_(learned))
+            ).scalars()
+            if h is not None
+        ]
         if not ibans:
             return []
         query = query.where(carried.iban_in(ibans))
