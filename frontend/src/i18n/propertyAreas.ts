@@ -187,13 +187,16 @@ export const propertyAreas = defineMessages({
     surplusParts: "Woraus er sich ergibt",
     surplusMonths: (months: number) => (months === 1 ? "1 Monat" : `${months} Monate`),
     surplusPart: (key: string) =>
-      (({      rent_in: "Kaltmiete",
-      umlagen_in: "Nebenkosten der Mieter",
-      other_income: "Sonstige Einnahmen",
-      hausgeld: "Hausgeld",
-      other_costs: "Sonstige Kosten",
-      loan: "Darlehensrate",
-    }) as Record<string, string>)[key] ?? key,
+      (
+        {
+          rent_in: "Kaltmiete",
+          umlagen_in: "Nebenkosten der Mieter",
+          other_income: "Sonstige Einnahmen",
+          hausgeld: "Hausgeld",
+          other_costs: "Sonstige Kosten",
+          loan: "Darlehensrate",
+        } as Record<string, string>
+      )[key] ?? key,
     surplusPartYear: (year: string, forecast: string | null) =>
       forecast ? `im Jahr ${year}, davon ${forecast} erwartet` : `im Jahr ${year}`,
     surplusBookings: "Gebuchte Umsätze",
@@ -410,13 +413,16 @@ export const propertyAreas = defineMessages({
     surplusParts: "What it is made of",
     surplusMonths: (months: number) => (months === 1 ? "1 month" : `${months} months`),
     surplusPart: (key: string) =>
-      (({      rent_in: "Cold rent",
-      umlagen_in: "Tenants' service charges",
-      other_income: "Other income",
-      hausgeld: "Hausgeld",
-      other_costs: "Other costs",
-      loan: "Loan rate",
-    }) as Record<string, string>)[key] ?? key,
+      (
+        {
+          rent_in: "Cold rent",
+          umlagen_in: "Tenants' service charges",
+          other_income: "Other income",
+          hausgeld: "Hausgeld",
+          other_costs: "Other costs",
+          loan: "Loan rate",
+        } as Record<string, string>
+      )[key] ?? key,
     surplusPartYear: (year: string, forecast: string | null) =>
       forecast ? `in the year ${year}, of which ${forecast} expected` : `in the year ${year}`,
     surplusBookings: "Booked transactions",
