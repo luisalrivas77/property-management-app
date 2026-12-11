@@ -397,11 +397,15 @@ def test_a_trip_keeps_its_part_when_the_line_is_reordered_or_merged_back(
 
 
 @pytest.mark.parametrize("first_big", [True, False], ids=["big_first", "small_first"])
-def test_a_trip_naming_both_parts_follows_the_line_merged_back(client_a, monkeypatch, first_big):
-    """Phase 10 §7.47 10 (D643, Luis: „The trip follows by itself“): one trip naming both
-    Dienstreisen parts of a split line resolves to the merged row once, at its full amount,
-    after the line is merged back: nothing gone, no to-do, counted once; both orders of the old
-    rows; the trip as served saves again."""
+@pytest.mark.parametrize("merged_private", ["0.00", "2.00"], ids=["row_whole", "row_smaller"])
+def test_a_trip_naming_both_parts_follows_the_line_merged_back(
+    client_a, monkeypatch, first_big, merged_private
+):
+    """Phase 10 §7.47 10 (D643 amended, Luis: „What you had chosen“): one trip naming two
+    Dienstreisen parts of a split line (and leaving its private part out) keeps its costs as
+    saved, each its own amount and kind, on the merged row after the line is merged back, their
+    sum capped at the row's amount, never the row's full amount; nothing gone, no to-do; both
+    orders of the old rows; the trip as served saves again, still capped."""
     from test_anlage_n_exports import _pay
 
     from hausbuch.services import allocations as service
@@ -414,18 +418,26 @@ def test_a_trip_naming_both_parts_follows_the_line_merged_back(client_a, monkeyp
 
     monkeypatch.setattr(service, "current_allocations", ordered)
     owner, debits = _setup(client_a)
-    line = next(d for d in debits if Decimal(d["amount"]) <= Decimal("-6.00"))
+    line = next(d for d in debits if Decimal(d["amount"]) <= Decimal("-8.00"))
     whole = -Decimal(line["amount"])
-    small = Decimal("5.00")
+    small, private = Decimal("2.00"), Decimal("1.00")
+    big = whole - small - private
     _pay(client_a, owner, "40000.00")
     _split(
         client_a,
         line,
-        [(str(-(whole - small)), "hh_business_travel"), (str(-small), "hh_business_travel")],
+        [
+            (str(-big), "hh_business_travel"),
+            (str(-small), "hh_business_travel"),
+            (str(-private), "hh_other"),
+        ],
     )
     got = _trips(client_a)
     costs = [c for p in got["proposals"] for c in p["costs"]]
-    assert sorted(Decimal(c["amount"]) for c in costs) == sorted([whole - small, small])
+    assert sorted(Decimal(c["amount"]) for c in costs) == sorted([big, small])
+    kinds = {Decimal("2.00"): "fare"}
+    costs = [c | {"kind": kinds.get(Decimal(c["amount"]), "hotel")} for c in costs]
+    costs.sort(key=lambda c: -Decimal(c["amount"]))  # the hotel (big) saved first
     trip = {
         "owner_id": owner,
         "kind": "business_trip",
@@ -433,21 +445,32 @@ def test_a_trip_naming_both_parts_follows_the_line_merged_back(client_a, monkeyp
         "value": {"label": "Dienstreise", "reimbursement": "none", "costs": costs},
     }
     create(client_a, "/api/return-inputs", trip)
-    assert _trip_costs(client_a, owner) == whole
+    assert _trip_costs(client_a, owner) == big + small
 
-    _split(client_a, line, [(line["amount"], "hh_business_travel")])
+    # merged back: one Dienstreisen row of the whole line, or of all but 2.00 (then private)
+    rest = Decimal(merged_private)
+    row = whole - rest
+    _split(
+        client_a,
+        line,
+        [(str(-row), "hh_business_travel")] + ([(str(-rest), "hh_other")] if rest else []),
+    )
+    counted = min(big + small, row)
     got = _trips(client_a)
     assert got["proposals"] == []
     (view,) = got["trips"]
     assert view["gone_booking_ids"] == []
-    assert Decimal(view["detail"]["deductible"]) == whole
-    (cost,) = view["row"]["value"]["costs"]
-    assert Decimal(cost["amount"]) == whole
-    assert cost["allocation_id"] not in {c["allocation_id"] for c in costs}
+    assert Decimal(view["detail"]["deductible"]) == counted
+    served = view["row"]["value"]["costs"]
+    assert {c["allocation_id"] for c in served} - {c["allocation_id"] for c in costs}
+    assert len({c["allocation_id"] for c in served}) == 1  # both on the merged row
+    by_kind = {c["kind"]: Decimal(c["amount"]) for c in served}
+    assert sum(by_kind.values()) == counted
+    assert by_kind["hotel"] == min(big, row)  # the saved amounts, the earlier cost first
     codes = {p["code"] for p in ok(client_a.get("/api/tax/2026/guide"))["points"]}
     assert not codes & {"anlage_n.trips_unassigned", "anlage_n.trip_booking_gone"}
-    assert _trip_costs(client_a, owner) == whole
-    # the trip as the form shows it saves again, still counted once
+    assert _trip_costs(client_a, owner) == counted
+    # the trip as the form shows it saves again, still capped at the row
     again = trip | {"supersedes_id": view["row"]["id"], "value": view["row"]["value"]}
     create(client_a, "/api/return-inputs", again)
-    assert _trip_costs(client_a, owner) == whole
+    assert _trip_costs(client_a, owner) == counted

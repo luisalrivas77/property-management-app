@@ -177,8 +177,8 @@ def resolve_bookings(conn: Connection, trips: Iterable[BusinessTripFact]) -> Res
         ]
         if not free and len(trip_of.get(i, set())) == 1:
             # D643: the line merged back into a row another booking of this trip already
-            # stands for, and no other trip takes: the trip follows it (current_trip counts the
-            # row once, at its full amount)
+            # stands for, and no other trip takes: the trip follows it (current_trip keeps each
+            # cost as saved on it, their sum capped at the row's amount, D643 amended)
             mine = trip_of[i]
             free = [
                 (r.id, r.amount)
@@ -191,6 +191,10 @@ def resolve_bookings(conn: Connection, trips: Iterable[BusinessTripFact]) -> Res
             ]
         now[i] = free
         taken |= {x for x, _ in free}
+        # D643: a row a booking fell back to is its trip's too, so a later booking of the same
+        # trip on that line follows it (the merged row's chain may name a part no trip took)
+        for x, _ in free:
+            takers.setdefault(x, set()).update(trip_of.get(i, set()))
     return now
 
 
@@ -237,27 +241,30 @@ def current_trip(fact: BusinessTripFact, now: Bookings) -> tuple[BusinessTripFac
 
 
 def _merged_back(fact: BusinessTripFact, costs: list, now: Bookings) -> list:
-    """§7.47 10 (D643): costs of two or more named bookings that now stand for one row (a split
-    merged back) become one cost on that row at its full amount, the first's kind and day:
-    the row is counted once, never capped at one part's saved amount."""
+    """§7.47 10 (D643 amended, Luis 11 Dec 2026: „What you had chosen“): costs that stand for
+    one current Dienstreisen row (a split merged back, or the trip as served saved again) keep
+    their own saved amounts and kinds, their sum capped at the row's amount, the earlier cost
+    first (150 + 100 on a row of 300: 250; on a row of 200: 150 + 50); a cost the cap leaves
+    nothing is dropped. Never the row's full amount."""
     full = {x: -amount for i in fact.booking_ids() for x, amount in now.get(i, []) if amount < 0}
-    origins: dict[UUID, set[UUID]] = {}
-    for cost in fact.costs:
-        if cost.allocation_id is None:
-            continue
-        for x, amount in now.get(cost.allocation_id, []):
-            if amount < 0 and x != cost.allocation_id:
-                origins.setdefault(x, set()).add(cost.allocation_id)
-    merged = {x for x, named in origins.items() if len(named) > 1 and x in full}
-    if not merged:
-        return costs
-    out, done = [], set()
+    named: dict[UUID, int] = {}
     for cost in costs:
-        if cost.allocation_id not in merged:
+        if cost.allocation_id is not None:
+            named[cost.allocation_id] = named.get(cost.allocation_id, 0) + 1
+    left = {x: full[x] for x, n in named.items() if n > 1 and x in full}
+    if not left:
+        return costs
+    out = []
+    for cost in costs:
+        if cost.allocation_id not in left:
             out.append(cost)
-        elif cost.allocation_id not in done:
-            done.add(cost.allocation_id)
-            out.append(cost.model_copy(update={"amount": full[cost.allocation_id]}))
+            continue
+        part = min(cost.amount, left[cost.allocation_id])
+        left[cost.allocation_id] -= part
+        if part == cost.amount:
+            out.append(cost)
+        elif part > 0:
+            out.append(cost.model_copy(update={"amount": part}))
     return out
 
 
