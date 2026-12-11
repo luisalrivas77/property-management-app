@@ -102,6 +102,9 @@ export function FactsPanelBody({ account, onChanged }: { account: Account; onCha
             ))}
           </RowList>
           {account.iban_learned ? <ForgetLearnedIban account={account} onForgotten={onChanged} /> : null}
+          {(account.extra_ibans ?? []).map((extra) => (
+            <ExtraIbanRow key={extra.id} account={account} extra={extra} onForgotten={onChanged} />
+          ))}
         </Card>
         {account.purpose === "private" && !crypto ? <p className="account-private-note">{t.privateNote}</p> : null}
         <Button secondary link={{ href: `/accounts/${account.id}/edit` }}>
@@ -135,6 +138,52 @@ function ForgetLearnedIban({ account, onForgotten }: { account: Account; onForgo
       <span className="k-one">{c.ibanLearned}</span>
       <Button secondary onClick={() => void forget()} disabled={busy}>
         {busy ? c.ibanForgetting : c.ibanForget}
+      </Button>
+      <ErrorNotice error={error} />
+    </div>
+  );
+}
+
+/** Phase 10 §7.47 2 (D635): an extra (clearing) IBAN the transfer tick taught a depot, with
+ * „Vergessen“ (POST /accounts/{id}/extra-ibans/{extra_id}/forget). */
+function ExtraIbanRow({
+  account,
+  extra,
+  onForgotten,
+}: {
+  account: Account;
+  extra: { id: string; iban_masked: string };
+  onForgotten?: () => void;
+}) {
+  const c = useT(accountCards);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<unknown>(null);
+  async function forget() {
+    setBusy(true);
+    setError(null);
+    try {
+      await ok(
+        api.POST("/api/accounts/{account_id}/extra-ibans/{extra_id}/forget", {
+          params: { path: { account_id: account.id, extra_id: extra.id } },
+        }),
+      );
+      onForgotten?.();
+    } catch (caught) {
+      setError(caught);
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <div className="stack" data-testid="extra-iban">
+      <div className="k-row k-two">
+        <span className="k-label">
+          <span>{c.extraIban}</span>
+        </span>
+        <span className="k-fig">{extra.iban_masked}</span>
+      </div>
+      <Button secondary onClick={() => void forget()} disabled={busy}>
+        {busy ? c.ibanForgetting : c.extraIbanForget}
       </Button>
       <ErrorNotice error={error} />
     </div>

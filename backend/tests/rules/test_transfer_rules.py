@@ -9,7 +9,7 @@ from hausbuch.rules import matching
 from hausbuch.schemas.allocation import MatchContext, TransferLeg
 
 TRANSFERS = phase6.load("transfers")
-BUILT = "phase 6 step 2"
+BUILT = ("phase 6 step 2", "phase 10 §7.47")
 
 
 def _leg(row: phase6.LegRow) -> TransferLeg:

@@ -379,7 +379,7 @@ def ready_by_hand(monkeypatch, coin) -> None:
     lot = SimpleNamespace(tax_free=True, units_open=Decimal("1"))
     held = SimpleNamespace(coins=[SimpleNamespace(lots=[lot])])
     monkeypatch.setattr(sell_plan, "crypto_holdings", lambda *a, **k: held)
-    monkeypatch.setattr(sell_plan, "sell_plan", lambda conn, today: None)
+    monkeypatch.setattr(sell_plan, "sell_plan", lambda conn, today, goal=None: None)
     monkeypatch.setattr(sell_plan.S, "ready_coins", lambda plan: {coin})
 
 

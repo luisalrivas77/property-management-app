@@ -22,7 +22,7 @@ import { DateCorrectionForm } from "@/components/corrections";
 import { DetailLayout, useDetail, type Detail } from "@/components/DetailPanel";
 import { DocumentRowsCard } from "@/components/linkedDocumentRows";
 import { correctedFrom, findMilestone } from "@/components/history";
-import { Button, Card, CardHead, Chip, FigureRow, Fold, LinkCard, LinkRow, MainCard, RowList } from "@/components/kit";
+import { Button, Buttons, Card, CardHead, Chip, FigureRow, Fold, LinkCard, LinkRow, MainCard, RowList } from "@/components/kit";
 import { todayIso } from "@/components/format";
 import { loanPeriods, monthYear } from "@/components/loanPeriods";
 import { EntryRows, scheduleRowOpen, SchedulePanel, useBalanceText, useLoanSchedule, useLoanSummary } from "@/components/loans";
@@ -239,9 +239,13 @@ function FixedCard({ loan, onChanged }: { loan: Loan; onChanged: () => void }) {
   );
 }
 
-/** „Bezahlt von“ (frame 13, §7.41 (d), D585): the own account the instalments leave, its name
- * from GET /loans/{id}/paying-account (one read). While none is chosen, the account the latest
- * confirmed instalment left is proposed with „Übernehmen“; the choice is a loan.updated (D577). */
+/** „Zahlungskonto“ (frame 13, §7.41 (d), D585; §7.47 7, D640): the own account the instalments
+ * leave, its name from GET /loans/{id}/paying-account (one read). With one chosen: its name and
+ * „Ändern“; with none chosen the account the latest confirmed instalment left is proposed
+ * („Vorschlag“) with „Übernehmen“ and „Ändern“; with neither „Wählen“. The chooser lists the
+ * household's current and savings accounts (GET /accounts, read when it opens); a choice is a
+ * PATCH /loans/{id} with paying_account_id, recorded as loan.updated (D577), and wins over the
+ * proposal. */
 function PayingAccountRow({ loan, onChanged }: { loan: Loan; onChanged: () => void }) {
   const t = useT(loans);
   const f = useFormat();
@@ -249,18 +253,15 @@ function PayingAccountRow({ loan, onChanged }: { loan: Loan; onChanged: () => vo
   const state = useLoad(load);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
+  const [choosing, setChoosing] = useState(false);
   const paying = state.data;
   if (!paying) return <FigureRow label={t.payingAccount} figure="…" />;
-  if (paying.account_id) {
-    return <LinkRow link={{ href: `/accounts/${paying.account_id}` }} label={t.payingAccount} figure={paying.label ?? "–"} />;
-  }
-  const proposal = paying.proposal;
-  if (!proposal) return <FigureRow label={t.payingAccount} sub={t.payingAccountNone} figure="–" />;
   async function take(accountId: string) {
     setBusy(true);
     setFailed(false);
     try {
       await ok(api.PATCH("/api/loans/{loan_id}", { params: { path: { loan_id: loan.id } }, body: { paying_account_id: accountId } }));
+      setChoosing(false);
       state.reload();
       onChanged();
     } catch {
@@ -269,20 +270,115 @@ function PayingAccountRow({ loan, onChanged }: { loan: Loan; onChanged: () => vo
       setBusy(false);
     }
   }
+  if (choosing) {
+    return (
+      <PayingAccountChooser
+        current={paying.account_id ?? paying.proposal?.account_id ?? null}
+        busy={busy}
+        failed={failed}
+        onSave={(id) => void take(id)}
+        onCancel={() => setChoosing(false)}
+      />
+    );
+  }
+  const change = (label: string) => (
+    <Button secondary disabled={busy} onClick={() => setChoosing(true)}>
+      {label}
+    </Button>
+  );
+  if (paying.account_id) {
+    return (
+      <div className="k-row k-two" data-testid="paying-account">
+        <span className="k-label">
+          <span>
+            {t.payingAccount}
+            <span className="k-sub">
+              <a href={`/accounts/${paying.account_id}`}>{paying.label ?? "–"}</a>
+            </span>
+          </span>
+        </span>
+        <span className="k-fig">{change(t.payingAccountChange)}</span>
+      </div>
+    );
+  }
+  const proposal = paying.proposal;
+  if (!proposal) {
+    return (
+      <div className="k-row k-two" data-testid="paying-account">
+        <span className="k-label">
+          <span>
+            {t.payingAccount}
+            <span className="k-sub">{t.payingAccountNone}</span>
+          </span>
+        </span>
+        <span className="k-fig">{change(t.payingAccountChoose)}</span>
+      </div>
+    );
+  }
   return (
-    <div className="k-row k-two">
+    <div className="k-row k-two" data-testid="paying-account">
       <span className="k-label">
         <span>
           {t.payingAccount}
+          <span className="k-sub">{proposal.label}</span>
           <span className="k-sub">{failed ? t.payingAccountFailed : t.payingAccountProposal(proposal.instalments, f.date(proposal.last_paid_on))}</span>
         </span>
       </span>
       <span className="k-fig">
-        {proposal.label}{" "}
         <Button secondary disabled={busy} onClick={() => void take(proposal.account_id)}>
           {t.payingAccountTake}
-        </Button>
+        </Button>{" "}
+        {change(t.payingAccountChange)}
       </span>
+    </div>
+  );
+}
+
+/** The chooser (D640): the household's current and savings accounts, read when it opens. */
+function PayingAccountChooser({
+  current,
+  busy,
+  failed,
+  onSave,
+  onCancel,
+}: {
+  current: string | null;
+  busy: boolean;
+  failed: boolean;
+  onSave: (accountId: string) => void;
+  onCancel: () => void;
+}) {
+  const t = useT(loans);
+  const load = useCallback(() => ok(api.GET("/api/accounts")), []);
+  const state = useLoad(load);
+  const banks = (state.data ?? []).filter((a) => a.kind === "bank_current" || a.kind === "bank_savings");
+  const [picked, setPicked] = useState<string>(current ?? "");
+  const chosen = picked || banks[0]?.id || "";
+  return (
+    <div className="k-row" data-testid="paying-account-chooser">
+      <label className="stack">
+        <span>{t.payingAccount}</span>
+        {state.data && banks.length === 0 ? (
+          <span className="k-sub">{t.payingAccountNoAccounts}</span>
+        ) : (
+          <select aria-label={t.payingAccountPick} value={chosen} onChange={(event) => setPicked(event.target.value)} disabled={!state.data || busy}>
+            {banks.map((a) => (
+              <option key={a.id} value={a.id}>
+                {a.label}
+              </option>
+            ))}
+          </select>
+        )}
+      </label>
+      {failed ? <span className="k-sub">{t.payingAccountFailed}</span> : null}
+      <Buttons>
+        <Button disabled={busy || !chosen} onClick={() => onSave(chosen)}>
+          {t.payingAccountSave}
+        </Button>
+        <Button secondary disabled={busy} onClick={onCancel}>
+          {t.payingAccountCancel}
+        </Button>
+      </Buttons>
     </div>
   );
 }

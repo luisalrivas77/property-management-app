@@ -5386,6 +5386,149 @@
         }
       }
     },
+    "/api/accounts/{account_id}/learned-iban/keep": {
+      "post": {
+        "summary": "Account Learned Iban Keep",
+        "description": "„Verrechnungskonto behalten“ (phase 10 §7.47 9, D642): the IBAN the transfer tick\ntaught the depot stays as its clearing account (an extra IBAN), the one its statement\nprints becomes the depot's. 404; 409 when there is nothing to decide.",
+        "operationId": "account_learned_iban_keep_api_accounts__account_id__learned_iban_keep_post",
+        "parameters": [
+          {
+            "name": "account_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Account Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Account"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/transactions/{transaction_id}/portfolio": {
+      "post": {
+        "summary": "Transaction Portfolio",
+        "description": "„Aus welchem Portfolio?“ (phase 10 §7.47 12, D645): the depot a payout naming a clearing\nIBAN several depots share came from (transaction.portfolio_chosen; a later answer\nsupersedes it), matched against that depot's legs at once. 404; 409 when the line is no\nsuch payout of that depot, or is linked already.",
+        "operationId": "transaction_portfolio_api_transactions__transaction_id__portfolio_post",
+        "parameters": [
+          {
+            "name": "transaction_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Transaction Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PortfolioChosenBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PortfolioChosen"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/accounts/{account_id}/extra-ibans/{extra_id}/forget": {
+      "post": {
+        "summary": "Account Extra Iban Forget",
+        "description": "„Vergessen“ on a depot's extra (clearing) IBAN (phase 10 §7.47 2, D635): it is no own\nIBAN any more (append-only: removed_at and account.iban_removed), its rules are on again\nand the lines naming it that wait are matched again. 404 for one not in force.",
+        "operationId": "account_extra_iban_forget_api_accounts__account_id__extra_ibans__extra_id__forget_post",
+        "parameters": [
+          {
+            "name": "account_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Account Id"
+            }
+          },
+          {
+            "name": "extra_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Extra Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Account"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/accounts/{account_id}/iban": {
       "post": {
         "summary": "Account Iban Confirm",
@@ -13428,6 +13571,13 @@
             "title": "Iban Learned",
             "default": false
           },
+          "extra_ibans": {
+            "items": {
+              "$ref": "#/components/schemas/ExtraIban"
+            },
+            "type": "array",
+            "title": "Extra Ibans"
+          },
           "ownership": {
             "items": {
               "$ref": "#/components/schemas/OwnershipShare"
@@ -16538,6 +16688,142 @@
         "title": "AutoRateAccount",
         "description": "A private bank account's confirmed allocations of the month, by the line's booking\nday (lines excluded as duplicates left out): `auto` those the app booked without a\nperson (D172 amended 15 Nov 2026): the method is rule, matcher_transfer, document_match\nor llm and no person confirmed it (confirmed_by null); `by_routing` splits them by who\nconfirmed (auto_confirm: no person, person: a member). `first_import`: of `confirmed`,\nthose on lines of the account's first import (the history, D26: the model never\nauto-confirms there), which D172 leaves out of the criterion."
       },
+      "AverageBooking": {
+        "properties": {
+          "allocation_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Allocation Id"
+          },
+          "transaction_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Transaction Id"
+          },
+          "account_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Account Id"
+          },
+          "account_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Account Label"
+          },
+          "booking_date": {
+            "type": "string",
+            "format": "date",
+            "title": "Booking Date"
+          },
+          "counterparty": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Counterparty"
+          },
+          "category": {
+            "$ref": "#/components/schemas/AllocationCategory"
+          },
+          "amount": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Amount"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "allocation_id",
+          "booking_date",
+          "category",
+          "amount"
+        ],
+        "title": "AverageBooking",
+        "description": "One booked row behind a part: its allocation and bank line, the line's account, booking\nday and counterparty, and the row's signed amount."
+      },
+      "AveragePart": {
+        "properties": {
+          "key": {
+            "$ref": "#/components/schemas/AveragePartKey"
+          },
+          "year_amount": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Year Amount"
+          },
+          "booked": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Booked"
+          },
+          "forecast": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Forecast"
+          },
+          "per_month": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Per Month"
+          },
+          "bookings": {
+            "items": {
+              "$ref": "#/components/schemas/AverageBooking"
+            },
+            "type": "array",
+            "title": "Bookings"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "key",
+          "year_amount",
+          "booked",
+          "forecast",
+          "per_month"
+        ],
+        "title": "AveragePart",
+        "description": "Phase 10 §7.47 8 (D641): one row of the flat's „Überschuss im Monat“. `year_amount` is\nsigned (income +, costs −): `booked` (the rows of the months held, `bookings`) plus\n`forecast` (the forecast's share of the months left); `per_month` its monthly average,\nrounded so the parts add up to the average's `per_month`."
+      },
+      "AveragePartKey": {
+        "type": "string",
+        "enum": [
+          "rent_in",
+          "umlagen_in",
+          "other_income",
+          "hausgeld",
+          "other_costs",
+          "loan"
+        ],
+        "title": "AveragePartKey",
+        "description": "Phase 10 §7.47 8 (D641): a row of the average's basis (rules.performance.average_parts)."
+      },
       "BalanceCorrectionBody": {
         "properties": {
           "asset_id": {
@@ -17032,6 +17318,18 @@
               }
             ],
             "title": "Last Fetch At"
+          },
+          "refused_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Refused At"
           }
         },
         "additionalProperties": false,
@@ -17042,7 +17340,7 @@
           "state"
         ],
         "title": "BankOverviewAccount",
-        "description": "One connection in the overview: the account it belongs to, its state and, for a refused\nor failed run, why. `reason` is a short key the screen words (product_not_registered,\npin_rejected, access_locked, product_missing, pin_missing, unreachable, approval_missing),\nnull when no short word fits; `reason_text` is the server's sentence for the run (never a\nPIN, login or the product id). `last_fetch_at` is when the latest run ended, else the\nconnection's last successful run."
+        "description": "One connection in the overview: the account it belongs to, its state and, for a refused\nor failed run, why. `reason` is a short key the screen words (product_not_registered,\npin_rejected, access_locked, product_missing, pin_missing, unreachable, approval_missing),\nnull when no short word fits; `reason_text` is the server's sentence for the run (never a\nPIN, login or the product id). `last_fetch_at` is the connection's last successful run\n(phase 10 §7.47 5, D638; the latest run's end until then); `refused_at` the end of the\nlatest run when it was refused or failed, null otherwise."
       },
       "BankOverviewBank": {
         "properties": {
@@ -17070,6 +17368,18 @@
               }
             ],
             "title": "Last Fetch At"
+          },
+          "refused_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Refused At"
           },
           "accounts": {
             "items": {
@@ -20220,6 +20530,13 @@
               }
             ],
             "title": "Ownership End"
+          },
+          "parts": {
+            "items": {
+              "$ref": "#/components/schemas/AveragePart"
+            },
+            "type": "array",
+            "title": "Parts"
           }
         },
         "additionalProperties": false,
@@ -26452,6 +26769,8 @@
           "account.updated",
           "account.iban_learned",
           "account.iban_forgotten",
+          "account.iban_added",
+          "account.iban_removed",
           "account.connection_created",
           "account.connection_updated",
           "account.sync_started",
@@ -26509,6 +26828,7 @@
           "transaction.allocated",
           "transaction.reallocated",
           "transaction.resort_proposed",
+          "transaction.portfolio_chosen",
           "rule.created",
           "rule.disabled",
           "rule.enabled",
@@ -27333,6 +27653,28 @@
           "template"
         ],
         "title": "ExplanationStatus"
+      },
+      "ExtraIban": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "iban_masked": {
+            "type": "string",
+            "pattern": "^[A-Z]{2}[0-9]{2} \\*{4} [A-Z0-9]{4}$",
+            "title": "Iban Masked"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "iban_masked"
+        ],
+        "title": "ExtraIban",
+        "description": "Phase 10 §7.47 2 (D635): an extra (clearing) IBAN of the account, masked; POST\n/accounts/{id}/extra-ibans/{id}/forget removes it („Vergessen“)."
       },
       "ExtractedValue": {
         "properties": {
@@ -35901,6 +36243,13 @@
               }
             ],
             "title": "Group Id"
+          },
+          "portfolios": {
+            "items": {
+              "$ref": "#/components/schemas/PortfolioChoice"
+            },
+            "type": "array",
+            "title": "Portfolios"
           }
         },
         "additionalProperties": false,
@@ -35940,6 +36289,8 @@
           "property_cost_document",
           "statement_no_bookings",
           "holdings_mismatch",
+          "depot_iban_check",
+          "payout_portfolio",
           "depot_trade_without_units",
           "depot_statement_trade_differs",
           "price_source_failed",
@@ -40097,6 +40448,11 @@
           "in_transit": {
             "type": "boolean",
             "title": "In Transit",
+            "default": false
+          },
+          "paid_out": {
+            "type": "boolean",
+            "title": "Paid Out",
             "default": false
           },
           "not_valued_reason": {
@@ -44625,6 +44981,58 @@
         ],
         "title": "PlayedChange",
         "description": "One change of the levers with what it plans (§7.6 (3)): `planned` per month while it is\nin force, `delta` = planned − the code's mean."
+      },
+      "PortfolioChoice": {
+        "properties": {
+          "account_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Account Id"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "account_id",
+          "label"
+        ],
+        "title": "PortfolioChoice",
+        "description": "One depot a payout_portfolio card offers (phase 10 §7.47 12, D645)."
+      },
+      "PortfolioChosen": {
+        "properties": {
+          "linked": {
+            "type": "boolean",
+            "title": "Linked"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "linked"
+        ],
+        "title": "PortfolioChosen",
+        "description": "The answer's result: whether the payout was linked to the chosen depot's cash-out."
+      },
+      "PortfolioChosenBody": {
+        "properties": {
+          "account_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Account Id"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "account_id"
+        ],
+        "title": "PortfolioChosenBody",
+        "description": "POST /transactions/{id}/portfolio (phase 10 §7.47 12, D645): the depot the payout came\nfrom."
       },
       "PortfolioFigures": {
         "properties": {

@@ -27,6 +27,7 @@ from sqlalchemy import Connection
 from hausbuch.rules.errors import SCENARIO_SALE_YEAR_BEFORE_TODAY
 from hausbuch.rules.goal import risks
 from hausbuch.rules.goal.series import house_price_series
+from hausbuch.rules.performance import average_parts
 from hausbuch.rules.performance import rest_of_year as R
 from hausbuch.rules.performance.flat_rate import flat_rate_check
 from hausbuch.rules.performance.projection import actual_year_before_tax, actual_years, project
@@ -180,6 +181,14 @@ def first_full_month(handover: date) -> date:
 def running_year_cash(
     facts: DraftFacts, loans: Mapping[Any, Any], today: date
 ) -> tuple[Decimal, int, int] | None:
+    """running_year's (cash, first month, last month), the card's average without its parts."""
+    got = running_year(facts, loans, today)
+    return None if got is None else (got[0], got[1], got[2])
+
+
+def running_year(
+    facts: DraftFacts, loans: Mapping[Any, Any], today: date
+) -> tuple[Decimal, int, int, list[average_parts.Part]] | None:
     """Phase 10 §7.43 (b), D607 (9 Dec 2026, amends D605): the running year's cash before the tax
     effect, on the basis of „Diesen Monat erwartet“ (rent and flat rates in, Hausgeld, the loan
     rate and the other costs out), and the months the flat is held in the year: the year so far
@@ -199,7 +208,11 @@ def running_year_cash(
     D632 (10 Dec 2026, §7.46 (5), amends D607 and D608): the months start with the first whole
     calendar month held (first_full_month), so a handover after the 1st leaves its own month's
     lines and forecast out of this average as well. None when that month is not in today's
-    year (a handover after 1 December) or comes after the month the ownership ends."""
+    year (a handover after 1 December) or comes after the month the ownership ends.
+
+    Phase 10 §7.47 8 (D641): also the parts of that cash (rules.performance.average_parts:
+    rent, flat rates, other income, Hausgeld, other costs, the loan), each its booked lines of
+    the months held and its share of the forecast; their year amounts add up to the cash."""
     prop = facts.property
     year = today.year
     ended = prop.ownership_ended_on
@@ -217,7 +230,8 @@ def running_year_cash(
     current = actual_year_before_tax(facts, year, today, rows=held)
     found = R.forecast_of(facts, loans, today, rows=held)
     rest = R.rest_in_months(found.rest, first, last) if found is not None else Decimal(0)
-    return current.net_cash + rest, first, last
+    ahead = [r for r in found.rest.rows if first <= r.month <= last] if found is not None else []
+    return current.net_cash + rest, first, last, average_parts.split(held, ahead)
 
 
 def compare_sales(before: Projection, after: Projection) -> SaleCompared:

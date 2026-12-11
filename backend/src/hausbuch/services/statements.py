@@ -1858,7 +1858,13 @@ def _route(conn: Connection, account: Row, statement: ParsedStatement, key: byte
     if is_card or is_depot:
         _require_same_ref(conn, account, statement.account_ref, key)
         if is_depot and account.iban_hmac is not None:
-            _require_same_account(statement.account_iban, account.iban_hmac, key)
+            from .accounts import iban_tick_learned  # accounts imports this module
+
+            # §7.47 9 (D642): an IBAN the transfer tick taught the depot may be its clearing
+            # account's; the statement then imports and Zu prüfen asks which IBAN is the
+            # depot's (accounts.depot_iban_items)
+            if not iban_tick_learned(conn, account.id, account.iban_masked):
+                _require_same_account(statement.account_iban, account.iban_hmac, key)
     else:
         _require_same_account(statement.account_iban, account.iban_hmac, key)
 

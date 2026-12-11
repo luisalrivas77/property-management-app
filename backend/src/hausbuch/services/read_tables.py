@@ -191,6 +191,9 @@ TABLES: dict[str, frozenset[str]] = {
         }
     ),
     "current_links": frozenset({"allocation", "asset_movement", "transaction", "transfer_link"}),
+    "extra_ibans": frozenset({"account_extra_iban"}),  # §7.47 2, D635
+    "provider_groups": frozenset({"account"}),  # §7.47 12, D645
+    "portfolio_answers": frozenset({"event"}),  # §7.47 12, D645
     "default_scenario": frozenset({"household_scenario"}),
     # §7.24 (b) 7, D361: every scenario row, the withdrawn and superseded too (play_effects)
     "scenario_history": frozenset({"household_scenario"}),
@@ -598,6 +601,7 @@ TABLES: dict[str, frozenset[str]] = {
     "transit": frozenset(
         {
             "account",
+            "account_extra_iban",  # §7.47 2 and 11: an extra IBAN names its depot
             "allocation",
             "asset_movement",
             "carried_counterparty",

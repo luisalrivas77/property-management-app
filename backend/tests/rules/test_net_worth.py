@@ -207,3 +207,39 @@ def test_account_parts_split_balance_positions_and_transit():
         (x.account_kind, x.value_eur) for x in lines if x.account_kind is not None
     )
     assert {tab: p.value_eur for tab, p in tabs.items()} == expected
+
+
+def test_a_payout_counts_while_the_receiving_balance_holds_it_and_the_depot_lags():
+    """§7.47 11 (D644): in_transit's test with the roles turned."""
+    credited = date(2026, 12, 7)
+    held = dict(opened_on=date(2026, 6, 30), through=date(2026, 12, 10))
+    assert net_worth.paid_out(credited, **held, sender_history=date(2026, 11, 30), linked=False)
+    assert not net_worth.paid_out(credited, **held, sender_history=credited, linked=False)
+    assert not net_worth.paid_out(credited, **held, sender_history=None, linked=False)
+    assert not net_worth.paid_out(credited, **held, sender_history=date(2026, 11, 30), linked=True)
+    assert not net_worth.paid_out(
+        credited, date(2026, 6, 30), date(2026, 12, 6), date(2026, 11, 30), linked=False
+    )
+
+
+def test_payouts_take_a_depot_at_most_to_zero():
+    d = Decimal
+    assert net_worth.payout_counted([d("150"), d("100")], d("200")) == [d("150"), d("50")]
+    assert net_worth.payout_counted([d("50")], d("200")) == [d("50")]
+    assert net_worth.payout_counted([d("50")], d("0")) == [d("0")]
+    assert net_worth.payout_counted([d("50")], d("-5")) == [d("0")]
+
+
+def test_a_payout_the_depots_own_debit_already_holds_is_booked():
+    """D644 amended: a debit of the same euros on the credit's day or up to three banking days
+    before stands for one payout; another amount, an older day or a used debit does not."""
+    thu = date(2026, 10, 29)
+    debits = [(date(2026, 10, 27), Decimal("150.00"))]
+    assert net_worth.payouts_booked([(thu, Decimal("150.00"))], debits) == [True]
+    assert net_worth.payouts_booked([(thu, Decimal("149.00"))], debits) == [False]
+    assert net_worth.payouts_booked(
+        [(thu, Decimal("150.00"))], [(date(2026, 10, 23), Decimal("150.00"))]
+    ) == [False]
+    two = [(thu, Decimal("150.00")), (thu, Decimal("150.00"))]
+    assert net_worth.payouts_booked(two, debits) == [True, False]
+    assert net_worth.payouts_booked([(thu, Decimal("150.00"))], []) == [False]

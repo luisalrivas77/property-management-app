@@ -534,3 +534,25 @@ def test_the_sources_resolve_a_private_line_the_draft_cites(client_a, app_engine
     assert proof["document_id"] == str(bill)
     assert proof["counterparty_iban_masked"] is not None
     assert CRAFTSMAN_IBAN not in response.text and "Sanitär Beispiel" not in response.text
+
+
+def test_the_average_s_rows_name_their_bookings(client_a, booked, app_engine, auth_a):
+    """§7.47 8 (D641): each row behind the flat's average lists the booked rows it sums, with
+    the bank line's account and day; the rows add up to the average. The card read on a fixed
+    day of 2026, the year the camt fixture's lines are booked in."""
+    from hausbuch.services.property_card import property_card
+
+    with workspace_transaction(app_engine, auth_a.workspace_id) as conn:
+        card = property_card(conn, UUID(booked["pid"]), today=date(2026, 12, 11))
+    average = card.month_average
+    assert average is not None
+    by_key = {p.key.value: p for p in average.parts}
+    [income] = by_key["other_income"].bookings
+    assert str(income.allocation_id) == booked["income_id"]
+    assert (income.account_label, income.booking_date) == ("Mietkonto", date(2026, 6, 30))
+    assert income.amount == Decimal("241.58")
+    [repair] = by_key["other_costs"].bookings
+    assert str(repair.allocation_id) == booked["repair_id"]
+    assert repair.amount == Decimal("-360.18") and repair.transaction_id is not None
+    assert sum((p.year_amount for p in average.parts), Decimal(0)) == average.year_net_cash
+    assert sum((p.per_month for p in average.parts), Decimal(0)) == average.per_month

@@ -279,12 +279,74 @@ def transit_counted(amounts: Sequence[Decimal], card_balance: Decimal | None) ->
     return out
 
 
+def paid_out(
+    credited_on: date,
+    opened_on: date,
+    through: date,
+    sender_history: date | None,
+    *,
+    linked: bool,
+) -> bool:
+    """Phase 10 §7.47 11 (D644, amends phase 6 D292 (3)), 11 Dec 2026: whether a booked
+    transfer credit from an own depot counts in the net worth as money „von <Depot>
+    ausgezahlt, Auszug folgt“, taken off the depot. The mirror of `in_transit`, the roles
+    turned: `credited_on` is the credit's booking day on the receiving account, `opened_on` and
+    `through` that account's anchor day and the last day its balance counts (bank_balance),
+    `sender_history` the day the depot's imported history reaches. It counts when the
+    receiving balance holds the credit while the depot's history ends before the credit's day,
+    so both would count the money; a linked credit never counts (the depot's debit is booked),
+    nor one from a depot without any history (its value reads nothing of its own)."""
+    return in_transit(credited_on, opened_on, through, sender_history, linked=linked)
+
+
+def payouts_booked(
+    payouts: Sequence[tuple[date, Decimal]], debits: Sequence[tuple[date, Decimal]]
+) -> list[bool]:
+    """Phase 10 §7.47 11 (D644 amended, 11 Dec 2026): per payout of one depot (its credit's
+    booking day on the receiving account and its euros, positive, in payment order) whether
+    the depot's own history already holds its cash-out: a debit of the depot (`debits`: its
+    day and its euros, positive) of the same euros booked on the credit's day or up to the
+    transfer window's three banking days before it (rules.matching.transfer_window_end, read
+    backwards). Its value then already lacks the money, so the payout is not taken off again.
+    Each debit stands for one payout only, the earliest that can take it."""
+    from hausbuch.rules.matching import TRANSFER_WINDOW_BANKING_DAYS, subtract_banking_days
+
+    free = sorted(debits)
+    out = []
+    for day, amount in payouts:
+        earliest = subtract_banking_days(day, TRANSFER_WINDOW_BANKING_DAYS)
+        hit = next(
+            (i for i, (d, a) in enumerate(free) if a == amount and earliest <= d <= day), None
+        )
+        if hit is not None:
+            free.pop(hit)
+        out.append(hit is not None)
+    return out
+
+
+def payout_counted(amounts: Sequence[Decimal], depot_value: Decimal) -> list[Decimal]:
+    """Phase 10 §7.47 11 (D644): what each payout of one depot takes off its value, `amounts`
+    (positive) in payment order: each in full until the depot's value (its other lines'
+    sum) reaches 0, the one crossing 0 in part, the later ones 0. A depot at or below 0 gives
+    nothing, so a payout never makes a depot a debt."""
+    room = max(depot_value, Decimal("0"))
+    out = []
+    for amount in amounts:
+        take = min(amount, room)
+        out.append(take)
+        room -= take
+    return out
+
+
 __all__ = [
     "Part",
     "Totals",
     "bank_balance",
     "class_of",
     "in_transit",
+    "paid_out",
+    "payout_counted",
+    "payouts_booked",
     "transit_counted",
     "loan_balance",
     "split",

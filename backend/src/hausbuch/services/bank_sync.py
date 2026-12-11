@@ -852,7 +852,12 @@ def connections_overview(conn: Connection) -> BankConnectionsOverview:
             reason_text = failed_card_text(
                 run.error_code, code, credential_slot=row.credential_slot, bank_name=bank_name
             )[0]
-        fetched = run.finished_at if run is not None and run.finished_at else row.last_sync_at
+        # §7.47 5 (D638): the last successful fetch; a refused or failed latest run apart
+        refused = (
+            (run.finished_at or row.last_sync_at)
+            if state in (ConnectionState.REFUSED, ConnectionState.FAILED)
+            else None
+        )
         banks.setdefault(row.bank_code, []).append(
             (
                 BankOverviewAccount(
@@ -861,7 +866,8 @@ def connections_overview(conn: Connection) -> BankConnectionsOverview:
                     state=state,
                     reason=reason,
                     reason_text=reason_text,
-                    last_fetch_at=fetched,
+                    last_fetch_at=row.last_sync_at,
+                    refused_at=refused,
                 ),
                 bank_name,
             )
@@ -875,6 +881,7 @@ def connections_overview(conn: Connection) -> BankConnectionsOverview:
                 last_fetch_at=max(
                     (a.last_fetch_at for a, _ in members if a.last_fetch_at), default=None
                 ),
+                refused_at=max((a.refused_at for a, _ in members if a.refused_at), default=None),
                 accounts=[a for a, _ in members],
             )
             for code, members in banks.items()

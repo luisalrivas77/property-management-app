@@ -21,6 +21,8 @@ import { DetailLayout, DetailPanel, useDetail } from "@/components/DetailPanel";
 import { Card, CardHead, Chip, LinkCard, LinkRow, PanelBody, RowList } from "@/components/kit";
 import {
   AreaPanel,
+  SurplusPanel,
+  SurplusPartPanel,
   CostPanel,
   costsTerms,
   FlatEditPanel,
@@ -174,6 +176,8 @@ function List({
   const split = useDetail("split");
   const milestones = useDetail("kaufmeilen");
   const planShare = useDetail("plananteil");
+  const surplus = useDetail("ueberschuss"); // §7.47 8 (D641)
+  const surplusPart = useDetail("ueberschussteil");
   const edit = useDetail("bearbeiten");
   const persons = useDetail("personen");
 
@@ -283,6 +287,11 @@ function List({
     );
   } else if (persons.id) {
     panel = <PersonsPanel owners={data.owners.length} tenants={data.tenants.length} onClose={persons.close} />;
+  } else if (surplusPart.id && splitId(surplusPart.id) && byId(splitId(surplusPart.id)!.propertyId)) {
+    const open = splitId(surplusPart.id)!;
+    panel = <SurplusPartPanel flat={byId(open.propertyId)!} partKey={open.rest} onClose={surplusPart.close} />;
+  } else if (surplus.id && byId(surplus.id)) {
+    panel = <SurplusPanel flat={byId(surplus.id)!} onClose={surplus.close} />;
   } else if (planShare.id && byId(planShare.id)) {
     panel = (
       <PlanSharePanel

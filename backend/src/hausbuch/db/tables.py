@@ -283,6 +283,20 @@ tenant_iban = Table(
     _created_at(),
 )
 
+# Phase 10 §7.47 2 (D635, migration 0071): an account's extra (clearing) IBANs.
+account_extra_iban = Table(
+    "account_extra_iban",
+    metadata,
+    _id(),
+    _workspace_id(),
+    _uuid("account_id"),
+    _text("iban_masked"),
+    Column("iban_hmac", LargeBinary, nullable=False),
+    _uuid("transaction_id", nullable=True),
+    _timestamp("removed_at", nullable=True, default=False),
+    _created_at(),
+)
+
 # --- Tenancy -----------------------------------------------------------------
 
 tenancy = Table(

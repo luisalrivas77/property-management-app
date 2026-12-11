@@ -62,15 +62,18 @@ from typing import Any, Literal
 from uuid import UUID
 
 from sqlalchemy import Connection, Row, Select, and_, exists, func, or_, select, union
+from sqlalchemy.dialects.postgresql import UUID as PG_UUID
 
 from hausbuch.ai.requests import load_prompt
 from hausbuch.db.tables import account as account_table
+from hausbuch.db.tables import account_extra_iban as extra_iban_table
 from hausbuch.db.tables import ai_call as ai_call_table
 from hausbuch.db.tables import allocation as allocation_table
 from hausbuch.db.tables import carried_counterparty as carry_table
 from hausbuch.db.tables import document as document_table
 from hausbuch.db.tables import document_extraction as extraction_table
 from hausbuch.db.tables import document_link as link_table
+from hausbuch.db.tables import event as event_table
 from hausbuch.db.tables import loan as loan_table
 from hausbuch.db.tables import matching_rule as rule_table
 from hausbuch.db.tables import possible_duplicate as duplicate_table
@@ -134,6 +137,7 @@ from hausbuch.schemas.enums import (
     ExtractionKind,
     ImportStatus,
 )
+from hausbuch.schemas.events import EventType
 from hausbuch.schemas.loan import LoanTerms
 from hausbuch.schemas.tax import TaxInputKind
 
@@ -2254,16 +2258,38 @@ def waiting_lines(conn: Connection, kind: str, entity_id: UUID) -> list[UUID]:
         # A card account's confirmed payment IBAN counts as its own (D176 (4)): confirming
         # it re-checks the debits to it that wait.
         own_iban = func.coalesce(account_table.c.iban_hmac, account_table.c.payment_iban_hmac)
-        owner = conn.execute(
+        found = conn.execute(
             select(own_iban).where(
                 account_table.c.id == entity_id,
                 account_table.c.purpose == AccountPurpose.PRIVATE.value,
-                own_iban.is_not(None),
             )
-        ).scalar_one_or_none()
-        if owner is None:
+        ).one_or_none()
+        if found is None:
             return []
-        query = query.where(carried.has_iban(owner))
+        # §7.47 2 (D635): the account's extra IBANs too, a forgotten one included (its lines
+        # wait for a person again)
+        x = extra_iban_table.c
+        ibans = [found[0]] if found[0] is not None else []
+        ibans += conn.execute(select(x.iban_hmac).where(x.account_id == entity_id)).scalars()
+        # §7.47 9 (D642): the IBANs the transfer tick taught it, a forgotten one included (its
+        # lines are matched again after „Vergessen“): the IBAN of each account.iban_learned's
+        # line, as the payload names the trigger, never an IBAN (enqueue)
+        e = event_table.c
+        learned = select(e.payload["transaction_id"].astext.cast(PG_UUID(as_uuid=True))).where(
+            e.entity_id == entity_id,
+            e.type == EventType.ACCOUNT_IBAN_LEARNED.value,
+        )
+        taught = transaction_table
+        ibans += [
+            h
+            for h in conn.execute(
+                select(carried.iban_hmac(taught)).where(taught.c.id.in_(learned))
+            ).scalars()
+            if h is not None
+        ]
+        if not ibans:
+            return []
+        query = query.where(carried.iban_in(ibans))
     elif kind == enqueue.TRIGGER_PRIVATE_LINES:
         private = conn.execute(
             select(account_table.c.id).where(

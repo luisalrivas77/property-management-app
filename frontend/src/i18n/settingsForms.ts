@@ -140,7 +140,8 @@ export const settingsForms = defineMessages({
     chipWaiting: "wartet auf Freigabe",
     chipNever: "noch nicht abgerufen",
     accountLabel: (n: number): string => (n === 1 ? "Konto" : "Konten"),
-    lastFetch: "Letzter Abruf",
+    lastFetch: "Zuletzt abgerufen",
+    refusedOn: "Abgelehnt am",
     stateLabel: "Zustand",
     refusedWith: (state: string, reason: string) => `${state} · ${reason}`,
     reasonWord: (reason: string): string =>
@@ -323,7 +324,8 @@ export const settingsForms = defineMessages({
     chipWaiting: "waiting for approval",
     chipNever: "not fetched yet",
     accountLabel: (n) => (n === 1 ? "Account" : "Accounts"),
-    lastFetch: "Last fetch",
+    lastFetch: "Last fetched",
+    refusedOn: "Refused on",
     stateLabel: "State",
     refusedWith: (state, reason) => `${state} · ${reason}`,
     reasonWord: (reason: string): string =>

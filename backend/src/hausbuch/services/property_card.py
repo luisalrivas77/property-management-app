@@ -25,15 +25,21 @@ from uuid import UUID
 
 from sqlalchemy import Connection, select
 
+from hausbuch.db.tables import account as account_table
 from hausbuch.db.tables import rent_schedule as rent_table
 from hausbuch.db.tables import tenancy as tenancy_table
+from hausbuch.db.tables import transaction as transaction_table
 from hausbuch.rules.errors import RuleError
+from hausbuch.rules.performance import average_parts
 from hausbuch.rules.performance.rest_of_year import month_plan_of
 from hausbuch.rules.rent import rent_at
 from hausbuch.rules.tax.rounding import cents
 from hausbuch.schemas.enums import EntityType, OperatingCostsTerms
 from hausbuch.schemas.loan import Loan
 from hausbuch.schemas.property import (
+    AverageBooking,
+    AveragePart,
+    AveragePartKey,
     CardLoan,
     CardMonthPlan,
     CardTenancyRent,
@@ -45,7 +51,7 @@ from hausbuch.schemas.tenancy import RentScheduleEntry
 
 from .errors import NotFoundError
 from .loans import balance_on, list_loans
-from .performance import first_full_month, running_year_cash
+from .performance import first_full_month, running_year
 from .properties import get_property
 from .tax import draft_facts
 from .units import list_units
@@ -181,21 +187,72 @@ def _month_figures(
     if starts > today:
         return {"month_plan": plan, "month_average": None, "average_starts": starts}
     try:
-        got_year = running_year_cash(facts, terms, today)
+        got_year = running_year(facts, terms, today)
     except RuleError:
         return {"month_plan": plan, "month_average": None}
     if got_year is None:
         return {"month_plan": plan, "month_average": None}
-    year, first, last = got_year
+    year, first, last, parts = got_year
     ended = prop.ownership_ended_on
-    average = CardYearAverage(
+    months = last - first + 1
+    average = cents(year / months)
+    average_card = CardYearAverage(
         year=today.year,
         year_net_cash=year,
         from_month=first,
         through_month=last,
-        months=last - first + 1,
-        per_month=cents(year / (last - first + 1)),
+        months=months,
+        per_month=average,
         handover=prop.purchase_date if prop.purchase_date.year == today.year else None,
         ownership_end=ended if ended is not None and ended.year == today.year else None,
+        parts=_parts(conn, parts, months, average),
     )
-    return {"month_plan": plan, "month_average": average}
+    return {"month_plan": plan, "month_average": average_card}
+
+
+def _parts(
+    conn: Connection, parts: list[average_parts.Part], months: int, average: Decimal
+) -> list[AveragePart]:
+    """§7.47 8 (D641): the rows behind the average, each with its booked rows, their bank
+    lines' account and counterparty read in one query."""
+    ids = sorted({a.transaction_id for p in parts for a in p.lines if a.transaction_id}, key=str)
+    lines = {}
+    if ids:
+        t, acc = transaction_table.c, account_table.c
+        lines = {
+            r.id: r
+            for r in conn.execute(
+                select(t.id, t.account_id, acc.label, t.counterparty_name)
+                .join(account_table, acc.id == t.account_id)
+                .where(t.id.in_(ids))
+            )
+        }
+    monthly = average_parts.per_month([p.year_amount for p in parts], months, average)
+    out = []
+    for part, each in zip(parts, monthly, strict=True):
+        bookings = []
+        for a in sorted(part.lines, key=lambda a: (a.booking_date, str(a.allocation_id))):
+            line = lines.get(a.transaction_id) if a.transaction_id else None
+            bookings.append(
+                AverageBooking(
+                    allocation_id=a.allocation_id,
+                    transaction_id=a.transaction_id,
+                    account_id=line.account_id if line else None,
+                    account_label=line.label if line else None,
+                    booking_date=a.booking_date,
+                    counterparty=line.counterparty_name if line else None,
+                    category=a.category,
+                    amount=a.amount,
+                )
+            )
+        out.append(
+            AveragePart(
+                key=AveragePartKey(part.key),
+                year_amount=part.year_amount,
+                booked=part.booked,
+                forecast=part.forecast,
+                per_month=each,
+                bookings=bookings,
+            )
+        )
+    return out

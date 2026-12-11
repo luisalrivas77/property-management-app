@@ -22,6 +22,7 @@ from hausbuch.db.tables import account as account_table
 from hausbuch.db.tables import allocation as allocation_table
 from hausbuch.db.tables import event as event_table
 from hausbuch.db.tables import transfer_link as link_table
+from hausbuch.rules.errors import RuleError
 from hausbuch.schemas.allocation import (
     AllocationCategory,
     AllocationDraft,
@@ -35,8 +36,8 @@ from hausbuch.schemas.household import (
     TransferLinkRequest,
     TransferMatchedBy,
 )
-from hausbuch.services import accounts, allocations, matching, statements, transfers
-from hausbuch.services.errors import ConflictError
+from hausbuch.services import accounts, allocations, matching, review, statements, transfers
+from hausbuch.services.errors import ConflictError, NotFoundError
 from hausbuch.services.iban import protect_iban
 
 pytestmark = pytest.mark.db
@@ -218,10 +219,11 @@ def test_the_outcome_read_from_the_tables(world, bank):
     # A line naming the paying account's own IBAN: another own account holds it.
     own = bank.line(MONDAY, "-1.00", name="Selbst", iban=PRIVATE_IBAN)
     assert world.query(accounts.transfer_iban_outcome, a.account_id, own) is T.OWN_ACCOUNT
-    # The account holds another IBAN: never replaced; the same one is known.
+    # The depot holds another IBAN: never replaced; §7.47 2 (D635): the line's is learned as an
+    # extra (clearing) IBAN; the same one is known.
     other = protect_iban(FRIEND_IBAN, TEST_IBAN_KEY)
     _set_iban(world, a.account_id, other.masked, other.hmac)
-    assert world.query(accounts.transfer_iban_outcome, a.account_id, out) is T.HAS_IBAN
+    assert world.query(accounts.transfer_iban_outcome, a.account_id, out) is T.LEARNED
     same = protect_iban(DEPOT_IBAN, TEST_IBAN_KEY)
     _set_iban(world, a.account_id, same.masked, same.hmac)
     assert world.query(accounts.transfer_iban_outcome, a.account_id, out) is T.KNOWN
@@ -463,34 +465,81 @@ def quiet_imports(monkeypatch) -> None:
     monkeypatch.setattr(statements, "_on_reconciled", lambda ctx, import_id: None)
 
 
-def test_a_depot_whose_statements_print_another_iban_learns_nothing(
+def test_a_depot_whose_statements_print_another_iban_learns_it_as_an_extra_iban(
     world, bank, blob_store, quiet_imports
 ):
-    """The bank line names DEPOT_IBAN; depot A's imported statement prints another IBAN. Learning
-    the line's IBAN would make the import refuse A's next statement (statement.account_mismatch):
-    the tick is greyed on the card, the write refuses it, nothing is learned and the next
-    statement still imports. Depot B, without a statement, still learns."""
+    """§7.47 2 (D635, replacing §7.45's refusal): the bank line names DEPOT_IBAN, depot A's
+    imported statement prints another IBAN. The tick adds DEPOT_IBAN as A's extra (clearing)
+    IBAN, never as A's own, so the next statement still imports; the next payment naming it
+    is linked by the matcher."""
     from test_depot_pdf import IBAN as PRINTED
 
     a, _b, out, in_a, in_b = _ambiguous(world, bank)
     _statement(world, blob_store, a.account_id, PRINTED)
-    assert world.query(accounts.depot_printed_ibans) == {
-        a.account_id: frozenset({protect_iban(PRINTED, TEST_IBAN_KEY).masked})
-    }
     card = _card(world, out)
-    assert {c.id: c.link_tick for c in card.candidates} == {
-        in_a: T.STATEMENT_OTHER,
-        in_b: T.LEARNED,
-    }
-    assert world.query(accounts.transfer_iban_outcome, a.account_id, out) is T.STATEMENT_OTHER
-
+    assert {c.id: c.link_tick for c in card.candidates} == {in_a: T.LEARNED, in_b: T.LEARNED}
     link = _link(world, out, in_a, tick=True)
-    assert link.iban_learned is T.STATEMENT_OTHER
-    assert link.id is not None  # the link stands
-    assert _iban(world, a.account_id) is None
-    assert _events(world, "account.iban_learned") == []
+    assert link.iban_learned is T.LEARNED
+    assert _iban(world, a.account_id) is None  # the depot's own IBAN stays its statements'
+    [added] = _events(world, "account.iban_added")
+    assert added.entity_id == a.account_id and added.payload["transaction_id"] == str(out)
+    assert [x.iban_masked for x in _account(world, a.account_id).extra_ibans] == [
+        protect_iban(DEPOT_IBAN, TEST_IBAN_KEY).masked
+    ]
     nxt = _statement(world, blob_store, a.account_id, PRINTED, salt="next")
     assert nxt.account_id == a.account_id
+    later_in = a.line(date(2026, 11, 2), "300.00", purpose="Einzahlung")
+    _book(world, later_in, "300.00", C.INTERNAL_TRANSFER_IN)
+    later = bank.line(date(2026, 11, 2), "-300.00", name="Depotbank", iban=DEPOT_IBAN)
+    world.cmd(matching.match_line, later, iban_key=TEST_IBAN_KEY, ai_available=False)
+    assert _linked_to(world, later) == [later_in]
+
+
+def _linked_to(world: World, out_tx) -> list:
+    return world.query(
+        lambda c: list(
+            c.execute(
+                select(link_table.c.in_transaction_id).where(
+                    link_table.c.out_transaction_id == out_tx, link_table.c.superseded_by.is_(None)
+                )
+            ).scalars()
+        )
+    )
+
+
+def test_a_depot_holding_an_iban_learns_a_second_and_forgets_it(world, bank):
+    """§7.47 2 (D635): a depot that holds its own IBAN learns the clearing IBAN a payment names
+    as an extra IBAN (the tick no longer says has_iban); the next payment naming it is linked
+    by the matcher; „Vergessen“ removes it (account.iban_removed) and the next payment naming
+    it waits for a person again."""
+    a, _b, out, in_a, _in_b = _ambiguous(world, bank)
+    own = protect_iban(FRIEND_IBAN, TEST_IBAN_KEY)
+    _set_iban(world, a.account_id, own.masked, own.hmac)
+    assert _candidate_tick(world, out, in_a) is T.LEARNED
+    assert _link(world, out, in_a, tick=True).iban_learned is T.LEARNED
+    assert _iban(world, a.account_id) == own.masked  # never replaced
+    [extra] = _account(world, a.account_id).extra_ibans
+    assert extra.iban_masked == protect_iban(DEPOT_IBAN, TEST_IBAN_KEY).masked
+    # the same IBAN again is known
+    again = bank.line(date(2026, 10, 20), "-1.00", name="Depotbank", iban=DEPOT_IBAN)
+    assert world.query(accounts.transfer_iban_outcome, a.account_id, again) is T.KNOWN
+    later_in = a.line(date(2026, 11, 2), "300.00", purpose="Einzahlung")
+    _book(world, later_in, "300.00", C.INTERNAL_TRANSFER_IN)
+    later = bank.line(date(2026, 11, 2), "-300.00", name="Depotbank", iban=DEPOT_IBAN)
+    world.cmd(matching.match_line, later, iban_key=TEST_IBAN_KEY, ai_available=False)
+    assert _linked_to(world, later) == [later_in]
+
+    shown = world.cmd(accounts.forget_extra_iban, a.account_id, extra.id)
+    assert shown.extra_ibans == [] and shown.iban_masked == own.masked
+    [removed] = _events(world, "account.iban_removed")
+    assert removed.payload["extra_iban_id"] == str(extra.id)
+    with pytest.raises(NotFoundError):
+        world.cmd(accounts.forget_extra_iban, a.account_id, extra.id)
+    last_in = a.line(date(2026, 12, 1), "200.00", purpose="Einzahlung")
+    _book(world, last_in, "200.00", C.INTERNAL_TRANSFER_IN)
+    last = bank.line(date(2026, 12, 1), "-200.00", name="Depotbank", iban=DEPOT_IBAN)
+    world.cmd(matching.match_line, last, iban_key=TEST_IBAN_KEY, ai_available=False)
+    assert _linked_to(world, last) == []
 
 
 def test_a_depot_whose_statements_print_the_named_iban_learns_it(
@@ -513,3 +562,152 @@ def test_a_depot_whose_statements_print_no_iban_learns_it(world, bank, blob_stor
     assert _candidate_tick(world, out, in_a) is T.LEARNED
     assert _link(world, out, in_a, tick=True).iban_learned is T.LEARNED
     assert _iban(world, a.account_id) is not None
+
+
+# --- §7.47 9 (D642): a tick on a depot without statements, checked by its first statement -----
+
+
+def _learned_then_statement(world, bank, blob_store, printed):
+    """Depot A has no statement; the tick teaches it DEPOT_IBAN as its own; then its first
+    statement, printing `printed`, is imported."""
+    a, _b, out, in_a, _in_b = _ambiguous(world, bank)
+    assert _link(world, out, in_a, tick=True).iban_learned is T.LEARNED
+    _statement(world, blob_store, a.account_id, printed)
+    return a, out
+
+
+def _depot_cards(world: World):
+    return world.query(accounts.depot_iban_items)
+
+
+def test_a_first_statement_printing_another_iban_imports_and_asks(
+    world, bank, blob_store, quiet_imports
+):
+    from test_depot_pdf import IBAN as PRINTED
+
+    a, out = _learned_then_statement(world, bank, blob_store, PRINTED)  # no account_mismatch
+    [card] = _depot_cards(world)
+    assert card.account_id == a.account_id and card.kind == "depot_iban_check"
+    assert [i for i in world.query(review.inbox, TODAY) if i.kind == "depot_iban_check"] == [card]
+    assert "IBAN" in card.question and "DE" not in card.reasoning  # quotes no IBAN
+
+    shown = world.cmd(
+        accounts.keep_learned_as_clearing, blob_store, a.account_id, iban_key=TEST_IBAN_KEY
+    )
+    assert shown.iban_masked == protect_iban(PRINTED, TEST_IBAN_KEY).masked
+    assert [x.iban_masked for x in shown.extra_ibans] == [
+        protect_iban(DEPOT_IBAN, TEST_IBAN_KEY).masked
+    ]
+    assert shown.iban_learned is False
+    assert _depot_cards(world) == []
+    [added] = _events(world, "account.iban_added")
+    assert added.payload["transaction_id"] == str(out)
+    with pytest.raises(ConflictError):  # nothing to decide any more
+        world.cmd(
+            accounts.keep_learned_as_clearing, blob_store, a.account_id, iban_key=TEST_IBAN_KEY
+        )
+    # the next statement imports by its own IBAN; a payment naming the clearing IBAN is A's
+    nxt = _statement(world, blob_store, a.account_id, PRINTED, salt="next")
+    assert nxt.account_id == a.account_id
+    later_in = a.line(date(2026, 11, 2), "300.00", purpose="Einzahlung")
+    _book(world, later_in, "300.00", C.INTERNAL_TRANSFER_IN)
+    later = bank.line(date(2026, 11, 2), "-300.00", name="Depotbank", iban=DEPOT_IBAN)
+    world.cmd(matching.match_line, later, iban_key=TEST_IBAN_KEY, ai_available=False)
+    assert _linked_to(world, later) == [later_in]
+
+
+def test_forgetting_the_learned_iban_ends_the_card(world, bank, blob_store, quiet_imports):
+    from test_depot_pdf import IBAN as PRINTED
+
+    a, _out = _learned_then_statement(world, bank, blob_store, PRINTED)
+    assert len(_depot_cards(world)) == 1
+    world.cmd(accounts.forget_learned_iban, a.account_id)
+    assert _iban(world, a.account_id) is None
+    assert _depot_cards(world) == []
+
+
+def test_a_first_statement_printing_the_learned_iban_asks_nothing(
+    world, bank, blob_store, quiet_imports
+):
+    _learned_then_statement(world, bank, blob_store, DEPOT_IBAN)
+    assert _depot_cards(world) == []
+
+
+def test_a_confirmed_iban_still_refuses_another_statement(world, bank, blob_store, quiet_imports):
+    """The import is relaxed only while the depot's IBAN is the tick's."""
+    from test_depot_pdf import IBAN as PRINTED
+
+    a, _b, _out, _in_a, _in_b = _ambiguous(world, bank)
+    own = protect_iban(FRIEND_IBAN, TEST_IBAN_KEY)
+    _set_iban(world, a.account_id, own.masked, own.hmac)
+    with pytest.raises(RuleError):
+        _statement(world, blob_store, a.account_id, PRINTED)
+
+
+def _keep(world: World, blob_store, depot: Private):
+    return world.cmd(
+        accounts.keep_learned_as_clearing, blob_store, depot.account_id, iban_key=TEST_IBAN_KEY
+    )
+
+
+def test_forgetting_an_extra_iban_switches_back_on_the_rules_its_learning_switched_off(
+    world, bank, monkeypatch
+):
+    """§7.47 2 (D635): the account.iban_added event lists the rules the learning switched off;
+    „Vergessen“ on the extra IBAN switches them on again (rule.enabled)."""
+    from db.test_services_private_matching import _answer_line
+
+    from hausbuch.db.tables import matching_rule as rule_table
+
+    monkeypatch.setattr(accounts, "has_payee_answers", lambda conn, named: False)
+    earlier = bank.line(
+        date(2026, 9, 1), "-500.00", name="Depotbank", iban=DEPOT_IBAN, purpose="Sparplan"
+    )
+    _answer_line(world, earlier, "-500.00", "hh_investment", learn=True)
+    a, _, out, in_a, _ = _ambiguous(world, bank)
+    own = protect_iban(FRIEND_IBAN, TEST_IBAN_KEY)
+    _set_iban(world, a.account_id, own.masked, own.hmac)
+    rules = lambda: world.query(  # noqa: E731
+        lambda c: c.execute(select(rule_table.c.id, rule_table.c.enabled)).all()
+    )
+    [(rule_id, on)] = rules()
+    assert on is True
+    assert _link(world, out, in_a, tick=True).iban_learned is T.LEARNED
+    assert rules() == [(rule_id, False)]
+    [added] = _events(world, "account.iban_added")
+    assert added.payload["rules_switched_off"] == [str(rule_id)]
+    [extra] = _account(world, a.account_id).extra_ibans
+    world.cmd(accounts.forget_extra_iban, a.account_id, extra.id)
+    assert rules() == [(rule_id, True)]
+    [removed] = _events(world, "account.iban_removed")
+    assert removed.payload["rules_switched_on"] == [str(rule_id)]
+
+
+def test_forgetting_the_learned_iban_matches_its_waiting_lines_again(world, bank):
+    """§7.47 9 (D642), and every D593 forget: the lines naming the forgotten IBAN that wait in
+    Zu prüfen are matched again. The account trigger reads the IBAN from the learned event's
+    line (the job names the account, never an IBAN), so it still finds them once the account
+    holds none; linked and booked lines stay as they are."""
+    from sqlalchemy import text
+
+    from hausbuch.jobs import enqueue
+
+    a, _b, out, in_a, _in_b = _ambiguous(world, bank)
+    _link(world, out, in_a, tick=True)
+    waiting = bank.line(date(2026, 11, 3), "-120.00", name="Depotbank", iban=DEPOT_IBAN)
+    world.query(lambda c: c.execute(text("DELETE FROM procrastinate_jobs")))
+    world.cmd(accounts.forget_learned_iban, a.account_id)
+    assert _iban(world, a.account_id) is None
+    found = world.query(matching.waiting_lines, enqueue.TRIGGER_ACCOUNT, a.account_id)
+    assert found == [waiting]
+    queued = world.query(
+        lambda c: list(
+            c.execute(
+                text(
+                    "SELECT args->>'trigger' FROM procrastinate_jobs"
+                    " WHERE task_name = 'rematch_waiting' AND status = 'todo'"
+                )
+            ).scalars()
+        )
+    )
+    assert queued == [enqueue.waiting_trigger(enqueue.TRIGGER_ACCOUNT, a.account_id)]

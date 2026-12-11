@@ -13,7 +13,7 @@ from db.matching_support import TENANT_IBAN, World
 from hausbuch.schemas.tenancy import RecentRent
 from hausbuch.services import matching
 from hausbuch.services.errors import NotFoundError
-from hausbuch.services.tenancy_rents import tenancy_recent_rents
+from hausbuch.services.tenancy_rents import rent_months, tenancy_recent_rents
 
 pytestmark = pytest.mark.db
 
@@ -53,3 +53,39 @@ def test_no_month_before_the_move_in_and_404_for_an_unknown_tenancy(world):
     assert before.rows == []
     with pytest.raises(NotFoundError):
         world.query(tenancy_recent_rents, uuid4(), today=date(2024, 4, 2))
+
+
+def test_a_rent_paid_late_in_the_month_counts_for_the_next(world):
+    """Phase 10 §7.47 6 (D639, Luis: „Late in the month = next month“): a rent naming no month,
+    booked in a month's last 5 calendar days, counts for the next month when that month has no
+    rent of its own; the current month's late rent so leaves the current row."""
+    tenancy = world.tenancy(start=date(2024, 1, 1))
+    for on in (date(2024, 1, 29), date(2024, 2, 27), date(2024, 3, 28)):
+        _paid(world, on)
+
+    got = world.query(tenancy_recent_rents, tenancy, today=date(2024, 3, 30), months=3)
+
+    due = Decimal("1280.00")
+    assert [(r.month, r.received) for r in got.rows] == [
+        (date(2024, 3, 1), due),  # the 27 Feb rent; the 28 Mar one is April's
+        (date(2024, 2, 1), due),  # the 29 Jan rent
+        (date(2024, 1, 1), Decimal("0.00")),
+    ]
+
+
+def test_a_late_rent_stays_when_the_next_month_has_its_own():
+    """D639: the next month's own rent (booked in it outside its last 5 days, or naming it)
+    keeps a late rent in its booking month."""
+    late, early = date(2024, 2, 27), date(2024, 3, 3)
+    amount = Decimal("1280.00")
+    assert rent_months([(amount, None, late), (amount, None, early)]) == {
+        date(2024, 2, 1): amount,
+        date(2024, 3, 1): amount,
+    }
+    named = [(amount, None, late), (amount, date(2024, 3, 1), date(2024, 2, 20))]
+    assert rent_months(named) == {date(2024, 2, 1): amount, date(2024, 3, 1): amount}
+    # naming its month, a rent booked late keeps it
+    assert rent_months([(amount, date(2024, 2, 1), late)]) == {date(2024, 2, 1): amount}
+    # a 30-day month's last 5 days start on the 26th
+    assert rent_months([(amount, None, date(2024, 4, 25))]) == {date(2024, 4, 1): amount}
+    assert rent_months([(amount, None, date(2024, 4, 26))]) == {date(2024, 5, 1): amount}

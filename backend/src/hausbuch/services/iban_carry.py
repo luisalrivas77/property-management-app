@@ -17,6 +17,7 @@ from sqlalchemy import exists, func, or_, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
 from hausbuch.db.tables import account as account_table
+from hausbuch.db.tables import account_extra_iban as extra_iban_table
 from hausbuch.db.tables import allocation as allocation_table
 from hausbuch.db.tables import carried_counterparty as carry_table
 from hausbuch.db.tables import matching_rule as rule_table
@@ -229,14 +230,20 @@ def rematch_carried(
                 .order_by(tenant_iban_table.c.tenant_id)
             ).scalars()
         ]
-        acc = account_table.c
+        acc, x = account_table.c, extra_iban_table.c
+        # §7.47 2 (D635): a depot holding the carried IBAN as its extra (clearing) IBAN too
+        extra = select(x.account_id).where(x.iban_hmac.in_(hmacs), x.removed_at.is_(None))
         triggers += [
             (enqueue.TRIGGER_ACCOUNT, own_id)
             for own_id in conn.execute(
                 select(acc.id)
                 .where(
                     acc.id != account_id,
-                    or_(acc.iban_hmac.in_(hmacs), acc.payment_iban_hmac.in_(hmacs)),
+                    or_(
+                        acc.iban_hmac.in_(hmacs),
+                        acc.payment_iban_hmac.in_(hmacs),
+                        acc.id.in_(extra),
+                    ),
                 )
                 .order_by(acc.id)
             ).scalars()

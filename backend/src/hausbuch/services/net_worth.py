@@ -103,6 +103,7 @@ from hausbuch.db.tables import statement_import as import_table
 from hausbuch.db.tables import transaction as transaction_table
 from hausbuch.db.tables import valuation_snapshot as snapshot_table
 from hausbuch.rules import errors as E
+from hausbuch.rules import matching as rules_matching
 from hausbuch.rules import net_worth as rules
 from hausbuch.rules import valuation
 from hausbuch.rules.errors import RuleError
@@ -139,7 +140,7 @@ from .loans import list_loans
 from .prices.overview import kept_positions
 from .reminders import idle_cards
 from .scenarios import estimate_on_day
-from .transfers import _current_links, _own_account_sets
+from .transfers import _current_links, _own_account_sets, portfolio_answers
 from .transfers import _last_days as history_ends  # D162 amended (9)'s history end
 
 C = NetWorthClass
@@ -251,19 +252,29 @@ class _Item:
 @dataclass(frozen=True)
 class _Transit:
     """A booked transfer from an own account to another (phase 6 D292 (3)): the debit, the
-    euros it sent and the one own account its counterparty IBAN names."""
+    euros it sent and the one own account its counterparty IBAN names. With `payout` (phase 10
+    §7.47 11, D644) the credit of a payout from a depot: `account_id` is then the
+    account the credit is booked on and `receiver` the depot its IBAN names."""
 
     transaction_id: UUID
-    account_id: UUID  # the sending account
+    account_id: UUID  # the sending account (with `payout`: the receiving one)
     paid_on: date
-    amount: Decimal  # positive: the transfer rows of the debit, a deposit fee left out
-    receiver: UUID
+    amount: Decimal  # positive: the transfer rows of the line, a deposit fee left out
+    receiver: UUID  # the account named (with `payout`: the depot that paid)
     linked: bool  # a leg of a current transfer link
+    payout: bool = False
 
 
 _TRANSFER_OUT = frozenset(
     {AllocationCategory.INTERNAL_TRANSFER_OUT.value, AllocationCategory.OWNER_TRANSFER_OUT.value}
 )
+_TRANSFER_IN = frozenset(
+    {AllocationCategory.INTERNAL_TRANSFER_IN.value, AllocationCategory.OWNER_TRANSFER_IN.value}
+)
+# §7.47 11 (D644): the accounts a payout can come from. A depot only: an exchange's history
+# end (transfers._last_days) reads statement lines, and an exchange has none (its movements
+# come from its own export), so rules.paid_out would never count one.
+_PAYERS = frozenset({AccountKind.DEPOT.value})
 
 
 def _transfers_out(conn: Connection) -> list[_Transit]:
@@ -276,18 +287,26 @@ def _transfers_out(conn: Connection) -> list[_Transit]:
 
     Phase 6 §19 (b″) D437 amended (2), 8 Dec 2026: the counterparty IBAN is the line's own,
     else the one carried from its CSV twin (services.carried_iban), so a DKB PDF line, which
-    prints no IBAN, counts in transit like its CSV copy would."""
+    prints no IBAN, counts in transit like its CSV copy would.
+
+    Phase 10 §7.47 11 (D644): the same query also reads the credits whose live rows are all
+    confirmed transfers in and whose counterparty IBAN (an extra IBAN of §7.47 2 included)
+    names exactly one own depot other than its own account (`payout`). D644 amended
+    (11 Dec 2026): a payout whose cash-out the depot's own lines already hold
+    (rules.payouts_booked) is left out, so it is never taken off the depot twice; one more
+    read, only when a payout is found."""
     t, a, imp = transaction_table.c, allocation_table.c, import_table.c
     out_rows = select(a.transaction_id).where(
         a.status == AllocationStatus.CONFIRMED.value,
         a.amount != 0,
-        a.category.in_(sorted(_TRANSFER_OUT)),
+        a.category.in_(sorted(_TRANSFER_OUT | _TRANSFER_IN)),
     )
     rows = conn.execute(
         select(
             t.id,
             t.account_id,
             t.booking_date,
+            t.amount.label("tx_amount"),
             carried_iban.iban_hmac().label("counterparty_iban_hmac"),
             a.category,
             a.amount,
@@ -297,7 +316,7 @@ def _transfers_out(conn: Connection) -> list[_Transit]:
         .join(allocation_table, a.transaction_id == t.id)
         .where(
             t.id.in_(out_rows),
-            t.amount < 0,
+            t.amount != 0,
             t.excluded_as_duplicate_of.is_(None),
             carried_iban.iban_hmac().is_not(None),
             imp.status == ImportStatus.RECONCILED.value,
@@ -318,33 +337,91 @@ def _transfers_out(conn: Connection) -> list[_Transit]:
         for leg in (link.out_transaction_id, link.in_transaction_id)
         if leg is not None
     }
+    payers: set[UUID] | None = None
+    answers: dict[UUID, UUID] | None = None
     found = []
     for tx_id, parts in by_line.items():
         if any(p.status != AllocationStatus.CONFIRMED.value for p in parts):
             continue
-        if any(
-            p.category not in _TRANSFER_OUT and p.category != AllocationCategory.BANK_FEES.value
-            for p in parts
-        ):
-            continue
-        amount = -sum((p.amount for p in parts if p.category in _TRANSFER_OUT), ZERO)
         first = parts[0]
-        receivers = owners.get(bytes(first.counterparty_iban_hmac).hex(), set()) - {
-            first.account_id
-        }
-        if amount <= 0 or len(receivers) != 1:
+        payout = first.tx_amount > 0
+        kinds = _TRANSFER_IN if payout else _TRANSFER_OUT
+        allowed = kinds if payout else kinds | {AllocationCategory.BANK_FEES.value}
+        if any(p.category not in allowed for p in parts):
             continue
+        amount = abs(sum((p.amount for p in parts if p.category in kinds), ZERO))
+        named = owners.get(bytes(first.counterparty_iban_hmac).hex(), set()) - {first.account_id}
+        if payout and len(named) > 1:
+            # §7.47 12 (D645): a clearing IBAN several depots share names the one the person
+            # chose („Aus welchem Portfolio?“), none while unanswered
+            if answers is None:
+                answers = portfolio_answers(conn)
+            chosen = answers.get(tx_id)
+            named = {chosen} if chosen in named else set()
+        if amount <= 0 or len(named) != 1:
+            continue
+        other = next(iter(named))
+        if payout:
+            if payers is None:  # read once, only when a credit names an own account
+                acc = account_table.c
+                payers = set(
+                    conn.execute(select(acc.id).where(acc.kind.in_(sorted(_PAYERS)))).scalars()
+                )
+            if other not in payers:
+                continue
         found.append(
             _Transit(
                 transaction_id=tx_id,
                 account_id=first.account_id,
                 paid_on=first.booking_date,
                 amount=amount,
-                receiver=next(iter(receivers)),
+                receiver=other,
                 linked=tx_id in linked,
+                payout=payout,
             )
         )
-    return found
+    return _without_booked_payouts(conn, found, linked)
+
+
+def _without_booked_payouts(
+    conn: Connection, found: list[_Transit], linked: set[UUID]
+) -> list[_Transit]:
+    """D644 amended: the payouts whose cash-out a reconciled line of their depot already
+    holds, left out (rules.payouts_booked). One read of the depots' debits over the payouts'
+    days, only when there is a payout not linked (a linked one counts nowhere anyway). A
+    debit that is a leg of a current transfer link (`linked`) is another payout's and stands
+    for none of these (review, 11 Dec 2026)."""
+    open_payouts = [m for m in found if m.payout and not m.linked]
+    if not open_payouts:
+        return found
+    t, imp = transaction_table.c, import_table.c
+    first = rules_matching.subtract_banking_days(
+        min(m.paid_on for m in open_payouts), rules_matching.TRANSFER_WINDOW_BANKING_DAYS
+    )
+    debits: dict[UUID, list[tuple[date, Decimal]]] = defaultdict(list)
+    for r in conn.execute(
+        select(t.id, t.account_id, t.booking_date, t.amount)
+        .join(import_table, imp.id == t.import_id)
+        .where(
+            t.account_id.in_(sorted({m.receiver for m in open_payouts}, key=str)),
+            t.amount < 0,
+            t.excluded_as_duplicate_of.is_(None),
+            imp.status == ImportStatus.RECONCILED.value,
+            t.booking_date >= first,
+            t.booking_date <= max(m.paid_on for m in open_payouts),
+        )
+    ):
+        if r.id not in linked:
+            debits[r.account_id].append((r.booking_date, -r.amount))
+    booked: set[UUID] = set()
+    by_depot: dict[UUID, list[_Transit]] = defaultdict(list)
+    for move in open_payouts:
+        by_depot[move.receiver].append(move)
+    for depot_id, moves in by_depot.items():
+        moves.sort(key=lambda m: (m.paid_on, str(m.transaction_id)))
+        held = rules.payouts_booked([(m.paid_on, m.amount) for m in moves], debits[depot_id])
+        booked |= {m.transaction_id for m, b in zip(moves, held, strict=True) if b}
+    return [m for m in found if m.transaction_id not in booked]
 
 
 def transit_label(receiver: str) -> str:
@@ -363,20 +440,39 @@ def transit_note(paid_on: date, sender: str, *, partly: bool = False) -> str:
     )
 
 
+def depot_payout_label(depot: str) -> str:
+    return f"Von „{depot}“ ausgezahlt, Auszug folgt"
+
+
+def depot_payout_note(credited_on: date, receiver: str, *, partly: bool = False) -> str:
+    if partly:  # §7.47 11 (D644): the depot's value is the most it takes off
+        return (
+            f"Am {_german(credited_on)} auf „{receiver}“ gutgeschrieben; zählt hier nur bis "
+            "zum Wert des Depots, bis ein Kontoauszug dieses Depots den Tag abdeckt"
+        )
+    return (
+        f"Am {_german(credited_on)} auf „{receiver}“ gutgeschrieben; zählt hier ab, bis ein "
+        "Kontoauszug dieses Depots den Tag abdeckt"
+    )
+
+
 def merge_transit(lines: Sequence[NetWorthLine]) -> list[NetWorthLine]:
     """Phase 6 D292 (3): the lines with each „unterwegs zu <Konto>“ line folded into its
     receiving account's balance line, so an account has one balance (the month-end's stored
     row per account, the key figures' reserve and health-check's comparison read it so). The
-    net worth's total is the same either way; only the live figure shows the line apart."""
+    net worth's total is the same either way; only the live figure shows the line apart.
+    Phase 10 §7.47 11 (D644): a payout line („ausgezahlt, Auszug folgt“) is folded into its
+    depot's the same way."""
     moving: dict[UUID, Decimal] = {}
     for line in lines:
-        if line.in_transit and line.value_eur is not None and line.account_id is not None:
+        apart = line.in_transit or line.paid_out
+        if apart and line.value_eur is not None and line.account_id is not None:
             moving[line.account_id] = moving.get(line.account_id, ZERO) + line.value_eur
     if not moving:
         return list(lines)
     out: list[NetWorthLine] = []
     for line in lines:
-        if line.in_transit:
+        if line.in_transit or line.paid_out:
             continue
         if (
             line.kind is L.ACCOUNT
@@ -388,11 +484,12 @@ def merge_transit(lines: Sequence[NetWorthLine]) -> list[NetWorthLine]:
             line = line.model_copy(update={"value_eur": line.value_eur + extra})
         out.append(line)
     for line in lines:  # a receiver without a balance line (_balances never makes one)
-        if line.in_transit and line.account_id in moving:
+        if (line.in_transit or line.paid_out) and line.account_id in moving:
             out.append(
                 line.model_copy(
                     update={
                         "in_transit": False,
+                        "paid_out": False,
                         "label": line.account_label or line.label,
                         "note": None,
                         "value_eur": moving.pop(line.account_id),
@@ -634,6 +731,8 @@ def _in_transit(
     nothing has no line."""
     moving: dict[UUID, list[_Transit]] = defaultdict(list)
     for move in reads.transit():
+        if move.payout:  # §7.47 11: _paid_out's
+            continue
         sender, receiver = counted.get(move.account_id), counted.get(move.receiver)
         if sender is None or receiver is None:
             continue
@@ -674,6 +773,74 @@ def _in_transit(
                     ),
                     account.id,
                     transit=move,
+                )
+            )
+    return out
+
+
+def _paid_out(balances: list[_Item], positions: list[_Item], reads: _Reads) -> list[_Item]:
+    """Phase 10 §7.47 11 (D644, amends phase 6 D292 (3)): a payout from an own depot (a
+    `payout` of the kept transit read) whose credit the receiving account's balance
+    holds while the depot's history ends before the credit's day (rules.net_worth.paid_out)
+    is taken off the depot as „Von „<Depot>“ ausgezahlt, Auszug folgt“, one negative line per
+    payout after the depot's lines, at most down to the depot's value (its balance and
+    positions; rules.net_worth.payout_counted, in payment order; one taking less says so, one
+    taking nothing has no line). It drops once a statement of the depot reaches the day or the
+    credit is linked. A line of the net worth only: no movement, lot or tax figure, and not the
+    Anlagen depot cash (depot_cash), reads it. No read of its own: the receiving windows are
+    the balance lines', the depot's value and label its lines'."""
+    moves = [m for m in reads.transit() if m.payout]
+    if not moves:
+        return []
+    windows = {
+        item.line.account_id: (item.window[1], item.window[2], item.line.account_label)
+        for item in balances
+        if item.window is not None and item.line.account_id is not None
+    }
+    history = reads.history()
+    by_depot: dict[UUID, list[_Transit]] = defaultdict(list)
+    for move in moves:
+        window = windows.get(move.account_id)
+        if window is None:
+            continue
+        opened_on, through, _ = window
+        if rules.paid_out(
+            move.paid_on, opened_on, through, history.get(move.receiver), linked=move.linked
+        ):
+            by_depot[move.receiver].append(move)
+    out = []
+    for depot_id, paid in by_depot.items():
+        lines = [i.line for i in balances + positions if i.line.account_id == depot_id]
+        valued = [x for x in lines if x.value_eur is not None]
+        if not valued:
+            continue
+        first = valued[0]
+        value = sum((x.value_eur for x in valued if x.value_eur is not None), ZERO)
+        paid.sort(key=lambda m: (m.paid_on, str(m.transaction_id)))
+        counts = rules.payout_counted([m.amount for m in paid], value)
+        for move, taken in zip(paid, counts, strict=True):
+            if taken <= 0:
+                continue
+            kind = first.account_kind or AccountKind.DEPOT
+            label = first.account_label or first.label
+            out.append(
+                _Item(
+                    NetWorthLine(
+                        kind=L.ACCOUNT,
+                        net_worth_class=rules.class_of(kind),
+                        label=depot_payout_label(label),
+                        account_id=depot_id,
+                        account_kind=kind,
+                        account_label=label,
+                        value_eur=-taken,
+                        note=depot_payout_note(
+                            move.paid_on,
+                            windows[move.account_id][2] or "",
+                            partly=taken < move.amount,
+                        ),
+                        paid_out=True,
+                    ),
+                    depot_id,
                 )
             )
     return out
@@ -1211,10 +1378,11 @@ def _net_worth(conn: Connection, on: date, reads: _Reads, today: date | None = N
     balances, balance_todos = _balances(conn, on, reads)
     positions, position_todos, stale, unvalued = _positions(conn, on, reads, today)
     properties, property_todos, property_shares = _properties(conn, on)
+    payouts = _paid_out(balances, positions, reads)
     return _figure(
         conn,
         on,
-        balances + positions + properties,
+        balances + positions + payouts + properties,
         balance_todos + position_todos + property_todos,
         property_shares,
         stale=stale,
@@ -1659,6 +1827,8 @@ __all__ = [
     "latest_run",
     "list_runs",
     "merge_transit",
+    "depot_payout_label",
+    "depot_payout_note",
     "month_end_figure",
     "month_end_figures",
     "net_worth",

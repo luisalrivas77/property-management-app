@@ -63,6 +63,7 @@ from sqlalchemy.dialects.postgresql import UUID as PG_UUID
 
 from hausbuch import i18n
 from hausbuch.db.tables import account as account_table
+from hausbuch.db.tables import account_extra_iban as extra_iban_table
 from hausbuch.db.tables import allocation as allocation_table
 from hausbuch.db.tables import asset_movement as movement_table
 from hausbuch.db.tables import bank_sync as sync_table
@@ -85,6 +86,7 @@ from hausbuch.rules.matching import (
     legs_fit,
     match_transfer,
     named_transfer_set,
+    names_account,
     names_the_other,
     transfer_link_kind,
     transfer_window_end,
@@ -162,7 +164,7 @@ def _among(column, ids):  # noqa: ANN001, ANN202
 class _Leg:
     """A leg with what the screens show of it (kept apart from the rule's TransferLeg)."""
 
-    __slots__ = ("leg", "label", "name", "purpose", "booked", "category")
+    __slots__ = ("leg", "label", "name", "purpose", "booked", "category", "raw_iban")
 
     def __init__(
         self,
@@ -179,6 +181,9 @@ class _Leg:
         self.purpose = purpose
         self.booked = booked  # the line's current transfer category, None when booked otherwise
         self.category = booked or category  # its one live category of any kind, None for a split
+        # §7.47 12 (D645): the counterparty IBAN (hex) as the line names it, before
+        # _canonical_ibans reads an extra IBAN as its depot's; None for a movement
+        self.raw_iban: str | None = None
 
     def view(
         self,
@@ -419,7 +424,13 @@ def _line_legs(conn: Connection, *where) -> list[_Leg]:  # noqa: ANN002
     ).all()
     categories = _one_category(conn, [r.id for r in rows])
     booked = {i: c for i, c in categories.items() if c in TRANSFER_CATEGORIES}
-    return [
+    canon, unheld, shared = _canonical_ibans(conn) if rows else ({}, {}, {})
+
+    def named(value: bytes | None) -> str | None:
+        found = _hex(value)
+        return canon.get(found, found) if found is not None else None
+
+    legs = [
         _Leg(
             TransferLeg(
                 source=TransferLegSource.TRANSACTION,
@@ -428,13 +439,18 @@ def _line_legs(conn: Connection, *where) -> list[_Leg]:  # noqa: ANN002
                 account_kind=AccountKind(r.kind),
                 # D176 (4): a card account is paid to its confirmed payment IBAN, which
                 # stands for its account IBAN here, so the paying debit names it (ibans_agree,
-                # match_transfer's counterpart filter).
-                account_iban_hmac=_hex(r.iban_hmac or r.payment_iban_hmac),
+                # match_transfer's counterpart filter). §7.47 2 (D635): an account without
+                # either stands for its oldest extra IBAN, and a counterparty IBAN that is an
+                # extra IBAN is read as its account's (_canonical_ibans).
+                account_iban_hmac=_hex(r.iban_hmac or r.payment_iban_hmac)
+                or unheld.get(r.account_id),
                 booked_on=r.booking_date,
                 amount=r.amount,
-                counterparty_iban_hmac=_hex(r.counterparty_iban_hmac),
+                counterparty_iban_hmac=named(r.counterparty_iban_hmac),
                 category=booked.get(r.id),
                 account_purpose=AccountPurpose(r.purpose),
+                # §7.47 12 (D645): the extra IBANs it shares with its provider's depots
+                shared_iban_hmacs=shared.get(r.account_id, []),
             ),
             r.label,
             r.counterparty_name,
@@ -444,6 +460,9 @@ def _line_legs(conn: Connection, *where) -> list[_Leg]:  # noqa: ANN002
         )
         for r in rows
     ]
+    for leg, r in zip(legs, rows, strict=True):
+        leg.raw_iban = _hex(r.counterparty_iban_hmac)
+    return legs
 
 
 def _window_lines(
@@ -607,21 +626,195 @@ def _one_leg(conn: Connection, source: TransferLegSource, leg_id: UUID) -> _Leg 
 
 def own_account_hmacs(conn: Connection, *, except_account: UUID | None = None) -> list[str]:
     """D162 with D176 (4): the IBAN of every own account and the confirmed payment IBAN of every
-    card account, hex, except those of `except_account`, without repeats."""
+    card account, hex, except those of `except_account`, without repeats. Phase 10 §7.47 2
+    (D635): every extra (clearing) IBAN in force too."""
     acc = account_table.c
     query = select(func.coalesce(acc.iban_hmac, acc.payment_iban_hmac)).where(
         or_(acc.iban_hmac.is_not(None), acc.payment_iban_hmac.is_not(None))
     )
     if except_account is not None:
         query = query.where(acc.id != except_account)
-    return sorted({bytes(h).hex() for h in conn.execute(query).scalars()})
+    found = {bytes(h).hex() for h in conn.execute(query).scalars()}
+    found |= {bytes(r.iban_hmac).hex() for r in extra_ibans(conn) if r.account_id != except_account}
+    return sorted(found)
+
+
+def extra_ibans(conn: Connection) -> list[Row]:
+    """Phase 10 §7.47 2 (D635): every extra (clearing) IBAN in force (`account_extra_iban`,
+    removed_at null): id, account_id, iban_masked, iban_hmac, oldest first; one read per
+    request (kept)."""
+    return plan_inputs.keep(conn, ("extra_ibans",), _read_extra_ibans)
+
+
+def _read_extra_ibans(conn: Connection) -> list[Row]:
+    x = extra_iban_table.c
+    return conn.execute(
+        select(x.id, x.account_id, x.iban_masked, x.iban_hmac, x.transaction_id)
+        .where(x.removed_at.is_(None))
+        .order_by(x.created_at, x.id)
+    ).all()
+
+
+def provider_groups(conn: Connection) -> dict[UUID, frozenset[UUID]]:
+    """Phase 10 §7.47 12 (D645): per depot with a provider, every depot of that provider, itself
+    included (`account.provider` compared trimmed and case-folded; a depot without one is in no
+    group); one kept read."""
+    return plan_inputs.keep(conn, ("provider_groups",), _read_provider_groups)
+
+
+def _read_provider_groups(conn: Connection) -> dict[UUID, frozenset[UUID]]:
+    acc = account_table.c
+    groups: dict[str, set[UUID]] = {}
+    for r in conn.execute(select(acc.id, acc.provider).where(acc.kind == AccountKind.DEPOT.value)):
+        key = (r.provider or "").strip().casefold()
+        if key:
+            groups.setdefault(key, set()).add(r.id)
+    return {i: frozenset(ids) for ids in groups.values() for i in ids}
+
+
+def shares_with(conn: Connection, account_id: UUID, holders: set[UUID]) -> bool:
+    """D645: whether every other holder of an extra IBAN is a depot of `account_id`'s provider
+    (so the account may hold it too); False for an account in no provider group."""
+    group = provider_groups(conn).get(account_id, frozenset())
+    return holders - {account_id} <= group
+
+
+def shared_ibans(conn: Connection) -> dict[str, frozenset[UUID]]:
+    """§7.47 12 (D645): each extra IBAN (hex) several accounts hold in force → its holders,
+    from the kept extra_ibans; empty when none is shared."""
+    holders: dict[str, set[UUID]] = {}
+    for r in extra_ibans(conn):
+        holders.setdefault(bytes(r.iban_hmac).hex(), set()).add(r.account_id)
+    return {h: frozenset(held) for h, held in holders.items() if len(held) > 1}
+
+
+def portfolio_answers(conn: Connection) -> dict[UUID, UUID]:
+    """§7.47 12 (D645): per bank line, the depot its latest transaction.portfolio_chosen names
+    („Aus welchem Portfolio?“); one kept read."""
+    return plan_inputs.keep(conn, ("portfolio_answers",), _read_portfolio_answers)
+
+
+def _read_portfolio_answers(conn: Connection) -> dict[UUID, UUID]:
+    e = event_table.c
+    found: dict[UUID, UUID] = {}
+    for r in conn.execute(
+        select(e.entity_id, e.payload)
+        .where(e.type == EventType.TRANSACTION_PORTFOLIO_CHOSEN.value)
+        .order_by(e.seq)
+    ):
+        found[r.entity_id] = UUID(str(r.payload["account_id"]))
+    return found
+
+
+def payout_holders(leg: TransferLeg, shared: dict[str, frozenset[UUID]]) -> frozenset[UUID] | None:
+    """§7.47 12 (D645): the depots sharing the clearing IBAN a bank credit names (a payout from
+    one of them), None for any other leg. A shared IBAN stays as the line names it
+    (_canonical_ibans), so the leg's counterparty is that IBAN."""
+    if leg.source is not TransferLegSource.TRANSACTION or leg.amount <= 0:
+        return None
+    if leg.counterparty_iban_hmac is None:
+        return None
+    return shared.get(leg.counterparty_iban_hmac)
+
+
+def _portfolio_fits(
+    leg: TransferLeg,
+    other: TransferLeg,
+    shared: dict[str, frozenset[UUID]],
+    answers: dict[UUID, UUID],
+) -> bool:
+    """§7.47 12 (D645): whether `other` may be `leg`'s counterpart as far as „Aus welchem
+    Portfolio?“ goes. A payout naming a shared clearing IBAN pairs with the depot its answer
+    names only, with none of the holders while unanswered; a holder's leg never pairs with a
+    payout answered for another depot. One still unanswered it may see: the payout's own match
+    then confirms nothing (_both_ways), so neither links and only the question asks."""
+    holders = payout_holders(leg, shared)
+    if holders is not None and other.account_id in holders:
+        return answers.get(leg.id) == other.account_id
+    holders = payout_holders(other, shared)
+    if holders is not None and leg.account_id in holders:
+        chosen = answers.get(other.id)
+        return chosen is None or chosen == leg.account_id
+    return True
+
+
+def waiting_payouts(conn: Connection) -> list[tuple[_Leg, frozenset[UUID]]]:
+    """§7.47 12 (D645): the bank credits naming a clearing IBAN several depots share, booked as
+    a transfer in, no leg of a current link and not answered, each with the depots holding the
+    IBAN; oldest first. Two reads besides the kept ones, none when no IBAN is shared. Review
+    of 11 Dec 2026: an answer counts only while the depot it names still holds the IBAN (one
+    „Vergessen“ since brings the question back; the answer stays in the event log)."""
+    shared = shared_ibans(conn)
+    if not shared:
+        return []
+    t = transaction_table.c
+    answers = portfolio_answers(conn)
+    hmacs = [bytes.fromhex(h) for h in sorted(shared)]
+    legs = _line_legs(conn, t.amount > 0, t.id.in_(_with_transfer_row()), carried.iban_in(hmacs))
+    linked = _linked_ids(conn)
+    found = []
+    for leg in legs:
+        holders = payout_holders(leg.leg, shared)
+        if holders is None or leg.booked is None:
+            continue
+        if leg.leg.id in linked or answers.get(leg.leg.id) in holders:
+            continue
+        found.append((leg, holders))
+    return found
 
 
 def _account_ibans(conn: Connection) -> list[Row]:
     """Every account's id, IBAN and payment IBAN (HMACs), read once so own_account_hmacs per
-    account (_hmacs_of), _own_accounts and _own_account_sets need no read of their own."""
+    account (_hmacs_of), _own_accounts and _own_account_sets need no read of their own.
+    Phase 10 §7.47 2 (D635): an extra IBAN in force is one more (id, IBAN, None) row of its
+    account, so each of them reads it as an own IBAN of that account."""
     acc = account_table.c
-    return conn.execute(select(acc.id, acc.iban_hmac, acc.payment_iban_hmac)).all()
+    rows: list = list(conn.execute(select(acc.id, acc.iban_hmac, acc.payment_iban_hmac)).all())
+    rows += [(r.account_id, r.iban_hmac, None) for r in extra_ibans(conn)]
+    return rows
+
+
+def _canonical_ibans(
+    conn: Connection,
+) -> tuple[dict[str, str], dict[UUID, str], dict[UUID, list[str]]]:
+    """Phase 10 §7.47 2 (D635): how a transfer leg reads an extra IBAN: each extra IBAN (hex) →
+    the IBAN its account stands for (its own, else a card's payment IBAN, else its oldest extra
+    IBAN), and per account without an own IBAN its oldest extra one. So a line naming a depot's
+    clearing IBAN names that depot's IBAN (ibans_agree, match_transfer's filter), from the one
+    kept read; empty when no account has one. §7.47 12 (D645): an extra IBAN several depots
+    hold (one provider's clearing account) is read as none of theirs: it stays as the line
+    names it, and each holder lists it among its shared IBANs (the third map, per account,
+    TransferLeg.shared_iban_hmacs), which match for any of them (rules.matching.names_account);
+    an account standing for its oldest extra IBAN takes its oldest one not shared."""
+    extras = extra_ibans(conn)
+    if not extras:
+        return {}, {}, {}
+    acc = account_table.c
+    holders: dict[str, set[UUID]] = {}
+    for r in extras:
+        holders.setdefault(bytes(r.iban_hmac).hex(), set()).add(r.account_id)
+    shared_hex = {h for h, held in holders.items() if len(held) > 1}
+    ids = sorted({r.account_id for r in extras}, key=str)
+    own = {
+        r.id: _hex(r.iban_hmac or r.payment_iban_hmac)
+        for r in conn.execute(
+            select(acc.id, acc.iban_hmac, acc.payment_iban_hmac).where(acc.id.in_(ids))
+        )
+    }
+    first: dict[UUID, str] = {}
+    shared: dict[UUID, list[str]] = {}
+    for r in extras:
+        found = bytes(r.iban_hmac).hex()
+        if found in shared_hex:
+            shared.setdefault(r.account_id, []).append(found)
+        else:
+            first.setdefault(r.account_id, found)
+    canon = {
+        bytes(r.iban_hmac).hex(): own.get(r.account_id) or first[r.account_id]
+        for r in extras
+        if bytes(r.iban_hmac).hex() not in shared_hex
+    }
+    return canon, {k: v for k, v in first.items() if own.get(k) is None}, shared
 
 
 def _hmacs_of(rows: Sequence[Row], *, except_account: UUID) -> list[str]:
@@ -637,17 +830,32 @@ def _hmacs_of(rows: Sequence[Row], *, except_account: UUID) -> list[str]:
 
 
 def _context(
-    conn: Connection, leg: _Leg, others: Iterable[_Leg], window: _Window | None = None
+    conn: Connection,
+    leg: _Leg,
+    others: Iterable[_Leg],
+    window: _Window | None = None,
+    twins: Iterable[_Leg] = (),
 ) -> MatchContext:
     return MatchContext(
+        twin_legs=[o.leg for o in twins],
         account_purpose=leg.purpose,
         own_account_hmacs=(
             window.hmacs(conn, leg.leg.account_id)
             if window is not None
             else own_account_hmacs(conn, except_account=leg.leg.account_id)
         ),
-        open_legs=[o.leg for o in others],
+        open_legs=_portfolio_open(conn, leg.leg, [o.leg for o in others]),
     )
+
+
+def _portfolio_open(conn: Connection, leg: TransferLeg, others: list[TransferLeg]) -> list:
+    """_context's open legs without those „Aus welchem Portfolio?“ rules out (_portfolio_fits);
+    no read when no clearing IBAN is shared."""
+    shared = shared_ibans(conn)
+    if not shared:
+        return others
+    answers = portfolio_answers(conn)
+    return [o for o in others if _portfolio_fits(leg, o, shared, answers)]
 
 
 # --- The IBAN tick (phase 10 §7.42, D590–D592) ---------------------------------------------
@@ -682,9 +890,8 @@ class _Ticks:
     """D591: the tick of each card's candidate, from what open_transfers holds in memory (the
     legs, and the accounts' IBANs the window read once); only an IBAN that passes every other
     guard is checked for other payees, one read per IBAN (services.matching.is_shared_iban).
-    §7.45 (D625): a depot without an IBAN is checked against what its statements print, the
-    depots' printed IBANs read once (accounts.depot_printed_ibans) and the line's masked IBAN
-    read only for a depot whose statements print one, once per line.
+    §7.47 2 (D635, replacing §7.45's statement_other): a depot learns another IBAN as an extra
+    one, so it is checked only against the accounts' IBANs and the extra IBANs (one kept read).
     accounts.transfer_iban_outcome reads the same from the tables for the write."""
 
     def __init__(self, conn: Connection, window: _Window) -> None:
@@ -694,8 +901,6 @@ class _Ticks:
         self._payee: dict[str, bool] = {}
         self._own: dict[str, set[UUID]] | None = None
         self._accounts: dict[UUID, tuple[str, bytes | None]] | None = None
-        self._printed: dict[UUID, frozenset[str]] | None = None
-        self._masked: dict[UUID, str | None] = {}
 
     def of(self, leg: _Leg, other: _Leg) -> TransferIbanOutcome | None:
         from .accounts import has_payee_answers, tick_direction_fits  # accounts imports us
@@ -718,15 +923,30 @@ class _Ticks:
             return TransferIbanOutcome.NO_IBAN
         if line.purpose is not AccountPurpose.PRIVATE:
             return TransferIbanOutcome.NOT_PRIVATE
-        if holds is not None:
-            same = bytes(holds).hex() == named
-            return TransferIbanOutcome.KNOWN if same else TransferIbanOutcome.HAS_IBAN
-        if kind == AccountKind.DEPOT.value and self._prints_other(target.leg.account_id, line):
-            return TransferIbanOutcome.STATEMENT_OTHER
+        # §7.47 2 (D635): a line naming an extra IBAN reads as its account's (_line_legs), so
+        # an extra IBAN of this account is known; a depot learns another IBAN as an extra one
+        # (no has_iban, no statement_other any more)
+        mine = {bytes(r.iban_hmac).hex() for r in extra_ibans(self._conn)}
+        if holds is not None and bytes(holds).hex() == named:
+            return TransferIbanOutcome.KNOWN
+        if holds is None and named in mine and target.leg.account_iban_hmac == named:
+            return TransferIbanOutcome.KNOWN
+        if holds is not None and kind != AccountKind.DEPOT.value:
+            return TransferIbanOutcome.HAS_IBAN
         if self._own is None:
             self._own = _own_account_sets_of(self._window.accounts(self._conn))
-        if self._own.get(named, set()) - {target.leg.account_id}:
+        raw = line.raw_iban or named
+        holders = self._own.get(named, set()) | self._own.get(raw, set())
+        held_extra = {r.account_id for r in extra_ibans(self._conn) if _hex(r.iban_hmac) == raw}
+        if target.leg.account_id in held_extra:
+            return TransferIbanOutcome.KNOWN
+        others = holders - {target.leg.account_id}
+        # §7.47 12 (D645): an extra IBAN the depots of the target's provider hold is shared
+        if others and not (
+            others <= held_extra and shares_with(self._conn, target.leg.account_id, others)
+        ):
             return TransferIbanOutcome.OWN_ACCOUNT
+        named = raw
         if named not in self._shared:
             from .matching import is_shared_iban  # matching imports this module
 
@@ -738,21 +958,6 @@ class _Ticks:
         if self._payee[named]:
             return TransferIbanOutcome.PAYEE
         return TransferIbanOutcome.LEARNED
-
-    def _prints_other(self, depot_id: UUID, line: _Leg) -> bool:
-        """D625: whether the depot's statements print an IBAN other than the line names."""
-        from .accounts import depot_printed_ibans, statement_prints_other  # accounts imports us
-
-        if self._printed is None:
-            self._printed = depot_printed_ibans(self._conn)
-        printed = self._printed.get(depot_id)
-        if not printed:
-            return False
-        if line.leg.id not in self._masked:
-            self._masked[line.leg.id] = self._conn.execute(
-                select(carried.iban_masked()).where(transaction_table.c.id == line.leg.id)
-            ).scalar_one_or_none()
-        return statement_prints_other(printed, self._masked[line.leg.id])
 
 
 def _lock_leg_accounts(ctx: CommandContext, body: TransferLinkCreate) -> None:
@@ -767,8 +972,13 @@ def _lock_leg_accounts(ctx: CommandContext, body: TransferLinkCreate) -> None:
         .where(t.id.in_(lines))
         .union(select(m.account_id).where(m.id.in_(moves)))
     )
+    found = ctx.conn.execute(select(acc.id).where(acc.id.in_(owners))).scalars().all()
+    # §7.47 12 (D645): the tick on a payout adds the IBAN to every depot of the provider, so
+    # those rows are locked too, all in id order
+    groups = provider_groups(ctx.conn)
+    every = sorted({*found, *(i for f in found for i in groups.get(f, ()))})
     ctx.conn.execute(
-        select(acc.id).where(acc.id.in_(owners)).order_by(acc.id).with_for_update()
+        select(acc.id).where(acc.id.in_(every)).order_by(acc.id).with_for_update()
     ).all()
 
 
@@ -1245,6 +1455,18 @@ def _split_and_link(
     return _write(ctx, pair.out_leg, pair.in_leg, pair.kind, TransferMatchedBy.MATCHER)
 
 
+def _answered_for(conn: Connection, payout: TransferLeg, depot: TransferLeg) -> bool:
+    """§7.47 12 (D645), review of 11 Dec 2026: whether `payout` is a bank credit naming a
+    clearing IBAN several depots share, answered („Aus welchem Portfolio?“) for `depot`'s
+    account, which holds the IBAN: it then names that depot as its own IBAN would. A debit
+    naming a shared IBAN never does (its pair stays a proposed card)."""
+    shared = shared_ibans(conn)
+    holders = payout_holders(payout, shared) if shared else None
+    if holders is None or depot.account_id not in holders:
+        return False
+    return portfolio_answers(conn).get(payout.id) == depot.account_id
+
+
 def _book_named_leg(
     ctx: CommandContext, leg: _Leg, other: _Leg, pair: TransferCandidate
 ) -> TransferLink | None:
@@ -1265,7 +1487,10 @@ def _book_named_leg(
     )
     names_other = (
         leg.leg.counterparty_iban_hmac is not None
-        and leg.leg.counterparty_iban_hmac == other.leg.account_iban_hmac
+        and (
+            leg.leg.counterparty_iban_hmac == other.leg.account_iban_hmac
+            or _answered_for(ctx.conn, leg.leg, other.leg)
+        )
         and leg.leg.amount == -other.leg.amount
     )
     # D162 amended 15 Nov 2026: an exchange's deposit row and the bank line that names the
@@ -1320,14 +1545,30 @@ def after_booking(
     """services.allocations.record_set's hook: a line booked as a transfer is linked; it
     may also be the late counterpart of another account's unlinked transfer leg near its
     date, which is tried then (link_leg links two transfer legs only)."""
-    if categories & TRANSFER_CATEGORIES and link_leg(ctx, transaction_id) is not None:
-        return
+    if categories & TRANSFER_CATEGORIES:
+        found = link_leg(ctx, transaction_id)
+        if found is not None:
+            _complete_twins(ctx, found)
+            return
     leg = _one_leg(ctx.conn, TransferLegSource.TRANSACTION, transaction_id)
     if leg is None:
         return
-    linked = _linked_ids(ctx.conn)
-    if transaction_id in linked:
+    if transaction_id in _linked_ids(ctx.conn):
         return
+    _try_around(ctx, leg, until=transaction_id)
+
+
+def _try_around(
+    ctx: CommandContext,
+    leg: _Leg,
+    *,
+    on: frozenset[UUID] | None = None,
+    until: UUID | None = None,
+) -> None:
+    """after_booking's search: each unlinked leg booked as a transfer near `leg`'s day on
+    another account (only on the accounts `on`, when given) is tried (link_leg), until the
+    line `until` is linked."""
+    linked = _linked_ids(ctx.conn)
     # Only a leg booked as a transfer is tried below, so the window reads those lines only.
     around = _legs_between(
         ctx.conn,
@@ -1338,6 +1579,8 @@ def after_booking(
     for other in around:
         if other.leg.account_id == leg.leg.account_id or other.booked is None:
             continue
+        if on is not None and other.leg.account_id not in on:
+            continue
         if other.leg.id in linked:
             continue
         found = link_leg(ctx, other.leg.id, other.leg.source)
@@ -1345,9 +1588,62 @@ def after_booking(
             continue
         # D162 amended 15 Nov 2026: another leg's link may book and link a third line it
         # names (_book_named_leg), so the search goes on until this line is linked.
-        if transaction_id in (found.out_transaction_id, found.in_transaction_id):
+        if until is not None and until in (found.out_transaction_id, found.in_transaction_id):
+            _complete_twins(ctx, found)
             return
         linked = _linked_ids(ctx.conn)
+
+
+def link_after_answer(ctx: CommandContext, transaction_id: UUID, holders: frozenset[UUID]) -> bool:
+    """§7.47 12 (D645): after „Aus welchem Portfolio?“ is answered, the payout is matched against
+    the chosen depot's legs (link_leg), and then the other unlinked transfer legs near it on the
+    depots holding the IBAN are tried (_try_around), since the answer may also settle another
+    payout's pair (review of 11 Dec 2026: two equal payouts from two portfolios). Whether the
+    payout is linked now."""
+    link_leg(ctx, transaction_id)
+    leg = _one_leg(ctx.conn, TransferLegSource.TRANSACTION, transaction_id)
+    if leg is not None:
+        _try_around(ctx, leg, on=holders)
+    return transaction_id in _linked_ids(ctx.conn)
+
+
+def _complete_twins(ctx: CommandContext, link: TransferLink) -> None:
+    """Phase 10 §7.47 1, D634 review (11 Dec 2026): after a link, the other unlinked legs of
+    its twin block (booked as a transfer, on the link's two accounts, of its amount either way,
+    near its days) are tried in the same command, so whichever leg's job comes last completes
+    every pair, in any order of the jobs (before, only the last out's job linked them all)."""
+    if link.out_transaction_id is None or link.in_transaction_id is None:
+        return
+    ends = [
+        _one_leg(ctx.conn, TransferLegSource.TRANSACTION, i)
+        for i in (link.out_transaction_id, link.in_transaction_id)
+    ]
+    if any(e is None for e in ends):
+        return
+    legs = [e for e in ends if e is not None]
+    accounts = {e.leg.account_id for e in legs}
+    amounts = {e.leg.amount for e in legs}
+    days = [e.leg.booked_on for e in legs]
+    around = _legs_between(
+        ctx.conn, min(days) - _AROUND, max(days) + _AROUND, transfer_booked_only=True
+    )
+    block = [
+        o
+        for o in around
+        if o.leg.account_id in accounts and o.leg.amount in amounts and o.booked is not None
+    ]
+    if len(block) <= 2:
+        return
+    progress = True
+    while progress:
+        progress = False
+        linked = _linked_ids(ctx.conn)
+        for other in block:
+            if other.leg.id in linked:
+                continue
+            if link_leg(ctx, other.leg.id, other.leg.source) is not None:
+                progress = True
+                break
 
 
 def relink(ctx: CommandContext, account_id: UUID) -> int:
@@ -1362,8 +1658,14 @@ def relink(ctx: CommandContext, account_id: UUID) -> int:
     iban = ctx.conn.execute(
         select(func.coalesce(acc.iban_hmac, acc.payment_iban_hmac)).where(acc.id == account_id)
     ).scalar_one_or_none()
-    if iban is not None:
-        legs += _line_legs(ctx.conn, t.account_id != account_id, carried.has_iban(iban))
+    # §7.47 2 (D635), review 11 Dec 2026: the lines naming its extra IBANs in force too
+    x = extra_iban_table.c
+    ibans = [iban] if iban is not None else []
+    ibans += ctx.conn.execute(
+        select(x.iban_hmac).where(x.account_id == account_id, x.removed_at.is_(None))
+    ).scalars()
+    if ibans:
+        legs += _line_legs(ctx.conn, t.account_id != account_id, carried.iban_in(ibans))
     linked = _linked_ids(ctx.conn)
     count = 0
     for leg in legs:
@@ -1981,6 +2283,10 @@ def _open_eur_transfers(conn: Connection, today: date, linked: set[UUID]) -> lis
         lines,
     )
     ticks = _Ticks(conn, window)
+    # §7.47 12 (D645): a payout still waiting for „Aus welchem Portfolio?“ has no transfer card
+    # (it asks once, accounts.portfolio_items)
+    shared = shared_ibans(conn)
+    asking = {leg.leg.id for leg, _ in waiting_payouts(conn)} if shared else set()
     # Read once, only when a leg has no counterpart: each account's first and last bank line,
     # and the account(s) each own IBAN belongs to.
     firsts: dict[UUID, date] | None = None
@@ -1989,6 +2295,8 @@ def _open_eur_transfers(conn: Connection, today: date, linked: set[UUID]) -> lis
     lasts: dict[UUID, date] = {}
     named_by: dict[str, set[UUID]] = {}
     for leg in waiting:
+        if leg.leg.id in asking:
+            continue
         start, end = leg.leg.booked_on - _BY_HAND, leg.leg.booked_on + _BY_HAND
         others = [
             o
@@ -1996,10 +2304,27 @@ def _open_eur_transfers(conn: Connection, today: date, linked: set[UUID]) -> lis
             if o.leg.id not in linked and o.leg.account_id != leg.leg.account_id
         ]
         near = [o for o in others if abs(o.leg.booked_on - leg.leg.booked_on) <= _AROUND]
-        found = match_transfer(leg.leg, _context(conn, leg, near, window), today=today)
+        # D634: the leg's own account's open legs, so equal twins pair by date order
+        twins = [
+            o
+            for o in window.between(leg.leg.booked_on - _AROUND, leg.leg.booked_on + _AROUND)
+            if o.leg.id not in linked
+            and o.leg.account_id == leg.leg.account_id
+            and o.leg.amount == leg.leg.amount
+            and o.leg.id != leg.leg.id
+        ]
+        found = match_transfer(leg.leg, _context(conn, leg, near, window, twins), today=today)
         by_id = {o.leg.id: o for o in others}
         if found.link is not None and not _both_ways(conn, leg, found.link, linked, today, window):
-            continue  # one of several equal legs: the counterpart's card asks which
+            if not twins:
+                continue  # one of several equal legs: the counterpart's card asks which
+            # D634 review (11 Dec 2026): a date-order pair the counterpart does not confirm
+            # (it is not booked as a transfer yet) is no pair: the card asks as before D634.
+            found = match_transfer(leg.leg, _context(conn, leg, near, window), today=today)
+            if found.link is not None and not _both_ways(
+                conn, leg, found.link, linked, today, window
+            ):
+                continue
         if found.link is not None or found.proposed_link is not None:
             pair = found.link or found.proposed_link
             other = pair.in_leg if pair.out_leg.id == leg.leg.id else pair.out_leg
@@ -2018,7 +2343,9 @@ def _open_eur_transfers(conn: Connection, today: date, linked: set[UUID]) -> lis
                         and deposit_gap(*_out_in(leg.leg, o.leg)) is not None
                     )
                 )
-                and (named is None or o.leg.account_iban_hmac in (None, named))
+                and (
+                    named is None or o.leg.account_iban_hmac is None or names_account(named, o.leg)
+                )
             ]
             if not same:
                 if firsts is None:

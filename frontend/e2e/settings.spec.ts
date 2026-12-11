@@ -201,6 +201,8 @@ async function storeRun(
     `SELECT set_config('app.workspace_id', '${workspaceId}', false); ` +
     `INSERT INTO bank_sync (workspace_id, account_id, connection_id, trigger, status, error_code, started_at, finished_at) ` +
     `VALUES ('${workspaceId}', '${ids.account}', '${ids.connection}', 'scheduled', '${status}', ${failed ? "'bank.refused'" : "NULL"}, '${finished}', '${finished}'); ` +
+    // a successful run stamps its connection, as the worker does
+    (failed ? "" : `UPDATE bank_connection SET last_sync_at = '${finished}' WHERE id = '${ids.connection}'; `) +
     (failed
       ? `INSERT INTO event (workspace_id, type, entity_type, entity_id, recorded_at, actor_type, actor_id, correlation_id, payload) ` +
         `VALUES ('${workspaceId}', 'account.sync_failed', 'account', '${ids.account}', '${finished}', 'system', 'system', gen_random_uuid(), ` +
@@ -230,6 +232,10 @@ test("the bank connections show each bank, and a refused one with its reason and
   await expect(card.getByText("Beispielbank")).toBeVisible();
   await expect(card.getByText("Abruf abgelehnt")).toBeVisible();
   await expect(card.getByRole("link", { name: "Zum Konto" })).toHaveAttribute("href", `/accounts/${broken.account}`);
+  // §7.47 5 (D638): the last successful fetch, a refused latest run apart
+  await expect(card.getByText(/^Zuletzt abgerufen /)).toHaveCount(1);
+  await expect(card.getByText("Noch kein Abruf")).toBeVisible();
+  await expect(card.getByText(/^Abgelehnt am /)).toBeVisible();
 
   // The card's head opens the panel: the count, the accounts and the refusal's reason.
   await page.getByRole("link", { name: /^Bankverbindungen/ }).click();
@@ -238,6 +244,7 @@ test("the bank connections show each bank, and a refused one with its reason and
   await expect(panel).toContainText("1 in Ordnung");
   await expect(panel).toContainText("1 abgelehnt");
   await expect(panel.getByText("Abruf abgelehnt · Produkt nicht registriert")).toBeVisible();
+  await expect(panel.getByText("Abgelehnt am")).toBeVisible();
   await expect(panel.getByText("Die Produkt-ID steht unter Zugangsschlüssel.")).toBeVisible();
   await expect(panel.getByRole("link", { name: "Zum Konto Girokonto B" })).toHaveAttribute("href", `/accounts/${broken.account}`);
   // Never a login, PIN or key in the page.

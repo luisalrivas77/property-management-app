@@ -618,6 +618,10 @@ class TransferLeg(Schema):
     # credited short (rules.matching.deposit_gap) is read only from a private bank line, never
     # the rental account's. None (a caller that does not say) never fits such a gap.
     account_purpose: AccountPurpose | None = None
+    # Phase 10 §7.47 12 (D645): the extra IBANs the leg's account shares with the other depots
+    # of its provider (one clearing account for several portfolios): a counterparty naming one
+    # names each of them (rules.matching.names_account).
+    shared_iban_hmacs: list[HmacHex] = Field(default_factory=list)
 
 
 class MatchContext(Schema):
@@ -642,6 +646,9 @@ class MatchContext(Schema):
     wirtschaftsplaene: list[WirtschaftsplanFacts] = Field(default_factory=list)
     account_purpose: AccountPurpose = AccountPurpose.RENTAL
     open_legs: list[TransferLeg] = Field(default_factory=list)
+    # Phase 10 §7.47 1 (D634): the open legs on the leg's own account, so match_transfer can
+    # tell equal twins apart by date order (open_legs on the leg's account count too).
+    twin_legs: list[TransferLeg] = Field(default_factory=list)
     # Phase 6 D161 widened (14 Nov 2026), private lines only (empty on a rental line): the
     # bills already recorded as Nebenkosten or private_cost rows, and the seller's accounts.
     recorded_bills: list[RecordedBill] = Field(default_factory=list)

@@ -239,3 +239,18 @@ def test_one_recorder_at_a_time(world, dbname, monkeypatch):
     assert not first.is_alive() and not second.is_alive()
     assert sorted(results) == [0, 1]
     assert [mark[0] for mark in _marks(world)] == ["asset.sell_ready"]
+
+
+def test_the_marks_after_a_plan_change_reuse_the_goal_given(world, dbname, monkeypatch):
+    """§7.47 3 (D636): right after the adopt the marks read the goal its answer already holds;
+    no second goal is computed."""
+    btc = _coins(world, dbname)
+
+    def computed(conn, today):
+        raise AssertionError("a second goal")
+
+    monkeypatch.setattr(sell_plan, "household_goal", computed)
+    assert world.cmd(sell_plan.record_marks, TODAY, _goal("250600.00")) == 1
+    assert _marks(world) == [("asset.sell_ready", btc, TODAY)]
+    assert world.cmd(sell_plan.record_marks, TODAY, _goal(None)) == 1
+    assert _marks(world)[-1] == ("asset.sell_unready", btc, TODAY)

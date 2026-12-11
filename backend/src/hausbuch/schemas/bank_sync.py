@@ -301,8 +301,9 @@ class BankOverviewAccount(Schema):
     or failed run, why. `reason` is a short key the screen words (product_not_registered,
     pin_rejected, access_locked, product_missing, pin_missing, unreachable, approval_missing),
     null when no short word fits; `reason_text` is the server's sentence for the run (never a
-    PIN, login or the product id). `last_fetch_at` is when the latest run ended, else the
-    connection's last successful run."""
+    PIN, login or the product id). `last_fetch_at` is the connection's last successful run
+    (phase 10 §7.47 5, D638; the latest run's end until then); `refused_at` the end of the
+    latest run when it was refused or failed, null otherwise."""
 
     account_id: UUID
     account_name: str = Field(max_length=200)
@@ -310,6 +311,7 @@ class BankOverviewAccount(Schema):
     reason: str | None = Field(default=None, max_length=40)
     reason_text: str | None = Field(default=None, max_length=1000)
     last_fetch_at: datetime | None = None
+    refused_at: datetime | None = None
 
 
 class BankOverviewBank(Schema):
@@ -320,7 +322,8 @@ class BankOverviewBank(Schema):
     bank_code: BankCode
     bank_name: str = Field(max_length=200)
     state: ConnectionState
-    last_fetch_at: datetime | None = None
+    last_fetch_at: datetime | None = None  # the newest successful fetch (D638)
+    refused_at: datetime | None = None  # the newest refused or failed latest run (D638)
     accounts: list[BankOverviewAccount]
 
 

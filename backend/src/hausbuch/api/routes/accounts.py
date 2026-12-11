@@ -16,7 +16,7 @@ from fastapi import File, Query, Response, UploadFile
 from sqlalchemy import Connection
 from starlette.concurrency import run_in_threadpool
 
-from hausbuch.schemas.api import AccountPatch
+from hausbuch.schemas.api import AccountPatch, PortfolioChosen, PortfolioChosenBody
 from hausbuch.schemas.bank import (
     Account,
     AccountCreate,
@@ -32,12 +32,15 @@ from hausbuch.schemas.prices import EtfToday
 from hausbuch.services import depot
 from hausbuch.services.account_month import account_month
 from hausbuch.services.accounts import (
+    choose_portfolio,
     confirm_depot_iban,
     confirm_payment_iban,
     create_account,
+    forget_extra_iban,
     forget_learned_iban,
     get_account,
     get_account_ownership,
+    keep_learned_as_clearing,
     list_accounts,
     set_account_ownership,
     update_account,
@@ -126,6 +129,35 @@ def account_learned_iban_forget(account_id: UUID, cmd: Cmd) -> Account:
     solche Überträge automatisch verknüpfen“ taught the account is removed again (append-only:
     account.iban_forgotten). 404; 409 when the account holds no learned IBAN."""
     return cmd.run(forget_learned_iban, account_id)
+
+
+@router.post("/accounts/{account_id}/learned-iban/keep")
+def account_learned_iban_keep(
+    account_id: UUID, cmd: Cmd, store: StoreDep, settings: SettingsDep
+) -> Account:
+    """„Verrechnungskonto behalten“ (phase 10 §7.47 9, D642): the IBAN the transfer tick
+    taught the depot stays as its clearing account (an extra IBAN), the one its statement
+    prints becomes the depot's. 404; 409 when there is nothing to decide."""
+    return cmd.run(keep_learned_as_clearing, store, account_id, iban_key=settings.iban_hmac_key)
+
+
+@router.post("/transactions/{transaction_id}/portfolio")
+def transaction_portfolio(
+    transaction_id: UUID, body: PortfolioChosenBody, cmd: Cmd
+) -> PortfolioChosen:
+    """„Aus welchem Portfolio?“ (phase 10 §7.47 12, D645): the depot a payout naming a clearing
+    IBAN several depots share came from (transaction.portfolio_chosen; a later answer
+    supersedes it), matched against that depot's legs at once. 404; 409 when the line is no
+    such payout of that depot, or is linked already."""
+    return cmd.run(choose_portfolio, transaction_id, body)
+
+
+@router.post("/accounts/{account_id}/extra-ibans/{extra_id}/forget")
+def account_extra_iban_forget(account_id: UUID, extra_id: UUID, cmd: Cmd) -> Account:
+    """„Vergessen“ on a depot's extra (clearing) IBAN (phase 10 §7.47 2, D635): it is no own
+    IBAN any more (append-only: removed_at and account.iban_removed), its rules are on again
+    and the lines naming it that wait are matched again. 404 for one not in force."""
+    return cmd.run(forget_extra_iban, account_id, extra_id)
 
 
 @router.post("/accounts/{account_id}/iban")

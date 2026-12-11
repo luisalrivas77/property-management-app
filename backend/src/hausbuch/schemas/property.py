@@ -3,11 +3,13 @@
 import re
 from datetime import date, datetime
 from decimal import ROUND_HALF_UP, Decimal
+from enum import StrEnum
 from typing import Literal, Self
 from uuid import UUID
 
 from pydantic import ConfigDict, Field, JsonValue, field_validator, model_validator
 
+from .allocation import AllocationCategory
 from .common import (
     Area,
     BuildingShare,
@@ -251,6 +253,53 @@ class CardMonthPlan(Schema):
         return self
 
 
+class AveragePartKey(StrEnum):
+    """Phase 10 §7.47 8 (D641): a row of the average's basis (rules.performance.average_parts)."""
+
+    RENT_IN = "rent_in"
+    UMLAGEN_IN = "umlagen_in"
+    OTHER_INCOME = "other_income"
+    HAUSGELD = "hausgeld"
+    OTHER_COSTS = "other_costs"
+    LOAN = "loan"
+
+
+class AverageBooking(Schema):
+    """One booked row behind a part: its allocation and bank line, the line's account, booking
+    day and counterparty, and the row's signed amount."""
+
+    allocation_id: UUID
+    transaction_id: UUID | None = None
+    account_id: UUID | None = None
+    account_label: str | None = None
+    booking_date: date
+    counterparty: str | None = None
+    category: AllocationCategory
+    amount: Money
+
+
+class AveragePart(Schema):
+    """Phase 10 §7.47 8 (D641): one row of the flat's „Überschuss im Monat“. `year_amount` is
+    signed (income +, costs −): `booked` (the rows of the months held, `bookings`) plus
+    `forecast` (the forecast's share of the months left); `per_month` its monthly average,
+    rounded so the parts add up to the average's `per_month`."""
+
+    key: AveragePartKey
+    year_amount: Money
+    booked: Money
+    forecast: Money
+    per_month: Money
+    bookings: list[AverageBooking] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def _sum(self) -> Self:
+        if self.booked + self.forecast != self.year_amount:
+            raise ValueError("year_amount = booked + forecast")
+        if sum((b.amount for b in self.bookings), Decimal("0")) != self.booked:
+            raise ValueError("booked = Σ bookings")
+        return self
+
+
 class CardYearAverage(Schema):
     """The flat's „Überschuss im Monat“ as the running year's monthly average (phase 10 §7.43
     (b), D605 and D607 (9 Dec 2026), amending D579): `year_net_cash` is the running year's cash
@@ -272,11 +321,20 @@ class CardYearAverage(Schema):
     per_month: Money
     handover: date | None = None
     ownership_end: date | None = None
+    # §7.47 8 (D641): the rows behind it; their year amounts add up to year_net_cash and their
+    # monthly averages to per_month. Empty only for an answer built without them.
+    parts: list[AveragePart] = Field(default_factory=list)
 
     @model_validator(mode="after")
     def _average(self) -> Self:
         if self.months != self.through_month - self.from_month + 1:
             raise ValueError("months = through_month − from_month + 1")
+        if self.parts:
+            zero = Decimal("0")
+            if sum((p.year_amount for p in self.parts), zero) != self.year_net_cash:
+                raise ValueError("the parts add up to year_net_cash")
+            if sum((p.per_month for p in self.parts), zero) != self.per_month:
+                raise ValueError("the parts' monthly averages add up to per_month")
         share = (self.year_net_cash / self.months).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
         if self.per_month != share + 0:
             raise ValueError("per_month = year_net_cash ÷ months, half-up to the cent")

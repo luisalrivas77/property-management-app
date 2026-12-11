@@ -23,7 +23,7 @@
 // `rendite-krypto` the performance. A wallet whose read movements wait for a person is counted
 // nowhere above: its card says so and its panel links „Transaktionen prüfen“.
 import Link from "next/link";
-import { useCallback, useState, type ReactNode } from "react";
+import { useCallback, useContext, useState, type ReactNode } from "react";
 
 import { api, ok } from "@/api/client";
 import type { components } from "@/api/types";
@@ -88,7 +88,7 @@ import {
   SplitBar,
   WeightedChip,
 } from "./PerformanceParts";
-import { AverageChip, AverageStep, RebuyCard, RebuyPanel, useAverageShort } from "./CoinAverage";
+import { AverageChip, AverageStep, RebuyCard, RebuyPanel, SellPlanFailed, SellPlanUnavailable, useAverageShort } from "./CoinAverage";
 import { coinLabel, price, units, wholePercent } from "./cryptoFormat";
 import { PriceBox, PriceBoxOr } from "./PriceBox";
 import { accountKindLabel, ownerLabel } from "./words";
@@ -119,8 +119,8 @@ export function CryptoTab() {
       ok(api.GET("/api/owners")),
       // The gain since the start; the tab shows its coins without it.
       loadPerformance().catch(() => null),
-      // §7.26 (a): the goal prices; without them the sell plan shows the tax-free part.
-      ok(api.GET("/api/holdings/crypto/sell-plan")).catch(() => null),
+      // §7.26 (a): the goal prices; §7.47 4 (D637): a failed read is said, never a fallback.
+      ok(api.GET("/api/holdings/crypto/sell-plan")).catch(() => "failed" as const),
     ]);
     return { holdings, owners, performance, sell };
   }, []);
@@ -128,13 +128,15 @@ export function CryptoTab() {
   return (
     <Loading state={state}>
       {({ holdings, owners, performance, sell }) => (
-        <Crypto
-          data={holdings}
-          owners={owners}
-          performance={performance}
-          sell={sell}
-          onRefreshed={state.reload}
-        />
+        <SellPlanFailed.Provider value={sell === "failed" ? state.reload : null}>
+          <Crypto
+            data={holdings}
+            owners={owners}
+            performance={performance}
+            sell={sell === "failed" ? null : sell}
+            onRefreshed={state.reload}
+          />
+        </SellPlanFailed.Provider>
       )}
     </Loading>
   );
@@ -231,6 +233,7 @@ function Crypto({
 }) {
   const t = useT(assets);
   const c = useT(cryptoText);
+  const sellFailed = useContext(SellPlanFailed);
   const coinDetail = useDetail("coin");
   const accountDetail = useDetail("krypto");
   const sellDetail = useDetail("verkauf");
@@ -400,7 +403,9 @@ function Crypto({
         backLabel={c.back}
         onClose={sellDetail.id ? sellDetail.close : oldTaxFreeDetail.close}
       >
-        {sell?.goal ? (
+        {sellFailed ? (
+          <SellPlanUnavailable onReload={sellFailed} />
+        ) : sell?.goal ? (
           <GoalSellPanel
             plan={sell}
             all={byAsset}
@@ -559,7 +564,9 @@ function Crypto({
               link={accountDetail.linkProps("coins")}
             />
           ) : null}
-          {sell?.goal ? (
+          {sellFailed ? (
+            <SellPlanUnavailable onReload={sellFailed} />
+          ) : sell?.goal ? (
             <GoalSellCard
               plan={sell}
               all={byAsset}
@@ -1567,6 +1574,8 @@ function RebuyLink({
   coinDetail: Detail;
 }) {
   const toCoin = useChildLink(coinDetail);
+  const failed = useContext(SellPlanFailed);
+  if (failed) return <SellPlanUnavailable onReload={failed} />;
   if (!rebuy || !(rebuy.coins ?? []).some((row) => row.coin_id === coinId))
     return null;
   return <RebuyCard link={toCoin(`nachkauf~${coinId}`)} plan={rebuy} />;

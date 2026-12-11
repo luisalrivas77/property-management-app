@@ -254,6 +254,11 @@ def test_the_main_figure_is_the_running_years_cash_before_tax_per_month_held(cli
     share = (after_tax + effect) / months
     assert Decimal(average["per_month"]) == share.quantize(Decimal("0.01"), "ROUND_HALF_UP")
     assert card["month_plan"] is not None  # „Diesen Monat erwartet“ stays on the card
+    # §7.47 8 (D641): the rows behind it add up exactly, the year and the month
+    parts = average["parts"]
+    assert [p["key"] for p in parts][:2] == ["rent_in", "umlagen_in"] and parts[-1]["key"] == "loan"
+    assert sum(Decimal(p["year_amount"]) for p in parts) == Decimal(average["year_net_cash"])
+    assert sum(Decimal(p["per_month"]) for p in parts) == Decimal(average["per_month"])
     page = ok(client_a.get("/api/properties/page"))
     served = next(f["card"] for f in page["flats"] if f["property"]["id"] == pid)
     assert served["month_average"] == average

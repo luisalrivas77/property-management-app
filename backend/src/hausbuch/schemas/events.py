@@ -487,6 +487,25 @@ class AccountIbanForgotten(Schema):
     rules_switched_on: list[UUID] = Field(default_factory=list)
 
 
+class AccountIbanAdded(Schema):
+    """Phase 10 §7.47 2 (D635): the counterparty IBAN of a bank line became an extra (clearing)
+    IBAN of a depot by a person's tick (or kept so by „Verrechnungskonto behalten“, D642,
+    `transaction_id` then the line the tick learned it from); masked only."""
+
+    extra_iban_id: UUID
+    iban_masked: MaskedIban
+    transaction_id: UUID | None = None
+    rules_switched_off: list[UUID] = Field(default_factory=list)
+
+
+class AccountIbanRemoved(Schema):
+    """Phase 10 §7.47 2 (D635): a person forgot an extra IBAN („Vergessen“); masked only."""
+
+    extra_iban_id: UUID
+    iban_masked: MaskedIban
+    rules_switched_on: list[UUID] = Field(default_factory=list)
+
+
 class StatementImported(Schema):
     account_id: UUID
     document_id: UUID
@@ -575,6 +594,14 @@ class TransactionResortProposed(TransactionReallocated):
     with, None when a learned rule or a matcher answered."""
 
     prompt_version: str | None = None
+
+
+class TransactionPortfolioChosen(Schema):
+    """transaction.portfolio_chosen (phase 10 §7.47 12, D645): a person's answer to „Aus welchem
+    Portfolio?“: the depot a payout naming a clearing IBAN several depots share came from. A
+    later answer supersedes it (append-only)."""
+
+    account_id: UUID
 
 
 class RuleRecorded(Schema):
@@ -1679,6 +1706,8 @@ class EventType(StrEnum):
     ACCOUNT_UPDATED = "account.updated"
     ACCOUNT_IBAN_LEARNED = "account.iban_learned"  # phase 10 §7.42 (D590)
     ACCOUNT_IBAN_FORGOTTEN = "account.iban_forgotten"  # phase 10 §7.42 (D593)
+    ACCOUNT_IBAN_ADDED = "account.iban_added"  # phase 10 §7.47 2 (D635)
+    ACCOUNT_IBAN_REMOVED = "account.iban_removed"  # phase 10 §7.47 2 (D635)
     # Phase 5 (§8 names them bank.*; see the payloads' comment)
     ACCOUNT_CONNECTION_CREATED = "account.connection_created"
     ACCOUNT_CONNECTION_UPDATED = "account.connection_updated"
@@ -1746,6 +1775,7 @@ class EventType(StrEnum):
     TRANSACTION_ALLOCATED = "transaction.allocated"
     TRANSACTION_REALLOCATED = "transaction.reallocated"
     TRANSACTION_RESORT_PROPOSED = "transaction.resort_proposed"
+    TRANSACTION_PORTFOLIO_CHOSEN = "transaction.portfolio_chosen"  # phase 10 §7.47 12 (D645)
 
     RULE_CREATED = "rule.created"
     RULE_DISABLED = "rule.disabled"
@@ -1908,6 +1938,13 @@ EVENT_CATALOG: dict[EventType, EventSpec] = {
     E.ACCOUNT_IBAN_FORGOTTEN: EventSpec(
         AccountIbanForgotten, "forbidden", "An IBAN learned from a transfer's tick forgotten"
     ),
+    # Phase 10 §7.47 2
+    E.ACCOUNT_IBAN_ADDED: EventSpec(
+        AccountIbanAdded, "forbidden", "A depot's extra (clearing) IBAN learned"
+    ),
+    E.ACCOUNT_IBAN_REMOVED: EventSpec(
+        AccountIbanRemoved, "forbidden", "A depot's extra (clearing) IBAN forgotten"
+    ),
     # Phase 5
     E.ACCOUNT_CONNECTION_CREATED: EventSpec(
         BankConnectionRecorded, "forbidden", "Bank connection (FinTS) recorded"
@@ -2057,6 +2094,11 @@ EVENT_CATALOG: dict[EventType, EventSpec] = {
         TransactionResortProposed,
         "required",
         "Finer category proposed by the re-sort (date = booking date)",
+    ),
+    E.TRANSACTION_PORTFOLIO_CHOSEN: EventSpec(
+        TransactionPortfolioChosen,
+        "required",
+        "A payout's portfolio chosen (date = booking date)",
     ),
     E.RULE_CREATED: EventSpec(RuleRecorded, "forbidden", "Matching rule learned"),
     E.RULE_DISABLED: EventSpec(RuleRecorded, "forbidden", "Matching rule disabled"),

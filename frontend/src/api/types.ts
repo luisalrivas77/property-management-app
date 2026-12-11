@@ -2032,6 +2032,73 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/accounts/{account_id}/learned-iban/keep": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Account Learned Iban Keep
+         * @description „Verrechnungskonto behalten“ (phase 10 §7.47 9, D642): the IBAN the transfer tick
+         *     taught the depot stays as its clearing account (an extra IBAN), the one its statement
+         *     prints becomes the depot's. 404; 409 when there is nothing to decide.
+         */
+        post: operations["account_learned_iban_keep_api_accounts__account_id__learned_iban_keep_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/transactions/{transaction_id}/portfolio": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Transaction Portfolio
+         * @description „Aus welchem Portfolio?“ (phase 10 §7.47 12, D645): the depot a payout naming a clearing
+         *     IBAN several depots share came from (transaction.portfolio_chosen; a later answer
+         *     supersedes it), matched against that depot's legs at once. 404; 409 when the line is no
+         *     such payout of that depot, or is linked already.
+         */
+        post: operations["transaction_portfolio_api_transactions__transaction_id__portfolio_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/accounts/{account_id}/extra-ibans/{extra_id}/forget": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Account Extra Iban Forget
+         * @description „Vergessen“ on a depot's extra (clearing) IBAN (phase 10 §7.47 2, D635): it is no own
+         *     IBAN any more (append-only: removed_at and account.iban_removed), its rules are on again
+         *     and the lines naming it that wait are matched again. 404 for one not in force.
+         */
+        post: operations["account_extra_iban_forget_api_accounts__account_id__extra_ibans__extra_id__forget_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/accounts/{account_id}/iban": {
         parameters: {
             query?: never;
@@ -5234,6 +5301,8 @@ export interface components {
              * @default false
              */
             iban_learned: boolean;
+            /** Extra Ibans */
+            extra_ibans?: components["schemas"]["ExtraIban"][];
             /** Ownership */
             ownership?: components["schemas"]["OwnershipShare"][];
             /**
@@ -6432,6 +6501,60 @@ export interface components {
             first_import_auto: number;
         };
         /**
+         * AverageBooking
+         * @description One booked row behind a part: its allocation and bank line, the line's account, booking
+         *     day and counterparty, and the row's signed amount.
+         */
+        AverageBooking: {
+            /**
+             * Allocation Id
+             * Format: uuid
+             */
+            allocation_id: string;
+            /** Transaction Id */
+            transaction_id?: string | null;
+            /** Account Id */
+            account_id?: string | null;
+            /** Account Label */
+            account_label?: string | null;
+            /**
+             * Booking Date
+             * Format: date
+             */
+            booking_date: string;
+            /** Counterparty */
+            counterparty?: string | null;
+            category: components["schemas"]["AllocationCategory"];
+            /** Amount */
+            amount: string;
+        };
+        /**
+         * AveragePart
+         * @description Phase 10 §7.47 8 (D641): one row of the flat's „Überschuss im Monat“. `year_amount` is
+         *     signed (income +, costs −): `booked` (the rows of the months held, `bookings`) plus
+         *     `forecast` (the forecast's share of the months left); `per_month` its monthly average,
+         *     rounded so the parts add up to the average's `per_month`.
+         */
+        AveragePart: {
+            key: components["schemas"]["AveragePartKey"];
+            /** Year Amount */
+            year_amount: string;
+            /** Booked */
+            booked: string;
+            /** Forecast */
+            forecast: string;
+            /** Per Month */
+            per_month: string;
+            /** Bookings */
+            bookings?: components["schemas"]["AverageBooking"][];
+        };
+        /**
+         * AveragePartKey
+         * @description Phase 10 §7.47 8 (D641): a row of the average's basis (rules.performance.average_parts).
+         * @enum {string}
+         */
+        AveragePartKey: "rent_in" | "umlagen_in" | "other_income" | "hausgeld" | "other_costs" | "loan";
+        /**
          * BalanceCorrectionBody
          * @description POST /movement-imports/{id}/corrections: „Differenz als Korrektur buchen“ (D178
          *     amended, 0030). The coin whose typed balance differs, and why, in the person's words
@@ -6654,8 +6777,9 @@ export interface components {
          *     or failed run, why. `reason` is a short key the screen words (product_not_registered,
          *     pin_rejected, access_locked, product_missing, pin_missing, unreachable, approval_missing),
          *     null when no short word fits; `reason_text` is the server's sentence for the run (never a
-         *     PIN, login or the product id). `last_fetch_at` is when the latest run ended, else the
-         *     connection's last successful run.
+         *     PIN, login or the product id). `last_fetch_at` is the connection's last successful run
+         *     (phase 10 §7.47 5, D638; the latest run's end until then); `refused_at` the end of the
+         *     latest run when it was refused or failed, null otherwise.
          */
         BankOverviewAccount: {
             /**
@@ -6672,6 +6796,8 @@ export interface components {
             reason_text?: string | null;
             /** Last Fetch At */
             last_fetch_at?: string | null;
+            /** Refused At */
+            refused_at?: string | null;
         };
         /**
          * BankOverviewBank
@@ -6687,6 +6813,8 @@ export interface components {
             state: components["schemas"]["ConnectionState"];
             /** Last Fetch At */
             last_fetch_at?: string | null;
+            /** Refused At */
+            refused_at?: string | null;
             /** Accounts */
             accounts: components["schemas"]["BankOverviewAccount"][];
         };
@@ -7906,6 +8034,8 @@ export interface components {
             handover?: string | null;
             /** Ownership End */
             ownership_end?: string | null;
+            /** Parts */
+            parts?: components["schemas"]["AveragePart"][];
         };
         /**
          * CarriedField
@@ -10366,7 +10496,7 @@ export interface components {
          * EventType
          * @enum {string}
          */
-        EventType: "owner.created" | "owner.updated" | "owner.income_input_recorded" | "owner.return_input_recorded" | "owner.anlage_n_exported" | "property.created" | "property.updated" | "property.purchase_notarized" | "property.possession_transferred" | "property.ownership_set" | "property.acquisition_cost_recorded" | "property.acquisition_cost_updated" | "property.acquisition_cost_removed" | "property.price_split_recorded" | "property.price_split_selected" | "property.tax_input_recorded" | "property.anlage_v_exported" | "property.scenario_recorded" | "unit.created" | "unit.updated" | "tenant.created" | "tenant.updated" | "tenant.erased" | "tenancy.created" | "tenancy.updated" | "tenancy.parties_set" | "tenancy.started" | "tenancy.rent_scheduled" | "tenancy.deposit_received" | "tenancy.notice_given" | "tenancy.ended" | "loan.created" | "loan.updated" | "loan.disbursed" | "document.uploaded" | "document.typed" | "document.linked" | "document.unlinked" | "document.deleted" | "document.classified" | "document.extracted" | "document.read_failed" | "document.received_by_email" | "workspace.settings_changed" | "workspace.income_input_recorded" | "workspace.return_input_recorded" | "workspace.questionnaire_answered" | "workspace.reminder_acknowledged" | "workspace.notification_sent" | "workspace.inbox_poll_failed" | "workspace.inbox_poll_recovered" | "workspace.ai_consent_recorded" | "workspace.prices_fetched" | "workspace.valuation_snapshot_written" | "workspace.crypto_refreshed" | "workspace.bank_pin_set" | "workspace.bank_pin_deleted" | "workspace.app_secret_set" | "workspace.app_secret_deleted" | "workspace.advice_mode_changed" | "proposal.created" | "proposal.superseded" | "proposal.rejected" | "proposal.applied" | "user.signed_in" | "user.signed_out" | "user.sessions_revoked" | "user.passkey_enrolled" | "user.passkey_renamed" | "user.passkey_removed" | "user.invited" | "user.enrolled" | "account.created" | "account.updated" | "account.iban_learned" | "account.iban_forgotten" | "account.connection_created" | "account.connection_updated" | "account.sync_started" | "account.sync_approval_needed" | "account.sync_completed" | "account.sync_failed" | "account.statement_fetched" | "account.statements_refused" | "account.statements_answered" | "account.bank_parameters_read" | "account.kind_set" | "account.ownership_set" | "account.movements_imported" | "account.movements_reconciled" | "account.movements_unreconciled" | "account.withdrawal_history_checked" | "account.balance_corrected" | "account.movement_times_corrected" | "account.holdings_confirmed" | "account.holdings_reconciled" | "account.holdings_mismatch" | "account.holding_corrected" | "account.holdings_exported" | "account.deposit_address_learned" | "account.deposit_address_forgotten" | "account.withdrawal_pair_learned" | "account.withdrawal_pair_forgotten" | "wallet.address_added" | "wallet.address_updated" | "wallet.address_revealed" | "asset.created" | "asset.updated" | "asset.price_recorded" | "asset.price_source_chosen" | "asset.price_source_failed" | "asset.sell_ready" | "asset.sell_unready" | "movement.proposed" | "movement.confirmed" | "movement.superseded" | "movement.answer_undone" | "wallet.sync_completed" | "wallet.sync_failed" | "wallet.payee_answered" | "wallet.deposit_looked_up" | "movement_group.proposed" | "movement_group.confirmed" | "movement_group.trade_recorded" | "transfer.linked" | "transfer.unlinked" | "statement.imported" | "statement.reconciled" | "statement.unreconciled" | "statement.duplicate_resolved" | "transaction.allocated" | "transaction.reallocated" | "transaction.resort_proposed" | "rule.created" | "rule.disabled" | "rule.enabled" | "health.snapshot_stored" | "household_scenario.created" | "household_scenario.withdrawn" | "plan.explanation_stored" | "household.mark_recorded" | "household.spending_judged" | "household.budget_keep_recorded";
+        EventType: "owner.created" | "owner.updated" | "owner.income_input_recorded" | "owner.return_input_recorded" | "owner.anlage_n_exported" | "property.created" | "property.updated" | "property.purchase_notarized" | "property.possession_transferred" | "property.ownership_set" | "property.acquisition_cost_recorded" | "property.acquisition_cost_updated" | "property.acquisition_cost_removed" | "property.price_split_recorded" | "property.price_split_selected" | "property.tax_input_recorded" | "property.anlage_v_exported" | "property.scenario_recorded" | "unit.created" | "unit.updated" | "tenant.created" | "tenant.updated" | "tenant.erased" | "tenancy.created" | "tenancy.updated" | "tenancy.parties_set" | "tenancy.started" | "tenancy.rent_scheduled" | "tenancy.deposit_received" | "tenancy.notice_given" | "tenancy.ended" | "loan.created" | "loan.updated" | "loan.disbursed" | "document.uploaded" | "document.typed" | "document.linked" | "document.unlinked" | "document.deleted" | "document.classified" | "document.extracted" | "document.read_failed" | "document.received_by_email" | "workspace.settings_changed" | "workspace.income_input_recorded" | "workspace.return_input_recorded" | "workspace.questionnaire_answered" | "workspace.reminder_acknowledged" | "workspace.notification_sent" | "workspace.inbox_poll_failed" | "workspace.inbox_poll_recovered" | "workspace.ai_consent_recorded" | "workspace.prices_fetched" | "workspace.valuation_snapshot_written" | "workspace.crypto_refreshed" | "workspace.bank_pin_set" | "workspace.bank_pin_deleted" | "workspace.app_secret_set" | "workspace.app_secret_deleted" | "workspace.advice_mode_changed" | "proposal.created" | "proposal.superseded" | "proposal.rejected" | "proposal.applied" | "user.signed_in" | "user.signed_out" | "user.sessions_revoked" | "user.passkey_enrolled" | "user.passkey_renamed" | "user.passkey_removed" | "user.invited" | "user.enrolled" | "account.created" | "account.updated" | "account.iban_learned" | "account.iban_forgotten" | "account.iban_added" | "account.iban_removed" | "account.connection_created" | "account.connection_updated" | "account.sync_started" | "account.sync_approval_needed" | "account.sync_completed" | "account.sync_failed" | "account.statement_fetched" | "account.statements_refused" | "account.statements_answered" | "account.bank_parameters_read" | "account.kind_set" | "account.ownership_set" | "account.movements_imported" | "account.movements_reconciled" | "account.movements_unreconciled" | "account.withdrawal_history_checked" | "account.balance_corrected" | "account.movement_times_corrected" | "account.holdings_confirmed" | "account.holdings_reconciled" | "account.holdings_mismatch" | "account.holding_corrected" | "account.holdings_exported" | "account.deposit_address_learned" | "account.deposit_address_forgotten" | "account.withdrawal_pair_learned" | "account.withdrawal_pair_forgotten" | "wallet.address_added" | "wallet.address_updated" | "wallet.address_revealed" | "asset.created" | "asset.updated" | "asset.price_recorded" | "asset.price_source_chosen" | "asset.price_source_failed" | "asset.sell_ready" | "asset.sell_unready" | "movement.proposed" | "movement.confirmed" | "movement.superseded" | "movement.answer_undone" | "wallet.sync_completed" | "wallet.sync_failed" | "wallet.payee_answered" | "wallet.deposit_looked_up" | "movement_group.proposed" | "movement_group.confirmed" | "movement_group.trade_recorded" | "transfer.linked" | "transfer.unlinked" | "statement.imported" | "statement.reconciled" | "statement.unreconciled" | "statement.duplicate_resolved" | "transaction.allocated" | "transaction.reallocated" | "transaction.resort_proposed" | "transaction.portfolio_chosen" | "rule.created" | "rule.disabled" | "rule.enabled" | "health.snapshot_stored" | "household_scenario.created" | "household_scenario.withdrawn" | "plan.explanation_stored" | "household.mark_recorded" | "household.spending_judged" | "household.budget_keep_recorded";
         /**
          * ExchangeAccountBody
          * @description POST /documents/{id}/exchange-account, „Konto anlegen und einlesen“ for an exchange's
@@ -10691,6 +10821,20 @@ export interface components {
          * @enum {string}
          */
         ExplanationStatus: "model" | "template";
+        /**
+         * ExtraIban
+         * @description Phase 10 §7.47 2 (D635): an extra (clearing) IBAN of the account, masked; POST
+         *     /accounts/{id}/extra-ibans/{id}/forget removes it („Vergessen“).
+         */
+        ExtraIban: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Iban Masked */
+            iban_masked: string;
+        };
         /**
          * ExtractedValue
          * @description One field of a per-type extraction, or of a proposal record.
@@ -13783,13 +13927,15 @@ export interface components {
             report_trades?: number | null;
             /** Group Id */
             group_id?: string | null;
+            /** Portfolios */
+            portfolios?: components["schemas"]["PortfolioChoice"][];
         };
         /**
          * InboxItemKind
          * @description GET /inbox (§8.3): one list, newest first.
          * @enum {string}
          */
-        InboxItemKind: "proposal" | "read_failed" | "blocked_tenant_data" | "import_unreconciled" | "import_pending_balance" | "possible_duplicate" | "allocation_proposed" | "unmatched" | "questionnaire_open" | "bank_approval_needed" | "bank_sync_failed" | "bank_balance_drift" | "bank_statements_refused" | "email_received" | "email_failed" | "email_inbox_failed" | "reminder" | "transfer_link" | "transfer_unmatched" | "property_cost_row" | "property_cost_bill" | "property_cost_year" | "property_cost_document" | "statement_no_bookings" | "holdings_mismatch" | "depot_trade_without_units" | "depot_statement_trade_differs" | "price_source_failed" | "price_no_source" | "price_report_differs" | "exchange_pending_balance" | "exchange_unreconciled" | "exchange_withdrawals" | "exchange_movement" | "returned_payment" | "wallet_groups" | "wallet_change" | "wallet_question" | "wallet_sync" | "wallet_unreconciled" | "wallet_coins_left" | "app_secret_unreadable" | "budget_check" | "spending_kind";
+        InboxItemKind: "proposal" | "read_failed" | "blocked_tenant_data" | "import_unreconciled" | "import_pending_balance" | "possible_duplicate" | "allocation_proposed" | "unmatched" | "questionnaire_open" | "bank_approval_needed" | "bank_sync_failed" | "bank_balance_drift" | "bank_statements_refused" | "email_received" | "email_failed" | "email_inbox_failed" | "reminder" | "transfer_link" | "transfer_unmatched" | "property_cost_row" | "property_cost_bill" | "property_cost_year" | "property_cost_document" | "statement_no_bookings" | "holdings_mismatch" | "depot_iban_check" | "payout_portfolio" | "depot_trade_without_units" | "depot_statement_trade_differs" | "price_source_failed" | "price_no_source" | "price_report_differs" | "exchange_pending_balance" | "exchange_unreconciled" | "exchange_withdrawals" | "exchange_movement" | "returned_payment" | "wallet_groups" | "wallet_change" | "wallet_question" | "wallet_sync" | "wallet_unreconciled" | "wallet_coins_left" | "app_secret_unreadable" | "budget_check" | "spending_kind";
         /**
          * InboxLines
          * @description GET /inbox/lines (phase 10 §7.3 (5)): the bank lines and statement imports Zu prüfen's
@@ -15459,6 +15605,11 @@ export interface components {
              * @default false
              */
             in_transit: boolean;
+            /**
+             * Paid Out
+             * @default false
+             */
+            paid_out: boolean;
             /** Not Valued Reason */
             not_valued_reason?: string | null;
         };
@@ -17257,6 +17408,39 @@ export interface components {
             planned: string;
             /** Delta */
             delta: string;
+        };
+        /**
+         * PortfolioChoice
+         * @description One depot a payout_portfolio card offers (phase 10 §7.47 12, D645).
+         */
+        PortfolioChoice: {
+            /**
+             * Account Id
+             * Format: uuid
+             */
+            account_id: string;
+            /** Label */
+            label: string;
+        };
+        /**
+         * PortfolioChosen
+         * @description The answer's result: whether the payout was linked to the chosen depot's cash-out.
+         */
+        PortfolioChosen: {
+            /** Linked */
+            linked: boolean;
+        };
+        /**
+         * PortfolioChosenBody
+         * @description POST /transactions/{id}/portfolio (phase 10 §7.47 12, D645): the depot the payout came
+         *     from.
+         */
+        PortfolioChosenBody: {
+            /**
+             * Account Id
+             * Format: uuid
+             */
+            account_id: string;
         };
         /**
          * PortfolioFigures
@@ -27706,6 +27890,104 @@ export interface operations {
             header?: never;
             path: {
                 account_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Account"];
+                };
+            };
+            /** @description Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5) */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    account_learned_iban_keep_api_accounts__account_id__learned_iban_keep_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                account_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Account"];
+                };
+            };
+            /** @description Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5) */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    transaction_portfolio_api_transactions__transaction_id__portfolio_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                transaction_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PortfolioChosenBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PortfolioChosen"];
+                };
+            };
+            /** @description Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5) */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    account_extra_iban_forget_api_accounts__account_id__extra_ibans__extra_id__forget_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                account_id: string;
+                extra_id: string;
             };
             cookie?: never;
         };

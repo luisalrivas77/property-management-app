@@ -604,8 +604,12 @@ class BusinessTripFact(Schema):
             problems.append("only a partial reimbursement carries an amount")
         if self.away_over_8h and nights != 0:
             problems.append("more than 8 hours is asked of a one-day trip only")
-        ids = self.booking_ids()
-        if len(ids) != len(set(ids)):
+        # Phase 10 §7.47 10 (D643 amended): costs may share one booking (a split merged back:
+        # each keeps its saved amount and kind, services.business_trips caps their sum at the
+        # row's amount); a payback is named once, and never as a cost too
+        costs = {c.allocation_id for c in self.costs if c.allocation_id is not None}
+        paybacks = self.reimbursement_allocation_ids
+        if len(paybacks) != len(set(paybacks)) or costs & set(paybacks):
             problems.append("a booking is named once")
         if problems:
             raise ValueError(f"{RETURN_INPUT_SCOPE_INVALID}: {'; '.join(problems)}")

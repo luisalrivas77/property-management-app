@@ -32,7 +32,9 @@ from pydantic import ValidationError, create_model
 from sqlalchemy import Connection, Row, and_, insert, or_, select, update
 from sqlalchemy.exc import IntegrityError
 
+from hausbuch import i18n
 from hausbuch.db.tables import account as account_table
+from hausbuch.db.tables import account_extra_iban as extra_iban_table
 from hausbuch.db.tables import account_ownership as ownership_table
 from hausbuch.db.tables import allocation as allocation_table
 from hausbuch.db.tables import event as event_table
@@ -57,11 +59,19 @@ from hausbuch.rules.statements import (
     NO_PAYMENT_IBAN,
     OPENING_NOT_DERIVABLE,
 )
+from hausbuch.schemas.api import (
+    InboxItem,
+    InboxItemKind,
+    PortfolioChoice,
+    PortfolioChosen,
+    PortfolioChosenBody,
+)
 from hausbuch.schemas.bank import (
     Account,
     AccountCreate,
     ConfirmPaymentIbanBody,
     DepotIbanProposal,
+    ExtraIban,
     PaymentIbanConfirmed,
     PaymentIbanProposal,
     StatementAccountBody,
@@ -79,12 +89,15 @@ from hausbuch.schemas.enums import (
 )
 from hausbuch.schemas.events import (
     AccountCreated,
+    AccountIbanAdded,
     AccountIbanForgotten,
     AccountIbanLearned,
+    AccountIbanRemoved,
     AccountKindSet,
     AccountOwnershipSet,
     AccountShare,
     EventType,
+    TransactionPortfolioChosen,
     Updated,
 )
 from hausbuch.schemas.household import (
@@ -126,6 +139,7 @@ from .statements import (
 _HMAC_COLUMNS = {"iban_hmac", "external_ref_hmac", "payment_iban_hmac"}
 _READ_COLUMNS = [c for c in account_table.c if c.name not in _HMAC_COLUMNS]
 _IBAN_TAKEN = "account_workspace_id_iban_hmac_key"
+_EXTRA_TAKEN = "account_extra_iban_in_force"  # §7.47 2 (migration 0071)
 _REF_TAKEN = "account_workspace_id_external_ref_hmac_key"
 _ANCHOR_FIELDS = {"opening_balance", "opening_balance_on"}
 # Write-only inputs (stored masked + HMAC'd); an update cannot change them.
@@ -1095,19 +1109,25 @@ def transfer_iban_outcome(
         return TransferIbanOutcome.NOT_PRIVATE
     named = bytes(line.named)
     held = _held_iban(account)
+    extras = _extra_rows(conn)
+    if any(r.account_id == account_id and bytes(r.iban_hmac) == named for r in extras):
+        return TransferIbanOutcome.KNOWN  # §7.47 2: an extra IBAN of this depot already
     if held is not None:
-        same = hmac.compare_digest(bytes(held), named)
-        return TransferIbanOutcome.KNOWN if same else TransferIbanOutcome.HAS_IBAN
-    if account.kind == AccountKind.DEPOT.value and statement_prints_other(
-        depot_printed_ibans(conn, [account_id]).get(account_id), line.named_masked
-    ):
-        return TransferIbanOutcome.STATEMENT_OTHER
+        if hmac.compare_digest(bytes(held), named):
+            return TransferIbanOutcome.KNOWN
+        if account.kind != AccountKind.DEPOT.value:
+            return TransferIbanOutcome.HAS_IBAN
+        # §7.47 2 (D635): a depot that holds an IBAN learns this one as an extra IBAN
+    # §7.47 2 (D635): a depot whose statements print another IBAN learns this one as an
+    # extra IBAN (learns_extra); D625's refusal (statement_other) applies no more
     other = conn.execute(
         select(acc.id)
         .where(acc.id != account_id, or_(acc.iban_hmac == named, acc.payment_iban_hmac == named))
         .limit(1)
     ).first()
-    if other is not None:
+    holders = {r.account_id for r in extras if bytes(r.iban_hmac) == named} - {account_id}
+    # §7.47 12 (D645): the depots of one provider may share an extra IBAN, no other account
+    if other is not None or (holders and not _shares_with(conn, account_id, holders)):
         return TransferIbanOutcome.OWN_ACCOUNT
     if is_shared_iban(conn, named):
         return TransferIbanOutcome.SHARED_IBAN
@@ -1151,6 +1171,43 @@ def statement_prints_other(printed: frozenset[str] | None, named_masked: str | N
     return any(masked != named_masked for masked in printed)
 
 
+def _extra_rows(conn: Connection) -> list[Row]:
+    from .transfers import extra_ibans  # transfers imports this module's callers
+
+    return extra_ibans(conn)
+
+
+def _shares_with(conn: Connection, account_id: UUID, holders: set[UUID]) -> bool:
+    from .transfers import shares_with  # transfers imports this module's callers
+
+    return shares_with(conn, account_id, holders)
+
+
+def _provider_group(conn: Connection, account_id: UUID) -> list[UUID]:
+    """§7.47 12 (D645): the depots of the account's provider, itself included, in id order (the
+    lock order); [account_id] for an account in no provider group."""
+    from .transfers import provider_groups  # transfers imports this module's callers
+
+    return sorted(provider_groups(conn).get(account_id, frozenset()) | {account_id})
+
+
+def learns_extra(
+    conn: Connection, account_id: UUID, kind: str, held: bytes | None, named_masked: str | None
+) -> bool:
+    """Phase 10 §7.47 2 (D635): whether the tick adds the line's IBAN to `account_extra_iban`
+    rather than make it the account's own: a depot that holds an IBAN, or whose imported
+    statements print another one (depot_printed_ibans, statement_prints_other: by mask). A
+    depot with neither learns it as its own, as before (§7.47 9 checks it against its first
+    statement)."""
+    if kind != AccountKind.DEPOT.value:
+        return False
+    if held is not None:
+        return True
+    return statement_prints_other(
+        depot_printed_ibans(conn, [account_id]).get(account_id), named_masked
+    )
+
+
 def _held_iban(account: Row) -> bytes | None:
     """The IBAN a transfer to the account names: a credit card's payment IBAN (D176 (4)),
     every other kind's own IBAN."""
@@ -1169,8 +1226,16 @@ def learn_transfer_iban(
     account.iban_learned. It then joins the household's own IBANs, so the next transfer
     naming it is booked by the IBAN and linked by the matcher (D162); the enabled learned
     rules on it are switched off and the waiting lines naming it matched again (_own_iban).
-    A refusal changes nothing and the link stands."""
-    _lock(ctx, account_id)
+    A refusal changes nothing and the link stands.
+
+    §7.47 12 (D645): on a payout (the line a credit) from a depot whose provider has other
+    depots, the IBAN becomes an extra IBAN of every depot of that provider (one
+    account.iban_added each); an IBAN other depots of the provider hold already is learned as
+    an extra IBAN too, never as the depot's own. The provider's depots are locked in id order
+    (services.transfers._lock_leg_accounts took them already when called from a link)."""
+    group = _provider_group(ctx.conn, account_id)
+    for locked in group:
+        _lock(ctx, locked)
     outcome = transfer_iban_outcome(ctx.conn, account_id, transaction_id)
     if outcome is not TransferIbanOutcome.LEARNED:
         return outcome
@@ -1183,7 +1248,9 @@ def learn_transfer_iban(
         r.id for r in enabled_rules(ctx.conn) if r.matcher.counterparty_iban_hmac == named.hex()
     ]
     account = ctx.conn.execute(
-        select(account_table.c.kind).where(account_table.c.id == account_id)
+        select(account_table.c.kind, account_table.c.iban_hmac).where(
+            account_table.c.id == account_id
+        )
     ).one()
     payment = account.kind == AccountKind.CREDIT_CARD.value
     t = transaction_table.c
@@ -1191,10 +1258,32 @@ def learn_transfer_iban(
         select(
             carried_iban.iban_hmac().label("counterparty_iban_hmac"),
             carried_iban.iban_masked().label("counterparty_iban_masked"),
+            t.amount,
         ).where(t.id == transaction_id)
     ).one()
     if line.counterparty_iban_masked is None:
         return TransferIbanOutcome.NO_IBAN
+    # §7.47 12 (D645): a payout's tick reaches every depot of the provider
+    fan = [i for i in group if i != account_id] if line.amount > 0 else []
+    shared = any(
+        bytes(r.iban_hmac) == named and r.account_id != account_id for r in _extra_rows(ctx.conn)
+    )
+    if (
+        fan
+        or shared
+        or learns_extra(
+            ctx.conn, account_id, account.kind, account.iban_hmac, line.counterparty_iban_masked
+        )
+    ):
+        return _add_extra_iban(
+            ctx,
+            account_id,
+            line.counterparty_iban_masked,
+            bytes(line.counterparty_iban_hmac),
+            transaction_id,
+            switched,
+            also=fan,
+        )
     values = (
         {
             "payment_iban_masked": line.counterparty_iban_masked,
@@ -1232,6 +1321,133 @@ def learn_transfer_iban(
     return TransferIbanOutcome.LEARNED
 
 
+def _add_extra_iban(
+    ctx: CommandContext,
+    account_id: UUID,
+    masked: str,
+    iban_hmac: bytes,
+    transaction_id: UUID | None,
+    switched: list[UUID],
+    *,
+    also: Sequence[UUID] = (),
+) -> TransferIbanOutcome:
+    """§7.47 2 (D635): the IBAN joins the depot's extra IBANs (account.iban_added), becomes
+    an own IBAN for matching, and _own_iban switches its learned rules off and matches the
+    waiting lines naming it again. §7.47 12 (D645): also the depots `also` (the provider's
+    other depots, on a payout's tick), one row and one account.iban_added each for a depot
+    that does not hold it yet, each naming the rules switched off (so whichever of them is
+    forgotten last switches them back on); the rules and the waiting lines are done once.
+    known when the depot holds it already (the partial UNIQUE index, per account)."""
+    x = extra_iban_table.c
+    outcome = TransferIbanOutcome.LEARNED
+    for target in (account_id, *also):
+        try:
+            with ctx.conn.begin_nested():
+                extra_id = ctx.conn.execute(
+                    insert(extra_iban_table)
+                    .values(
+                        workspace_id=ctx.workspace_id,
+                        account_id=target,
+                        iban_masked=masked,
+                        iban_hmac=iban_hmac,
+                        transaction_id=transaction_id,
+                        created_at=ctx.now,
+                    )
+                    .returning(x.id)
+                ).scalar_one()
+        except IntegrityError as exc:
+            if violated_constraint(exc) != _EXTRA_TAKEN:
+                raise
+            if target == account_id:
+                outcome = TransferIbanOutcome.KNOWN
+            continue
+        append_event(
+            ctx,
+            EventType.ACCOUNT_IBAN_ADDED,
+            target,
+            AccountIbanAdded(
+                extra_iban_id=extra_id,
+                iban_masked=masked,
+                transaction_id=transaction_id,
+                rules_switched_off=switched,
+            ),
+        )
+    _own_iban(ctx, account_id, iban_hmac)
+    return outcome
+
+
+def forget_extra_iban(ctx: CommandContext, account_id: UUID, extra_id: UUID) -> Account:
+    """§7.47 2 (D635): POST /accounts/{id}/extra-ibans/{extra_id}/forget („Vergessen“). The
+    extra IBAN is removed (removed_at, account.iban_removed; the row and the added event
+    stay), the rules its learning switched off are on again, and the lines naming it that wait
+    in Zu prüfen are matched again (they wait for a person). Lines and links booked meanwhile
+    stay as they are, as for a forgotten learned IBAN (D593). 404 for an extra IBAN not in
+    force on this account.
+
+    §7.47 12 (D645): an IBAN several depots of one provider hold is removed from this depot
+    only; the rules are switched back on only when no depot holds it any more, then those every
+    depot's learning switched off while this one held it. The holders are locked in id order."""
+    x = extra_iban_table.c
+    named = ctx.conn.execute(
+        select(x.iban_hmac).where(x.id == extra_id, x.account_id == account_id)
+    ).scalar_one_or_none()
+    holders = (
+        set(
+            ctx.conn.execute(
+                select(x.account_id).where(x.iban_hmac == named, x.removed_at.is_(None))
+            ).scalars()
+        )
+        if named is not None
+        else set()
+    )
+    for locked in sorted(holders | {account_id}):
+        _lock(ctx, locked)
+    row = ctx.conn.execute(
+        select(x.id, x.iban_masked, x.iban_hmac, x.created_at).where(
+            x.id == extra_id, x.account_id == account_id, x.removed_at.is_(None)
+        )
+    ).one_or_none()
+    if row is None:
+        raise NotFoundError(EntityType.ACCOUNT, extra_id)
+    ctx.conn.execute(update(extra_iban_table).where(x.id == extra_id).values(removed_at=ctx.now))
+    still = ctx.conn.execute(
+        select(x.id).where(x.iban_hmac == row.iban_hmac, x.removed_at.is_(None)).limit(1)
+    ).first()
+    restored: list[UUID] = []
+    if still is None:
+        # the rows of this IBAN in force while this one was (this one included)
+        cohort = ctx.conn.execute(
+            select(x.id).where(
+                x.iban_hmac == row.iban_hmac,
+                or_(x.removed_at.is_(None), x.removed_at >= row.created_at),
+            )
+        ).scalars()
+        e = event_table.c
+        for payload in ctx.conn.execute(
+            select(e.payload)
+            .where(
+                e.type == EventType.ACCOUNT_IBAN_ADDED.value,
+                e.payload["extra_iban_id"].astext.in_([str(i) for i in cohort]),
+            )
+            .order_by(e.seq)
+        ).scalars():
+            for found in payload.get("rules_switched_off") or []:
+                if UUID(str(found)) not in restored:
+                    restored.append(UUID(str(found)))
+    for rule_id in restored:
+        enable_rule(ctx, rule_id)
+    append_event(
+        ctx,
+        EventType.ACCOUNT_IBAN_REMOVED,
+        account_id,
+        AccountIbanRemoved(
+            extra_iban_id=extra_id, iban_masked=row.iban_masked, rules_switched_on=restored
+        ),
+    )
+    _rematch_waiting(ctx, account_id)
+    return with_learned_iban(ctx.conn, [_account(ctx.conn, account_id)])[0]
+
+
 def _learned_now(conn: Connection, account_ids: Sequence[UUID] | None = None) -> dict[UUID, Row]:
     """D593: per account, its newest account.iban_learned or account.iban_forgotten event (one
     read; the event log's entity index), so an IBAN the tick learned and nobody forgot."""
@@ -1257,14 +1473,230 @@ def _still_learned(row: Row | None, account: Account) -> bool:
     return held is not None and held == row.payload.get("iban_masked")
 
 
+def iban_tick_learned(conn: Connection, account_id: UUID, iban_masked: str | None) -> bool:
+    """§7.47 9 (D642): whether the account's own IBAN (`iban_masked`) is still the one the
+    transfer tick taught it (D593's account.iban_learned, not forgotten or replaced since)."""
+    row = _learned_now(conn, [account_id]).get(account_id)
+    return _tick_taught(row, iban_masked)
+
+
+def _tick_taught(row: Row | None, iban_masked: str | None) -> bool:
+    if row is None or row.type != EventType.ACCOUNT_IBAN_LEARNED.value:
+        return False
+    if row.payload.get("payment"):
+        return False
+    return iban_masked is not None and iban_masked == row.payload.get("iban_masked")
+
+
+TEXTS = i18n.Texts(
+    "accounts",
+    {
+        # §7.47 9 (D642): a depot's statement prints another IBAN than the tick taught it. The
+        # card is the question and its buttons; the two answers are explained behind „Warum?“.
+        "depot_iban": (
+            "Hausbuch hat die IBAN dieses Depots aus einer Überweisung gelernt; sein "
+            "Kontoauszug nennt eine andere. „Verrechnungskonto behalten“: die gelernte bleibt als "
+            "Verrechnungskonto, die des Auszugs wird die des Depots. „Vergessen“: die gelernte "
+            "wird vergessen, die Zahlungen mit ihr werden neu zugeordnet.",
+            "Hausbuch learned this depot's IBAN from a transfer; its statement names another. "
+            "“Keep as clearing account” („Verrechnungskonto behalten“): the learned one stays as "
+            "the clearing account, the statement's becomes the depot's. “Forget” („Vergessen“): "
+            "the learned one is forgotten and the payments naming it are matched again.",
+        ),
+        "depot_iban.question": ("Welche IBAN gehört zum Depot?", "Which IBAN is the depot's?"),
+        # §7.47 12 (D645): a payout naming a clearing IBAN several depots share
+        "payout_portfolio": (
+            "Bis zur Antwort zieht Hausbuch die Auszahlung bei keinem Portfolio ab.",
+            "Until you answer, Hausbuch takes the payout off no portfolio.",
+        ),
+        "payout_portfolio.question": ("Aus welchem Portfolio?", "From which portfolio?"),
+    },
+)
+
+
+def portfolio_items(conn: Connection) -> list[InboxItem]:
+    """§7.47 12 (D645): one Zu prüfen card per payout naming a clearing IBAN several depots of
+    one provider share, booked as a transfer in, not linked and not answered, computed on read
+    („Aus welchem Portfolio?“, one button per depot, POST /transactions/{id}/portfolio). Its
+    one line says that until the answer the payout is taken off no portfolio. One read of the
+    depots' labels besides services.transfers.waiting_payouts."""
+    from datetime import UTC, datetime, time
+
+    from .transfers import waiting_payouts  # transfers imports this module's callers
+
+    found = waiting_payouts(conn)
+    if not found:
+        return []
+    acc = account_table.c
+    ids = sorted({i for _, holders in found for i in holders})
+    labels = dict(conn.execute(select(acc.id, acc.label).where(acc.id.in_(ids))).tuples().all())
+    return [
+        InboxItem(
+            kind=InboxItemKind.PAYOUT_PORTFOLIO,
+            created_at=datetime.combine(leg.leg.booked_on, time(), tzinfo=UTC),
+            reasoning=TEXTS("payout_portfolio"),
+            question=TEXTS("payout_portfolio.question"),
+            transaction_id=leg.leg.id,
+            portfolios=sorted(
+                (PortfolioChoice(account_id=i, label=labels.get(i, "")) for i in holders),
+                key=lambda c: (c.label, str(c.account_id)),
+            ),
+        )
+        for leg, holders in found
+    ]
+
+
+def choose_portfolio(
+    ctx: CommandContext, transaction_id: UUID, body: PortfolioChosenBody
+) -> PortfolioChosen:
+    """§7.47 12 (D645): POST /transactions/{id}/portfolio, the answer to „Aus welchem
+    Portfolio?“: transaction.portfolio_chosen on the line (append-only; a later answer
+    supersedes it), then the line is matched against the chosen depot's legs at once
+    (services.transfers.link_after_answer, which then tries the transfer legs near it on the
+    depots holding the IBAN), so a statement already there links it. 404 for an unknown
+    line; 409 when the line names no IBAN that depot shares with others, or is linked already."""
+    from .transfers import (  # transfers imports this module's callers
+        link_after_answer,
+        shared_ibans,
+    )
+
+    t = transaction_table.c
+    line = ctx.conn.execute(
+        select(t.id, t.amount, t.booking_date, carried_iban.iban_hmac().label("named")).where(
+            t.id == transaction_id
+        )
+    ).one_or_none()
+    if line is None:
+        raise NotFoundError(EntityType.TRANSACTION, transaction_id)
+    holders = shared_ibans(ctx.conn).get(bytes(line.named).hex()) if line.named else None
+    if line.amount <= 0 or holders is None or body.account_id not in holders:
+        raise ConflictError("the line is no payout naming an IBAN this depot shares")
+    from .transfers import _linked_ids  # transfers imports this module's callers
+
+    if transaction_id in _linked_ids(ctx.conn):
+        raise ConflictError("the payout is linked already")
+    append_event(
+        ctx,
+        EventType.TRANSACTION_PORTFOLIO_CHOSEN,
+        transaction_id,
+        TransactionPortfolioChosen(account_id=body.account_id),
+        effective_date=line.booking_date,
+    )
+    return PortfolioChosen(linked=link_after_answer(ctx, transaction_id, holders))
+
+
+def _depot_checks(conn: Connection) -> list[tuple[Row, Row]]:
+    """§7.47 9 (D642): each depot whose own IBAN is still the tick's and whose imported
+    statements print another one, with its learned event. Three reads at most, one when no
+    depot holds an IBAN."""
+    acc = account_table.c
+    depots = conn.execute(
+        select(acc.id, acc.iban_masked, acc.updated_at).where(
+            acc.kind == AccountKind.DEPOT.value, acc.iban_hmac.is_not(None)
+        )
+    ).all()
+    if not depots:
+        return []
+    newest = _learned_now(conn, [d.id for d in depots])
+    learned = [(d, newest[d.id]) for d in depots if _tick_taught(newest.get(d.id), d.iban_masked)]
+    if not learned:
+        return []
+    printed = depot_printed_ibans(conn, [d.id for d, _ in learned])
+    return [
+        (d, event)
+        for d, event in learned
+        if statement_prints_other(printed.get(d.id), d.iban_masked)
+    ]
+
+
+def depot_iban_items(conn: Connection) -> list[InboxItem]:
+    """§7.47 9 (D642): one Zu prüfen card per depot whose statement prints an IBAN other than
+    the one the transfer tick taught it, computed on read („Welche IBAN gehört zum Depot?“),
+    answered by POST /accounts/{id}/learned-iban/keep („Verrechnungskonto behalten“) or
+    /learned-iban/forget („Vergessen“); either answer ends it. Texts quote no IBAN."""
+    return [
+        InboxItem(
+            kind=InboxItemKind.DEPOT_IBAN_CHECK,
+            created_at=depot.updated_at,
+            reasoning=TEXTS("depot_iban"),
+            question=TEXTS("depot_iban.question"),
+            account_id=depot.id,
+        )
+        for depot, _event in _depot_checks(conn)
+    ]
+
+
+def keep_learned_as_clearing(
+    ctx: CommandContext, store: BlobStore, account_id: UUID, *, iban_key: bytes
+) -> Account:
+    """§7.47 9 (D642): „Verrechnungskonto behalten“. The IBAN the tick taught the depot becomes
+    its extra (clearing) IBAN (account.iban_added, its rules kept off), and the IBAN the
+    latest statement prints, read again from that statement's original, becomes the depot's
+    own (confirm_depot_iban: account.updated). 409 when the depot's IBAN is not the tick's
+    or no statement prints another."""
+    _lock(ctx, account_id)
+    found = next((c for c in _depot_checks(ctx.conn) if c[0].id == account_id), None)
+    if found is None:
+        raise ConflictError("the depot's IBAN is not the tick's, or no statement prints another")
+    _depot, event = found
+    acc = account_table.c
+    held = ctx.conn.execute(
+        select(acc.iban_masked, acc.iban_hmac).where(acc.id == account_id)
+    ).one()
+    ctx.conn.execute(
+        update(account_table)
+        .where(acc.id == account_id)
+        .values(iban_masked=None, iban_hmac=None, updated_at=ctx.now)
+    )
+    # the learned IBAN leaves the depot's own (account.iban_forgotten, its rules stay off:
+    # they move with it to the extra IBAN) ...
+    append_event(
+        ctx,
+        EventType.ACCOUNT_IBAN_FORGOTTEN,
+        account_id,
+        AccountIbanForgotten(iban_masked=held.iban_masked, payment=False, rules_switched_on=[]),
+    )
+    proposal = _with_depot_facts(ctx.conn, [_account(ctx.conn, account_id)])[0].iban_proposal
+    if proposal is None:
+        raise ConflictError("no statement prints another IBAN")
+    tx = event.payload.get("transaction_id")
+    switched = [UUID(str(r)) for r in event.payload.get("rules_switched_off") or []]
+    outcome = _add_extra_iban(
+        ctx,
+        account_id,
+        held.iban_masked,
+        bytes(held.iban_hmac),
+        UUID(tx) if tx else None,
+        switched,
+    )
+    if outcome is not TransferIbanOutcome.LEARNED:
+        raise ConflictError("another account holds the learned IBAN")
+    confirm_depot_iban(
+        ctx,
+        store,
+        account_id,
+        ConfirmPaymentIbanBody(import_id=proposal.import_id),
+        iban_key=iban_key,
+    )
+    return with_learned_iban(ctx.conn, [_account(ctx.conn, account_id)])[0]
+
+
 def with_learned_iban(conn: Connection, accounts: list[Account]) -> list[Account]:
     """GET /accounts and GET /accounts/{id}: each account's `iban_learned` (D593), from one
     read of the two events."""
     if not accounts:
         return accounts
     newest = _learned_now(conn, [a.id for a in accounts])
+    extras: dict[UUID, list[ExtraIban]] = {}
+    for r in _extra_rows(conn):  # §7.47 2 (D635), the kept read
+        extras.setdefault(r.account_id, []).append(ExtraIban(id=r.id, iban_masked=r.iban_masked))
     return [
-        a.model_copy(update={"iban_learned": True}) if _still_learned(newest.get(a.id), a) else a
+        a.model_copy(
+            update={
+                "iban_learned": _still_learned(newest.get(a.id), a),
+                "extra_ibans": extras.get(a.id, []),
+            }
+        )
         for a in accounts
     ]
 
@@ -1274,9 +1706,11 @@ def forget_learned_iban(ctx: CommandContext, account_id: UUID) -> Account:
     forgot or replaced since) is removed from the account, recorded as account.iban_forgotten;
     the account then holds none, as before the tick, and a later transfer naming it waits for
     a person again; the rules its learning switched off are switched on again
-    (D593 amended). Lines and links booked meanwhile stay as they are (a person re-books one
-    in Konten › Umsätze or ends a link with „Verknüpfung lösen“). 409 when the account holds
-    no learned IBAN. Append-only: the learned and the forgotten event both stay."""
+    (D593 amended). The lines naming it that wait in Zu prüfen are matched again (§7.47 9,
+    D642: matching.waiting_lines reads the IBAN from the learned event's line). Lines and links
+    booked meanwhile stay as they are (a person re-books one in Konten › Umsätze or ends a link
+    with „Verknüpfung lösen“). 409 when the account holds no learned IBAN. Append-only: the
+    learned and the forgotten event both stay."""
     _lock(ctx, account_id)
     account = _account(ctx.conn, account_id)
     row = _learned_now(ctx.conn, [account_id]).get(account_id)
@@ -1305,6 +1739,7 @@ def forget_learned_iban(ctx: CommandContext, account_id: UUID) -> Account:
             iban_masked=row.payload["iban_masked"], payment=payment, rules_switched_on=restored
         ),
     )
+    _rematch_waiting(ctx, account_id)
     return with_learned_iban(ctx.conn, [_account(ctx.conn, account_id)])[0]
 
 

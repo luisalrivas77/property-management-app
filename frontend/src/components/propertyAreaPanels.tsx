@@ -23,7 +23,8 @@ import { Button, Buttons, Card, CardHead, Chip, FigureRow, Fold, LinkRow, OneLin
 import { useKitFormat } from "@/components/kit/format";
 import { collector, Field, FormBanner, Submit, useFormErrors } from "@/components/form";
 import { decimalInput, toDecimalString, toYear } from "@/components/input";
-import { ACQUISITION_COST_KIND, EVENT_TYPE, options, PRICE_SPLIT_SOURCE, PROPERTY_KIND, STATE_CODE } from "@/components/labels";
+import { ACQUISITION_COST_KIND, ALLOCATION_CATEGORY, EVENT_TYPE, options, PRICE_SPLIT_SOURCE, PROPERTY_KIND, STATE_CODE } from "@/components/labels";
+import { lineLink } from "@/components/monthOneOffs";
 import { historySubject } from "@/components/propertyContext";
 import { FlatRatePanelBody } from "@/components/propertyFlatRatePanels";
 import { SheetDialog } from "@/components/SheetDialog";
@@ -87,6 +88,7 @@ export function FlatPanel({
   const main = average ? average.per_month : waiting && plan ? plan.net_cash : null;
   const deficit = main !== null && main.startsWith("-");
   const f = useFormat();
+  const surplusLink = useChildLink(useDetail("ueberschuss"));
   const held = average
     ? [
         average.handover ? t.heldSince(f.monthName(average.from_month)) : null,
@@ -112,6 +114,9 @@ export function FlatPanel({
         {waiting ? <OneLine>{t.noFullMonth(f.monthName(Number(waiting.slice(5, 7))))}</OneLine> : null}
         {plan && !waiting ? (
           <RowList label={t.expectedThisMonth}>
+            {average && (average.parts ?? []).length > 0 ? (
+              <LinkRow link={surplusLink(property.id)} label={t.surplusParts} figure={k.signedEuro(average.per_month)} />
+            ) : null}
             <FigureRow label={t.expectedThisMonth} figure={k.signedEuro(plan.net_cash)} />
           </RowList>
         ) : null}
@@ -1125,6 +1130,102 @@ function Kauf({ flat, extras, reload }: { flat: Flat; extras: FlatExtras | undef
 }
 
 /** The Kauf milestones (frame 24): opens over Kauf & Nebenkosten. */
+// --- The flat's surplus, row by row (§7.47 8, D641) ----------------------------------------
+
+type Average = NonNullable<Flat["card"]["month_average"]>;
+type AveragePart = NonNullable<Average["parts"]>[number];
+
+/** „Überschuss im Monat“ row by row (D641): each row of the average's basis with its monthly
+ * share (served, they add up to the figure), the months counted and the first; each opens its
+ * bookings. Nothing is computed here. */
+export function SurplusPanel({ flat, onClose }: { flat: Flat; onClose: () => void }) {
+  const t = useT(propertyAreas);
+  const l = useT(listText);
+  const k = useKitFormat();
+  const f = useFormat();
+  const partLink = useChildLink(useDetail("ueberschussteil"));
+  const average = flat.card.month_average;
+  if (!average) return null;
+  return (
+    <DetailPanel title={t.surplusAverage(average.year)} backLabel={l.title} onClose={onClose}>
+      <PanelHead
+        eyebrow={flat.property.label}
+        number={<span className={average.per_month.startsWith("-") ? "pa-deficit" : undefined}>{k.signedEuro(average.per_month)}</span>}
+        tone="kb"
+        chips={
+          <>
+            <Chip neutral>{t.surplusMonths(average.months)}</Chip>
+            <Chip neutral>{t.heldSince(f.monthName(average.from_month))}</Chip>
+          </>
+        }
+      />
+      <PanelBody>
+        <Card variant="top" tone="kb" label={t.surplusParts}>
+          <CardHead icon={<Letter tone="m">Ø</Letter>}>{t.surplusParts}</CardHead>
+          <RowList label={t.surplusParts}>
+            {(average.parts ?? []).map((part) => (
+              <LinkRow
+                key={part.key}
+                link={partLink(`${flat.property.id}.${part.key}`)}
+                label={t.surplusPart(part.key)}
+                sub={t.surplusPartYear(k.signedEuro(part.year_amount), Number(part.forecast) !== 0 ? k.signedEuro(part.forecast) : null)}
+                figure={k.signedEuro(part.per_month)}
+              />
+            ))}
+          </RowList>
+        </Card>
+      </PanelBody>
+    </DetailPanel>
+  );
+}
+
+/** One row of the surplus (D641): its booked rows, each opening its bank line, and the
+ * forecast's share of the months left. */
+export function SurplusPartPanel({ flat, partKey, onClose }: { flat: Flat; partKey: string; onClose: () => void }) {
+  const t = useT(propertyAreas);
+  const k = useKitFormat();
+  const f = useFormat();
+  const average = flat.card.month_average;
+  const part: AveragePart | undefined = average?.parts?.find((p) => p.key === partKey);
+  if (!average || !part) return null;
+  const rows = part.bookings ?? [];
+  const row = (b: (typeof rows)[number]) => {
+    const label = b.counterparty || (ALLOCATION_CATEGORY[b.category as keyof typeof ALLOCATION_CATEGORY] ?? b.category);
+    const sub = [f.date(b.booking_date), b.account_label].filter(Boolean).join(" · ");
+    return b.transaction_id ? (
+      <LinkRow key={b.allocation_id} link={lineLink(b.transaction_id)} label={label} sub={sub} figure={k.signedEuro(b.amount)} />
+    ) : (
+      <FigureRow key={b.allocation_id} label={label} sub={sub} figure={k.signedEuro(b.amount)} />
+    );
+  };
+  return (
+    <DetailPanel title={t.surplusPart(part.key)} backLabel={t.surplusAverage(average.year)} onClose={onClose}>
+      <PanelHead
+        eyebrow={`${flat.property.label} · ${t.surplusAverage(average.year)}`}
+        number={k.signedEuro(part.per_month)}
+        tone="kb"
+        chips={<Chip neutral>{t.surplusPartYear(k.signedEuro(part.year_amount), null)}</Chip>}
+      />
+      <PanelBody>
+        <Card variant="top" tone="kb" label={t.surplusBookings}>
+          <CardHead icon={<Letter tone="m">U</Letter>}>{t.surplusBookings}</CardHead>
+          {rows.length === 0 ? <OneLine>{t.surplusNoBookings}</OneLine> : null}
+          <Fold
+            more={rows.length > 5 ? <RowList label={t.surplusBookings}>{rows.slice(5).map(row)}</RowList> : undefined}
+            openLabel={t.surplusMore(rows.length)}
+            closeLabel={t.fewer}
+          >
+            <RowList label={t.surplusBookings}>
+              {rows.slice(0, 5).map(row)}
+              {Number(part.forecast) !== 0 ? <FigureRow label={t.surplusForecast} figure={k.signedEuro(part.forecast)} /> : null}
+            </RowList>
+          </Fold>
+        </Card>
+      </PanelBody>
+    </DetailPanel>
+  );
+}
+
 export function KaufMilestonesPanel({ flat, reload, onClose }: { flat: Flat; reload: () => void; onClose: () => void }) {
   const t = useT(propertyAreas);
   const l = useT(listText);

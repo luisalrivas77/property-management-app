@@ -96,6 +96,14 @@ class DepotIbanProposal(Schema):
     iban_masked: MaskedIban
 
 
+class ExtraIban(Schema):
+    """Phase 10 §7.47 2 (D635): an extra (clearing) IBAN of the account, masked; POST
+    /accounts/{id}/extra-ibans/{id}/forget removes it („Vergessen“)."""
+
+    id: UUID
+    iban_masked: MaskedIban
+
+
 class Account(MutableRecord):
     label: str
     bank: str
@@ -125,6 +133,8 @@ class Account(MutableRecord):
     # /accounts/{id}/learned-iban/forget), read from the account.iban_learned and
     # account.iban_forgotten events.
     iban_learned: bool = False
+    # Phase 10 §7.47 2 (D635): the extra (clearing) IBANs the tick learned, in force.
+    extra_ibans: list[ExtraIban] = Field(default_factory=list)
     # Phase 6 D157, §4.2: the current owner shares (the reason kept with them); none set is
     # the Konten screen's to-do „Eigentümer festlegen“, never an error.
     # ownership_missing is derived from ownership on every read (never set apart from it).
