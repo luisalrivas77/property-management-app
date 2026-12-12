@@ -41,6 +41,7 @@ from hausbuch.rules.errors import HOUSEHOLD_SCENARIO_BUDGET_INVALID
 from hausbuch.rules.household.taxonomy import fallback_of
 from hausbuch.rules.plan import spending as SP
 from hausbuch.rules.plan.levers import add_months
+from hausbuch.rules.recurring.series import joined_payees
 from hausbuch.schemas.allocation import AllocationCategory as C
 from hausbuch.schemas.api import BudgetCollision, InboxItem, InboxItemKind
 from hausbuch.schemas.budget import (
@@ -84,6 +85,7 @@ from .goal import budget_basis, goal_inputs, measured_levers, path_goal_of
 from .health import FIRST_MONTH, MonthRead, levers_one_off_codes
 from .plan import _scenario, plan_parts
 from .plan_inputs import PlanInputs
+from .recurring import payee_texts, recurring_found
 from .todo_texts import english
 
 BUDGET_PAGE_HREF = "/household"
@@ -112,6 +114,8 @@ class BudgetReads:
     goal_extra: Decimal | None = None
     cats: tuple[FB.Category, ...] = ()
     basis: FB.Basis | None = None  # §7.24 (b) 4, D358: what the proposal was made under
+    # §7.54, D657: per saved fixed payment that was a duplicate, the listed payment's label
+    merged: Mapping[UUID, str] = field(default_factory=dict)
 
 
 def budget_reads(
@@ -183,7 +187,47 @@ def budget_reads(
         goal_extra=None if need is None else extra,
         cats=tuple(cats),
         basis=basis,
+        merged=_merged(conn, today, inputs, levers.budget, fixed),
     )
+
+
+def _merged(
+    conn: Connection,
+    today: date,
+    inputs: PlanInputs,
+    saved: SavedBudget | None,
+    fixed: Sequence[FB.Fixed],
+) -> dict[UUID, str]:
+    """§7.54, D657 (`FB.merged_into`): nothing to compute while every saved fixed payment is
+    listed or cancelled; else the listed series' payments from the kept recurring payments,
+    and for a saved key none of them holds one read of its payment's payee and purpose, joined
+    with the listed series' texts as the series join them (D652)."""
+    listed = {f.key for f in fixed}
+    if saved is None or all(s.cancelled or s.key in listed for s in saved.fixed):
+        return {}
+    series = {}
+    for s in recurring_found(inputs, today).series:
+        key = s.sources[0] if s.sources else (s.lines[0].allocation_id if s.lines else None)
+        if key in listed:
+            series[key] = s
+    held = {a: key for key, s in series.items() for a in s.sources}
+    rest = [
+        s.key for s in saved.fixed if not s.cancelled and s.key not in listed and s.key not in held
+    ]
+    texts = payee_texts(conn, rest)
+    mates: dict[UUID, list[UUID]] = {}
+    if texts:
+        keys = list(texts)
+        owners = [(key, (p.payee, p.purpose)) for key, s in series.items() for p in s.lines]
+        groups = joined_payees([texts[k] for k in keys] + [text for _, text in owners])
+        of_group: dict[int, set[UUID]] = {}
+        for (key, _), group in zip(owners, groups[len(keys) :], strict=True):
+            if group is not None:
+                of_group.setdefault(group, set()).add(key)
+        for k, group in zip(keys, groups, strict=False):
+            if group is not None and group in of_group:
+                mates[k] = sorted(of_group[group], key=str)
+    return FB.merged_into(saved, fixed, held, mates)
 
 
 def _goal_extra(goal: HouseholdGoal) -> Decimal | None:
@@ -393,6 +437,7 @@ def _triggers(r: BudgetReads, saved: SavedBudget) -> list[BudgetTrigger]:
         r.goal_need,
         kept_categories={c: usual[c] for c in r.keeps.categories if c in usual},
         kept_fixed=r.keeps.kept_fixed,
+        merged=r.merged,
     )
 
 
@@ -488,6 +533,7 @@ def _changes(
                     after=now,
                     difference=now - was,
                     kept=k in kept_fixed,
+                    merged_into=r.merged.get(k) if k not in now_fixed else None,
                 )
             )
     return out

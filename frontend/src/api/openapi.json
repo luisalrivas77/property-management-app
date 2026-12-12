@@ -19279,6 +19279,17 @@
             "type": "boolean",
             "title": "Kept",
             "default": false
+          },
+          "merged_into": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Merged Into"
           }
         },
         "additionalProperties": false,
@@ -20170,6 +20181,7 @@
         "enum": [
           "fixed_new",
           "fixed_ended",
+          "fixed_merged",
           "fixed_changed",
           "income_moved",
           "goal_needs_more",

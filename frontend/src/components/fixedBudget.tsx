@@ -221,6 +221,8 @@ function triggerLine(t: Messages, kf: Kf, trigger: BudgetTrigger): string {
   switch (trigger.kind) {
     case "fixed_ended":
       return t.fixedEnded(label, saved);
+    case "fixed_merged":
+      return t.fixedMerged(label, saved);
     case "fixed_new":
       return t.fixedNew(label, now);
     case "fixed_changed":
@@ -473,6 +475,8 @@ function triggerHead(t: Messages, trigger: BudgetTrigger): string {
   switch (trigger.kind) {
     case "fixed_ended":
       return t.headEnded;
+    case "fixed_merged":
+      return t.headMerged;
     case "fixed_new":
       return t.headNew;
     case "fixed_changed":
@@ -492,13 +496,15 @@ function triggerSub(t: Messages, trigger: BudgetTrigger, label0: (key: string) =
   const what =
     trigger.kind === "fixed_ended"
       ? t.endedSub(label)
-      : trigger.kind === "fixed_new"
-        ? t.newSub(label)
-        : trigger.kind === "fixed_changed"
-          ? t.changedSub(label)
-          : trigger.kind === "income_moved"
-            ? t.incomeSub
-            : t.goalSub;
+      : trigger.kind === "fixed_merged"
+        ? t.mergedSub(label)
+        : trigger.kind === "fixed_new"
+          ? t.newSub(label)
+          : trigger.kind === "fixed_changed"
+            ? t.changedSub(label)
+            : trigger.kind === "income_moved"
+              ? t.incomeSub
+              : t.goalSub;
   if (trigger.difference == null) return what;
   return `${negative(trigger.difference) ? t.less : t.more}: ${what}`;
 }
@@ -580,9 +586,11 @@ function CheckPanel({
                   label={c.fixed_key != null ? t.fixedOf(className(c)) : label(c.key)}
                   sub={
                     c.fixed_key != null
-                      ? !nonZero(c.after)
-                        ? t.ended(c.label ?? "")
-                        : `${c.label ?? ""} · ${kf.euro(c.before)} → ${kf.euro(c.after)}`
+                      ? c.merged_into != null
+                        ? t.merged(c.merged_into)
+                        : !nonZero(c.after)
+                          ? t.ended(c.label ?? "")
+                          : `${c.label ?? ""} · ${kf.euro(c.before)} → ${kf.euro(c.after)}`
                       : `${kf.euro(c.before)} → ${kf.euro(c.after)}`
                   }
                   figure={kf.signedEuro(c.difference)}

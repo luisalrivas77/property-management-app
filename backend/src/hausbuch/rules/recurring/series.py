@@ -440,6 +440,35 @@ def series_groups(lines: Iterable[SpendingLine]) -> list[list[list[SpendingLine]
     return list(out.values())
 
 
+_NO_ID = UUID(int=0)
+
+
+def joined_payees(texts: Sequence[tuple[str | None, str | None]]) -> list[int | None]:
+    """Phase 10 §7.54, D657: per text (a payee and its purpose), the index of the joined payee
+    group series_groups puts it in among these texts (D652), None for a text without a payee
+    key; two texts are one payee exactly when their indices are equal."""
+    lines = [
+        SpendingLine(
+            allocation_id=UUID(int=i + 1),
+            transaction_id=_NO_ID,
+            account_id=_NO_ID,
+            account_label="",
+            booked_on=date.min,
+            payee=name,
+            purpose=purpose,
+            category=AllocationCategory.HH_OTHER,
+            amount=-Decimal(1),
+        )
+        for i, (name, purpose) in enumerate(texts)
+    ]
+    out: list[int | None] = [None] * len(lines)
+    for n, joined in enumerate(series_groups(lines)):
+        for group in joined:
+            for line in group:
+                out[line.allocation_id.int - 1] = n
+    return out
+
+
 def _key(lines: Sequence[SpendingLine]) -> str:
     keys = {" ".join(_payee(li.payee, li.purpose).words) for li in lines}
     return min((k for k in keys if k), key=lambda k: (len(k), k))
