@@ -76,11 +76,29 @@ def test_merged_ended_and_cancelled():
 
 
 def test_a_saved_key_the_listed_series_holds_is_merged():
-    saved = _saved((DUPLICATE, "Microso ft Payments", "12.00", False))
+    saved = _saved(
+        (LISTED, "Microsoft Payments", "14.99", False),
+        (DUPLICATE, "Microso ft Payments", "12.00", False),
+    )
     # its key payment is a payment of today's Microsoft series: merged at any amount
     assert FB.merged_into(saved, LISTED_FIXED, {DUPLICATE: LISTED}, {}) == {
         DUPLICATE: "Microsoft Payments"
     }
+
+
+def test_a_series_whose_key_moved_was_in_the_budget_once():
+    """An older statement imported moves a series' key to an older payment: the budget held
+    it once (its old key only), so it reads ended and the new key new, never counted twice;
+    the same when the budget cancels the listed one."""
+    saved = _saved((DUPLICATE, "Microsoft Payments", "14.99", False))
+    assert FB.merged_into(saved, LISTED_FIXED, {DUPLICATE: LISTED}, {DUPLICATE: [LISTED]}) == {}
+    found = FB.triggers(saved, LISTED_FIXED, EUR("5000.00"), None, merged={})
+    assert [(t.kind, t.key) for t in found] == [(K.FIXED_NEW, LISTED), (K.FIXED_ENDED, DUPLICATE)]
+    cancelled = _saved(
+        (LISTED, "Microsoft Payments", "14.99", True),
+        (DUPLICATE, "Microso ft Payments", "14.99", False),
+    )
+    assert FB.merged_into(cancelled, LISTED_FIXED, {DUPLICATE: LISTED}, {}) == {}
 
 
 def test_one_merchants_other_subscription_that_ended_stays_ended():
@@ -98,6 +116,10 @@ def test_the_nearest_listed_amount_names_it():
         *LISTED_FIXED,
         FB.Fixed(SECOND_SUB, "Microsoft 365", C.HH_GAMING, BudgetClass.WANT, EUR("13.00")),
     ]
-    saved = _saved((DUPLICATE, "Microso ft Payments", "13.50", False))
+    saved = _saved(
+        (LISTED, "Microsoft Payments", "14.99", False),
+        (SECOND_SUB, "Microsoft 365", "13.00", False),
+        (DUPLICATE, "Microso ft Payments", "13.50", False),
+    )
     got = FB.merged_into(saved, fixed, {}, {DUPLICATE: [LISTED, SECOND_SUB]})
     assert got == {DUPLICATE: "Microsoft 365"}

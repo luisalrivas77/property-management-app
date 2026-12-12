@@ -79,16 +79,16 @@ def _microsoft_keys(view) -> set:
 def test_a_payee_saved_twice_before_d652_reads_counted_twice(world, monkeypatch):
     csv, pdf = _microsoft(world)
     # the budget saved before D652: each text its own series, so two Microsoft entries
-    monkeypatch.setattr(
-        series_rules,
-        "series_groups",
-        lambda lines: [[g] for g in series_rules.payee_groups(lines)],
-    )
-    plan_inputs.clear()
-    world.cmd(service.save_budget, FixedBudgetSave(amounts={}))
-    before = _read(world)
-    assert _microsoft_keys(before) == {csv[0], pdf[0]}
-    monkeypatch.undo()
+    with monkeypatch.context() as patch:
+        patch.setattr(
+            series_rules,
+            "series_groups",
+            lambda lines: [[g] for g in series_rules.payee_groups(lines)],
+        )
+        plan_inputs.clear()
+        world.cmd(service.save_budget, FixedBudgetSave(amounts={}))
+        before = _read(world)
+        assert _microsoft_keys(before) == {csv[0], pdf[0]}
     plan_inputs.clear()
 
     got = _read(world)

@@ -51,6 +51,7 @@ from hausbuch.rules.household.taxonomy import ONE_OFF
 from hausbuch.rules.plan.levers import add_months
 from hausbuch.rules.plan.spending import group_code, group_of, mean_of, planned
 from hausbuch.rules.plan.surplus import buffer_of
+from hausbuch.rules.recurring.series import BAND  # D296's amount band (D657)
 from hausbuch.schemas.allocation import AllocationCategory as C
 from hausbuch.schemas.budget import (
     BudgetCheck,
@@ -1059,9 +1060,6 @@ def triggers(
     return out
 
 
-MERGED_BAND = Decimal("0.25")  # D657: D296's amount band (rules.recurring.series BAND)
-
-
 def merged_into(
     budget: SavedBudget,
     fixed: Sequence[Fixed],
@@ -1075,11 +1073,15 @@ def merged_into(
     D652). A saved key its listed series holds is that one's; else one of its mates within
     D296's band of the saved amount (two subscriptions of one merchant at clearly different
     amounts stay apart, so one that really ended still reads ended), the nearest amount, then
-    by label and key; else none (it ended)."""
-    listed = {f.key: f for f in fixed}
+    by label and key; else none (it ended). Only a listed payment the budget also holds, not
+    cancelled, counts: a series whose key moved to an older payment (an older statement
+    imported) was in the budget once, so it still reads ended and new, as before."""
+    holds = {s.key for s in budget.fixed if not s.cancelled}
+    shown = {f.key for f in fixed}
+    listed = {f.key: f for f in fixed if f.key in holds}
     out: dict[UUID, str] = {}
     for s in budget.fixed:
-        if s.cancelled or s.key in listed:
+        if s.cancelled or s.key in shown:
             continue
         holder = held.get(s.key)
         if holder in listed:
@@ -1088,7 +1090,7 @@ def merged_into(
         near = [
             listed[k]
             for k in mates.get(s.key, ())
-            if k in listed and abs(listed[k].monthly - s.monthly) <= listed[k].monthly * MERGED_BAND
+            if k in listed and abs(listed[k].monthly - s.monthly) <= listed[k].monthly * BAND
         ]
         if near:
             best = min(near, key=lambda f: (abs(f.monthly - s.monthly), f.label, str(f.key)))
