@@ -24,7 +24,8 @@ services.health.rule_version() does not change with it.
   one joined group's series are always different texts. A series' label is its newest
   payment's, a service's merchant cut before its PayPal number, and of the texts that are the
   same letters the one with the fewest words („Microsoft Payments“, not „Microso ft
-  Payments“).
+  Payments“). The AI's and the `mark` series below read the same joined groups, so a person's
+  „Abo“ on a payee's changed text makes no second series beside the code's.
 - **Intervals**: monthly at least 3 payments with every gap 25–35 days, quarterly at least 3
   with gaps of 80–100, yearly at least 2 with gaps of 350–380, tried in that order. A payee
   paid more often (a supermarket) fails every gap and is no series.
@@ -792,7 +793,17 @@ def ai_found(
     code_keys |= {(f.key, RecurringInterval.MONTHLY) for f in found if f.switched}
     marked = covered(lines, payees)
     out: list[Found] = []
-    for group in payee_groups(li for li in lines if counted(li)):
+    # D652: one payee as the code's series read it, so a person's „Abo“ on the changed text of a
+    # payee whose code series stands makes no second series
+    for groups in series_groups(li for li in lines if counted(li)):
+        group = (
+            groups[0]
+            if len(groups) == 1
+            else sorted(
+                (li for g in groups for li in g),
+                key=lambda li: (li.booked_on, str(li.allocation_id)),
+            )
+        )
         mark: Found | None = None
         mine = [li for li in group if li.allocation_id in marked]
         if mine and not any(li.allocation_id in held for li in group):

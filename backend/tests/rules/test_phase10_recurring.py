@@ -12,7 +12,7 @@ from hausbuch.rules.budget import budget as B
 from hausbuch.rules.budget.differences import compared_by_group, compared_rows
 from hausbuch.rules.health.month import cashflow_rows, household_month
 from hausbuch.rules.household.cashflow import month_cashflow
-from hausbuch.rules.matching import payee, same_payee
+from hausbuch.rules.matching import payee, payee_key, same_payee
 from hausbuch.rules.plan import spending as SP
 from hausbuch.rules.plan.surplus import mean_cent
 from hausbuch.rules.recurring import (
@@ -22,6 +22,7 @@ from hausbuch.rules.recurring import (
     recurring,
 )
 from hausbuch.rules.recurring.series import (
+    PayeeAnswer,
     SeriesJudged,
     _related,
     payee_groups,
@@ -504,3 +505,15 @@ def test_the_upgrade_charge_is_no_ai_series_either():
     view = recurring(lines, today=case.today, history_start=case.history_start, judged=judged)
     assert [(s.key, s.source) for s in view.series] == [("ANTHROPIC CLAUDE SUB", SeriesSource.CODE)]
     assert charge not in series_held(lines, [], judged, case.today)
+
+
+def test_an_abo_on_the_changed_text_makes_no_second_series():
+    """D652: a person's „Abo“ on the card's new text is the joined payee's, whose code series
+    stands, so no `mark` series beside it; the covered payment is still held."""
+    case = next(c for c in RECURRING if c.id == "card_text_changed_upgrade_charge_left_out")
+    lines = phase10.spending_lines(case.lines, case.id)
+    new = next(li for li in case.lines if li.id == "CLD_10")
+    abo = [PayeeAnswer(payee_key(new.payee, new.purpose), SpendingMarkAnswer.PAYEE_SUBSCRIPTION)]
+    view = recurring(lines, today=case.today, history_start=case.history_start, payees=abo)
+    assert [(s.key, s.source) for s in view.series] == [("ANTHROPIC CLAUDE SUB", SeriesSource.CODE)]
+    assert phase10.fixture_id("CLD_10") in series_held(lines, [], {}, case.today, abo)
