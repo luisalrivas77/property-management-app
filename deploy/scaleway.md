@@ -1,5 +1,7 @@
 # Deploying Hausbuch on Scaleway
 
+> **Superseded for production on 12 Dec 2026:** the app runs on a Google VM, see `deploy/gcp-vm.md`. Kept for the Scaleway email settings and history.
+
 A step-by-step runbook for the first deploy and for later updates. Each step says what it
 does in plain words first; the exact commands follow. The design behind it is
 `docs/phases/phase-1-step-3.md` §3.7 (process model), §6.5–6.7 (bootstrap and recovery),
