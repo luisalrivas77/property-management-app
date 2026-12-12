@@ -7537,6 +7537,10 @@ export interface components {
             fixed_shown?: string | null;
             /** Variable Shown */
             variable_shown?: string | null;
+            /** Fixed Now */
+            fixed_now?: string | null;
+            /** Fixed Now Shown */
+            fixed_now_shown?: string | null;
             /** Group Means */
             group_means?: components["schemas"]["BudgetGroup"][] | null;
         };

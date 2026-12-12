@@ -714,6 +714,7 @@ function LinePanel({
             inBudget={inBudget}
             onChanged={onChanged}
             link={classLink}
+            span={span}
           />
         ) : null}
         {line ? <VariableCard line={line} /> : null}

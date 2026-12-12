@@ -2,7 +2,7 @@
 (docs/phases/phase-10.md §7.9 (b), (c); D296, D297). The candidate search of D297 went with
 §7.12 (b), D307; what a mark changes is still tested here."""
 
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal
 
 import fixture_models_phase10 as phase10
@@ -12,7 +12,7 @@ from hausbuch.rules.budget import budget as B
 from hausbuch.rules.budget.differences import compared_by_group, compared_rows
 from hausbuch.rules.health.month import cashflow_rows, household_month
 from hausbuch.rules.household.cashflow import month_cashflow
-from hausbuch.rules.matching import payee, same_payee
+from hausbuch.rules.matching import payee, payee_key, same_payee
 from hausbuch.rules.plan import spending as SP
 from hausbuch.rules.plan.surplus import mean_cent
 from hausbuch.rules.recurring import (
@@ -21,12 +21,25 @@ from hausbuch.rules.recurring import (
     one_off_ids,
     recurring,
 )
-from hausbuch.rules.recurring.series import _related, payee_groups
+from hausbuch.rules.recurring.series import (
+    PayeeAnswer,
+    SeriesJudged,
+    _related,
+    payee_groups,
+    series_groups,
+    series_held,
+)
 from hausbuch.schemas.allocation import AllocationCategory
 from hausbuch.schemas.budget import BudgetTargets
 from hausbuch.schemas.health import MonthLine
 from hausbuch.schemas.household import HouseholdGroup
-from hausbuch.schemas.recurring import RecurringInterval, RecurringState, SpendingMarkAnswer
+from hausbuch.schemas.recurring import (
+    RecurringInterval,
+    RecurringState,
+    SeriesSource,
+    SpendingJudgementKind,
+    SpendingMarkAnswer,
+)
 
 RECURRING = phase10.load("recurring").cases
 ONE_OFF = phase10.load("one_off_marks").cases
@@ -74,7 +87,8 @@ def test_price_changes_come_first_and_totals_count_active_series():
         today=case.today,
         history_start=case.history_start,
     )
-    assert [s.change is not None for s in view.series] == [True, True, False]
+    # D653 amended 12 Dec 2026: McFit's single rise on the cadence is a change at once
+    assert [s.change is not None for s in view.series] == [True, True, True]
     assert view.count == 3
     assert view.yearly_total == Decimal("191.88") + Decimal("478.80") + Decimal("1008.00")
 
@@ -389,3 +403,161 @@ def test_a_marked_payment_whose_code_or_group_nets_to_zero(refund_code):
         Decimal("-600.00"),
     )
     SP.play(window, spending, [], [], 3)  # the invariant holds, nothing raised
+
+
+def _case_view(case_id: str):
+    case = next(c for c in RECURRING if c.id == case_id)
+    lines = phase10.spending_lines(case.lines, case.id)
+    view = recurring(lines, today=case.today, history_start=case.history_start)
+    return lines, view
+
+
+def test_one_payee_in_another_text_changes_no_booking_match():
+    """§7.51 point 2, D652: only the series join the PDF statement's text; rules.matching's
+    same_payee (booking proposals, learned rules) still reads two payees."""
+    case = next(c for c in RECURRING if c.id == "paypal_pdf_text_one_series")
+    csv = next(li for li in case.lines if li.id == "MSP_04")
+    pdf = next(li for li in case.lines if li.id == "MSD_13")
+    assert not same_payee(csv.payee, pdf.payee, csv.purpose, pdf.purpose)
+    lines, view = _case_view("paypal_pdf_text_one_series")
+    microsoft = next(s for s in view.series if s.key == "MICROSOFT")
+    # the 99,99 purchase is no payment of the series; the label prints the word whole
+    assert phase10.fixture_id("MSD_12") not in microsoft.sources
+    assert phase10.fixture_id("MSD_13") in microsoft.sources
+    assert microsoft.label == "Microsoft Payments"
+    disney = next(s for s in view.series if s.key == "DISNEYPLUS")
+    assert disney.label == "DisneyPlus"
+    assert len(payee_groups(lines)) > len(series_groups(lines))
+
+
+def test_an_upgrade_charge_off_the_cadence_is_no_series_payment():
+    """D653: the 121,33 charge 4 days after the regular 107,10 stays out of the series."""
+    _, view = _case_view("card_text_changed_upgrade_charge_left_out")
+    (series,) = view.series
+    assert phase10.fixture_id("CLD_10") not in series.sources
+    assert series.lines[-1].booked_on == date(2026, 11, 12)
+    _, later = _case_view("upgrade_then_new_price")
+    (series,) = later.series
+    assert phase10.fixture_id("CLD_10") not in series.sources
+    assert series.before == Decimal("107.10")
+
+
+def _monthly(prefix: str, payee_text: str, days: list[date], amount: str):
+    return [
+        phase10.SpendingLineIn(
+            id=f"{prefix}_{i:02d}",
+            date=day,
+            payee=payee_text,
+            category="hh_streaming",
+            amount=Decimal(amount),
+        )
+        for i, day in enumerate(days)
+    ]
+
+
+def test_a_payee_paid_more_often_than_once_off_the_cadence_is_no_series():
+    """D653 leaves at most one payment out: a payee paid every two weeks is still none."""
+    days = [date(2026, 1, 2) + timedelta(days=14 * i) for i in range(20)]
+    rows = _monthly("BIW", "Reinigung Blitz GmbH", days, "-60.00")
+    view = recurring(
+        phase10.spending_lines(rows, "biweekly"), today=date(2026, 10, 20), history_start=None
+    )
+    assert view.series == []
+
+
+def test_a_charge_soon_after_at_another_amount_keeps_the_old_amount():
+    """D653: a one-time charge within the band 5 days after the regular one, the old amount
+    arriving again afterwards: the series reads the regular amount and holds every one."""
+    days = [date(2026, m, 4) for m in range(1, 12)]
+    rows = _monthly("GP", "Spieldienst AB", days, "-14.99")
+    rows += _monthly("GPX", "Spieldienst AB", [date(2026, 9, 9)], "-16.99")
+    view = recurring(
+        phase10.spending_lines(rows, "extra"), today=date(2026, 11, 20), history_start=None
+    )
+    (series,) = view.series
+    assert (series.last_amount, series.change, series.payments) == (Decimal("14.99"), None, 11)
+
+
+def test_a_leading_word_of_eight_capitals_is_no_code_without_its_other_text():
+    """D652: „KAUFLAND DUESSELDORF“ is not joined to „DUESSELDORF …“ unless that text, after
+    dropping the first word, is another text of the data; a code before one is."""
+    rows = _monthly("KL", "KAUFLAND DUESSELDORF", [date(2026, m, 3) for m in (1, 2)], "-40.00")
+    rows += _monthly("DU", "STADTWERKE DUESSELDORF", [date(2026, m, 5) for m in (1, 2)], "-40.00")
+    rows += _monthly("RF", "XQ7PLMZT RADIOFUNK* PLUS 12 Main St", [date(2026, 3, 1)], "-5.00")
+    rows += _monthly("RP", "RADIOFUNK* PLUS 99 Other St", [date(2026, 4, 1)], "-5.00")
+    lines = phase10.spending_lines(rows, "codes")
+    joined = [
+        {li.payee for g in groups for li in g} for groups in series_groups(lines) if len(groups) > 1
+    ]
+    assert joined == [{"XQ7PLMZT RADIOFUNK* PLUS 12 Main St", "RADIOFUNK* PLUS 99 Other St"}]
+
+
+def test_the_upgrade_charge_is_no_ai_series_either():
+    """D653: the AI judging the left-out upgrade charge a monthly subscription makes no second
+    series beside the code's (Luis's two Claude series, 12 Dec 2026)."""
+    case = next(c for c in RECURRING if c.id == "card_text_changed_upgrade_charge_left_out")
+    lines = phase10.spending_lines(case.lines, case.id)
+    charge = phase10.fixture_id("CLD_10")
+    judged = {
+        charge: SeriesJudged(
+            SpendingJudgementKind.SUBSCRIPTION, Decimal("1.00"), RecurringInterval.MONTHLY, "Abo"
+        )
+    }
+    view = recurring(lines, today=case.today, history_start=case.history_start, judged=judged)
+    assert [(s.key, s.source) for s in view.series] == [("ANTHROPIC CLAUDE SUB", SeriesSource.CODE)]
+    assert charge not in series_held(lines, [], judged, case.today)
+
+
+def test_an_abo_on_the_changed_text_makes_no_second_series():
+    """D652: a person's „Abo“ on the card's new text is the joined payee's, whose code series
+    stands, so no `mark` series beside it; the covered payment is still held."""
+    case = next(c for c in RECURRING if c.id == "card_text_changed_upgrade_charge_left_out")
+    lines = phase10.spending_lines(case.lines, case.id)
+    new = next(li for li in case.lines if li.id == "CLD_10")
+    abo = [PayeeAnswer(payee_key(new.payee, new.purpose), SpendingMarkAnswer.PAYEE_SUBSCRIPTION)]
+    view = recurring(lines, today=case.today, history_start=case.history_start, payees=abo)
+    assert [(s.key, s.source) for s in view.series] == [("ANTHROPIC CLAUDE SUB", SeriesSource.CODE)]
+    assert phase10.fixture_id("CLD_10") in series_held(lines, [], {}, case.today, abo)
+
+
+def test_a_joined_series_is_never_keyed_by_a_piece_of_a_card_code():
+    """D652: „PCAR5G9J MUSIKBOX …“ reads as the payee PCAR in rules.matching; joined to
+    „MUSIKBOX …“, the series keeps the merchant's key."""
+    days = [date(2026, m, 6) for m in range(1, 12)]
+    rows = _monthly("MB", "MUSIKBOX STREAMING", days[:6], "-9.99")
+    rows += _monthly("MC", "PCAR5G9J MUSIKBOX STREAMING 4 Dock Road", days[6:], "-9.99")
+    view = recurring(
+        phase10.spending_lines(rows, "piece"), today=date(2026, 11, 20), history_start=None
+    )
+    assert [(s.key, s.payments) for s in view.series] == [("MUSIKBOX STREAMING", 11)]
+
+
+def test_a_single_fall_still_needs_two():
+    """D653 amended: only a rise is a change at once; one lower payment is not yet one."""
+    days = [date(2026, m, 5) for m in range(1, 12)]
+    rows = _monthly("FL", "Sportverein Beispiel e.V.", days[:10], "-40.00")
+    rows += _monthly("FX", "Sportverein Beispiel e.V.", days[10:], "-35.00")
+    view = recurring(
+        phase10.spending_lines(rows, "fall"), today=date(2026, 11, 20), history_start=None
+    )
+    (series,) = view.series
+    assert (series.last_amount, series.change, series.payments) == (Decimal("35.00"), None, 11)
+
+
+def test_a_payment_off_the_cadence_bridges_no_gap():
+    """D653 amended: a payment outside the band bridges a missed month only on the cadence;
+    one 16 days after the previous payment (the 99,99 purchase) does not."""
+    days = [date(2026, m, 4) for m in range(1, 11)] + [date(2026, 12, 4)]
+    rows = _monthly("GB", "Spieldienst AB", days, "-14.99")
+    rows += _monthly("GBX", "Spieldienst AB", [date(2026, 10, 20)], "-99.99")
+    view = recurring(
+        phase10.spending_lines(rows, "nobridge"), today=date(2026, 12, 10), history_start=None
+    )
+    assert view.series == []
+    rows = _monthly("GB", "Spieldienst AB", days, "-14.99")
+    rows += _monthly("GBX", "Spieldienst AB", [date(2026, 11, 4)], "-99.99")
+    view = recurring(
+        phase10.spending_lines(rows, "bridge"), today=date(2026, 12, 10), history_start=None
+    )
+    (series,) = view.series
+    assert (series.last_amount, series.change, series.payments) == (Decimal("14.99"), None, 11)
