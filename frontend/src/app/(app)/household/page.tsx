@@ -213,6 +213,28 @@ function noFirstMonth(): Promise<string | null> {
   return Promise.resolve(null);
 }
 
+/** §7.50 2 (D649): whether each offered month is closed by D231, as the budget card reads it
+ * (GET /health/months' `closed`), for the picker's labels; one read from the oldest month offered
+ * to the month running today. */
+function loadPickerMonths(from: string, to: string): Promise<Map<string, boolean>> {
+  return ok(api.GET("/api/health/months", { params: { query: { from, to } } })).then(
+    (views) => new Map(views.map((v) => [v.month, v.closed.closed])),
+  );
+}
+
+function noPickerMonths(): Promise<Map<string, boolean>> {
+  return Promise.resolve(new Map());
+}
+
+/** The picker's closed months from `from` to `to`; nothing is read while `from` is null. */
+function usePickerClosed(from: string | null, to: string): Map<string, boolean> | undefined {
+  const load = useCallback(
+    () => (from === null ? noPickerMonths() : loadPickerMonths(from, to)),
+    [from, to],
+  );
+  return useLoad(load).data;
+}
+
 /** A closed month's budget (GET /household-budget?month=, against today's targets); the month
  * running today is the plan's read, so nothing is read for it here. */
 async function loadMonthBudget(
@@ -312,6 +334,16 @@ function Household() {
   const tab = householdTab(search.get("tab"));
   const first = useLoad(tab === "monat" ? loadFirstMonth : noFirstMonth);
   const offered = monthsOffered(current, first.data);
+  // §7.50 2 (D649): the picker's „· abgeschlossen“ only for a month D231 closed, „· noch nicht
+  // abgeschlossen“ for one that ended but is not closed yet; read once the first month is known
+  // (so the range is read once), and while it reads no suffix rather than a guess.
+  const pickerFrom = tab === "monat" && !first.loading ? (offered[0] ?? null) : null;
+  const pickerClosed = usePickerClosed(pickerFrom, current);
+  const pickerSuffix = (m: string) => {
+    if (m === current) return t.running;
+    const closed = pickerClosed?.get(m);
+    return closed === undefined ? "" : closed ? t.closedMonth : t.openMonth;
+  };
   // §7.25 (h), 33d v6 frame 15: the months inside a planned event, offered as „<Monat> · Plan“
   const events = useHouseholdEvents(tab, tab === "monat");
   const planMonths = [...new Set((events?.months ?? []).map((m) => m.month))].filter((m) => m > current);
@@ -353,7 +385,7 @@ function Household() {
               {[...offered].reverse().map((m) => (
                 <option key={m} value={m}>
                   {`${kf.shortMonth(m)} ${m.slice(0, 4)}`}
-                  {m === current ? t.running : t.closedMonth}
+                  {pickerSuffix(m)}
                 </option>
               ))}
             </select>

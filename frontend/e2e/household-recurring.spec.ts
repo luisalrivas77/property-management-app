@@ -787,6 +787,12 @@ test("§7.50 D649: a past month not closed yet says so and links its first to-do
   await expect(card).toContainText("· noch nicht abgeschlossen");
   await expect(card).toContainText("Zählt noch nicht in den Schnitt.");
   await expect(card.getByRole("link", { name: "Kreditkartenabrechnung hochladen ›" })).toHaveAttribute("href", "/accounts");
+  // the month picker says the same as the card, from the same read (GET /health/months' `closed`)
+  const picker = page.getByLabel("Monat", { exact: true });
+  const option = (month: string) => picker.locator(`option[value="${month}"]`);
+  await expect(option(open)).toHaveText(`${shortOf(open)} ${open.slice(0, 4)} · noch nicht abgeschlossen`);
+  await expect(option(WINDOW[2] ?? "")).toHaveText(`${shortOf(WINDOW[2] ?? "")} ${(WINDOW[2] ?? "").slice(0, 4)} · abgeschlossen`);
+  await expect(option(monthsBack(0))).toHaveText(`${shortOf(monthsBack(0))} ${monthsBack(0).slice(0, 4)} · läuft`);
 
   const closed = WINDOW[2] ?? "";
   await page.goto(`/household?monat=${closed}`);

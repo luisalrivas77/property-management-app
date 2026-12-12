@@ -14,6 +14,7 @@ const de = {
   month: "Monat",
   running: " · läuft",
   closedMonth: " · abgeschlossen",
+  openMonth: " · noch nicht abgeschlossen",
   changed: "seit dem Abschluss geändert",
   changedTitle: "Seit dem Abschluss geändert",
   changedText: (month: string) =>
@@ -87,6 +88,7 @@ const en: Messages = {
   month: "Month",
   running: " · running",
   closedMonth: " · closed",
+  openMonth: " · not closed yet",
   changed: "changed since closing",
   changedTitle: "Changed since closing",
   changedText: (month) =>
