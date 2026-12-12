@@ -63,7 +63,7 @@ phase; what shipped when (PRs, images, migrations) is recorded in the phase spec
   Anlagen tabs, Durchspielen and Ziel live); the fixed budget (§7.15) backend,
   the goal plan reading it and Monat's budget screens live; step 5 (closing) started 27 Nov 2026.
   What comes next: `docs/ARCHITECTURE.md` § Build plan from 5 Dec 2026 (points 1–4 live 5 Dec 2026, with the fixes from Luis's test of that day; point 5, speed, live 6 Dec 2026; point 6, planned future events, live 7 Dec 2026; point 7, the left-outs, live 7 Dec 2026; the speed round and the goal's two speed passes live 7 Dec 2026,
-  the goal still above its target; §7.29, the 7 Dec answers and left-outs, live 7 Dec 2026; §7.33, the coin average price, live 7 Dec 2026; §7.34, pages fast while an import's jobs run, live 8 Dec 2026; the rest of the pages redesigned as mockups 35a–35f: Zu prüfen (§7.35), Konten (§7.36) and Dokumente (§7.37) live 8 Dec 2026, Immobilien (§7.38) and Einstellungen (§7.40) live 9 Dec 2026, Immobilien's one card per flat and left-outs (§7.41) and Zu prüfen's transfer tick, panels and crypto under 1 cent (§7.42) live 9 Dec 2026, Steuern (§7.39) all three passes live 9 Dec 2026; the remaining screen left-outs (§7.44: Steuern gaps, Dokumente, four Immobilien pages, Alle Personen) and taking back an exchange answer plus the flat's surplus as the monthly average over the months held (§7.43) live 9 Dec 2026; the code review's eight fixes (§7.45) live 10 Dec 2026, Luis's six decisions on it (§7.46) live 11 Dec 2026; his answers to the ten parked review points plus the depot payout and a shared clearing IBAN (§7.47, migration 0071) live 11 Dec 2026; „Aus eigenem Depot ausgezahlt“ (§7.48) and a depot's provider on Konten (§7.49) live 11 Dec 2026).
+  the goal still above its target; §7.29, the 7 Dec answers and left-outs, live 7 Dec 2026; §7.33, the coin average price, live 7 Dec 2026; §7.34, pages fast while an import's jobs run, live 8 Dec 2026; the rest of the pages redesigned as mockups 35a–35f: Zu prüfen (§7.35), Konten (§7.36) and Dokumente (§7.37) live 8 Dec 2026, Immobilien (§7.38) and Einstellungen (§7.40) live 9 Dec 2026, Immobilien's one card per flat and left-outs (§7.41) and Zu prüfen's transfer tick, panels and crypto under 1 cent (§7.42) live 9 Dec 2026, Steuern (§7.39) all three passes live 9 Dec 2026; the remaining screen left-outs (§7.44: Steuern gaps, Dokumente, four Immobilien pages, Alle Personen) and taking back an exchange answer plus the flat's surplus as the monthly average over the months held (§7.43) live 9 Dec 2026; the code review's eight fixes (§7.45) live 10 Dec 2026, Luis's six decisions on it (§7.46) live 11 Dec 2026; his answers to the ten parked review points plus the depot payout and a shared clearing IBAN (§7.47, migration 0071) live 11 Dec 2026; „Aus eigenem Depot ausgezahlt“ (§7.48) and a depot's provider on Konten (§7.49) live 11 Dec 2026; §7.50, the category panel on the month and a card statement covering its stated period, live 12 Dec 2026).
 - Household finances design (phases 6–9): `docs/design/household-finances.md`; a spec wins over it.
 
 ## UI mockups
@@ -91,6 +91,12 @@ sample data, never fixtures.
     tens of seconds, and with other agents on the same cores that ran slower than 4
   - `uv run alembic upgrade head` (needs `HAUSBUCH_DATABASE_URL`; run as the schema owner,
     not a superuser)
+
+## Production
+
+Since 12 Dec 2026 one Google Compute Engine VM (`hausbuch-eu`), not Scaleway: images via
+`publish-images-gcp.yml`, deploy and one-off commands with `deploy/gcp-deploy.sh`; read
+`deploy/gcp-vm.md` before any deploy, migration or log read.
 
 ## Working rules
 
