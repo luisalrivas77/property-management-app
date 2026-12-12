@@ -25,7 +25,8 @@ const de = {
   fixedNone: "Keine feste Zahlung in dieser Gruppe.",
   variableTitle: "Schwankend",
   variableNote: "Der Rest im Schnitt, nach Kategorie unten.",
-  sumLine: (fixed: string, variable: string, total: string) => `${fixed} fest + ${variable} schwankend = ${total}`,
+  // §7.51 1 (D651): the window means, the head above it shows the fixed payments now
+  sumLine: (fixed: string, variable: string, total: string) => `Ø ${fixed} fest + ${variable} schwankend = ${total}`,
   meanInWindow: (amount: string) => `Ø ${amount} im Zeitraum`,
   lastDebited: (day: string) => `zuletzt am ${day} abgebucht`,
   maybeEndedAsk: "Seitdem kam keine Abbuchung zur gewohnten Zeit. Vielleicht beendet?",
@@ -73,7 +74,7 @@ const en: typeof de = {
   fixedNone: "No fixed payment in this group.",
   variableTitle: "Variable",
   variableNote: "The rest on average, by category below.",
-  sumLine: (fixed, variable, total) => `${fixed} fixed + ${variable} variable = ${total}`,
+  sumLine: (fixed, variable, total) => `avg ${fixed} fixed + ${variable} variable = ${total}`,
   meanInWindow: (amount) => `avg. ${amount} in the period`,
   lastDebited: (day) => `last debited on ${day}`,
   maybeEndedAsk: "No debit has come at the usual time since. Has it ended?",
