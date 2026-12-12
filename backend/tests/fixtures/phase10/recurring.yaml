@@ -20,6 +20,10 @@
 # - A price change: the newest payments (monthly the last two, quarterly and yearly the last
 #   one) at one amount at least 0.50 EUR from the amount the series held before; `since` is
 #   the month of the first payment at the new amount; `change` is new minus old.
+#   D653 amended 12 Dec 2026 (orchestrator decision, Luis: „the subscription would actually
+#   be 216€“): in a monthly series the payee's newest payment, dated 25-35 days after the
+#   series' previous payment and at least 0.50 EUR above its amount (within the band or
+#   not), is a price change at once; a lower one still needs two. A switch to yearly wins.
 # - yearly_total = newest amount x 12, 4 or 1.
 # - Missed intervals = floor((today - last payment date) in days / the interval's upper gap
 #   (35, 100, 380)); 3 or more left out of every list. Below 3 (D296 amended 24 Nov 2026,
@@ -39,9 +43,21 @@
 #   `series`; a mark whose key+interval matches no series is ignored.
 # - Amounts in the expectations are positive (what was paid). `series` and `hidden` are
 #   compared ignoring order.
+#
+# Added 12 Dec 2026 (phase 10 §7.51 points 2 and 3, D652, D653; the cases from
+# paypal_pdf_text_one_series on, same-shaped as Luis's real lines, worked by hand):
+# - D652: the series also join texts of one payee that differ only by what a bank or card
+#   network adds around the merchant: a card network's leading 8-character reference code, a
+#   PayPal number and reference after the merchant, a word split by a PDF statement's line
+#   wrap. Two subscriptions of one merchant in two such texts, at clearly different amounts and
+#   both running, stay two series, each keyed by its own text.
+# - D653 (Luis, 12 Dec 2026): in a monthly series a payment dated less than 25 days after the
+#   series' previous payment (a prorated upgrade charge) breaks the cadence and is no payment
+#   of the series; the next payment's gap counts from the series' previous payment. A regular
+#   charge at a new amount then is D296's price change (two at the new amount).
 cases:
 - id: monthly_price_changes
-  description: "a rise held for three months, a rise seen once only (not yet a change), and a fall held for two"
+  description: "a rise held for three months, a rise seen once on the cadence (a change at once since D653 amended 12 Dec 2026; before, not yet a change), and a fall held for two"
   today: '2026-11-24'
   history_start: '2026-01-01'
   lines:
@@ -83,7 +99,7 @@ cases:
     yearly_detectable: false
     series:
     - {key: 'NETFLIX INTERNATIONAL B V', interval: monthly, state: active, last_amount: '15.99', yearly_total: '191.88', change: '2.00', since: '2026-09', payments: 11}
-    - {key: 'MCFIT GMBH', interval: monthly, state: active, last_amount: '39.90', yearly_total: '478.80', change: null, since: null, payments: 11}
+    - {key: 'MCFIT GMBH', interval: monthly, state: active, last_amount: '39.90', yearly_total: '478.80', change: '5.00', since: '2026-11', payments: 11}
     - {key: 'STADTWERKE MUSTERSTADT', interval: monthly, state: active, last_amount: '84.00', yearly_total: '1008.00', change: '-6.00', since: '2026-10', payments: 11}
     hidden: []
 - id: supermarket_and_cash_no_series
@@ -427,4 +443,234 @@ cases:
     yearly_detectable: false
     series:
     - {key: 'ZEITSCHRIFT VERLAG GMBH', interval: monthly, state: maybe_ended, last_amount: '9.90', yearly_total: '118.80', change: null, since: null, payments: 9}
+    hidden: []
+- id: paypal_pdf_text_one_series
+  description: "D652: a PayPal merchant read from the bank's PDF statement (a word split by the line wrap, the PayPal number and reference after the merchant) is the CSV's and the card's one series; the 99,99 purchase stays outside its band; DisneyPlus the same through CSV and PDF"
+  today: '2026-12-12'
+  history_start: '2026-01-01'
+  lines:
+  - {id: 'MSC_01', date: '2026-01-05', payee: "12345678 PAYPAL *MICROSOFT 70 Sir Rogerson's Quay Dublin", category: 'hh_gaming', amount: '-14.99', account: 'card'}
+  - {id: 'MSC_02', date: '2026-02-05', payee: "23456789 PAYPAL *MICROSOFT 70 Sir Rogerson's Quay Dublin", category: 'hh_gaming', amount: '-14.99', account: 'card'}
+  - {id: 'MSP_03', date: '2026-03-04', payee: "PayPal Europe S.a.r.l. et Cie S.C.A 22-24 Boulevard Royal L-2449 Luxembourg", purpose: '1048648822703/PP.3016.PP/. Microsoft Payments, Ihr Einkauf bei Microsoft Payments', category: 'hh_gaming', amount: '-14.99', account: 'joint'}
+  - {id: 'MSP_04', date: '2026-04-04', payee: "PayPal Europe S.a.r.l. et Cie S.C.A", purpose: '1048648822704/PP.3016.PP/. Microsoft Payments, Ihr Einkauf bei Microsoft Payments', category: 'hh_gaming', amount: '-14.99', account: 'joint'}
+  - {id: 'MSP_05', date: '2026-05-04', payee: "PayPal Europe S.a.r.l. et Cie S.C.A 22-24 Boulevard Royal L-2449 Luxembourg", purpose: '1048648822705/PP.3016.PP/. Microsoft Payments, Ihr Einkauf bei Microsoft Payments', category: 'hh_gaming', amount: '-14.99', account: 'joint'}
+  - {id: 'MSP_06', date: '2026-06-04', payee: "PayPal Europe S.a.r.l. et Cie S.C.A", purpose: '1048648822706/PP.3016.PP/. Microsoft Payments, Ihr Einkauf bei Microsoft Payments', category: 'hh_gaming', amount: '-14.99', account: 'joint'}
+  - {id: 'MSP_07', date: '2026-07-04', payee: "PayPal Europe S.a.r.l. et Cie S.C.A 22-24 Boulevard Royal L-2449 Luxembourg", purpose: '1048648822707/PP.3016.PP/. Microsoft Payments, Ihr Einkauf bei Microsoft Payments', category: 'hh_gaming', amount: '-14.99', account: 'joint'}
+  - {id: 'MSP_08', date: '2026-08-04', payee: "PayPal Europe S.a.r.l. et Cie S.C.A", purpose: '1048648822708/PP.3016.PP/. Microsoft Payments, Ihr Einkauf bei Microsoft Payments', category: 'hh_gaming', amount: '-14.99', account: 'joint'}
+  - {id: 'MSP_09', date: '2026-09-04', payee: "PayPal Europe S.a.r.l. et Cie S.C.A 22-24 Boulevard Royal L-2449 Luxembourg", purpose: '1048648822709/PP.3016.PP/. Microsoft Payments, Ihr Einkauf bei Microsoft Payments', category: 'hh_gaming', amount: '-14.99', account: 'joint'}
+  - {id: 'MSP_10', date: '2026-10-04', payee: "PayPal Europe S.a.r.l. et Cie S.C.A", purpose: '1048648822710/PP.3016.PP/. Microsoft Payments, Ihr Einkauf bei Microsoft Payments', category: 'hh_gaming', amount: '-14.99', account: 'joint'}
+  - {id: 'MSP_11', date: '2026-11-04', payee: "PayPal Europe S.a.r.l. et Cie S.C.A 22-24 Boulevard Royal L-2449 Luxembourg", purpose: '1048648822711/PP.3016.PP/. Microsoft Payments, Ihr Einkauf bei Microsoft Payments', category: 'hh_gaming', amount: '-14.99', account: 'joint'}
+  - {id: 'MSD_12', date: '2026-11-20', payee: "PayPal Europe S.a.r.l. et Cie S.C.A", purpose: 'PayPal Europe S.a.r.l. et Cie S.C.A 1054916531649/PP.3016.PP/. Microso ft Payments, Ihr Einkauf bei Microso ft Payments 1054916531649 5ZYJ225B9W7VW', category: 'hh_gaming', amount: '-99.99', account: 'joint'}
+  - {id: 'MSD_13', date: '2026-12-04', payee: "PayPal Europe S.a.r.l. et Cie S.C.A", purpose: 'PayPal Europe S.a.r.l. et Cie S.C.A 1055630142877/PP.3016.PP/. Microso ft Payments, Ihr Einkauf bei Microso ft Payments 1055630142877 5ZYJ225B9W7VW', category: 'hh_gaming', amount: '-14.99', account: 'joint'}
+  - {id: 'DIS_01', date: '2026-02-01', payee: "PayPal Europe S.a.r.l. et Cie S.C.A", purpose: '1041234567801 PP.1234.PP . DisneyPlus, Ihr Einkauf bei DisneyPlus', category: 'hh_streaming', amount: '-9.99', account: 'joint'}
+  - {id: 'DIS_02', date: '2026-03-01', payee: "PayPal Europe S.a.r.l. et Cie S.C.A", purpose: '1041234567802 PP.1234.PP . DisneyPlus, Ihr Einkauf bei DisneyPlus', category: 'hh_streaming', amount: '-9.99', account: 'joint'}
+  - {id: 'DIS_03', date: '2026-04-01', payee: "PayPal Europe S.a.r.l. et Cie S.C.A", purpose: '1041234567803 PP.1234.PP . DisneyPlus, Ihr Einkauf bei DisneyPlus', category: 'hh_streaming', amount: '-9.99', account: 'joint'}
+  - {id: 'DIS_04', date: '2026-05-01', payee: "PayPal Europe S.a.r.l. et Cie S.C.A", purpose: '1041234567804 PP.1234.PP . DisneyPlus, Ihr Einkauf bei DisneyPlus', category: 'hh_streaming', amount: '-9.99', account: 'joint'}
+  - {id: 'DIS_05', date: '2026-06-01', payee: "PayPal Europe S.a.r.l. et Cie S.C.A", purpose: '1041234567805 PP.1234.PP . DisneyPlus, Ihr Einkauf bei DisneyPlus', category: 'hh_streaming', amount: '-9.99', account: 'joint'}
+  - {id: 'DIS_06', date: '2026-07-01', payee: "PayPal Europe S.a.r.l. et Cie S.C.A", purpose: '1041234567806 PP.1234.PP . DisneyPlus, Ihr Einkauf bei DisneyPlus', category: 'hh_streaming', amount: '-9.99', account: 'joint'}
+  - {id: 'DIS_07', date: '2026-08-01', payee: "PayPal Europe S.a.r.l. et Cie S.C.A", purpose: '1041234567807 PP.1234.PP . DisneyPlus, Ihr Einkauf bei DisneyPlus', category: 'hh_streaming', amount: '-9.99', account: 'joint'}
+  - {id: 'DIS_08', date: '2026-09-01', payee: "PayPal Europe S.a.r.l. et Cie S.C.A", purpose: '1041234567808 PP.1234.PP . DisneyPlus, Ihr Einkauf bei DisneyPlus', category: 'hh_streaming', amount: '-9.99', account: 'joint'}
+  - {id: 'DIS_09', date: '2026-10-01', payee: "PayPal Europe S.a.r.l. et Cie S.C.A", purpose: '1041234567809 PP.1234.PP . DisneyPlus, Ihr Einkauf bei DisneyPlus', category: 'hh_streaming', amount: '-9.99', account: 'joint'}
+  - {id: 'DIS_10', date: '2026-11-01', payee: "PayPal Europe S.a.r.l. et Cie S.C.A", purpose: '1041234567810 PP.1234.PP . DisneyPlus, Ihr Einkauf bei DisneyPlus', category: 'hh_streaming', amount: '-9.99', account: 'joint'}
+  - {id: 'DIS_11', date: '2026-12-01', payee: "PayPal Europe S.a.r.l. et Cie S.C.A", purpose: 'PayPal Europe S.a.r.l. et Cie S.C.A 1054598202156/PP.1234.PP/. DisneyPlus, Ihr Einkauf bei DisneyPlus 1054598202156 5ZYJ225B9W7VW', category: 'hh_streaming', amount: '-9.99', account: 'joint'}
+  marks: []
+  expect:
+    yearly_detectable: false
+    series:
+    - {key: 'MICROSOFT', interval: monthly, state: active, last_amount: '14.99', yearly_total: '179.88', change: null, since: null, payments: 12}
+    - {key: 'DISNEYPLUS', interval: monthly, state: active, last_amount: '9.99', yearly_total: '119.88', change: null, since: null, payments: 11}
+    hidden: []
+- id: card_text_changed_upgrade_charge_left_out
+  description: "D652, D653: the card's merchant text changed with an upgrade, one series; the prorated upgrade charge 4 days after the regular one breaks the cadence and is no series payment, so the series keeps 107,10 and no price change"
+  today: '2026-12-12'
+  history_start: '2026-01-01'
+  lines:
+  - {id: 'ANT_00', date: '2026-02-03', payee: "G0A3LMSE ANTHROPIC 548 Market Street PMB 90375", category: 'hh_software', amount: '-5.22', account: 'card'}
+  - {id: 'CLD_01', date: '2026-03-12', payee: "G0A3LMSE ANTHROPIC* CLAUDE SUB 548 Market Street PMB 90375", category: 'hh_software', amount: '-107.10', account: 'card'}
+  - {id: 'CLD_02', date: '2026-04-12', payee: "G0A3LMSE ANTHROPIC* CLAUDE SUB 548 Market Street PMB 90375", category: 'hh_software', amount: '-107.10', account: 'card'}
+  - {id: 'CLD_03', date: '2026-05-12', payee: "G0A3LMSE ANTHROPIC* CLAUDE SUB 548 Market Street PMB 90375", category: 'hh_software', amount: '-107.10', account: 'card'}
+  - {id: 'CLD_04', date: '2026-06-12', payee: "G0A3LMSE ANTHROPIC* CLAUDE SUB 548 Market Street PMB 90375", category: 'hh_software', amount: '-107.10', account: 'card'}
+  - {id: 'CLD_05', date: '2026-07-12', payee: "G0A3LMSE ANTHROPIC* CLAUDE SUB 548 Market Street PMB 90375", category: 'hh_software', amount: '-107.10', account: 'card'}
+  - {id: 'CLD_06', date: '2026-08-12', payee: "G0A3LMSE ANTHROPIC* CLAUDE SUB 548 Market Street PMB 90375", category: 'hh_software', amount: '-107.10', account: 'card'}
+  - {id: 'CLD_07', date: '2026-09-12', payee: "G0A3LMSE ANTHROPIC* CLAUDE SUB 548 Market Street PMB 90375", category: 'hh_software', amount: '-107.10', account: 'card'}
+  - {id: 'CLD_08', date: '2026-10-12', payee: "G0A3LMSE ANTHROPIC* CLAUDE SUB 548 Market Street PMB 90375", category: 'hh_software', amount: '-107.10', account: 'card'}
+  - {id: 'CLD_09', date: '2026-11-12', payee: "G0A3LMSE ANTHROPIC* CLAUDE SUB 548 Market Street PMB 90375", category: 'hh_software', amount: '-107.10', account: 'card'}
+  - {id: 'CLD_10', date: '2026-11-16', payee: "BDXBFXTP ANTHROPIC* CLAUDE SUB 6th Floor, South Bank House Barrow Street", category: 'hh_software', amount: '-121.33', account: 'card'}
+  marks: []
+  expect:
+    yearly_detectable: false
+    series:
+    - {key: 'ANTHROPIC CLAUDE SUB', interval: monthly, state: active, last_amount: '107.10', yearly_total: '1285.20', change: null, since: null, payments: 9}
+    hidden: []
+- id: upgrade_then_new_price
+  description: "D653 amended: after the left-out upgrade charge the first regular charge at the new tier (16 Dec, 34 days after 12 Nov, counted from the last series payment) is a price change at once"
+  today: '2026-12-20'
+  history_start: '2026-01-01'
+  lines:
+  - {id: 'ANT_00', date: '2026-02-03', payee: "G0A3LMSE ANTHROPIC 548 Market Street PMB 90375", category: 'hh_software', amount: '-5.22', account: 'card'}
+  - {id: 'CLD_01', date: '2026-03-12', payee: "G0A3LMSE ANTHROPIC* CLAUDE SUB 548 Market Street PMB 90375", category: 'hh_software', amount: '-107.10', account: 'card'}
+  - {id: 'CLD_02', date: '2026-04-12', payee: "G0A3LMSE ANTHROPIC* CLAUDE SUB 548 Market Street PMB 90375", category: 'hh_software', amount: '-107.10', account: 'card'}
+  - {id: 'CLD_03', date: '2026-05-12', payee: "G0A3LMSE ANTHROPIC* CLAUDE SUB 548 Market Street PMB 90375", category: 'hh_software', amount: '-107.10', account: 'card'}
+  - {id: 'CLD_04', date: '2026-06-12', payee: "G0A3LMSE ANTHROPIC* CLAUDE SUB 548 Market Street PMB 90375", category: 'hh_software', amount: '-107.10', account: 'card'}
+  - {id: 'CLD_05', date: '2026-07-12', payee: "G0A3LMSE ANTHROPIC* CLAUDE SUB 548 Market Street PMB 90375", category: 'hh_software', amount: '-107.10', account: 'card'}
+  - {id: 'CLD_06', date: '2026-08-12', payee: "G0A3LMSE ANTHROPIC* CLAUDE SUB 548 Market Street PMB 90375", category: 'hh_software', amount: '-107.10', account: 'card'}
+  - {id: 'CLD_07', date: '2026-09-12', payee: "G0A3LMSE ANTHROPIC* CLAUDE SUB 548 Market Street PMB 90375", category: 'hh_software', amount: '-107.10', account: 'card'}
+  - {id: 'CLD_08', date: '2026-10-12', payee: "G0A3LMSE ANTHROPIC* CLAUDE SUB 548 Market Street PMB 90375", category: 'hh_software', amount: '-107.10', account: 'card'}
+  - {id: 'CLD_09', date: '2026-11-12', payee: "G0A3LMSE ANTHROPIC* CLAUDE SUB 548 Market Street PMB 90375", category: 'hh_software', amount: '-107.10', account: 'card'}
+  - {id: 'CLD_10', date: '2026-11-16', payee: "BDXBFXTP ANTHROPIC* CLAUDE SUB 6th Floor, South Bank House Barrow Street", category: 'hh_software', amount: '-121.33', account: 'card'}
+  - {id: 'CLD_11', date: '2026-12-16', payee: "BDXBFXTP ANTHROPIC* CLAUDE SUB 6th Floor, South Bank House Barrow Street", category: 'hh_software', amount: '-216.00', account: 'card'}
+  accounts_through: {card: '2026-12-18'}
+  marks: []
+  expect:
+    yearly_detectable: true
+    series:
+    - {key: 'ANTHROPIC CLAUDE SUB', interval: monthly, state: active, last_amount: '216.00', yearly_total: '2592.00', change: '108.90', since: '2026-12', payments: 10}
+    hidden: []
+- id: upgrade_then_new_price_twice
+  description: "D653: after the left-out upgrade charge two regular charges at the new tier (16 Dec, 16 Jan) are a price change from 107,10 since December"
+  today: '2027-01-20'
+  history_start: '2026-01-01'
+  lines:
+  - {id: 'ANT_00', date: '2026-02-03', payee: "G0A3LMSE ANTHROPIC 548 Market Street PMB 90375", category: 'hh_software', amount: '-5.22', account: 'card'}
+  - {id: 'CLD_01', date: '2026-03-12', payee: "G0A3LMSE ANTHROPIC* CLAUDE SUB 548 Market Street PMB 90375", category: 'hh_software', amount: '-107.10', account: 'card'}
+  - {id: 'CLD_02', date: '2026-04-12', payee: "G0A3LMSE ANTHROPIC* CLAUDE SUB 548 Market Street PMB 90375", category: 'hh_software', amount: '-107.10', account: 'card'}
+  - {id: 'CLD_03', date: '2026-05-12', payee: "G0A3LMSE ANTHROPIC* CLAUDE SUB 548 Market Street PMB 90375", category: 'hh_software', amount: '-107.10', account: 'card'}
+  - {id: 'CLD_04', date: '2026-06-12', payee: "G0A3LMSE ANTHROPIC* CLAUDE SUB 548 Market Street PMB 90375", category: 'hh_software', amount: '-107.10', account: 'card'}
+  - {id: 'CLD_05', date: '2026-07-12', payee: "G0A3LMSE ANTHROPIC* CLAUDE SUB 548 Market Street PMB 90375", category: 'hh_software', amount: '-107.10', account: 'card'}
+  - {id: 'CLD_06', date: '2026-08-12', payee: "G0A3LMSE ANTHROPIC* CLAUDE SUB 548 Market Street PMB 90375", category: 'hh_software', amount: '-107.10', account: 'card'}
+  - {id: 'CLD_07', date: '2026-09-12', payee: "G0A3LMSE ANTHROPIC* CLAUDE SUB 548 Market Street PMB 90375", category: 'hh_software', amount: '-107.10', account: 'card'}
+  - {id: 'CLD_08', date: '2026-10-12', payee: "G0A3LMSE ANTHROPIC* CLAUDE SUB 548 Market Street PMB 90375", category: 'hh_software', amount: '-107.10', account: 'card'}
+  - {id: 'CLD_09', date: '2026-11-12', payee: "G0A3LMSE ANTHROPIC* CLAUDE SUB 548 Market Street PMB 90375", category: 'hh_software', amount: '-107.10', account: 'card'}
+  - {id: 'CLD_10', date: '2026-11-16', payee: "BDXBFXTP ANTHROPIC* CLAUDE SUB 6th Floor, South Bank House Barrow Street", category: 'hh_software', amount: '-121.33', account: 'card'}
+  - {id: 'CLD_11', date: '2026-12-16', payee: "BDXBFXTP ANTHROPIC* CLAUDE SUB 6th Floor, South Bank House Barrow Street", category: 'hh_software', amount: '-216.00', account: 'card'}
+  - {id: 'CLD_12', date: '2027-01-16', payee: "BDXBFXTP ANTHROPIC* CLAUDE SUB 6th Floor, South Bank House Barrow Street", category: 'hh_software', amount: '-216.00', account: 'card'}
+  marks: []
+  expect:
+    yearly_detectable: true
+    series:
+    - {key: 'ANTHROPIC CLAUDE SUB', interval: monthly, state: active, last_amount: '216.00', yearly_total: '2592.00', change: '108.90', since: '2026-12', payments: 11}
+    hidden: []
+- id: two_subscriptions_one_merchant
+  description: "D652: two subscriptions of one merchant in two texts the series join, 2,99 and 9,99, both running, stay two series"
+  today: '2026-12-12'
+  history_start: '2026-01-01'
+  lines:
+  - {id: 'CBA_01', date: '2026-01-08', payee: "CLOUDBOX* STORAGE 1 Harbour Road Dublin", category: 'hh_cloud', amount: '-2.99', account: 'card'}
+  - {id: 'CBA_02', date: '2026-02-08', payee: "CLOUDBOX* STORAGE 1 Harbour Road Dublin", category: 'hh_cloud', amount: '-2.99', account: 'card'}
+  - {id: 'CBA_03', date: '2026-03-08', payee: "CLOUDBOX* STORAGE 1 Harbour Road Dublin", category: 'hh_cloud', amount: '-2.99', account: 'card'}
+  - {id: 'CBA_04', date: '2026-04-08', payee: "CLOUDBOX* STORAGE 1 Harbour Road Dublin", category: 'hh_cloud', amount: '-2.99', account: 'card'}
+  - {id: 'CBA_05', date: '2026-05-08', payee: "CLOUDBOX* STORAGE 1 Harbour Road Dublin", category: 'hh_cloud', amount: '-2.99', account: 'card'}
+  - {id: 'CBA_06', date: '2026-06-08', payee: "CLOUDBOX* STORAGE 1 Harbour Road Dublin", category: 'hh_cloud', amount: '-2.99', account: 'card'}
+  - {id: 'CBA_07', date: '2026-07-08', payee: "CLOUDBOX* STORAGE 1 Harbour Road Dublin", category: 'hh_cloud', amount: '-2.99', account: 'card'}
+  - {id: 'CBA_08', date: '2026-08-08', payee: "CLOUDBOX* STORAGE 1 Harbour Road Dublin", category: 'hh_cloud', amount: '-2.99', account: 'card'}
+  - {id: 'CBA_09', date: '2026-09-08', payee: "CLOUDBOX* STORAGE 1 Harbour Road Dublin", category: 'hh_cloud', amount: '-2.99', account: 'card'}
+  - {id: 'CBA_10', date: '2026-10-08', payee: "CLOUDBOX* STORAGE 1 Harbour Road Dublin", category: 'hh_cloud', amount: '-2.99', account: 'card'}
+  - {id: 'CBA_11', date: '2026-11-08', payee: "CLOUDBOX* STORAGE 1 Harbour Road Dublin", category: 'hh_cloud', amount: '-2.99', account: 'card'}
+  - {id: 'CBB_06', date: '2026-06-20', payee: "QWRTZPLK CLOUDBOX* STORAGE 1 Harbour Road Dublin", category: 'hh_cloud', amount: '-9.99', account: 'card'}
+  - {id: 'CBB_07', date: '2026-07-20', payee: "QWRTZPLK CLOUDBOX* STORAGE 1 Harbour Road Dublin", category: 'hh_cloud', amount: '-9.99', account: 'card'}
+  - {id: 'CBB_08', date: '2026-08-20', payee: "QWRTZPLK CLOUDBOX* STORAGE 1 Harbour Road Dublin", category: 'hh_cloud', amount: '-9.99', account: 'card'}
+  - {id: 'CBB_09', date: '2026-09-20', payee: "QWRTZPLK CLOUDBOX* STORAGE 1 Harbour Road Dublin", category: 'hh_cloud', amount: '-9.99', account: 'card'}
+  - {id: 'CBB_10', date: '2026-10-20', payee: "QWRTZPLK CLOUDBOX* STORAGE 1 Harbour Road Dublin", category: 'hh_cloud', amount: '-9.99', account: 'card'}
+  - {id: 'CBB_11', date: '2026-11-20', payee: "QWRTZPLK CLOUDBOX* STORAGE 1 Harbour Road Dublin", category: 'hh_cloud', amount: '-9.99', account: 'card'}
+  marks: []
+  expect:
+    yearly_detectable: false
+    series:
+    - {key: 'CLOUDBOX STORAGE', interval: monthly, state: active, last_amount: '2.99', yearly_total: '35.88', change: null, since: null, payments: 11}
+    - {key: 'QWRTZPLK CLOUDBOX STORAGE', interval: monthly, state: active, last_amount: '9.99', yearly_total: '119.88', change: null, since: null, payments: 6}
+    hidden: []
+- id: two_subscriptions_even_counts
+  description: "D652: the same with as many payments of each, so the joined payments' median lies between the two amounts: still two series"
+  today: '2026-12-12'
+  history_start: '2026-01-01'
+  lines:
+  - {id: 'CBA_04', date: '2026-04-08', payee: "CLOUDBOX* STORAGE 1 Harbour Road Dublin", category: 'hh_cloud', amount: '-2.99', account: 'card'}
+  - {id: 'CBA_05', date: '2026-05-08', payee: "CLOUDBOX* STORAGE 1 Harbour Road Dublin", category: 'hh_cloud', amount: '-2.99', account: 'card'}
+  - {id: 'CBA_06', date: '2026-06-08', payee: "CLOUDBOX* STORAGE 1 Harbour Road Dublin", category: 'hh_cloud', amount: '-2.99', account: 'card'}
+  - {id: 'CBA_07', date: '2026-07-08', payee: "CLOUDBOX* STORAGE 1 Harbour Road Dublin", category: 'hh_cloud', amount: '-2.99', account: 'card'}
+  - {id: 'CBA_08', date: '2026-08-08', payee: "CLOUDBOX* STORAGE 1 Harbour Road Dublin", category: 'hh_cloud', amount: '-2.99', account: 'card'}
+  - {id: 'CBA_09', date: '2026-09-08', payee: "CLOUDBOX* STORAGE 1 Harbour Road Dublin", category: 'hh_cloud', amount: '-2.99', account: 'card'}
+  - {id: 'CBA_10', date: '2026-10-08', payee: "CLOUDBOX* STORAGE 1 Harbour Road Dublin", category: 'hh_cloud', amount: '-2.99', account: 'card'}
+  - {id: 'CBA_11', date: '2026-11-08', payee: "CLOUDBOX* STORAGE 1 Harbour Road Dublin", category: 'hh_cloud', amount: '-2.99', account: 'card'}
+  - {id: 'CBB_04', date: '2026-04-20', payee: "QWRTZPLK CLOUDBOX* STORAGE 1 Harbour Road Dublin", category: 'hh_cloud', amount: '-9.99', account: 'card'}
+  - {id: 'CBB_05', date: '2026-05-20', payee: "QWRTZPLK CLOUDBOX* STORAGE 1 Harbour Road Dublin", category: 'hh_cloud', amount: '-9.99', account: 'card'}
+  - {id: 'CBB_06', date: '2026-06-20', payee: "QWRTZPLK CLOUDBOX* STORAGE 1 Harbour Road Dublin", category: 'hh_cloud', amount: '-9.99', account: 'card'}
+  - {id: 'CBB_07', date: '2026-07-20', payee: "QWRTZPLK CLOUDBOX* STORAGE 1 Harbour Road Dublin", category: 'hh_cloud', amount: '-9.99', account: 'card'}
+  - {id: 'CBB_08', date: '2026-08-20', payee: "QWRTZPLK CLOUDBOX* STORAGE 1 Harbour Road Dublin", category: 'hh_cloud', amount: '-9.99', account: 'card'}
+  - {id: 'CBB_09', date: '2026-09-20', payee: "QWRTZPLK CLOUDBOX* STORAGE 1 Harbour Road Dublin", category: 'hh_cloud', amount: '-9.99', account: 'card'}
+  - {id: 'CBB_10', date: '2026-10-20', payee: "QWRTZPLK CLOUDBOX* STORAGE 1 Harbour Road Dublin", category: 'hh_cloud', amount: '-9.99', account: 'card'}
+  - {id: 'CBB_11', date: '2026-11-20', payee: "QWRTZPLK CLOUDBOX* STORAGE 1 Harbour Road Dublin", category: 'hh_cloud', amount: '-9.99', account: 'card'}
+  marks: []
+  expect:
+    yearly_detectable: false
+    series:
+    - {key: 'CLOUDBOX STORAGE', interval: monthly, state: active, last_amount: '2.99', yearly_total: '35.88', change: null, since: null, payments: 8}
+    - {key: 'QWRTZPLK CLOUDBOX STORAGE', interval: monthly, state: active, last_amount: '9.99', yearly_total: '119.88', change: null, since: null, payments: 8}
+    hidden: []
+- id: newest_rise_on_cadence
+  description: "D653 amended: monthly 40,00, the newest payment 600,00 on the cadence (15 times, outside the switch to yearly): a price change at once (an accepted edge)"
+  today: '2026-11-20'
+  history_start: '2026-01-01'
+  lines:
+  - {id: 'VRN_01', date: '2026-01-05', payee: 'Sportverein Musterstadt e.V.', category: 'hh_sport', amount: '-40.00'}
+  - {id: 'VRN_02', date: '2026-02-05', payee: 'Sportverein Musterstadt e.V.', category: 'hh_sport', amount: '-40.00'}
+  - {id: 'VRN_03', date: '2026-03-05', payee: 'Sportverein Musterstadt e.V.', category: 'hh_sport', amount: '-40.00'}
+  - {id: 'VRN_04', date: '2026-04-05', payee: 'Sportverein Musterstadt e.V.', category: 'hh_sport', amount: '-40.00'}
+  - {id: 'VRN_05', date: '2026-05-05', payee: 'Sportverein Musterstadt e.V.', category: 'hh_sport', amount: '-40.00'}
+  - {id: 'VRN_06', date: '2026-06-05', payee: 'Sportverein Musterstadt e.V.', category: 'hh_sport', amount: '-40.00'}
+  - {id: 'VRN_07', date: '2026-07-05', payee: 'Sportverein Musterstadt e.V.', category: 'hh_sport', amount: '-40.00'}
+  - {id: 'VRN_08', date: '2026-08-05', payee: 'Sportverein Musterstadt e.V.', category: 'hh_sport', amount: '-40.00'}
+  - {id: 'VRN_09', date: '2026-09-05', payee: 'Sportverein Musterstadt e.V.', category: 'hh_sport', amount: '-40.00'}
+  - {id: 'VRN_10', date: '2026-10-05', payee: 'Sportverein Musterstadt e.V.', category: 'hh_sport', amount: '-40.00'}
+  - {id: 'VRN_11', date: '2026-11-05', payee: 'Sportverein Musterstadt e.V.', category: 'hh_sport', amount: '-600.00'}
+  marks: []
+  expect:
+    yearly_detectable: false
+    series:
+    - {key: 'SPORTVEREIN MUSTERSTADT E V', interval: monthly, state: active, last_amount: '600.00', yearly_total: '7200.00', change: '560.00', since: '2026-11', payments: 11}
+    hidden: []
+- id: newest_rise_then_back
+  description: "D653 amended: the same, then 40,00 again on 5 Dec: the 600,00 is no longer the newest, outside the band, and the series reads 40,00 without a change"
+  today: '2026-12-10'
+  history_start: '2026-01-01'
+  lines:
+  - {id: 'VRN_01', date: '2026-01-05', payee: 'Sportverein Musterstadt e.V.', category: 'hh_sport', amount: '-40.00'}
+  - {id: 'VRN_02', date: '2026-02-05', payee: 'Sportverein Musterstadt e.V.', category: 'hh_sport', amount: '-40.00'}
+  - {id: 'VRN_03', date: '2026-03-05', payee: 'Sportverein Musterstadt e.V.', category: 'hh_sport', amount: '-40.00'}
+  - {id: 'VRN_04', date: '2026-04-05', payee: 'Sportverein Musterstadt e.V.', category: 'hh_sport', amount: '-40.00'}
+  - {id: 'VRN_05', date: '2026-05-05', payee: 'Sportverein Musterstadt e.V.', category: 'hh_sport', amount: '-40.00'}
+  - {id: 'VRN_06', date: '2026-06-05', payee: 'Sportverein Musterstadt e.V.', category: 'hh_sport', amount: '-40.00'}
+  - {id: 'VRN_07', date: '2026-07-05', payee: 'Sportverein Musterstadt e.V.', category: 'hh_sport', amount: '-40.00'}
+  - {id: 'VRN_08', date: '2026-08-05', payee: 'Sportverein Musterstadt e.V.', category: 'hh_sport', amount: '-40.00'}
+  - {id: 'VRN_09', date: '2026-09-05', payee: 'Sportverein Musterstadt e.V.', category: 'hh_sport', amount: '-40.00'}
+  - {id: 'VRN_10', date: '2026-10-05', payee: 'Sportverein Musterstadt e.V.', category: 'hh_sport', amount: '-40.00'}
+  - {id: 'VRN_11', date: '2026-11-05', payee: 'Sportverein Musterstadt e.V.', category: 'hh_sport', amount: '-600.00'}
+  - {id: 'VRN_12', date: '2026-12-05', payee: 'Sportverein Musterstadt e.V.', category: 'hh_sport', amount: '-40.00'}
+  marks: []
+  expect:
+    yearly_detectable: false
+    series:
+    - {key: 'SPORTVEREIN MUSTERSTADT E V', interval: monthly, state: active, last_amount: '40.00', yearly_total: '480.00', change: null, since: null, payments: 11}
+    hidden: []
+- id: switch_to_yearly_on_cadence
+  description: "D296 amended: the newest payment 480,00 (12 times the monthly 40,00) on the cadence is a switch to yearly, not a price change"
+  today: '2026-11-20'
+  history_start: '2026-01-01'
+  lines:
+  - {id: 'VRN_01', date: '2026-01-05', payee: 'Sportverein Musterstadt e.V.', category: 'hh_sport', amount: '-40.00'}
+  - {id: 'VRN_02', date: '2026-02-05', payee: 'Sportverein Musterstadt e.V.', category: 'hh_sport', amount: '-40.00'}
+  - {id: 'VRN_03', date: '2026-03-05', payee: 'Sportverein Musterstadt e.V.', category: 'hh_sport', amount: '-40.00'}
+  - {id: 'VRN_04', date: '2026-04-05', payee: 'Sportverein Musterstadt e.V.', category: 'hh_sport', amount: '-40.00'}
+  - {id: 'VRN_05', date: '2026-05-05', payee: 'Sportverein Musterstadt e.V.', category: 'hh_sport', amount: '-40.00'}
+  - {id: 'VRN_06', date: '2026-06-05', payee: 'Sportverein Musterstadt e.V.', category: 'hh_sport', amount: '-40.00'}
+  - {id: 'VRN_07', date: '2026-07-05', payee: 'Sportverein Musterstadt e.V.', category: 'hh_sport', amount: '-40.00'}
+  - {id: 'VRN_08', date: '2026-08-05', payee: 'Sportverein Musterstadt e.V.', category: 'hh_sport', amount: '-40.00'}
+  - {id: 'VRN_09', date: '2026-09-05', payee: 'Sportverein Musterstadt e.V.', category: 'hh_sport', amount: '-40.00'}
+  - {id: 'VRN_10', date: '2026-10-05', payee: 'Sportverein Musterstadt e.V.', category: 'hh_sport', amount: '-40.00'}
+  - {id: 'VRN_11', date: '2026-11-05', payee: 'Sportverein Musterstadt e.V.', category: 'hh_sport', amount: '-480.00'}
+  marks: []
+  expect:
+    yearly_detectable: false
+    series:
+    - {key: 'SPORTVEREIN MUSTERSTADT E V', interval: yearly, state: active, last_amount: '480.00', yearly_total: '480.00', change: null, since: null, payments: 11}
     hidden: []

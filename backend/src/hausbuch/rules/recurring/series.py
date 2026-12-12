@@ -10,6 +10,24 @@ services.health.rule_version() does not change with it.
 - **One payee** as rules.matching.same_payee recognises it (D160 (4)): a PayPal merchant and
   its card line are one. The lines are grouped by that relation and its transitive closure;
   a group's key is the shortest rules.matching.payee_key among its lines, ties alphabetical.
+- **One payee in another text** (phase 10 §7.51 point 2, D652; fixture cases from
+  paypal_pdf_text_one_series on): those groups are joined further when two of their texts
+  differ only by what a bank or card network adds around the merchant (_spelling_keys): a
+  PayPal number (10 digits or more) and what follows it after a payment service's merchant,
+  a word split by a PDF statement's line wrap (the letters compared without spaces), and a
+  card network's leading 8-character reference code (letters and digits, upper case; dropped
+  only when the text after it is another text of the data, so „KAUFLAND DUESSELDORF“ keeps its
+  first word). rules.matching (same_payee, payee_key) is unchanged for booking proposals and
+  learned rules. A joined group's series is found on all its lines; a group of today's
+  grouping none of whose lines that series holds keeps its own series (two subscriptions of
+  one merchant at clearly different amounts, D296's band keeping them apart), so the keys of
+  one joined group's series are always different texts. A text joined only by dropping its
+  card code never keys a series that holds another text (_series_key: the key stays the
+  merchant's, never „PCAR“ of „PCAR5G9J ALDI …“). A series' label is its newest
+  payment's, a service's merchant cut before its PayPal number, and of the texts that are the
+  same letters the one with the fewest words („Microsoft Payments“, not „Microso ft
+  Payments“). The AI's and the `mark` series below read the same joined groups, so a person's
+  „Abo“ on a payee's changed text makes no second series beside the code's.
 - **Intervals**: monthly at least 3 payments with every gap 25–35 days, quarterly at least 3
   with gaps of 80–100, yearly at least 2 with gaps of 350–380, tried in that order. A payee
   paid more often (a supermarket) fails every gap and is no series.
@@ -17,6 +35,22 @@ services.health.rule_version() does not change with it.
   of the series (a doctor's 480 € bill among 40 € ones) — apart from a price change: the
   newest payments at one amount (monthly the last two, quarterly and yearly the last one),
   at least 0.50 € from the amount before them, stay in the series even outside the band.
+- **A charge off the cadence** (phase 10 §7.51 point 3, D653, Luis 12 Dec 2026): in a monthly
+  series, a payment within the band dated less than 25 days (the lower gap) after the series'
+  previous payment (a prorated upgrade charge) is no payment of the series: it stays ordinary
+  spending of its month, and the next payment's gap counts from the series' previous payment.
+  At most one such payment per series; with more (a payee paid weekly) none is left out, so a
+  supermarket still fails every gap. A regular charge at a new amount afterwards is a price
+  change as below.
+- **A rise at once** (D653 amended 12 Dec 2026, orchestrator decision; fixture cases
+  monthly_price_changes, upgrade_then_new_price, newest_rise_*): in a monthly series the
+  payee's newest payment, dated 25–35 days after the series' previous payment and at least
+  0.50 € above its amount, within the band or not, is a price change at once (it joins the
+  series; `change` = it − that amount, `since` its month); a lower or equal one still needs
+  two. A switch to yearly is tested first and wins. Once a later payment comes back to the
+  old amount the rise is no longer the newest and the rules above apply again: a payment
+  outside the band that lies on the cadence (25–35 days after the series' previous payment
+  and before its next) bridges that gap without being a payment of the series.
 - **A price change**: those newest payments; `change` = new − old, `since` = the month of
   the first payment at the new amount. yearly_total = the newest amount × 12, 4 or 1.
 - **State** (D296 amended 24 Nov 2026, Luis): missed = (today − last payment) in days ÷ the
@@ -39,7 +73,8 @@ services.health.rule_version() does not change with it.
   one_offs.counts), with an interval, and that no series of the code holds, are one series of
   source `ai` per interval: its key `_key` of those payments (so the code's series, once found
   on them, has the same key and replaces it: an AI series whose (key, interval) a code series
-  has, or one of whose payments a code series holds, is dropped); its newest payment's amount,
+  has, or one of whose payments a code series holds or left out off its cadence (D653: the
+  upgrade charge is never a second series), is dropped); its newest payment's amount,
   yearly_total that × 12, 4 or 1 (the monthly amount ÷ 1, 3, 12 to the cent half-up, as the
   Budget reads it); missed and state as above from its newest payment, left out after three
   missed intervals; `payments` how many it holds, also one („erst 1 Zahlung“). Only the
@@ -75,6 +110,7 @@ services.health.rule_version() does not change with it.
   rounded down), a `maybe_ended` series reads `active`: the panel asks again at the next miss.
 """
 
+import re
 from bisect import bisect_left
 from collections.abc import Iterable, Mapping, Sequence
 from collections.abc import Set as AbstractSet
@@ -87,7 +123,7 @@ from uuid import UUID
 
 from hausbuch.rules.budget.budget import is_spending
 from hausbuch.rules.health.one_offs import KindJudged, counts
-from hausbuch.rules.matching import Payee, payee, same_words
+from hausbuch.rules.matching import BRAND_WORD_MIN, Payee, payee, payee_words, same_words
 from hausbuch.schemas.allocation import AllocationCategory
 from hausbuch.schemas.health import GroupPayment
 from hausbuch.schemas.recurring import (
@@ -212,6 +248,8 @@ class Found:
     source: SeriesSource = SeriesSource.CODE
     reason: str | None = None  # an AI series (D335): its newest payment's reason
     marked_at: datetime | None = None  # a `mark` series (D461): its newest covering „Abo“
+    # D653: the payment a code series left out for coming too soon after its previous one
+    left_out: tuple[UUID, ...] = ()
 
     @property
     def last(self) -> SpendingLine:
@@ -306,15 +344,146 @@ def _related(
     return sorted(found)
 
 
+_PAYPAL_NUMBER = re.compile(r"\d{10,}")  # D652: PayPal's transaction number after a merchant
+_CARD_CODE = re.compile(r"[A-Z0-9]{8}")  # D652: a card network's leading reference code
+
+
+def _merchant_shown(found: Payee) -> str | None:
+    """A payment service's merchant up to its PayPal number (D652: DKB's PDF statement prints
+    „DisneyPlus 1054598202156 5ZYJ225B9W7VW“), else as read; None for no service merchant."""
+    if found.merchant is None:
+        return None
+    tokens = found.merchant.split()
+    for i, token in enumerate(tokens):
+        if _PAYPAL_NUMBER.fullmatch(token):
+            cut = " ".join(tokens[:i])
+            return cut if payee_words(cut) else found.merchant
+    return found.merchant
+
+
+def _squeezed(text: str) -> str:
+    return "".join(payee_words(text))
+
+
+@lru_cache(maxsize=4096)
+def _spelling_keys(name: str | None, purpose: str | None) -> tuple[str, tuple[str, ...] | None]:
+    """D652: what one text of a payee is joined on, its letters without spaces (a word split by
+    a line wrap the same), and the payee's words after a leading card reference code (a token
+    of eight upper-case letters and digits, „BDXBFXTP“, which rules.matching drops only with
+    two digits), or None."""
+    found = _payee(name, purpose)
+    shown = _merchant_shown(found)
+    key = _squeezed(shown) if shown is not None else "".join(found.words)
+    other: tuple[str, ...] | None = None
+    first, _, rest = (name or "").strip().partition(" ")
+    if rest and _CARD_CODE.fullmatch(first):
+        other = _payee(rest, purpose).words or None
+    return key, other
+
+
+def _code_text(
+    other: tuple[str, ...], owner: Mapping[str, int], texts: Mapping[tuple[str, ...], int]
+) -> int | None:
+    """The group of the text a code-led text is once its code is dropped (D652): the same
+    letters, else a text whose words start it (two words or more, or one of BRAND_WORD_MIN
+    letters, as rules.matching's strong prefix: an address after the merchant)."""
+    if "".join(other) in owner:
+        return owner["".join(other)]
+    for n in range(len(other), 0, -1):
+        start = other[:n]
+        if (n >= 2 or len(start[0]) >= BRAND_WORD_MIN) and start in texts:
+            return texts[start]
+    return None
+
+
+def series_groups(lines: Iterable[SpendingLine]) -> list[list[list[SpendingLine]]]:
+    """payee_groups joined further by D652 (see the module): each joined group as the groups
+    of payee_groups it holds, in their order. Two groups are joined when a text of one has the
+    letters of a text of the other, or does once its leading card reference code is dropped,
+    or then starts with the other's words."""
+    groups = payee_groups(lines)
+    parent = list(range(len(groups)))
+
+    def root(i: int) -> int:
+        while parent[i] != i:
+            parent[i] = parent[parent[i]]
+            i = parent[i]
+        return i
+
+    def join(i: int, j: int) -> None:
+        a, b = root(i), root(j)
+        if a != b:
+            parent[max(a, b)] = min(a, b)
+
+    owner: dict[str, int] = {}
+    texts: dict[tuple[str, ...], int] = {}
+    codes: list[tuple[int, tuple[str, ...]]] = []
+    for i, group in enumerate(groups):
+        for name, purpose in {(li.payee, li.purpose) for li in group}:
+            key, other = _spelling_keys(name, purpose)
+            if key in owner:
+                join(i, owner[key])
+            else:
+                owner[key] = i
+            texts.setdefault(_payee(name, purpose).words, i)
+            if other is not None:
+                codes.append((i, other))
+    for i, other in codes:
+        j = _code_text(other, owner, texts)
+        if j is not None:
+            join(i, j)
+    out: dict[int, list[list[SpendingLine]]] = {}
+    for i, group in enumerate(groups):
+        out.setdefault(root(i), []).append(group)
+    return list(out.values())
+
+
 def _key(lines: Sequence[SpendingLine]) -> str:
     keys = {" ".join(_payee(li.payee, li.purpose).words) for li in lines}
     return min((k for k in keys if k), key=lambda k: (len(k), k))
 
 
+def _series_key(lines: Sequence[SpendingLine]) -> str:
+    """A code series' key, _key of its payments, without a text the series holds only by
+    dropping its leading card code (D652: „PCAR5G9J MUSIKBOX …“, which rules.matching reads as
+    PCAR, or „BDXBFXTP ANTHROPIC* …“), unless every payment's is one: a joined series keeps
+    its merchant's key, never a piece of a card code."""
+    owner = {_spelling_keys(li.payee, li.purpose)[0]: 0 for li in lines}
+    texts = {_payee(li.payee, li.purpose).words: 0 for li in lines}
+
+    def code_led(line: SpendingLine) -> bool:
+        other = _spelling_keys(line.payee, line.purpose)[1]
+        return (
+            other is not None
+            and other != _payee(line.payee, line.purpose).words
+            and _code_text(other, owner, texts) is not None
+        )
+
+    plain = [li for li in lines if not code_led(li)]
+    return _key(plain or lines)
+
+
 def _label(line: SpendingLine) -> str:
-    """The name the card shows: a payment service's merchant, else the payee as printed."""
+    """The name the card shows: a payment service's merchant up to its PayPal number, else the
+    payee as printed."""
     found = _payee(line.payee, line.purpose)
-    return found.merchant or (line.payee or "").strip() or " ".join(found.words)
+    return _merchant_shown(found) or (line.payee or "").strip() or " ".join(found.words)
+
+
+def _series_label(lines: Sequence[SpendingLine]) -> str:
+    """A code series' label (D652): of its payments whose text has the newest one's letters,
+    the newest label with the fewest words, so a word split by a PDF's line wrap is shown
+    whole when another payment prints it whole."""
+    newest = lines[-1]
+    key = _spelling_keys(newest.payee, newest.purpose)[0]
+    best = _label(newest)
+    for line in reversed(lines[:-1]):
+        if _spelling_keys(line.payee, line.purpose)[0] != key:
+            continue
+        label = _label(line)
+        if len(label.split()) < len(best.split()):
+            best = label
+    return best
 
 
 def _trailing_run(lines: Sequence[SpendingLine]) -> int:
@@ -340,18 +509,52 @@ def _price_change(lines: Sequence[SpendingLine], rhythm: Rhythm) -> tuple[Decima
     return new - old, f"{first.year:04d}-{first.month:02d}"
 
 
-def _in_rhythm(lines: Sequence[SpendingLine], rhythm: Rhythm) -> bool:
+def _newest_rise(
+    group: Sequence[SpendingLine], kept: list[SpendingLine]
+) -> tuple[list[SpendingLine], tuple[Decimal, str]] | None:
+    """D653 amended 12 Dec 2026 (see the module): the payee's newest payment, 25-35 days after
+    the series' previous payment and at least MIN_CHANGE above it, in the band or not: the
+    series' payments with it and (new − old, its month); else None."""
+    newest = group[-1]
+    if kept[-1] is newest:
+        if len(kept) < 2:
+            return None
+        before, out = kept[-2], kept
+    else:
+        before, out = kept[-1], [*kept, newest]
+    gap = (newest.booked_on - before.booked_on).days
+    new, old = -newest.amount, -before.amount
+    if not MONTHLY.min_gap <= gap <= MONTHLY.max_gap or new - old < MIN_CHANGE:
+        return None
+    return out, (new - old, f"{newest.booked_on.year:04d}-{newest.booked_on.month:02d}")
+
+
+def _in_rhythm(
+    lines: Sequence[SpendingLine], rhythm: Rhythm, bridges: Sequence[SpendingLine] = ()
+) -> bool:
+    """Every gap within the rhythm's; with `bridges` (the group's payments outside the series,
+    monthly only, D653 amended) a gap also holds when one of them lies on the cadence inside it
+    (both its gaps within the rhythm's): a payment at another amount in the month of the
+    cadence keeps the series going without being its payment."""
     if len(lines) < rhythm.min_payments:
         return False
+
+    def fits(a: date, b: date) -> bool:
+        return rhythm.min_gap <= (b - a).days <= rhythm.max_gap
+
     return all(
-        rhythm.min_gap <= (b.booked_on - a.booked_on).days <= rhythm.max_gap
+        fits(a.booked_on, b.booked_on)
+        or any(fits(a.booked_on, c.booked_on) and fits(c.booked_on, b.booked_on) for c in bridges)
         for a, b in zip(lines, lines[1:], strict=False)
     )
 
 
-def _series(group: Sequence[SpendingLine], rhythm: Rhythm) -> list[SpendingLine] | None:
+def _series(
+    group: Sequence[SpendingLine], rhythm: Rhythm
+) -> tuple[list[SpendingLine], tuple[UUID, ...]] | None:
     """The group's payments that form a series at `rhythm`, else None: those within the band
-    of the group's median amount, plus the newest run of a price change."""
+    of the group's median amount, plus the newest run of a price change; with the payment left
+    out off the cadence (D653), if any."""
     middle = median([-li.amount for li in group])
     low, high = middle * (1 - BAND), middle * (1 + BAND)
     run = _trailing_run(group)
@@ -361,7 +564,33 @@ def _series(group: Sequence[SpendingLine], rhythm: Rhythm) -> list[SpendingLine]
         keep_run = abs(new - old) >= MIN_CHANGE
     tail = set(range(len(group) - run, len(group))) if keep_run else set()
     kept = [li for i, li in enumerate(group) if low <= -li.amount <= high or i in tail]
-    return kept if _in_rhythm(kept, rhythm) else None
+    banded = kept
+    if rhythm is MONTHLY:
+        kept = _on_cadence(kept)
+    on_series = {li.allocation_id for li in kept}
+    bridges = (
+        [li for li in group if li.allocation_id not in on_series and not low <= -li.amount <= high]
+        if rhythm is MONTHLY
+        else []
+    )
+    if not _in_rhythm(kept, rhythm, bridges):
+        return None
+    on = {li.allocation_id for li in kept}
+    return kept, tuple(li.allocation_id for li in banded if li.allocation_id not in on)
+
+
+OFF_CADENCE_MAX = 1  # D653: payments a monthly series leaves out for coming too soon
+
+
+def _on_cadence(kept: list[SpendingLine]) -> list[SpendingLine]:
+    """D653 (see the module): the payments without the one dated less than the monthly lower
+    gap after the series' previous payment; `kept` unchanged when none or more than one is."""
+    out: list[SpendingLine] = []
+    for line in kept:
+        if out and (line.booked_on - out[-1].booked_on).days < MONTHLY.min_gap:
+            continue
+        out.append(line)
+    return out if len(kept) - len(out) <= OFF_CADENCE_MAX else kept
 
 
 def _switch(group: Sequence[SpendingLine], kept: Sequence[SpendingLine]) -> SpendingLine | None:
@@ -381,44 +610,82 @@ def _switch(group: Sequence[SpendingLine], kept: Sequence[SpendingLine]) -> Spen
     return yearly[0] if len(yearly) == 1 else None
 
 
-def find(lines: Iterable[SpendingLine], today: date) -> list[Found]:
+Groups = list[list[list[SpendingLine]]]
+
+
+def _counted_groups(lines: Iterable[SpendingLine]) -> Groups:
+    return series_groups(li for li in lines if counted(li))
+
+
+def find(lines: Iterable[SpendingLine], today: date, groups: Groups | None = None) -> list[Found]:
     """Every series in the lines, the left-out ones included (one-off candidates are never
-    a series' payment, whatever its state)."""
+    a series' payment, whatever its state); `groups` the lines' _counted_groups when the caller
+    has them."""
     out: list[Found] = []
-    for group in payee_groups(li for li in lines if counted(li)):
-        for rhythm in RHYTHMS:
-            kept = _series(group, rhythm)
-            if kept is None:
+    for joined_groups in _counted_groups(lines) if groups is None else groups:
+        if len(joined_groups) == 1:
+            found = _found(joined_groups[0], today)
+            if found is not None:
+                out.append(found)
+            continue
+        # D652: the joined group's series, and the own series of each group of payee_groups
+        # none of whose lines it holds (another subscription of the merchant)
+        joined = _found(
+            sorted(
+                (li for g in joined_groups for li in g),
+                key=lambda li: (li.booked_on, str(li.allocation_id)),
+            ),
+            today,
+        )
+        held: set[UUID] = set()
+        if joined is not None:
+            out.append(joined)
+            held = {li.allocation_id for li in joined.lines}
+        for group in joined_groups:
+            if any(li.allocation_id in held for li in group):
                 continue
-            paid = _switch(group, kept) if rhythm is MONTHLY else None
-            if paid is not None:
-                out.append(
-                    Found(
-                        key=_key(kept),
-                        label=_label(kept[-1]),
-                        rhythm=YEARLY,
-                        lines=(*kept, paid),
-                        missed=(today - paid.booked_on).days // YEARLY.max_gap,
-                        change=None,
-                        since=None,
-                        switched=True,
-                    )
-                )
-                break
-            change = _price_change(kept, rhythm)
-            out.append(
-                Found(
-                    key=_key(kept),
-                    label=_label(kept[-1]),
-                    rhythm=rhythm,
-                    lines=tuple(kept),
-                    missed=(today - kept[-1].booked_on).days // rhythm.max_gap,
-                    change=None if change is None else change[0],
-                    since=None if change is None else change[1],
-                )
-            )
-            break
+            found = _found(group, today)
+            if found is not None:
+                out.append(found)
     return out
+
+
+def _found(group: Sequence[SpendingLine], today: date) -> Found | None:
+    """The series of one payee's lines (oldest first), the first rhythm that holds, else None."""
+    for rhythm in RHYTHMS:
+        found = _series(group, rhythm)
+        if found is None:
+            continue
+        kept, left_out = found
+        paid = _switch(group, kept) if rhythm is MONTHLY else None
+        if paid is not None:
+            return Found(
+                key=_series_key(kept),
+                label=_series_label(kept),
+                rhythm=YEARLY,
+                lines=(*kept, paid),
+                missed=(today - paid.booked_on).days // YEARLY.max_gap,
+                change=None,
+                since=None,
+                switched=True,
+                left_out=left_out,
+            )
+        change = _price_change(kept, rhythm)
+        if rhythm is MONTHLY and change is None:
+            rise = _newest_rise(group, kept)
+            if rise is not None:
+                kept, change = rise
+        return Found(
+            key=_series_key(kept),
+            label=_series_label(kept),
+            rhythm=rhythm,
+            lines=tuple(kept),
+            missed=(today - kept[-1].booked_on).days // rhythm.max_gap,
+            change=None if change is None else change[0],
+            since=None if change is None else change[1],
+            left_out=left_out,
+        )
+    return None
 
 
 Newest = tuple[int, SpendingMarkAnswer, date | None, datetime | None]
@@ -612,6 +879,7 @@ def ai_found(
     today: date,
     answers: Answers | None = None,
     payees: Sequence[PayeeAnswer] = (),
+    groups: Groups | None = None,
 ) -> list[Found]:
     """The AI's series and the `mark` series of a person's „Abo“ (see the module), every state,
     before their answers; `answers` (newest_series_marks) only for „Ja, ein Abo“, `payees` the
@@ -619,11 +887,23 @@ def ai_found(
     still holds its covered payments)."""
     lines = list(lines)
     held = {li.allocation_id for f in found for li in f.lines}
+    # D653: a code series' payment off its cadence (a prorated upgrade charge) is no AI series'
+    left_out = {i for f in found for i in f.left_out}
     code_keys = {(f.key, f.rhythm.interval) for f in found}
     code_keys |= {(f.key, RecurringInterval.MONTHLY) for f in found if f.switched}
     marked = covered(lines, payees)
     out: list[Found] = []
-    for group in payee_groups(li for li in lines if counted(li)):
+    # D652: one payee as the code's series read it, so a person's „Abo“ on the changed text of a
+    # payee whose code series stands makes no second series
+    for joined in _counted_groups(lines) if groups is None else groups:
+        group = (
+            joined[0]
+            if len(joined) == 1
+            else sorted(
+                (li for g in joined for li in g),
+                key=lambda li: (li.booked_on, str(li.allocation_id)),
+            )
+        )
         mark: Found | None = None
         mine = [li for li in group if li.allocation_id in marked]
         if mine and not any(li.allocation_id in held for li in group):
@@ -647,7 +927,7 @@ def ai_found(
                 continue
             by_interval.setdefault(j.interval, []).append(line)
         for interval, held_lines in by_interval.items():
-            if any(li.allocation_id in held for li in held_lines):
+            if any(li.allocation_id in held or li.allocation_id in left_out for li in held_lines):
                 continue
             key = _key(held_lines)
             if (key, interval) in code_keys:
@@ -698,11 +978,12 @@ def held_by(
     Abo“; every payment a person's „Abo“ covers (§7.35 (a)) unless its `mark` series was
     answered „Kein Abo“ or „Abo beendet“ after it (D461); `mark` before `ai` before `code`."""
     lines = list(lines)
-    found = find(lines, today)
+    groups = _counted_groups(lines)
+    found = find(lines, today, groups)
     answers = newest_series_marks(marks)
     out = {li.allocation_id: SeriesSource.CODE for f in found for li in f.lines}
     hidden: set[UUID] = set()
-    for f in ai_found(lines, judged, found, today, answers, payees):
+    for f in ai_found(lines, judged, found, today, answers, payees, groups):
         ids = {li.allocation_id for li in f.lines}
         if _answer(f, answers) in HIDING_ANSWERS:
             if f.source is SeriesSource.MARK:
@@ -796,8 +1077,9 @@ def recurring(
     answers = newest_series_marks(marks)
     shown: list[RecurringSeries] = []
     hidden: list[RecurringSeries] = []
-    code = find(lines, today)
-    for found in [*code, *ai_found(lines, judged or {}, code, today, answers, payees)]:
+    groups = _counted_groups(lines)
+    code = find(lines, today, groups)
+    for found in [*code, *ai_found(lines, judged or {}, code, today, answers, payees, groups)]:
         if not found.listed:
             continue
         row = _shown(found, reached, with_lines=with_lines, one_offs=one_offs)
