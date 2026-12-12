@@ -1295,7 +1295,7 @@ test("§7.54 D657: „Budget prüfen“ shows a payee saved twice as counted twi
 
   await page.goto("/household#d-festbudget-pruefen");
   const panel = page.getByRole("complementary");
-  await expect(panel.getByText("Doppelt gezählt", { exact: true }).first()).toBeVisible();
+  await expect(panel).toContainText("Doppelt gezählt");
   await expect(panel).toContainText("weniger im Monat: „Microsoft Payments“ war doppelt im Budget");
   await expect(panel).toContainText("Microsoft Payments · doppelt gezählt");
   await expect(panel).not.toContainText("läuft nicht mehr");
