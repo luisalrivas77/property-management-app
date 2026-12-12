@@ -9,6 +9,7 @@ Nov 2026).
 
 Also `hausbuch relink-chain` (phase 7 D184, step 5), `hausbuch survey-solana` (phase 7,
 17 Nov 2026), `hausbuch repair-solana-lamports` (phase 7 D186 (2) amended 18 Nov 2026),
+`hausbuch fill-statement-periods` (phase 10 D650, 12 Dec 2026),
 `hausbuch carry-ibans` (phase 6 §19 (b″), D439, 8 Dec 2026: the IBANs of the CSV lines skipped
 over DKB PDF lines, re-derived from the stored files where the app runs),
 `hausbuch health-check` (phase 9 D259 amended 17 Nov 2026), `hausbuch recapture-months`
@@ -178,6 +179,14 @@ stays confirmed while it is still dust, anything else is proposed for a person. 
 changes nothing. The worker runs it because the originals are in the object store. --dry-run
 queues the same job in a mode that writes nothing; both print the number of Solana addresses
 here and log their counts (never an address or a hash) in the worker.
+
+`fill-statement-periods` queues one worker job (jobs.statement_periods) once after the deploy
+of migration 0072 (phase 10 §7.50 3, D650): every card statement import stored without a
+period end gets the last day of the „Zeitraum“ its stored original states, so a reconciled
+statement covers its account to the end of its period. A second run reads nothing it filled.
+The worker runs it because the originals are in the object store. --dry-run queues the same job
+in a mode that writes nothing; both print the number of such imports here and log their counts
+(never an amount, IBAN or customer number) in the worker.
 
 `survey-solana` (phase 7, 17 Nov 2026, before liquidity pools are supported) reads one Solana
 wallet's whole history from its RPC and reports what it holds and how the current classifier
@@ -1622,6 +1631,51 @@ def repair_solana_lamports(args: argparse.Namespace, environ: Mapping[str, str])
     return EXIT_OK
 
 
+# --- fill-statement-periods -------------------------------------------------------------
+
+
+def fill_statement_periods(args: argparse.Namespace, environ: Mapping[str, str]) -> int:
+    """Queues one `fill_statement_periods` job for the workspace (phase 10 §7.50 3, D650); the
+    worker runs it, since reading the stored originals needs the object store. `--dry-run`
+    queues it in a mode that rolls back. Counts only."""
+    from sqlalchemy import func, select
+
+    from hausbuch.db.session import workspace_transaction
+    from hausbuch.db.tables import statement_import
+    from hausbuch.jobs.enqueue import enqueue_fill_statement_periods
+    from hausbuch.schemas.bank import StatementFormat
+
+    engine = owner_engine(environ)
+    try:
+        with workspace_transaction(engine, args.workspace) as conn:
+            s = statement_import.c
+            imports = conn.execute(
+                select(func.count()).where(
+                    s.format == StatementFormat.CARD_PDF.value, s.period_end.is_(None)
+                )
+            ).scalar_one()
+            enqueue_fill_statement_periods(
+                conn, workspace_id=args.workspace, dry_run=bool(args.dry_run)
+            )
+    except SQLAlchemyError as exc:
+        detail = type(getattr(exc, "orig", None) or exc).__name__
+        raise CliError(
+            f"could not reach the database ({detail}); check HAUSBUCH_ADMIN_DATABASE_URL and "
+            "that the database accepts this computer's address"
+        ) from None
+    finally:
+        engine.dispose()
+    print(f"{imports} card statement import(s) without a period are read from their originals")
+    if args.dry_run:
+        print(
+            "dry run queued: the worker counts and writes nothing "
+            "(see its log: statement periods filled, dry_run true)"
+        )
+    else:
+        print("queued; the worker does it within a minute (see its log: statement periods filled)")
+    return EXIT_OK
+
+
 # --- household-resort -----------------------------------------------------------------
 
 
@@ -2060,6 +2114,18 @@ def _parser() -> argparse.ArgumentParser:
         "--dry-run", action="store_true", help="queue a run that counts and writes nothing"
     )
     lamports.set_defaults(command=repair_solana_lamports, command_name="repair-solana-lamports")
+
+    periods = commands.add_parser(
+        "fill-statement-periods",
+        help="read the stated period of every card statement imported before migration 0072 "
+        "from its stored original, so a reconciled statement covers its whole period; once, "
+        "after the deploy of 0072",
+    )
+    periods.add_argument("--workspace", type=UUID, required=True, help="the workspace id")
+    periods.add_argument(
+        "--dry-run", action="store_true", help="queue a run that counts and writes nothing"
+    )
+    periods.set_defaults(command=fill_statement_periods, command_name="fill-statement-periods")
 
     resort = commands.add_parser(
         "household-resort",
