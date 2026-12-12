@@ -125,6 +125,19 @@ def test_repair_solana_lamports_is_registered():
     assert (args.command_name, args.dry_run) == ("repair-solana-lamports", True)
 
 
+def test_fill_statement_periods_is_registered():
+    """`hausbuch fill-statement-periods` queues it by name (phase 10 D650, 12 Dec 2026)."""
+    from hausbuch.cli import _parser
+    from hausbuch.jobs.enqueue import FILL_STATEMENT_PERIODS_TASK
+
+    app = tasks.register_tasks(procrastinate.App(connector=procrastinate.SyncPsycopgConnector()))
+    assert FILL_STATEMENT_PERIODS_TASK in app.tasks
+    args = _parser().parse_args(
+        ["fill-statement-periods", "--workspace", str(uuid4()), "--dry-run"]
+    )
+    assert (args.command_name, args.dry_run) == ("fill-statement-periods", True)
+
+
 def test_explain_plan_is_registered_without_retry():
     """The household plan's explanation (phase 9 D257): every outcome is stored, so no retry."""
     from hausbuch.jobs.enqueue import EXPLAIN_PLAN_TASK, explain_lock

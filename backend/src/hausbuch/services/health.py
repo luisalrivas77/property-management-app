@@ -171,7 +171,7 @@ from .plan_inputs import PlanInputs
 from .reminders import idle_cards
 from .scenarios import estimate_on_day
 from .transfers import _first_days as history_starts
-from .transfers import open_transfers, saving_moves
+from .transfers import import_covers_to, open_transfers, saving_moves
 
 ZERO = Decimal("0.00")
 C = AllocationCategory
@@ -294,7 +294,13 @@ class CoverageAccount:
     - `covered_to`: the last day its history covers in full, None when nothing does: the later
       of (a) each reconciled import's last booking day, or the day before it when the import
       was made on or before that day (an export made during a day may miss that day's later
-      bookings), and (b) each successful FinTS run's requested_to less one day (a run fetches
+      bookings), or, for a reconciled import whose file states a period (`period_end`, a card
+      statement's „Zeitraum“) ending on or after its last booking, that period's end when the
+      import was made after it, else the day before the import was made (phase 10 D650,
+      amending D231 (a): a reconciled statement balances from its opening to its closing over
+      what it covers, so no line of it is missing; transfers.import_covers_to, which
+      transfers._last_days reads too), and
+      (b) each successful FinTS run's requested_to less one day (a run fetches
       through the moment it ran, so only a fetch after a day covers it, D231 (a)). A reconciled
       import is a gap-free chain from the anchor (a missing statement leaves the next one
       unreconciled, phase 6 D176), so no month inside it is a hole. A quiet account with no
@@ -316,10 +322,6 @@ class CoverageAccount:
     own_opening: bool
 
 
-def _local_day(moment) -> date:  # noqa: ANN001
-    return moment.astimezone(LOCAL_TIME_ZONE).date()
-
-
 def _covered_to(conn: Connection, ids: Sequence[UUID]) -> dict[UUID, date]:
     s, b = import_table.c, sync_table.c
     found: dict[UUID, date] = {}
@@ -327,14 +329,15 @@ def _covered_to(conn: Connection, ids: Sequence[UUID]) -> dict[UUID, date]:
     def keep(account_id: UUID, day: date) -> None:
         found[account_id] = max(found.get(account_id, day), day)
 
-    for account_id, last, created_at in conn.execute(
-        select(s.account_id, s.last_booking_on, s.created_at).where(
+    for account_id, last, period_end, created_at in conn.execute(
+        select(s.account_id, s.last_booking_on, s.period_end, s.created_at).where(
             s.account_id.in_(ids),
             s.status == ImportStatus.RECONCILED.value,
             s.last_booking_on.is_not(None),
         )
     ):
-        keep(account_id, last if _local_day(created_at) > last else last - timedelta(days=1))
+        # The one rule _last_days reads too (D231 (a), D650).
+        keep(account_id, import_covers_to(last, period_end, created_at))
     # The runs transfers._last_days counts: one that ended nothing_new, or done with a
     # reconciled import.
     for account_id, requested_to in conn.execute(

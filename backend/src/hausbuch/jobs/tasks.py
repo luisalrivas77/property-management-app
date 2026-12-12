@@ -27,6 +27,7 @@ from .document_read import TASK_NAME, JobDeps, RetryLater, run_document_read
 from .enqueue import (
     BANK_SYNC_TASK,
     EXPLAIN_PLAN_TASK,
+    FILL_STATEMENT_PERIODS_TASK,
     FOLLOW_ACCOUNTS_TASK,
     JUDGE_DUE_TASK,
     JUDGE_LOCK,
@@ -87,6 +88,7 @@ from .morning import (
 from .notify import NOTIFY_CRON, NOTIFY_LOCK, NOTIFY_TASK, run_send_reminders
 from .refresh_crypto import REFRESH_CRYPTO_LOCK, REFRESH_CRYPTO_TASK, run_refresh_crypto
 from .scrub import SCRUB_CRON, SCRUB_TASK, run_scrub_proposals
+from .statement_periods import run_fill_statement_periods
 from .sync_wallets import (
     SYNC_WALLET_TASK,
     SYNC_WALLETS_CRON,
@@ -206,6 +208,13 @@ def repair_solana_lamports(context: JobContext, *, workspace_id: str, dry_run: s
     """Once after the deploy of 18 Nov 2026 (`hausbuch repair-solana-lamports`); no retry."""
     deps: JobDeps = context.additional_context[DEPS_KEY]
     run_repair_solana_lamports(deps, workspace_id=UUID(workspace_id), dry_run=dry_run == "yes")
+
+
+def fill_statement_periods(context: JobContext, *, workspace_id: str, dry_run: str) -> None:
+    """Once after the deploy of 0072 (`hausbuch fill-statement-periods`, phase 10 D650); no
+    retry."""
+    deps: JobDeps = context.additional_context[DEPS_KEY]
+    run_fill_statement_periods(deps, workspace_id=UUID(workspace_id), dry_run=dry_run == "yes")
 
 
 def tax_export(
@@ -410,6 +419,8 @@ def register_tasks(app: procrastinate.App) -> procrastinate.App:
     app.task(name=FOLLOW_ACCOUNTS_TASK, pass_context=True)(follow_accounts)
     # No retry: `hausbuch repair-solana-lamports` can be run again; a corrected group stays.
     app.task(name=REPAIR_SOLANA_LAMPORTS_TASK, pass_context=True)(repair_solana_lamports)
+    # No retry: `hausbuch fill-statement-periods` can be run again; a filled import is not read.
+    app.task(name=FILL_STATEMENT_PERIODS_TASK, pass_context=True)(fill_statement_periods)
     # No retry: a failed or refused call ends in the template row (D257); „Neu erklären“ asks
     # again. Procrastinate's lock (enqueue.explain_lock) runs one explanation at a time.
     app.task(name=EXPLAIN_PLAN_TASK, pass_context=True)(explain_plan)

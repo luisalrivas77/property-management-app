@@ -385,8 +385,22 @@ def _account(world: World, label: str, kind: AccountKind, *, opening="0.00", on=
         ).scalar_one()
 
 
-def _statement(world, account_id, first, last, made, *, opening=None, closing="0.00", lines=()):
-    """A reconciled import made at `made` with a line on each of `lines`."""
+def _statement(
+    world,
+    account_id,
+    first,
+    last,
+    made,
+    *,
+    opening=None,
+    closing="0.00",
+    lines=(),
+    status="reconciled",
+    fmt="camt",
+    period_end=None,
+):
+    """A reconciled import made at `made` with a line on each of `lines` (`status`, `fmt` and
+    the stated `period_end` as given)."""
     with workspace_transaction(world.engine, world.ws) as conn:
         doc = world._document_row(conn, type="statement", subtype=None, title=None)
         imported = conn.execute(
@@ -395,8 +409,9 @@ def _statement(world, account_id, first, last, made, *, opening=None, closing="0
                 workspace_id=world.ws,
                 account_id=account_id,
                 document_id=doc,
-                format="camt",
-                status="reconciled",
+                format=fmt,
+                status=status,
+                period_end=period_end,
                 balance_source="file",
                 declared_opening=None if opening is None else Decimal(opening),
                 computed_opening=None if opening is None else Decimal(opening),
@@ -602,6 +617,96 @@ def test_an_idle_card_covers_no_month_before_its_first_statement(world):
     july = {r.account_id for r in reads["2026-07"].closed.reasons}
     assert idle in march and busy in march
     assert idle not in july and busy in july
+
+
+def test_a_reconciled_card_statement_covers_its_stated_period(world):
+    """Phase 10 D650 (amends D231 (a)): a reconciled card statement whose last booking is the
+    18th and whose „Zeitraum“ ends on the 30th covers to the 30th when made after it, to the
+    29th when made on it; an unreconciled one covers nothing, a period end before the last
+    booking is not read. November then closes for the card."""
+
+    def card(label: str, made: datetime, **kwargs):
+        account = _account(world, label, AccountKind.CREDIT_CARD)
+        _statement(
+            world,
+            account,
+            date(2026, 11, 3),
+            date(2026, 11, 18),
+            made,
+            closing="-50.00",  # not idle (D122 amended (6)): coverage alone decides
+            lines=[date(2026, 11, 3), date(2026, 11, 18)],
+            fmt="card_pdf",
+            **kwargs,
+        )
+        return account
+
+    after = card("Karte A", datetime(2026, 12, 4, 9, tzinfo=UTC), period_end=date(2026, 11, 30))
+    # 12:00 Berlin on the 30th: the period's last day may still bring a booking.
+    on_the_day = card(
+        "Karte B", datetime(2026, 11, 30, 11, tzinfo=UTC), period_end=date(2026, 11, 30)
+    )
+    unreconciled = card(
+        "Karte C",
+        datetime(2026, 12, 4, 9, tzinfo=UTC),
+        period_end=date(2026, 11, 30),
+        status="imported",
+    )
+    before_last = card(
+        "Karte D", datetime(2026, 12, 4, 9, tzinfo=UTC), period_end=date(2026, 11, 15)
+    )
+    no_period = card("Karte E", datetime(2026, 12, 4, 9, tzinfo=UTC))
+    # Fetched on 20 Nov, its period running to 14 Dec: it balances only to the day before.
+    early = card("Karte F", datetime(2026, 11, 20, 9, tzinfo=UTC), period_end=date(2026, 12, 14))
+
+    accounts = {a.account_id: a for a in world.query(health.coverage_accounts)}
+    assert not any(accounts[a].idle for a in (after, on_the_day, before_last, no_period))
+    assert accounts[after].covered_to == date(2026, 11, 30)
+    assert accounts[on_the_day].covered_to == date(2026, 11, 29)
+    assert accounts[unreconciled].covered_to is None
+    assert accounts[before_last].covered_to == date(2026, 11, 18)
+    assert accounts[no_period].covered_to == date(2026, 11, 18)
+    assert accounts[early].covered_to == date(2026, 11, 19)
+
+    reads = world.query(health.read_months, ["2026-11"], date(2026, 12, 12))
+    open_for = {r.account_id for r in reads["2026-11"].closed.reasons}
+    assert after not in open_for
+    assert {on_the_day, before_last, no_period, early} <= open_for
+    facts = world.query(health.closed_month_facts, ["2026-11"], date(2026, 12, 12))
+    covered = {a.account_id: a.covered_to for a in facts["2026-11"].accounts}
+    assert covered[after] == date(2026, 11, 30)
+
+
+def test_a_transfer_into_a_card_its_covering_statement_lacks_keeps_the_month_open(world):
+    """D650 reaches the open-transfer window (transfers._last_days reads the same
+    import_covers_to): a giro debit of 20 Nov naming the card's payment IBAN, booked as a
+    transfer out, with the card's November statement (last booking 18 Nov, „Zeitraum“ to
+    30 Nov, imported 4 Dec) not holding the payment, is an open leg on 12 Dec, so November does
+    not close now only to reopen once the December statement is in."""
+    private = Private(world)
+    card = _account(world, "Karte", AccountKind.CREDIT_CARD)
+    payment = protect_iban(_iban(123456789), TEST_IBAN_KEY)
+    with workspace_transaction(world.engine, world.ws) as conn:
+        conn.execute(
+            update(account_table)
+            .where(account_table.c.id == card)
+            .values(payment_iban_masked=payment.masked, payment_iban_hmac=payment.hmac)
+        )
+    _statement(
+        world,
+        card,
+        date(2026, 11, 3),
+        date(2026, 11, 18),
+        datetime(2026, 12, 4, 9, tzinfo=UTC),
+        closing="-50.00",
+        lines=[date(2026, 11, 3), date(2026, 11, 18)],
+        fmt="card_pdf",
+        period_end=date(2026, 11, 30),
+    )
+    paid = private.line(date(2026, 11, 20), "-80.00", iban=_iban(123456789))
+    _book(world, paid, "-80.00", C.INTERNAL_TRANSFER_OUT)
+
+    facts = world.query(health.closed_month_facts, ["2026-11"], date(2026, 12, 12))
+    assert facts["2026-11"].transfers_open == 1
 
 
 def test_a_month_counts_its_waiting_lines_and_open_transfer_legs(world):

@@ -325,6 +325,30 @@ def enqueue_repair_solana_lamports(conn: Connection, *, workspace_id: UUID, dry_
     )
 
 
+# --- A card statement's stated period, read again (phase 10 §7.50 3, D650) -------------------
+#
+# Once after the deploy of 0072, from `hausbuch fill-statement-periods`: reading the stored
+# originals needs the object store the operator's computer does not hold, so the CLI only
+# queues. Locked per workspace: one run at a time.
+
+FILL_STATEMENT_PERIODS_TASK = "fill_statement_periods"
+
+
+def statement_periods_lock(workspace_id: UUID) -> str:
+    return f"statement-periods:{workspace_id}"
+
+
+def enqueue_fill_statement_periods(conn: Connection, *, workspace_id: UUID, dry_run: bool) -> None:
+    """Queue `fill_statement_periods` for the workspace, in the caller's transaction."""
+    _defer(
+        conn,
+        FILL_STATEMENT_PERIODS_TASK,
+        statement_periods_lock(workspace_id),
+        workspace_id=str(workspace_id),
+        dry_run="yes" if dry_run else "no",
+    )
+
+
 # --- The household plan's explanation (phase 9 step 4, D257, §11.5) -------------------------
 #
 # From „Neu erklären“ (services.advice.request) and once by health_daily after a month's key

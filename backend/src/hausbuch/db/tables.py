@@ -572,6 +572,8 @@ statement_import = Table(
     _uuid("ai_call_id", nullable=True),
     _created_at(),
     _updated_at(),
+    # 0072 (phase 10 §7.50 3, D650): the last day of the period the file states
+    _date("period_end", nullable=True),
 )
 
 transaction = Table(
