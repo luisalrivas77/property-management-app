@@ -77,12 +77,34 @@ def _follow_jobs(app_engine, ws) -> list:
 
 
 def _clear_follow(app_engine) -> None:
-    """The running follow-up is `doing`, never `todo`: a direct call stands for it only once
-    no follow-up waits. The import's refresh_crypto (an address never read) goes too."""
+    """No follow-up waits any more. The import's refresh_crypto (an address never read) goes
+    too, so it holds back no job of the wallets' lock."""
     with app_engine.begin() as conn:
         conn.execute(
             text("DELETE FROM procrastinate_jobs WHERE task_name = ANY(:t)"),
             {"t": [job.SYNC_WALLETS_FOLLOW_TASK, REFRESH_CRYPTO_TASK]},
+        )
+
+
+def _start_follow(app_engine) -> None:
+    """The waiting follow-up starts, as the worker starts it (`doing`): the direct call below
+    stands for that run, which queues its successor beside itself. The run before has ended
+    (one `doing` job per lock)."""
+    with app_engine.begin() as conn:
+        conn.execute(
+            text("DELETE FROM procrastinate_jobs WHERE task_name = :f AND status = 'doing'"),
+            {"f": job.SYNC_WALLETS_FOLLOW_TASK},
+        )
+        conn.execute(
+            text(
+                "UPDATE procrastinate_jobs SET status = 'doing'"
+                " WHERE task_name = :f AND status = 'todo'"
+            ),
+            {"f": job.SYNC_WALLETS_FOLLOW_TASK},
+        )
+        conn.execute(
+            text("DELETE FROM procrastinate_jobs WHERE task_name = :r"),
+            {"r": REFRESH_CRYPTO_TASK},
         )
 
 
@@ -161,14 +183,13 @@ def test_an_import_with_an_open_withdrawal_queues_one_follow_up_half_an_hour_lat
     _import(run, blob_store, ws, account.id, BISON_TEXT, WITHDRAWN_AT + timedelta(minutes=10))
     [queued] = _follow_jobs(app_engine, ws)
     assert queued.lock == job.SYNC_WALLETS_LOCK
-    assert queued.queueing_lock == job.follow_queueing_lock(ws)
+    assert queued.queueing_lock is None  # enqueue_follow says why
     assert queued.priority == job.FOLLOW_PRIORITY < job.RETRY_PRIORITY < 0
     delay = (queued.scheduled_at - before).total_seconds()
     assert job.FOLLOW_DELAY_S - 5 < delay < job.FOLLOW_DELAY_S + 60
     assert _follow_jobs(app_engine, other) == []
 
-    # A longer export while that follow-up waits: no second one, and the import still stands
-    # (the queueing lock's refusal stays inside its savepoint).
+    # A longer export while that follow-up waits: no second one, and the import still stands.
     _import(
         run, blob_store, ws, account.id, BISON_TEXT + "\n", WITHDRAWN_AT + timedelta(minutes=20)
     )
@@ -186,7 +207,8 @@ def test_an_import_with_an_open_withdrawal_queues_one_follow_up_half_an_hour_lat
     ("data", "after"),
     [
         (BISON_TEXT, timedelta(hours=6, minutes=1)),  # the withdrawal is over 6 hours old
-        (EUR_PAYOUT, timedelta(minutes=10)),  # an EUR payout waits on the bank, not a wallet
+        # an EUR payout waits on the bank, not a wallet (confirmed by code, D166, and no coin)
+        (EUR_PAYOUT, timedelta(minutes=10)),
     ],
     ids=["older_than_6h", "eur_payout"],
 )
@@ -205,7 +227,7 @@ def test_the_follow_up_reads_every_wallet_and_stops_once_the_withdrawal_is_linke
     tangem, first = _wallet(run, ws, "Tangem")
     _, second = _wallet(run, ws, "Ledger")
     _import(run, blob_store, ws, account.id, BISON_TEXT, WITHDRAWN_AT + timedelta(minutes=10))
-    _clear_follow(app_engine)
+    _start_follow(app_engine)
 
     calls: list[tuple[uuid.UUID, int]] = []
 
@@ -222,13 +244,13 @@ def test_the_follow_up_reads_every_wallet_and_stops_once_the_withdrawal_is_linke
     assert result.addresses == 2
     assert {a for a, _ in calls} == {first, second}
     assert len({b for _, b in calls}) == 1  # one request budget for the run
-    assert len(_follow_jobs(app_engine, ws)) == 1  # still open: queued again
+    assert len(_follow_jobs(app_engine, ws)) == 1  # still open: queued beside the running one
     [line] = [r for r in caplog.records if r.fields.get("event") == job.SYNC_WALLETS_FOLLOW_TASK]
     assert line.fields["open_withdrawals"] == 1 and line.fields["queued_again"] is True
     assert "So1" not in caplog.text
 
     # The arrival read and linked: the next run queues nothing more.
-    _clear_follow(app_engine)
+    _start_follow(app_engine)
     _link(run, ws, _withdrawal_id(read, ws), tangem)
     caplog.clear()
     deps = replace(deps, clock=lambda: WITHDRAWN_AT + timedelta(minutes=70))

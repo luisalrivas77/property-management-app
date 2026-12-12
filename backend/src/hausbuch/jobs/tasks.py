@@ -491,9 +491,9 @@ def register_tasks(app: procrastinate.App) -> procrastinate.App:
     )
     app.periodic(cron=SYNC_WALLETS_CRON, periodic_id=SYNC_WALLETS_TASK)(wallets)
     app.task(name=SYNC_WALLET_TASK, pass_context=True, lock=SYNC_WALLETS_LOCK)(sync_wallet)
-    # No retry (a queueing lock with a retry can leave the retried job stuck, jobs.enqueue):
-    # the next sync's relink or import asks again. The wallets' lock, below the retry's
-    # priority (FOLLOW_PRIORITY), so a waiting follow-up holds back no other wallet job.
+    # No retry: the next sync's relink or import asks again. No queueing lock (enqueue_follow
+    # says why: the stalled-job sweep's retry could stick on it). The wallets' lock, below the
+    # retry's priority (FOLLOW_PRIORITY), so a waiting follow-up holds back no other wallet job.
     app.task(name=SYNC_WALLETS_FOLLOW_TASK, pass_context=True, lock=SYNC_WALLETS_LOCK)(
         sync_wallets_follow
     )

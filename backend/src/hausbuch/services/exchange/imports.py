@@ -781,8 +781,8 @@ def _read_wallets_after(ctx: CommandContext, new: Sequence[ExchangeMovement]) ->
 def _follow_withdrawals(ctx: CommandContext) -> None:
     """Phase 10 §7.53, D656: a coin withdrawal still open (no transfer link yet, under 6 hours
     old) queues the wallets' follow-up 30 minutes later, once per workspace, in the import's
-    transaction (jobs.sync_wallets.enqueue_follow: a savepoint, so a follow-up already
-    waiting never fails the import)."""
+    transaction (jobs.sync_wallets.enqueue_follow; a follow-up already waiting is left as it
+    is)."""
     from hausbuch.jobs.sync_wallets import enqueue_follow  # the jobs import the services
 
     enqueue_follow(ctx.conn, ctx.workspace_id, ctx.now)

@@ -33,12 +33,13 @@ The follow-up (phase 10 §7.53, D656): after an exchange import's command and af
 sync's relink (the morning run, its retry, „Jetzt abrufen“, „Jetzt aktualisieren“ and the
 follow-up itself), an open withdrawal (open_withdrawals: an exchange's coin withdrawal,
 proposed, not superseded, without a live transfer link, under 6 hours old) queues
-`sync_wallets_follow` 30 minutes later, once per workspace (a queueing lock: a follow-up
-already waiting is not queued again). It reads every active address of the workspace as
-„Jetzt abrufen“ does, with its own request budget, then relinks and asks again, so it repeats
-while a withdrawal stays open, at most 12 times. It waits below the retry's priority, so it
-holds back neither „Jetzt abrufen“ nor the morning's retry. One log line per run (addresses
-read, open withdrawals left, queued again or not), never an address or a hash.
+`sync_wallets_follow` 30 minutes later, once per workspace (a follow-up already waiting is not
+queued again; a lookup, not Procrastinate's queueing_lock, enqueue_follow says why). It reads
+every active address of the workspace as „Jetzt abrufen“ does, with its own request budget,
+then relinks and asks again, so it repeats while a withdrawal stays open, at most 12 times.
+It waits below the retry's priority, so it holds back neither „Jetzt abrufen“ nor the
+morning's retry. One log line per run (addresses read, open withdrawals left, queued again or
+not), never an address or a hash.
 """
 
 import logging
@@ -47,7 +48,6 @@ from datetime import datetime, timedelta
 from uuid import UUID
 
 import procrastinate
-from procrastinate.exceptions import AlreadyEnqueued
 from sqlalchemy import Connection, Engine, exists, func, select, text
 
 from hausbuch.auth.lookup import provisioned_workspace_ids
@@ -250,13 +250,20 @@ def enqueue_sync_wallet(
         ).first()
         if waiting is not None:
             return False
+    _defer(conn, SYNC_WALLET_TASK, workspace_id=str(workspace_id), account_id=str(account_id))
+    return True
+
+
+def _defer(conn: Connection, task: str, *, options: dict | None = None, **kwargs: str) -> None:
+    """One wallet job deferred under the wallets' lock, in the caller's transaction (the one
+    driver-connection site of this module, tests/db/test_shared_reads.py)."""
     _DEFER_APP.configure_task(
-        SYNC_WALLET_TASK,
+        task,
         allow_unknown=True,
         lock=SYNC_WALLETS_LOCK,
         connection=conn.connection.driver_connection,
-    ).defer(workspace_id=str(workspace_id), account_id=str(account_id))
-    return True
+        **(options or {}),
+    ).defer(**kwargs)
 
 
 # --- The follow-up while a withdrawal waits on its wallet (phase 10 §7.53, D656) ------------
@@ -270,15 +277,12 @@ class Follow:
     queued: bool
 
 
-def follow_queueing_lock(workspace_id: UUID) -> str:
-    return f"wallets:follow:{workspace_id}"
-
-
 def open_withdrawals(conn: Connection, now: datetime) -> int:
     """The workspace's open withdrawals (row-level security scopes it): an exchange account's
     coin `internal_transfer_out`, proposed, not superseded, with no live transfer link,
-    occurred within FOLLOW_WINDOW before `now`. Coins only: an exchange's EUR payout is an
-    `internal_transfer_out` too, but it waits on the bank statement, never on a wallet read."""
+    occurred within FOLLOW_WINDOW before `now`. Coins only, a safeguard: an exchange's EUR
+    payout is an `internal_transfer_out` too and waits on the bank statement, never on a
+    wallet read (code confirms it at import, D166, so `proposed` already leaves it out)."""
     m, acc, a, t = movement_table.c, account_table.c, asset_table.c, link_table.c
     linked = exists().where(t.out_movement_id == m.id, t.superseded_by.is_(None))
     return conn.execute(
@@ -302,26 +306,35 @@ def open_withdrawals(conn: Connection, now: datetime) -> int:
 
 def enqueue_follow(conn: Connection, workspace_id: UUID, now: datetime) -> Follow:
     """Queue `sync_wallets_follow` FOLLOW_DELAY_S from now when a withdrawal is open, in the
-    caller's transaction; once per workspace: the queueing lock refuses a second waiting
-    follow-up, inside a savepoint, so that refusal never aborts the caller's command. The
-    task has no retry, so the lock's stuck-retry case (jobs.enqueue's docstring) cannot
-    arise; the running follow-up is `doing`, so it queues its successor freely."""
+    caller's transaction; once per workspace: not when a follow-up of the workspace already
+    waits (`todo`), since that run reads the wallets when it starts. The running follow-up is
+    `doing`, so it queues its successor.
+
+    The once-only is enqueue_sync_wallet's lookup (a plain SELECT holding the waiting job FOR
+    KEY SHARE until the caller commits), not Procrastinate's queueing_lock: the worker's
+    stalled-job sweep (jobs.worker) puts a dead worker's `doing` job back to `todo`, and with
+    a successor already waiting under the same queueing lock that retry violates its unique
+    index, so the dead follow-up would stay `doing` and hold the wallets' lock (and the sweep)
+    for good (jobs.enqueue's docstring names the same case). Two commands racing past the
+    lookup queue two; that is harmless and converges: the second finds the first waiting."""
     count = open_withdrawals(conn, now)
     if not count:
         return Follow(0, False)
-    try:
-        with conn.begin_nested():
-            _DEFER_APP.configure_task(
-                SYNC_WALLETS_FOLLOW_TASK,
-                allow_unknown=True,
-                lock=SYNC_WALLETS_LOCK,
-                queueing_lock=follow_queueing_lock(workspace_id),
-                priority=FOLLOW_PRIORITY,
-                schedule_in={"seconds": FOLLOW_DELAY_S},
-                connection=conn.connection.driver_connection,
-            ).defer(workspace_id=str(workspace_id))
-    except AlreadyEnqueued:
+    waiting = conn.execute(
+        text(
+            "SELECT 1 FROM procrastinate_jobs WHERE task_name = :task AND status = 'todo'"
+            " AND args->>'workspace_id' = :ws LIMIT 1 FOR KEY SHARE"
+        ),
+        {"task": SYNC_WALLETS_FOLLOW_TASK, "ws": str(workspace_id)},
+    ).first()
+    if waiting is not None:
         return Follow(count, False)  # a follow-up already waits: it reads the wallets then
+    _defer(
+        conn,
+        SYNC_WALLETS_FOLLOW_TASK,
+        options={"priority": FOLLOW_PRIORITY, "schedule_in": {"seconds": FOLLOW_DELAY_S}},
+        workspace_id=str(workspace_id),
+    )
     return Follow(count, True)
 
 
