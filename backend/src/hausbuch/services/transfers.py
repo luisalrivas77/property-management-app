@@ -44,6 +44,7 @@ from datetime import UTC, date, datetime, time, timedelta
 from decimal import Decimal
 from typing import NamedTuple
 from uuid import UUID, uuid4
+from zoneinfo import ZoneInfo
 
 from sqlalchemy import (
     Connection,
@@ -138,6 +139,8 @@ from .context import CommandContext
 from .errors import ConflictError, NotFoundError, RuleViolationError
 from .events import append_event
 
+# The day an import was made, as services.documents.LOCAL_TIME_ZONE reads it (import_covers_to).
+_BERLIN = ZoneInfo("Europe/Berlin")
 # Legs read around a leg: wider than three banking days either side (a Friday's window ends
 # on Wednesday), so no fitting counterpart is outside the read.
 _AROUND = timedelta(days=7)
@@ -2411,13 +2414,34 @@ def _first_days(conn: Connection) -> dict[UUID, date]:
     return {account_id: day for account_id, day in rows}
 
 
+def import_covers_to(last_booking_on: date, period_end: date | None, created_at: datetime) -> date:
+    """The last day a reconciled import covers in full (phase 9 D231 (a), phase 10 D650), read
+    by services.health `_covered_to` and by _last_days alike: its last booking day, or the day
+    before it when the import was made (Berlin) on or before that day (an export made during a
+    day may miss that day's later bookings); and, when the file states a period (`period_end`, a
+    card statement's „Zeitraum“) ending on or after its last booking, the later of that and the
+    period's end when the import was made after it, else the day before the import was made (a
+    statement fetched before its period ended balances only to its making). A reconciled
+    statement balances from its opening to its closing over what it covers, so no line of it is
+    missing; a period end before the last booking is not read."""
+    made = created_at.astimezone(_BERLIN).date()
+    covered = last_booking_on if made > last_booking_on else last_booking_on - timedelta(days=1)
+    if period_end is not None and period_end >= last_booking_on:
+        stated = period_end if made > period_end else made - timedelta(days=1)
+        covered = max(covered, stated)
+    return covered
+
+
 def _last_days(conn: Connection) -> dict[UUID, date]:
     """D162 amended (9), 15 Nov 2026: the day each account's imported history reaches, per
     account id: its latest line of a reconciled import (the filters of _first_days), or for an
     account synced over FinTS the end of its latest successful run (`requested_to` of a run that
     ended nothing_new, or done with a reconciled import), whichever is later. A run that brings
     no new line keeps no import (phase 5 D127), so the lines alone would never move forward for
-    a quiet account. Movements are left out, as in _first_days."""
+    a quiet account. Movements are left out, as in _first_days. Phase 10 D650: a reconciled
+    import stating a period reaches the day import_covers_to gives, as coverage reads it
+    (services.health), so a leg into a card whose statement covers the leg's window without
+    its counterpart shows as open once that statement is in."""
     t = transaction_table.c
     rows = conn.execute(
         select(t.account_id, func.max(t.booking_date))
@@ -2429,6 +2453,16 @@ def _last_days(conn: Connection) -> dict[UUID, date]:
         .group_by(t.account_id)
     ).all()
     found: dict[UUID, date] = {account_id: day for account_id, day in rows}
+    i = import_table.c
+    for account_id, last, period_end, created_at in conn.execute(
+        select(i.account_id, i.last_booking_on, i.period_end, i.created_at).where(
+            i.status == ImportStatus.RECONCILED.value,
+            i.last_booking_on.is_not(None),
+            i.period_end.is_not(None),
+        )
+    ):
+        day = import_covers_to(last, period_end, created_at)
+        found[account_id] = max(found.get(account_id, day), day)
     s = sync_table.c
     synced = conn.execute(
         select(s.account_id, func.max(s.requested_to))

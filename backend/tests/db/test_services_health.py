@@ -655,6 +655,8 @@ def test_a_reconciled_card_statement_covers_its_stated_period(world):
         "Karte D", datetime(2026, 12, 4, 9, tzinfo=UTC), period_end=date(2026, 11, 15)
     )
     no_period = card("Karte E", datetime(2026, 12, 4, 9, tzinfo=UTC))
+    # Fetched on 20 Nov, its period running to 14 Dec: it balances only to the day before.
+    early = card("Karte F", datetime(2026, 11, 20, 9, tzinfo=UTC), period_end=date(2026, 12, 14))
 
     accounts = {a.account_id: a for a in world.query(health.coverage_accounts)}
     assert not any(accounts[a].idle for a in (after, on_the_day, before_last, no_period))
@@ -663,14 +665,48 @@ def test_a_reconciled_card_statement_covers_its_stated_period(world):
     assert accounts[unreconciled].covered_to is None
     assert accounts[before_last].covered_to == date(2026, 11, 18)
     assert accounts[no_period].covered_to == date(2026, 11, 18)
+    assert accounts[early].covered_to == date(2026, 11, 19)
 
     reads = world.query(health.read_months, ["2026-11"], date(2026, 12, 12))
     open_for = {r.account_id for r in reads["2026-11"].closed.reasons}
     assert after not in open_for
-    assert {on_the_day, before_last, no_period} <= open_for
+    assert {on_the_day, before_last, no_period, early} <= open_for
     facts = world.query(health.closed_month_facts, ["2026-11"], date(2026, 12, 12))
     covered = {a.account_id: a.covered_to for a in facts["2026-11"].accounts}
     assert covered[after] == date(2026, 11, 30)
+
+
+def test_a_transfer_into_a_card_its_covering_statement_lacks_keeps_the_month_open(world):
+    """D650 reaches the open-transfer window (transfers._last_days reads the same
+    import_covers_to): a giro debit of 20 Nov naming the card's payment IBAN, booked as a
+    transfer out, with the card's November statement (last booking 18 Nov, „Zeitraum“ to
+    30 Nov, imported 4 Dec) not holding the payment, is an open leg on 12 Dec, so November does
+    not close now only to reopen once the December statement is in."""
+    private = Private(world)
+    card = _account(world, "Karte", AccountKind.CREDIT_CARD)
+    payment = protect_iban(_iban(123456789), TEST_IBAN_KEY)
+    with workspace_transaction(world.engine, world.ws) as conn:
+        conn.execute(
+            update(account_table)
+            .where(account_table.c.id == card)
+            .values(payment_iban_masked=payment.masked, payment_iban_hmac=payment.hmac)
+        )
+    _statement(
+        world,
+        card,
+        date(2026, 11, 3),
+        date(2026, 11, 18),
+        datetime(2026, 12, 4, 9, tzinfo=UTC),
+        closing="-50.00",
+        lines=[date(2026, 11, 3), date(2026, 11, 18)],
+        fmt="card_pdf",
+        period_end=date(2026, 11, 30),
+    )
+    paid = private.line(date(2026, 11, 20), "-80.00", iban=_iban(123456789))
+    _book(world, paid, "-80.00", C.INTERNAL_TRANSFER_OUT)
+
+    facts = world.query(health.closed_month_facts, ["2026-11"], date(2026, 12, 12))
+    assert facts["2026-11"].transfers_open == 1
 
 
 def test_a_month_counts_its_waiting_lines_and_open_transfer_legs(world):
