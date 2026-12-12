@@ -17,6 +17,16 @@ goes through Scaleway Transactional Email (`HAUSBUCH_TEM_*`), so the Scaleway ac
   earlier is overridden by it) and the resize to e2-small (about 7 € a month more; stop,
   `set-machine-type`, start: 90 s). Afterwards no swap in use, about 1 GB available, the
   slowest cold request 1.5 s. Watch `free -m` and `/proc/pressure/io` after deploys.
+- **IP forwarding (12 Dec 2026 outage, about 14:06–15:25 UTC):** Google's image sets
+  `net.ipv4.ip_forward=0` in `/etc/sysctl.d/60-gce-network-security.conf`; Docker turns it on
+  when it starts, and the published ports 80/443 only work with it on. Applying the swappiness
+  change with `sysctl --system` reloaded every file and switched forwarding off: the site timed
+  out from outside while every container stayed healthy and answered inside the VM (SYNs
+  arrived on `ens4`, no SYN-ACK). Fixed with `/etc/sysctl.d/99-zz-docker-forward.conf`
+  (`net.ipv4.ip_forward=1`, sorts after Google's file). **Never run `sysctl --system`
+  without checking `cat /proc/sys/net/ipv4/ip_forward` is 1 afterwards; to change one
+  setting, use `sysctl -w name=value` plus its file.** After any VM change, test from
+  outside (`curl https://hausbuch.rcubed.fr/api/auth/me` → 401), not just `docker ps`.
 - **On the VM**, `/opt/hausbuch/docker-compose.yml`, four containers:
   - `hausbuch-db`: postgres:16-alpine, data in `/opt/hausbuch/pgdata`, no host port. Roles:
     `hausbuch_owner` (schema owner, migrations), `hausbuch_app` (the API; no superuser, no
