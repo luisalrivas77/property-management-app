@@ -8,13 +8,15 @@ first issuer's states a „Zeitraum“, Consors Finanz's reader returns none for
 period's last day when one is stated and it is not before the import's last booking (coverage
 reads no other, services.health `_covered_to`). An import that holds a period end already is not
 read, so a second run writes nothing; an original that cannot be read or parsed is counted and
-left. With `dry_run` nothing is written; the counts are the same. Run by the worker job
-`fill_statement_periods` (jobs.statement_periods), which holds the object store. Never the
-model; the counts hold no amount, IBAN or customer number."""
+left, while a database error raises (the job fails and rolls back visibly). With `dry_run`
+nothing is written; the counts are the same. Run by the worker job `fill_statement_periods`
+(jobs.statement_periods), which holds the object store. Never the model; the counts hold no
+amount, IBAN or customer number."""
 
 from dataclasses import dataclass
 
 from sqlalchemy import select, update
+from sqlalchemy.exc import SQLAlchemyError
 
 from hausbuch.db.tables import statement_import as import_table
 from hausbuch.schemas.bank import StatementFormat
@@ -47,6 +49,9 @@ def fill_statement_periods(
         try:
             data = read_original(ctx.conn, store, document_id)
             period_end = parse_card_statement(data).statement.period_end
+        except SQLAlchemyError:
+            # The database failing is no unreadable original: the job fails and rolls back.
+            raise
         except Exception:  # noqa: BLE001 - one unreadable original never stops the others
             result.unreadable += 1
             continue
