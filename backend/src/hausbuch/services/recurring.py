@@ -20,6 +20,7 @@ the one-offs are categories now, and a single payment is marked from its detail 
   of any line on it that is no duplicate, up to `today`, whatever its status or sign.
 """
 
+from collections.abc import Collection
 from dataclasses import dataclass
 from datetime import date
 from typing import TYPE_CHECKING
@@ -94,6 +95,22 @@ def spending_lines(conn: Connection, today: date) -> list[SpendingLine]:
             )
         )
     return out
+
+
+def payee_texts(
+    conn: Connection, allocation_ids: Collection[UUID]
+) -> dict[UUID, tuple[str | None, str | None]]:
+    """Phase 10 §7.54, D657: per allocation its transaction's payee and purpose, as
+    `spending_lines` reads them, in one read; an id not found is left out."""
+    if not allocation_ids:
+        return {}
+    a, t = allocation_table.c, transaction_table.c
+    rows = conn.execute(
+        select(a.id, t.counterparty_name, t.purpose)
+        .join(transaction_table, t.id == a.transaction_id)
+        .where(a.id.in_(list(allocation_ids)))
+    )
+    return {r.id: (r.counterparty_name, r.purpose) for r in rows}
 
 
 def accounts_through(conn: Connection, today: date) -> dict[UUID, date]:
