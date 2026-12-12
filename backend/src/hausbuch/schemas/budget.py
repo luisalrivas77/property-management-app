@@ -309,6 +309,25 @@ class BudgetRunningGroup(Schema):
         return self
 
 
+class BudgetRunningCode(Schema):
+    """Phase 10 §7.50 1 (D648): one spending category (allocation code) of Notwendiges or
+    Wünsche in the budget's month, set by services.budget, read only: `amount` = the month's
+    spending of the code on that line, placed as `month_groups` places it (the same
+    rules.budget.budget.placed call, payments marked one-off left out), so a group's codes add
+    up to its BudgetRunningGroup `amount`. A code netting to 0.00 is kept, as placed keeps it."""
+
+    key: BudgetLineKey  # need or want
+    group: HouseholdGroup
+    category: AllocationCategory
+    amount: Money
+
+    @model_validator(mode="after")
+    def _line(self) -> Self:
+        if self.key not in (BudgetLineKey.NEED, BudgetLineKey.WANT):
+            raise ValueError("a running code is of Notwendiges or Wünsche")
+        return self
+
+
 class BudgetForecastBasis(StrEnum):
     """Which figure a part of the running month's forecast counts (phase 10 §7.14, D319)."""
 
@@ -461,6 +480,10 @@ class BudgetRunning(Schema):
     # Mockup 33a frames 13, 15: the month's Notwendiges and Wünsche by spending group
     # (BudgetRunningGroup), each line's largest first; set by services.budget, read only.
     month_groups: list[BudgetRunningGroup] | None = None
+    # Phase 10 §7.50 1 (D648): the same month by spending category (BudgetRunningCode), each
+    # (key, group)'s largest first, so the category panel shows the month's subcategories
+    # without summing in the browser; set with month_groups, read only.
+    month_codes: list[BudgetRunningCode] | None = None
     # Phase 10 §7.14, D319: the month running today as it will likely end (BudgetForecast),
     # set by services.budget, read only; None for a closed month and in an answer built without
     # it. The screen shows its figures marked „Prognose“ instead of the ones so far.
@@ -495,6 +518,17 @@ class BudgetRunning(Schema):
                 parts = (g.amount for g in self.month_groups if g.key is key)
                 if sum(parts, Decimal("0.00")) != total:
                     raise ValueError(f"the {key} groups add up to the month's {key}")
+        if self.month_codes is not None:
+            if self.month_groups is None:
+                raise ValueError("the month's codes come with its groups")
+            groups = {(g.key, g.group): g.amount for g in self.month_groups}
+            sums: dict[tuple[BudgetLineKey, HouseholdGroup], Decimal] = {}
+            for c in self.month_codes:
+                if (c.key, c.group) not in groups:
+                    raise ValueError("a month code names a group the month does not hold")
+                sums[(c.key, c.group)] = sums.get((c.key, c.group), Decimal("0.00")) + c.amount
+            if any(sums.get(k, Decimal("0.00")) != amount for k, amount in groups.items()):
+                raise ValueError("a group's codes add up to the group's amount")
         if self.forecast is not None:
             fc = self.forecast
             for key, total in ((BudgetLineKey.NEED, self.need), (BudgetLineKey.WANT, self.want)):
@@ -708,6 +742,25 @@ class BudgetJudgement(Schema):
     over: NonNegativeMoney | None = None
 
 
+class BudgetJudgementGroup(Schema):
+    """Phase 10 §7.50 1 (D648): a spending group's month against the saved budget on one class,
+    the category panel's chips „von X €“ and „Y € übrig“ / „Y € drüber“: the judgement rows
+    (BudgetJudgement) of that class and group summed, so the browser adds no euros. `left` =
+    budget − spent, negative when over."""
+
+    budget_class: BudgetClass
+    group: HouseholdGroup
+    budget: Money
+    spent: Money
+    left: Money
+
+    @model_validator(mode="after")
+    def _left(self) -> Self:
+        if self.left != self.budget - self.spent:
+            raise ValueError("left = budget − spent")
+        return self
+
+
 class BudgetKeepAnswer(StrEnum):
     """budget_keep.answer (§7.18 (c), D331, migration 0061): „Behalten“ and „Nicht mehr
     behalten“."""
@@ -848,6 +901,8 @@ class FixedBudgetView(Schema):
     proposal_identity: BudgetIdentity | None = None
     checks: list[BudgetCheck] = Field(default_factory=list)
     judgement: list[BudgetJudgement] | None = None
+    # §7.50 1 (D648): the judgement's rows summed per class and group (None without a judgement)
+    judgement_groups: list[BudgetJudgementGroup] | None = None
     triggers: list[BudgetTrigger] = Field(default_factory=list)
     fingerprint: str | None = None
     todos: list[HealthTodo] = Field(default_factory=list)

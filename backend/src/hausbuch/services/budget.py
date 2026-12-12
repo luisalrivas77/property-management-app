@@ -66,6 +66,7 @@ from hausbuch.schemas.budget import (
     BudgetLine,
     BudgetLineKey,
     BudgetRunning,
+    BudgetRunningCode,
     BudgetRunningGroup,
     BudgetView,
     SavingDestination,
@@ -170,15 +171,16 @@ def household_budget(
             "want_left": running.left - need_left,
             "need_budget": needs,
             "want_budget": running.budget - needs,
-            "month_groups": _month_groups(
-                view,
-                now.household,
-                now.private.lines,
-                levers.budget_class_overrides,
-                now.one_off_ids,
-                codes,
-            ),
         }
+        groups, by_code = _month_groups(
+            view,
+            now.household,
+            now.private.lines,
+            levers.budget_class_overrides,
+            now.one_off_ids,
+            codes,
+        )
+        figures |= {"month_groups": groups, "month_codes": by_code}
         if shown == running_now:
             # Haushalt › Monat's „Voraussichtlich frei“ (phase 10 §7.14, mockup 33a frame 16).
             h = now.household
@@ -259,15 +261,21 @@ def _month_groups(
     overrides: Mapping[AllocationCategory, BudgetClass],
     one_off_ids: Collection[UUID],
     one_off_codes: Collection[AllocationCategory],
-) -> list[BudgetRunningGroup]:
+) -> tuple[list[BudgetRunningGroup], list[BudgetRunningCode]]:
     """The month's Notwendiges and Wünsche by spending group, placed as running_month places
-    them, each against its line's group mean over the window (0.00 when it has none)."""
+    them, each against its line's group mean over the window (0.00 when it has none); and the
+    same placement by code (§7.50 1, D648), each group's codes largest first, so the codes of a
+    group add up to its amount."""
     amounts: dict[tuple[BudgetLineKey, HouseholdGroup], Decimal] = {}
+    by_code: list[BudgetRunningCode] = []
     for (key, code), amount in placed(
         month_codes(month, rows), rows, overrides, one_off_ids, one_off_codes
     ).items():
         if key in (BudgetLineKey.NEED, BudgetLineKey.WANT):
             amounts[(key, _group(code))] = amounts.get((key, _group(code)), _ZERO) + amount
+            by_code.append(
+                BudgetRunningCode(key=key, group=_group(code), category=code, amount=amount)
+            )
     means = {(line.key, g.group): g.monthly for line in view.lines for g in line.group_means or []}
     out = []
     for key in (BudgetLineKey.NEED, BudgetLineKey.WANT):
@@ -279,7 +287,8 @@ def _month_groups(
                     key=key, group=group, amount=amount, mean=mean, difference=amount - mean
                 )
             )
-    return out
+    by_code.sort(key=lambda c: (c.key.value, c.group.value, -c.amount, c.category.value))
+    return out, by_code
 
 
 def _with_saving_destinations(

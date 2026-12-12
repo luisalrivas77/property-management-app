@@ -50,7 +50,7 @@ def _months(today: date, count: int) -> list[tuple[int, int]]:
     return out[::-1]
 
 
-def _household(app_engine, workspace_id) -> None:
+def _household(app_engine, workspace_id) -> tuple[World, Private]:
     today = datetime.now(LOCAL_TIME_ZONE).date()
     months = _months(today, 6)
     first = date(months[0][0], months[0][1], 1)
@@ -80,6 +80,7 @@ def _household(app_engine, workspace_id) -> None:
         _booked(world, tv, "-12.99", C.HH_STREAMING)
         meal = private.line(date(year, month, 14), "-20.00", name=place)  # no series
         _booked(world, meal, "-20.00", C.HH_RESTAURANT)
+    return world, private
 
 
 def _want(client):
