@@ -35,6 +35,12 @@
 #    at its threshold; a newer `hidden` ends it; another kind is never lifted (corrected the
 #    same day: „any kind“ would have pulled a shop's purchases into its membership).
 #    `answers`: the answers on (key, that interval), oldest first (`hidden: true` = [hidden]).
+#    D653 amended 12 Dec 2026 (orchestrator, from the live Claude lines): a monthly AI series'
+#    amount is read from its newest payment on the cadence: walking its payments oldest first,
+#    one dated less than 25 days after the previous one kept is skipped (a prorated upgrade
+#    charge); it still holds every payment. A payment's `payee` (the counterparty name) is the
+#    case's payee_key when none; `today` the newest payment's day when none; `state` checked
+#    when given.
 # 3. `median_month` (rules/health/one_offs.py, amended 5 Dec 2026): the code's monthly sums
 #    over those of the 12 calendar months before the payment's month that are on or after the
 #    household's first month with private data (`first_month`), a month without a payment
@@ -390,6 +396,38 @@ series_cases:
   answers: [shown]
   answer_interval: yearly
   expect: null
+
+- id: claude_upgrade_charge_sets_no_amount
+  description: "D653 amended: Luis's live Claude lines (irregular, no code series); the 121,33 upgrade charge 4 days after the 12 Nov charge does not set the amount; one series keyed by the old merchant's text at 107,10"
+  payee_key: ANTHROPIC CLAUDE SUB
+  today: '2026-12-12'
+  payments:
+  - {date: '2026-07-09', amount: '5.22', payee: "G0A3LMSE ANTHROPIC 548 Market Street PMB 90375"}
+  - {date: '2026-07-09', amount: '21.42', payee: "G0A3LMSE ANTHROPIC* CLAUDE SUB 548 Market Street PMB 90375"}
+  - {date: '2026-08-03', amount: '101.91', payee: "G0A3LMSE ANTHROPIC* CLAUDE SUB 548 Market Street PMB 90375"}
+  - {date: '2026-08-12', amount: '143.05', payee: "G0A3LMSE ANTHROPIC* CLAUDE SUB 548 Market Street PMB 90375"}
+  - {date: '2026-09-14', amount: '214.20', payee: "G0A3LMSE ANTHROPIC* CLAUDE SUB 548 Market Street PMB 90375"}
+  - {date: '2026-10-12', amount: '107.10', payee: "G0A3LMSE ANTHROPIC* CLAUDE SUB 548 Market Street PMB 90375"}
+  - {date: '2026-11-12', amount: '107.10', payee: "G0A3LMSE ANTHROPIC* CLAUDE SUB 548 Market Street PMB 90375"}
+  - {date: '2026-11-16', amount: '121.33', payee: "BDXBFXTP ANTHROPIC* CLAUDE SUB 6th Floor, South Bank House Barrow Street"}
+  judgement: {kind: subscription, confidence: high, interval: monthly}
+  expect: {interval: monthly, monthly: '107.10', source: ai, payments: 8, state: active}
+- id: claude_new_price_on_the_cadence
+  description: "D653 amended: the same with a 216,00 charge on 16 Dec (34 days after 12 Nov): it sets the amount"
+  payee_key: ANTHROPIC CLAUDE SUB
+  today: '2026-12-20'
+  payments:
+  - {date: '2026-07-09', amount: '5.22', payee: "G0A3LMSE ANTHROPIC 548 Market Street PMB 90375"}
+  - {date: '2026-07-09', amount: '21.42', payee: "G0A3LMSE ANTHROPIC* CLAUDE SUB 548 Market Street PMB 90375"}
+  - {date: '2026-08-03', amount: '101.91', payee: "G0A3LMSE ANTHROPIC* CLAUDE SUB 548 Market Street PMB 90375"}
+  - {date: '2026-08-12', amount: '143.05', payee: "G0A3LMSE ANTHROPIC* CLAUDE SUB 548 Market Street PMB 90375"}
+  - {date: '2026-09-14', amount: '214.20', payee: "G0A3LMSE ANTHROPIC* CLAUDE SUB 548 Market Street PMB 90375"}
+  - {date: '2026-10-12', amount: '107.10', payee: "G0A3LMSE ANTHROPIC* CLAUDE SUB 548 Market Street PMB 90375"}
+  - {date: '2026-11-12', amount: '107.10', payee: "G0A3LMSE ANTHROPIC* CLAUDE SUB 548 Market Street PMB 90375"}
+  - {date: '2026-11-16', amount: '121.33', payee: "BDXBFXTP ANTHROPIC* CLAUDE SUB 6th Floor, South Bank House Barrow Street"}
+  - {date: '2026-12-16', amount: '216.00', payee: "BDXBFXTP ANTHROPIC* CLAUDE SUB 6th Floor, South Bank House Barrow Street"}
+  judgement: {kind: subscription, confidence: high, interval: monthly}
+  expect: {interval: monthly, monthly: '216.00', source: ai, payments: 9, state: active}
 
 question_cases:
 # Zu prüfen's question (rule 4, amended 5 Dec 2026, §7.18 (n) 4); inputs as one_off_cases
