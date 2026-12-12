@@ -87,7 +87,8 @@ def test_price_changes_come_first_and_totals_count_active_series():
         today=case.today,
         history_start=case.history_start,
     )
-    assert [s.change is not None for s in view.series] == [True, True, False]
+    # D653 amended 12 Dec 2026: McFit's single rise on the cadence is a change at once
+    assert [s.change is not None for s in view.series] == [True, True, True]
     assert view.count == 3
     assert view.yearly_total == Decimal("191.88") + Decimal("478.80") + Decimal("1008.00")
 
