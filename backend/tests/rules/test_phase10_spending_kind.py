@@ -94,7 +94,7 @@ def _lines(case: phase10.AiSeriesCase) -> list[SpendingLine]:
             account_id=ACCOUNT,
             account_label="Girokonto",
             booked_on=p.date,
-            payee=case.payee_key,
+            payee=p.payee or case.payee_key,
             purpose=None,
             category=C.HH_STREAMING,
             amount=-p.amount,
@@ -116,7 +116,7 @@ def test_ai_series(case: phase10.AiSeriesCase):
     interval = case.answer_interval or j.interval or RecurringInterval.MONTHLY
     answers = ["hidden"] if case.hidden else case.answers
     marks = [SeriesMark(case.payee_key, interval, SpendingMarkAnswer(a)) for a in answers]
-    today = max(p.date for p in case.payments)
+    today = case.today or max(p.date for p in case.payments)
     view = recurring(lines, marks, today=today, history_start=None, judged=judged)
     ai = [s for s in [*view.series, *view.hidden] if s.source is SeriesSource.AI]
     held = series_held(lines, marks, judged, today)
@@ -138,6 +138,8 @@ def test_ai_series(case: phase10.AiSeriesCase):
     monthly = (series.yearly_total / 12).quantize(Decimal("0.01"))
     assert monthly == case.expect.monthly
     assert series.reason == "Abo"
+    if case.expect.state is not None:
+        assert series.state is case.expect.state
     assert held == {li.allocation_id for li in lines}
 
 

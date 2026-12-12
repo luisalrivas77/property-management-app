@@ -1464,6 +1464,7 @@ class OneOffKindCase(Lenient):
 class SeriesPayment(Schema):
     date: date
     amount: Money
+    payee: str | None = None  # the line's counterparty name; the case's payee_key when none
 
 
 class AiSeriesExpect(Schema):
@@ -1471,6 +1472,7 @@ class AiSeriesExpect(Schema):
     monthly: Money
     source: Literal["ai"]
     payments: int
+    state: RecurringState | None = None  # checked when given
 
 
 class AiSeriesCase(Lenient):
@@ -1483,6 +1485,7 @@ class AiSeriesCase(Lenient):
     answers: list[Literal["hidden", "shown"]] = Field(default_factory=list)
     answer_interval: RecurringInterval | None = None
     code_series: bool = False
+    today: date | None = None  # the newest payment's day when none
     expect: AiSeriesExpect | None
 
 

@@ -902,6 +902,18 @@ test("the budget card on Haushalt › Monat: what is left of the month's budget,
   await expect(panel.locator(".k-dot.k-status-bad")).toHaveCount(0);
   // „Ohne Kategorie“ is no row while it holds nothing.
   await expect(panel.getByRole("link", { name: /^Ohne Kategorie/ })).toHaveCount(0);
+  // §7.51 4 (D654): the head is the budget, its rows its two parts (2.600 + 1.040 = 3.640), each
+  // with the mean spent beside it; Sparen stands outside that sum and says so.
+  await expect(panel).toContainText(/3\.640\s€/);
+  const need = panel.getByRole("link", { name: /^Notwendiges/ });
+  await expect(need).toContainText(/2\.600\s€/);
+  await expect(need).toContainText(/Ø 2\.860\s€ · 55\s?% · Ziel bis 50\s?%/);
+  const want = panel.getByRole("link", { name: /^Wünsche/ });
+  await expect(want).toContainText(/1\.040\s€/);
+  await expect(want).toContainText(/Ø 780\s€ · 15\s?% · Ziel bis 20\s?%/);
+  const saving = panel.getByRole("link", { name: /^Sparen/ });
+  await expect(saving).toContainText(/1\.560\s€/);
+  await expect(saving).toContainText("nicht im Budget");
 
   // Before a target is saved the card says so and still leads to the budget.
   targets = false;
