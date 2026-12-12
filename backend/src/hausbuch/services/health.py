@@ -294,7 +294,11 @@ class CoverageAccount:
     - `covered_to`: the last day its history covers in full, None when nothing does: the later
       of (a) each reconciled import's last booking day, or the day before it when the import
       was made on or before that day (an export made during a day may miss that day's later
-      bookings), and (b) each successful FinTS run's requested_to less one day (a run fetches
+      bookings), or, for a reconciled import whose file states a period (`period_end`, a card
+      statement's „Zeitraum“) ending on or after its last booking, that period's end by the
+      same rule (phase 10 D650, amending D231 (a): a reconciled statement balances from its
+      opening to its closing over its whole period, so no line of the period is missing), and
+      (b) each successful FinTS run's requested_to less one day (a run fetches
       through the moment it ran, so only a fetch after a day covers it, D231 (a)). A reconciled
       import is a gap-free chain from the anchor (a missing statement leaves the next one
       unreconciled, phase 6 D176), so no month inside it is a hole. A quiet account with no
@@ -327,14 +331,23 @@ def _covered_to(conn: Connection, ids: Sequence[UUID]) -> dict[UUID, date]:
     def keep(account_id: UUID, day: date) -> None:
         found[account_id] = max(found.get(account_id, day), day)
 
-    for account_id, last, created_at in conn.execute(
-        select(s.account_id, s.last_booking_on, s.created_at).where(
+    def through(day: date, made: date) -> date:
+        # An export made during a day may miss that day's later bookings.
+        return day if made > day else day - timedelta(days=1)
+
+    for account_id, last, period_end, created_at in conn.execute(
+        select(s.account_id, s.last_booking_on, s.period_end, s.created_at).where(
             s.account_id.in_(ids),
             s.status == ImportStatus.RECONCILED.value,
             s.last_booking_on.is_not(None),
         )
     ):
-        keep(account_id, last if _local_day(created_at) > last else last - timedelta(days=1))
+        made = _local_day(created_at)
+        keep(account_id, through(last, made))
+        # D650: a reconciled statement covers the period it states; one ending before its own
+        # last booking is not read.
+        if period_end is not None and period_end >= last:
+            keep(account_id, through(period_end, made))
     # The runs transfers._last_days counts: one that ended nothing_new, or done with a
     # reconciled import.
     for account_id, requested_to in conn.execute(
