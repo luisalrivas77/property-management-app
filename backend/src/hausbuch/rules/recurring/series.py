@@ -74,7 +74,9 @@ services.health.rule_version() does not change with it.
   source `ai` per interval: its key `_key` of those payments (so the code's series, once found
   on them, has the same key and replaces it: an AI series whose (key, interval) a code series
   has, or one of whose payments a code series holds or left out off its cadence (D653: the
-  upgrade charge is never a second series), is dropped); its newest payment's amount,
+  upgrade charge is never a second series), is dropped); its newest payment's amount (a
+  monthly one's newest on the cadence, D653 amended 12 Dec 2026: a payment less than 25 days
+  after the previous one kept sets neither amount nor label, it is still held),
   yearly_total that × 12, 4 or 1 (the monthly amount ÷ 1, 3, 12 to the cent half-up, as the
   Budget reads it); missed and state as above from its newest payment, left out after three
   missed intervals; `payments` how many it holds, also one („erst 1 Zahlung“). Only the
@@ -943,7 +945,7 @@ def ai_found(
             out.append(
                 Found(
                     key=key,
-                    label=_label(last),
+                    label=_label(_cadence_newest(held_lines) if rhythm is MONTHLY else last),
                     rhythm=rhythm,
                     lines=tuple(held_lines),
                     missed=(today - last.booked_on).days // rhythm.max_gap,
@@ -1010,14 +1012,28 @@ def series_held(
     return frozenset(held_by(lines, marks, judged, today, payees))
 
 
+def _cadence_newest(lines: Sequence[SpendingLine]) -> SpendingLine:
+    """D653 amended 12 Dec 2026: a monthly AI series' newest payment on the cadence: walking
+    its payments oldest first, one dated less than the monthly lower gap after the previous one
+    kept is skipped (a prorated upgrade charge 4 days after the regular one)."""
+    kept = lines[0]
+    for line in lines[1:]:
+        if (line.booked_on - kept.booked_on).days >= MONTHLY.min_gap:
+            kept = line
+    return kept
+
+
 def _amount_line(found: Found, one_offs: AbstractSet[UUID]) -> SpendingLine:
     """The payment a series' amount is read from: its newest; for a `mark` series the newest
     the person has not marked „Einmalig“ (D459 amended after the review of 8 Dec 2026), the
-    newest when every one is."""
+    newest when every one is; for a monthly AI series its newest on the cadence (D653
+    amended)."""
     if found.source is SeriesSource.MARK:
         for line in reversed(found.lines):
             if line.allocation_id not in one_offs:
                 return line
+    if found.source is SeriesSource.AI and found.rhythm is MONTHLY:
+        return _cadence_newest(found.lines)
     return found.last
 
 
