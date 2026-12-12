@@ -828,6 +828,9 @@ class BudgetTriggerKind(StrEnum):
 
     FIXED_NEW = "fixed_new"  # a fixed payment appeared
     FIXED_ENDED = "fixed_ended"  # a saved fixed payment is no longer listed
+    # §7.54, D657: a saved fixed payment no longer listed because its payee now belongs to a
+    # listed one (counted twice, „doppelt gezählt“); `label` the listed payment's
+    FIXED_MERGED = "fixed_merged"
     FIXED_CHANGED = "fixed_changed"  # its expected monthly amount moved by more than 5 %
     INCOME_MOVED = "income_moved"  # the mean income moved by more than 5 %
     GOAL_NEEDS_MORE = "goal_needs_more"  # the goal's plan needs more saving than it leaves
@@ -877,6 +880,9 @@ class BudgetLineChange(Schema):
     difference: Money
     # §7.18 (c), D331: a member keeps this line („Behalten“); a kept line is never cut
     kept: bool = False
+    # §7.54, D657: a saved fixed payment that was a duplicate of a listed one (its payee now
+    # belongs to it): the listed payment's label, the row reads „… · doppelt gezählt“
+    merged_into: str | None = None
 
 
 class BudgetSides(Schema):

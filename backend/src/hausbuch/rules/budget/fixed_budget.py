@@ -51,6 +51,7 @@ from hausbuch.rules.household.taxonomy import ONE_OFF
 from hausbuch.rules.plan.levers import add_months
 from hausbuch.rules.plan.spending import group_code, group_of, mean_of, planned
 from hausbuch.rules.plan.surplus import buffer_of
+from hausbuch.rules.recurring.series import BAND  # D296's amount band (D657)
 from hausbuch.schemas.allocation import AllocationCategory as C
 from hausbuch.schemas.budget import (
     BudgetCheck,
@@ -973,6 +974,7 @@ def triggers(
     *,
     kept_categories: Mapping[C, Decimal] | None = None,
     kept_fixed: Collection[UUID] = frozenset(),
+    merged: Mapping[UUID, str] | None = None,
 ) -> list[BudgetTrigger]:
     """What changed since the save (D325): a fixed payment that appeared, ended (no longer
     listed) or whose expected monthly amount moved by more than 5 %; the mean income moved by
@@ -980,8 +982,12 @@ def triggers(
     leaves (income − total). A fixed payment the budget cancels raises nothing: still paid,
     the month's judgement shows it over; ended, it went as planned. §7.18 (c) 5, D331
     (`kept_cut`): the budget holds a kept category below its usual month (`kept_categories`:
-    each kept category's usual month) or cancels a kept fixed payment."""
+    each kept category's usual month) or cancels a kept fixed payment. §7.54, D657 (`merged`:
+    per saved key the label of the listed payment its payee now belongs to, `merged_into`): a
+    saved fixed payment not listed any more raises `fixed_merged` under that label instead of
+    `fixed_ended`."""
     out: list[BudgetTrigger] = []
+    merged = merged or {}
     saved = {f.key: f for f in budget.fixed}
     listed = {f.key: f for f in fixed}
     for key in sorted(listed.keys() - saved.keys(), key=str):
@@ -992,6 +998,16 @@ def triggers(
     for key in sorted(saved.keys() - listed.keys(), key=str):
         s = saved[key]
         if s.cancelled:
+            continue
+        if key in merged:
+            out.append(
+                BudgetTrigger(
+                    kind=BudgetTriggerKind.FIXED_MERGED,
+                    key=key,
+                    label=merged[key],
+                    saved=s.monthly,
+                )
+            )
             continue
         out.append(
             BudgetTrigger(
@@ -1041,6 +1057,44 @@ def triggers(
                     now=s.monthly,
                 )
             )
+    return out
+
+
+def merged_into(
+    budget: SavedBudget,
+    fixed: Sequence[Fixed],
+    held: Mapping[UUID, UUID],
+    mates: Mapping[UUID, Collection[UUID]],
+) -> dict[UUID, str]:
+    """§7.54, D657: per saved fixed payment that is neither cancelled nor listed any more, the
+    label of the listed fixed payment it was a duplicate of. `held`: an allocation → the
+    listed key whose series holds that payment; `mates`: a saved key → the listed keys whose
+    payments' texts are its key payment's payee (rules.recurring.series `joined_payees`,
+    D652). A saved key its listed series holds is that one's; else one of its mates within
+    D296's band of the saved amount (two subscriptions of one merchant at clearly different
+    amounts stay apart, so one that really ended still reads ended), the nearest amount, then
+    by label and key; else none (it ended). Only a listed payment the budget also holds, not
+    cancelled, counts: a series whose key moved to an older payment (an older statement
+    imported) was in the budget once, so it still reads ended and new, as before."""
+    holds = {s.key for s in budget.fixed if not s.cancelled}
+    shown = {f.key for f in fixed}
+    listed = {f.key: f for f in fixed if f.key in holds}
+    out: dict[UUID, str] = {}
+    for s in budget.fixed:
+        if s.cancelled or s.key in shown:
+            continue
+        holder = held.get(s.key)
+        if holder in listed:
+            out[s.key] = listed[holder].label
+            continue
+        near = [
+            listed[k]
+            for k in mates.get(s.key, ())
+            if k in listed and abs(listed[k].monthly - s.monthly) <= listed[k].monthly * BAND
+        ]
+        if near:
+            best = min(near, key=lambda f: (abs(f.monthly - s.monthly), f.label, str(f.key)))
+            out[s.key] = best.label
     return out
 
 

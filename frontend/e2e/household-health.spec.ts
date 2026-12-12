@@ -1232,6 +1232,77 @@ test("„Budget übernehmen“ waits while a keep and its reload run, and a stal
   await expect(panel.getByRole("alert")).toHaveCount(0);
 });
 
+// „Budget prüfen“ with a saved fixed payment that was a duplicate (phase 10 §7.54, D657): the
+// saved budget held Microsoft twice in two texts, which are one payee now (D652). The trigger
+// and the changes row name the listed payment's label, never the old bank text, and never say it
+// ended. Invented figures, shaped as GET /household-budget/fixed answers it (tests/db/
+// test_budget_merged.py).
+const MERGED_KEY = "00000000-0000-4000-8000-000000000d02";
+
+function mergedCheck(): components["schemas"]["FixedBudgetView"] {
+  const side = (want: string, total: string, saving: string) => ({
+    need: "0.00",
+    want,
+    need_fixed: "0.00",
+    want_fixed: want,
+    total,
+    saving,
+  });
+  return {
+    as_of: "2026-12-12",
+    month: RUNNING,
+    income: "5200.00",
+    saved: {
+      amounts: {},
+      fixed: [
+        { key: "00000000-0000-4000-8000-000000000d01", category: "hh_gaming", label: "Microsoft Payments", monthly: "14.99", cancelled: false, budget_class: "want", kept: false },
+        { key: MERGED_KEY, category: "hh_gaming", label: "Microso ft Payments 1054916531649 5ZYJ225B9W7VW", monthly: "14.99", cancelled: false, budget_class: "want", kept: false },
+      ],
+      from_month: RUNNING,
+      total: "29.98",
+    },
+    triggers: [{ kind: "fixed_merged", key: MERGED_KEY, label: "Microsoft Payments", saved: "14.99", difference: "-14.99" }],
+    fingerprint: "c".repeat(32),
+    todos: [{ code: "budget_check", text: "Seit ihr das Budget gespeichert habt, hat sich etwas geändert.", action: "Budget prüfen", href: "/household" }],
+    sides: {
+      usual: side("14.99", "14.99", "5185.01"),
+      proposal: side("14.99", "14.99", "5185.01"),
+      saved: side("29.98", "29.98", "5170.02"),
+      proposal_less_usual: side("0.00", "0.00", "0.00"),
+      proposal_less_saved: side("-14.99", "-14.99", "14.99"),
+      proposal_changes: [],
+      saved_changes: [
+        {
+          key: "hh_gaming",
+          fixed_key: MERGED_KEY,
+          label: "Microso ft Payments 1054916531649 5ZYJ225B9W7VW",
+          budget_class: "want",
+          before: "14.99",
+          after: "0.00",
+          difference: "-14.99",
+          kept: false,
+          merged_into: "Microsoft Payments",
+        },
+      ],
+    },
+  };
+}
+
+test("§7.54 D657: „Budget prüfen“ shows a payee saved twice as counted twice, by the listed label", async ({ page, signedIn }) => {
+  void signedIn;
+  await mockMonat(page);
+  await serve(page, "/api/household-budget/fixed", () => mergedCheck());
+
+  await page.goto("/household#d-festbudget-pruefen");
+  const panel = page.getByRole("complementary");
+  await expect(panel).toContainText("Doppelt gezählt");
+  await expect(panel).toContainText("weniger im Monat: „Microsoft Payments“ war doppelt im Budget");
+  await expect(panel).toContainText("Microsoft Payments · doppelt gezählt");
+  await expect(panel).not.toContainText("läuft nicht mehr");
+  await expect(panel).not.toContainText("beendet");
+  await expect(panel).not.toContainText("1054916531649");
+});
+
 // A closed month against the split (phase 10 §7.14, mockup 33f frames 7 and 11): GET
 // /assets/performance's plan rows for the month replace „X € anlegen ›“ with what each kind is
 // short of, and the panel adds the step „Nach eurer Aufteilung“ (invented figures).

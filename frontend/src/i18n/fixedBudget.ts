@@ -51,6 +51,9 @@ const de = {
   checkEyebrow: (month: string) => `Budget · ${month}`,
   fixedEnded: (label: string, saved: string) =>
     `${label} ist beendet, im Budget stehen noch ${saved} dafür.`,
+  // §7.54, D657: a saved fixed payment that was a duplicate of a listed one (its label)
+  fixedMerged: (label: string, saved: string) =>
+    `„${label}“ stand doppelt im Budget, ${saved} im Monat zu viel.`,
   fixedNew: (label: string, now: string) =>
     `${label} ist neu dazugekommen, ${now} im Monat.`,
   fixedChanged: (label: string, now: string, saved: string) =>
@@ -60,6 +63,7 @@ const de = {
   goalNeedsMore: (now: string, saved: string) =>
     `Euer Ziel braucht ${now} geplant gespart im Monat, das Budget lässt ${saved}.`,
   headEnded: "Eine feste Zahlung endet",
+  headMerged: "Doppelt gezählt",
   headNew: "Eine neue feste Zahlung",
   headChanged: "Eine feste Zahlung ändert sich",
   headIncome: "Euer Einkommen hat sich verändert",
@@ -67,6 +71,7 @@ const de = {
   less: "weniger im Monat",
   more: "mehr im Monat",
   endedSub: (label: string) => `${label} läuft nicht mehr`,
+  mergedSub: (label: string) => `„${label}“ war doppelt im Budget`,
   newSub: (label: string) => `${label} ist neu`,
   changedSub: (label: string) => `${label} kostet anders`,
   incomeSub: "Ø-Einkommen",
@@ -76,6 +81,7 @@ const de = {
   whatChanges: "Was sich ändert",
   fixedOf: (cls: string) => `${cls}, feste Zahlungen`,
   ended: (label: string) => `${label} beendet`,
+  merged: (label: string) => `${label} · doppelt gezählt`,
   everythingElse: "Alles andere",
   staysAsSaved: "bleibt, wie ihr es gespeichert habt",
   saveNew: "Neues Budget speichern",
@@ -200,12 +206,14 @@ const en: Translation<typeof de> = {
   look: "View",
   checkEyebrow: (month) => `Budget · ${month}`,
   fixedEnded: (label, saved) => `${label} has ended, the budget still holds ${saved} for it.`,
+  fixedMerged: (label, saved) => `“${label}” was in the budget twice, ${saved} a month too much.`,
   fixedNew: (label, now) => `${label} is new, ${now} a month.`,
   fixedChanged: (label, now, saved) => `${label} now costs ${now} a month, the budget holds ${saved}.`,
   incomeMoved: (now, saved) => `Your mean income is ${now} now, it was ${saved} when you saved.`,
   goalNeedsMore: (now, saved) =>
     `Your goal needs ${now} planned saving a month, the budget leaves ${saved}.`,
   headEnded: "A fixed payment ends",
+  headMerged: "Counted twice",
   headNew: "A new fixed payment",
   headChanged: "A fixed payment changes",
   headIncome: "Your income has changed",
@@ -213,6 +221,7 @@ const en: Translation<typeof de> = {
   less: "less a month",
   more: "more a month",
   endedSub: (label) => `${label} no longer runs`,
+  mergedSub: (label) => `“${label}” was in the budget twice`,
   newSub: (label) => `${label} is new`,
   changedSub: (label) => `${label} costs a different amount`,
   incomeSub: "mean income",
@@ -222,6 +231,7 @@ const en: Translation<typeof de> = {
   whatChanges: "What changes",
   fixedOf: (cls) => `${cls}, fixed payments`,
   ended: (label) => `${label} ended`,
+  merged: (label) => `${label} · counted twice`,
   everythingElse: "Everything else",
   staysAsSaved: "stays as you saved it",
   saveNew: "Save new budget",

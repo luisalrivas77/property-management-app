@@ -7569,6 +7569,8 @@ export interface components {
              * @default false
              */
             kept: boolean;
+            /** Merged Into */
+            merged_into?: string | null;
         };
         /**
          * BudgetLineKey
@@ -7893,7 +7895,7 @@ export interface components {
          * @description What makes „Budget prüfen“ show (§7.15 (f), D325).
          * @enum {string}
          */
-        BudgetTriggerKind: "fixed_new" | "fixed_ended" | "fixed_changed" | "income_moved" | "goal_needs_more" | "kept_cut";
+        BudgetTriggerKind: "fixed_new" | "fixed_ended" | "fixed_merged" | "fixed_changed" | "income_moved" | "goal_needs_more" | "kept_cut";
         /**
          * BudgetView
          * @description GET /household-budget?scenario_id= (§6). Below three closed months, `income`, `months`
