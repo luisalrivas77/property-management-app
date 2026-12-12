@@ -19174,6 +19174,30 @@
             ],
             "title": "Variable Shown"
           },
+          "fixed_now": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]+(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fixed Now"
+          },
+          "fixed_now_shown": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fixed Now Shown"
+          },
           "group_means": {
             "anyOf": [
               {

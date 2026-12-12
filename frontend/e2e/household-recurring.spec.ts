@@ -336,6 +336,8 @@ function budget(withOneOff: boolean, fixed: ReturnType<typeof fixedOf> | null = 
             codes: [code("hh_ins_liability_contents", "need", "16.00")],
             fixed: fixed.need,
             fixed_monthly: "16.00",
+            fixed_now: "16.00",
+            fixed_now_shown: "16.00",
             variable: "2424.00",
           }
         : { key: "need", monthly: "2440.00", total: "7320.00", share: "0.4692", codes: [] },
@@ -348,6 +350,8 @@ function budget(withOneOff: boolean, fixed: ReturnType<typeof fixedOf> | null = 
             codes: [code("hh_streaming", "want", "15.99"), code("hh_sport", "want", "39.90"), code("hh_news", "want", "9.99")],
             fixed: fixed.want,
             fixed_monthly: "65.88",
+            fixed_now: "65.88",
+            fixed_now_shown: "65.88",
             variable: "1234.12",
           }
         : { key: "want", monthly: "1300.00", total: "3900.00", share: "0.2500", codes: [] },
@@ -538,6 +542,38 @@ test("§7.27 (c): a fixed payment the code found opens its own panel: amount, rh
   await expect(ended.getByText("Läuft das noch?")).toBeVisible();
   await ended.getByRole("button", { name: "Läuft noch" }).click();
   await expect(ended.getByText("Läuft das noch?")).toHaveCount(0);
+});
+
+test("§7.51 D651: „Feste Zahlungen“ shows what its rows cost a month now, the window's mean as one chip", async ({ page, signedIn }) => {
+  void signedIn;
+  const all = recurringSeries();
+  await recurringApi(page, all);
+  // the gym started late in the window: its mean is below its monthly amount, so the window's
+  // mean of the fixed payments (44,28 €) is below what the rows cost now (70,88 €)
+  const fixed = fixedOf(all);
+  fixed.want = fixed.want.map((row) => (row.label === "Fitnessstudio Muster" ? { ...row, mean: "13.30" } : row));
+  const view = budget(false, fixed);
+  view.lines = (view.lines ?? []).map((line) =>
+    line.key === "want"
+      ? {
+          ...line,
+          fixed_monthly: "39.28",
+          variable: "1260.72",
+          fixed_rest: "5.00",
+          fixed_shown: "44.28",
+          variable_shown: "1255.72",
+          fixed_now: "65.88",
+          fixed_now_shown: "70.88",
+        }
+      : line,
+  );
+  await budgetApi(page, false, fixed);
+  await serve(page, "/api/household-budget", () => view);
+  await page.goto("/household#d-budget-want");
+  const panel = detail(page, "Wünsche");
+  await expect(panel.getByTestId("fixed-total")).toHaveText(/^70,88\s€$/);
+  await expect(panel.getByTestId("fixed-mean")).toHaveText(/^Ø .+ 44,28\s€$/);
+  await expect(panel.getByText("Weitere Abos & Verträge")).toBeVisible();
 });
 
 test("no question without the server's split, and no recurring card on Haushalt › Monat", async ({ page, signedIn }) => {

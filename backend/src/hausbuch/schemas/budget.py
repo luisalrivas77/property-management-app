@@ -164,6 +164,16 @@ class BudgetLine(Schema):
     fixed_rest: Money | None = None
     fixed_shown: Money | None = None
     variable_shown: Money | None = None
+    # §7.51 1 (D651), need and want only: what the fixed payments cost a month now, the card's
+    # big number, so it is the sum of the rows it stands over: `fixed_now` = Σ the rows'
+    # `monthly` (each series' expected monthly amount today, not its window mean) and
+    # `fixed_now_shown` = fixed_now + fixed_rest (the „Weitere Abos & Verträge“ row, which is no
+    # series and so has no amount today, counted as the card shows it: its window mean). The
+    # window's mean (`fixed_monthly`, `fixed_shown`) moves to the card's secondary line; the
+    # budget's arithmetic (fixed + variable = monthly, D269) is unchanged. Present exactly when
+    # `fixed` is.
+    fixed_now: NonNegativeMoney | None = None
+    fixed_now_shown: Money | None = None
     # Mockup 33a frame 14, need, want and the one-offs only, set by services.budget: the line's
     # codes by spending group, largest mean first (BudgetGroup). None on saving.
     group_means: list[BudgetGroup] | None = None
@@ -195,6 +205,13 @@ class BudgetLine(Schema):
                 raise ValueError(f"{self.key}: fixed + variable must add up to the line's")
             if sum((f.mean for f in self.fixed), Decimal("0.00")) != self.fixed_monthly:
                 raise ValueError(f"{self.key}: fixed_monthly is the fixed means' sum")
+        if self.fixed_now is not None or self.fixed_now_shown is not None:
+            if self.fixed is None or self.fixed_now is None or self.fixed_now_shown is None:
+                raise ValueError("fixed_now and fixed_now_shown come with fixed")
+            if sum((f.monthly for f in self.fixed), Decimal("0.00")) != self.fixed_now:
+                raise ValueError(f"{self.key}: fixed_now is the fixed rows' monthly sum")
+            if self.fixed_now + (self.fixed_rest or Decimal("0.00")) != self.fixed_now_shown:
+                raise ValueError(f"{self.key}: fixed_now_shown is fixed_now + fixed_rest")
         return self
 
 

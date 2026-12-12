@@ -126,3 +126,35 @@ def test_the_recurring_reads_are_kept_per_data_version(world, private):  # noqa:
     with plan_inputs.bypass(), _counted(world) as uncached:
         world.query(household_budget, TODAY)
     assert warm[0] < cold[0] and warm[0] < uncached[0]
+
+
+def test_the_fixed_card_number_is_the_sum_of_its_rows(world, private):  # noqa: F811
+    """§7.51 1 (D651): the fixed payments card's number is what its rows show, each series'
+    monthly amount now, not the window's mean; a subscription that started at the end of the
+    window counts at its full price, its mean stays the budget's (fixed + variable = monthly)."""
+    _household(world, private)
+    # a new plan from the window's last month: 24 € on 5 Feb, 5 Mar and 5 Apr 2027 (three
+    # payments make a monthly series, D296); two of them in the window Apr 2026 – Mar 2027
+    for day in (date(2027, 2, 5), date(2027, 3, 5), date(2027, 4, 5)):
+        _booked(
+            world,
+            private.line(day, "-24.00", name="Lernplattform Neuanfang"),
+            "-24.00",
+            C.HH_STREAMING,
+        )
+    lines = _lines(world.query(household_budget, TODAY))
+    for key in (L.NEED, L.WANT):
+        line = lines[key]
+        assert line.fixed is not None and line.fixed_rest is not None
+        assert line.fixed_now == sum((f.monthly for f in line.fixed), Decimal("0.00"))
+        assert line.fixed_now_shown == line.fixed_now + line.fixed_rest
+        # the budget's arithmetic is unchanged (D269)
+        assert line.fixed_shown == line.fixed_monthly + line.fixed_rest
+        assert line.fixed_shown + line.variable_shown == line.monthly
+    want = lines[L.WANT]
+    (new,) = [f for f in want.fixed if f.label != STREAMING]
+    assert new.monthly == Decimal("24.00")
+    assert new.mean < new.monthly  # two payments in a window of twelve months
+    assert want.fixed_now == Decimal("36.99")  # 12,99 € streaming + 24 € the new plan
+    assert want.fixed_now_shown > want.fixed_shown
+    assert world.query(household_budget, TODAY) == _uncached(world)
