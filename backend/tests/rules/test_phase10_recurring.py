@@ -530,3 +530,34 @@ def test_a_joined_series_is_never_keyed_by_a_piece_of_a_card_code():
         phase10.spending_lines(rows, "piece"), today=date(2026, 11, 20), history_start=None
     )
     assert [(s.key, s.payments) for s in view.series] == [("MUSIKBOX STREAMING", 11)]
+
+
+def test_a_single_fall_still_needs_two():
+    """D653 amended: only a rise is a change at once; one lower payment is not yet one."""
+    days = [date(2026, m, 5) for m in range(1, 12)]
+    rows = _monthly("FL", "Sportverein Beispiel e.V.", days[:10], "-40.00")
+    rows += _monthly("FX", "Sportverein Beispiel e.V.", days[10:], "-35.00")
+    view = recurring(
+        phase10.spending_lines(rows, "fall"), today=date(2026, 11, 20), history_start=None
+    )
+    (series,) = view.series
+    assert (series.last_amount, series.change, series.payments) == (Decimal("35.00"), None, 11)
+
+
+def test_a_payment_off_the_cadence_bridges_no_gap():
+    """D653 amended: a payment outside the band bridges a missed month only on the cadence;
+    one 16 days after the previous payment (the 99,99 purchase) does not."""
+    days = [date(2026, m, 4) for m in range(1, 11)] + [date(2026, 12, 4)]
+    rows = _monthly("GB", "Spieldienst AB", days, "-14.99")
+    rows += _monthly("GBX", "Spieldienst AB", [date(2026, 10, 20)], "-99.99")
+    view = recurring(
+        phase10.spending_lines(rows, "nobridge"), today=date(2026, 12, 10), history_start=None
+    )
+    assert view.series == []
+    rows = _monthly("GB", "Spieldienst AB", days, "-14.99")
+    rows += _monthly("GBX", "Spieldienst AB", [date(2026, 11, 4)], "-99.99")
+    view = recurring(
+        phase10.spending_lines(rows, "bridge"), today=date(2026, 12, 10), history_start=None
+    )
+    (series,) = view.series
+    assert (series.last_amount, series.change, series.payments) == (Decimal("14.99"), None, 11)

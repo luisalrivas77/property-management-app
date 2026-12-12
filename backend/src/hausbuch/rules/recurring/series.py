@@ -41,7 +41,16 @@ services.health.rule_version() does not change with it.
   spending of its month, and the next payment's gap counts from the series' previous payment.
   At most one such payment per series; with more (a payee paid weekly) none is left out, so a
   supermarket still fails every gap. A regular charge at a new amount afterwards is a price
-  change as below (two at the new amount).
+  change as below.
+- **A rise at once** (D653 amended 12 Dec 2026, orchestrator decision; fixture cases
+  monthly_price_changes, upgrade_then_new_price, newest_rise_*): in a monthly series the
+  payee's newest payment, dated 25–35 days after the series' previous payment and at least
+  0.50 € above its amount, within the band or not, is a price change at once (it joins the
+  series; `change` = it − that amount, `since` its month); a lower or equal one still needs
+  two. A switch to yearly is tested first and wins. Once a later payment comes back to the
+  old amount the rise is no longer the newest and the rules above apply again: a payment
+  outside the band that lies on the cadence (25–35 days after the series' previous payment
+  and before its next) bridges that gap without being a payment of the series.
 - **A price change**: those newest payments; `change` = new − old, `since` = the month of
   the first payment at the new amount. yearly_total = the newest amount × 12, 4 or 1.
 - **State** (D296 amended 24 Nov 2026, Luis): missed = (today − last payment) in days ÷ the
@@ -500,11 +509,42 @@ def _price_change(lines: Sequence[SpendingLine], rhythm: Rhythm) -> tuple[Decima
     return new - old, f"{first.year:04d}-{first.month:02d}"
 
 
-def _in_rhythm(lines: Sequence[SpendingLine], rhythm: Rhythm) -> bool:
+def _newest_rise(
+    group: Sequence[SpendingLine], kept: list[SpendingLine]
+) -> tuple[list[SpendingLine], tuple[Decimal, str]] | None:
+    """D653 amended 12 Dec 2026 (see the module): the payee's newest payment, 25-35 days after
+    the series' previous payment and at least MIN_CHANGE above it, in the band or not: the
+    series' payments with it and (new − old, its month); else None."""
+    newest = group[-1]
+    if kept[-1] is newest:
+        if len(kept) < 2:
+            return None
+        before, out = kept[-2], kept
+    else:
+        before, out = kept[-1], [*kept, newest]
+    gap = (newest.booked_on - before.booked_on).days
+    new, old = -newest.amount, -before.amount
+    if not MONTHLY.min_gap <= gap <= MONTHLY.max_gap or new - old < MIN_CHANGE:
+        return None
+    return out, (new - old, f"{newest.booked_on.year:04d}-{newest.booked_on.month:02d}")
+
+
+def _in_rhythm(
+    lines: Sequence[SpendingLine], rhythm: Rhythm, bridges: Sequence[SpendingLine] = ()
+) -> bool:
+    """Every gap within the rhythm's; with `bridges` (the group's payments outside the series,
+    monthly only, D653 amended) a gap also holds when one of them lies on the cadence inside it
+    (both its gaps within the rhythm's): a payment at another amount in the month of the
+    cadence keeps the series going without being its payment."""
     if len(lines) < rhythm.min_payments:
         return False
+
+    def fits(a: date, b: date) -> bool:
+        return rhythm.min_gap <= (b - a).days <= rhythm.max_gap
+
     return all(
-        rhythm.min_gap <= (b.booked_on - a.booked_on).days <= rhythm.max_gap
+        fits(a.booked_on, b.booked_on)
+        or any(fits(a.booked_on, c.booked_on) and fits(c.booked_on, b.booked_on) for c in bridges)
         for a, b in zip(lines, lines[1:], strict=False)
     )
 
@@ -527,7 +567,13 @@ def _series(
     banded = kept
     if rhythm is MONTHLY:
         kept = _on_cadence(kept)
-    if not _in_rhythm(kept, rhythm):
+    on_series = {li.allocation_id for li in kept}
+    bridges = (
+        [li for li in group if li.allocation_id not in on_series and not low <= -li.amount <= high]
+        if rhythm is MONTHLY
+        else []
+    )
+    if not _in_rhythm(kept, rhythm, bridges):
         return None
     on = {li.allocation_id for li in kept}
     return kept, tuple(li.allocation_id for li in banded if li.allocation_id not in on)
@@ -625,6 +671,10 @@ def _found(group: Sequence[SpendingLine], today: date) -> Found | None:
                 left_out=left_out,
             )
         change = _price_change(kept, rhythm)
+        if rhythm is MONTHLY and change is None:
+            rise = _newest_rise(group, kept)
+            if rise is not None:
+                kept, change = rise
         return Found(
             key=_series_key(kept),
             label=_series_label(kept),
