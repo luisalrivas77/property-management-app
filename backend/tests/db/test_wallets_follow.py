@@ -209,8 +209,10 @@ def test_an_import_with_an_open_withdrawal_queues_one_follow_up_half_an_hour_lat
         (BISON_TEXT, timedelta(hours=6, minutes=1)),  # the withdrawal is over 6 hours old
         # an EUR payout waits on the bank, not a wallet (confirmed by code, D166, and no coin)
         (EUR_PAYOUT, timedelta(minutes=10)),
+        # dated over an hour after the clock (a wrong zone or year): never followed
+        (BISON_TEXT, -timedelta(hours=1, minutes=1)),
     ],
-    ids=["older_than_6h", "eur_payout"],
+    ids=["older_than_6h", "eur_payout", "dated_ahead"],
 )
 def test_nothing_is_queued(data, after, run, app_engine, blob_store, fresh_workspaces):
     ws, _ = fresh_workspaces

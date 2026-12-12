@@ -77,6 +77,9 @@ SYNC_WALLETS_LOCK = "wallets:sync"
 SYNC_WALLETS_FOLLOW_TASK = "sync_wallets_follow"
 FOLLOW_DELAY_S = 1800  # read again 30 minutes later
 FOLLOW_WINDOW = timedelta(hours=6)  # a withdrawal older than this is no longer followed
+# Review of D656: a withdrawal dated later than this after now (a file read with a wrong zone or
+# year) is not followed, so the 30-minute repeats stay bounded by FOLLOW_WINDOW.
+FOLLOW_AHEAD = timedelta(hours=1)
 # Below the retry too: Procrastinate holds a job back behind any waiting job of its lock at an
 # equal or higher priority, scheduled or not, so a follow-up waiting its 30 minutes at -1
 # would hold back the morning's retry (and the price fetch it queues).
@@ -280,9 +283,10 @@ class Follow:
 def open_withdrawals(conn: Connection, now: datetime) -> int:
     """The workspace's open withdrawals (row-level security scopes it): an exchange account's
     coin `internal_transfer_out`, proposed, not superseded, with no live transfer link,
-    occurred within FOLLOW_WINDOW before `now`. Coins only, a safeguard: an exchange's EUR
-    payout is an `internal_transfer_out` too and waits on the bank statement, never on a
-    wallet read (code confirms it at import, D166, so `proposed` already leaves it out)."""
+    occurred within FOLLOW_WINDOW before `now` and at most FOLLOW_AHEAD after it. Coins
+    only, a safeguard: an exchange's EUR payout is an `internal_transfer_out` too and waits
+    on the bank statement, never on a wallet read (code confirms it at import, D166, so
+    `proposed` already leaves it out)."""
     m, acc, a, t = movement_table.c, account_table.c, asset_table.c, link_table.c
     linked = exists().where(t.out_movement_id == m.id, t.superseded_by.is_(None))
     return conn.execute(
@@ -299,6 +303,7 @@ def open_withdrawals(conn: Connection, now: datetime) -> int:
             m.status == MovementStatus.PROPOSED.value,
             m.superseded_by.is_(None),
             m.occurred_at > now - FOLLOW_WINDOW,
+            m.occurred_at <= now + FOLLOW_AHEAD,
             ~linked,
         )
     ).scalar_one()
